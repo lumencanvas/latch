@@ -810,14 +810,16 @@ impl Node for Printer {
             printing = true;
         }
         // Feed on a rising edge only, and never mid-print.
-        if feed_edge && link.ready() && !printing {
-            if let Ok(job) = Link::feed_job(&feed_lines, &protocol, width) {
-                let l = link.clone();
-                self.tasks.spawn(net, timers_now, move |io| async move {
-                    let _ = l.print(io, job).await;
-                });
-                printing = true;
-            }
+        if feed_edge
+            && link.ready()
+            && !printing
+            && let Ok(job) = Link::feed_job(&feed_lines, &protocol, width)
+        {
+            let l = link.clone();
+            self.tasks.spawn(net, timers_now, move |io| async move {
+                let _ = l.print(io, job).await;
+            });
+            printing = true;
         }
         self.emit(&mut out, connected, link.ready(), printing);
 

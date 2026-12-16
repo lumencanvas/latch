@@ -21,20 +21,20 @@ pub fn unescape_separator(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut chars = s.chars().peekable();
     while let Some(c) = chars.next() {
-        if c == '\\' {
-            if let Some(&n) = chars.peek() {
-                let mapped = match n {
-                    'n' => Some('\n'),
-                    't' => Some('\t'),
-                    'r' => Some('\r'),
-                    '\\' => Some('\\'),
-                    _ => None,
-                };
-                if let Some(m) = mapped {
-                    out.push(m);
-                    chars.next();
-                    continue;
-                }
+        if c == '\\'
+            && let Some(&n) = chars.peek()
+        {
+            let mapped = match n {
+                'n' => Some('\n'),
+                't' => Some('\t'),
+                'r' => Some('\r'),
+                '\\' => Some('\\'),
+                _ => None,
+            };
+            if let Some(m) = mapped {
+                out.push(m);
+                chars.next();
+                continue;
             }
         }
         out.push(c);

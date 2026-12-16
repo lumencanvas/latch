@@ -360,6 +360,11 @@ impl<'a> Ctx<'a> {
         self.clock.as_deref().expect("Ctx has no clock (a runner gives one through Env)").time_zone()
     }
 
+    /// The default locale ([`Clock::locale`]).
+    pub fn locale(&self) -> &str {
+        self.clock.as_deref().expect("Ctx has no clock (a runner gives one through Env)").locale()
+    }
+
     /// `performance.now()`.
     ///
     /// # Panics

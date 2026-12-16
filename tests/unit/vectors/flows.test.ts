@@ -327,9 +327,10 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
       const out = path.join(dir!, '_flows')
       fs.mkdirSync(out, { recursive: true })
       const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+      const locale = new Intl.NumberFormat().resolvedOptions().locale
       fs.writeFileSync(
         path.join(out, `${name}.json`),
-        JSON.stringify({ format: VECTOR_FORMAT, name, source, doc, dateOrigin: DATE_ORIGIN, timeZone, frames } satisfies FlowVectorFile),
+        JSON.stringify({ format: VECTOR_FORMAT, name, source, doc, dateOrigin: DATE_ORIGIN, timeZone, locale, frames } satisfies FlowVectorFile),
       )
     } finally {
       unwatch()

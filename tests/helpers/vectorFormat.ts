@@ -15,6 +15,8 @@ export interface NodeVectorFile {
   source: string
   /** The zone `Date`'s local time was in while recording (IANA name, as Intl reports it). */
   timeZone: string
+  /** The default locale `Intl` formatted and compared in (`Intl.NumberFormat().resolvedOptions()`). */
+  locale: string
   cases: VectorCase[]
 }
 
@@ -466,6 +468,8 @@ export interface FlowVectorFile {
   dateOrigin: number
   /** The zone `Date`'s local time was in while recording (IANA name, as Intl reports it). */
   timeZone: string
+  /** The default locale `Intl` formatted and compared in. */
+  locale: string
   frames: FlowFrame[]
 }
 

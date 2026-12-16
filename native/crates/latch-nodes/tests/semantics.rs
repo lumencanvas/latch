@@ -411,3 +411,104 @@ fn json_parse_errors() {
     println!("JSON.parse errors: {} texts, {} differ", rows.len(), failures.len());
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+/// `Intl` as Format Number and Array Sort use it (`_semantics/intl.json`), through `latch-intl`.
+///
+/// V8 formats with ICU4C and its CLDR, the port with ICU4X and the CLDR it compiles in, so the
+/// two differ where the releases do. What must match exactly: every error, the default locale and
+/// English, and both collators over the whole corpus. The rest is counted, and must stay under the
+/// difference measured when this was written.
+#[test]
+fn intl_number_formats() {
+    use latch_intl::number::{NumberFormat, Style};
+    let Some(dir) = vectors_dir() else { return };
+    let path = dir.join("_semantics/intl.json");
+    let Ok(text) = fs::read_to_string(&path) else {
+        assert!(common::skip_allowed(), "{} missing", path.display());
+        return;
+    };
+    let doc: J = serde_json::from_str(&text).unwrap();
+    let default = doc["locale"].as_str().unwrap();
+    let values: Vec<f64> = doc["values"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| match decode(v).unwrap() {
+            Value::Num(n) => n,
+            other => panic!("not a number: {other:?}"),
+        })
+        .collect();
+    // Where the two CLDR releases differ (measured): currency symbols (`USD 0` in es-MX, `0 JPY`
+    // in sv-SE, ICU4X's `US$` and `JP¥`), de-CH's group separator (’ against '), Bengali's
+    // grouping in percents, and the Arabic digits' percent sign and bidi marks. Everything else,
+    // and every error, must match.
+    let data_differs = [
+        "ar-EG",
+        "ar-SA",
+        "bn-BD",
+        "de-CH",
+        "en-u-nu-arab",
+        "es-ES",
+        "es-MX",
+        "fa-IR",
+        "fr-FR",
+        "it-IT",
+        "mo",
+        "pl-PL",
+        "sv-SE",
+    ];
+    let (mut checks, mut differ, mut failures) = (0, Vec::new(), Vec::new());
+    for row in doc["formats"].as_array().unwrap() {
+        let locale = row["locale"].as_str().unwrap();
+        let style = match row["style"].as_str().unwrap() {
+            "percent" => Style::Percent,
+            "currency" => Style::Currency,
+            _ => Style::Decimal,
+        };
+        let currency = row["currency"].as_str().unwrap();
+        let d = u8::try_from(row["d"].as_u64().unwrap()).unwrap();
+        let made = latch_intl::resolve(locale, default).and_then(|l| NumberFormat::new(&l, style, currency, d));
+        let what = format!("{locale:?} {style:?} {currency} {d}");
+        match (made, row.get("error")) {
+            (Err(got), Some(want)) => {
+                checks += 1;
+                if want.as_str() != Some(got.as_str()) {
+                    failures.push(format!("{what}: expected error {want}, got {got:?}"));
+                }
+            }
+            (Err(got), None) => failures.push(format!("{what}: expected a format, got error {got:?}")),
+            (Ok(_), Some(want)) => failures.push(format!("{what}: expected error {want}")),
+            (Ok(f), None) => {
+                for (x, want) in values.iter().zip(row["results"].as_array().unwrap()) {
+                    checks += 1;
+                    let got = f.format(*x);
+                    if want.as_str() != Some(got.as_str()) {
+                        let line = format!("{what} {x}: expected {want}, got {got:?}");
+                        if data_differs.contains(&locale) { differ.push(line) } else { failures.push(line) }
+                    }
+                }
+            }
+        }
+    }
+    let strings: Vec<&str> = doc["strings"].as_array().unwrap().iter().map(|s| s.as_str().unwrap()).collect();
+    let resolved = latch_intl::resolve("", default).unwrap();
+    for (key, natural) in [("plain", false), ("natural", true)] {
+        let collator = latch_intl::collate::Collator::new(&resolved, natural);
+        for (i, a) in strings.iter().enumerate() {
+            for (j, b) in strings.iter().enumerate() {
+                checks += 1;
+                let want = doc[key][i][j].as_i64().unwrap();
+                let got = collator.compare(a, b) as i64;
+                if want != got {
+                    failures.push(format!("{key} compare({a:?}, {b:?}): expected {want}, got {got}"));
+                }
+            }
+        }
+    }
+    println!("Intl: {checks} checks, {} differ in other locales, {} must-match failures", differ.len(), failures.len());
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+    // Measured 2026-12-16 (ICU 77.1 / CLDR 47 against ICU4X 2.4): see latch-intl's docs.
+    assert!(differ.len() <= DIFFER_BUDGET, "{} differ, over the {DIFFER_BUDGET} measured", differ.len());
+}
+
+const DIFFER_BUDGET: usize = 2788;

@@ -23,13 +23,36 @@ pub trait Clock: Send {
     fn time_zone(&self) -> &TimeZone {
         TimeZone::system()
     }
+    /// The default locale `Intl` formats and compares in when a node names none: `en-US`, as Node
+    /// takes it under `LANG=C`. A live host's is the system's; a replay's is the one its vectors
+    /// were recorded in.
+    fn locale(&self) -> &str {
+        "en-US"
+    }
 }
 
 /// The engine's clock. `Date.now()` is the wall clock. `performance.now()` is the reading the
 /// frame was run at, so a simulated run (the CLI's) reads the same time its frames carry.
-#[derive(Default)]
 pub struct SystemClock {
     frame_ms: f64,
+    locale: String,
+}
+
+impl Default for SystemClock {
+    fn default() -> Self {
+        SystemClock { frame_ms: 0.0, locale: system_locale() }
+    }
+}
+
+/// The system's locale as Node and Chrome on Linux take it: `LC_ALL`, `LC_MESSAGES`, then `LANG`
+/// (`de_DE.UTF-8` → `de-DE`); `en-US` without one, or for `C` and `POSIX`.
+#[must_use]
+pub fn system_locale() -> String {
+    let raw = ["LC_ALL", "LC_MESSAGES", "LANG"].iter().find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty()));
+    let tag = raw.as_deref().and_then(|r| r.split(['.', '@']).next()).unwrap_or("").replace('_', "-");
+    let well_formed = !tag.is_empty()
+        && tag.split('-').all(|p| !p.is_empty() && p.len() <= 8 && p.bytes().all(|b| b.is_ascii_alphanumeric()));
+    if well_formed && tag != "C" && tag != "POSIX" { tag } else { "en-US".into() }
 }
 
 impl Clock for SystemClock {
@@ -41,5 +64,8 @@ impl Clock for SystemClock {
     }
     fn performance_now(&mut self) -> f64 {
         self.frame_ms
+    }
+    fn locale(&self) -> &str {
+        &self.locale
     }
 }

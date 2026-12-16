@@ -16,17 +16,18 @@ impl Node for Changed {
         let value = ctx.input("value").clone();
         let threshold = ctx.num("threshold", 0.0);
         // Deadband: measured from the last value passed on, so a slow drift still adds up.
-        if let (Value::Num(v), Some(Value::Num(p))) = (&value, &self.prev) {
-            if threshold > 0.0 && v.is_finite() {
-                let moved = (v - p).abs() >= threshold;
-                if moved {
-                    self.prev = Some(value.clone());
-                }
-                return Ok(outputs([
-                    ("result", if moved { value } else { Value::Undefined }),
-                    ("changed", Value::Num(if moved { 1.0 } else { 0.0 })),
-                ]));
+        if let (Value::Num(v), Some(Value::Num(p))) = (&value, &self.prev)
+            && threshold > 0.0
+            && v.is_finite()
+        {
+            let moved = (v - p).abs() >= threshold;
+            if moved {
+                self.prev = Some(value.clone());
             }
+            return Ok(outputs([
+                ("result", if moved { value } else { Value::Undefined }),
+                ("changed", Value::Num(if moved { 1.0 } else { 0.0 })),
+            ]));
         }
         let has_changed = match &self.prev {
             None => value != Value::Undefined,

@@ -484,4 +484,39 @@ describe('native node definitions (npm run docs:native)', () => {
     const text = `[\n${effects.map(([key, code]) => JSON.stringify({ key, code })).join(',\n')}\n]\n`
     await expect(text).toMatchFileSnapshot(resolve(ROOT, 'native/defs/effects.json'))
   })
+
+  // What V8 resolves a locale to, for Format Number and Array Sort (`latch-intl`): the languages
+  // its ICU has data for (Intl falls back to the default locale for any other) and the locales
+  // whose "not a number" or infinity isn't NaN or ∞. Written by the ICU the file names, since
+  // another Node's ICU may know other languages: under a different one this is skipped.
+  const intlFile = resolve(ROOT, 'native/defs/intl.json')
+  const intlIcu = existsSync(intlFile) ? (JSON.parse(readFileSync(intlFile, 'utf8')) as { icu?: string }).icu : undefined
+  it.skipIf(intlIcu !== undefined && intlIcu !== process.versions.icu)('native/defs/intl.json', async () => {
+    const letters = 'abcdefghijklmnopqrstuvwxyz'
+    const probes: string[] = []
+    for (const a of letters) for (const b of letters) {
+      probes.push(a + b)
+      for (const c of letters) probes.push(a + b + c)
+    }
+    const languages = Intl.NumberFormat.supportedLocalesOf(probes).sort()
+    const show = (tag: string, x: number) => new Intl.NumberFormat(tag).format(x)
+    const scripts = ['Hant', 'Hans', 'Latn', 'Cyrl', 'Arab', 'Deva', 'Beng', 'Guru', 'Adlm', 'Olck', 'Mtei', 'Tfng', 'Vaii', 'Shaw']
+    const tags = [...languages]
+    for (const l of languages) {
+      for (const s of scripts) {
+        const t = `${l}-${s}`
+        try {
+          if (show(t, NaN) !== show(l, NaN) || show(t, Infinity) !== show(l, Infinity)) tags.push(t)
+        } catch {
+          // Not a tag this language takes.
+        }
+      }
+    }
+    // Regions too, where one differs from its language (fa-AF).
+    for (const t of ['fa-AF', 'zh-TW', 'zh-HK', 'uz-AF', 'pa-PK', 'sr-ME']) if (!tags.includes(t)) tags.push(t)
+    const differing = (x: number, plain: string) =>
+      Object.fromEntries(tags.map((t) => [t, show(t, x)] as const).filter(([t, s]) => s !== plain && (!t.includes('-') || s !== show(t.split('-')[0], x))))
+    const doc = { icu: process.versions.icu, cldr: process.versions.cldr, languages, nan: differing(NaN, 'NaN'), infinity: differing(Infinity, '∞') }
+    await expect(`${JSON.stringify(doc, null, 1)}\n`).toMatchFileSnapshot(intlFile)
+  })
 })

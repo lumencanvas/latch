@@ -328,10 +328,10 @@ fn prepare(
             missing.join(", ")
         ));
     }
-    if let Some(only) = &args.only {
-        if let Some(bad) = only.iter().find(|id| engine.visible().all(|n| n != id.as_str())) {
-            return Err(format!("--only: no node {bad} in the flow"));
-        }
+    if let Some(only) = &args.only
+        && let Some(bad) = only.iter().find(|id| engine.visible().all(|n| n != id.as_str()))
+    {
+        return Err(format!("--only: no node {bad} in the flow"));
     }
     let ids: Vec<String> =
         engine.visible().map(str::to_owned).filter(|id| args.only.as_ref().is_none_or(|o| o.contains(id))).collect();

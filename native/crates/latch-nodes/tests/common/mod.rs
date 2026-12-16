@@ -310,6 +310,7 @@ pub struct RecordedClock {
     date: Readings,
     perf: Readings,
     zone: latch_core::TimeZone,
+    locale: String,
 }
 
 impl RecordedClock {
@@ -319,7 +320,14 @@ impl RecordedClock {
             date: Readings::new("Date.now()", &frame["dateNow"]),
             perf: Readings::new("performance.now()", &frame["perfNow"]),
             zone: latch_core::TimeZone::utc(),
+            locale: "en-US".into(),
         }
+    }
+
+    /// In the default locale a vector file was recorded in ([`recorded_locale`]).
+    pub fn in_locale(mut self, locale: &str) -> Self {
+        locale.clone_into(&mut self.locale);
+        self
     }
 
     /// In the zone a vector file was recorded in (its `timeZone`; UTC in files from before it).
@@ -348,6 +356,15 @@ impl latch_core::Clock for RecordedClock {
     fn time_zone(&self) -> &latch_core::TimeZone {
         &self.zone
     }
+    fn locale(&self) -> &str {
+        &self.locale
+    }
+}
+
+/// The default locale a vector file was recorded in: its `locale`, or `en-US` in files from
+/// before it (every one was recorded in `en-US`).
+pub fn recorded_locale(doc: &serde_json::Value) -> String {
+    doc["locale"].as_str().unwrap_or("en-US").to_owned()
 }
 
 /// The zone a vector file was recorded in.

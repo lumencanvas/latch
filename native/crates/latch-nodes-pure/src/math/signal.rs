@@ -103,10 +103,10 @@ impl Node for Integral {
             state.sum = 0.0;
         } else {
             state.sum += value * dt;
-            if let (Some(min), Some(max)) = (min, max) {
-                if max > min {
-                    state.sum = js_min(max, js_max(min, state.sum));
-                }
+            if let (Some(min), Some(max)) = (min, max)
+                && max > min
+            {
+                state.sum = js_min(max, js_max(min, state.sum));
             }
         }
         Ok(outputs([("integral", Value::Num(state.sum))]))

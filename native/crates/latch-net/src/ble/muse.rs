@@ -171,11 +171,11 @@ impl Aligner {
         if samples.is_empty() {
             return;
         }
-        if let Some(n) = self.newest {
-            if wrap_diff(counter, n).abs() > MAX_LAG * 4 {
-                self.pending.clear();
-                self.newest = Some(counter);
-            }
+        if let Some(n) = self.newest
+            && wrap_diff(counter, n).abs() > MAX_LAG * 4
+        {
+            self.pending.clear();
+            self.newest = Some(counter);
         }
         let at = match self.pending.iter().position(|(k, _)| *k == counter) {
             Some(at) => at,

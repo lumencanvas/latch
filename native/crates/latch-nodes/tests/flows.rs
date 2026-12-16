@@ -5,7 +5,7 @@
 
 mod common;
 
-use common::{Cmp, DRIFT, RecordedDraws, compare, compare_within, merge, recorded_zone, vectors_dir};
+use common::{Cmp, DRIFT, RecordedDraws, compare, compare_within, merge, recorded_locale, recorded_zone, vectors_dir};
 use latch_core::RandomSource;
 use latch_core::engine::Engine;
 use latch_core::flow::Flow;
@@ -43,7 +43,12 @@ fn replay_flows() {
         // them, kept across Stop and Play.
         engine.set_net(Box::new(common::net::RecordedNet::default()));
         if let Some(origin) = rec["dateOrigin"].as_f64() {
-            engine.set_clock(Box::new(FlowClock { origin, frame_ms: 0.0, zone: recorded_zone(&rec) }));
+            engine.set_clock(Box::new(FlowClock {
+                origin,
+                frame_ms: 0.0,
+                zone: recorded_zone(&rec),
+                locale: recorded_locale(&rec),
+            }));
         }
         let missing = engine.missing_executors();
         assert!(missing.is_empty(), "{name} uses types with no native executor: {missing:?}");
@@ -317,6 +322,7 @@ struct FlowClock {
     origin: f64,
     frame_ms: f64,
     zone: latch_core::TimeZone,
+    locale: String,
 }
 
 impl latch_core::Clock for FlowClock {
@@ -331,5 +337,8 @@ impl latch_core::Clock for FlowClock {
     }
     fn time_zone(&self) -> &latch_core::TimeZone {
         &self.zone
+    }
+    fn locale(&self) -> &str {
+        &self.locale
     }
 }

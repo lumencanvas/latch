@@ -363,3 +363,47 @@ describe.skipIf(!dir)('value semantics', () => {
     fs.writeFileSync(path.join(out, 'values.json'), JSON.stringify({ format: VECTOR_FORMAT, rows }))
   })
 })
+
+/**
+ * `Intl` as Format Number and Array Sort use it (`latch-intl`): the options Format Number builds,
+ * over locales, styles, currencies, digits and awkward numbers; and both of Array Sort's collators
+ * over a corpus of strings, as every pair's comparison. V8's ICU and ICU4X carry different CLDR
+ * releases, so `latch-nodes/tests/semantics.rs` measures how many differ rather than demanding none.
+ */
+const INTL_LOCALES = ['', 'en-US', 'en-GB', 'en-IN', 'de-DE', 'de-CH', 'fr-FR', 'fr-CA', 'es-ES', 'es-MX', 'it-IT', 'pt-BR', 'nl-NL', 'sv-SE', 'pl-PL', 'ru-RU', 'ja-JP', 'zh-CN', 'zh-TW', 'ko-KR', 'ar-EG', 'ar-SA', 'hi-IN', 'th-TH', 'tr-TR', 'he-IL', 'fa-IR', 'bn-BD', 'gi', 'x', 'de', 'en', 'ar', 'zz-ZZ', 'en-u-nu-arab', 'und', 'iw', 'EN-us', 'en_US', 'i-klingon', 'en--US', 'abcdefghi', 'root', 'de-1996', 'sr-Latn-RS', 'zh-Hant', '-en', 'en-', 'en-US-', 'en-x-private', 'x-private', 'en-US-u-nu-thai', 'qaa', 'mo', 'en-a', 'en-a-b', 'en-u', 'en-u-', 'en-US-x', 'en-u-ca-', 'und-', 'EN-a-', 'en-12', 'en-123', 'art-lojban', 'zh-min-nan', 'en-gb-oed', 'a', '1', 'é', 'en US', 'en-Latn-US-fonipa-', 'en-Latn-x']
+const INTL_VALUES = [0, 0.37, -0.37, 1234.5678, -1234567.891, 1e21, 1.005, 2.5, -2.5, -0, NaN, Infinity, -Infinity, 0.000001, 123456789012345680000, 0.125, 1e-7, 9.995, 5e-324]
+const COLLATE = ['', ' ', 'a', 'A', 'b', 'B', 'á', 'Á', 'ä', 'z', 'Z', 'ß', 'ss', 'æ', 'ae', 'item2', 'item10', 'Item2', 'item02', 'a1', 'a01', 'a 1', 'a-1', 'a_1', '1', '01', '10', '2', '-1', '1.5', '1e3', 'abc', 'abd', 'ab', 'Abc', 'résumé', 'resume', 'Resume', 'co-op', 'coop', 'naïve', '😀', '日本', '中文', 'ı', 'I', 'İ', 'ﬁ', 'fi', '[object Object]', 'null', 'undefined', 'true', 'NaN']
+
+describe.skipIf(!dir)('Intl number formats and collation', () => {
+  it('writes the table', () => {
+    const formats = []
+    for (const locale of INTL_LOCALES) {
+      for (const style of ['decimal', 'percent', 'currency']) {
+        for (const currency of style === 'currency' ? ['USD', 'EUR', 'JPY', 'GBP', 'ABC', 'BHD', 'usd', 'x', 'US D'] : ['USD']) {
+          for (const d of [0, 2, 5, 20]) {
+            const options: Intl.NumberFormatOptions = { minimumFractionDigits: d, maximumFractionDigits: d }
+            if (style === 'percent') options.style = 'percent'
+            else if (style === 'currency') Object.assign(options, { style: 'currency', currency })
+            let nf: Intl.NumberFormat
+            try {
+              nf = new Intl.NumberFormat(locale || undefined, options)
+            } catch (e) {
+              formats.push({ locale, style, currency, d, error: (e as Error).message })
+              continue
+            }
+            formats.push({ locale, style, currency, d, results: INTL_VALUES.map((v) => nf.format(v)) })
+          }
+        }
+      }
+    }
+    const plain = new Intl.Collator()
+    const natural = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
+    const compare = (c: Intl.Collator) => COLLATE.map((a) => COLLATE.map((b) => c.compare(a, b)))
+    const out = path.join(dir!, '_semantics')
+    fs.mkdirSync(out, { recursive: true })
+    fs.writeFileSync(
+      path.join(out, 'intl.json'),
+      JSON.stringify({ format: VECTOR_FORMAT, icu: process.versions.icu, locale: new Intl.NumberFormat().resolvedOptions().locale, values: INTL_VALUES.map(encodeValue), formats, strings: COLLATE, plain: compare(plain), natural: compare(natural) }),
+    )
+  })
+})

@@ -11,7 +11,7 @@ The plan of record stays `RUST_REWORK_PLAN_2026-12.md` (phases N0–N8) and
 | Area | Native | Left |
 |---|---|---|
 | logic, math, string, code, subflows, messaging, conduyt, projection, timing | all (116) | none |
-| data | 39/42 | array-sort, format-number (ICU), texture-to-data |
+| data | 41/42 | texture-to-data |
 | connectivity, clasp | 23/27 | midi-file-player, midi-file-recorder, clasp-video-send/-receive |
 | inputs | 13/19 | audio-input, device-motion, file-open, location, screen-capture, xr-input |
 | visual | 46/52 | image-loader, snapshot, texture-display, video-player, webcam, webcam-snapshot |
@@ -256,7 +256,8 @@ no light native route, so its nodes may stay in the browser.
   `native/flows/scenes.latch` and `scenes-subflows.latch`; no shipped flow uses it;
 - retrieve and vector-memory: done 2026-12-16 (`latch_nodes_pure::ai`, on a port of V8's sort,
   `latch_value::sort`);
-- format-number and array-sort once ICU is decided;
+- format-number and array-sort: done 2026-12-16 (night) on ICU4X (`latch-intl`), his ICU call taken
+  as recommended; completes github-stars;
 - clock with sun times: done 2026-12-16, on `Date`'s local time in any zone
   (`latch_value::date`, `latch_core::TimeZone` on jiff, checked against V8 in 16 zones) and a port
   of suncalc's sunrise and sunset (`latch_nodes_pure::sun`, exact on 15,732 days and places);

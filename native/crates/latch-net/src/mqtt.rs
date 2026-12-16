@@ -196,11 +196,12 @@ impl Node for Mqtt {
             self.sub = Some(Sub { connection_id: connection_id.clone(), topic: topic.clone(), listener });
         }
         // A cleared topic lets go of everything.
-        if !topic.truthy() && existing {
-            if let Some(old) = self.sub.take() {
-                drain(net, &old, &mut state.inbox);
-                release(net, old);
-            }
+        if !topic.truthy()
+            && existing
+            && let Some(old) = self.sub.take()
+        {
+            drain(net, &old, &mut state.inbox);
+            release(net, old);
         }
 
         // Publish on the trigger's rising edge only.

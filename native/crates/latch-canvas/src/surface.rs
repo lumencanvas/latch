@@ -178,10 +178,11 @@ impl Surface {
 
     fn draw(&mut self, shape: Shape, colour: Option<Rgba>) {
         let Surface { pixmap: Some(canvas), state, .. } = self else { return };
-        if state.shadow_color.a > 0.0 && state.shadow_blur > 0.0 {
-            if let Some((shadow, x, y)) = shadow(&shape, colour, state, canvas.width(), canvas.height()) {
-                composite(canvas, &shadow, x, y, state);
-            }
+        if state.shadow_color.a > 0.0
+            && state.shadow_blur > 0.0
+            && let Some((shadow, x, y)) = shadow(&shape, colour, state, canvas.width(), canvas.height())
+        {
+            composite(canvas, &shadow, x, y, state);
         }
         if state.composite == BlendMode::SourceOver {
             render(canvas, &shape, colour, state.global_alpha as f32);

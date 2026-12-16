@@ -1,5 +1,26 @@
 # What waits on you (2026-12-16)
 
+## Calls made 2026-12-16 (night), on his "make the right calls"
+
+He handed the calls below over for this session ("make the right calls. get as many nodes as can
+be made rust into it"). Each was taken as recommended, and any of them can be reversed:
+
+- **ICU (4): ICU4X.** Done the same night: `latch-intl`, Format Number and Array Sort native.
+- **Asset contract (3): accepted as proposed.** `--assets <dir>` with no default, `--pick`,
+  `--out`, `--store <file>` with no default. Export with files on `main` stays his: nothing goes
+  to `main` from this branch.
+- **PNG bytes: the pixels are the contract,** not the encoder's bytes.
+- **Browser-only list (8): accepted.** Editor faces get native no-ops.
+- **Audio (1): bellowsjs 1.0.0 in the app on this branch, route B first.** The C++ comes from the
+  bellowsjs repo at `v1.0.0`.
+- **Camera:** no macOS permission prompt was raised. Webcam is ported against a scripted camera;
+  a live camera stays his check.
+- **The webhid blue-drop bug:** not reported upstream. Filing it is outward-facing, so it stays
+  his.
+- **MSRV 1.85 → 1.88:** ICU4X's percent and currency data (`icu_experimental`) needs 1.88. CI
+  builds on 1.95, so nothing changes there. Clippy's `collapsible_if` now folds `if let` chains;
+  13 places were folded.
+
 Every port that needed no call of yours is native now: 250 of 408 nodes, 25 of 107 shipped flows
 (Stream Deck was the last, this evening). Everything below is yours. They are ordered by how much
 each one unblocks, with a recommendation each (from the plan named, or marked as mine) and where the
@@ -42,7 +63,7 @@ Two more questions sit with the asset contract:
 
 | # | Call | Unblocks | Recommendation |
 |---|---|---|---|
-| 4 | **ICU** for format-number and array-sort (`Intl` number formats and collation) | 2 nodes, 1 flow (github-stars) | Mine: ICU4X, Unicode's own Rust ICU. Its data is large and only this flow needs it, so it can wait. |
+| 4 | ~~**ICU** for format-number and array-sort~~ | Done 2026-12-16 (night) on ICU4X, completing github-stars | `latch-intl`; V8's table measured in `_semantics/intl.json` (see HANDOFF). |
 | 5 | **N7, the in-page models:** their cache is part of the asset contract (3). Also: how close to Chrome's JPEG must a picture sent to an endpoint be (LLM's Image input, Image Captioning and Vision-Language on an endpoint)? | 17 model nodes through ort; text-generation completes llm-poem | The contract as proposed. Mine: for JPEG, as for PNG, the decoded pixels within a tolerance, since the bytes can't match. |
 | 6 | **Encoders:** ffmpeg from the system or bundled | 9 nodes (records, CLASP video, ffmpeg) | Native through ffmpeg, because the ffmpeg nodes are already ffmpeg.wasm. System or bundled is the open question. |
 | 7 | **OpenCV** as a dependency | 9 cv-* nodes, 5 flows | Native, pinned to the app's opencv.js version, if you accept its size and the Linux CI setup. |

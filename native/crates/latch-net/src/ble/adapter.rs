@@ -386,10 +386,10 @@ impl Adapter {
                         let actual = self.characteristics.get(key).map(|(_, c)| c.uuid.as_str());
                         (actual == Some(characteristic.as_str())).then(|| (key.clone(), format.clone()))
                     });
-                    if let Some((key, format)) = key {
-                        if fits(&format, bytes.len()) {
-                            self.notes.push((key, bytes));
-                        }
+                    if let Some((key, format)) = key
+                        && fits(&format, bytes.len())
+                    {
+                        self.notes.push((key, bytes));
                     }
                 }
             }

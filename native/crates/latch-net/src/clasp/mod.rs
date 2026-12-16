@@ -819,16 +819,15 @@ impl Node for ClaspConnectionNode {
                 pool.conns[i].1.manually_disconnected = false;
             }
             let c = &pool.conns[i].1;
-            if connect_trigger
+            if (connect_trigger
                 || (auto_connect
                     && c.status == Status::Disconnected
                     && c.reconnect_timer.is_none()
-                    && !c.manually_disconnected)
+                    && !c.manually_disconnected))
+                && let Err(e) = pool.connect(i, io, now)
             {
-                if let Err(e) = pool.connect(i, io, now) {
-                    i = pool.conn_by_key(key).expect("kept");
-                    pool.conns[i].1.error = Value::Str(e);
-                }
+                i = pool.conn_by_key(key).expect("kept");
+                pool.conns[i].1.error = Value::Str(e);
             }
             let i = pool.conn_by_key(key).expect("kept");
             if disconnect_trigger {

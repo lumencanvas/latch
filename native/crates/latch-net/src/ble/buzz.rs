@@ -97,12 +97,11 @@ fn extract_json_objects(buf: &[u16]) -> (Vec<Value>, Vec<u16>) {
             depth += 1;
         } else if c == u16::from(b'}') && depth > 0 {
             depth -= 1;
-            if depth == 0 {
-                if let Some(s) = start.take() {
-                    if let Ok(v) = json::parse(&String::from_utf16_lossy(&buf[s..=i])) {
-                        objects.push(v);
-                    }
-                }
+            if depth == 0
+                && let Some(s) = start.take()
+                && let Ok(v) = json::parse(&String::from_utf16_lossy(&buf[s..=i]))
+            {
+                objects.push(v);
             }
         }
     }
@@ -568,12 +567,13 @@ impl Node for Buzz {
                     move |io| async move { l.vibrate(&io, frame, min_byte, max_byte).await },
                 );
             }
-            if let Value::Str(hex) = &led {
-                if !hex.is_empty() && *hex != self.last_led {
-                    self.last_led = hex.clone();
-                    let (l, hex) = (link.clone(), hex.clone());
-                    self.tasks.spawn(net, timers_now, move |io| async move { l.set_led(&io, hex).await });
-                }
+            if let Value::Str(hex) = &led
+                && !hex.is_empty()
+                && *hex != self.last_led
+            {
+                self.last_led = hex.clone();
+                let (l, hex) = (link.clone(), hex.clone());
+                self.tasks.spawn(net, timers_now, move |io| async move { l.set_led(&io, hex).await });
             }
         } else {
             self.motors = zeros();

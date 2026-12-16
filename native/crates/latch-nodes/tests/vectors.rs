@@ -8,7 +8,9 @@
 mod common;
 
 use common::net::RecordedNet;
-use common::{Cmp, RecordedClock, RecordedDraws, compare, compare_within, merge, recorded_zone, vectors_dir};
+use common::{
+    Cmp, RecordedClock, RecordedDraws, compare, compare_within, merge, recorded_locale, recorded_zone, vectors_dir,
+};
 use latch_core::errors::{CurrentError, ErrorEvent, ErrorEvents};
 use latch_core::shared::SharedState;
 use latch_core::{Ctx, EdgeState, Env, Outputs};
@@ -129,6 +131,7 @@ fn replay() {
             assert_eq!(doc["format"], json!(1), "{}: unknown vector format", file.display());
             let source = doc["source"].as_str().unwrap_or("?").to_owned();
             let zone = recorded_zone(&doc);
+            let locale = recorded_locale(&doc);
             st.files += 1;
             let cases = doc["cases"].as_array().cloned().unwrap_or_default();
             let Some(p) = ported else {
@@ -169,7 +172,7 @@ fn replay() {
                     let mut inputs = decode_map(&frame["inputs"]).unwrap();
                     let controls = decode_map(&frame["controls"]).unwrap();
                     let mut draws = RecordedDraws::new(&frame["random"]);
-                    let mut clock = RecordedClock::new(frame).in_zone(&zone);
+                    let mut clock = RecordedClock::new(frame).in_zone(&zone).in_locale(&locale);
                     let errors = recorded_errors(&frame["errors"]);
                     let node_id = case["nodeId"].as_str().unwrap_or("");
                     // Stopped and played again before the frame (net.test.ts's `stop`), once the
