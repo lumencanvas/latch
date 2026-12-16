@@ -51,6 +51,18 @@ export function getScale(theory: TheoryModule, root: string, name: string): Scal
   return scale
 }
 
+/**
+ * Test hook for the vector grid's `prepare`: the theory loaded, as a running flow (and the native
+ * port) has it, and the Scale cache emptied. That cache keys on `${root}|${name}`, so a numeric
+ * root and the same digits as a string share an entry: `new Scale('0', …)` throws, but not once
+ * `new Scale(0, …)` has filled `0|major`. Emptying it before each node keeps what one node records
+ * from hanging on which nodes ran before it.
+ */
+export async function __loadTheoryForTest(): Promise<void> {
+  scaleCache.clear()
+  if (!getTheory()) await loading
+}
+
 /** Test hook: inject (or clear) the cached module so nodes can be exercised synchronously. */
 export function __setTheoryForTest(m: TheoryModule | null): void {
   cached = m

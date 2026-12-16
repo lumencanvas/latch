@@ -14,6 +14,7 @@ use latch_core::Node;
 use latch_core::registry::Registry;
 
 pub mod ai;
+pub mod bellows;
 pub mod code;
 pub mod curve;
 pub mod data;

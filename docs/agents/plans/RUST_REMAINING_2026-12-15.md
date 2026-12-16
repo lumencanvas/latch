@@ -181,8 +181,8 @@ tolerance and a by-eye check for text; the logic still replays exactly. Designed
 `CANVAS2D_2026-12-16.md` (three layers: the calls a node makes, replayed exactly; the nodes on
 `latch_core::canvas`; pixels in a new `latch-canvas` crate, text through fontdb and harfrust,
 widths checked against Chrome's), steps E.1–E.5. E.1 and E.2 are done: both nodes are native and
-replay exactly, drawing nothing yet. E.3 (the raster) and E.4 (text: every `measureText` exact)
-are done in `latch-canvas`, which E.5 puts in the renderer. EEG Classify followed the same day, its own
+replay exactly. E.3 (the raster), E.4 (text: every `measureText` exact) and E.5 (the renderer
+keeps the canvases and uploads them) are done 2026-12-16: with `gpu`, both overlays draw. EEG Classify followed the same day, its own
 port on `hackbuild-biosignal`'s core (the Rust the app runs as wasm), and completed
 muse-brain-states.
 
