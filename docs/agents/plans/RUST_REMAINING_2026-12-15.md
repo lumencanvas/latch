@@ -4,9 +4,9 @@ The plan of record stays `RUST_REWORK_PLAN_2026-12.md` (phases N0–N8) and
 `N4_GRAPHICS_2026-12.md`. This sets out the remaining work against measurements taken on
 2026-12-15 at a7c96ae2, and the order to do it in.
 
-## 1. Where it stands (measured 2026-12-16, after HTML Select)
+## 1. Where it stands (measured 2026-12-16, after the overlays)
 
-**Nodes:** 228 of 408 node files native (205 when this plan was written on 2026-12-15).
+**Nodes:** 230 of 408 node files native (205 when this plan was written on 2026-12-15).
 
 | Area | Native | Left |
 |---|---|---|
@@ -15,7 +15,7 @@ The plan of record stays `RUST_REWORK_PLAN_2026-12.md` (phases N0–N8) and
 | connectivity, clasp | 22/27 | midi-file-player, midi-file-recorder, thermal-printer, clasp-video-send/-receive |
 | timing | 15/23 | the bellows-theory nodes (scale-quantize, chord, progression, arpeggiator, melody-walk, cellular-rhythm, chord-detect, lsystem-melody) |
 | inputs | 12/19 | audio-input, device-motion, file-open, location, screen-capture, stream-deck, xr-input |
-| visual | 42/52 | blob-track, image-fx-lut, image-loader, snapshot, text-overlay, texture-display, tracking-overlay, video-player, webcam, webcam-snapshot |
+| visual | 44/52 | blob-track, image-fx-lut, image-loader, snapshot, texture-display, video-player, webcam, webcam-snapshot |
 | outputs | 3/7 | dmx-out, file-save, record-audio, record-video |
 | debug | 2/5 | console, graph, equalizer |
 | ai | 2/29 | N7 (retrieve and vector-memory are native) |
@@ -31,10 +31,12 @@ two-projectors-one-picture, clasp-relay-loopback, mqtt-listener, midi-note-filte
 `LATCH_COVERAGE=1 npx vitest run tests/unit/vectors/coverage.test.ts`: `flowSnippets` from
 `data/flow-snippets.ts`, each node's `data.nodeType` against `native/ported.json`.
 
-What blocks the rest, in flows: audio-output 34, webcam 29, scene-3d/camera-3d/render-3d 28,
-bellows-reverb 18, transform-3d 16, text-overlay 15, bellows-instrument 13, audio-input 12,
-material-3d 11, synth 9, audio-analyzer 7, instances-3d 7, scale-quantize 7, torus-3d 7,
-tracking-overlay 6, mediapipe-face 6.
+What blocks the rest, in flows (re-measured after the overlays): audio-output 34, webcam 29,
+scene-3d/camera-3d/render-3d 28, bellows-reverb 18, transform-3d 16, bellows-instrument 13,
+audio-input 12, material-3d 11, synth 9, audio-analyzer 7, instances-3d 7, scale-quantize 7,
+torus-3d 7, sphere-3d 6, plane-3d 6, mediapipe-face 6, mediapipe-audio 6. Five flows wait on one
+port each: muse-brain-states (eeg-classify), github-stars (format-number), llm-poem
+(text-generation), dmx-breathing-light (dmx-out), webcam-kaleidoscope (webcam).
 
 Which ports complete the most flows (greedy): webcam, mediapipe-face, mediapipe-hand, blob-track,
 store, cv-optical-flow, cv-background-subtraction, text-generation, format-number, dmx-out (one
@@ -177,7 +179,9 @@ shaper. Chrome's text rasterizer can't be matched pixel for pixel, so the pixel 
 tolerance and a by-eye check for text; the logic still replays exactly. Designed 2026-12-16 in
 `CANVAS2D_2026-12-16.md` (three layers: the calls a node makes, replayed exactly; the nodes on
 `latch_core::canvas`; pixels in a new `latch-canvas` crate, text through cosmic-text, widths
-checked against Chrome's), steps E.1–E.5. With eeg-classify it completes muse-brain-states.
+checked against Chrome's), steps E.1–E.5. E.1 and E.2 are done: both nodes are native and replay
+exactly, drawing nothing yet (the raster is E.3–E.5). With eeg-classify it completes
+muse-brain-states.
 
 **F. Media in:** image-loader, webcam, webcam-snapshot, video-player. These need the asset
 contract (how a native flow finds a file or an asset the app keeps in IndexedDB), and webcam

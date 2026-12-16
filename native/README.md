@@ -52,6 +52,16 @@ frame the story's clock says. The replay plays the same events into a recorded h
 host at the start of its frame (`latch_core::net`); in the browser the adapter pushes as things
 arrive, and the recording places each arrival before the frame that sees it.
 
+A node that draws on a 2D canvas (Text Overlay, Tracking Overlay) is recorded as the calls it makes.
+The recorders give happy-dom's canvases a context that logs every call and property set as made
+(`tests/helpers/fakeCanvas.ts`), and each upload logs the canvas's calls since the last as one
+`gfxCanvas` entry with the texture it became, named `<node>/canvas<n>`. `measureText` answers by a
+formula (UTF-16 length × px × 0.6), so layout replays exactly; real text widths are the raster's
+to match. A texture drawn in is logged as the texture (`drawImage(texture#cam, …)`), which is what
+a native canvas draws. Natively a node draws on `latch_core::canvas::Canvas2d`, which hands its
+calls to the host in order (`Gfx::canvas_*`); the replay host logs them the same way. The pixels
+are a separate check (docs/agents/plans/CANVAS2D_2026-12-16.md).
+
 Only nodes listed in `ported.json` are recorded. A test asserts the list equals the Rust registry.
 The record files' shapes are typed in `tests/helpers/vectorFormat.ts`.
 
@@ -327,10 +337,11 @@ Known differences, all documented where they live:
 | Crate | Holds |
 |---|---|
 | `latch-value` | `Value` (undefined, null, bool, f64, string, array, ordered object), JavaScript's semantics (above), the vectors' tagged JSON |
-| `latch-core` | The executor contract (`Ctx`, built from a runner's `Env`; the `Node` trait); `trigger` (`isHigh`, rising edges); `shared` (state nodes share, with lifecycle hooks); `flow` reads a `.latch` v2 document, or a file of several (`exportedFlows`); `expand` (private) replaces Subflow and Replicator nodes with their subflows' nodes (`expandGraph.ts`); `graph` (private) is the flow as it runs: order, wires, instances, each node's carried state; `engine` runs it frame by frame as `ExecutionEngine` does and keeps engine-wide state through edits (`update_graph`); `registry` maps node types to executors, which each node crate adds to (`latch_nodes_pure::register`) |
+| `latch-core` | The executor contract (`Ctx`, built from a runner's `Env`; the `Node` trait); `net` and `gfx`, what a node asks of its host (connections, devices, the renderer); `canvas`, a node's 2D canvas as the calls it makes; `trigger` (`isHigh`, rising edges); `shared` (state nodes share, with lifecycle hooks); `flow` reads a `.latch` v2 document, or a file of several (`exportedFlows`); `expand` (private) replaces Subflow and Replicator nodes with their subflows' nodes (`expandGraph.ts`); `graph` (private) is the flow as it runs: order, wires, instances, each node's carried state; `engine` runs it frame by frame as `ExecutionEngine` does and keeps engine-wide state through edits (`update_graph`); `registry` maps node types to executors, which each node crate adds to (`latch_nodes_pure::register`) |
 | `latch-defs` | Every node's ports, controls and data version, from `defs/nodes.json` (written by `npm run docs:native`; a test fails while it's stale) |
 | `latch-nodes-pure` | The pure nodes: math, logic, string, data, timing, inputs, subflows, the message bus; `sun`, sunrise and sunset (suncalc's, ported) |
 | `latch-net` | The network and device nodes (MQTT, HTTP Request, WebSocket, OSC, CLASP, MIDI In/Out/Clock, Serial Port), on the host's connections, fetch and MIDI (`latch_core::net`); `http_conn`, the HTTP adapter; `live`, the real network, MIDI (`midir`) and serial ports (`serialport`) |
+| `latch-gfx` | The visual nodes, on the host's renderer (`latch_core::gfx`): the effect presets and effect-shader nodes, Shader, Main Output and the special outputs, Feedback and Frame Delay, the pixel readers, the projection warps, and the overlays drawn on a 2D canvas (`overlay` is `overlayCanvas.ts`); `gpu` (feature) is the wgpu renderer |
 | `latch-html` | HTML Select: a page read as Chrome's `DOMParser` reads it (`html5ever`, scripting off, no parser form association), matched as its `querySelectorAll` matches (Servo's `selectors`, with Chrome's pseudo-classes and pseudo-elements; `state` is what each state pseudo-class matches in a parsed page). Not ported: constraint validation (`:valid`, `:invalid`, `:in-range`, `:out-of-range`), which fails with a message saying so |
 | `latch-code` | The nodes that run JavaScript in QuickJS (`rquickjs`): Function and Expression with memory and time limits; CSV, XML and YAML on the app's `formats.ts`; Schedule, its cron patterns on the app's `cron.ts`. Every runtime reads the frame's clock, random source and time zone (`host.rs`, `clock.js`). Not for wasm32 |
 | `latch-nodes` | Every native node, gathered for a host; its tests are the replay (nodes, flows, the semantics table, the math survey) and the registry checks |
