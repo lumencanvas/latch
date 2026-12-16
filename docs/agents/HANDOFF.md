@@ -43,9 +43,14 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
   the 4096 cut, controls clamped as numbers, Progression's reset). Two were missed at first and
   led to the harness change and a story moved onto a clock edge. Full replay, clippy, fmt,
   `eslint .`, vue-tsc clean.
-- **Next:** the rest of G is audio: cpal and audio-output, bellows-reverb, bellows-instrument.
-  That is N6, bellows' C++ by FFI.
-- **Waiting on him:** unchanged.
+- **Next, and a question for him:** the rest of G is audio (N6). Starting it showed the app's
+  bellowsjs 0.5.2 plays TypeScript DSP; the C++ that native FFI would run is what 1.0.0 boots
+  on. So G waits on two of his calls (the remaining plan, §4 item 10): the app on bellowsjs
+  1.0.0, and vendoring bellows' C++ (or a submodule). Meanwhile: I's endpoint path (the LLM
+  nodes' "Your endpoint" engine over an AI Endpoint connection in `--connections`).
+- **CI:** the mac-arm64 Electron build was cancelled on the last three runs without starting
+  (no runner in 15 minutes): GitHub's macOS queue, not the code. Every test job passed.
+- **Waiting on him:** as before, plus §4 item 10.
 
 ## 2026-12-16 (morning, later): Canvas 2D E.5, the overlays drawn by the renderer (branch `rust-rework`)
 

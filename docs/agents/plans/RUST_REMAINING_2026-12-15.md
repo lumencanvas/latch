@@ -197,6 +197,15 @@ needs the camera, which raises a macOS permission prompt. Both are his to approv
   exactly, 8/8 sabotages caught. On the way the grid learned to record what a node does after
   it throws (b1787341);
 - then cpal and audio-output, bellows-reverb and bellows-instrument (the 34, 18 and 13 flows).
+  **Found 2026-12-16, before starting:** the app ships bellowsjs 0.5.2, whose DSP is TypeScript
+  (the C++ was the opt-in bellows-wasm package, which LATCH doesn't use). bellowsjs 1.0.0
+  (2026-12-11) boots on the C++ kernel as wasm by default, built in double so it plays the
+  TypeScript's samples bit for bit. Native FFI to that C++ matches the app only once the app is
+  on 1.0.0, and the npm package ships no C++, so the native build needs the sources from the
+  bellowsjs repo at the tag. Both are his (§4, 10). Proposed: the app on 1.0.0 on this branch
+  (its API is unchanged, by its own plan; the theory nodes' vectors re-recorded to show nothing
+  moved), the C++ vendored at `v1.0.0` under `native/third_party/bellows` (or a submodule), then
+  the kernel (`bw_k_*`) through FFI checked against bellows.wasm in Node, then cpal.
 
 **H. 3D:** decision 3, then the scene/camera/render trio (28 flows).
 
@@ -240,3 +249,6 @@ no light native route, so its nodes may stay in the browser.
 7. The hardware checks (BLE, gamepads) and a Pi to run on.
 8. The browser-only list: the proposal is `BROWSER_ONLY_2026-12-16.md`.
 9. PRs #34, #35 and #36.
+10. Audio (G): moving the app to bellowsjs 1.0.0 (the C++ kernel as wasm), and how the native
+    build gets bellows' C++ (vendored at the tag, or a submodule); with them, route B's first
+    step can start. Route A or B itself is still the rework plan's decision 2.
