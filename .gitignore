@@ -54,3 +54,6 @@ custom-nodes/*
 native/target/
 native/vectors/
 native/pixels/
+
+# cargo-mutants runs
+native/mutants.out*/
