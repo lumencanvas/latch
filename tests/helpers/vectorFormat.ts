@@ -42,6 +42,9 @@ export interface VectorFrame {
   random?: number[]
   dateNow?: number[]
   perfNow?: number[]
+  /** The node's button presses waiting for the frame (`engine/nodePresses.ts`), which `ctx.trig`
+   *  takes as a rising edge of the trigger of the same name. */
+  presses?: string[]
   /** `errorEvents.ts`, while it holds anything. */
   errors?: ErrorSnapshot
   /** Network traffic (tests/helpers/fakeNet.ts), when there was any. */

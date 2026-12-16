@@ -1527,6 +1527,11 @@ dependencies = [
 ]
 
 [[package]]
+name = "hackbuild-biosignal"
+version = "0.1.0"
+source = "git+https://github.com/hackbuild/hackbuild-browser-ai?rev=5d9bb1f512c41840d5d1382b1c9c63651f8423ec#5d9bb1f512c41840d5d1382b1c9c63651f8423ec"
+
+[[package]]
 name = "half"
 version = "2.7.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2193,6 +2198,7 @@ dependencies = [
 name = "latch-nodes-pure"
 version = "0.0.0"
 dependencies = [
+ "hackbuild-biosignal",
  "indexmap",
  "latch-core",
  "latch-value",

@@ -18,6 +18,7 @@ pub mod code;
 pub mod curve;
 pub mod data;
 pub mod debug;
+pub mod eeg;
 pub mod inputs;
 pub mod logic;
 pub mod math;

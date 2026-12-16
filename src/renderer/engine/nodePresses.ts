@@ -12,6 +12,11 @@ export function press(nodeId: string, name: string): void {
   presses.getOrCreate(nodeId, () => new Set()).add(name)
 }
 
+/** The presses waiting for a node's next frame (the native port's vector recorder keeps them). */
+export function pendingPresses(nodeId: string): string[] {
+  return [...(presses.get(nodeId) ?? [])]
+}
+
 /** Whether `name` was pressed since the last frame; reading it clears it. */
 export function takePress(nodeId: string, name: string): boolean {
   const s = presses.get(nodeId)

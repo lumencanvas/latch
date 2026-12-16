@@ -2,6 +2,7 @@ import { vi } from 'vitest'
 import { createExecutionContext, type ExecutionContext } from '@/engine/ExecutionEngine'
 import { getOverrides } from '@/engine/overrides'
 import { collectedLifecycles } from '@/engine/nodeState'
+import { pendingPresses } from '@/engine/nodePresses'
 import type { NodeSpec } from '@/engine/defineNode'
 
 /**
@@ -57,6 +58,7 @@ interface VectorRecorderHook {
     draws?: number[]
     dateNow?: number[]
     perfNow?: number[]
+    presses?: string[]
   }): void
   reset(): void
 }
@@ -97,9 +99,11 @@ async function runOnce(spec: NodeSpec, opts: RunNodeOptions): Promise<Map<string
   })
   const rec = vectors()
   if (!rec?.wants(spec.definition.id)) return (await spec.executor(ctx)) as Map<string, unknown>
-  // Recording: the same call, watched for clock readings and Math.random draws, then written as a frame.
+  // Recording: the same call, watched for clock readings and Math.random draws, then written as a
+  // frame with the button presses waiting for it (an input the frame doesn't carry).
+  const presses = pendingPresses(nodeId)
   const r = await rec.watch(() => spec.executor(ctx))
-  const base = { companion: opts.companion, inputs: opts.inputs, controls: opts.controls, deltaTime, totalTime, frameCount, draws: r.draws, dateNow: r.dateNow, perfNow: r.perfNow }
+  const base = { companion: opts.companion, inputs: opts.inputs, controls: opts.controls, deltaTime, totalTime, frameCount, draws: r.draws, dateNow: r.dateNow, perfNow: r.perfNow, presses }
   if ('error' in r) {
     rec.record(spec.definition.id, nodeId, { ...base, error: r.error })
     throw r.error

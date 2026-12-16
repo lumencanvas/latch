@@ -168,6 +168,11 @@ fn replay() {
                     let mut clock = RecordedClock::new(frame).in_zone(&zone);
                     let errors = recorded_errors(&frame["errors"]);
                     let node_id = case["nodeId"].as_str().unwrap_or("");
+                    // The node's button presses waiting for the frame (those it didn't take last
+                    // frame are still waiting, and recorded again).
+                    for p in frame["presses"].as_array().into_iter().flatten() {
+                        edges.press(p.as_str().expect("a press is a button's name"));
+                    }
                     net.apply(frame);
                     let mut fed: Option<String> = None;
                     if let Some(c) = frame.get("companion") {

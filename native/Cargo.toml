@@ -24,3 +24,11 @@ regress = { version = "0.12", features = ["utf16"] }
 # float_roundtrip: without it serde_json parses floats lossily (up to 3 ulp), which looks like a
 # math difference and isn't (§1.1). preserve_order: JSON objects keep JavaScript's key order.
 serde_json = { version = "1.0", features = ["float_roundtrip", "preserve_order"] }
+# EEG Classify's core: the Rust crate @hackbuild/biosignal 0.1.2 builds its wasm from, at that
+# release's commit, so training and prediction run the same code (MIT, the app's own author).
+hackbuild-biosignal = { git = "https://github.com/hackbuild/hackbuild-browser-ai", rev = "5d9bb1f512c41840d5d1382b1c9c63651f8423ec" }
+
+# The browser runs hackbuild-biosignal as a release wasm, where integer overflow wraps: a debug
+# build must wrap too, not panic where the app goes on (a zero-sample window's covariance).
+[profile.dev.package.hackbuild-biosignal]
+overflow-checks = false

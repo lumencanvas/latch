@@ -110,6 +110,8 @@ export interface RecordedRun {
   /** What `Date.now()` and `performance.now()` returned during the call, in order. */
   dateNow?: number[]
   perfNow?: number[]
+  /** The node's button presses waiting when the call began (`engine/nodePresses.ts`). */
+  presses?: string[]
 }
 
 /** The scripted network's traffic since the last frame, values tagged; none, without one. */
@@ -257,6 +259,7 @@ export function installVectorRecorder(dir: string): void {
         if (run.draws?.length) frame.random = run.draws
         if (run.dateNow?.length) frame.dateNow = run.dateNow
         if (run.perfNow?.length) frame.perfNow = run.perfNow
+        if (run.presses?.length) frame.presses = run.presses
         const errors = errorSnapshot()
         if (errors) frame.errors = errors
         const net = netRecord()

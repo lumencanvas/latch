@@ -193,6 +193,8 @@ describe.skipIf(!recorder)('network stories', () => {
     Object.defineProperty(navigator, 'bluetooth', { value: fake.bluetooth.api, configurable: true })
     Object.defineProperty(navigator, 'getGamepads', { value: fake.getGamepads, configurable: true })
     const spec = (await mods[file]()).default
+    // What a running flow has ready and the native port always has (a lazily loaded library).
+    await VECTORS[id].prepare?.()
     const stories = VECTORS[id].net ?? []
     for (let i = 0; i < stories.length; i++) {
       resetNodeState()

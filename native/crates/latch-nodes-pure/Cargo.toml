@@ -11,4 +11,5 @@ publish.workspace = true
 latch-value.workspace = true
 latch-core.workspace = true
 indexmap.workspace = true
+hackbuild-biosignal.workspace = true
 

@@ -370,11 +370,12 @@ impl<'a> Ctx<'a> {
         is_high(self.read(id))
     }
 
-    /// `ctx.trig`: the rising edge of the input or control. (A node's own button presses,
-    /// `takePress`, aren't native yet.)
+    /// `ctx.trig`: the rising edge of the input or control, or a press of the node's button of
+    /// the same name. Both are read every frame, so the edge stays current while a button is used.
     pub fn trig(&mut self, id: &str) -> bool {
         let v = self.read(id);
-        self.rising_edge(id, v)
+        let edge = self.rising_edge(id, v);
+        self.edges.take_press(id) || edge
     }
 
     /// `risingEdge(nodeId, key, value)`: true only on a low → high change for `key`.
