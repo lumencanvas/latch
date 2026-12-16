@@ -5,6 +5,7 @@ import { resolve } from 'node:path'
 import { HTML_SELECT_CASES } from '../../chrome/htmlSelectCases'
 import { CANVAS_COLOR_CASES } from '../../chrome/canvasColorCases'
 import { CANVAS_PIXEL_CASES } from '../../chrome/canvasPixelCases'
+import { FONT_STRINGS, TEXT_CASES } from '../../chrome/canvasTextCases'
 
 /**
  * Tables recorded in Chrome for the native core to be checked on, where happy-dom can't stand in
@@ -42,5 +43,18 @@ describe('tables recorded in Chrome', () => {
     expect(table.cases, 'record tests/chrome/canvasPixels.ts again').toEqual(JSON.parse(JSON.stringify(CANVAS_PIXEL_CASES)))
     const pictures = CANVAS_PIXEL_CASES.flatMap((c) => [`${c.name}.png`, ...Object.keys(c.images ?? {}).map((id) => `${c.name}.${id}.png`)])
     expect(pictures.filter((p) => !existsSync(resolve(dir, p)))).toEqual([])
+  })
+
+  it('native/defs/canvas-text.json holds every font string and text case', () => {
+    const table = JSON.parse(readFileSync(resolve(ROOT, 'native/defs/canvas-text.json'), 'utf8')) as {
+      chrome: string
+      fonts: Array<{ font: string }>
+      cases: Array<{ font: string; text: string; baseline?: string; align?: string }>
+    }
+    expect(table.chrome).toMatch(/^Chrome\//)
+    const again = 'record tests/chrome/canvasText.ts again'
+    expect(table.fonts.map((f) => f.font), again).toEqual(FONT_STRINGS)
+    const recorded = table.cases.map(({ font, text, baseline, align }) => ({ font, text, baseline, align }))
+    expect(JSON.parse(JSON.stringify(recorded)), again).toEqual(JSON.parse(JSON.stringify(TEXT_CASES)))
   })
 })

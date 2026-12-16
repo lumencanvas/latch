@@ -16,6 +16,7 @@ mod blend;
 mod blur;
 pub mod color;
 mod coverage;
+pub mod font;
 mod named;
 mod path;
 mod space;
