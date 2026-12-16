@@ -210,8 +210,7 @@ mod tests {
         assert_eq!((chord_name(&c6, false), chord_name(&am7, false)), ("C6".into(), "Am7".into()));
         assert_eq!(detect_chord(&[0.0, 7.0]), None);
         let major = Scale::new(&Value::from("C"), "major").unwrap();
-        let triads: Vec<String> =
-            diatonic_triads(&major).iter().map(|t| chord_to_roman(t, &major).unwrap()).collect();
+        let triads: Vec<String> = diatonic_triads(&major).iter().map(|t| chord_to_roman(t, &major).unwrap()).collect();
         assert_eq!(triads, ["I", "ii", "iii", "IV", "V", "vi", "viio"]);
         let db = chord(1.0, "maj").unwrap();
         assert_eq!(chord_to_roman(&db, &major).unwrap(), "bII");

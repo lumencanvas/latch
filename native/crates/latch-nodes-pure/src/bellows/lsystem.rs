@@ -60,7 +60,12 @@ impl Grower<'_> {
 
 /// `lsystem(axiom, rules, generations).slice(0, keep)`, as UTF-16 units, for plain rules (each
 /// key a single character, as the node's rule parser makes them).
-pub fn grow(axiom: &str, rules: &HashMap<char, String>, generations: usize, keep: usize) -> Result<Vec<u16>, NodeError> {
+pub fn grow(
+    axiom: &str,
+    rules: &HashMap<char, String>,
+    generations: usize,
+    keep: usize,
+) -> Result<Vec<u16>, NodeError> {
     let mut grower = Grower { rules, lengths: HashMap::new() };
     for g in 1..=generations {
         let total = axiom.chars().fold(0u64, |n, c| n.saturating_add(grower.length(c, g)));

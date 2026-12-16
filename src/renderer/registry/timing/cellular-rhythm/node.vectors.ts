@@ -25,10 +25,11 @@ export default defineVectors({
     // The Rule input over the control, changing mid-run (a new automaton).
     run(30, { ...base, width: 4 }, (f) => ({ inputs: { rule: f < 13 ? 90 : 150 } })),
     run(10, { ...base, width: 4 }, (f) => ({ inputs: { rule: [300, -4, '30', 'x', null][f % 5] } })),
-    // Resets, and a reset rising on the frame the rule changes: the build skips reading it, so
-    // the next frame, still high, sees it rise and builds again.
+    // Resets, and a reset rising with the clock on the frame the rule changes: the build skips
+    // reading it, so the next frame, still high, sees it rise and builds again, and the clock after
+    // that plays step 0 again rather than step 1.
     run(30, { ...base, width: 4, rule: 30 }, (f) => ({ inputs: { reset: on([9, 10, 17])(f) } })),
-    run(20, { ...base, width: 4, rule: 30 }, (f) => ({ inputs: { reset: on([6, 7, 8])(f) }, controls: f >= 6 ? { rule: 90 } : {} })),
+    run(20, { ...base, width: 4, rule: 30 }, (f) => ({ inputs: { reset: on([7, 8, 9])(f) }, controls: f >= 7 ? { rule: 90 } : {} })),
     // A seed change matters only to a random start, but rebuilds either way.
     run(20, { ...base, width: 5, start: 'random', seed: 1 }, (f) => ({ controls: f >= 9 ? { seed: 2 } : {} })),
     run(20, { ...base, width: 5, seed: 1 }, (f) => ({ controls: f >= 9 ? { seed: 2 } : {} })),

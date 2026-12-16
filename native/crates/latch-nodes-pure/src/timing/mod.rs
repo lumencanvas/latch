@@ -19,10 +19,10 @@ pub mod scale_quantize;
 pub mod start;
 pub mod step_sequencer;
 pub mod tap_tempo;
+mod theory;
 pub mod time;
 pub mod timeline;
 pub mod timer;
-mod theory;
 
 /// This category's nodes, file by file.
 pub const NODES: &[&[Ported]] = &[

@@ -80,11 +80,8 @@ impl Node for LsystemMelody {
             };
             self.symbols = jsstr::from_units(whole).chars().filter(|c| mapping.contains_key(c)).collect();
             self.degrees = self.symbols.iter().map(|c| mapping[c]).collect();
-            self.sequence = if grown.len() > 256 {
-                jsstr::from_units(&grown[..256]) + "…"
-            } else {
-                jsstr::from_units(&grown)
-            };
+            self.sequence =
+                if grown.len() > 256 { jsstr::from_units(&grown[..256]) + "…" } else { jsstr::from_units(&grown) };
             self.sig = sig;
             self.step = 0;
             self.started = false;
@@ -103,7 +100,8 @@ impl Node for LsystemMelody {
             }
             fire = self.degrees[self.step].is_some();
         }
-        let scale = get_scale(&Value::Str(ctx.str("root", "C")), &Value::Str(ctx.str("scaleName", "minor pentatonic")))?;
+        let scale =
+            get_scale(&Value::Str(ctx.str("root", "C")), &Value::Str(ctx.str("scaleName", "minor pentatonic")))?;
         let deg = if n > 0 { self.degrees[self.step] } else { None };
         let octave = js_max(1.0, js_min(7.0, js_round(ctx.num("octave", 4.0))));
         let note = deg.map_or(60.0, |d| js_max(0.0, js_min(127.0, scale.degree_to_midi(d, octave))));
