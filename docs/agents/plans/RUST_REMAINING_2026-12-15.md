@@ -4,9 +4,9 @@ The plan of record stays `RUST_REWORK_PLAN_2026-12.md` (phases N0–N8) and
 `N4_GRAPHICS_2026-12.md`. This sets out the remaining work against measurements taken on
 2026-12-15 at a7c96ae2, and the order to do it in.
 
-## 1. Where it stands (measured 2026-12-16, after the bellows-theory timing nodes)
+## 1. Where it stands (measured 2026-12-16, after the LLM nodes and the live AI Endpoint)
 
-**Nodes:** 239 of 408 node files native (205 when this plan was written on 2026-12-15).
+**Nodes:** 241 of 408 node files native (205 when this plan was written on 2026-12-15).
 
 | Area | Native | Left |
 |---|---|---|
@@ -17,7 +17,7 @@ The plan of record stays `RUST_REWORK_PLAN_2026-12.md` (phases N0–N8) and
 | visual | 44/52 | blob-track, image-fx-lut, image-loader, snapshot, texture-display, video-player, webcam, webcam-snapshot |
 | outputs | 3/7 | dmx-out, file-save, record-audio, record-video |
 | debug | 2/5 | console, graph, equalizer |
-| ai | 3/29 | N7 (retrieve, vector-memory and eeg-classify are native) |
+| ai | 5/29 | N7 (llm, llm-json, retrieve, vector-memory and eeg-classify are native) |
 | audio | 0/52 | N6 |
 | 3d | 0/33 | decision 3 |
 | characters, opencv, ffmpeg, emulation | 0/26 | later or browser-only |
@@ -211,6 +211,19 @@ needs the camera, which raises a macOS permission prompt. Both are his to approv
 
 **I. AI (N7):** ort with ONNX exports; endpoint LLM nodes are HTTP and come first. MediaPipe has
 no light native route, so its nodes may stay in the browser.
+- I.1, the endpoint path: **done 2026-12-16.** LLM and LLM → JSON are native (`latch_net::chat`,
+  `latch_code::llm_json`), replayed exactly (915 and 942 cases); their Engine's "This GPU" and
+  "Chrome's built-in" answer as a browser without WebGPU or the Prompt API. The live host runs AI
+  Endpoint connections from `--connections` with the app's own chat code in QuickJS
+  (`latch_code::ai_endpoint`, over `latch_net::live_chat`), replayed against the adapter's
+  recorded replies (`_adapters/ai-endpoint.json`) and run end to end against a streaming server
+  (`live_ai_endpoint.rs`). Not done: a picture sent to an endpoint (LLM's Image input; needs a
+  JPEG encoder, as `canvas.toDataURL('image/jpeg')` makes), Image Captioning and Vision-Language
+  on an endpoint (their `ask`), and Character Chat (its character runtime, wasm, and assets).
+- Agent edits the flow it sits in and asks the person before each change: it belongs to the
+  editor, so it is a browser-only candidate (with the others in the browser-only proposal).
+- Next in I: the in-page models (text-generation completes llm-poem) need ort and the ONNX
+  exports, and the model cache is part of the asset contract (his, §4).
 
 **J. The small remainder:**
 - data parsers: csv, xml and yaml done 2026-12-16 (the app's formats.ts and its libraries in

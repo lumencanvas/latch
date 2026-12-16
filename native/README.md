@@ -171,6 +171,11 @@ library, run `npm run native:bundles` and commit the result (the unit tests fail
 Schedule's cron patterns go the same way: the app's `services/time/cron.ts` and croner, bundled
 into `cron.js`, in a runtime every Schedule shares, on the frame's `Date`; its times and sun
 events are Rust.
+LLM and LLM → JSON run on an AI Endpoint connection (below); LLM → JSON's shape checks and its
+loose reading of a reply are the app's own (`llm-json/shape.ts`, `@hackbuild/structured`), bundled
+into `structured.js`. This GPU (WebLLM) and Chrome's built-in model answer as in a browser without
+them (no WebGPU; no Prompt API). Not native: a picture sent to an endpoint (no JPEG encoder yet),
+and Character Chat (its character runtime and assets).
 MIDI In and MIDI Out use the system's MIDI (CoreMIDI, ALSA, WinMM) in a `--realtime` run,
 choosing ports by the name saved in the node, as in the browser; on Linux the build needs
 `libasound2-dev`. A Serial Port node opens the port given by `--serial <path>` (in the app the
@@ -181,15 +186,17 @@ A run that isn't `--realtime` stays offline, so it is the same every time.
 
 A flow file doesn't carry its connections (the app keeps them in its connections panel), so give
 them in a file: a JSON list of connection configs in the app's shape (`services/connections/types.ts`:
-`MqttConnectionConfig`, `HttpConnectionConfig`, `WebSocketConnectionConfig`), with the app's
-defaults for what's left out. The app's own export (`exportConnections()`) works as it is.
+`MqttConnectionConfig`, `HttpConnectionConfig`, `WebSocketConnectionConfig`, `AiEndpointConfig`),
+with the app's defaults for what's left out. The app's own export (`exportConnections()`) works as
+it is; CLASP connections are kept too, and others are skipped with a warning.
 
 ```json
 [
   { "id": "broker", "protocol": "mqtt", "transport": "ws", "host": "localhost", "port": 8083, "path": "/mqtt" },
   { "id": "api", "protocol": "http", "baseUrl": "https://api.example.com", "headers": { "Authorization": "Bearer …" },
     "templates": [{ "id": "getUser", "method": "GET", "path": "/users/{{id}}" }] },
-  { "id": "feed", "protocol": "websocket", "url": "ws://localhost:8080" }
+  { "id": "feed", "protocol": "websocket", "url": "ws://localhost:8080" },
+  { "id": "ai", "protocol": "ai-endpoint", "api": "openai", "baseUrl": "http://localhost:11434/v1", "model": "gemma4:e4b" }
 ]
 ```
 
@@ -214,9 +221,25 @@ An HTTP connection is `HttpAdapter` ported as functions (`latch-net/src/http_con
 URL, the connection's headers (sent only to its own origin), templates with `{{placeholders}}`.
 `tests/unit/vectors/adapters.test.ts` records the real adapter on a scripted `fetch` (cases in
 `HttpAdapter.vectors.ts`, beside it) into `_adapters/http.json`, and `latch-nodes`'
-`tests/adapters.rs` replays it. A WebSocket connection is `ws://` only so far; text messages are
+`tests/adapters.rs` replays it. On a WebSocket connection (`ws://` or `wss://`) text messages are
 read as the adapter reads them, and binary ones (a `Blob` in the browser) are skipped. The live
 tests `live_http.rs` and `live_websocket.rs` run the binary against servers in the test process.
+
+An AI Endpoint (an OpenAI-style chat server such as Ollama, llama.cpp's llama-server or LM Studio,
+or Anthropic's Messages API) runs the app's own chat: `aiEndpointChat.ts` and `@hackbuild/chat`'s
+remote engines, bundled into `latch-code/src/ai_endpoint.js` and run in QuickJS, one runtime on
+its own thread per connection (a server that refused a JSON schema stays without one, as in the
+app). The runtime asks the host for what a page gives it: `fetch`, each request sent with ureq
+on a thread whose body is handed over as it arrives (`latch_net::live_chat`), a streaming
+`TextDecoder`, and a URL's host. Replies stream into the nodes as in the browser, and the key never
+shows in an error. `latch_net::chat::host` is the seam (latch-net can't depend on latch-code):
+`latch-cli` gives the live host its chat with `LiveNet::with_chat`. The adapter's cases
+(`AiEndpointAdapter.vectors.ts`: chunks split mid-line and mid-character, CRLF, comments, think
+tags and reasoning, tool calls, errors, a refused schema, Anthropic's events) are recorded through
+the real adapter into `_adapters/ai-endpoint.json` and replayed through the QuickJS chat;
+`live_ai_endpoint.rs` runs LLM and LLM → JSON through the binary against a streaming server in
+the test process. A connection broken mid-reply says "network error" (Chrome's wording for most
+such breaks); an abort stops reading at the server's next bytes, then drops its connection.
 
 ### Pictures: PNGs and windows
 
@@ -374,11 +397,11 @@ Known differences, all documented where they live:
 | `latch-core` | The executor contract (`Ctx`, built from a runner's `Env`; the `Node` trait); `net` and `gfx`, what a node asks of its host (connections, devices, the renderer); `canvas`, a node's 2D canvas as the calls it makes; `trigger` (`isHigh`, rising edges); `shared` (state nodes share, with lifecycle hooks); `flow` reads a `.latch` v2 document, or a file of several (`exportedFlows`); `expand` (private) replaces Subflow and Replicator nodes with their subflows' nodes (`expandGraph.ts`); `graph` (private) is the flow as it runs: order, wires, instances, each node's carried state; `engine` runs it frame by frame as `ExecutionEngine` does and keeps engine-wide state through edits (`update_graph`); `registry` maps node types to executors, which each node crate adds to (`latch_nodes_pure::register`) |
 | `latch-defs` | Every node's ports, controls and data version, from `defs/nodes.json` (written by `npm run docs:native`; a test fails while it's stale) |
 | `latch-nodes-pure` | The pure nodes: math, logic, string, data, timing, inputs, subflows, the message bus; `sun`, sunrise and sunset (suncalc's, ported); `bellows`, the music theory and sequencing of bellowsjs 0.5.2 (MIT; TypeScript only, the C++ bellows being the DSP) that the theory timing nodes use, one file per source file, in JavaScript's numbers; EEG Classify, its classifier `hackbuild-biosignal`'s core (MIT, the Rust the app runs as wasm, pinned to the commit its npm 0.1.2 was built from), with `eeg`, the app's `services/eeg`: EEG blocks, the session, and the package's TypeScript around the core (`Float64Array.from`, the model import's 32-bit arithmetic) |
-| `latch-net` | The network and device nodes (MQTT, HTTP Request, WebSocket, OSC, CLASP, MIDI In/Out/Clock, Serial Port), on the host's connections, fetch and MIDI (`latch_core::net`); `http_conn`, the HTTP adapter; `live`, the real network, MIDI (`midir`) and serial ports (`serialport`) |
+| `latch-net` | The network and device nodes (MQTT, HTTP Request, WebSocket, OSC, CLASP, MIDI In/Out/Clock, Serial Port, LLM), on the host's connections, fetch and MIDI (`latch_core::net`); `http_conn`, the HTTP adapter; `chat`, the LLM node, its engines and reply runs, and `chat::host`, what a live host runs an AI Endpoint's chat with; `live`, the real network, MIDI (`midir`) and serial ports (`serialport`), with `live_chat` the HTTP an AI Endpoint's chat streams over |
 | `latch-gfx` | The visual nodes, on the host's renderer (`latch_core::gfx`): the effect presets and effect-shader nodes, Shader, Main Output and the special outputs, Feedback and Frame Delay, the pixel readers, the projection warps, and the overlays drawn on a 2D canvas (`overlay` is `overlayCanvas.ts`); `gpu` (feature) is the wgpu renderer, which keeps the canvases (`latch_canvas::Canvases`), reads a texture they draw back and uploads them |
 | `latch-canvas` | The 2D canvas's pixels on the CPU, as Chrome draws them: `Surface` draws the ops a node makes (the drawing state and each setter's rules, paths, exact-area coverage, shadows, compositing, images) on a tiny-skia pixmap; `color`, a CSS colour as the canvas reads one (on `cssparser`'s tokenizer; not `calc()`, `color-mix()` or relative colours); `Canvases`, a host's canvases (chained ones drawn from each other); `font`, the `font` shorthand; `Fonts`, the system's faces (fontdb) as a family list and Core Text's fallback come to them; text set (harfrust, unicode-bidi), measured and outlined as Blink does. Colour emoji are measured, not drawn |
 | `latch-html` | HTML Select: a page read as Chrome's `DOMParser` reads it (`html5ever`, scripting off, no parser form association), matched as its `querySelectorAll` matches (Servo's `selectors`, with Chrome's pseudo-classes and pseudo-elements; `state` is what each state pseudo-class matches in a parsed page). Not ported: constraint validation (`:valid`, `:invalid`, `:in-range`, `:out-of-range`), which fails with a message saying so |
-| `latch-code` | The nodes that run JavaScript in QuickJS (`rquickjs`): Function and Expression with memory and time limits; CSV, XML and YAML on the app's `formats.ts`; Schedule, its cron patterns on the app's `cron.ts`. Every runtime reads the frame's clock, random source and time zone (`host.rs`, `clock.js`). Not for wasm32 |
+| `latch-code` | The nodes that run JavaScript in QuickJS (`rquickjs`): Function and Expression with memory and time limits; CSV, XML and YAML on the app's `formats.ts`; Schedule, its cron patterns on the app's `cron.ts`; LLM → JSON on the app's shape checks (`structured.js`). Every node's runtime reads the frame's clock, random source and time zone (`host.rs`, `clock.js`). `ai_endpoint`, not a node: an AI Endpoint connection's chat for a live host. Not for wasm32 |
 | `latch-nodes` | Every native node, gathered for a host; its tests are the replay (nodes, flows, the semantics table, the math survey) and the registry checks |
 | `latch-cli` | The `latch` binary: `check` and `run` |
 
