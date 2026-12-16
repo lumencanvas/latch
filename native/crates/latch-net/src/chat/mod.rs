@@ -4,12 +4,14 @@
 //! answer as they do in a browser without them.
 //!
 //! One file per TypeScript file: `engines` (engine/executors/chatEngines.ts), `runs`
-//! (services/ai/chatRuns.ts), `webllm` (the WebLLM service without WebGPU) and the nodes.
+//! (services/ai/chatRuns.ts), `webllm` (the WebLLM service without WebGPU) and the LLM node.
+//! LLM → JSON reads its replies with the app's own code in QuickJS, so it is latch-code's
+//! (`llm_json`), on these engines.
 
-mod engines;
+pub mod engines;
 mod llm;
-mod runs;
-mod webllm;
+pub mod runs;
+pub mod webllm;
 
 use latch_core::registry::Ported;
 

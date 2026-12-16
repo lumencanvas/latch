@@ -6,6 +6,8 @@
 //!   libraries it loads, in one runtime they share.
 //! - [`schedule`]: Schedule, whose cron patterns go through croner ([`cron`]), in one runtime
 //!   every Schedule shares.
+//! - [`llm_json`]: LLM → JSON, on the LLM nodes' engines (`latch_net::chat`), its shape and the
+//!   reading of its replies on the app's own code, in one runtime every such node shares.
 //!
 //! [`js`] is what the runtimes share: their limits, and how values cross into and out of them
 //! (`bridge.js`), as the vector recorder writes them. [`host`] gives a runtime that runs node code
@@ -17,6 +19,7 @@ mod cron;
 pub mod formats;
 mod host;
 mod js;
+pub mod llm_json;
 pub mod schedule;
 #[cfg(test)]
 mod testing;
@@ -27,5 +30,5 @@ pub use code::{CODE_DISABLED_KEY, CODE_DISABLED_MESSAGE};
 
 /// Every ported node of this crate.
 pub fn ported() -> impl Iterator<Item = &'static Ported> {
-    code::NODES.iter().chain(formats::NODES).chain(schedule::NODES)
+    code::NODES.iter().chain(formats::NODES).chain(llm_json::NODES).chain(schedule::NODES)
 }

@@ -29,7 +29,7 @@ pub use random::{RandomSource, Rng};
 pub use time_zone::TimeZone;
 pub use trigger::{EdgeState, is_high};
 
-use latch_value::number::{number_to_string, parse_float};
+use latch_value::number::{js_trim, number_to_string, parse_float};
 use latch_value::{Map, UNDEFINED, Value};
 
 /// A node's outputs, by port id, in insertion order (the executor's `Map`).
@@ -361,6 +361,20 @@ impl<'a> Ctx<'a> {
             Value::Str(s) => s.clone(),
             Value::Num(n) => number_to_string(*n),
             Value::Bool(b) => b.to_string(),
+            _ => fallback.to_owned(),
+        }
+    }
+
+    /// `wiredOrTyped(ctx, id, fallback)` (engine/wiredOrTyped.ts): the text wired or typed,
+    /// trimmed. A wired empty string falls back to the typed control instead of hiding it.
+    pub fn wired_or_typed(&self, id: &str, fallback: &str) -> String {
+        let wired = self.str(id, "");
+        let wired = js_trim(&wired);
+        if !wired.is_empty() {
+            return wired.to_owned();
+        }
+        match self.control(id) {
+            Value::Str(t) if !js_trim(t).is_empty() => js_trim(t).to_owned(),
             _ => fallback.to_owned(),
         }
     }

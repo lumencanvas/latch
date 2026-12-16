@@ -12,6 +12,8 @@ latch-value.workspace = true
 latch-core.workspace = true
 # Sunrise and sunset, for Schedule.
 latch-nodes-pure = { path = "../latch-nodes-pure" }
+# The LLM nodes' engines, for LLM → JSON (no live network: the host brings its own).
+latch-net = { path = "../latch-net" }
 # QuickJS (the quickjs-ng fork), built from C by its -sys crate. Not for wasm32: the browser
 # runs this code in its own engine.
 rquickjs = { version = "0.15", default-features = false, features = ["std", "parallel"] }

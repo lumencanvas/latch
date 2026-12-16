@@ -2174,6 +2174,7 @@ name = "latch-code"
 version = "0.0.0"
 dependencies = [
  "latch-core",
+ "latch-net",
  "latch-nodes-pure",
  "latch-value",
  "rquickjs",

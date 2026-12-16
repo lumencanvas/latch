@@ -9,8 +9,9 @@ import { STANDARD_TEXT_FILES, formatThirdPartyLicenses, isLicenseAllowed } from 
 /**
  * The app's code the native binary runs in QuickJS (native/crates/latch-code), each bundled into
  * one script with the libraries it loads, built here from an entry beside it: the CSV, XML and YAML
- * nodes' services/data/formats.ts (formats.js, for formats.rs) and Schedule's cron patterns,
- * services/time/cron.ts and croner (cron.js, for cron.rs). A failure means the app's code or a
+ * nodes' services/data/formats.ts (formats.js, for formats.rs), Schedule's cron patterns,
+ * services/time/cron.ts and croner (cron.js, for cron.rs), and LLM → JSON's shape checks
+ * (structured.js, for llm_json.rs). A failure means the app's code or a
  * library changed without its bundle: run `npm run native:bundles` (this file with `-u`) and commit
  * the result. The binary embeds the bundles, so each carries its packages' licences, in the form the
  * app's THIRD_PARTY_LICENSES.txt has them (scripts/thirdPartyLicenses.ts).
@@ -40,6 +41,12 @@ const BUNDLES: Bundle[] = [
     out: 'cron.js',
     name: 'latchCron',
     about: ['src/renderer/services/time/cron.ts and croner, bundled from cron.entry.js', 'for cron.rs, which the native binary embeds.'],
+  },
+  {
+    entry: 'structured.entry.js',
+    out: 'structured.js',
+    name: 'latchStructured',
+    about: ["LLM → JSON's shape (src/renderer/registry/ai/llm-json/shape.ts) and @hackbuild/structured's parseLooseJSON, bundled from structured.entry.js", 'for llm_json.rs, which the native binary embeds.'],
   },
 ]
 
