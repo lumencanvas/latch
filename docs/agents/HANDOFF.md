@@ -6,9 +6,10 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
-## 2026-12-16 (small hours): LUT FX native, and the asset library as a host call (branch `rust-rework`)
+## 2026-12-16 (small hours): LUT FX and Graph native, and the asset library as a host call (branch `rust-rework`)
 
-- **State:** 247 of 408 nodes; flows still 25 of 107 (no shipped flow uses LUT FX).
+- **State:** 248 of 408 nodes; flows still 25 of 107 (no shipped flow uses LUT FX). LUT FX is
+  18641599 (pushed).
 - **Why this one:** he asked for the native route wherever it's bounded ("shouldn't have to be
   browser only"). LUT FX was the one node in the asset-contract group that needed no contract to
   start, and building it settled how a library lookup is recorded (ASSETS_2026-12-16.md, "How
@@ -49,6 +50,13 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
   - 5 equivalent: the CR the trim already takes, a `#` line's key matching nothing, a NaN clamp
     NaN can't reach, an error already empty, and a "choose" message only a renderer without
     data textures could show.
+- **Graph** (`latch-nodes-pure/src/debug`): its `_point<i>_x/_y` outputs, which only its view
+  reads, ported exactly as Monitor's are (BROWSER_ONLY §2 had proposed a no-op). Its loop runs to
+  Points by JavaScript's `<`, and the grid gives Points `1e21`, so it's in `NO_GRID`. `NO_GRID` now
+  skips only the generated cases, as its comment always said, so Graph's own stories still run
+  there. 22 cases exact, 5 sabotages caught. Like the app, it doesn't bound Points (the editor keeps
+  it to 1–8): a flow file with a huge count hangs the app's tab and the native run alike. A one-line
+  clamp on `main` would be the fix, then native follows: his call, not done.
 - **Open:** the flows recorder has no library fake (no shipped flow needs it yet). A live host's
   library waits on his contract call (ASSETS §"His calls").
 

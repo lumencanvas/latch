@@ -1,11 +1,11 @@
-//! The debug nodes that run without a screen: `monitorExecutor`, `oscilloscopeExecutor` and
-//! `consoleExecutor` in src/renderer/engine/executors/debug.ts. Their views draw from these
-//! outputs; Console prints through the host.
+//! The debug nodes that run without a screen: `monitorExecutor`, `oscilloscopeExecutor`,
+//! `graphExecutor` and `consoleExecutor` in src/renderer/engine/executors/debug.ts. Their views
+//! draw from these outputs; Console prints through the host.
 
 use latch_core::registry::Ported;
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_value::number::to_js_string;
-use latch_value::{Value, json, strict_eq};
+use latch_value::{Value, js_lt, json, strict_eq};
 
 /// `monitor`: the last defined value it was given, shown and passed on.
 pub struct Monitor {
@@ -47,6 +47,35 @@ impl Node for Oscilloscope {
             v => v.clone(),
         };
         Ok(outputs([("_input_signal", signal), ("_input_waveform", Value::Null), ("_mode", Value::from("signal"))]))
+    }
+}
+
+/// `graph`: each point's X and Y for its view to plot (`_point<i>_x`, `_point<i>_y`), for every
+/// count below Points as JavaScript's `<` compares them (`'2'` is 2, `2.5` makes three). Like the
+/// app, it doesn't bound Points: the editor keeps it to 1–8.
+#[derive(Default)]
+pub struct Graph;
+
+impl Node for Graph {
+    fn run(&mut self, ctx: &mut Ctx<'_>) -> Result<Outputs, NodeError> {
+        // `(ctx.controls.get('pointCount') as number) ?? 1`.
+        let count = match ctx.controls.get("pointCount") {
+            Some(v) if !v.is_nullish() => v.clone(),
+            _ => Value::Num(1.0),
+        };
+        // `(ctx.inputs.get(id) as number) ?? 0`.
+        let at = |id: String| match ctx.inputs.get(&id) {
+            Some(v) if !v.is_nullish() => v.clone(),
+            _ => Value::Num(0.0),
+        };
+        let mut out = Outputs::new();
+        let mut i = 0u64;
+        while js_lt(&Value::Num(i as f64), &count) {
+            out.insert(format!("_point{i}_x"), at(format!("x{i}")));
+            out.insert(format!("_point{i}_y"), at(format!("y{i}")));
+            i += 1;
+        }
+        Ok(out)
     }
 }
 
@@ -102,6 +131,7 @@ impl Node for Console {
 /// This category's nodes, all in this file (one TypeScript source).
 pub const NODES: &[&[Ported]] = &[&[
     Ported::new::<Console>("console").no_outputs("it prints through the host"),
+    Ported::new::<Graph>("graph").no_outputs("its points are for its own view"),
     Ported::new::<Monitor>("monitor"),
     Ported::new::<Oscilloscope>("oscilloscope").no_outputs("its outputs are for its own view"),
 ]];

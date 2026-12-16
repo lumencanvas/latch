@@ -4,9 +4,9 @@ The plan of record stays `RUST_REWORK_PLAN_2026-12.md` (phases N0–N8) and
 `N4_GRAPHICS_2026-12.md`. This sets out the remaining work against measurements taken on
 2026-12-15 at a7c96ae2, and the order to do it in.
 
-## 1. Where it stands (measured 2026-12-16, after LUT FX)
+## 1. Where it stands (measured 2026-12-16, after LUT FX and Graph)
 
-**Nodes:** 247 of 408 node files native (205 when this plan was written on 2026-12-15).
+**Nodes:** 248 of 408 node files native (205 when this plan was written on 2026-12-15).
 
 | Area | Native | Left |
 |---|---|---|
@@ -16,7 +16,7 @@ The plan of record stays `RUST_REWORK_PLAN_2026-12.md` (phases N0–N8) and
 | inputs | 12/19 | audio-input, device-motion, file-open, location, screen-capture, stream-deck, xr-input |
 | visual | 46/52 | image-loader, snapshot, texture-display, video-player, webcam, webcam-snapshot |
 | outputs | 4/7 | file-save, record-audio, record-video |
-| debug | 3/5 | graph, equalizer |
+| debug | 4/5 | equalizer (N6) |
 | ai | 5/29 | N7 (llm, llm-json, retrieve, vector-memory and eeg-classify are native) |
 | audio | 0/52 | N6 |
 | 3d | 0/33 | decision 3 |

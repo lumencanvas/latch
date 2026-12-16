@@ -259,8 +259,10 @@ describe('vector grid tables', () => {
     const byId = new Map(Object.keys(mods).map((file) => [file.split('/').at(-2) ?? '', file]))
     const problems: string[] = []
     // Wired on purpose though undeclared (a file can wire any port id): template's built-in
-    // {{time}} and {{frame}} win over inputs of those names.
-    const undeclared: Record<string, string[]> = { template: ['time', 'frame'] }
+    // {{time}} and {{frame}} win over inputs of those names; Graph's points past the first, ports
+    // its view adds as Points goes up (to 8).
+    const graphPoints = [1, 2, 3, 4, 5, 6, 7].flatMap((i) => [`x${i}`, `y${i}`])
+    const undeclared: Record<string, string[]> = { template: ['time', 'frame'], graph: graphPoints }
     // Read though undeclared (the engine hands an executor all of a node's data): Visual
     // Gamepad's touches, which its component writes to `node.data.interactive`; Transform 2D's
     // pivot, which it reads but declares no control for (so only saved data can set it); Mesh
@@ -301,10 +303,12 @@ describe('vector grid tables', () => {
 })
 
 /**
- * Nodes left to their stories: CLASP Connection dials on its own and waits for the relay within
- * the frame, so every grid case would sit out its ten-second connect on a socket that never opens.
+ * Nodes left to their stories (their generated cases skipped): CLASP Connection dials on its own
+ * and waits for the relay within the frame, so every grid case would sit out its ten-second
+ * connect on a socket that never opens; Graph makes a point for each count below Points, which
+ * the grid sets to 1e21 and Infinity.
  */
-const NO_GRID = new Set(['clasp-connection'])
+const NO_GRID = new Set(['clasp-connection', 'graph'])
 
 describe.skipIf(!recorder)('vector grid', () => {
   // A node that opens its own socket (OSC) gets the scripted network's, which never connects: the
@@ -320,13 +324,13 @@ describe.skipIf(!recorder)('vector grid', () => {
   Object.defineProperty(navigator, 'getGamepads', { value: fake.getGamepads, configurable: true })
   const ids = Object.keys(mods)
     .map((file) => ({ file, id: file.split('/').at(-2) ?? '' }))
-    .filter(({ id }) => recorder?.wants(id) && !NO_GRID.has(id))
+    .filter(({ id }) => recorder?.wants(id))
 
   it.each(ids)('$id', async ({ file, id }) => {
     const spec = (await mods[file]()).default
     if (spec.definition.id !== id) throw new Error(`${file} defines ${spec.definition.id}, not ${id}`)
     await VECTORS[id]?.prepare?.()
-    const cases = [...gridCases(spec.definition), ...extraCases(id), ...sequenceCases(id)]
+    const cases = [...(NO_GRID.has(id) ? [] : gridCases(spec.definition)), ...extraCases(id), ...sequenceCases(id)]
     const textured = spec.definition.inputs.some((p) => p.type === 'texture')
     const withTextures = (inputs: Record<string, unknown> | undefined) =>
       inputs && Object.fromEntries(Object.entries(inputs).map(([k, v]) => [k, v === GRID_TEXTURE ? fake.gfx.texture(GRID_TEXTURE.$texture) : v]))

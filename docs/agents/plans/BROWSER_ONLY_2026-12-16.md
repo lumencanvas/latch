@@ -42,7 +42,9 @@ everything else natively.
 texture-display, graph and equalizer have no outputs: their only effect is what they draw in the
 node's body in the editor. A kiosk has no editor. Proposal: natively they run and do nothing, so a
 flow that uses them for a look while editing still runs headless. In a split flow, the face shows
-them. (console is native since 2026-12-16: natively it prints to stderr.)
+them. (console is native since 2026-12-16: natively it prints to stderr. graph is native since
+2026-12-16 too, exactly: its `_point` outputs, which only its view reads, as Monitor's and
+Oscilloscope's are.)
 
 ## 3. Waiting on his decisions (87 nodes)
 
