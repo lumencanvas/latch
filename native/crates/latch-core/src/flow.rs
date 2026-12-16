@@ -150,6 +150,14 @@ impl Flow {
     /// Read a v2 document. Structural problems (wrong format, a newer format version, missing or
     /// duplicate node ids, controls that aren't an object) are errors, as `unimportable` makes them.
     pub fn from_doc(doc: &J) -> Result<Flow, LoadError> {
+        Flow::from_doc_at(doc, 0)
+    }
+
+    /// The `at`-th document of a file. A flow saved without an id gets one (`doc.flow.id ||
+    /// nanoid()` in flowDoc.ts): the app's is random, so nothing a file names finds it, and an
+    /// unconfigured Subflow (`subflowId` '') never runs it. Here it's `(no id) #<at>`, which no
+    /// app id looks like (nanoid's alphabet has no spaces) and which a file read again keeps.
+    fn from_doc_at(doc: &J, at: usize) -> Result<Flow, LoadError> {
         let bad = |why: String| Err(LoadError::Malformed(why));
         if doc["format"] != "latch-flow" {
             return Err(LoadError::NotLatch);
@@ -228,7 +236,10 @@ impl Flow {
         };
         fix_legacy_boards(&mut nodes, &edges);
         Ok(Flow {
-            id: flow["id"].as_str().unwrap_or("").to_owned(),
+            id: match flow["id"].as_str() {
+                Some(id) if !id.is_empty() => id.to_owned(),
+                _ => format!("(no id) #{at}"),
+            },
             name: flow["name"].as_str().unwrap_or("").to_owned(),
             is_subflow: flow["kind"] == "subflow",
             inputs: ports(&flow["ports"]["inputs"]),
@@ -260,7 +271,8 @@ impl Flow {
     /// saved). Gives the flow to run (`activeFlowId`, else the first) and the file's subflows.
     pub fn from_file(doc: &J) -> Result<(Flow, Vec<Flow>), LoadError> {
         let Some(docs) = doc["exportedFlows"].as_array() else { return Ok((Flow::from_doc(doc)?, Vec::new())) };
-        let mut flows = docs.iter().map(Flow::from_doc).collect::<Result<Vec<_>, _>>()?;
+        let mut flows =
+            docs.iter().enumerate().map(|(at, d)| Flow::from_doc_at(d, at)).collect::<Result<Vec<_>, _>>()?;
         if flows.is_empty() {
             return Err(LoadError::Malformed("exportedFlows is empty".into()));
         }
@@ -398,5 +410,22 @@ mod tests {
         for (v, want) in [(json!(0), 1), (json!(2.0), 2), (json!(2.5), 1), (json!(-3), 1), (json!("4"), 1)] {
             assert_eq!(saved_version(&v), want, "{v}");
         }
+    }
+
+    #[test]
+    fn a_flow_without_an_id_gets_one_nothing_names() {
+        let sub = |id: J| {
+            json!({"format": "latch-flow", "formatVersion": 2,
+            "flow": {"id": id, "name": "s", "kind": "subflow", "nodes": [], "edges": []}})
+        };
+        let main = json!({"format": "latch-flow", "formatVersion": 2, "flow": {"id": "", "name": "m",
+            "nodes": [{"id": "inst", "type": "subflow", "controls": {"subflowId": ""}}], "edges": []}});
+        let file = json!({"exportedFlows": [main, sub(json!("")), sub(json!(5)), sub(json!("s"))], "activeFlowId": ""});
+        let (m, subs) = Flow::from_file(&file).unwrap();
+        // No flow answers to '' (the app's `activeFlowId` finds none either, and runs the first).
+        assert_eq!(m.id, "(no id) #0");
+        assert_eq!(subs.iter().map(|f| f.id.as_str()).collect::<Vec<_>>(), ["(no id) #1", "(no id) #2", "s"]);
+        assert!(!subs.iter().any(|f| f.id.is_empty()), "an unconfigured Subflow would run it");
+        assert_eq!(Flow::from_file(&file).unwrap().1[0].id, "(no id) #1", "read again, the same id");
     }
 }
