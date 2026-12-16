@@ -1,16 +1,12 @@
 # native/: LATCH's Rust core
 
-The start of the Rust rework (`docs/agents/plans/RUST_REWORK_PLAN_2026-12.md`): the parity harness
-(N0), the graph core (subflows and overrides included) and a headless runner (N1), and 132 nodes
-so far (N2): all of math, logic and string, 33 of data's 42, code's counter, template, toggle and
-value-delay, the inputs that read only their own controls (constant, slider, knob, textbox,
-trigger, xy-pad, keyboard), timing's clocks and sequencers (start, interval, delay, timer,
-metronome, step-sequencer, euclidean, tap-tempo, ramp, timeline, time, cue-list, repeat), the
-five subflow nodes, monitor and oscilloscope (what they give their views), send and receive
-(the message bus), and the network nodes MQTT, HTTP Request, WebSocket, OSC and the eight CLASP
-signal nodes (Connection, Subscribe, Set, Emit, Get, Stream, Bundle, Gesture) (N3). Three gallery
-snippets (lfo-scope, ramp-laps, value-threshold) run entirely natively and match the browser over
-600 frames. Nothing in the app uses it yet.
+The Rust rework (`docs/agents/plans/RUST_REWORK_PLAN_2026-12.md`): the parity harness (N0), the
+graph core (subflows and overrides included) and a headless runner (N1), and 231 of the app's node
+types (`ported.json`): the pure nodes (N2), the network, device and Bluetooth nodes (N3), the
+visual nodes on a wgpu renderer and the 2D overlays (N4), the code nodes in QuickJS, and EEG
+Classify. 24 of the 107 shipped flows run entirely natively and match the browser over 600 frames.
+What's left, and what each remaining flow waits on: `docs/agents/plans/RUST_REMAINING_2026-12-15.md`.
+Nothing in the app uses it yet.
 
 ## How the two sides stay one behaviour
 
@@ -61,6 +57,15 @@ to match. A texture drawn in is logged as the texture (`drawImage(texture#cam, â
 a native canvas draws. Natively a node draws on `latch_core::canvas::Canvas2d`, which hands its
 calls to the host in order (`Gfx::canvas_*`); the replay host logs them the same way. The pixels
 are a separate check (docs/agents/plans/CANVAS2D_2026-12-16.md).
+
+A button on a node (EEG Classify's Train, Record and Clear) reaches its executor through
+`takePress`, not a wire. The recorder writes the presses waiting for each frame (`presses`), and the
+replay hands them to `EdgeState::press`, which `Ctx::trig` takes as `takePress` is taken.
+
+A node whose library loads lazily (CSV, XML and YAML's, EEG Classify's wasm) arrives some frames
+into a run in the app and is there from the first natively. Its `node.vectors.ts` has a `prepare`
+that loads it, which the grid, the net stories and the flows recorder await before recording the
+node, so no recording depends on when the library lands.
 
 Only nodes listed in `ported.json` are recorded. A test asserts the list equals the Rust registry.
 The record files' shapes are typed in `tests/helpers/vectorFormat.ts`.
@@ -339,7 +344,7 @@ Known differences, all documented where they live:
 | `latch-value` | `Value` (undefined, null, bool, f64, string, array, ordered object), JavaScript's semantics (above), the vectors' tagged JSON |
 | `latch-core` | The executor contract (`Ctx`, built from a runner's `Env`; the `Node` trait); `net` and `gfx`, what a node asks of its host (connections, devices, the renderer); `canvas`, a node's 2D canvas as the calls it makes; `trigger` (`isHigh`, rising edges); `shared` (state nodes share, with lifecycle hooks); `flow` reads a `.latch` v2 document, or a file of several (`exportedFlows`); `expand` (private) replaces Subflow and Replicator nodes with their subflows' nodes (`expandGraph.ts`); `graph` (private) is the flow as it runs: order, wires, instances, each node's carried state; `engine` runs it frame by frame as `ExecutionEngine` does and keeps engine-wide state through edits (`update_graph`); `registry` maps node types to executors, which each node crate adds to (`latch_nodes_pure::register`) |
 | `latch-defs` | Every node's ports, controls and data version, from `defs/nodes.json` (written by `npm run docs:native`; a test fails while it's stale) |
-| `latch-nodes-pure` | The pure nodes: math, logic, string, data, timing, inputs, subflows, the message bus; `sun`, sunrise and sunset (suncalc's, ported) |
+| `latch-nodes-pure` | The pure nodes: math, logic, string, data, timing, inputs, subflows, the message bus; `sun`, sunrise and sunset (suncalc's, ported); EEG Classify, its classifier `hackbuild-biosignal`'s core (MIT, the Rust the app runs as wasm, pinned to the commit its npm 0.1.2 was built from), with `eeg`, the app's `services/eeg`: EEG blocks, the session, and the package's TypeScript around the core (`Float64Array.from`, the model import's 32-bit arithmetic) |
 | `latch-net` | The network and device nodes (MQTT, HTTP Request, WebSocket, OSC, CLASP, MIDI In/Out/Clock, Serial Port), on the host's connections, fetch and MIDI (`latch_core::net`); `http_conn`, the HTTP adapter; `live`, the real network, MIDI (`midir`) and serial ports (`serialport`) |
 | `latch-gfx` | The visual nodes, on the host's renderer (`latch_core::gfx`): the effect presets and effect-shader nodes, Shader, Main Output and the special outputs, Feedback and Frame Delay, the pixel readers, the projection warps, and the overlays drawn on a 2D canvas (`overlay` is `overlayCanvas.ts`); `gpu` (feature) is the wgpu renderer |
 | `latch-html` | HTML Select: a page read as Chrome's `DOMParser` reads it (`html5ever`, scripting off, no parser form association), matched as its `querySelectorAll` matches (Servo's `selectors`, with Chrome's pseudo-classes and pseudo-elements; `state` is what each state pseudo-class matches in a parsed page). Not ported: constraint validation (`:valid`, `:invalid`, `:in-range`, `:out-of-range`), which fails with a message saying so |

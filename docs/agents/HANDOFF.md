@@ -6,6 +6,80 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-16 (late night): Canvas 2D E.1–E.2, the overlays; EEG Classify, completing Muse Brain States (branch `rust-rework`)
+
+- **State:** 231 of 408 node types native (+3), 24 of 107 shipped flows (+1, muse-brain-states).
+  Commits:
+  - a3ba9144, the plan `CANVAS2D_2026-12-16.md`;
+  - de2a3120 and b0057735, the overlays;
+  - aed6c52f, their docs;
+  - c21c6b69, EEG Classify.
+- **Canvas 2D, E.1 and E.2** (the plan's three layers: calls, nodes, pixels):
+  - *Recording (E.1).* A node's 2D canvas is recorded as the calls it makes. `fakeCanvas.ts` logs
+    every call and property set. Each upload is one `gfxCanvas` entry with the texture it became.
+  - `measureText` answers by formula: UTF-16 length × px × 0.6. px is the first `px` word that is
+    a finite, non-negative number. An invalid font is ignored, as the browser ignores it. Layout
+    therefore replays exactly, and real glyph widths are left to the raster.
+  - *Nodes (E.2).* `latch_core::canvas::Canvas2d` hands the calls to the host in order
+    (`Gfx::canvas_*`). `latch-gfx` has `overlay` (`overlayCanvas.ts`), `text_overlay` and
+    `tracking_overlay`. The skeletons come from `native/defs/landmarks.json`, so both sides read
+    one table.
+  - Both overlays replay exactly. Natively they draw nothing yet: pixels are E.3 (the
+    `latch-canvas` tiny-skia raster, with a table recorded in Chrome), E.4 (text through
+    cosmic-text, widths checked against Chrome's) and E.5 (surfaces in the wgpu renderer).
+- **EEG Classify, its own port:**
+  - The classifier is `hackbuild-biosignal`'s core, a git dependency pinned to the commit npm
+    0.1.2 was built from. It is MIT, has no dependencies, and is the Rust the app runs as wasm.
+  - It builds with overflow checks off, because the release wasm wraps.
+  - What the package's TypeScript does around the core is ported in `eeg::biosignal`:
+    - `Float64Array.from`, with V8's errors;
+    - the model import, in wasm32's saturating casts and wrapping arithmetic;
+    - a core panic becomes "unreachable", as a trap does.
+  - `eegSession.ts` is ported literally as `eeg::session`; V8's typed array length errors are
+    `eeg::typed_len`.
+  - `BAND_SETS` is a plain object, so the band-set keys every object has are ported too.
+    `toString` and the like are functions, and Train fails with what their `length` makes it
+    say.
+- **Two harness additions:**
+  - *Presses are recorded.* Train, Record and Clear reach the executor through `takePress`, not a
+    wire. Each frame's waiting presses are recorded as `presses` and replayed through
+    `EdgeState::press`, which `Ctx::trig` takes before the edge, as the app does.
+  - *Net stories run `prepare`,* as the grid and the flows recorder already did. The biosignal
+    wasm loads from disk for every test (`tests/setup.ts`), not only in the node's own test.
+- **Checks:**
+  - 3874 frames are exact: the unit test, the grid, and 16 stories. The stories cover training
+    with and without folds, every band set and its edge keys, 19 broken or hand-made saved
+    models, readers that change mid-take, message timing, the hop, and a window too long for an
+    array.
+  - The shipped Muse flow replays 600 frames exactly.
+  - Whole suite: vitest 6064 tests pass while recording; the native replay of that fresh full
+    recording passes (`cargo test -p latch-nodes`: nodes, flows, semantics, services). eslint over
+    the repo and the typecheck are clean.
+  - `tests/` isn't type-checked by CI or `npm run typecheck`, and under `vue-tsc` it has 929
+    errors, older than this branch's harness. The harness's files (`tests/helpers`,
+    `tests/unit/vectors`, `tests/chrome`) are clean: the vector tests' fake output was typed too
+    narrowly, and is now `FakeNet`. Worth a CI step of its own one day.
+  - Sabotages: 26 of 29 caught. The 3 that survive change no output:
+    - the hop counter on a new classifier, which has no last answer to reuse;
+    - `trainedAt` −0 against 0, which `!==` treats as equal;
+    - the core's fold-shuffle seed, which only renumbers folds of one take each.
+- **Not emulated, documented in the code:**
+  - After a wasm trap the browser's core instance stays broken; native carries on.
+  - Native refuses a typed array past 2^28 elements ("Array buffer allocation failed") where V8
+    might manage. Only a hand-edited model asks for that much.
+- **Disk:** 24 GiB free now.
+- **Next:**
+  - E.3, the raster: `latch-canvas` on tiny-skia, and a Chrome table of shapes, paths, gradients
+    and composites.
+  - Then E.4 and E.5. Text-overlay is in 15 flows, though each also waits on something else.
+  - Every flow left that waits on a single port waits on one of his calls (ICU, a model, DMX, the
+    camera).
+- **Waiting on him:** unchanged (B.2 DMX, the asset contract and PNGs, decision 3, ICU, camera,
+  CI libs, the browser-only proposal, the Store decision, hardware checks, PRs #34–#37,
+  `native/mutants.out`).
+
+---
+
 ## 2026-12-16 (night): HTML Select, checked against Chrome (branch `rust-rework`)
 
 - **State:** 228 of 408 node types native (+1), 23 of 107 shipped flows (unchanged; no shipped

@@ -4,9 +4,9 @@ The plan of record stays `RUST_REWORK_PLAN_2026-12.md` (phases N0–N8) and
 `N4_GRAPHICS_2026-12.md`. This sets out the remaining work against measurements taken on
 2026-12-15 at a7c96ae2, and the order to do it in.
 
-## 1. Where it stands (measured 2026-12-16, after the overlays)
+## 1. Where it stands (measured 2026-12-16, after EEG Classify)
 
-**Nodes:** 230 of 408 node files native (205 when this plan was written on 2026-12-15).
+**Nodes:** 231 of 408 node files native (205 when this plan was written on 2026-12-15).
 
 | Area | Native | Left |
 |---|---|---|
@@ -18,25 +18,26 @@ The plan of record stays `RUST_REWORK_PLAN_2026-12.md` (phases N0–N8) and
 | visual | 44/52 | blob-track, image-fx-lut, image-loader, snapshot, texture-display, video-player, webcam, webcam-snapshot |
 | outputs | 3/7 | dmx-out, file-save, record-audio, record-video |
 | debug | 2/5 | console, graph, equalizer |
-| ai | 2/29 | N7 (retrieve and vector-memory are native) |
+| ai | 3/29 | N7 (retrieve, vector-memory and eeg-classify are native) |
 | audio | 0/52 | N6 |
 | 3d | 0/33 | decision 3 |
 | characters, opencv, ffmpeg, emulation | 0/26 | later or browser-only |
 
-**Shipped flows:** 23 of 107 run natively (6 on 2026-12-15, 3 on 2026-12-11): liquid-chrome,
+**Shipped flows:** 24 of 107 run natively (6 on 2026-12-15, 3 on 2026-12-11): liquid-chrome,
 pop-halftone, restless-shapes, show-settings-yaml, hardware-sketch, light-painter, neon-static,
 echo-tunnel, touch-the-light, signal-decay, ink-mandala, lfo-kaleidoscope, lfo-scope, ramp-laps,
 value-threshold, shader-output, map-a-surface, two-faces-of-a-box, warp-a-curved-surface,
-two-projectors-one-picture, clasp-relay-loopback, mqtt-listener, midi-note-filter. Measured by
+two-projectors-one-picture, clasp-relay-loopback, mqtt-listener, midi-note-filter,
+muse-brain-states. Measured by
 `LATCH_COVERAGE=1 npx vitest run tests/unit/vectors/coverage.test.ts`: `flowSnippets` from
 `data/flow-snippets.ts`, each node's `data.nodeType` against `native/ported.json`.
 
 What blocks the rest, in flows (re-measured after the overlays): audio-output 34, webcam 29,
 scene-3d/camera-3d/render-3d 28, bellows-reverb 18, transform-3d 16, bellows-instrument 13,
 audio-input 12, material-3d 11, synth 9, audio-analyzer 7, instances-3d 7, scale-quantize 7,
-torus-3d 7, sphere-3d 6, plane-3d 6, mediapipe-face 6, mediapipe-audio 6. Five flows wait on one
-port each: muse-brain-states (eeg-classify), github-stars (format-number), llm-poem
-(text-generation), dmx-breathing-light (dmx-out), webcam-kaleidoscope (webcam).
+torus-3d 7, sphere-3d 6, plane-3d 6, mediapipe-face 6, mediapipe-audio 6. Four flows wait on one
+port each: github-stars (format-number), llm-poem (text-generation), dmx-breathing-light
+(dmx-out), webcam-kaleidoscope (webcam).
 
 Which ports complete the most flows (greedy): webcam, mediapipe-face, mediapipe-hand, blob-track,
 store, cv-optical-flow, cv-background-subtraction, text-generation, format-number, dmx-out (one
@@ -180,7 +181,8 @@ tolerance and a by-eye check for text; the logic still replays exactly. Designed
 `CANVAS2D_2026-12-16.md` (three layers: the calls a node makes, replayed exactly; the nodes on
 `latch_core::canvas`; pixels in a new `latch-canvas` crate, text through cosmic-text, widths
 checked against Chrome's), steps E.1–E.5. E.1 and E.2 are done: both nodes are native and replay
-exactly, drawing nothing yet (the raster is E.3–E.5). With eeg-classify it completes
+exactly, drawing nothing yet (the raster is E.3–E.5). EEG Classify followed the same day, its own
+port on `hackbuild-biosignal`'s core (the Rust the app runs as wasm), and completed
 muse-brain-states.
 
 **F. Media in:** image-loader, webcam, webcam-snapshot, video-player. These need the asset

@@ -18,7 +18,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { NodeSpec } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
 import { runNode, resetNodeState, type RunNodeOptions } from '../../helpers/testNode'
-import { installFakeNet } from '../../helpers/fakeNet'
+import { type FakeNet, installFakeNet } from '../../helpers/fakeNet'
 import { clearAllOverrides } from '@/engine/overrides'
 import type { NodeVectors, Step } from '../../helpers/vectorScenarios'
 import { NODE_STORIES } from '../../helpers/nodeStories'
@@ -49,7 +49,7 @@ vi.mock('@/services/visual/readback', () => ({
 
 // Main Output's host calls go to the fake's log, as in net.test.ts.
 const output = vi.hoisted(() => ({
-  fake: undefined as undefined | { outputSurface(id: string, t: unknown): void; holdScreenAwake(): () => void; outputWindowOpen(id: string): boolean },
+  fake: undefined as undefined | FakeNet,
 }))
 vi.mock('@/services/output/surface', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),

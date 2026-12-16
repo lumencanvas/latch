@@ -21,7 +21,7 @@ import { describe, it, vi } from 'vitest'
 import { BleAdapter } from '@/services/connections/adapters/BleAdapter'
 import type { NodeSpec } from '@/engine/defineNode'
 import { runNode, resetNodeState } from '../../helpers/testNode'
-import { installFakeNet, settle } from '../../helpers/fakeNet'
+import { type FakeNet, installFakeNet, settle } from '../../helpers/fakeNet'
 import { __setFlowsForTest } from '@/services/flowOfNode'
 import { createExecutionContext } from '@/engine/ExecutionEngine'
 import type { Step } from '../../helpers/vectorScenarios'
@@ -59,7 +59,7 @@ vi.mock('@/services/visual/readback', () => ({
 }))
 // Main Output's host calls go to the fake's log: what it shows, and its hold on the screen.
 const output = vi.hoisted(() => ({
-  fake: undefined as undefined | { outputSurface(id: string, t: unknown): void; holdScreenAwake(): () => void; outputWindowOpen(id: string): boolean },
+  fake: undefined as undefined | FakeNet,
 }))
 vi.mock('@/services/output/surface', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
