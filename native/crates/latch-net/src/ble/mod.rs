@@ -16,6 +16,7 @@ mod generic;
 #[cfg(any(test, feature = "ble"))]
 pub(crate) mod host;
 mod muse;
+pub mod printer;
 mod profiles;
 mod scanner;
 mod task;

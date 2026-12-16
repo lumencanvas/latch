@@ -13,6 +13,8 @@ import { docToFlowState } from '@/services/flowDoc'
 import { migrateToExport } from '@/services/fileFormat'
 import { forgetAllPrunedWires, syncSubflowInstances } from '@/stores/flows/subflowOps'
 import { hostsSubflow } from '@/engine/expandGraph'
+import { monochrome } from '@/services/ble/escpos/escpos'
+import { buildJob, catFlowControl, feedJob, protocolFromName, type PrintStep, type PrinterProtocol } from '@/services/ble/escpos/printerProtocols'
 import { SHADER_PRESETS, getPresetById, injectUniformDeclarations, parseUniformsFromCode } from '@/services/visual/ShaderPresets'
 import { FX_PRESETS } from '@/services/visual/fx'
 import { glslUniformDefs } from '@/services/visual/fxUniforms'
@@ -203,6 +205,78 @@ describe('native node definitions (npm run docs:native)', () => {
     forgetAllPrunedWires()
     const text = `[\n${lines.join(',\n')}\n]\n`
     await expect(text).toMatchFileSnapshot(resolve(ROOT, 'native/defs/subflow-sync.json'))
+  })
+
+  // Thermal printers' bytes (services/ble/escpos): pictures dithered every way, each protocol's
+  // print and feed over the options' edges (a Darkness that isn't a number, feeds out of range),
+  // cat printers' pause and resume, and the names that give a protocol away. latch-net's
+  // `ble::printer` is checked against it.
+  it('native/defs/printer-jobs.json', async () => {
+    let seed = 7
+    const rand = () => {
+      seed = (seed * 1103515245 + 12345) % 2147483648
+      return seed / 2147483648
+    }
+    const hex = (b: ArrayLike<number>) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('')
+    const pictures = ([[13, 5, true], [8, 3, false], [1, 1, true], [0, 0, false], [20, 2, true]] as const).map(([width, height, alpha]) => {
+      const rgba = new Uint8Array(width * height * 4)
+      for (let i = 0; i < rgba.length; i++) rgba[i] = alpha || i % 4 !== 3 ? Math.floor(rand() * 256) : 255
+      return { width, height, rgba }
+    })
+    // Pictures single precision matters to: every grey (luma puts some a hair off in double
+    // precision), and flat greys whose diffused error comes a hair from the threshold. Then a
+    // column taller than Phomemo's 255-row blocks.
+    const flat = (width: number, height: number, v: number) => ({ width, height, rgba: Uint8Array.from({ length: width * height * 4 }, (_, i) => (i % 4 === 3 ? 255 : v)) })
+    pictures.push({ width: 16, height: 16, rgba: Uint8Array.from({ length: 1024 }, (_, i) => (i % 4 === 3 ? 255 : i >> 2)) }, flat(24, 6, 36), flat(24, 6, 64), flat(1, 300, 0))
+    const steps = (job: PrintStep[]) => job.map((p) => ({ bytes: hex(p.bytes), ...(p.waitMs ? { waitMs: p.waitMs } : {}), ...(p.target ? { target: p.target } : {}) }))
+    const lines: unknown[] = pictures.map((p) => ({ picture: { width: p.width, height: p.height, rgba: hex(p.rgba) } }))
+    pictures.forEach((p, picture) => {
+      for (const mode of ['threshold', 'ordered', 'floyd', 'atkinson', 'other']) {
+        for (const threshold of [128, 0, 255, 100.5, NaN]) {
+          const mono = monochrome(p.rgba, p.width, p.height, mode as never, threshold)
+          lines.push({ monochrome: { picture, mode, threshold: tagged(threshold) }, out: Array.from(mono).join('') })
+        }
+      }
+    })
+    const protocols = ['escpos', 'phomemo', 'cat', 'mxw', 'yhk', 'luck', 'other']
+    const levels: Array<[number, number]> = [[50, 3], [1, 0], [100, -2], [0, 2.5], [150, 11], [NaN, NaN], [33.5, 0.5], [66.9, 1]]
+    for (const protocol of protocols) {
+      for (const picture of [0, 3, 4]) {
+        const p = pictures[picture]
+        for (const [darkness, feedLines] of levels) {
+          for (const [density, flip] of [[false, false], [true, false], [false, true], [true, true]]) {
+            const mode = picture === 4 ? 'ordered' : 'floyd'
+            const o = { mode, threshold: 128, darkness, feedLines, density, flip } as const
+            lines.push({ job: { protocol, picture, mode, threshold: 128, darkness: tagged(darkness), feedLines: tagged(feedLines), density, flip }, steps: steps(buildJob(protocol as PrinterProtocol, p.rgba, p.width, p.height, o)) })
+          }
+        }
+      }
+      for (const lines_ of [0, 1, 3, 2.5, -1, 41, NaN, 0.5, -0.5]) {
+        for (const width of [16, 20, 0]) {
+          lines.push({ feed: { protocol, lines: tagged(lines_), width }, steps: steps(feedJob(protocol as PrinterProtocol, lines_, width)) })
+        }
+      }
+    }
+    // Feeds past what the byte fields hold: the cat printer's dot count stops at 65535, ESC/POS's
+    // `ESC d` at 255 lines.
+    // And the tall column, in blocks.
+    for (const [protocol, feedLines, picture] of [['cat', 3000, 0], ['escpos', 300, 0], ['phomemo', 1, 8], ['escpos', 1, 8]] as const) {
+      const p = pictures[picture]
+      const o = { mode: 'floyd', threshold: 128, darkness: 50, feedLines } as const
+      lines.push({ job: { protocol, picture, mode: 'floyd', threshold: 128, darkness: 50, feedLines, density: false, flip: false }, steps: steps(buildJob(protocol, p.rgba, p.width, p.height, o)) })
+    }
+    const notifications = [
+      [], [0x51, 0x78, 0xae, 0x00, 0x01, 0x00, 0x10, 0x00, 0xff], [0x51, 0x78, 0xae, 0x00, 0x01, 0x00, 0x00, 0x00, 0xff],
+      [0x00, 0x51, 0x78, 0xae, 0x00, 0x01, 0x00, 0x30, 0x00, 0xff, 0x51, 0x78, 0xae, 0x00, 0x01, 0x00, 0x01, 0x00, 0xff],
+      [0x51, 0x78, 0xa3, 0x00, 0x01, 0x00, 0x10, 0x00, 0xff], [0x51, 0x78, 0xae, 0x00, 0x00, 0x00], [0x51, 0x78, 0xae, 0x00, 0x05],
+      [0x51, 0x78, 0xa1, 0x00, 0x02, 0x00, 0x51, 0x78, 0xae, 0x00, 0x01, 0x00, 0x10],
+    ]
+    for (const v of notifications) lines.push({ notification: hex(v), paused: catFlowControl(new Uint8Array(v)) })
+    for (const name of ['YHK D346', '  yhk-1', 'MXW01', 'mxw', 'GB01', 'gt02', 'Cat', 'CAT-1', 'cAt', 'YUE x', 'MX10', 'MX2', 'X3', 'Phomemo', '', ' ', 'ſ', 'GB2', 'YT01']) {
+      lines.push({ name, protocol: protocolFromName(name) })
+    }
+    const text = `[\n${lines.map((l) => JSON.stringify(l)).join(',\n')}\n]\n`
+    await expect(text).toMatchFileSnapshot(resolve(ROOT, 'native/defs/printer-jobs.json'))
   })
 
   // The effect presets (docs/agents/plans/N4_GRAPHICS_2026-12.md): each stage's GLSL as

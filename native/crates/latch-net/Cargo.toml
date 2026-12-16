@@ -33,6 +33,9 @@ futures = { version = "0.3", optional = true }
 # Game controllers (`gamepad`): IOKit, XInput/WGI, evdev with libudev.
 gilrs = { version = "0.11", optional = true }
 
+[dev-dependencies]
+serde_json.workspace = true
+
 [features]
 # The real network for a host (latch-cli): MQTT (TCP, WebSocket), HTTP (fetch, connections),
 # WebSocket connections, nodes' own sockets (OSC); TLS for mqtts and wss. Off for wasm32.
