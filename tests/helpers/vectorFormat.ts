@@ -318,6 +318,8 @@ export type NetCall =
    * refused (its arguments). Its pixels are noise from the number.
    */
   | ['gfxCanvasRead', number, unknown[][], [number, number, number, number] | string]
+  /** `printToConsole(line, value)`: a Console node's print, `[label]` and the value. */
+  | ['consoleLog', string, unknown]
   /** `updateOutputSurface(id, texture)`: an output's texture this frame, or `null` for none. */
   | ['outputSurface', string, unknown]
   /** `isOutputWindowOpen(id)`, and its answer. */

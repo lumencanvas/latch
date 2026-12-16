@@ -321,6 +321,25 @@ pub trait Net: Send {
     /// `holdScreenAwake()` (`true`) and the release it returns (`false`): one hold per holder;
     /// the display stays awake while any is held.
     fn screen_awake(&mut self, _hold: bool) {}
+
+    /// `printToConsole(line, value)` (services/debugPrint.ts): a Console node's print. The browser
+    /// shows it in DevTools and the Debug panel; a native host writes it to stderr.
+    fn console_log(&mut self, line: &str, value: &Value) {
+        eprintln!("{line} {}", display(value));
+    }
+}
+
+/// A value as a native host prints it: text as it is, a number or `undefined` as `String()`
+/// gives it, an array or object as JSON (a handle by its name).
+pub fn display(value: &Value) -> String {
+    match value {
+        Value::Str(s) => s.to_string(),
+        Value::Array(_) | Value::Object(_) | Value::Bytes(_) | Value::F32(_) => {
+            latch_value::json::stringify(value).unwrap_or_else(|| latch_value::number::to_js_string(value))
+        }
+        Value::Opaque(name) => name.to_string(),
+        v => latch_value::number::to_js_string(v),
+    }
 }
 
 /// A controller as `navigator.getGamepads()` lists it (Standard Gamepad layout).

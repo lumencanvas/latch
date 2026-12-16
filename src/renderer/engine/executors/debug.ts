@@ -6,6 +6,7 @@
 import * as Tone from 'tone'
 import type { ExecutionContext, NodeExecutorFn } from '../ExecutionEngine'
 import { defineNodeState } from '../nodeState'
+import { printToConsole } from '@/services/debugPrint'
 
 // Track previous values for change detection
 export const consolePrevValues = defineNodeState<unknown>({ label: 'console' })
@@ -174,7 +175,7 @@ export const consoleExecutor: NodeExecutorFn = (ctx: ExecutionContext) => {
       consolePrevValues.set(ctx.nodeId, key)
       // The Console node's whole job is to print — this feeds the DevTools console
       // AND the Debug panel (which captures console.log).
-      console.log(`[${label}]`, value)
+      printToConsole(`[${label}]`, value)
     }
   }
 

@@ -4,9 +4,9 @@ The plan of record stays `RUST_REWORK_PLAN_2026-12.md` (phases N0–N8) and
 `N4_GRAPHICS_2026-12.md`. This sets out the remaining work against measurements taken on
 2026-12-15 at a7c96ae2, and the order to do it in.
 
-## 1. Where it stands (measured 2026-12-16, after the Thermal Printer)
+## 1. Where it stands (measured 2026-12-16, after Console)
 
-**Nodes:** 243 of 408 node files native (205 when this plan was written on 2026-12-15).
+**Nodes:** 244 of 408 node files native (205 when this plan was written on 2026-12-15).
 
 | Area | Native | Left |
 |---|---|---|
@@ -16,7 +16,7 @@ The plan of record stays `RUST_REWORK_PLAN_2026-12.md` (phases N0–N8) and
 | inputs | 12/19 | audio-input, device-motion, file-open, location, screen-capture, stream-deck, xr-input |
 | visual | 44/52 | blob-track, image-fx-lut, image-loader, snapshot, texture-display, video-player, webcam, webcam-snapshot |
 | outputs | 3/7 | dmx-out, file-save, record-audio, record-video |
-| debug | 2/5 | console, graph, equalizer |
+| debug | 3/5 | graph, equalizer |
 | ai | 5/29 | N7 (llm, llm-json, retrieve, vector-memory and eeg-classify are native) |
 | audio | 0/52 | N6 |
 | 3d | 0/33 | decision 3 |
@@ -252,7 +252,9 @@ no light native route, so its nodes may stay in the browser.
   of every language (pauses, a slow link, a drop mid-print, refused writes and reads), its picture
   composed on `latch-canvas` as Chrome's canvas composes it (§4, 11). Needs a printer to check
   against (§4, 7);
-- console (stdout), graph and equalizer (stdout, or browser-only);
+- console: done 2026-12-16 (`latch_nodes_pure::debug`): prints through the host (`Net::console_log`,
+  stderr natively; the recorders log `printToConsole` from `services/debugPrint.ts`);
+- graph and equalizer (stdout, or browser-only);
 - record-video/audio and the ffmpeg nodes (system ffmpeg, or browser-only);
 - opencv (link OpenCV natively for identity, or browser-only);
 - clasp-video (needs an encoder).

@@ -61,6 +61,10 @@ vi.mock('@/services/visual/readback', () => ({
 const output = vi.hoisted(() => ({
   fake: undefined as undefined | FakeNet,
 }))
+// A Console node's print: logged as the fake's call.
+vi.mock('@/services/debugPrint', () => ({
+  printToConsole: (line: string, value: unknown) => output.fake?.consoleLog(line, value),
+}))
 vi.mock('@/services/output/surface', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   updateOutputSurface: (id: string, texture: unknown) => output.fake?.outputSurface(id, texture),

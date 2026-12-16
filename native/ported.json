@@ -56,6 +56,7 @@
   "conduyt-pwm-out",
   "conduyt-servo",
   "conduyt-stepper",
+  "console",
   "constant",
   "copy-index",
   "corner-pin",

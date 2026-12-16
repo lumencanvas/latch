@@ -961,6 +961,10 @@ impl Net for RecordedNet {
             .collect()
     }
 
+    fn console_log(&mut self, line: &str, value: &Value) {
+        self.call("consoleLog", [Value::from(line), value.clone()]);
+    }
+
     fn output_surface(&mut self, id: &str, texture: Option<&Value>) {
         self.call("outputSurface", [Value::from(id), texture.cloned().unwrap_or(Value::Null)]);
     }

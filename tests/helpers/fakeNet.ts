@@ -262,6 +262,11 @@ export class FakeNet {
   }
 
   /** `updateOutputSurface(id, texture)`: what an output shows this frame. */
+  /** A Console node's print (services/debugPrint.ts). */
+  consoleLog(line: string, value: unknown): void {
+    this.calls.push(['consoleLog', line, value])
+  }
+
   outputSurface(id: string, texture: unknown): void {
     this.calls.push(['outputSurface', id, texture ?? null])
   }
