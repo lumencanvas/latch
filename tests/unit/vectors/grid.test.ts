@@ -325,10 +325,14 @@ describe.skipIf(!recorder)('vector grid', () => {
       clearAllOverrides()
       // The grid texture's size, which the replay learns from the case's first frame.
       if (textured) await fake.apply([{ texture: [GRID_TEXTURE.$texture, ...GRID_TEXTURE_SIZE] }])
-      try {
-        for (const frame of cases[i]) await runNode(spec, { ...frame, inputs: withTextures(frame.inputs), nodeId: `grid-${i}` })
-      } catch {
-        // Recorded as an error frame; the native side must fail the same frame.
+      for (const frame of cases[i]) {
+        try {
+          await runNode(spec, { ...frame, inputs: withTextures(frame.inputs), nodeId: `grid-${i}` })
+        } catch {
+          // Recorded as an error frame, which the native side must fail the same way. The case
+          // goes on: the engine runs a node again the frame after it throws, on whatever state
+          // the throw left, so what a node does after an error is recorded too.
+        }
       }
     }
     resetNodeState()

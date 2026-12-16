@@ -266,8 +266,10 @@ fn replay() {
                                 .push(format!("{}: {msg}\n    inputs {inputs:?}\n    controls {controls:?}", place()));
                         }
                     }
-                    // The TypeScript side stops a case at its first error.
-                    if frame.get("error").is_some() || got.is_err() {
+                    // A recorded error doesn't end the case (the engine runs the node again next
+                    // frame, and the grid records what it does); an error the TypeScript side
+                    // didn't have does, as the rest would only repeat it.
+                    if got.is_err() && frame.get("error").is_none() {
                         break;
                     }
                 }

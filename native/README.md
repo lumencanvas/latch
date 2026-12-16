@@ -16,7 +16,9 @@ Nothing in the app uses it yet.
    (`'3abc'`, `' 4 '`, `NaN`, `-0`, `1e21`, `null`, arrays, objects), each control over its range
    and off-type values, and 12-frame sequences with uneven `deltaTime` and toggling triggers.
    What generated cases miss, a node keeps in `node.vectors.ts` beside its `node.ts` (control
-   combinations, multi-frame stories; `tests/helpers/vectorScenarios.ts`).
+   combinations, multi-frame stories; `tests/helpers/vectorScenarios.ts`). A frame that throws is
+   recorded as its message, and the case goes on, as the engine runs the node again the next
+   frame on whatever state the throw left.
    `tests/unit/vectors/semantics.test.ts` writes a table of JavaScript conversions (`Number(v)`,
    `parseFloat`, `String(v)`, `JSON.stringify`, `+`, `ctx.num/bool/str`) and of `Date`'s local
    time in 16 zones (and a Function node's dates in six); `services.test.ts` tables of the
