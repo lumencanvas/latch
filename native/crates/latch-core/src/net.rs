@@ -412,6 +412,12 @@ pub trait Net: Send {
     fn deck_wait(&mut self, ticket: Ticket) -> Result<(), String> {
         self.deck_done(ticket).unwrap_or_else(|| Err(NO_DECK.into()))
     }
+    /// A run given its Stream Deck up front (`latch run --stream-deck`): a node without a deck asks
+    /// the chooser without a click, as if clicked before Play, and asks again every few seconds
+    /// while none is found. The browser never does.
+    fn deck_chosen_up_front(&self) -> bool {
+        false
+    }
 
     // ── localStorage ───────────────────────────────────────────────────────────────────────────
 

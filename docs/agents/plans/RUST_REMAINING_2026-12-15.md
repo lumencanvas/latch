@@ -288,12 +288,12 @@ All of it, ordered by what each unblocks and with a recommendation each, is gath
 2. ICU, for format-number and array-sort.
 3. The asset contract: how native flows reach files and the app's stored assets.
 4. Camera access on this Mac for the webcam work (a macOS permission prompt).
-5. CI: libdbus and libudev for the `ble`/`gamepad` clippy job; lavapipe, so the pixel check
+5. CI: libdbus and libudev for a clippy job over `ble`, `gamepad` and `hid`; lavapipe, so the pixel check
    runs in CI.
 6. The sin-free hash for Film Grain and Watercolor (a change on `main`; their look shifts
    slightly).
-7. The hardware checks (BLE, gamepads, and a Stream Deck once a live HID adapter is built:
-   the port runs on host calls, which a live host doesn't answer yet) and a Pi to run on.
+7. The hardware checks (BLE, gamepads, and a Stream Deck: `latch run --stream-deck any` in a
+   `latch` built with `--features hid`) and a Pi to run on.
 8. The browser-only list: the proposal is `BROWSER_ONLY_2026-12-16.md`.
 9. PRs #34, #35 and #36.
 10. Audio (G): moving the app to bellowsjs 1.0.0 (the C++ kernel as wasm), and how the native

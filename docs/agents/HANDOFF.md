@@ -6,6 +6,55 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-16 (late evening): live Stream Decks over USB (branch `rust-rework`)
+
+- **State:** the Stream Deck runs on real decks natively: `latch run <flow> --stream-deck
+  <serial|model|any>` in a `latch` built with `--features hid`. Counts unchanged (250 of 408
+  nodes, 25 of 107 flows). DECISIONS row 10 is struck: it needed no call (the protocol is MIT,
+  like LATCH), only his deck to check.
+- **The protocol** (`latch-net/src/stream_deck/`, no feature): the part of
+  @elgato-stream-deck/core 7.9.0 the app uses, ported with its MIT notice. `models.rs` has every
+  USB model by product id (not the Galleon K100 or the Network Dock, which `requestStreamDecks`
+  can't reach either). `Driver` gives the reports for `fillKeyColor`, `fillPanelBuffer` and
+  `clearPanel`, in the library's order (keys, then encoder lights, then the touch strip). It
+  reads key reports into presses. It writes nothing itself, and a host gives the JPEG encoder.
+  `pad_feature` and `feature_lengths` do the webhid wrapper's padding, with the length read from
+  the device's report descriptor.
+- **Checked:** `tests/unit/vectors/adapters.test.ts` opens every product id through webhid's
+  real `openDevice` on a fake WebHID device (`FakeHid`). The JPEG stand-in is the size, then the
+  pixels. The run is recorded into `_adapters/stream-deck.json`: each packet's length, first
+  bytes and FNV-1a hash, the errors, and the presses. `replay_stream_deck` (latch-nodes
+  `tests/adapters.rs`) matches all 19 models and 11,992 packets exactly.
+  - 28 sabotages: 23 caught at first. Then 2 more were caught with unit tests: an exactly full
+    last packet, and a NaN colour.
+  - 1 was dead code (Studio's grid offset), now removed. 2 are equivalent: a black strip looks
+    the same flipped, and the Neo's light-only keys take the colour path either way.
+- **Found, in the app's library:** webhid 7.9.0 (still the latest) pads a feature report with a
+  copy that stops a byte short. A key colour `[3,6,key,r,g,b]` therefore reaches a deck whose
+  descriptor makes the report longer as `[3,6,key,r,g,0]`, without its blue. That is likely
+  every gen2 deck, though unconfirmed without one. The native padding keeps the blue, and the
+  replay checks that only that byte differs. **His:** whether to report it upstream, and whether
+  to look at Stream Deck colours on `main`. Nothing was filed.
+- **The live host** (`latch-net/src/live_hid.rs`, feature `hid`):
+  - Crates: hidapi 2.6 with `macos-shared-device`, so a deck isn't locked against other apps.
+    jpeg-encoder 0.6 at Chrome's quality (0.9); 0.7 needs Rust 1.87, past the workspace's MSRV.
+    A `hid` build that is handed out owes the IJG notice in its docs (jpeg-encoder's DCT comes
+    from libjpeg).
+  - Each deck gets a thread, behind a small `Port` trait. The thread makes its calls in order,
+    reads keys between them and files each call's end. It is tested with a fake device: order,
+    padding, presses, unplugging and close.
+  - The chooser opens the deck that `--stream-deck` names. `Net::deck_chosen_up_front` makes a
+    deckless node choose without a click: at its first frame, then every 3 s while none is
+    found (DMX's `--serial` pattern). This is unit-tested on the node.
+  - Not checked: real hardware. Also the IOKit, hidraw and Windows details: report ids on reads,
+    feature reports shorter than the descriptor, and whether a second open of the same deck works.
+- **CI:** the protocol and its replay run in CI. The `hid` feature doesn't (on Linux it needs
+  libudev, like `ble` and `gamepad`). This is in the CI follow-up of DECISIONS/RUST_REMAINING.
+- **Next:** his calls in `plans/DECISIONS_2026-12-16.md`; the hardware check for a deck is in its
+  "Checks" list.
+
+---
+
 ## 2026-12-16 (evening): Stream Deck native on host deck calls (branch `rust-rework`)
 
 - **State:** 250 of 408 nodes; flows still 25 of 107 (no shipped flow uses a Stream Deck). This

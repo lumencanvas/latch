@@ -32,6 +32,10 @@ tokio = { version = "1", default-features = false, features = ["rt-multi-thread"
 futures = { version = "0.3", optional = true }
 # Game controllers (`gamepad`): IOKit, XInput/WGI, evdev with libudev.
 gilrs = { version = "0.11", optional = true }
+# Stream Decks over USB HID (`hid`): IOKit (shared, so the deck stays open to other apps), the
+# Windows HID API, hidraw with libudev. Key images are JPEG, as the browser's canvas makes them.
+hidapi = { version = "2.6", default-features = false, features = ["linux-static-hidraw", "macos-shared-device"], optional = true }
+jpeg-encoder = { version = "0.6", optional = true }
 
 [dev-dependencies]
 serde_json.workspace = true
@@ -46,3 +50,6 @@ ble = ["live", "dep:btleplug", "dep:tokio", "dep:futures"]
 # Game controllers for a host's Gamepad nodes. Off by default: on Linux gilrs needs libudev (and
 # pkg-config) to build.
 gamepad = ["live", "dep:gilrs"]
+# Stream Decks for a host (`latch run --stream-deck`). Off by default: on Linux hidapi needs
+# libudev (and pkg-config) to build.
+hid = ["live", "dep:hidapi", "dep:jpeg-encoder"]

@@ -18,6 +18,7 @@ pub mod midi;
 pub mod mqtt;
 pub mod osc;
 pub mod serial;
+pub mod stream_deck;
 pub mod websocket;
 
 /// Real connections for a host (the `live` feature).
@@ -29,6 +30,8 @@ mod live_ble;
 pub mod live_chat;
 #[cfg(feature = "gamepad")]
 mod live_gamepad;
+#[cfg(feature = "hid")]
+mod live_hid;
 #[cfg(feature = "live")]
 mod live_midi;
 #[cfg(feature = "live")]

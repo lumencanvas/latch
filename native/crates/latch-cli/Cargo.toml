@@ -16,6 +16,8 @@ path = "src/main.rs"
 ble = ["latch-net/ble"]
 # Gamepad nodes read the system's controllers (see latch-net's `gamepad`; on Linux it needs libudev).
 gamepad = ["latch-net/gamepad"]
+# `--stream-deck`: Stream Decks over USB (see latch-net's `hid`; on Linux it needs libudev).
+hid = ["latch-net/hid"]
 # Visual nodes draw on the GPU (latch-gfx's `gpu`: wgpu), and `--png` writes what they drew.
 gpu = ["dep:latch-gfx", "latch-gfx/gpu", "dep:flate2"]
 # `--window`: a Main Output in a window (winit), drawn on the GPU.

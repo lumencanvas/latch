@@ -121,8 +121,8 @@ jobs:
 
   # The same replay on arm64 Linux (where a Pi runs it: float maths can differ by architecture),
   # and the `latch` a Pi would run, built on Ubuntu 22.04 so its glibc (2.35) is older than Pi
-  # OS Bookworm's (docs/agents/plans/RUST_REMAINING_2026-12-15.md, D). Without `ble` and
-  # `gamepad`, which need libdbus and libudev.
+  # OS Bookworm's (docs/agents/plans/RUST_REMAINING_2026-12-15.md, D). Without `ble`, `gamepad`
+  # and `hid`, which need libdbus and libudev.
   native-arm64:
     name: Native Replay (Rust, arm64)
     runs-on: ubuntu-22.04-arm

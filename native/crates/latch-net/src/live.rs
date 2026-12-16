@@ -255,6 +255,8 @@ pub struct LiveNet {
     ble: crate::live_ble::LiveBle,
     #[cfg(feature = "gamepad")]
     gamepads: crate::live_gamepad::LiveGamepads,
+    #[cfg(feature = "hid")]
+    decks: crate::live_hid::LiveHid,
     /// Work gone nodes left going (a Bluetooth chain), run on between frames.
     lingering: Vec<latch_core::net::Lingering>,
     /// The shader renderer, if the host gave one.
@@ -295,6 +297,8 @@ impl LiveNet {
             ble: crate::live_ble::LiveBle::default(),
             #[cfg(feature = "gamepad")]
             gamepads: crate::live_gamepad::LiveGamepads::default(),
+            #[cfg(feature = "hid")]
+            decks: crate::live_hid::LiveHid::default(),
             lingering: Vec::new(),
             gfx: None,
             windows: None,
@@ -353,6 +357,14 @@ impl LiveNet {
     #[cfg(feature = "ble")]
     pub fn with_ble(mut self, want: Option<String>) -> LiveNet {
         self.ble = crate::live_ble::LiveBle::new(want);
+        self
+    }
+
+    /// The Stream Deck every chooser picks (the browser asks the user): its serial number, its
+    /// model's name, or `any`.
+    #[cfg(feature = "hid")]
+    pub fn with_stream_deck(mut self, want: Option<String>) -> LiveNet {
+        self.decks = crate::live_hid::LiveHid::new(want);
         self
     }
 
@@ -787,6 +799,67 @@ impl Net for LiveNet {
     /// `--serial` answers the chooser: a node that asks only on a click asks at once.
     fn serial_chosen_up_front(&self) -> bool {
         self.serial.path.is_some()
+    }
+
+    #[cfg(feature = "hid")]
+    fn hid_supported(&self) -> bool {
+        true
+    }
+
+    #[cfg(feature = "hid")]
+    fn deck_request(&mut self) -> Option<latch_core::net::DeckInfo> {
+        self.decks.request()
+    }
+
+    #[cfg(feature = "hid")]
+    fn deck_list(&mut self) -> Ticket {
+        self.decks.list()
+    }
+
+    #[cfg(feature = "hid")]
+    fn deck_listed(&mut self, ticket: Ticket) -> Option<Vec<latch_core::net::DeckInfo>> {
+        self.decks.listed(ticket)
+    }
+
+    #[cfg(feature = "hid")]
+    fn deck_events(&mut self, deck: u64) -> Vec<latch_core::net::DeckEvent> {
+        self.decks.events(deck)
+    }
+
+    #[cfg(feature = "hid")]
+    fn deck_fill_key(&mut self, deck: u64, key: u32, rgb: [f64; 3]) -> Ticket {
+        self.decks.fill_key(deck, key, rgb)
+    }
+
+    #[cfg(feature = "hid")]
+    fn deck_fill_panel(&mut self, deck: u64, rgba: &[u8]) -> Ticket {
+        self.decks.fill_panel(deck, rgba)
+    }
+
+    #[cfg(feature = "hid")]
+    fn deck_clear(&mut self, deck: u64) -> Ticket {
+        self.decks.clear(deck)
+    }
+
+    #[cfg(feature = "hid")]
+    fn deck_close(&mut self, deck: u64) -> Ticket {
+        self.decks.close(deck)
+    }
+
+    #[cfg(feature = "hid")]
+    fn deck_done(&mut self, ticket: Ticket) -> Option<Result<(), String>> {
+        self.decks.done(ticket)
+    }
+
+    #[cfg(feature = "hid")]
+    fn deck_wait(&mut self, ticket: Ticket) -> Result<(), String> {
+        self.decks.wait(ticket)
+    }
+
+    /// `--stream-deck` answers the chooser: a Stream Deck node asks without a click.
+    #[cfg(feature = "hid")]
+    fn deck_chosen_up_front(&self) -> bool {
+        self.decks.chosen_up_front()
     }
 
     fn linger(&mut self, work: latch_core::net::Lingering) {

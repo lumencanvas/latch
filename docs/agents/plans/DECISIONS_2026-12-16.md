@@ -48,13 +48,15 @@ Two more questions sit with the asset contract:
 | 7 | **OpenCV** as a dependency | 9 cv-* nodes, 5 flows | Native, pinned to the app's opencv.js version, if you accept its size and the Linux CI setup. |
 | 8 | **The browser-only list** | MediaPipe (8), text-to-speech, xr-input, device-motion, screen-capture, the emulator… | Accept `BROWSER_ONLY_2026-12-16.md`. Its §6 is how the mark would work. |
 | 9 | **audio-code** | 1 node | QuickJS with a frame-time budget that reports overruns, or browser-only. |
-| 10 | **Live HID adapter** for Stream Deck | live decks (the port itself is native) | Mine: port the MIT `@elgato-stream-deck/core` protocol onto `hidapi`, which keeps the app's behaviour; the `elgato-streamdeck` crate is MPL-2.0. Either way it needs your deck to check. |
+| 10 | ~~**Live HID adapter** for Stream Deck~~ | Built the same evening, no call needed: the MIT core protocol ported onto `hidapi` (`--features hid`, `latch run --stream-deck`). What's left is yours only as a check, on your deck (below). | The port found a bug in the app's library: `@elgato-stream-deck/webhid` 7.9.0 pads a feature report a byte short, so a key colour reaches a deck that describes the report as longer than its six bytes without its blue. That is likely every gen2 deck (the library builds its own gen2 commands 32 bytes long), though unconfirmed without one. Worth an upstream report, and a look at Stream Deck colours on `main`. |
 
 ## Checks and housekeeping
 
 - **Hardware checks:** BLE (Muse, Buzz, the printers), gamepads, the DMX interface (Open DMX's
-  break above all), and a Stream Deck once there is an adapter. Also a Pi to run on.
-- **CI:** libdbus and libudev for the `ble`/`gamepad` clippy job. lavapipe, so the pixel check
+  break above all), and a Stream Deck (`cargo build --release -p latch-cli --features hid`, then
+  `latch run <flow> --stream-deck any`: keys, colours, and with `--features hid,gpu` the panel
+  image). Also a Pi to run on.
+- **CI:** libdbus and libudev for a clippy job over `ble`, `gamepad` and `hid`. lavapipe, so the pixel check
   runs in CI.
 - **On `main`:** the sin-free hash for Film Grain and Watercolor (their look shifts slightly).
   Two fixes found on this branch also apply to `main` and are ready as PRs when you want them:

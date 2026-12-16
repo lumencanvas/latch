@@ -1,7 +1,8 @@
 //! Replay the connection adapters (tests/unit/vectors/adapters.test.ts): each recorded call into
 //! the app's HTTP adapter, run through `latch_net::http_conn`. The request it builds must be the
 //! one the adapter handed `fetch` (or the same error before it), and the reply must come back as
-//! the adapter gave it.
+//! the adapter gave it. Also the CLASP codec, the AI endpoint adapter, and the Stream Deck protocol
+//! (`latch_net::stream_deck`) against @elgato-stream-deck/webhid, packet by packet.
 
 mod common;
 
@@ -358,5 +359,144 @@ fn replay_ai_endpoint() {
         }
     }
     println!("ai-endpoint adapter: {} cases, {turns} replies, {} differ", cases.len(), failures.len());
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// FNV-1a, 32 bits: how the Stream Deck recording hashes a packet.
+fn fnv1a(bytes: &[u8]) -> u32 {
+    bytes.iter().fold(0x811c_9dc5u32, |h, &b| (h ^ u32::from(b)).wrapping_mul(0x0100_0193))
+}
+
+/// The recording's JPEG stand-in: width and height (little-endian), then the pixels as given.
+fn stand_in_jpeg(rgba: &[u8], width: u32, height: u32) -> Vec<u8> {
+    let mut out = [width, height].iter().flat_map(|v| (*v as u16).to_le_bytes()).collect::<Vec<u8>>();
+    out.extend_from_slice(rgba);
+    out
+}
+
+/// A packet as the recording keeps it: feature or not, length, first 20 bytes, hash.
+fn deck_write(w: &latch_net::stream_deck::Write) -> J {
+    use latch_net::stream_deck::Write;
+    let (feature, bytes) = match w {
+        Write::Feature(b) => (true, b),
+        Write::Report(b) => (false, b),
+    };
+    serde_json::json!({ "feature": feature, "len": bytes.len(), "head": &bytes[..bytes.len().min(20)], "hash": fnv1a(bytes) })
+}
+
+#[test]
+fn replay_stream_deck() {
+    use latch_net::stream_deck::{Driver, pad_feature};
+    let Some(dir) = vectors_dir() else { return };
+    let path = dir.join("_adapters/stream-deck.json");
+    let doc: J =
+        serde_json::from_str(&std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display())))
+            .unwrap();
+    let steps = doc["steps"].as_array().unwrap();
+    let mut jpeg = stand_in_jpeg;
+    let mut failures = Vec::new();
+    let mut packets = 0;
+    for m in doc["models"].as_array().unwrap() {
+        let id = m["productId"].as_u64().unwrap() as u16;
+        let Some(mut deck) = Driver::for_product(id) else {
+            if m["open"]["err"].as_str() != Some("Stream Deck is of unexpected type.") {
+                failures.push(format!("{id:#06x}: the library opened it as {}", m["open"]));
+            }
+            continue;
+        };
+        let buttons: Vec<J> = deck
+            .model
+            .buttons
+            .iter()
+            .map(|b| serde_json::json!({ "index": b.index, "feedback": b.feedback.name() }))
+            .collect();
+        let panel = deck.panel().map(|(w, h)| vec![w, h]);
+        let open = serde_json::json!({ "name": deck.model.name, "buttons": buttons, "panel": panel });
+        if m["open"] != open {
+            failures.push(format!("{id:#06x}: opened as {}, the port has {open}", m["open"]));
+        }
+        for (k, (step, want)) in steps.iter().zip(m["steps"].as_array().unwrap()).enumerate() {
+            let label = format!("{id:#06x} step {k} {step}");
+            let (writes, err, events) = if step.get("clear").is_some() {
+                (deck.clear_panel(&mut jpeg), None, None)
+            } else if let Some(c) = step.get("color") {
+                let c: Vec<f64> = c.as_array().unwrap().iter().map(|v| v.as_f64().unwrap()).collect();
+                match deck.fill_key_color(c[0] as u32, [c[1], c[2], c[3]], &mut jpeg) {
+                    Ok(w) => (w, None, None),
+                    Err(e) => (Vec::new(), Some(e), None),
+                }
+            } else if step.get("panel").is_some() {
+                match deck.panel() {
+                    Some((w, h)) => {
+                        let mut rgba = Vec::with_capacity((w * h * 4) as usize);
+                        for y in 0..h {
+                            for x in 0..w {
+                                rgba.extend(
+                                    [(x * 3 + y) & 255, (y * 5 + x * 2) & 255, (x ^ y) & 255, (x + y * 7) & 255]
+                                        .map(|v| v as u8),
+                                );
+                            }
+                        }
+                        match deck.fill_panel(&rgba, &mut jpeg) {
+                            Ok(w) => (w, None, None),
+                            Err(e) => (Vec::new(), Some(e), None),
+                        }
+                    }
+                    None => (Vec::new(), None, None),
+                }
+            } else {
+                let bytes: Vec<u8> =
+                    step["input"].as_array().unwrap().iter().map(|b| b.as_u64().unwrap() as u8).collect();
+                let report = step.get("reportId").map_or(1, |r| r.as_u64().unwrap() as u8);
+                let heard = deck.input(report, &bytes);
+                let heard: Vec<J> =
+                    heard.iter().map(|(key, down)| serde_json::json!({ "key": key, "down": down })).collect();
+                (Vec::new(), None, Some(J::Array(heard)))
+            };
+            packets += writes.len();
+            let got: Vec<J> = writes.iter().map(deck_write).collect();
+            let expected = want["writes"].as_array().unwrap();
+            if let Some(i) = (0..got.len().max(expected.len())).find(|&i| got.get(i) != expected.get(i)) {
+                failures.push(format!(
+                    "{label}: packet {i} of {}: expected {}, got {}",
+                    expected.len(),
+                    expected.get(i).map_or("none".into(), J::to_string),
+                    got.get(i).map_or("none".into(), J::to_string)
+                ));
+            }
+            if want.get("err").and_then(J::as_str) != err.as_deref() {
+                failures.push(format!("{label}: error {:?}, the port {err:?}", want.get("err")));
+            }
+            if want.get("events") != events.as_ref() {
+                failures.push(format!("{label}: heard {:?}, the port {events:?}", want.get("events")));
+            }
+        }
+    }
+    // Padded, the colour keeps its blue (the wrapper's copy stops a byte short); the rest matches.
+    let padding = &doc["padding"];
+    let lengths = std::collections::HashMap::from([(3u8, padding["length"].as_u64().unwrap() as usize)]);
+    let mk2 = Driver::for_product(0x0080).unwrap();
+    let mut sent: Vec<latch_net::stream_deck::Write> = mk2.fill_key_color(0, [10.0, 20.0, 30.0], &mut jpeg).unwrap();
+    sent.extend(mk2.clear_panel(&mut jpeg));
+    let padded: Vec<J> = sent
+        .into_iter()
+        .map(|w| match w {
+            latch_net::stream_deck::Write::Feature(b) => {
+                latch_net::stream_deck::Write::Feature(pad_feature(b, &lengths))
+            }
+            r => r,
+        })
+        .map(|w| deck_write(&w))
+        .collect();
+    let wrapper = padding["writes"].as_array().unwrap();
+    let blue = |w: &J| w["head"][5].as_u64();
+    if padded.len() != 2 || padded[1] != wrapper[1] || blue(&padded[0]) != Some(30) || blue(&wrapper[0]) != Some(0) {
+        failures.push(format!("padding: the wrapper sent {wrapper:?}, the port {padded:?}"));
+    }
+    println!(
+        "stream deck: {} models, {packets} packets, {} differ",
+        doc["models"].as_array().unwrap().len(),
+        failures.len()
+    );
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

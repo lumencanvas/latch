@@ -9,6 +9,10 @@
 //! ends: a round of key colours sends one key, waits for it, then the next; a reopen lists the
 //! decks the site may open, then takes one or closes each. Those chains are [`Step`]s, taken in
 //! the order their calls were made.
+//!
+//! One addition the browser hasn't: a host given its deck up front ([`Net::deck_chosen_up_front`])
+//! answers the chooser for a node without a deck, at its first frame and then every
+//! [`REOPEN_INTERVAL_MS`] while none is found, as if the button were clicked.
 
 use crate::fx::VisualGc;
 use crate::presets::{self, Preset};
@@ -385,11 +389,20 @@ pub struct StreamDeck {
     listening: bool,
     probe: Probe,
     table: Option<(Arc<Mutex<Decks>>, Option<Place>)>,
+    /// When the host's up-front chooser was last asked for this node.
+    asked_at: f64,
 }
 
 impl Default for StreamDeck {
     fn default() -> Self {
-        StreamDeck { key: -1.0, sent_at: f64::NEG_INFINITY, listening: false, probe: Probe::default(), table: None }
+        StreamDeck {
+            key: -1.0,
+            sent_at: f64::NEG_INFINITY,
+            listening: false,
+            probe: Probe::default(),
+            table: None,
+            asked_at: f64::NEG_INFINITY,
+        }
     }
 }
 
@@ -400,8 +413,18 @@ impl Node for StreamDeck {
         let place = ctx.place().map(|(f, n)| (f.to_owned(), n.to_owned()));
         let owner = format!("{}:{}", ctx.flow_of_node().unwrap_or(""), ctx.node_id);
         self.table = Some((table.clone(), place.clone()));
-        let choose = ctx.take_press("choose");
+        let mut choose = ctx.take_press("choose");
         let mut decks = lock(&table);
+        // A host that picks the deck itself: as if clicked, while the node has none.
+        let up_front = ctx.net().is_some_and(|n| n.deck_chosen_up_front())
+            && place.as_ref().is_some_and(|p| !decks.decks.contains_key(p));
+        if up_front && !choose {
+            let now = ctx.performance_now();
+            if now - self.asked_at >= REOPEN_INTERVAL_MS {
+                self.asked_at = now;
+                choose = true;
+            }
+        }
         let mut no_net = NoNet;
         {
             let net: &mut dyn Net = match ctx.net() {
@@ -532,6 +555,9 @@ mod tests {
         ended: Vec<Ticket>,
         lists: Vec<(Ticket, Vec<DeckInfo>)>,
         tickets: Ticket,
+        /// A host that picks the deck itself, and what its chooser finds.
+        up_front: bool,
+        found: Option<DeckInfo>,
     }
 
     impl Log {
@@ -607,6 +633,62 @@ mod tests {
         fn local_get(&self, _: &str) -> Option<String> {
             self.owner.clone()
         }
+        fn deck_request(&mut self) -> Option<DeckInfo> {
+            self.calls.push("request".into());
+            self.found.clone()
+        }
+        fn deck_chosen_up_front(&self) -> bool {
+            self.up_front
+        }
+    }
+
+    struct At(f64);
+
+    impl latch_core::Clock for At {
+        fn date_now(&mut self) -> f64 {
+            self.0
+        }
+        fn performance_now(&mut self) -> f64 {
+            self.0
+        }
+    }
+
+    /// The node `a` of flow `F` run once, at `now` ms.
+    fn frame(node: &mut StreamDeck, net: &mut Log, shared: &mut latch_core::shared::SharedState, now: f64) {
+        let (inputs, controls) = (latch_value::Map::new(), latch_value::Map::new());
+        let (mut edges, mut random, mut clock) = (latch_core::EdgeState::default(), latch_core::Rng::new(0), At(now));
+        let errors = latch_core::errors::ErrorEvents::new();
+        let env = latch_core::Env {
+            delta_time: 0.016,
+            total_time: now / 1000.0,
+            frame_count: 1.0,
+            random: &mut random,
+            clock: &mut clock,
+            errors: &errors,
+            shared,
+            net,
+        };
+        let mut ctx = Ctx::running("a", &inputs, &controls, None, &mut edges, env).at(Some(("F", "a")));
+        node.run(&mut ctx).unwrap();
+    }
+
+    /// `latch run --stream-deck`: the chooser asked at the first frame, again every few seconds
+    /// while it finds none, never once the node has a deck; a browser's host never asks.
+    #[test]
+    fn a_host_that_picks_the_deck_asks_without_a_click() {
+        let (mut node, mut shared) = (StreamDeck::default(), latch_core::shared::SharedState::new());
+        let mut net = Log { up_front: true, ..Log::default() };
+        frame(&mut node, &mut net, &mut shared, 0.0);
+        frame(&mut node, &mut net, &mut shared, 2999.0);
+        net.found = Some(info(5, 6));
+        frame(&mut node, &mut net, &mut shared, 3000.0);
+        frame(&mut node, &mut net, &mut shared, 9000.0);
+        assert_eq!(net.calls, ["request", "request", "clear 5"]);
+
+        let (mut node, mut shared) = (StreamDeck::default(), latch_core::shared::SharedState::new());
+        let mut net = Log { found: Some(info(5, 6)), ..Log::default() };
+        frame(&mut node, &mut net, &mut shared, 0.0);
+        assert!(net.calls.is_empty());
     }
 
     fn place(node: &str) -> Place {

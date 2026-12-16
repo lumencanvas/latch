@@ -562,6 +562,33 @@ export interface AiEndpointVectorFile {
   }>
 }
 
+/** What the Stream Deck recording does to each model, in order (streamDeck.vectors.ts). */
+export type DeckStep =
+  | { clear: true }
+  | { color: [number, number, number, number] }
+  /** The panel's pixels, made by `panelPixel` at the size the library asks for. */
+  | { panel: true }
+  /** A report as the device sends it; only report 1 carries keys. */
+  | { input: number[]; reportId?: number }
+
+/** A packet a Stream Deck was sent: its length, first bytes and FNV-1a hash. */
+export interface DeckWrite { feature: boolean; len: number; head: number[]; hash: number }
+
+/** `_adapters/stream-deck.json`: each model as @elgato-stream-deck/webhid drives it. */
+export interface StreamDeckVectorFile {
+  format: number
+  protocol: 'stream-deck'
+  steps: DeckStep[]
+  models: Array<{
+    productId: number
+    /** What the library makes of the model, or why it wouldn't open it. */
+    open: { name: string; buttons: Array<{ index: number; feedback: string }>; panel: [number, number] | null } | { err: string }
+    steps: Array<{ writes: DeckWrite[]; err?: string; events?: Array<{ key: number; down: boolean }> }>
+  }>
+  /** Feature reports as the wrapper pads them for a device that describes them as longer. */
+  padding: { length: number; writes: DeckWrite[] }
+}
+
 export interface AdapterVectorFile {
   format: number
   protocol: string

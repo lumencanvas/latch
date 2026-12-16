@@ -4,7 +4,8 @@
 //! latch check <flow.latch>                     what would run, what can't, and why
 //! latch run <flow.latch> [--frames N] [--fps F] [--seed N] [--only id,id] [--allow-missing]
 //!                         [--realtime] [--connections <file>] [--serial <port>] [--ble <device>]
-//!                         [--png <dir>] [--window [node,...]] [--fullscreen]
+//!                         [--stream-deck <serial|model|any>] [--png <dir>] [--window [node,...]]
+//!                         [--fullscreen]
 //! ```
 //!
 //! `run` prints one JSON line per frame: `{"frame":1,"t":0.016…,"outputs":{node:{port:value}}}`,
@@ -31,6 +32,11 @@
 //! filters would show it), and it counts as paired, so a node bound to its id finds it. Ids are
 //! the system's (printed when the device is first seen), not the browser's. It implies
 //! `--realtime`, and needs a `latch` built with `--features ble`.
+//!
+//! `--stream-deck` is the Stream Deck the app's chooser would be asked for: its serial number,
+//! its model (`Stream Deck MK.2`), or `any`. A Stream Deck node without a deck takes it at its
+//! first frame, as if Choose had been clicked, and looks again every few seconds while none is
+//! plugged in. It implies `--realtime`, and needs a `latch` built with `--features hid`.
 //!
 //! On the wall clock, Gamepad nodes read the system's controllers in a `latch` built with
 //! `--features gamepad` (frame by frame, or without it, they see none).
@@ -70,7 +76,8 @@ const USAGE: &str = "usage:
   latch check <flow.latch>
   latch run <flow.latch> [--frames N] [--fps F] [--seed N] [--only id,id] [--allow-missing]
                          [--realtime] [--connections <file>] [--serial <port>] [--ble <device>]
-                         [--png <dir>] [--window [node,...]] [--fullscreen]";
+                         [--stream-deck <serial|model|any>] [--png <dir>] [--window [node,...]]
+                         [--fullscreen]";
 
 struct RunArgs {
     frames: u64,
@@ -82,6 +89,7 @@ struct RunArgs {
     connections: Option<String>,
     serial: Option<String>,
     ble: Option<String>,
+    stream_deck: Option<String>,
     png: Option<String>,
     /// `--window`: the outputs shown (Main Output and Output Window ids; none for the flow's
     /// first Main Output).
@@ -130,6 +138,7 @@ fn parse_run_args(rest: &[String]) -> Result<RunArgs, String> {
         connections: None,
         serial: None,
         ble: None,
+        stream_deck: None,
         png: None,
         window: None,
         fullscreen: false,
@@ -166,6 +175,13 @@ fn parse_run_args(rest: &[String]) -> Result<RunArgs, String> {
                     return Err("--ble needs a latch built with Bluetooth (cargo build --features ble)".into());
                 }
                 out.ble = Some(value()?.clone());
+                out.realtime = true;
+            }
+            "--stream-deck" => {
+                if !cfg!(feature = "hid") {
+                    return Err("--stream-deck needs a latch built with USB HID (cargo build --features hid)".into());
+                }
+                out.stream_deck = Some(value()?.clone());
                 out.realtime = true;
             }
             "--png" => {
@@ -299,6 +315,8 @@ fn prepare(
             .with_chat(Some(std::sync::Arc::new(latch_code::ai_endpoint::QuickJsChat)));
         #[cfg(feature = "ble")]
         let net = net.with_ble(args.ble.clone());
+        #[cfg(feature = "hid")]
+        let net = net.with_stream_deck(args.stream_deck.clone());
         engine.set_net(Box::new(net));
     } else if let Some(gfx) = gfx {
         engine.set_net(Box::new(latch_core::net::Offline(gfx)));
