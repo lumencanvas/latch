@@ -7,6 +7,8 @@ import { allNodes } from '@/registry'
 import { nodeSpecs } from '@/registry/nodeRegistry'
 import type { ControlDefinition, PortDefinition } from '@/stores/nodes'
 import { encodeValue } from '../../helpers/vectorRecorder'
+import { isPresettable } from '@/utils/presets'
+import { safeDynamicControls } from '@/services/security/flowTrust'
 import { SHADER_PRESETS, getPresetById, injectUniformDeclarations, parseUniformsFromCode } from '@/services/visual/ShaderPresets'
 import { FX_PRESETS } from '@/services/visual/fx'
 import { glslUniformDefs } from '@/services/visual/fxUniforms'
@@ -50,6 +52,8 @@ function port(p: PortDefinition): Record<string, unknown> {
 function control(c: ControlDefinition): Record<string, unknown> {
   const props = (c.props ?? {}) as Record<string, unknown>
   const out: Record<string, unknown> = { id: c.id, type: c.type }
+  // A password field holds a secret, which no preset or scene takes (`isSecretControl`).
+  if (props.type === 'password') out.password = true
   if (c.default !== undefined) out.default = tagged(c.default)
   for (const k of ['min', 'max', 'step']) if (typeof props[k] === 'number') out[k] = tagged(props[k])
   if (Array.isArray(props.options)) {
@@ -100,6 +104,54 @@ describe('native node definitions (npm run docs:native)', () => {
     )
     const text = `[\n${nodes.map((n) => JSON.stringify(settle(n, committed.get(n.id)))).join(',\n')}\n]\n`
     await expect(text).toMatchFileSnapshot(file)
+  })
+
+  // What a scene may set (utils/presets.ts, `isPresettable`; services/security/flowTrust.ts,
+  // `safeDynamicControls`), for Scene Morph: every definition's controls, then controls a node
+  // carries itself (a Shader's uniforms, a Subflow node's parameters) under ids and types chosen
+  // to cross each rule. latch-core's `trust` is checked against it.
+  it('native/defs/scene-trust.json', async () => {
+    const lines: unknown[] = []
+    for (const d of [...allNodes].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) {
+      for (const c of d.controls) {
+        // What the rules read: the id, the type, and the props' type.
+        const propsType = (c.props as { type?: unknown } | undefined)?.type
+        const read = { id: c.id, type: c.type, ...(propsType === undefined ? {} : { props: { type: tagged(propsType) } }) }
+        lines.push({ node: d.id, control: read, presettable: isPresettable(c, d.id) })
+      }
+    }
+    const ids = [
+      'x', 'code', 'expression', 'goal', 'nodeType', 'label', 'definition', '_codeDisabled', '_dynamicControls',
+      '_dynamicInputs', '_dynamicOutputs', '_unknownType', '_savedVersion', '_x', '_V1StGXR8',
+      'password', 'Passphrase', 'pass', 'token', 'Token', 'tokens', 'tokenizer', 'my_token', 'token2', 'token_x',
+      'tokenToken', 'TOKENS', 'secret', 'Secretary', 'apikey', 'api_key', 'API-Key', 'api key', 'privateKey',
+      'private_key', 'private-key', 'privatekey2', 'tok\u0131en', 'ſecret', 'paſsword', '',
+    ]
+    for (const node of ['shader', 'subflow', 'function', 'expression', 'audio-code', 'agent', 'constant']) {
+      for (const id of ids) {
+        for (const type of ['number', 'code', 7]) {
+          for (const props of [undefined, { type: 'password' }, 'password', { type: 'text' }]) {
+            const c = { id, type, ...(props === undefined ? {} : { props }) }
+            lines.push({ node, own: true, control: tagged(c), presettable: isPresettable(c as never, node) })
+          }
+        }
+      }
+    }
+    // Lists a node's data may hold, odd entries included: only records with a string id that
+    // isn't internal or the type's code key are kept.
+    const lists: unknown[] = [
+      undefined, null, 'x', {}, [],
+      [{ id: 'a' }, { id: 'code' }, { id: 'expression' }, { id: 'goal' }, { id: 'label' }, { id: '_codeDisabled' }],
+      [null, 5, 'id', { id: 3 }, { id: null }, { name: 'a' }, [{ id: 'b' }], { id: '' }, { id: 'a' }, { id: 'a', type: 'number' }],
+    ]
+    for (const node of ['shader', 'function', 'expression', 'agent', 'audio-code', 'constant', 7]) {
+      for (const list of lists) {
+        const kept = safeDynamicControls<{ id: string }>(node, list).map((c) => c.id)
+        lines.push({ dynamicNode: tagged(node), list: tagged(list), kept })
+      }
+    }
+    const text = `[\n${lines.map((l) => JSON.stringify(l)).join(',\n')}\n]\n`
+    await expect(text).toMatchFileSnapshot(resolve(ROOT, 'native/defs/scene-trust.json'))
   })
 
   // The effect presets (docs/agents/plans/N4_GRAPHICS_2026-12.md): each stage's GLSL as

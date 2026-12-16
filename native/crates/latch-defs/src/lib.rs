@@ -31,6 +31,8 @@ pub struct Control {
     pub step: Option<f64>,
     /// A select's option values.
     pub options: Vec<Value>,
+    /// A password field (`props.type: 'password'`): a secret, which no preset or scene takes.
+    pub password: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -118,6 +120,7 @@ fn control(j: &J) -> Result<Control, String> {
         min: number(j, "min")?,
         max: number(j, "max")?,
         step: number(j, "step")?,
+        password: j.get("password").and_then(J::as_bool).unwrap_or(false),
         options: match j.get("options") {
             Some(J::Array(opts)) => opts.iter().map(decode).collect::<Result<_, _>>()?,
             _ => Vec::new(),

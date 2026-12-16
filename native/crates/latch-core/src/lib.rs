@@ -22,6 +22,7 @@ pub mod registry;
 pub mod shared;
 pub mod time_zone;
 pub mod trigger;
+pub mod trust;
 pub mod window_host;
 
 pub use clock::{Clock, SystemClock};

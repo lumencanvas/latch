@@ -20,6 +20,7 @@ use crate::graph::{assemble_controls, coerce_to_port_type};
 use crate::net::{Net, NoNet};
 use crate::registry::Executors;
 use crate::shared::SharedState;
+use crate::trust::{CODE_DISABLED_KEY, code_key_of};
 use crate::{Clock, Ctx, Env, Node, Outputs, OwnRequest, RandomSource, Rng, SystemClock};
 use latch_value::{Map, Value};
 use std::collections::{HashMap, HashSet};
@@ -110,18 +111,6 @@ fn special_updates(out: &Outputs) -> Option<Map> {
     }
     any.then_some(data)
 }
-
-/// The control holding a code node's source (`codeKeyOf`, services/security/flowTrust.ts).
-fn code_key_of(ty: &str) -> Option<&'static str> {
-    match ty {
-        "function" | "audio-code" => Some("code"),
-        "expression" => Some("expression"),
-        "agent" => Some("goal"),
-        _ => None,
-    }
-}
-
-const CODE_DISABLED_KEY: &str = "_codeDisabled";
 
 impl Engine {
     /// Build the engine for a flow that runs no subflows (see [`Engine::with_subflows`]).
