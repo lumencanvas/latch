@@ -152,6 +152,30 @@ URL, the connection's headers (sent only to its own origin), templates with `{{p
 read as the adapter reads them, and binary ones (a `Blob` in the browser) are skipped. The live
 tests `live_http.rs` and `live_websocket.rs` run the binary against servers in the test process.
 
+### Pictures: PNGs and windows
+
+Built with `--features gpu`, visual nodes draw on the GPU (Metal, Vulkan, GL or DX12) as the app's
+shader renderer does; without it they draw nothing, as after a lost WebGL context.
+
+```bash
+cargo build --release --features gpu
+./target/release/latch run my-flow.latch --frames 60 --png out/        # out/<node>.<port>.png, last frame
+cargo build --release --features window                                  # implies gpu
+./target/release/latch run my-flow.latch --window                        # the first Main Output
+./target/release/latch run my-flow.latch --window main,popup --fullscreen
+```
+
+`--window` shows outputs on the wall clock, each letterboxed over black as the app's output window
+draws it: the nodes named (Main Output and Output Window ids), else the flow's first Main Output.
+The first Main Output's window is the editor's page in its fullscreen view: its keys reach Key
+Input, the page pointer is its, and Escape leaves fullscreen. An Output Window opens as its
+controls say (another screen, fullscreen) and closing it closes only it (its `open` goes false).
+Every window's mouse and fingers drive the one output pointer: Mouse & Touch, `iMouse`, and the
+projection nodes' handles in edit mode. Several windows present without waiting on each other's
+vsync. `crates/latch-cli/src/window.rs` lists what differs from the app (Keep Screen Awake isn't
+held yet). The parts: `latch_core::input` is `pointer.ts` ported; `latch_core::window_host` is
+what windows feed the flow; the renderer learns each window's state through a `WindowSlot`.
+
 ## Math
 
 Node math comes from `latch_value::math` (the `libm` crate), never `f64::sin` and friends: those

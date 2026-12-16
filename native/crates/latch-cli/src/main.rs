@@ -41,11 +41,13 @@
 //! `--window` (a `latch` built with `--features window`) shows outputs in windows, on the wall
 //! clock, each letterboxed to its shape as the app's output window shows it: the nodes named
 //! (`--window a,b`, or the flag again), else the flow's first Main Output. A Main Output's window
-//! is the editor's page: its keys reach Key Input, and `--fullscreen` fills its screen. Naming an
-//! Output Window is clicking its Open button: its window opens as its controls say (another
-//! screen, fullscreen; F toggles that), and closing it closes only it. Closing a Main Output's
-//! window, or the last window, stops the flow; `--frames N` stops it after N frames (0, the
-//! default with a window, runs until closed).
+//! is the editor's page with its fullscreen view: its keys reach Key Input, `--fullscreen` fills
+//! its screen and Escape leaves that. Naming an Output Window is clicking its Open button: its
+//! window opens as its controls say (another screen, fullscreen), and closing it closes only it;
+//! one opened in a window toggles fullscreen with F or a double-click. A second Main Output named
+//! pops out, as its Pop out button does. Closing the first Main Output's window, or the last
+//! window, stops the flow; `--frames N` stops it after N frames (0, the default with a window,
+//! runs until closed). `window.rs` lists how this differs from the app.
 //!
 //! TLS trusts the system's certificates, or `SSL_CERT_FILE`'s (a private CA).
 

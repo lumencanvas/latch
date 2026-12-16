@@ -6,6 +6,79 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-16: Window host audit and rework; the browser-only proposal (branch `rust-rework`)
+
+- **State:** 220 of 408 node types native and 21 of 107 shipped flows, both unchanged. Commits:
+  d7cffc1b (Mesh Warp), 0a18624f (window-host module, vsync), 12fd3818 (keys, clicks, wheel,
+  placement), then docs.
+- **Audit:** an independent agent read the window host, pointer, Key Input and the handle drags
+  at dc44319f against the TypeScript.
+  - The pointer core, the browser semantics, both nodes, the drags and `iMouse` matched.
+  - There were no deadlocks.
+  - Its findings, and what became of them:
+    - **Mesh Warp panic (fixed):** it panicked when Grid shrank under a held point; the app
+      writes past the end of the array and leaves holes. Native now grows the array as JS does,
+      holes as `undefined`, which `grid_size_of` skips as `every` does. Two new stories record
+      it from the app (3×3→2×2 and 4×4→3×3); 218/218 exact.
+    - **Vsync (fixed):** each window presented on Fifo, so two windows waited out two vsyncs
+      (measured: 240 frames in 7.8 s, 30 fps). Several windows now present Immediate, or Mailbox
+      where offered (4.4 s); one window keeps Fifo. On a composited desktop Immediate doesn't
+      tear.
+    - **Fixed in `window.rs`:**
+      - Escape in Main Output's window is the fullscreen view's: it leaves fullscreen, lets go
+        of what the view held (`WindowHost::release_view`, keeping the mouse buttons, as a
+        browser does), and Key Input never hears it.
+      - An Output Window opened fullscreen stays so, as the desktop app's does; one opened in a
+        window toggles with F or a double-click, and Escape leaves fullscreen.
+      - A double-click is the second click's release, within 500 ms and 4 px, and a third click
+        makes none. It used to be the second press, so the picture jumped under a held pointer.
+      - A wheel notch adds 1 to `wheel`, as Chrome's 100 px per tick does. It was 0.33, because
+        winit's LineDelta is a notch, not a line. A Mac line is 40 px. Off a Mac, Shift turns
+        the wheel sideways.
+      - "Another screen" means not the page's. A windowed Output Window there opens at 60 % of
+        the screen, centred, as `windowFeatures` places it.
+      - A second Main Output named pops out instead of acting as a second page.
+    - **Documented, not fixed:**
+      - no "press F" hint;
+      - a press before the first mouse move isn't heard (winit has no cursor query);
+      - pens read as mice;
+      - screens are placed by their whole area, not the part free of menu bars;
+      - Keep Screen Awake: a power assertion on macOS, `SetThreadExecutionState` on Windows; on
+        Linux it depends on the compositor, so it waits for the Pi.
+- **Architecture:** each concern has one owner now.
+  - `latch_core::input` is only the `pointer.ts` port.
+  - `latch_core::window_host::WindowHost` is what windows feed the flow (views, keys, open
+    Output Windows), shared by the CLI's event handling, `LiveNet` and the renderer's slots.
+  - The renderer sees a window only through `latch_gfx::gpu::WindowSlot`: open with a size,
+    hidden or closed, and where its picture landed. A hidden (occluded) window skips presenting.
+    `iMouse` comes from `Gfx::set_pointer`, which LiveNet calls at each frame start.
+  - `window.rs` never calls winit with the host's state locked: an event's handler updates the
+    state, lets it go, then acts (`Then`).
+  - Docs: `window.rs`'s header lists the differences from the app; the README has a new
+    "Pictures: PNGs and windows" section; plan C is updated.
+- **Checks:**
+  - fmt and clippy pass, default and with gpu/ble/gamepad/window features.
+  - Every test passes, including the vector replay.
+  - Sabotage caught 9 of 9 on the new rules, after two tests were tightened: the click test's
+    "too slow" case inherited a count, and the release test couldn't see the buttons.
+  - Two windows were run live and captured.
+- **Browser-only proposal:** `docs/agents/plans/BROWSER_ONLY_2026-12-16.md`. It places all 188
+  unported nodes:
+  - 7 browser-only (xr-input, device-motion, location, screen-capture, emulator, agent,
+    mouth-calibrate);
+  - 3 editor faces as native no-ops;
+  - 87 waiting on his decisions, each with a recommendation (3D, MediaPipe, the asset contract,
+    encoders, OpenCV, ICU, text-to-speech, audio-code);
+  - 91 native, planned by batch.
+  - The shipped flows: 21 native now, 25 more once planned ports land, 18 split, and the rest
+    behind his decisions (3D 20, the asset contract 11).
+- **Needs his hands:** as before (mouse, keys, Escape, one window closed, a second screen), and
+  the proposal.
+- **Next:** D (the aarch64 cross-build in CI), then J (data parsers, store, retrieve,
+  vector-memory, eeg-classify, console), then G's bellows-theory nodes.
+
+---
+
 ## 2026-12-15 (night): The window host, pointer and keys (branch `rust-rework`)
 
 - **State:** 220 node types native (Mouse & Touch and Key Input new); still 21 of 107 shipped

@@ -49,8 +49,8 @@ CLASP between the parts. Done is:
 - every shipped flow either runs natively or runs split (native core, browser face);
 - N8's serverless build.
 
-The browser-only list is his call. A proposal goes to him with the window-host batch (C below),
-since that settles what a native host can stand in for.
+The browser-only list is his call. The proposal, written after the window-host batch (C below)
+settled what a native host can stand in for, is `BROWSER_ONLY_2026-12-16.md`.
 
 ## 3. The order
 
@@ -149,8 +149,16 @@ second window. This is the kiosk deliverable, and it's what a Pi would run.
 **Done 2026-12-15** (ae389df9 through cd68833c; usage and details in HANDOFF): `--window
 [a,b]` and `--fullscreen`; key-input and pointer native (exact replays, 13 sabotages); `iMouse`
 from the output pointer; Corner Pin and Mesh Warp handles drag; Output Windows open as their
-own windows when named. Left: his hand checks (mouse, keys, closing one window, a second
-screen), and Keep Screen Awake natively.
+own windows when named. **Audited 2026-12-16** (an independent read against the TypeScript)
+and reworked (0a18624f, 12fd3818): `latch_core::window_host` holds what windows feed the flow,
+apart from the `pointer.ts` port; the renderer sees windows only through a `WindowSlot` and takes
+`iMouse` from the host each frame; several windows no longer wait on each other's vsync (two
+windows ran at 30 fps on Fifo); Escape, fullscreen toggles, double-clicks, the wheel's scale and
+"another screen" now match the app; Mesh Warp no longer panics when its grid shrinks under a held
+point (d7cffc1b, two new stories). `window.rs` lists the differences left. Left: his hand checks
+(mouse, keys, Escape, closing one window, a second screen) and Keep Screen Awake natively (a
+power assertion on macOS, `SetThreadExecutionState` on Windows; on Linux it depends on the
+compositor, so it waits for the Pi).
 
 **D. The Pi.** Cross-build for aarch64 Linux and run N3's exit test (an IoT flow as one binary)
 and a visual flow on the Pi's GPU (Vulkan through Mesa's V3D). Needs his Pi; CI gets the cross-build.
@@ -197,5 +205,5 @@ no light native route, so its nodes may stay in the browser.
 6. The sin-free hash for Film Grain and Watercolor (a change on `main`; their look shifts
    slightly).
 7. The hardware checks (BLE, gamepads) and a Pi to run on.
-8. The browser-only list (with batch C).
+8. The browser-only list: the proposal is `BROWSER_ONLY_2026-12-16.md`.
 9. PRs #34, #35 and #36.
