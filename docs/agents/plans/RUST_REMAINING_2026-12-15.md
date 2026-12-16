@@ -4,9 +4,9 @@ The plan of record stays `RUST_REWORK_PLAN_2026-12.md` (phases N0–N8) and
 `N4_GRAPHICS_2026-12.md`. This sets out the remaining work against measurements taken on
 2026-12-15 at a7c96ae2, and the order to do it in.
 
-## 1. Where it stands (measured 2026-12-16, after DMX Out)
+## 1. Where it stands (measured 2026-12-16, after Blob Track)
 
-**Nodes:** 245 of 408 node files native (205 when this plan was written on 2026-12-15).
+**Nodes:** 246 of 408 node files native (205 when this plan was written on 2026-12-15).
 
 | Area | Native | Left |
 |---|---|---|
@@ -14,7 +14,7 @@ The plan of record stays `RUST_REWORK_PLAN_2026-12.md` (phases N0–N8) and
 | data | 38/42 | array-sort, format-number (ICU), store, texture-to-data |
 | connectivity, clasp | 23/27 | midi-file-player, midi-file-recorder, clasp-video-send/-receive |
 | inputs | 12/19 | audio-input, device-motion, file-open, location, screen-capture, stream-deck, xr-input |
-| visual | 44/52 | blob-track, image-fx-lut, image-loader, snapshot, texture-display, video-player, webcam, webcam-snapshot |
+| visual | 45/52 | image-fx-lut, image-loader, snapshot, texture-display, video-player, webcam, webcam-snapshot |
 | outputs | 4/7 | file-save, record-audio, record-video |
 | debug | 3/5 | graph, equalizer |
 | ai | 5/29 | N7 (llm, llm-json, retrieve, vector-memory and eeg-classify are native) |
@@ -38,7 +38,7 @@ port each: github-stars (format-number), llm-poem (text-generation), webcam-kale
 (webcam).
 
 Which ports complete the most flows (greedy, re-measured after DMX Out): webcam, snapshot (+2),
-mediapipe-face, mediapipe-pose, object-detection-yolo, mediapipe-hand, live2d, blob-track, store,
+mediapipe-face, mediapipe-pose, object-detection-yolo, mediapipe-hand, live2d, store,
 cv-optical-flow, cv-background-subtraction, text-generation, format-number (one each), then
 audio-output with synth (+2), bellows-speak (+2), bellows-reverb, and bellows-instrument (+5, now
 that the theory nodes feeding it are native). Every step is hardware (a camera), a model (N7),
@@ -101,6 +101,10 @@ entry, and a push when CI is idle.
      replay hands recorded answers back and makes the same noise for the flows; the wgpu
      renderer reads at once and hands over at the next poll. neon-static native: 17 of 107.
      Their shaders' Chrome pixel cases came with A.6.
+   - blob-track: **Done 2026-12-16** (`latch-gfx/src/blob_track.rs`): its analysis grid is a second
+     canvas read back as the Thermal Printer's is (noise named by the read, both sides), so the
+     blobs, ids and drawing replay exactly (856 frames, 29 of 30 sabotages; the miss is luma
+     compared unrounded, under 1e-5 against thresholds of 8 to 60). Its flow also needs webcam.
    - image-fx-lut: built-in looks need a texture uploaded from CPU pixels (`DataTexture`) and
      the `.cube` parser; a file comes by URL (Net) or from the asset store (the asset contract).
    - snapshot, texture-to-data: canvas 2D copies out as `ImageData` and PNG data URLs. Needs a

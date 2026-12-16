@@ -6,6 +6,33 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-16 (late night, later): Blob Track native, and CI red on Console (branch `rust-rework`)
+
+- **State:** 246 of 408 nodes; flows still 25 of 107. DMX Out pushed (33282e50).
+- **CI was red on 6e881517 (Console), my miss.** The registry check refuses a node with no
+  outputs unless its entry says where its values go, and Console's entry didn't. I had replayed
+  the vectors but not run the whole Rust suite before pushing. 2f654f05 marks it
+  (`no_outputs("it prints through the host")`). The printer push's red was only a cancelled
+  mac-arm64 Electron build, superseded by the next push.
+- **Blob Track** (`latch-gfx/src/blob_track.rs`, with the other overlays):
+  - Its 80-wide analysis grid is a second `Canvas2d`, drawn and read back with `get_image_data`
+    as the Thermal Printer's picture is. The recorders answer the read with noise named by its
+    number, so the grid, the blobs, their ids and the drawing over them all replay exactly.
+  - The running background is a `Vec<f32>`, as the app's `Float32Array` (each luma rounded as
+    stored); distances are V8's `Math.hypot` (`js_hypot`); labels go through `tech_label`.
+  - Stories (`node.vectors.ts`): motion at three sensitivities, bright and dark, every box
+    style, line kind and label; few large blobs and the 64 cap; tall and wide sources (the grid's
+    rows, its 8-row floor, the background starting again); no source after a publish; ids carried
+    to the nearest blob within reach; Changed quiet while one blob is kept; motion starting over
+    after a dark frame. 856 frames exact (329 cases with the grid's).
+  - 30 sabotages, 29 caught. The miss is the luma compared unrounded: f32 and f64 differ by under
+    1e-5 against thresholds of 8 to 60, which noise frames can't show. It stays f32, as the source.
+  - Its `node.test.ts` mocks the overlay module, so it skips recording.
+- **Docs:** BROWSER_ONLY §4 had gone stale (26 of its planned nodes are native since it was
+  written): struck through, and §5 notes its flow counts are from then.
+
+---
+
 ## 2026-12-16 (late night): Console and DMX Out native (branch `rust-rework`)
 
 - **State:** 245 of 408 nodes; 25 of 107 shipped flows run natively (dmx-breathing-light is new,
