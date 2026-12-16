@@ -16,10 +16,12 @@ serde_json.workspace = true
 wgpu = { version = "31.0.1", optional = true, default-features = false, features = ["std", "metal", "vulkan", "gles", "dx12", "wgsl", "naga-ir"] }
 naga = { version = "31.0.1", optional = true, features = ["glsl-in"] }
 pollster = { version = "1", optional = true }
+# The overlays' 2D canvases, drawn on the CPU and uploaded by the renderer.
+latch-canvas = { path = "../latch-canvas", optional = true }
 
 [features]
 # A host's shader renderer. Off by default: it builds wgpu, and needs a GPU (or a software one) to run.
-gpu = ["dep:wgpu", "dep:naga", "dep:pollster"]
+gpu = ["dep:wgpu", "dep:naga", "dep:pollster", "dep:latch-canvas"]
 
 [dev-dependencies]
 # Every preset stage is checked through naga's GLSL front end, as the renderer will take it.

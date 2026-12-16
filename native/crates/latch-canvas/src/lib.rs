@@ -10,13 +10,16 @@
 //!   `shadowColor`);
 //! - text: the `font` shorthand ([`font`]), the faces a font comes to on the machine and their
 //!   fallback ([`Fonts`], `fonts`), and a line set, measured ([`TextMetrics`]) and outlined as
-//!   Blink does (`text`).
+//!   Blink does (`text`);
+//! - [`Canvases`]: a host's canvases, for a renderer's canvas calls (it names and uploads their
+//!   textures, and reads back the other sources).
 //!
 //! All are checked against what Chrome does, recorded in Chrome (`tests/chrome/*.ts` in the app,
 //! `tests/chrome.rs`, `tests/pixels.rs` and `tests/text.rs` here).
 
 mod blend;
 mod blur;
+mod canvases;
 pub mod color;
 mod coverage;
 pub mod font;
@@ -28,6 +31,7 @@ mod state;
 mod surface;
 mod text;
 
+pub use canvases::Canvases;
 pub use color::Rgba;
 pub use fonts::Fonts;
 pub use surface::{Image, Images, NoImages, Surface};

@@ -2202,6 +2202,7 @@ dependencies = [
 name = "latch-gfx"
 version = "0.0.0"
 dependencies = [
+ "latch-canvas",
  "latch-core",
  "latch-defs",
  "latch-value",

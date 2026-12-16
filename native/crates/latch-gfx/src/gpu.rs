@@ -12,10 +12,17 @@
 //! with a [`WindowSlot`] and the renderer presents the output it shows, letterboxed over black as
 //! the app's output window draws it.
 //!
+//! The overlays' 2D canvases are drawn on the CPU ([`Canvases`]). A canvas's texture is its picture
+//! uploaded as three uploads a canvas (flipped, its alpha unpremultiplied as the canvas gives it),
+//! and a texture a canvas draws is read back as `renderToCanvas` reads a render target (flipped
+//! the right way up, its bytes taken as `ImageData`).
+//!
 //! Known differences from the browser: a size past the device's limit renders nothing (WebGL would
 //! fail its own way).
 
 use crate::glsl::{to_vulkan, wrap};
+use latch_canvas::{Canvases, Image, Images};
+use latch_core::canvas::{CanvasId, Op};
 use latch_core::gfx::{
     Effects, Gfx, Pixels, Reader, Shader, Targets, Uniform, UniformDef, UniformValue, render_size, texture,
     texture_name,
@@ -179,6 +186,8 @@ pub struct Renderer {
     /// (`iMouse.w` positive).
     pointer_frame: PointerFrame,
     clicked: bool,
+    /// The overlays' 2D canvases.
+    canvases: Canvases,
 }
 
 /// A failed shader, as ANGLE words one: `ERROR: <message>`.
@@ -575,54 +584,42 @@ impl Renderer {
     /// A texture from outside the renderer (an upstream picture), its rows bottom first.
     pub fn upload(&mut self, name: &str, w: u32, h: u32, rgba: &[u8]) -> Value {
         self.targets.outside(name, f64::from(w), f64::from(h));
-        if let Some(gpu) = self.gpu() {
+        self.put_texture(name, w, h, rgba);
+        texture(name)
+    }
+
+    /// Texture `name` holding `rgba` (rows bottom first), made anew when its size changes. A
+    /// picture with no area, or past the device's limit, leaves none: it samples as the blank one.
+    fn put_texture(&mut self, name: &str, w: u32, h: u32, rgba: &[u8]) {
+        let Some(gpu) = self.gpu() else { return };
+        let max = gpu.device.limits().max_texture_dimension_2d;
+        if w == 0 || h == 0 || w > max || h > max {
+            self.textures.remove(name);
+            return;
+        }
+        let gpu = self.gpu.as_ref().expect("opened above");
+        if self.textures.get(name).is_none_or(|t| (t.texture.width(), t.texture.height()) != (w, h)) {
             let t = gpu.device.create_texture(&texture_desc(
                 w,
                 h,
                 wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::COPY_SRC,
             ));
-            gpu.queue.write_texture(
-                t.as_image_copy(),
-                rgba,
-                wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(w * 4), rows_per_image: None },
-                wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
-            );
             let view = t.create_view(&Default::default());
             self.textures.insert(name.to_owned(), Tex { texture: t, view });
         }
-        texture(name)
+        gpu.queue.write_texture(
+            self.textures[name].texture.as_image_copy(),
+            rgba,
+            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(w * 4), rows_per_image: None },
+            wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+        );
     }
 
     /// A texture's pixels, RGBA8, rows bottom first (as WebGL's `readPixels` gives them).
     pub fn read(&mut self, v: &Value) -> Option<(u32, u32, Vec<u8>)> {
-        let name = texture_name(v)?.to_owned();
-        let gpu = self.gpu.as_ref()?;
-        let tex = self.textures.get(&name)?;
-        let (w, h) = (tex.texture.width(), tex.texture.height());
-        let row = (w * 4).div_ceil(256) * 256;
-        let buf = gpu.device.create_buffer(&wgpu::BufferDescriptor {
-            label: None,
-            size: u64::from(row * h),
-            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-            mapped_at_creation: false,
-        });
-        let mut enc = gpu.device.create_command_encoder(&Default::default());
-        enc.copy_texture_to_buffer(
-            tex.texture.as_image_copy(),
-            wgpu::TexelCopyBufferInfo {
-                buffer: &buf,
-                layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(row), rows_per_image: None },
-            },
-            wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
-        );
-        gpu.queue.submit([enc.finish()]);
-        buf.slice(..).map_async(wgpu::MapMode::Read, |_| {});
-        gpu.device.poll(wgpu::PollType::wait_indefinitely()).ok()?;
-        let data = buf.slice(..).get_mapped_range().ok()?.to_vec();
-        let out = data.chunks(row as usize).flat_map(|r| r[..(w * 4) as usize].iter().copied()).collect();
-        Some((w, h, out))
+        let tex = self.textures.get(texture_name(v)?)?;
+        read_texture(self.gpu.as_ref()?, &tex.texture)
     }
-
     /// Drop the GPU textures of targets the bookkeeping freed.
     fn prune(&mut self) {
         let targets = &self.targets;
@@ -749,6 +746,56 @@ impl Renderer {
             values.insert(d.name.clone(), default_value(d));
         }
         Ok(Compiled { pipeline, layout, ubo_size, members, samplers: v.samplers, cubes: v.cubes, values })
+    }
+}
+
+/// `t`'s pixels, RGBA8, rows bottom first.
+fn read_texture(gpu: &Gpu, t: &wgpu::Texture) -> Option<(u32, u32, Vec<u8>)> {
+    let (w, h) = (t.width(), t.height());
+    let row = (w * 4).div_ceil(256) * 256;
+    let buf = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+        label: None,
+        size: u64::from(row * h),
+        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+        mapped_at_creation: false,
+    });
+    let mut enc = gpu.device.create_command_encoder(&Default::default());
+    enc.copy_texture_to_buffer(
+        t.as_image_copy(),
+        wgpu::TexelCopyBufferInfo {
+            buffer: &buf,
+            layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(row), rows_per_image: None },
+        },
+        wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+    );
+    gpu.queue.submit([enc.finish()]);
+    buf.slice(..).map_async(wgpu::MapMode::Read, |_| {});
+    gpu.device.poll(wgpu::PollType::wait_indefinitely()).ok()?;
+    let data = buf.slice(..).get_mapped_range().ok()?.to_vec();
+    let out = data.chunks(row as usize).flat_map(|r| r[..(w * 4) as usize].iter().copied()).collect();
+    Some((w, h, out))
+}
+
+/// Rows in the other order (bottom first to top first, or back).
+fn flip_rows(rgba: &[u8], w: u32) -> Vec<u8> {
+    if w == 0 {
+        return Vec::new();
+    }
+    rgba.chunks_exact(w as usize * 4).rev().flatten().copied().collect()
+}
+
+/// What a canvas draws that the renderer holds (a render target, an upload), read back as
+/// `renderToCanvas` reads a target: the right way up, its bytes as `ImageData` takes them.
+struct Readback<'a> {
+    gpu: Option<&'a Gpu>,
+    textures: &'a HashMap<String, Tex>,
+}
+
+impl Images for Readback<'_> {
+    fn image(&mut self, source: &Value) -> Option<Image> {
+        let tex = self.textures.get(texture_name(source)?)?;
+        let (width, height, rgba) = read_texture(self.gpu?, &tex.texture)?;
+        Some(Image { width, height, rgba: flip_rows(&rgba, width) })
     }
 }
 
@@ -1029,6 +1076,49 @@ impl Gfx for Renderer {
         let (width, height, rgba) = self.read(texture)?;
         Some(Pixels { width, height, rgba })
     }
+
+    fn canvas_new(&mut self, owner: &str) -> Option<CanvasId> {
+        self.gpu()?;
+        Some(self.canvases.create(owner))
+    }
+
+    fn canvas_draw(&mut self, canvas: CanvasId, ops: &[Op]) {
+        let mut host = Readback { gpu: self.gpu.as_ref(), textures: &self.textures };
+        self.canvases.draw(canvas, ops, &mut host);
+    }
+
+    fn canvas_measure(&mut self, canvas: CanvasId, text: &str) -> f64 {
+        self.canvases.measure(canvas, text)
+    }
+
+    fn canvas_publish(&mut self, canvas: CanvasId, width: u32, height: u32) -> Option<Value> {
+        let (w, h) = (f64::from(width), f64::from(height));
+        let texture = match self.canvases.texture(canvas) {
+            Some(t) => {
+                let t = t.clone();
+                self.targets.canvas_resized(&t, w, h);
+                t
+            }
+            None => {
+                let t = self.targets.canvas(self.canvases.owner(canvas)?, w, h);
+                self.canvases.set_texture(canvas, t.clone());
+                t
+            }
+        };
+        let picture = self.canvases.picture(canvas)?;
+        debug_assert_eq!((picture.width, picture.height), (width, height), "a canvas's size, as the node keeps it");
+        // three uploads a canvas flipped (`flipY`) and unpremultiplied (`premultiplyAlpha` off).
+        let rows = flip_rows(&picture.rgba, picture.width);
+        self.put_texture(texture_name(&texture)?, picture.width, picture.height, &rows);
+        Some(texture)
+    }
+
+    fn canvas_free(&mut self, canvas: CanvasId) {
+        if let Some(t) = self.canvases.free(canvas) {
+            self.targets.canvas_freed(&t);
+            self.prune();
+        }
+    }
 }
 
 #[cfg(test)]
@@ -1180,6 +1270,38 @@ mod tests {
         assert_eq!(r.read(&src).unwrap(), (w, h, px.clone()));
         let out = copy(&mut r, &src, "c", 7.0, 3.0);
         assert_eq!(r.read(&out).unwrap(), (w, h, px), "a copy is exact, the right way up");
+    }
+
+    #[test]
+    fn a_canvas_draws_a_texture_the_right_way_up_and_uploads_flipped() {
+        use latch_core::canvas::Prop;
+        let Some(mut r) = renderer() else { return };
+        // A 1 × 2 picture, rows bottom first: green at the bottom, blue on top.
+        let src = r.upload("p", 1, 2, &[0, 255, 0, 255, 0, 0, 255, 255]);
+        let c = r.canvas_new("ov").expect("a canvas");
+        r.canvas_draw(
+            c,
+            &[
+                Op::Width(2.0),
+                Op::Height(2.0),
+                Op::DrawImage(src, 0.0, 0.0, 1.0, 2.0),
+                Op::Set(Prop::FillStyle, "rgba(255,0,0,0.5)".into()),
+                Op::FillRect(1.0, 0.0, 1.0, 1.0),
+            ],
+        );
+        let t = r.canvas_publish(c, 2, 2).expect("its texture");
+        assert_eq!(texture_name(&t), Some("ov/canvas1"));
+        assert_eq!(r.texture_size(&t), Some((2.0, 2.0)));
+        // Uploaded rows bottom first: the canvas's bottom row (green, nothing), then its top
+        // (blue, half-alpha red unpremultiplied).
+        let (_, _, px) = r.read(&t).unwrap();
+        assert_eq!(px, [0, 255, 0, 255, 0, 0, 0, 0, 0, 0, 255, 255, 255, 0, 0, 128]);
+        // The same texture after a resize, at the new size.
+        r.canvas_draw(c, &[Op::Width(3.0)]);
+        assert_eq!(r.canvas_publish(c, 3, 2), Some(t.clone()));
+        assert_eq!((r.read(&t).unwrap().0, r.texture_size(&t)), (3, Some((3.0, 2.0))));
+        r.canvas_free(c);
+        assert_eq!((r.read(&t), r.texture_size(&t)), (None, Some((3.0, 2.0))), "freed, its size kept");
     }
 
     #[test]

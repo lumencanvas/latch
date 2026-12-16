@@ -6,6 +6,30 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-16 (morning, later): Canvas 2D E.5, the overlays drawn by the renderer (branch `rust-rework`)
+
+- **State:** the CANVAS2D plan is done. With `--features gpu` (and `window`), Text Overlay and
+  Tracking Overlay now draw: `latch run --png` and `--window` show their pictures. Node and flow
+  counts unchanged (231 of 408, 24 of 107): the overlays were already native, drawing nothing.
+- **The pieces:**
+  - `latch_canvas::Canvases`, a host's canvases without the GPU: surfaces by id with their
+    owners and textures, the one `Fonts` (loaded at the first canvas that draws or measures,
+    ~230 ms), and the sources: a `drawImage` naming another canvas's texture draws that canvas
+    as it stands (`drawableOf`); anything else is the host's to read back.
+  - `latch-gfx`'s renderer implements `Gfx::canvas_*` on it. A render target or upload a canvas
+    draws is read back and flipped top first (`renderToCanvas`); a canvas uploads flipped and
+    unpremultiplied (three's canvas texture: linear, clamped, no mipmaps). `put_texture` and
+    `read_texture` are now shared with `upload` and `read`.
+- **Checked:** unit tests on both sides (chained canvases, host sources, orientation both ways,
+  resize, free); 4 of 4 sabotages caught. By eye: muse-brain-states with a typed caption, the
+  native PNG beside the app's own overlay canvas taken from Chrome: same box, glow and text
+  placement; glyphs a little lighter natively (Core Text's smoothing, as in E.4).
+- **Not done:** Tracking Overlay's pictures need MediaPipe's landmarks, which nothing native makes
+  yet, so only its logic and raster are checked, not a flow. Colour emoji still draw nothing.
+- **Next:** the remaining-work plan (`RUST_REMAINING_2026-12-15.md`): with E done, what the flows
+  wait on next (3D, the asset contract and the camera are his decisions).
+- **Waiting on him:** unchanged.
+
 ## 2026-12-16 (morning): Canvas 2D E.4, text, measured and drawn as Chrome does (branch `rust-rework`)
 
 - **State:** node counts unchanged (231 of 408, 24 of 107 flows). The overlays' text is ready in
