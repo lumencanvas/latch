@@ -46,6 +46,7 @@ import { useNodesStore } from '@/stores/nodes'
 import { useRuntimeStore } from '@/stores/runtime'
 import { db } from '@/services/database'
 import { useFlowsStore } from '@/stores/flows'
+import { __setFlowsForTest, type FlowsLike } from '@/services/flowOfNode'
 import { forgetAllPrunedWires } from '@/stores/flows/subflowOps'
 import { usePresetsStore } from '@/stores/presets'
 import { hostsSubflow } from '@/engine/expandGraph'
@@ -252,6 +253,10 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
     const flowsStore = useFlowsStore()
     flowsStore.flows = flows
     flowsStore.activeFlowId = flow.id
+    // Which flow a node is in (Store's scopes, kept resources), from this flow's store at once: the
+    // app has the flows store loaded before anything runs, where flowOfNode's lazy import would
+    // keep the first flow's store for every later one and answer nothing for the first frames.
+    __setFlowsForTest(flowsStore as unknown as FlowsLike)
     // The running flow's scenes for Scene Morph, as App.vue connects them.
     usePresetsStore().connect()
     // Subflow and Replicator nodes take their subflows' ports as App.vue keeps them in step: on the
@@ -364,6 +369,7 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
       clearAllOverrides()
       spy.mockRestore()
       getSpy.mockRestore()
+      __setFlowsForTest(null)
       dateSpy.mockRestore()
       randomSpy.mockRestore()
       vi.unstubAllGlobals()
