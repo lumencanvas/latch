@@ -794,10 +794,19 @@ fn flip_rows(rgba: &[u8], w: u32) -> Vec<u8> {
 struct Readback<'a> {
     gpu: Option<&'a Gpu>,
     textures: &'a HashMap<String, Tex>,
+    /// The cameras' newest frames, for a `<video>` drawn (`video#<n>`, Webcam Snapshot).
+    cameras: &'a HashMap<u32, (u32, u32, Vec<u8>, u64)>,
 }
 
 impl Images for Readback<'_> {
     fn image(&mut self, source: &Value) -> Option<Image> {
+        if let Value::Opaque(h) = source
+            && let Some(n) = h.strip_prefix("handle:video#")
+        {
+            // Kept bottom row first, as three uploads a video; a canvas draws it the right way up.
+            let (width, height, rows, _) = self.cameras.get(&n.parse().ok()?)?;
+            return Some(Image { width: *width, height: *height, rgba: flip_rows(rows, *width) });
+        }
         let tex = self.textures.get(texture_name(source)?)?;
         let (width, height, rgba) = read_texture(self.gpu?, &tex.texture)?;
         Some(Image { width, height, rgba: flip_rows(&rgba, width) })
@@ -1088,7 +1097,7 @@ impl Gfx for Renderer {
     }
 
     fn canvas_draw(&mut self, canvas: CanvasId, ops: &[Op]) {
-        let mut host = Readback { gpu: self.gpu.as_ref(), textures: &self.textures };
+        let mut host = Readback { gpu: self.gpu.as_ref(), textures: &self.textures, cameras: &self.camera_frames };
         self.canvases.draw(canvas, ops, &mut host);
     }
 
@@ -1281,6 +1290,27 @@ mod tests {
         r.video_texture_free(&t);
         assert!(r.read(&t).is_none(), "freed on the GPU");
         assert!(r.camera_textures.is_empty());
+    }
+
+    /// Webcam Snapshot's still: a canvas drawing a camera's `<video>` (`video#<n>`) draws its newest
+    /// frame, the right way up, mirrored by a scale like any picture.
+    #[test]
+    fn a_canvas_draws_a_cameras_newest_frame() {
+        let mut r = Renderer::default();
+        let top: [u8; 8] = [1, 2, 3, 255, 4, 5, 6, 255];
+        let bottom: [u8; 8] = [7, 8, 9, 255, 10, 11, 12, 255];
+        r.camera_frame(3, 2, 2, &[top, bottom].concat());
+        let video = latch_core::net::Camera { n: 3, width: 2, height: 2 }.video();
+        let c = r.canvas_new("w").expect("a canvas");
+        r.canvas_draw(c, &[Op::Width(2.0), Op::Height(2.0), Op::DrawImageAt(video.clone(), 0.0, 0.0)]);
+        let read = r.canvas_read(c, Ok([0, 0, 2, 2])).unwrap();
+        assert_eq!(read.rgba, [top, bottom].concat(), "top row first, as the camera gave it");
+        r.canvas_draw(c, &[Op::Save, Op::Scale(-1.0, 1.0), Op::DrawImageAt(video, -2.0, 0.0), Op::Restore]);
+        let read = r.canvas_read(c, Ok([0, 0, 1, 1])).unwrap();
+        assert_eq!(read.rgba, [4, 5, 6, 255], "mirrored");
+        let gone = latch_core::net::Camera { n: 4, width: 2, height: 2 }.video();
+        r.canvas_draw(c, &[Op::Width(2.0), Op::DrawImageAt(gone, 0.0, 0.0)]);
+        assert_eq!(r.canvas_read(c, Ok([0, 0, 1, 1])).unwrap().rgba, [0; 4], "no frame: nothing drawn");
     }
 
     /// LUT FX's table, a texture of pixels, the right way round: through the `lut` preset the

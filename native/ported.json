@@ -248,6 +248,7 @@
   "vector-math",
   "vector-memory",
   "webcam",
+  "webcam-snapshot",
   "websocket",
   "wrap",
   "xml",

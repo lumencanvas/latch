@@ -6,6 +6,40 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-16 (late night, cont.): Webcam Snapshot native; 255 nodes (branch `rust-rework`)
+
+- **Webcam Snapshot** (`latch-gfx/src/webcam_snapshot.rs`): a camera of its own, and stills on
+  a trigger's rising edges, at most one per 100 ms, held until the camera paints.
+  - fakeCanvas now takes a camera's `<video>` in `drawImage` and logs it as its handle
+    (`video#n`). Three net stories, 50 cases, 212 frames, all exact.
+  - The TypeScript quirks kept as they are:
+    - A refusal isn't asked again until the device or resolution changes, compared as
+      `deviceId ?? ''`, so null, '' and undefined count as one.
+    - An absent device (undefined) reopens the camera every frame, because the state's null is
+      never `undefined`.
+    - A resolution that names something on Object's prototype ('toString') asks for no size.
+    - An edge while refused is held, and the still is taken once a camera opens.
+  - 26 sabotages: 24 caught. The 2 survivors needed stories added; the 2 left are equivalent (a
+    stream check that `initialized` already covers, a canvas freed at dispose that nothing
+    records).
+- **The 'default' bug, fixed:** fixed in the app (`initWebcamSnapshot` leaves 'default' out, as
+  Webcam does), and the texture gets its node id.
+- **Live:**
+  - The renderer draws `video#n` from that camera's newest frame, the right way up. Test with 2
+    sabotages, both caught.
+  - The native camera refuses an exact device it doesn't have with OverconstrainedError, as
+    Chrome does.
+  - Checked with the real camera: a metronome at 60 BPM into Webcam Snapshot (480p, mirrored)
+    captured on every beat at 640 × 480.
+  - Mirroring was checked numerically, not by eye. The mirrored still correlates 0.93 with the
+    plain one flipped and 0.45 unflipped. The PNGs were deleted.
+  - Opening the camera stalled the first frame about 3.5 s this time; the loop then runs the
+    missed frames.
+- **Still 31 of 107 flows:** Webcam Snapshot completes no shipped flow. Every port that would
+  complete one is a model, OpenCV, 3D or audio (RUST_REMAINING §1).
+
+---
+
 ## 2026-12-16 (late night): the audit of ICU and webcam, and a live camera (branch `rust-rework`)
 
 He allowed the camera prompt and asked for an audit first. An independent reviewer went through

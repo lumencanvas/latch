@@ -55,14 +55,14 @@ impl Cameras {
         let (stop, stopped) = std::sync::mpsc::channel();
         let (started, start) = std::sync::mpsc::channel();
         let device = match &ask.device {
-            latch_value::Value::Str(s) => Some(s.to_string()),
+            latch_value::Value::Str(s) => Some((s.to_string(), ask.exact)),
             _ => None,
         };
         let size = (latch_value::number::to_number(&ask.width), latch_value::number::to_number(&ask.height));
         let frames = Arc::clone(&latest);
         std::thread::Builder::new()
             .name("latch-camera".into())
-            .spawn(move || backend::run(device.as_deref(), size, frames, started, stopped))
+            .spawn(move || backend::run(device.as_ref().map(|(d, e)| (d.as_str(), *e)), size, frames, started, stopped))
             .map_err(|_| refusal("NotReadableError", "Could not start video source"))?;
         start.recv().unwrap_or_else(|_| Err(refusal("NotReadableError", "Could not start video source")))?;
         // `play()`: the first frame, which gives the video its size.
@@ -210,25 +210,30 @@ mod backend {
         }
     }
 
-    /// The device asked for, by its unique id; else the default camera (`{ ideal }`).
-    fn device(id: Option<&str>) -> Option<Retained<AVCaptureDevice>> {
+    /// The device asked for, by its unique id; else the default camera, unless it was asked for
+    /// exactly (`{ exact }`), which Chrome refuses as overconstrained.
+    fn device(id: Option<(&str, bool)>) -> Result<Retained<AVCaptureDevice>, Refusal> {
+        let none = || refusal("NotFoundError", "Requested device not found");
         // SAFETY: framework constants and class methods with no preconditions.
         unsafe {
-            let video = AVMediaTypeVideo?;
-            if let Some(id) = id {
+            let video = AVMediaTypeVideo.ok_or_else(none)?;
+            if let Some((id, exact)) = id {
                 #[allow(deprecated)]
                 let all = AVCaptureDevice::devicesWithMediaType(video);
                 if let Some(d) = all.iter().find(|d| d.uniqueID().to_string() == id) {
-                    return Some(d);
+                    return Ok(d);
+                }
+                if exact {
+                    return Err(refusal("OverconstrainedError", ""));
                 }
             }
-            AVCaptureDevice::defaultDeviceWithMediaType(video)
+            AVCaptureDevice::defaultDeviceWithMediaType(video).ok_or_else(none)
         }
     }
 
     /// Run a capture session until `stopped` hangs up; `started` hears whether it started.
     pub(super) fn run(
-        id: Option<&str>,
+        id: Option<(&str, bool)>,
         (w, h): (f64, f64),
         latest: Shared,
         started: Sender<Result<(), Refusal>>,
@@ -258,10 +263,10 @@ mod backend {
         _frames: Retained<Frames>,
     }
 
-    fn start(id: Option<&str>, (w, h): (f64, f64), latest: Shared) -> Result<Session, Refusal> {
+    fn start(id: Option<(&str, bool)>, (w, h): (f64, f64), latest: Shared) -> Result<Session, Refusal> {
         access()?;
         let not_readable = || refusal("NotReadableError", "Could not start video source");
-        let device = device(id).ok_or_else(|| refusal("NotFoundError", "Requested device not found"))?;
+        let device = device(id)?;
         // SAFETY: AVFoundation calls on objects this function made, in the documented order:
         // configure, add the input and output, start.
         unsafe {
@@ -332,7 +337,7 @@ mod backend {
 
     /// No camera backend on this OS yet: every open is refused, as with no camera.
     pub(super) fn run(
-        _id: Option<&str>,
+        _id: Option<(&str, bool)>,
         _size: (f64, f64),
         _latest: Shared,
         started: Sender<Result<(), Refusal>>,

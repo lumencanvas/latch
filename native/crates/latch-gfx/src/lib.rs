@@ -25,6 +25,7 @@ pub mod stream_deck;
 pub mod text_overlay;
 pub mod tracking_overlay;
 pub mod webcam;
+pub mod webcam_snapshot;
 
 use latch_core::registry::{Ported, Registry};
 
@@ -43,6 +44,7 @@ pub const NODES: &[&[Ported]] = &[
     stream_deck::NODES,
     snapshot::NODES,
     webcam::NODES,
+    webcam_snapshot::NODES,
 ];
 
 /// Every ported node of this crate.

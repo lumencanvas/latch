@@ -28,6 +28,8 @@
  * something wrong.
  */
 
+import { isFakeVideo } from './fakeCamera'
+
 export type CanvasOp = [string, ...unknown[]]
 
 /** What a canvas holds and has had done to it since it was last uploaded. */
@@ -182,6 +184,8 @@ class Context2D {
   }
 
   drawImage(src: unknown, ...a: unknown[]): void {
+    // A camera's <video> (Webcam Snapshot): logged as itself, the handle `video#<n>`.
+    if (isFakeVideo(src)) return this.op('drawImage', src, ...a)
     const holds = isFakeCanvas(src) ? recordOf(src).holds : null
     if (holds === null) unrecorded('drawImage of anything but a texture read back into a canvas')
     this.op('drawImage', holds, ...a)
