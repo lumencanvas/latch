@@ -440,9 +440,19 @@ fn intl_number_formats() {
         .collect();
     // Where the two CLDR releases differ (measured): currency symbols (`USD 0` in es-MX, `0 JPY`
     // in sv-SE, ICU4X's `US$` and `JP¥`), de-CH's group separator (’ against '), Bengali's
-    // grouping in percents, and the Arabic digits' percent sign and bidi marks. Everything else,
-    // and every error, must match.
+    // grouping in percents, and the Arabic digits' percent sign and bidi marks. Then what ICU4X's
+    // compiled data lacks (measured by the 2026-12-16 audit): languages V8 has data for that ICU4X
+    // formats with root's (gsw, and some 50 others), ICU's region-to-script aliases (uz-AF and
+    // pa-PK in Arabic script, ur-IN's arabext digits), and `-u-nu-`/`-u-va-` keywords it doesn't
+    // take (fullwide, arabext's separators, POSIX). Everything else, and every error, must match.
     let data_differs = [
+        "gsw",
+        "uz-AF",
+        "pa-PK",
+        "ur-IN",
+        "en-u-nu-fullwide",
+        "ar-u-nu-arabext",
+        "en-US-u-va-posix",
         "ar-EG",
         "ar-SA",
         "bn-BD",
@@ -492,6 +502,9 @@ fn intl_number_formats() {
     }
     let strings: Vec<&str> = doc["strings"].as_array().unwrap().iter().map(|s| s.as_str().unwrap()).collect();
     let resolved = latch_intl::resolve("", default).unwrap();
+    // Characters newer than V8's Unicode (17 and 18: ICU4X's collation data is Unicode 18, Node's
+    // ICU 77 is 16), which V8 sorts after Han by code point and ICU4X by script.
+    let newer = |s: &str| s.chars().any(|c| matches!(c, '\u{1FAEA}' | '\u{11DB0}'));
     for (key, natural) in [("plain", false), ("natural", true)] {
         let collator = latch_intl::collate::Collator::new(&resolved, natural);
         for (i, a) in strings.iter().enumerate() {
@@ -500,15 +513,17 @@ fn intl_number_formats() {
                 let want = doc[key][i][j].as_i64().unwrap();
                 let got = collator.compare(a, b) as i64;
                 if want != got {
-                    failures.push(format!("{key} compare({a:?}, {b:?}): expected {want}, got {got}"));
+                    let line = format!("{key} compare({a:?}, {b:?}): expected {want}, got {got}");
+                    if newer(a) || newer(b) { differ.push(line) } else { failures.push(line) }
                 }
             }
         }
     }
     println!("Intl: {checks} checks, {} differ in other locales, {} must-match failures", differ.len(), failures.len());
     assert!(failures.is_empty(), "{}", failures.join("\n"));
-    // Measured 2026-12-16 (ICU 77.1 / CLDR 47 against ICU4X 2.4): see latch-intl's docs.
+    // Measured 2026-12-16 (ICU 77.1 / CLDR 47 against ICU4X 2.4), with the audit's locales and
+    // characters: see latch-intl's docs.
     assert!(differ.len() <= DIFFER_BUDGET, "{} differ, over the {DIFFER_BUDGET} measured", differ.len());
 }
 
-const DIFFER_BUDGET: usize = 2788;
+const DIFFER_BUDGET: usize = 7017;

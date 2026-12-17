@@ -9,8 +9,13 @@ use icu_experimental::dimension::provider::currency::symbols::{CurrencySymbolWid
 use icu_experimental::dimension::provider::percent::DecimalPercentV1;
 use icu_experimental::provider::Baked;
 use icu_locale::Locale;
+use icu_properties::props::GeneralCategory;
+use icu_properties::{CodePointMapData, CodePointMapDataBorrowed};
 use icu_provider::prelude::*;
 use writeable::Writeable;
+
+/// Each character's general category (Unicode's, compiled in).
+const GC: CodePointMapDataBorrowed<'static, GeneralCategory> = CodePointMapData::new();
 
 /// Format Number's styles.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -99,10 +104,10 @@ impl NumberFormat {
         // NaN has no sign; -0 and anything that rounds to zero keep theirs ("-0").
         let negative = !x.is_nan() && x.is_sign_negative();
         let scale = if matches!(self.kind, Kind::Percent(_)) { 2 } else { 0 };
-        let (body, digits) = if x.is_nan() {
-            (self.nan.clone(), false)
+        let body = if x.is_nan() {
+            self.nan.clone()
         } else if x.is_infinite() {
-            (self.infinity.clone(), false)
+            self.infinity.clone()
         } else {
             let mut d = shortest(x.abs());
             d.multiply_pow10(scale);
@@ -110,7 +115,7 @@ impl NumberFormat {
             d.absolute.trim_start();
             d.round_with_mode(-self.digits, SignedRoundingMode::Unsigned(UnsignedRoundingMode::HalfExpand));
             d.absolute.pad_end(-self.digits);
-            (self.decimal.format(&d).write_to_string().into_owned(), true)
+            self.decimal.format(&d).write_to_string().into_owned()
         };
         let signed = |s: String| if negative { format!("{}{s}{}", self.minus.0, self.minus.1) } else { s };
         match &self.kind {
@@ -125,9 +130,11 @@ impl NumberFormat {
             }
             Kind::Currency { essentials, symbol, letters } => {
                 let e = essentials.payload.get();
-                // ICU puts a space between a code and the number only next to a digit (`ABC 1`,
-                // `ABC∞`).
-                let (starts, ends) = if digits { *letters } else { (false, false) };
+                // ICU puts a space between a code and the number only where the number's end next to
+                // it is a decimal digit (`[:digit:]`, Nd): `ABC 1`, but `ABC∞`, and `ABC一` in
+                // hanidec, whose digits are letters. `starts` is for a code after the number.
+                let nd = |c: Option<char>| c.is_some_and(|c| GC.get(c) == GeneralCategory::DecimalNumber);
+                let (starts, ends) = (letters.0 && nd(body.chars().last()), letters.1 && nd(body.chars().next()));
                 if negative && let Some(p) = e.get_negative(starts, ends) {
                     return p.interpolate((body.as_str(), symbol.as_str())).write_to_string().into_owned();
                 }

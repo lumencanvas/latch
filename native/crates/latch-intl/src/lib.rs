@@ -9,6 +9,16 @@
 //! a number" isn't `NaN`. The data can still differ where the two CLDR releases do, which
 //! `_semantics/intl.json` measures (`latch-nodes/tests/semantics.rs`, `intl_number_formats`).
 //!
+//! Known gaps, measured there rather than hidden (2026-12-16 audit):
+//! - Some 50 of V8's 240 languages (gsw, dz, agq, fur, kl, se, zgh, ...) have no data in ICU4X's
+//!   compiled set, so they format with root's symbols and patterns. Closing this needs data
+//!   generated for every CLDR locale (icu4x-datagen), not code.
+//! - ICU's region-to-script aliases (uz-AF and pa-PK formatting in Arabic script) and some `-u-`
+//!   keywords (`nu-fullwide`, arabext's own separators, `va-posix`) aren't applied.
+//! - ICU4X's collation data is Unicode 18, Node's ICU 77 is 16: characters new in 17 and 18 sort
+//!   by script here, after Han by code point in V8.
+//! - A live run's default locale comes from `LANG`; a macOS app started from Finder has none.
+//!
 //! The default locale is the host's: a replay's is the one its vectors were recorded in, a live
 //! run's the system's (`latch_core::clock::system_locale`).
 

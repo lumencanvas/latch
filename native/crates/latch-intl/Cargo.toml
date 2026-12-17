@@ -17,6 +17,8 @@ serde_json.workspace = true
 icu_locale = "2.4"
 icu_decimal = "2.4"
 icu_collator = "2.4"
+# General categories: a currency code is spaced from the number only next to a decimal digit.
+icu_properties = "2.4"
 icu_provider = { version = "2.4", features = ["sync"] }
 icu_experimental = "=0.7.0"
 fixed_decimal = "0.7"
