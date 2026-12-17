@@ -44,6 +44,7 @@ import { builtinExecutors } from '@/engine/executors'
 import { collectedLifecycles } from '@/engine/nodeState'
 import { useNodesStore } from '@/stores/nodes'
 import { useRuntimeStore } from '@/stores/runtime'
+import { db } from '@/services/database'
 import { useFlowsStore } from '@/stores/flows'
 import { forgetAllPrunedWires } from '@/stores/flows/subflowOps'
 import { usePresetsStore } from '@/stores/presets'
@@ -231,6 +232,20 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
     gfx.renderer = flowGfx.renderer
     cameras = new FakeCameras(() => {})
     cameras.script({ camera: [640, 480] })
+    // Store's reads: the recorder has no IndexedDB, so each fails, some ticks after it's made. How
+    // many have settled before each frame is recorded (`storeSettled`), and the native host lands
+    // as many, oldest first.
+    let storeSettled = 0
+    let storeSettledRecorded = 0
+    const realGet = db.store.get.bind(db.store) as (...a: unknown[]) => Promise<unknown>
+    const getSpy = vi.spyOn(db.store, 'get').mockImplementation(((...a: unknown[]) => {
+      const p = realGet(...a)
+      p.then(
+        () => storeSettled++,
+        () => storeSettled++,
+      )
+      return p
+    }) as unknown as typeof db.store.get)
     const engine = new ExecutionEngine()
     engine.setSubflowResolver(resolve)
     const runtime = useRuntimeStore()
@@ -314,6 +329,7 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
           regraphed = false
           await nextTick()
         }
+        const settled = storeSettled
         await engine.executeFrame()
         const outputs: FlowFrame['outputs'] = {}
         const errors: Record<string, string> = {}
@@ -329,7 +345,9 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
           ...(Object.keys(errors).length ? { errors } : {}),
           ...(draws.length ? { random: draws } : {}),
           ...(script.length ? { script } : {}),
+          ...(settled !== storeSettledRecorded ? { storeSettled: settled } : {}),
         })
+        storeSettledRecorded = settled
       }
       const out = path.join(dir!, '_flows')
       fs.mkdirSync(out, { recursive: true })
@@ -345,6 +363,7 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
       engine.stop()
       clearAllOverrides()
       spy.mockRestore()
+      getSpy.mockRestore()
       dateSpy.mockRestore()
       randomSpy.mockRestore()
       vi.unstubAllGlobals()

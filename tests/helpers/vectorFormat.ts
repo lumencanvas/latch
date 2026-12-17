@@ -497,6 +497,11 @@ export interface FlowFrame {
   random?: number[]
   /** The script steps applied before the frame. */
   script?: RecordedStep[]
+  /**
+   * How many Store reads had settled before the frame, where that changed (the recorder has no
+   * IndexedDB: each read fails, some ticks after it's made).
+   */
+  storeSettled?: number
 }
 
 /**

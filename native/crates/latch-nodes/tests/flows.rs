@@ -41,7 +41,9 @@ fn replay_flows() {
         let mut engine = Engine::with_subflows(&flow, &subflows, create).unwrap_or_else(|e| panic!("{name}: {e}"));
         // The renderer's bookkeeping, nothing scripted: texture names as the recorder's fake gives
         // them, kept across Stop and Play.
-        engine.set_net(Box::new(common::net::RecordedNet::default()));
+        let net = common::net::RecordedNet::default();
+        let store_settled = std::sync::Arc::clone(&net.flow_store_settled);
+        engine.set_net(Box::new(net));
         if let Some(origin) = rec["dateOrigin"].as_f64() {
             engine.set_clock(Box::new(FlowClock {
                 origin,
@@ -61,6 +63,10 @@ fn replay_flows() {
         engine.set_random(Box::new(SharedDraws(Arc::clone(&draws))));
         for (fi, frame) in frames.iter().enumerate() {
             *draws.lock().unwrap() = RecordedDraws::new(&frame["random"]);
+            // Store reads the recorder's (absent) database has failed by this frame.
+            if let Some(n) = frame["storeSettled"].as_u64() {
+                store_settled.store(n as usize, std::sync::atomic::Ordering::Relaxed);
+            }
             // Overrides the browser run set or cleared, and Stop/Play, before this frame.
             for step in frame["script"].as_array().map(Vec::as_slice).unwrap_or_default() {
                 match Step::parse(step).unwrap_or_else(|e| panic!("{name} frame {fi}: {e}")) {

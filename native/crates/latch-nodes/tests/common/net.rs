@@ -130,15 +130,14 @@ pub struct RecordedNet {
     windows_expected: VecDeque<J>,
     /// The frame's recorded camera asks (`camOpen`), each with how it went.
     cams_expected: VecDeque<J>,
-    /// Whether anything is recorded at all. A flow has nothing: its camera is 640 × 480 and its
-    /// Store table answers at once, as the recorder's are.
+    /// Whether anything is recorded at all. A flow has nothing: its camera is 640 × 480, and its
+    /// Store has no database (each read fails), as the recorder's.
     scripted: bool,
-    /// How many streams a flow's camera has given, and its Store table.
+    /// How many streams a flow's camera has given.
     cams_made: u32,
-    flow_rows: HashMap<String, Value>,
-    /// A flow's Store reads, by ticket: how many more times the node looks before the answer
-    /// lands (the recorder's IndexedDB answers by the second frame after the read).
-    flow_waits: HashMap<Ticket, u8>,
+    /// How many of a flow's Store reads have failed by now, oldest first: set before each frame
+    /// from the recording (`storeSettled`).
+    pub flow_store_settled: std::sync::Arc<std::sync::atomic::AtomicUsize>,
     /// The frame's recorded renderer calls (tests/helpers/fakeGfx.ts), each with what it answered,
     /// and the renderer's bookkeeping, which the replay keeps as the fake did.
     gfx_expected: VecDeque<J>,
@@ -833,42 +832,31 @@ impl Net for RecordedNet {
         self.asset_asks.get_mut(ticket as usize).and_then(|(_, state)| state.as_mut().and_then(Option::take))
     }
 
-    /// As the fake logs it (`storeGet`); answered when the recording says, or in a flow by its
-    /// table, by the next time the node looks.
+    /// As the fake logs it (`storeGet`); answered when the recording says. In a flow, a read
+    /// fails once the recording says that many have settled.
     fn store_get(&mut self, id: &str) -> Ticket {
         self.call("storeGet", [id.into()]);
-        let answer = (!self.scripted)
-            .then(|| Some(self.flow_rows.get(id).map_or(StoreRead::Missing, |v| StoreRead::Row(v.clone()))));
-        if answer.is_some() {
-            self.flow_waits.insert(self.store_reads.len() as Ticket, 1);
-        }
-        self.store_reads.push((id.to_owned(), answer));
+        self.store_reads.push((id.to_owned(), None));
         (self.store_reads.len() - 1) as Ticket
     }
 
     fn store_got(&mut self, ticket: Ticket) -> Option<StoreRead> {
-        if let Some(n) = self.flow_waits.get_mut(&ticket) {
-            if *n > 0 {
-                *n -= 1;
-                return None;
-            }
-            self.flow_waits.remove(&ticket);
+        let settled = self.flow_store_settled.load(std::sync::atomic::Ordering::Relaxed);
+        if !self.scripted
+            && (ticket as usize) < settled
+            && let Some((_, state @ None)) = self.store_reads.get_mut(ticket as usize)
+        {
+            *state = Some(Some(StoreRead::Failed));
         }
         self.store_reads.get_mut(ticket as usize).and_then(|(_, state)| state.as_mut().and_then(Option::take))
     }
 
     fn store_put(&mut self, id: &str, value: &Value) {
         self.call("storePut", [id.into(), value.clone()]);
-        if !self.scripted {
-            self.flow_rows.insert(id.to_owned(), value.clone());
-        }
     }
 
     fn store_delete(&mut self, id: &str) {
         self.call("storeDelete", [id.into()]);
-        if !self.scripted {
-            self.flow_rows.remove(id);
-        }
     }
 
     fn chat(&mut self, reply: Ticket) -> Vec<ChatStep> {
