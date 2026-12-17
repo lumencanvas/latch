@@ -189,6 +189,10 @@ pub struct Renderer {
     /// The overlays' 2D canvases, and how many reads of them have been made.
     canvases: Canvases,
     canvas_reads: u64,
+    /// Each camera's newest frame (size, rows bottom first as three uploads a video, and its
+    /// number), and which frame each camera texture shows: `texture -> (camera, frame)`.
+    camera_frames: HashMap<u32, (u32, u32, Vec<u8>, u64)>,
+    camera_textures: HashMap<String, (u32, u64)>,
 }
 
 /// A failed shader, as ANGLE words one: `ERROR: <message>`.
@@ -1140,6 +1144,52 @@ impl Gfx for Renderer {
         Some(ImageData { id: self.canvas_reads, width: rect[2] as u32, height: rect[3] as u32, rgba })
     }
 
+    fn video_texture(
+        &mut self,
+        owner: &str,
+        texture: Option<&Value>,
+        camera: &latch_core::net::Camera,
+    ) -> Option<Value> {
+        let (w, h) = (f64::from(camera.width), f64::from(camera.height));
+        let texture = match texture {
+            Some(t) => {
+                self.targets.canvas_resized(t, w, h);
+                t.clone()
+            }
+            None => self.targets.video(owner, w, h),
+        };
+        let name = texture_name(&texture)?.to_owned();
+        let shown = self.camera_textures.get(&name).filter(|(n, _)| *n == camera.n).map(|&(_, f)| f);
+        let fresh = self.camera_frames.get(&camera.n).filter(|f| shown != Some(f.3)).map(|f| (f.0, f.1, f.3));
+        if let Some((fw, fh, frame)) = fresh {
+            // Lent to the upload, which needs the renderer whole.
+            let rows = std::mem::take(&mut self.camera_frames.get_mut(&camera.n).expect("just read").2);
+            self.put_texture(&name, fw, fh, &rows);
+            self.camera_frames.get_mut(&camera.n).expect("just read").2 = rows;
+            self.camera_textures.insert(name, (camera.n, frame));
+        }
+        Some(texture)
+    }
+
+    fn video_texture_free(&mut self, texture: &Value) {
+        if let Some(name) = texture_name(texture) {
+            self.camera_textures.remove(name);
+        }
+        self.targets.canvas_freed(texture);
+        self.prune();
+    }
+
+    fn camera_frame(&mut self, camera: u32, width: u32, height: u32, rgba: &[u8]) {
+        // three uploads a video flipped (`flipY`), as it does a canvas.
+        let rows = flip_rows(rgba, width);
+        let e = self.camera_frames.entry(camera).or_insert((0, 0, Vec::new(), 0));
+        *e = (width, height, rows, e.3 + 1);
+    }
+
+    fn camera_gone(&mut self, camera: u32) {
+        self.camera_frames.remove(&camera);
+    }
+
     fn texture_version(&self, v: &Value) -> f64 {
         self.targets.version(v)
     }
@@ -1190,6 +1240,47 @@ mod tests {
         assert_eq!(r.reader_poll(reader), None, "once");
         r.reader_free(reader);
         assert_eq!(r.reader_poll(reader), None);
+    }
+
+    /// A camera's frames reach its Webcam's texture: each new one uploaded once when the node asks
+    /// for the texture, stored bottom row first as three uploads a video (`flipY`), at the frame's
+    /// size; a freed texture or a gone camera takes no more.
+    #[test]
+    fn a_cameras_newest_frame_is_its_textures_picture() {
+        let Some(mut r) = renderer() else { return };
+        let cam = latch_core::net::Camera { n: 1, width: 2, height: 2 };
+        let t = r.video_texture("w", None, &cam).expect("a texture");
+        assert_eq!(texture_name(&t), Some("w/video1"));
+        assert!(r.read(&t).is_none(), "nothing shown before a frame comes");
+        let top: [u8; 8] = [1, 2, 3, 255, 4, 5, 6, 255];
+        let bottom: [u8; 8] = [7, 8, 9, 255, 10, 11, 12, 255];
+        r.camera_frame(1, 2, 2, &[top, bottom].concat());
+        assert_eq!(r.video_texture("w", Some(&t), &cam), Some(t.clone()));
+        assert_eq!(r.read(&t).unwrap(), (2, 2, [bottom, top].concat()), "rows bottom first");
+        // The same frame isn't uploaded again: overwrite the GPU copy to see.
+        let name = texture_name(&t).unwrap().to_owned();
+        r.put_texture(&name, 2, 2, &[0; 16]);
+        r.video_texture("w", Some(&t), &cam);
+        assert_eq!(r.read(&t).unwrap().2, vec![0; 16], "an old frame isn't uploaded twice");
+        // A new frame at another size.
+        r.camera_frame(1, 1, 1, &[20, 30, 40, 255]);
+        r.video_texture("w", Some(&t), &cam);
+        assert_eq!(r.read(&t).unwrap(), (1, 1, vec![20, 30, 40, 255]));
+        r.camera_gone(1);
+        r.camera_frame(2, 1, 1, &[50, 60, 70, 255]);
+        r.video_texture("w", Some(&t), &cam);
+        assert_eq!(r.read(&t).unwrap().2, vec![20, 30, 40, 255], "another camera's frames aren't this one's");
+        let late = r.video_texture("x", None, &cam).unwrap();
+        assert!(r.read(&late).is_none(), "a gone camera's frames are let go");
+        // The node opens the camera again (a new one) on the texture it kept: the new camera's
+        // second frame is shown though camera 1's second was too.
+        r.camera_frame(2, 1, 1, &[80, 90, 100, 255]);
+        let again = latch_core::net::Camera { n: 2, width: 1, height: 1 };
+        r.video_texture("w", Some(&t), &again);
+        assert_eq!(r.read(&t).unwrap().2, vec![80, 90, 100, 255]);
+        r.video_texture_free(&t);
+        assert!(r.read(&t).is_none(), "freed on the GPU");
+        assert!(r.camera_textures.is_empty());
     }
 
     /// LUT FX's table, a texture of pixels, the right way round: through the `lut` preset the

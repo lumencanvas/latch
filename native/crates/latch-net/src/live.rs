@@ -257,6 +257,8 @@ pub struct LiveNet {
     gamepads: crate::live_gamepad::LiveGamepads,
     #[cfg(feature = "hid")]
     decks: crate::live_hid::LiveHid,
+    #[cfg(feature = "camera")]
+    cameras: crate::live_camera::Cameras,
     /// Work gone nodes left going (a Bluetooth chain), run on between frames.
     lingering: Vec<latch_core::net::Lingering>,
     /// The shader renderer, if the host gave one.
@@ -299,6 +301,8 @@ impl LiveNet {
             gamepads: crate::live_gamepad::LiveGamepads::default(),
             #[cfg(feature = "hid")]
             decks: crate::live_hid::LiveHid::default(),
+            #[cfg(feature = "camera")]
+            cameras: crate::live_camera::Cameras::default(),
             lingering: Vec::new(),
             gfx: None,
             windows: None,
@@ -706,6 +710,11 @@ impl Net for LiveNet {
         if let (Some(g), Some(w)) = (self.gfx.as_mut(), self.windows.as_ref()) {
             g.set_pointer(&w.lock().unwrap_or_else(|e| e.into_inner()).pointers.output.state);
         }
+        // The cameras' newest frames, for the Webcam textures this frame draws.
+        #[cfg(feature = "camera")]
+        if let Some(g) = self.gfx.as_mut() {
+            self.cameras.fresh(|n, w, h, rgba| g.camera_frame(n, w, h, rgba));
+        }
     }
 
     fn midi_supported(&self) -> bool {
@@ -888,6 +897,19 @@ impl Net for LiveNet {
         work.retain_mut(|w| w(self, now_ms));
         work.append(&mut self.lingering);
         self.lingering = work;
+    }
+
+    #[cfg(feature = "camera")]
+    fn camera_open(&mut self, ask: &latch_core::net::CameraAsk) -> Result<latch_core::net::Camera, (String, String)> {
+        self.cameras.open(ask)
+    }
+
+    #[cfg(feature = "camera")]
+    fn camera_close(&mut self, camera: u32) {
+        self.cameras.close(camera);
+        if let Some(g) = self.gfx.as_mut() {
+            g.camera_gone(camera);
+        }
     }
 
     fn gfx(&mut self) -> Option<&mut dyn latch_core::gfx::Gfx> {

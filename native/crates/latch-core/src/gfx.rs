@@ -170,6 +170,12 @@ pub trait Gfx: Send {
     }
     /// A camera texture freed (`texture.dispose()`).
     fn video_texture_free(&mut self, _texture: &Value) {}
+    /// A camera's newest frame (RGBA, top row first), from a host with cameras, before the frame's
+    /// nodes run: what its textures show from then on (a `VideoTexture` uploads the `<video>`'s
+    /// current frame when drawn).
+    fn camera_frame(&mut self, _camera: u32, _width: u32, _height: u32, _rgba: &[u8]) {}
+    /// A camera closed: its frames are no longer kept.
+    fn camera_gone(&mut self, _camera: u32) {}
     /// `getImageData` of `rect` (`[x, y, w, h]`, both sides positive, as
     /// [`crate::canvas::image_data_rect`] gives it) on `canvas` as it stands: RGBA, unpremultiplied,
     /// top row first, transparent black outside the canvas. `Err` is a read the browser refused (the

@@ -37,6 +37,17 @@ gilrs = { version = "0.11", optional = true }
 hidapi = { version = "2.6", default-features = false, features = ["linux-static-hidraw", "macos-shared-device"], optional = true }
 jpeg-encoder = { version = "0.6", optional = true }
 
+# Cameras (`camera`): AVFoundation on macOS, frames asked for as BGRA (no decoding).
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = { version = "0.6", optional = true }
+objc2-foundation = { version = "0.3", optional = true }
+objc2-av-foundation = { version = "0.3", optional = true, default-features = false, features = ["std", "block2", "dispatch2", "objc2-core-media", "objc2-core-video", "AVCaptureDevice", "AVCaptureInput", "AVCaptureOutputBase", "AVCaptureSession", "AVCaptureSessionPreset", "AVCaptureVideoDataOutput", "AVMediaFormat", "AVVideoSettings"] }
+objc2-core-foundation = { version = "0.3", optional = true }
+objc2-core-media = { version = "0.3", optional = true, default-features = false, features = ["std", "objc2-core-video", "CMSampleBuffer"] }
+objc2-core-video = { version = "0.3", optional = true, default-features = false, features = ["std", "CVBase", "CVBuffer", "CVImageBuffer", "CVPixelBuffer", "CVReturn"] }
+block2 = { version = "0.6", optional = true }
+dispatch2 = { version = "0.3", optional = true }
+
 [dev-dependencies]
 serde_json.workspace = true
 
@@ -53,3 +64,6 @@ gamepad = ["live", "dep:gilrs"]
 # Stream Decks for a host (`latch run --stream-deck`). Off by default: on Linux hidapi needs
 # libudev (and pkg-config) to build.
 hid = ["live", "dep:hidapi", "dep:jpeg-encoder"]
+# Cameras for a host's Webcam nodes. Off by default: macOS only for now, and it asks for camera
+# access the first time a flow opens one.
+camera = ["live", "dep:objc2", "dep:objc2-foundation", "dep:objc2-av-foundation", "dep:objc2-core-foundation", "dep:objc2-core-media", "dep:objc2-core-video", "dep:block2", "dep:dispatch2"]
