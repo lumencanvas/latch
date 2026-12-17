@@ -44,6 +44,22 @@ describe('fakeCanvas', () => {
     expect(c.getContext('2d')).toBe(g)
   })
 
+  it("sizes a canvas as a browser does (WebIDL's unsigned long, then HTML's reflection), logging the number", () => {
+    const { c } = canvas()
+    takeOps(c)
+    const sets: [unknown, number, number][] = [
+      [-20, 300, -20], [true, 1, 1], ['x', 0, NaN], [null, 0, 0], ['64', 64, 64], [2.9, 2, 2.9],
+      [2147483647, 2147483647, 2147483647], [2147483648, 300, 2147483648], [2 ** 32 + 5, 5, 2 ** 32 + 5], [Infinity, 0, Infinity],
+    ]
+    for (const [v, size, logged] of sets) {
+      c.width = v as number
+      expect(c.width, String(v)).toBe(size)
+      expect(takeOps(c)).toEqual([['width', logged]])
+    }
+    c.height = -1
+    expect(c.height).toBe(150)
+  })
+
   it('reads a font size the way measuring uses it', () => {
     expect(fontPx('bold 36px ui-monospace, Menlo')).toBe(36)
     expect(fontPx('23.333333333333332px serif')).toBe(23.333333333333332)

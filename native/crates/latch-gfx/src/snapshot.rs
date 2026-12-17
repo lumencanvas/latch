@@ -38,6 +38,9 @@ impl Default for Snapshot {
     }
 }
 
+/// What three throws drawing something that isn't a texture.
+pub(crate) const NOT_A_TEXTURE: &str = "Cannot read properties of undefined (reading 'elements')";
+
 /// `trigger === true || trigger === 1 || (number && > 0) || (string && length > 0)`.
 fn active(v: &Value) -> bool {
     match v {
@@ -71,22 +74,17 @@ impl Node for Snapshot {
             && (continuous || rising)
             && let Some(g) = ctx.net().and_then(|n| n.gfx())
         {
-            // `source.image`: a texture's is its size (none known: no image); anything else's is
-            // whatever it holds by that name.
-            let image = if texture_name(&source).is_some() {
-                g.texture_size(&source).map(|(w, h)| {
-                    Value::object(
-                        [("width".to_owned(), Value::Num(w)), ("height".to_owned(), Value::Num(h))]
-                            .into_iter()
-                            .collect(),
-                    )
-                })
-            } else {
-                match &source {
-                    Value::Object(_) => Some(object::get(&source, "image").into_owned()),
-                    _ => None,
-                }
-            };
+            // `renderToCanvas` gives anything but a texture to three as a material's map, which
+            // reads `map.matrix.elements` and throws (measured in Chrome).
+            if texture_name(&source).is_none() {
+                return Err(NodeError::new(NOT_A_TEXTURE));
+            }
+            // `source.image`: a texture's size (none known: no image).
+            let image = g.texture_size(&source).map(|(w, h)| {
+                Value::object(
+                    [("width".to_owned(), Value::Num(w)), ("height".to_owned(), Value::Num(h))].into_iter().collect(),
+                )
+            });
             let side = |key: &str, video: &str| {
                 let field = |k: &str| match &image {
                     Some(i @ Value::Object(_)) => object::get(i, k).into_owned(),

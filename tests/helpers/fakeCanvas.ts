@@ -282,9 +282,14 @@ export function installFakeCanvas(read?: CanvasReader): () => void {
     Object.defineProperty(proto, p, {
       ...d,
       set(this: HTMLCanvasElement, v: unknown) {
-        d.set!.call(this, v)
+        // As a browser takes it, where happy-dom keeps whatever it's given: WebIDL's unsigned
+        // long (ToNumber, NaN and infinities to 0, truncated, modulo 2^32), then HTML's reflection
+        // (over 2^31 - 1 is the default). Logged as the number, as the native side logs it.
+        const n = Number(v)
+        const u = Number.isFinite(n) ? ((Math.trunc(n) % 2 ** 32) + 2 ** 32) % 2 ** 32 : 0
+        d.set!.call(this, u > 2 ** 31 - 1 ? (p === 'width' ? 300 : 150) : u)
         const r = recordOf(this)
-        r.ops.push([p, v])
+        r.ops.push([p, n])
         r.holds = null
         r.ctx?.reset()
       },

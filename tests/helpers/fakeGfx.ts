@@ -434,6 +434,13 @@ export class FakeGfx {
      * (the native raster's rule).
      */
     renderToCanvas: (texture: THREE.Texture, canvas: HTMLCanvasElement): void => {
+      // Anything else truthy (a number, a plain `{ image }`) reaches three's material as its map,
+      // which reads `map.matrix.elements` and throws (measured in Chrome, three r187); a camera's
+      // texture is drawn straight from its <video>. A lost context returns before either.
+      const video = texture && isFakeVideo((texture as { image?: unknown }).image)
+      if (texture && !this.lost && !video && !(texture instanceof THREE.Texture)) {
+        throw new TypeError("Cannot read properties of undefined (reading 'elements')")
+      }
       if (isFakeCanvas(canvas)) holdTexture(canvas, texture)
     },
     /** A texture of pixels made on the CPU, named by its owner; its `dispose()` logged. */
