@@ -161,6 +161,8 @@ class Context2D {
     if (font !== undefined) this.#font = font
     this.op('restore', ...a)
   }
+  /** Only Snapshot's mirror scales (`scale(-1, 1)` around a `drawImage`). */
+  scale(...a: unknown[]): void { this.op('scale', ...a) }
   fillRect(...a: unknown[]): void { this.op('fillRect', ...a) }
   strokeRect(...a: unknown[]): void { this.op('strokeRect', ...a) }
   clearRect(...a: unknown[]): void { this.op('clearRect', ...a) }

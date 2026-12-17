@@ -16,6 +16,10 @@ vi.mock('@/services/visual/ThreeShaderRenderer', () => ({
 import spec, { webcamUseState } from './node'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
 
+// Its camera and renderer are mocks standing in for nothing the native side has: the vectors
+// come from node.vectors.ts, on the recorders' scripted camera.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
+
 beforeEach(() => {
   resetNodeState()
   cam.capturing = false

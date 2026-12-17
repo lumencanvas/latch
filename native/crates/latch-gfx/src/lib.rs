@@ -20,9 +20,11 @@ pub mod presets;
 pub mod probe;
 pub mod projection;
 pub mod shader;
+pub mod snapshot;
 pub mod stream_deck;
 pub mod text_overlay;
 pub mod tracking_overlay;
+pub mod webcam;
 
 use latch_core::registry::{Ported, Registry};
 
@@ -39,6 +41,8 @@ pub const NODES: &[&[Ported]] = &[
     blob_track::NODES,
     image_fx_lut::NODES,
     stream_deck::NODES,
+    snapshot::NODES,
+    webcam::NODES,
 ];
 
 /// Every ported node of this crate.

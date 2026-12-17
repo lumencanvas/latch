@@ -54,6 +54,8 @@ pub struct State {
     /// `imageSmoothingEnabled` (a boolean: any value taken as JavaScript's truthiness).
     pub smoothing: bool,
     pub smoothing_quality: Smoothing,
+    /// The transform's scale (`scale(x, y)`, multiplied in): the only transform a node makes.
+    pub scale: (f64, f64),
 }
 
 impl Default for State {
@@ -71,6 +73,7 @@ impl Default for State {
             text_baseline: TextBaseline::Alphabetic,
             smoothing: true,
             smoothing_quality: Smoothing::Low,
+            scale: (1.0, 1.0),
         }
     }
 }

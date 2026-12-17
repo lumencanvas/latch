@@ -470,6 +470,14 @@ pub trait Net: Send {
         Vec::new()
     }
 
+    /// `navigator.mediaDevices.getUserMedia({ video })`: a camera stream, or how asking failed
+    /// (`[name, message]`, a `DOMException`'s). None without a camera host.
+    fn camera_open(&mut self, _ask: &CameraAsk) -> Result<Camera, (String, String)> {
+        Err(("NotFoundError".into(), "Requested device not found".into()))
+    }
+    /// A camera stream's track stopped (`track.stop()`).
+    fn camera_close(&mut self, _camera: u32) {}
+
     /// `updateOutputSurface(id, texture)` (services/output/surface.ts): what an output shows,
     /// once a frame, or `None` for no input. A window host draws it; a headless one keeps it.
     fn output_surface(&mut self, id: &str, texture: Option<&Value>) {
@@ -505,6 +513,32 @@ pub fn display(value: &Value) -> String {
         }
         Value::Opaque(name) => name.to_string(),
         v => latch_value::number::to_js_string(v),
+    }
+}
+
+/// What a node asks the camera for (`getUserMedia({ video })`): the size it would like, and a
+/// device, asked for exactly (`{ exact }`) or as it would like (`{ ideal }`); `Null` for none.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CameraAsk {
+    pub width: Value,
+    pub height: Value,
+    pub device: Value,
+    pub exact: bool,
+}
+
+/// A camera stream: the host's number for it and the size its frames come at (`videoWidth`,
+/// `videoHeight` of the `<video>` playing it).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Camera {
+    pub n: u32,
+    pub width: u32,
+    pub height: u32,
+}
+
+impl Camera {
+    /// The `<video>` playing the stream, as a handle (`video#<n>`): what Webcam outputs as `video`.
+    pub fn video(&self) -> Value {
+        Value::Opaque(format!("handle:video#{}", self.n))
     }
 }
 

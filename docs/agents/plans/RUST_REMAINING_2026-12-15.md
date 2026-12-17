@@ -14,7 +14,7 @@ The plan of record stays `RUST_REWORK_PLAN_2026-12.md` (phases N0–N8) and
 | data | 41/42 | texture-to-data |
 | connectivity, clasp | 23/27 | midi-file-player, midi-file-recorder, clasp-video-send/-receive |
 | inputs | 13/19 | audio-input, device-motion, file-open, location, screen-capture, xr-input |
-| visual | 46/52 | image-loader, snapshot, texture-display, video-player, webcam, webcam-snapshot |
+| visual | 48/52 | image-loader, texture-display, video-player, webcam-snapshot |
 | outputs | 4/7 | file-save, record-audio, record-video |
 | debug | 4/5 | equalizer (N6) |
 | ai | 5/29 | N7 (llm, llm-json, retrieve, vector-memory and eeg-classify are native) |
@@ -22,27 +22,27 @@ The plan of record stays `RUST_REWORK_PLAN_2026-12.md` (phases N0–N8) and
 | 3d | 0/33 | decision 3 |
 | characters, opencv, ffmpeg, emulation | 0/26 | later or browser-only |
 
-**Shipped flows:** 25 of 107 run natively (6 on 2026-12-15, 3 on 2026-12-11): liquid-chrome,
-pop-halftone, restless-shapes, show-settings-yaml, hardware-sketch, light-painter, neon-static,
-echo-tunnel, touch-the-light, signal-decay, ink-mandala, lfo-kaleidoscope, lfo-scope, ramp-laps,
-value-threshold, shader-output, map-a-surface, two-faces-of-a-box, warp-a-curved-surface,
-two-projectors-one-picture, clasp-relay-loopback, mqtt-listener, midi-note-filter,
-muse-brain-states, dmx-breathing-light. Measured by
+**Shipped flows:** 31 of 107 run natively (6 on 2026-12-16 night, 6 on 2026-12-15, 3 on
+2026-12-11): liquid-chrome, pop-halftone, restless-shapes, show-settings-yaml, hardware-sketch,
+light-painter, neon-static, echo-tunnel, touch-the-light, signal-decay, ink-mandala,
+lfo-kaleidoscope, lfo-scope, ramp-laps, value-threshold, shader-output, map-a-surface,
+two-faces-of-a-box, warp-a-curved-surface, two-projectors-one-picture, clasp-relay-loopback,
+mqtt-listener, midi-note-filter, muse-brain-states, dmx-breathing-light, github-stars (ICU),
+show-guardian, webcam-kaleidoscope, blob-cam, thermal-photo-booth, thermal-snap-print (webcam
+and snapshot). Measured by
 `LATCH_COVERAGE=1 npx vitest run tests/unit/vectors/coverage.test.ts`: `flowSnippets` from
 `data/flow-snippets.ts`, each node's `data.nodeType` against `native/ported.json`.
 
-What blocks the rest, in flows (re-measured after the theory nodes): audio-output 34, webcam 29,
+What blocks the rest, in flows (re-measured after webcam and snapshot): audio-output 34,
 scene-3d/camera-3d/render-3d 28, bellows-reverb 18, transform-3d 16, bellows-instrument 13,
-audio-input 12, material-3d 11, synth 9, audio-analyzer 7, instances-3d 7, torus-3d 7, sphere-3d 6, plane-3d 6, mediapipe-face 6, mediapipe-audio 6. Three flows wait on one
-port each: github-stars (format-number), llm-poem (text-generation), webcam-kaleidoscope
-(webcam).
+audio-input 12, material-3d 11, synth 9, audio-analyzer 7, instances-3d 7, torus-3d 7, sphere-3d
+6, plane-3d 6, mediapipe-face 6, mediapipe-audio 6.
 
-Which ports complete the most flows (greedy, re-measured after Store): webcam (+3), snapshot
-(+2), mediapipe-face, mediapipe-pose, object-detection-yolo, mediapipe-hand, live2d,
-cv-optical-flow, cv-background-subtraction, text-generation, format-number (one each), then
-audio-output with synth (+2), bellows-speak (+2), bellows-reverb, and bellows-instrument (+5, now
-that the theory nodes feeding it are native). Every step is hardware (a camera), a model (N7),
-ICU or audio (N6), all his calls but audio; most flows need several of them.
+Which ports complete the most flows (greedy, re-measured after webcam and snapshot): one each
+for mediapipe-face, mediapipe-pose, object-detection-yolo, mediapipe-hand, live2d,
+cv-optical-flow, cv-background-subtraction and text-generation (models, N7, or OpenCV), then
+audio-output with synth (+3), bellows-speak (+2), bellows-reverb, bellows-instrument (+5) and the
+rest of N6. Every step left is a model, OpenCV, 3D or audio.
 
 ## 2. What "done" means
 
@@ -116,7 +116,9 @@ entry, and a push when CI is idle.
      each LUT FX run and between frames. 965 frames exact; sabotages in HANDOFF. The replay's
      Stop now also runs every GC with no node left, as testNode's `stopNodes` does (the first
      story to render before a Stop showed the gap).
-   - snapshot, texture-to-data: canvas 2D copies out as `ImageData` and PNG data URLs. Needs a
+   - snapshot: **done 2026-12-16 (night)**, on the canvas (a texture drawn at its own size,
+     `scale` for the mirror, the read an `image-data#<n>` handle).
+   - texture-to-data: canvas 2D copies out as `ImageData` and PNG data URLs. Needs a
      native value for image data and a decision on PNG bytes (Chrome's encoder can't be matched
      byte for byte). After the asset contract. **Waiting on him (2026-12-15):** both rest on
      the asset contract and the PNG decision, so A.4 stops here; B is next.
@@ -206,6 +208,13 @@ muse-brain-states.
 **F. Media in:** image-loader, webcam, webcam-snapshot, video-player. These need the asset
 contract (how a native flow finds a file or an asset the app keeps in IndexedDB), and webcam
 needs the camera, which raises a macOS permission prompt. Both are his to approve.
+- webcam: **done 2026-12-16 (night)** against a scripted camera (tests/helpers/fakeCamera.ts:
+  `camOpen`/`camClose`, each frame's upload `gfxVideo`). The shared camera, the back-off and its
+  release are `latch-gfx`'s `Cameras`. No live host opens a camera yet (`Net::camera_open`
+  refuses, so the node says "Webcam access denied"): a live camera (nokhwa or AVFoundation) waits
+  on his OK for the permission prompt.
+- webcam-snapshot draws the `<video>` into a canvas, which the fakes don't record yet; it
+  completes no shipped flow, so it waits.
 
 **G. Audio (N6):**
 - the bellows-theory timing nodes first. **Done 2026-12-16** (cc7174ff): the C++ bellows is the

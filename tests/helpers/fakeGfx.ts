@@ -36,6 +36,9 @@
  * (`canvasRead`, the reader the recorders give fakeCanvas) logs what was done to it since it was
  * last taken (`gfxCanvasRead`) and holds noise seeded by the read's number in the case.
  *
+ * A camera's `<video>` (tests/helpers/fakeCamera.ts) becomes a texture named for its owner,
+ * `texture#<owner>/video<n>`, and each upload logs the video and its size (`gfxVideo`).
+ *
  * A texture of pixels made on the CPU (`createDataTexture`, LUT FX's table) is named for its owner,
  * `texture#<owner>/data<n>`, and logged with its size and its pixels' hash (`gfxDataTexture`);
  * its `dispose()` is logged too (`gfxDispose`).
@@ -51,6 +54,7 @@
 import * as THREE from 'three'
 import type { NetCall, NetEvent } from './vectorFormat'
 import { type CanvasOp, holdTexture, isFakeCanvas, takeOps } from './fakeCanvas'
+import { fakeVideoSize, isFakeVideo } from './fakeCamera'
 import { beginPointerFrame, getPointer, shadertoyMouse } from '@/services/input/pointer'
 
 const HANDLE = Symbol.for('latch.handle')
@@ -143,6 +147,7 @@ export class FakeGfx {
   private canvases = new Map<string, number>()
   /** How many textures of pixels each owner has made. */
   private datas = new Map<string, number>()
+  private videos = new Map<string, number>()
   /** Effect materials by key (`_blur`…), and the blank texture an unset sampler holds (1×1). */
   private effects = new Map<string, Material>()
   private readonly blank = (() => {
@@ -169,6 +174,7 @@ export class FakeGfx {
     this.stories.clear()
     this.canvases.clear()
     this.datas.clear()
+    this.videos.clear()
     this.effects.clear()
   }
 
@@ -181,6 +187,18 @@ export class FakeGfx {
     ;(texture as { image: unknown }).image = { width, height }
     texture.version++
     this.log(['gfxCanvas', texture, { w: width, h: height, ops: takeOps(canvas) }])
+  }
+
+  /**
+   * A camera frame uploaded: the `<video>` it came from and its size now (three takes the
+   * element's `videoWidth` × `videoHeight`). Three bumps the version, as for a canvas.
+   */
+  private uploadVideo(texture: THREE.Texture, video: HTMLVideoElement): void {
+    const [w, h] = fakeVideoSize(video)
+    ;(texture as { image: unknown }).image = { width: w, height: h }
+    texture.version++
+    const handle = (video as unknown as Record<symbol, string>)[HANDLE]
+    this.log(['gfxVideo', texture, { w, h, video: handle }])
   }
 
   /**
@@ -383,11 +401,19 @@ export class FakeGfx {
       return target
     },
     /**
-     * An overlay's canvas, named by its owner. A video or image source never reaches a native node,
-     * so a story never has one.
+     * An overlay's canvas, or a camera's `<video>` (tests/helpers/fakeCamera.ts), named by its
+     * owner. An image never reaches a native node, so a story never has one.
      */
     createTexture: (source: unknown, name?: string): THREE.Texture => {
-      if (!isFakeCanvas(source) || !name) throw new Error('fakeGfx: only an overlay canvas, named, becomes a texture here')
+      if (isFakeVideo(source) && name) {
+        const n = (this.videos.get(name) ?? 0) + 1
+        this.videos.set(name, n)
+        const [w, h] = fakeVideoSize(source)
+        const texture = named(`${name}/video${n}`, w, h, false)
+        this.uploadVideo(texture, source)
+        return texture
+      }
+      if (!isFakeCanvas(source) || !name) throw new Error('fakeGfx: only an overlay canvas or a camera, named, becomes a texture here')
       const n = (this.canvases.get(name) ?? 0) + 1
       this.canvases.set(name, n)
       const texture = named(`${name}/canvas${n}`, source.width, source.height, false)
@@ -395,7 +421,8 @@ export class FakeGfx {
       return texture
     },
     updateTexture: (texture: THREE.Texture, source: unknown): void => {
-      if (!isFakeCanvas(source)) throw new Error('fakeGfx: only an overlay canvas updates a texture here')
+      if (isFakeVideo(source)) return this.uploadVideo(texture, source)
+      if (!isFakeCanvas(source)) throw new Error('fakeGfx: only an overlay canvas or a camera updates a texture here')
       this.uploadCanvas(texture, source)
     },
     /**

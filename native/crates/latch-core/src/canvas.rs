@@ -99,6 +99,11 @@ pub enum Op {
     MeasureText(String),
     /// `drawImage(texture, dx, dy, dw, dh)`: a texture handle, scaled into the rectangle.
     DrawImage(Value, f64, f64, f64, f64),
+    /// `drawImage(texture, dx, dy)`: a texture handle at its own size.
+    DrawImageAt(Value, f64, f64),
+    /// `scale(x, y)`: what's drawn after, until a `restore`, scaled about the origin (Snapshot's
+    /// mirror).
+    Scale(f64, f64),
 }
 
 impl Op {
@@ -130,6 +135,8 @@ impl Op {
             Op::FillText(t, x, y) => call("fillText", vec![t.as_str().into(), n(*x), n(*y)]),
             Op::MeasureText(t) => call("measureText", vec![t.as_str().into()]),
             Op::DrawImage(t, x, y, w, h) => call("drawImage", vec![t.clone(), n(*x), n(*y), n(*w), n(*h)]),
+            Op::DrawImageAt(t, x, y) => call("drawImage", vec![t.clone(), n(*x), n(*y)]),
+            Op::Scale(x, y) => call("scale", vec![n(*x), n(*y)]),
         }
     }
 
@@ -169,6 +176,8 @@ impl Op {
             ("fillText", 3) => Op::FillText(text()?, num(1)?, num(2)?),
             ("measureText", 1) => Op::MeasureText(text()?),
             ("drawImage", 5) => Op::DrawImage(args[0].clone(), num(1)?, num(2)?, num(3)?, num(4)?),
+            ("drawImage", 3) => Op::DrawImageAt(args[0].clone(), num(1)?, num(2)?),
+            ("scale", 2) => Op::Scale(num(0)?, num(1)?),
             _ => return None,
         };
         Some(op)
@@ -392,6 +401,8 @@ mod tests {
             Op::FillText("hi".into(), 1.0, 2.0),
             Op::MeasureText("hi".into()),
             Op::DrawImage("img".into(), 0.0, 0.0, 4.0, 3.0),
+            Op::DrawImageAt("img".into(), -4.0, 0.0),
+            Op::Scale(-1.0, 1.0),
         ];
         for op in ops {
             assert_eq!(Op::from_value(&op.to_value()), Some(op));

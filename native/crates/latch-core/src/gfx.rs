@@ -162,6 +162,14 @@ pub trait Gfx: Send {
     }
     /// Such a texture's `dispose()`.
     fn data_texture_free(&mut self, _texture: &Value) {}
+    /// A camera frame uploaded into `owner`'s texture (`createTexture(video, owner)` the first
+    /// time, `texture` `None`; `updateTexture` after): the texture. `None` from a renderer that
+    /// can't take camera frames.
+    fn video_texture(&mut self, _owner: &str, _texture: Option<&Value>, _camera: &crate::net::Camera) -> Option<Value> {
+        None
+    }
+    /// A camera texture freed (`texture.dispose()`).
+    fn video_texture_free(&mut self, _texture: &Value) {}
     /// `getImageData` of `rect` (`[x, y, w, h]`, both sides positive, as
     /// [`crate::canvas::image_data_rect`] gives it) on `canvas` as it stands: RGBA, unpremultiplied,
     /// top row first, transparent black outside the canvas. `Err` is a read the browser refused (the
@@ -213,6 +221,9 @@ pub struct Targets {
     /// Canvas textures not yet freed, and how many each owner has had.
     canvases: std::collections::HashSet<String>,
     canvases_made: HashMap<String, u64>,
+    /// How many camera textures each owner has had (they're kept with the canvases: uploaded
+    /// whole, versioned, no render's).
+    videos_made: HashMap<String, u64>,
     /// Textures of pixels not yet freed, and how many each owner has had.
     datas: std::collections::HashSet<String>,
     datas_made: HashMap<String, u64>,
@@ -268,6 +279,19 @@ impl Targets {
         self.sizes.insert(name.clone(), (w, h));
         self.canvases.insert(name.clone());
         // `createTexture` flags it for upload once (`needsUpdate`).
+        self.versions.insert(name.clone(), 1.0);
+        texture(&name)
+    }
+
+    /// A new camera texture for `owner`, at its first upload: `<owner>/video<n>`, as fakeGfx names
+    /// them. Uploaded again with [`Targets::canvas_resized`] and freed with
+    /// [`Targets::canvas_freed`], as a canvas's.
+    pub fn video(&mut self, owner: &str, w: f64, h: f64) -> Value {
+        let n = self.videos_made.entry(owner.to_owned()).or_insert(0);
+        *n += 1;
+        let name = format!("{owner}/video{n}");
+        self.sizes.insert(name.clone(), (w, h));
+        self.canvases.insert(name.clone());
         self.versions.insert(name.clone(), 1.0);
         texture(&name)
     }

@@ -14,7 +14,7 @@ use latch_core::net::{
     Listener, Message, MidiEvent, MidiPort, Mqtt, Net, Reply, Request, SerialEvent, SerialIo, SerialPortInfo, Settled,
     Socket, SocketEvent, Status, StoreRead, Ticket,
 };
-use latch_core::net::{DeckEvent, DeckInfo};
+use latch_core::net::{Camera, CameraAsk, DeckEvent, DeckInfo};
 use latch_value::Value;
 use latch_value::object::get as prop;
 use latch_value::tagged::decode;
@@ -128,6 +128,17 @@ pub struct RecordedNet {
     gamepads_expected: VecDeque<J>,
     /// The frame's recorded `isOutputWindowOpen(id)` calls, each with its answer.
     windows_expected: VecDeque<J>,
+    /// The frame's recorded camera asks (`camOpen`), each with how it went.
+    cams_expected: VecDeque<J>,
+    /// Whether anything is recorded at all. A flow has nothing: its camera is 640 × 480 and its
+    /// Store table answers at once, as the recorder's are.
+    scripted: bool,
+    /// How many streams a flow's camera has given, and its Store table.
+    cams_made: u32,
+    flow_rows: HashMap<String, Value>,
+    /// A flow's Store reads, by ticket: how many more times the node looks before the answer
+    /// lands (the recorder's IndexedDB answers by the second frame after the read).
+    flow_waits: HashMap<Ticket, u8>,
     /// The frame's recorded renderer calls (tests/helpers/fakeGfx.ts), each with what it answered,
     /// and the renderer's bookkeeping, which the replay keeps as the fake did.
     gfx_expected: VecDeque<J>,
@@ -329,6 +340,8 @@ impl RecordedNet {
             calls.iter().filter(|c| c[0].as_str().is_some_and(|n| n.starts_with("ble"))).cloned().collect();
         self.gamepads_expected = calls.iter().filter(|c| c[0] == "getGamepads").cloned().collect();
         self.windows_expected = calls.iter().filter(|c| c[0] == "outputWindowOpen").cloned().collect();
+        self.cams_expected = calls.iter().filter(|c| c[0] == "camOpen").cloned().collect();
+        self.scripted = true;
         self.gfx_expected =
             calls.iter().filter(|c| c[0].as_str().is_some_and(|n| n.starts_with("gfx"))).cloned().collect();
         // Late answers land first: the fake's timers settle them before the frame's events.
@@ -820,23 +833,42 @@ impl Net for RecordedNet {
         self.asset_asks.get_mut(ticket as usize).and_then(|(_, state)| state.as_mut().and_then(Option::take))
     }
 
-    /// As the fake logs it (`storeGet`); answered when the recording says.
+    /// As the fake logs it (`storeGet`); answered when the recording says, or in a flow by its
+    /// table, by the next time the node looks.
     fn store_get(&mut self, id: &str) -> Ticket {
         self.call("storeGet", [id.into()]);
-        self.store_reads.push((id.to_owned(), None));
+        let answer = (!self.scripted)
+            .then(|| Some(self.flow_rows.get(id).map_or(StoreRead::Missing, |v| StoreRead::Row(v.clone()))));
+        if answer.is_some() {
+            self.flow_waits.insert(self.store_reads.len() as Ticket, 1);
+        }
+        self.store_reads.push((id.to_owned(), answer));
         (self.store_reads.len() - 1) as Ticket
     }
 
     fn store_got(&mut self, ticket: Ticket) -> Option<StoreRead> {
+        if let Some(n) = self.flow_waits.get_mut(&ticket) {
+            if *n > 0 {
+                *n -= 1;
+                return None;
+            }
+            self.flow_waits.remove(&ticket);
+        }
         self.store_reads.get_mut(ticket as usize).and_then(|(_, state)| state.as_mut().and_then(Option::take))
     }
 
     fn store_put(&mut self, id: &str, value: &Value) {
         self.call("storePut", [id.into(), value.clone()]);
+        if !self.scripted {
+            self.flow_rows.insert(id.to_owned(), value.clone());
+        }
     }
 
     fn store_delete(&mut self, id: &str) {
         self.call("storeDelete", [id.into()]);
+        if !self.scripted {
+            self.flow_rows.remove(id);
+        }
     }
 
     fn chat(&mut self, reply: Ticket) -> Vec<ChatStep> {
@@ -1161,6 +1193,42 @@ impl Net for RecordedNet {
                 }),
             })
             .collect()
+    }
+
+    /// As fakeCamera logs it (`camOpen`): answered as recorded, or, with nothing recorded (a
+    /// flow), by a 640 × 480 camera.
+    fn camera_open(&mut self, ask: &CameraAsk) -> Result<Camera, (String, String)> {
+        let logged = obj(vec![
+            ("w", ask.width.clone()),
+            ("h", ask.height.clone()),
+            ("device", ask.device.clone()),
+            ("exact", Value::Bool(ask.exact)),
+        ]);
+        if !self.scripted {
+            self.cams_made += 1;
+            let n = self.cams_made;
+            let ok = Value::array(vec![Value::Num(n.into()), Value::Num(640.0), Value::Num(480.0)]);
+            self.call("camOpen", [logged, obj(vec![("ok", ok)])]);
+            return Ok(Camera { n, width: 640, height: 480 });
+        }
+        let Some(c) = self.cams_expected.pop_front() else {
+            self.call("camOpen", [logged, "(not recorded)".into()]);
+            return Err(("NotFoundError".into(), "(not recorded)".into()));
+        };
+        let outcome = decode(&c[2]).expect("a recorded outcome");
+        self.call("camOpen", [logged, outcome.clone()]);
+        match settled(&outcome) {
+            Err(e) => Err((e.name, e.message)),
+            Ok(Value::Array(a)) => {
+                let at = |i: usize| latch_value::number::to_number(&a[i]) as u32;
+                Ok(Camera { n: at(0), width: at(1), height: at(2) })
+            }
+            Ok(other) => panic!("a recorded stream, got {other:?}"),
+        }
+    }
+
+    fn camera_close(&mut self, camera: u32) {
+        self.call("camClose", [Value::Num(camera.into())]);
     }
 
     fn console_log(&mut self, line: &str, value: &Value) {
@@ -1673,6 +1741,29 @@ impl Gfx for RecordedNet {
         }
         self.gfx.data_freed(texture);
         self.calls.push(Value::array(vec!["gfxDispose".into(), texture.clone()]));
+    }
+
+    /// As fakeGfx logs it (`gfxVideo`): the texture, its size, and the `<video>` it came from.
+    fn video_texture(&mut self, owner: &str, texture: Option<&Value>, camera: &Camera) -> Option<Value> {
+        if self.gfx_expected.front().is_some_and(|c| c[0] == "gfxVideo") {
+            self.gfx_expected.pop_front();
+        }
+        let (w, h) = (f64::from(camera.width), f64::from(camera.height));
+        let texture = match texture {
+            Some(t) => {
+                self.gfx.canvas_resized(t, w, h);
+                t.clone()
+            }
+            None => self.gfx.video(owner, w, h),
+        };
+        let details =
+            obj(vec![("w", Value::Num(w)), ("h", Value::Num(h)), ("video", format!("video#{}", camera.n).into())]);
+        self.calls.push(Value::array(vec!["gfxVideo".into(), texture.clone(), details]));
+        Some(texture)
+    }
+
+    fn video_texture_free(&mut self, texture: &Value) {
+        self.gfx.canvas_freed(texture);
     }
 
     /// A read as fakeGfx logs it (`gfxCanvasRead`): its number, what was done since the canvas was

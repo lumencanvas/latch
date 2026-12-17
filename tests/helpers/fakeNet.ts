@@ -18,6 +18,7 @@ import { FakeConduytBoard } from './fakeConduyt'
 import { FakeBluetooth } from './fakeBluetooth'
 import { FakeGfx } from './fakeGfx'
 import { FakeDecks } from './fakeStreamDeck'
+import { FakeCameras } from './fakeCamera'
 import { isSampleId, sampleById, sampleUrl } from '@/services/assets/samples'
 import type { PointerState } from '@/services/input/pointer'
 
@@ -151,6 +152,8 @@ export class FakeNet {
   readonly gfx = new FakeGfx((call) => this.calls.push(call))
   /** Stream Decks (`@elgato-stream-deck/webhid` while a vector test mocks it in). */
   readonly decks = new FakeDecks((call) => this.calls.push(call))
+  /** The machine's camera (`navigator.mediaDevices` while recording). */
+  readonly cameras = new FakeCameras((call) => this.calls.push(call))
   /** The page's localStorage (stubbed in by the stories): writes are logged, reads aren't. */
   private locals = new Map<string, string>()
   readonly localStorage = ((net: FakeNet) => ({
@@ -380,7 +383,7 @@ export class FakeNet {
         this.before.push(e)
         continue
       }
-      if (this.scriptConduyt(e) || this.scriptBluetooth(e) || this.scriptGamepads(e)) continue
+      if (this.scriptConduyt(e) || this.scriptBluetooth(e) || this.scriptGamepads(e) || this.cameras.script(e)) continue
       if (this.gfx.script(e)) {
         // A story texture's size is a fact the replay needs; the rest show in the calls' outcomes.
         if ('texture' in e || 'textureUpload' in e) this.before.push(e)
@@ -855,6 +858,7 @@ export class FakeNet {
     this.rowsOff = false
     this.rowAsks = []
     this.decks.reset()
+    this.cameras.reset()
     this.locals.clear()
     this.midiRefusal = null
     this.serialPick = false

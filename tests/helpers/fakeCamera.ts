@@ -1,0 +1,153 @@
+/**
+ * Cameras for the recorders (tests/unit/vectors/): `navigator.mediaDevices.getUserMedia` and the
+ * `<video>` a stream plays in, which happy-dom doesn't have. A story says what camera the machine
+ * has (`{ camera: [w, h] }`, or `null` for none, the default) or how asking for it fails
+ * (`{ cameraFail: [name, message] }`: a refused permission). Each ask is logged with what it
+ * asked and how it went (`camOpen`), and each track stopped (`camClose`), so the native replay
+ * answers the same and checks the node let go.
+ *
+ * A stream is a handle, `camera#<n>`, n counting the story's streams. A `<video>` playing one is the
+ * handle `video#<n>`, with the camera's size as `videoWidth`/`videoHeight` and `readyState` 4
+ * (`HAVE_ENOUGH_DATA`) once it has a stream; its `play()` resolves at once. What it shows is the
+ * camera's business: fakeGfx logs each upload of it into a texture (`gfxVideo`) and fakeCanvas each
+ * draw of it, and a read of a canvas it was drawn on is noise, as any drawn canvas's is.
+ */
+import type { NetCall, NetEvent } from './vectorFormat'
+
+const HANDLE = Symbol.for('latch.handle')
+
+/** What a node asked for, as the fake logs it: the ideal size and the device, which `exact` says how it was asked for. */
+interface Ask {
+  w: unknown
+  h: unknown
+  device: unknown
+  exact: boolean
+}
+
+const streams = new WeakMap<object, FakeStream>()
+
+class FakeStream {
+  active = true
+  constructor(
+    readonly n: number,
+    readonly width: number,
+    readonly height: number,
+    private readonly log: (c: NetCall) => void,
+  ) {
+    ;(this as unknown as { [k: symbol]: string })[HANDLE] = `camera#${n}`
+    streams.set(this, this)
+  }
+  getTracks(): Array<{ stop(): void }> {
+    return [
+      {
+        stop: () => {
+          if (!this.active) return
+          this.active = false
+          this.log(['camClose', this.n])
+        },
+      },
+    ]
+  }
+}
+
+/** The stream a `<video>` plays, if it's one of the fake's. */
+const videoStream = new WeakMap<HTMLVideoElement, FakeStream>()
+
+/** Whether `v` is a `<video>` playing a fake camera's stream. */
+export function isFakeVideo(v: unknown): v is HTMLVideoElement {
+  return typeof v === 'object' && v !== null && videoStream.has(v as HTMLVideoElement)
+}
+
+/** A `<video>`'s size as the camera gives it (0 × 0 with no stream). */
+export function fakeVideoSize(v: HTMLVideoElement): [number, number] {
+  const s = videoStream.get(v)
+  return s ? [s.width, s.height] : [0, 0]
+}
+
+const ideal = (v: unknown): unknown => (typeof v === 'object' && v !== null && 'ideal' in v ? (v as { ideal: unknown }).ideal : v)
+
+function askOf(constraints: MediaStreamConstraints | undefined): Ask {
+  const video = (typeof constraints?.video === 'object' ? constraints.video : {}) as Record<string, unknown>
+  const d = video.deviceId as { ideal?: unknown; exact?: unknown } | undefined
+  const exact = typeof d === 'object' && d !== null && 'exact' in d
+  const device = d === undefined ? null : exact ? d.exact : ideal(d)
+  return { w: ideal(video.width) ?? null, h: ideal(video.height) ?? null, device: device ?? null, exact }
+}
+
+export class FakeCameras {
+  /** The machine's camera: its size, or none. */
+  private size: [number, number] | null = null
+  private fail: [string, string] | null = null
+  private n = 0
+
+  constructor(private readonly log: (c: NetCall) => void) {}
+
+  reset(): void {
+    this.size = null
+    this.fail = null
+    this.n = 0
+  }
+
+  /** A camera script event (not logged: each ask's outcome is). False for any other event. */
+  script(e: NetEvent): boolean {
+    if ('camera' in e) this.size = e.camera
+    else if ('cameraFail' in e) this.fail = e.cameraFail
+    else return false
+    return true
+  }
+
+  /** `navigator.mediaDevices` while the fake is installed. */
+  readonly mediaDevices = {
+    getUserMedia: async (constraints?: MediaStreamConstraints): Promise<MediaStream> => {
+      const ask = askOf(constraints)
+      const refusal = this.fail ?? (this.size ? null : ['NotFoundError', 'Requested device not found'])
+      if (refusal) {
+        this.log(['camOpen', ask, { error: refusal }])
+        throw new DOMException(refusal[1], refusal[0])
+      }
+      const [w, h] = this.size!
+      const n = ++this.n
+      this.log(['camOpen', ask, { ok: [n, w, h] }])
+      return new FakeStream(n, w, h, this.log) as unknown as MediaStream
+    },
+  }
+}
+
+/**
+ * Give happy-dom's `<video>` what a stream playing in one has: `srcObject` (a fake stream makes the
+ * element the handle `video#<n>`), a `play()` that resolves, the camera's size and `readyState`.
+ * Returns the undo.
+ */
+export function installFakeVideo(): () => void {
+  const proto = HTMLVideoElement.prototype
+  const keys = ['srcObject', 'play', 'videoWidth', 'videoHeight', 'readyState'] as const
+  const saved = keys.map((k) => [k, Object.getOwnPropertyDescriptor(proto, k) ?? Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, k)] as const)
+  const sources = new WeakMap<HTMLVideoElement, unknown>()
+  Object.defineProperty(proto, 'srcObject', {
+    configurable: true,
+    get(this: HTMLVideoElement) {
+      return sources.get(this) ?? null
+    },
+    set(this: HTMLVideoElement, v: unknown) {
+      sources.set(this, v)
+      const s = typeof v === 'object' && v !== null ? streams.get(v) : undefined
+      if (s) {
+        videoStream.set(this, s)
+        ;(this as unknown as { [k: symbol]: string })[HANDLE] = `video#${s.n}`
+      } else {
+        videoStream.delete(this)
+        delete (this as unknown as { [k: symbol]: string })[HANDLE]
+      }
+    },
+  })
+  Object.defineProperty(proto, 'play', { configurable: true, writable: true, value: () => Promise.resolve() })
+  Object.defineProperty(proto, 'videoWidth', { configurable: true, get(this: HTMLVideoElement) { return fakeVideoSize(this)[0] } })
+  Object.defineProperty(proto, 'videoHeight', { configurable: true, get(this: HTMLVideoElement) { return fakeVideoSize(this)[1] } })
+  Object.defineProperty(proto, 'readyState', { configurable: true, get(this: HTMLVideoElement) { return videoStream.has(this) ? 4 : 0 } })
+  return () => {
+    for (const [k, d] of saved) {
+      if (d) Object.defineProperty(proto, k, d)
+      else delete (proto as unknown as Record<string, unknown>)[k]
+    }
+  }
+}

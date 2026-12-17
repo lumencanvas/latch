@@ -43,6 +43,7 @@ import 'conduyt-js/modules/oled'
 import 'conduyt-js/modules/stepper'
 import boardSpec from '@/registry/conduyt/conduyt-board/node'
 import { installFakeCanvas } from '../../helpers/fakeCanvas'
+import { installFakeVideo } from '../../helpers/fakeCamera'
 
 const net = vi.hoisted(() => ({ store: undefined as unknown }))
 vi.mock('@/stores/connections', () => ({ useConnectionsStore: () => net.store }))
@@ -214,6 +215,7 @@ describe.skipIf(!recorder)('network stories', () => {
   gfx.renderer = fake.gfx.renderer
   // The overlays' 2D canvases (happy-dom has none), logged into the renderer's uploads and reads.
   installFakeCanvas((ops, rect) => fake.gfx.canvasRead(ops, rect))
+  installFakeVideo()
   output.fake = fake
   const ids = Object.keys(mods)
     .map((file) => ({ file, id: file.split('/').at(-2) ?? '' }))
@@ -226,6 +228,7 @@ describe.skipIf(!recorder)('network stories', () => {
     Object.defineProperty(navigator, 'serial', { value: fake.serial, configurable: true })
     Object.defineProperty(navigator, 'bluetooth', { value: fake.bluetooth.api, configurable: true })
     Object.defineProperty(navigator, 'getGamepads', { value: fake.getGamepads, configurable: true })
+    Object.defineProperty(navigator, 'mediaDevices', { value: fake.cameras.mediaDevices, configurable: true })
     Object.defineProperty(navigator, 'hid', { value: {}, configurable: true })
     vi.stubGlobal('localStorage', fake.localStorage)
     const spec = (await mods[file]()).default
@@ -363,6 +366,7 @@ describe.skipIf(!recorder)('network stories', () => {
     delete (navigator as { serial?: unknown }).serial
     delete (navigator as { bluetooth?: unknown }).bluetooth
     delete (navigator as { getGamepads?: unknown }).getGamepads
+    delete (navigator as { mediaDevices?: unknown }).mediaDevices
     delete (navigator as { hid?: unknown }).hid
     vi.unstubAllGlobals()
     // All of a node's stories in one test: the Thermal Printer's 274 frames take about 4 s alone,

@@ -127,7 +127,15 @@ impl Surface {
             Op::FillText(text, x, y) => self.fill_text(text, *x, *y, fonts),
             // Answered by `measure`, when it's asked.
             Op::MeasureText(_) => {}
-            Op::DrawImage(source, x, y, w, h) => self.draw_image(source, [*x, *y, *w, *h], images),
+            Op::DrawImage(source, x, y, w, h) => self.draw_image(source, *x, *y, Some((*w, *h)), images),
+            Op::DrawImageAt(source, x, y) => self.draw_image(source, *x, *y, None, images),
+            // Nothing for a factor that isn't finite, as the standard says.
+            Op::Scale(x, y) => {
+                if x.is_finite() && y.is_finite() {
+                    self.state.scale.0 *= x;
+                    self.state.scale.1 *= y;
+                }
+            }
         }
     }
 
@@ -178,6 +186,18 @@ impl Surface {
 
     fn draw(&mut self, shape: Shape, colour: Option<Rgba>) {
         let Surface { pixmap: Some(canvas), state, .. } = self else { return };
+        // The transform (a scale) maps a region to the canvas; an image comes mapped already.
+        let (sx, sy) = state.scale;
+        if sx == 0.0 || sy == 0.0 {
+            return;
+        }
+        let shape = match shape {
+            Shape::Region(p) if (sx, sy) != (1.0, 1.0) => {
+                let Some(p) = p.transform(Transform::from_scale(sx as f32, sy as f32)) else { return };
+                Shape::Region(p)
+            }
+            other => other,
+        };
         if state.shadow_color.a > 0.0
             && state.shadow_blur > 0.0
             && let Some((shadow, x, y)) = shadow(&shape, colour, state, canvas.width(), canvas.height())
@@ -196,7 +216,8 @@ impl Surface {
     /// clears with paint flags of its own, which don't anti-alias): the pixels whose centres it holds,
     /// a centre on an edge in on the right and bottom (measured).
     fn clear_rect(&mut self, x: f64, y: f64, w: f64, h: f64) {
-        let (Some(canvas), Some(r)) = (&mut self.pixmap, rect(x, y, w, h)) else { return };
+        let (sx, sy) = self.state.scale;
+        let (Some(canvas), Some(r)) = (&mut self.pixmap, rect(x * sx, y * sy, w * sx, h * sy)) else { return };
         let (cw, ch) = (canvas.width() as f32, canvas.height() as f32);
         let snap = |v: f32, most: f32| (v + 0.5).floor().clamp(0.0, most) as usize;
         let (x0, x1) = (snap(r.left(), cw), snap(r.right(), cw));
@@ -214,25 +235,41 @@ impl Surface {
     /// bicubic (Mitchell, B = C = 1/3, which tiny-skia's is); otherwise bilinear, with no mipmaps
     /// even shrunk far ('medium' and 'high' shrink exactly as 'low' does). A picture grown one way
     /// and shrunk the other (no node draws one) is taken as shrunk.
-    fn draw_image(&mut self, source: &Value, d: [f64; 4], images: &mut dyn Images) {
-        let [x, y, w, h] = d;
-        if !d.iter().all(|v| v.is_finite()) || w == 0.0 || h == 0.0 {
+    fn draw_image(&mut self, source: &Value, x: f64, y: f64, size: Option<(f64, f64)>, images: &mut dyn Images) {
+        let drawable =
+            |x: f64, y: f64, w: f64, h: f64| [x, y, w, h].iter().all(|v| v.is_finite()) && w != 0.0 && h != 0.0;
+        if let Some((w, h)) = size
+            && !drawable(x, y, w, h)
+        {
             return;
         }
         let Some(img) = images.image(source) else { return };
+        // `drawImage(source, dx, dy)` draws it at its own size.
+        let (w, h) = size.unwrap_or((f64::from(img.width), f64::from(img.height)));
+        if !drawable(x, y, w, h) {
+            return;
+        }
         let Some(px) = premultiplied(&img) else { return };
+        // A negative side reaches the other way, without mirroring (the rectangles are normalized).
         let (x, w) = if w < 0.0 { (x + w, -w) } else { (x, w) };
         let (y, h) = if h < 0.0 { (y + h, -h) } else { (y, h) };
-        let Some(dest) = Rect::from_xywh(x as f32, y as f32, w as f32, h as f32) else { return };
+        // Mapped to the canvas by the transform (a scale): a negative one mirrors the picture.
+        let (sx, sy) = self.state.scale;
+        let (x0, x1) = (x * sx, (x + w) * sx);
+        let (y0, y1) = (y * sy, (y + h) * sy);
+        let Some(dest) = Rect::from_ltrb(x0.min(x1) as f32, y0.min(y1) as f32, x0.max(x1) as f32, y0.max(y1) as f32)
+        else {
+            return;
+        };
         let to = Transform::from_row(
-            (w / f64::from(img.width)) as f32,
+            (w * sx / f64::from(img.width)) as f32,
             0.0,
             0.0,
-            (h / f64::from(img.height)) as f32,
-            x as f32,
-            y as f32,
+            (h * sy / f64::from(img.height)) as f32,
+            x0 as f32,
+            y0 as f32,
         );
-        let grows = w >= f64::from(img.width) && h >= f64::from(img.height);
+        let grows = (w * sx).abs() >= f64::from(img.width) && (h * sy).abs() >= f64::from(img.height);
         let quality = match (self.state.smoothing, self.state.smoothing_quality) {
             (false, _) => FilterQuality::Nearest,
             (true, crate::state::Smoothing::High) if grows => FilterQuality::Bicubic,
@@ -440,6 +477,53 @@ mod tests {
             ],
         );
         assert_eq!((at(&s, 1, 1), at(&s, 6, 6)), ([0, 0, 0, 255], [0, 0, 0, 0]), "cleared, and black again");
+    }
+
+    /// A 3 × 1 picture: red, green, blue.
+    struct Strip;
+    impl Images for Strip {
+        fn image(&mut self, _: &Value) -> Option<Image> {
+            Some(Image { width: 3, height: 1, rgba: vec![255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255] })
+        }
+    }
+
+    fn draw_strip(w: u32, ops: &[Op]) -> Surface {
+        let mut s = Surface::new(w, 1);
+        for op in ops {
+            s.apply(op, &mut Strip, &mut crate::Fonts::none());
+        }
+        s
+    }
+
+    #[test]
+    fn a_picture_at_its_own_size_and_mirrored_by_a_scale() {
+        let img = || Value::from("strip");
+        let s = draw_strip(4, &[Op::DrawImageAt(img(), 1.0, 0.0)]);
+        assert_eq!([at(&s, 0, 0), at(&s, 1, 0), at(&s, 3, 0)], [[0, 0, 0, 0], [255, 0, 0, 255], [0, 0, 255, 255]]);
+        // Snapshot's mirror: scale(-1, 1), then the picture drawn at -width.
+        let mirrored = [
+            Op::Save,
+            Op::Scale(-1.0, 1.0),
+            Op::DrawImageAt(img(), -3.0, 0.0),
+            Op::Restore,
+            Op::FillRect(3.0, 0.0, 1.0, 1.0),
+        ];
+        let s = draw_strip(4, &mirrored);
+        assert_eq!(
+            [at(&s, 0, 0), at(&s, 1, 0), at(&s, 2, 0), at(&s, 3, 0)],
+            [[0, 0, 255, 255], [0, 255, 0, 255], [255, 0, 0, 255], [0, 0, 0, 255]],
+            "mirrored, and the scale gone after restore"
+        );
+        // A negative width reaches left without mirroring; a region is scaled too.
+        let s = draw_strip(4, &[Op::DrawImage(img(), 3.0, 0.0, -3.0, 1.0)]);
+        assert_eq!(at(&s, 0, 0), [255, 0, 0, 255]);
+        let s = draw_strip(4, &[Op::Scale(2.0, 1.0), Op::FillRect(1.0, 0.0, 1.0, 1.0)]);
+        assert_eq!([at(&s, 1, 0), at(&s, 2, 0), at(&s, 3, 0)], [[0, 0, 0, 0], [0, 0, 0, 255], [0, 0, 0, 255]]);
+        // A factor that isn't finite is ignored; 0 draws nothing.
+        let s = draw_strip(4, &[Op::Scale(f64::NAN, 1.0), Op::FillRect(0.0, 0.0, 1.0, 1.0)]);
+        assert_eq!(at(&s, 0, 0), [0, 0, 0, 255]);
+        let s = draw_strip(4, &[Op::Scale(0.0, 1.0), Op::FillRect(0.0, 0.0, 4.0, 1.0)]);
+        assert_eq!(at(&s, 0, 0), [0, 0, 0, 0]);
     }
 
     #[test]

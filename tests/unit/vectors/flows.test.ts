@@ -59,6 +59,7 @@ import { prepareNodes } from '../../helpers/nodeStories'
 import { encodeValue, VECTOR_FORMAT } from '../../helpers/vectorRecorder'
 import { FakeGfx } from '../../helpers/fakeGfx'
 import { installFakeCanvas } from '../../helpers/fakeCanvas'
+import { FakeCameras, installFakeVideo } from '../../helpers/fakeCamera'
 import type { FlowFrame, FlowVectorFile, RecordedStep, ScriptStep } from '../../helpers/vectorFormat'
 
 const gfx = vi.hoisted(() => ({ renderer: undefined as unknown }))
@@ -180,6 +181,10 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
   // reads.
   let flowGfx = new FakeGfx(() => {})
   installFakeCanvas((ops, rect) => flowGfx.canvasRead(ops, rect))
+  // A 640 × 480 camera, which the native replay's host has too when nothing is scripted.
+  let cameras = new FakeCameras(() => {})
+  Object.defineProperty(navigator, 'mediaDevices', { get: () => cameras.mediaDevices, configurable: true })
+  installFakeVideo()
   it.each(flowsToRecord())('$name', async ({ name, source, doc, frames: frameCount }) => {
     setActivePinia(createPinia())
     const store = useNodesStore()
@@ -224,6 +229,8 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
     vi.stubGlobal('cancelAnimationFrame', () => {})
     flowGfx = new FakeGfx(() => {})
     gfx.renderer = flowGfx.renderer
+    cameras = new FakeCameras(() => {})
+    cameras.script({ camera: [640, 480] })
     const engine = new ExecutionEngine()
     engine.setSubflowResolver(resolve)
     const runtime = useRuntimeStore()

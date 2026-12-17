@@ -229,6 +229,10 @@ export type NetEvent =
    * (not logged: each call's list is).
    */
   | { gamepads: Array<GamepadScript | null> }
+  /** The machine's camera from here: its size, or none (`null`, as at the start of a story). */
+  | { camera: [number, number] | null }
+  /** Asking for the camera fails from here with this `[name, message]` (a refused permission), or not. */
+  | { cameraFail: [string, string] | null }
   /** `getGamepads()` throwing from here (a page whose permissions policy forbids it), or not. */
   | { gamepadsFail: [string, string] | null }
   /** Whether an Output Window's window is open from here (not logged: each query's answer is). */
@@ -405,6 +409,15 @@ export type NetCall =
    * size, and its pixels' hash (`bytesHash`, FNV-1a over the RGBA bytes).
    */
   | ['gfxDataTexture', unknown, { w: number; h: number; pixels: string }]
+  /** A camera frame uploaded into a texture (fakeGfx's `uploadVideo`): the `<video>` and its size. */
+  | ['gfxVideo', unknown, { w: number; h: number; video: string }]
+  /**
+   * `getUserMedia({ video })` (tests/helpers/fakeCamera.ts): the ideal size and device asked for
+   * (`exact`: the device asked for exactly), and the stream's number and size or what was thrown.
+   */
+  | ['camOpen', { w: unknown; h: unknown; device: unknown; exact: boolean }, { ok: [number, number, number] } | { error: [string, string] }]
+  /** A camera stream's track stopped. */
+  | ['camClose', number]
   /** Such a texture's `dispose()`. */
   | ['gfxDispose', unknown]
   /**

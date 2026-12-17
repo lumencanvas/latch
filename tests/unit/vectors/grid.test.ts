@@ -26,6 +26,7 @@ import { NODE_STORIES } from '../../helpers/nodeStories'
 import { parseUniformsFromCode, SHADER_PRESETS } from '@/services/visual/ShaderPresets'
 import { FX_PRESETS } from '@/services/visual/fx'
 import { installFakeCanvas } from '../../helpers/fakeCanvas'
+import { installFakeVideo } from '../../helpers/fakeCamera'
 // Loaded up front: a lazily imported module draws random numbers and reads the clocks as it
 // evaluates, and the first case to load it would record those as the node's.
 import '@/engine/executors/clasp'
@@ -334,6 +335,9 @@ describe.skipIf(!recorder)('vector grid', () => {
   vi.stubGlobal('WebSocket', fake.WebSocket)
   // The Gamepad node lists the scripted pads (none here), not whatever the test DOM has.
   Object.defineProperty(navigator, 'getGamepads', { value: fake.getGamepads, configurable: true })
+  // The Webcam asks the scripted camera (none here) and plays it in a fake <video>.
+  Object.defineProperty(navigator, 'mediaDevices', { value: fake.cameras.mediaDevices, configurable: true })
+  installFakeVideo()
   const ids = Object.keys(mods)
     .map((file) => ({ file, id: file.split('/').at(-2) ?? '' }))
     .filter(({ id }) => recorder?.wants(id))

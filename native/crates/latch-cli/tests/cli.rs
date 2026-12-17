@@ -24,7 +24,7 @@ impl Drop for TempFile {
 /// A flow using one ported and one unported node, written to a temp file.
 fn mixed_flow() -> TempFile {
     let doc = r#"{"format":"latch-flow","formatVersion":2,"flow":{"id":"m","name":"mixed","nodes":[
-        {"id":"cam","type":"webcam","version":1,"controls":{}},
+        {"id":"cam","type":"webcam-snapshot","version":1,"controls":{}},
         {"id":"osc","type":"lfo","version":1,"controls":{"frequency":2}}],"edges":[]}}"#;
     let path = std::env::temp_dir().join(format!("latch-cli-mixed-{}.latch", std::process::id()));
     std::fs::write(&path, doc).unwrap();
@@ -59,10 +59,10 @@ fn unported_nodes_need_allow_missing() {
     let path = file.0.to_string_lossy().into_owned();
     let (code, out, _) = latch(&["check", &path]);
     assert_eq!(code, 1);
-    assert!(out.contains("not ported yet: webcam"), "{out}");
+    assert!(out.contains("not ported yet: webcam-snapshot"), "{out}");
     let (code, _, err) = latch(&["run", &path, "--frames", "1"]);
     assert_eq!(code, 2);
-    assert!(err.contains("aren't ported yet: webcam"), "{err}");
+    assert!(err.contains("aren't ported yet: webcam-snapshot"), "{err}");
     let (code, out, _) = latch(&["run", &path, "--frames", "1", "--allow-missing"]);
     assert_eq!(code, 0);
     let line: serde_json::Value = serde_json::from_str(out.trim()).unwrap();

@@ -13,8 +13,8 @@ be made rust into it"). Each was taken as recommended, and any of them can be re
 - **Browser-only list (8): accepted.** Editor faces get native no-ops.
 - **Audio (1): bellowsjs 1.0.0 in the app on this branch, route B first.** The C++ comes from the
   bellowsjs repo at `v1.0.0`.
-- **Camera:** no macOS permission prompt was raised. Webcam is ported against a scripted camera;
-  a live camera stays his check.
+- **Camera:** no macOS permission prompt was raised. Webcam is ported against a scripted camera
+  (done the same night, with Snapshot: five more shipped flows); a live camera stays his call.
 - **The webhid blue-drop bug:** not reported upstream. Filing it is outward-facing, so it stays
   his.
 - **MSRV 1.85 → 1.88:** ICU4X's percent and currency data (`icu_experimental`) needs 1.88. CI

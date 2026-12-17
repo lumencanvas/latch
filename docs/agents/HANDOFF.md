@@ -6,6 +6,67 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-16 (night): ICU, webcam and snapshot; 254 nodes, 31 flows (branch `rust-rework`)
+
+He said "make the right calls", so the calls are recorded in `plans/DECISIONS_2026-12-16.md`
+("Calls made 2026-12-16 (night)"). In short:
+- ICU4X: done.
+- The asset contract proposal: accepted.
+- PNG: compared as pixels.
+- The browser-only list: accepted.
+- Audio: on bellowsjs 1.0.0 and route B.
+- No camera prompt.
+- MSRV: 1.88.
+
+- **ICU (e6f62341):** new crate `latch-intl` runs Format Number and Array Sort on ICU4X, the
+  way V8 runs ECMA-402.
+  - V8's locale list is in `native/defs/intl.json`, written by `nativeDefs.test.ts`.
+  - `_semantics/intl.json` checks 38,852 cases. All must match except 13 locales whose CLDR
+    data differs (within a budget).
+  - Vector files now record the default locale (`Clock::locale`).
+  - Completes github-stars.
+- **Webcam and Snapshot:** completes show-guardian, webcam-kaleidoscope, blob-cam,
+  thermal-photo-booth and thermal-snap-print.
+  - The camera is scripted in the tests (`tests/helpers/fakeCamera.ts`):
+    - a story says the camera's size or how asking for it fails;
+    - each ask is logged (`camOpen`), each stopped track (`camClose`) and each frame's upload
+      (`gfxVideo`);
+    - a flow has a 640 × 480 camera.
+  - Native side:
+    - `Net::camera_open`/`camera_close` and `Gfx::video_texture`;
+    - the shared camera, its 3 s back-off and its release are `latch-gfx`'s `Cameras`.
+  - Snapshot draws the texture at its own size (`Op::DrawImageAt`) and mirrors with
+    `Op::Scale`. The raster now takes a scale.
+  - App changes, both small:
+    - Webcam and Snapshot name their textures by node (`createTexture(src, nodeId)`);
+    - the last Webcam to stop clears the retry back-off, so Play asks again at once.
+  - Replays: webcam 94 frames exact, snapshot 271. All 6 webcam flows are exact.
+  - The flow replay's host gained a Store table that answers by the second frame, as the
+    recorder's IndexedDB does (show-guardian's Store).
+  - Sabotage: 21 tried; 17 were caught as they stood.
+    - One gap: Stop must clear the back-off. A story frame now covers it, and it's caught.
+    - Three were redundant code, now removed: the back-off cleared on success, Snapshot's
+      reset on dispose (the engine makes nodes anew at Stop), and a `?? false`.
+    - Texture freeing on dispose isn't observable in the replay.
+  - **No live camera:** no live host opens one, so native Webcam says "Webcam access denied".
+    A real camera (nokhwa or AVFoundation) needs his OK for the macOS prompt.
+  - webcam-snapshot waits: it draws a `<video>` into a canvas, and it completes no shipped flow.
+- **Cruft:**
+  - `native/mutants.out` was tracked by accident (from 8a30c07f); untracked and ignored
+    (e3a314d0).
+  - Removed: `dist/`, old scratchpads, and in the main checkout `dist`, `out`, `coverage` and
+    `dist-electron`.
+  - `cargo clean` after each commit.
+- **CI flake:** Native Replay failed once on live_dmx's "Stop sends a blackout last" (a Linux
+  pty hangup). It passes locally. I tried keeping the pty open, but that broke the serial lock
+  on macOS, so it's reverted. If it recurs, it needs a Linux-side fix.
+- **Next, greedy:** every port left is a model (N7), OpenCV, 3D (decision 3) or audio (N6). Each
+  of mediapipe-face/-pose/-hand, YOLO, live2d, cv-optical-flow, cv-background-subtraction and
+  text-generation completes one flow. synth with audio-output completes 3 and
+  bellows-instrument 5. Audio is accepted (route B), so N6 is the next big step.
+
+---
+
 ## 2026-12-16 (close of day): where the rust rework stands (branch `rust-rework`, 98e02528)
 
 - **Done:** 250 of 408 nodes native; 25 of 107 shipped flows run fully native. All of logic,
