@@ -42,7 +42,7 @@ impl Default for Snapshot {
 pub(crate) const NOT_A_TEXTURE: &str = "Cannot read properties of undefined (reading 'elements')";
 
 /// `trigger === true || trigger === 1 || (number && > 0) || (string && length > 0)`.
-fn active(v: &Value) -> bool {
+pub(crate) fn active(v: &Value) -> bool {
     match v {
         Value::Bool(b) => *b,
         Value::Num(n) => *n > 0.0,
@@ -52,7 +52,7 @@ fn active(v: &Value) -> bool {
 }
 
 /// `a || b`, as JavaScript picks.
-fn or(a: Value, b: impl FnOnce() -> Value) -> Value {
+pub(crate) fn or(a: Value, b: impl FnOnce() -> Value) -> Value {
     if a.truthy() { a } else { b() }
 }
 

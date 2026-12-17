@@ -697,7 +697,8 @@ impl RecordedNet {
             } else if let Some(t) = e.get("texture") {
                 let size = |j: &J| j.as_f64().unwrap_or_else(|| panic!("a texture's size, got {j}"));
                 match t.get(3).and_then(J::as_str) {
-                    Some("image") => self.gfx.outside_image(&text(&t[0]), size(&t[1]), size(&t[2])),
+                    // A camera's: its picture's size (`videoWidth` × `videoHeight`), uploaded once.
+                    Some("image" | "video") => self.gfx.outside_image(&text(&t[0]), size(&t[1]), size(&t[2])),
                     None => self.gfx.outside(&text(&t[0]), size(&t[1]), size(&t[2])),
                     Some(k) => panic!("a story texture's kind: {k}"),
                 }
@@ -1769,6 +1770,12 @@ impl Gfx for RecordedNet {
         let r = rect.ok()?;
         let (w, h) = (r[2] as u32, r[3] as u32);
         Some(ImageData { id: n, width: w, height: h, rgba: read_noise(&format!("canvas#{n}"), (w * h * 4) as usize) })
+    }
+
+    /// A read of the whole canvas, named as fakeCanvas names it: the PNG's bytes aren't recorded.
+    fn canvas_data_url(&mut self, canvas: CanvasId, width: u32, height: u32) -> Option<String> {
+        let read = self.canvas_read(canvas, Ok([0, 0, i64::from(width), i64::from(height)]))?;
+        Some(format!("data:image/png;base64,canvas-read-{}", read.id))
     }
 
     fn texture_version(&self, v: &Value) -> f64 {

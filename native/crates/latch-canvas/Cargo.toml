@@ -25,7 +25,9 @@ fontdb = { version = "0.23", default-features = false, features = ["std", "fs", 
 harfrust = "0.16"
 unicode-bidi = "0.3"
 
+# PNGs (`png`): what `toDataURL` gives, and the files `latch run --png` writes. The tests read the
+# PNGs Chrome's pictures are recorded in with it too (tests/pixels.rs).
+flate2 = "1.1"
+
 [dev-dependencies]
 serde_json.workspace = true
-# Reads the PNGs Chrome's pictures are recorded in (tests/pixels.rs).
-flate2 = "1.1"

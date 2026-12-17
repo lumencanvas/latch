@@ -4,14 +4,14 @@ The plan of record stays `RUST_REWORK_PLAN_2026-12.md` (phases N0–N8) and
 `N4_GRAPHICS_2026-12.md`. This sets out the remaining work against measurements taken on
 2026-12-15 at a7c96ae2, and the order to do it in.
 
-## 1. Where it stands (measured 2026-12-16, after Webcam Snapshot)
+## 1. Where it stands (measured 2026-12-16, after Texture to Data)
 
-**Nodes:** 255 of 408 node files native (205 when this plan was written on 2026-12-15).
+**Nodes:** 256 of 408 node files native (205 when this plan was written on 2026-12-15).
 
 | Area | Native | Left |
 |---|---|---|
 | logic, math, string, code, subflows, messaging, conduyt, projection, timing | all (116) | none |
-| data | 41/42 | texture-to-data |
+| data | 42/42 | none |
 | connectivity, clasp | 23/27 | midi-file-player, midi-file-recorder, clasp-video-send/-receive |
 | inputs | 13/19 | audio-input, device-motion, file-open, location, screen-capture, xr-input |
 | visual | 49/52 | image-loader, texture-display, video-player |
@@ -118,10 +118,14 @@ entry, and a push when CI is idle.
      story to render before a Stop showed the gap).
    - snapshot: **done 2026-12-16 (night)**, on the canvas (a texture drawn at its own size,
      `scale` for the mirror, the read an `image-data#<n>` handle).
-   - texture-to-data: canvas 2D copies out as `ImageData` and PNG data URLs. Needs a
-     native value for image data and a decision on PNG bytes (Chrome's encoder can't be matched
-     byte for byte). After the asset contract. **Waiting on him (2026-12-15):** both rest on
-     the asset contract and the PNG decision, so A.4 stops here; B is next.
+   - texture-to-data: **done 2026-12-16 (late night)**, on his "the pixels are the contract"
+     (DECISIONS). `ImageData` is a handle naming its texture (`image-data-of#texture#<name>`),
+     as the recordings tag a texture read back; `base64` and `blob` are `toDataURL('image/png')`, a host call
+     (`Gfx::canvas_data_url`) that a recording names by its read
+     (`data:image/png;base64,canvas-read-<n>`) and a live renderer encodes
+     (`latch_canvas::png`, which `--png` now uses too). The app read a camera's texture at
+     512 × 512 (a `<video>`'s `width` is 0; measured in Chrome), squashing it; it now falls back
+     to `videoWidth`, as Snapshot does.
 5. **corner-pin, mesh-warp** (shaders, +3 flows). **Done 2026-12-15** with output-window (+4: the
    three snippets needed it too); 21 of 107. Both edit by dragging handles on the output
    through the shared pointer, which native hosts don't have yet: without one a drag never

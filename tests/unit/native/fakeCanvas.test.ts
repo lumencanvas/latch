@@ -161,6 +161,7 @@ describe('reading a drawn canvas back', () => {
   const r = gfx.renderer as unknown as {
     createTexture(c: unknown, name?: string): THREE.Texture
     updateTexture(t: THREE.Texture, c: unknown): void
+    renderToCanvas(t: unknown, c: unknown): void
   }
   beforeAll(() => {
     reader = (ops, rect) => gfx.canvasRead(ops, rect)
@@ -210,6 +211,29 @@ describe('reading a drawn canvas back', () => {
     expect(calls.slice(1).every((c) => (c[2] as unknown[]).length === 0)).toBe(true)
     // '3' is a number to Number(): the read goes on.
     expect((g.getImageData as (...a: unknown[]) => ImageData)(0, 0, '3', 1.9).width).toBe(3)
+  })
+
+  it("reads a held texture as a tag naming it, and encodes it as the texture drawn, a read it names", () => {
+    gfx.script({ texture: ['held', 6, 3] })
+    const tex = gfx.texture('held')
+    calls.length = 0
+    gfx.reset()
+    const { c, g } = canvas(6, 3)
+    r.renderToCanvas(tex, c)
+    // No pixels read: a tag, refused as Chrome refuses the arguments.
+    expect(nameOf(g.getImageData(0, 0, 6, 3))).toBe('image-data-of#texture#held')
+    expect(() => g.getImageData(0, 0, 0, 3)).toThrow('The source width is 0.')
+    expect(() => g.getImageData(0, 0, 5000, 5000)).toThrow('Out of memory at ImageData creation.')
+    expect(calls).toEqual([])
+    expect(c.toDataURL('image/png')).toBe('data:image/png;base64,canvas-read-1')
+    expect(c.toDataURL()).toBe('data:image/png;base64,canvas-read-2')
+    expect(calls).toEqual([
+      ['gfxCanvasRead', 1, [['width', 6], ['height', 3], ['drawImage', tex, 0, 0, 6, 3]], [0, 0, 6, 3]],
+      ['gfxCanvasRead', 2, [], [0, 0, 6, 3]],
+    ])
+    c.width = 0
+    expect(c.toDataURL()).toBe('data:,')
+    expect(() => c.toDataURL('image/jpeg')).toThrow(/toDataURL as image\/jpeg/)
   })
 
   it('a canvas texture counts its uploads; a render target never moves', () => {

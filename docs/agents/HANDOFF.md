@@ -37,6 +37,36 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
     missed frames.
 - **Still 31 of 107 flows:** Webcam Snapshot completes no shipped flow. Every port that would
   complete one is a model, OpenCV, 3D or audio (RUST_REMAINING §1).
+- **Texture to Data** (`latch-gfx/src/texture_to_data.rs`), on his "the pixels are the contract":
+  the data category is all native (42 of 42).
+  - `ImageData` reads nothing: the recordings tag a texture read back into a canvas (the
+    overlays depend on that tag), so it is a handle naming its texture
+    (`image-data-of#texture#<name>`), refused as Chrome refuses the arguments (a read too big).
+  - `base64` and `blob` are `toDataURL('image/png')`, a new host call
+    (`Gfx::canvas_data_url`). A recording names the read
+    (`data:image/png;base64,canvas-read-<n>`), and a live renderer encodes the read's pixels.
+    The encoder moved from latch-cli into `latch_canvas::png`, which `--png` uses too.
+  - `toDataURL` of a canvas holding a texture reads it as the texture drawn over it
+    (`drawImage(texture, 0, 0, w, h)`), logging every size set since the last read: the module
+    shares one canvas.
+  - **Caught on the way:** a first try read every texture-holding canvas through the reader. Text
+    and Tracking Overlay take texture backgrounds through that tag (`putImageData`), and the app's
+    try/catch hid the throw, so their recordings silently lost their backgrounds. Blob Track's
+    replay caught it. The tag path is back, and a fake test pins both paths.
+  - **App bug fixed:** a camera's texture holds its `<video>`, whose `width` is 0 (measured in
+    Chrome). The node read a webcam at 512 × 512, squashing it; it now falls back to
+    `videoWidth`, as Snapshot does. A story texture of kind `video` covers it.
+  - Grid sequences can now name the grid's texture (`{ $texture: 'grid' }`). One shows that a
+    capture which throws after sizing the canvas leaves those sizes for the next read: the app
+    shares one canvas across the module.
+  - Sabotages: 17 tried, 14 caught. The other 3 are equivalent: a camera texture's size natively
+    is already its picture's; a node is rebuilt at Play; a texture's size is a whole number.
+  - Chrome's camera permission for localhost:5181 had gone back to "ask", so the check measured
+    a bare `<video>` instead. A permission bubble may have shown in Chrome; the tab was closed.
+- **Texture Display: held back.** A native no-op replayed the null cases, but where its input is
+  a texture the app's `_display` is a DOM canvas, which the recorder can't keep: 6 of 25 cases
+  went unchecked, over the replay's cap. It stays an editor face until the recorder can name
+  that canvas. 256 nodes native.
 
 ---
 

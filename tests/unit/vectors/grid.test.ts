@@ -348,8 +348,11 @@ describe.skipIf(!recorder)('vector grid', () => {
     await VECTORS[id]?.prepare?.()
     const cases = [...(NO_GRID.has(id) ? [] : gridCases(spec.definition)), ...extraCases(id), ...sequenceCases(id)]
     const textured = spec.definition.inputs.some((p) => p.type === 'texture')
+    // The grid texture, also as a node's own sequences name it (`{ $texture: 'grid' }`).
+    const isGridTexture = (v: unknown) =>
+      v === GRID_TEXTURE || (typeof v === 'object' && v !== null && Object.keys(v).length === 1 && (v as { $texture?: unknown }).$texture === GRID_TEXTURE.$texture)
     const withTextures = (inputs: Record<string, unknown> | undefined) =>
-      inputs && Object.fromEntries(Object.entries(inputs).map(([k, v]) => [k, v === GRID_TEXTURE ? fake.gfx.texture(GRID_TEXTURE.$texture) : v]))
+      inputs && Object.fromEntries(Object.entries(inputs).map(([k, v]) => [k, isGridTexture(v) ? fake.gfx.texture(GRID_TEXTURE.$texture) : v]))
     for (let i = 0; i < cases.length; i++) {
       freshNodeState()
       fake.reset()

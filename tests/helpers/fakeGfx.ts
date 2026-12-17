@@ -227,8 +227,11 @@ export class FakeGfx {
     if ('texture' in e) {
       const [name, w, h, kind] = e.texture
       // An image's (a Webcam Snapshot's, an Image Loader's): no render's, uploaded once (version 1).
-      const t = named(name, w, h, kind !== 'image')
-      if (kind === 'image') t.version = 1
+      // A camera's holds its <video>, whose width and height attributes are 0: the picture's size
+      // is videoWidth × videoHeight.
+      const t = named(name, w, h, kind === undefined)
+      if (kind !== undefined) t.version = 1
+      if (kind === 'video') t.image = { width: 0, height: 0, videoWidth: w, videoHeight: h }
       this.stories.set(name, t)
     } else if ('textureUpload' in e) this.texture(e.textureUpload).version++
     else if ('gfxCompileFail' in e) this.compileFail = e.gfxCompileFail

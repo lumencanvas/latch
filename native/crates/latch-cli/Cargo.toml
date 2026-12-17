@@ -22,7 +22,7 @@ hid = ["latch-net/hid"]
 # open asks for camera access.
 camera = ["latch-net/camera"]
 # Visual nodes draw on the GPU (latch-gfx's `gpu`: wgpu), and `--png` writes what they drew.
-gpu = ["dep:latch-gfx", "latch-gfx/gpu", "dep:flate2"]
+gpu = ["dep:latch-gfx", "latch-gfx/gpu", "dep:latch-canvas"]
 # `--window`: a Main Output in a window (winit), drawn on the GPU.
 window = ["gpu", "dep:winit"]
 
@@ -36,7 +36,8 @@ latch-net = { path = "../latch-net", features = ["live"] }
 latch-code = { path = "../latch-code" }
 serde_json.workspace = true
 latch-gfx = { path = "../latch-gfx", optional = true }
-flate2 = { version = "1.1", optional = true }
+# The PNGs `--png` writes.
+latch-canvas = { path = "../latch-canvas", optional = true }
 winit = { version = "0.30", optional = true }
 
 [dev-dependencies]

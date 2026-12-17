@@ -44,7 +44,9 @@ node's body in the editor. A kiosk has no editor. Proposal: natively they run an
 flow that uses them for a look while editing still runs headless. In a split flow, the face shows
 them. (console is native since 2026-12-16: natively it prints to stderr. graph is native since
 2026-12-16 too, exactly: its `_point` outputs, which only its view reads, as Monitor's and
-Oscilloscope's are.)
+Oscilloscope's are. texture-display was tried that night and held back: where its input is a texture its
+`_display` is a DOM canvas, which a recording can't keep, so a quarter of its cases went
+unchecked.)
 
 ## 3. Waiting on his decisions (87 nodes)
 

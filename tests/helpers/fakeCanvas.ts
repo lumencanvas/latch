@@ -14,6 +14,11 @@
  * A texture read back into a canvas (fakeGfx's `renderToCanvas`, then `getImageData` and
  * `putImageData`) travels as a tag: drawing a canvas that holds a texture logs
  * `['drawImage', texture, …]`, which is what a native node draws, with no canvases in between.
+ * The tagged `ImageData` is a handle naming its texture (`image-data-of#texture#<name>`), with
+ * Chrome's refusals of the arguments. `toDataURL('image/png')` of such a canvas (Texture to Data)
+ * reads it as the texture drawn over it (`['drawImage', texture, 0, 0, w, h]`), as a drawn canvas
+ * is read, and names the read (`data:image/png;base64,canvas-read-<n>`): the pixels are the
+ * contract, not the PNG's bytes.
  *
  * Reading a drawn canvas back (`getImageData` on a canvas that doesn't hold a texture: the Thermal
  * Printer's picture) goes to the recorder's reader (`installFakeCanvas(read)`, fakeGfx's
@@ -127,6 +132,45 @@ export function holdTexture(canvas: HTMLCanvasElement, texture: unknown): void {
   recordOf(canvas).holds = texture
 }
 
+/** `getImageData`'s rectangle as Chrome takes its arguments (sides positive), or its refusal. */
+function readRect(sx: unknown, sy: unknown, sw: unknown, sh: unknown): [number, number, number, number] {
+  const [x, y, w, h] = [sx, sy, sw, sh].map(enforceLong)
+  const zero = (side: string) => new DOMException(`Failed to execute 'getImageData' on 'CanvasRenderingContext2D': The source ${side} is 0.`, 'IndexSizeError')
+  if (w === 0) throw zero('width')
+  if (h === 0) throw zero('height')
+  const rect: [number, number, number, number] = [w < 0 ? x + w : x, h < 0 ? y + h : y, Math.abs(w), Math.abs(h)]
+  if (rect[2] * rect[3] * 4 > MAX_READ) throw new RangeError("Failed to execute 'getImageData' on 'CanvasRenderingContext2D': Out of memory at ImageData creation.")
+  return rect
+}
+
+/**
+ * A canvas holding a texture, encoded (Texture to Data's `toDataURL`): the texture drawn over the
+ * canvas, as `renderToCanvas` scales it, which is what a native node draws. It's a drawn canvas
+ * from then on.
+ */
+function drawHeld(r: Record, canvas: HTMLCanvasElement): void {
+  if (r.holds === null) return
+  r.ops.push(['drawImage', r.holds, 0, 0, canvas.width, canvas.height])
+  r.holds = null
+}
+
+/**
+ * `toDataURL('image/png')`, read back as `getImageData` reads the whole canvas. The pixels are the
+ * contract, not the encoder's bytes (Chrome's can't be matched), so the URL names the read
+ * (`data:image/png;base64,canvas-read-<n>`) and the native replay answers the same; a live native
+ * host encodes the pixels. A canvas with a side of 0 is `data:,`, as in a browser.
+ */
+function toDataURL(this: HTMLCanvasElement, type?: unknown): string {
+  if (type !== undefined && type !== 'image/png') unrecorded(`toDataURL as ${String(type)}`)
+  const r = recordOf(this)
+  if (this.width === 0 || this.height === 0) return 'data:,'
+  if (!reader) return unrecorded("a drawn canvas's pixels (no reader installed)")
+  drawHeld(r, this)
+  const ops = r.ops
+  r.ops = []
+  return `data:image/png;base64,canvas-read-${reader(ops, [0, 0, this.width, this.height]).n}`
+}
+
 const unrecorded = (what: string): never => {
   throw new Error(`fakeCanvas: ${what} isn't recorded`)
 }
@@ -198,7 +242,11 @@ class Context2D {
   getImageData(sx: unknown, sy: unknown, sw: unknown, sh: unknown): ImageData {
     const holds = this.record.holds
     if (holds !== null) {
-      const image = { width: sw, height: sh, [HOLDS]: holds }
+      // Refused as Chrome refuses the arguments; else a tag, named for its texture
+      // (`image-data-of#texture#<name>`) where it has a handle, as no pixels are read.
+      readRect(sx, sy, sw, sh)
+      const named = (holds as { [HANDLE]?: string })[HANDLE]
+      const image = { width: sw, height: sh, [HOLDS]: holds, ...(named ? { [HANDLE]: `image-data-of#${named}` } : {}) }
       Object.defineProperty(image, 'data', { get: () => unrecorded("an ImageData's pixels") })
       return image as unknown as ImageData
     }
@@ -209,12 +257,7 @@ class Context2D {
     const ops = this.takeAll()
     let rect: [number, number, number, number]
     try {
-      const [x, y, w, h] = [sx, sy, sw, sh].map(enforceLong)
-      const zero = (side: string) => new DOMException(`Failed to execute 'getImageData' on 'CanvasRenderingContext2D': The source ${side} is 0.`, 'IndexSizeError')
-      if (w === 0) throw zero('width')
-      if (h === 0) throw zero('height')
-      rect = [w < 0 ? x + w : x, h < 0 ? y + h : y, Math.abs(w), Math.abs(h)]
-      if (rect[2] * rect[3] * 4 > MAX_READ) throw new RangeError("Failed to execute 'getImageData' on 'CanvasRenderingContext2D': Out of memory at ImageData creation.")
+      rect = readRect(sx, sy, sw, sh)
     } catch (e) {
       read(ops, (e as Error).message)
       throw e
@@ -273,6 +316,8 @@ export function installFakeCanvas(read?: CanvasReader): () => void {
   reader = read ?? null
   const proto = HTMLCanvasElement.prototype
   const getContext = Object.getOwnPropertyDescriptor(proto, 'getContext')!
+  const dataURL = Object.getOwnPropertyDescriptor(proto, 'toDataURL')!
+  Object.defineProperty(proto, 'toDataURL', { ...dataURL, value: toDataURL })
   const sizes = (['width', 'height'] as const).map((p) => [p, Object.getOwnPropertyDescriptor(proto, p)!] as const)
   Object.defineProperty(proto, 'getContext', {
     ...getContext,
@@ -302,6 +347,7 @@ export function installFakeCanvas(read?: CanvasReader): () => void {
   return () => {
     reader = null
     Object.defineProperty(proto, 'getContext', getContext)
+    Object.defineProperty(proto, 'toDataURL', dataURL)
     for (const [p, d] of sizes) Object.defineProperty(proto, p, d)
   }
 }

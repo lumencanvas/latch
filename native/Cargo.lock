@@ -2403,7 +2403,7 @@ name = "latch-cli"
 version = "0.0.0"
 dependencies = [
  "clasp-router",
- "flate2",
+ "latch-canvas",
  "latch-code",
  "latch-core",
  "latch-defs",

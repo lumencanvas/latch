@@ -11,6 +11,7 @@
 //! - text: the `font` shorthand ([`font`]), the faces a font comes to on the machine and their
 //!   fallback ([`Fonts`], `fonts`), and a line set, measured ([`TextMetrics`]) and outlined as
 //!   Blink does (`text`);
+//! - [`png`]: a picture as a PNG and its data URL (`toDataURL`);
 //! - [`Canvases`]: a host's canvases, for a renderer's canvas calls (it names and uploads their
 //!   textures, and reads back the other sources).
 //!
@@ -26,6 +27,7 @@ pub mod font;
 mod fonts;
 mod named;
 mod path;
+pub mod png;
 mod space;
 mod state;
 mod surface;

@@ -253,7 +253,7 @@ export type NetEvent =
    * output (a shader's, a Webcam's), or with `'image'` an image's (a Webcam Snapshot's): uploaded
    * once, and again at each `textureUpload`, which moves its `version`.
    */
-  | { texture: [string, number, number] | [string, number, number, 'image'] }
+  | { texture: [string, number, number] | [string, number, number, 'image' | 'video'] }
   | { textureUpload: string }
   /** The renderer's next shader compile fails with this message (or doesn't, `null`). */
   | { gfxCompileFail: string | null }

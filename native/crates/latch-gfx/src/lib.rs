@@ -23,6 +23,7 @@ pub mod shader;
 pub mod snapshot;
 pub mod stream_deck;
 pub mod text_overlay;
+pub mod texture_to_data;
 pub mod tracking_overlay;
 pub mod webcam;
 pub mod webcam_snapshot;
@@ -43,6 +44,7 @@ pub const NODES: &[&[Ported]] = &[
     image_fx_lut::NODES,
     stream_deck::NODES,
     snapshot::NODES,
+    texture_to_data::NODES,
     webcam::NODES,
     webcam_snapshot::NODES,
 ];

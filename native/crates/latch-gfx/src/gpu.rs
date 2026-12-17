@@ -1153,6 +1153,11 @@ impl Gfx for Renderer {
         Some(ImageData { id: self.canvas_reads, width: rect[2] as u32, height: rect[3] as u32, rgba })
     }
 
+    fn canvas_data_url(&mut self, canvas: CanvasId, width: u32, height: u32) -> Option<String> {
+        let read = self.canvas_read(canvas, Ok([0, 0, i64::from(width), i64::from(height)]))?;
+        Some(latch_canvas::png::data_url(width, height, &read.rgba))
+    }
+
     fn video_texture(
         &mut self,
         owner: &str,
@@ -1290,6 +1295,20 @@ mod tests {
         r.video_texture_free(&t);
         assert!(r.read(&t).is_none(), "freed on the GPU");
         assert!(r.camera_textures.is_empty());
+    }
+
+    /// Texture to Data's PNG: the canvas's pixels as a read gives them, top row first, in a data URL.
+    #[test]
+    fn a_canvas_data_url_is_its_pixels_as_a_png() {
+        let mut r = Renderer::default();
+        let top: [u8; 8] = [1, 2, 3, 255, 4, 5, 6, 255];
+        let bottom: [u8; 8] = [7, 8, 9, 255, 10, 11, 12, 255];
+        r.camera_frame(1, 2, 2, &[top, bottom].concat());
+        let video = latch_core::net::Camera { n: 1, width: 2, height: 2 }.video();
+        let c = r.canvas_new("t").expect("a canvas");
+        r.canvas_draw(c, &[Op::Width(2.0), Op::Height(2.0), Op::DrawImage(video, 0.0, 0.0, 2.0, 2.0)]);
+        let url = r.canvas_data_url(c, 2, 2).expect("a renderer reads");
+        assert_eq!(url, latch_canvas::png::data_url(2, 2, &[top, bottom].concat()));
     }
 
     /// Webcam Snapshot's still: a canvas drawing a camera's `<video>` (`video#<n>`) draws its newest

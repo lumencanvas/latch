@@ -184,6 +184,14 @@ pub trait Gfx: Send {
     fn canvas_read(&mut self, _canvas: CanvasId, _rect: Result<[i64; 4], &str>) -> Option<ImageData> {
         None
     }
+    /// `toDataURL('image/png')` of `canvas` as it stands (`width` × `height`, neither 0): a read of
+    /// the whole canvas, as [`Gfx::canvas_read`], given as a PNG's data URL. The pixels are the
+    /// contract, not the bytes (Chrome's encoder can't be matched), so a recording names the read
+    /// instead (`data:image/png;base64,canvas-read-<n>`). `None` (the default, from a renderer that
+    /// can't read) is `data:,`.
+    fn canvas_data_url(&mut self, _canvas: CanvasId, _width: u32, _height: u32) -> Option<String> {
+        None
+    }
     /// three's `texture.version` for a texture: how many times it was flagged for upload. A canvas
     /// texture's goes up at each upload (1 at the first); a render target's stays 0.
     fn texture_version(&self, _v: &Value) -> f64 {

@@ -232,6 +232,19 @@ pub fn image_data_rect(sx: f64, sy: f64, sw: f64, sh: f64) -> Result<[i64; 4], S
 /// with the same message, and the recorder's fake refuses to record one.
 pub const MAX_READ: i64 = 1 << 26;
 
+/// `getImageData`'s rectangle as [`image_data_rect`] gives it, or Chrome's refusal, including a
+/// read too large to make ([`MAX_READ`]).
+pub fn read_rect(sx: f64, sy: f64, sw: f64, sh: f64) -> Result<[i64; 4], String> {
+    image_data_rect(sx, sy, sw, sh).and_then(|r| {
+        if r[2] * r[3] * 4 > MAX_READ {
+            Err("Failed to execute 'getImageData' on 'CanvasRenderingContext2D': Out of memory at ImageData creation."
+                .into())
+        } else {
+            Ok(r)
+        }
+    })
+}
+
 /// A canvas's `width` or `height` after setting `v`: WebIDL's `unsigned long` (ToUint32), and the
 /// HTML standard's reflection, which keeps 0 to 2³¹ − 1 and puts anything above back to the default.
 pub fn reflect_size(v: f64, default: u32) -> u32 {
@@ -287,8 +300,10 @@ impl Canvas2d {
         self.pending.push(Op::Set(prop, v.into()));
     }
 
-    /// What was done since the last hand-over, handed to the host.
-    fn flush(&mut self, g: &mut dyn Gfx) {
+    /// What was done since the last hand-over, handed to the host (a read, an upload and a
+    /// measure do it first). A node that only sizes a canvas between reads does it too, so the
+    /// calls don't pile up.
+    pub fn flush(&mut self, g: &mut dyn Gfx) {
         if !self.pending.is_empty() {
             g.canvas_draw(self.id, &self.pending);
             self.pending.clear();
@@ -306,13 +321,7 @@ impl Canvas2d {
     /// message the browser throws for those arguments ([`image_data_rect`]). The host hears of a
     /// refused read too ([`Gfx::canvas_read`]).
     pub fn get_image_data(&mut self, g: &mut dyn Gfx, sx: f64, sy: f64, sw: f64, sh: f64) -> Result<ImageData, String> {
-        let rect = image_data_rect(sx, sy, sw, sh).and_then(|r| {
-            if r[2] * r[3] * 4 > MAX_READ {
-                Err("Failed to execute 'getImageData' on 'CanvasRenderingContext2D': Out of memory at ImageData creation.".into())
-            } else {
-                Ok(r)
-            }
-        });
+        let rect = read_rect(sx, sy, sw, sh);
         self.flush(g);
         let read = g.canvas_read(self.id, rect.as_ref().map(|r| *r).map_err(String::as_str));
         match (rect, read) {
@@ -325,6 +334,16 @@ impl Canvas2d {
                 rgba: vec![0; (r[2] * r[3] * 4) as usize],
             }),
         }
+    }
+
+    /// `canvas.toDataURL('image/png')`, from the host ([`Gfx::canvas_data_url`]): `data:,` for a
+    /// canvas with a side of 0, as a browser gives, or from a host that can't read.
+    pub fn to_data_url(&mut self, g: &mut dyn Gfx) -> String {
+        if self.width == 0 || self.height == 0 {
+            return "data:,".into();
+        }
+        self.flush(g);
+        g.canvas_data_url(self.id, self.width, self.height).unwrap_or_else(|| "data:,".into())
     }
 
     /// The canvas uploaded (`createTexture`, then `updateTexture`): its texture.

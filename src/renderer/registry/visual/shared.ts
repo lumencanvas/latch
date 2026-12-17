@@ -884,10 +884,12 @@ export const textureToDataExecutor: NodeExecutorFn = (ctx: ExecutionContext) => 
 
   const renderer = getThreeShaderRenderer()
 
-  // Get canvas dimensions from texture or use default (image is `{}` in @types/three 0.184)
-  const image = texture.image as { width?: number; height?: number } | undefined
-  const width = image?.width || 512
-  const height = image?.height || 512
+  // Get canvas dimensions from texture or use default (image is `{}` in @types/three 0.184). A
+  // camera's texture holds its <video>, whose width and height (the element's attributes) are 0:
+  // its picture's size is videoWidth × videoHeight, as Snapshot reads it.
+  const image = texture.image as { width?: number; height?: number; videoWidth?: number; videoHeight?: number } | undefined
+  const width = image?.width || image?.videoWidth || 512
+  const height = image?.height || image?.videoHeight || 512
 
   // Create or reuse temp canvas
   if (!textureToDataCanvas) {
