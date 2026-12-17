@@ -210,9 +210,13 @@ contract (how a native flow finds a file or an asset the app keeps in IndexedDB)
 needs the camera, which raises a macOS permission prompt. Both are his to approve.
 - webcam: **done 2026-12-16 (night)** against a scripted camera (tests/helpers/fakeCamera.ts:
   `camOpen`/`camClose`, each frame's upload `gfxVideo`). The shared camera, the back-off and its
-  release are `latch-gfx`'s `Cameras`. No live host opens a camera yet (`Net::camera_open`
-  refuses, so the node says "Webcam access denied"): a live camera (nokhwa or AVFoundation) waits
-  on his OK for the permission prompt.
+  release are `latch-gfx`'s `Cameras`. **Live camera done 2026-12-16 (late night, ca7c9219):**
+  `latch run --features camera` opens real cameras through AVFoundation (macOS; elsewhere still
+  none): BGRA frames cropped and scaled to the ask, as Chrome's crop-and-scale (640 × 480 from a
+  1280 × 720-only FaceTime camera), the newest uploaded once a frame into the Webcam's texture.
+  Checked live on webcam-kaleidoscope (`--png`, `--window`). Not yet: Linux (V4L2) and Windows
+  (Media Foundation) backends; opening blocks the frame loop until the first frame (about 1.4 s
+  here), where the browser's `getUserMedia` doesn't.
 - webcam-snapshot draws the `<video>` into a canvas, which the fakes don't record yet; it
   completes no shipped flow, so it waits.
 
@@ -297,7 +301,7 @@ All of it, ordered by what each unblocks and with a recommendation each, is gath
 1. Decision 3: the 3D route (three.c or another).
 2. ICU, for format-number and array-sort.
 3. The asset contract: how native flows reach files and the app's stored assets.
-4. Camera access on this Mac for the webcam work (a macOS permission prompt).
+4. ~~Camera access on this Mac for the webcam work~~: allowed 2026-12-16; the live camera is in.
 5. CI: libdbus and libudev for a clippy job over `ble`, `gamepad` and `hid`; lavapipe, so the pixel check
    runs in CI.
 6. The sin-free hash for Film Grain and Watercolor (a change on `main`; their look shifts

@@ -41,6 +41,10 @@
 //! On the wall clock, Gamepad nodes read the system's controllers in a `latch` built with
 //! `--features gamepad` (frame by frame, or without it, they see none).
 //!
+//! Webcam nodes open the system's cameras in a `latch` built with `--features camera` (macOS
+//! only so far; the first open asks for camera access, and is refused until it's given). Without
+//! it they find none and say "Webcam access denied". Opening one waits for its first frame.
+//!
 //! A `latch` built with `--features gpu` draws visual nodes on the GPU (Metal, Vulkan, GL or
 //! DX12), frame by frame or on the wall clock; without it they draw nothing, as after a lost
 //! context. A texture prints as nothing in the JSON lines. `--png <dir>` writes every texture

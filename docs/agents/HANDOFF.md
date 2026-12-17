@@ -6,6 +6,77 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-16 (late night): the audit of ICU and webcam, and a live camera (branch `rust-rework`)
+
+He allowed the camera prompt and asked for an audit first. An independent reviewer went through
+e6f62341 (ICU) and 7cd96f8b (webcam, snapshot) in its own worktree, measuring every claim. What
+it found, and what became of each:
+
+1. **Array Sort, Unicode 17/18:** ICU4X's collation data is Unicode 18, Node's ICU 77 is 16; V8
+   sorts characters new since then after Han by code point, ICU4X by script. Measured (two such
+   characters in the corpus, counted as differences) and documented in `latch-intl`.
+2. **Format Number, missing languages:** some 50 of V8's 240 languages (gsw, dz, agq, ...) have
+   no data in ICU4X's compiled set and format with root's. Measured (gsw in the table),
+   documented. Closing it needs data generated for every CLDR locale (icu4x-datagen).
+3. **Aliases and `-u-` keywords:** uz-AF and pa-PK (Arabic script), ur-IN's digits, `nu-fullwide`,
+   arabext's separators and `va-posix` aren't applied. Measured and documented, not fixed.
+4. **Currency spacing:** ICU spaces a code from the number only next to a decimal digit (Nd);
+   hanidec's digits are letters. **Fixed** (`icu_properties`' general category);
+   `zh-u-nu-hanidec` must now match, and it does. The intl budget is 7017 with 1–3 added.
+5. **Flow Store timing:** my "answers by the second frame" table (the previous entry) was a
+   heuristic, and wrong: the recorder has no IndexedDB, so every Store read fails, at a frame
+   set by when the read settles. **Replaced** (2a83f2f7): the recorder logs that frame
+   (`storeSettled`) and the replay answers pending reads Failed from it. The reviewer also
+   found `flowOfNode` kept the first flow's Pinia store for every later flow and answered
+   nothing for 2–7 frames (a lazy import). **Fixed** in the recorder: each flow hands its own
+   store over at once (`__setFlowsForTest`). show-guardian's Store now settles at frame 1.
+   Still true: Store writes are on a real timer that doesn't fire while a flow records, so flow
+   vectors don't test Store persistence (Store's own node vectors do).
+6. **Fake canvas sizes:** happy-dom kept whatever it was given (-20, `true`, 2^31). The fake now
+   sizes as a browser does (WebIDL unsigned long, then HTML's reflection) and logs the number,
+   as the native side does. Tested in `fakeCanvas.test.ts`.
+7. **Snapshot of something that isn't a texture:** checked in Chrome on the dev server (three
+   r187): `renderToCanvas` with a number, a string, `true`, an array or a plain `{ image }` throws
+   `Cannot read properties of undefined (reading 'elements')`. The fake held anything. Now the
+   fake throws it and native Snapshot fails the same way; the recorded stories caught a native
+   without it.
+8. **Raster paths and the transform:** points took the scale at the fill, not as they went in.
+   **Fixed** in `latch-canvas`: paths are kept on the pixels, calls under a factor of 0 are
+   ignored (as Blink does), and a stroke is outlined in the space current at the stroke. No
+   node hit it yet. Six sabotages, all caught (the arc's control points needed an area check).
+
+Minor, left: a Webcam `device` given as an object compares by identity in the browser and
+differs in the replay only; `MAX_READ` refuses a 5000 × 4000 read on purpose. Unproven: a
+`videoWidth` that changes mid-stream, `play()` failing after `getUserMedia`, and the live
+default locale coming from `LANG` (a Finder-launched app has none).
+
+- **Live camera (ca7c9219):** `--features camera` on latch-net and latch-cli, macOS for now.
+  - AVFoundation capture on a thread of its own; frames come as BGRA, cropped and scaled to the
+    size asked for, as Chrome's crop-and-scale gives them. This FaceTime camera only gives
+    1280 × 720, so a preset alone left it at 720p.
+  - The newest frame is kept; `Net::frame` hands it to the renderer (`Gfx::camera_frame`), which
+    uploads it once into the Webcam's texture, flipped as three uploads a video.
+  - Access: authorized opens; not determined asks (macOS's prompt) and is refused until
+    answered, and the node's 3 s back-off asks again. This Terminal already had access.
+  - Checked live: webcam-kaleidoscope at 640 × 480 through `--png` (the picture right way up, in
+    true colour, cropped not squashed) and `--window` (90 frames). The PNGs were deleted after
+    (people in the room).
+  - The renderer's side has a test (8 sabotages, all caught). The AVFoundation code is checked
+    only live.
+  - Opening waits for the first frame (about 1.4 s here), which holds up the frame loop.
+- **Chrome check, done** (the app on `npx vite`, Snap and Print, once he'd allowed Chrome's
+  bubble):
+  - Webcam showed the camera, and Snapshot captured it on the trigger.
+  - Stop stopped the track, and Play asked again at once (the back-off reset).
+  - Chrome answered a 640 × 480 ask with exactly 640 × 480 from this 720p-only camera, the
+    native camera's crop-and-scale. No console errors.
+- **Found, app-side:** Webcam Snapshot asks for `deviceId: { exact: 'default' }` with its
+  default Camera setting. Chrome refuses that for video (OverconstrainedError, measured), so the
+  node never opens a camera unless one is picked. Webcam itself leaves `'default'` out. It's on
+  `main` too.
+
+---
+
 ## 2026-12-16 (night): ICU, webcam and snapshot; 254 nodes, 31 flows (branch `rust-rework`)
 
 He said "make the right calls", so the calls are recorded in `plans/DECISIONS_2026-12-16.md`

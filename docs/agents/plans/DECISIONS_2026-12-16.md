@@ -15,6 +15,8 @@ be made rust into it"). Each was taken as recommended, and any of them can be re
   bellowsjs repo at `v1.0.0`.
 - **Camera:** no macOS permission prompt was raised. Webcam is ported against a scripted camera
   (done the same night, with Snapshot: five more shipped flows); a live camera stays his call.
+  **He allowed the prompt later that night**, and the live camera went in (`--features camera`,
+  macOS, ca7c9219).
 - **The webhid blue-drop bug:** not reported upstream. Filing it is outward-facing, so it stays
   his.
 - **MSRV 1.85 → 1.88:** ICU4X's percent and currency data (`icu_experimental`) needs 1.88. CI
