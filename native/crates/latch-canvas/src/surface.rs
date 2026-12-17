@@ -99,29 +99,38 @@ impl Surface {
             }
             Op::FillRect(x, y, w, h) => {
                 if let Some(r) = rect(*x, *y, *w, *h) {
-                    self.draw(Shape::Region(PathBuilder::from_rect(r)), Some(self.state.fill));
+                    self.draw(Shape::Region(PathBuilder::from_rect(r)), Some(self.state.fill), true);
                 }
             }
             Op::StrokeRect(x, y, w, h) => {
                 if let Some(p) = stroke_rect(*x, *y, *w, *h).and_then(|p| self.outline(&p)) {
-                    self.draw(Shape::Region(p), Some(self.state.stroke));
+                    self.draw(Shape::Region(p), Some(self.state.stroke), true);
                 }
             }
             Op::ClearRect(x, y, w, h) => self.clear_rect(*x, *y, *w, *h),
             Op::BeginPath => self.path.begin(),
             Op::ClosePath => self.path.close(),
-            Op::MoveTo(x, y) => self.path.move_to(*x, *y),
-            Op::LineTo(x, y) => self.path.line_to(*x, *y),
-            Op::Arc(x, y, r, a0, a1) => self.path.arc(*x, *y, *r, *a0, *a1),
-            Op::Rect(x, y, w, h) => self.path.rect(*x, *y, *w, *h),
+            Op::MoveTo(x, y) => self.path.move_to(*x, *y, self.state.scale),
+            Op::LineTo(x, y) => self.path.line_to(*x, *y, self.state.scale),
+            Op::Arc(x, y, r, a0, a1) => self.path.arc(*x, *y, *r, *a0, *a1, self.state.scale),
+            Op::Rect(x, y, w, h) => self.path.rect(*x, *y, *w, *h, self.state.scale),
+            // The path is on the canvas's pixels already.
             Op::Fill => {
                 if let Some(p) = self.path.to_skia() {
-                    self.draw(Shape::Region(p), Some(self.state.fill));
+                    self.draw(Shape::Region(p), Some(self.state.fill), false);
                 }
             }
+            // Stroked in the space the transform makes now (its `lineWidth` scaled with it): the
+            // path taken back into it, outlined, and the outline drawn through the transform.
             Op::Stroke => {
-                if let Some(p) = self.path.to_skia().and_then(|p| self.outline(&p)) {
-                    self.draw(Shape::Region(p), Some(self.state.stroke));
+                let (sx, sy) = self.state.scale;
+                if sx != 0.0
+                    && sy != 0.0
+                    && let Some(p) = self.path.to_skia()
+                    && let Some(p) = p.transform(Transform::from_scale((1.0 / sx) as f32, (1.0 / sy) as f32))
+                    && let Some(p) = self.outline(&p)
+                {
+                    self.draw(Shape::Region(p), Some(self.state.stroke), true);
                 }
             }
             Op::FillText(text, x, y) => self.fill_text(text, *x, *y, fonts),
@@ -154,7 +163,7 @@ impl Surface {
         let line = Line::set(fonts, &st.font, text);
         let (dx, dy) = line.origin(st.text_align, st.text_baseline);
         if let Some(p) = line.outline(x as f32 + dx, y as f32 + dy) {
-            self.draw(Shape::Region(p), Some(self.state.fill));
+            self.draw(Shape::Region(p), Some(self.state.fill), true);
         }
     }
 
@@ -184,15 +193,17 @@ impl Surface {
         path.stroke(&stroke, 1.0)
     }
 
-    fn draw(&mut self, shape: Shape, colour: Option<Rgba>) {
+    /// Draws `shape`: a region in the transform's space (`user`) is mapped to the canvas through
+    /// it; a path's region and an image come mapped already. Nothing under a transform that
+    /// can't be inverted, as Chrome draws.
+    fn draw(&mut self, shape: Shape, colour: Option<Rgba>, user: bool) {
         let Surface { pixmap: Some(canvas), state, .. } = self else { return };
-        // The transform (a scale) maps a region to the canvas; an image comes mapped already.
         let (sx, sy) = state.scale;
         if sx == 0.0 || sy == 0.0 {
             return;
         }
         let shape = match shape {
-            Shape::Region(p) if (sx, sy) != (1.0, 1.0) => {
+            Shape::Region(p) if user && (sx, sy) != (1.0, 1.0) => {
                 let Some(p) = p.transform(Transform::from_scale(sx as f32, sy as f32)) else { return };
                 Shape::Region(p)
             }
@@ -275,7 +286,7 @@ impl Surface {
             (true, crate::state::Smoothing::High) if grows => FilterQuality::Bicubic,
             _ => FilterQuality::Bilinear,
         };
-        self.draw(Shape::Image(px, dest, to, quality), None);
+        self.draw(Shape::Image(px, dest, to, quality), None, false);
     }
 }
 
@@ -524,6 +535,66 @@ mod tests {
         assert_eq!(at(&s, 0, 0), [0, 0, 0, 255]);
         let s = draw_strip(4, &[Op::Scale(0.0, 1.0), Op::FillRect(0.0, 0.0, 4.0, 1.0)]);
         assert_eq!(at(&s, 0, 0), [0, 0, 0, 0]);
+    }
+
+    /// A path takes the transform current as each point goes in (the standard; Blink keeps it on
+    /// the pixels): built under a scale and filled after `restore` it stays scaled, built before a
+    /// scale it doesn't grow at the fill, and under a factor of 0 its calls are ignored. A stroke
+    /// is outlined in the space current at the stroke, so its width scales with it.
+    #[test]
+    fn a_path_takes_the_transform_as_it_is_built() {
+        let black = [0, 0, 0, 255];
+        let none = [0, 0, 0, 0];
+        let row = |s: &Surface| [at(s, 0, 0), at(s, 1, 0), at(s, 2, 0), at(s, 3, 0)];
+        let s = draw_strip(4, &[Op::Save, Op::Scale(2.0, 1.0), Op::Rect(0.0, 0.0, 1.0, 1.0), Op::Restore, Op::Fill]);
+        assert_eq!(row(&s), [black, black, none, none], "scaled as built");
+        let s = draw_strip(4, &[Op::Rect(0.0, 0.0, 1.0, 1.0), Op::Scale(2.0, 1.0), Op::Fill]);
+        assert_eq!(row(&s), [black, none, none, none], "not scaled at the fill");
+        // The moveTo under scale(0, 1) is ignored, not taken to x 0: the lines after it start the
+        // subpath, a triangle in the last pixel alone.
+        let ops = [
+            Op::Save,
+            Op::Scale(0.0, 1.0),
+            Op::MoveTo(3.0, 0.0),
+            Op::Restore,
+            Op::LineTo(4.0, 0.0),
+            Op::LineTo(4.0, 1.0),
+            Op::LineTo(3.0, 1.0),
+            Op::Fill,
+        ];
+        let s = draw_strip(4, &ops);
+        assert_eq!(row(&s)[..3], [none; 3], "ignored under a factor of 0");
+        // A line down x = 4 on a 12-wide canvas, stroked 2 wide after scale(2, 1): x 2 to 6 there.
+        let mut s = Surface::new(12, 1);
+        for op in [
+            Op::MoveTo(4.0, -1.0),
+            Op::LineTo(4.0, 2.0),
+            Op::Set(Prop::LineWidth, Value::Num(2.0)),
+            Op::Scale(2.0, 1.0),
+            Op::Stroke,
+        ] {
+            s.apply(&op, &mut NoImages, &mut crate::Fonts::none());
+        }
+        let covered: Vec<u32> = (0..12).filter(|&x| at(&s, x, 0)[3] > 0).collect();
+        assert_eq!(
+            covered,
+            vec![2, 3, 4, 5],
+            "the line where it was built, its width scaled by the stroke's transform"
+        );
+        // An arc built under a scale is the ellipse it makes.
+        let mut s = Surface::new(12, 6);
+        for op in
+            [Op::Scale(3.0, 1.0), Op::Arc(2.0, 3.0, 1.5, 0.0, std::f64::consts::TAU), Op::Scale(0.5, 1.0), Op::Fill]
+        {
+            s.apply(&op, &mut NoImages, &mut crate::Fonts::none());
+        }
+        let covered: Vec<u32> = (0..12).filter(|&x| at(&s, x, 3)[3] > 0).collect();
+        assert_eq!(covered, (1..=10).collect::<Vec<_>>(), "x 1.5 to 10.5");
+        assert_eq!((at(&s, 6, 0)[3], at(&s, 6, 5)[3]), (0, 0), "y 1.5 to 4.5: a radius of 1.5 that way");
+        let area: f64 =
+            (0..12).flat_map(|x| (0..6).map(move |y| (x, y))).map(|(x, y)| f64::from(at(&s, x, y)[3]) / 255.0).sum();
+        let ellipse = std::f64::consts::PI * 4.5 * 1.5;
+        assert!((area - ellipse).abs() < 0.3, "{area} px filled, the ellipse's {ellipse}");
     }
 
     #[test]
