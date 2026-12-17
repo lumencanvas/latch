@@ -14,7 +14,7 @@ use latch_core::net::{
     Listener, Message, MidiEvent, MidiPort, Mqtt, Net, Reply, Request, SerialEvent, SerialIo, SerialPortInfo, Settled,
     Socket, SocketEvent, Status, StoreRead, Ticket,
 };
-use latch_core::net::{Camera, CameraAsk, DeckEvent, DeckInfo};
+use latch_core::net::{Camera, CameraAsk, DeckEvent, DeckInfo, Picture, PictureLoad};
 use latch_value::Value;
 use latch_value::object::get as prop;
 use latch_value::tagged::decode;
@@ -58,6 +58,14 @@ pub struct RecordedNet {
     /// Asset library lookups (`getAssetUrl`), in the order asked: the id, and whether it's still
     /// waiting (`None`), answered (`assetUrl`, before the next frame) or taken by the node.
     asset_asks: Vec<(String, Option<Option<Option<String>>>)>,
+    /// Picture loads by ticket (from 1): waiting, ended as the recording says (`imageLoad`,
+    /// `imageFail`, before a frame), or told to the node (or dropped by it), after which what the
+    /// recording says of it is dropped, as an `<img>`'s late event reaches nothing. An empty URL
+    /// isn't logged or numbered, and fails when the recording says those did
+    /// (`emptyImagesFailed`, before the next frame).
+    images: Vec<ImageSlot>,
+    /// The ticket of each numbered load (`imgSrc`'s n, from 1).
+    image_numbers: Vec<Ticket>,
     /// Reads of Store's table, in the order asked: the id, and how it went once the recording
     /// says (`storeGot`, before the next frame); taken by the node at most once.
     store_reads: Vec<(String, Option<Option<StoreRead>>)>,
@@ -312,6 +320,15 @@ impl RecordedNet {
     }
 }
 
+#[derive(Clone, Copy)]
+enum ImageSlot {
+    Waiting,
+    /// An empty URL's, whose `error` was queued as it was set.
+    Empty,
+    Ended(PictureLoad),
+    Done,
+}
+
 /// A recorded outcome: `{ ok: value }` or `{ error: [name, message] }`.
 fn settled(outcome: &Value) -> Result<Value, DomError> {
     match latch_value::object::get(outcome, "error").into_owned() {
@@ -523,6 +540,30 @@ impl RecordedNet {
                 });
             } else if let Some(n) = e.get("fail") {
                 *self.fetch_slot(n) = Some(Fetched::Failed(text(&e["error"])));
+            } else if e.get("emptyImagesFailed").is_some() {
+                for slot in &mut self.images {
+                    if matches!(slot, ImageSlot::Empty) {
+                        *slot = ImageSlot::Ended(PictureLoad::Failed);
+                    }
+                }
+            } else if e.get("imageLoad").is_some() || e.get("imageFail").is_some() {
+                let load = e.get("imageLoad").or(e.get("imageFail")).map(index).unwrap();
+                let made = self.image_numbers.len();
+                let ticket = *self
+                    .image_numbers
+                    .get(load.wrapping_sub(1))
+                    .unwrap_or_else(|| panic!("the recording ends picture load {load}, but the node made {made}"));
+                let slot = &mut self.images[ticket as usize - 1];
+                if matches!(slot, ImageSlot::Waiting) {
+                    *slot = ImageSlot::Ended(match e.get("size") {
+                        Some(s) => PictureLoad::Loaded(Picture {
+                            n: load as u32,
+                            width: index(&s[0]) as u32,
+                            height: index(&s[1]) as u32,
+                        }),
+                        None => PictureLoad::Failed,
+                    });
+                }
             } else if let Some(a) = e.get("assetUrl") {
                 // The library's answer to the oldest ask for that id still waiting.
                 let id = text(&a[0]);
@@ -819,6 +860,33 @@ impl Net for RecordedNet {
 
     fn answered(&mut self, ticket: Ticket) -> Option<Result<Value, String>> {
         self.answers.get_mut(ticket as usize).and_then(Option::take)
+    }
+
+    /// As the fake logs it (`imgSrc`, numbered from 1); ended when the recording says.
+    fn image_load(&mut self, url: &str, cross_origin: Option<&str>) -> Ticket {
+        if url.is_empty() {
+            self.images.push(ImageSlot::Empty);
+            return self.images.len() as Ticket;
+        }
+        self.images.push(ImageSlot::Waiting);
+        let ticket = self.images.len() as Ticket;
+        self.image_numbers.push(ticket);
+        let n = self.image_numbers.len();
+        self.call("imgSrc", [Value::Num(n as f64), url.into(), cross_origin.map_or(Value::Null, Value::from)]);
+        ticket
+    }
+
+    fn image_loaded(&mut self, ticket: Ticket) -> Option<PictureLoad> {
+        let slot = self.images.get_mut((ticket as usize).wrapping_sub(1))?;
+        let ImageSlot::Ended(end) = *slot else { return None };
+        *slot = ImageSlot::Done;
+        Some(end)
+    }
+
+    fn image_cancel(&mut self, ticket: Ticket) {
+        if let Some(slot) = self.images.get_mut((ticket as usize).wrapping_sub(1)) {
+            *slot = ImageSlot::Done;
+        }
     }
 
     /// As the fake logs it (`assetUrl`); answered when the recording says.
@@ -1730,6 +1798,24 @@ impl Gfx for RecordedNet {
         }
         self.gfx.data_freed(texture);
         self.calls.push(Value::array(vec!["gfxDispose".into(), texture.clone()]));
+    }
+
+    /// As fakeGfx logs it (`gfxImage`): the texture, its size, and the picture it came from.
+    fn image_texture(&mut self, owner: &str, picture: &Picture) -> Option<Value> {
+        if self.gfx_expected.front().is_some_and(|c| c[0] == "gfxImage") {
+            self.gfx_expected.pop_front();
+        }
+        let (w, h) = (f64::from(picture.width), f64::from(picture.height));
+        let texture = self.gfx.image(owner, w, h);
+        let details =
+            obj(vec![("w", Value::Num(w)), ("h", Value::Num(h)), ("image", format!("image#{}", picture.n).into())]);
+        self.calls.push(Value::array(vec!["gfxImage".into(), texture.clone(), details]));
+        Some(texture)
+    }
+
+    /// As fakeGfx logs it (`gfxDispose`).
+    fn image_texture_free(&mut self, texture: &Value) {
+        self.data_texture_free(texture);
     }
 
     /// As fakeGfx logs it (`gfxVideo`): the texture, its size, and the `<video>` it came from.

@@ -233,6 +233,17 @@ export type NetEvent =
   | { camera: [number, number] | null }
   /** Asking for the camera fails from here with this `[name, message]` (a refused permission), or not. */
   | { cameraFail: [string, string] | null }
+  /**
+   * Picture load n (tests/helpers/fakeImage.ts) settles before this frame: loaded at `[w, h]`
+   * (`load`), or not (`error`).
+   */
+  | { imageLoad: number; size: [number, number] }
+  | { imageFail: number }
+  /**
+   * Logged, not scripted: the pictures given an empty URL in the last frame fired their `error`
+   * (queued as the URL was set; tests/helpers/fakeImage.ts).
+   */
+  | { emptyImagesFailed: true }
   /** `getGamepads()` throwing from here (a page whose permissions policy forbids it), or not. */
   | { gamepadsFail: [string, string] | null }
   /** Whether an Output Window's window is open from here (not logged: each query's answer is). */
@@ -418,6 +429,13 @@ export type NetCall =
   | ['camOpen', { w: unknown; h: unknown; device: unknown; exact: boolean }, { ok: [number, number, number] } | { error: [string, string] }]
   /** A camera stream's track stopped. */
   | ['camClose', number]
+  /**
+   * `img.src = url` (tests/helpers/fakeImage.ts): load n, the URL as set and the element's
+   * `crossOrigin` as Chrome reflects it.
+   */
+  | ['imgSrc', number, string, string | null]
+  /** A texture made of a loaded picture (`createTexture(img, owner)`): its size and the picture. */
+  | ['gfxImage', unknown, { w: number; h: number; image: string }]
   /** Such a texture's `dispose()`. */
   | ['gfxDispose', unknown]
   /**

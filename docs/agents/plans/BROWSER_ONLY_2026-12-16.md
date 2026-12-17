@@ -69,9 +69,10 @@ sends landmarks over CLASP, which is the split-flow case N5 was planned for.
   audio-player, sfz-instrument, bellows-soundfont, and image-fx-lut's library `.cube` files
   (LUT FX itself is native since 2026-12-16: its looks, `.cube` files by URL, and the library
   lookup, which a native host answers "not there" until the contract says where files live);
-- PNG bytes: snapshot and texture-to-data. Chrome's encoder can't be matched byte for byte, so
-  he must decide whether the pixels or the bytes are the contract;
-- camera: webcam and webcam-snapshot, which also need his OK for the macOS camera prompt.
+- PNG bytes: snapshot and texture-to-data. **Decided 2026-12-16: the pixels are the contract;
+  both are native** (texture-to-data on 2026-12-17's count);
+- camera: webcam and webcam-snapshot. **He allowed the prompt; both are native**, with a live
+  camera on macOS (`--features camera`).
 
 Recommendation: settle the contract next. It is the largest unblocker after 3D.
 

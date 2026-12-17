@@ -44,6 +44,7 @@ import 'conduyt-js/modules/stepper'
 import boardSpec from '@/registry/conduyt/conduyt-board/node'
 import { installFakeCanvas } from '../../helpers/fakeCanvas'
 import { installFakeVideo } from '../../helpers/fakeCamera'
+import { installFakeImage } from '../../helpers/fakeImage'
 
 const net = vi.hoisted(() => ({ store: undefined as unknown }))
 vi.mock('@/stores/connections', () => ({ useConnectionsStore: () => net.store }))
@@ -216,6 +217,7 @@ describe.skipIf(!recorder)('network stories', () => {
   // The overlays' 2D canvases (happy-dom has none), logged into the renderer's uploads and reads.
   installFakeCanvas((ops, rect) => fake.gfx.canvasRead(ops, rect))
   installFakeVideo()
+  installFakeImage(() => fake.images)
   output.fake = fake
   const ids = Object.keys(mods)
     .map((file) => ({ file, id: file.split('/').at(-2) ?? '' }))

@@ -176,6 +176,16 @@ pub trait Gfx: Send {
     fn camera_frame(&mut self, _camera: u32, _width: u32, _height: u32, _rgba: &[u8]) {}
     /// A camera closed: its frames are no longer kept.
     fn camera_gone(&mut self, _camera: u32) {}
+    /// `createTexture(img, owner)`: a texture of a loaded picture, uploaded once, sampled
+    /// linearly: its value, or `None` from a renderer that has none.
+    fn image_texture(&mut self, _owner: &str, _picture: &crate::net::Picture) -> Option<Value> {
+        None
+    }
+    /// Such a texture's `dispose()`.
+    fn image_texture_free(&mut self, _texture: &Value) {}
+    /// A picture's pixels (RGBA, unpremultiplied, top row first) from a host that loads pictures,
+    /// before the load is told: what a texture made of it shows. Kept until one is.
+    fn picture_pixels(&mut self, _picture: u32, _width: u32, _height: u32, _rgba: Vec<u8>) {}
     /// `getImageData` of `rect` (`[x, y, w, h]`, both sides positive, as
     /// [`crate::canvas::image_data_rect`] gives it) on `canvas` as it stands: RGBA, unpremultiplied,
     /// top row first, transparent black outside the canvas. `Err` is a read the browser refused (the
@@ -241,6 +251,8 @@ pub struct Targets {
     /// Textures of pixels not yet freed, and how many each owner has had.
     datas: std::collections::HashSet<String>,
     datas_made: HashMap<String, u64>,
+    /// How many picture textures each owner has had (kept with the textures of pixels).
+    images_made: HashMap<String, u64>,
     /// Every canvas texture's `version` (freed ones too, as a held three texture keeps its own).
     versions: HashMap<String, f64>,
     /// Freed textures, oldest first: each keeps its size (a freed three texture keeps its `image`)
@@ -316,6 +328,19 @@ impl Targets {
         let n = self.datas_made.entry(owner.to_owned()).or_insert(0);
         *n += 1;
         let name = format!("{owner}/data{n}");
+        self.sizes.insert(name.clone(), (w, h));
+        self.datas.insert(name.clone());
+        self.versions.insert(name.clone(), 1.0);
+        texture(&name)
+    }
+
+    /// A new texture of a picture for `owner`: `<owner>/image<n>`, n counting the owner's, as
+    /// fakeGfx names them. Uploaded once, no render target, and freed as a texture of pixels is
+    /// ([`Targets::data_freed`]).
+    pub fn image(&mut self, owner: &str, w: f64, h: f64) -> Value {
+        let n = self.images_made.entry(owner.to_owned()).or_insert(0);
+        *n += 1;
+        let name = format!("{owner}/image{n}");
         self.sizes.insert(name.clone(), (w, h));
         self.datas.insert(name.clone());
         self.versions.insert(name.clone(), 1.0);

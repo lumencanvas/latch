@@ -27,6 +27,7 @@ import { parseUniformsFromCode, SHADER_PRESETS } from '@/services/visual/ShaderP
 import { FX_PRESETS } from '@/services/visual/fx'
 import { installFakeCanvas } from '../../helpers/fakeCanvas'
 import { installFakeVideo } from '../../helpers/fakeCamera'
+import { installFakeImage } from '../../helpers/fakeImage'
 // Loaded up front: a lazily imported module draws random numbers and reads the clocks as it
 // evaluates, and the first case to load it would record those as the node's.
 import '@/engine/executors/clasp'
@@ -338,6 +339,8 @@ describe.skipIf(!recorder)('vector grid', () => {
   // The Webcam asks the scripted camera (none here) and plays it in a fake <video>.
   Object.defineProperty(navigator, 'mediaDevices', { value: fake.cameras.mediaDevices, configurable: true })
   installFakeVideo()
+  // Image Loader's pictures: logged, and never settling (a grid scripts none).
+  installFakeImage(() => fake.images)
   const ids = Object.keys(mods)
     .map((file) => ({ file, id: file.split('/').at(-2) ?? '' }))
     .filter(({ id }) => recorder?.wants(id))

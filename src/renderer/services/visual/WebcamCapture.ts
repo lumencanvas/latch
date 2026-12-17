@@ -30,6 +30,12 @@ class WebcamCaptureService {
   private _width = 640
   private _height = 480
   private _listeners: Set<() => void> = new Set()
+  /**
+   * Counts `stop()`s. A start that finds it moved while it waited (Stop, or another start, during
+   * the permission prompt or `play()`) is stale: it lets its camera go and leaves things as they
+   * are, or the camera stayed on with nothing to stop it.
+   */
+  private _generation = 0
 
   /**
    * Initialize the webcam service
@@ -67,6 +73,7 @@ class WebcamCaptureService {
   async start(deviceId?: string, width = 640, height = 480): Promise<void> {
     // Stop existing stream
     this.stop()
+    const generation = this._generation
 
     this._width = width
     this._height = height
@@ -88,7 +95,12 @@ class WebcamCaptureService {
         video: videoConstraints,
       }
 
-      this._stream = await navigator.mediaDevices.getUserMedia(constraints)
+      const stream = await navigator.mediaDevices.getUserMedia(constraints)
+      if (generation !== this._generation) {
+        stream.getTracks().forEach((track) => track.stop())
+        return
+      }
+      this._stream = stream
       this._currentDevice = deviceId ?? 'default'
 
       // Create video element
@@ -97,6 +109,8 @@ class WebcamCaptureService {
       this._video.playsInline = true
       this._video.muted = true
       await this._video.play()
+      // Stopped while it started to play: stop() has let the stream go.
+      if (generation !== this._generation) return
 
       // Get actual dimensions
       this._width = this._video.videoWidth || width
@@ -111,6 +125,8 @@ class WebcamCaptureService {
       console.log(`[WebcamCapture] Started: ${this._width}x${this._height}`)
       this.notifyListeners()
     } catch (error) {
+      // A stale start's play() rejects as stop() takes its stream away: that's no failure.
+      if (generation !== this._generation) return
       console.error('[WebcamCapture] Failed to start:', error)
       throw error
     }
@@ -120,6 +136,7 @@ class WebcamCaptureService {
    * Stop capturing
    */
   stop(): void {
+    this._generation++
     if (this._stream) {
       this._stream.getTracks().forEach(track => track.stop())
       this._stream = null

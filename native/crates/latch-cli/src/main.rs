@@ -4,8 +4,8 @@
 //! latch check <flow.latch>                     what would run, what can't, and why
 //! latch run <flow.latch> [--frames N] [--fps F] [--seed N] [--only id,id] [--allow-missing]
 //!                         [--realtime] [--connections <file>] [--serial <port>] [--ble <device>]
-//!                         [--stream-deck <serial|model|any>] [--png <dir>] [--window [node,...]]
-//!                         [--fullscreen]
+//!                         [--stream-deck <serial|model|any>] [--assets <dir>] [--png <dir>]
+//!                         [--window [node,...]] [--fullscreen]
 //! ```
 //!
 //! `run` prints one JSON line per frame: `{"frame":1,"t":0.016…,"outputs":{node:{port:value}}}`,
@@ -37,6 +37,13 @@
 //! its model (`Stream Deck MK.2`), or `any`. A Stream Deck node without a deck takes it at its
 //! first frame, as if Choose had been clicked, and looks again every few seconds while none is
 //! plugged in. It implies `--realtime`, and needs a `latch` built with `--features hid`.
+//!
+//! `--assets` is the asset library: a folder of `<id>.<ext>` files, the desktop app's own layout
+//! (`~/Library/Application Support/LATCH/assets` on a Mac), so a flow made there runs as it is.
+//! A node's library asset is that file (Image Loader's picture, LUT FX's `.cube`); without the
+//! flag, or the file, the library doesn't have it, as a browser that lacks it. It implies
+//! `--realtime`. On the wall clock, pictures load from `data:` and `http(s):` URLs with or
+//! without it; frame by frame the flow stays offline, and nothing loads.
 //!
 //! On the wall clock, Gamepad nodes read the system's controllers in a `latch` built with
 //! `--features gamepad` (frame by frame, or without it, they see none).
@@ -80,8 +87,8 @@ const USAGE: &str = "usage:
   latch check <flow.latch>
   latch run <flow.latch> [--frames N] [--fps F] [--seed N] [--only id,id] [--allow-missing]
                          [--realtime] [--connections <file>] [--serial <port>] [--ble <device>]
-                         [--stream-deck <serial|model|any>] [--png <dir>] [--window [node,...]]
-                         [--fullscreen]";
+                         [--stream-deck <serial|model|any>] [--assets <dir>] [--png <dir>]
+                         [--window [node,...]] [--fullscreen]";
 
 struct RunArgs {
     frames: u64,
@@ -94,6 +101,8 @@ struct RunArgs {
     serial: Option<String>,
     ble: Option<String>,
     stream_deck: Option<String>,
+    /// `--assets`: the asset library's folder.
+    assets: Option<String>,
     png: Option<String>,
     /// `--window`: the outputs shown (Main Output and Output Window ids; none for the flow's
     /// first Main Output).
@@ -143,6 +152,7 @@ fn parse_run_args(rest: &[String]) -> Result<RunArgs, String> {
         serial: None,
         ble: None,
         stream_deck: None,
+        assets: None,
         png: None,
         window: None,
         fullscreen: false,
@@ -186,6 +196,14 @@ fn parse_run_args(rest: &[String]) -> Result<RunArgs, String> {
                     return Err("--stream-deck needs a latch built with USB HID (cargo build --features hid)".into());
                 }
                 out.stream_deck = Some(value()?.clone());
+                out.realtime = true;
+            }
+            "--assets" => {
+                let dir = value()?.clone();
+                if !std::path::Path::new(&dir).is_dir() {
+                    return Err(format!("--assets {dir}: not a folder"));
+                }
+                out.assets = Some(dir);
                 out.realtime = true;
             }
             "--png" => {
@@ -314,6 +332,7 @@ fn prepare(
         }
         let net = live::LiveNet::new(configs)
             .with_serial(args.serial.clone())
+            .with_assets(args.assets.as_ref().map(std::path::PathBuf::from))
             .with_gfx(gfx)
             .with_windows(windows)
             .with_chat(Some(std::sync::Arc::new(latch_code::ai_endpoint::QuickJsChat)));

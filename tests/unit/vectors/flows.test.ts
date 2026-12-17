@@ -62,6 +62,7 @@ import { encodeValue, VECTOR_FORMAT } from '../../helpers/vectorRecorder'
 import { FakeGfx } from '../../helpers/fakeGfx'
 import { installFakeCanvas } from '../../helpers/fakeCanvas'
 import { FakeCameras, installFakeVideo } from '../../helpers/fakeCamera'
+import { FakeImages, installFakeImage } from '../../helpers/fakeImage'
 import type { FlowFrame, FlowVectorFile, RecordedStep, ScriptStep } from '../../helpers/vectorFormat'
 
 const gfx = vi.hoisted(() => ({ renderer: undefined as unknown }))
@@ -187,6 +188,9 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
   let cameras = new FakeCameras(() => {})
   Object.defineProperty(navigator, 'mediaDevices', { get: () => cameras.mediaDevices, configurable: true })
   installFakeVideo()
+  // Pictures: a flow scripts none, so a load never settles (here and in the replay).
+  const images = new FakeImages(() => {})
+  installFakeImage(() => images)
   it.each(flowsToRecord())('$name', async ({ name, source, doc, frames: frameCount }) => {
     setActivePinia(createPinia())
     const store = useNodesStore()

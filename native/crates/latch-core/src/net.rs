@@ -478,6 +478,26 @@ pub trait Net: Send {
     /// A camera stream's track stopped (`track.stop()`).
     fn camera_close(&mut self, _camera: u32) {}
 
+    // ── Pictures (`<img>`) ───────────────────────────────────────────────────────────────────
+    //
+    // A picture loads as an `<img>` does: `src` set, then `load` or `error` between frames. A host
+    // that decodes pictures hands the pixels to its renderer ([`crate::gfx::Gfx::picture_pixels`])
+    // before it tells of the load, so a node can make a texture of it at once
+    // ([`crate::gfx::Gfx::image_texture`]).
+
+    /// `img.src = url` on a new `<img>` whose `crossOrigin` reflects as `cross_origin`
+    /// (`anonymous`, `use-credentials`, or none): a load started. A host without pictures fails
+    /// every load.
+    fn image_load(&mut self, _url: &str, _cross_origin: Option<&str>) -> Ticket {
+        0
+    }
+    /// Load `ticket`'s end once it has one (`load` or `error`), told once.
+    fn image_loaded(&mut self, _ticket: Ticket) -> Option<PictureLoad> {
+        Some(PictureLoad::Failed)
+    }
+    /// Load `ticket` no longer wanted (its node stopped): whatever it ends with is dropped.
+    fn image_cancel(&mut self, _ticket: Ticket) {}
+
     /// `updateOutputSurface(id, texture)` (services/output/surface.ts): what an output shows,
     /// once a frame, or `None` for no input. A window host draws it; a headless one keeps it.
     fn output_surface(&mut self, id: &str, texture: Option<&Value>) {
@@ -540,6 +560,22 @@ impl Camera {
     pub fn video(&self) -> Value {
         Value::Opaque(format!("handle:video#{}", self.n))
     }
+}
+
+/// A loaded picture: the host's number for its load (`image#<n>`, as the recordings name it)
+/// and its natural size.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Picture {
+    pub n: u32,
+    pub width: u32,
+    pub height: u32,
+}
+
+/// How a picture's load ended: its `load` event, or its `error`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PictureLoad {
+    Loaded(Picture),
+    Failed,
 }
 
 /// A controller as `navigator.getGamepads()` lists it (Standard Gamepad layout).

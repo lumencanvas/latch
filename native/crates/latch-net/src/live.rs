@@ -19,8 +19,8 @@ use std::time::Duration;
 use crate::chat::host::{ChatConnection, ChatHost, NoChat};
 use crate::http_conn;
 use latch_core::net::{
-    AiEndpoint, ChatStep, Connection, Fetched, Http, Listener, Message, Mqtt, Net, Request, Settled, Socket,
-    SocketEvent, Status, StoreRead, Ticket,
+    AiEndpoint, ChatStep, Connection, Fetched, Http, Listener, Message, Mqtt, Net, Picture, PictureLoad, Request,
+    Settled, Socket, SocketEvent, Status, StoreRead, Ticket,
 };
 use latch_value::number::{to_js_string, to_number};
 use latch_value::{Value, json};
@@ -232,6 +232,9 @@ impl LiveConn {
 /// Where a request's thread files how it ended, for the node to take once.
 type Slot<T> = Arc<Mutex<Option<T>>>;
 
+/// A picture decoded (its size and RGBA rows, top first), or not.
+type Decoded = Result<(u32, u32, Vec<u8>), ()>;
+
 /// A host's real connections.
 pub struct LiveNet {
     conns: Vec<LiveConn>,
@@ -279,6 +282,13 @@ pub struct LiveNet {
     /// Each read of the table, answered as asked and taken by the next poll (between frames, as
     /// IndexedDB answers after the frame).
     store_reads: Tickets<StoreRead>,
+    /// The asset folder (`--assets`) and the URLs handed out for its files.
+    assets: crate::assets::Assets,
+    /// Each library ask, answered as asked and taken by the next poll.
+    asset_answers: Tickets<Option<String>>,
+    /// Each picture loading: its number, and its pixels or failure, filed when decoded.
+    pictures: Tickets<(u32, Slot<Decoded>)>,
+    pictures_made: u32,
 }
 
 impl LiveNet {
@@ -311,6 +321,10 @@ impl LiveNet {
             settling: Vec::new(),
             store_rows: HashMap::new(),
             store_reads: Tickets::default(),
+            assets: crate::assets::Assets::default(),
+            asset_answers: Tickets::default(),
+            pictures: Tickets::default(),
+            pictures_made: 0,
         };
         for config in configs {
             net.current.insert(config.id().to_owned(), net.conns.len());
@@ -325,6 +339,13 @@ impl LiveNet {
             });
         }
         net
+    }
+
+    /// The folder of the asset library (`--assets`): `<id>.<ext>` files, the desktop app's layout.
+    /// None: no library, as a browser without the assets.
+    pub fn with_assets(mut self, dir: Option<std::path::PathBuf>) -> LiveNet {
+        self.assets = crate::assets::Assets::new(dir);
+        self
     }
 
     /// The serial port every Serial Port node's chooser picks (the browser asks the user).
@@ -583,6 +604,14 @@ fn send(r: &Request) -> Fetched {
     }
 }
 
+/// A picture's bytes over HTTP(S): a 2xx response's body, else nothing (the `error` event).
+fn get_bytes(url: &str) -> Result<Vec<u8>, String> {
+    let agent: ureq::Agent =
+        ureq::Agent::config_builder().http_status_as_error(true).tls_config(fetch_tls()).build().into();
+    let mut response = agent.get(url).call().map_err(|e| e.to_string())?;
+    response.body_mut().with_config().limit(256 * 1024 * 1024).read_to_vec().map_err(|e| e.to_string())
+}
+
 impl Net for LiveNet {
     fn pointer(&mut self) -> latch_core::input::PointerState {
         self.windows().map(|w| w.pointers.output.state.clone()).unwrap_or_default()
@@ -639,6 +668,18 @@ impl Net for LiveNet {
     fn fetch(&mut self, request: Request) -> Ticket {
         let slot = Arc::new(Mutex::new(None));
         let ticket = self.fetches.add(slot.clone());
+        // A `data:` URL or the library's file: read now, there by the next poll.
+        if let Some(bytes) = self.assets.local(&request.url) {
+            *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(match bytes {
+                Ok(bytes) => Fetched::Response {
+                    status: 200.0,
+                    content_type: crate::assets::data_url(&request.url).map(|(mime, _)| mime).unwrap_or_default(),
+                    text: String::from_utf8_lossy(&bytes).into_owned(),
+                },
+                Err(message) => Fetched::Failed(message),
+            });
+            return ticket;
+        }
         std::thread::spawn(move || {
             let fetched = send(&request);
             *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(fetched);
@@ -900,8 +941,14 @@ impl Net for LiveNet {
     }
 
     #[cfg(feature = "camera")]
+    /// The camera's first frame goes to the renderer at once: a node that opens a camera draws
+    /// it that frame, as the browser's `<video>` has a picture once `play()` resolves.
     fn camera_open(&mut self, ask: &latch_core::net::CameraAsk) -> Result<latch_core::net::Camera, (String, String)> {
-        self.cameras.open(ask)
+        let camera = self.cameras.open(ask)?;
+        if let Some(g) = self.gfx.as_mut() {
+            self.cameras.fresh(|n, w, h, rgba| g.camera_frame(n, w, h, rgba));
+        }
+        Ok(camera)
     }
 
     #[cfg(feature = "camera")]
@@ -921,6 +968,60 @@ impl Net for LiveNet {
 
     fn busy(&self) -> bool {
         !self.lingering.is_empty()
+    }
+
+    /// The folder's file, answered at once and taken by the node's next poll.
+    fn asset_ask(&mut self, id: &str) -> Ticket {
+        let url = self.assets.url(id);
+        self.asset_answers.add(url)
+    }
+
+    fn asset_answer(&mut self, ticket: Ticket) -> Option<Option<String>> {
+        self.asset_answers.remove(ticket)
+    }
+
+    /// A `data:` URL or the library's file decodes now, so it's there by the next frame; a network
+    /// picture on a thread of its own. Cross Origin isn't checked: a native host has no origin.
+    fn image_load(&mut self, url: &str, _cross_origin: Option<&str>) -> Ticket {
+        self.pictures_made += 1;
+        let slot: Slot<Decoded> = Arc::new(Mutex::new(None));
+        let ticket = self.pictures.add((self.pictures_made, slot.clone()));
+        let decode =
+            |bytes: Result<Vec<u8>, String>| bytes.ok().and_then(|b| crate::assets::decode_picture(&b).ok()).ok_or(());
+        match self.assets.local(url) {
+            Some(bytes) => *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(decode(bytes)),
+            None if url.starts_with("http:") || url.starts_with("https:") => {
+                let url = url.to_owned();
+                std::thread::spawn(move || {
+                    let picture = decode(get_bytes(&url));
+                    *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(picture);
+                });
+            }
+            // An empty or relative URL, or one no host here serves: the `error` event.
+            None => *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(Err(())),
+        }
+        ticket
+    }
+
+    fn image_loaded(&mut self, ticket: Ticket) -> Option<PictureLoad> {
+        let (n, slot) = self.pictures.get(ticket)?;
+        let n = *n;
+        let filed = slot.lock().unwrap_or_else(|e| e.into_inner()).take()?;
+        self.pictures.remove(ticket);
+        Some(match filed {
+            Ok((width, height, rgba)) => {
+                if let Some(g) = self.gfx.as_deref_mut() {
+                    g.picture_pixels(n, width, height, rgba);
+                }
+                PictureLoad::Loaded(Picture { n, width, height })
+            }
+            Err(()) => PictureLoad::Failed,
+        })
+    }
+
+    /// The thread runs on to its end and files it where no one looks.
+    fn image_cancel(&mut self, ticket: Ticket) {
+        self.pictures.remove(ticket);
     }
 
     fn store_get(&mut self, id: &str) -> Ticket {

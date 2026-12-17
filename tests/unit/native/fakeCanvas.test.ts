@@ -203,7 +203,7 @@ describe('reading a drawn canvas back', () => {
       [[0, 0, 3e9, 1], "Value is outside the 'long' value range."],
       [[0, 0, -0.5, 1], 'The source width is 0.'],
       [[0, 0, 1, null], 'The source height is 0.'],
-      [[0, 0, 5000, 5000], 'Out of memory at ImageData creation.'],
+      [[0, 0, 20000, 16000], 'Out of memory at ImageData creation.'],
     ]
     for (const [args, why] of refused) expect(() => (g.getImageData as (...a: unknown[]) => unknown)(...args)).toThrow(at + why)
     expect(calls[0]).toEqual(['gfxCanvasRead', 1, [['width', 8], ['height', 4]], at + "Value is not of type 'long'."])
@@ -220,10 +220,15 @@ describe('reading a drawn canvas back', () => {
     gfx.reset()
     const { c, g } = canvas(6, 3)
     r.renderToCanvas(tex, c)
-    // No pixels read: a tag, refused as Chrome refuses the arguments.
-    expect(nameOf(g.getImageData(0, 0, 6, 3))).toBe('image-data-of#texture#held')
+    // No pixels read: a tag, a new one each time, refused as Chrome refuses the arguments. Shaped
+    // as Chrome 150's ImageData (measured): an own `data` only, the size on the prototype.
+    const tag = g.getImageData(0, 0, 6, -3)
+    expect(nameOf(tag)).toBe('image-data-1-of#texture#held')
+    expect([tag.width, tag.height, Object.keys(tag), Object.hasOwn(tag, 'width')]).toEqual([6, 3, ['data'], false])
+    expect(() => tag.data).toThrow(/pixels/)
+    expect(nameOf(g.getImageData(0, 0, 6, 3))).toBe('image-data-2-of#texture#held')
     expect(() => g.getImageData(0, 0, 0, 3)).toThrow('The source width is 0.')
-    expect(() => g.getImageData(0, 0, 5000, 5000)).toThrow('Out of memory at ImageData creation.')
+    expect(() => g.getImageData(0, 0, 20000, 16000)).toThrow('Out of memory at ImageData creation.')
     expect(calls).toEqual([])
     expect(c.toDataURL('image/png')).toBe('data:image/png;base64,canvas-read-1')
     expect(c.toDataURL()).toBe('data:image/png;base64,canvas-read-2')

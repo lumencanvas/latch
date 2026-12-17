@@ -120,6 +120,7 @@
   "image-fx-tile",
   "image-fx-tilt-shift",
   "image-fx-zoom-blur",
+  "image-loader",
   "in-range",
   "integral",
   "interval",

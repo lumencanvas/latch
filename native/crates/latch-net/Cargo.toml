@@ -36,6 +36,8 @@ gilrs = { version = "0.11", optional = true }
 # Windows HID API, hidraw with libudev. Key images are JPEG, as the browser's canvas makes them.
 hidapi = { version = "2.6", default-features = false, features = ["linux-static-hidraw", "macos-shared-device"], optional = true }
 jpeg-encoder = { version = "0.6", optional = true }
+# Pictures (`<img>`: Image Loader): PNG, JPEG, GIF, WebP and BMP.
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp"], optional = true }
 
 # Cameras (`camera`): AVFoundation on macOS, frames asked for as BGRA (no decoding).
 [target.'cfg(target_os = "macos")'.dependencies]
@@ -54,7 +56,7 @@ serde_json.workspace = true
 [features]
 # The real network for a host (latch-cli): MQTT (TCP, WebSocket), HTTP (fetch, connections),
 # WebSocket connections, nodes' own sockets (OSC); TLS for mqtts and wss. Off for wasm32.
-live = ["dep:midir", "dep:serialport", "dep:rumqttc", "dep:serde_json", "dep:ureq", "dep:tungstenite", "dep:rustls", "dep:rustls-native-certs"]
+live = ["dep:midir", "dep:serialport", "dep:rumqttc", "dep:serde_json", "dep:ureq", "dep:tungstenite", "dep:rustls", "dep:rustls-native-certs", "dep:image"]
 # Bluetooth for a host (`latch run --ble`). Off by default: on Linux btleplug reaches BlueZ over
 # D-Bus, which needs libdbus (and pkg-config) to build.
 ble = ["live", "dep:btleplug", "dep:tokio", "dep:futures"]

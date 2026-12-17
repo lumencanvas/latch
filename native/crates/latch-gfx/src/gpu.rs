@@ -193,6 +193,9 @@ pub struct Renderer {
     /// number), and which frame each camera texture shows: `texture -> (camera, frame)`.
     camera_frames: HashMap<u32, (u32, u32, Vec<u8>, u64)>,
     camera_textures: HashMap<String, (u32, u64)>,
+    /// Each loaded picture not yet made a texture: its size and rows, bottom first as three
+    /// uploads an image (`flipY`).
+    pictures: HashMap<u32, (u32, u32, Vec<u8>)>,
 }
 
 /// A failed shader, as ANGLE words one: `ERROR: <message>`.
@@ -1202,6 +1205,24 @@ impl Gfx for Renderer {
 
     fn camera_gone(&mut self, camera: u32) {
         self.camera_frames.remove(&camera);
+    }
+
+    fn picture_pixels(&mut self, picture: u32, width: u32, height: u32, rgba: Vec<u8>) {
+        self.pictures.insert(picture, (width, height, flip_rows(&rgba, width)));
+    }
+
+    /// Uploaded once, as three uploads an image texture (`needsUpdate`); the rows aren't kept.
+    fn image_texture(&mut self, owner: &str, picture: &latch_core::net::Picture) -> Option<Value> {
+        let texture = self.targets.image(owner, f64::from(picture.width), f64::from(picture.height));
+        if let Some((w, h, rows)) = self.pictures.remove(&picture.n) {
+            self.put_texture(texture_name(&texture)?, w, h, &rows);
+        }
+        Some(texture)
+    }
+
+    fn image_texture_free(&mut self, texture: &Value) {
+        self.targets.data_freed(texture);
+        self.prune();
     }
 
     fn texture_version(&self, v: &Value) -> f64 {

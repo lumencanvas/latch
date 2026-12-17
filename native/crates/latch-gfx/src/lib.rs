@@ -1,8 +1,8 @@
 //! Native executors for LATCH's visual nodes (docs/agents/plans/N4_GRAPHICS_2026-12.md), on the
 //! host's shader renderer ([`latch_core::gfx::Gfx`]): the nodes that render one effect preset, and
 //! the effect-shader nodes (blur, blend…), Shader, Main Output, the nodes that read pixels back, the
-//! projection warps, LUT FX with its table of pixels, and the overlays drawn on a 2D canvas (Text
-//! Overlay, Tracking Overlay, Blob Track).
+//! projection warps, LUT FX with its table of pixels, the overlays drawn on a 2D canvas (Text
+//! Overlay, Tracking Overlay, Blob Track), the cameras, and Image Loader's pictures.
 
 pub mod blob_track;
 pub mod effects;
@@ -12,6 +12,7 @@ pub mod glsl;
 #[cfg(feature = "gpu")]
 pub mod gpu;
 pub mod image_fx_lut;
+pub mod image_loader;
 pub mod lut;
 pub mod nodes;
 pub mod outputs;
@@ -47,6 +48,7 @@ pub const NODES: &[&[Ported]] = &[
     texture_to_data::NODES,
     webcam::NODES,
     webcam_snapshot::NODES,
+    image_loader::NODES,
 ];
 
 /// Every ported node of this crate.

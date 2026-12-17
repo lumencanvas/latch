@@ -21,6 +21,9 @@ pub mod serial;
 pub mod stream_deck;
 pub mod websocket;
 
+/// The files a flow names and the pictures it loads, for a host (the `live` feature).
+#[cfg(feature = "live")]
+pub mod assets;
 /// Real connections for a host (the `live` feature).
 #[cfg(feature = "live")]
 pub mod live;

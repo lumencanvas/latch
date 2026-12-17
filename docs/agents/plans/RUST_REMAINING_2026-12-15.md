@@ -4,9 +4,9 @@ The plan of record stays `RUST_REWORK_PLAN_2026-12.md` (phases N0–N8) and
 `N4_GRAPHICS_2026-12.md`. This sets out the remaining work against measurements taken on
 2026-12-15 at a7c96ae2, and the order to do it in.
 
-## 1. Where it stands (measured 2026-12-16, after Texture to Data)
+## 1. Where it stands (measured 2026-12-17, after Image Loader)
 
-**Nodes:** 256 of 408 node files native (205 when this plan was written on 2026-12-15).
+**Nodes:** 257 of 408 node files native (205 when this plan was written on 2026-12-15).
 
 | Area | Native | Left |
 |---|---|---|
@@ -14,7 +14,7 @@ The plan of record stays `RUST_REWORK_PLAN_2026-12.md` (phases N0–N8) and
 | data | 42/42 | none |
 | connectivity, clasp | 23/27 | midi-file-player, midi-file-recorder, clasp-video-send/-receive |
 | inputs | 13/19 | audio-input, device-motion, file-open, location, screen-capture, xr-input |
-| visual | 49/52 | image-loader, texture-display, video-player |
+| visual | 50/52 | texture-display, video-player |
 | outputs | 4/7 | file-save, record-audio, record-video |
 | debug | 4/5 | equalizer (N6) |
 | ai | 5/29 | N7 (llm, llm-json, retrieve, vector-memory and eeg-classify are native) |
@@ -110,8 +110,8 @@ entry, and a push when CI is idle.
      recorded as `gfxDataTexture` with the pixels' FNV-1a, and `gfxDispose`). A `.cube` comes by
      URL through the host's fetch, or from the asset library: `Net::asset_ask`/`asset_answer`,
      recorded as `assetUrl` and answered before the next frame as the app's IndexedDB answers.
-     A live host answers "not there" until the asset contract (ASSETS_2026-12-16.md) says
-     where files live. Loads are promise chains that outlive Stop and a new file (they still
+     A live host answered "not there" until the asset contract (ASSETS_2026-12-16.md); since
+     2026-12-17 `latch run --assets <dir>` answers from that folder and the fetch reads it. Loads are promise chains that outlive Stop and a new file (they still
      fetch; only the result is dropped), so they live in shared state (`Luts`), moved on at
      each LUT FX run and between frames. 965 frames exact; sabotages in HANDOFF. The replay's
      Stop now also runs every GC with no node left, as testNode's `stopNodes` does (the first
@@ -211,7 +211,15 @@ muse-brain-states.
 
 **F. Media in:** image-loader, webcam, webcam-snapshot, video-player. These need the asset
 contract (how a native flow finds a file or an asset the app keeps in IndexedDB), and webcam
-needs the camera, which raises a macOS permission prompt. Both are his to approve.
+needs the camera, which raises a macOS permission prompt. Both are approved (2026-12-16).
+- image-loader: **done 2026-12-17** (`latch-gfx/src/image_loader.rs`). The recorders' `<img>` is
+  scripted (tests/helpers/fakeImage.ts: `imgSrc` logged with its Cross Origin as Chrome reflects
+  it, `imageLoad`/`imageFail` scripted, an empty `src` failing before the next frame as Chrome's
+  does); its texture is `gfxImage`. Five stories, 464 frames exact, 23 sabotages caught. Live:
+  `--assets <dir>` (library ids are `<id>.<ext>` in that folder, as the desktop app keeps them),
+  `data:` and `http(s):` pictures decoded with the `image` crate, EXIF-turned; checked through
+  `--png` byte for byte. Two app bugs fixed: a picture or asset arriving after Stop made a texture
+  nothing frees, and a late asset load deleted the next run's pending entry.
 - webcam: **done 2026-12-16 (night)** against a scripted camera (tests/helpers/fakeCamera.ts:
   `camOpen`/`camClose`, each frame's upload `gfxVideo`). The shared camera, the back-off and its
   release are `latch-gfx`'s `Cameras`. **Live camera done 2026-12-16 (late night, ca7c9219):**
@@ -226,7 +234,8 @@ needs the camera, which raises a macOS permission prompt. Both are his to approv
   app's 'default' ask was a bug (Chrome refuses `{ exact: 'default' }` for video; measured), fixed
   here as Webcam does it. It keeps the TypeScript's other quirks: an absent device (undefined)
   reopens the camera every frame (`state.deviceId` is null), and an edge while refused is taken
-  once a camera opens. Live, the renderer draws a camera's newest frame for `video#n`.
+  once a camera opens. Live, the renderer draws a camera's newest frame for `video#n`, the
+  opening frame included (since 2026-12-17: the frame the camera opens in drew nothing before).
 
 **G. Audio (N6):**
 - the bellows-theory timing nodes first. **Done 2026-12-16** (cc7174ff): the C++ bellows is the
@@ -286,7 +295,7 @@ no light native route, so its nodes may stay in the browser.
 - schedule: done 2026-12-16 (`latch_code::schedule`): times and sun events in Rust, cron patterns
   through the app's cron.ts and croner in QuickJS on a `Date` in the frame's zone (`clock.js`,
   which the code nodes use too); checked in eight zones around their 2026 clock changes;
-- midi-file nodes and file-save (the asset contract);
+- midi-file nodes and file-save (the asset contract: `--assets` is built, `--pick` and `--out` not yet);
 - thermal-printer: done 2026-12-16 (`latch_net::ble::printer`). Its bytes are checked against
   `native/defs/printer-jobs.json`, which the app writes; the node replays exactly on fake printers
   of every language (pauses, a slow link, a drop mid-print, refused writes and reads), its picture
@@ -308,7 +317,8 @@ All of it, ordered by what each unblocks and with a recommendation each, is gath
 
 1. Decision 3: the 3D route (three.c or another).
 2. ICU, for format-number and array-sort.
-3. The asset contract: how native flows reach files and the app's stored assets.
+3. ~~The asset contract~~: accepted 2026-12-16; `--assets` built 2026-12-17, `--pick`, `--out`
+   and `--store` to come. Export with files (on `main`) is still his.
 4. ~~Camera access on this Mac for the webcam work~~: allowed 2026-12-16; the live camera is in.
 5. CI: libdbus and libudev for a clippy job over `ble`, `gamepad` and `hid`; lavapipe, so the pixel check
    runs in CI.

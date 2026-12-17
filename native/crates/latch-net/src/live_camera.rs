@@ -54,9 +54,10 @@ impl Cameras {
         let latest: Shared = Arc::default();
         let (stop, stopped) = std::sync::mpsc::channel();
         let (started, start) = std::sync::mpsc::channel();
+        // A device id is a DOMString: Chrome asks for `{ exact: 5 }` as "5", and refuses it.
         let device = match &ask.device {
-            latch_value::Value::Str(s) => Some((s.to_string(), ask.exact)),
-            _ => None,
+            latch_value::Value::Null | latch_value::Value::Undefined => None,
+            d => Some((latch_value::number::to_js_string(d), ask.exact)),
         };
         let size = (latch_value::number::to_number(&ask.width), latch_value::number::to_number(&ask.height));
         let frames = Arc::clone(&latest);

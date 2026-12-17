@@ -71,10 +71,10 @@ export default defineVectors({
       { t: 2.6, controls: { device: '' } },
       { t: 2.7, controls: { device: undefined } },
     ]),
-    // A camera too large to read back: the capture throws (Chrome's "Out of memory"), which ends
-    // the story.
+    // A camera too large to read back (past the 1 GiB read measured to work in Chrome; the bound
+    // is ours): the capture throws Chrome's "Out of memory", which ends the story.
     story([
-      { t: 1, controls: { device: 'default', resolution: '720p' }, net: [{ camera: [5000, 4000] }] },
+      { t: 1, controls: { device: 'default', resolution: '720p' }, net: [{ camera: [20000, 16000] }] },
       { t: 1.1, trigger: 1 },
     ]),
   ],

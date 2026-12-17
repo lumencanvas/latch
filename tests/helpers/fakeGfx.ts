@@ -39,6 +39,10 @@
  * A camera's `<video>` (tests/helpers/fakeCamera.ts) becomes a texture named for its owner,
  * `texture#<owner>/video<n>`, and each upload logs the video and its size (`gfxVideo`).
  *
+ * A loaded picture (tests/helpers/fakeImage.ts) becomes a texture named for its owner,
+ * `texture#<owner>/image<n>`, holding the `<img>` itself as three's does, logged with its size and
+ * the picture (`gfxImage`); its `dispose()` is logged (`gfxDispose`).
+ *
  * A texture of pixels made on the CPU (`createDataTexture`, LUT FX's table) is named for its owner,
  * `texture#<owner>/data<n>`, and logged with its size and its pixels' hash (`gfxDataTexture`);
  * its `dispose()` is logged too (`gfxDispose`).
@@ -55,6 +59,7 @@ import * as THREE from 'three'
 import type { NetCall, NetEvent } from './vectorFormat'
 import { type CanvasOp, holdTexture, isFakeCanvas, takeOps } from './fakeCanvas'
 import { fakeVideoSize, isFakeVideo } from './fakeCamera'
+import { fakeImageSize, isFakeImage } from './fakeImage'
 import { beginPointerFrame, getPointer, shadertoyMouse } from '@/services/input/pointer'
 
 const HANDLE = Symbol.for('latch.handle')
@@ -148,6 +153,7 @@ export class FakeGfx {
   /** How many textures of pixels each owner has made. */
   private datas = new Map<string, number>()
   private videos = new Map<string, number>()
+  private images = new Map<string, number>()
   /** Effect materials by key (`_blur`…), and the blank texture an unset sampler holds (1×1). */
   private effects = new Map<string, Material>()
   private readonly blank = (() => {
@@ -175,6 +181,7 @@ export class FakeGfx {
     this.canvases.clear()
     this.datas.clear()
     this.videos.clear()
+    this.images.clear()
     this.effects.clear()
   }
 
@@ -404,10 +411,23 @@ export class FakeGfx {
       return target
     },
     /**
-     * An overlay's canvas, or a camera's `<video>` (tests/helpers/fakeCamera.ts), named by its
-     * owner. An image never reaches a native node, so a story never has one.
+     * An overlay's canvas, a camera's `<video>` (tests/helpers/fakeCamera.ts) or a loaded picture
+     * (tests/helpers/fakeImage.ts), named by its owner.
      */
     createTexture: (source: unknown, name?: string): THREE.Texture => {
+      if (isFakeImage(source) && name) {
+        const n = (this.images.get(name) ?? 0) + 1
+        this.images.set(name, n)
+        const [w, h] = fakeImageSize(source)
+        const texture = named(`${name}/image${n}`, w, h, false)
+        // three's texture holds the element: a node reading `texture.image` has the `<img>`.
+        ;(texture as { image: unknown }).image = source
+        texture.version = 1 // needsUpdate
+        Object.defineProperty(texture, 'dispose', { value: () => this.log(['gfxDispose', texture]) })
+        const image = (source as unknown as Record<symbol, string>)[HANDLE]
+        this.log(['gfxImage', texture, { w, h, image }])
+        return texture
+      }
       if (isFakeVideo(source) && name) {
         const n = (this.videos.get(name) ?? 0) + 1
         this.videos.set(name, n)
@@ -416,7 +436,7 @@ export class FakeGfx {
         this.uploadVideo(texture, source)
         return texture
       }
-      if (!isFakeCanvas(source) || !name) throw new Error('fakeGfx: only an overlay canvas or a camera, named, becomes a texture here')
+      if (!isFakeCanvas(source) || !name) throw new Error('fakeGfx: only an overlay canvas, a camera or a picture, named, becomes a texture here')
       const n = (this.canvases.get(name) ?? 0) + 1
       this.canvases.set(name, n)
       const texture = named(`${name}/canvas${n}`, source.width, source.height, false)

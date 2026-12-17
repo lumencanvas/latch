@@ -19,6 +19,7 @@ import { FakeBluetooth } from './fakeBluetooth'
 import { FakeGfx } from './fakeGfx'
 import { FakeDecks } from './fakeStreamDeck'
 import { FakeCameras } from './fakeCamera'
+import { FakeImages } from './fakeImage'
 import { isSampleId, sampleById, sampleUrl } from '@/services/assets/samples'
 import type { PointerState } from '@/services/input/pointer'
 
@@ -154,6 +155,8 @@ export class FakeNet {
   readonly decks = new FakeDecks((call) => this.calls.push(call))
   /** The machine's camera (`navigator.mediaDevices` while recording). */
   readonly cameras = new FakeCameras((call) => this.calls.push(call))
+  /** Pictures loading (`<img>` while the fake is installed; tests/helpers/fakeImage.ts). */
+  readonly images = new FakeImages((call) => this.calls.push(call))
   /** The page's localStorage (stubbed in by the stories): writes are logged, reads aren't. */
   private locals = new Map<string, string>()
   readonly localStorage = ((net: FakeNet) => ({
@@ -310,6 +313,11 @@ export class FakeNet {
 
   /** Apply a story's events before a frame, then let settled publishes' callbacks run. */
   async apply(events: NetEvent[]): Promise<void> {
+    // A picture given an empty URL in the last frame: its `error`, queued as it was set, first.
+    if (this.clocked(() => this.images.fireQueued())) {
+      this.before.push({ emptyImagesFailed: true })
+      for (let i = 0; i < 10; i++) await this.clockedAsync(() => Promise.resolve())
+    }
     // MIDI requests from the last frame settle first, as a browser answers after the frame.
     for (const ask of this.midiAsks.splice(0)) {
       if (this.midiRefusal === null) {
@@ -351,6 +359,7 @@ export class FakeNet {
     for (const e of events) {
       if ('dateNow' in e) throw new Error('story: clock readings are logged by the fake, not scripted')
       if ('assetUrl' in e) throw new Error("story: the library's answers are logged by the fake; script `asset`")
+      if ('emptyImagesFailed' in e) throw new Error('story: an empty picture URL fails by itself, logged by the fake')
       if ('storeGot' in e) throw new Error("story: the table's answers are logged by the fake; script `storeRow`")
       if ('asset' in e) {
         this.assets.set(e.asset[0], e.asset[1])
@@ -536,6 +545,8 @@ export class FakeNet {
 
   /** One event, logged or not. */
   private act(e: NetEvent): void {
+    // A picture's load settling fires its event, as the browser does between frames.
+    if (this.images.script(e)) return
     if ('when' in e) {
       if (e.when < this.sockets.length) throw new Error(`story: socket ${e.when} is already made`)
       this.plans.set(e.when, e.then)
@@ -859,6 +870,7 @@ export class FakeNet {
     this.rowAsks = []
     this.decks.reset()
     this.cameras.reset()
+    this.images.reset()
     this.locals.clear()
     this.midiRefusal = null
     this.serialPick = false

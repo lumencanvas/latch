@@ -6,6 +6,102 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-17: the audit of Webcam Snapshot and Texture to Data; Image Loader and `--assets` native; 257 nodes (branch `rust-rework`)
+
+He asked for an audit first. An independent reviewer went through d31af3a5 (Webcam Snapshot) and
+caa26e64 (Texture to Data) in its own worktree. Chrome 150 answered two of its questions on the
+dev server; the other two need the camera bubble and are still open. What it found, and what
+became of each:
+
+1. **Live, the frame a camera opens in drew nothing.** `Net::frame` hands the renderer the
+   cameras' frames at the start of a frame, before a node opens its camera, so Webcam's first
+   texture and a still taken that frame were blank. **Fixed:** `LiveNet::camera_open` hands the
+   first frame over as it opens (opening already waits for it). Checked with the real camera on
+   webcam-kaleidoscope, one frame through `--png`: without the fix the Webcam texture has no
+   picture to write; with it, frame 1 is the camera's first frame. It is dark: this camera's
+   exposure settles within a second, and is lit by frame 60. The PNGs were deleted.
+2. **The fake's `ImageData` wasn't Chrome's.** Measured: an `ImageData`'s only own property is
+   `data` (enumerable, read-only); `width`, `height`, `colorSpace` and `pixelFormat` are getters
+   on the prototype, so `JSON.stringify` gives `{"data":{…}}`, and Object Get (own properties
+   only) finds no `width`. The fake had an own `width` and `height`; and natively every Texture
+   to Data capture gave the same handle, so Changed saw no change where the browser has a new
+   object. **Fixed:** fakeCanvas's `ImageData`
+   has Chrome's shape, and each tag is new (`image-data-<k>-of#texture#<name>`, counted per
+   canvas). Native counts the same way across the module's nodes until Stop (`Captures`, as the
+   app's one canvas). Left: a native handle has no pixels, so an Object Get of `data` or JSON
+   Stringify of one differs; no flow does that.
+3. **The read cap was ours, not Chrome's.** Measured: Chrome reads 5000 × 4000 and 16384 × 16384
+   (1 GiB). The 64 MiB "Out of memory at ImageData creation" refusal was ours. **Changed:** the
+   cap is 1 GiB (the largest read measured to work), on both sides, and documented as ours; the
+   stories' too-big camera and texture are now 20000 × 16000.
+4. **Stop while Webcam Snapshot asks for the camera left it on** (app, also on `main`). The
+   stream arrived after dispose, into state nothing held. **Fixed:** it's stopped if the state
+   was let go. Webcam had the same leak, and two Webcam nodes starting at once leaked the first
+   stream: `WebcamCapture` now counts `stop()`s and a stale start lets its camera go (and isn't
+   reported as a failure, which had set the 3 s back-off after Stop). Tests for both fail on the
+   old code.
+5. **A device id that isn't a string** was ignored natively (the default camera opened).
+   **Fixed:** it's a DOMString, as WebIDL converts it (`5` asks for "5"); Chrome refusing
+   `{ exact: 5 }` is unmeasured (the bubble).
+6. **A camera that ends** (unplugged) isn't noticed natively: its frames just stop. In the
+   browser the track ends. Documented, not built.
+
+Corrections to the last entry:
+- "Captured on every beat": the beat in the frame the camera opened was blank (1 above).
+- "Refused as Chrome refuses the arguments (a read too big)": the cap was ours (3 above).
+- "A capture which throws after sizing the canvas leaves those sizes for the next read" wasn't
+  shown: that grid sequence used `imageData`, which reads nothing. It uses `base64` now, and
+  the sabotages that should catch it do.
+- Texture to Data's sabotages were 21, not 17: 15 caught, 3 more once the stories were fixed
+  (`stop: true` runs before its frame; the stop story tested nothing), and 3 equivalent. With
+  the numbering: 24 tried, 21 caught, the same 3 equivalent.
+- The reviewer saw `bundles.test.ts` fail in its worktree; the whole suite passes here (its
+  symlinked node_modules).
+
+**Image Loader** (`latch-gfx/src/image_loader.rs`), on the asset contract he accepted:
+- The recorders' `<img>` is scripted (tests/helpers/fakeImage.ts). Setting `src` logs
+  `['imgSrc', n, url, crossOrigin]`, with Cross Origin as Chrome reflects it (measured:
+  'USE-Credentials' is 'use-credentials', anything else 'anonymous'). Stories script
+  `imageLoad`/`imageFail`. An empty `src` fails before the next frame, as Chrome's does. The
+  texture made from it is `gfxImage`.
+- New host calls: `Net::image_load`/`image_loaded`/`image_cancel` (a `Picture`: its number and
+  size) and `Gfx::image_texture`/`image_texture_free`/`picture_pixels`.
+- The TypeScript's quirks are kept:
+  - Reload counts `true` and positive numbers; 'go' isn't high.
+  - A press while loading is lost.
+  - A URL of `0` is no URL; `5` loads '5'.
+  - An asset shown isn't asked for again until Reload.
+  - A missing asset (or one the library answers with '') says "Asset not found" once.
+  - A failed asset keeps the old texture, where a failed URL drops it.
+  - An asset id of '' falls back to the URL.
+- Five stories, 188 cases, 464 frames, all exact. 23 sabotages, all caught; 2 needed frames
+  added (the library answering '', an empty URL after an error).
+- **App bugs fixed:** a picture or asset arriving after Stop made a texture nothing frees; and a
+  late asset load deleted the next run's pending entry, so it loaded twice. Tests fail on the
+  old code.
+- **Live (`--assets <dir>`, latch-net's `assets` module):**
+  - A library id is `<id>.<ext>` in that folder, the desktop app's own layout. It answers a
+    `blob:latch-assets/<k>` URL, the same one each time; ids with `/`, `\`, NUL or a leading dot
+    are refused.
+  - `data:` URLs decode as the Fetch standard says. Pictures from `http(s):` load on a thread.
+    A `blob:` URL this host didn't hand out fails, as an expired one does.
+  - Pictures decode with the `image` crate (PNG, JPEG, GIF's first frame, WebP, BMP), turned as
+    their EXIF says. No colour profiles, SVG or AVIF.
+  - LUT FX's library `.cube` now loads live through the same fetch.
+  - A CLI test (`--assets`, `--png`) writes the library picture and a `data:` one back byte for
+    byte and reports a missing asset. 4 sabotages on that path, all caught.
+  - JPEG against Chrome isn't measured yet.
+- Still 31 of 107 shipped flows: no shipped flow uses Image Loader with everything else native.
+
+Gates: eslint, vue-tsc, the whole vitest suite recording (6136 passed), every replay exact, cargo
+fmt, clippy (default, gpu, `hid` on latch-net and latch-cli, `camera` on both), the whole cargo
+suite with gpu.
+
+Next: midi-file-player and -recorder (pure once the bytes arrive, which `--assets` now gives),
+then file-open and file-save (`--pick`, `--out`), then N6.
+
+---
+
 ## 2026-12-16 (late night, cont.): Webcam Snapshot native; 255 nodes (branch `rust-rework`)
 
 - **Webcam Snapshot** (`latch-gfx/src/webcam_snapshot.rs`): a camera of its own, and stills on

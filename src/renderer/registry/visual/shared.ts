@@ -1038,7 +1038,14 @@ export async function initWebcamSnapshot(
       },
     }
 
-    state.stream = await navigator.mediaDevices.getUserMedia(constraints)
+    const stream = await navigator.mediaDevices.getUserMedia(constraints)
+    // Stopped or deleted while the camera was asked for (a permission prompt can take a while):
+    // nothing holds this state any more, so the camera would stay on. Let it go.
+    if (webcamSnapshotState.get(nodeId) !== state) {
+      stream.getTracks().forEach((track) => track.stop())
+      return
+    }
+    state.stream = stream
     state.video!.srcObject = state.stream
     state.video!.muted = true
     state.video!.playsInline = true

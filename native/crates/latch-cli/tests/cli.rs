@@ -133,6 +133,69 @@ fn png_writes_every_texture_the_last_frame_drew() {
     }
 }
 
+/// Image Loader's pictures, from the asset folder and a `data:` URL, drawn as they were: the
+/// textures written back are the pictures' own PNGs, pixel for pixel.
+#[cfg(feature = "gpu")]
+#[test]
+fn assets_load_pictures_from_the_library_folder() {
+    // 3 × 2: opaque colours on top, half-transparent and clear below.
+    let rgba: Vec<u8> = vec![
+        255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, //
+        255, 255, 0, 128, 0, 255, 255, 64, 0, 0, 0, 0,
+    ];
+    let png = latch_canvas::png::encode(3, 2, &rgba);
+    let assets = std::env::temp_dir().join(format!("latch-cli-assets-{}", std::process::id()));
+    std::fs::create_dir_all(&assets).unwrap();
+    std::fs::write(assets.join("asset_pic.png"), &png).unwrap();
+    let url = latch_canvas::png::data_url(3, 2, &rgba);
+    let doc = format!(
+        r#"{{"format":"latch-flow","formatVersion":2,"flow":{{"id":"a","name":"assets","nodes":[
+        {{"id":"lib","type":"image-loader","version":1,"controls":{{"assetId":"asset_pic"}}}},
+        {{"id":"url","type":"image-loader","version":1,"controls":{{"url":"{url}"}}}},
+        {{"id":"gone","type":"image-loader","version":1,"controls":{{"assetId":"asset_gone"}}}}],"edges":[]}}}}"#
+    );
+    let file = TempFile(std::env::temp_dir().join(format!("latch-cli-assets-{}.latch", std::process::id())));
+    std::fs::write(&file.0, doc).unwrap();
+    let out_dir = std::env::temp_dir().join(format!("latch-cli-assets-png-{}", std::process::id()));
+    let (code, out, err) = latch(&[
+        "run",
+        file.0.to_str().unwrap(),
+        "--frames",
+        "3",
+        "--fps",
+        "60",
+        "--assets",
+        assets.to_str().unwrap(),
+        "--png",
+        out_dir.to_str().unwrap(),
+    ]);
+    let written: Vec<_> =
+        ["lib.texture.png", "url.texture.png"].iter().map(|f| std::fs::read(out_dir.join(f))).collect();
+    let _ = std::fs::remove_dir_all(&out_dir);
+    let _ = std::fs::remove_dir_all(&assets);
+    if err.contains("no GPU adapter") {
+        eprintln!("no GPU adapter: skipped");
+        return;
+    }
+    assert_eq!(code, 0, "{err}");
+    let last: serde_json::Value = serde_json::from_str(out.lines().last().unwrap()).unwrap();
+    for id in ["lib", "url"] {
+        assert_eq!((&last["outputs"][id]["width"], &last["outputs"][id]["height"]), (&3.into(), &2.into()), "{out}");
+        assert_eq!(last["outputs"][id]["loading"], false, "{out}");
+    }
+    assert_eq!(last["errors"]["gone"], "Asset not found", "{out}");
+    for w in written {
+        assert!(w.expect("written") == png, "the picture, drawn as it was");
+    }
+}
+
+#[test]
+fn assets_must_be_a_folder() {
+    let (code, _, err) = latch(&["run", &flow("oscillators.latch"), "--assets", "/no/such/folder"]);
+    assert_eq!(code, 2);
+    assert!(err.contains("not a folder"), "{err}");
+}
+
 #[cfg(not(feature = "gpu"))]
 #[test]
 fn png_needs_a_latch_that_draws() {

@@ -4,16 +4,19 @@
 //!
 //! The browser reads the texture into one canvas the module shares (`renderToCanvas`, which scales
 //! it to the canvas), then copies its pixels out. Natively the `ImageData` is a handle naming its
-//! texture (`image-data-of#texture#<name>`), as the recordings tag a texture read back, so nothing
-//! is read for it; a data URL is a read of the texture drawn over a canvas of the node's own. The
-//! two canvases differ only in what a recording logs when two Texture to Data nodes run: the
-//! module's canvas logs every node's sizes since its last read with the next read.
+//! texture and which of the module canvas's captures it is (`image-data-<k>-of#texture#<name>`,
+//! counted across the module's nodes until Stop, as the recordings tag a texture read back), so
+//! nothing is read for it, and each capture is a new value, as each of Chrome's `ImageData`s is.
+//! A data URL is a read of the texture drawn over a canvas of the node's own. The two canvases
+//! differ only in what a recording logs when two Texture to Data nodes run: the module's canvas
+//! logs every node's sizes since its last read with the next read.
 
 use crate::snapshot::{NOT_A_TEXTURE, active, or};
 use latch_core::canvas::{Canvas2d, Op, read_rect};
 use latch_core::gfx::texture_name;
 use latch_core::net::Net;
 use latch_core::registry::Ported;
+use latch_core::shared::Shared;
 use latch_core::{Ctx, Node, NodeError, Outputs};
 use latch_value::number::to_number;
 use latch_value::{Value, object, strict_eq};
@@ -27,6 +30,17 @@ struct Capture {
     width: Value,
     height: Value,
     prev_trigger: bool,
+}
+
+/// How many `ImageData`s the module's canvas has given (each capture takes one, whatever the
+/// format), counted from 1 again after Stop, which drops that canvas.
+#[derive(Default)]
+pub struct Captures(u64);
+
+impl Shared for Captures {
+    fn dispose_all(&mut self, _net: &mut dyn Net) {
+        self.0 = 0;
+    }
 }
 
 #[derive(Default)]
@@ -108,13 +122,21 @@ impl Node for TextureToData {
         };
         // `getImageData(0, 0, width, height)`: refused as Chrome refuses, else the texture's pixels.
         read_rect(0.0, 0.0, to_number(&width), to_number(&height)).map_err(NodeError::new)?;
+        let k = {
+            let captures = ctx.shared::<Captures>();
+            captures.0 += 1;
+            captures.0
+        };
         let data = if image_data {
-            Value::Opaque(format!("handle:image-data-of#texture#{name}"))
+            Value::Opaque(format!("handle:image-data-{k}-of#texture#{name}"))
         } else {
             // `toDataURL`: the texture drawn over the canvas, as `renderToCanvas` scales it.
             let (cw, ch) = (f64::from(canvas.width()), f64::from(canvas.height()));
             canvas.op(Op::DrawImage(texture.clone(), 0.0, 0.0, cw, ch));
-            Value::from(canvas.to_data_url(g))
+            match ctx.net().and_then(|n| n.gfx()) {
+                Some(g) => Value::from(canvas.to_data_url(g)),
+                None => Value::from("data:,"),
+            }
         };
         self.capture =
             Some(Capture { data: data.clone(), width: width.clone(), height: height.clone(), prev_trigger: on });

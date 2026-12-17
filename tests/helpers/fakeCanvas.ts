@@ -14,8 +14,9 @@
  * A texture read back into a canvas (fakeGfx's `renderToCanvas`, then `getImageData` and
  * `putImageData`) travels as a tag: drawing a canvas that holds a texture logs
  * `['drawImage', texture, …]`, which is what a native node draws, with no canvases in between.
- * The tagged `ImageData` is a handle naming its texture (`image-data-of#texture#<name>`), with
- * Chrome's refusals of the arguments. `toDataURL('image/png')` of such a canvas (Texture to Data)
+ * The tagged `ImageData` is a handle naming its texture and which of the canvas's tags it is
+ * (`image-data-<k>-of#texture#<name>`, k from 1: each is a new object, as each of Chrome's is),
+ * with Chrome's refusals of the arguments. `toDataURL('image/png')` of such a canvas (Texture to Data)
  * reads it as the texture drawn over it (`['drawImage', texture, 0, 0, w, h]`), as a drawn canvas
  * is read, and names the read (`data:image/png;base64,canvas-read-<n>`): the pixels are the
  * contract, not the PNG's bytes.
@@ -26,7 +27,9 @@
  * pixels the native replay makes the same way. The arguments are taken as Chrome takes them
  * (`[EnforceRange] long`, a zero side refused, a negative one reading the other way). The
  * `ImageData` is a handle naming the read (`image-data#<n>`), since its pixels are noise; what
- * they become (a print's bytes) is checked where it lands.
+ * they become (a print's bytes) is checked where it lands. Both are shaped as Chrome 150's
+ * (measured): an own, enumerable, read-only `data`, and the size on the prototype, so
+ * `Object.keys` lists only `data` and an Object Get of `width` finds nothing.
  *
  * Any call this context doesn't have throws, as does reading a tagged `ImageData`'s pixels or a
  * drawn canvas with no reader, so a node that needs more fails here first instead of recording
@@ -34,6 +37,7 @@
  */
 
 import { isFakeVideo } from './fakeCamera'
+import { isFakeImage } from './fakeImage'
 
 export type CanvasOp = [string, ...unknown[]]
 
@@ -43,6 +47,8 @@ interface Record {
   /** The texture its whole picture is, after a readback or a `putImageData` of one; else null. */
   holds: unknown
   ctx: Context2D | null
+  /** How many tagged `ImageData`s it has given. */
+  tags: number
 }
 
 const records = new WeakMap<object, Record>()
@@ -60,24 +66,40 @@ export type CanvasReader = (ops: CanvasOp[], rect: [number, number, number, numb
 
 let reader: CanvasReader | null = null
 
-/** Pixels read back from a drawn canvas, as a handle naming the read (see the module's notes). */
+const imageDataSizes = new WeakMap<object, [number, number]>()
+
+/**
+ * An `ImageData` as Chrome 150's is (measured): its pixels an own, enumerable, read-only `data`;
+ * its size, colour space and format getters on the prototype. A tag's pixels can't be read.
+ */
 class FakeImageData {
-  constructor(
-    readonly width: number,
-    readonly height: number,
-    readonly data: Uint8ClampedArray,
-    n: number,
-  ) {
-    ;(this as unknown as { [k: symbol]: string })[HANDLE] = `image-data#${n}`
+  constructor(width: number, height: number, data: Uint8ClampedArray | (() => never), handle: string | undefined) {
+    imageDataSizes.set(this, [width, height])
+    if (typeof data === 'function') Object.defineProperty(this, 'data', { get: data, enumerable: true })
+    else Object.defineProperty(this, 'data', { value: data, enumerable: true })
+    if (handle !== undefined) (this as unknown as { [k: symbol]: string })[HANDLE] = handle
+  }
+  get width(): number {
+    return imageDataSizes.get(this)![0]
+  }
+  get height(): number {
+    return imageDataSizes.get(this)![1]
+  }
+  get colorSpace(): string {
+    return 'srgb'
+  }
+  get pixelFormat(): string {
+    return 'rgba-unorm8'
   }
 }
 
 /**
- * The largest read made (bytes). Chrome refuses a large one ("Out of memory at ImageData creation",
- * a `RangeError`) at a size its allocator decides; past this the fake does, as native does
- * (`latch_core::canvas::MAX_READ`).
+ * The largest read made (bytes): a bound of ours, not Chrome's. Chrome 150 read 16384 × 16384
+ * (1 GiB) here, and refuses only when its allocator can't make the `ImageData` ("Out of memory at
+ * ImageData creation", a `RangeError`). Past the largest read measured to work the fake refuses
+ * with that message, as native does (`latch_core::canvas::MAX_READ`).
  */
-const MAX_READ = 1 << 26
+const MAX_READ = 1 << 30
 
 /**
  * A `getImageData` argument as WebIDL's `[EnforceRange] long` takes it: a finite number in range,
@@ -95,7 +117,7 @@ function enforceLong(v: unknown): number {
 
 const recordOf = (canvas: object): Record => {
   let r = records.get(canvas)
-  if (!r) records.set(canvas, (r = { ops: [], holds: null, ctx: null }))
+  if (!r) records.set(canvas, (r = { ops: [], holds: null, ctx: null, tags: 0 }))
   return r
 }
 
@@ -228,8 +250,9 @@ class Context2D {
   }
 
   drawImage(src: unknown, ...a: unknown[]): void {
-    // A camera's <video> (Webcam Snapshot): logged as itself, the handle `video#<n>`.
-    if (isFakeVideo(src)) return this.op('drawImage', src, ...a)
+    // A camera's <video> (Webcam Snapshot) or a loaded picture (an overlay given Image Loader's
+    // texture draws its `<img>`): logged as itself, the handle `video#<n>` or `image#<n>`.
+    if (isFakeVideo(src) || isFakeImage(src)) return this.op('drawImage', src, ...a)
     const holds = isFakeCanvas(src) ? recordOf(src).holds : null
     if (holds === null) unrecorded('drawImage of anything but a texture read back into a canvas')
     this.op('drawImage', holds, ...a)
@@ -242,12 +265,13 @@ class Context2D {
   getImageData(sx: unknown, sy: unknown, sw: unknown, sh: unknown): ImageData {
     const holds = this.record.holds
     if (holds !== null) {
-      // Refused as Chrome refuses the arguments; else a tag, named for its texture
-      // (`image-data-of#texture#<name>`) where it has a handle, as no pixels are read.
-      readRect(sx, sy, sw, sh)
+      // Refused as Chrome refuses the arguments; else a tag, named for its texture and its number
+      // (`image-data-<k>-of#texture#<name>`) where it has a handle, as no pixels are read.
+      const rect = readRect(sx, sy, sw, sh)
       const named = (holds as { [HANDLE]?: string })[HANDLE]
-      const image = { width: sw, height: sh, [HOLDS]: holds, ...(named ? { [HANDLE]: `image-data-of#${named}` } : {}) }
-      Object.defineProperty(image, 'data', { get: () => unrecorded("an ImageData's pixels") })
+      const k = ++this.record.tags
+      const image = new FakeImageData(rect[2], rect[3], () => unrecorded("an ImageData's pixels"), named ? `image-data-${k}-of#${named}` : undefined)
+      ;(image as unknown as { [HOLDS]: unknown })[HOLDS] = holds
       return image as unknown as ImageData
     }
     const read = reader
@@ -263,7 +287,7 @@ class Context2D {
       throw e
     }
     const { n, data } = read(ops, rect)
-    return new FakeImageData(rect[2], rect[3], data, n) as unknown as ImageData
+    return new FakeImageData(rect[2], rect[3], data, `image-data#${n}`) as unknown as ImageData
   }
 
   /** What was done to the canvas since it was last taken (an upload or a read), which empties it. */

@@ -227,10 +227,11 @@ pub fn image_data_rect(sx: f64, sy: f64, sw: f64, sh: f64) -> Result<[i64; 4], S
     Ok([if w < 0 { x + w } else { x }, if h < 0 { y + h } else { y }, w.abs(), h.abs()])
 }
 
-/// The largest read a canvas makes (bytes). Chrome refuses a large one with a `RangeError` ("Out
-/// of memory at ImageData creation"), at a size its allocator decides; past this native refuses
-/// with the same message, and the recorder's fake refuses to record one.
-pub const MAX_READ: i64 = 1 << 26;
+/// The largest read a canvas makes (bytes): a bound of ours, not Chrome's. Chrome 150 read
+/// 5000 × 4000 and 16384 × 16384 (1 GiB) here, and refuses a read only when its allocator can't
+/// make the `ImageData` (a `RangeError`, "Out of memory at ImageData creation"). Past the largest
+/// read measured to work, native refuses with that message, and the recorder's fake does too.
+pub const MAX_READ: i64 = 1 << 30;
 
 /// `getImageData`'s rectangle as [`image_data_rect`] gives it, or Chrome's refusal, including a
 /// read too large to make ([`MAX_READ`]).
