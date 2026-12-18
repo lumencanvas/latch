@@ -6,6 +6,34 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-17 (late night): `latch-audio`, bellows' kernel native and sample-exact (branch `rust-rework`)
+
+N6 step 2 (`plans/N6_AUDIO_2026-12-17.md`). bellows' C++ is a submodule at `v1.0.0`
+(`native/third_party/bellowsjs`; `git submodule update --init` after a pull, and CI's native jobs
+check it out). The new crate `native/crates/latch-audio` builds it with `cc` as the WebAssembly
+module is built (double, `-O2`, `-fno-builtin-pow`, `-ffp-contract=off`, its math renamed to
+`bw_m_*` by `include/math.h` and answered by Rust's `libm` in `src/libm.rs`), and drives it with a
+Rust port of bellowsjs's glue (`src/kernel.rs`, after `wasm-kernel.gen.ts`): every
+`KernelMessage` (`src/message.rs` parses them from recorded values) makes the calls the glue makes,
+in its order, with its ids, name tables, clamps and errors; direct inputs are the one foreign unit.
+
+- **The check.** `tests/unit/vectors/audioKernel.test.ts` (runs with `LATCH_VECTORS`) renders 49
+  message scores through the app's worklet script on its `bellows.wasm` in Node and writes
+  `<vectors>/_audio` (16 MB, gitignored with the rest). `cargo test -p latch-audio` renders them
+  natively: 9,940 of 9,940 blocks bit for bit, direct outputs included, errors in the same
+  blocks. `LATCH_AUDIO_SCORES=a,b` narrows it.
+- **One kernel at a time.** The module's name tables are globals, so natively a second kernel
+  waits for the first to drop, and each new one clears the entries earlier ones bound
+  (`tests/gate.rs`: six on threads play what they play alone).
+- **Sabotages:** 16 of 26 caught; the survivors are platform-equivalent libm calls (Apple's libm
+  agrees with musl's on these inputs; CI's Linux x86 and arm64 runs are the real test of those)
+  and two code-equivalent ones, listed in the plan.
+
+Next, N6 step 3: the recorders' fake Web Audio and Tone around the real bellowsjs main thread,
+logging kernel messages and the graph; then the bellows main-thread API, `bellowsManager`,
+`engineParams`, `fxManager`, and bellows-instrument, bellows-reverb, audio-output (first-sound and
+four more flows).
+
 ## 2026-12-17 (night, later): the app on bellowsjs 1.0.0, N6's first step (branch `rust-rework`)
 
 bellowsjs 1.0.0 and bellows-voice 0.9.0 in the app on this branch, as decided on 2026-12-16. 1.0.0

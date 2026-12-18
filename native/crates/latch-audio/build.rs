@@ -1,0 +1,49 @@
+//! Builds bellows' kernel (bellows-wasm's C ABI over bellows-embedded) as bellowsjs 1.0.0 builds
+//! its WebAssembly module (`packages/bellows-wasm/tools/module.mjs`), so the two play the same
+//! samples:
+//! - double (`BELLOWS_REAL=double`), the bounded high frequency path on, the wavetable table built
+//!   on first use; `-O2`, no exceptions or RTTI;
+//! - `-fno-builtin-pow` (the module's own flag) and no FMA fusion (`-ffp-contract=off`: wasm32 has
+//!   no fused multiply-add, arm64 and x86-64 do);
+//! - musl's libm: `include/math.h` renames each function it declares (`sin` → `bw_m_sin`), and
+//!   `src/libm.rs` answers them from the `libm` crate, a port of musl's. The system's libm is never
+//!   reached, and nothing else in the process is interposed.
+use std::path::PathBuf;
+
+fn main() {
+    let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("cargo sets it"));
+    let packages = manifest.join("../../third_party/bellowsjs/packages");
+    let wasm = packages.join("bellows-wasm/src");
+    let embedded = packages.join("bellows-embedded/src");
+    assert!(
+        wasm.join("kernel.cpp").exists(),
+        "bellows' C++ is missing: run `git submodule update --init native/third_party/bellowsjs`"
+    );
+    println!("cargo:rerun-if-changed=include/math.h");
+    println!("cargo:rerun-if-changed={}", wasm.display());
+    println!("cargo:rerun-if-changed={}", embedded.display());
+
+    let mut b = cc::Build::new();
+    b.cpp(true)
+        .std("c++17")
+        .opt_level(2)
+        .flag("-fno-exceptions")
+        .flag("-fno-rtti")
+        .flag("-fno-builtin-pow")
+        .flag("-ffp-contract=off")
+        .define("BELLOWS_REAL", "double")
+        .define("BELLOWS_BOUNDED_HIGH_FREQ", "1")
+        .define("BELLOWS_WT_RUNTIME", "1")
+        // Ours first, so `<math.h>` is the renaming one; then bellows-embedded, then the module's.
+        .include(manifest.join("include"))
+        .include(&embedded)
+        .include(&wasm)
+        // The module's export and import attributes mean nothing natively.
+        .flag_if_supported("-Wno-unknown-attributes")
+        .flag_if_supported("-Wno-attributes")
+        .warnings(false);
+    for f in ["abi.cpp", "voices.cpp", "effects.cpp", "kernel.cpp", "banks.cpp"] {
+        b.file(wasm.join(f));
+    }
+    b.compile("bellows");
+}

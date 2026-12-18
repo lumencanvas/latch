@@ -82,10 +82,12 @@ jobs:
     runs-on: ubuntu-latest
     needs: [test]
     steps:
+      # bellows' C++ (native/third_party/bellowsjs) is a submodule: latch-audio builds it.
       - name: Checkout
         uses: actions/checkout@v7
         with:
           persist-credentials: false
+          submodules: true
 
       - name: Download vectors
         uses: actions/download-artifact@v8
@@ -128,10 +130,12 @@ jobs:
     runs-on: ubuntu-22.04-arm
     needs: [test]
     steps:
+      # bellows' C++ (native/third_party/bellowsjs) is a submodule: latch-audio builds it.
       - name: Checkout
         uses: actions/checkout@v7
         with:
           persist-credentials: false
+          submodules: true
 
       - name: Download vectors
         uses: actions/download-artifact@v8
