@@ -6,6 +6,26 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-18 (night): Duck and Wavetable; 327 node types, 63 flows (branch `rust-rework`)
+
+- **Duck** (`audio/duck.rs`): the Follower into the WaveShaper into the Gain's gain, the curve
+  4096 points of `duckGain` as f32 (Tone's `setMap`), redrawn when depth or threshold change, the
+  release set as `setProp` sets it, the meter read only with a key, and what isn't audio thrown
+  at `audio?.connect` (V8's message) once the old input is let go. 761 frames exact.
+- **Wavetable**: the started Oscillator in `wavetableState` (disposed after the EQs, on Stop and
+  in GC), presets as its type, a drawn wave's DFT as a `PeriodicWave` set on the raw oscillator,
+  redrawn only when a point moves past 0.001 or the length changes. `new Float32Array(n / 2 + 1)`
+  doesn't throw for an odd n (ToIndex cuts it). `Parity::Relative(2.5e-7)`: a pure tone's DFT
+  cancels to ~1e-17 of last-bit noise from `Math.cos`/`sin`, which V8 and libm (and Node 22 and
+  24) differ in; network calls now honour a relative parity, Float32Arrays included.
+- The fake Tone (fakeAudio.ts) has `Follower`, `WaveShaper` (its curve computed as Tone's
+  `setMap`), a `PeriodicWave` from the raw context, an Oscillator's `_oscillator` once started,
+  and params as a connection's end (`<node>.<param>`).
+- Sabotage: the meter read without a key (235), the 0.001 threshold (5), a preset forgetting the
+  wave (3) caught. A story ends at a thrown frame, so "let go of again next frame" can't be
+  recorded; mirrored as the TS does it.
+- Neither is in a shipped flow: no flow count change.
+
 ## 2026-12-18 (evening): Physics World and Body; 325 node types, 63 flows (branch `rust-rework`)
 
 - **Physics** (`native/crates/latch-physics`): Physics World and Physics Body on the `rapier3d`

@@ -17,6 +17,7 @@ use latch_core::net::{
     Socket, SocketEvent, Status, StoreRead, Ticket,
 };
 use latch_core::net::{Camera, CameraAsk, DeckEvent, DeckInfo, PickedFile, Picture, PictureLoad};
+use latch_core::registry::Parity;
 use latch_core::three::describe::Ids;
 use latch_value::number::{number_to_string, to_number};
 use latch_value::object::get as prop;
@@ -909,19 +910,22 @@ impl RecordedNet {
 
     /// What the node did this frame, against the frame's `net.calls`: `None` when they agree.
     pub fn mismatch(&mut self, frame: &J) -> Option<String> {
-        self.compare_calls(frame, 0).err()
+        self.compare_calls(frame, Parity::Exact).err()
     }
 
-    /// The same, with numbers in the calls allowed `ulps` apart, as the node's outputs are (a
-    /// frequency the node worked out with `Math.pow`, which V8 takes from the platform's libm).
-    pub fn compare_calls(&mut self, frame: &J, ulps: u64) -> Result<super::Cmp, String> {
+    /// The same, with numbers in the calls as close as the node's outputs must be (a frequency the
+    /// node worked out with `Math.pow`, which V8 takes from the platform's libm, is a few ulps).
+    pub fn compare_calls(&mut self, frame: &J, parity: Parity) -> Result<super::Cmp, String> {
         let got = std::mem::take(&mut self.calls);
         let expected: Vec<Value> = frame["net"]["calls"]
             .as_array()
             .map(|calls| calls.iter().map(|c| decode(c).unwrap()).collect())
             .unwrap_or_default();
         let cmp = if expected.len() == got.len() {
-            super::merge(expected.iter().zip(&got).map(|(e, g)| super::compare(e, g, ulps)))
+            super::merge(expected.iter().zip(&got).map(|(e, g)| match parity {
+                Parity::Relative(t) => super::compare_within(e, g, t),
+                _ => super::compare(e, g, parity.ulps()),
+            }))
         } else {
             super::Cmp::Diff
         };

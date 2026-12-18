@@ -111,6 +111,10 @@ class FakeParam {
   ) {
     this.v = value
   }
+  /** As a connection's end (a signal into a param): `<node>.<param>`. */
+  get name(): string {
+    return `${this.owner.name}.${this.what}`
+  }
   get value(): unknown {
     return this.v
   }
@@ -142,7 +146,7 @@ class ToneNode extends Node {
 }
 
 function nameOf(n: unknown): string {
-  if (n instanceof Node) return n.name
+  if (n instanceof Node || n instanceof FakeParam) return n.name
   throw new Error(`fakeAudio: connected to something that isn't a fake audio node: ${String(n)}`)
 }
 
@@ -191,6 +195,39 @@ function toneClasses(fake: FakeAudio): Record<string, unknown> {
     }
     getValue(): number {
       return fake.read(this.name, 1, this.gain ? 'gain' : 'db')[0]
+    }
+  }
+  /** An envelope follower; its smoothing a property, logged as written. */
+  class Follower extends ToneNode {
+    private s: unknown
+    constructor(smoothing: unknown = 0.05) {
+      super(fake, fake.next())
+      fake.log(['audioNew', this.name, 'Follower', smoothing])
+      this.s = smoothing
+    }
+    get smoothing(): unknown {
+      return this.s
+    }
+    set smoothing(v: unknown) {
+      this.s = v
+      fake.log(['audioSet', this.name, 'smoothing', v])
+    }
+  }
+  /** Tone's curve from a mapping, as `setMap` fills it: `mapping((i / (len - 1)) * 2 - 1, i)`. */
+  const shaperCurve = (mapping: (x: number, i: number) => number, length = 1024): Float32Array => {
+    const array = new Float32Array(length)
+    for (let i = 0, len = length; i < len; i++) array[i] = mapping((i / (len - 1)) * 2 - 1, i)
+    return array
+  }
+  /** A waveshaper made from a mapping (its curve logged as made), `setMap` logged as the curve set. */
+  class WaveShaper extends ToneNode {
+    constructor(mapping: (x: number, i: number) => number, length = 1024) {
+      super(fake, fake.next())
+      fake.log(['audioNew', this.name, 'WaveShaper', shaperCurve(mapping, length)])
+    }
+    setMap(mapping: (x: number, i: number) => number, length = 1024): this {
+      fake.log(['audioSet', this.name, 'curve', shaperCurve(mapping, length)])
+      return this
     }
   }
   /** A node with params (`setParam` writes them) and properties (logged when set), from defaults. */
@@ -258,8 +295,11 @@ function toneClasses(fake: FakeAudio): Record<string, unknown> {
       fake.log(['audioNew', this.name, 'Oscillator', o])
       withParams(this, { frequency: o.frequency ?? 440, detune: 0, volume: o.volume ?? 0 }, { type: o.type ?? 'sine' })
     }
+    /** Tone's raw oscillator, there once started: a periodic wave set on it is logged. */
+    _oscillator: { setPeriodicWave(w: unknown): void } | null = null
     start(): this {
       fake.log(['audioCall', this.name, 'start'])
+      this._oscillator = { setPeriodicWave: (w) => fake.log(['audioSet', this.name, 'periodicWave', nameOf(w)]) }
       return this
     }
     stop(): this {
@@ -329,7 +369,7 @@ function toneClasses(fake: FakeAudio): Record<string, unknown> {
       return Float32Array.from(fake.read(this.name, this.size, 'wave'))
     }
   }
-  return { Gain, Signal, FFT, Meter, Waveform, FeedbackDelay, Reverb, Noise, Panner3D, PanVol, Filter, Oscillator, Distortion, BitCrusher, Compressor, AmplitudeEnvelope }
+  return { Gain, Signal, FFT, Meter, Follower, WaveShaper, Waveform, FeedbackDelay, Reverb, Noise, Panner3D, PanVol, Filter, Oscillator, Distortion, BitCrusher, Compressor, AmplitudeEnvelope }
 }
 
 /**
@@ -360,6 +400,12 @@ function makeContext(fake: FakeAudio): object {
     close: async () => {},
     audioWorklet: {
       addModule: (url: string) => (isLatchModule(url) ? new Promise<void>((r) => loadingModules.push(r)) : Promise.resolve()),
+    },
+    /** A periodic wave (Wavetable's custom waveform), named and logged with its real and imaginary parts. */
+    createPeriodicWave(real: Float32Array, imag: Float32Array) {
+      const n = new FakeAudioNode(fake, fake.next())
+      fake.log(['audioNew', n.name, 'PeriodicWave', { real, imag }])
+      return n
     },
     createGain() {
       const n = new FakeAudioNode(fake, fake.next()) as FakeAudioNode & { gain: FakeParam }

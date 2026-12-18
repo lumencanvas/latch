@@ -10,6 +10,7 @@ pub mod analyzer;
 pub mod audio_code;
 pub mod bellows;
 pub mod defs;
+pub mod duck;
 pub mod effects;
 pub mod input;
 pub mod looper;
@@ -72,6 +73,8 @@ pub struct Audio {
     /// `pitchState`: each Pitch Detect's analyser, let go of after the SVF filters and before the
     /// EQs.
     pitch: IndexMap<String, pitch::PitchState>,
+    /// `wavetableState`: each Wavetable's oscillator, disposed after the EQs.
+    wavetable: IndexMap<String, duck::Wavetable>,
     /// Audio Input's `micFailedAt`, the page's: when a microphone request was last refused (ms
     /// since 1970). Stop leaves it.
     mic_failed_at: f64,
@@ -204,6 +207,12 @@ impl Shared for Audio {
                 eq.dispose(net);
             }
         }
+        let gone: Vec<String> = self.wavetable.keys().filter(|k| !valid(k)).cloned().collect();
+        for id in gone {
+            if let Some(w) = self.wavetable.shift_remove(&id) {
+                w.dispose(net);
+            }
+        }
         self.bellows.gc(net, valid);
     }
 
@@ -221,6 +230,9 @@ impl Shared for Audio {
         }
         for (_, eq) in self.eq.drain(..) {
             eq.dispose(net);
+        }
+        for (_, w) in self.wavetable.drain(..) {
+            w.dispose(net);
         }
         self.knobs.clear();
         self.bellows.dispose_all(net);
@@ -477,4 +489,5 @@ pub const NODES: &[&[Ported]] = &[
     tap::NODES,
     looper::NODES,
     audio_code::NODES,
+    duck::NODES,
 ];

@@ -340,7 +340,7 @@ fn replay() {
                         (None, Err(e)) => Err(format!("unexpected error {e:?}")),
                         (None, Ok(out)) => compare_outputs(&frame["out"], out, p),
                     };
-                    let calls = net.compare_calls(frame, p.parity.ulps());
+                    let calls = net.compare_calls(frame, p.parity);
                     let outcome = match fed.or_else(|| draws.mismatch()).or_else(|| clock.mismatch()) {
                         Some(m) => Err(m),
                         None => match (outcome, calls) {

@@ -206,6 +206,16 @@ pub fn compare_within(expected: &Value, got: &Value, tolerance: f64) -> Cmp {
         (Value::Array(xs), Value::Array(ys)) if xs.len() == ys.len() => {
             merge(xs.iter().zip(ys.iter()).map(|(x, y)| compare_within(x, y, tolerance)))
         }
+        // Float32Arrays number by number, as an array of numbers is.
+        (Value::F32(xs), Value::F32(ys)) if xs.len() == ys.len() => merge(xs.iter().zip(ys.iter()).map(|(x, y)| {
+            if x.to_bits() == y.to_bits() || (x.is_nan() && y.is_nan()) {
+                Cmp::Exact
+            } else if close(f64::from(*x), f64::from(*y)) {
+                Cmp::Ulps(1)
+            } else {
+                Cmp::Diff
+            }
+        })),
         (Value::Object(xs), Value::Object(ys))
             if xs.len() == ys.len() && xs.keys().zip(ys.keys()).all(|(a, b)| a == b) =>
         {
