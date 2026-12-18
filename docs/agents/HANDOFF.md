@@ -6,6 +6,17 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-17 (night, later): the app on bellowsjs 1.0.0, N6's first step (branch `rust-rework`)
+
+bellowsjs 1.0.0 and bellows-voice 0.9.0 in the app on this branch, as decided on 2026-12-16. 1.0.0
+plays bellows' kernel as WebAssembly (bellows-embedded's C++ in double), the code the native
+build will link. Checked: in Chrome 150 the app's kernel boots on it (`b.dsp === 'wasm'`, no
+kernel errors); `vite build` emits the module; the whole suite passes; every native node replays
+exactly on vectors re-recorded under 1.0.0 (the eight theory nodes, MIDI File Player and Recorder
+use bellows' TypeScript, which 1.0.0 didn't change for them). Next: N6 step 2, `latch-audio` (the
+C++ as a submodule at `v1.0.0`, the kernel glue, and the sample check). Plan:
+`plans/N6_AUDIO_2026-12-17.md`.
+
 ## 2026-12-17 (night): File Open and Save File native, with `--pick`; 261 nodes (branch `rust-rework`)
 
 Both file nodes run natively and replay exactly: File Open 174 frames (3 net stories and the

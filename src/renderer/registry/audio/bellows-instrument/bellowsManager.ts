@@ -174,12 +174,16 @@ async function getBellows(): Promise<Bellows> {
     const nativeCtx = nativeContextOf(Tone.getContext().rawContext as unknown)
     if (!nativeCtx) throw new Error('bellows: could not recover native AudioContext from Tone wrapper')
 
-    // Lazy chunk — bellows' DSP core + worklet stay out of the main bundle.
-    const mod = await import('bellowsjs')
+    // Lazy chunk — bellows' DSP core + worklet stay out of the main bundle. bellowsjs 1.0 plays its
+    // kernel as WebAssembly (the C++ of bellows-embedded, in double: the TypeScript's samples). It
+    // finds the module beside its bundle by itself; naming it as an asset here makes every build
+    // emit it, whatever the bundler does with a dependency's `new URL(…, import.meta.url)`. Where
+    // it can't load, bellows plays the TypeScript kernel and says so (`b.kernelErrors`).
+    const [mod, wasm] = await Promise.all([import('bellowsjs'), import('bellowsjs/bellows.wasm?url')])
     if (gen !== kernelGen) throw new StaleKernelError()
     // We pass Tone's context, so bellows' dispose() leaves it open (closeContextOnDispose
     // defaults false for a caller-supplied context).
-    const b = await mod.Bellows.boot({ context: nativeCtx, outputs: DIRECT_PORTS, inputs: DIRECT_PORTS })
+    const b = await mod.Bellows.boot({ context: nativeCtx, outputs: DIRECT_PORTS, inputs: DIRECT_PORTS, wasm: wasm.default })
     if (gen !== kernelGen) {
       try { b.dispose() } catch { /* ignore */ }
       throw new StaleKernelError()
