@@ -134,6 +134,46 @@ vi.mock('@/services/engineAwake', () => ({
 vi.mock('@/composables/useFlowHistory', () => ({
   useFlowHistory: () => ({ recordParamEdit: (_node: string, _what: string, mutate: () => void) => mutate() }),
 }))
+// Audio: the fake's Tone pieces, master and Web Audio (tests/helpers/fakeAudio.ts), forwarded to the
+// fake in place (the mocks are made before it is). The rest of Tone is Tone's.
+vi.mock('tone', async (importOriginal) => {
+  const tone = await importOriginal<Record<string, unknown>>()
+  const audio = () => output.fake!.audio.tone as Record<string, (...a: unknown[]) => unknown>
+  return {
+    ...tone,
+    Gain: function Gain(...a: unknown[]) { return new (audio().Gain as unknown as new (...a: unknown[]) => object)(...a) },
+    Signal: function Signal(...a: unknown[]) { return new (audio().Signal as unknown as new (...a: unknown[]) => object)(...a) },
+    connect: (...a: unknown[]) => audio().connect(...a),
+    getContext: () => audio().getContext(),
+    start: () => audio().start(),
+  }
+})
+vi.mock('@/services/audio/AudioManager', async (importOriginal) => {
+  const mod = await importOriginal<{ audioManager: Record<string, unknown> }>()
+  const fake = () => output.fake!.audio.audioManager as Record<string, (...a: unknown[]) => unknown>
+  return {
+    ...mod,
+    audioManager: new Proxy(mod.audioManager, {
+      get: (target, key) => (typeof key === 'string' && key in fake() ? fake()[key] : Reflect.get(target, key)),
+    }),
+  }
+})
+// bellowsjs keeps a page's state in its module (the boot count its kernels' seeds number from, the
+// interned param names): each story gets a fresh copy, as a native run starts fresh.
+const bellows = vi.hoisted(() => ({ current: undefined as undefined | Record<string, unknown>, loaded: undefined as undefined | Record<string, unknown>, cases: 0 }))
+vi.mock('bellowsjs', async (importOriginal) => {
+  const mod = await importOriginal<Record<string, unknown>>()
+  bellows.current ??= mod
+  bellows.loaded = mod
+  const out: Record<string, unknown> = {}
+  for (const key of Object.keys(mod)) Object.defineProperty(out, key, { enumerable: true, get: () => bellows.current![key] })
+  return out
+})
+// The module bellows boots its kernel on, compiled once (any module serves the fake worklet node).
+vi.mock('bellowsjs/bellows.wasm?url', async () => {
+  const fs = await import('node:fs')
+  return { default: new WebAssembly.Module(fs.readFileSync('node_modules/bellowsjs/dist/bellows.wasm')) }
+})
 await import('@/stores/bindings')
 await import('@/composables/useFlowHistory')
 
@@ -160,6 +200,13 @@ const usesConduyt = (story: Step[]): boolean =>
  *  Characteristic connects and reads off the frame). The fake answers at once, so in a browser
  *  the chain is done before the next frame; settling logs its calls in the frame that began it,
  *  whatever its promise depth. */
+/**
+ * Audio nodes (tests/helpers/fakeAudio.ts): bellows' kernel boots through promises the fake
+ * answers at once, so a frame settles before it is recorded and what the boot posts lands in the
+ * frame that began it (natively the host boots it at the end of the node's run).
+ */
+// Audio stories each get a fresh bellowsjs (its boot count and interned params are per page).
+const AUDIO_NODES = new Set(['audio-output', 'bellows-instrument', 'bellows-reverb', 'bellows-modulation', 'bellows-delay', 'bellows-dynamics', 'bellows-filter', 'bellows-saturator', 'bellows-eq', 'bellows-spectral'])
 const usesBluetooth = (story: Step[]): boolean => story.some((s) => s.net?.some((e) => 'bleDevice' in e))
 
 /**
@@ -235,6 +282,7 @@ describe.skipIf(!recorder)('network stories', () => {
   installFakeCanvas((ops, rect) => fake.gfx.canvasRead(ops, rect))
   installFakeVideo()
   installFakeImage(() => fake.images)
+  fake.audio.install()
   output.fake = fake
   // Downloads: the fake's, which logs each file.
   setSaveFile((blob, name) => fake.saveFile(blob, name))
@@ -274,6 +322,8 @@ describe.skipIf(!recorder)('network stories', () => {
       // What a running flow has ready and the native port always has (a lazily loaded library),
       // after the resets (the Stream Deck's lets go of its library).
       await VECTORS[id].prepare?.()
+      const audio = AUDIO_NODES.has(id)
+      bellows.current = audio ? await import(/* @vite-ignore */ `/node_modules/bellowsjs/dist/bellows.js?story=${++bellows.cases}`) : bellows.loaded
       // Web MIDI is the fake's, a fresh page's access each story.
       __setMidiAccessForTest(() => fake.requestMidi() as never)
       fake.midiOn()
@@ -330,6 +380,7 @@ describe.skipIf(!recorder)('network stories', () => {
             // node's timer resumed (the Buzz's init, a reconnect) is done before the frame's events.
             if (timersAt !== undefined && bluetooth) await settle()
             timersAt = t * 1000
+            fake.audio.time = t
             if (step.stop) {
               await settle()
               stopNodes()
@@ -360,15 +411,16 @@ describe.skipIf(!recorder)('network stories', () => {
             const inputs = Object.fromEntries(Object.entries(step.inputs ?? {}).map(([k, v]) => {
               const id = (v as { $bleDevice?: string } | null)?.$bleDevice
               const tex = (v as { $texture?: string } | null)?.$texture
-              return [k, id !== undefined ? fake.bleWired(id) : tex !== undefined ? fake.gfx.texture(tex) : v]
+              const sound = (v as { $audio?: string } | null)?.$audio
+              return [k, id !== undefined ? fake.bleWired(id) : tex !== undefined ? fake.gfx.texture(tex) : sound !== undefined ? fake.audio.source(sound) : v]
             }))
             const paired = step.board ? withBoard(spec, boardId, step.board, { inputs, dt, t, frame }) : spec
             const hold = { ms: 0 }
-            const run = bluetooth ? held(paired, hold) : conduyt || files ? settled(paired) : paired
+            const run = bluetooth ? held(paired, hold) : conduyt || files || audio ? settled(paired) : paired
             fake.framing = true
             try {
               nodeThrew = true
-              await runNode(run, { inputs, controls: step.controls, deltaTime: dt, totalTime: t, frameCount: frame, perfNow, nodeId, actions, stopped: step.stop, companion: step.board ? { node: 'conduyt-board', id: boardId, controls: step.board } : undefined })
+              await runNode(run, { inputs, controls: step.controls, deltaTime: dt, totalTime: t, frameCount: frame, perfNow, nodeId, actions, stopped: step.stop, wired: step.wired, companion: step.board ? { node: 'conduyt-board', id: boardId, controls: step.board } : undefined })
               nodeThrew = false
             } finally {
               fake.framing = false

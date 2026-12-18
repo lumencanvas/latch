@@ -283,6 +283,36 @@ describe('native node definitions (npm run docs:native)', () => {
   // The effect presets (docs/agents/plans/N4_GRAPHICS_2026-12.md): each stage's GLSL as
   // `compileFxMaterial` hands it to the renderer (its uniforms declared), with the pass scale, and
   // the uniforms both as the node reads them and as the renderer declares them.
+  // The bellows nodes' tables (N6): LATCH's engine and effect surfaces (engineParams.ts,
+  // fxParams.ts) and bellowsjs's presets and engine catalog, as the manager reads them.
+  it('native/defs/bellows.json', async () => {
+    const ep = await import('@/registry/audio/bellows-instrument/engineParams')
+    const fp = await import('@/registry/audio/bellows-fx/fxParams')
+    const bellows = await import('bellowsjs')
+    const spec = (stepped: (name: string) => boolean) => (p: { name: string; min: number; max: number; default: number }) =>
+      [p.name, tagged(p.min), tagged(p.max), tagged(p.default), stepped(p.name)]
+    const preset = (id: string) => {
+      try {
+        const p = bellows.getPreset(id)
+        return { engineId: p.engineId, params: tagged(p.params ?? {}), fx: (p.fx ?? []).map((f) => ({ effectId: f.effectId, ...(f.params ? { params: tagged(f.params) } : {}) })), ...(p.gain === undefined ? {} : { gain: tagged(p.gain) }) }
+      } catch {
+        return null
+      }
+    }
+    const lines = [
+      ['engines', ep.ENGINES],
+      ['params', Object.fromEntries(Object.entries(ep.PARAM_SPECS).map(([e, ps]) => [e, ps.map(spec((n) => ep.isSteppedParam(e, n)))]))],
+      ['presets', ep.PRESETS.map((p) => ({ id: p.id, engineId: p.engineId, bellows: preset(p.id) }))],
+      ['insertFx', ep.INSERT_FX_OPTIONS.map((o) => o.value).filter(Boolean)],
+      ['macros', ep.MACROS],
+      ['macroMap', tagged(ep.MACRO_MAP)],
+      ['effects', Object.fromEntries(Object.entries(fp.EFFECT_SPECS).map(([e, ps]) => [e, ps.map(spec((n) => fp.isSteppedFxParam(e, n)))]))],
+      ['catalog', Object.fromEntries(bellows.listEngines().map((e) => [e.id, e.params.map((p) => [p.name, tagged(p.default)])]))],
+    ] as const
+    const text = `{\n${lines.map(([k, v]) => `${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(',\n')}\n}\n`
+    await expect(text).toMatchFileSnapshot(resolve(ROOT, 'native/defs/bellows.json'))
+  })
+
   it('native/defs/presets.json', async () => {
     // By id as `getPresetById` finds them (the built-ins first, then `services/visual/fx/`).
     const ids = [...new Set([...SHADER_PRESETS, ...FX_PRESETS].map((p) => p.id))].sort()

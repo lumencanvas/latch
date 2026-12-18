@@ -113,6 +113,8 @@ pub struct Ctx<'a> {
     place: Option<(&'a str, &'a str)>,
     /// What the node asked of the engine this frame, for the runner to apply as it returns.
     requests: Vec<Request>,
+    /// Its output ports with a wire (`ctx.connectedOutputs`): see [`Ctx::wired`].
+    wired: &'a [String],
 }
 
 /// What a node asks of the engine besides its outputs: of runtime overrides
@@ -165,6 +167,7 @@ impl<'a> Ctx<'a> {
             scenes: scenes::SceneView::NONE,
             place: None,
             requests: Vec::new(),
+            wired: &[],
         }
     }
 
@@ -189,6 +192,7 @@ impl<'a> Ctx<'a> {
             scenes: scenes::SceneView::NONE,
             place: None,
             requests: Vec::new(),
+            wired: &[],
         }
     }
 
@@ -209,6 +213,18 @@ impl<'a> Ctx<'a> {
     pub fn at(mut self, place: Option<(&'a str, &'a str)>) -> Self {
         self.place = place;
         self
+    }
+
+    /// The node's output ports that have a wire, as the runner gives them (none, by default: a
+    /// context built outside the engine reads as nothing wired, as the TypeScript's does).
+    pub fn wired(mut self, ports: &'a [String]) -> Self {
+        self.wired = ports;
+        self
+    }
+
+    /// `ctx.connectedOutputs?.has(port)`.
+    pub fn output_wired(&self, port: &str) -> bool {
+        self.wired.iter().any(|p| p == port)
     }
 
     /// `flowOfNode(ctx.nodeId)`: the id of the flow holding the node; `None` where none is known

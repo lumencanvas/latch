@@ -6,6 +6,34 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-18: the first ten audio nodes native, and the 3D plan (branch `rust-rework`)
+
+N6 steps 3 and 4 (`plans/N6_AUDIO_2026-12-17.md`): 271 of 408 nodes, 37 of 107 shipped flows.
+
+- **The fake audio.** `tests/helpers/fakeAudio.ts` stands in for Tone's few pieces, the master and
+  Web Audio around the real bellowsjs main thread, and logs the graph (`audioNew`, `audioConnect`,
+  `audioDisconnect`, `audioSet`, `audioDispose`) and every kernel message. net.test.ts, the grid
+  and flows.test.ts use it; each story and flow imports a fresh bellowsjs (`?story=N`), since a
+  page's boot count and interned names live in its module.
+- **Native.** `latch-nodes-pure/src/audio/`: `defs.rs` (bellows' tables from
+  `native/defs/bellows.json`), `params.rs` (engineParams' and fxParams' pure half), `bellows.rs`
+  (bellowsjs's main thread with bellowsManager and fxManager, one `Manager`), `mod.rs` (the
+  shared audio state and the ten nodes). `Net` gained the audio calls; `Ctx::output_wired` tells
+  bellows-instrument whether its audio is wired (its own port, or the master).
+- **Checked:** all ten replay exactly, audio-output's 137 grid frames too; the grid leaves the
+  nine kernel nodes to their stories (a grid case is a fresh page, and each would need its own
+  bellowsjs). The six flows replay 600 frames each. Sabotage: 36 of 38 caught, two equivalent.
+- **Found on the way:** `centsAt` reads a 12-entry table, so a note whose scale degree falls off it
+  sounds NaN Hz; the native port does the same now. audio-output makes and sets its gain before
+  it throws on a wire that isn't audio.
+- **3D (decision 3, his word 2026-12-18):** three.c, from a fork at `virgilvox/three.c` with what
+  LATCH needs added and each addition offered upstream as a PR. Plan and coverage in
+  `plans/N9_3D_2026-12-18.md`; next is the spike for one GPU device shared by three.c and
+  latch-gfx.
+
+Next: N9's device spike, then the 3D batch (28 flows wait on scene, camera and render); N6's
+synth, poly-voice, mixer and bellows-speak; cpal playback (step 5).
+
 ## 2026-12-17 (late night): `latch-audio`, bellows' kernel native and sample-exact (branch `rust-rework`)
 
 N6 step 2 (`plans/N6_AUDIO_2026-12-17.md`). bellows' C++ is a submodule at `v1.0.0`

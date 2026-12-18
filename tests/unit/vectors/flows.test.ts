@@ -63,9 +63,59 @@ import { FakeGfx } from '../../helpers/fakeGfx'
 import { installFakeCanvas } from '../../helpers/fakeCanvas'
 import { FakeCameras, installFakeVideo } from '../../helpers/fakeCamera'
 import { FakeImages, installFakeImage } from '../../helpers/fakeImage'
+import { FakeAudio } from '../../helpers/fakeAudio'
+import { settle } from '../../helpers/fakeNet'
 import type { FlowFrame, FlowVectorFile, RecordedStep, ScriptStep } from '../../helpers/vectorFormat'
 
 const gfx = vi.hoisted(() => ({ renderer: undefined as unknown }))
+// Audio (tests/helpers/fakeAudio.ts), as net.test.ts has it: Tone's pieces, the master and Web
+// Audio are the flow's fake (its log isn't kept: a flow's outputs are what's compared), and each
+// flow with an audio node gets a fresh bellowsjs, as a native run starts fresh.
+const sound = vi.hoisted(() => ({
+  fake: undefined as unknown as { tone: Record<string, unknown>; audioManager: Record<string, unknown> },
+  current: undefined as undefined | Record<string, unknown>,
+  loaded: undefined as undefined | Record<string, unknown>,
+  flows: 0,
+}))
+vi.mock('tone', async (importOriginal) => {
+  const tone = await importOriginal<Record<string, unknown>>()
+  const audio = () => sound.fake.tone as Record<string, (...a: unknown[]) => unknown>
+  return {
+    ...tone,
+    Gain: function Gain(...a: unknown[]) { return new (audio().Gain as unknown as new (...a: unknown[]) => object)(...a) },
+    Signal: function Signal(...a: unknown[]) { return new (audio().Signal as unknown as new (...a: unknown[]) => object)(...a) },
+    connect: (...a: unknown[]) => audio().connect(...a),
+    getContext: () => audio().getContext(),
+    start: () => audio().start(),
+  }
+})
+vi.mock('@/services/audio/AudioManager', async (importOriginal) => {
+  const mod = await importOriginal<{ audioManager: Record<string, unknown> }>()
+  const fake = () => sound.fake.audioManager as Record<string, (...a: unknown[]) => unknown>
+  return {
+    ...mod,
+    audioManager: new Proxy(mod.audioManager, {
+      get: (target, key) => (typeof key === 'string' && key in fake() ? fake()[key] : Reflect.get(target, key)),
+    }),
+  }
+})
+vi.mock('bellowsjs', async (importOriginal) => {
+  const mod = await importOriginal<Record<string, unknown>>()
+  sound.current ??= mod
+  sound.loaded = mod
+  const out: Record<string, unknown> = {}
+  for (const key of Object.keys(mod)) Object.defineProperty(out, key, { enumerable: true, get: () => sound.current![key] })
+  return out
+})
+vi.mock('bellowsjs/bellows.wasm?url', async () => {
+  const fs = await import('node:fs')
+  return { default: new WebAssembly.Module(fs.readFileSync('node_modules/bellowsjs/dist/bellows.wasm')) }
+})
+/**
+ * The audio nodes: bellows' kernel boots through promises the fake answers at once, so each one's
+ * run settles before the next node's (natively the boot lands as the node that asked returns).
+ */
+const AUDIO_NODES = new Set(['audio-output', 'bellows-instrument', 'bellows-reverb', 'bellows-modulation', 'bellows-delay', 'bellows-dynamics', 'bellows-filter', 'bellows-saturator', 'bellows-eq', 'bellows-spectral'])
 vi.mock('@/services/visual/ThreeShaderRenderer', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   getThreeShaderRenderer: () => gfx.renderer,
@@ -218,6 +268,14 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
     let recorded = recordedIds(flow)
     const activeDoc = file.exportedFlows.find((d) => d.flow.id === flow.id) ?? file.exportedFlows[0]
 
+    const audio = new FakeAudio(() => {})
+    audio.reset()
+    audio.install()
+    sound.fake = audio
+    if (flows.some((f) => f.nodes.some((n) => AUDIO_NODES.has(n.data?.nodeType as string)))) {
+      sound.current = await import(/* @vite-ignore */ `/node_modules/bellowsjs/dist/bellows.js?flow=${++sound.flows}`)
+    }
+
     let clock = 1000
     const spy = vi.spyOn(performance, 'now').mockImplementation(() => clock)
     const dateSpy = vi.spyOn(Date, 'now').mockImplementation(() => Math.floor(DATE_ORIGIN + clock))
@@ -295,7 +353,13 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
     // from the first natively: load it first, so the recording doesn't depend on when it lands.
     await prepareNodes(flows.flatMap((f) => f.nodes.map((n) => n.data?.nodeType as string | undefined)))
     try {
-      for (const [type, fn] of Object.entries(builtinExecutors)) engine.registerExecutor(type, fn)
+      for (const [type, fn] of Object.entries(builtinExecutors)) {
+        engine.registerExecutor(type, AUDIO_NODES.has(type) ? async (ctx) => {
+          const out = await fn(ctx)
+          await settle()
+          return out
+        } : fn)
+      }
       engine.registerLifecycles(collectedLifecycles())
       engine.updateGraph(flow.nodes, flow.edges)
       const frames: FlowFrame[] = []

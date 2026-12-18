@@ -1,0 +1,276 @@
+//! Audio nodes (registry/audio/): what they make of LATCH's audio graph and post to bellows'
+//! kernel, through the host ([`Net::audio_new`] and the rest). The host plays it: a replay logs
+//! it against the app's recording (tests/helpers/fakeAudio.ts), and latch-audio renders bellows'
+//! kernel itself. See docs/agents/plans/N6_AUDIO_2026-12-17.md.
+//!
+//! An audio value on a wire is a handle to a node of that graph: `handle:audio#<name>`.
+
+pub mod bellows;
+pub mod defs;
+pub mod params;
+
+use indexmap::IndexMap;
+use latch_core::net::Net;
+use latch_core::registry::Ported;
+use latch_core::shared::Shared;
+use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
+use latch_value::number::{js_pow, to_number};
+use latch_value::{Value, same_value};
+use std::collections::HashMap;
+
+const HANDLE: &str = "handle:audio#";
+
+/// The graph node an audio value is, if it is one.
+pub fn audio_node(v: &Value) -> Option<&str> {
+    match v {
+        Value::Opaque(h) => h.strip_prefix(HANDLE),
+        _ => None,
+    }
+}
+
+/// An audio value for graph node `name`.
+pub fn audio_value(name: Option<String>) -> Value {
+    name.map_or(Value::Null, |n| Value::Opaque(format!("{HANDLE}{n}")))
+}
+
+/// `audioNodeBaseId(key)`: the node a key of `audioNodes` belongs to.
+fn base_id(key: &str) -> &str {
+    for suffix in ["_meter", "_gain", "_input", "_fft", "_output"] {
+        if let Some(base) = key.strip_suffix(suffix) {
+            return base;
+        }
+    }
+    key
+}
+
+/// The audio nodes' shared state, its hooks in the app's order: registry/audio/shared.ts
+/// (`audio`), then bellowsManager (`bellows`), then fxManager (`bellows-fx`).
+#[derive(Default)]
+pub struct Audio {
+    /// `audioNodes`: key to graph node, in the order set.
+    nodes: IndexMap<String, String>,
+    /// `lastWritten` (`setParam`): each graph node's params as last written.
+    written: HashMap<(String, &'static str), f64>,
+    pub bellows: bellows::Manager,
+}
+
+impl Audio {
+    /// `getOrCreateNode(key, factory)`.
+    fn node_or(&mut self, net: &mut dyn Net, key: String, make: impl FnOnce(&mut dyn Net) -> String) -> String {
+        if let Some(n) = self.nodes.get(&key) {
+            return n.clone();
+        }
+        let n = make(net);
+        self.nodes.insert(key, n.clone());
+        n
+    }
+
+    /// `setParam(node[what], value)`: written only when `Object.is` says it changed.
+    fn set_param(&mut self, net: &mut dyn Net, node: &str, what: &'static str, value: f64) {
+        let key = (node.to_owned(), what);
+        if self.written.get(&key).is_some_and(|w| same_value(&Value::Num(*w), &Value::Num(value))) {
+            return;
+        }
+        self.written.insert(key, value);
+        net.audio_set(node, what, value);
+    }
+}
+
+impl Shared for Audio {
+    /// `gcAudioState`, `gcBellows`, `gcFx`.
+    fn gc(&mut self, valid: &dyn Fn(&str) -> bool, net: &mut dyn Net) {
+        let dead: Vec<String> = self.nodes.keys().filter(|k| !valid(base_id(k))).cloned().collect();
+        // An `_input` is the upstream node's: unwired from the dying node, never disposed.
+        for key in dead.iter().filter(|k| k.ends_with("_input")) {
+            let base = base_id(key);
+            if let Some(upstream) = self.nodes.get(key).cloned() {
+                for own in [base.to_owned(), format!("{base}_fft"), format!("{base}_meter"), format!("{base}_gain")] {
+                    if let Some(own) = self.nodes.get(&own) {
+                        net.audio_disconnect(&upstream, Some(own));
+                    }
+                }
+            }
+            self.nodes.shift_remove(key);
+        }
+        for key in &dead {
+            if let Some(n) = self.nodes.shift_remove(key) {
+                net.audio_dispose(&n);
+            }
+        }
+        self.bellows.gc(net, valid);
+    }
+
+    /// `disposeAllAudioNodes`, `disposeAllBellows`, `disposeAllFx`.
+    fn dispose_all(&mut self, net: &mut dyn Net) {
+        for n in self.nodes.values() {
+            net.audio_dispose(n);
+        }
+        self.nodes.clear();
+        self.written.clear();
+        self.bellows.dispose_all(net);
+    }
+
+    fn between_frames(&mut self, net: &mut dyn Net, now_ms: f64) {
+        self.bellows.fire_timers(net, now_ms / 1000.0);
+    }
+}
+
+/// `audio-output` (registry/audio/audio-output/node.ts): its input into a Gain on the master.
+#[derive(Default)]
+pub struct AudioOutput;
+
+impl Node for AudioOutput {
+    fn run(&mut self, ctx: &mut Ctx<'_>) -> Result<Outputs, NodeError> {
+        let audio = ctx.input("audio").clone();
+        let volume = ctx.control_or("volume", Value::Num(0.0));
+        let mute = ctx.control_or("mute", Value::Bool(false));
+        let id = ctx.node_id.to_owned();
+        // `audio && 'connect' in audio`, after the gain is made and set: a truthy primitive throws
+        // there; an object with a `connect` that isn't a function throws at `audio.connect(gain)`,
+        // after the previous input is let go.
+        enum Source {
+            Absent,
+            Node(String),
+            NotAFunction,
+            NotAnObject(String),
+        }
+        let source = match &audio {
+            v if !v.truthy() => Source::Absent,
+            Value::Opaque(_) => audio_node(&audio).map_or(Source::Absent, |n| Source::Node(n.to_owned())),
+            Value::Object(o) if o.contains_key("connect") => Source::NotAFunction,
+            Value::Object(_) | Value::Array(_) | Value::Bytes(_) => Source::Absent,
+            v => Source::NotAnObject(latch_value::number::to_js_string(v)),
+        };
+        let (audio_state, net, _) = ctx.shared_net::<Audio>();
+        if let Some(net) = net {
+            let gain = audio_state.node_or(net, format!("{id}_gain"), |net| {
+                let g = net.audio_new("Gain", &Value::Num(1.0));
+                net.audio_connect(&g, "master", 0, 0);
+                g
+            });
+            // `Tone.dbToGain(volume)`.
+            let level = if mute.truthy() { 0.0 } else { js_pow(10.0, to_number(&volume) / 20.0) };
+            audio_state.set_param(net, &gain, "gain", level);
+            let key = format!("{id}_input");
+            let prev = audio_state.nodes.get(&key).cloned();
+            match &source {
+                Source::Node(src) if prev.as_deref() != Some(src.as_str()) => {
+                    if let Some(prev) = prev {
+                        net.audio_disconnect(&prev, Some(&gain));
+                    }
+                    net.audio_connect(src, &gain, 0, 0);
+                    audio_state.nodes.insert(key, src.clone());
+                }
+                Source::NotAFunction => {
+                    if let Some(prev) = prev {
+                        net.audio_disconnect(&prev, Some(&gain));
+                    }
+                }
+                _ => {}
+            }
+        }
+        match source {
+            Source::NotAnObject(shown) => {
+                return Err(NodeError::new(format!("Cannot use 'in' operator to search for 'connect' in {shown}")));
+            }
+            Source::NotAFunction => return Err(NodeError::new("audio.connect is not a function")),
+            _ => {}
+        }
+        Ok(outputs([("_connected", Value::Bool(!matches!(audio, Value::Null)))]))
+    }
+}
+
+/// `bellows-instrument` (registry/audio/bellows-instrument/node.ts): a voice on the shared
+/// kernel, played by trigger or gate.
+#[derive(Default)]
+pub struct BellowsInstrument;
+
+impl Node for BellowsInstrument {
+    fn run(&mut self, ctx: &mut Ctx<'_>) -> Result<Outputs, NodeError> {
+        let wired = ctx.output_wired("audio");
+        let mut cfg = params::resolve_voice_config(&|id| ctx.control(id).clone());
+        // Only down the wire: a Bellows Reverb replaces the shared send.
+        cfg.send = 0.0;
+        let note = ctx.num("note", 60.0);
+        let vel_raw = ctx.num("velocity", 100.0);
+        // `clamp01`: NaN passes through, as `f64::clamp`'s does.
+        let vel = (if vel_raw > 1.0 { vel_raw / 127.0 } else { vel_raw }).clamp(0.0, 1.0);
+        let trigger = ctx.trig("trigger");
+        let gate = ctx.level("gate");
+        let (id, now) = (ctx.node_id.to_owned(), ctx.total_time);
+        let (audio, net, _) = ctx.shared_net::<Audio>();
+        let Some(net) = net else { return Ok(outputs([("audio", Value::Null)])) };
+        let m = &mut audio.bellows;
+        m.fire_timers(net, now);
+        m.configure_voice(net, &id, cfg);
+        if trigger {
+            m.queue_note(net, &id, note, vel);
+        }
+        m.set_mono_gate(net, &id, gate, note, vel);
+        let ch = m.voice_channel(&id);
+        let out = m.route_channel(net, &id, ch, wired);
+        m.land_boot(net);
+        Ok(outputs([("audio", audio_value(out))]))
+    }
+}
+
+/// A bellows effect node's run (registry/audio/bellows-fx/makeFxNode.ts): its input through one
+/// of `effects` on a direct input channel of the shared kernel.
+fn run_fx_node(ctx: &mut Ctx<'_>, effects: &[&str]) -> Result<Outputs, NodeError> {
+    // A wired input before the control of the same id.
+    let read = |id: &str| match ctx.input(id) {
+        v if v.is_nullish() => ctx.control(id).clone(),
+        v => v.clone(),
+    };
+    let cfg = params::resolve_fx_config(effects, &read);
+    let source = audio_node(ctx.input("audio")).map(str::to_owned);
+    let wired = ctx.output_wired("audio");
+    let (id, now) = (ctx.node_id.to_owned(), ctx.total_time);
+    let (audio, net, _) = ctx.shared_net::<Audio>();
+    let Some(net) = net else { return Ok(outputs([("audio", Value::Null)])) };
+    let m = &mut audio.bellows;
+    m.fire_timers(net, now);
+    let out = m.run_fx(net, &id, &cfg, source.as_deref(), wired);
+    m.land_boot(net);
+    Ok(outputs([("audio", audio_value(out))]))
+}
+
+/// The effect nodes (`makeFxNode({ effects })`): one each, by the effects it offers.
+macro_rules! fx_nodes {
+    ($($name:ident: [$($e:literal),+];)+) => {
+        $(
+            #[derive(Default)]
+            pub struct $name;
+
+            impl Node for $name {
+                fn run(&mut self, ctx: &mut Ctx<'_>) -> Result<Outputs, NodeError> {
+                    run_fx_node(ctx, &[$($e),+])
+                }
+            }
+        )+
+    };
+}
+
+fx_nodes! {
+    BellowsDelay: ["delay", "tapeDelay", "multitap"];
+    BellowsDynamics: ["compressor", "limiter", "gate", "transient"];
+    BellowsEq: ["eq"];
+    BellowsFilter: ["filter"];
+    BellowsModulation: ["chorus", "flanger", "phaser", "tremolo", "autopan", "ringmod", "freqshift"];
+    BellowsReverb: ["fdn", "plate"];
+    BellowsSaturator: ["saturator"];
+    BellowsSpectral: ["pitchshift", "freeze", "blur", "robot", "whisper", "denoise"];
+}
+
+pub const NODES: &[Ported] = &[
+    Ported::new::<AudioOutput>("audio-output").no_outputs("it plays through the master"),
+    Ported::new::<BellowsInstrument>("bellows-instrument"),
+    Ported::new::<BellowsDelay>("bellows-delay"),
+    Ported::new::<BellowsDynamics>("bellows-dynamics"),
+    Ported::new::<BellowsEq>("bellows-eq"),
+    Ported::new::<BellowsFilter>("bellows-filter"),
+    Ported::new::<BellowsModulation>("bellows-modulation"),
+    Ported::new::<BellowsReverb>("bellows-reverb"),
+    Ported::new::<BellowsSaturator>("bellows-saturator"),
+    Ported::new::<BellowsSpectral>("bellows-spectral"),
+];

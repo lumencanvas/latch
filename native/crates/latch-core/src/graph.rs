@@ -80,6 +80,8 @@ pub(crate) struct Graph {
     pub order: Vec<usize>,
     /// For each node, the wires into it, in the flow's edge order (the last wire wins).
     pub wires_into: Vec<Vec<Wire>>,
+    /// For each node, its output ports with a wire (`wiredOutputs`, `ctx.connectedOutputs`).
+    pub wired_out: Vec<Vec<String>>,
     /// Each visible subflow instance, folded at the end of every frame (`foldSubflowInstances`).
     pub instances: Vec<Instance>,
     /// Each visible Replicator that made copies (it runs as itself) and the nodes in its copies.
@@ -185,6 +187,16 @@ impl Graph {
         }
 
         let mut wires_into: Vec<Vec<Wire>> = (0..slots.len()).map(|_| Vec::new()).collect();
+        // `wiredOutputs`: every edge with a source port, whatever it goes into.
+        let mut wired_out: Vec<Vec<String>> = (0..slots.len()).map(|_| Vec::new()).collect();
+        for e in &expanded.edges {
+            if let Some(&s) = index.get(&e.source)
+                && !e.source_port.is_empty()
+                && !wired_out[s].contains(&e.source_port)
+            {
+                wired_out[s].push(e.source_port.clone());
+            }
+        }
         // Kahn's algorithm, as graphIndex.ts runs it: in-degrees, then a queue seeded in node order.
         let mut in_degree = vec![0usize; slots.len()];
         let mut adjacency: Vec<Vec<usize>> = (0..slots.len()).map(|_| Vec::new()).collect();
@@ -248,7 +260,7 @@ impl Graph {
             .filter(|(owner, _)| !expanded.instance_outputs.iter().any(|(i, _)| i == owner))
             .filter_map(|(owner, list)| Some((*index.get(*owner)?, list.clone())))
             .collect();
-        Ok(Graph { slots, index, order, wires_into, instances, replicators })
+        Ok(Graph { slots, index, order, wires_into, wired_out, instances, replicators })
     }
 
     pub fn slot(&self, id: &str) -> Option<usize> {

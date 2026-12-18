@@ -35,6 +35,8 @@ export interface RunNodeOptions {
   actions?: string[]
   /** The caller stopped and played again just before this frame (VectorFrame.stopped). */
   stopped?: boolean
+  /** The node's output ports with a wire (`ctx.connectedOutputs`; VectorFrame.wired). */
+  wired?: string[]
 }
 
 /** A node run just before the recorded one in its frame, feeding it: the CONDUYT Board for a pin node. */
@@ -65,6 +67,7 @@ interface VectorRecorderHook {
     presses?: string[]
     actions?: string[]
     stopped?: boolean
+    wired?: string[]
   }): void
   reset(): void
 }
@@ -102,6 +105,7 @@ async function runOnce(spec: NodeSpec, opts: RunNodeOptions): Promise<Map<string
     deltaTime,
     totalTime,
     frameCount,
+    ...(opts.wired ? { connectedOutputs: new Set(opts.wired) } : {}),
   })
   const rec = vectors()
   if (!rec?.wants(spec.definition.id)) return (await spec.executor(ctx)) as Map<string, unknown>
@@ -109,7 +113,7 @@ async function runOnce(spec: NodeSpec, opts: RunNodeOptions): Promise<Map<string
   // frame with the button presses waiting for it (an input the frame doesn't carry).
   const presses = pendingPresses(nodeId)
   const r = await rec.watch(() => spec.executor(ctx))
-  const base = { companion: opts.companion, inputs: opts.inputs, controls: opts.controls, deltaTime, totalTime, frameCount, draws: r.draws, dateNow: r.dateNow, perfNow: r.perfNow, presses, actions: opts.actions, stopped: opts.stopped }
+  const base = { companion: opts.companion, inputs: opts.inputs, controls: opts.controls, deltaTime, totalTime, frameCount, draws: r.draws, dateNow: r.dateNow, perfNow: r.perfNow, presses, actions: opts.actions, stopped: opts.stopped, wired: opts.wired }
   if ('error' in r) {
     rec.record(spec.definition.id, nodeId, { ...base, error: r.error })
     throw r.error

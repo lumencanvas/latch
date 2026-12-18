@@ -46,6 +46,8 @@ export interface Step extends Scenario {
    * session (DMX Out's chosen interface) stays.
    */
   stop?: boolean
+  /** The node's output ports with a wire this frame (`ctx.connectedOutputs`; `net` stories only). */
+  wired?: string[]
   /**
    * A CONDUYT Board node runs first in the frame on these controls (Choose board… pressed before
    * its first frame), its Board output wired into this node's `board` input (`net` stories only).

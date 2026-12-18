@@ -116,6 +116,7 @@ export interface RecordedRun {
   actions?: string[]
   /** Stopped and played again just before the call. */
   stopped?: boolean
+  wired?: string[]
 }
 
 /** The scripted network's traffic since the last frame, values tagged; none, without one. */
@@ -211,7 +212,12 @@ export function installVectorRecorder(dir: string): void {
       // happy-dom stamps each Event it makes (an AbortSignal's `abort`, say) with
       // `performance.now()`; a browser stamps events from its own clock, not through the page's
       // function, so that read isn't the node's.
-      const eventStamp = (): boolean => /happy-dom[\\/]lib[\\/]event[\\/]Event\.js/.test(new Error().stack ?? '')
+      // Nor is vitest timing the modules it loads (`trackFetchTime`), as a node's dynamic
+      // `import()` makes it do: a browser's module loader reads no clock the page sees either.
+      const eventStamp = (): boolean => {
+        const stack = new Error().stack ?? ''
+        return /happy-dom[\\/]lib[\\/]event[\\/]Event\.js/.test(stack) || /at trackFetchTime \(.*vitest[\\/]dist[\\/]/.test(stack)
+      }
       if (perf && perfNow) {
         perf.now = () => {
           const t = perfNow.call(perf)
@@ -270,6 +276,7 @@ export function installVectorRecorder(dir: string): void {
         if (run.presses?.length) frame.presses = run.presses
         if (run.actions?.length) frame.actions = run.actions
         if (run.stopped) frame.stopped = true
+        if (run.wired?.length) frame.wired = run.wired
         const errors = errorSnapshot()
         if (errors) frame.errors = errors
         const net = netRecord()

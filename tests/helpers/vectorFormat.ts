@@ -53,6 +53,8 @@ export interface VectorFrame {
   /** Stopped and played again just before the frame: the node's state disposed, so the frame
    *  runs as Play's first (what its Stop did is in the frame's calls). */
   stopped?: true
+  /** The node's output ports with a wire (`ctx.connectedOutputs`), when any has one. */
+  wired?: string[]
   /** `errorEvents.ts`, while it holds anything. */
   errors?: ErrorSnapshot
   /** Network traffic (tests/helpers/fakeNet.ts), when there was any. */
@@ -318,6 +320,13 @@ export type NetEvent =
  * 0 in each case, in the order they were made.
  */
 export type NetCall =
+  /** Audio (tests/helpers/fakeAudio.ts): graph nodes made, wired, set and disposed, and bellows' kernel's messages. */
+  | ['audioNew', string, string, unknown]
+  | ['audioConnect', string, string, number, number]
+  | ['audioDisconnect', string, string | null]
+  | ['audioSet', string, string, number]
+  | ['audioDispose', string]
+  | ['kernel', unknown]
   | ['dial', string]
   | ['subscribe', string, unknown, unknown]
   | ['unsubscribe', string, unknown]

@@ -45,6 +45,10 @@ struct Listening {
 /// selected one: the borrow means a node holds one connection at a time.
 #[derive(Default)]
 pub struct RecordedNet {
+    /// Audio graph nodes made in the case (named `a1`, `a2`… as tests/helpers/fakeAudio.ts names
+    /// them), and the frame's audio clock (its time, as the fake's is).
+    audio_made: u32,
+    audio_time: f64,
     /// Every connection the case declared, dropped ones too (their handles still reach them).
     conns: Vec<Conn>,
     /// Each id's connection now.
@@ -355,7 +359,13 @@ fn text(j: &J) -> String {
 
 impl RecordedNet {
     /// Apply a frame's `net.before` (none when it has no `net`).
+    /// The audio context's clock (`currentTime`): the frame's time, as the fake's is.
+    pub fn set_audio_time(&mut self, t: f64) {
+        self.audio_time = t;
+    }
+
     pub fn apply(&mut self, frame: &J) {
+        self.audio_time = frame["t"].as_f64().unwrap_or(0.0);
         let calls = frame["net"]["calls"].as_array().map(Vec::as_slice).unwrap_or_default();
         self.ble_expected =
             calls.iter().filter(|c| c[0].as_str().is_some_and(|n| n.starts_with("ble"))).cloned().collect();
@@ -1049,6 +1059,40 @@ impl Net for RecordedNet {
         if let Some(s) = self.midi_subs.get_mut(sub as usize) {
             *s = None;
         }
+    }
+
+    fn audio_new(&mut self, kind: &str, arg: &Value) -> String {
+        self.audio_made += 1;
+        let name = format!("a{}", self.audio_made);
+        self.call("audioNew", [name.as_str().into(), kind.into(), arg.clone()]);
+        name
+    }
+
+    fn audio_connect(&mut self, from: &str, to: &str, output: u32, input: u32) {
+        self.call(
+            "audioConnect",
+            [from.into(), to.into(), Value::Num(f64::from(output)), Value::Num(f64::from(input))],
+        );
+    }
+
+    fn audio_disconnect(&mut self, from: &str, to: Option<&str>) {
+        self.call("audioDisconnect", [from.into(), to.map_or(Value::Null, Value::from)]);
+    }
+
+    fn audio_set(&mut self, node: &str, what: &str, value: f64) {
+        self.call("audioSet", [node.into(), what.into(), Value::Num(value)]);
+    }
+
+    fn audio_dispose(&mut self, node: &str) {
+        self.call("audioDispose", [node.into()]);
+    }
+
+    fn kernel_post(&mut self, msg: &Value) {
+        self.call("kernel", [msg.clone()]);
+    }
+
+    fn audio_time(&mut self) -> f64 {
+        self.audio_time
     }
 
     fn midi_send(&mut self, id: &str, bytes: &[u8], at: Option<f64>) {

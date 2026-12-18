@@ -2629,6 +2629,7 @@ dependencies = [
  "indexmap",
  "latch-core",
  "latch-value",
+ "serde_json",
 ]
 
 [[package]]

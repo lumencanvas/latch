@@ -180,6 +180,9 @@ fn replay() {
                     // stop() does, the shared state's included; what that did is this frame's.
                     // testNode's `stopNodes` then runs every GC with no node left, which the
                     // engine's stop() doesn't (a node's render target goes with that: `gfxFree`).
+                    // The audio clock reads the frame's time from its start, Stop's teardown included
+                    // (net.test.ts sets the fake's before stopping).
+                    net.set_audio_time(num(&frame["t"]));
                     if frame["stopped"] == json!(true) {
                         shared.between_frames(&mut net, num(&frame["t"]) * 1000.0);
                         node.dispose(&mut net);
@@ -250,7 +253,15 @@ fn replay() {
                     };
                     let overrides = (!held.is_empty()).then_some(&held);
                     let place = flow.as_deref().map(|f| (f, node_id));
-                    let mut ctx = Ctx::running(node_id, &inputs, &controls, overrides, &mut edges, env).at(place);
+                    // Its output ports with a wire, as the story said (`wired`).
+                    let wired: Vec<String> = frame["wired"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .map(|p| p.as_str().expect("a port id").to_owned())
+                        .collect();
+                    let mut ctx =
+                        Ctx::running(node_id, &inputs, &controls, overrides, &mut edges, env).at(place).wired(&wired);
                     let got = node.run(&mut ctx);
                     // Only the node's own overrides: a case runs no other node, and no flow to write.
                     for r in ctx.take_requests() {

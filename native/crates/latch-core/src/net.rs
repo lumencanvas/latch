@@ -211,6 +211,28 @@ pub trait Net: Send {
     /// `output.send(bytes, at)` on the plugged-in output `id`; `at` on the `performance.now()`
     /// clock.
     fn midi_send(&mut self, _id: &str, _bytes: &[u8], _at: Option<f64>) {}
+    /// Audio (N6, docs/agents/plans/N6_AUDIO_2026-12-17.md): a node of LATCH's audio graph made,
+    /// as tests/helpers/fakeAudio.ts logs it. `kind` is Tone's `Gain` (`arg` its gain) or
+    /// `Signal` (its value), the context's `gain` or `analyser`, or bellows' `kernel` (`arg` its
+    /// worklet options). Its name, which the host gives in the order nodes are made (`a1`, `a2`…;
+    /// the master is `master`, the speakers `destination`). None without audio.
+    fn audio_new(&mut self, _kind: &str, _arg: &Value) -> String {
+        String::new()
+    }
+    /// `from.connect(to, output, input)`.
+    fn audio_connect(&mut self, _from: &str, _to: &str, _output: u32, _input: u32) {}
+    /// `from.disconnect(to)`, or from everything.
+    fn audio_disconnect(&mut self, _from: &str, _to: Option<&str>) {}
+    /// A param of a node written (a Gain's `gain`).
+    fn audio_set(&mut self, _node: &str, _what: &str, _value: f64) {}
+    /// A Tone node's `dispose()`.
+    fn audio_dispose(&mut self, _node: &str) {}
+    /// A message posted to bellows' kernel (a `KernelMessage`, as bellowsjs posts it).
+    fn kernel_post(&mut self, _msg: &Value) {}
+    /// The audio context's clock (`currentTime`), in seconds.
+    fn audio_time(&mut self) -> f64 {
+        0.0
+    }
     /// `output.clear()`, where the port has it (false where it hasn't: Chrome, the stories' fake).
     fn midi_clear(&mut self, _id: &str) -> bool {
         false

@@ -102,6 +102,30 @@ vi.mock('@/services/output/wakeLock', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   holdScreenAwake: () => output.fake!.holdScreenAwake(),
 }))
+// Audio: the fake's Tone pieces, master and Web Audio (tests/helpers/fakeAudio.ts), as in
+// net.test.ts. The rest of Tone is Tone's.
+vi.mock('tone', async (importOriginal) => {
+  const tone = await importOriginal<Record<string, unknown>>()
+  const audio = () => output.fake!.audio.tone as Record<string, (...a: unknown[]) => unknown>
+  return {
+    ...tone,
+    Gain: function Gain(...a: unknown[]) { return new (audio().Gain as unknown as new (...a: unknown[]) => object)(...a) },
+    Signal: function Signal(...a: unknown[]) { return new (audio().Signal as unknown as new (...a: unknown[]) => object)(...a) },
+    connect: (...a: unknown[]) => audio().connect(...a),
+    getContext: () => audio().getContext(),
+    start: () => audio().start(),
+  }
+})
+vi.mock('@/services/audio/AudioManager', async (importOriginal) => {
+  const mod = await importOriginal<{ audioManager: Record<string, unknown> }>()
+  const fake = () => output.fake!.audio.audioManager as Record<string, (...a: unknown[]) => unknown>
+  return {
+    ...mod,
+    audioManager: new Proxy(mod.audioManager, {
+      get: (target, key) => (typeof key === 'string' && key in fake() ? fake()[key] : Reflect.get(target, key)),
+    }),
+  }
+})
 
 const recorder = (globalThis as { __latchVectors?: { wants(id: string): boolean } }).__latchVectors
 
@@ -324,13 +348,21 @@ describe('vector grid tables', () => {
 })
 
 /**
+ * The nodes on bellows' shared kernel. bellowsjs keeps a page's state in its module (the boot count
+ * its kernels' seeds number from, the param names it has interned), and a grid case is a fresh
+ * page: each would need its own copy of bellowsjs, thousands of imports. Their stories
+ * (`node.vectors.ts`) take them through odd values instead.
+ */
+const KERNEL_NODES = ['bellows-instrument', 'bellows-delay', 'bellows-dynamics', 'bellows-eq', 'bellows-filter', 'bellows-modulation', 'bellows-reverb', 'bellows-saturator', 'bellows-spectral']
+
+/**
  * Nodes left to their stories (their generated cases skipped): CLASP Connection dials on its own
  * and waits for the relay within the frame, so every grid case would sit out its ten-second
  * connect on a socket that never opens; Graph makes a point for each count below Points, which
  * the grid sets to 1e21 and Infinity; Store's writes wait on a 200 ms timer, which the grid's
  * page timers never fire within a case while its frame times jump seconds.
  */
-const NO_GRID = new Set(['clasp-connection', 'graph', 'store'])
+const NO_GRID = new Set(['clasp-connection', 'graph', 'store', ...KERNEL_NODES])
 
 describe.skipIf(!recorder)('vector grid', () => {
   // A node that opens its own socket (OSC) gets the scripted network's, which never connects: the
@@ -341,6 +373,7 @@ describe.skipIf(!recorder)('vector grid', () => {
   // The overlays' 2D canvases (happy-dom has none), logged into the renderer's uploads and reads.
   installFakeCanvas((ops, rect) => fake.gfx.canvasRead(ops, rect))
   output.fake = fake
+  fake.audio.install()
   vi.stubGlobal('WebSocket', fake.WebSocket)
   // The Gamepad node lists the scripted pads (none here), not whatever the test DOM has.
   Object.defineProperty(navigator, 'getGamepads', { value: fake.getGamepads, configurable: true })

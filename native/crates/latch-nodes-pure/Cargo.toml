@@ -13,3 +13,4 @@ latch-core.workspace = true
 indexmap.workspace = true
 hackbuild-biosignal.workspace = true
 
+serde_json.workspace = true

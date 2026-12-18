@@ -607,8 +607,10 @@ impl Engine {
         // `placeOfNode`: an expanded node's place in its subflow, else its own in the flow running.
         let place =
             origin.as_ref().map_or((self.store.flow.id.as_str(), id.as_str()), |(f, n)| (f.as_str(), n.as_str()));
-        let mut ctx =
-            Ctx::running(id, &inputs, controls, overrides, edges, env).with_scenes(self.store.scenes()).at(Some(place));
+        let mut ctx = Ctx::running(id, &inputs, controls, overrides, edges, env)
+            .with_scenes(self.store.scenes())
+            .at(Some(place))
+            .wired(&self.graph.wired_out[i]);
         let result = node.as_mut().expect("checked above").run(&mut ctx);
         let requests = ctx.take_requests();
         let mut special = None;

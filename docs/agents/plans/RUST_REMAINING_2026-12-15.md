@@ -4,9 +4,9 @@ The plan of record stays `RUST_REWORK_PLAN_2026-12.md` (phases N0–N8) and
 `N4_GRAPHICS_2026-12.md`. This sets out the remaining work against measurements taken on
 2026-12-15 at a7c96ae2, and the order to do it in.
 
-## 1. Where it stands (measured 2026-12-17, after File Open and Save File)
+## 1. Where it stands (measured 2026-12-18, after N6 steps 3 and 4)
 
-**Nodes:** 261 of 408 node files native (205 when this plan was written on 2026-12-15).
+**Nodes:** 271 of 408 node files native (205 when this plan was written on 2026-12-15).
 
 | Area | Native | Left |
 |---|---|---|
@@ -18,12 +18,13 @@ The plan of record stays `RUST_REWORK_PLAN_2026-12.md` (phases N0–N8) and
 | outputs | 5/7 | record-audio, record-video |
 | debug | 4/5 | equalizer (N6) |
 | ai | 5/29 | N7 (llm, llm-json, retrieve, vector-memory and eeg-classify are native) |
-| audio | 0/52 | N6 |
-| 3d | 0/33 | decision 3 |
+| audio | 10/52 | N6 (audio-output, bellows-instrument and the eight bellows effects are native) |
+| 3d | 0/33 | N9, on three.c (`N9_3D_2026-12-18.md`) |
 | characters, opencv, ffmpeg, emulation | 0/26 | later or browser-only |
 
-**Shipped flows:** 31 of 107 run natively (6 on 2026-12-16 night, 6 on 2026-12-15, 3 on
-2026-12-11): liquid-chrome, pop-halftone, restless-shapes, show-settings-yaml, hardware-sketch,
+**Shipped flows:** 37 of 107 run natively (6 on 2026-12-18, 6 on 2026-12-16 night, 6 on
+2026-12-15, 3 on 2026-12-11): first-sound, hourly-chime, midi-bellows, play-the-keyboard,
+play-the-room, endless-melody, liquid-chrome, pop-halftone, restless-shapes, show-settings-yaml, hardware-sketch,
 light-painter, neon-static, echo-tunnel, touch-the-light, signal-decay, ink-mandala,
 lfo-kaleidoscope, lfo-scope, ramp-laps, value-threshold, shader-output, map-a-surface,
 two-faces-of-a-box, warp-a-curved-surface, two-projectors-one-picture, clasp-relay-loopback,
@@ -33,16 +34,16 @@ and snapshot). Measured by
 `LATCH_COVERAGE=1 npx vitest run tests/unit/vectors/coverage.test.ts`: `flowSnippets` from
 `data/flow-snippets.ts`, each node's `data.nodeType` against `native/ported.json`.
 
-What blocks the rest, in flows (re-measured after webcam and snapshot): audio-output 34,
-scene-3d/camera-3d/render-3d 28, bellows-reverb 18, transform-3d 16, bellows-instrument 13,
-audio-input 12, material-3d 11, synth 9, audio-analyzer 7, instances-3d 7, torus-3d 7, sphere-3d
-6, plane-3d 6, mediapipe-face 6, mediapipe-audio 6.
+What blocks the rest, in flows (re-measured 2026-12-18): scene-3d/camera-3d/render-3d 28,
+transform-3d 16, audio-input 12, material-3d 11, synth 9, audio-analyzer 7, instances-3d 7,
+torus-3d 7, sphere-3d 6, plane-3d 6, mediapipe-face 6, mediapipe-audio 6, poly-voice 5,
+bellows-speak 5, avatar 5, avatar-presence 5.
 
-Which ports complete the most flows (greedy, re-measured after webcam and snapshot): one each
-for mediapipe-face, mediapipe-pose, object-detection-yolo, mediapipe-hand, live2d,
-cv-optical-flow, cv-background-subtraction and text-generation (models, N7, or OpenCV), then
-audio-output with synth (+3), bellows-speak (+2), bellows-reverb, bellows-instrument (+5) and the
-rest of N6. Every step left is a model, OpenCV, 3D or audio.
+Which ports complete the most flows (greedy, re-measured 2026-12-18): synth +3, mediapipe-face
++1, poly-voice +1, bellows-speak +1, object-detection-yolo +2, mediapipe-pose +1, live2d +2,
+mixer +1, mediapipe-hand +1, bellows-mouth-voice +1, then the models, OpenCV and the 3D nodes.
+The 3D nodes complete few flows one at a time (scene, camera and render are in the same 28) and
+many together: N9 takes them as a batch.
 
 ## 2. What "done" means
 

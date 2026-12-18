@@ -1,0 +1,213 @@
+/**
+ * Audio for the vector stories (N6, docs/agents/plans/N6_AUDIO_2026-12-17.md): the few pieces of
+ * Tone and Web Audio LATCH's bellows nodes and Audio Output touch, each logged as a call of the
+ * scripted network (tests/helpers/fakeNet.ts), and bellows' kernel as a worklet node whose port
+ * logs every message the real bellowsjs main thread posts it. The native host makes the same calls
+ * on its own graph and kernel; the replay checks them.
+ *
+ * Graph nodes are named in the order they are made in a case (`a1`, `a2`…), the master gain
+ * `master` and the speakers `destination`; a node handed on a wire is the handle `audio#<name>`.
+ * The context's clock (`currentTime`) is the frame's time: a browser's moves only between render
+ * quanta, so it reads the same throughout one synchronous frame.
+ *
+ * Calls:
+ * - `['audioNew', name, kind, arg]`: a node made (`Gain` with its gain, `Signal` with its value,
+ *   the context's `gain` and `analyser`, bellows' `kernel` with its worklet options).
+ * - `['audioConnect', from, to, output, input]`, `['audioDisconnect', from, to | null]`.
+ * - `['audioSet', name, what, value]`: a param or property written (a Gain's `gain`).
+ * - `['audioDispose', name]`.
+ * - `['kernel', message]`: a message posted to bellows' kernel.
+ */
+import type { NetCall } from './vectorFormat'
+
+const HANDLE = Symbol.for('latch.handle')
+
+type Log = (call: NetCall) => void
+
+/** The context's class, as `rawContext instanceof BaseAudioContext` checks it. */
+class FakeBaseAudioContext {}
+
+/** What every fake node shares: a name, connections logged. */
+class Node {
+  constructor(
+    readonly fake: FakeAudio,
+    readonly name: string,
+  ) {
+    Object.defineProperty(this, HANDLE, { value: `audio#${name}` })
+  }
+}
+
+/** A native AudioNode (bellows' kernel, analyser and direct port gains). */
+class FakeAudioNode extends Node {
+  connect(to: unknown, output = 0, input = 0): unknown {
+    this.fake.log(['audioConnect', this.name, nameOf(to), output, input])
+    return to
+  }
+  disconnect(to?: unknown): void {
+    this.fake.log(['audioDisconnect', this.name, to === undefined ? null : nameOf(to)])
+  }
+}
+
+class FakeParam {
+  private v: number
+  constructor(
+    private owner: Node,
+    private what: string,
+    value: number,
+  ) {
+    this.v = value
+  }
+  get value(): number {
+    return this.v
+  }
+  set value(v: number) {
+    this.v = v
+    this.owner.fake.log(['audioSet', this.owner.name, this.what, v])
+  }
+}
+
+/** A Tone node: `connect` returns it, `dispose` marks it. */
+class ToneNode extends Node {
+  disposed = false
+  connect(to: unknown): this {
+    this.fake.log(['audioConnect', this.name, nameOf(to), 0, 0])
+    return this
+  }
+  disconnect(to?: unknown): this {
+    this.fake.log(['audioDisconnect', this.name, to === undefined ? null : nameOf(to)])
+    return this
+  }
+  toDestination(): this {
+    return this.connect(this.fake.destination)
+  }
+  dispose(): this {
+    this.disposed = true
+    this.fake.log(['audioDispose', this.name])
+    return this
+  }
+}
+
+function nameOf(n: unknown): string {
+  if (n instanceof Node) return n.name
+  throw new Error(`fakeAudio: connected to something that isn't a fake audio node: ${String(n)}`)
+}
+
+/** Tone's `Gain` and `Signal` on `fake`: each logged as it's made, named in turn. */
+function toneClasses(fake: FakeAudio): { Gain: unknown; Signal: unknown } {
+  class Gain extends ToneNode {
+    readonly gain: FakeParam
+    constructor(value = 1) {
+      super(fake, fake.next())
+      fake.log(['audioNew', this.name, 'Gain', value])
+      this.gain = new FakeParam(this, 'gain', value)
+    }
+  }
+  class Signal extends ToneNode {
+    constructor(value = 0) {
+      super(fake, fake.next())
+      fake.log(['audioNew', this.name, 'Signal', value])
+    }
+  }
+  return { Gain, Signal }
+}
+
+/** A running context of `fake`'s: its nodes logged, its clock the fake's. */
+function makeContext(fake: FakeAudio): object {
+  const ctx = Object.assign(Object.create(FakeBaseAudioContext.prototype), {
+    state: 'running',
+    sampleRate: 48000,
+    destination: fake.destination,
+    resume: async () => {},
+    close: async () => {},
+    audioWorklet: { addModule: async () => {} },
+    createGain() {
+      const n = new FakeAudioNode(fake, fake.next()) as FakeAudioNode & { gain: FakeParam }
+      fake.log(['audioNew', n.name, 'gain', 1])
+      n.gain = new FakeParam(n, 'gain', 1)
+      return n
+    },
+    createAnalyser() {
+      const n = new FakeAudioNode(fake, fake.next())
+      fake.log(['audioNew', n.name, 'analyser', null])
+      // bellows sets its size and smoothing: properties of a node no LATCH output reads.
+      return Object.assign(n, { fftSize: 2048, smoothingTimeConstant: 0.8 })
+    },
+  })
+  Object.defineProperty(ctx, 'currentTime', { get: () => fake.time })
+  return ctx
+}
+
+/** bellows' `AudioWorkletNode` on `fake`: its options logged as it's made, its port's messages as posted. */
+function workletNode(fake: FakeAudio): unknown {
+  return class extends FakeAudioNode {
+    readonly port: { onmessage: unknown; postMessage(msg: unknown): void }
+    constructor(_ctx: unknown, processor: string, options: { numberOfInputs?: number; numberOfOutputs?: number; processorOptions?: Record<string, unknown> }) {
+      super(fake, fake.next())
+      const p = options.processorOptions ?? {}
+      fake.log(['audioNew', this.name, 'kernel', { processor, numberOfInputs: options.numberOfInputs, numberOfOutputs: options.numberOfOutputs, outputs: p.outputs, inputs: p.inputs, wasm: p.wasm instanceof WebAssembly.Module }])
+      this.port = {
+        onmessage: null,
+        postMessage: (msg: unknown) => fake.log(['kernel', msg]),
+      }
+    }
+  }
+}
+
+export class FakeAudio {
+  private made = 0
+  /** The master gain (`audioManager.getMasterOutput()`) and the speakers. */
+  master!: ToneNode & { gain: FakeParam }
+  destination!: FakeAudioNode
+  /** The context's clock: the frame's time. */
+  time = 0
+  private context!: object
+  readonly tone: Record<string, unknown>
+  readonly audioManager: Record<string, unknown>
+
+  constructor(readonly log: Log) {
+    this.tone = {
+      ...toneClasses(this),
+      connect: (from: unknown, to: unknown, output = 0, input = 0) => {
+        this.log(['audioConnect', nameOf(from), nameOf(to), output, input])
+      },
+      getContext: () => ({ rawContext: this.context }),
+      start: async () => {},
+    }
+    this.audioManager = {
+      initialize: async () => {},
+      getMasterOutput: () => this.master,
+    }
+    this.reset()
+  }
+
+  /** A story's upstream audio (`{ $audio: name }`): a Tone node made before the story, unlogged. */
+  source(name: string): ToneNode {
+    return (this.sources.get(name) ?? this.sources.set(name, new ToneNode(this, name)).get(name))!
+  }
+  private sources = new Map<string, ToneNode>()
+
+  /** The next node's name. */
+  next(): string {
+    return `a${++this.made}`
+  }
+
+  /** A fresh page's audio: nothing made, the master and speakers there (unlogged), the clock at 0. */
+  reset(): void {
+    this.made = 0
+    this.time = 0
+    this.sources.clear()
+    const master = new ToneNode(this, 'master') as ToneNode & { gain: FakeParam }
+    master.gain = new FakeParam(master, 'gain', 1)
+    this.master = master
+    this.destination = new FakeAudioNode(this, 'destination')
+    this.context = makeContext(this)
+  }
+
+  /** The Web Audio globals bellowsjs and the manager check against, and bellows' worklet node. */
+  install(): void {
+    const g = globalThis as Record<string, unknown>
+    g.BaseAudioContext = FakeBaseAudioContext
+    g.AudioNode = FakeAudioNode
+    g.AudioWorkletNode = workletNode(this)
+  }
+}
