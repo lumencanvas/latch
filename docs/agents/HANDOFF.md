@@ -35,7 +35,16 @@ QuickJS (submodule, quickjs-ng 0.17.0). Run `git submodule update --init` after 
   replay compares a node's network and kernel calls within its ulp allowance, as it does its
   outputs.
 
-Next: the recorders' three.js scene log, then scene-3d, camera-3d and render-3d natively.
+- **N9 step 3, the recorders' half** (b8ed4cf4): three.js objects on a wire are written as
+  `$three` descriptions (`tests/helpers/threeDescribe.ts`), the WebGLRenderer is faked
+  (`fakeThree.ts`, its draws logged as `threeRender`), and the grid gives 3D ports fresh objects
+  of their kind. A trial recording of five 3D nodes: no opaque cases but render-3d's canvas
+  output (open, in the plan), no errors, no draws.
+- **CI** now builds and links `latch-three --features gpu` on Linux (e5409bfd; it links, and
+  the runners have no GPU adapter, not even llvmpipe, so the render test skips there).
+
+Next: the native scene store (`Opaque("three#<n>")` handles, design in N9 §3), then scene-3d,
+camera-3d, transform-3d and the primitives, then render-3d through three.c.
 
 ## 2026-12-18: the first ten audio nodes native, and the 3D plan (branch `rust-rework`)
 
