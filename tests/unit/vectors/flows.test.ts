@@ -255,8 +255,6 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
   let flowGfx = new FakeGfx(() => {})
   installFakeCanvas((ops, rect) => flowGfx.canvasRead(ops, rect))
   threes.fake = new FakeThree(() => {})
-  // A browser's, which happy-dom lacks: the 3D nodes test `instanceof WebGLTexture` first.
-  vi.stubGlobal('WebGLTexture', class WebGLTexture {})
   // A 640 × 480 camera, which the native replay's host has too when nothing is scripted.
   let cameras = new FakeCameras(() => {})
   Object.defineProperty(navigator, 'mediaDevices', { get: () => cameras.mediaDevices, configurable: true })
@@ -318,6 +316,8 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
     // A restart step calls start(), which would schedule the requestAnimationFrame loop.
     vi.stubGlobal('requestAnimationFrame', () => 0)
     vi.stubGlobal('cancelAnimationFrame', () => {})
+    // A browser's, which happy-dom lacks: the 3D nodes test `instanceof WebGLTexture` first.
+    vi.stubGlobal('WebGLTexture', class WebGLTexture {})
     flowGfx = new FakeGfx(() => {})
     gfx.renderer = flowGfx.renderer
     cameras = new FakeCameras(() => {})

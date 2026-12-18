@@ -8,10 +8,23 @@
  * Numbers are written as `encodeValue` writes them. Colours are their linear floats: `Color.set`
  * converts sRGB through `Math.pow`, which V8 takes from the platform's libm, so a replay compares
  * them within the node's ulps. A large array is its length and an FNV-1a hash of its bytes.
+ *
+ * A geometry made from parameters is described by them, and by what was applied to it since
+ * (`applied`, the matrix's elements: `rotateX`, `translate` and the rest go through
+ * `applyMatrix4`, which is watched here), so a native node need not build its vertices.
  */
 import * as THREE from 'three'
 
 type Enc = (v: unknown) => unknown
+
+/** What `applyMatrix4` has done to each geometry since it was made: the product, three's way. */
+const applied = new WeakMap<object, THREE.Matrix4>()
+const applyMatrix4 = THREE.BufferGeometry.prototype.applyMatrix4
+THREE.BufferGeometry.prototype.applyMatrix4 = function (this: THREE.BufferGeometry, m: THREE.Matrix4) {
+  const before = applied.get(this)
+  applied.set(this, before ? m.clone().multiply(before) : m.clone())
+  return applyMatrix4.call(this, m)
+}
 
 /** Arrays of up to this many numbers are written out; longer ones are hashed. */
 const INLINE = 48
@@ -156,6 +169,8 @@ export function describeThree(v: object, ids: ThreeIds, enc: Enc, written = new 
         else p[k] = enc(x)
       }
       out.parameters = p
+      const m = applied.get(g)
+      if (m) out.applied = m.elements.map((x) => enc(x))
     } else {
       const attrs: Record<string, unknown> = {}
       for (const [name, a] of Object.entries(g.attributes)) {

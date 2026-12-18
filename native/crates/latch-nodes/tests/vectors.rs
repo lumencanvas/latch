@@ -21,7 +21,7 @@ use latch_nodes::{Parity, Ported, find, ported};
 use latch_value::Value;
 use latch_value::tagged::{decode, decode_map};
 use serde_json::{Value as J, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::fs;
 
 /// The most cases one node may skip (dirty or opaque): this many per thousand, or
@@ -172,15 +172,19 @@ fn replay() {
                 let mut held = latch_value::Map::new();
                 // three.js objects as the case numbers them (threeDescribe.ts's ids).
                 let mut three_ids = Ids::default();
+                // The three.js objects the recording gave it (the rest are the node's own).
+                let mut given = HashSet::new();
                 for (fi, frame) in case["frames"].as_array().unwrap().iter().enumerate() {
                     st.frames += 1;
                     let mut inputs = decode_map(&frame["inputs"]).unwrap();
                     // A three.js object given: made (or set again) as the recording describes it.
                     if frame["inputs"].to_string().contains("\"$three\"") {
                         let three = shared.get::<Three>();
+                        let before: HashSet<u32> = three.item_ids().into_iter().collect();
                         for v in inputs.values_mut() {
                             *v = three.load_value(v, &mut three_ids).unwrap();
                         }
+                        given.extend(three.item_ids().into_iter().filter(|i| !before.contains(i)));
                     }
                     let controls = decode_map(&frame["controls"]).unwrap();
                     let mut draws = RecordedDraws::new(&frame["random"]);
@@ -337,6 +341,22 @@ fn replay() {
                     // didn't have does, as the rest would only repeat it.
                     if got.is_err() && frame.get("error").is_none() {
                         break;
+                    }
+                }
+                // Stop lets go of every three.js object the node made (`dispose3DNode`): what is
+                // left is a leak the app doesn't have.
+                node.dispose(&mut net);
+                shared.dispose_all(&mut net);
+                if let Some(three) = shared.peek::<Three>() {
+                    let left: Vec<String> = three
+                        .item_ids()
+                        .into_iter()
+                        .filter(|i| !given.contains(i))
+                        .filter_map(|i| three.get(i).map(|it| it.kind.to_string()))
+                        .collect();
+                    if !left.is_empty() {
+                        st.mismatched += 1;
+                        failures.push(format!("{id} case {}: Stop left what the node made: {left:?}", st.cases));
                     }
                 }
             }

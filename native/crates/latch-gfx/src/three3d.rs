@@ -11,7 +11,7 @@ use latch_core::three::{self, SceneNode, Three, color, handle, id_of};
 use latch_core::{Ctx, Node, NodeError, Outputs};
 use latch_value::math::{cos, sin};
 use latch_value::number::{js_max, js_min};
-use latch_value::number::{to_js_string, to_number};
+use latch_value::number::{js_round, number_to_string, to_js_string, to_number};
 use latch_value::{Map, Value, js_add, strict_eq};
 
 /// `userData` keys an Environment 3D node sets on a scene it lights or backs
@@ -1851,6 +1851,107 @@ impl Node for Collide3d {
     }
 }
 
+// ── Heightfield 3D ─────────────────────────────────────────────────────────────────────────────
+
+/// `x || fallback` for a number.
+fn or_else(x: f64, fallback: f64) -> f64 {
+    if x == 0.0 || x.is_nan() { fallback } else { x }
+}
+
+/// `heightfield-3d`: a flat grid lying on the ground, lifted on the GPU by a texture's brightness
+/// (its own material's displacement map, and its bump map for the shading), painted by Color Map.
+#[derive(Default)]
+pub struct Heightfield3d;
+
+impl Node for Heightfield3d {
+    fn run(&mut self, ctx: &mut Ctx<'_>) -> Result<Outputs, NodeError> {
+        let id = ctx.node_id.to_owned();
+        let width = js_max(0.01, or_else(ctx.num("width", 4.0), 4.0));
+        let depth = js_max(0.01, or_else(ctx.num("depth", 4.0), 4.0));
+        let resolution = js_round(js_min(512.0, js_max(2.0, or_else(ctx.num("resolution", 128.0), 2.0))));
+        let key = [width, depth, resolution].map(number_to_string).join("|");
+        let height = ctx.num("height", 1.0);
+        let wireframe = ctx.bool("wireframe", false);
+        let roughness = js_min(1.0, js_max(0.0, ctx.num("roughness", 0.9)));
+        let colour = ctx.str("color", "#8fb37a");
+        let pos = ["posX", "posY", "posZ"].map(|p| num(ctx.num(p, 0.0)));
+        let (height_map, colour_map) = (ctx.input("heightMap").clone(), ctx.input("colorMap").clone());
+        let three = ctx.shared::<Three>();
+
+        // Its own material, `createMaterial({ side: 'double' })`, kept while it is a standard one.
+        let material = match three.node_materials.get(&id).map(|(m, _)| *m) {
+            Some(m) if three.get(m).is_some_and(|i| i.kind == "MeshStandardMaterial") => m,
+            _ => {
+                let params = MaterialParams {
+                    color: f64::from(0x80_80_80),
+                    metalness: num(0.0),
+                    roughness: num(0.5),
+                    opacity: num(1.0),
+                    wireframe: Value::Bool(false),
+                    side: 2.0,
+                    emissive: 0.0,
+                    emissive_intensity: num(1.0),
+                    maps: [None; 4],
+                };
+                let m = create_material(three, &Value::Undefined, &params);
+                three.node_materials.insert(id.clone(), (m, Value::Undefined));
+                m
+            }
+        };
+        let mesh =
+            match three.node_objects.get(&id).copied().filter(|m| three.get(*m).is_some_and(|i| i.kind == "Mesh")) {
+                Some(m) => m,
+                None => {
+                    let m = three.make("Mesh");
+                    if let Some(it) = three.get_mut(m) {
+                        it.set("material", handle(material));
+                        it.set("castShadow", Value::Bool(true));
+                        it.set("receiveShadow", Value::Bool(true));
+                    }
+                    three.node_objects.insert(id.clone(), m);
+                    m
+                }
+            };
+        if three.geo_keys.get(&id) != Some(&key) {
+            let old = three.get(mesh).and_then(|m| id_of(m.get("geometry")));
+            // Lying flat: built in X/Y, then `rotateX(-π/2)` so +Z, the displacement's way, is up.
+            let g = geometry(three, "PlaneGeometry", &[num(width), num(depth), num(resolution), num(resolution)]);
+            let angle = -std::f64::consts::FRAC_PI_2;
+            let (c, s) = (cos(angle), sin(angle));
+            let rotation = [1.0, 0.0, 0.0, 0.0, 0.0, c, s, 0.0, 0.0, -s, c, 0.0, 0.0, 0.0, 0.0, 1.0];
+            if let Some(it) = three.get_mut(g) {
+                it.set("applied", Value::array(rotation.iter().map(|x| num(*x)).collect()));
+            }
+            if let Some(it) = three.get_mut(mesh) {
+                it.set("geometry", handle(g));
+            }
+            if let Some(old) = old {
+                three.free(old);
+            }
+            three.geo_keys.insert(id.clone(), key);
+        }
+
+        let height_map = map_texture(three, &id, "heightMap", &height_map);
+        let colour_map = map_texture(three, &id, "colorMap", &colour_map);
+        if let Some(m) = three.get_mut(material) {
+            m.set("displacementMap", map_value(height_map));
+            m.set("bumpMap", map_value(height_map));
+            m.set("map", map_value(colour_map));
+            m.set("wireframe", Value::Bool(wireframe));
+            m.set("displacementScale", num(height));
+            m.set("bumpScale", num(height * 0.5));
+            m.set("roughness", num(roughness));
+            let style = if colour_map.is_some() { "#ffffff".to_owned() } else { colour };
+            let c = color::set(color::of(m.get("color")), &Value::Str(style));
+            m.set("color", color::value(c));
+        }
+        if let Some(m) = three.get_mut(mesh) {
+            m.set_vec("position", &pos);
+        }
+        Ok(latch_core::outputs([("object", handle(mesh))]))
+    }
+}
+
 pub const NODES: &[Ported] = &[
     Ported::new::<AmbientLight3d>("ambient-light-3d").parity(Parity::Ulps(4)),
     Ported::new::<DirectionalLight3d>("directional-light-3d").parity(Parity::Ulps(4)),
@@ -1868,4 +1969,5 @@ pub const NODES: &[Ported] = &[
     Ported::new::<Torus3d>("torus-3d").parity(Parity::Ulps(4)),
     Ported::new::<Transform3d>("transform-3d").parity(Parity::Ulps(4)),
     Ported::new::<Render3d>("render-3d").parity(Parity::Ulps(4)),
+    Ported::new::<Heightfield3d>("heightfield-3d").parity(Parity::Ulps(4)),
 ];

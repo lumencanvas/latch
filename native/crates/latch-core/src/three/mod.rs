@@ -236,6 +236,13 @@ impl Three {
         self.item(v).filter(|(_, i)| i.is_material()).map(|(id, _)| id)
     }
 
+    /// Every item held, in order (what a test checks is gone after Stop).
+    pub fn item_ids(&self) -> Vec<u32> {
+        let mut ids: Vec<u32> = self.items.keys().copied().collect();
+        ids.sort_unstable();
+        ids
+    }
+
     /// Item `id` let go of (three's `dispose()` frees its GPU side; nothing here reads it again).
     pub fn free(&mut self, id: u32) {
         if let Some(item) = self.items.remove(&id) {

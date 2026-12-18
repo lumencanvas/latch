@@ -6,7 +6,7 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
-## 2026-12-19: sixteen 3D nodes build their scenes natively; 41 flows (branch `rust-rework`)
+## 2026-12-19: seventeen 3D nodes build their scenes natively; 42 flows (branch `rust-rework`)
 
 N9 step 3 (`plans/N9_3D_2026-12-18.md`). A three.js object on a wire is natively
 `Opaque("three#<n>")`, a handle into `latch_core::three::Three` in the shared state: each object a
@@ -35,6 +35,15 @@ r187's math (`three/math.rs`) and `Color` (`three/color.rs`) ported line by line
   written as that texture (`copyOf`), and Main Output's texture of it follows the draw it holds; `WebGLTexture` is stubbed in the grid (happy-dom has none, and
   the 3D nodes test it before a canvas); 17 test files that mock the 3D renderer now
   `skipFile()` (their stub runs were being recorded and replayed as the app's).
+- **Heightfield 3D** (after 08bbec1e): its PlaneGeometry turned to lie flat is described with
+  what was applied to it (`applied`: threeDescribe.ts watches `applyMatrix4`, which `rotateX`
+  and `translate` go through), so no native node builds vertices. neon-hills-3d replays whole:
+  288 node types, 42 flows.
+- **Leaks:** the replay now stops each case and fails if a node's own three.js objects are still
+  in the store (only what the recording gave it may stay): Stop frees all `dispose3DNode` does.
+- **CI:** threeDefaults.test.ts compares within 4 ulps, field by field: three's default colours
+  go through `Math.pow`, which differs by an ulp between macOS and Linux (08bbec1e's CI failed
+  there only).
 - **Bugs of the app's found, left out of the grid** (`GRID_OMIT`): sphere/cylinder/torus segments
   have no maximum (1e21 runs the tab out of memory); Instances 3D's two colours are module-level,
   so an unreadable colour shows whichever any Instances 3D set last.
