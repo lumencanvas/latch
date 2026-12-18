@@ -184,9 +184,13 @@ const GRID_3D: Record<string, { $grid3d: string }> = Object.fromEntries(
 const SET_3D = (type: string): unknown[] => [GRID_3D[type], null, undefined]
 const SEQ_3D: (keyof typeof GRID_3D | null | undefined)[] = ['x', 'x', null, 'x', undefined, 'x', 'x', null, 'x', 'x', undefined, 'x']
 
-/** A fresh three.js object for a `GRID_3D` sentinel. */
+/**
+ * A fresh three.js object for a `GRID_3D` sentinel. A node's own sequences may name another of a
+ * kind (`object3d:2`, made apart from `object3d`) and `group3d`: a Group holding a mesh and a
+ * point light; and change the case's object before a frame (`{ $grid3d, set: { intensity: 2 } }`).
+ */
 function grid3d(type: string): unknown {
-  switch (type) {
+  switch (type.split(':')[0]) {
     case 'object3d': {
       const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0x4488ff }))
       m.position.set(0.5, 0, 0)
@@ -210,6 +214,12 @@ function grid3d(type: string): unknown {
       const l = new THREE.PointLight(0xffffff, 1.5)
       l.position.set(2, 3, 1)
       return l
+    }
+    case 'group3d': {
+      const g = new THREE.Group()
+      g.position.set(0, 1, 0)
+      g.add(grid3d('object3d') as THREE.Object3D, grid3d('light3d') as THREE.Object3D)
+      return g
     }
   }
   throw new Error(`no grid object for ${type}`)
@@ -520,11 +530,21 @@ describe.skipIf(!recorder)('vector grid', () => {
     // This case's 3D objects, made on first use (outside the node's call, so three's uuid draws
     // aren't the node's).
     let objects = new Map<string, unknown>()
-    const object3d = (v: unknown) => {
+    const object3d = (v: unknown): unknown => {
+      // A list of them (a multiple input's), each made.
+      if (Array.isArray(v)) return v.map(object3d)
       const t = (v as { $grid3d?: string } | null)?.$grid3d
       if (typeof t !== 'string') return v
       if (!objects.has(t)) objects.set(t, grid3d(t))
-      return objects.get(t)
+      const obj = objects.get(t) as Record<string, unknown>
+      // `set`: what changed on it before this frame, as an upstream node would change it (a
+      // vector or colour from [x, y, z]).
+      for (const [k, x] of Object.entries((v as { set?: Record<string, unknown> }).set ?? {})) {
+        const now = obj[k] as { fromArray?: (a: unknown[]) => unknown } | undefined
+        if (Array.isArray(x) && typeof now?.fromArray === 'function') now.fromArray(x)
+        else obj[k] = x
+      }
+      return obj
     }
     const withTextures = (inputs: Record<string, unknown> | undefined) =>
       inputs && Object.fromEntries(Object.entries(inputs).map(([k, v]) => [k, isGridTexture(v) ? fake.gfx.texture(GRID_TEXTURE.$texture) : object3d(v)]))

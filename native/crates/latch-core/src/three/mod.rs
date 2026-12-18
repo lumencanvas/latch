@@ -15,6 +15,7 @@ pub mod math;
 
 use crate::net::Net;
 use crate::shared::Shared;
+use latch_value::json;
 use latch_value::number::to_number;
 use latch_value::{Map, Value};
 use math::{M4, V3};
@@ -159,6 +160,13 @@ pub struct SceneNode {
     pub current: Vec<u32>,
 }
 
+/// A Group 3D node's sources and its copies of them (`groupState`), in order.
+#[derive(Debug, Clone, Default)]
+pub struct GroupNode {
+    pub inputs: Vec<u32>,
+    pub clones: Vec<u32>,
+}
+
 /// The flow's three.js objects, and what the 3D nodes keep of them by node (`registry/3d/shared.ts`'s
 /// maps and `ThreeRenderer`'s pools), disposed as its `3d` lifecycle disposes them.
 #[derive(Debug, Default)]
@@ -173,6 +181,8 @@ pub struct Three {
     pub geo_keys: HashMap<String, String>,
     /// `sceneNodeState`.
     pub scene_nodes: HashMap<String, SceneNode>,
+    /// `groupState`.
+    pub groups: HashMap<String, GroupNode>,
     /// `ThreeRenderer`'s scenes, by node.
     pub scenes: HashMap<String, u32>,
     /// `ThreeRenderer`'s cameras, by node, with the `type` each was made for (as given: the next
@@ -255,6 +265,39 @@ impl Three {
                 }
             }
         }
+    }
+
+    /// `object.clone()`, three's `copy` with its children: what the description holds of it
+    /// copied as it is (a mesh's geometry and material shared, a light's colour, target and shadow
+    /// its own, as `Light.copy` and `LightShadow.copy` give every field written), its `userData`
+    /// through `JSON.parse(JSON.stringify(…))`, each child cloned in turn and added. Not added
+    /// anywhere itself.
+    pub fn clone_object(&mut self, id: u32) -> Option<u32> {
+        let item = self.items.get(&id)?;
+        let mut props = item.props.clone();
+        let children = item.children.clone();
+        let kind = item.kind.clone();
+        if let Some(u) = props.get("userData") {
+            let copied = json::stringify(u).and_then(|s| json::parse(&s).ok()).unwrap_or(Value::Undefined);
+            props.insert("userData".into(), copied);
+        }
+        let copy = self.insert(Item { kind, props, parent: None, children: Vec::new() });
+        for c in children {
+            if let Some(c) = self.clone_object(c) {
+                self.add(copy, c);
+            }
+        }
+        Some(copy)
+    }
+
+    /// An object and everything under it let go of; their geometries and materials stay (a
+    /// clone shares its source's).
+    pub fn free_tree(&mut self, id: u32) {
+        let children = self.items.get(&id).map(|i| i.children.clone()).unwrap_or_default();
+        for c in children {
+            self.free_tree(c);
+        }
+        self.free(id);
     }
 
     /// `parent.add(child)`: taken from where it was first. Adding an object to itself does nothing.
@@ -360,6 +403,13 @@ impl Three {
             self.free(m);
         }
         self.geo_keys.remove(node);
+        // A group's copies: JavaScript lets go of them with the group (a light's shadow map is
+        // disposed first, which frees nothing here).
+        if let Some(g) = self.groups.remove(node) {
+            for c in g.clones {
+                self.free_tree(c);
+            }
+        }
         if let Some(st) = self.scene_nodes.remove(node) {
             for obj in st.current {
                 if let Some(p) = self.parent(obj) {
@@ -407,6 +457,7 @@ impl Three {
             .keys()
             .chain(self.primitive_materials.keys())
             .chain(self.scene_nodes.keys())
+            .chain(self.groups.keys())
             .chain(self.scenes.keys())
             .chain(self.cameras.keys())
             .chain(self.target_keys.keys())
@@ -471,6 +522,23 @@ fn attribute(item_size: usize, a: &[f32]) -> Value {
 }
 
 impl Three {
+    /// `new THREE.BufferGeometry().setFromPoints(points)`: their positions, three to a point, its
+    /// one attribute (kept as `buffers` for the renderer too).
+    pub fn buffer_geometry(&mut self, position: Vec<f32>) -> u32 {
+        let geometry =
+            self.insert(Item { kind: "BufferGeometry".into(), props: Map::new(), parent: None, children: Vec::new() });
+        let mut attrs = Map::new();
+        attrs.insert("position".into(), attribute(3, &position));
+        let mut buffers = Map::new();
+        buffers.insert("position".into(), Value::f32s(position));
+        if let Some(g) = self.get_mut(geometry) {
+            g.set("attributes", Value::object(attrs));
+            g.set("drawRange", Value::array(vec![Value::Num(0.0), Value::Num(f64::INFINITY)]));
+            g.set("buffers", Value::object(buffers));
+        }
+        geometry
+    }
+
     /// `new THREE.GridHelper(size, divisions, color1, color2)`: lines in the XZ plane, the middle
     /// ones in `color1`; its geometry's arrays are kept (`buffers`) for the renderer.
     pub fn grid_helper(&mut self, size: f64, divisions: f64, color1: f64, color2: f64) -> u32 {

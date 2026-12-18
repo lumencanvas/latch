@@ -48,6 +48,9 @@ const KINDS: Record<string, () => object> = {
   TorusGeometry: () => new THREE.TorusGeometry(),
   OctahedronGeometry: () => new THREE.OctahedronGeometry(),
   TetrahedronGeometry: () => new THREE.TetrahedronGeometry(),
+  // Lathe 3D's and Line 3D's (a tube).
+  LatheGeometry: () => new THREE.LatheGeometry(),
+  TubeGeometry: () => new THREE.TubeGeometry(),
   // Instances 3D's (its copies are set by the node).
   InstancedMesh: () => new THREE.InstancedMesh(undefined, undefined, 0),
   // Material 3D's maps (a texture read back into a canvas).

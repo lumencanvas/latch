@@ -885,6 +885,40 @@
    "detail": 0
   }
  },
+ "LatheGeometry": {
+  "kind": "LatheGeometry",
+  "parameters": {
+   "points": [
+    [
+     0,
+     -0.5
+    ],
+    [
+     0.5,
+     0
+    ],
+    [
+     0,
+     0.5
+    ]
+   ],
+   "segments": 12,
+   "phiStart": 0,
+   "phiLength": 6.283185307179586
+  }
+ },
+ "TubeGeometry": {
+  "kind": "TubeGeometry",
+  "parameters": {
+   "path": {
+    "kind": "QuadraticBezierCurve3"
+   },
+   "tubularSegments": 64,
+   "radius": 1,
+   "radialSegments": 8,
+   "closed": false
+  }
+ },
  "InstancedMesh": {
   "kind": "Mesh",
   "position": [

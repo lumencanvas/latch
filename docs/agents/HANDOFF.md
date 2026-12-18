@@ -6,6 +6,24 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-19 (morning): Group, Spot Light, Lathe and Line 3D; 315 node types, 57 flows (branch `rust-rework`)
+
+- **Group 3D** (`three3d.rs`): `Three::clone_object` is three's `copy` with children (every field
+  the description writes is one `Object3D`/`Mesh`/`Light`/`LightShadow.copy` copies; `userData`
+  through JSON), `free_tree` lets a copy go. Copies are made again when what's given changes (by
+  object, in order) and kept in step each frame as TS does (place, visibility, a mesh's geometry
+  and material, a light's colour, intensity and shadow switch). No object is "live" natively yet
+  (splat and depth mesh would be held, not copied). comet-dodge is native.
+- **Spot Light 3D**; **Lathe 3D** and **Line 3D** (`shapes3d.rs`, with `parsePoints`). A tube and a
+  lathe are described by their parameters (a tube's curve by its class), so the tube keeps its
+  points in a `curve` prop the description skips, for the GPU draw. A thin smooth line is three's
+  centripetal Catmull-Rom (`Math.pow`, hashed on the 2^-20 grid, so no ulp shows). vase-and-ring-3d
+  is native.
+- The grid's 3D sentinels: `object3d:2` (another of a kind), `group3d` (a Group of a mesh and a
+  light), a list of them, and `set` (the case's object changed before a frame, as an upstream node
+  would), which is how Group 3D's light copies are seen following their source.
+- `defaults.json` has LatheGeometry and TubeGeometry.
+
 ## 2026-12-19 (small hours): Bellows Tuning; 311 node types, 55 flows (branch `rust-rework`)
 
 - **Bellows Tuning** (`audio/tuning.rs`): bellowsjs's `Tuning` (12-TET, n-EDO, just intonation on

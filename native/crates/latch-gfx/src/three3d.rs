@@ -7,7 +7,7 @@
 
 use latch_core::gfx::ThreeDraw;
 use latch_core::registry::{Parity, Ported};
-use latch_core::three::{self, SceneNode, Three, color, handle, id_of};
+use latch_core::three::{self, GroupNode, SceneNode, Three, color, handle, id_of};
 use latch_core::{Ctx, Node, NodeError, Outputs};
 use latch_value::math::{cos, sin};
 use latch_value::number::{js_max, js_min};
@@ -35,7 +35,7 @@ fn input_or(ctx: &Ctx<'_>, id: &str, fallback: Value) -> Value {
     }
 }
 
-fn num(n: f64) -> Value {
+pub(crate) fn num(n: f64) -> Value {
     Value::Num(n)
 }
 
@@ -187,7 +187,7 @@ fn geometry(three: &mut Three, kind: &str, given: &[Value]) -> u32 {
 /// `updatePrimitiveMesh` (registry/3d/shared.ts): the node's mesh, its geometry rebuilt only when
 /// `key` (its parameters) changes, its material the wired one or its own default (whose colour
 /// follows the control), moved to the wired position.
-fn primitive(
+pub(crate) fn primitive(
     ctx: &mut Ctx<'_>,
     key: String,
     kind: &str,
@@ -1277,6 +1277,134 @@ impl Node for PointLight3d {
     }
 }
 
+/// `spot-light-3d`.
+#[derive(Default)]
+pub struct SpotLight3d;
+
+impl Node for SpotLight3d {
+    fn run(&mut self, ctx: &mut Ctx<'_>) -> Result<Outputs, NodeError> {
+        let id = ctx.node_id.to_owned();
+        let color_hex = light_color(ctx);
+        let intensity = input_or_control(ctx, "intensity", num(1.0));
+        let distance = ctx.control_or("distance", num(0.0));
+        let angle = ctx.control_or("angle", num(30.0));
+        let penumbra = ctx.control_or("penumbra", num(0.1));
+        let decay = ctx.control_or("decay", num(2.0));
+        let cast_shadow = ctx.control_or("castShadow", Value::Bool(true));
+        let pos = [("posX", 0.0), ("posY", 5.0), ("posZ", 0.0)].map(|(k, d)| input_or_control(ctx, k, num(d)));
+        let target = [("targetX", 0.0), ("targetY", 0.0), ("targetZ", 0.0)].map(|(k, d)| ctx.control_or(k, num(d)));
+        // `THREE.MathUtils.degToRad(angle)`: `angle * DEG2RAD`, the control coerced.
+        let angle = num(to_number(&angle) * (std::f64::consts::PI / 180.0));
+        let three = ctx.shared::<Three>();
+        // `createSpotLight(0xffffff, 1, distance, angle, penumbra, decay, pos, target, true)`: a
+        // 1024² shadow map, its camera three's own.
+        let light = light_of(three, &id, "SpotLight", |three| {
+            let l = three.make("SpotLight");
+            if let Some(it) = three.get_mut(l) {
+                it.set("distance", distance.clone());
+                it.set("angle", angle.clone());
+                it.set("penumbra", penumbra.clone());
+                it.set("decay", decay.clone());
+                it.set_vec("position", &pos);
+                it.set_vec("target", &target);
+                it.set("castShadow", Value::Bool(true));
+                set_shadow(it, 1024.0, &[]);
+            }
+            l
+        });
+        update_light(three, light, &color_hex, intensity);
+        if let Some(it) = three.get_mut(light) {
+            it.set("distance", distance);
+            it.set("angle", angle);
+            it.set("penumbra", penumbra);
+            it.set("decay", decay);
+            it.set_vec("position", &pos);
+            it.set("castShadow", cast_shadow);
+            // The target is never in a scene, so the node sets its place itself.
+            it.set_vec("target", &target);
+        }
+        Ok(latch_core::outputs([("light", handle(light)), ("object", handle(light))]))
+    }
+}
+
+// ── Group 3D ──────────────────────────────────────────────────────────────────────────────────────
+
+/// `instanceof THREE.Mesh` (an `InstancedMesh` is one).
+pub(crate) fn is_mesh(item: &three::Item) -> bool {
+    item.kind == "Mesh" || item.kind == "InstancedMesh"
+}
+
+/// `group-3d`: a copy of each object given (`clone()`), made again when what's given changes (by
+/// object, in order) and kept in step with its source each frame. A live object (a splat, a depth
+/// mesh) would be held as it is, but none is native yet: every object is copied.
+#[derive(Default)]
+pub struct Group3d;
+
+impl Node for Group3d {
+    fn run(&mut self, ctx: &mut Ctx<'_>) -> Result<Outputs, NodeError> {
+        let id = ctx.node_id.to_owned();
+        let given = ctx.input("objects").clone();
+        let pos = [("posX", 0.0), ("posY", 0.0), ("posZ", 0.0)].map(|(k, d)| input_or_control(ctx, k, num(d)));
+        let three = ctx.shared::<Three>();
+        let group = match three.node_objects.get(&id).copied() {
+            Some(g) => g,
+            None => {
+                let g = three.make("Group");
+                three.node_objects.insert(id.clone(), g);
+                g
+            }
+        };
+        // An array, or one; whatever isn't an Object3D dropped.
+        let inputs: Vec<u32> = if given.truthy() {
+            match &given {
+                Value::Array(xs) => xs.iter().filter_map(|v| three.object(v)).collect(),
+                v => three.object(v).into_iter().collect(),
+            }
+        } else {
+            Vec::new()
+        };
+        let mut st: GroupNode = three.groups.remove(&id).unwrap_or_default();
+        if st.inputs != inputs {
+            for c in std::mem::take(&mut st.clones) {
+                three.remove(group, c);
+                three.free_tree(c);
+            }
+            for &o in &inputs {
+                if let Some(c) = three.clone_object(o) {
+                    three.add(group, c);
+                    st.clones.push(c);
+                }
+            }
+            st.inputs.clone_from(&inputs);
+        }
+        // Each copy kept in step with its source: its transform and visibility, a mesh's geometry
+        // and material, a light's colour, intensity and shadow switch.
+        for (&src, &copy) in inputs.iter().zip(&st.clones) {
+            if src == copy {
+                continue;
+            }
+            let (Some(s), Some(c)) = (three.get(src), three.get(copy)) else { continue };
+            let mut keys = vec!["position", "quaternion", "scale", "visible"];
+            if is_mesh(s) && is_mesh(c) {
+                keys.extend(["geometry", "material"]);
+            } else if s.is_light() && c.is_light() {
+                keys.extend(["color", "intensity", "castShadow"]);
+            }
+            let values: Vec<(&str, Value)> = keys.into_iter().map(|k| (k, s.get(k).clone())).collect();
+            if let Some(c) = three.get_mut(copy) {
+                for (k, v) in values {
+                    c.set(k, v);
+                }
+            }
+        }
+        three.groups.insert(id, st);
+        if let Some(g) = three.get_mut(group) {
+            g.set_vec("position", &pos);
+        }
+        Ok(latch_core::outputs([("object", handle(group))]))
+    }
+}
+
 // ── Positions (Instances 3D, Point Stream 3D, Collide 3D) ─────────────────────────────────────────
 
 /// A copy's place, and its own size when it has one.
@@ -1956,6 +2084,8 @@ pub const NODES: &[Ported] = &[
     Ported::new::<AmbientLight3d>("ambient-light-3d").parity(Parity::Ulps(4)),
     Ported::new::<DirectionalLight3d>("directional-light-3d").parity(Parity::Ulps(4)),
     Ported::new::<PointLight3d>("point-light-3d").parity(Parity::Ulps(4)),
+    Ported::new::<SpotLight3d>("spot-light-3d").parity(Parity::Ulps(4)),
+    Ported::new::<Group3d>("group-3d").parity(Parity::Ulps(4)),
     Ported::new::<Instances3d>("instances-3d").parity(Parity::Ulps(4)),
     Ported::new::<PointStream3d>("point-stream-3d"),
     Ported::new::<Collide3d>("collide-3d"),

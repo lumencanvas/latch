@@ -21,6 +21,7 @@ pub mod presets;
 pub mod probe;
 pub mod projection;
 pub mod shader;
+pub mod shapes3d;
 pub mod snapshot;
 pub mod stream_deck;
 pub mod text_overlay;
@@ -35,6 +36,7 @@ use latch_core::registry::{Ported, Registry};
 pub const NODES: &[&[Ported]] = &[
     nodes::NODES,
     three3d::NODES,
+    shapes3d::NODES,
     effects::NODES,
     outputs::NODES,
     shader::NODES,
