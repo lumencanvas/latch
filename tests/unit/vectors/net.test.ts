@@ -305,6 +305,18 @@ function withBoard(spec: NodeSpec, boardId: string, controls: Record<string, unk
   }
 }
 
+/** `spec` with another node (a step's `before`) run first on `controls`, its outputs not wired. */
+function withBefore(spec: NodeSpec, other: NodeSpec, otherId: string, controls: Record<string, unknown>, step: { dt: number; t: number; frame: number }): NodeSpec {
+  return {
+    ...spec,
+    executor: async (ctx) => {
+      const b = createExecutionContext({ nodeId: otherId, inputs: new Map(), controls: new Map(Object.entries(controls)), definition: other.definition, deltaTime: step.dt, totalTime: step.t, frameCount: step.frame })
+      await other.executor(b)
+      return spec.executor(ctx)
+    },
+  }
+}
+
 describe.skipIf(!recorder)('network stories', () => {
   const fake = installFakeNet()
   net.store = fake.store
@@ -333,6 +345,16 @@ describe.skipIf(!recorder)('network stories', () => {
     vi.stubGlobal('localStorage', fake.localStorage)
     const spec = (await mods[file]()).default
     const stories = VECTORS[id].net ?? []
+    // The nodes the stories run first (`before`), by type.
+    const befores = new Map<string, NodeSpec>()
+    for (const step of stories.flat()) {
+      const other = step.before?.node
+      if (other && !befores.has(other)) {
+        const at = Object.keys(mods).find((f) => f.split('/').at(-2) === other)
+        if (!at) throw new Error(`${id}: no node ${other} to run before it`)
+        befores.set(other, (await mods[at]()).default)
+      }
+    }
     // Whether the last story put its node in a flow of its own (`{ flow }`), to take it out.
     let inFlow = false
     for (let i = 0; i < stories.length; i++) {
@@ -445,13 +467,23 @@ describe.skipIf(!recorder)('network stories', () => {
               const sound = (v as { $audio?: string } | null)?.$audio
               return [k, id !== undefined ? fake.bleWired(id) : tex !== undefined ? fake.gfx.texture(tex) : sound !== undefined ? fake.audio.source(sound) : v]
             }))
-            const paired = step.board ? withBoard(spec, boardId, step.board, { inputs, dt, t, frame }) : spec
+            const beforeId = `${nodeId}-before`
+            const paired = step.board
+              ? withBoard(spec, boardId, step.board, { inputs, dt, t, frame })
+              : step.before
+                ? withBefore(spec, befores.get(step.before.node) as NodeSpec, beforeId, step.before.controls, { dt, t, frame })
+                : spec
+            const companion = step.board
+              ? { node: 'conduyt-board', id: boardId, controls: step.board }
+              : step.before
+                ? { node: step.before.node, id: beforeId, controls: step.before.controls }
+                : undefined
             const hold = { ms: 0 }
             const run = bluetooth ? held(paired, hold) : conduyt || files || audio ? settled(paired) : paired
             fake.framing = true
             try {
               nodeThrew = true
-              await runNode(run, { inputs, controls: step.controls, deltaTime: dt, totalTime: t, frameCount: frame, perfNow, dateNow: step.dateNow, nodeId, actions, stopped: step.stop, wired: step.wired, companion: step.board ? { node: 'conduyt-board', id: boardId, controls: step.board } : undefined })
+              await runNode(run, { inputs, controls: step.controls, deltaTime: dt, totalTime: t, frameCount: frame, perfNow, dateNow: step.dateNow, nodeId, actions, stopped: step.stop, wired: step.wired, companion })
               nodeThrew = false
             } finally {
               fake.framing = false

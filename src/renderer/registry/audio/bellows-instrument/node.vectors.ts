@@ -5,8 +5,9 @@
  * first-frame trigger is queued and replayed on boot, and the first routing lands a frame later.
  */
 import { defineVectors, type Step } from '../../../../../tests/helpers/vectorScenarios'
+import { __loadTheoryForTest } from '@/services/audio/bellowsTheory'
 
-type Frame = { inputs?: Record<string, unknown>; controls?: Record<string, unknown>; wired?: string[]; stop?: boolean; t?: number }
+type Frame = { inputs?: Record<string, unknown>; controls?: Record<string, unknown>; wired?: string[]; stop?: boolean; t?: number; before?: Step['before'] }
 
 /** Frames 0.1 s apart from 1 s (unless one says its time), controls carried over, wired unless said. */
 const story = (controls: Record<string, unknown>, frames: Frame[], wired: string[] = ['audio']): Step[] => {
@@ -15,15 +16,39 @@ const story = (controls: Record<string, unknown>, frames: Frame[], wired: string
   return frames.map((f) => {
     now = { ...now, ...f.controls }
     t = f.t ?? Math.round((t + 0.1) * 1e6) / 1e6
-    return { inputs: f.inputs ?? {}, controls: now, wired: f.wired ?? wired, stop: f.stop, t }
+    return { inputs: f.inputs ?? {}, controls: now, wired: f.wired ?? wired, stop: f.stop, t, before: f.before }
   })
 }
 
 const hit = (note: number, velocity?: number) => ({ inputs: { trigger: true, note, ...(velocity === undefined ? {} : { velocity }) } })
 const rest = { inputs: { trigger: false } }
 
+/** A Bellows Tuning run first in the frame, on these controls. */
+const tuned = (controls: Record<string, unknown>) => ({ before: { node: 'bellows-tuning', controls } })
+
 export default defineVectors({
+  prepare: __loadTheoryForTest,
   net: [
+    // Played through a Bellows Tuning: 19-EDO once the kernel is up (the first note, queued
+    // during boot, is 12-TET's), then just intonation on D, a Scala file and back to 12-TET; a
+    // fractional note; Stop and Play tunes the new kernel again; the tuning gone (its node not
+    // run), the kernel keeps the last one.
+    story({ preset: 'kalimba' }, [
+      { ...hit(60), ...tuned({ mode: 'edo', edo: 19 }) },
+      { ...rest, ...tuned({ mode: 'edo', edo: 19 }) },
+      { ...hit(62), ...tuned({ mode: 'edo', edo: 19 }) },
+      { ...rest, ...tuned({ mode: 'ji', root: 'D' }) },
+      { ...hit(66), ...tuned({ mode: 'ji', root: 'D' }) },
+      { ...rest, ...tuned({ mode: 'scala', scl: 'five\n 5\n 9/8\n 5/4\n 3/2\n 5/3\n 2/1' }) },
+      { ...hit(64.5), ...tuned({ mode: 'scala', scl: 'five\n 5\n 9/8\n 5/4\n 3/2\n 5/3\n 2/1' }) },
+      { ...rest, ...tuned({ mode: '12', reference: 432 }) },
+      { ...hit(69), ...tuned({ mode: '12', reference: 432 }) },
+      { ...hit(70), ...tuned({ mode: 'edo', edo: 7 }), stop: true },
+      { ...rest, ...tuned({ mode: 'edo', edo: 7 }) },
+      { ...hit(71), ...tuned({ mode: 'edo', edo: 7 }) },
+      rest,
+      hit(72),
+    ]),
     // A preset played by its trigger (velocity 0–127 and 0–1), wired then unwired (the silent
     // output) and wired again; Stop and Play boots a second kernel, its seed counted on, which is
     // told a dial's param again (the names a kernel knows are its own).

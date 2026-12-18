@@ -6,6 +6,19 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-19 (small hours): Bellows Tuning; 311 node types, 55 flows (branch `rust-rework`)
+
+- **Bellows Tuning** (`audio/tuning.rs`): bellowsjs's `Tuning` (12-TET, n-EDO, just intonation on
+  a root, Scala `.scl` with its every refusal message), applied to the kernel's instruments
+  through `bellows::Manager` (`tuning_unapplied`, `apply_tuning`, per kernel generation, so Stop
+  and Play tunes the new kernel; a dead tuning node's instruments go back to 12-TET). Its cents
+  are held to `Relative(1e-12)`: they are the log of a ratio near 1, where a last-bit difference
+  in `Math.pow` comes out a hundred ulps on. rule-110-garden is native.
+- **A story can run another node first** (`before: { node, controls }` on a `net` step): it's
+  recorded as the frame's companion, as a CONDUYT Board was, but only a Board's output is wired
+  in. Bellows Instrument has a story played through a Bellows Tuning (19-EDO, JI on D, a Scala
+  file, 12-TET at 432, Stop and Play, then the tuning gone).
+
 ## 2026-12-19 (late night): the Tone wrappers and Note Pattern; 310 node types (branch `rust-rework`)
 
 - **Gain, Filter, Audio Distortion, Audio Bitcrusher, Audio Compressor, Parametric EQ**

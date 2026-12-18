@@ -13,9 +13,9 @@ use super::params::{
     FxConfig, VoiceConfig, is_stepped_param, param_default, param_removals, param_updates, preset_macro_params,
     same_params,
 };
+use super::tuning::Tuning;
 use indexmap::IndexMap;
 use latch_core::net::Net;
-use latch_value::number::js_pow;
 use latch_value::object::set;
 use latch_value::{Map, Value};
 use std::collections::HashMap;
@@ -56,30 +56,6 @@ fn clamp(v: f64, lo: f64, hi: f64) -> f64 {
     if v >= lo { if v <= hi { v } else { hi } } else { lo }
 }
 
-/// `Tuning.edo(12).centsAt(index)`: `degreeCents[deg]`, a 12-entry table, so a degree that isn't
-/// one of its indices (a huge note, where `rel - oct * 12` loses the remainder) reads `undefined`
-/// and the cents are NaN.
-fn cents_at(index: f64) -> f64 {
-    let rel = index - 69.0;
-    let oct = (rel / 12.0).floor();
-    let deg = rel - oct * 12.0;
-    let degree = if (0.0..12.0).contains(&deg) && deg.trunc() == deg { (1200.0 * deg) / 12.0 } else { f64::NAN };
-    oct * 1200.0 + degree
-}
-
-/// `Tuning.edo(12).freqOf(midi)`: fractional notes interpolate in cents.
-pub fn freq_of(index: f64) -> f64 {
-    let cents = if index.is_finite() && index.trunc() == index {
-        cents_at(index)
-    } else {
-        let i0 = index.floor();
-        let t = index - i0;
-        let c0 = cents_at(i0);
-        c0 + t * (cents_at(i0 + 1.0) - c0)
-    };
-    440.0 * js_pow(2.0, cents / 1200.0)
-}
-
 /// A kernel event (`KernelEvent`).
 fn event(time: f64, kind: f64, target: u32, a: f64, b: f64, c: f64) -> Value {
     obj([
@@ -99,6 +75,8 @@ fn fx_spec(id: &str, params: Option<&Map>) -> Value {
 
 /// A booted `Bellows`: what one instance numbers and keeps.
 struct Instance {
+    /// `tuning` (`Tuning.edo(12)` at boot; Bellows Tuning sets it): notes to frequencies.
+    tuning: Tuning,
     seed: String,
     kernel: String,
     analyser: String,
@@ -192,9 +170,27 @@ pub struct Manager {
     /// `routed`: the output each channel is routed to.
     routed: HashMap<u32, u32>,
     fx: IndexMap<String, FxRec>,
+    /// Each Bellows Tuning's `appliedGen`: the kernel generation it last tuned (none, -1).
+    tuned: IndexMap<String, Option<u32>>,
 }
 
 impl Manager {
+    /// A Bellows Tuning's settings changed: not applied to any kernel yet.
+    pub fn tuning_unapplied(&mut self, id: &str) {
+        self.tuned.insert(id.to_owned(), None);
+    }
+
+    /// `if (b && st.tuning && st.appliedGen !== gen) { b.tuning = st.tuning; st.appliedGen = gen }`.
+    pub fn apply_tuning(&mut self, id: &str, tuning: &Tuning) {
+        let generation = self.kernel_gen;
+        let Some(inst) = self.instance.as_mut() else { return };
+        let applied = self.tuned.entry(id.to_owned()).or_insert(None);
+        if *applied != Some(generation) {
+            inst.tuning = tuning.clone();
+            *applied = Some(generation);
+        }
+    }
+
     // ── bellowsjs's main thread ─────────────────────────────────────────────
 
     fn inst(&mut self) -> &mut Instance {
@@ -239,6 +235,7 @@ impl Manager {
             output_nodes: Vec::new(),
             input_nodes: Vec::new(),
             removals: Vec::new(),
+            tuning: Tuning::default12(),
         });
     }
 
@@ -331,8 +328,8 @@ impl Manager {
     fn note(&mut self, net: &mut dyn Net, ch: u32, note: f64, vel: f64) {
         let at = net.audio_time() + 0.005;
         let vel = clamp(vel, 0.0, 1.0);
-        let freq = freq_of(note);
         let inst = self.inst();
+        let freq = inst.tuning.freq_of(note);
         let id = f64::from(inst.next_note);
         inst.next_note += 1;
         Self::post_events(
@@ -347,7 +344,8 @@ impl Manager {
         let inst = self.inst();
         let id = f64::from(inst.next_note);
         inst.next_note += 1;
-        Self::post_events(net, vec![event(t, NOTE_ON, ch, id, freq_of(note), clamp(vel, 0.0, 1.0))]);
+        let freq = inst.tuning.freq_of(note);
+        Self::post_events(net, vec![event(t, NOTE_ON, ch, id, freq, clamp(vel, 0.0, 1.0))]);
         id
     }
 
@@ -985,6 +983,14 @@ impl Manager {
 
     /// `gcBellows`, then `gcFx`: what removed nodes held goes.
     pub fn gc(&mut self, net: &mut dyn Net, valid: &dyn Fn(&str) -> bool) {
+        // A Bellows Tuning deleted after it tuned a kernel puts the current one back to 12-TET.
+        for id in self.tuned.keys().filter(|id| !valid(id)).cloned().collect::<Vec<_>>() {
+            if self.tuned.shift_remove(&id).flatten().is_some()
+                && let Some(inst) = self.instance.as_mut()
+            {
+                inst.tuning = Tuning::default12();
+            }
+        }
         for id in self.voices.keys().cloned().collect::<Vec<_>>() {
             if !valid(&id) {
                 self.retire(net, &id, RETIRE_RELEASE_SECONDS);
@@ -1012,6 +1018,7 @@ impl Manager {
 
     /// `disposeAllBellows`, then `disposeAllFx` (Stop).
     pub fn dispose_all(&mut self, net: &mut dyn Net) {
+        self.tuned.clear();
         for id in self.voices.keys().cloned().collect::<Vec<_>>() {
             self.retire(net, &id, 0.0);
         }

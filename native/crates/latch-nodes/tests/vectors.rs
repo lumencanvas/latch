@@ -162,7 +162,8 @@ fn replay() {
                 let mut shared = SharedState::new();
                 // And a fresh network: net.test.ts resets its fake for each story.
                 let mut net = RecordedNet::default();
-                // A node that runs first in each frame, feeding this one (a CONDUYT Board).
+                // A node that runs first in each frame: a CONDUYT Board feeding this one, or one
+                // that only changes what's shared (a Bellows Tuning before an instrument).
                 let mut companion: Option<(Box<dyn latch_core::Node>, EdgeState)> = None;
                 // The node's overrides (`setOverride`), as net.test.ts leaves them: held across
                 // the case's frames, read only by a node asking for them (`getOverrides`; the
@@ -218,6 +219,9 @@ fn replay() {
                     if frame["stopped"] == json!(true) {
                         shared.between_frames(&mut net, num(&frame["t"]) * 1000.0);
                         node.dispose(&mut net);
+                        if let Some((c, _)) = companion.as_mut() {
+                            c.dispose(&mut net);
+                        }
                         shared.dispose_all(&mut net);
                         shared.gc(&|_| false, &mut net);
                         // What is kept by place goes only if the story's flow lost the node
@@ -264,12 +268,15 @@ fn replay() {
                             Ok(out) => out.get("device").cloned().unwrap_or(Value::Undefined),
                             Err(e) => panic!("{ty} (companion) failed: {e:?}"),
                         };
-                        // The input as recorded: a handle of the same kind, or null.
-                        let recorded = inputs.get("board").cloned().unwrap_or(Value::Undefined);
-                        if matches!(compare(&recorded, &device, 0), Cmp::Diff) {
-                            fed = Some(format!("the companion gave {device:?}, recorded {recorded:?}"));
+                        // A Board's output is wired into `board`: the input as recorded, a handle
+                        // of the same kind, or null.
+                        if ty == "conduyt-board" {
+                            let recorded = inputs.get("board").cloned().unwrap_or(Value::Undefined);
+                            if matches!(compare(&recorded, &device, 0), Cmp::Diff) {
+                                fed = Some(format!("the companion gave {device:?}, recorded {recorded:?}"));
+                            }
+                            inputs.insert("board".into(), device);
                         }
-                        inputs.insert("board".into(), device);
                     }
                     // The flow holding the node, as the story set the flows store (none: not reached).
                     let flow = net.flow.clone();

@@ -53,6 +53,12 @@ export interface Step extends Scenario {
    * its first frame), its Board output wired into this node's `board` input (`net` stories only).
    */
   board?: Record<string, unknown>
+  /**
+   * Another node run first in the frame on these controls, unwired: what it does to the page's
+   * shared state is what this node meets (a Bellows Tuning before an instrument; `net` stories
+   * only).
+   */
+  before?: { node: string; controls: Record<string, unknown> }
 }
 
 export interface NodeVectors {

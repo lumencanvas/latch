@@ -13,6 +13,7 @@ pub mod input;
 pub mod params;
 pub mod pattern;
 pub mod tone;
+pub mod tuning;
 
 use indexmap::IndexMap;
 use latch_core::net::Net;
@@ -446,5 +447,6 @@ const OWN: &[Ported] = &[
 ];
 
 /// The category's nodes: these, the analysis nodes', Audio Input's, the Tone nodes', the insert
-/// effects' and Note Pattern's.
-pub const NODES: &[&[Ported]] = &[OWN, analyzer::NODES, input::NODES, tone::NODES, effects::NODES, pattern::NODES];
+/// effects', Note Pattern's and Bellows Tuning's.
+pub const NODES: &[&[Ported]] =
+    &[OWN, analyzer::NODES, input::NODES, tone::NODES, effects::NODES, pattern::NODES, tuning::NODES];
