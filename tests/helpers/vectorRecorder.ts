@@ -170,7 +170,9 @@ function netRecord(): NetRecord | undefined {
     const tag = (e: NetEvent): NetEvent =>
       'arrive' in e || 'answer' in e
         ? { ...e, data: encodeValue(e.data) }
-        : 'when' in e
+        : 'workletPost' in e
+          ? { workletPost: [e.workletPost[0], encodeValue(e.workletPost[1])] as [string, unknown] }
+          : 'when' in e
           ? { ...e, then: e.then.map(tag) }
           : 'conn' in e && e.config
             ? { ...e, config: encodeValue(e.config) as Record<string, unknown> }

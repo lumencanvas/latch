@@ -59,6 +59,11 @@ pub trait Node: Send {
     /// `defineNodeState`'s dispose: runs on Stop and on delete. What the node holds through the
     /// host (listeners, subscriptions) it lets go of through `net`.
     fn dispose(&mut self, _net: &mut dyn net::Net) {}
+    /// What the app's promises finish for the node after the frame: a worklet node made once its
+    /// module has loaded (an audio tap, a Looper, Audio Code). Runners call it after the frame's
+    /// last node, on every node in run order; a single node's runner, right after its run (as the
+    /// stories settle it).
+    fn after_frame(&mut self, _net: &mut dyn net::Net) {}
     /// The overrides the node's dispose clears (`clearOverride(node, control)`: Scene Morph letting
     /// go of the controls it moves), by node and control. The engine takes them right after
     /// [`Node::dispose`].

@@ -12,6 +12,10 @@ vi.mock('@/services/audio/looper', () => ({
   }),
 }))
 
+// Its engine (services/audio/looper.ts) is a mock of its own, not the scripted network's audio: the stories in
+// node.vectors.ts are what the native replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
+
 import spec from './node'
 import { barLength, barSecondsFrom, countBar, newBarClock, nextAction } from './logic'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'

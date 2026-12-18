@@ -391,6 +391,17 @@ impl Engine {
         self.shared.end_frame();
         self.fold_subflow_instances();
         self.apply_data_updates();
+        self.after_frame();
+    }
+
+    /// [`Node::after_frame`] on every node, in run order: what lands after `executeFrame`.
+    fn after_frame(&mut self) {
+        let order = self.graph.order.clone();
+        for i in order {
+            if let Some(node) = self.graph.slots[i].state.node.as_mut() {
+                node.after_frame(self.net.as_mut());
+            }
+        }
     }
 
     /// Every node in run order (`executeFrame`'s loop). A write that changes what a Subflow or

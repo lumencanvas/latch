@@ -214,7 +214,8 @@ pub trait Net: Send {
     /// Audio (N6, docs/agents/plans/N6_AUDIO_2026-12-17.md): a node of LATCH's audio graph made,
     /// as tests/helpers/fakeAudio.ts logs it. `kind` is Tone's `Gain` (`arg` its gain) or
     /// `Signal` (its value), the context's `gain` or `analyser`, bellows' `kernel` (`arg` its
-    /// worklet options), or an audio tap's `worklet` (`arg` its processor, services/audio/tap.ts).
+    /// worklet options), or a `worklet` of LATCH's own (`arg` `{ processor, ...processorOptions }`:
+    /// an audio tap's, services/audio/tap.ts, or a Looper's, services/audio/looper.ts).
     /// Its name, which the host gives in the order nodes are made (`a1`, `a2`…; the master is
     /// `master`, the speakers `destination`). None without audio.
     fn audio_new(&mut self, _kind: &str, _arg: &Value) -> String {
@@ -249,6 +250,13 @@ pub trait Net: Send {
     /// What an audio tap (a `worklet` node) captured since last asked, in order: blocks of 1024
     /// frames, left and right, each from while something fed it. None without audio.
     fn audio_blocks(&mut self, _node: &str) -> Vec<(Vec<f32>, Vec<f32>)> {
+        Vec::new()
+    }
+    /// A message posted to a `worklet` node's port (`node.port.postMessage(msg)`).
+    fn audio_post(&mut self, _node: &str, _msg: &Value) {}
+    /// What a `worklet` node's processor posted back since last asked, in order (a Looper's
+    /// reports). None without audio.
+    fn audio_received(&mut self, _node: &str) -> Vec<Value> {
         Vec::new()
     }
     /// `audioManager.hasMicrophone`: the microphone open and started.

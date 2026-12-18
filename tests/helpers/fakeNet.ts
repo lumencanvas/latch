@@ -166,7 +166,10 @@ export class FakeNet {
   /** Pictures loading (`<img>` while the fake is installed; tests/helpers/fakeImage.ts). */
   readonly images = new FakeImages((call) => this.calls.push(call))
   /** Tone, Web Audio and bellows' kernel (tests/helpers/fakeAudio.ts). */
-  readonly audio = new FakeAudio((call) => this.calls.push(call))
+  readonly audio = new FakeAudio(
+    (call) => this.calls.push(call),
+    (e) => this.before.push(e),
+  )
   /** three.js's WebGLRenderer, its draws logged (fakeThree.ts). */
   readonly three = new FakeThree((call) => this.calls.push(call))
   /** The page's localStorage (stubbed in by the stories): writes are logged, reads aren't. */

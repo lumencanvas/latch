@@ -42,12 +42,9 @@ use rquickjs::{Array, Context, Ctx as Js, Function, Object, Runtime};
 use crate::host;
 use crate::js::{bridge, from_js, message, pairs, to_js};
 
-/// The trust flag a node imported from an untrusted file carries (`CODE_DISABLED_KEY`).
-pub const CODE_DISABLED_KEY: &str = "_codeDisabled";
-
-/// What a node whose code is disabled outputs as its error (`CODE_DISABLED_MESSAGE`).
-pub const CODE_DISABLED_MESSAGE: &str =
-    "Code disabled: this node came from an imported file. Review the code, then enable it (or edit it) to run.";
+/// The trust flag a node imported from an untrusted file carries, and what such a node outputs as
+/// its error (Audio Code's too).
+pub use latch_core::trust::{CODE_DISABLED_KEY, CODE_DISABLED_MESSAGE};
 
 /// A runtime's heap.
 pub const MEMORY_LIMIT: usize = 64 << 20;

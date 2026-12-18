@@ -10,6 +10,10 @@ use latch_value::Value;
 /// Node data flag that blocks a code node from running its source (`CODE_DISABLED_KEY`).
 pub const CODE_DISABLED_KEY: &str = "_codeDisabled";
 
+/// What a node whose code is disabled outputs as its error (`CODE_DISABLED_MESSAGE`).
+pub const CODE_DISABLED_MESSAGE: &str =
+    "Code disabled: this node came from an imported file. Review the code, then enable it (or edit it) to run.";
+
 /// `NOT_A_CONTROL`: keys a node's own controls may never name (what makes a node what it is, and
 /// its internal data). Not every `_` id: a Subflow node's parameters are its port ids, nanoids,
 /// which can start with `_`.

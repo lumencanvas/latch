@@ -10,7 +10,7 @@
  * oldest blocks are dropped rather than growing without limit.
  */
 import * as Tone from 'tone'
-import { loadWorkletModule } from '@/services/audio/worklets'
+import { isAudioSource, loadWorkletModule } from '@/services/audio/worklets'
 
 /** Frames per block the worklet posts. */
 export const TAP_BLOCK = 1024
@@ -40,11 +40,6 @@ class LatchAudioTap extends AudioWorkletProcessor {
 }
 registerProcessor('${PROCESSOR}', LatchAudioTap)
 `
-
-/** Something that plays audio: a Tone node or a native one. */
-function isAudioSource(v: unknown): v is Tone.ToneAudioNode {
-  return typeof v === 'object' && v !== null && typeof (v as { connect?: unknown }).connect === 'function'
-}
 
 function loadModule(ctx: Tone.BaseContext): Promise<void> {
   return loadWorkletModule(ctx, PROCESSOR, WORKLET_SOURCE)
@@ -104,8 +99,6 @@ export async function createAudioTap(): Promise<AudioTap> {
 
   let source: Tone.ToneAudioNode | null = null
   const setSource = (value: unknown) => {
-    // Only an audio node: Tone.disconnect walks anything else's `.output` for ever, so a number or
-    // string left on the input hung the tab when it changed, or on Stop.
     const next = isAudioSource(value) ? value : null
     if (next === source) return
     if (source) {

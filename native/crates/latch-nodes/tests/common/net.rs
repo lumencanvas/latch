@@ -62,6 +62,8 @@ pub struct RecordedNet {
     audio_reading: HashMap<String, Reading>,
     /// The audio taps (`worklet` nodes): what each has been posted and not yet taken.
     taps: HashMap<String, Tap>,
+    /// What each worklet posted back (the recording's `workletPost` events), not yet taken.
+    worklet_posts: HashMap<String, Vec<Value>>,
     /// `audioManager`'s microphone (fakeAudio.ts): its node, whether it started, and how the next
     /// open goes (the story's `micRefuse`: an error's name, or granted).
     mic: Option<String>,
@@ -670,6 +672,8 @@ impl RecordedNet {
                         None => PictureLoad::Failed,
                     });
                 }
+            } else if let Some(w) = e.get("workletPost") {
+                self.worklet_posts.entry(text(&w[0])).or_default().push(decode(&w[1]).unwrap());
             } else if let Some(a) = e.get("assetUrl") {
                 // The library's answer to the oldest ask for that id still waiting.
                 let id = text(&a[0]);
@@ -1174,7 +1178,7 @@ impl Net for RecordedNet {
             _ => Reading::Db,
         };
         self.audio_reading.insert(name.clone(), reading);
-        if kind == "worklet" {
+        if kind == "worklet" && matches!(&*prop(arg, "processor"), Value::Str(p) if p == "latch-audio-tap") {
             let next_block = (self.audio_time * SAMPLE_RATE / TAP_BLOCK as f64).floor();
             self.taps.insert(name.clone(), Tap { next_block, stopped: false, posted: Vec::new() });
         }
@@ -1209,13 +1213,23 @@ impl Net for RecordedNet {
     }
 
     fn audio_call(&mut self, node: &str, method: &str) {
-        // A tap's port told to stop: it posts no more.
-        if method == "stop"
-            && let Some(tap) = self.taps.get_mut(node)
+        self.call("audioCall", [node.into(), method.into()]);
+    }
+
+    fn audio_post(&mut self, node: &str, msg: &Value) {
+        self.call("audioPost", [node.into(), msg.clone()]);
+        // A tap told to stop posts no more.
+        if let Some(tap) = self.taps.get_mut(node)
+            && matches!(msg, Value::Str(s) if s == "stop")
         {
             tap.stopped = true;
         }
-        self.call("audioCall", [node.into(), method.into()]);
+    }
+
+    /// As the recording has it: the fake's worklets' replies (`workletPost`), not a worklet of its
+    /// own.
+    fn audio_received(&mut self, node: &str) -> Vec<Value> {
+        self.worklet_posts.remove(node).unwrap_or_default()
     }
 
     fn audio_blocks(&mut self, node: &str) -> Vec<(Vec<f32>, Vec<f32>)> {

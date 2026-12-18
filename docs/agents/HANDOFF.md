@@ -6,6 +6,54 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-18 (late morning): Looper and Audio Code; worklets land after the frame; 321 node types, 60 flows (branch `rust-rework`)
+
+- **Looper** (`audio/looper.rs`): the node's logic (`nextAction`, the bar clock measured from a
+  Metronome's Bar, presses kept while it starts, the mode tracked across presses in one frame) on
+  the host's worklet: commands go out through `Net::audio_post`, and the worklet's reports
+  (`{ mode, len, pos }`) come back through `Net::audio_received`. loop-station is native.
+- **Audio Code** (`audio/audio_code.rs`): the code sent when it changes (`''` while
+  `_codeDisabled`), P1–P4 set only when they change, the processor's errors read back the same
+  way. The user's `process()` is the host's to run: the browser runs it in V8. A native audio
+  host would run it in its own engine, and its error messages may read differently. Which engine
+  is still his call (decision 9: QuickJS with a frame-time budget, or browser-only). The node's
+  logic is native either way.
+  crushed-strings is native. `CODE_DISABLED_MESSAGE` moved to `latch_core::trust`, beside the
+  key; latch-code re-exports both.
+- **The fake's worklets** (`tests/helpers/fakeAudio.ts`): a Looper's worklet runs its processor
+  by render quantum as the clock moves on; Audio Code's compiles what it's sent and runs it on
+  silence every quantum. Each worklet's replies are recorded as `workletPost` events before the
+  frame, and the replay hands them back instead of running a looper or the user's code itself.
+  Messages to a worklet are logged as `audioPost` (the tap's `'stop'` too, formerly an
+  `audioCall`), and every worklet's `audioNew` names its processor and options.
+- **Worklets land after the frame.** The fake's `addModule` resolved at once, so in a flow a
+  worklet landed wherever the next bellows node's settle ran: Looper's came after the Mixer's
+  nodes and before Audio Output's. Chrome loads a blob module in a later task, so LATCH's own
+  modules (the `text/javascript` blobs of `services/audio/worklets.ts`; bellows' are
+  `application/javascript` and load at once as before) now wait until the harness lands them
+  (`landWorkletModules`): after the node in the stories, and after `executeFrame` in the flows.
+  Natively, `Node::after_frame` (new) makes them. The engine calls it on every node in run order
+  once the frame is over; the replay calls it right after the node's run. The tap's analysers
+  moved onto it too. One known gap: two worklet kinds interleaved in run order land grouped by
+  module in the app (a tap, a Looper, a tap: both taps first) but in run order natively. No
+  shipped flow does that.
+- **App fix, for main too:** Looper and Audio Code had the tap's hang: a number or string left on
+  the audio input went to `Tone.connect` and later to `Tone.disconnect`'s endless walk.
+  `isAudioSource` now lives in `services/audio/worklets.ts`, and all three take the raw input.
+- Checks: looper 1777 frames and audio-code 2272 replay exactly; loop-station 8400 outputs and
+  crushed-strings 5393 exact (7 within tolerance, upstream). Sabotage, batched: the mode after a
+  Record press (net-0 frame 33), the tempo-change threshold (net-1 frame 41), params set when
+  unchanged (every grid case), and reports taken after the code is sent (net-0 frame 25, the
+  frame an edit lands with a throw's report). All caught. Their unit tests mock the engines, so
+  they're left out of the recordings (`skipFile`).
+- Left in audio for flows: none. MediaPipe is browser-only (decision 8, taken 2026-12-16), so
+  the census's mediapipe-audio +4 can't be had. Flows one or two ports from native, none waiting
+  on a call: day-goes-by (environment-3d), spark-fountain-3d (particles-3d), point-at-it-3d
+  (pick-3d: three's raycast over exact Float32 buffers), title-3d (text-3d: opentype's outlines
+  and ExtrudeGeometry; three.c has Shape, Earcut and ExtrudeGeometry; not recorded yet, no font
+  loads under vitest), physics-drop (physics-world and -body, on Rapier), animated-model-3d
+  (gltf-loader, clip-player), splat-galaxy (splat-3d), seed-band (bellows-workstation).
+
 ## 2026-12-18 (morning): Pitch Detect and the audio tap's analysers; 319 node types, 58 flows (branch `rust-rework`)
 
 - **Pitch Detect** (`audio/pitch.rs`): McLeod's NSDF as the app has it (32-bit centred samples and

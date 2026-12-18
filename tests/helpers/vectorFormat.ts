@@ -120,6 +120,8 @@ export type NetEvent =
    */
   | { asset: [string, string | null] }
   | { assetUrl: [string, string | null] }
+  /** A worklet of LATCH's own posted this back to its node (a Looper's report), logged by the fake. */
+  | { workletPost: [string, unknown] }
   /** Adding to the library (`uploadAsset`) fails from now on with this message; `null` mends it. */
   | { assetRefuse: string | null }
   /**
@@ -332,6 +334,8 @@ export type NetCall =
   | ['audioSet', string, string, unknown]
   /** A source's `start()` or `stop()`. */
   | ['audioCall', string, string]
+  /** A message posted to a worklet node's port. */
+  | ['audioPost', string, unknown]
   | ['audioDispose', string]
   /** An analysis node read (an FFT's bins, a meter's level), as fakeAudio.ts reads it. */
   | ['audioRead', string]

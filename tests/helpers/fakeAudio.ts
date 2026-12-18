@@ -16,8 +16,9 @@
  * - `['audioConnect', from, to, output, input]`, `['audioDisconnect', from, to | null]`.
  * - `['audioSet', name, what, value]`: a param or property written (a Gain's `gain`, a Reverb's
  *   `decay`), the value as given.
- * - `['audioCall', name, method]`: a source's `start()` or `stop()`; an audio tap's port told
- *   `'stop'` (services/audio/tap.ts), as the method `stop`.
+ * - `['audioCall', name, method]`: a source's `start()` or `stop()`.
+ * - `['audioPost', name, message]`: a message posted to a worklet node's port (an audio tap's
+ *   `'stop'`, a Looper's commands).
  * - `['audioDispose', name]`.
  * - `['audioRead', name]`: an analysis node read (`getValue()`: an FFT's bins, a meter's level).
  * - `['micClose', name]`, `['micOpen', name, refusal]`: `audioManager`'s microphone (a `UserMedia`,
@@ -33,16 +34,26 @@
  * `saw:` sources reads them instead: the latest samples by the context's clock. The native
  * replay's host reads the same.
  *
- * An audio tap (the worklet services/audio/tap.ts makes, `['audioNew', name, 'worklet',
- * processor]`) is posted, as the clock moves on, each 1024-sample block captured while something
- * fed it (block `b` is samples 1024·b to 1024·b + 1023 from the context's start): what its sources
- * play summed, a `saw:` source its sawtooths, a `silence…` one nothing, any other noise seeded by
- * the source and the block. Left and right are the same.
+ * A worklet node of LATCH's own is made as `['audioNew', name, 'worklet', { processor,
+ * ...processorOptions }]`. An audio tap's (services/audio/tap.ts) is posted, as the clock moves on,
+ * each 1024-sample block captured while something fed it (block `b` is samples 1024·b to
+ * 1024·b + 1023 from the context's start): what its sources play summed, a `saw:` source its
+ * sawtooths, a `silence…` one nothing, any other noise seeded by the source and the block. Left and
+ * right are the same. A Looper's (services/audio/looper.ts) runs its processor by render quantum
+ * (128 frames) as the clock moves on, the commands posted since taken first, and hands its port
+ * each report as it makes one (every command's but `dispose`, and every 32nd quantum's), each
+ * recorded as a `workletPost` event before the frame: the replay's host hands them back rather
+ * than run a Looper itself. It runs whether or not anything pulls it, and only where it is is
+ * modelled, not what it plays. An Audio Code's (services/audio/audioCode.ts) compiles the code
+ * posted to it and runs it every quantum as its processor does, on silence, posting back (as
+ * `workletPost` events) what it compiled to and what it threw: V8's messages, as Chrome's audio
+ * thread gives them. What it plays isn't modelled.
  *
  * The Tone nodes keep what they're given as given: Tone's own conversions (`toSeconds` on a
  * Reverb's decay, range checks) are the host's, not modelled here.
  */
-import type { NetCall } from './vectorFormat'
+import { resolveObjectURL } from 'node:buffer'
+import type { NetCall, NetEvent } from './vectorFormat'
 import { readNoise } from './fakeGfx'
 
 const HANDLE = Symbol.for('latch.handle')
@@ -51,6 +62,8 @@ const HANDLE = Symbol.for('latch.handle')
 const SAMPLE_RATE = 48000
 /** An audio tap's block, in samples (services/audio/tap.ts's `TAP_BLOCK`). */
 const TAP_BLOCK = 1024
+/** A render quantum, in frames. */
+const QUANTUM = 128
 
 /**
  * Sample `i` (from the context's start) of a `saw:<f>` source (`saw:220`, or a chord
@@ -319,6 +332,24 @@ function toneClasses(fake: FakeAudio): Record<string, unknown> {
   return { Gain, Signal, FFT, Meter, Waveform, FeedbackDelay, Reverb, Noise, Panner3D, PanVol, Filter, Oscillator, Distortion, BitCrusher, Compressor, AmplitudeEnvelope }
 }
 
+/**
+ * LATCH's own worklet modules loading (services/audio/worklets.ts's): Chrome finishes loading a
+ * module in a later task, after the frame that asked, so they wait for the harness to land them
+ * (`landWorkletModules`) as the frame ends. bellows' own modules load at once, as its recordings
+ * have them.
+ */
+const loadingModules: Array<() => void> = []
+
+/** A module of LATCH's own: a `text/javascript` blob (`blob:script/<n>` under the fake files). */
+const isLatchModule = (url: string): boolean => url.startsWith('blob:script/') || resolveObjectURL(url)?.type === 'text/javascript'
+
+/** The frame over: every LATCH worklet module loading finishes, and what awaited it runs. */
+export async function landWorkletModules(): Promise<void> {
+  if (!loadingModules.length) return
+  for (const done of loadingModules.splice(0)) done()
+  await new Promise((r) => setImmediate(r))
+}
+
 /** A running context of `fake`'s: its nodes logged, its clock the fake's. */
 function makeContext(fake: FakeAudio): object {
   const ctx = Object.assign(Object.create(FakeBaseAudioContext.prototype), {
@@ -327,7 +358,9 @@ function makeContext(fake: FakeAudio): object {
     destination: fake.destination,
     resume: async () => {},
     close: async () => {},
-    audioWorklet: { addModule: async () => {} },
+    audioWorklet: {
+      addModule: (url: string) => (isLatchModule(url) ? new Promise<void>((r) => loadingModules.push(r)) : Promise.resolve()),
+    },
     createGain() {
       const n = new FakeAudioNode(fake, fake.next()) as FakeAudioNode & { gain: FakeParam }
       fake.log(['audioNew', n.name, 'gain', 1])
@@ -374,16 +407,16 @@ class TapNode extends FakeAudioNode {
   /** The next block to post, and whether its port was told to stop. */
   private nextBlock: number
   private stopped = false
-  constructor(fake: FakeAudio, processor: string) {
+  constructor(fake: FakeAudio) {
     super(fake, fake.next())
-    fake.log(['audioNew', this.name, 'worklet', processor])
+    fake.log(['audioNew', this.name, 'worklet', { processor: 'latch-audio-tap' }])
     this.nextBlock = Math.floor((fake.time * SAMPLE_RATE) / TAP_BLOCK)
     this.port = {
       onmessage: null,
       postMessage: (msg: unknown) => {
+        fake.log(['audioPost', this.name, msg])
         if (msg !== 'stop') throw new Error(`fakeAudio: a tap was posted ${String(msg)}`)
         this.stopped = true
-        fake.log(['audioCall', this.name, 'stop'])
       },
     }
   }
@@ -393,6 +426,175 @@ class TapNode extends FakeAudioNode {
     for (; this.nextBlock < due; this.nextBlock++) {
       const block = this.stopped ? null : this.fake.block(this.name, this.nextBlock)
       if (block) this.port.onmessage?.({ data: [block, Float32Array.from(block)] })
+    }
+  }
+}
+
+type AudioCodeMessage = { code?: string; dispose?: boolean }
+type AudioCodeProcess = (input: Float32Array[], output: Float32Array[], params: Record<string, unknown>) => void
+
+/** An Audio Code's worklet node (services/audio/audioCode.ts): its processor run by render quantum. */
+class AudioCodeNode extends FakeAudioNode {
+  readonly port: { onmessage: ((e: { data: { error: string | null } }) => void) | null; postMessage(msg: AudioCodeMessage): void }
+  /** P1–P4, k-rate: set at once (`setValueAtTime(v, now)`), logged as `audioSet`. */
+  readonly parameters = new Map<string, { setValueAtTime(v: number): void }>()
+  private posted: AudioCodeMessage[] = []
+  private nextQuantum: number
+  private readonly params: Record<string, number> = { p1: 0, p2: 0, p3: 0, p4: 0 }
+  // The processor's own.
+  private fn: AudioCodeProcess | null = null
+  private state: Record<string, unknown> = {}
+  private dead = false
+  private readonly silent = [new Float32Array(QUANTUM), new Float32Array(QUANTUM)]
+  constructor(fake: FakeAudio) {
+    super(fake, fake.next())
+    fake.log(['audioNew', this.name, 'worklet', { processor: 'latch-audio-code' }])
+    this.nextQuantum = Math.floor((fake.time * SAMPLE_RATE) / QUANTUM)
+    for (const p of Object.keys(this.params)) {
+      this.parameters.set(p, {
+        setValueAtTime: (v: number) => {
+          fake.log(['audioSet', this.name, p, v])
+          this.params[p] = v
+        },
+      })
+    }
+    this.port = {
+      onmessage: null,
+      postMessage: (msg: AudioCodeMessage) => {
+        fake.log(['audioPost', this.name, msg])
+        this.posted.push(msg)
+      },
+    }
+  }
+  /** Posted back, recorded as the frame's `workletPost` event as it's handed over. */
+  private reply(error: string | null): void {
+    if (!this.port.onmessage) return
+    const data = { error }
+    this.fake.event({ workletPost: [this.name, data] })
+    this.port.onmessage({ data })
+  }
+  /** The processor's `compile(code)`. */
+  private compile(code: string | undefined): void {
+    this.fn = null
+    this.state = {}
+    if (!code) return
+    try {
+      const make = new Function('"use strict";\n' + code + '\n;return typeof process === "function" ? process : null') as () => AudioCodeProcess | null
+      const fn = make()
+      if (!fn) {
+        this.reply('Define a function process(input, output, params)')
+        return
+      }
+      this.fn = fn
+      this.reply(null)
+    } catch (err) {
+      this.reply(String((err as Error | null)?.message || err))
+    }
+  }
+  /** The clock now at `t`: the messages posted since, then each quantum finished since. */
+  advance(t: number): void {
+    for (const m of this.posted.splice(0)) {
+      if (m.dispose) [this.dead, this.fn] = [true, null]
+      else this.compile(m.code)
+    }
+    const due = Math.floor((t * SAMPLE_RATE) / QUANTUM)
+    for (; this.nextQuantum < due; this.nextQuantum++) {
+      if (this.dead || !this.fn) continue
+      const frame = this.nextQuantum * QUANTUM
+      const params = { ...this.params, sampleRate: SAMPLE_RATE, time: frame / SAMPLE_RATE, frame, state: this.state }
+      try {
+        const fn = this.fn
+        fn(this.silent, [new Float32Array(QUANTUM), new Float32Array(QUANTUM)], params)
+      } catch (err) {
+        this.fn = null
+        this.reply(String((err as Error | null)?.message || err))
+      }
+    }
+  }
+}
+
+type LooperCommand = { cmd: string; barFrames?: number }
+
+/** A Looper's worklet node (services/audio/looper.ts): its processor run by render quantum. */
+class LooperNode extends FakeAudioNode {
+  readonly port: { onmessage: ((e: { data: { mode: string; len: number; pos: number } }) => void) | null; postMessage(msg: LooperCommand): void }
+  private posted: LooperCommand[] = []
+  private nextQuantum: number
+  // The processor's own: its loop's length and playhead in frames, mode, quanta run, and whether
+  // it was disposed (process() then returns false and never runs again).
+  private len = 0
+  private pos = 0
+  private mode = 'empty'
+  private tick = 0
+  private dead = false
+  constructor(
+    fake: FakeAudio,
+    private readonly max: number,
+  ) {
+    super(fake, fake.next())
+    fake.log(['audioNew', this.name, 'worklet', { processor: 'latch-looper', maxFrames: max }])
+    this.nextQuantum = Math.floor((fake.time * SAMPLE_RATE) / QUANTUM)
+    this.port = {
+      onmessage: null,
+      postMessage: (msg: LooperCommand) => {
+        fake.log(['audioPost', this.name, msg])
+        this.posted.push(msg)
+      },
+    }
+  }
+  /** A report posted back, recorded as the frame's `workletPost` event as it's handed over. */
+  private report(): void {
+    if (!this.port.onmessage) return
+    const data = { mode: this.mode, len: this.len, pos: this.pos }
+    this.fake.event({ workletPost: [this.name, data] })
+    this.port.onmessage({ data })
+  }
+  private close(barFrames: number): void {
+    let len = this.pos
+    if (barFrames > 0) len = Math.min(this.max, Math.max(barFrames, Math.round(len / barFrames) * barFrames))
+    this.len = Math.max(1, len)
+    this.pos = 0
+    this.mode = 'playing'
+  }
+  /** The processor's `command(m)`. */
+  private command(m: LooperCommand): void {
+    if (m.cmd === 'dispose') {
+      this.dead = true
+      return
+    }
+    if (m.cmd === 'record') [this.len, this.pos, this.mode] = [0, 0, 'recording']
+    else if (m.cmd === 'close') {
+      if (this.mode === 'recording') this.close(m.barFrames || 0)
+    } else if (m.cmd === 'overdub') {
+      if (this.len) this.mode = 'overdubbing'
+    } else if (m.cmd === 'play') {
+      if (this.len) {
+        if (this.mode === 'stopped') this.pos = 0
+        this.mode = 'playing'
+      }
+    } else if (m.cmd === 'stop') {
+      if (this.len) this.mode = 'stopped'
+    } else if (m.cmd === 'clear') [this.len, this.pos, this.mode] = [0, 0, 'empty']
+    this.report()
+  }
+  /** The clock now at `t`: the commands posted since, then each quantum finished since. */
+  advance(t: number): void {
+    for (const m of this.posted.splice(0)) this.command(m)
+    const due = Math.floor((t * SAMPLE_RATE) / QUANTUM)
+    for (; this.nextQuantum < due; this.nextQuantum++) {
+      if (this.dead) continue
+      for (let i = 0; i < QUANTUM; i++) {
+        if (this.mode === 'recording') {
+          if (++this.pos >= this.max) {
+            this.close(0)
+            this.report()
+          }
+        } else if ((this.mode === 'playing' || this.mode === 'overdubbing') && this.len) {
+          if (++this.pos >= this.len) this.pos = 0
+        }
+      }
+      // A position report about ten times a second.
+      if (++this.tick % 32 === 0) this.report()
     }
   }
 }
@@ -411,7 +613,7 @@ export class FakeAudio {
     for (const tap of this.taps) tap.advance(t)
   }
   private clock = 0
-  private taps = new Set<TapNode>()
+  private taps = new Set<TapNode | LooperNode | AudioCodeNode>()
   private context!: object
   /** The context's sample rate. */
   readonly sampleRate = SAMPLE_RATE
@@ -427,7 +629,11 @@ export class FakeAudio {
   private micStarted = false
   micRefusal: string | null = null
 
-  constructor(log: Log) {
+  /** What happened before a frame, for the recording (a Looper's reports); dropped if not given. */
+  readonly event: (e: NetEvent) => void
+
+  constructor(log: Log, event: (e: NetEvent) => void = () => {}) {
+    this.event = event
     this.log = (call) => {
       this.note(call)
       log(call)
@@ -445,10 +651,18 @@ export class FakeAudio {
         rawContext: this.context,
         sampleRate: this.sampleRate,
         state: 'running',
-        createAudioWorkletNode: (processor: string) => {
-          const tap = new TapNode(this, processor)
-          this.taps.add(tap)
-          return tap
+        createAudioWorkletNode: (processor: string, options: { processorOptions?: { maxFrames?: number } }) => {
+          const node =
+            processor === 'latch-looper'
+              ? new LooperNode(this, options.processorOptions?.maxFrames ?? 0)
+              : processor === 'latch-audio-code'
+                ? new AudioCodeNode(this)
+                : processor === 'latch-audio-tap'
+                  ? new TapNode(this)
+                  : null
+          if (!node) throw new Error(`fakeAudio: no worklet ${processor}`)
+          this.taps.add(node)
+          return node
         },
       }),
       start: async () => {},
@@ -550,6 +764,7 @@ export class FakeAudio {
   reset(): void {
     this.made = 0
     this.taps.clear()
+    loadingModules.length = 0
     this.time = 0
     this.sources.clear()
     this.feeds.clear()

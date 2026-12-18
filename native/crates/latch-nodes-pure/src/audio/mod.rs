@@ -7,10 +7,12 @@
 
 pub mod analysis;
 pub mod analyzer;
+pub mod audio_code;
 pub mod bellows;
 pub mod defs;
 pub mod effects;
 pub mod input;
+pub mod looper;
 pub mod params;
 pub mod pattern;
 pub mod pitch;
@@ -473,4 +475,6 @@ pub const NODES: &[&[Ported]] = &[
     tuning::NODES,
     pitch::NODES,
     tap::NODES,
+    looper::NODES,
+    audio_code::NODES,
 ];

@@ -22,6 +22,7 @@ import { BleAdapter } from '@/services/connections/adapters/BleAdapter'
 import type { NodeSpec } from '@/engine/defineNode'
 import { runNode, freshNodeState, stopNodes } from '../../helpers/testNode'
 import { type FakeNet, installFakeNet, settle } from '../../helpers/fakeNet'
+import { landWorkletModules } from '../../helpers/fakeAudio'
 import { __setFlowsForTest, resourceKey } from '@/services/flowOfNode'
 import { createExecutionContext } from '@/engine/ExecutionEngine'
 import type { Step } from '../../helpers/vectorScenarios'
@@ -239,8 +240,8 @@ const usesConduyt = (story: Step[]): boolean =>
  */
 // Audio stories each get a fresh bellowsjs (its boot count and interned params are per page).
 const AUDIO_NODES = new Set(['audio-output', 'bellows-instrument', 'synth', 'poly-voice', 'bellows-reverb', 'bellows-modulation', 'bellows-delay', 'bellows-dynamics', 'bellows-filter', 'bellows-saturator', 'bellows-eq', 'bellows-spectral'])
-/** Nodes that listen through an audio tap (services/audio/tap.ts), made after their first frame. */
-const TAP_NODES = new Set(['loudness', 'key-detect', 'audio-features'])
+/** Nodes on a worklet of LATCH's own (an audio tap, the Looper's), made after their first frame. */
+const WORKLET_NODES = new Set(['loudness', 'key-detect', 'audio-features', 'looper', 'audio-code'])
 const usesBluetooth = (story: Step[]): boolean => story.some((s) => s.net?.some((e) => 'bleDevice' in e))
 
 /**
@@ -252,6 +253,8 @@ function settled(spec: NodeSpec): NodeSpec {
     ...spec,
     executor: async (ctx) => {
       const out = await spec.executor(ctx)
+      // LATCH's own worklet modules load after the frame (an audio tap's, a Looper's).
+      await landWorkletModules()
       await settle()
       return out
     },
@@ -482,7 +485,7 @@ describe.skipIf(!recorder)('network stories', () => {
                 ? { node: step.before.node, id: beforeId, controls: step.before.controls }
                 : undefined
             const hold = { ms: 0 }
-            const run = bluetooth ? held(paired, hold) : conduyt || files || audio || TAP_NODES.has(id) ? settled(paired) : paired
+            const run = bluetooth ? held(paired, hold) : conduyt || files || audio || WORKLET_NODES.has(id) ? settled(paired) : paired
             fake.framing = true
             try {
               nodeThrew = true

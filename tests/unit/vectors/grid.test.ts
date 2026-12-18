@@ -20,6 +20,7 @@ import type { NodeSpec } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
 import { runNode, freshNodeState, type RunNodeOptions } from '../../helpers/testNode'
 import { type FakeNet, installFakeNet, settle } from '../../helpers/fakeNet'
+import { landWorkletModules } from '../../helpers/fakeAudio'
 import { clearAllOverrides } from '@/engine/overrides'
 import { __resetStoreForTest } from '@/services/data/store'
 import { __clearSongCacheForTest } from '@/registry/connectivity/midi-file-player/node'
@@ -483,8 +484,8 @@ const KERNEL_NODES = ['bellows-instrument', 'synth', 'poly-voice', 'bellows-dela
  * the grid sets to 1e21 and Infinity; Store's writes wait on a 200 ms timer, which the grid's
  * page timers never fire within a case while its frame times jump seconds.
  */
-/** Nodes that listen through an audio tap (services/audio/tap.ts). */
-const TAP_NODES = new Set(['loudness', 'key-detect', 'audio-features'])
+/** Nodes on a worklet of LATCH's own (an audio tap, the Looper's). */
+const WORKLET_NODES = new Set(['loudness', 'key-detect', 'audio-features', 'looper', 'audio-code'])
 const NO_GRID = new Set(['clasp-connection', 'graph', 'store', ...KERNEL_NODES])
 
 describe.skipIf(!recorder)('vector grid', () => {
@@ -523,10 +524,11 @@ describe.skipIf(!recorder)('vector grid', () => {
 
   it.each(ids)('$id', async ({ file, id }) => {
     const loaded = (await mods[file]()).default
-    // A node that listens through an audio tap makes it after its first call: settled within the
-    // frame, as the native port makes it then.
-    const spec = TAP_NODES.has(id) ? { ...loaded, executor: async (ctx: Parameters<typeof loaded.executor>[0]) => {
+    // A node on a worklet of LATCH's own makes it after its first call: settled within the frame,
+    // as the native port makes it then.
+    const spec = WORKLET_NODES.has(id) ? { ...loaded, executor: async (ctx: Parameters<typeof loaded.executor>[0]) => {
       const out = await loaded.executor(ctx)
+      await landWorkletModules()
       await settle()
       return out
     } } : loaded

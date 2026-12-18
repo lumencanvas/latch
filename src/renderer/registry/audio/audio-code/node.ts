@@ -1,5 +1,4 @@
 import { markRaw } from 'vue'
-import type * as Tone from 'tone'
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
@@ -104,7 +103,7 @@ const executor = (ctx: ExecutionContext) => {
       s.sent = code
       v.setCode(code)
     }
-    v.setInput((ctx.inputs.get('audio') as Tone.ToneAudioNode | null | undefined) ?? null)
+    v.setInput(ctx.inputs.get('audio'))
     for (const p of AUDIO_CODE_PARAMS) v.setParam(p, ctx.num(p, 0))
   }
   return new Map<string, unknown>([

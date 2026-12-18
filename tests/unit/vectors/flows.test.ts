@@ -63,7 +63,7 @@ import { FakeGfx } from '../../helpers/fakeGfx'
 import { installFakeCanvas } from '../../helpers/fakeCanvas'
 import { FakeCameras, installFakeVideo } from '../../helpers/fakeCamera'
 import { FakeImages, installFakeImage } from '../../helpers/fakeImage'
-import { FakeAudio } from '../../helpers/fakeAudio'
+import { FakeAudio, landWorkletModules } from '../../helpers/fakeAudio'
 import { FakeThree } from '../../helpers/fakeThree'
 import { settle } from '../../helpers/fakeNet'
 import type { FlowFrame, FlowVectorFile, RecordedStep, ScriptStep } from '../../helpers/vectorFormat'
@@ -449,6 +449,8 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
         }
         const settled = storeSettled
         await engine.executeFrame()
+        // LATCH's own worklet modules finish loading after the frame (fakeAudio.ts).
+        await landWorkletModules()
         const outputs: FlowFrame['outputs'] = {}
         const errors: Record<string, string> = {}
         for (const id of recorded) {
