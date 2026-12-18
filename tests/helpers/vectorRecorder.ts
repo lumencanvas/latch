@@ -71,6 +71,12 @@ export function freshThreeIds(): void {
   threeIds = new ThreeIds()
 }
 
+/** A Physics World's `PhysicsWorld`: its Rapier world, contacts and clock. */
+function isPhysicsWorld(v: object): boolean {
+  const w = v as { world?: { step?: unknown }; contacts?: unknown; alive?: unknown; acc?: unknown }
+  return typeof w.world?.step === 'function' && w.contacts instanceof Map && typeof w.alive === 'boolean' && typeof w.acc === 'number'
+}
+
 export function encodeValue(v: unknown, depth = 0): unknown {
   if (v === undefined) return { $undef: true }
   if (typeof v === 'string') return wellFormed(v)
@@ -106,6 +112,8 @@ export function encodeValue(v: unknown, depth = 0): unknown {
   if (copied !== null) return encodeValue(copied, depth + 1)
   // A three.js scene object, material or geometry: what it draws (threeDescribe.ts).
   if (isThree(v)) return { $three: describeThree(v, threeIds, (x) => encodeValue(x, depth + 1)) }
+  // A Physics World (registry/3d/physics.ts): which one, as the native side's handle into its worlds.
+  if (isPhysicsWorld(v)) return { $handle: `physics#${threeIds.world(v)}` }
   if (proto !== Object.prototype && proto !== null) {
     throw new Opaque((v as { constructor?: { name?: string } }).constructor?.name ?? 'object')
   }
@@ -290,7 +298,13 @@ export function installVectorRecorder(dir: string): void {
       // `import()` makes it do: a browser's module loader reads no clock the page sees either.
       const eventStamp = (): boolean => {
         const stack = new Error().stack ?? ''
-        return /happy-dom[\\/]lib[\\/]event[\\/]Event\.js/.test(stack) || /at trackFetchTime \(.*vitest[\\/]dist[\\/]/.test(stack)
+        return (
+          /happy-dom[\\/]lib[\\/]event[\\/]Event\.js/.test(stack) ||
+          /at trackFetchTime \(.*vitest[\\/]dist[\\/]/.test(stack) ||
+          // Rapier's step times itself (its profiler's clock, read even with the counters off): the
+          // node reads no clock there, and natively the linked crate's reads aren't the page's.
+          /@dimforge[\\/]rapier3d-compat[\\/]/.test(stack)
+        )
       }
       if (perf && perfNow) {
         perf.now = () => {

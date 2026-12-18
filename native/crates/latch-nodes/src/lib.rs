@@ -17,6 +17,7 @@ pub fn ported() -> impl Iterator<Item = &'static Ported> {
         .chain(latch_gfx::ported())
         .chain(latch_html::ported())
         .chain(latch_intl::ported())
+        .chain(latch_physics::ported())
 }
 
 pub fn find(id: &str) -> Option<&'static Ported> {

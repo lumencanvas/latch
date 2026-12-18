@@ -6,6 +6,43 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-18 (evening): Physics World and Body; 325 node types, 63 flows (branch `rust-rework`)
+
+- **Physics** (`native/crates/latch-physics`): Physics World and Physics Body on the `rapier3d`
+  crate natively, the same Rapier as the app's rapier.js (0.21.0 = rapier3d 0.36.0 at b716d375),
+  and **bit-exact** with it, not within a tolerance. A spike first (600 steps of every shape,
+  CCD, a stack, a trimesh ramp, a kinematic body, dt changes, an impulse, gravity changed, a
+  collider removed; every body state, event and force compared) found the recipe: the compat
+  build's features, glam `scalar-math` + `libm`, simba `libm_force`, hashbrown 0.17.1, and Rapier
+  and parry compiled without debug assertions or overflow checks (workspace `Cargo.toml`, as the
+  wasm's release build). Details in N9 §3.4.
+- The ports follow the TS executors step for step: the world's fixed 1/60 s step with at most 4
+  a frame, Speed, the gravity key and `wakeAll`, the floor slab; a body's shapes fitted from the
+  object's meshes (box, ball, hull, mesh; a hull or mesh Rapier can't make falls back to a box
+  with the note), moves, mass, bounce, friction, drags, upright, fast (CCD), push, reset, the
+  contact events and the largest contact force, the shape rebuilt when the object's geometry or
+  scale changes, and the body let go of on a world change, Stop and delete.
+- Worlds on a wire are `handle:physics#n`, numbered per flow in the order made, and the recorder
+  numbers them so too (`ThreeIds.world`). Rapier's own clock reads (its profiler) are left out
+  of recordings. Both nodes' `node.vectors.ts` `prepare` Rapier, so recordings start loaded.
+- New flows: physics-shapes (every shape and mode, gravity, speed slow/paused/fast, the floor
+  off/on/moved, a group's meshes, nothing to fit), physics-edits (world resets, a body with no
+  world or object, a body moved to another object, one deleted, restart), physics-sleep (bodies
+  asleep, the floor moved up and away, a push and a reset on sleeping bodies). The gallery's
+  physics-drop is native.
+- Checks: grid 3087 + 2118 frames exact; physics-shapes, -edits, -sleep and physics-drop: no
+  physics value inexact (the within-tolerance values are upstream: LFO, the orbit camera, the
+  default material colour's 4 ulps). Sabotage, batched: the gravity `wakeAll` (75 differ), the
+  4-step cap (2685), the largest force (124) caught; the floor's `wakeAll` isn't observable
+  (Rapier wakes bodies a moved collider touches or leaves), mirrored anyway.
+- The two nodes' own unit tests skip recording (`skipFile`): they run the world and its bodies
+  as separate nodes, each its own case, and a body's case alone has no world to replay against.
+- `LATCH_FLOWS_DEBUG=<flow>` on the flows replay prints where each within-tolerance value differs.
+- Gap: a Body deleted by an edit restores its object's pose only through the next writer of it
+  natively (`Physics::gc` has no `Three`); every shipped flow has a Transform 3D upstream.
+- Next, none waiting on a call: text-3d, particles-3d, splat-3d, points-3d, bellows-workstation,
+  audio-duck, wavetable, gltf.
+
 ## 2026-12-18 (afternoon): Pick 3D; 323 node types, 62 flows (branch `rust-rework`)
 
 - **Pick 3D** (`latch-gfx/src/pick3d.rs`, `latch_core::three::pick`): three r187's raycast

@@ -109,11 +109,19 @@ export function isThree(v: object): boolean {
 export class ThreeIds {
   private ids = new WeakMap<object, number>()
   private next = 1
+  private worlds = new WeakMap<object, number>()
+  private nextWorld = 1
   id(o: object): [number, boolean] {
     const known = this.ids.get(o)
     if (known !== undefined) return [known, false]
     this.ids.set(o, this.next)
     return [this.next++, true]
+  }
+  /** A Physics World's number, from 1 as they are met (each the frame it is made). */
+  world(o: object): number {
+    let n = this.worlds.get(o)
+    if (n === undefined) this.worlds.set(o, (n = this.nextWorld++))
+    return n
   }
 }
 

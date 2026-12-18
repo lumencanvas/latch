@@ -1,0 +1,21 @@
+[package]
+name = "latch-physics"
+description = "Physics World and Physics Body on Rapier, built as the app's rapier.js builds it so the numbers match"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+latch-value.workspace = true
+latch-core.workspace = true
+# The app runs @dimforge/rapier3d-compat 0.21.0: rapier3d 0.36.0 at rapier.js's commit b716d37,
+# built to wasm32 with the binding's features and no others. Natively the same crate gives the
+# wasm build's numbers bit for bit when its math is the wasm build's: glam without SIMD
+# (`scalar-math`) and on libm (`libm`), simba on libm (`libm_force`). Pinned exactly: a newer
+# patch release may step differently.
+rapier3d = { version = "=0.36.0", features = ["serde-serialize", "debug-render", "profiler", "fem"] }
+parry3d = { version = "=0.31.1", default-features = false, features = ["required-features"] }
+glam = { version = "=0.33.10", features = ["scalar-math", "libm"] }
+simba = { version = "=0.10.2", default-features = false, features = ["libm_force"] }

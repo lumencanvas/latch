@@ -15,6 +15,7 @@ latch-code = { path = "../latch-code" }
 latch-gfx = { path = "../latch-gfx" }
 latch-html = { path = "../latch-html" }
 latch-intl = { path = "../latch-intl" }
+latch-physics = { path = "../latch-physics" }
 
 [dev-dependencies]
 libm.workspace = true

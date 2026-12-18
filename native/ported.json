@@ -224,6 +224,8 @@
   "parse-float",
   "parse-int",
   "pass-if",
+  "physics-body",
+  "physics-world",
   "pick-3d",
   "pitch-detect",
   "pixel-at",

@@ -148,6 +148,19 @@ fn replay_flows() {
                     }
                 };
                 values += 1;
+                // `LATCH_FLOWS_DEBUG=<flow>`: where each value within tolerance (not exact) differs.
+                if matches!(outcome, Cmp::Ulps(_))
+                    && std::env::var_os("LATCH_FLOWS_DEBUG").is_some_and(|f| f == name)
+                    && let (Ok(e), Some(g)) = (decode_map(expected), got)
+                {
+                    let mut out = Vec::new();
+                    for (k, v) in e.iter() {
+                        if let Some(w) = g.get(k) {
+                            drifts(v, w, k.clone(), &mut out);
+                        }
+                    }
+                    eprintln!("drift {name} frame {fi} {id}: {}", out.join("; "));
+                }
                 match outcome {
                     Cmp::Exact => exact += 1,
                     Cmp::Ulps(_) => within += 1,
@@ -223,6 +236,29 @@ impl Step {
             ("graph", _) if args.is_object() => Step::Graph(args.clone()),
             _ => return Err(bad()),
         })
+    }
+}
+
+/// The paths at which two values' numbers aren't the same bits, with both numbers.
+fn drifts(e: &latch_value::Value, g: &latch_value::Value, at: String, out: &mut Vec<String>) {
+    use latch_value::Value as V;
+    match (e, g) {
+        (V::Num(x), V::Num(y)) if x.to_bits() != y.to_bits() && !(x.is_nan() && y.is_nan()) => {
+            out.push(format!("{at}: {x:?} vs {y:?}"));
+        }
+        (V::Array(xs), V::Array(ys)) => {
+            for (i, (x, y)) in xs.iter().zip(ys.iter()).enumerate() {
+                drifts(x, y, format!("{at}[{i}]"), out);
+            }
+        }
+        (V::Object(xs), V::Object(ys)) => {
+            for (k, x) in xs.iter() {
+                if let Some(y) = ys.get(k) {
+                    drifts(x, y, format!("{at}.{k}"), out);
+                }
+            }
+        }
+        _ => {}
     }
 }
 

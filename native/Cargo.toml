@@ -32,3 +32,16 @@ hackbuild-biosignal = { git = "https://github.com/hackbuild/hackbuild-browser-ai
 # build must wrap too, not panic where the app goes on (a zero-sample window's covariance).
 [profile.dev.package.hackbuild-biosignal]
 overflow-checks = false
+
+# Rapier (latch-physics) as the app's wasm build runs it, a release build: no debug assertions or
+# overflow checks that would stop where the wasm goes on, and optimized (the same numbers either
+# way: Rust never fuses or reorders float operations).
+[profile.dev.package.rapier3d]
+opt-level = 2
+debug-assertions = false
+overflow-checks = false
+
+[profile.dev.package.parry3d]
+opt-level = 2
+debug-assertions = false
+overflow-checks = false
