@@ -41,6 +41,8 @@ detail lives. Counts are from
 - Detail: RUST_REMAINING §4 item 10; RUST_REWORK_PLAN §8 decision 2.
 
 **2. The 3D route (decision 3): 43 nodes (33 3D and 10 character nodes); 31 flows.**
+- **Taken 2026-12-18 (his word):** three.c, a submodule from his fork `virgilvox/three.c`, with
+  additions offered upstream. It draws on latch-gfx's device; see `N9_3D_2026-12-18.md`.
 - Is three.c a dependency, pinned and vendored under `native/third_party`? The 2026-12-09 spike
   ran it on wgpu-native.
 - Recommendation: the character nodes stay browser-only until this is settled.

@@ -2633,6 +2633,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "latch-three"
+version = "0.0.0"
+dependencies = [
+ "cc",
+ "latch-value",
+ "png",
+ "pollster",
+ "wgpu",
+]
+
+[[package]]
 name = "latch-value"
 version = "0.0.0"
 dependencies = [

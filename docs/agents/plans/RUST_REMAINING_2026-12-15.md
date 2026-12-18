@@ -19,7 +19,7 @@ The plan of record stays `RUST_REWORK_PLAN_2026-12.md` (phases N0–N8) and
 | debug | 4/5 | equalizer (N6) |
 | ai | 5/29 | N7 (llm, llm-json, retrieve, vector-memory and eeg-classify are native) |
 | audio | 10/52 | N6 (audio-output, bellows-instrument and the eight bellows effects are native) |
-| 3d | 0/33 | N9, on three.c (`N9_3D_2026-12-18.md`) |
+| 3d | 0/33 | N9, on three.c (`N9_3D_2026-12-18.md`): it draws on our device; the recorders' three.js log is next |
 | characters, opencv, ffmpeg, emulation | 0/26 | later or browser-only |
 
 **Shipped flows:** 37 of 107 run natively (6 on 2026-12-18, 6 on 2026-12-16 night, 6 on
@@ -322,7 +322,8 @@ no light native route, so its nodes may stay in the browser.
 All of it, ordered by what each unblocks and with a recommendation each, is gathered in
 `DECISIONS_2026-12-16.md`.
 
-1. Decision 3: the 3D route (three.c or another).
+1. ~~Decision 3: the 3D route~~: three.c from his fork, taken 2026-12-18; it draws on latch-gfx's
+   device (`latch-three`), N9 steps 1 and 2.
 2. ICU, for format-number and array-sort.
 3. ~~The asset contract~~: accepted 2026-12-16; `--assets`, `--out` and `--pick` built
    2026-12-17, `--store` to come. Export with files (on `main`) is still his.

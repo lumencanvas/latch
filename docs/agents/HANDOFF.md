@@ -6,6 +6,31 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-18 (later): three.c draws on LATCH's wgpu device (branch `rust-rework`)
+
+N9 steps 1 and 2 (`plans/N9_3D_2026-12-18.md`). New crate `native/crates/latch-three`; with its
+`gpu` feature it builds three.c (submodule from `virgilvox/three.c`, at upstream's v0.187.85) and
+QuickJS (submodule, quickjs-ng 0.17.0). Run `git submodule update --init` after a pull.
+
+- **One device.** wgpu-native couldn't share latch-gfx's device (it tracks wgpu 29, and wgpu 31
+  hides its core types), so `latch_three::webgpu` implements the `webgpu.h` three.c calls in
+  Rust on the `wgpu` crate: 66 functions, handles around `wgpu` objects. `DeviceHandle` hands
+  latch-gfx's device and queue to three.c.
+- **The runtime builder is in.** A material state three.c's tables lack is captured on first use
+  from three.js r187 itself, in QuickJS, from `native/third_party/three-0.187.0` (the app's own
+  three build files, vendored). The clearcoat scene needed it.
+- **Checked** (`cargo test -p latch-three --features gpu`, references in `latch-three/refs/`
+  made in Chrome from `node_modules/three`): three scenes match r187's WebGPURenderer to within 1
+  on every pixel. Against the classic WebGLRenderer (the app's) the box matches; shadows and
+  points differ where three.js's own two renderers do (clear colour under tone mapping, PCF edges,
+  and points: the node renderer draws them 1 pixel wide). Sized points are a fork addition for
+  points-3d.
+- **Not upstream material:** a built state staying on `t3_renderer_generated_missing` looked like
+  a bug but is by design (three.c's `test_project_table.c` checks for it); `info.skipped` is the
+  check for dropped draws.
+
+Next: the recorders' three.js scene log, then scene-3d, camera-3d and render-3d natively.
+
 ## 2026-12-18: the first ten audio nodes native, and the 3D plan (branch `rust-rework`)
 
 N6 steps 3 and 4 (`plans/N6_AUDIO_2026-12-17.md`): 271 of 408 nodes, 37 of 107 shipped flows.
@@ -22,7 +47,7 @@ N6 steps 3 and 4 (`plans/N6_AUDIO_2026-12-17.md`): 271 of 408 nodes, 37 of 107 s
   bellows-instrument whether its audio is wired (its own port, or the master).
 - **Checked:** all ten replay exactly, audio-output's 137 grid frames too; the grid leaves the
   nine kernel nodes to their stories (a grid case is a fresh page, and each would need its own
-  bellowsjs). The six flows replay 600 frames each. Sabotage: 36 of 38 caught, two equivalent.
+  bellowsjs). The six flows replay 600 frames each. Sabotage: 35 of 37 caught, two equivalent.
 - **Found on the way:** `centsAt` reads a 12-entry table, so a note whose scale degree falls off it
   sounds NaN Hz; the native port does the same now. audio-output makes and sets its gain before
   it throws on a wire that isn't audio.
