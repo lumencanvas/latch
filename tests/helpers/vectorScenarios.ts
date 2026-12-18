@@ -38,7 +38,7 @@ export interface Step extends Scenario {
   /** Before the frame, on the scripted network (`net` stories only). */
   net?: NetEvent[]
   /** The node's Choose button pressed before the frame: its `choose` action, a CONDUYT Board's or
-   *  DMX Out's (`net` stories only). */
+   *  DMX Out's, or File Open's `open` (`net` stories only). */
   choose?: boolean
   /**
    * Stop, then Play, before the frame, once what its time set off has settled (`net` stories

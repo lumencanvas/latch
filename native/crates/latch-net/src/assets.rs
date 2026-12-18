@@ -12,6 +12,9 @@
 //!   folder as `<id>.<ext>`, with an id as the app makes them; without the folder there is no
 //!   library to add to.
 //! - A download (`saveFile`) is written into the folder `--out` names ([`Downloads`]).
+//! - A file picked with `--pick` (File Open, Save File) is read and written where it is: read
+//!   as the browser reads a picked file ([`read_picked`]), its URL a `blob:` URL until revoked,
+//!   and written as Chrome writes one in place ([`write_picked`]).
 //! - Pictures decode with the `image` crate (PNG, JPEG, GIF's first frame, WebP, BMP), turned as
 //!   their EXIF orientation says, as Chrome shows them. Colour profiles aren't applied (Chrome
 //!   converts a tagged picture to sRGB as it uploads it), and SVG and AVIF don't decode.
@@ -27,10 +30,12 @@ pub const FAILED: &str = "Failed to fetch";
 #[derive(Default)]
 pub struct Assets {
     dir: Option<PathBuf>,
-    /// Each `blob:` URL handed out, and its file.
-    files: HashMap<String, PathBuf>,
+    /// Each `blob:` URL handed out, and its file and type.
+    files: HashMap<String, (PathBuf, String)>,
     /// Each id found, and its URL.
     urls: HashMap<String, String>,
+    /// How many picked files' URLs were handed out.
+    picked: u64,
 }
 
 impl Assets {
@@ -44,8 +49,8 @@ impl Assets {
             return Some(url.clone());
         }
         let path = find(self.dir.as_deref()?, id)?;
-        let url = format!("blob:latch-assets/{}", self.files.len() + 1);
-        self.files.insert(url.clone(), path);
+        let url = format!("blob:latch-assets/{}", self.urls.len() + 1);
+        self.files.insert(url.clone(), (path, String::new()));
         self.urls.insert(id.to_owned(), url.clone());
         Some(url)
     }
@@ -75,11 +80,123 @@ impl Assets {
             "blob" => Some(
                 self.files
                     .get(parsed.as_str())
-                    .and_then(|path| std::fs::read(path).ok())
+                    .and_then(|(path, _)| std::fs::read(path).ok())
                     .ok_or_else(|| FAILED.to_owned()),
             ),
             _ => None,
         }
+    }
+
+    /// The type a local URL answers with: a `data:` URL's own, a picked file's.
+    pub fn mime(&self, url: &str) -> String {
+        match data_url(url) {
+            Some((mime, _)) => mime,
+            None => self.files.get(url).map(|(_, mime)| mime.clone()).unwrap_or_default(),
+        }
+    }
+
+    /// `URL.createObjectURL(file)` of a picked file: a `blob:` URL reading it, until revoked.
+    pub fn hand_out(&mut self, path: &Path, mime: &str) -> String {
+        self.picked += 1;
+        let url = format!("blob:latch-files/{}", self.picked);
+        self.files.insert(url.clone(), (path.to_owned(), mime.to_owned()));
+        url
+    }
+
+    /// `URL.revokeObjectURL(url)` of a picked file's URL: a fetch of it fails from now on.
+    pub fn revoke(&mut self, url: &str) {
+        if url.starts_with("blob:latch-files/") {
+            self.files.remove(url);
+        }
+    }
+}
+
+/// Chrome's words for a picked file it can no longer read (`NotReadableError`), and for one the
+/// system won't let it touch (`NotAllowedError`).
+const NOT_READABLE: &str = "The requested file could not be read, typically due to permission problems that have occurred after a reference to a file was acquired.";
+const NOT_ALLOWED: &str = "The request is not allowed by the user agent or the platform in the current context.";
+
+/// An I/O error as the File System Access API reports it.
+fn dom_error(e: &std::io::Error, otherwise: &str) -> String {
+    match e.kind() {
+        std::io::ErrorKind::NotFound => latch_core::net::FILE_GONE.to_owned(),
+        std::io::ErrorKind::PermissionDenied => NOT_ALLOWED.to_owned(),
+        _ => otherwise.to_owned(),
+    }
+}
+
+fn file_name(path: &Path) -> String {
+    path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+}
+
+/// A picked file as the browser reads one (`getFile()`): its name, its type (from its extension,
+/// as Chrome's picker types it), its size, and its bytes up to the 64 MB File Open reads (past
+/// that, none: the node reads only its size and URL).
+pub fn read_picked(path: &Path) -> Result<(String, String, f64, Vec<u8>), String> {
+    let meta = std::fs::metadata(path).map_err(|e| dom_error(&e, NOT_READABLE))?;
+    if !meta.is_file() {
+        return Err(latch_core::net::FILE_GONE.to_owned());
+    }
+    let size = meta.len() as f64;
+    let bytes = if size <= 64.0 * 1024.0 * 1024.0 {
+        std::fs::read(path).map_err(|e| dom_error(&e, NOT_READABLE))?
+    } else {
+        Vec::new()
+    };
+    let name = file_name(path);
+    let mime = mime_of(&name).to_owned();
+    Ok((name, mime, size, bytes))
+}
+
+/// The Save picker's file (`showSaveFilePicker`): made empty if it isn't there; one that is keeps
+/// what it has until the first write. Its name.
+pub fn create_picked(path: &Path) -> Result<String, String> {
+    std::fs::OpenOptions::new().append(true).create(true).open(path).map_err(|e| dom_error(&e, &e.to_string()))?;
+    Ok(file_name(path))
+}
+
+/// A picked file written in place as Chrome writes one (`createWritable`, then `close`): into
+/// `<name>.crswap` beside it, then moved over it, so a write cut short leaves the file as it was.
+/// `check` first makes sure the file is still there, as a save to a file picked earlier does.
+pub fn write_picked(path: &Path, bytes: &[u8], check: bool) -> Result<(), String> {
+    if check {
+        std::fs::metadata(path).map_err(|e| dom_error(&e, NOT_READABLE))?;
+    }
+    let swap = path.with_file_name(format!("{}.crswap", file_name(path)));
+    if let Err(e) = std::fs::write(&swap, bytes).and_then(|()| std::fs::rename(&swap, path)) {
+        let _ = std::fs::remove_file(&swap);
+        return Err(dom_error(&e, &e.to_string()));
+    }
+    Ok(())
+}
+
+/// A file's type by its extension, as a browser types a picked file (empty when unknown).
+pub fn mime_of(name: &str) -> &'static str {
+    let ext = name.rsplit_once('.').map_or(String::new(), |(_, e)| e.to_ascii_lowercase());
+    match ext.as_str() {
+        "json" => "application/json",
+        "txt" | "log" => "text/plain",
+        "csv" => "text/csv",
+        "md" => "text/markdown",
+        "html" | "htm" => "text/html",
+        "xml" => "text/xml",
+        "yaml" | "yml" => "application/yaml",
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "svg" => "image/svg+xml",
+        "bmp" => "image/bmp",
+        "wav" => "audio/wav",
+        "mp3" => "audio/mpeg",
+        "ogg" => "audio/ogg",
+        "flac" => "audio/flac",
+        "mid" | "midi" => "audio/midi",
+        "mp4" => "video/mp4",
+        "webm" => "video/webm",
+        "pdf" => "application/pdf",
+        "zip" => "application/zip",
+        _ => "",
     }
 }
 
@@ -343,6 +460,42 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         Scratch(dir)
+    }
+
+    #[test]
+    fn picked_files_are_read_and_written_where_they_are() {
+        let dir = scratch("pick");
+        let path = dir.0.join("Notes.TXT");
+        // The Save picker makes a new file empty, and leaves one there as it is.
+        assert_eq!(create_picked(&path), Ok("Notes.TXT".into()));
+        assert_eq!(std::fs::read(&path).unwrap(), b"");
+        std::fs::write(&path, b"kept").unwrap();
+        create_picked(&path).unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), b"kept");
+        assert_eq!(read_picked(&path), Ok(("Notes.TXT".into(), "text/plain".into(), 4.0, b"kept".to_vec())));
+        // Written through a swap file that is moved over it.
+        write_picked(&path, b"new", true).unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), b"new");
+        assert_eq!(std::fs::read_dir(&dir.0).unwrap().count(), 1);
+        // Gone: Chrome's NotFoundError, when checked or read; unchecked, the write makes it again.
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(write_picked(&path, b"x", true), Err(latch_core::net::FILE_GONE.into()));
+        assert_eq!(read_picked(&path).map(|r| r.0), Err(latch_core::net::FILE_GONE.into()));
+        write_picked(&path, b"x", false).unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), b"x");
+        // A folder is no file.
+        assert_eq!(read_picked(&dir.0).map(|r| r.0), Err(latch_core::net::FILE_GONE.into()));
+        // Its URL reads it, with its type, until revoked.
+        let mut assets = Assets::default();
+        let url = assets.hand_out(&path, "text/plain");
+        assert_eq!(url, "blob:latch-files/1");
+        assert_eq!(assets.local(&url), Some(Ok(b"x".to_vec())));
+        assert_eq!(assets.mime(&url), "text/plain");
+        assert_eq!(assets.hand_out(&path, ""), "blob:latch-files/2");
+        assets.revoke(&url);
+        assert_eq!(assets.local(&url), Some(Err(FAILED.into())));
+        assert_eq!(mime_of("a.b.JSON"), "application/json");
+        assert_eq!(mime_of("noext"), "");
     }
 
     #[test]

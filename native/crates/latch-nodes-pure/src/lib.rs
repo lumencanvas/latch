@@ -20,6 +20,7 @@ pub mod curve;
 pub mod data;
 pub mod debug;
 pub mod eeg;
+pub mod file_access;
 pub mod files;
 pub mod inputs;
 pub mod logic;

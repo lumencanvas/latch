@@ -19,8 +19,8 @@ use std::time::Duration;
 use crate::chat::host::{ChatConnection, ChatHost, NoChat};
 use crate::http_conn;
 use latch_core::net::{
-    AiEndpoint, ChatStep, Connection, Fetched, Http, Listener, Message, Mqtt, Net, Picture, PictureLoad, Request,
-    Settled, Socket, SocketEvent, Status, StoreRead, Ticket,
+    AiEndpoint, ChatStep, Connection, FILE_GONE, Fetched, Http, Listener, Message, Mqtt, Net, PickedFile, Picture,
+    PictureLoad, Request, Settled, Socket, SocketEvent, Status, StoreRead, Ticket,
 };
 use latch_value::number::{to_js_string, to_number};
 use latch_value::{Value, json};
@@ -285,6 +285,8 @@ pub struct LiveNet {
     /// The asset folder (`--assets`) and the URLs handed out for its files.
     assets: crate::assets::Assets,
     downloads: crate::assets::Downloads,
+    /// The files picked for nodes (`--pick <node>=<path>`), by node id.
+    picks: HashMap<String, std::path::PathBuf>,
     /// Each library ask, answered as asked and taken by the next poll.
     asset_answers: Tickets<Option<String>>,
     /// Each picture loading: its number, and its pixels or failure, filed when decoded.
@@ -324,6 +326,7 @@ impl LiveNet {
             store_reads: Tickets::default(),
             assets: crate::assets::Assets::default(),
             downloads: crate::assets::Downloads::default(),
+            picks: HashMap::new(),
             asset_answers: Tickets::default(),
             pictures: Tickets::default(),
             pictures_made: 0,
@@ -355,6 +358,22 @@ impl LiveNet {
     pub fn with_out(mut self, dir: Option<std::path::PathBuf>) -> LiveNet {
         self.downloads = crate::assets::Downloads::new(dir);
         self
+    }
+
+    /// The file each node's picker picks (`--pick <node>=<path>`): File Open reads it and Save
+    /// File writes it in place, at the node's first frame. Other nodes' pickers are cancelled,
+    /// and their Save Files download.
+    pub fn with_picks(mut self, picks: Vec<(String, std::path::PathBuf)>) -> LiveNet {
+        self.picks = picks.into_iter().collect();
+        self
+    }
+
+    /// A picked file read, with its URL.
+    fn read_picked(&mut self, node: &str) -> Result<PickedFile, String> {
+        let path = self.picks.get(node).ok_or_else(|| FILE_GONE.to_owned())?.clone();
+        let (name, mime, size, bytes) = crate::assets::read_picked(&path)?;
+        let url = self.assets.hand_out(&path, &mime);
+        Ok(PickedFile { name, mime, size, bytes: Arc::new(bytes), handle: true, url })
     }
 
     /// The serial port every Serial Port node's chooser picks (the browser asks the user).
@@ -678,11 +697,9 @@ impl Net for LiveNet {
         // A `data:` URL or the library's file: read now, there by the next poll.
         if let Some(bytes) = self.assets.local(&request.url) {
             *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(match bytes {
-                Ok(bytes) => Fetched::Response {
-                    status: 200.0,
-                    content_type: crate::assets::data_url(&request.url).map(|(mime, _)| mime).unwrap_or_default(),
-                    body: bytes,
-                },
+                Ok(bytes) => {
+                    Fetched::Response { status: 200.0, content_type: self.assets.mime(&request.url), body: bytes }
+                }
                 Err(message) => Fetched::Failed(message),
             });
             return ticket;
@@ -984,6 +1001,46 @@ impl Net for LiveNet {
 
     fn save_file(&mut self, name: &str, bytes: &[u8]) {
         self.downloads.save(name, bytes);
+    }
+
+    fn file_picked_up_front(&self, node: &str) -> bool {
+        self.picks.contains_key(node)
+    }
+
+    /// The node's `--pick`, read; none, the picker is cancelled. A file that can't be read is
+    /// said once on stderr too: nothing on the node shows it (the app shows it on the button).
+    fn file_open(&mut self, node: &str, _extensions: &[String]) -> Result<Option<PickedFile>, String> {
+        if !self.picks.contains_key(node) {
+            return Ok(None);
+        }
+        self.read_picked(node).map(Some).inspect_err(|e| eprintln!("latch: --pick {node}: {e}"))
+    }
+
+    fn file_read(&mut self, node: &str, _name: &str) -> Result<PickedFile, String> {
+        self.read_picked(node)
+    }
+
+    /// In place where the node has a `--pick`; elsewhere each Save downloads (`--out`).
+    fn file_saves_in_place(&self, node: &str) -> bool {
+        self.picks.contains_key(node)
+    }
+
+    fn file_save_pick(&mut self, node: &str, _suggested: &str) -> Result<Option<String>, String> {
+        match self.picks.get(node) {
+            Some(path) => {
+                crate::assets::create_picked(path).map(Some).inspect_err(|e| eprintln!("latch: --pick {node}: {e}"))
+            }
+            None => Ok(None),
+        }
+    }
+
+    fn file_write(&mut self, node: &str, _name: &str, bytes: &[u8], check: bool) -> Result<(), String> {
+        let path = self.picks.get(node).ok_or_else(|| FILE_GONE.to_owned())?;
+        crate::assets::write_picked(path, bytes, check)
+    }
+
+    fn object_url_revoke(&mut self, url: &str) {
+        self.assets.revoke(url);
     }
 
     /// The folder's file, answered at once and taken by the node's next poll.

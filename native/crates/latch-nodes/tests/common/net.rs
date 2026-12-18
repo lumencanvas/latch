@@ -4,6 +4,7 @@
 //! to compare with the recorded calls.
 
 use super::decks::ReplayDecks;
+use super::files::ReplayFiles;
 use latch_core::canvas::{CanvasId, ImageData, Op, Prop};
 use latch_core::gfx::{
     Effects, Gfx, Reader, Shader, Targets, Uniform, UniformDef, UniformValue, render_size, texture_name,
@@ -14,7 +15,7 @@ use latch_core::net::{
     Listener, Message, MidiEvent, MidiPort, Mqtt, Net, Reply, Request, SerialEvent, SerialIo, SerialPortInfo, Settled,
     Socket, SocketEvent, Status, StoreRead, Ticket,
 };
-use latch_core::net::{Camera, CameraAsk, DeckEvent, DeckInfo, Picture, PictureLoad};
+use latch_core::net::{Camera, CameraAsk, DeckEvent, DeckInfo, PickedFile, Picture, PictureLoad};
 use latch_value::Value;
 use latch_value::object::get as prop;
 use latch_value::tagged::decode;
@@ -76,6 +77,8 @@ pub struct RecordedNet {
     /// WebHID (`hidOn`) and the Stream Decks on it.
     hid: bool,
     decks: ReplayDecks,
+    /// Picked files and the disk: common/files.rs.
+    files: ReplayFiles,
     /// The page's localStorage (`{ local }`: as an earlier visit left it).
     locals: HashMap<String, String>,
     /// Each AI Endpoint reply: the steps recorded that the node hasn't taken, and whether the node
@@ -772,6 +775,8 @@ impl RecordedNet {
                 };
             } else if self.decks.apply(e) {
                 // A deck plugged in, a key pressed, a call ended: common/decks.rs.
+            } else if self.files.apply(e) {
+                // A file picked, the disk changed, saving in place on or off: common/files.rs.
             } else {
                 panic!("unknown net event {e}");
             }
@@ -909,6 +914,30 @@ impl Net for RecordedNet {
     /// As the fake logs it, with the bytes.
     fn save_file(&mut self, name: &str, bytes: &[u8]) {
         self.calls.push(Value::array(vec!["saveFile".into(), name.into(), byte_array(bytes)]));
+    }
+
+    fn file_open(&mut self, _node: &str, extensions: &[String]) -> Result<Option<PickedFile>, String> {
+        self.files.open(&mut self.calls, extensions)
+    }
+
+    fn file_read(&mut self, _node: &str, name: &str) -> Result<PickedFile, String> {
+        self.files.read(&mut self.calls, name)
+    }
+
+    fn file_saves_in_place(&self, _node: &str) -> bool {
+        self.files.in_place
+    }
+
+    fn file_save_pick(&mut self, _node: &str, suggested: &str) -> Result<Option<String>, String> {
+        self.files.save_pick(&mut self.calls, suggested)
+    }
+
+    fn file_write(&mut self, _node: &str, name: &str, bytes: &[u8], check: bool) -> Result<(), String> {
+        self.files.write(&mut self.calls, name, bytes, check)
+    }
+
+    fn object_url_revoke(&mut self, url: &str) {
+        self.files.revoke(&mut self.calls, url);
     }
 
     /// As the fake logs it (`assetUrl`); answered when the recording says.

@@ -20,6 +20,7 @@ import { FakeGfx } from './fakeGfx'
 import { FakeDecks } from './fakeStreamDeck'
 import { FakeCameras } from './fakeCamera'
 import { FakeImages } from './fakeImage'
+import { FakeFiles } from './fakeFiles'
 import { isSampleId, sampleById, sampleUrl } from '@/services/assets/samples'
 import type { PointerState } from '@/services/input/pointer'
 
@@ -156,6 +157,8 @@ export class FakeNet {
   readonly gfx = new FakeGfx((call) => this.calls.push(call))
   /** Stream Decks (`@elgato-stream-deck/webhid` while a vector test mocks it in). */
   readonly decks = new FakeDecks((call) => this.calls.push(call))
+  /** Picked files, the disk and the page's blob URLs. */
+  readonly files = new FakeFiles((call) => this.calls.push(call), (call, blob) => this.readInto(call, blob))
   /** The machine's camera (`navigator.mediaDevices` while recording). */
   readonly cameras = new FakeCameras((call) => this.calls.push(call))
   /** Pictures loading (`<img>` while the fake is installed; tests/helpers/fakeImage.ts). */
@@ -424,6 +427,10 @@ export class FakeNet {
       }
       // The story runner puts the node in its flow; the replay reads it from here.
       if ('flow' in e) {
+        this.before.push(e)
+        continue
+      }
+      if (this.files.script(e)) {
         this.before.push(e)
         continue
       }
@@ -911,6 +918,7 @@ export class FakeNet {
     this.rowsOff = false
     this.rowAsks = []
     this.decks.reset()
+    this.files.reset()
     this.cameras.reset()
     this.images.reset()
     this.locals.clear()

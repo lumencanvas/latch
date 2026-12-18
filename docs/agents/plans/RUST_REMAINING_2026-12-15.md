@@ -4,18 +4,18 @@ The plan of record stays `RUST_REWORK_PLAN_2026-12.md` (phases N0–N8) and
 `N4_GRAPHICS_2026-12.md`. This sets out the remaining work against measurements taken on
 2026-12-15 at a7c96ae2, and the order to do it in.
 
-## 1. Where it stands (measured 2026-12-17, after the MIDI file nodes)
+## 1. Where it stands (measured 2026-12-17, after File Open and Save File)
 
-**Nodes:** 259 of 408 node files native (205 when this plan was written on 2026-12-15).
+**Nodes:** 261 of 408 node files native (205 when this plan was written on 2026-12-15).
 
 | Area | Native | Left |
 |---|---|---|
 | logic, math, string, code, subflows, messaging, conduyt, projection, timing | all (116) | none |
 | data | 42/42 | none |
 | connectivity, clasp | 25/27 | clasp-video-send/-receive |
-| inputs | 13/19 | audio-input, device-motion, file-open, location, screen-capture, xr-input |
+| inputs | 14/19 | audio-input, device-motion, location, screen-capture, xr-input |
 | visual | 50/52 | texture-display, video-player |
-| outputs | 4/7 | file-save, record-audio, record-video |
+| outputs | 5/7 | record-audio, record-video |
 | debug | 4/5 | equalizer (N6) |
 | ai | 5/29 | N7 (llm, llm-json, retrieve, vector-memory and eeg-classify are native) |
 | audio | 0/52 | N6 |
@@ -237,7 +237,7 @@ needs the camera, which raises a macOS permission prompt. Both are approved (202
   once a camera opens. Live, the renderer draws a camera's newest frame for `video#n`, the
   opening frame included (since 2026-12-17: the frame the camera opens in drew nothing before).
 
-**G. Audio (N6):**
+**G. Audio (N6):** how it is built, step by step: `N6_AUDIO_2026-12-17.md`.
 - the bellows-theory timing nodes first. **Done 2026-12-16** (cc7174ff): the C++ bellows is the
   DSP only, so bellowsjs 0.5.2's theory (TypeScript) is ported as `latch-nodes-pure`'s `bellows`
   module, one file per source file, and the eight nodes (scale-quantize, chord, progression,
@@ -297,7 +297,11 @@ no light native route, so its nodes may stay in the browser.
   which the code nodes use too); checked in eight zones around their 2026 clock changes;
 - midi-file nodes: done 2026-12-17 (`latch_net::midi::{song, file_player, file_recorder}` on a port
   of bellows' MIDI file reader and writer, `latch_nodes_pure::bellows::midifile`), with `--out`
-  and library adds; file-open and file-save wait on `--pick` (file-save writes to a chosen file);
+  and library adds;
+- file-open and file-save: done 2026-12-17 (`latch_nodes_pure::file_access`, a port of
+  `services/files/fileAccess.ts`), with `--pick <node>=<path>`: File Open reads the file, Save
+  File writes it in place as Chrome does (a `.crswap` moved over it); Save File without a pick
+  downloads (`--out`);
 - thermal-printer: done 2026-12-16 (`latch_net::ble::printer`). Its bytes are checked against
   `native/defs/printer-jobs.json`, which the app writes; the node replays exactly on fake printers
   of every language (pauses, a slow link, a drop mid-print, refused writes and reads), its picture
@@ -319,8 +323,8 @@ All of it, ordered by what each unblocks and with a recommendation each, is gath
 
 1. Decision 3: the 3D route (three.c or another).
 2. ICU, for format-number and array-sort.
-3. ~~The asset contract~~: accepted 2026-12-16; `--assets` built 2026-12-17, `--pick`, `--out`
-   and `--store` to come. Export with files (on `main`) is still his.
+3. ~~The asset contract~~: accepted 2026-12-16; `--assets`, `--out` and `--pick` built
+   2026-12-17, `--store` to come. Export with files (on `main`) is still his.
 4. ~~Camera access on this Mac for the webcam work~~: allowed 2026-12-16; the live camera is in.
 5. CI: libdbus and libudev for a clippy job over `ble`, `gamepad` and `hid`; lavapipe, so the pixel check
    runs in CI.

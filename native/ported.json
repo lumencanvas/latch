@@ -82,6 +82,8 @@
   "euclidean",
   "expression",
   "feedback",
+  "file-open",
+  "file-save",
   "format-number",
   "frame-delay",
   "function",

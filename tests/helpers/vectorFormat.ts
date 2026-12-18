@@ -91,6 +91,13 @@ export interface DeckScript {
   panel?: [number, number] | null
 }
 
+/** A file's contents in a story: text (as UTF-8) or bytes; `size` may claim more, for the limits. */
+export interface FileBody {
+  text?: string
+  bytes?: number[]
+  size?: number
+}
+
 export type NetEvent =
   | { conn: string; protocol?: string; status?: 'disconnected' | 'connecting' | 'connected' | 'reconnecting' | 'error'; canConnect?: boolean; config?: Record<string, unknown> }
   | { drop: string }
@@ -110,6 +117,18 @@ export type NetEvent =
   | { assetUrl: [string, string | null] }
   /** Adding to the library (`uploadAsset`) fails from now on with this message; `null` mends it. */
   | { assetRefuse: string | null }
+  /**
+   * Picked files (tests/helpers/fakeFiles.ts), each as the story leaves it: what Open file… hands
+   * over (a file, which is then on the disk too; `null`: cancelled; `{ error }`: the picker
+   * fails); `handle: false` for a browser without the File System Access API, which can't read it
+   * again. `disk` puts a file on the disk, changes it, makes reading it fail, or (`null`) deletes
+   * it. `inPlace`: whether the browser saves in place (`showSaveFilePicker`). `savePick`: the name
+   * the Save picker answers (`null`: cancelled).
+   */
+  | { pick: ({ name: string; handle?: boolean } & FileBody) | { error: string } | null }
+  | { disk: [string, FileBody | { error: string } | null] }
+  | { inPlace: boolean }
+  | { savePick: string | null }
   /**
    * Store's table (`db.store`, services/data/store.ts): `storeRow` scripts a row (a value, or
    * none: `[id]`), `storeOff` makes the database fail from now on (private mode); neither is
@@ -453,6 +472,16 @@ export type NetCall =
   | ['assetAdd', string, string, number[]]
   /** A download (`saveFile(blob, name)`, services/capture/recorder.ts): its name and bytes. */
   | ['saveFile', string, number[]]
+  /** Open file…'s picker (`fileOpen`), offering these extensions (none: any file). */
+  | ['fileOpen', string[]]
+  /** A picked file read again through its handle (`getFile()`: Reload, and a save in place first). */
+  | ['fileRead', string]
+  /** The Save picker (`showSaveFilePicker`), suggesting this name. */
+  | ['savePick', string]
+  /** A picked file written in place: its name and bytes. */
+  | ['fileWrite', string, number[]]
+  /** `URL.revokeObjectURL` of a picked file's URL (`blob:latch/<n>` in the stories). */
+  | ['urlRevoke', string]
   /**
    * Store's table: `db.store.get(id)`, answered after the frame (`storeGot` event); `put` with the
    * value (its row's scope and key are in the id; its time is the page's own); `delete`.

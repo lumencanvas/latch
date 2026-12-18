@@ -2,6 +2,7 @@
 #![allow(dead_code)]
 
 pub mod decks;
+pub mod files;
 pub mod net;
 
 use latch_value::Value;

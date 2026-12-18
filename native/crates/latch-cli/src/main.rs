@@ -5,7 +5,7 @@
 //! latch run <flow.latch> [--frames N] [--fps F] [--seed N] [--only id,id] [--allow-missing]
 //!                         [--realtime] [--connections <file>] [--serial <port>] [--ble <device>]
 //!                         [--stream-deck <serial|model|any>] [--assets <dir>] [--out <dir>]
-//!                         [--png <dir>]
+//!                         [--pick <node>=<path>] [--png <dir>]
 //!                         [--window [node,...]] [--fullscreen]
 //! ```
 //!
@@ -51,6 +51,12 @@
 //! written there under the name the app gives it, made unique as Chrome makes it (`take (1).mid`).
 //! Without it nothing is written, and the run says so. It implies `--realtime`.
 //!
+//! `--pick <node>=<path>` is the file a node's picker picks, as if clicked at its first frame: File
+//! Open reads it (Open file…), Save File writes it in place (Choose file…; the file may be new, in
+//! a folder that is there). Only files named this way are read or written: a flow can't name one.
+//! Give it once per node. A Save File without one downloads each Save (`--out`), as a browser
+//! that can't save in place does. It implies `--realtime`.
+//!
 //! On the wall clock, Gamepad nodes read the system's controllers in a `latch` built with
 //! `--features gamepad` (frame by frame, or without it, they see none).
 //!
@@ -94,7 +100,7 @@ const USAGE: &str = "usage:
   latch run <flow.latch> [--frames N] [--fps F] [--seed N] [--only id,id] [--allow-missing]
                          [--realtime] [--connections <file>] [--serial <port>] [--ble <device>]
                          [--stream-deck <serial|model|any>] [--assets <dir>] [--out <dir>]
-                         [--png <dir>]
+                         [--pick <node>=<path>] [--png <dir>]
                          [--window [node,...]] [--fullscreen]";
 
 struct RunArgs {
@@ -112,6 +118,8 @@ struct RunArgs {
     assets: Option<String>,
     /// `--out`: the downloads folder.
     out: Option<String>,
+    /// `--pick`: each node's picked file.
+    picks: Vec<(String, std::path::PathBuf)>,
     png: Option<String>,
     /// `--window`: the outputs shown (Main Output and Output Window ids; none for the flow's
     /// first Main Output).
@@ -163,6 +171,7 @@ fn parse_run_args(rest: &[String]) -> Result<RunArgs, String> {
         stream_deck: None,
         assets: None,
         out: None,
+        picks: Vec::new(),
         png: None,
         window: None,
         fullscreen: false,
@@ -222,6 +231,26 @@ fn parse_run_args(rest: &[String]) -> Result<RunArgs, String> {
                     return Err(format!("--out {dir}: not a folder"));
                 }
                 out.out = Some(dir);
+                out.realtime = true;
+            }
+            "--pick" => {
+                let v = value()?.clone();
+                let (node, path) = v
+                    .split_once('=')
+                    .filter(|(n, p)| !n.is_empty() && !p.is_empty())
+                    .ok_or_else(|| format!("--pick {v}: give it as <node>=<path>"))?;
+                let path = std::path::PathBuf::from(path);
+                if path.is_dir() {
+                    return Err(format!("--pick {v}: a folder, not a file"));
+                }
+                let dir = path.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(std::path::Path::new("."));
+                if !dir.is_dir() {
+                    return Err(format!("--pick {v}: {}: not a folder", dir.display()));
+                }
+                if out.picks.iter().any(|(n, _)| n == node) {
+                    return Err(format!("--pick {v}: {node} already has a file"));
+                }
+                out.picks.push((node.to_owned(), path));
                 out.realtime = true;
             }
             "--png" => {
@@ -352,6 +381,7 @@ fn prepare(
             .with_serial(args.serial.clone())
             .with_assets(args.assets.as_ref().map(std::path::PathBuf::from))
             .with_out(args.out.as_ref().map(std::path::PathBuf::from))
+            .with_picks(args.picks.clone())
             .with_gfx(gfx)
             .with_windows(windows)
             .with_chat(Some(std::sync::Arc::new(latch_code::ai_endpoint::QuickJsChat)));

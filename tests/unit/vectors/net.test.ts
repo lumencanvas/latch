@@ -32,6 +32,7 @@ import { __resetStoreForTest } from '@/services/data/store'
 import { __resetDecksForTest } from '@/services/hardware/streamDeck'
 import { setSaveFile } from '@/services/capture/recorder'
 import { __clearSongCacheForTest } from '@/registry/connectivity/midi-file-player/node'
+import { __resetFileAccessForTest } from '@/services/files/fileAccess'
 import type { NodeVectors } from '../../helpers/vectorScenarios'
 // Loaded up front, as in grid.test.ts: the first story would record the module's own draws.
 import '@/engine/executors/clasp'
@@ -76,6 +77,11 @@ vi.mock('@/services/assets/AssetStorage', async (importOriginal) => ({
   },
 }))
 // Stream Decks: the fake's (tests/helpers/fakeStreamDeck.ts).
+// Picked files: the fake's pickers and disk (tests/helpers/fakeFiles.ts).
+vi.mock('browser-fs-access', () => ({
+  fileOpen: (options?: { extensions?: string[] }) => output.fake!.files.open(options),
+  fileSave: (blob: Blob, options?: { fileName?: string }, handle?: never, throwIfBad?: boolean) => output.fake!.files.save(blob, options, handle ?? null, throwIfBad),
+}))
 vi.mock('@elgato-stream-deck/webhid', () => ({
   requestStreamDecks: () => output.fake!.decks.lib.requestStreamDecks(),
   getStreamDecks: () => output.fake!.decks.lib.getStreamDecks(),
@@ -142,6 +148,12 @@ const mods = import.meta.glob<{ default: NodeSpec }>('/src/renderer/registry/**/
 
 /** A story whose node keeps a port across frames (a CONDUYT board, DMX Out's interface): its
  *  promises settle fully around frames, and it runs in a flow, for the node's resource key. */
+/**
+ * File Open and Save File: what they read and write of a picked file, which the fake's disk
+ * answers at once, is done before the next frame (a small file's is, in a browser); settling logs
+ * it with the frame that began it, whatever its promise depth. Their Choose isn't a board's.
+ */
+const FILE_NODES = new Set(['file-open', 'file-save'])
 const usesConduyt = (story: Step[]): boolean =>
   story.some((s) => s.choose || s.board || s.net?.some((e) => 'conduyt' in e || 'serialPorts' in e))
 /** A Web Bluetooth story: a node may leave a GATT call chain running past its frame (BLE
@@ -257,6 +269,8 @@ describe.skipIf(!recorder)('network stories', () => {
       __resetStoreForTest()
       __resetDecksForTest()
       __clearSongCacheForTest()
+      __resetFileAccessForTest()
+      fake.files.install()
       // What a running flow has ready and the native port always has (a lazily loaded library),
       // after the resets (the Stream Deck's lets go of its library).
       await VECTORS[id].prepare?.()
@@ -270,7 +284,8 @@ describe.skipIf(!recorder)('network stories', () => {
       epoch += 10_000_000
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
       let timersAt: number | undefined
-      const conduyt = usesConduyt(stories[i])
+      const files = FILE_NODES.has(id)
+      const conduyt = !files && usesConduyt(stories[i])
       const bluetooth = usesBluetooth(stories[i])
       const nodeId = `net-${i}`
       const boardId = `${nodeId}-board`
@@ -321,13 +336,17 @@ describe.skipIf(!recorder)('network stories', () => {
               await settle()
             }
             await fake.apply(step.net ?? [])
-            // The node's Choose button: its action, recorded with the frame when it has one.
-            const actions = step.choose && spec.actions?.choose ? ['choose'] : undefined
+            // The node's Choose button (Open file… on File Open): its action, given the frame's
+            // controls as the node's face does, and recorded with the frame when it has one.
+            const button = spec.actions?.choose ? 'choose' : 'open'
+            const actions = step.choose && spec.actions?.[button] ? [button] : undefined
             if (step.choose) {
               // The runner awaits the action, so what it awaits settles at once (a Stream Deck's calls).
               fake.decks.acting = true
               try {
-                await spec.actions?.choose?.(nodeId, {})
+                await spec.actions?.[button]?.(nodeId, step.controls ?? {})
+              } catch {
+                // One that fails shows it on its button (nodeActions.ts), not on the node.
               } finally {
                 fake.decks.acting = false
               }
@@ -345,7 +364,7 @@ describe.skipIf(!recorder)('network stories', () => {
             }))
             const paired = step.board ? withBoard(spec, boardId, step.board, { inputs, dt, t, frame }) : spec
             const hold = { ms: 0 }
-            const run = bluetooth ? held(paired, hold) : conduyt ? settled(paired) : paired
+            const run = bluetooth ? held(paired, hold) : conduyt || files ? settled(paired) : paired
             fake.framing = true
             try {
               nodeThrew = true

@@ -69,8 +69,8 @@ sends landmarks over CLASP, which is the split-flow case N5 was planned for.
   audio-player, sfz-instrument, bellows-soundfont, and image-fx-lut's library `.cube` files
   (LUT FX itself is native since 2026-12-16: its looks, `.cube` files by URL, and the library
   lookup, which a native host answers "not there" until the contract says where files live).
-  **Image Loader (2026-12-17), MIDI File Player and Recorder (2026-12-17) are native**, through
-  `--assets` and `--out`;
+  **Image Loader, MIDI File Player and Recorder, File Open and Save File (2026-12-17) are
+  native**, through `--assets`, `--out` and `--pick`;
 - PNG bytes: snapshot and texture-to-data. **Decided 2026-12-16: the pixels are the contract;
   both are native** (texture-to-data on 2026-12-17's count);
 - camera: webcam and webcam-snapshot. **He allowed the prompt; both are native**, with a live

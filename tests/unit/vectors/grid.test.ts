@@ -22,6 +22,8 @@ import { type FakeNet, installFakeNet } from '../../helpers/fakeNet'
 import { clearAllOverrides } from '@/engine/overrides'
 import { __resetStoreForTest } from '@/services/data/store'
 import { __clearSongCacheForTest } from '@/registry/connectivity/midi-file-player/node'
+import { __resetFileAccessForTest } from '@/services/files/fileAccess'
+import { setSaveFile } from '@/services/capture/recorder'
 import type { NodeVectors, Step } from '../../helpers/vectorScenarios'
 import { NODE_STORIES } from '../../helpers/nodeStories'
 import { parseUniformsFromCode, SHADER_PRESETS } from '@/services/visual/ShaderPresets'
@@ -59,6 +61,11 @@ const output = vi.hoisted(() => ({
 vi.mock('@/services/assets/AssetStorage', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   assetStorageManager: { getAssetUrl: (id: string) => output.fake!.assetUrl(id) },
+}))
+// Picked files: the fake's pickers and disk (a grid case's node is in no flow, so picks nothing).
+vi.mock('browser-fs-access', () => ({
+  fileOpen: (options?: { extensions?: string[] }) => output.fake!.files.open(options),
+  fileSave: (blob: Blob, options?: { fileName?: string }, handle?: never, throwIfBad?: boolean) => output.fake!.files.save(blob, options, handle ?? null, throwIfBad),
 }))
 // Stream Decks: the fake's (none plugged in; a grid case's node is in no flow, so has no deck).
 vi.mock('@elgato-stream-deck/webhid', () => ({
@@ -342,6 +349,15 @@ describe.skipIf(!recorder)('vector grid', () => {
   installFakeVideo()
   // Image Loader's pictures: logged, and never settling (a grid scripts none).
   installFakeImage(() => fake.images)
+  // Downloads: the fake's, which logs each file.
+  setSaveFile((blob, name) => fake.saveFile(blob, name))
+  // Ends the last case as a Stop does, and lets what Stop began finish (MIDI File Recorder writes
+  // its take after an await) before the log is cleared: it is the last case's, not the next one's.
+  const teardown = async () => {
+    freshNodeState()
+    for (let i = 0; i < 3; i++) await new Promise((r) => setImmediate(r))
+    fake.reset()
+  }
   const ids = Object.keys(mods)
     .map((file) => ({ file, id: file.split('/').at(-2) ?? '' }))
     .filter(({ id }) => recorder?.wants(id))
@@ -358,12 +374,12 @@ describe.skipIf(!recorder)('vector grid', () => {
     const withTextures = (inputs: Record<string, unknown> | undefined) =>
       inputs && Object.fromEntries(Object.entries(inputs).map(([k, v]) => [k, isGridTexture(v) ? fake.gfx.texture(GRID_TEXTURE.$texture) : v]))
     for (let i = 0; i < cases.length; i++) {
-      freshNodeState()
-      fake.reset()
-      // Store's values and MIDI File Player's songs: a module's, which a fresh engine's native
+      await teardown()
+      // Store's values, MIDI File Player's songs and the picked files: a module's, which a fresh engine's native
       // side starts without.
       __resetStoreForTest()
       __clearSongCacheForTest()
+      __resetFileAccessForTest()
       clearAllOverrides()
       // The grid texture's size, which the replay learns from the case's first frame.
       if (textured) await fake.apply([{ texture: [GRID_TEXTURE.$texture, ...GRID_TEXTURE_SIZE] }])
@@ -377,8 +393,7 @@ describe.skipIf(!recorder)('vector grid', () => {
         }
       }
     }
-    freshNodeState()
-    fake.reset()
+    await teardown()
     // A node whose file imports its editor component (Function's) takes a while to load.
   }, 60_000)
 })

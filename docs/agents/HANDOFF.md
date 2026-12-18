@@ -6,6 +6,55 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-17 (night): File Open and Save File native, with `--pick`; 261 nodes (branch `rust-rework`)
+
+Both file nodes run natively and replay exactly: File Open 174 frames (3 net stories and the
+grid), Save File 411 (5 stories and the grid). 261 of 408 node files; flows unchanged at 31.
+
+What it took:
+- **A fake disk for the recorders** (tests/helpers/fakeFiles.ts, played back by
+  native/crates/latch-nodes/tests/common/files.rs): browser-fs-access mocked in both vector
+  suites, `showSaveFilePicker` present while a story says the browser saves in place, and the
+  page's `blob:` URLs numbered (`blob:latch/<n>`). A story scripts the Open picker (`pick`), the
+  files on disk (`disk`), saving in place (`inPlace`) and the Save picker (`savePick`); the calls
+  are `fileOpen`, `fileRead` (a handle's `getFile()`), `savePick`, `fileWrite` (with the bytes),
+  `saveFile` and `urlRevoke`.
+- **Measured in Chrome 150:** a picked file's `text()` drops a BOM and puts one U+FFFD for each bad
+  sequence (`ef bb bf 68 ff 69 e2 82` reads `h\ufffdi\ufffd`); happy-dom's keeps the BOM, so the fake's
+  `text()` decodes as Chrome does. happy-dom's `File` also reads `Date.now()` for `lastModified`
+  unless given one: the fake gives the file a time of its own.
+- **Two runner fixes:** a story with `choose` was taken for a CONDUYT story (its node put in a flow
+  with a board), whatever the node; the file nodes now settle their reads and writes in the frame
+  (`settled`) without that. The Choose action now gets the frame's controls, as the node's face
+  passes them, and the runner swallows a failing action (the app shows it on the button). File
+  Open's `open` action runs on `choose` too. The grid now logs downloads (Save File's), which
+  showed a leak between its cases: the Stop that ends a case made MIDI File Recorder write its
+  take after an await, so the download landed in the next case's first frame. The grid lets a
+  case's Stop finish before clearing the log (every node re-recorded; all replay exactly).
+- **Natively** (`latch_nodes_pure::file_access`, the port of fileAccess.ts, kept by place across
+  Stop and dropped by `gc_places`): the action is a press of its name, run before the frame; a
+  Reload or a Save runs after the frame's outputs, so the new file, Saved or the error shows in
+  the next frame, as the app's unawaited promise does. A node in no flow keeps nothing, so its
+  Save writes `null` (the app's own quirk, recorded).
+- **The host:** `--pick <node>=<path>` stands for the click at the node's first frame. File Open
+  reads the file (bytes up to 64 MB) and gets a `blob:latch-files/<n>` URL its fetch answers until
+  revoked. Save File's pick makes the file if it isn't there and writes it as Chrome does, into
+  `<name>.crswap` then moved over it; a gone file is Chrome's `NotFoundError`. A Save File with
+  no pick downloads (`--out`). A pick that can't be read says so on stderr.
+
+Sabotages: the nodes 44, 43 caught (two after a story was fixed: Choose's name trimmed; one
+redone that didn't build); 1 equivalent (a save named from the control, not the remembered
+name: the node remembers it first every frame). The host 5, all caught by the new unit and CLI
+tests (`picked_files_are_read_and_written_where_they_are`,
+`picked_files_are_read_and_written_in_place`, `pick_names_a_node_and_a_file`).
+
+Next: N6 (audio), route B, laid out in `plans/N6_AUDIO_2026-12-17.md`: the calls it needs were
+taken on 2026-12-16 (bellowsjs 1.0.0 in the app on this branch, the C++ at `v1.0.0`). Measured:
+route B's bellows-backed nodes complete 12 shipped flows; bellows-instrument, bellows-reverb and
+audio-output alone complete 5. The recorders' seam is bellows' kernel messages, logged under the
+real bellowsjs main thread, and the samples are checked apart (bellows.wasm in Node against the
+native build).
+
 ## 2026-12-17 (later): MIDI File Player and Recorder native, with `--out` and library adds; 259 nodes (branch `rust-rework`)
 
 Both MIDI file nodes run natively and replay exactly: the player 1431 frames (7 net stories and

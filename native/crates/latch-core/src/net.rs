@@ -13,6 +13,7 @@
 //! only built-in nodes run natively.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use latch_value::Value;
 
@@ -88,6 +89,46 @@ pub trait Net: Send {
     /// downloads folder (`--out`); one without a folder writes nothing, as a browser with downloads
     /// blocked doesn't, and nothing tells the node.
     fn save_file(&mut self, _name: &str, _bytes: &[u8]) {}
+
+    // ── Picked files (services/files/fileAccess.ts, through browser-fs-access) ─────────────────
+    //
+    // File Open's Open file… and Save File's Choose file… ask the person: only a file they pick is
+    // ever read or written, and a picked file is found again by its name (the browser's handle).
+    // A native host stands for the click with `latch run --pick <node>=<path>`: that node's
+    // picker answers with the path, at its first frame ([`Net::file_picked_up_front`]). A host
+    // with no picks cancels every picker.
+
+    /// `latch run --pick` named this node (its id in its flow): its picker answers as if clicked
+    /// at its first frame. The browser never does.
+    fn file_picked_up_front(&self, _node: &str) -> bool {
+        false
+    }
+    /// Open file…'s picker (`fileOpen`), offering `extensions` (none: any file): the file read,
+    /// `Ok(None)` when cancelled, or the message the picker failed with.
+    fn file_open(&mut self, _node: &str, _extensions: &[String]) -> Result<Option<PickedFile>, String> {
+        Ok(None)
+    }
+    /// The file picked as `name` read again through its handle (`handle.getFile()`): Reload.
+    fn file_read(&mut self, _node: &str, _name: &str) -> Result<PickedFile, String> {
+        Err(FILE_GONE.into())
+    }
+    /// Whether the browser saves in place (`'showSaveFilePicker' in window`: Chrome, Edge, the
+    /// desktop app). Elsewhere each Save downloads ([`Net::save_file`]).
+    fn file_saves_in_place(&self, _node: &str) -> bool {
+        false
+    }
+    /// The Save picker (`showSaveFilePicker`) suggesting `suggested`: the name picked (a new file
+    /// is made empty; one there keeps what it has), `Ok(None)` when cancelled.
+    fn file_save_pick(&mut self, _node: &str, _suggested: &str) -> Result<Option<String>, String> {
+        Ok(None)
+    }
+    /// The file picked as `name` written in place (`createWritable`). `check` reads it first, as
+    /// `fileSave` does with a handle picked earlier, and fails if it can't.
+    fn file_write(&mut self, _node: &str, _name: &str, _bytes: &[u8], _check: bool) -> Result<(), String> {
+        Err(FILE_GONE.into())
+    }
+    /// `URL.revokeObjectURL(url)` of a picked file's URL ([`PickedFile::url`]).
+    fn object_url_revoke(&mut self, _url: &str) {}
 
     // ── Store's table (services/data/store.ts; IndexedDB's `store` table in the app) ────────────
     //
@@ -1032,6 +1073,25 @@ pub enum Fetched {
 }
 
 /// Why [`Net::asset_add`] fails on a host with no library.
+/// Chrome's words for a picked file that is gone (a `NotFoundError`).
+pub const FILE_GONE: &str = "A requested file or directory could not be found at the time an operation was processed.";
+
+/// A picked file as read (`fileOpen`, `getFile()`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct PickedFile {
+    pub name: String,
+    /// Its type (`file.type`), for its URL.
+    pub mime: String,
+    /// `file.size`: what the node reads depends on it (text up to 16 MB, bytes up to 64 MB). A
+    /// host may leave `bytes` empty past 64 MB.
+    pub size: f64,
+    pub bytes: Arc<Vec<u8>>,
+    /// Whether it can be read again (the File System Access API gave a handle).
+    pub handle: bool,
+    /// `URL.createObjectURL(file)`, made as it was read: the host's fetch answers it until revoked.
+    pub url: String,
+}
+
 pub const NO_LIBRARY: &str = "there's no asset library to add it to (run with --assets <dir>)";
 
 /// `res.text()`: the body decoded as UTF-8, a leading byte order mark dropped and what isn't

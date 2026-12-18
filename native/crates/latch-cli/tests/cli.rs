@@ -265,6 +265,70 @@ fn midi_file_recorder_writes_its_take() {
 }
 
 #[test]
+fn picked_files_are_read_and_written_in_place() {
+    let base = std::env::temp_dir().join(format!("latch-cli-pick-{}", std::process::id()));
+    let (out_dir, data) = (base.join("out"), base.join("data"));
+    std::fs::create_dir_all(&out_dir).unwrap();
+    std::fs::create_dir_all(&data).unwrap();
+    std::fs::write(data.join("in.json"), "\u{feff}{\"a\": [1, 2]}").unwrap();
+    // File Open's text saved in place to a new file; its JSON downloaded by a Save File with no pick.
+    let doc = r#"{"format":"latch-flow","formatVersion":2,"flow":{"id":"p","name":"pick","nodes":[
+        {"id":"open","type":"file-open","version":1,"controls":{"accept":".json"}},
+        {"id":"save","type":"file-save","version":1,"controls":{"fileName":"ignored.txt","format":"text"}},
+        {"id":"dl","type":"file-save","version":1,"controls":{"fileName":"dl.json"}}],
+        "edges":[{"id":"e1","from":"open:text","to":"save:data"},{"id":"e2","from":"open:loaded","to":"save:save"},
+        {"id":"e3","from":"open:json","to":"dl:data"},{"id":"e4","from":"open:loaded","to":"dl:save"}]}}"#;
+    let file = TempFile(base.join("pick.latch"));
+    std::fs::write(&file.0, doc).unwrap();
+    let (open, copy) =
+        (format!("open={}", data.join("in.json").display()), format!("save={}", data.join("copy.txt").display()));
+    let args = ["run", file.0.to_str().unwrap(), "--frames", "4", "--fps", "60", "--out", out_dir.to_str().unwrap()];
+    let (code, out, err) = latch(&[&args[..], &["--pick", &open, "--pick", &copy]].concat());
+    let copied = std::fs::read_to_string(data.join("copy.txt"));
+    let downloaded = std::fs::read_to_string(out_dir.join("dl.json"));
+    let swaps = std::fs::read_dir(&data)
+        .unwrap()
+        .filter(|e| e.as_ref().unwrap().path().to_string_lossy().ends_with(".crswap"))
+        .count();
+    let _ = std::fs::remove_dir_all(&base);
+    assert_eq!(code, 0, "{err}");
+    let frames: Vec<serde_json::Value> = out.lines().map(|l| serde_json::from_str(l).unwrap()).collect();
+    let first = &frames[0]["outputs"]["open"];
+    assert_eq!(first["name"], "in.json");
+    assert_eq!(first["text"], "{\"a\": [1, 2]}", "the BOM dropped, as Chrome reads a file");
+    assert_eq!(first["json"], serde_json::json!({"a": [1, 2]}));
+    assert_eq!(first["loaded"], 1);
+    assert_eq!(first["url"], "blob:latch-files/1");
+    assert_eq!(frames[1]["outputs"]["open"]["loaded"], 0);
+    assert_eq!(frames[1]["outputs"]["save"]["done"], 1, "{out}");
+    let last = &frames.last().unwrap()["outputs"];
+    assert_eq!(last["save"]["file"], "copy.txt");
+    assert_eq!(last["save"]["error"], "");
+    assert_eq!(last["dl"]["file"], "dl.json (downloads)");
+    assert_eq!(copied.unwrap(), "{\"a\": [1, 2]}");
+    assert_eq!(downloaded.unwrap(), "{\n  \"a\": [\n    1,\n    2\n  ]\n}");
+    assert_eq!(swaps, 0, "the swap file is moved over the file");
+}
+
+#[test]
+fn pick_names_a_node_and_a_file() {
+    for (pick, says) in [
+        ("open", "<node>=<path>"),
+        ("=x.json", "<node>=<path>"),
+        ("open=/no/such/folder/x.json", "not a folder"),
+        ("open=/", "a folder"),
+    ] {
+        let (code, _, err) = latch(&["run", &flow("oscillators.latch"), "--pick", pick]);
+        assert_eq!(code, 2, "{pick}");
+        assert!(err.contains(says), "{pick}: {err}");
+    }
+    let (code, _, err) =
+        latch(&["run", &flow("oscillators.latch"), "--pick", "a=x.json", "--pick", "a=y.json", "--frames", "1"]);
+    assert_eq!(code, 2);
+    assert!(err.contains("already has a file"), "{err}");
+}
+
+#[test]
 fn out_must_be_a_folder() {
     let (code, _, err) = latch(&["run", &flow("oscillators.latch"), "--out", "/no/such/folder"]);
     assert_eq!(code, 2);
