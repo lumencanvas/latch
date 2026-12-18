@@ -152,6 +152,14 @@ export interface RecordedRun {
   wired?: string[]
 }
 
+/** `<where>.<port>` for each object in `now` that is the one `before` had at that port. */
+function sameAs(where: string, now: Record<string, unknown> | undefined, before: Record<string, unknown> | undefined): string[] {
+  if (!now || !before) return []
+  return Object.entries(now)
+    .filter(([k, v]) => typeof v === 'object' && v !== null && before[k] === v)
+    .map(([k]) => `${where}.${k}`)
+}
+
 /** The scripted network's traffic since the last frame, values tagged; none, without one. */
 function netRecord(): NetRecord | undefined {
   const net = (globalThis as { __latchNet?: { take(): { before: NetEvent[]; calls: NetCall[] } } }).__latchNet
@@ -220,7 +228,7 @@ export function installVectorRecorder(dir: string): void {
   // node type → cases, in the order they started
   const byType = new Map<string, Case[]>()
   // node id → the open case for it and the node type that owns it
-  const open = new Map<string, { type: string; c: Case; ids: ThreeIds }>()
+  const open = new Map<string, { type: string; c: Case; ids: ThreeIds; last?: { inputs: Record<string, unknown>; controls: Record<string, unknown> } }>()
   let testFile = ''
   let skipped = false
 
@@ -339,6 +347,14 @@ export function installVectorRecorder(dir: string): void {
         if (run.actions?.length) frame.actions = run.actions
         if (run.stopped) frame.stopped = true
         if (run.wired?.length) frame.wired = run.wired
+        // An object given again (the grid's frames share theirs): the same one, which `Object.is`
+        // and `!==` tell from an equal copy.
+        const same = [
+          ...sameAs('inputs', run.inputs, entry.last?.inputs),
+          ...sameAs('controls', run.controls, entry.last?.controls),
+        ]
+        if (same.length) frame.same = same
+        entry.last = { inputs: { ...run.inputs }, controls: { ...run.controls } }
         const errors = errorSnapshot()
         if (errors) frame.errors = errors
         const net = netRecord()

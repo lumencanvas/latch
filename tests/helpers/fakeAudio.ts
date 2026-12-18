@@ -27,8 +27,8 @@
  * What a reading reads (`FakeAudio.read`): silence when nothing but story sources named
  * `silence…` feed the node (−Infinity dB, or 0 for a waveform or a normal-range meter); otherwise
  * noise (`readNoise`), seeded by the node, what feeds it and how many times it has been read, in
- * dB, as amplitude (a waveform) or as gain (a meter with `normalRange`). The native replay's host
- * reads the same.
+ * dB, as amplitude (a waveform) or as gain (a meter with `normalRange`). An envelope's level is
+ * noise whatever feeds it (0–1). The native replay's host reads the same.
  *
  * The Tone nodes keep what they're given as given: Tone's own conversions (`toSeconds` on a
  * Reverb's decay, range checks) are the host's, not modelled here.
@@ -206,6 +206,73 @@ function toneClasses(fake: FakeAudio): Record<string, unknown> {
       withParams(this, { positionX: 0, positionY: 0, positionZ: 0 }, { panningModel: o.panningModel ?? 'equalpower', rolloffFactor: 1, refDistance: 1 })
     }
   }
+  class Filter extends ToneNode {
+    constructor(o: { frequency?: unknown; type?: unknown; Q?: unknown; gain?: unknown } = {}) {
+      super(fake, fake.next())
+      fake.log(['audioNew', this.name, 'Filter', o])
+      withParams(this, { frequency: o.frequency ?? 350, Q: o.Q ?? 1, gain: o.gain ?? 0 }, { type: o.type ?? 'lowpass' })
+    }
+  }
+  /** A started source, as Noise. */
+  class Oscillator extends ToneNode {
+    constructor(o: { frequency?: unknown; type?: unknown; volume?: unknown } = {}) {
+      super(fake, fake.next())
+      fake.log(['audioNew', this.name, 'Oscillator', o])
+      withParams(this, { frequency: o.frequency ?? 440, detune: 0, volume: o.volume ?? 0 }, { type: o.type ?? 'sine' })
+    }
+    start(): this {
+      fake.log(['audioCall', this.name, 'start'])
+      return this
+    }
+    stop(): this {
+      fake.log(['audioCall', this.name, 'stop'])
+      return this
+    }
+  }
+  class Distortion extends ToneNode {
+    constructor(o: { distortion?: unknown; wet?: unknown } = {}) {
+      super(fake, fake.next())
+      fake.log(['audioNew', this.name, 'Distortion', o])
+      withParams(this, { wet: o.wet ?? 1 }, { distortion: o.distortion ?? 0.4 })
+    }
+  }
+  class BitCrusher extends ToneNode {
+    constructor(o: { bits?: unknown } = {}) {
+      super(fake, fake.next())
+      fake.log(['audioNew', this.name, 'BitCrusher', o])
+      withParams(this, { bits: o.bits ?? 4, wet: 1 })
+    }
+  }
+  /** Its `reduction` a reading, in dB. */
+  class Compressor extends ToneNode {
+    constructor(o: Record<string, unknown> = {}) {
+      super(fake, fake.next())
+      fake.log(['audioNew', this.name, 'Compressor', o])
+      withParams(this, { threshold: o.threshold ?? -24, ratio: o.ratio ?? 12, attack: o.attack ?? 0.003, release: o.release ?? 0.25, knee: o.knee ?? 30 })
+    }
+    get reduction(): number {
+      return fake.read(this.name, 1)[0]
+    }
+  }
+  /** Its stages properties, its triggers logged, its `value` a reading (0–1). */
+  class AmplitudeEnvelope extends ToneNode {
+    constructor(o: Record<string, unknown> = {}) {
+      super(fake, fake.next())
+      fake.log(['audioNew', this.name, 'AmplitudeEnvelope', o])
+      withParams(this, {}, { attack: o.attack ?? 0.01, decay: o.decay ?? 0.1, sustain: o.sustain ?? 1, release: o.release ?? 0.5 })
+    }
+    triggerAttack(): this {
+      fake.log(['audioCall', this.name, 'triggerAttack'])
+      return this
+    }
+    triggerRelease(): this {
+      fake.log(['audioCall', this.name, 'triggerRelease'])
+      return this
+    }
+    get value(): number {
+      return fake.read(this.name, 1, 'level')[0]
+    }
+  }
   /** `new PanVol(pan, volume)`. */
   class PanVol extends ToneNode {
     constructor(pan: unknown = 0, volume: unknown = 0) {
@@ -224,7 +291,7 @@ function toneClasses(fake: FakeAudio): Record<string, unknown> {
       return Float32Array.from(fake.read(this.name, this.size, 'wave'))
     }
   }
-  return { Gain, Signal, FFT, Meter, Waveform, FeedbackDelay, Reverb, Noise, Panner3D, PanVol }
+  return { Gain, Signal, FFT, Meter, Waveform, FeedbackDelay, Reverb, Noise, Panner3D, PanVol, Filter, Oscillator, Distortion, BitCrusher, Compressor, AmplitudeEnvelope }
 }
 
 /** A running context of `fake`'s: its nodes logged, its clock the fake's. */
@@ -359,16 +426,16 @@ export class FakeAudio {
    * An analysis node's reading, `n` values, logged: silence when nothing feeds it but `silence…`
    * sources; else noise seeded by the node, its feeds (sorted) and the read's count. In dB (byte
    * 0 → −Infinity, b → b/2 − 120: −119.5 to 7.5 dB), a waveform's b/128 − 1 or a gain's b/256
-   * (silence 0 for both), each exact in a Float32.
+   * (silence 0 for both), each exact in a Float32. A `level` (an envelope's) is a gain's, fed or not.
    */
-  read(name: string, n: number, mode: 'db' | 'wave' | 'gain' = 'db'): number[] {
+  read(name: string, n: number, mode: 'db' | 'wave' | 'gain' | 'level' = 'db'): number[] {
     this.log(['audioRead', name])
     const count = (this.reads.get(name) ?? 0) + 1
     this.reads.set(name, count)
     const feeds = [...(this.feeds.get(name) ?? [])].filter((f) => !f.startsWith('silence')).sort()
-    if (!feeds.length) return new Array<number>(n).fill(mode === 'db' ? -Infinity : 0)
+    if (!feeds.length && mode !== 'level') return new Array<number>(n).fill(mode === 'db' ? -Infinity : 0)
     const bytes = [...readNoise(`${name}<${feeds.join(',')}#${count}`, n)]
-    return bytes.map((b) => (mode === 'wave' ? b / 128 - 1 : mode === 'gain' ? b / 256 : b === 0 ? -Infinity : b / 2 - 120))
+    return bytes.map((b) => (mode === 'wave' ? b / 128 - 1 : mode === 'gain' || mode === 'level' ? b / 256 : b === 0 ? -Infinity : b / 2 - 120))
   }
 
   /** The next node's name. */

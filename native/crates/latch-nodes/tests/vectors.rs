@@ -172,6 +172,8 @@ fn replay() {
                 let mut held = latch_value::Map::new();
                 // three.js objects as the case numbers them (threeDescribe.ts's ids).
                 let mut three_ids = Ids::default();
+                // The last frame's inputs and controls, for what a frame gives again (`same`).
+                let mut last: Option<(latch_value::Map, latch_value::Map)> = None;
                 // The three.js objects the recording gave it (the rest are the node's own).
                 let mut given = HashSet::new();
                 for (fi, frame) in case["frames"].as_array().unwrap().iter().enumerate() {
@@ -186,7 +188,21 @@ fn replay() {
                         }
                         given.extend(three.item_ids().into_iter().filter(|i| !before.contains(i)));
                     }
-                    let controls = decode_map(&frame["controls"]).unwrap();
+                    let mut controls = decode_map(&frame["controls"]).unwrap();
+                    // The very objects the last frame had (an equal copy isn't `Object.is` them).
+                    if let (Some((li, lc)), Some(same)) = (&last, frame["same"].as_array()) {
+                        for s in same.iter().filter_map(|s| s.as_str()) {
+                            let (map, prev, port) = match s.split_once('.') {
+                                Some(("inputs", p)) => (&mut inputs, li, p),
+                                Some(("controls", p)) => (&mut controls, lc, p),
+                                _ => panic!("same: {s}"),
+                            };
+                            if let Some(v) = prev.get(port) {
+                                map.insert(port.into(), v.clone());
+                            }
+                        }
+                    }
+                    last = Some((inputs.clone(), controls.clone()));
                     let mut draws = RecordedDraws::new(&frame["random"]);
                     let mut clock = RecordedClock::new(frame).in_zone(&zone).in_locale(&locale);
                     let errors = recorded_errors(&frame["errors"]);

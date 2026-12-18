@@ -55,6 +55,9 @@ export interface VectorFrame {
   stopped?: true
   /** The node's output ports with a wire (`ctx.connectedOutputs`), when any has one. */
   wired?: string[]
+  /** Inputs and controls (`inputs.<port>`, `controls.<id>`) that are the very object the last
+   *  frame had there, not an equal copy: `Object.is` and `!==` tell them apart. */
+  same?: string[]
   /** `errorEvents.ts`, while it holds anything. */
   errors?: ErrorSnapshot
   /** Network traffic (tests/helpers/fakeNet.ts), when there was any. */

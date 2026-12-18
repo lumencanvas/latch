@@ -6,6 +6,32 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-19 (late night): the Tone wrappers and Note Pattern; 310 node types (branch `rust-rework`)
+
+- **Gain, Filter, Audio Distortion, Audio Bitcrusher, Audio Compressor, Parametric EQ**
+  (`audio/effects.rs`, one `insert` helper: made once, knobs written in order, then
+  `connectEffectInput`) and **Oscillator, Envelope, Envelope (visual)** (`audio/tone.rs`). The
+  fake has Tone's `Filter`, `Oscillator`, `Distortion`, `BitCrusher`, `Compressor` (its
+  `reduction` a dB reading) and `AmplitudeEnvelope` (triggers logged, its `value` a reading that
+  is noise fed or not). The EQ's bands live in the shared `Audio` state, disposed after
+  `audioNodes` as `disposeAllAudioNodes` and `gcAudioState` do.
+- **Vectors record object identity now** (`same` on a frame: `inputs.<port>` / `controls.<id>`
+  that are the very object the last frame had). The grid's frames share their input objects, so
+  TS's `setParam` (`Object.is`) skipped writing a wired array again while native, decoding each
+  frame anew, wrote it; the replay now reuses the last frame's value for those.
+- **SVF Filter** (four filters side by side, an optional drive rewired in and out; its state in
+  `Audio`, disposed before the EQs as in TS) and **Note Pattern** (`audio/pattern.rs`: the
+  mini-notation parser read in UTF-16 code units, so its error columns match; `?` draws only for
+  marked notes; the cycle's events cached per parse). Its sequences cover every refusal message.
+- envelope-visual's node.test.ts mocks the shared executor: it skips recording now (`skipFile`).
+- bellowsBoot.test.ts's `settle()` waits on the dynamic import itself (`vi.dynamicImportSettled`):
+  ten timer ticks lost the race to the first, cold `import('bellowsjs')` when the whole suite ran, so
+  its first two tests failed in full runs only.
+- Exact: gain 346, filter 867, svf-filter 838, oscillator 568, distortion 786, bitcrusher 785,
+  compressor 931, parametric-eq 506, envelope 382 (and visual), note-pattern 1130. No new flow:
+  what they sit in waits on mediapipe-audio and the like; seed-band now waits only on
+  bellows-workstation.
+
 ## 2026-12-19 (night): Equalizer and the Tone graph nodes; 54 flows (branch `rust-rework`)
 
 - **Equalizer** shares the Oscilloscope's analyser (`debug/mod.rs` `Analyser`): an FFT(1024)

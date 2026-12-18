@@ -57,7 +57,7 @@ pub struct RecordedNet {
     audio_feeds: HashMap<String, std::collections::BTreeSet<String>>,
     audio_reads: HashMap<String, u32>,
     /// What each audio node reads as, from what it was made as (`audioNew`): a waveform
-    /// amplitude, a meter with `normalRange` gain, the rest dB.
+    /// amplitude, a meter with `normalRange` gain, an envelope its level, the rest dB.
     audio_reading: HashMap<String, Reading>,
     /// `audioManager`'s microphone (fakeAudio.ts): its node, whether it started, and how the next
     /// open goes (the story's `micRefuse`: an error's name, or granted).
@@ -291,6 +291,8 @@ enum Reading {
     Db,
     Wave,
     Gain,
+    /// An envelope's: a gain's, fed or not.
+    Level,
 }
 
 /// A read's bytes when no story scripted them (tests/helpers/fakeGfx.ts `readNoise`): xorshift32,
@@ -1105,6 +1107,7 @@ impl Net for RecordedNet {
         let reading = match kind {
             "Waveform" => Reading::Wave,
             "Meter" if gain => Reading::Gain,
+            "AmplitudeEnvelope" => Reading::Level,
             _ => Reading::Db,
         };
         self.audio_reading.insert(name.clone(), reading);
@@ -1199,14 +1202,14 @@ impl Net for RecordedNet {
             .map(|f| f.iter().map(String::as_str).filter(|f| !f.starts_with("silence")).collect())
             .unwrap_or_default();
         let reading = self.audio_reading.get(node).copied().unwrap_or(Reading::Db);
-        if feeds.is_empty() {
+        if feeds.is_empty() && reading != Reading::Level {
             return vec![if reading == Reading::Db { f64::NEG_INFINITY } else { 0.0 }; n];
         }
         read_noise(&format!("{node}<{}#{count}", feeds.join(",")), n)
             .into_iter()
             .map(|b| match (reading, b) {
                 (Reading::Wave, b) => f64::from(b) / 128.0 - 1.0,
-                (Reading::Gain, b) => f64::from(b) / 256.0,
+                (Reading::Gain | Reading::Level, b) => f64::from(b) / 256.0,
                 (Reading::Db, 0) => f64::NEG_INFINITY,
                 (Reading::Db, b) => f64::from(b) / 2.0 - 120.0,
             })
