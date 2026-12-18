@@ -40,6 +40,9 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 - **App fix, for main too:** Looper and Audio Code had the tap's hang: a number or string left on
   the audio input went to `Tone.connect` and later to `Tone.disconnect`'s endless walk.
   `isAudioSource` now lives in `services/audio/worklets.ts`, and all three take the raw input.
+- **App fix, for main too:** Phone Motion's first shake was dropped in a page's first 400 ms
+  (`lastShake` started at 0, against `performance.now()`). It starts at `-Infinity` now. CI
+  caught it: a freshly spawned test worker can be under 400 ms old.
 - Checks: looper 1777 frames and audio-code 2272 replay exactly; loop-station 8400 outputs and
   crushed-strings 5393 exact (7 within tolerance, upstream). Sabotage, batched: the mode after a
   Record press (net-0 frame 33), the tempo-change threshold (net-1 frame 41), params set when
