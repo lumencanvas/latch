@@ -56,6 +56,13 @@ pub struct RecordedNet {
     /// `feeds`, `reads`).
     audio_feeds: HashMap<String, std::collections::BTreeSet<String>>,
     audio_reads: HashMap<String, u32>,
+    /// What each audio node was made as (`audioNew`'s kind): a waveform reads amplitude.
+    audio_kinds: HashMap<String, String>,
+    /// `audioManager`'s microphone (fakeAudio.ts): its node, whether it started, and how the next
+    /// open goes (the story's `micRefuse`: an error's name, or granted).
+    mic: Option<String>,
+    mic_started: bool,
+    mic_refusal: Option<String>,
     /// Every connection the case declared, dropped ones too (their handles still reach them).
     conns: Vec<Conn>,
     /// Each id's connection now.
@@ -626,6 +633,8 @@ impl RecordedNet {
                 self.held.entry(index(n)).or_default().extend(e["then"].as_array().unwrap().iter().cloned());
             } else if e.get("midiOn").is_some() {
                 self.midi_on = true;
+            } else if let Some(r) = e.get("micRefuse") {
+                self.mic_refusal = r.as_str().map(str::to_owned);
             } else if e.get("midiRefuse").is_some() {
                 // The story's setting for the fake; what it led to is logged as `midiRefused`.
             } else if let Some(id) = e.get("midiPlug") {
@@ -1083,6 +1092,7 @@ impl Net for RecordedNet {
     fn audio_new(&mut self, kind: &str, arg: &Value) -> String {
         self.audio_made += 1;
         let name = format!("a{}", self.audio_made);
+        self.audio_kinds.insert(name.clone(), kind.to_owned());
         self.call("audioNew", [name.as_str().into(), kind.into(), arg.clone()]);
         name
     }
@@ -1129,8 +1139,36 @@ impl Net for RecordedNet {
         self.audio_time
     }
 
+    fn mic_live(&mut self) -> bool {
+        self.mic.is_some() && self.mic_started
+    }
+
+    /// fakeAudio.ts's `requestMicrophoneAccess`.
+    fn mic_request(&mut self) -> Result<String, String> {
+        if let Some(old) = self.mic.take() {
+            self.call("micClose", [old.as_str().into()]);
+        }
+        let mic = self.audio_new("UserMedia", &Value::Null);
+        self.mic = Some(mic.clone());
+        self.mic_started = false;
+        let refusal = self.mic_refusal.clone();
+        self.call("micOpen", [mic.as_str().into(), refusal.clone().map_or(Value::Null, Value::from)]);
+        match refusal {
+            Some(name) => Err(name),
+            None => {
+                self.mic_started = true;
+                Ok(mic)
+            }
+        }
+    }
+
+    fn mic_source(&mut self) -> Option<String> {
+        self.mic.clone()
+    }
+
     /// fakeAudio.ts `read`: silence when nothing but `silence…` sources feed the node, else noise
-    /// seeded by the node, its feeds and the read's count (byte 0 → −∞, b → b/2 − 120).
+    /// seeded by the node, its feeds and the read's count (byte 0 → −∞, b → b/2 − 120; a
+    /// waveform's b/128 − 1, silence 0).
     fn audio_read(&mut self, node: &str, n: usize) -> Vec<f64> {
         self.call("audioRead", [node.into()]);
         let count = self.audio_reads.entry(node.to_owned()).or_insert(0);
@@ -1141,12 +1179,17 @@ impl Net for RecordedNet {
             .get(node)
             .map(|f| f.iter().map(String::as_str).filter(|f| !f.starts_with("silence")).collect())
             .unwrap_or_default();
+        let wave = self.audio_kinds.get(node).is_some_and(|k| k == "Waveform");
         if feeds.is_empty() {
-            return vec![f64::NEG_INFINITY; n];
+            return vec![if wave { 0.0 } else { f64::NEG_INFINITY }; n];
         }
         read_noise(&format!("{node}<{}#{count}", feeds.join(",")), n)
             .into_iter()
-            .map(|b| if b == 0 { f64::NEG_INFINITY } else { f64::from(b) / 2.0 - 120.0 })
+            .map(|b| match (wave, b) {
+                (true, b) => f64::from(b) / 128.0 - 1.0,
+                (false, 0) => f64::NEG_INFINITY,
+                (false, b) => f64::from(b) / 2.0 - 120.0,
+            })
             .collect()
     }
 

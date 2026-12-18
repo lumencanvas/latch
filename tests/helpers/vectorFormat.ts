@@ -199,6 +199,8 @@ export type NetEvent =
   | { midiUnplug: string }
   | { midiIn: string; bytes: number[]; timeStamp?: number }
   | { midiRefuse: string | null }
+  /** Whether the microphone's next open is refused (an error name) or granted (null; the default). */
+  | { micRefuse: string | null }
   /** The page's MIDI request settled (at the start of the frame after it): logged, never scripted. */
   | { midiReady: true }
   /** Web MIDI exists on this page: the stories' fake (logged at a story's start, never scripted). */
@@ -328,6 +330,9 @@ export type NetCall =
   | ['audioDispose', string]
   /** An analysis node read (an FFT's bins, a meter's level), as fakeAudio.ts reads it. */
   | ['audioRead', string]
+  /** `audioManager`'s microphone closed, and opened (refused with the error named, or null). */
+  | ['micClose', string]
+  | ['micOpen', string, string | null]
   | ['kernel', unknown]
   | ['dial', string]
   | ['subscribe', string, unknown, unknown]

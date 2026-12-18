@@ -238,9 +238,25 @@ pub trait Net: Send {
         48000.0
     }
     /// An analysis node's reading (`getValue()`): an FFT's `n` bins or a meter's level (`n` 1), in
-    /// dB, −∞ in silence. Silence without audio.
+    /// dB, −∞ in silence; a waveform's `n` samples, −1 to 1. Silence without audio (−∞ throughout:
+    /// a waveform caller reads none as 0).
     fn audio_read(&mut self, _node: &str, n: usize) -> Vec<f64> {
         vec![f64::NEG_INFINITY; n]
+    }
+    /// `audioManager.hasMicrophone`: the microphone open and started.
+    fn mic_live(&mut self) -> bool {
+        false
+    }
+    /// `audioManager.requestMicrophoneAccess()`: the microphone (re)opened, as a new source node
+    /// (the open one closed first); its name, or the error's name when it can't be (refused, none
+    /// there, no audio).
+    fn mic_request(&mut self) -> Result<String, String> {
+        Err("NotSupportedError".into())
+    }
+    /// `audioManager.microphoneSource`: the microphone's node, started or not (a refused one stays
+    /// until the next request).
+    fn mic_source(&mut self) -> Option<String> {
+        None
     }
     /// `output.clear()`, where the port has it (false where it hasn't: Chrome, the stories' fake).
     fn midi_clear(&mut self, _id: &str) -> bool {

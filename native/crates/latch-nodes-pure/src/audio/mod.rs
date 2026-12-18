@@ -8,6 +8,7 @@
 pub mod analyzer;
 pub mod bellows;
 pub mod defs;
+pub mod input;
 pub mod params;
 
 use indexmap::IndexMap;
@@ -53,6 +54,9 @@ pub struct Audio {
     /// `lastWritten` (`setParam`): each graph node's params as last written.
     written: HashMap<(String, &'static str), f64>,
     pub bellows: bellows::Manager,
+    /// Audio Input's `micFailedAt`, the page's: when a microphone request was last refused (ms
+    /// since 1970). Stop leaves it.
+    mic_failed_at: f64,
 }
 
 impl Audio {
@@ -348,5 +352,5 @@ const OWN: &[Ported] = &[
     Ported::new::<BellowsSpectral>("bellows-spectral").parity(Parity::Ulps(4)),
 ];
 
-/// The category's nodes: these, and Audio Analyzer's.
-pub const NODES: &[&[Ported]] = &[OWN, analyzer::NODES];
+/// The category's nodes: these, the analysis nodes' and Audio Input's.
+pub const NODES: &[&[Ported]] = &[OWN, analyzer::NODES, input::NODES];

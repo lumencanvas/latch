@@ -6,6 +6,28 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-19 (evening): Audio Input, Beat Detect, the Oscilloscope's audio; 50 flows (branch `rust-rework`)
+
+- **Audio Input** (`audio/input.rs`): the host's microphone through `Net::mic_live`,
+  `mic_request` and `mic_source`. The fake's `audioManager` now has one (fakeAudio.ts): a request
+  closes the open `UserMedia`, makes a new one and opens it, refused when a story says
+  (`{ micRefuse: 'NotAllowedError' }`, logged in `micOpen`), else granted. Before this every
+  recording refused it (the real manager was never initialized under the fake). The page-wide
+  3-second retry wait (`micFailedAt`) lives in the shared `Audio` state, which Stop leaves alone.
+  Its stories put the refusal last: `micFailedAt` is module state in TS and would carry into a
+  later story. **net.test.ts now passes a step's `dateNow` to `runNode`**: it was dropped before,
+  so net stories always read the real clock.
+- **Beat Detect** shares the analyser's FFT path (`feed`); its state lives in the node (TS clears
+  `beatState` on Stop and on delete, as `dispose` does). **Oscilloscope** now takes audio: an opaque
+  audio handle is an audio node (the old check looked for an object with `connect`), read through a
+  fake `Tone.Waveform` (amplitude, b/128 − 1; silence 0; the replay net keys the reading on the
+  node's kind).
+- `coverage.test.ts` also prints the flows short of one or two ports. The non-ML singles now:
+  equalizer (see-your-voice), mixer (midi-file-song), text-3d, environment-3d, particles-3d,
+  pick-3d, group-3d, splat-3d; CV pairs (cv-blur + cv-threshold, cv-grayscale + cv-corners,
+  cv-canny + cv-contours), audio-delay + reverb, lathe-3d + line-3d, physics-world + body.
+- 293 node types, 50 of 107 flows. Exact: audio-input 59, beat-detect 307, oscilloscope 396.
+
 ## 2026-12-19 (later still): Audio Analyzer; 48 flows (branch `rust-rework`)
 
 - **Audio Analyzer** (`audio/analyzer.rs`): Tone's `FFT` and `Meter` are host nodes now

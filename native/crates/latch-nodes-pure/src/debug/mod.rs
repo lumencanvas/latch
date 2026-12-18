@@ -2,6 +2,7 @@
 //! `graphExecutor` and `consoleExecutor` in src/renderer/engine/executors/debug.ts. Their views
 //! draw from these outputs; Console prints through the host.
 
+use latch_core::net::Net;
 use latch_core::registry::Ported;
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_value::number::to_js_string;
@@ -28,25 +29,80 @@ impl Node for Monitor {
     }
 }
 
-/// `oscilloscope`: a number signal for its view to plot. An audio input (an audio node, which
-/// has `connect`) is drawn from a Tone.js analyser, which needs the audio engine: not native yet.
+/// `oscilloscope` (engine/executors/debug.ts): a number signal for its view to plot, or an audio
+/// input's waveform, read from an analyser (`Tone.Waveform(256)`) it keeps on that input.
 #[derive(Default)]
-pub struct Oscilloscope;
+pub struct Oscilloscope {
+    /// `scopeAnalyzers`' entry: the analyser, and the audio it was last fed (kept when feeding a
+    /// new one threw, as the app keeps it).
+    waveform: Option<String>,
+    prev: Option<String>,
+}
+
+/// The analyser's samples.
+const WAVEFORM_SIZE: usize = 256;
+
+impl Oscilloscope {
+    /// `disposeAnalyzer(waveform, prevAudio)`: the analyser unfed and disposed.
+    fn release(&mut self, net: &mut dyn Net) {
+        if let Some(w) = self.waveform.take() {
+            if let Some(p) = &self.prev {
+                net.audio_disconnect(p, Some(&w));
+            }
+            net.audio_dispose(&w);
+        }
+    }
+}
 
 impl Node for Oscilloscope {
     fn run(&mut self, ctx: &mut Ctx<'_>) -> Result<Outputs, NodeError> {
-        if let Value::Object(o) = ctx.input("audio")
-            && o.contains_key("connect")
-        {
-            return Err(NodeError(
-                "the oscilloscope's audio input needs the audio engine, which isn't native yet".into(),
-            ));
+        let audio = ctx.input("audio").clone();
+        let source = crate::audio::audio_node(&audio).map(str::to_owned);
+        // `audio && typeof audio === 'object' && 'connect' in audio`.
+        if source.is_some() || matches!(&audio, Value::Object(o) if o.contains_key("connect")) {
+            let samples = match ctx.net() {
+                Some(net) => {
+                    if self.waveform.is_none() || source.is_none() || self.prev != source {
+                        self.release(net);
+                        let w = net.audio_new("Waveform", &Value::Num(WAVEFORM_SIZE as f64));
+                        self.waveform = Some(w.clone());
+                        let Some(src) = &source else {
+                            return Err(NodeError::new("audio.connect is not a function"));
+                        };
+                        net.audio_connect(src, &w, 0, 0);
+                        self.prev = Some(src.clone());
+                    }
+                    let w = self.waveform.clone().unwrap_or_default();
+                    net.audio_read(&w, WAVEFORM_SIZE)
+                }
+                // No audio host: a silent analyser.
+                None => vec![0.0; WAVEFORM_SIZE],
+            };
+            let samples = samples.into_iter().map(Value::Num).collect();
+            return Ok(outputs([
+                ("_input_waveform", Value::array(samples)),
+                ("_input_signal", Value::Null),
+                ("_mode", Value::from("audio")),
+            ]));
         }
+        // Audio unwired: the analyser let go.
+        if self.waveform.is_some()
+            && let Some(net) = ctx.net()
+        {
+            self.release(net);
+        }
+        self.waveform = None;
+        self.prev = None;
         let signal = match ctx.input("signal") {
             v if v.is_nullish() => Value::Num(0.0),
             v => v.clone(),
         };
         Ok(outputs([("_input_signal", signal), ("_input_waveform", Value::Null), ("_mode", Value::from("signal"))]))
+    }
+
+    fn dispose(&mut self, net: &mut dyn Net) {
+        self.release(net);
+        self.prev = None;
     }
 }
 

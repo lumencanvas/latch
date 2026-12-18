@@ -680,6 +680,8 @@ export class FakeNet {
       const port = this.midi.inputs.get(e.midiIn)
       if (!port) throw new Error(`story: no MIDI input ${e.midiIn}`)
       port.receive(e.bytes, e.timeStamp ?? 0)
+    } else if ('micRefuse' in e) {
+      this.audio.micRefusal = e.micRefuse
     } else if ('midiRefuse' in e) {
       this.midiRefusal = e.midiRefuse
     } else if ('serialPick' in e) {

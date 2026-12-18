@@ -131,6 +131,7 @@ vi.mock('tone', async (importOriginal) => {
     Signal: function Signal(...a: unknown[]) { return new (audio().Signal as unknown as new (...a: unknown[]) => object)(...a) },
     FFT: function FFT(...a: unknown[]) { return new (audio().FFT as unknown as new (...a: unknown[]) => object)(...a) },
     Meter: function Meter(...a: unknown[]) { return new (audio().Meter as unknown as new (...a: unknown[]) => object)(...a) },
+    Waveform: function Waveform(...a: unknown[]) { return new (audio().Waveform as unknown as new (...a: unknown[]) => object)(...a) },
     connect: (...a: unknown[]) => audio().connect(...a),
     getContext: () => audio().getContext(),
     start: () => audio().start(),
@@ -407,8 +408,10 @@ describe('vector grid tables', () => {
     // Warp's grid, saved as `points` because fifty number fields would be no use; EEG Classify's
     // trained model, which Train saves in its data; DMX Out's interface's USB ids, which Choose
     // interface… saves for kiosk mode; the voice nodes' Reverb Send, gone in 1.4.0, which flows
-    // saved before keep and `resolveVoiceConfig` still reads (the nodes zero it).
+    // saved before keep and `resolveVoiceConfig` still reads (the nodes zero it); Audio Input's
+    // Enabled, which it reads though no version declared it.
     const undeclaredControls: Record<string, string[]> = {
+      'audio-input': ['enabled'],
       'bellows-instrument': ['sendLevel'],
       'poly-voice': ['sendLevel'],
       'dmx-out': ['usb'],

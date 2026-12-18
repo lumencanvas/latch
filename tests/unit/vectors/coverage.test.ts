@@ -50,6 +50,7 @@ describe.skipIf(!process.env.LATCH_COVERAGE)('native coverage of the shipped flo
         `${native.size} node types native; ${full.length} of ${flowSnippets.length} shipped flows fully native: ${full.join(' ')}`,
         `blocking: ${[...blockers].sort((a, b) => b[1] - a[1]).slice(0, 30).map(([t, n]) => `${t} ${n}`).join(', ')}`,
         `ports in order of flows completed: ${order.join(', ')}`,
+        `short of one or two ports: ${missing.filter((f) => f.missing.size && f.missing.size <= 2).map((f) => `${f.id} (${[...f.missing].join(', ')})`).join('; ')}`,
       ].join('\n'),
     )
   })

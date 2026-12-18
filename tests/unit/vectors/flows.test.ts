@@ -106,6 +106,7 @@ vi.mock('tone', async (importOriginal) => {
     Signal: function Signal(...a: unknown[]) { return new (audio().Signal as unknown as new (...a: unknown[]) => object)(...a) },
     FFT: function FFT(...a: unknown[]) { return new (audio().FFT as unknown as new (...a: unknown[]) => object)(...a) },
     Meter: function Meter(...a: unknown[]) { return new (audio().Meter as unknown as new (...a: unknown[]) => object)(...a) },
+    Waveform: function Waveform(...a: unknown[]) { return new (audio().Waveform as unknown as new (...a: unknown[]) => object)(...a) },
     connect: (...a: unknown[]) => audio().connect(...a),
     getContext: () => audio().getContext(),
     start: () => audio().start(),

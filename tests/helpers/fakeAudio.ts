@@ -17,11 +17,15 @@
  * - `['audioSet', name, what, value]`: a param or property written (a Gain's `gain`).
  * - `['audioDispose', name]`.
  * - `['audioRead', name]`: an analysis node read (`getValue()`: an FFT's bins, a meter's level).
+ * - `['micClose', name]`, `['micOpen', name, refusal]`: `audioManager`'s microphone (a `UserMedia`,
+ *   made as `['audioNew', name, 'UserMedia', null]`) closed, and opened: refused with the error
+ *   named, or not (null), as the story set (`{ micRefuse }`; granted unless it says).
  * - `['kernel', message]`: a message posted to bellows' kernel.
  *
- * What a reading reads (`FakeAudio.read`): silence (−Infinity dB) when nothing but story sources
- * named `silence…` feed the node; otherwise noise in dB (`readNoise`), seeded by the node, what
- * feeds it and how many times it has been read. The native replay's host reads the same.
+ * What a reading reads (`FakeAudio.read`): silence when nothing but story sources named
+ * `silence…` feed the node (−Infinity dB, or 0 for a waveform); otherwise noise (`readNoise`),
+ * seeded by the node, what feeds it and how many times it has been read, in dB or, for a
+ * waveform, as amplitude. The native replay's host reads the same.
  */
 import type { NetCall } from './vectorFormat'
 import { readNoise } from './fakeGfx'
@@ -99,7 +103,7 @@ function nameOf(n: unknown): string {
 }
 
 /** Tone's `Gain`, `Signal`, `FFT` and `Meter` on `fake`: each logged as it's made, named in turn. */
-function toneClasses(fake: FakeAudio): { Gain: unknown; Signal: unknown; FFT: unknown; Meter: unknown } {
+function toneClasses(fake: FakeAudio): { Gain: unknown; Signal: unknown; FFT: unknown; Meter: unknown; Waveform: unknown } {
   class Gain extends ToneNode {
     readonly gain: FakeParam
     constructor(value = 1) {
@@ -143,7 +147,17 @@ function toneClasses(fake: FakeAudio): { Gain: unknown; Signal: unknown; FFT: un
       return fake.read(this.name, 1)[0]
     }
   }
-  return { Gain, Signal, FFT, Meter }
+  /** A waveform of `size` samples, −1 to 1. */
+  class Waveform extends ToneNode {
+    constructor(readonly size = 1024) {
+      super(fake, fake.next())
+      fake.log(['audioNew', this.name, 'Waveform', size])
+    }
+    getValue(): Float32Array {
+      return Float32Array.from(fake.read(this.name, this.size, true))
+    }
+  }
+  return { Gain, Signal, FFT, Meter, Waveform }
 }
 
 /** A running context of `fake`'s: its nodes logged, its clock the fake's. */
@@ -205,6 +219,10 @@ export class FakeAudio {
   /** What feeds each node, by name; and how many times each has been read. */
   private feeds = new Map<string, Set<string>>()
   private reads = new Map<string, number>()
+  /** `audioManager`'s microphone, whether it started, and how the next open goes (an error's name, or null). */
+  private mic: ToneNode | null = null
+  private micStarted = false
+  micRefusal: string | null = null
 
   constructor(log: Log) {
     this.log = (call) => {
@@ -219,9 +237,32 @@ export class FakeAudio {
       getContext: () => ({ rawContext: this.context }),
       start: async () => {},
     }
+    // eslint-disable-next-line @typescript-eslint/no-this-alias -- the getters' `this` is the manager
+    const self = this
     this.audioManager = {
       initialize: async () => {},
       getMasterOutput: () => this.master,
+      get hasMicrophone() {
+        return self.mic !== null && self.micStarted
+      },
+      get microphoneSource() {
+        return self.mic
+      },
+      // AudioManager's: the open one closed, a new `UserMedia` made and opened.
+      requestMicrophoneAccess: async () => {
+        if (this.mic) {
+          this.log(['micClose', this.mic.name])
+          this.mic = null
+        }
+        const mic = new ToneNode(this, this.next())
+        this.log(['audioNew', mic.name, 'UserMedia', null])
+        this.mic = mic
+        this.micStarted = false
+        this.log(['micOpen', mic.name, this.micRefusal])
+        if (this.micRefusal !== null) throw new DOMException('Permission denied', this.micRefusal)
+        this.micStarted = true
+        return mic
+      },
     }
     this.reset()
   }
@@ -248,17 +289,19 @@ export class FakeAudio {
   }
 
   /**
-   * An analysis node's reading, `n` values in dB, logged: −Infinity throughout when nothing feeds
-   * it but `silence…` sources; else noise seeded by the node, its feeds (sorted) and the read's
-   * count, each byte 0 → −Infinity and b → b/2 − 120 (−119.5 to 7.5 dB, exact in a Float32).
+   * An analysis node's reading, `n` values, logged: silence when nothing feeds it but `silence…`
+   * sources; else noise seeded by the node, its feeds (sorted) and the read's count. In dB (byte
+   * 0 → −Infinity, b → b/2 − 120: −119.5 to 7.5 dB), or for a waveform b/128 − 1 (silence 0),
+   * each exact in a Float32.
    */
-  read(name: string, n: number): number[] {
+  read(name: string, n: number, wave = false): number[] {
     this.log(['audioRead', name])
     const count = (this.reads.get(name) ?? 0) + 1
     this.reads.set(name, count)
     const feeds = [...(this.feeds.get(name) ?? [])].filter((f) => !f.startsWith('silence')).sort()
-    if (!feeds.length) return new Array<number>(n).fill(-Infinity)
-    return [...readNoise(`${name}<${feeds.join(',')}#${count}`, n)].map((b) => (b === 0 ? -Infinity : b / 2 - 120))
+    if (!feeds.length) return new Array<number>(n).fill(wave ? 0 : -Infinity)
+    const bytes = [...readNoise(`${name}<${feeds.join(',')}#${count}`, n)]
+    return bytes.map((b) => (wave ? b / 128 - 1 : b === 0 ? -Infinity : b / 2 - 120))
   }
 
   /** The next node's name. */
@@ -273,6 +316,9 @@ export class FakeAudio {
     this.sources.clear()
     this.feeds.clear()
     this.reads.clear()
+    this.mic = null
+    this.micStarted = false
+    this.micRefusal = null
     const master = new ToneNode(this, 'master') as ToneNode & { gain: FakeParam }
     master.gain = new FakeParam(master, 'gain', 1)
     this.master = master

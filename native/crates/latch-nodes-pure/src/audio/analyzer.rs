@@ -1,11 +1,12 @@
-//! `audio-analyzer` (registry/audio/audio-analyzer/node.ts): an FFT and a meter on its input, read
-//! every frame into Level, Bass, Mid and High and a 32-band spectrum.
+//! The analysis nodes, each an FFT on its input read every frame: `audio-analyzer`
+//! (registry/audio/audio-analyzer/node.ts: with a meter, into Level, Bass, Mid, High and a
+//! 32-band spectrum) and `beat-detect` (registry/audio/beat-detect/node.ts: beats in the bass).
 
 use super::{Audio, audio_node};
 use latch_core::net::Net;
 use latch_core::registry::{Parity, Ported};
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
-use latch_value::number::{js_max, js_min, js_pow, to_number};
+use latch_value::number::{js_max, js_min, js_pow, js_round, to_number};
 use latch_value::{Map, Value, math};
 
 /// The FFT's bins (`new Tone.FFT(256)`).
@@ -142,9 +143,119 @@ impl Node for AudioAnalyzer {
     }
 }
 
+/// `beat-detect`'s `beatState` entry: made at its first frame with audio, cleared on Stop and
+/// on delete.
+#[derive(Default)]
+struct Beat {
+    last_energy: f64,
+    threshold: f64,
+    last_beat_time: f64,
+    bpm: f64,
+    beat_times: Vec<f64>,
+}
+
+/// `beat-detect`: a beat where the bass's energy jumps over an adaptive threshold, and the tempo
+/// from the last ten beats.
+#[derive(Default)]
+pub struct BeatDetect {
+    state: Option<Beat>,
+}
+
+impl Node for BeatDetect {
+    fn run(&mut self, ctx: &mut Ctx<'_>) -> Result<Outputs, NodeError> {
+        let audio = ctx.input("audio").clone();
+        // Taken as they are: the arithmetic below coerces them as JS's does.
+        let sensitivity = to_number(&ctx.control_or("sensitivity", Value::Num(1.5)));
+        let min_interval = to_number(&ctx.control_or("minInterval", Value::Num(200.0)));
+        let decay = to_number(&ctx.control_or("decayRate", Value::Num(0.95)));
+        if !audio.truthy() {
+            return Ok(outputs([("beat", Value::Bool(false)), ("bpm", Value::Num(0.0)), ("energy", Value::Num(0.0))]));
+        }
+        let id = ctx.node_id.to_owned();
+        let source = audio_node(&audio).map(str::to_owned);
+        let (state, net, _) = ctx.shared_net::<Audio>();
+        let bins = match net {
+            Some(net) => {
+                let fft =
+                    state.node_or(net, format!("{id}_fft"), |net| net.audio_new("FFT", &Value::Num(FFT_SIZE as f64)));
+                feed(state, net, &id, source.as_deref(), &[&fft])?;
+                net.audio_read(&fft, FFT_SIZE)
+            }
+            None if source.is_some() => vec![f64::NEG_INFINITY; FFT_SIZE],
+            None => return Err(not_a_node()),
+        };
+        let now = ctx.performance_now();
+        let st = self.state.get_or_insert_with(Beat::default);
+
+        // The bass's energy: each bin's dB above −100, quieter none, as an RMS over 100.
+        let bass_end = (bins.len() as f64 * 0.15).floor();
+        let mut energy = 0.0;
+        let mut i = 0.0;
+        while i < bass_end {
+            let val = js_max(0.0, bins[i as usize] + 100.0);
+            energy += val * val;
+            i += 1.0;
+        }
+        energy = (energy / js_max(1.0, bass_end)).sqrt() / 100.0;
+
+        st.threshold = st.threshold * decay + energy * (1.0 - decay);
+        let is_beat =
+            energy > st.threshold * sensitivity && energy > st.last_energy && now - st.last_beat_time > min_interval;
+        if is_beat {
+            st.last_beat_time = now;
+            // After a gap longer than any beat (2 s) the tempo starts afresh.
+            if st.beat_times.last().is_some_and(|last| now - last > 2000.0) {
+                st.beat_times.clear();
+            }
+            st.beat_times.push(now);
+            if st.beat_times.len() > 10 {
+                st.beat_times.remove(0);
+            }
+            if st.beat_times.len() >= 2 {
+                let intervals: Vec<f64> = st.beat_times.windows(2).map(|w| w[1] - w[0]).collect();
+                let avg = intervals.iter().fold(0.0, |a, b| a + b) / intervals.len() as f64;
+                st.bpm = js_round(60000.0 / avg);
+                if st.bpm < 60.0 {
+                    st.bpm *= 2.0;
+                }
+                if st.bpm > 200.0 {
+                    st.bpm = js_round(st.bpm / 2.0);
+                }
+            }
+        }
+        st.last_energy = energy;
+        Ok(outputs([("beat", Value::Bool(is_beat)), ("bpm", Value::Num(st.bpm)), ("energy", Value::Num(energy))]))
+    }
+
+    fn dispose(&mut self, _net: &mut dyn Net) {
+        self.state = None;
+    }
+}
+
 /// `audio.connect(fft)` on something that isn't an audio node.
 fn not_a_node() -> NodeError {
     NodeError::new("audio.connect is not a function")
+}
+
+/// `source` into `into` (the node's analysers), when it isn't what they're fed already. What isn't
+/// a node never is (`prevInput !== audio`): it throws once the previous input is let go, and that
+/// is let go again each frame, being still the one kept.
+fn feed(state: &mut Audio, net: &mut dyn Net, id: &str, source: Option<&str>, into: &[&str]) -> Result<(), NodeError> {
+    let key = format!("{id}_input");
+    let prev = state.nodes.get(&key).cloned();
+    if source.is_none() || prev.as_deref() != source {
+        if let Some(prev) = &prev {
+            for to in into {
+                net.audio_disconnect(prev, Some(to));
+            }
+        }
+        let src = source.ok_or_else(not_a_node)?;
+        for to in into {
+            net.audio_connect(src, to, 0, 0);
+        }
+        state.nodes.insert(key, src.to_owned());
+    }
+    Ok(())
 }
 
 /// The FFT and meter made (once) and fed `source`, then read: the FFT's bins, the meter's level
@@ -160,20 +271,7 @@ fn read(
     // Set as it's made, and again whenever the control moves.
     state.set_param(net, &fft, "smoothing", smoothing);
     let meter = state.node_or(net, format!("{id}_meter"), |net| net.audio_new("Meter", &Value::Null));
-    let key = format!("{id}_input");
-    let prev = state.nodes.get(&key).cloned();
-    // `prevInput !== audio`: never so for what isn't a node, which throws once the previous
-    // input is let go (and is let go again each frame, being still the one kept).
-    if source.is_none() || prev.as_deref() != source {
-        if let Some(prev) = &prev {
-            net.audio_disconnect(prev, Some(&fft));
-            net.audio_disconnect(prev, Some(&meter));
-        }
-        let src = source.ok_or_else(not_a_node)?;
-        net.audio_connect(src, &fft, 0, 0);
-        net.audio_connect(src, &meter, 0, 0);
-        state.nodes.insert(key, src.to_owned());
-    }
+    feed(state, net, id, source, &[&fft, &meter])?;
     let bins = net.audio_read(&fft, FFT_SIZE);
     let level = net.audio_read(&meter, 1).first().copied().unwrap_or(f64::NAN);
     Ok((bins, level, net.audio_sample_rate()))
@@ -190,5 +288,8 @@ pub fn migrate(data: &Map, from: u32) -> Map {
     out
 }
 
-/// Its follower steps by `Math.exp`, the platform libm's in V8.
-pub const NODES: &[Ported] = &[Ported::new::<AudioAnalyzer>("audio-analyzer").parity(Parity::Ulps(4)).migrate(migrate)];
+/// Audio Analyzer's follower steps by `Math.exp`, the platform libm's in V8.
+pub const NODES: &[Ported] = &[
+    Ported::new::<AudioAnalyzer>("audio-analyzer").parity(Parity::Ulps(4)).migrate(migrate),
+    Ported::new::<BeatDetect>("beat-detect"),
+];
