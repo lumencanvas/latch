@@ -15,6 +15,7 @@
  *   changing values, once with defaults and once per option of each select control.
  */
 import { describe, expect, it, vi } from 'vitest'
+import * as THREE from 'three'
 import type { NodeSpec } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
 import { runNode, freshNodeState, type RunNodeOptions } from '../../helpers/testNode'
@@ -104,6 +105,17 @@ vi.mock('@/services/output/wakeLock', async (importOriginal) => ({
 }))
 // Audio: the fake's Tone pieces, master and Web Audio (tests/helpers/fakeAudio.ts), as in
 // net.test.ts. The rest of Tone is Tone's.
+// three.js itself, with its WebGLRenderer faked (tests/helpers/fakeThree.ts): the app's
+// ThreeRenderer runs as it is, and each draw is logged with the scene and camera described.
+vi.mock('three', async (importOriginal) => {
+  const three = await importOriginal<typeof import('three')>()
+  return {
+    ...three,
+    WebGLRenderer: function WebGLRenderer(params?: { canvas?: HTMLCanvasElement }) {
+      return output.fake!.three.renderer(three, params)
+    },
+  }
+})
 vi.mock('tone', async (importOriginal) => {
   const tone = await importOriginal<Record<string, unknown>>()
   const audio = () => output.fake!.audio.tone as Record<string, (...a: unknown[]) => unknown>
@@ -140,7 +152,51 @@ const PAIR_STR: unknown[] = ['', 'a', '3', '$&', 42, -0, NaN, null, undefined, [
 const PAIR_BOOL: unknown[] = [true, false, 1, 0, 'true', '', null, undefined, NaN]
 const PAIR_ANY: unknown[] = [0, -0, NaN, '', 'a', '3', true, null, undefined, [1, 2], { a: 1 }]
 
+/**
+ * A 3D port's typical value: a sentinel the case swaps for a fresh three.js object of that kind
+ * (`grid3d`), one per case, since a node may change what it's given (Transform 3D moves it). The
+ * editor wires a 3D port only to its own kind or to an `any` output, so the grid gives one an
+ * object of its kind, `null` or nothing, not the "any" values.
+ */
+const GRID_3D: Record<string, { $grid3d: string }> = Object.fromEntries(
+  ['object3d', 'scene3d', 'camera3d', 'material3d', 'light3d'].map((t) => [t, { $grid3d: t }]),
+)
+const SET_3D = (type: string): unknown[] => [GRID_3D[type], null, undefined]
+const SEQ_3D: (keyof typeof GRID_3D | null | undefined)[] = ['x', 'x', null, 'x', undefined, 'x', 'x', null, 'x', 'x', undefined, 'x']
+
+/** A fresh three.js object for a `GRID_3D` sentinel. */
+function grid3d(type: string): unknown {
+  switch (type) {
+    case 'object3d': {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0x4488ff }))
+      m.position.set(0.5, 0, 0)
+      return m
+    }
+    case 'scene3d': {
+      const scene = new THREE.Scene()
+      scene.background = new THREE.Color(0x202028)
+      scene.add(grid3d('object3d') as THREE.Object3D, new THREE.AmbientLight(0xffffff, 0.4))
+      return scene
+    }
+    case 'camera3d': {
+      const c = new THREE.PerspectiveCamera(50, 1, 0.1, 100)
+      c.position.set(0, 2, 5)
+      c.lookAt(0, 0, 0)
+      return c
+    }
+    case 'material3d':
+      return new THREE.MeshStandardMaterial({ color: 0xff8800, roughness: 0.3 })
+    case 'light3d': {
+      const l = new THREE.PointLight(0xffffff, 1.5)
+      l.position.set(2, 3, 1)
+      return l
+    }
+  }
+  throw new Error(`no grid object for ${type}`)
+}
+
 function pairSet(type: string): unknown[] {
+  if (type in GRID_3D) return SET_3D(type)
   if (type === 'number') return PAIR_NUM
   if (type === 'string') return PAIR_STR
   if (type === 'boolean' || type === 'trigger') return PAIR_BOOL
@@ -148,6 +204,7 @@ function pairSet(type: string): unknown[] {
 }
 
 function inputSet(type: string): unknown[] {
+  if (type in GRID_3D) return SET_3D(type)
   if (type === 'number') return NUM
   if (type === 'string') return STR
   if (type === 'boolean' || type === 'trigger') return BOOL
@@ -163,6 +220,7 @@ const GRID_TEXTURE = { $texture: 'grid' }
 const GRID_TEXTURE_SIZE: [number, number] = [320, 240]
 
 function typicalInput(type: string): unknown {
+  if (type in GRID_3D) return GRID_3D[type]
   if (type === 'number') return 0.37
   if (type === 'texture') return GRID_TEXTURE
   if (type === 'string') return 'abc'
@@ -218,6 +276,7 @@ const SEQ_ANY: unknown[] = [1, 'a', { a: 1 }, undefined, null, [1], 2, 2, 'b', -
 const SEQ_STR: unknown[] = ['a', '', 'b{a}', 3, null, undefined, 'c', 'c', [1], { x: 1 }, 'd', '$&']
 
 function seqValue(type: string, f: number): unknown {
+  if (type in GRID_3D) return SEQ_3D[f] === 'x' ? GRID_3D[type] : SEQ_3D[f]
   if (type === 'number') return SEQ_NUM[f]
   if (type === 'boolean' || type === 'trigger') return SEQ_TRIG[f]
   if (type === 'string') return SEQ_STR[f]
@@ -404,8 +463,17 @@ describe.skipIf(!recorder)('vector grid', () => {
     // The grid texture, also as a node's own sequences name it (`{ $texture: 'grid' }`).
     const isGridTexture = (v: unknown) =>
       v === GRID_TEXTURE || (typeof v === 'object' && v !== null && Object.keys(v).length === 1 && (v as { $texture?: unknown }).$texture === GRID_TEXTURE.$texture)
+    // This case's 3D objects, made on first use (outside the node's call, so three's uuid draws
+    // aren't the node's).
+    let objects = new Map<string, unknown>()
+    const object3d = (v: unknown) => {
+      const t = (v as { $grid3d?: string } | null)?.$grid3d
+      if (typeof t !== 'string') return v
+      if (!objects.has(t)) objects.set(t, grid3d(t))
+      return objects.get(t)
+    }
     const withTextures = (inputs: Record<string, unknown> | undefined) =>
-      inputs && Object.fromEntries(Object.entries(inputs).map(([k, v]) => [k, isGridTexture(v) ? fake.gfx.texture(GRID_TEXTURE.$texture) : v]))
+      inputs && Object.fromEntries(Object.entries(inputs).map(([k, v]) => [k, isGridTexture(v) ? fake.gfx.texture(GRID_TEXTURE.$texture) : object3d(v)]))
     for (let i = 0; i < cases.length; i++) {
       await teardown()
       // Store's values, MIDI File Player's songs and the picked files: a module's, which a fresh engine's native
@@ -416,6 +484,7 @@ describe.skipIf(!recorder)('vector grid', () => {
       clearAllOverrides()
       // The grid texture's size, which the replay learns from the case's first frame.
       if (textured) await fake.apply([{ texture: [GRID_TEXTURE.$texture, ...GRID_TEXTURE_SIZE] }])
+      objects = new Map()
       for (const frame of cases[i]) {
         try {
           await runNode(spec, { ...frame, inputs: withTextures(frame.inputs), nodeId: `grid-${i}` })

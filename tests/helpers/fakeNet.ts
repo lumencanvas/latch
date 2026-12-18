@@ -21,6 +21,7 @@ import { FakeDecks } from './fakeStreamDeck'
 import { FakeCameras } from './fakeCamera'
 import { FakeImages } from './fakeImage'
 import { FakeAudio } from './fakeAudio'
+import { FakeThree } from './fakeThree'
 import { FakeFiles } from './fakeFiles'
 import { isSampleId, sampleById, sampleUrl } from '@/services/assets/samples'
 import type { PointerState } from '@/services/input/pointer'
@@ -166,6 +167,8 @@ export class FakeNet {
   readonly images = new FakeImages((call) => this.calls.push(call))
   /** Tone, Web Audio and bellows' kernel (tests/helpers/fakeAudio.ts). */
   readonly audio = new FakeAudio((call) => this.calls.push(call))
+  /** three.js's WebGLRenderer, its draws logged (fakeThree.ts). */
+  readonly three = new FakeThree((call) => this.calls.push(call))
   /** The page's localStorage (stubbed in by the stories): writes are logged, reads aren't. */
   private locals = new Map<string, string>()
   readonly localStorage = ((net: FakeNet) => ({
@@ -900,6 +903,7 @@ export class FakeNet {
     this.padsFail = null
     this.windowOpen = false
     this.gfx.reset()
+    this.three.reset()
     this.conns.clear()
     this.publishes = []
     this.fetches = []

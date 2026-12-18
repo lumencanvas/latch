@@ -136,6 +136,17 @@ vi.mock('@/composables/useFlowHistory', () => ({
 }))
 // Audio: the fake's Tone pieces, master and Web Audio (tests/helpers/fakeAudio.ts), forwarded to the
 // fake in place (the mocks are made before it is). The rest of Tone is Tone's.
+// three.js itself, with its WebGLRenderer faked (tests/helpers/fakeThree.ts): the app's
+// ThreeRenderer runs as it is, and each draw is logged with the scene and camera described.
+vi.mock('three', async (importOriginal) => {
+  const three = await importOriginal<typeof import('three')>()
+  return {
+    ...three,
+    WebGLRenderer: function WebGLRenderer(params?: { canvas?: HTMLCanvasElement }) {
+      return output.fake!.three.renderer(three, params)
+    },
+  }
+})
 vi.mock('tone', async (importOriginal) => {
   const tone = await importOriginal<Record<string, unknown>>()
   const audio = () => output.fake!.audio.tone as Record<string, (...a: unknown[]) => unknown>

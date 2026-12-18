@@ -451,6 +451,12 @@ export type NetCall =
    * size, and its pixels' hash (`bytesHash`, FNV-1a over the RGBA bytes).
    */
   | ['gfxDataTexture', unknown, { w: number; h: number; pixels: string }]
+  /**
+   * A three.js draw (fakeThree.ts): the texture it made, then where it drew (a render target's
+   * name, size and depth, or `null` for the canvas), its size, the renderer's tone mapping,
+   * exposure, shadow map and output colour space, and the scene and camera described.
+   */
+  | ['threeRender', unknown, Record<string, unknown>]
   /** A camera frame uploaded into a texture (fakeGfx's `uploadVideo`): the `<video>` and its size. */
   | ['gfxVideo', unknown, { w: number; h: number; video: string }]
   /**

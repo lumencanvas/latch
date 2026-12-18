@@ -29,6 +29,7 @@ import path from 'node:path'
 import { afterAll, expect } from 'vitest'
 import { currentNodeErrors, errorEventsSince, errorRunStartSeq } from '@/engine/errorEvents'
 import type { ErrorSnapshot, NetCall, NetEvent, NetRecord, NodeVectorFile, VectorCase as Case, VectorFrame as Frame } from './vectorFormat'
+import { ThreeIds, describeThree, isThree } from './threeDescribe'
 
 export const VECTOR_FORMAT = 1
 
@@ -47,6 +48,18 @@ class Opaque extends Error {}
 export function wellFormed(s: string): string {
   return (s as unknown as { toWellFormed(): string }).toWellFormed()
 }
+
+/** Whether the `Math.random()` being answered was called by three.js's `generateUUID`. */
+function fromThreeUuid(): boolean {
+  const limit = Error.stackTraceLimit
+  Error.stackTraceLimit = 4
+  const stack = new Error().stack ?? ''
+  Error.stackTraceLimit = limit
+  return stack.includes('generateUUID')
+}
+
+/** The case being written's three.js object numbers (each case numbers its own from 1). */
+let threeIds = new ThreeIds()
 
 export function encodeValue(v: unknown, depth = 0): unknown {
   if (v === undefined) return { $undef: true }
@@ -78,6 +91,8 @@ export function encodeValue(v: unknown, depth = 0): unknown {
   if (proto === Uint8Array.prototype) return { $bytes: [...(v as Uint8Array)] }
   // A Float32Array (EEG blocks): its numbers, each tagged as a number is.
   if (proto === Float32Array.prototype) return { $f32: [...(v as Float32Array)].map((x) => encodeValue(x)) }
+  // A three.js scene object, material or geometry: what it draws (threeDescribe.ts).
+  if (isThree(v)) return { $three: describeThree(v, threeIds, (x) => encodeValue(x, depth + 1)) }
   if (proto !== Object.prototype && proto !== null) {
     throw new Opaque((v as { constructor?: { name?: string } }).constructor?.name ?? 'object')
   }
@@ -96,9 +111,14 @@ function encodeRecord(r: Record<string, unknown> | undefined): Record<string, un
   return out
 }
 
+/** Inputs written before the call (`VectorRecorder.encodeInputs`), or why they couldn't be. */
+export type EncodedInputs = { inputs: Record<string, unknown> } | { opaque: string }
+
 export interface RecordedRun {
   companion?: { node: string; id: string; controls: Record<string, unknown> }
   inputs?: Record<string, unknown>
+  /** The inputs as they were before the call, when the caller wrote them then. */
+  encodedInputs?: EncodedInputs
   controls?: Record<string, unknown>
   deltaTime: number
   totalTime: number
@@ -159,6 +179,13 @@ export interface VectorRecorder {
   wants(nodeType: string): boolean
   /** Run `fn`, noting what Math.random and the clocks gave it. */
   watch<T>(fn: () => T | Promise<T>): Promise<({ value: T } | { error: unknown }) & Readings>
+  /**
+   * A frame's inputs written before the call, when one holds a three.js object: the node it goes
+   * to can change it (transform-3d moves it), and the frame must hold it as it arrived. Other
+   * inputs are written after the call, as a story may fill one in during it (CONDUYT's board).
+   * Pass the result to `record` as `encodedInputs`.
+   */
+  encodeInputs(nodeType: string, nodeId: string, inputs: Record<string, unknown> | undefined): EncodedInputs | undefined
   record(nodeType: string, nodeId: string, run: RecordedRun): void
   reset(): void
   /** Record nothing from this test file: it mocks what the executors call, so its runs aren't the node's. */
@@ -180,9 +207,31 @@ export function installVectorRecorder(dir: string): void {
   // node type → cases, in the order they started
   const byType = new Map<string, Case[]>()
   // node id → the open case for it and the node type that owns it
-  const open = new Map<string, { type: string; c: Case }>()
+  const open = new Map<string, { type: string; c: Case; ids: ThreeIds }>()
   let testFile = ''
   let skipped = false
+
+  /** The open case for `nodeId`, or a new one if there is none or another type had it. */
+  const caseFor = (type: string, nodeId: string) => {
+    const state = expect.getState()
+    testFile ||= path.relative(process.cwd(), state.testPath ?? 'unknown')
+    let entry = open.get(nodeId)
+    if (!entry || entry.type !== type) {
+      const c: Case = {
+        test: state.currentTestName ?? '',
+        nodeId,
+        dirty: entry !== undefined,
+        opaque: false,
+        frames: [],
+      }
+      entry = { type, c, ids: new ThreeIds() }
+      open.set(nodeId, entry)
+      const list = byType.get(type) ?? []
+      list.push(c)
+      byType.set(type, list)
+    }
+    return entry
+  }
 
   const recorder: VectorRecorder = {
     wants,
@@ -194,7 +243,9 @@ export function installVectorRecorder(dir: string): void {
       const perfNow = perf?.now
       Math.random = () => {
         const d = random()
-        readings.draws.push(d)
+        // three.js draws four for each object's uuid (generateUUID), which a native 3D node,
+        // building no three.js objects, doesn't: not the node's draws.
+        if (!fromThreeUuid()) readings.draws.push(d)
         return d
       }
       Date.now = () => {
@@ -240,30 +291,28 @@ export function installVectorRecorder(dir: string): void {
     skipFile() {
       skipped = true
     },
+    encodeInputs(type, nodeId, inputs) {
+      const three = (v: unknown) => typeof v === 'object' && v !== null && isThree(v)
+      if (skipped || !wants(type) || !Object.values(inputs ?? {}).some((v) => three(v) || (Array.isArray(v) && v.some(three)))) return undefined
+      threeIds = caseFor(type, nodeId).ids
+      try {
+        return { inputs: encodeRecord(inputs) }
+      } catch (e) {
+        if (!(e instanceof Opaque)) throw e
+        return { opaque: e.message }
+      }
+    },
     record(type, nodeId, run) {
       if (skipped || !wants(type)) return
-      const state = expect.getState()
-      testFile ||= path.relative(process.cwd(), state.testPath ?? 'unknown')
-      let entry = open.get(nodeId)
-      if (!entry || entry.type !== type) {
-        const c: Case = {
-          test: state.currentTestName ?? '',
-          nodeId,
-          dirty: entry !== undefined,
-          opaque: false,
-          frames: [],
-        }
-        entry = { type, c }
-        open.set(nodeId, entry)
-        const list = byType.get(type) ?? []
-        list.push(c)
-        byType.set(type, list)
-      }
+      const entry = caseFor(type, nodeId)
+      threeIds = entry.ids
       const c = entry.c
       let frame: Frame
       try {
+        const pre = run.encodedInputs
+        if (pre && 'opaque' in pre) throw new Opaque(pre.opaque)
         frame = {
-          inputs: encodeRecord(run.inputs),
+          inputs: pre ? pre.inputs : encodeRecord(run.inputs),
           controls: encodeRecord(run.controls),
           dt: encodeValue(run.deltaTime),
           t: encodeValue(run.totalTime),

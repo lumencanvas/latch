@@ -1,0 +1,216 @@
+/**
+ * A three.js object as the vector files write it (`{ $three: … }`, see `encodeValue`): its kind and
+ * what changes the picture, which a native 3D node must build the same (docs/agents/plans/
+ * N9_3D_2026-12-18.md, step 3). Objects are numbered on first sight in a case (`id`), so a node
+ * that hands on the object it was given, or two meshes sharing a material, read as such; a later
+ * sight of an object already written in the same value is `{ id }` alone.
+ *
+ * Numbers are written as `encodeValue` writes them. Colours are their linear floats: `Color.set`
+ * converts sRGB through `Math.pow`, which V8 takes from the platform's libm, so a replay compares
+ * them within the node's ulps. A large array is its length and an FNV-1a hash of its bytes.
+ */
+import * as THREE from 'three'
+
+type Enc = (v: unknown) => unknown
+
+/** Arrays of up to this many numbers are written out; longer ones are hashed. */
+const INLINE = 48
+
+const MATERIAL_NUMBERS = [
+  'opacity', 'alphaTest', 'roughness', 'metalness', 'emissiveIntensity', 'envMapIntensity', 'clearcoat',
+  'clearcoatRoughness', 'transmission', 'thickness', 'ior', 'iridescence', 'sheen', 'sheenRoughness',
+  'specularIntensity', 'shininess', 'reflectivity', 'refractionRatio', 'size', 'linewidth', 'rotation',
+  'aoMapIntensity', 'normalScale', 'bumpScale', 'displacementScale', 'displacementBias', 'lightMapIntensity',
+] as const
+const MATERIAL_FLAGS = [
+  'transparent', 'wireframe', 'flatShading', 'depthTest', 'depthWrite', 'colorWrite', 'vertexColors',
+  'sizeAttenuation', 'toneMapped', 'fog', 'visible', 'dithering', 'premultipliedAlpha', 'alphaToCoverage',
+] as const
+const MATERIAL_ENUMS = ['side', 'shadowSide', 'blending', 'combine'] as const
+const MATERIAL_COLORS = ['color', 'emissive', 'specular', 'specularColor', 'sheenColor', 'attenuationColor'] as const
+const MATERIAL_MAPS = [
+  'map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'alphaMap', 'aoMap', 'envMap', 'bumpMap',
+  'displacementMap', 'lightMap', 'specularMap', 'gradientMap', 'clearcoatMap', 'clearcoatNormalMap',
+] as const
+const LIGHT_NUMBERS = ['intensity', 'distance', 'decay', 'angle', 'penumbra', 'width', 'height'] as const
+const CAMERA_NUMBERS = ['fov', 'aspect', 'near', 'far', 'zoom', 'focus', 'filmGauge', 'filmOffset', 'left', 'right', 'top', 'bottom'] as const
+const TEXTURE_NUMBERS = ['wrapS', 'wrapT', 'magFilter', 'minFilter', 'format', 'type', 'anisotropy', 'rotation', 'mapping'] as const
+const TEXTURE_FLAGS = ['flipY', 'generateMipmaps', 'premultiplyAlpha'] as const
+const SCENE_NUMBERS = ['backgroundBlurriness', 'backgroundIntensity', 'environmentIntensity'] as const
+
+/** FNV-1a over an array's bytes, as eight hex digits. */
+function hashBytes(a: ArrayBufferView): string {
+  const bytes = new Uint8Array(a.buffer, a.byteOffset, a.byteLength)
+  let h = 0x811c9dc5
+  for (const b of bytes) {
+    h ^= b
+    h = Math.imul(h, 0x01000193) >>> 0
+  }
+  return h.toString(16).padStart(8, '0')
+}
+
+/** Numbers in an array (a typed one or a plain one), written out or hashed. */
+function numbers(a: ArrayLike<number> & Partial<ArrayBufferView>, enc: Enc): unknown {
+  if (a.length <= INLINE) return Array.from(a, (x) => enc(x))
+  if (ArrayBuffer.isView(a)) return { length: a.length, hash: hashBytes(a as ArrayBufferView) }
+  return { length: a.length, hash: hashBytes(Float64Array.from(a)) }
+}
+
+const vec = (v: { x: number; y: number; z?: number; w?: number }, enc: Enc) =>
+  [v.x, v.y, ...(v.z === undefined ? [] : [v.z]), ...(v.w === undefined ? [] : [v.w])].map((x) => enc(x))
+const color = (c: THREE.Color, enc: Enc) => [enc(c.r), enc(c.g), enc(c.b)]
+
+/** Numbers and flags `obj` has, of those named. */
+function pick(obj: object, names: readonly string[], enc: Enc, into: Record<string, unknown>): void {
+  const o = obj as Record<string, unknown>
+  for (const k of names) {
+    const v = o[k]
+    if (typeof v === 'number' || typeof v === 'boolean') into[k] = enc(v)
+    else if (v instanceof THREE.Vector2) into[k] = vec(v, enc)
+  }
+}
+
+/**
+ * What `encodeValue` writes as `{ $three: … }` on a wire: scene objects, materials and geometries.
+ * A texture on a wire stays as it was (a recorder handle, or opaque); inside a material it is
+ * described.
+ */
+export function isThree(v: object): boolean {
+  const t = v as Record<string, unknown>
+  return !!(t.isObject3D || t.isMaterial || t.isBufferGeometry)
+}
+
+/** Numbers objects per case: `describe` with the same `seen` map across a case's values. */
+export class ThreeIds {
+  private ids = new WeakMap<object, number>()
+  private next = 1
+  id(o: object): [number, boolean] {
+    const known = this.ids.get(o)
+    if (known !== undefined) return [known, false]
+    this.ids.set(o, this.next)
+    return [this.next++, true]
+  }
+}
+
+/**
+ * `v` described. `enc` writes the numbers and anything else (a texture with a recorder handle, an
+ * image, userData). `written` holds what this value has already written in full.
+ */
+export function describeThree(v: object, ids: ThreeIds, enc: Enc, written = new Set<object>()): Record<string, unknown> {
+  const t = v as Record<string, unknown>
+  if (t.isColor) return { kind: 'Color', rgb: color(v as THREE.Color, enc) }
+  const [id] = ids.id(v)
+  if (written.has(v)) return { id }
+  written.add(v)
+  const d = (o: object) => describeThree(o, ids, enc, written)
+  const out: Record<string, unknown> = { id }
+
+  if (t.isTexture) {
+    const tex = v as THREE.Texture
+    out.kind = tex.constructor.name
+    const img = tex.image as unknown
+    if (tex instanceof THREE.DataTexture) {
+      const data = tex.image as { width: number; height: number; data: ArrayLike<number> | null }
+      out.size = [data.width, data.height]
+      if (data.data) out.data = numbers(data.data, enc)
+    } else if (img) out.image = enc(img)
+    pick(tex, TEXTURE_NUMBERS, enc, out)
+    pick(tex, TEXTURE_FLAGS, enc, out)
+    out.colorSpace = tex.colorSpace
+    out.repeat = vec(tex.repeat, enc)
+    out.offset = vec(tex.offset, enc)
+    out.version = tex.version
+    return out
+  }
+
+  if (t.isFog) {
+    const f = v as THREE.Fog & THREE.FogExp2
+    out.kind = f.isFogExp2 ? 'FogExp2' : 'Fog'
+    out.color = color(f.color, enc)
+    if (f.isFogExp2) out.density = enc(f.density)
+    else Object.assign(out, { near: enc(f.near), far: enc(f.far) })
+    return out
+  }
+
+  if (t.isBufferGeometry) {
+    const g = v as THREE.BufferGeometry & { parameters?: Record<string, unknown> }
+    out.kind = g.type
+    if (g.parameters) {
+      const p: Record<string, unknown> = {}
+      for (const [k, x] of Object.entries(g.parameters)) {
+        if (x instanceof THREE.Vector2 || x instanceof THREE.Vector3) p[k] = vec(x, enc)
+        else if (Array.isArray(x)) p[k] = x.map((e) => (e instanceof THREE.Vector2 || e instanceof THREE.Vector3 ? vec(e, enc) : enc(e)))
+        else if (x && typeof x === 'object') p[k] = { kind: (x as object).constructor.name }
+        else p[k] = enc(x)
+      }
+      out.parameters = p
+    } else {
+      const attrs: Record<string, unknown> = {}
+      for (const [name, a] of Object.entries(g.attributes)) {
+        const attr = a as THREE.BufferAttribute
+        attrs[name] = { itemSize: attr.itemSize, count: attr.count, normalized: attr.normalized, array: numbers(attr.array, enc) }
+      }
+      out.attributes = attrs
+      if (g.index) out.index = numbers(g.index.array, enc)
+      out.drawRange = [g.drawRange.start, enc(g.drawRange.count)]
+      if (g.groups.length) out.groups = g.groups.map((gr) => [gr.start, gr.count, gr.materialIndex ?? 0])
+    }
+    return out
+  }
+
+  if (t.isMaterial) {
+    const m = v as THREE.Material & Record<string, unknown>
+    out.kind = m.type
+    pick(m, MATERIAL_NUMBERS, enc, out)
+    pick(m, MATERIAL_FLAGS, enc, out)
+    pick(m, MATERIAL_ENUMS, enc, out)
+    for (const k of MATERIAL_COLORS) if (m[k] instanceof THREE.Color) out[k] = color(m[k], enc)
+    for (const k of MATERIAL_MAPS) if (m[k]) out[k] = d(m[k] as object)
+    return out
+  }
+
+  // An Object3D.
+  const o = v as THREE.Object3D
+  out.kind = o.type
+  if (o.name) out.name = o.name
+  out.position = vec(o.position, enc)
+  out.quaternion = vec(o.quaternion, enc)
+  out.scale = vec(o.scale, enc)
+  out.visible = o.visible
+  out.castShadow = o.castShadow
+  out.receiveShadow = o.receiveShadow
+  if (o.renderOrder) out.renderOrder = o.renderOrder
+  if (Object.keys(o.userData).length) out.userData = enc(o.userData)
+  const mesh = o as THREE.Mesh
+  if (mesh.geometry) out.geometry = d(mesh.geometry)
+  if (mesh.material) out.material = Array.isArray(mesh.material) ? mesh.material.map(d) : d(mesh.material)
+  const inst = o as THREE.InstancedMesh
+  if (inst.isInstancedMesh) {
+    out.count = inst.count
+    out.instanceMatrix = numbers(inst.instanceMatrix.array, enc)
+    if (inst.instanceColor) out.instanceColor = numbers(inst.instanceColor.array, enc)
+  }
+  const light = o as THREE.Light & { target?: THREE.Object3D; groundColor?: THREE.Color; shadow?: THREE.LightShadow }
+  if (light.isLight) {
+    pick(light, LIGHT_NUMBERS, enc, out)
+    out.color = color(light.color, enc)
+    if (light.groundColor) out.groundColor = color(light.groundColor, enc)
+    if (light.target) out.target = vec(light.target.position, enc)
+    const s = light.shadow
+    if (s) {
+      const cam: Record<string, unknown> = {}
+      pick(s.camera, CAMERA_NUMBERS, enc, cam)
+      out.shadow = { mapSize: vec(s.mapSize, enc), bias: enc(s.bias), normalBias: enc(s.normalBias), radius: enc(s.radius), camera: cam }
+    }
+  }
+  if ((o as THREE.Camera).isCamera) pick(o, CAMERA_NUMBERS, enc, out)
+  const scene = o as THREE.Scene
+  if (scene.isScene) {
+    if (scene.background) out.background = d(scene.background)
+    if (scene.environment) out.environment = d(scene.environment)
+    if (scene.fog) out.fog = d(scene.fog)
+    pick(scene, SCENE_NUMBERS, enc, out)
+  }
+  if (o.children.length) out.children = o.children.map(d)
+  return out
+}

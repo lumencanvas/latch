@@ -50,11 +50,15 @@ export interface Companion {
  * The vector recorder (tests/helpers/vectorRecorder.ts), present only when tests run with
  * `LATCH_VECTORS=<dir>`. Typed here so this file needs no Node imports (it's type-checked with src).
  */
+type EncodedInputsHook = { inputs: Record<string, unknown> } | { opaque: string }
 interface VectorRecorderHook {
   wants(nodeType: string): boolean
   watch<T>(fn: () => T | Promise<T>): Promise<({ value: T } | { error: unknown }) & { draws: number[]; dateNow: number[]; perfNow: number[] }>
+  /** The inputs written before the call, when one is a three.js object (the node may change it). */
+  encodeInputs(nodeType: string, nodeId: string, inputs: Record<string, unknown> | undefined): EncodedInputsHook | undefined
   record(nodeType: string, nodeId: string, run: {
     inputs?: Record<string, unknown>
+    encodedInputs?: EncodedInputsHook
     controls?: Record<string, unknown>
     deltaTime: number
     totalTime: number
@@ -112,8 +116,9 @@ async function runOnce(spec: NodeSpec, opts: RunNodeOptions): Promise<Map<string
   // Recording: the same call, watched for clock readings and Math.random draws, then written as a
   // frame with the button presses waiting for it (an input the frame doesn't carry).
   const presses = pendingPresses(nodeId)
+  const encodedInputs = rec.encodeInputs(spec.definition.id, nodeId, opts.inputs)
   const r = await rec.watch(() => spec.executor(ctx))
-  const base = { companion: opts.companion, inputs: opts.inputs, controls: opts.controls, deltaTime, totalTime, frameCount, draws: r.draws, dateNow: r.dateNow, perfNow: r.perfNow, presses, actions: opts.actions, stopped: opts.stopped, wired: opts.wired }
+  const base = { companion: opts.companion, inputs: opts.inputs, encodedInputs, controls: opts.controls, deltaTime, totalTime, frameCount, draws: r.draws, dateNow: r.dateNow, perfNow: r.perfNow, presses, actions: opts.actions, stopped: opts.stopped, wired: opts.wired }
   if ('error' in r) {
     rec.record(spec.definition.id, nodeId, { ...base, error: r.error })
     throw r.error
