@@ -8,6 +8,7 @@
 //! after the frame; here it lands as the node that asked returns, so a flow of two bellows nodes
 //! sees it one node sooner than the app does.
 
+use super::clock::{Scheduler, State, Transport};
 use super::defs::{Preset, defs};
 use super::params::{
     FxConfig, VoiceConfig, is_stepped_param, param_default, param_removals, param_updates, preset_macro_params,
@@ -30,8 +31,8 @@ const MAX_PENDING_NOTES: usize = 16;
 const DIRECT_PORTS: u32 = 16;
 /// `SILENT_OUTPUT`: an unwired channel plays here, connected to nothing.
 const SILENT_OUTPUT: u32 = DIRECT_PORTS;
-/// An eighth note at bellows' 120 bpm, its transport never started: `beatToSeconds(0.5)`.
-const EIGHTH: f64 = (60.0 * 0.5) / 120.0;
+/// An eighth note, in beats (`parseTime('8n')`).
+const EIGHTH_BEATS: f64 = 0.5;
 
 /// `EventKind`.
 const NOTE_ON: f64 = 0.0;
@@ -90,6 +91,10 @@ struct Instance {
     input_nodes: Vec<(u32, String)>,
     /// Deferred `removeChannel`s (`pendingRemovals`): set at, after, channel.
     removals: Vec<(f64, f64, u32)>,
+    /// Its clock: the transport and the scheduler its timer drives (only the Workstation plays
+    /// on it; a note's '8n' is measured on its tempo).
+    transport: Transport,
+    scheduler: Scheduler,
 }
 
 /// A direct port (`DirectPort`).
@@ -162,6 +167,7 @@ pub struct Manager {
     kernel_gen: u32,
     master_keep_alive: Option<String>,
     reverb_bus: Option<u32>,
+    delay_bus: Option<u32>,
     /// The timer clock (total time) as of the last bellows node or wait between frames.
     now: f64,
     voices: IndexMap<String, Voice>,
@@ -236,6 +242,8 @@ impl Manager {
             input_nodes: Vec::new(),
             removals: Vec::new(),
             tuning: Tuning::default12(),
+            transport: Transport::default(),
+            scheduler: Scheduler::default(),
         });
     }
 
@@ -324,18 +332,29 @@ impl Manager {
         g
     }
 
-    /// `note(note, { dur: '8n', vel })`.
+    /// `note(note, { dur: '8n', vel })`: the eighth on the transport's tempo.
     fn note(&mut self, net: &mut dyn Net, ch: u32, note: f64, vel: f64) {
         let at = net.audio_time() + 0.005;
-        let vel = clamp(vel, 0.0, 1.0);
         let inst = self.inst();
+        let dur = inst.transport.duration_seconds(EIGHTH_BEATS, at);
+        Self::note_events(net, inst, ch, note, vel, at, dur);
+    }
+
+    /// `noteEvents(channel, note, { at, dur, vel })`: on at `at`, off `dur` seconds later.
+    fn note_events(net: &mut dyn Net, inst: &mut Instance, ch: u32, note: f64, vel: f64, at: f64, dur: f64) {
+        let vel = clamp(vel, 0.0, 1.0);
         let freq = inst.tuning.freq_of(note);
         let id = f64::from(inst.next_note);
         inst.next_note += 1;
         Self::post_events(
             net,
-            vec![event(at, NOTE_ON, ch, id, freq, vel), event(at + EIGHTH, NOTE_OFF, ch, id, 0.0, 0.0)],
+            vec![event(at, NOTE_ON, ch, id, freq, vel), event(at + dur, NOTE_OFF, ch, id, 0.0, 0.0)],
         );
+    }
+
+    /// `inst.note(midi, { at, dur: { seconds }, vel })`.
+    pub fn play_note(&mut self, net: &mut dyn Net, ch: u32, note: f64, vel: f64, at: f64, seconds: f64) {
+        Self::note_events(net, self.inst(), ch, note, vel, at, seconds);
     }
 
     /// `on(note, vel)`: the note's id.
@@ -497,6 +516,158 @@ impl Manager {
         let b = self.bus(net, vec![fx_spec("fdn", None)], 0.4);
         self.reverb_bus = Some(b);
         b
+    }
+
+    /// `ensureDelayBus(b)`: the shared stereo delay send, its times set by `tuneDelayBus`.
+    fn ensure_delay_bus(&mut self, net: &mut dyn Net) -> u32 {
+        if let Some(b) = self.delay_bus {
+            return b;
+        }
+        let params = Map::from_iter(
+            [("timeL", 0.375), ("timeR", 0.5), ("feedback", 0.35), ("mix", 1.0)].map(|(k, v)| (k.to_owned(), num(v))),
+        );
+        let b = self.bus(net, vec![fx_spec("delay", Some(&params))], 0.8);
+        self.delay_bus = Some(b);
+        b
+    }
+
+    /// `sharedReverbBus()`: none while no kernel is up.
+    pub fn reverb_bus(&mut self, net: &mut dyn Net) -> Option<u32> {
+        self.instance.is_some().then(|| self.ensure_reverb_bus(net))
+    }
+
+    /// `sharedDelayBus()`.
+    pub fn delay_bus(&mut self, net: &mut dyn Net) -> Option<u32> {
+        self.instance.is_some().then(|| self.ensure_delay_bus(net))
+    }
+
+    /// `tuneDelayBus(bpm)`: a dotted eighth on the left, a quarter on the right.
+    pub fn tune_delay_bus(&mut self, net: &mut dyn Net, bpm: f64) {
+        let Some(bus) = self.delay_bus(net) else { return };
+        if bpm.is_nan() || bpm <= 0.0 {
+            return;
+        }
+        let beat = 60.0 / bpm;
+        for (name, value) in [("timeL", (beat * 0.75).min(3.8)), ("timeR", beat.min(3.8))] {
+            net.kernel_post(&obj([
+                ("type", Value::from("busFxParam")),
+                ("busId", num(bus)),
+                ("fxIndex", num(0)),
+                ("name", Value::from(name)),
+                ("value", num(value)),
+            ]));
+        }
+    }
+
+    // ── For the Workstation (services/audio/workstation/workstationManager.ts) ───────────────
+
+    /// `kernelGeneration()`.
+    pub fn kernel_generation(&self) -> u32 {
+        self.kernel_gen
+    }
+
+    /// `currentBellows() !== null`.
+    pub fn has_kernel(&self) -> bool {
+        self.instance.is_some()
+    }
+
+    /// `acquireBellows()` for a caller that lands on its own: boots as the node returns
+    /// ([`Manager::land_boot`]) unless a kernel is up.
+    pub fn want_kernel(&mut self) {
+        if self.instance.is_none() {
+            self.boot_asked = true;
+        }
+    }
+
+    /// `b.voice(engineId, params)`: the channel.
+    pub fn new_voice(&mut self, net: &mut dyn Net, engine: &str, params: Map) -> u32 {
+        self.voice(net, engine, params)
+    }
+
+    /// `inst.fx(...chain)`.
+    pub fn channel_fx(net: &mut dyn Net, ch: u32, chain: &[(String, Option<Map>)]) {
+        Self::fx_chain(net, ch, chain.iter().map(|(e, p)| fx_spec(e, p.as_ref())).collect());
+    }
+
+    pub fn channel_gain(net: &mut dyn Net, ch: u32, gain: f64) {
+        Self::gain(net, ch, gain);
+    }
+
+    pub fn channel_pan(net: &mut dyn Net, ch: u32, pan: f64) {
+        Self::pan(net, ch, pan);
+    }
+
+    pub fn channel_send(net: &mut dyn Net, ch: u32, bus: u32, level: f64) {
+        Self::send(net, ch, bus, level);
+    }
+
+    /// `inst.param(name, value)`.
+    pub fn channel_param(&mut self, net: &mut dyn Net, ch: u32, name: &str, value: f64) {
+        self.param(net, ch, name, value);
+    }
+
+    /// `inst.dispose({ releaseSeconds })`.
+    pub fn free_channel(&mut self, net: &mut dyn Net, ch: u32, release: f64) {
+        self.dispose_channel(net, ch, release);
+    }
+
+    /// `releaseDirectPorts(nodeId)`.
+    pub fn release_ports(&mut self, net: &mut dyn Net, id: &str) {
+        self.release_direct_ports(net, id);
+    }
+
+    /// `releaseKernelIfIdle()`.
+    pub fn release_if_idle(&mut self, net: &mut dyn Net) {
+        self.release_kernel_if_idle(net);
+    }
+
+    /// `b.clock.at(subdivision, cb)` for node `owner`: the subscription.
+    pub fn clock_at(&mut self, subdivision: f64, owner: &str) -> u64 {
+        self.inst().scheduler.at(subdivision, owner)
+    }
+
+    /// The unsubscribe `clock.at` gave.
+    pub fn clock_off(&mut self, sub: u64) {
+        if let Some(inst) = self.instance.as_mut() {
+            inst.scheduler.off(sub);
+        }
+    }
+
+    /// `b.bpm(value)`.
+    pub fn clock_bpm(&mut self, net: &mut dyn Net, bpm: f64) {
+        let now = net.audio_time();
+        self.inst().transport.set_bpm(bpm, now);
+    }
+
+    /// `b.swing(amount, subdivision)`.
+    pub fn clock_swing(&mut self, amount: f64, subdivision: f64) {
+        self.inst().transport.set_swing(amount, subdivision);
+    }
+
+    /// `b.start()`: beat 0 50 ms on.
+    pub fn clock_start(&mut self, net: &mut dyn Net) {
+        let now = net.audio_time();
+        let inst = self.inst();
+        inst.scheduler.rewind();
+        inst.transport.start(now + 0.05);
+    }
+
+    /// `currentBellows()?.stop()`: the transport stopped and the kernel told to drop what's queued.
+    pub fn clock_stop(&mut self, net: &mut dyn Net) {
+        let Some(inst) = self.instance.as_mut() else { return };
+        inst.transport.stop();
+        net.kernel_post(&obj([("type", Value::from("panic"))]));
+    }
+
+    /// The 25 ms timer (`scheduler.tick(ctx.currentTime)` while the transport runs): the clock
+    /// callbacks it makes, in order, as (subscriber, tick seconds).
+    pub fn clock_tick(&mut self, net: &mut dyn Net) -> Vec<(String, f64)> {
+        let Some(inst) = self.instance.as_mut() else { return Vec::new() };
+        if inst.transport.state != State::Running {
+            return Vec::new();
+        }
+        let now = net.audio_time();
+        inst.scheduler.tick(&mut inst.transport, now)
     }
 
     /// `engineDefault(engine, name)`: bellows' catalog, then LATCH's table.
@@ -948,8 +1119,11 @@ impl Manager {
 
     // ── Lifecycle ───────────────────────────────────────────────────────────
 
+    /// A Workstation with its clock running (`registerKernelClient`'s count) holds a subscription.
     fn kernel_in_use(&self) -> bool {
-        !self.voices.is_empty() || !self.fx.is_empty()
+        !self.voices.is_empty()
+            || !self.fx.is_empty()
+            || self.instance.as_ref().is_some_and(|i| !i.scheduler.is_empty())
     }
 
     /// `releaseKernelIfIdle()`.
@@ -975,6 +1149,7 @@ impl Manager {
         self.boot_asked = false;
         self.waiting.clear();
         self.reverb_bus = None;
+        self.delay_bus = None;
         self.routed.clear();
         if let Some(k) = self.master_keep_alive.take() {
             net.audio_dispose(&k);

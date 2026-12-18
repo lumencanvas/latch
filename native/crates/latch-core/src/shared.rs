@@ -34,6 +34,10 @@ pub trait Shared: Any + Send {
     /// Replays call it only before a Stop between frames (the timers due by then fire first);
     /// otherwise what happened between frames is played at the next one.
     fn between_frames(&mut self, _net: &mut dyn Net, _now_ms: f64) {}
+    /// At the start of each frame, before any node: what the browser's timers did since the last
+    /// frame (bellows' clock timer, which schedules notes ahead). `now_ms` as in
+    /// [`Shared::between_frames`]. A replay calls it once a frame, after the audio clock moves.
+    fn frame_start(&mut self, _net: &mut dyn Net, _now_ms: f64) {}
     /// Work Stop set going is still running (a board's cleanup draining before its port
     /// closes): a live host keeps calling [`Shared::between_frames`] until it isn't.
     fn busy(&self) -> bool {
@@ -100,6 +104,10 @@ impl SharedState {
 
     pub fn between_frames(&mut self, net: &mut dyn Net, now_ms: f64) {
         self.items.iter_mut().for_each(|(_, s)| s.between_frames(net, now_ms));
+    }
+
+    pub fn frame_start(&mut self, net: &mut dyn Net, now_ms: f64) {
+        self.items.iter_mut().for_each(|(_, s)| s.frame_start(net, now_ms));
     }
 
     pub fn busy(&self) -> bool {

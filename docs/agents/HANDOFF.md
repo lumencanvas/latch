@@ -6,6 +6,43 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-18 (late night): Bellows Workstation on bellows' clock; 328 node types, 64 flows (branch `rust-rework`)
+
+- **Bellows Workstation** (`audio/workstation/`): the composer (seeded mulberry32 streams, the
+  Markov chains with `Object.entries`' key order, Euclidean patterns, the song forms, every
+  style's drums, bass, chords, arpeggio and lead), the tracks (normalising a saved or wired list,
+  macros, a track's own rhythm, density's stable hash, the harmony a third under) and the
+  manager (voices built and rebuilt per track, the mix and macros only where they changed, the
+  delay bus tuned to the tempo, the pending hits and heard position read back, New Seed, GC and
+  Stop) are the TS's, in its order.
+- **bellows' clock** (`audio/clock.rs`): the transport (tempo map of step changes, swing,
+  `scheduleHorizon`) and the lookahead scheduler, in the kernel's `Instance`. A note's `'8n'` is
+  now measured on the transport's tempo, as bellows does (the same 0.25 s until a Workstation sets
+  one). The kernel stays up while a Workstation's clock runs (`registerKernelClient`).
+- **The clock timer in recordings:** bellows runs `scheduler.tick(ctx.currentTime)` on a 25 ms
+  `setInterval`, which a browser fires as it likes between frames. fakeAudio.ts keeps that one
+  interval and runs it once at the start of each frame (`tickClocks`, after the frame's time is
+  set and its timers fire); natively `Shared::frame_start` (new) does the same, in the engine's
+  frame and the net replay. Every other interval is the page's.
+- Stories: a synthwave band played and edited (energy, a level inlet, tracks added, a sound
+  swapped and rung out, macros set and reset, paused, New Seed while running, unwired, Stop); the
+  Ember kit on tracks of their own rhythm with a wired seed, a style by name and a wired role list;
+  whole pieces at 220 bpm (frames 1 s apart, so the window reaches 1.5 s ahead) of Lo-fi into its
+  second cycle, Folk, Ambient, House, Draw, Strike and Synthwave; frames 1 s apart then 0.1 s (the
+  window shrinking); and lists that aren't. 477 frames exact; seed-band 6000 outputs exact.
+- Sabotage, batched: the catch-up reach (352 differ), the gap's decay (8), the tempo re-set on a
+  new piece (23), a macro's reset (1), density's hash (5), `Object.entries`' order of negative keys
+  (266), a track's own hit keeping the later note (33). The heard position's `>` against `>=` isn't
+  observable (a float time never lands on the frame's).
+- `migrate` (1.0's part switches to tracks) natively, checked against the app's in
+  `native/defs/migrations.json` (four new cases).
+- The gallery's seed-band is native. Flows keep the context's clock at 0, so there the band
+  schedules its first 16th and nothing comes due: the stories carry the timing.
+- The node's unit test runs against a stand-in manager, so it skips recording (`skipFile`); the
+  grid leaves it to its stories, as the other nodes on bellows' shared kernel (`KERNEL_NODES`).
+- Not checked by a replay: GC of a playing Workstation (retire with a 1 s release, then the
+  kernel let go of when idle); mirrored.
+
 ## 2026-12-18 (night): Duck and Wavetable; 327 node types, 63 flows (branch `rust-rework`)
 
 - **Duck** (`audio/duck.rs`): the Follower into the WaveShaper into the Gain's gain, the curve

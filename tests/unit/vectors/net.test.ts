@@ -254,7 +254,7 @@ const usesConduyt = (story: Step[]): boolean =>
  * frame that began it (natively the host boots it at the end of the node's run).
  */
 // Audio stories each get a fresh bellowsjs (its boot count and interned params are per page).
-const AUDIO_NODES = new Set(['audio-output', 'bellows-instrument', 'synth', 'poly-voice', 'bellows-reverb', 'bellows-modulation', 'bellows-delay', 'bellows-dynamics', 'bellows-filter', 'bellows-saturator', 'bellows-eq', 'bellows-spectral'])
+const AUDIO_NODES = new Set(['audio-output', 'bellows-instrument', 'synth', 'poly-voice', 'bellows-reverb', 'bellows-modulation', 'bellows-delay', 'bellows-dynamics', 'bellows-filter', 'bellows-saturator', 'bellows-eq', 'bellows-spectral', 'bellows-workstation'])
 /** Nodes on a worklet of LATCH's own (an audio tap, the Looper's), made after their first frame. */
 const WORKLET_NODES = new Set(['loudness', 'key-detect', 'audio-features', 'looper', 'audio-code'])
 const usesBluetooth = (story: Step[]): boolean => story.some((s) => s.net?.some((e) => 'bleDevice' in e))
@@ -456,6 +456,7 @@ describe.skipIf(!recorder)('network stories', () => {
             if (timersAt !== undefined && bluetooth) await settle()
             timersAt = t * 1000
             fake.audio.time = t
+            fake.audio.tickClocks()
             if (step.stop) {
               await settle()
               stopNodes()

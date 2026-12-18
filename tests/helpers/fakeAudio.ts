@@ -645,8 +645,14 @@ class LooperNode extends FakeAudioNode {
   }
 }
 
+/** The page's own timers, for every `setInterval` but bellows' clock (see `FakeAudio.tickClocks`). */
+const realSetInterval = globalThis.setInterval
+const realClearInterval = globalThis.clearInterval
+
 export class FakeAudio {
   private made = 0
+  /** bellows' clock timers (each kernel's 25 ms `setInterval`), run by `tickClocks`. */
+  private clocks = new Map<object, () => void>()
   /** The master gain (`audioManager.getMasterOutput()`) and the speakers. */
   master!: ToneNode & { gain: FakeParam }
   destination!: FakeAudioNode
@@ -809,6 +815,7 @@ export class FakeAudio {
   /** A fresh page's audio: nothing made, the master and speakers there (unlogged), the clock at 0. */
   reset(): void {
     this.made = 0
+    this.clocks.clear()
     this.taps.clear()
     loadingModules.length = 0
     this.time = 0
@@ -831,5 +838,27 @@ export class FakeAudio {
     g.BaseAudioContext = FakeBaseAudioContext
     g.AudioNode = FakeAudioNode
     g.AudioWorkletNode = workletNode(this)
+    // bellows' clock timer is kept for `tickClocks`; every other interval is the page's.
+    g.setInterval = ((fn: () => void, ms?: number, ...args: unknown[]) => {
+      if (ms === 25 && /bellowsjs/.test(new Error().stack ?? '')) {
+        const id = {}
+        this.clocks.set(id, fn)
+        return id
+      }
+      return realSetInterval(fn, ms, ...args)
+    }) as typeof setInterval
+    g.clearInterval = ((id?: unknown) => {
+      if (!(typeof id === 'object' && id !== null && this.clocks.delete(id))) realClearInterval(id as number)
+    }) as typeof clearInterval
+  }
+
+  /**
+   * bellows' clock timer, run once (its lookahead scheduler, `scheduler.tick(ctx.currentTime)`
+   * while the transport runs). A browser runs the 25 ms timer as it likes between frames; a
+   * recording runs it once at the start of each frame, after the frame's time is set and its
+   * timers have fired, as the native host does (`Shared::frame_start`).
+   */
+  tickClocks(): void {
+    for (const tick of [...this.clocks.values()]) tick()
   }
 }

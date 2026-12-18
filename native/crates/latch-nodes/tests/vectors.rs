@@ -216,6 +216,9 @@ fn replay() {
                     // The audio clock reads the frame's time from its start, Stop's teardown included
                     // (net.test.ts sets the fake's before stopping).
                     net.set_audio_time(num(&frame["t"]));
+                    // bellows' clock timer, once a frame from its start (fakeAudio.ts `tickClocks`),
+                    // after the timers due by then.
+                    shared.frame_start(&mut net, num(&frame["t"]) * 1000.0);
                     if frame["stopped"] == json!(true) {
                         shared.between_frames(&mut net, num(&frame["t"]) * 1000.0);
                         node.dispose(&mut net);

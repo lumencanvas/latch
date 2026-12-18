@@ -395,12 +395,22 @@ describe('native node definitions (npm run docs:native)', () => {
       [{ preset: 'plasma', code: starting }, 1],
       [{ preset: 'plasma', code: ` ${starting}` }, 1],
     ]
-    const cases = shaderCases.map(([data, from]) => ({
-      type: 'shader',
+    // Bellows Workstation's 1.0 part switches (only `false` mutes a part).
+    const workstationCases: Array<[Record<string, unknown>, number]> = [
+      [{ seed: 'rain', drums: false, bassOn: true, chordsOn: false, leadOn: true, arpOn: false, style: 'lofi' }, 1],
+      [{ seed: 'rain' }, 1],
+      [{ drums: 0, bassOn: 'no', chordsOn: null, leadOn: false, tracks: 'old', level: 0.5, _dynamicInputs: 5 }, 1],
+      [{ drums: false, seed: 'rain' }, 2],
+    ]
+    const cases = [
+      ...shaderCases.map(([data, from]) => ['shader', data, from] as const),
+      ...workstationCases.map(([data, from]) => ['bellows-workstation', data, from] as const),
+    ].map(([type, data, from]) => ({
+      type,
       from,
       data: encodeValue(data),
-      out: encodeValue(shader.migrate!({ ...data }, from)),
-      keys: Object.keys(shader.migrate!({ ...data }, from)),
+      out: encodeValue(nodeSpecs[type].migrate!({ ...data }, from)),
+      keys: Object.keys(nodeSpecs[type].migrate!({ ...data }, from)),
     }))
     const text = `[\n${cases.map((c) => JSON.stringify(c)).join(',\n')}\n]\n`
     await expect(text).toMatchFileSnapshot(resolve(ROOT, 'native/defs/migrations.json'))

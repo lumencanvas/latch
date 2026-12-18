@@ -398,7 +398,9 @@ describe('vector grid tables', () => {
     // {{time}} and {{frame}} win over inputs of those names; Graph's points past the first, ports
     // its view adds as Points goes up (to 8).
     const graphPoints = [1, 2, 3, 4, 5, 6, 7].flatMap((i) => [`x${i}`, `y${i}`])
-    const undeclared: Record<string, string[]> = { template: ['time', 'frame'], graph: graphPoints }
+    // The Workstation's level inlets, one per track (`_dynamicInputs`).
+    const levels = Array.from({ length: 8 }, (_, i) => `level_t${i + 1}`)
+    const undeclared: Record<string, string[]> = { template: ['time', 'frame'], graph: graphPoints, 'bellows-workstation': levels }
     // Read though undeclared (the engine hands an executor all of a node's data): Visual
     // Gamepad's touches, which its component writes to `node.data.interactive`; Transform 2D's
     // pivot, which it reads but declares no control for (so only saved data can set it); Mesh
@@ -449,7 +451,7 @@ describe('vector grid tables', () => {
  * page: each would need its own copy of bellowsjs, thousands of imports. Their stories
  * (`node.vectors.ts`) take them through odd values instead.
  */
-const KERNEL_NODES = ['bellows-instrument', 'synth', 'poly-voice', 'bellows-delay', 'bellows-dynamics', 'bellows-eq', 'bellows-filter', 'bellows-modulation', 'bellows-reverb', 'bellows-saturator', 'bellows-spectral']
+const KERNEL_NODES = ['bellows-instrument', 'synth', 'poly-voice', 'bellows-delay', 'bellows-dynamics', 'bellows-eq', 'bellows-filter', 'bellows-modulation', 'bellows-reverb', 'bellows-saturator', 'bellows-spectral', 'bellows-workstation']
 
 /**
  * Nodes left to their stories (their generated cases skipped): CLASP Connection dials on its own

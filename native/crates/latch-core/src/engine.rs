@@ -386,6 +386,7 @@ impl Engine {
         self.clock.frame(now_ms);
         self.net.frame(now_ms);
         let total = (now_ms - self.start_ms) / 1000.0;
+        self.shared.frame_start(self.net.as_mut(), now_ms - self.start_ms);
         self.shared.begin_frame();
         self.run_all(delta, total);
         self.shared.end_frame();

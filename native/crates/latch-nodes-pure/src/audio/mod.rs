@@ -9,6 +9,7 @@ pub mod analysis;
 pub mod analyzer;
 pub mod audio_code;
 pub mod bellows;
+pub mod clock;
 pub mod defs;
 pub mod duck;
 pub mod effects;
@@ -20,6 +21,7 @@ pub mod pitch;
 pub mod tap;
 pub mod tone;
 pub mod tuning;
+pub mod workstation;
 
 use indexmap::IndexMap;
 use latch_core::net::Net;
@@ -75,6 +77,8 @@ pub struct Audio {
     pitch: IndexMap<String, pitch::PitchState>,
     /// `wavetableState`: each Wavetable's oscillator, disposed after the EQs.
     wavetable: IndexMap<String, duck::Wavetable>,
+    /// The Bellows Workstations (workstationManager.ts), their hooks after bellows' and the fx's.
+    pub workstations: workstation::Workstations,
     /// Audio Input's `micFailedAt`, the page's: when a microphone request was last refused (ms
     /// since 1970). Stop leaves it.
     mic_failed_at: f64,
@@ -214,6 +218,7 @@ impl Shared for Audio {
             }
         }
         self.bellows.gc(net, valid);
+        self.workstations.gc(&mut self.bellows, net, valid);
     }
 
     /// `disposeAllAudioNodes`, `disposeAllBellows`, `disposeAllFx`.
@@ -236,10 +241,20 @@ impl Shared for Audio {
         }
         self.knobs.clear();
         self.bellows.dispose_all(net);
+        self.workstations.dispose_all(&mut self.bellows, net);
     }
 
     fn between_frames(&mut self, net: &mut dyn Net, now_ms: f64) {
         self.bellows.fire_timers(net, now_ms / 1000.0);
+    }
+
+    /// The timers due since the last frame, then bellows' clock timer: what it schedules plays
+    /// into the Workstations it calls back.
+    fn frame_start(&mut self, net: &mut dyn Net, now_ms: f64) {
+        self.bellows.fire_timers(net, now_ms / 1000.0);
+        for (owner, t) in self.bellows.clock_tick(net) {
+            self.workstations.tick(&mut self.bellows, net, &owner, t);
+        }
     }
 }
 
@@ -490,4 +505,5 @@ pub const NODES: &[&[Ported]] = &[
     looper::NODES,
     audio_code::NODES,
     duck::NODES,
+    workstation::NODES,
 ];
