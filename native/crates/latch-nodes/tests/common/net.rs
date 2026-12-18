@@ -795,14 +795,26 @@ impl RecordedNet {
 
     /// What the node did this frame, against the frame's `net.calls`: `None` when they agree.
     pub fn mismatch(&mut self, frame: &J) -> Option<String> {
+        self.compare_calls(frame, 0).err()
+    }
+
+    /// The same, with numbers in the calls allowed `ulps` apart, as the node's outputs are (a
+    /// frequency the node worked out with `Math.pow`, which V8 takes from the platform's libm).
+    pub fn compare_calls(&mut self, frame: &J, ulps: u64) -> Result<super::Cmp, String> {
         let got = std::mem::take(&mut self.calls);
         let expected: Vec<Value> = frame["net"]["calls"]
             .as_array()
             .map(|calls| calls.iter().map(|c| decode(c).unwrap()).collect())
             .unwrap_or_default();
-        let same = expected.len() == got.len()
-            && expected.iter().zip(&got).all(|(e, g)| matches!(super::compare(e, g, 0), super::Cmp::Exact));
-        (!same).then(|| format!("network calls: expected {expected:?}, got {got:?}"))
+        let cmp = if expected.len() == got.len() {
+            super::merge(expected.iter().zip(&got).map(|(e, g)| super::compare(e, g, ulps)))
+        } else {
+            super::Cmp::Diff
+        };
+        match cmp {
+            super::Cmp::Diff => Err(format!("network calls: expected {expected:?}, got {got:?}")),
+            c => Ok(c),
+        }
     }
 
     /// To every subscriber still listening.

@@ -291,13 +291,13 @@ fn replay() {
                         (None, Err(e)) => Err(format!("unexpected error {e:?}")),
                         (None, Ok(out)) => compare_outputs(&frame["out"], out, p),
                     };
-                    let outcome = match fed
-                        .or_else(|| draws.mismatch())
-                        .or_else(|| clock.mismatch())
-                        .or_else(|| net.mismatch(frame))
-                    {
+                    let calls = net.compare_calls(frame, p.parity.ulps());
+                    let outcome = match fed.or_else(|| draws.mismatch()).or_else(|| clock.mismatch()) {
                         Some(m) => Err(m),
-                        None => outcome,
+                        None => match (outcome, calls) {
+                            (Err(m), _) | (_, Err(m)) => Err(m),
+                            (Ok(a), Ok(b)) => Ok(merge([a, b].into_iter())),
+                        },
                     };
                     match outcome {
                         Ok(Cmp::Exact) => st.exact += 1,

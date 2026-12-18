@@ -29,6 +29,12 @@ QuickJS (submodule, quickjs-ng 0.17.0). Run `git submodule update --init` after 
   a bug but is by design (three.c's `test_project_table.c` checks for it); `info.skipped` is the
   check for dropped draws.
 
+- **CI caught a platform difference** (run 50224920246, both Linux jobs): V8's `Math.pow` is the
+  platform's libm, so bellows-instrument's note 63 sends 311.1269837220809 Hz on Linux and
+  311.12698372208087 on macOS (and natively). The ten audio nodes now allow 4 ulps, and the
+  replay compares a node's network and kernel calls within its ulp allowance, as it does its
+  outputs.
+
 Next: the recorders' three.js scene log, then scene-3d, camera-3d and render-3d natively.
 
 ## 2026-12-18: the first ten audio nodes native, and the 3D plan (branch `rust-rework`)

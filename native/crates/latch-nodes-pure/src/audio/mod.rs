@@ -11,7 +11,7 @@ pub mod params;
 
 use indexmap::IndexMap;
 use latch_core::net::Net;
-use latch_core::registry::Ported;
+use latch_core::registry::{Parity, Ported};
 use latch_core::shared::Shared;
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_value::number::{js_pow, to_number};
@@ -262,15 +262,19 @@ fx_nodes! {
     BellowsSpectral: ["pitchshift", "freeze", "blur", "robot", "whisper", "denoise"];
 }
 
+/// Each works numbers out with `Math.pow` (a note's frequency, a level's gain, an exponential
+/// parameter's value), which V8 takes from the platform's libm: Linux's and macOS's differ by an
+/// ulp on some (note 63's 311.12698372208087 Hz is ...809 on Linux), and `js_pow` is musl's. So
+/// what they send the kernel is compared within a few ulps, as their outputs would be.
 pub const NODES: &[Ported] = &[
-    Ported::new::<AudioOutput>("audio-output").no_outputs("it plays through the master"),
-    Ported::new::<BellowsInstrument>("bellows-instrument"),
-    Ported::new::<BellowsDelay>("bellows-delay"),
-    Ported::new::<BellowsDynamics>("bellows-dynamics"),
-    Ported::new::<BellowsEq>("bellows-eq"),
-    Ported::new::<BellowsFilter>("bellows-filter"),
-    Ported::new::<BellowsModulation>("bellows-modulation"),
-    Ported::new::<BellowsReverb>("bellows-reverb"),
-    Ported::new::<BellowsSaturator>("bellows-saturator"),
-    Ported::new::<BellowsSpectral>("bellows-spectral"),
+    Ported::new::<AudioOutput>("audio-output").no_outputs("it plays through the master").parity(Parity::Ulps(4)),
+    Ported::new::<BellowsInstrument>("bellows-instrument").parity(Parity::Ulps(4)),
+    Ported::new::<BellowsDelay>("bellows-delay").parity(Parity::Ulps(4)),
+    Ported::new::<BellowsDynamics>("bellows-dynamics").parity(Parity::Ulps(4)),
+    Ported::new::<BellowsEq>("bellows-eq").parity(Parity::Ulps(4)),
+    Ported::new::<BellowsFilter>("bellows-filter").parity(Parity::Ulps(4)),
+    Ported::new::<BellowsModulation>("bellows-modulation").parity(Parity::Ulps(4)),
+    Ported::new::<BellowsReverb>("bellows-reverb").parity(Parity::Ulps(4)),
+    Ported::new::<BellowsSaturator>("bellows-saturator").parity(Parity::Ulps(4)),
+    Ported::new::<BellowsSpectral>("bellows-spectral").parity(Parity::Ulps(4)),
 ];
