@@ -16,22 +16,22 @@ pub const IDENTITY: M4 = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0,
 /// `Object3D.DEFAULT_UP`.
 pub const UP: V3 = [0.0, 1.0, 0.0];
 
-fn length(v: V3) -> f64 {
+pub fn length(v: V3) -> f64 {
     (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt()
 }
 
-fn length_sq(v: V3) -> f64 {
+pub fn length_sq(v: V3) -> f64 {
     v[0] * v[0] + v[1] * v[1] + v[2] * v[2]
 }
 
 /// `normalize()`: `divideScalar(length || 1)`, which multiplies by the reciprocal.
-fn normalize(v: V3) -> V3 {
+pub fn normalize(v: V3) -> V3 {
     let l = length(v);
     let s = 1.0 / if l == 0.0 || l.is_nan() { 1.0 } else { l };
     [v[0] * s, v[1] * s, v[2] * s]
 }
 
-fn cross(a: V3, b: V3) -> V3 {
+pub fn cross(a: V3, b: V3) -> V3 {
     [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 }
 

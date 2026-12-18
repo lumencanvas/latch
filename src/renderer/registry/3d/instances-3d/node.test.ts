@@ -82,6 +82,15 @@ describe('instances-3d (Instances 3D)', () => {
     near(copy(mesh, 1).p, 4, 5, 6)
   })
 
+  it('a raycast finds the copies where they are now, not where they were first picked', async () => {
+    const ray = new THREE.Raycaster(new THREE.Vector3(5, 0, 10), new THREE.Vector3(0, 0, -1))
+    const mesh = meshOf(await frame({ size: 1 }, { positions: [[0, 0, 0]] }))
+    mesh.updateMatrixWorld()
+    expect(ray.intersectObject(mesh)).toEqual([]) // measures its bounding sphere, at the origin
+    expect(meshOf(await frame({ size: 1 }, { positions: [[5, 0, 0]] }))).toBe(mesh)
+    expect(ray.intersectObject(mesh)[0]?.instanceId).toBe(0)
+  })
+
   it('grows its buffer in steps, not every frame; a new shape rebuilds it in the same place', async () => {
     const first = meshOf(await frame({ count: 10 }))
     const scene = new THREE.Scene()

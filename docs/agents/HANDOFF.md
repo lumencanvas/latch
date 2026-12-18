@@ -6,6 +6,29 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-18 (afternoon): Pick 3D; 323 node types, 62 flows (branch `rust-rework`)
+
+- **Pick 3D** (`latch-gfx/src/pick3d.rs`, `latch_core::three::pick`): three r187's raycast
+  natively, step for step: the camera's ray (its projection rebuilt from its props and inverted),
+  world matrices, the Mesh, InstancedMesh, Line, LineLoop, LineSegments and Points raycasts with
+  their bounding-sphere early outs, and the watertight triangle test over Float32 vertices built
+  as three's generators build them (Box, Plane, Sphere, Cylinder, Cone, Torus, Lathe, Octahedron,
+  Tetrahedron, and `applyMatrix4` after), or read from a line's buffer. What pick-3d would throw
+  away (hidden, `noPick`, helpers) is skipped before the cast, which picks the same. A tube, text
+  or a loaded model's geometry is an error natively for now. point-at-it-3d is native.
+- **App fix, for main too:** Instances 3D left its InstancedMesh's bounding sphere as first
+  measured, so once its copies moved Pick 3D tested where they had been. It now clears it after
+  each update (regression test in its node.test.ts).
+- New grid kinds (tests/helpers/grid3d.ts): `shapes3d` (one of each geometry, named, plus a hidden
+  plane, a `noPick` group, a helper, a box with a material per face), `ortho3d` and `filmcam3d`
+  (zoomed, film offset).
+- Checks: pick-3d 966 frames exact, every kind of object hit; point-at-it-3d 6591 outputs exact
+  and 9 within tolerance (upstream sin/cos), none differ. The flow's Pointer sits at (0, 0) with
+  no mouse, so no frame of it hits: the grid is what checks hits. Sabotage: Dice's per-face
+  materials read as one (7 frames caught).
+- Next, none waiting on a call: particles-3d, text-3d, splat-3d, physics (Rapier is Rust: worth a
+  spike on whether its native build replays the wasm one exactly), bellows-workstation, gltf.
+
 ## 2026-12-18 (midday): Environment 3D; 322 node types, 61 flows (branch `rust-rework`)
 
 - **Environment 3D** (`latch-gfx/src/environment3d.rs` reads the controls;

@@ -18,6 +18,7 @@ pub mod lut;
 pub mod nodes;
 pub mod outputs;
 mod overlay;
+pub mod pick3d;
 pub mod presets;
 pub mod probe;
 pub mod projection;
@@ -38,6 +39,7 @@ pub const NODES: &[&[Ported]] = &[
     nodes::NODES,
     three3d::NODES,
     environment3d::NODES,
+    pick3d::NODES,
     shapes3d::NODES,
     effects::NODES,
     outputs::NODES,

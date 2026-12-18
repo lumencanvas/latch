@@ -13,6 +13,7 @@ pub mod color;
 pub mod describe;
 pub mod environment;
 pub mod math;
+pub mod pick;
 
 use crate::net::Net;
 use crate::shared::Shared;

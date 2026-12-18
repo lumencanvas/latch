@@ -224,6 +224,7 @@
   "parse-float",
   "parse-int",
   "pass-if",
+  "pick-3d",
   "pitch-detect",
   "pixel-at",
   "plane-3d",
