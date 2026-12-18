@@ -121,6 +121,13 @@ jobs:
         working-directory: native
         run: cargo test --locked -- --nocapture
 
+      # three.c, QuickJS and the webgpu.h they draw on (latch-three's gpu feature), built and
+      # linked on Linux (libthree.a calls back into Rust, which GNU ld resolves in order). The
+      # render test needs a GPU adapter, so it skips here.
+      - name: latch-three (gpu)
+        working-directory: native
+        run: cargo test --locked -p latch-three --features gpu -- --nocapture
+
   # The same replay on arm64 Linux (where a Pi runs it: float maths can differ by architecture),
   # and the `latch` a Pi would run, built on Ubuntu 22.04 so its glibc (2.35) is older than Pi
   # OS Bookworm's (docs/agents/plans/RUST_REMAINING_2026-12-15.md, D). Without `ble`, `gamepad`
