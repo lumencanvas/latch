@@ -13,10 +13,17 @@
  * `['drawImage', texture, …]`. A render target's texture (`properties.get(texture).__webglTexture`)
  * is the name of the last draw into it.
  *
- * Anything else a node asks of the renderer (its GL context, post effects' passes) throws, so a
- * case that needs it shows up as unrecorded rather than recorded wrong.
+ * Render 3D's post effects (`PostFx`, services/visual/postfx.ts) are faked too ([`fakePostFx`]):
+ * their draw is logged as one, with `effects` added, `{ plan, size, ao?, dof?, bloom?, vignette? }`:
+ * the composer's passes in order, its size as given, and each pass's settings as `PostFx` sets
+ * them (`dof: [focus, aperture / 1000, maxBlur, width / height]`, `bloom: [strength, radius,
+ * threshold]`, `ao: [radius, intensity]`, `vignette: darkness`), the pixels being the host's.
+ *
+ * Anything else a node asks of the renderer (its GL context) throws, so a case that needs it shows
+ * up as unrecorded rather than recorded wrong.
  */
 import type * as THREE from 'three'
+import type * as PostFxModule from '@/services/visual/postfx'
 import type { NetCall } from './vectorFormat'
 import { holdTexture } from './fakeCanvas'
 import { ThreeIds, describeThree } from './threeDescribe'
@@ -61,6 +68,8 @@ export class FakeThree {
     let ratio = 1
     /** Each render target texture's last draw (what `properties.get` answers). */
     const made = new WeakMap<object, object>()
+    /** The post effects the next draw goes through ([`fakePostFx`]). */
+    let effects: unknown
     const r = {
       domElement: canvas,
       shadowMap: { enabled: false, type: T.PCFShadowMap, autoUpdate: true, needsUpdate: false },
@@ -97,6 +106,7 @@ export class FakeThree {
             colorSpace: r.outputColorSpace,
             scene: describeThree(scene, ids, enc),
             camera: describeThree(camera, ids, enc),
+            ...(effects !== undefined ? { effects } : {}),
           },
         ] as unknown as NetCall)
         if (target) {
@@ -109,7 +119,42 @@ export class FakeThree {
       },
       getContext: unrecorded('the GL context'),
       dispose() {},
+      /** A draw through post effects ([`fakePostFx`]). */
+      renderEffects(scene: THREE.Scene, camera: THREE.Camera, fx: unknown) {
+        effects = fx
+        try {
+          r.render(scene, camera)
+        } finally {
+          effects = undefined
+        }
+      },
     }
     return r as unknown as THREE.WebGLRenderer
   }
+}
+
+/**
+ * `PostFx` for the recorders, given the real module: its draw is the fake renderer's, logged with
+ * the effects as the composer would draw them (see the top of this file).
+ */
+export function fakePostFx(fx: typeof PostFxModule): typeof PostFxModule.PostFx {
+  class PostFx {
+    constructor(private readonly renderer: THREE.WebGLRenderer) {}
+
+    render(scene: THREE.Scene, camera: THREE.Camera, width: number, height: number, s: PostFxModule.PostFxSettings): void {
+      const effects = {
+        plan: fx.passPlan(s),
+        size: [width, height],
+        ...(s.ao ? { ao: [s.aoRadius, s.aoIntensity] } : {}),
+        ...(s.dof ? { dof: [s.focus, s.aperture / 1000, s.maxBlur, width / height] } : {}),
+        ...(s.bloom ? { bloom: [s.bloomStrength, s.bloomRadius, s.bloomThreshold] } : {}),
+        ...(s.vignette ? { vignette: s.vignetteAmount } : {}),
+      }
+      const r = this.renderer as unknown as { renderEffects(scene: THREE.Scene, camera: THREE.Camera, fx: unknown): void }
+      fx.withToneMapping(this.renderer, s, () => r.renderEffects(scene, camera, effects))
+    }
+
+    dispose(): void {}
+  }
+  return PostFx as unknown as typeof PostFxModule.PostFx
 }

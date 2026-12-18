@@ -25,6 +25,7 @@ pub mod shared;
 mod store;
 pub mod subflow_default;
 mod subflow_sync;
+pub mod three;
 pub mod time_zone;
 pub mod trigger;
 pub mod trust;

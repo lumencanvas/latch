@@ -147,6 +147,12 @@ vi.mock('three', async (importOriginal) => {
     },
   }
 })
+// Render 3D's post effects: the fake renderer's draw with the effects logged (fakeThree.ts).
+vi.mock('@/services/visual/postfx', async (importOriginal) => {
+  const fx = await importOriginal<typeof import('@/services/visual/postfx')>()
+  const { fakePostFx } = await import('../../helpers/fakeThree')
+  return { ...fx, PostFx: fakePostFx(fx) }
+})
 vi.mock('tone', async (importOriginal) => {
   const tone = await importOriginal<Record<string, unknown>>()
   const audio = () => output.fake!.audio.tone as Record<string, (...a: unknown[]) => unknown>

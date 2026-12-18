@@ -34,6 +34,10 @@ import { disposeAll3DNodes } from '@/registry/3d/shared'
 import { runNode } from '../../helpers/testNode'
 import type { NodeSpec } from '@/engine/defineNode'
 
+// It mocks the 3D renderer, so its runs aren't the app's: the vector grid's are what the native
+// replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
+
 const meshOf = async (
   spec: NodeSpec,
   id: string,

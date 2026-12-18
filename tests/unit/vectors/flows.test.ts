@@ -58,16 +58,36 @@ import { snippetToDoc } from '@/utils/llmReference'
 import { FORMAT_VERSION, migrateToExport, type LatchFlowDoc } from '@/services/fileFormat'
 import type { FlowState } from '@/stores/flows'
 import { prepareNodes } from '../../helpers/nodeStories'
-import { encodeValue, VECTOR_FORMAT } from '../../helpers/vectorRecorder'
+import { encodeValue, freshThreeIds, fromThreeUuid, VECTOR_FORMAT } from '../../helpers/vectorRecorder'
 import { FakeGfx } from '../../helpers/fakeGfx'
 import { installFakeCanvas } from '../../helpers/fakeCanvas'
 import { FakeCameras, installFakeVideo } from '../../helpers/fakeCamera'
 import { FakeImages, installFakeImage } from '../../helpers/fakeImage'
 import { FakeAudio } from '../../helpers/fakeAudio'
+import { FakeThree } from '../../helpers/fakeThree'
 import { settle } from '../../helpers/fakeNet'
 import type { FlowFrame, FlowVectorFile, RecordedStep, ScriptStep } from '../../helpers/vectorFormat'
 
 const gfx = vi.hoisted(() => ({ renderer: undefined as unknown }))
+// three.js itself, its WebGLRenderer faked (tests/helpers/fakeThree.ts) as the grid has it: the
+// app's ThreeRenderer runs on real scenes, and each flow numbers its draws from 1, as a native
+// run's host does (its log isn't kept: a flow's outputs are what's compared).
+const threes = vi.hoisted(() => ({ fake: undefined as unknown as FakeThree }))
+vi.mock('three', async (importOriginal) => {
+  const three = await importOriginal<typeof import('three')>()
+  return {
+    ...three,
+    WebGLRenderer: function WebGLRenderer(params?: { canvas?: HTMLCanvasElement }) {
+      return threes.fake.renderer(three, params)
+    },
+  }
+})
+// Render 3D's post effects: the fake renderer's draw with the effects logged (fakeThree.ts).
+vi.mock('@/services/visual/postfx', async (importOriginal) => {
+  const fx = await importOriginal<typeof import('@/services/visual/postfx')>()
+  const { fakePostFx } = await import('../../helpers/fakeThree')
+  return { ...fx, PostFx: fakePostFx(fx) }
+})
 // Audio (tests/helpers/fakeAudio.ts), as net.test.ts has it: Tone's pieces, the master and Web
 // Audio are the flow's fake (its log isn't kept: a flow's outputs are what's compared), and each
 // flow with an audio node gets a fresh bellowsjs, as a native run starts fresh.
@@ -234,6 +254,9 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
   // reads.
   let flowGfx = new FakeGfx(() => {})
   installFakeCanvas((ops, rect) => flowGfx.canvasRead(ops, rect))
+  threes.fake = new FakeThree(() => {})
+  // A browser's, which happy-dom lacks: the 3D nodes test `instanceof WebGLTexture` first.
+  vi.stubGlobal('WebGLTexture', class WebGLTexture {})
   // A 640 × 480 camera, which the native replay's host has too when nothing is scripted.
   let cameras = new FakeCameras(() => {})
   Object.defineProperty(navigator, 'mediaDevices', { get: () => cameras.mediaDevices, configurable: true })
@@ -268,6 +291,10 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
     let recorded = recordedIds(flow)
     const activeDoc = file.exportedFlows.find((d) => d.flow.id === flow.id) ?? file.exportedFlows[0]
 
+    threes.fake.reset()
+    // Its three.js objects numbered in the order its outputs are written, frame by frame, as the
+    // replay describes them.
+    freshThreeIds()
     const audio = new FakeAudio(() => {})
     audio.reset()
     audio.install()
@@ -280,12 +307,12 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
     const spy = vi.spyOn(performance, 'now').mockImplementation(() => clock)
     const dateSpy = vi.spyOn(Date, 'now').mockImplementation(() => Math.floor(DATE_ORIGIN + clock))
     // Every Math.random() of a frame, in the order nodes drew them: the native engine is handed
-    // the same numbers.
+    // the same numbers. three.js's uuid draws aren't a node's (vectorRecorder.ts).
     const random = Math.random
     let draws: number[] = []
     const randomSpy = vi.spyOn(Math, 'random').mockImplementation(() => {
       const d = random()
-      if (!host.quiet) draws.push(d)
+      if (!host.quiet && !fromThreeUuid(8)) draws.push(d)
       return d
     })
     // A restart step calls start(), which would schedule the requestAnimationFrame loop.

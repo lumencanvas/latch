@@ -60,6 +60,61 @@ pub struct Shader(pub u64);
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Reader(pub u64);
 
+/// One `renderer.render(scene, camera)` of the 3D renderer (`ThreeRenderer`'s `WebGLRenderer`), with
+/// the renderer's state as the draw finds it.
+pub struct ThreeDraw<'a> {
+    pub three: &'a crate::three::Three,
+    pub scene: u32,
+    pub camera: u32,
+    /// The render target drawn into (`rt-<n>`, numbered as made, its size as given and whether it
+    /// keeps depth), or `None` for the 3D canvas.
+    pub target: Option<(String, Value, Value, bool)>,
+    /// The target's size as given, or the canvas's.
+    pub size: [Value; 2],
+    /// `renderer.toneMapping` (three's constant) and `toneMappingExposure`.
+    pub tone_mapping: f64,
+    pub exposure: f64,
+    /// Render 3D's post effects, when the draw goes through them.
+    pub effects: Option<PostEffects>,
+}
+
+/// Render 3D's post effects (`PostFx`, services/visual/postfx.ts): three's `EffectComposer`, a
+/// pass for each effect on, each with the settings `PostFx` gives it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PostEffects {
+    /// The composer's size as Render 3D gives it (its controls, unconverted).
+    pub size: [Value; 2],
+    /// `GTAOPass`: radius and blend intensity.
+    pub ao: Option<[f64; 2]>,
+    /// `BokehPass`: focus, aperture (three's: the control's / 1000), max blur and aspect.
+    pub dof: Option<[f64; 4]>,
+    /// `UnrealBloomPass`: strength, radius and threshold.
+    pub bloom: Option<[f64; 3]>,
+    /// `VignetteShader`, after the output pass: darkness (its offset 1).
+    pub vignette: Option<f64>,
+}
+
+impl PostEffects {
+    /// `passPlan`: the passes in order (the output pass tone maps and converts to sRGB).
+    pub fn plan(&self) -> Vec<&'static str> {
+        let mut p = vec!["render"];
+        if self.ao.is_some() {
+            p.push("ao");
+        }
+        if self.dof.is_some() {
+            p.push("dof");
+        }
+        if self.bloom.is_some() {
+            p.push("bloom");
+        }
+        p.push("output");
+        if self.vignette.is_some() {
+            p.push("vignette");
+        }
+        p
+    }
+}
+
 /// The renderer's calls the effect nodes make, and the host's own.
 pub trait Gfx: Send {
     /// `setTime(t)`: the time `iTime` reads. It also begins the pointer's frame
@@ -127,6 +182,11 @@ pub trait Gfx: Send {
     /// `uniforms[name].value.set(...v)` (a vector's components). The `TypeError` the browser throws
     /// when the material has no `name`.
     fn set_uniform(&mut self, shader: Shader, name: &str, v: &[Value]) -> Result<(), String>;
+    /// A 3D draw: the texture it drew, and its depth when the target keeps one. `None` without a
+    /// 3D renderer (native policy: the browser always has one), and Render 3D outputs no texture.
+    fn three_render(&mut self, _draw: &ThreeDraw<'_>) -> Option<(Value, Option<Value>)> {
+        None
+    }
     /// A texture's pixels, for the host (a picture written out, a window), not the nodes. `None`
     /// for a texture it doesn't hold, or a renderer that can't read back.
     fn pixels(&mut self, _texture: &Value) -> Option<Pixels> {

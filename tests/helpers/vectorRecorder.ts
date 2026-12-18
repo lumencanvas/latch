@@ -30,6 +30,7 @@ import { afterAll, expect } from 'vitest'
 import { currentNodeErrors, errorEventsSince, errorRunStartSeq } from '@/engine/errorEvents'
 import type { ErrorSnapshot, NetCall, NetEvent, NetRecord, NodeVectorFile, VectorCase as Case, VectorFrame as Frame } from './vectorFormat'
 import { ThreeIds, describeThree, isThree } from './threeDescribe'
+import { copyOf, isFakeCanvas } from './fakeCanvas'
 
 export const VECTOR_FORMAT = 1
 
@@ -49,10 +50,14 @@ export function wellFormed(s: string): string {
   return (s as unknown as { toWellFormed(): string }).toWellFormed()
 }
 
-/** Whether the `Math.random()` being answered was called by three.js's `generateUUID`. */
-function fromThreeUuid(): boolean {
+/**
+ * Whether the `Math.random()` being answered was called by three.js's `generateUUID`: three.js
+ * draws four for each object's uuid, which native 3D nodes, building no three.js objects, don't.
+ * `frames` is how far up the stack to look (a spy's wrapper adds its own).
+ */
+export function fromThreeUuid(frames = 4): boolean {
   const limit = Error.stackTraceLimit
-  Error.stackTraceLimit = 4
+  Error.stackTraceLimit = frames
   const stack = new Error().stack ?? ''
   Error.stackTraceLimit = limit
   return stack.includes('generateUUID')
@@ -60,6 +65,11 @@ function fromThreeUuid(): boolean {
 
 /** The case being written's three.js object numbers (each case numbers its own from 1). */
 let threeIds = new ThreeIds()
+
+/** three.js objects numbered from 1 again, for a run that isn't the node recorder's (a flow's). */
+export function freshThreeIds(): void {
+  threeIds = new ThreeIds()
+}
 
 export function encodeValue(v: unknown, depth = 0): unknown {
   if (v === undefined) return { $undef: true }
@@ -91,6 +101,9 @@ export function encodeValue(v: unknown, depth = 0): unknown {
   if (proto === Uint8Array.prototype) return { $bytes: [...(v as Uint8Array)] }
   // A Float32Array (EEG blocks): its numbers, each tagged as a number is.
   if (proto === Float32Array.prototype) return { $f32: [...(v as Float32Array)].map((x) => encodeValue(x)) }
+  // A canvas that is a copy of a texture (Render 3D's output): the texture.
+  const copied = isFakeCanvas(v) ? copyOf(v) : null
+  if (copied !== null) return encodeValue(copied, depth + 1)
   // A three.js scene object, material or geometry: what it draws (threeDescribe.ts).
   if (isThree(v)) return { $three: describeThree(v, threeIds, (x) => encodeValue(x, depth + 1)) }
   if (proto !== Object.prototype && proto !== null) {

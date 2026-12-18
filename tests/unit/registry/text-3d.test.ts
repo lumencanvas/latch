@@ -24,6 +24,10 @@ import { typefaceFor } from '@/services/visual/fonts'
 import text3d, { text3DReady } from '@/registry/3d/text-3d/node'
 import { resetNodeState } from '../../helpers/testNode'
 
+// It mocks the 3D renderer, so its runs aren't the app's: the vector grid's are what the native
+// replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
+
 const run = (controls: Record<string, unknown> = {}, inputs: Record<string, unknown> = {}) =>
   text3d.executor(makeContext(inputs, controls, { nodeId: 't3' })) as Map<string, unknown>
 const box = (o: unknown) => new THREE.Box3().setFromObject(o as THREE.Object3D)

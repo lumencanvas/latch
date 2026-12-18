@@ -41,6 +41,10 @@ import { registerAvatar, unregisterAvatar } from '@/services/visual/avatars'
 import { collectedLifecycles } from '@/engine/nodeState'
 import type { Avatar } from '@hackbuild/avatar/three'
 
+// It mocks the 3D renderer, so its runs aren't the app's: the vector grid's are what the native
+// replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
+
 const inputs = { scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera() }
 
 beforeEach(() => {

@@ -378,3 +378,13 @@ pub fn recorded_zone(doc: &serde_json::Value) -> latch_core::TimeZone {
         None => latch_core::TimeZone::utc(),
     }
 }
+
+/// Whether `v` holds a three.js object (`three#<n>`).
+pub fn holds_three(v: &Value) -> bool {
+    match v {
+        Value::Opaque(_) => latch_core::three::id_of(v).is_some(),
+        Value::Array(xs) => xs.iter().any(holds_three),
+        Value::Object(m) => m.values().any(holds_three),
+        _ => false,
+    }
+}

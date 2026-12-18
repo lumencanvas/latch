@@ -25,6 +25,7 @@ pub mod snapshot;
 pub mod stream_deck;
 pub mod text_overlay;
 pub mod texture_to_data;
+pub mod three3d;
 pub mod tracking_overlay;
 pub mod webcam;
 pub mod webcam_snapshot;
@@ -33,6 +34,7 @@ use latch_core::registry::{Ported, Registry};
 
 pub const NODES: &[&[Ported]] = &[
     nodes::NODES,
+    three3d::NODES,
     effects::NODES,
     outputs::NODES,
     shader::NODES,

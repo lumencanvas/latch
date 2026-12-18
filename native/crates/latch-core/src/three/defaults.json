@@ -1,0 +1,937 @@
+{
+ "Object3D": {
+  "kind": "Object3D",
+  "position": [
+   0,
+   0,
+   0
+  ],
+  "quaternion": [
+   0,
+   0,
+   0,
+   1
+  ],
+  "scale": [
+   1,
+   1,
+   1
+  ],
+  "visible": true,
+  "castShadow": false,
+  "receiveShadow": false
+ },
+ "Group": {
+  "kind": "Group",
+  "position": [
+   0,
+   0,
+   0
+  ],
+  "quaternion": [
+   0,
+   0,
+   0,
+   1
+  ],
+  "scale": [
+   1,
+   1,
+   1
+  ],
+  "visible": true,
+  "castShadow": false,
+  "receiveShadow": false
+ },
+ "Scene": {
+  "kind": "Scene",
+  "position": [
+   0,
+   0,
+   0
+  ],
+  "quaternion": [
+   0,
+   0,
+   0,
+   1
+  ],
+  "scale": [
+   1,
+   1,
+   1
+  ],
+  "visible": true,
+  "castShadow": false,
+  "receiveShadow": false,
+  "backgroundBlurriness": 0,
+  "backgroundIntensity": 1,
+  "environmentIntensity": 1
+ },
+ "Mesh": {
+  "kind": "Mesh",
+  "position": [
+   0,
+   0,
+   0
+  ],
+  "quaternion": [
+   0,
+   0,
+   0,
+   1
+  ],
+  "scale": [
+   1,
+   1,
+   1
+  ],
+  "visible": true,
+  "castShadow": false,
+  "receiveShadow": false
+ },
+ "Points": {
+  "kind": "Points",
+  "position": [
+   0,
+   0,
+   0
+  ],
+  "quaternion": [
+   0,
+   0,
+   0,
+   1
+  ],
+  "scale": [
+   1,
+   1,
+   1
+  ],
+  "visible": true,
+  "castShadow": false,
+  "receiveShadow": false
+ },
+ "Line": {
+  "kind": "Line",
+  "position": [
+   0,
+   0,
+   0
+  ],
+  "quaternion": [
+   0,
+   0,
+   0,
+   1
+  ],
+  "scale": [
+   1,
+   1,
+   1
+  ],
+  "visible": true,
+  "castShadow": false,
+  "receiveShadow": false
+ },
+ "LineLoop": {
+  "kind": "LineLoop",
+  "position": [
+   0,
+   0,
+   0
+  ],
+  "quaternion": [
+   0,
+   0,
+   0,
+   1
+  ],
+  "scale": [
+   1,
+   1,
+   1
+  ],
+  "visible": true,
+  "castShadow": false,
+  "receiveShadow": false
+ },
+ "LineSegments": {
+  "kind": "LineSegments",
+  "position": [
+   0,
+   0,
+   0
+  ],
+  "quaternion": [
+   0,
+   0,
+   0,
+   1
+  ],
+  "scale": [
+   1,
+   1,
+   1
+  ],
+  "visible": true,
+  "castShadow": false,
+  "receiveShadow": false
+ },
+ "AmbientLight": {
+  "kind": "AmbientLight",
+  "position": [
+   0,
+   0,
+   0
+  ],
+  "quaternion": [
+   0,
+   0,
+   0,
+   1
+  ],
+  "scale": [
+   1,
+   1,
+   1
+  ],
+  "visible": true,
+  "castShadow": false,
+  "receiveShadow": false,
+  "intensity": 1,
+  "color": [
+   1,
+   1,
+   1
+  ]
+ },
+ "DirectionalLight": {
+  "kind": "DirectionalLight",
+  "position": [
+   0,
+   1,
+   0
+  ],
+  "quaternion": [
+   0,
+   0,
+   0,
+   1
+  ],
+  "scale": [
+   1,
+   1,
+   1
+  ],
+  "visible": true,
+  "castShadow": false,
+  "receiveShadow": false,
+  "intensity": 1,
+  "color": [
+   1,
+   1,
+   1
+  ],
+  "target": [
+   0,
+   0,
+   0
+  ],
+  "shadow": {
+   "mapSize": [
+    512,
+    512
+   ],
+   "bias": 0,
+   "normalBias": 0,
+   "radius": 1,
+   "camera": {
+    "near": 0.5,
+    "far": 500,
+    "zoom": 1,
+    "left": -5,
+    "right": 5,
+    "top": 5,
+    "bottom": -5
+   }
+  }
+ },
+ "PointLight": {
+  "kind": "PointLight",
+  "position": [
+   0,
+   0,
+   0
+  ],
+  "quaternion": [
+   0,
+   0,
+   0,
+   1
+  ],
+  "scale": [
+   1,
+   1,
+   1
+  ],
+  "visible": true,
+  "castShadow": false,
+  "receiveShadow": false,
+  "intensity": 1,
+  "distance": 0,
+  "decay": 2,
+  "color": [
+   1,
+   1,
+   1
+  ],
+  "shadow": {
+   "mapSize": [
+    512,
+    512
+   ],
+   "bias": 0,
+   "normalBias": 0,
+   "radius": 1,
+   "camera": {
+    "fov": 90,
+    "aspect": 1,
+    "near": 0.5,
+    "far": 500,
+    "zoom": 1,
+    "focus": 10,
+    "filmGauge": 35,
+    "filmOffset": 0
+   }
+  }
+ },
+ "SpotLight": {
+  "kind": "SpotLight",
+  "position": [
+   0,
+   1,
+   0
+  ],
+  "quaternion": [
+   0,
+   0,
+   0,
+   1
+  ],
+  "scale": [
+   1,
+   1,
+   1
+  ],
+  "visible": true,
+  "castShadow": false,
+  "receiveShadow": false,
+  "intensity": 1,
+  "distance": 0,
+  "decay": 2,
+  "angle": 1.0471975511965976,
+  "penumbra": 0,
+  "color": [
+   1,
+   1,
+   1
+  ],
+  "target": [
+   0,
+   0,
+   0
+  ],
+  "shadow": {
+   "mapSize": [
+    512,
+    512
+   ],
+   "bias": 0,
+   "normalBias": 0,
+   "radius": 1,
+   "camera": {
+    "fov": 50,
+    "aspect": 1,
+    "near": 0.5,
+    "far": 500,
+    "zoom": 1,
+    "focus": 10,
+    "filmGauge": 35,
+    "filmOffset": 0
+   }
+  }
+ },
+ "HemisphereLight": {
+  "kind": "HemisphereLight",
+  "position": [
+   0,
+   1,
+   0
+  ],
+  "quaternion": [
+   0,
+   0,
+   0,
+   1
+  ],
+  "scale": [
+   1,
+   1,
+   1
+  ],
+  "visible": true,
+  "castShadow": false,
+  "receiveShadow": false,
+  "intensity": 1,
+  "color": [
+   1,
+   1,
+   1
+  ],
+  "groundColor": [
+   1,
+   1,
+   1
+  ]
+ },
+ "PerspectiveCamera": {
+  "kind": "PerspectiveCamera",
+  "position": [
+   0,
+   0,
+   0
+  ],
+  "quaternion": [
+   0,
+   0,
+   0,
+   1
+  ],
+  "scale": [
+   1,
+   1,
+   1
+  ],
+  "visible": true,
+  "castShadow": false,
+  "receiveShadow": false,
+  "fov": 50,
+  "aspect": 1,
+  "near": 0.1,
+  "far": 2000,
+  "zoom": 1,
+  "focus": 10,
+  "filmGauge": 35,
+  "filmOffset": 0
+ },
+ "OrthographicCamera": {
+  "kind": "OrthographicCamera",
+  "position": [
+   0,
+   0,
+   0
+  ],
+  "quaternion": [
+   0,
+   0,
+   0,
+   1
+  ],
+  "scale": [
+   1,
+   1,
+   1
+  ],
+  "visible": true,
+  "castShadow": false,
+  "receiveShadow": false,
+  "near": 0.1,
+  "far": 2000,
+  "zoom": 1,
+  "left": -1,
+  "right": 1,
+  "top": 1,
+  "bottom": -1
+ },
+ "MeshStandardMaterial": {
+  "kind": "MeshStandardMaterial",
+  "opacity": 1,
+  "alphaTest": 0,
+  "roughness": 1,
+  "metalness": 0,
+  "emissiveIntensity": 1,
+  "envMapIntensity": 1,
+  "aoMapIntensity": 1,
+  "normalScale": [
+   1,
+   1
+  ],
+  "bumpScale": 1,
+  "displacementScale": 1,
+  "displacementBias": 0,
+  "lightMapIntensity": 1,
+  "transparent": false,
+  "wireframe": false,
+  "flatShading": false,
+  "depthTest": true,
+  "depthWrite": true,
+  "colorWrite": true,
+  "vertexColors": false,
+  "toneMapped": true,
+  "fog": true,
+  "visible": true,
+  "dithering": false,
+  "premultipliedAlpha": false,
+  "alphaToCoverage": false,
+  "side": 0,
+  "blending": 1,
+  "color": [
+   1,
+   1,
+   1
+  ],
+  "emissive": [
+   0,
+   0,
+   0
+  ]
+ },
+ "MeshPhysicalMaterial": {
+  "kind": "MeshPhysicalMaterial",
+  "opacity": 1,
+  "alphaTest": 0,
+  "roughness": 1,
+  "metalness": 0,
+  "emissiveIntensity": 1,
+  "envMapIntensity": 1,
+  "clearcoat": 0,
+  "clearcoatRoughness": 0,
+  "transmission": 0,
+  "thickness": 0,
+  "ior": 1.5,
+  "iridescence": 0,
+  "sheen": 0,
+  "sheenRoughness": 1,
+  "specularIntensity": 1,
+  "reflectivity": 0.5,
+  "aoMapIntensity": 1,
+  "normalScale": [
+   1,
+   1
+  ],
+  "bumpScale": 1,
+  "displacementScale": 1,
+  "displacementBias": 0,
+  "lightMapIntensity": 1,
+  "transparent": false,
+  "wireframe": false,
+  "flatShading": false,
+  "depthTest": true,
+  "depthWrite": true,
+  "colorWrite": true,
+  "vertexColors": false,
+  "toneMapped": true,
+  "fog": true,
+  "visible": true,
+  "dithering": false,
+  "premultipliedAlpha": false,
+  "alphaToCoverage": false,
+  "side": 0,
+  "blending": 1,
+  "color": [
+   1,
+   1,
+   1
+  ],
+  "emissive": [
+   0,
+   0,
+   0
+  ],
+  "specularColor": [
+   1,
+   1,
+   1
+  ],
+  "sheenColor": [
+   0,
+   0,
+   0
+  ],
+  "attenuationColor": [
+   1,
+   1,
+   1
+  ]
+ },
+ "MeshBasicMaterial": {
+  "kind": "MeshBasicMaterial",
+  "opacity": 1,
+  "alphaTest": 0,
+  "reflectivity": 1,
+  "refractionRatio": 0.98,
+  "aoMapIntensity": 1,
+  "lightMapIntensity": 1,
+  "transparent": false,
+  "wireframe": false,
+  "depthTest": true,
+  "depthWrite": true,
+  "colorWrite": true,
+  "vertexColors": false,
+  "toneMapped": true,
+  "fog": true,
+  "visible": true,
+  "dithering": false,
+  "premultipliedAlpha": false,
+  "alphaToCoverage": false,
+  "side": 0,
+  "blending": 1,
+  "combine": 0,
+  "color": [
+   1,
+   1,
+   1
+  ]
+ },
+ "MeshPhongMaterial": {
+  "kind": "MeshPhongMaterial",
+  "opacity": 1,
+  "alphaTest": 0,
+  "emissiveIntensity": 1,
+  "envMapIntensity": 1,
+  "shininess": 30,
+  "reflectivity": 1,
+  "refractionRatio": 0.98,
+  "aoMapIntensity": 1,
+  "normalScale": [
+   1,
+   1
+  ],
+  "bumpScale": 1,
+  "displacementScale": 1,
+  "displacementBias": 0,
+  "lightMapIntensity": 1,
+  "transparent": false,
+  "wireframe": false,
+  "flatShading": false,
+  "depthTest": true,
+  "depthWrite": true,
+  "colorWrite": true,
+  "vertexColors": false,
+  "toneMapped": true,
+  "fog": true,
+  "visible": true,
+  "dithering": false,
+  "premultipliedAlpha": false,
+  "alphaToCoverage": false,
+  "side": 0,
+  "blending": 1,
+  "combine": 0,
+  "color": [
+   1,
+   1,
+   1
+  ],
+  "emissive": [
+   0,
+   0,
+   0
+  ],
+  "specular": [
+   0.005605391621829107,
+   0.005605391621829107,
+   0.005605391621829107
+  ]
+ },
+ "MeshLambertMaterial": {
+  "kind": "MeshLambertMaterial",
+  "opacity": 1,
+  "alphaTest": 0,
+  "emissiveIntensity": 1,
+  "envMapIntensity": 1,
+  "reflectivity": 1,
+  "refractionRatio": 0.98,
+  "aoMapIntensity": 1,
+  "normalScale": [
+   1,
+   1
+  ],
+  "bumpScale": 1,
+  "displacementScale": 1,
+  "displacementBias": 0,
+  "lightMapIntensity": 1,
+  "transparent": false,
+  "wireframe": false,
+  "flatShading": false,
+  "depthTest": true,
+  "depthWrite": true,
+  "colorWrite": true,
+  "vertexColors": false,
+  "toneMapped": true,
+  "fog": true,
+  "visible": true,
+  "dithering": false,
+  "premultipliedAlpha": false,
+  "alphaToCoverage": false,
+  "side": 0,
+  "blending": 1,
+  "combine": 0,
+  "color": [
+   1,
+   1,
+   1
+  ],
+  "emissive": [
+   0,
+   0,
+   0
+  ]
+ },
+ "MeshNormalMaterial": {
+  "kind": "MeshNormalMaterial",
+  "opacity": 1,
+  "alphaTest": 0,
+  "normalScale": [
+   1,
+   1
+  ],
+  "bumpScale": 1,
+  "displacementScale": 1,
+  "displacementBias": 0,
+  "transparent": false,
+  "wireframe": false,
+  "flatShading": false,
+  "depthTest": true,
+  "depthWrite": true,
+  "colorWrite": true,
+  "vertexColors": false,
+  "toneMapped": true,
+  "visible": true,
+  "dithering": false,
+  "premultipliedAlpha": false,
+  "alphaToCoverage": false,
+  "side": 0,
+  "blending": 1
+ },
+ "MeshToonMaterial": {
+  "kind": "MeshToonMaterial",
+  "opacity": 1,
+  "alphaTest": 0,
+  "emissiveIntensity": 1,
+  "aoMapIntensity": 1,
+  "normalScale": [
+   1,
+   1
+  ],
+  "bumpScale": 1,
+  "displacementScale": 1,
+  "displacementBias": 0,
+  "lightMapIntensity": 1,
+  "transparent": false,
+  "wireframe": false,
+  "depthTest": true,
+  "depthWrite": true,
+  "colorWrite": true,
+  "vertexColors": false,
+  "toneMapped": true,
+  "fog": true,
+  "visible": true,
+  "dithering": false,
+  "premultipliedAlpha": false,
+  "alphaToCoverage": false,
+  "side": 0,
+  "blending": 1,
+  "color": [
+   1,
+   1,
+   1
+  ],
+  "emissive": [
+   0,
+   0,
+   0
+  ]
+ },
+ "PointsMaterial": {
+  "kind": "PointsMaterial",
+  "opacity": 1,
+  "alphaTest": 0,
+  "size": 1,
+  "transparent": false,
+  "depthTest": true,
+  "depthWrite": true,
+  "colorWrite": true,
+  "vertexColors": false,
+  "sizeAttenuation": true,
+  "toneMapped": true,
+  "fog": true,
+  "visible": true,
+  "dithering": false,
+  "premultipliedAlpha": false,
+  "alphaToCoverage": false,
+  "side": 0,
+  "blending": 1,
+  "color": [
+   1,
+   1,
+   1
+  ]
+ },
+ "LineBasicMaterial": {
+  "kind": "LineBasicMaterial",
+  "opacity": 1,
+  "alphaTest": 0,
+  "linewidth": 1,
+  "transparent": false,
+  "depthTest": true,
+  "depthWrite": true,
+  "colorWrite": true,
+  "vertexColors": false,
+  "toneMapped": true,
+  "fog": true,
+  "visible": true,
+  "dithering": false,
+  "premultipliedAlpha": false,
+  "alphaToCoverage": false,
+  "side": 0,
+  "blending": 1,
+  "color": [
+   1,
+   1,
+   1
+  ]
+ },
+ "BoxGeometry": {
+  "kind": "BoxGeometry",
+  "parameters": {
+   "width": 1,
+   "height": 1,
+   "depth": 1,
+   "widthSegments": 1,
+   "heightSegments": 1,
+   "depthSegments": 1
+  }
+ },
+ "SphereGeometry": {
+  "kind": "SphereGeometry",
+  "parameters": {
+   "radius": 1,
+   "widthSegments": 32,
+   "heightSegments": 16,
+   "phiStart": 0,
+   "phiLength": 6.283185307179586,
+   "thetaStart": 0,
+   "thetaLength": 3.141592653589793
+  }
+ },
+ "PlaneGeometry": {
+  "kind": "PlaneGeometry",
+  "parameters": {
+   "width": 1,
+   "height": 1,
+   "widthSegments": 1,
+   "heightSegments": 1
+  }
+ },
+ "CylinderGeometry": {
+  "kind": "CylinderGeometry",
+  "parameters": {
+   "radiusTop": 1,
+   "radiusBottom": 1,
+   "height": 1,
+   "radialSegments": 32,
+   "heightSegments": 1,
+   "openEnded": false,
+   "thetaStart": 0,
+   "thetaLength": 6.283185307179586
+  }
+ },
+ "ConeGeometry": {
+  "kind": "ConeGeometry",
+  "parameters": {
+   "radius": 1,
+   "height": 1,
+   "radialSegments": 32,
+   "heightSegments": 1,
+   "openEnded": false,
+   "thetaStart": 0,
+   "thetaLength": 6.283185307179586
+  }
+ },
+ "TorusGeometry": {
+  "kind": "TorusGeometry",
+  "parameters": {
+   "radius": 1,
+   "tube": 0.4,
+   "radialSegments": 12,
+   "tubularSegments": 48,
+   "arc": 6.283185307179586,
+   "thetaStart": 0,
+   "thetaLength": 6.283185307179586
+  }
+ },
+ "OctahedronGeometry": {
+  "kind": "OctahedronGeometry",
+  "parameters": {
+   "radius": 1,
+   "detail": 0
+  }
+ },
+ "TetrahedronGeometry": {
+  "kind": "TetrahedronGeometry",
+  "parameters": {
+   "radius": 1,
+   "detail": 0
+  }
+ },
+ "InstancedMesh": {
+  "kind": "Mesh",
+  "position": [
+   0,
+   0,
+   0
+  ],
+  "quaternion": [
+   0,
+   0,
+   0,
+   1
+  ],
+  "scale": [
+   1,
+   1,
+   1
+  ],
+  "visible": true,
+  "castShadow": false,
+  "receiveShadow": false,
+  "count": 0,
+  "instanceMatrix": []
+ },
+ "CanvasTexture": {
+  "kind": "CanvasTexture",
+  "wrapS": 1001,
+  "wrapT": 1001,
+  "magFilter": 1006,
+  "minFilter": 1008,
+  "format": 1023,
+  "type": 1009,
+  "anisotropy": 1,
+  "rotation": 0,
+  "mapping": 300,
+  "flipY": true,
+  "generateMipmaps": true,
+  "premultiplyAlpha": false,
+  "colorSpace": "",
+  "repeat": [
+   1,
+   1
+  ],
+  "offset": [
+   0,
+   0
+  ],
+  "version": 1
+ }
+}

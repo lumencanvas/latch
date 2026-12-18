@@ -9,10 +9,13 @@ mod common;
 
 use common::net::RecordedNet;
 use common::{
-    Cmp, RecordedClock, RecordedDraws, compare, compare_within, merge, recorded_locale, recorded_zone, vectors_dir,
+    Cmp, RecordedClock, RecordedDraws, compare, compare_within, holds_three, merge, recorded_locale, recorded_zone,
+    vectors_dir,
 };
 use latch_core::errors::{CurrentError, ErrorEvent, ErrorEvents};
 use latch_core::shared::SharedState;
+use latch_core::three::Three;
+use latch_core::three::describe::Ids;
 use latch_core::{Ctx, EdgeState, Env, Outputs};
 use latch_nodes::{Parity, Ported, find, ported};
 use latch_value::Value;
@@ -167,9 +170,18 @@ fn replay() {
                 // store, `commitControls` fails quietly there). The engine's own commit is
                 // latch-core's `a_node_sets_clears_and_commits_its_own_overrides`.
                 let mut held = latch_value::Map::new();
+                // three.js objects as the case numbers them (threeDescribe.ts's ids).
+                let mut three_ids = Ids::default();
                 for (fi, frame) in case["frames"].as_array().unwrap().iter().enumerate() {
                     st.frames += 1;
                     let mut inputs = decode_map(&frame["inputs"]).unwrap();
+                    // A three.js object given: made (or set again) as the recording describes it.
+                    if frame["inputs"].to_string().contains("\"$three\"") {
+                        let three = shared.get::<Three>();
+                        for v in inputs.values_mut() {
+                            *v = three.load_value(v, &mut three_ids).unwrap();
+                        }
+                    }
                     let controls = decode_map(&frame["controls"]).unwrap();
                     let mut draws = RecordedDraws::new(&frame["random"]);
                     let mut clock = RecordedClock::new(frame).in_zone(&zone).in_locale(&locale);
@@ -275,6 +287,14 @@ fn replay() {
                             _ => {}
                         }
                     }
+                    // What it put out, three.js objects described as the recorder describes them.
+                    let got = got.map(|out| {
+                        if !out.values().any(holds_three) {
+                            return out;
+                        }
+                        let three = shared.get::<Three>();
+                        out.iter().map(|(k, v)| (k.clone(), three.describe_value(v, &mut three_ids))).collect()
+                    });
                     let place = || {
                         format!(
                             "{id} | {source} | {} | {} frame {fi}",

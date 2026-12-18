@@ -49,11 +49,23 @@ function hashBytes(a: ArrayBufferView): string {
   return h.toString(16).padStart(8, '0')
 }
 
-/** Numbers in an array (a typed one or a plain one), written out or hashed. */
+/**
+ * Floats as a long array hashes them: each on a grid of 2^-20 (about a millionth), `Math.round` of
+ * it scaled, -0 as 0. V8's `Math.sin` and `Math.cos` aren't the native libm's, so a rotation's
+ * quaternion can differ in its last bit, and a matrix element that cancels to ~1e-17 then differs in
+ * its bytes; the description is about what's drawn, and nothing drawn differs at a millionth.
+ */
+function gridded(a: ArrayLike<number>): Float64Array {
+  const out = new Float64Array(a.length)
+  for (let i = 0; i < a.length; i++) out[i] = Math.round(a[i] * 1048576) + 0
+  return out
+}
+
+/** Numbers in an array (a typed one or a plain one), written out or hashed (whole numbers exactly). */
 function numbers(a: ArrayLike<number> & Partial<ArrayBufferView>, enc: Enc): unknown {
   if (a.length <= INLINE) return Array.from(a, (x) => enc(x))
-  if (ArrayBuffer.isView(a)) return { length: a.length, hash: hashBytes(a as ArrayBufferView) }
-  return { length: a.length, hash: hashBytes(Float64Array.from(a)) }
+  const float = !ArrayBuffer.isView(a) || a instanceof Float32Array || a instanceof Float64Array
+  return { length: a.length, hash: hashBytes(float ? gridded(a) : (a as ArrayBufferView)) }
 }
 
 const vec = (v: { x: number; y: number; z?: number; w?: number }, enc: Enc) =>

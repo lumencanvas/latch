@@ -45,6 +45,10 @@ import gltf from '@/registry/3d/gltf-loader/node'
 import { dispose3DNode, disposeAll3DNodes, nodeObjects } from '@/registry/3d/shared'
 import { markLive } from '@/registry/3d/liveObjects'
 
+// It mocks the 3D renderer, so its runs aren't the app's: the vector grid's are what the native
+// replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
+
 const run = (node: { executor: (c: ReturnType<typeof makeContext>) => unknown }, id: string, inputs = {}, controls = {}) =>
   node.executor(makeContext(inputs, controls, { nodeId: id })) as Map<string, unknown>
 

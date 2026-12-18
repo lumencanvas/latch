@@ -141,6 +141,27 @@ export const fakeTextWidth = (text: string, px: number): number => text.length *
 /** Whether `v` is a canvas with a fake context or a size set (one this module logs). */
 export const isFakeCanvas = (v: unknown): v is HTMLCanvasElement => typeof v === 'object' && v !== null && records.has(v)
 
+/**
+ * The texture a canvas is a copy of, or null: one read back into it and not drawn over since
+ * (Material 3D's map from a texture), or, as the last two things done to it, a whole clear and a
+ * texture read back into another canvas drawn at its corner at that canvas's size, which is its
+ * own (Render 3D's copy of the shared 3D canvas). A native node uses that texture itself.
+ */
+export function copyOf(canvas: object): unknown {
+  const r = records.get(canvas)
+  if (!r) return null
+  if (r.holds !== null) return typeof r.holds === 'object' ? r.holds : null
+  if (r.ops.length < 2) return null
+  const { width, height } = canvas as HTMLCanvasElement
+  const [clear, draw] = r.ops.slice(-2)
+  const cleared = clear[0] === 'clearRect' && clear.length === 5 && clear[1] === 0 && clear[2] === 0 && clear[3] === width && clear[4] === height
+  const drawn = draw[0] === 'drawImage' && draw.length === 4 && draw[2] === 0 && draw[3] === 0 && copySizes.get(draw[1] as object)?.join() === `${width},${height}`
+  return cleared && drawn ? draw[1] : null
+}
+
+/** The size of the canvas each texture drawn from one was read back into. */
+const copySizes = new WeakMap<object, [number, number]>()
+
 /** A canvas's log since it was last taken, which empties it. */
 export function takeOps(canvas: HTMLCanvasElement): CanvasOp[] {
   const r = recordOf(canvas)
@@ -253,8 +274,11 @@ class Context2D {
     // A camera's <video> (Webcam Snapshot) or a loaded picture (an overlay given Image Loader's
     // texture draws its `<img>`): logged as itself, the handle `video#<n>` or `image#<n>`.
     if (isFakeVideo(src) || isFakeImage(src)) return this.op('drawImage', src, ...a)
-    const holds = isFakeCanvas(src) ? recordOf(src).holds : null
+    // A canvas holding a texture, or a copy of one (Render 3D's output, which a native node
+    // outputs as the texture itself).
+    const holds = isFakeCanvas(src) ? (recordOf(src).holds ?? copyOf(src)) : null
     if (holds === null) unrecorded('drawImage of anything but a texture read back into a canvas')
+    if (typeof holds === 'object') copySizes.set(holds as object, [(src as HTMLCanvasElement).width, (src as HTMLCanvasElement).height])
     this.op('drawImage', holds, ...a)
   }
 

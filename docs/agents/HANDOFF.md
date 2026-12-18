@@ -6,6 +6,42 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-19: sixteen 3D nodes build their scenes natively; 41 flows (branch `rust-rework`)
+
+N9 step 3 (`plans/N9_3D_2026-12-18.md`). A three.js object on a wire is natively
+`Opaque("three#<n>")`, a handle into `latch_core::three::Three` in the shared state: each object a
+kind and a bag of what the description writes, started from `three/defaults.json` (written from
+three.js by `tests/unit/vectors/threeDefaults.test.ts`, which fails when three changes them), with
+r187's math (`three/math.rs`) and `Color` (`three/color.rs`) ported line by line. The replay loads
+`$three` inputs into the store and describes outputs and draws as threeDescribe.ts does.
+
+- **Native now (16):** scene-3d, camera-3d, render-3d, transform-3d, box/sphere/plane/cylinder/
+  torus-3d, material-3d, ambient/directional/point-light-3d, instances-3d, point-stream-3d,
+  collide-3d. Every frame matches (colours within 1 ulp, the sRGB `pow`); 62 sabotages
+  caught (one, Instances 3D's colours starting white, the grid can't reach). 287 node types, 41 of 107 flows (spinning-torus-3d, firefly-bokeh,
+  3d-scene-studio, warp-tunnel are new: their scenes build natively, the pixels wait on the GPU
+  host's draw, the next step).
+- **Long float arrays hash on a grid of 2^-20** (threeDescribe.ts `gridded`, native
+  `f32_numbers`): V8's `Math.sin`/`cos` aren't libm's, and an instance matrix element cancelling
+  to ~1e-17 differed in its float32 bytes. Short arrays are still written out and compared in ulps.
+- **Render 3D's post effects** are ported as a description: the recorders fake `PostFx`, so an
+  effects draw is logged with its passes (`passPlan`) and each one's settings as `PostFx` sets
+  them; natively `ThreeDraw::effects`. The pixels wait on the GPU host with the rest.
+- **Whole flows replay:** 3d-scene-studio, spinning-torus-3d, warp-tunnel and firefly-bokeh, 600
+  frames each. flows.test.ts now fakes three's renderer and `PostFx` as the grid does, leaves
+  three's uuid `Math.random` draws out (`fromThreeUuid`) and numbers three.js objects per flow
+  (`freshThreeIds`); flows.rs describes them with one `Ids` per flow (`Engine::shared`).
+- **Recorder:** a canvas holding a texture (a readback, or Render 3D's whole-canvas copy) is
+  written as that texture (`copyOf`), and Main Output's texture of it follows the draw it holds; `WebGLTexture` is stubbed in the grid (happy-dom has none, and
+  the 3D nodes test it before a canvas); 17 test files that mock the 3D renderer now
+  `skipFile()` (their stub runs were being recorded and replayed as the app's).
+- **Bugs of the app's found, left out of the grid** (`GRID_OMIT`): sphere/cylinder/torus segments
+  have no maximum (1e21 runs the tab out of memory); Instances 3D's two colours are module-level,
+  so an unreadable colour shows whichever any Instances 3D set last.
+- **Next:** the GPU host's `three_render` (the store's scene into three.c: MSAA 4, alpha, PCF,
+  sRGB, instancing, the instance glow), so these flows draw; then the single-node 3D flows
+  (environment, text, particles, heightfield, pick, splat) and group-3d.
+
 ## 2026-12-18 (later): three.c draws on LATCH's wgpu device (branch `rust-rework`)
 
 N9 steps 1 and 2 (`plans/N9_3D_2026-12-18.md`). New crate `native/crates/latch-three`; with its

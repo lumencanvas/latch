@@ -103,8 +103,6 @@ vi.mock('@/services/output/wakeLock', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   holdScreenAwake: () => output.fake!.holdScreenAwake(),
 }))
-// Audio: the fake's Tone pieces, master and Web Audio (tests/helpers/fakeAudio.ts), as in
-// net.test.ts. The rest of Tone is Tone's.
 // three.js itself, with its WebGLRenderer faked (tests/helpers/fakeThree.ts): the app's
 // ThreeRenderer runs as it is, and each draw is logged with the scene and camera described.
 vi.mock('three', async (importOriginal) => {
@@ -116,6 +114,14 @@ vi.mock('three', async (importOriginal) => {
     },
   }
 })
+// Render 3D's post effects: the fake renderer's draw with the effects logged (fakeThree.ts).
+vi.mock('@/services/visual/postfx', async (importOriginal) => {
+  const fx = await importOriginal<typeof import('@/services/visual/postfx')>()
+  const { fakePostFx } = await import('../../helpers/fakeThree')
+  return { ...fx, PostFx: fakePostFx(fx) }
+})
+// Audio: the fake's Tone pieces, master and Web Audio (tests/helpers/fakeAudio.ts), as in
+// net.test.ts. The rest of Tone is Tone's.
 vi.mock('tone', async (importOriginal) => {
   const tone = await importOriginal<Record<string, unknown>>()
   const audio = () => output.fake!.audio.tone as Record<string, (...a: unknown[]) => unknown>
@@ -263,6 +269,13 @@ function controlSet(c: Control): unknown[] {
     case 'boolean':
       out.push(true, false, 1, 0, 'true', null)
       break
+    case 'color':
+      // CSS as three's `Color.setStyle` and the canvas read it: hex long and short, a channel on
+      // either side of sRGB's linear segment (11 and 12 of 255), keywords (an inherited name
+      // too), rgb() whole and in percent, hsl(), alpha, and what isn't a colour.
+      out.push('#ff8800', '#0b0b0b', '#0c0c0c', '#AbC', 'RebeccaPurple', 'constructor', 'rgb(255, 0, 128)', 'rgba(10,20,30,0.5)')
+      out.push('rgb(50%, 25%, 100%)', 'hsl(120, 50%, 50%)', 'hsl(-30,100%,25%)', 'hsla(200, 30%, 60%, 0.2)', '#12345', 'bogus', '', 0xff8800, NaN, null)
+      break
     default:
       out.push(null)
   }
@@ -309,6 +322,22 @@ function extraCases(id: string): Frame[][] {
   ])
 }
 
+/**
+ * Control values the grid leaves out, by node, for bugs of the app's (in docs/agents/HANDOFF.md),
+ * not behaviours to record:
+ * - three.js allocates per segment, these controls have no maximum, and 1e21 segments runs the
+ *   tab out of memory;
+ * - Instances 3D's two colours are module-level, shared by every Instances 3D node: a colour three
+ *   can't read keeps the one set last, by whichever node, in whichever case ran before.
+ */
+const UNREADABLE_COLOURS = ['#12345', 'bogus', '', 0xff8800, NaN]
+const GRID_OMIT: Record<string, Record<string, unknown[]>> = {
+  'sphere-3d': { widthSegments: [1e21], heightSegments: [1e21] },
+  'cylinder-3d': { radialSegments: [1e21] },
+  'torus-3d': { radialSegments: [1e21], tubularSegments: [1e21] },
+  'instances-3d': { color: UNREADABLE_COLOURS, color2: UNREADABLE_COLOURS },
+}
+
 function gridCases(def: NodeDefinition): Frame[][] {
   const inputs = def.inputs ?? []
   const controls = def.controls ?? []
@@ -345,7 +374,10 @@ function gridCases(def: NodeDefinition): Frame[][] {
       for (const v of pairSet(p.type)) for (const w of pairSet(q.type)) cases.push(one({ [p.id]: v, [q.id]: w }))
     }
   }
-  for (const c of controls) for (const v of controlSet(c)) cases.push(three(typical, { ...defaults, [c.id]: v }))
+  const omit = GRID_OMIT[def.id] ?? {}
+  for (const c of controls) {
+    for (const v of controlSet(c)) if (!omit[c.id]?.includes(v)) cases.push(three(typical, { ...defaults, [c.id]: v }))
+  }
   cases.push(sequence(defaults))
   for (const c of controls) {
     if (c.type === 'select') for (const v of optionValues(c)) cases.push(sequence({ ...defaults, [c.id]: v }))
@@ -434,6 +466,9 @@ describe.skipIf(!recorder)('vector grid', () => {
   output.fake = fake
   fake.audio.install()
   vi.stubGlobal('WebSocket', fake.WebSocket)
+  // A browser's, which happy-dom lacks: the 3D nodes test `instanceof WebGLTexture` before a
+  // canvas, and nothing on a wire is one.
+  vi.stubGlobal('WebGLTexture', class WebGLTexture {})
   // The Gamepad node lists the scripted pads (none here), not whatever the test DOM has.
   Object.defineProperty(navigator, 'getGamepads', { value: fake.getGamepads, configurable: true })
   // The Webcam asks the scripted camera (none here) and plays it in a fake <video>.

@@ -10,6 +10,10 @@ import { pickClip } from '@/services/visual/animation'
 import { TRIGGER } from '@/engine/trigger'
 import { resetNodeState } from '../../helpers/testNode'
 
+// It mocks the 3D renderer, so its runs aren't the app's: the vector grid's are what the native
+// replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
+
 function model() {
   const root = new THREE.Group()
   const box = new THREE.Object3D()

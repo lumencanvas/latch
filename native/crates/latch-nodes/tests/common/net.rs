@@ -7,7 +7,7 @@ use super::decks::ReplayDecks;
 use super::files::ReplayFiles;
 use latch_core::canvas::{CanvasId, ImageData, Op, Prop};
 use latch_core::gfx::{
-    Effects, Gfx, Reader, Shader, Targets, Uniform, UniformDef, UniformValue, render_size, texture_name,
+    Effects, Gfx, Reader, Shader, Targets, ThreeDraw, Uniform, UniformDef, UniformValue, render_size, texture_name,
 };
 use latch_core::input::{KeyEvent, PointerFrame, PointerState, shadertoy_mouse};
 use latch_core::net::{
@@ -16,9 +16,10 @@ use latch_core::net::{
     Socket, SocketEvent, Status, StoreRead, Ticket,
 };
 use latch_core::net::{Camera, CameraAsk, DeckEvent, DeckInfo, PickedFile, Picture, PictureLoad};
-use latch_value::Value;
+use latch_core::three::describe::Ids;
 use latch_value::object::get as prop;
 use latch_value::tagged::decode;
+use latch_value::{Map, Value};
 use serde_json::Value as J;
 use std::collections::{HashMap, HashSet, VecDeque};
 
@@ -45,6 +46,8 @@ struct Listening {
 /// selected one: the borrow means a node holds one connection at a time.
 #[derive(Default)]
 pub struct RecordedNet {
+    /// 3D draws in the case (`three_render`).
+    three_draws: u32,
     /// Audio graph nodes made in the case (named `a1`, `a2`… as tests/helpers/fakeAudio.ts names
     /// them), and the frame's audio clock (its time, as the fake's is).
     audio_made: u32,
@@ -2032,6 +2035,53 @@ impl Gfx for RecordedNet {
         let logged = landed.clone().map_or(Value::Null, |b| Value::Bytes(std::sync::Arc::new(b)));
         self.calls.push(Value::array(vec!["gfxPoll".into(), Value::Num(reader.0 as f64), logged]));
         landed
+    }
+
+    /// A 3D draw as tests/helpers/fakeThree.ts logs it (`threeRender`): the texture it made
+    /// (`three-<n>`, numbered by draws in the case), the target or the canvas, the renderer's
+    /// state, and the scene and camera described afresh.
+    fn three_render(&mut self, d: &ThreeDraw<'_>) -> Option<(Value, Option<Value>)> {
+        self.three_draws += 1;
+        let n = self.three_draws;
+        let texture = Value::Opaque(format!("handle:texture#three-{n}"));
+        let mut ids = Ids::default();
+        let target = match &d.target {
+            Some((name, w, h, depth)) => {
+                Value::array(vec![Value::Str(name.clone()), w.clone(), h.clone(), Value::Bool(*depth)])
+            }
+            None => Value::Null,
+        };
+        let mut m = Map::new();
+        m.insert("target".into(), target);
+        m.insert("size".into(), Value::array(d.size.to_vec()));
+        m.insert("toneMapping".into(), Value::Num(d.tone_mapping));
+        m.insert("exposure".into(), Value::Num(d.exposure));
+        m.insert("shadows".into(), Value::array(vec![Value::Bool(true), Value::Num(1.0)]));
+        m.insert("colorSpace".into(), Value::Str("srgb".into()));
+        m.insert("scene".into(), d.three.describe(d.scene, &mut ids, &mut HashSet::new()));
+        m.insert("camera".into(), d.three.describe(d.camera, &mut ids, &mut HashSet::new()));
+        if let Some(e) = &d.effects {
+            let nums = |xs: &[f64]| Value::array(xs.iter().map(|x| Value::Num(*x)).collect());
+            let mut fx = Map::new();
+            fx.insert("plan".into(), Value::array(e.plan().into_iter().map(Value::from).collect()));
+            fx.insert("size".into(), Value::array(e.size.to_vec()));
+            if let Some(a) = &e.ao {
+                fx.insert("ao".into(), nums(a));
+            }
+            if let Some(a) = &e.dof {
+                fx.insert("dof".into(), nums(a));
+            }
+            if let Some(a) = &e.bloom {
+                fx.insert("bloom".into(), nums(a));
+            }
+            if let Some(v) = e.vignette {
+                fx.insert("vignette".into(), Value::Num(v));
+            }
+            m.insert("effects".into(), Value::object(fx));
+        }
+        self.calls.push(Value::array(vec!["threeRender".into(), texture.clone(), Value::object(m)]));
+        let depth = d.target.as_ref().filter(|t| t.3).map(|_| Value::Opaque(format!("handle:texture#three-{n}-depth")));
+        Some((texture, depth))
     }
 
     fn reader_free(&mut self, reader: Reader) {

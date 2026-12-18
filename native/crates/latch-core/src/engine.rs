@@ -682,6 +682,11 @@ impl Engine {
         self.overrides.clear();
     }
 
+    /// The flow's shared `T` (the 3D objects' store, for one), if a node has made it.
+    pub fn shared<T: crate::shared::Shared>(&self) -> Option<&T> {
+        self.shared.peek::<T>()
+    }
+
     /// A node's last outputs (`getNodeOutputs`); for a visible subflow instance, what it shows.
     pub fn outputs(&self, id: &str) -> Option<&Outputs> {
         match self.graph.slot(id) {

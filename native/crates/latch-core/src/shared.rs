@@ -66,6 +66,14 @@ impl SharedState {
         any.downcast_mut::<T>().expect("each item is stored under its own type's id")
     }
 
+    /// The `T` if a node has made it.
+    pub fn peek<T: Shared>(&self) -> Option<&T> {
+        let id = TypeId::of::<T>();
+        let (_, s) = self.items.iter().find(|(t, _)| *t == id)?;
+        let any: &dyn Any = s.as_ref();
+        any.downcast_ref::<T>()
+    }
+
     pub fn begin_frame(&mut self) {
         self.items.iter_mut().for_each(|(_, s)| s.begin_frame());
     }

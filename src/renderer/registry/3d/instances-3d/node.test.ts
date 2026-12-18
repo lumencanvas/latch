@@ -13,6 +13,10 @@ vi.mock('@/services/visual/ThreeRenderer', async (orig) => ({
 import spec, { blendHue, layoutPositions } from './node'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
 
+// It mocks the 3D renderer, so its runs aren't the app's: the vector grid's are what the native
+// replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
+
 const frame = (controls: Record<string, unknown> = {}, inputs: Record<string, unknown> = {}) =>
   runNode(spec, { nodeId: 'inst', controls, inputs })
 const meshOf = (out: Map<string, unknown>) => out.get('object') as THREE.InstancedMesh

@@ -57,7 +57,7 @@
  */
 import * as THREE from 'three'
 import type { NetCall, NetEvent } from './vectorFormat'
-import { type CanvasOp, holdTexture, isFakeCanvas, takeOps } from './fakeCanvas'
+import { type CanvasOp, copyOf, holdTexture, isFakeCanvas, takeOps } from './fakeCanvas'
 import { fakeVideoSize, isFakeVideo } from './fakeCamera'
 import { fakeImageSize, isFakeImage } from './fakeImage'
 import { beginPointerFrame, getPointer, shadertoyMouse } from '@/services/input/pointer'
@@ -436,6 +436,13 @@ export class FakeGfx {
         this.uploadVideo(texture, source)
         return texture
       }
+      // A canvas holding a 3D draw (Render 3D's copy, which Main Output takes): its texture is
+      // the canvas's, whichever draw it holds when read, as natively the draw itself is passed on.
+      if (isFakeCanvas(source) && typeof copyOf(source) === 'object' && copyOf(source) !== null) {
+        const t = named('', source.width, source.height, false)
+        Object.defineProperty(t, HANDLE, { get: () => (copyOf(source) as Record<symbol, string> | null)?.[HANDLE] })
+        return t
+      }
       if (!isFakeCanvas(source) || !name) throw new Error('fakeGfx: only an overlay canvas, a camera or a picture, named, becomes a texture here')
       const n = (this.canvases.get(name) ?? 0) + 1
       this.canvases.set(name, n)
@@ -446,6 +453,7 @@ export class FakeGfx {
     updateTexture: (texture: THREE.Texture, source: unknown): void => {
       if (isFakeVideo(source)) return this.uploadVideo(texture, source)
       if (!isFakeCanvas(source)) throw new Error('fakeGfx: only an overlay canvas or a camera updates a texture here')
+      if (copyOf(source) !== null) return // a 3D draw's canvas: its texture follows it (createTexture)
       this.uploadCanvas(texture, source)
     },
     /**

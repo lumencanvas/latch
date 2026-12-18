@@ -5,10 +5,14 @@
 
 mod common;
 
-use common::{Cmp, DRIFT, RecordedDraws, compare, compare_within, merge, recorded_locale, recorded_zone, vectors_dir};
+use common::{
+    Cmp, DRIFT, RecordedDraws, compare, compare_within, holds_three, merge, recorded_locale, recorded_zone, vectors_dir,
+};
 use latch_core::RandomSource;
 use latch_core::engine::Engine;
 use latch_core::flow::Flow;
+use latch_core::three::Three;
+use latch_core::three::describe::Ids;
 use latch_nodes::{BusEnd, Parity, create, find};
 use latch_value::tagged::decode_map;
 use serde_json::Value as J;
@@ -60,6 +64,9 @@ fn replay_flows() {
         let frames = rec["frames"].as_array().unwrap();
         // The browser run's random numbers, frame by frame, in the order its nodes drew them.
         let draws = Arc::new(Mutex::new(RecordedDraws::default()));
+        // three.js objects numbered as the recorder numbers them: from 1 for the flow, in the
+        // order its outputs are written.
+        let mut three_ids = Ids::default();
         engine.set_random(Box::new(SharedDraws(Arc::clone(&draws))));
         for (fi, frame) in frames.iter().enumerate() {
             *draws.lock().unwrap() = RecordedDraws::new(&frame["random"]);
@@ -104,7 +111,14 @@ fn replay_flows() {
                 }
             }
             for (id, expected) in frame["outputs"].as_object().unwrap() {
-                let got = engine.outputs(id);
+                // Its three.js objects described as the recorder describes them.
+                let described = engine.outputs(id).filter(|o| o.values().any(holds_three)).map(|o| {
+                    let three = engine.shared::<Three>().expect("a three.js object is in the store");
+                    o.iter()
+                        .map(|(k, v)| (k.clone(), three.describe_value(v, &mut three_ids)))
+                        .collect::<latch_core::Outputs>()
+                });
+                let got = described.as_ref().or(engine.outputs(id));
                 let outcome = match (expected, got) {
                     (J::Null, None) => Cmp::Exact,
                     (J::Null, Some(g)) => {

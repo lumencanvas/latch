@@ -28,6 +28,10 @@ import inputSpec from '../../inputs/xr-input/node'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
 import { __setXREnvForTest, HAND_JOINTS, xrPresenting, type XREnv } from '@/services/visual/xrSession'
 
+// It mocks the 3D renderer, so its runs aren't the app's: the vector grid's are what the native
+// replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
+
 const flush = () => new Promise((r) => setTimeout(r, 0))
 
 /** A pose matrix at (x, y, z), turned `yawDeg` about Y. */
