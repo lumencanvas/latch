@@ -135,7 +135,7 @@ vi.mock('bellowsjs/bellows.wasm?url', async () => {
  * The audio nodes: bellows' kernel boots through promises the fake answers at once, so each one's
  * run settles before the next node's (natively the boot lands as the node that asked returns).
  */
-const AUDIO_NODES = new Set(['audio-output', 'bellows-instrument', 'bellows-reverb', 'bellows-modulation', 'bellows-delay', 'bellows-dynamics', 'bellows-filter', 'bellows-saturator', 'bellows-eq', 'bellows-spectral'])
+const AUDIO_NODES = new Set(['audio-output', 'bellows-instrument', 'synth', 'poly-voice', 'bellows-reverb', 'bellows-modulation', 'bellows-delay', 'bellows-dynamics', 'bellows-filter', 'bellows-saturator', 'bellows-eq', 'bellows-spectral'])
 vi.mock('@/services/visual/ThreeShaderRenderer', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   getThreeShaderRenderer: () => gfx.renderer,

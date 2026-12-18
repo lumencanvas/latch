@@ -404,8 +404,11 @@ describe('vector grid tables', () => {
     // pivot, which it reads but declares no control for (so only saved data can set it); Mesh
     // Warp's grid, saved as `points` because fifty number fields would be no use; EEG Classify's
     // trained model, which Train saves in its data; DMX Out's interface's USB ids, which Choose
-    // interface… saves for kiosk mode.
+    // interface… saves for kiosk mode; the voice nodes' Reverb Send, gone in 1.4.0, which flows
+    // saved before keep and `resolveVoiceConfig` still reads (the nodes zero it).
     const undeclaredControls: Record<string, string[]> = {
+      'bellows-instrument': ['sendLevel'],
+      'poly-voice': ['sendLevel'],
       'dmx-out': ['usb'],
       'eeg-classify': ['model'],
       'gamepad-visual': ['interactive'],
@@ -444,7 +447,7 @@ describe('vector grid tables', () => {
  * page: each would need its own copy of bellowsjs, thousands of imports. Their stories
  * (`node.vectors.ts`) take them through odd values instead.
  */
-const KERNEL_NODES = ['bellows-instrument', 'bellows-delay', 'bellows-dynamics', 'bellows-eq', 'bellows-filter', 'bellows-modulation', 'bellows-reverb', 'bellows-saturator', 'bellows-spectral']
+const KERNEL_NODES = ['bellows-instrument', 'synth', 'poly-voice', 'bellows-delay', 'bellows-dynamics', 'bellows-eq', 'bellows-filter', 'bellows-modulation', 'bellows-reverb', 'bellows-saturator', 'bellows-spectral']
 
 /**
  * Nodes left to their stories (their generated cases skipped): CLASP Connection dials on its own

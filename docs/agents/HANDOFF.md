@@ -6,6 +6,22 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-19 (later): Synth and Poly Voice; 46 flows (branch `rust-rework`)
+
+- **Synth** is a voice on bellows' shared kernel as Bellows Instrument is: its knobs become the
+  voice's config (`params::synth_voice_config`, `synthVoiceConfig` line by line: a preset with its
+  dials, or Sine, Moog, Pad or Pluck shaped on an engine). **Poly Voice** plays a chord on one
+  voice (`readNotes`, the manager's `set_poly_gate`). The three share one run (`run_voice`).
+  Every recorded frame matches; 20 sabotages caught (one equivalent: a null instrument is the
+  sine either way).
+- Both are bellows kernel nodes: out of the generated grid (`KERNEL_NODES`, each case would need
+  its own bellowsjs) and given a fresh bellowsjs per story and flow (`AUDIO_NODES` in net.test.ts
+  and flows.test.ts), so their stories take them through odd values. **A new bellows node needs
+  adding to all three lists**, or it records no kernel calls at all.
+- year-of-weather, stream-deck-synth, keyboard-synth and bellows-progression replay whole: 290
+  node types, 46 of 107 flows. Next by the census: audio-analyzer (+2), which needs the host's
+  analysis readings (`Tone.FFT`, `Tone.Meter`) faked and on the `Net`.
+
 ## 2026-12-19: seventeen 3D nodes build their scenes natively; 42 flows (branch `rust-rework`)
 
 N9 step 3 (`plans/N9_3D_2026-12-18.md`). A three.js object on a wire is natively

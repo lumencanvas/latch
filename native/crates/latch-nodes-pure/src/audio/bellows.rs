@@ -712,6 +712,20 @@ impl Manager {
         }
     }
 
+    /// `setPolyGate`: the whole chord held while high (taken when the gate rises), every note of it
+    /// let go on low.
+    pub fn set_poly_gate(&mut self, net: &mut dyn Net, id: &str, high: bool, notes: &[f64], vel: f64) {
+        let Some(ch) = self.voice_channel(id) else { return };
+        if high && self.voices[id].poly_held.is_empty() && !notes.is_empty() {
+            let held: Vec<f64> = notes.iter().map(|n| self.on(net, ch, *n, vel)).collect();
+            self.voices[id].poly_held = held;
+        } else if !high && !self.voices[id].poly_held.is_empty() {
+            for held in std::mem::take(&mut self.voices[id].poly_held) {
+                Self::off(net, ch, held);
+            }
+        }
+    }
+
     // ── Direct ports ────────────────────────────────────────────────────────
 
     fn free_slot(used: &IndexMap<String, Port>, max: u32) -> u32 {

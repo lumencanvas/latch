@@ -14,7 +14,7 @@ use latch_core::net::Net;
 use latch_core::registry::{Parity, Ported};
 use latch_core::shared::Shared;
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
-use latch_value::number::{js_pow, to_number};
+use latch_value::number::{js_max, js_min, js_pow, js_round, to_number};
 use latch_value::{Value, same_value};
 use std::collections::HashMap;
 
@@ -187,31 +187,97 @@ pub struct BellowsInstrument;
 
 impl Node for BellowsInstrument {
     fn run(&mut self, ctx: &mut Ctx<'_>) -> Result<Outputs, NodeError> {
-        let wired = ctx.output_wired("audio");
         let mut cfg = params::resolve_voice_config(&|id| ctx.control(id).clone());
         // Only down the wire: a Bellows Reverb replaces the shared send.
         cfg.send = 0.0;
-        let note = ctx.num("note", 60.0);
-        let vel_raw = ctx.num("velocity", 100.0);
-        // `clamp01`: NaN passes through, as `f64::clamp`'s does.
-        let vel = (if vel_raw > 1.0 { vel_raw / 127.0 } else { vel_raw }).clamp(0.0, 1.0);
-        let trigger = ctx.trig("trigger");
-        let gate = ctx.level("gate");
-        let (id, now) = (ctx.node_id.to_owned(), ctx.total_time);
-        let (audio, net, _) = ctx.shared_net::<Audio>();
-        let Some(net) = net else { return Ok(outputs([("audio", Value::Null)])) };
-        let m = &mut audio.bellows;
-        m.fire_timers(net, now);
-        m.configure_voice(net, &id, cfg);
-        if trigger {
-            m.queue_note(net, &id, note, vel);
-        }
-        m.set_mono_gate(net, &id, gate, note, vel);
-        let ch = m.voice_channel(&id);
-        let out = m.route_channel(net, &id, ch, wired);
-        m.land_boot(net);
-        Ok(outputs([("audio", audio_value(out))]))
+        run_mono(ctx, cfg)
     }
+}
+
+/// `synth`: Synth's knobs to a voice on the shared kernel (`synthVoiceConfig`), played as Bellows
+/// Instrument plays its own.
+#[derive(Default)]
+pub struct Synth;
+
+impl Node for Synth {
+    fn run(&mut self, ctx: &mut Ctx<'_>) -> Result<Outputs, NodeError> {
+        let cfg = params::synth_voice_config(&|id| ctx.control(id).clone());
+        run_mono(ctx, cfg)
+    }
+}
+
+/// `clamp01(velRaw > 1 ? velRaw / 127 : velRaw)`: velocity as 0–1 or 0–127. NaN passes through,
+/// as `f64::clamp`'s does.
+fn velocity(ctx: &Ctx<'_>) -> f64 {
+    let raw = ctx.num("velocity", 100.0);
+    (if raw > 1.0 { raw / 127.0 } else { raw }).clamp(0.0, 1.0)
+}
+
+/// A one-note voice's frame (Bellows Instrument's and Synth's): a trigger's note queued, the
+/// gate's note held (and glided to a new one while it stays high).
+fn run_mono(ctx: &mut Ctx<'_>, cfg: params::VoiceConfig) -> Result<Outputs, NodeError> {
+    let (note, vel) = (ctx.num("note", 60.0), velocity(ctx));
+    let (trigger, gate) = (ctx.trig("trigger"), ctx.level("gate"));
+    run_voice(ctx, cfg, move |m, net, id| {
+        if trigger {
+            m.queue_note(net, id, note, vel);
+        }
+        m.set_mono_gate(net, id, gate, note, vel);
+    })
+}
+
+/// `readNotes` (poly-voice): a list's finite numbers, rounded into 0–127; anything else no notes.
+fn read_notes(v: &Value) -> Vec<f64> {
+    let Value::Array(xs) = v else { return Vec::new() };
+    xs.iter()
+        .filter_map(|x| match x {
+            Value::Num(n) if n.is_finite() => Some(js_max(0.0, js_min(127.0, js_round(*n)))),
+            _ => None,
+        })
+        .collect()
+}
+
+/// `poly-voice`: a chord on one voice, its config Bellows Instrument's; Trigger plays every note
+/// once, Gate holds the chord.
+#[derive(Default)]
+pub struct PolyVoice;
+
+impl Node for PolyVoice {
+    fn run(&mut self, ctx: &mut Ctx<'_>) -> Result<Outputs, NodeError> {
+        let mut cfg = params::resolve_voice_config(&|id| ctx.control(id).clone());
+        cfg.send = 0.0;
+        let (notes, vel) = (read_notes(ctx.input("notes")), velocity(ctx));
+        let (trigger, gate) = (ctx.trig("trigger"), ctx.level("gate"));
+        run_voice(ctx, cfg, move |m, net, id| {
+            if trigger {
+                for n in &notes {
+                    m.queue_note(net, id, *n, vel);
+                }
+            }
+            m.set_poly_gate(net, id, gate, &notes, vel);
+        })
+    }
+}
+
+/// A voice node's frame: its config pushed, its notes played (`play`), and its channel routed
+/// down the wire or to the silent output.
+fn run_voice(
+    ctx: &mut Ctx<'_>,
+    cfg: params::VoiceConfig,
+    play: impl FnOnce(&mut bellows::Manager, &mut dyn Net, &str),
+) -> Result<Outputs, NodeError> {
+    let wired = ctx.output_wired("audio");
+    let (id, now) = (ctx.node_id.to_owned(), ctx.total_time);
+    let (audio, net, _) = ctx.shared_net::<Audio>();
+    let Some(net) = net else { return Ok(outputs([("audio", Value::Null)])) };
+    let m = &mut audio.bellows;
+    m.fire_timers(net, now);
+    m.configure_voice(net, &id, cfg);
+    play(m, net, &id);
+    let ch = m.voice_channel(&id);
+    let out = m.route_channel(net, &id, ch, wired);
+    m.land_boot(net);
+    Ok(outputs([("audio", audio_value(out))]))
 }
 
 /// A bellows effect node's run (registry/audio/bellows-fx/makeFxNode.ts): its input through one
@@ -269,6 +335,8 @@ fx_nodes! {
 pub const NODES: &[Ported] = &[
     Ported::new::<AudioOutput>("audio-output").no_outputs("it plays through the master").parity(Parity::Ulps(4)),
     Ported::new::<BellowsInstrument>("bellows-instrument").parity(Parity::Ulps(4)),
+    Ported::new::<Synth>("synth").parity(Parity::Ulps(4)),
+    Ported::new::<PolyVoice>("poly-voice").parity(Parity::Ulps(4)),
     Ported::new::<BellowsDelay>("bellows-delay").parity(Parity::Ulps(4)),
     Ported::new::<BellowsDynamics>("bellows-dynamics").parity(Parity::Ulps(4)),
     Ported::new::<BellowsEq>("bellows-eq").parity(Parity::Ulps(4)),

@@ -223,7 +223,7 @@ const usesConduyt = (story: Step[]): boolean =>
  * frame that began it (natively the host boots it at the end of the node's run).
  */
 // Audio stories each get a fresh bellowsjs (its boot count and interned params are per page).
-const AUDIO_NODES = new Set(['audio-output', 'bellows-instrument', 'bellows-reverb', 'bellows-modulation', 'bellows-delay', 'bellows-dynamics', 'bellows-filter', 'bellows-saturator', 'bellows-eq', 'bellows-spectral'])
+const AUDIO_NODES = new Set(['audio-output', 'bellows-instrument', 'synth', 'poly-voice', 'bellows-reverb', 'bellows-modulation', 'bellows-delay', 'bellows-dynamics', 'bellows-filter', 'bellows-saturator', 'bellows-eq', 'bellows-spectral'])
 const usesBluetooth = (story: Step[]): boolean => story.some((s) => s.net?.some((e) => 'bleDevice' in e))
 
 /**

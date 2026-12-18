@@ -171,6 +171,137 @@ pub fn resolve_voice_config(control: &dyn Fn(&str) -> Value) -> VoiceConfig {
     }
 }
 
+/// Synth's instruments (registry/audio/synth/node.ts `SYNTH_SOUNDS`): a shaped sound's value
+/// with no preset, else the bellows preset it plays.
+const SYNTH_PRESETS: [(&str, &str); 14] = [
+    ("piano", "dx-epiano"),
+    ("organ", "drawbar-organ"),
+    ("guitar", "nylon-guitar"),
+    ("harp", "harp"),
+    ("strings", "cello"),
+    ("flute", "concert-flute"),
+    ("brass", "brass-section"),
+    ("marimba", "marimba"),
+    ("kalimba", "kalimba"),
+    ("bell", "fm-bell-lead"),
+    ("choir", "choir-aah"),
+    ("lead", "analog-lead"),
+    ("acid", "acid-bass"),
+    ("motion", "motion-pad"),
+];
+
+/// Synth's `clamp`: `v < lo ? lo : v > hi ? hi : v` (NaN passes through).
+fn clamp(v: f64, lo: f64, hi: f64) -> f64 {
+    if v < lo {
+        lo
+    } else if v > hi {
+        hi
+    } else {
+        v
+    }
+}
+
+/// `synthVoiceConfig(ctx.controls)` (registry/audio/synth/node.ts): Synth's few knobs to a voice,
+/// a bellows preset or one of four sounds shaped on an engine.
+pub fn synth_voice_config(control: &dyn Fn(&str) -> Value) -> VoiceConfig {
+    let n = |id: &str, d: f64| num_of(&control(id), d);
+    let sound = match control("instrument") {
+        v if v.is_nullish() => "sine".to_owned(),
+        v => to_js_string(&v),
+    };
+    let preset = SYNTH_PRESETS.iter().find(|(s, _)| *s == sound).map(|(_, p)| *p);
+    let shaped = ["sine", "moog", "pad", "pluck"].contains(&sound.as_str());
+    let sound = if shaped || preset.is_some() { sound.as_str() } else { "sine" };
+    // -6 dB (the old default) lands near bellows' usual 0.8 level.
+    let gain = clamp(1.6 * js_pow(10.0, n("volume", -6.0) / 20.0), 0.0, 2.0);
+    let base = |preset: &str, engine: &str, params: Map, macros: Option<Map>| VoiceConfig {
+        preset: preset.to_owned(),
+        engine: engine.to_owned(),
+        params,
+        insert_fx: None,
+        fx_params: Map::new(),
+        macros,
+        send: 0.0,
+        gain,
+        pan: 0.0,
+    };
+    if let Some(p) = preset {
+        return base(p, "va", Map::new(), Some(read_macros(control)));
+    }
+    let params =
+        |pairs: &[(&str, f64)]| -> Map { pairs.iter().map(|(k, v)| ((*k).to_owned(), Value::Num(*v))).collect() };
+    let (attack, decay) = (clamp(n("attack", 0.01), 0.001, 10.0), clamp(n("decay", 0.2), 0.001, 10.0));
+    let (sustain, release) = (clamp(n("sustain", 0.7), 0.0, 1.0), clamp(n("release", 0.4), 0.001, 10.0));
+    let env = [("attack", attack), ("decay", decay), ("sustain", sustain), ("release", release)];
+    let cutoff = clamp(n("cutoff", 2000.0), 20.0, 20000.0);
+    // The old knob was a filter Q (0.1–30); bellows wants 0–1.
+    let resonance = clamp(n("resonance", 1.0) / 12.0, 0.0, 0.95);
+    match sound {
+        "moog" => {
+            let mut p = vec![
+                ("shape", 0.0),
+                ("detune", 4.0),
+                ("sub", 0.35),
+                ("filterType", 0.0),
+                ("cutoff", js_min(cutoff, 8000.0)),
+                ("resonance", resonance),
+                ("envAmount", n("filterEnv", 0.5) * 4.0),
+                ("fAttack", 0.002),
+                ("fDecay", js_max(0.05, decay)),
+                ("fSustain", 0.2),
+                ("fRelease", release),
+            ];
+            p.extend(env);
+            p.push(("velFilter", 1.0));
+            base("", "va", params(&p), None)
+        }
+        "pad" => {
+            let mut p = vec![
+                ("shape", 0.0),
+                ("detune", clamp(n("detune", 10.0) * 2.0, 0.0, 100.0)),
+                ("sub", 0.15),
+                ("filterType", 1.0),
+                ("cutoff", cutoff),
+                ("resonance", 0.1),
+                ("envAmount", 0.6),
+                ("fAttack", js_max(0.2, attack)),
+                ("fDecay", 1.0),
+                ("fSustain", 0.6),
+                ("fRelease", release),
+                ("drift", 0.4),
+            ];
+            p.extend(env);
+            base("", "va", params(&p), None)
+        }
+        "pluck" => base(
+            "",
+            "pluck",
+            params(&[
+                ("damp", clamp(1.0 - n("brightness", 0.5), 0.0, 1.0)),
+                ("pickPos", 0.22),
+                ("exciteType", 0.0),
+                ("decay", clamp(0.4 + (1.0 - n("damping", 0.5)) * 5.0, 0.05, 20.0)),
+                ("level", 0.9),
+            ]),
+            None,
+        ),
+        _ => {
+            let mut p = vec![
+                ("shape", 3.0),
+                ("detune", 0.0),
+                ("sub", 0.0),
+                ("filterType", 1.0),
+                ("cutoff", 16000.0),
+                ("resonance", 0.0),
+                ("envAmount", 0.0),
+            ];
+            p.extend(env);
+            p.push(("velLevel", 0.6));
+            base("", "va", params(&p), None)
+        }
+    }
+}
+
 /// `paramDefault(engine, name)`: LATCH's own table.
 pub fn param_default(engine: &str, name: &str) -> Option<f64> {
     defs().spec(engine, name).map(|s| s.default)
