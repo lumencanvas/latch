@@ -6,6 +6,10 @@ import { __setMidiAccessForTest } from '@/services/midi/midi'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
 import { FakeAccess, FakePort, settle } from '../../../../../tests/helpers/fakeMidi'
 
+// Its fetch, Web MIDI and library are mocks of its own, not the scripted network: the stories in
+// node.vectors.ts are what the native replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
+
 // 120 BPM; C4 on channel 1 (track 1), E4 on channel 10 (track 2), each a half beat long.
 const file = writeMidi([
   [{ tick: 0, type: 'tempo', data: { usPerQuarter: 500_000 } }],

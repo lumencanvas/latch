@@ -58,6 +58,8 @@ pub struct RecordedNet {
     /// Asset library lookups (`getAssetUrl`), in the order asked: the id, and whether it's still
     /// waiting (`None`), answered (`assetUrl`, before the next frame) or taken by the node.
     asset_asks: Vec<(String, Option<Option<Option<String>>>)>,
+    /// Why the library refuses new files (`assetRefuse`), if it does.
+    asset_refusal: Option<String>,
     /// Picture loads by ticket (from 1): waiting, ended as the recording says (`imageLoad`,
     /// `imageFail`, before a frame), or told to the node (or dropped by it), after which what the
     /// recording says of it is dropped, as an `<img>`'s late event reaches nothing. An empty URL
@@ -536,7 +538,11 @@ impl RecordedNet {
                 *self.fetch_slot(n) = Some(Fetched::Response {
                     status: e["status"].as_f64().unwrap(),
                     content_type: e.get("contentType").map(text).unwrap_or_default(),
-                    text: text(&e["body"]),
+                    // `bytes` for a binary body, else the text's UTF-8.
+                    body: match e.get("bytes") {
+                        Some(b) => b.as_array().unwrap().iter().map(|x| x.as_u64().unwrap() as u8).collect(),
+                        None => text(&e["body"]).into_bytes(),
+                    },
                 });
             } else if let Some(n) = e.get("fail") {
                 *self.fetch_slot(n) = Some(Fetched::Failed(text(&e["error"])));
@@ -757,6 +763,8 @@ impl RecordedNet {
                 self.keys.push(KeyEvent::Blur);
             } else if e.get("hidOn").is_some() {
                 self.hid = true;
+            } else if let Some(r) = e.get("assetRefuse") {
+                self.asset_refusal = r.as_str().map(str::to_owned);
             } else if let Some(l) = e.get("local") {
                 match l[1].as_str() {
                     Some(v) => self.locals.insert(text(&l[0]), v.to_owned()),
@@ -887,6 +895,20 @@ impl Net for RecordedNet {
         if let Some(slot) = self.images.get_mut((ticket as usize).wrapping_sub(1)) {
             *slot = ImageSlot::Done;
         }
+    }
+
+    /// As the fake logs it, with the bytes; added at once, or refused as the recording says.
+    fn asset_add(&mut self, name: &str, mime: &str, bytes: &[u8]) -> Result<String, String> {
+        self.calls.push(Value::array(vec!["assetAdd".into(), name.into(), mime.into(), byte_array(bytes)]));
+        match &self.asset_refusal {
+            Some(m) => Err(m.clone()),
+            None => Ok("asset_added".into()),
+        }
+    }
+
+    /// As the fake logs it, with the bytes.
+    fn save_file(&mut self, name: &str, bytes: &[u8]) {
+        self.calls.push(Value::array(vec!["saveFile".into(), name.into(), byte_array(bytes)]));
     }
 
     /// As the fake logs it (`assetUrl`); answered when the recording says.
@@ -1956,4 +1978,9 @@ impl Gfx for RecordedNet {
     fn set_uniform(&mut self, shader: Shader, name: &str, v: &[Value]) -> Result<(), String> {
         self.effects.set(shader, name, v)
     }
+}
+
+/// Bytes as the fake logs them: an array of numbers.
+fn byte_array(bytes: &[u8]) -> Value {
+    Value::array(bytes.iter().map(|&b| Value::Num(f64::from(b))).collect())
 }

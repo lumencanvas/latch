@@ -146,6 +146,8 @@
   "mesh-warp",
   "metronome",
   "midi-clock",
+  "midi-file-player",
+  "midi-file-recorder",
   "midi-input",
   "midi-output",
   "min",

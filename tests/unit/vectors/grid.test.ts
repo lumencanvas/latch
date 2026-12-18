@@ -21,6 +21,7 @@ import { runNode, freshNodeState, type RunNodeOptions } from '../../helpers/test
 import { type FakeNet, installFakeNet } from '../../helpers/fakeNet'
 import { clearAllOverrides } from '@/engine/overrides'
 import { __resetStoreForTest } from '@/services/data/store'
+import { __clearSongCacheForTest } from '@/registry/connectivity/midi-file-player/node'
 import type { NodeVectors, Step } from '../../helpers/vectorScenarios'
 import { NODE_STORIES } from '../../helpers/nodeStories'
 import { parseUniformsFromCode, SHADER_PRESETS } from '@/services/visual/ShaderPresets'
@@ -359,8 +360,10 @@ describe.skipIf(!recorder)('vector grid', () => {
     for (let i = 0; i < cases.length; i++) {
       freshNodeState()
       fake.reset()
-      // Store's values: a module's, which a fresh engine's native side starts without.
+      // Store's values and MIDI File Player's songs: a module's, which a fresh engine's native
+      // side starts without.
       __resetStoreForTest()
+      __clearSongCacheForTest()
       clearAllOverrides()
       // The grid texture's size, which the replay learns from the case's first frame.
       if (textured) await fake.apply([{ texture: [GRID_TEXTURE.$texture, ...GRID_TEXTURE_SIZE] }])

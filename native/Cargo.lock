@@ -2574,6 +2574,7 @@ dependencies = [
  "indexmap",
  "jpeg-encoder",
  "latch-core",
+ "latch-nodes-pure",
  "latch-value",
  "midir",
  "objc2 0.6.5",

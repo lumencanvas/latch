@@ -4,15 +4,15 @@ The plan of record stays `RUST_REWORK_PLAN_2026-12.md` (phases N0–N8) and
 `N4_GRAPHICS_2026-12.md`. This sets out the remaining work against measurements taken on
 2026-12-15 at a7c96ae2, and the order to do it in.
 
-## 1. Where it stands (measured 2026-12-17, after Image Loader)
+## 1. Where it stands (measured 2026-12-17, after the MIDI file nodes)
 
-**Nodes:** 257 of 408 node files native (205 when this plan was written on 2026-12-15).
+**Nodes:** 259 of 408 node files native (205 when this plan was written on 2026-12-15).
 
 | Area | Native | Left |
 |---|---|---|
 | logic, math, string, code, subflows, messaging, conduyt, projection, timing | all (116) | none |
 | data | 42/42 | none |
-| connectivity, clasp | 23/27 | midi-file-player, midi-file-recorder, clasp-video-send/-receive |
+| connectivity, clasp | 25/27 | clasp-video-send/-receive |
 | inputs | 13/19 | audio-input, device-motion, file-open, location, screen-capture, xr-input |
 | visual | 50/52 | texture-display, video-player |
 | outputs | 4/7 | file-save, record-audio, record-video |
@@ -295,7 +295,9 @@ no light native route, so its nodes may stay in the browser.
 - schedule: done 2026-12-16 (`latch_code::schedule`): times and sun events in Rust, cron patterns
   through the app's cron.ts and croner in QuickJS on a `Date` in the frame's zone (`clock.js`,
   which the code nodes use too); checked in eight zones around their 2026 clock changes;
-- midi-file nodes and file-save (the asset contract: `--assets` is built, `--pick` and `--out` not yet);
+- midi-file nodes: done 2026-12-17 (`latch_net::midi::{song, file_player, file_recorder}` on a port
+  of bellows' MIDI file reader and writer, `latch_nodes_pure::bellows::midifile`), with `--out`
+  and library adds; file-open and file-save wait on `--pick` (file-save writes to a chosen file);
 - thermal-printer: done 2026-12-16 (`latch_net::ble::printer`). Its bytes are checked against
   `native/defs/printer-jobs.json`, which the app writes; the node replays exactly on fake printers
   of every language (pauses, a slow link, a drop mid-print, refused writes and reads), its picture

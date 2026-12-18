@@ -96,7 +96,8 @@ fn direct_settled(fetched: Fetched, timeout: &Value) -> Settled {
     let failed =
         |message: String| Settled { response: Value::Null, status: Value::Num(0.0), error: Value::Str(message) };
     match fetched {
-        Fetched::Response { status, content_type, text } => {
+        Fetched::Response { status, content_type, body } => {
+            let text = latch_core::net::body_text(&body);
             let data = if content_type.contains("application/json") {
                 match json::parse(&text) {
                     Ok(v) => v,

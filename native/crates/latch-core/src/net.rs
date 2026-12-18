@@ -76,6 +76,18 @@ pub trait Net: Send {
     fn asset_answer(&mut self, _ticket: Ticket) -> Option<Option<String>> {
         Some(None)
     }
+    /// `assetStorageManager.uploadAsset(file)`: a new file in the library, named `name`, of type
+    /// `mime`. Its id, or the message it failed with. A host with no library has nowhere to put it.
+    fn asset_add(&mut self, _name: &str, _mime: &str, _bytes: &[u8]) -> Result<String, String> {
+        Err(NO_LIBRARY.into())
+    }
+
+    // ── Downloads (services/capture/recorder.ts `saveFile`) ─────────────────────────────────────
+
+    /// `saveFile(blob, name)`: a file the browser downloads. A native host writes it into its
+    /// downloads folder (`--out`); one without a folder writes nothing, as a browser with downloads
+    /// blocked doesn't, and nothing tells the node.
+    fn save_file(&mut self, _name: &str, _bytes: &[u8]) {}
 
     // ── Store's table (services/data/store.ts; IndexedDB's `store` table in the app) ────────────
     //
@@ -1010,12 +1022,22 @@ pub struct Request {
 /// How a fetch ended.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Fetched {
-    /// A response: its status, its `content-type` header (`""` when none) and its body as text.
-    Response { status: f64, content_type: String, text: String },
+    /// A response: its status, its `content-type` header (`""` when none) and its body's bytes
+    /// (`res.arrayBuffer()`; [`body_text`] is `res.text()`).
+    Response { status: f64, content_type: String, body: Vec<u8> },
     /// `fetch` rejected, with this message.
     Failed(String),
     /// The node's timeout came first.
     TimedOut,
+}
+
+/// Why [`Net::asset_add`] fails on a host with no library.
+pub const NO_LIBRARY: &str = "there's no asset library to add it to (run with --assets <dir>)";
+
+/// `res.text()`: the body decoded as UTF-8, a leading byte order mark dropped and what isn't
+/// UTF-8 replaced (U+FFFD), as the Encoding standard's UTF-8 decode does.
+pub fn body_text(body: &[u8]) -> String {
+    String::from_utf8_lossy(body.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(body)).into_owned()
 }
 
 /// `HttpHandle`: requests through a connection, which holds the base URL and credentials.

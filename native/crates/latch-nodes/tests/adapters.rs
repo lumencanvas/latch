@@ -22,7 +22,7 @@ fn same(what: &str, expected: &Value, got: &Value, failures: &mut Vec<String>) {
 /// How the scripted fetch answered (`AdapterReply`; none is 200 with empty text).
 fn fetched(reply: Option<&J>) -> Fetched {
     let Some(r) = reply else {
-        return Fetched::Response { status: 200.0, content_type: String::new(), text: String::new() };
+        return Fetched::Response { status: 200.0, content_type: String::new(), body: Vec::new() };
     };
     if let Some(m) = r.get("fail") {
         return Fetched::Failed(m.as_str().unwrap().into());
@@ -33,7 +33,7 @@ fn fetched(reply: Option<&J>) -> Fetched {
     Fetched::Response {
         status: r["status"].as_f64().unwrap(),
         content_type: r.get("contentType").and_then(J::as_str).unwrap_or("").into(),
-        text: r["body"].as_str().unwrap().into(),
+        body: r["body"].as_str().unwrap().as_bytes().to_vec(),
     }
 }
 

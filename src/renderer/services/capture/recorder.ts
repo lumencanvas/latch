@@ -127,7 +127,7 @@ export function extensionFor(mime: string): string {
  * A file name from a template: `{date}` → 2026-11-29, `{time}` → 21-04-05; anything a file name
  * can't hold becomes `-`. Empty templates fall back to `latch-{date}-{time}`.
  */
-export function fileNameFor(template: string, ext: string, d = new Date()): string {
+export function fileNameFor(template: string, ext: string, d = new Date(Date.now())): string {
   const pad = (n: number) => String(n).padStart(2, '0')
   const date = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
   const time = `${pad(d.getHours())}-${pad(d.getMinutes())}-${pad(d.getSeconds())}`

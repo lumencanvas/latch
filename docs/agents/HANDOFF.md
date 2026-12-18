@@ -6,6 +6,52 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-17 (later): MIDI File Player and Recorder native, with `--out` and library adds; 259 nodes (branch `rust-rework`)
+
+Both MIDI file nodes run natively and replay exactly: the player 1431 frames (7 net stories and
+the grid), the recorder 1716 (4 stories and the grid). 259 of 408 node files; flows unchanged at
+31 (no shipped flow uses them; every flow-completing step left is a model, OpenCV, 3D or audio).
+
+What it took:
+- **bellows' MIDI file reader and writer, ported** (`latch_nodes_pure::bellows::midifile`, from
+  bellowsjs 0.5.2's `src/io/midifile.ts`, its error messages word for word), and the app's
+  `services/midi/midiFile.ts` (`latch_net::midi::song`: `buildSong`, `SongPlayer`, and
+  `SongRecorder` as `Take`).
+- **Fetch bodies are bytes natively** (`Fetched::Response { body: Vec<u8> }`; `body_text` decodes
+  as `res.text()` does). The recorders' fake fetch has `arrayBuffer()`, and a story can answer
+  with `bytes`.
+- **The player:** songs kept by source (eight), one load per source shared by the nodes waiting
+  on it; notes sent 120 ms ahead with their times; Stop releases what it sent just after the last
+  queued send, on the last frame's clock (a dispose has no clock, so a Stop frame's
+  `performance.now()` is the frame before's in the stories).
+- **The recorder:** the app writes a take Stop ended after its frame, before the next (it
+  `await`s bellows), so the file's calls are logged with the next frame and `done` fires there;
+  natively the file is made at Stop and handed over at the start of the next frame, or at Stop of
+  the flow. Measured by straddling a second: the name is Stop's time.
+- **One app change:** `fileNameFor`'s default date is `new Date(Date.now())`, the same clock.
+  `new Date()` reads nothing a recording sees, so a replay had no time for the name (NaN); now it
+  reads the recorded `Date.now()`, and the grid's wall-clock names replay too.
+- **The host:** `Net::save_file` is a download: `--out <dir>` (implies `--realtime`), the app's
+  name made unique as Chrome makes it (`take (1).mid`); without it nothing is written and the run
+  says so once. `Net::asset_add` writes `<id>.<ext>` into `--assets`, the id as the app makes them;
+  without the folder it fails ("there's no asset library to add it to"), which the node shows.
+  The recorders log `saveFile` and `assetAdd` with the bytes; a story's `assetRefuse` fails adds.
+  A library add lands at once, as Store's writes do.
+
+Sabotages: the player 39 (35 caught, 12 of them after the stories were fixed; 4 equivalent:
+a fresh `tracks` array, the pump between frames, two tempos pushed at one tick, a velocity-0 note
+on kept by the reader, all masked by the layers above). The recorder 36 (33 caught, 3 after the
+stories were fixed; 3 equivalent: no Gate note-off at Stop (the held note ends at Stop's tick
+anyway), a velocity of 0 (the writer makes it 1), Velocity's control (the node has none)). The
+host's files 4, all caught by the new unit and CLI tests (`midi_file_player_plays_a_file_in_time`,
+`midi_file_recorder_writes_its_take`, `out_must_be_a_folder`).
+
+Cleanup, as he asked: the scratchpad's old checks (262 MB, mostly an ICU tree), both worktrees'
+`node_modules/.vite` caches, and the dev server are gone; the target is cleaned after the commit.
+
+Next: file-open and file-save need `--pick` (file-save writes in place to a chosen file; `--out`
+is only its download fallback). Then N6.
+
 ## 2026-12-17: the audit of Webcam Snapshot and Texture to Data; Image Loader and `--assets` native; 257 nodes (branch `rust-rework`)
 
 He asked for an audit first. An independent reviewer went through d31af3a5 (Webcam Snapshot) and

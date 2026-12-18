@@ -189,6 +189,88 @@ fn assets_load_pictures_from_the_library_folder() {
     }
 }
 
+/// MIDI File Player on the wall clock, its file a `data:` URL: C4 at once, E4 half a second in,
+/// then Ended.
+#[test]
+fn midi_file_player_plays_a_file_in_time() {
+    // Format 0, 96 ticks a beat, 120 BPM: C4 0–250 ms, E4 500–750 ms.
+    let mut mid = b"MThd\0\0\0\x06\0\0\0\x01\0\x60MTrk\0\0\0\x1b".to_vec();
+    mid.extend([0, 0xff, 0x51, 3, 0x07, 0xa1, 0x20, 0, 0x90, 60, 100, 0x30, 0x80, 60, 0]);
+    mid.extend([0x30, 0x90, 64, 100, 0x30, 0x80, 64, 0, 0, 0xff, 0x2f, 0]);
+    let url: String =
+        std::iter::once("data:audio/midi,".to_owned()).chain(mid.iter().map(|b| format!("%{b:02X}"))).collect();
+    let doc = format!(
+        r#"{{"format":"latch-flow","formatVersion":2,"flow":{{"id":"m","name":"midi","nodes":[
+        {{"id":"song","type":"midi-file-player","version":1,"controls":{{"url":"{url}","loop":false}}}}],"edges":[]}}}}"#
+    );
+    let file = TempFile(std::env::temp_dir().join(format!("latch-cli-midi-{}.latch", std::process::id())));
+    std::fs::write(&file.0, doc).unwrap();
+    let (code, out, err) = latch(&["run", file.0.to_str().unwrap(), "--realtime", "--frames", "75", "--fps", "60"]);
+    assert_eq!(code, 0, "{err}");
+    let frames: Vec<serde_json::Value> = out.lines().map(|l| serde_json::from_str(l).unwrap()).collect();
+    let song = |f: &serde_json::Value| f["outputs"]["song"].clone();
+    let hits: Vec<(f64, i64)> = frames
+        .iter()
+        .filter(|f| song(f)["hit"] == 1)
+        .map(|f| (f["t"].as_f64().unwrap(), song(f)["note"].as_i64().unwrap()))
+        .collect();
+    assert_eq!(hits.iter().map(|h| h.1).collect::<Vec<_>>(), vec![60, 64], "{out}");
+    // On the wall clock: a frame may come late on a busy machine.
+    let gap = hits[1].0 - hits[0].0;
+    assert!((0.45..0.75).contains(&gap), "E4 half a second after C4: {gap}");
+    assert!(frames.iter().any(|f| song(f)["ended"] == 1), "{out}");
+    assert_eq!(song(frames.last().unwrap())["bpm"], 120, "{out}");
+    assert!(frames.iter().all(|f| f["errors"].get("song").is_none()), "{out}");
+}
+
+/// MIDI File Recorder on the wall clock: a take of the notes Gate plays (LFOs for Record, Stop
+/// and Gate), downloaded into `--out` and added to the `--assets` library.
+#[test]
+fn midi_file_recorder_writes_its_take() {
+    let base = std::env::temp_dir().join(format!("latch-cli-rec-{}", std::process::id()));
+    let (out_dir, lib) = (base.join("out"), base.join("lib"));
+    std::fs::create_dir_all(&out_dir).unwrap();
+    std::fs::create_dir_all(&lib).unwrap();
+    std::fs::write(out_dir.join("cli-take.mid"), b"there before").unwrap();
+    let doc = r#"{"format":"latch-flow","formatVersion":2,"flow":{"id":"r","name":"rec","nodes":[
+        {"id":"rec","type":"lfo","version":1,"controls":{"waveform":"square"}},
+        {"id":"stop","type":"lfo","version":1,"controls":{"waveform":"square","phase":0.5}},
+        {"id":"gate","type":"lfo","version":1,"controls":{"waveform":"square","frequency":8}},
+        {"id":"take","type":"midi-file-recorder","version":1,"controls":{"source":"wired","filename":"cli-take","toAssets":true}}],
+        "edges":[{"id":"e1","from":"rec:value","to":"take:record"},{"id":"e2","from":"stop:value","to":"take:stop"},
+        {"id":"e3","from":"gate:value","to":"take:gate"}]}}"#;
+    let file = TempFile(base.join("rec.latch"));
+    std::fs::write(&file.0, doc).unwrap();
+    let args = ["run", file.0.to_str().unwrap(), "--frames", "50", "--fps", "60", "--out", out_dir.to_str().unwrap()];
+    let (code, out, err) = latch(&[&args[..], &["--assets", lib.to_str().unwrap()]].concat());
+    let saved = std::fs::read(out_dir.join("cli-take (1).mid"));
+    let added: Vec<_> = std::fs::read_dir(&lib)
+        .unwrap()
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .map(|p| (p.extension().and_then(|e| e.to_str()).map(str::to_owned), std::fs::read(&p).unwrap()))
+        .collect();
+    let before = std::fs::read(out_dir.join("cli-take.mid"));
+    let _ = std::fs::remove_dir_all(&base);
+    assert_eq!(code, 0, "{err}");
+    let last: serde_json::Value = serde_json::from_str(out.lines().last().unwrap()).unwrap();
+    assert_eq!(last["outputs"]["take"]["status"], "cli-take.mid: saved, added to assets", "{out}");
+    assert_eq!(last["outputs"]["take"]["file"], "cli-take.mid");
+    assert_eq!(before.unwrap(), b"there before", "a download never writes over a file");
+    let saved = saved.expect("downloaded");
+    assert!(saved.starts_with(b"MThd\0\0\0\x06\0\0\0\x01\x01\xe0"), "one track at 480 ticks a beat");
+    assert!(saved.windows(3).any(|w| w == [0x90, 60, 102]), "Gate's notes, at velocity 0.8");
+    assert_eq!(added.len(), 1);
+    assert_eq!(added[0].0.as_deref(), Some("mid"));
+    assert_eq!(added[0].1, saved, "the library's file is the download's");
+}
+
+#[test]
+fn out_must_be_a_folder() {
+    let (code, _, err) = latch(&["run", &flow("oscillators.latch"), "--out", "/no/such/folder"]);
+    assert_eq!(code, 2);
+    assert!(err.contains("not a folder"), "{err}");
+}
+
 #[test]
 fn assets_must_be_a_folder() {
     let (code, _, err) = latch(&["run", &flow("oscillators.latch"), "--assets", "/no/such/folder"]);

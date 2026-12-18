@@ -106,7 +106,9 @@ impl Luts {
                 && let Some(f) = net.fetched(t)
             {
                 l.step = Step::Done(match f {
-                    Fetched::Response { status, text, .. } if (200.0..=299.0).contains(&status) => parse_cube(&text),
+                    Fetched::Response { status, body, .. } if (200.0..=299.0).contains(&status) => {
+                        parse_cube(&latch_core::net::body_text(&body))
+                    }
                     Fetched::Response { status, .. } => {
                         Err(format!("the file didn't load ({})", number_to_string(status)))
                     }
@@ -386,8 +388,8 @@ mod tests {
     }
 
     fn cube() -> Fetched {
-        let text = "LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n".into();
-        Fetched::Response { status: 200.0, content_type: String::new(), text }
+        let text = "LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n";
+        Fetched::Response { status: 200.0, content_type: String::new(), body: text.as_bytes().to_vec() }
     }
 
     /// A load the node moved on from still makes its calls (the library answers, so it fetches),

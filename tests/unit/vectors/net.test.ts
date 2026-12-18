@@ -30,6 +30,8 @@ import { __resetHandleClaimForTest } from '@/services/output/handleDrag'
 import { clearAllOverrides } from '@/engine/overrides'
 import { __resetStoreForTest } from '@/services/data/store'
 import { __resetDecksForTest } from '@/services/hardware/streamDeck'
+import { setSaveFile } from '@/services/capture/recorder'
+import { __clearSongCacheForTest } from '@/registry/connectivity/midi-file-player/node'
 import type { NodeVectors } from '../../helpers/vectorScenarios'
 // Loaded up front, as in grid.test.ts: the first story would record the module's own draws.
 import '@/engine/executors/clasp'
@@ -68,7 +70,10 @@ const output = vi.hoisted(() => ({
 // The asset library: the fake's, which logs each lookup and answers it before the next frame.
 vi.mock('@/services/assets/AssetStorage', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
-  assetStorageManager: { getAssetUrl: (id: string) => output.fake!.assetUrl(id) },
+  assetStorageManager: {
+    getAssetUrl: (id: string) => output.fake!.assetUrl(id),
+    uploadAsset: (file: File) => output.fake!.assetAdd(file),
+  },
 }))
 // Stream Decks: the fake's (tests/helpers/fakeStreamDeck.ts).
 vi.mock('@elgato-stream-deck/webhid', () => ({
@@ -219,6 +224,8 @@ describe.skipIf(!recorder)('network stories', () => {
   installFakeVideo()
   installFakeImage(() => fake.images)
   output.fake = fake
+  // Downloads: the fake's, which logs each file.
+  setSaveFile((blob, name) => fake.saveFile(blob, name))
   const ids = Object.keys(mods)
     .map((file) => ({ file, id: file.split('/').at(-2) ?? '' }))
     .filter(({ id }) => VECTORS[id]?.net?.length && recorder?.wants(id))
@@ -249,6 +256,7 @@ describe.skipIf(!recorder)('network stories', () => {
       clearAllOverrides()
       __resetStoreForTest()
       __resetDecksForTest()
+      __clearSongCacheForTest()
       // What a running flow has ready and the native port always has (a lazily loaded library),
       // after the resets (the Stream Deck's lets go of its library).
       await VECTORS[id].prepare?.()

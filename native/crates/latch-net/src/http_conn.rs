@@ -222,7 +222,8 @@ pub fn execute_template(
 /// What `request` resolves with, or the message it rejects with, once the request ended.
 pub fn reply(fetched: Fetched) -> Result<Value, String> {
     match fetched {
-        Fetched::Response { status, content_type, text } => {
+        Fetched::Response { status, content_type, body } => {
+            let text = latch_core::net::body_text(&body);
             if !(200.0..=299.0).contains(&status) {
                 return Err(format!("HTTP {}: {text}", to_js_string(&Value::Num(status))));
             }

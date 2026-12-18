@@ -123,6 +123,9 @@ export class FakeNet {
   /** The asset library's answers a story scripted (`asset`), and the asks waiting for the next frame. */
   private assets = new Map<string, string | null>()
   private assetAsks: Array<{ id: string; resolve: (url: string | null) => void }> = []
+  private assetRefusal: string | null = null
+  /** Files logged before their bytes were read (a Blob reads asynchronously). */
+  private unread = new Set<NetCall>()
   /** Store's table (`db.store`): its rows, whether it fails (private mode), and the reads waiting. */
   private rows = new Map<string, unknown>()
   private rowsOff = false
@@ -269,6 +272,33 @@ export class FakeNet {
   }
 
   /**
+   * What `assetStorageManager.uploadAsset(file)` does while the fake is installed: logged, and
+   * added at once (once its bytes are read), or refused as the story says.
+   */
+  async assetAdd(file: File): Promise<{ id: string; name: string }> {
+    const call: NetCall = ['assetAdd', file.name, file.type, []]
+    this.calls.push(call)
+    await this.readInto(call, file)
+    if (this.assetRefusal !== null) throw new Error(this.assetRefusal)
+    return { id: 'asset_added', name: file.name }
+  }
+
+  /** A download (`saveFile`, which the stories point here): logged with its bytes. */
+  saveFile(blob: Blob, name: string): void {
+    const call: NetCall = ['saveFile', name, []]
+    this.calls.push(call)
+    void this.readInto(call, blob)
+  }
+
+  /** A logged file's bytes, put in its call's last place when read. */
+  private async readInto(call: NetCall, blob: Blob): Promise<void> {
+    this.unread.add(call)
+    const bytes = [...new Uint8Array(await blob.arrayBuffer())]
+    call[call.length - 1] = bytes
+    this.unread.delete(call)
+  }
+
+  /**
    * What `db.store` does while the fake is installed (Store's table). A read takes the row as it
    * stands now (a read transaction sees what was there when it began) and answers before the next
    * frame, as IndexedDB answers after the frame; writes land at once. Every call is logged.
@@ -372,6 +402,11 @@ export class FakeNet {
       }
       if ('storeOff' in e) {
         this.rowsOff = true
+        continue
+      }
+      if ('assetRefuse' in e) {
+        this.assetRefusal = e.assetRefuse
+        this.before.push(e)
         continue
       }
       if ('hidOn' in e) throw new Error('story: WebHID is installed by the stories, not scripted')
@@ -564,13 +599,17 @@ export class FakeNet {
       const message = 'topic' in e ? { topic: e.topic, data: e.data } : { data: e.data }
       for (const listener of [...c.listeners.values()]) listener(message)
     } else if ('respond' in e) {
-      const { status, contentType, body } = e
+      const { status, contentType } = e
+      // The body as `res.text()` reads it (UTF-8, a BOM dropped) and as `res.arrayBuffer()` does.
+      const bytes = e.bytes ? new Uint8Array(e.bytes) : new TextEncoder().encode(e.body)
+      const body = e.bytes ? new TextDecoder().decode(bytes) : e.body
       this.pendingFetch(e.respond).resolve({
         ok: status >= 200 && status <= 299,
         status,
         headers: { get: (k: string) => (k.toLowerCase() === 'content-type' ? (contentType ?? null) : null) },
         json: async () => JSON.parse(body),
         text: async () => body,
+        arrayBuffer: async () => bytes.slice().buffer,
       })
     } else if ('fail' in e) {
       this.pendingFetch(e.fail).reject(new TypeError(e.error))
@@ -822,6 +861,7 @@ export class FakeNet {
 
   /** The traffic since the last take: the recorder's, once a frame. */
   take(): { before: NetEvent[]; calls: NetCall[] } {
+    if (this.unread.size) throw new Error("a file's bytes were taken before they were read")
     const out = { before: this.before, calls: this.calls }
     this.taken.push(...this.calls)
     this.before = []
@@ -865,6 +905,8 @@ export class FakeNet {
     this.midiAsks = []
     this.assets.clear()
     this.assetAsks = []
+    this.assetRefusal = null
+    this.unread.clear()
     this.rows.clear()
     this.rowsOff = false
     this.rowAsks = []

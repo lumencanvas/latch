@@ -7,9 +7,12 @@
 //! frame, before the node reads anything: what the browser's handlers had done by then.
 
 pub mod clock;
+pub mod file_player;
+pub mod file_recorder;
 pub mod input;
 pub mod midi_clock;
 pub mod output;
+pub mod song;
 
 use indexmap::IndexMap;
 use latch_core::net::{MidiEvent, MidiPort, Net, Ticket};
@@ -589,7 +592,8 @@ impl Sender {
 }
 
 /// The MIDI nodes, file by file.
-pub const NODES: &[&[Ported]] = &[input::NODES, midi_clock::NODES, output::NODES];
+pub const NODES: &[&[Ported]] =
+    &[file_player::NODES, file_recorder::NODES, input::NODES, midi_clock::NODES, output::NODES];
 
 #[cfg(test)]
 mod tests {

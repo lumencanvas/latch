@@ -8,11 +8,16 @@
 //!   isn't fetched from the site yet: only the folder is looked in.
 //! - A `data:` URL is decoded in place, as the Fetch standard's data: URL processor does. A `blob:`
 //!   URL this host handed out reads its file; any other is refused, as an expired one is.
+//! - A file added to the library (`uploadAsset`, MIDI File Recorder's takes) is written into the
+//!   folder as `<id>.<ext>`, with an id as the app makes them; without the folder there is no
+//!   library to add to.
+//! - A download (`saveFile`) is written into the folder `--out` names ([`Downloads`]).
 //! - Pictures decode with the `image` crate (PNG, JPEG, GIF's first frame, WebP, BMP), turned as
 //!   their EXIF orientation says, as Chrome shows them. Colour profiles aren't applied (Chrome
 //!   converts a tagged picture to sRGB as it uploads it), and SVG and AVIF don't decode.
 
 use std::collections::HashMap;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 /// What a refused URL fails with, as a fetch the browser couldn't make does.
@@ -45,6 +50,21 @@ impl Assets {
         Some(url)
     }
 
+    /// `uploadAsset(file)`: the file saved in the folder as `<id>.<ext>`, the desktop app's layout:
+    /// the id as the app makes them (`asset_<ms>_<9 base-36 digits>`), the extension the name's
+    /// last (`file.name.split('.').pop() || 'bin'`, so a name without a dot is its own extension).
+    /// One that could reach outside the folder is `bin`.
+    pub fn add(&mut self, name: &str, bytes: &[u8]) -> Result<String, String> {
+        let dir = self.dir.as_deref().ok_or_else(|| latch_core::net::NO_LIBRARY.to_owned())?;
+        let ext = match name.rsplit('.').next() {
+            Some(e) if !e.is_empty() && !e.contains(['/', '\\', '\0']) => e,
+            _ => "bin",
+        };
+        let id = new_id();
+        std::fs::write(dir.join(format!("{id}.{ext}")), bytes).map_err(|e| e.to_string())?;
+        Ok(id)
+    }
+
     /// What a URL holds when no network is needed: a `data:` URL's bytes, or the file behind a
     /// `blob:` URL this host handed out (`Err`: refused, as the browser refuses it). `None` for a
     /// URL the network serves.
@@ -61,6 +81,79 @@ impl Assets {
             _ => None,
         }
     }
+}
+
+/// `asset_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`.
+fn new_id() -> String {
+    use std::hash::{BuildHasher, Hasher};
+    let ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
+    let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+    h.write_u128(ms);
+    let mut n = h.finish();
+    let digits: String = (0..9)
+        .map(|_| {
+            let d = (n % 36) as u32;
+            n /= 36;
+            char::from_digit(d, 36).unwrap_or('0')
+        })
+        .collect();
+    format!("asset_{ms}_{digits}")
+}
+
+/// Downloads (`saveFile`): files written into the folder `--out` names, under the names the app
+/// gives them, made unique as Chrome makes a download's (`take (1).mid`). Without the folder
+/// nothing is written, as a browser with downloads blocked writes nothing, and the run says so
+/// once.
+#[derive(Default)]
+pub struct Downloads {
+    dir: Option<PathBuf>,
+    warned: bool,
+}
+
+impl Downloads {
+    pub fn new(dir: Option<PathBuf>) -> Self {
+        Self { dir, warned: false }
+    }
+
+    pub fn save(&mut self, name: &str, bytes: &[u8]) {
+        let Some(dir) = &self.dir else {
+            if !self.warned {
+                eprintln!("latch: {name} wasn't saved: run with --out <dir> to keep downloads");
+                self.warned = true;
+            }
+            return;
+        };
+        let name = download_name(name);
+        let (stem, ext) = match name.rfind('.') {
+            Some(i) if i > 0 => (&name[..i], &name[i..]),
+            _ => (name.as_str(), ""),
+        };
+        // Chrome tries `name (1)` to `name (100)`.
+        for n in 0..=100 {
+            let file = if n == 0 { name.clone() } else { format!("{stem} ({n}){ext}") };
+            match std::fs::OpenOptions::new().write(true).create_new(true).open(dir.join(&file)) {
+                Ok(mut f) => {
+                    if let Err(e) = f.write_all(bytes) {
+                        eprintln!("latch: couldn't save {file}: {e}");
+                    }
+                    return;
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+                Err(e) => {
+                    eprintln!("latch: couldn't save {file}: {e}");
+                    return;
+                }
+            }
+        }
+        eprintln!("latch: couldn't save {name}: {} has 100 of it already", dir.display());
+    }
+}
+
+/// A download's name as a file name in the folder: separators and NUL made `_` (as Chrome
+/// replaces what a file name can't hold); nothing, or only dots, is `download`.
+fn download_name(name: &str) -> String {
+    let name: String = name.chars().map(|c| if matches!(c, '/' | '\\' | '\0') { '_' } else { c }).collect();
+    if name.chars().all(|c| c == '.') { "download".into() } else { name }
 }
 
 /// The folder's `<id>.<ext>` (the first by name, if there are several), for an id that can name
@@ -235,5 +328,58 @@ mod tests {
             .unwrap();
         assert_eq!(decode_picture(&png), Ok((2, 1, pixels)));
         assert!(decode_picture(b"not a picture").is_err());
+    }
+
+    /// A scratch folder, removed when dropped.
+    struct Scratch(PathBuf);
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+    fn scratch(what: &str) -> Scratch {
+        let dir =
+            std::env::temp_dir().join(format!("latch-{what}-{}-{:?}", std::process::id(), std::thread::current().id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        Scratch(dir)
+    }
+
+    #[test]
+    fn files_added_to_the_library_are_found_by_their_id() {
+        let lib = scratch("add");
+        let mut assets = Assets::new(Some(lib.0.clone()));
+        let id = assets.add("take.mid", b"MThd").unwrap();
+        assert!(id.starts_with("asset_") && id.len() > 16, "{id}");
+        assert_eq!(std::fs::read(lib.0.join(format!("{id}.mid"))).unwrap(), b"MThd");
+        let url = assets.url(&id).expect("found");
+        assert_eq!(assets.local(&url), Some(Ok(b"MThd".to_vec())));
+        let other = assets.add("take", b"x").unwrap();
+        assert_ne!(other, id);
+        assert!(lib.0.join(format!("{other}.take")).is_file(), "a name without a dot is its own extension");
+        assert!(lib.0.join(format!("{}.bin", assets.add("x.", b"").unwrap())).is_file());
+        assert!(lib.0.join(format!("{}.bin", assets.add("a./b", b"").unwrap())).is_file());
+        assert_eq!(Assets::new(None).add("take.mid", b"x"), Err(latch_core::net::NO_LIBRARY.into()));
+    }
+
+    #[test]
+    fn downloads_get_names_of_their_own() {
+        let out = scratch("downloads");
+        let mut d = Downloads::new(Some(out.0.clone()));
+        d.save("take.mid", b"1");
+        d.save("take.mid", b"2");
+        d.save("take.mid", b"3");
+        d.save("notes", b"4");
+        d.save("notes", b"5");
+        d.save("../up.mid", b"6");
+        d.save("..", b"7");
+        let read = |f: &str| std::fs::read(out.0.join(f)).unwrap();
+        assert_eq!(
+            (read("take.mid"), read("take (1).mid"), read("take (2).mid")),
+            (b"1".to_vec(), b"2".to_vec(), b"3".to_vec())
+        );
+        assert_eq!((read("notes"), read("notes (1)")), (b"4".to_vec(), b"5".to_vec()));
+        assert_eq!((read(".._up.mid"), read("download")), (b"6".to_vec(), b"7".to_vec()));
+        Downloads::new(None).save("take.mid", b"x");
     }
 }

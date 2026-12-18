@@ -96,8 +96,9 @@ export type NetEvent =
   | { drop: string }
   | { arrive: string; topic?: string; data: unknown }
   | { settle: number; error?: string }
-  /** Fetch n answers: a status, a content type (none when unset) and a body. */
-  | { respond: number; status: number; contentType?: string; body: string }
+  /** Fetch n answers: a status, a content type (none when unset) and a body, as text or as `bytes` (a .mid). */
+  | { respond: number; status: number; contentType?: string; body: string; bytes?: never }
+  | { respond: number; status: number; contentType?: string; bytes: number[]; body?: never }
   /** Fetch n rejects, with this message. */
   | { fail: number; error: string }
   /**
@@ -107,6 +108,8 @@ export type NetEvent =
    */
   | { asset: [string, string | null] }
   | { assetUrl: [string, string | null] }
+  /** Adding to the library (`uploadAsset`) fails from now on with this message; `null` mends it. */
+  | { assetRefuse: string | null }
   /**
    * Store's table (`db.store`, services/data/store.ts): `storeRow` scripts a row (a value, or
    * none: `[id]`), `storeOff` makes the database fail from now on (private mode); neither is
@@ -443,6 +446,13 @@ export type NetCall =
    * the frame, as IndexedDB's does, logged before the next (`assetUrl` event).
    */
   | ['assetUrl', string]
+  /**
+   * A file added to the library (`assetStorageManager.uploadAsset(file)`): its name, type and
+   * bytes. It lands at once, or fails as `assetRefuse` says.
+   */
+  | ['assetAdd', string, string, number[]]
+  /** A download (`saveFile(blob, name)`, services/capture/recorder.ts): its name and bytes. */
+  | ['saveFile', string, number[]]
   /**
    * Store's table: `db.store.get(id)`, answered after the frame (`storeGot` event); `put` with the
    * value (its row's scope and key are in the id; its time is the page's own); `delete`.

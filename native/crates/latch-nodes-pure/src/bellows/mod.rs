@@ -1,7 +1,8 @@
 //! The music theory and sequencing of bellowsjs 0.5.2 (`node_modules/bellowsjs`, MIT) that the
-//! timing nodes call through `src/renderer/services/audio/bellowsTheory.ts`: one module per
-//! bellowsjs source file (its `src/theory/*.ts`, `src/seq/*.ts`, `src/core/prng.ts`), holding what
-//! the nodes reach of it. The C++ bellows is the DSP only; this half exists only in TypeScript.
+//! timing nodes call through `src/renderer/services/audio/bellowsTheory.ts`, and the MIDI file
+//! reader and writer the MIDI file nodes reach through `services/midi/midiFile.ts`: one module per
+//! bellowsjs source file (its `src/theory/*.ts`, `src/seq/*.ts`, `src/core/prng.ts`,
+//! `src/io/midifile.ts`), holding what the nodes reach of it. The C++ bellows is the DSP only; this half exists only in TypeScript.
 //!
 //! Numbers stay `f64` and are worked as JavaScript works them, because the nodes hand bellows raw
 //! control values: a scale root of `1.5` gives fractional pitch classes, an array read at a
@@ -19,6 +20,7 @@ pub mod automata;
 pub mod chords;
 pub mod lsystem;
 pub mod markov;
+pub mod midifile;
 pub mod notes;
 pub mod prng;
 pub mod progressions;

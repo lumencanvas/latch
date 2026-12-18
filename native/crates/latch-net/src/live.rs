@@ -284,6 +284,7 @@ pub struct LiveNet {
     store_reads: Tickets<StoreRead>,
     /// The asset folder (`--assets`) and the URLs handed out for its files.
     assets: crate::assets::Assets,
+    downloads: crate::assets::Downloads,
     /// Each library ask, answered as asked and taken by the next poll.
     asset_answers: Tickets<Option<String>>,
     /// Each picture loading: its number, and its pixels or failure, filed when decoded.
@@ -322,6 +323,7 @@ impl LiveNet {
             store_rows: HashMap::new(),
             store_reads: Tickets::default(),
             assets: crate::assets::Assets::default(),
+            downloads: crate::assets::Downloads::default(),
             asset_answers: Tickets::default(),
             pictures: Tickets::default(),
             pictures_made: 0,
@@ -345,6 +347,13 @@ impl LiveNet {
     /// None: no library, as a browser without the assets.
     pub fn with_assets(mut self, dir: Option<std::path::PathBuf>) -> LiveNet {
         self.assets = crate::assets::Assets::new(dir);
+        self
+    }
+
+    /// The folder downloads are written to (`--out`). None: nothing is written, as a browser
+    /// with downloads blocked.
+    pub fn with_out(mut self, dir: Option<std::path::PathBuf>) -> LiveNet {
+        self.downloads = crate::assets::Downloads::new(dir);
         self
     }
 
@@ -592,9 +601,7 @@ fn send(r: &Request) -> Fetched {
             let content_type =
                 response.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("").to_owned();
             match response.body_mut().read_to_vec() {
-                Ok(bytes) => {
-                    Fetched::Response { status, content_type, text: String::from_utf8_lossy(&bytes).into_owned() }
-                }
+                Ok(body) => Fetched::Response { status, content_type, body },
                 Err(ureq::Error::Timeout(_)) => Fetched::TimedOut,
                 Err(_) => failed(),
             }
@@ -674,7 +681,7 @@ impl Net for LiveNet {
                 Ok(bytes) => Fetched::Response {
                     status: 200.0,
                     content_type: crate::assets::data_url(&request.url).map(|(mime, _)| mime).unwrap_or_default(),
-                    text: String::from_utf8_lossy(&bytes).into_owned(),
+                    body: bytes,
                 },
                 Err(message) => Fetched::Failed(message),
             });
@@ -968,6 +975,15 @@ impl Net for LiveNet {
 
     fn busy(&self) -> bool {
         !self.lingering.is_empty()
+    }
+
+    /// Into the folder, at once.
+    fn asset_add(&mut self, name: &str, _mime: &str, bytes: &[u8]) -> Result<String, String> {
+        self.assets.add(name, bytes)
+    }
+
+    fn save_file(&mut self, name: &str, bytes: &[u8]) {
+        self.downloads.save(name, bytes);
     }
 
     /// The folder's file, answered at once and taken by the node's next poll.
