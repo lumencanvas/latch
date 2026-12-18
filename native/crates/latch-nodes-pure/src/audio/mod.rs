@@ -10,6 +10,7 @@ pub mod bellows;
 pub mod defs;
 pub mod input;
 pub mod params;
+pub mod tone;
 
 use indexmap::IndexMap;
 use latch_core::net::Net;
@@ -17,7 +18,7 @@ use latch_core::registry::{Parity, Ported};
 use latch_core::shared::Shared;
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_value::number::{js_max, js_min, js_pow, js_round, to_number};
-use latch_value::{Value, same_value};
+use latch_value::{Value, same_value, strict_eq};
 use std::collections::HashMap;
 
 const HANDLE: &str = "handle:audio#";
@@ -51,8 +52,8 @@ fn base_id(key: &str) -> &str {
 pub struct Audio {
     /// `audioNodes`: key to graph node, in the order set.
     nodes: IndexMap<String, String>,
-    /// `lastWritten` (`setParam`): each graph node's params as last written.
-    written: HashMap<(String, &'static str), f64>,
+    /// `lastWritten` (`setParam`) and the properties set, of each graph node in `nodes`.
+    knobs: HashMap<String, Knobs>,
     pub bellows: bellows::Manager,
     /// Audio Input's `micFailedAt`, the page's: when a microphone request was last refused (ms
     /// since 1970). Stop leaves it.
@@ -70,15 +71,81 @@ impl Audio {
         n
     }
 
-    /// `setParam(node[what], value)`: written only when `Object.is` says it changed.
-    fn set_param(&mut self, net: &mut dyn Net, node: &str, what: &'static str, value: f64) {
-        let key = (node.to_owned(), what);
-        if self.written.get(&key).is_some_and(|w| same_value(&Value::Num(*w), &Value::Num(value))) {
+    /// `setParam(node[what], value)`.
+    fn set_param(&mut self, net: &mut dyn Net, node: &str, what: &'static str, value: Value) {
+        self.knobs.entry(node.to_owned()).or_default().param(net, node, what, value);
+    }
+
+    /// A Tone node's properties and params, as the node keeps them.
+    fn knobs(&mut self, node: &str) -> &mut Knobs {
+        self.knobs.entry(node.to_owned()).or_default()
+    }
+}
+
+/// What a Tone node's params were last written (`setParam`'s `lastWritten`: written again only
+/// when `Object.is` says it changed), and its properties as they stand (set when `!==` them, as the
+/// nodes do: `if (reverb.decay !== decay) reverb.decay = decay`).
+#[derive(Default)]
+pub struct Knobs {
+    written: HashMap<&'static str, Value>,
+    props: HashMap<&'static str, Value>,
+}
+
+impl Knobs {
+    /// `setParam(node[what], value)`.
+    pub fn param(&mut self, net: &mut dyn Net, node: &str, what: &'static str, value: Value) {
+        if self.written.get(what).is_some_and(|w| same_value(w, &value)) {
             return;
         }
-        self.written.insert(key, value);
-        net.audio_set(node, what, value);
+        net.audio_set(node, what, &value);
+        self.written.insert(what, value);
     }
+
+    /// A property as the node was made with it (unlogged).
+    pub fn made(&mut self, what: &'static str, value: Value) {
+        self.props.insert(what, value);
+    }
+
+    /// `if (node[what] !== value) node[what] = value`.
+    pub fn prop(&mut self, net: &mut dyn Net, node: &str, what: &'static str, value: Value) {
+        if self.props.get(what).is_some_and(|p| strict_eq(p, &value)) {
+            return;
+        }
+        net.audio_set(node, what, &value);
+        self.props.insert(what, value);
+    }
+}
+
+/// `audio.connect(node)` on something that isn't an audio node.
+pub(crate) fn not_a_node(what: &str) -> NodeError {
+    NodeError::new(format!("{what}.connect is not a function"))
+}
+
+/// `source` into `into` (the node's own graph nodes), when it isn't what they're fed already
+/// (`prevInput !== audio`, the input kept under `<id>_input`). What isn't a node never is: it
+/// throws once the previous input is let go, and that is let go again each frame, being still the
+/// one kept.
+fn feed(state: &mut Audio, net: &mut dyn Net, id: &str, source: Option<&str>, into: &[&str]) -> Result<(), NodeError> {
+    let key = format!("{id}_input");
+    let prev = state.nodes.get(&key).cloned();
+    if source.is_none() || prev.as_deref() != source {
+        if let Some(prev) = &prev {
+            for to in into {
+                net.audio_disconnect(prev, Some(to));
+            }
+        }
+        let src = source.ok_or_else(|| not_a_node("audio"))?;
+        for to in into {
+            net.audio_connect(src, to, 0, 0);
+        }
+        state.nodes.insert(key, src.to_owned());
+    }
+    Ok(())
+}
+
+/// `levelToDb` (registry/audio/mixer/logic.ts): a linear level in dB, silence at 0.
+pub fn level_to_db(level: f64) -> f64 {
+    if level <= 0.0001 { f64::NEG_INFINITY } else { 20.0 * latch_value::math::log10(level) }
 }
 
 impl Shared for Audio {
@@ -111,7 +178,7 @@ impl Shared for Audio {
             net.audio_dispose(n);
         }
         self.nodes.clear();
-        self.written.clear();
+        self.knobs.clear();
         self.bellows.dispose_all(net);
     }
 
@@ -155,7 +222,7 @@ impl Node for AudioOutput {
             });
             // `Tone.dbToGain(volume)`.
             let level = if mute.truthy() { 0.0 } else { js_pow(10.0, to_number(&volume) / 20.0) };
-            audio_state.set_param(net, &gain, "gain", level);
+            audio_state.set_param(net, &gain, "gain", Value::Num(level));
             let key = format!("{id}_input");
             let prev = audio_state.nodes.get(&key).cloned();
             match &source {
@@ -352,5 +419,5 @@ const OWN: &[Ported] = &[
     Ported::new::<BellowsSpectral>("bellows-spectral").parity(Parity::Ulps(4)),
 ];
 
-/// The category's nodes: these, the analysis nodes' and Audio Input's.
-pub const NODES: &[&[Ported]] = &[OWN, analyzer::NODES, input::NODES];
+/// The category's nodes: these, the analysis nodes', Audio Input's and the Tone nodes'.
+pub const NODES: &[&[Ported]] = &[OWN, analyzer::NODES, input::NODES, tone::NODES];

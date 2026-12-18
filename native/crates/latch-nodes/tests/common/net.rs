@@ -56,8 +56,9 @@ pub struct RecordedNet {
     /// `feeds`, `reads`).
     audio_feeds: HashMap<String, std::collections::BTreeSet<String>>,
     audio_reads: HashMap<String, u32>,
-    /// What each audio node was made as (`audioNew`'s kind): a waveform reads amplitude.
-    audio_kinds: HashMap<String, String>,
+    /// What each audio node reads as, from what it was made as (`audioNew`): a waveform
+    /// amplitude, a meter with `normalRange` gain, the rest dB.
+    audio_reading: HashMap<String, Reading>,
     /// `audioManager`'s microphone (fakeAudio.ts): its node, whether it started, and how the next
     /// open goes (the story's `micRefuse`: an error's name, or granted).
     mic: Option<String>,
@@ -282,6 +283,14 @@ struct ReplayReader {
     h: u32,
     started: u64,
     flight: Option<Vec<u8>>,
+}
+
+/// How an audio node's reading reads (fakeAudio.ts `read`'s mode).
+#[derive(Clone, Copy, PartialEq)]
+enum Reading {
+    Db,
+    Wave,
+    Gain,
 }
 
 /// A read's bytes when no story scripted them (tests/helpers/fakeGfx.ts `readNoise`): xorshift32,
@@ -1092,7 +1101,13 @@ impl Net for RecordedNet {
     fn audio_new(&mut self, kind: &str, arg: &Value) -> String {
         self.audio_made += 1;
         let name = format!("a{}", self.audio_made);
-        self.audio_kinds.insert(name.clone(), kind.to_owned());
+        let gain = matches!(arg, Value::Object(o) if o.get("normalRange").is_some_and(Value::truthy));
+        let reading = match kind {
+            "Waveform" => Reading::Wave,
+            "Meter" if gain => Reading::Gain,
+            _ => Reading::Db,
+        };
+        self.audio_reading.insert(name.clone(), reading);
         self.call("audioNew", [name.as_str().into(), kind.into(), arg.clone()]);
         name
     }
@@ -1119,8 +1134,12 @@ impl Net for RecordedNet {
         self.call("audioDisconnect", [from.into(), to.map_or(Value::Null, Value::from)]);
     }
 
-    fn audio_set(&mut self, node: &str, what: &str, value: f64) {
-        self.call("audioSet", [node.into(), what.into(), Value::Num(value)]);
+    fn audio_set(&mut self, node: &str, what: &str, value: &Value) {
+        self.call("audioSet", [node.into(), what.into(), value.clone()]);
+    }
+
+    fn audio_call(&mut self, node: &str, method: &str) {
+        self.call("audioCall", [node.into(), method.into()]);
     }
 
     fn audio_dispose(&mut self, node: &str) {
@@ -1168,7 +1187,7 @@ impl Net for RecordedNet {
 
     /// fakeAudio.ts `read`: silence when nothing but `silence…` sources feed the node, else noise
     /// seeded by the node, its feeds and the read's count (byte 0 → −∞, b → b/2 − 120; a
-    /// waveform's b/128 − 1, silence 0).
+    /// waveform's b/128 − 1, a gain's b/256, silence 0 for both).
     fn audio_read(&mut self, node: &str, n: usize) -> Vec<f64> {
         self.call("audioRead", [node.into()]);
         let count = self.audio_reads.entry(node.to_owned()).or_insert(0);
@@ -1179,16 +1198,17 @@ impl Net for RecordedNet {
             .get(node)
             .map(|f| f.iter().map(String::as_str).filter(|f| !f.starts_with("silence")).collect())
             .unwrap_or_default();
-        let wave = self.audio_kinds.get(node).is_some_and(|k| k == "Waveform");
+        let reading = self.audio_reading.get(node).copied().unwrap_or(Reading::Db);
         if feeds.is_empty() {
-            return vec![if wave { 0.0 } else { f64::NEG_INFINITY }; n];
+            return vec![if reading == Reading::Db { f64::NEG_INFINITY } else { 0.0 }; n];
         }
         read_noise(&format!("{node}<{}#{count}", feeds.join(",")), n)
             .into_iter()
-            .map(|b| match (wave, b) {
-                (true, b) => f64::from(b) / 128.0 - 1.0,
-                (false, 0) => f64::NEG_INFINITY,
-                (false, b) => f64::from(b) / 2.0 - 120.0,
+            .map(|b| match (reading, b) {
+                (Reading::Wave, b) => f64::from(b) / 128.0 - 1.0,
+                (Reading::Gain, b) => f64::from(b) / 256.0,
+                (Reading::Db, 0) => f64::NEG_INFINITY,
+                (Reading::Db, b) => f64::from(b) / 2.0 - 120.0,
             })
             .collect()
     }

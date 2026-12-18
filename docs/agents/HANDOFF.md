@@ -6,6 +6,26 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-19 (night): Equalizer and the Tone graph nodes; 54 flows (branch `rust-rework`)
+
+- **Equalizer** shares the Oscilloscope's analyser (`debug/mod.rs` `Analyser`): an FFT(1024)
+  read through the host, its `_fft_data` for its own view. Debug is all native.
+- **Audio Delay, Reverb, Audio Noise, Panner 3D, Mixer** (`audio/tone.rs`). The fake has Tone's
+  `FeedbackDelay`, `Reverb`, `Noise`, `Panner3D` and `PanVol` now, each logged with what it was
+  made with; a `Meter` with `normalRange` reads gain (b/256). Values go to the host as given
+  (`Net::audio_set` takes a `Value`: a wired `'0.5'` delay time stays a string), and the shared
+  `Knobs` keep a node's params as last written (`setParam`, `Object.is`) and its properties as set
+  (`!==`: a NaN decay is set every frame, as in TS). A source's `start()`/`stop()` logs
+  `audioCall`. Noise and the mixer take Ulps(4) for `Math.log10`.
+- **Flows: fetches never settle now** (flows.test.ts stubs `fetch`, as pictures already were).
+  happy-dom's own went to the network, or failed at once for the site's files
+  (`/samples/pentatonic-loop.mid` on localhost:3000), while the replay never answers one;
+  midi-file-song showed it once Mixer finished the flow. Every flow still replays exact.
+- 299 node types, 54 of 107 flows (see-your-voice, midi-file-song, melody-synth, orbiting-sound).
+  Exact: audio-delay 1391, reverb 443, audio-noise 407, panner-3d 1529, mixer 1544, equalizer 242.
+- Next: the other Tone wrappers (gain, filter, oscillator, envelope, distortion, bitcrusher,
+  compressor, parametric-eq, svf-filter, audio-duck) on the same pattern.
+
 ## 2026-12-19 (evening): Audio Input, Beat Detect, the Oscilloscope's audio; 50 flows (branch `rust-rework`)
 
 - **Audio Input** (`audio/input.rs`): the host's microphone through `Net::mic_live`,

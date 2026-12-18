@@ -224,7 +224,9 @@ pub trait Net: Send {
     /// `from.disconnect(to)`, or from everything.
     fn audio_disconnect(&mut self, _from: &str, _to: Option<&str>) {}
     /// A param of a node written (a Gain's `gain`).
-    fn audio_set(&mut self, _node: &str, _what: &str, _value: f64) {}
+    fn audio_set(&mut self, _node: &str, _what: &str, _value: &Value) {}
+    /// A source's method called (`start()`, `stop()`).
+    fn audio_call(&mut self, _node: &str, _method: &str) {}
     /// A Tone node's `dispose()`.
     fn audio_dispose(&mut self, _node: &str) {}
     /// A message posted to bellows' kernel (a `KernelMessage`, as bellowsjs posts it).

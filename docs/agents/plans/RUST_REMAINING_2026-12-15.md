@@ -4,30 +4,31 @@ The plan of record stays `RUST_REWORK_PLAN_2026-12.md` (phases N0–N8) and
 `N4_GRAPHICS_2026-12.md`. This sets out the remaining work against measurements taken on
 2026-12-15 at a7c96ae2, and the order to do it in.
 
-## 1. Where it stands (measured 2026-12-19, after N9 step 3's first 16 nodes)
+## 1. Where it stands (measured 2026-12-19, after the Tone graph nodes)
 
-**Nodes:** 293 of 408 node files native (205 when this plan was written on 2026-12-15).
+**Nodes:** 299 of 408 node files native (205 when this plan was written on 2026-12-15).
 
 | Area | Native | Left |
 |---|---|---|
 | logic, math, string, code, subflows, messaging, conduyt, projection, timing | all (116) | none |
 | data | 42/42 | none |
 | connectivity, clasp | 25/27 | clasp-video-send/-receive |
-| inputs | 14/19 | audio-input, device-motion, location, screen-capture, xr-input |
+| inputs | 15/19 | device-motion, location, screen-capture, xr-input |
 | visual | 50/52 | texture-display, video-player |
 | outputs | 5/7 | record-audio, record-video |
-| debug | 4/5 | equalizer (N6) |
+| debug | 5/5 | none |
 | ai | 5/29 | N7 (llm, llm-json, retrieve, vector-memory and eeg-classify are native) |
-| audio | 14/52 | N6 (audio-output, audio-analyzer, beat-detect, bellows-instrument, synth, poly-voice and the eight bellows effects are native) |
+| audio | 19/52 | N6 (audio-output, audio-analyzer, beat-detect, bellows-instrument, synth, poly-voice, the eight bellows effects, audio-delay, reverb, audio-noise, panner-3d and mixer are native) |
 | 3d | 17/33 | N9 (`N9_3D_2026-12-18.md`): scene, camera, render (its post effects too), transform, material, the five primitives, three lights, instances, point stream, collide and heightfield build their three.js scene natively; the GPU host's draw (the scene into three.c) is next |
 | characters, opencv, ffmpeg, emulation | 0/26 | later or browser-only |
 
-**Shipped flows:** 50 of 107 run natively (13 on 2026-12-19, 6 on 2026-12-18, 6 on 2026-12-16
+**Shipped flows:** 54 of 107 run natively (17 on 2026-12-19, 6 on 2026-12-18, 6 on 2026-12-16
 night, 6 on 2026-12-15, 3 on 2026-12-11): spinning-torus-3d, firefly-bokeh, 3d-scene-studio,
 warp-tunnel, neon-hills-3d (their scenes; the pixels wait on the GPU host's draw), year-of-weather,
 stream-deck-synth, keyboard-synth, bellows-progression (Synth and Poly Voice), sound-city and
 frutiger-aero (Audio Analyzer), vj-audio-shader (Audio Input), audio-reactive (Beat Detect, and
-the Oscilloscope's audio input), first-sound, hourly-chime, midi-bellows, play-the-keyboard,
+the Oscilloscope's audio input), see-your-voice (Equalizer), midi-file-song (Mixer), melody-synth
+(Audio Delay, Reverb), orbiting-sound (Audio Noise, Panner 3D), first-sound, hourly-chime, midi-bellows, play-the-keyboard,
 play-the-room, endless-melody, liquid-chrome, pop-halftone, restless-shapes, show-settings-yaml, hardware-sketch,
 light-painter, neon-static, echo-tunnel, touch-the-light, signal-decay, ink-mandala,
 lfo-kaleidoscope, lfo-scope, ramp-laps, value-threshold, shader-output, map-a-surface,
@@ -38,12 +39,12 @@ and snapshot). Measured by
 `LATCH_COVERAGE=1 npx vitest run tests/unit/vectors/coverage.test.ts`: `flowSnippets` from
 `data/flow-snippets.ts`, each node's `data.nodeType` against `native/ported.json`.
 
-What blocks the rest, in flows (re-measured 2026-12-19, at 293): mediapipe-face 6, mediapipe-audio 6, bellows-speak 5, avatar 5, avatar-presence 5, mediapipe-pose 4,
-depth-estimation 4, object-detection-yolo 3, depth-mesh-3d 3.
+What blocks the rest, in flows (re-measured 2026-12-19, at 299): mediapipe-face 6, mediapipe-audio 6, bellows-speak 5, avatar 5, avatar-presence 5, mediapipe-pose 4,
+depth-estimation 4, object-detection-yolo 3, depth-mesh-3d 3, note-pattern 3, mediapipe-hand 3, lip-sync 3, live2d 3.
 
-Which ports complete the most flows (greedy, re-measured 2026-12-19, at 293): mediapipe-hand +2, mediapipe-face +1, bellows-speak +1, object-detection-yolo +2,
-mediapipe-pose +1, live2d +2, depth-estimation +1, depth-mesh-3d +2, beat-detect +2, mixer +1, text-3d +1, mediapipe-audio +1, lip-sync +1, environment-3d +1, particles-3d
-+1, ...; the 3D nodes left one at a time
+Which ports complete the most flows (greedy, re-measured 2026-12-19, at 299): mediapipe-hand +2, mediapipe-face +1, bellows-speak +1, object-detection-yolo +2,
+mediapipe-pose +1, live2d +2, depth-estimation +1, depth-mesh-3d +3, text-3d +1, mediapipe-audio +1, lip-sync +1, bellows-mouth-voice +1, environment-3d +1, ...;
+the rest of the Tone wrappers (gain, filter, oscillator, envelope, the distortions) finish flows only with mediapipe-audio, but are cheap now; the 3D nodes left one at a time
 (environment, text, particles, heightfield, pick and splat each finish a flow).
 
 ## 2. What "done" means

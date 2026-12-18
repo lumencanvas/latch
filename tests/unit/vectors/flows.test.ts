@@ -107,6 +107,11 @@ vi.mock('tone', async (importOriginal) => {
     FFT: function FFT(...a: unknown[]) { return new (audio().FFT as unknown as new (...a: unknown[]) => object)(...a) },
     Meter: function Meter(...a: unknown[]) { return new (audio().Meter as unknown as new (...a: unknown[]) => object)(...a) },
     Waveform: function Waveform(...a: unknown[]) { return new (audio().Waveform as unknown as new (...a: unknown[]) => object)(...a) },
+    FeedbackDelay: function FeedbackDelay(...a: unknown[]) { return new (audio().FeedbackDelay as unknown as new (...a: unknown[]) => object)(...a) },
+    Reverb: function Reverb(...a: unknown[]) { return new (audio().Reverb as unknown as new (...a: unknown[]) => object)(...a) },
+    Noise: function Noise(...a: unknown[]) { return new (audio().Noise as unknown as new (...a: unknown[]) => object)(...a) },
+    Panner3D: function Panner3D(...a: unknown[]) { return new (audio().Panner3D as unknown as new (...a: unknown[]) => object)(...a) },
+    PanVol: function PanVol(...a: unknown[]) { return new (audio().PanVol as unknown as new (...a: unknown[]) => object)(...a) },
     connect: (...a: unknown[]) => audio().connect(...a),
     getContext: () => audio().getContext(),
     start: () => audio().start(),
@@ -321,6 +326,9 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
     vi.stubGlobal('cancelAnimationFrame', () => {})
     // A browser's, which happy-dom lacks: the 3D nodes test `instanceof WebGLTexture` first.
     vi.stubGlobal('WebGLTexture', class WebGLTexture {})
+    // Fetches: a flow scripts none, so one never settles (here and in the replay), as pictures;
+    // happy-dom's own would go to the network, or fail at once for the site's own files.
+    vi.stubGlobal('fetch', () => new Promise(() => {}))
     flowGfx = new FakeGfx(() => {})
     gfx.renderer = flowGfx.renderer
     cameras = new FakeCameras(() => {})

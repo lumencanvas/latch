@@ -14,7 +14,9 @@
  * - `['audioNew', name, kind, arg]`: a node made (`Gain` with its gain, `Signal` with its value,
  *   the context's `gain` and `analyser`, bellows' `kernel` with its worklet options).
  * - `['audioConnect', from, to, output, input]`, `['audioDisconnect', from, to | null]`.
- * - `['audioSet', name, what, value]`: a param or property written (a Gain's `gain`).
+ * - `['audioSet', name, what, value]`: a param or property written (a Gain's `gain`, a Reverb's
+ *   `decay`), the value as given.
+ * - `['audioCall', name, method]`: a source's `start()` or `stop()`.
  * - `['audioDispose', name]`.
  * - `['audioRead', name]`: an analysis node read (`getValue()`: an FFT's bins, a meter's level).
  * - `['micClose', name]`, `['micOpen', name, refusal]`: `audioManager`'s microphone (a `UserMedia`,
@@ -23,9 +25,13 @@
  * - `['kernel', message]`: a message posted to bellows' kernel.
  *
  * What a reading reads (`FakeAudio.read`): silence when nothing but story sources named
- * `silence…` feed the node (−Infinity dB, or 0 for a waveform); otherwise noise (`readNoise`),
- * seeded by the node, what feeds it and how many times it has been read, in dB or, for a
- * waveform, as amplitude. The native replay's host reads the same.
+ * `silence…` feed the node (−Infinity dB, or 0 for a waveform or a normal-range meter); otherwise
+ * noise (`readNoise`), seeded by the node, what feeds it and how many times it has been read, in
+ * dB, as amplitude (a waveform) or as gain (a meter with `normalRange`). The native replay's host
+ * reads the same.
+ *
+ * The Tone nodes keep what they're given as given: Tone's own conversions (`toSeconds` on a
+ * Reverb's decay, range checks) are the host's, not modelled here.
  */
 import type { NetCall } from './vectorFormat'
 import { readNoise } from './fakeGfx'
@@ -59,18 +65,18 @@ class FakeAudioNode extends Node {
 }
 
 class FakeParam {
-  private v: number
+  private v: unknown
   constructor(
     private owner: Node,
     private what: string,
-    value: number,
+    value: unknown,
   ) {
     this.v = value
   }
-  get value(): number {
+  get value(): unknown {
     return this.v
   }
-  set value(v: number) {
+  set value(v: unknown) {
     this.v = v
     this.owner.fake.log(['audioSet', this.owner.name, this.what, v])
   }
@@ -102,8 +108,8 @@ function nameOf(n: unknown): string {
   throw new Error(`fakeAudio: connected to something that isn't a fake audio node: ${String(n)}`)
 }
 
-/** Tone's `Gain`, `Signal`, `FFT` and `Meter` on `fake`: each logged as it's made, named in turn. */
-function toneClasses(fake: FakeAudio): { Gain: unknown; Signal: unknown; FFT: unknown; Meter: unknown; Waveform: unknown } {
+/** Tone's nodes on `fake`: each logged as it's made (with what it was given), named in turn. */
+function toneClasses(fake: FakeAudio): Record<string, unknown> {
   class Gain extends ToneNode {
     readonly gain: FakeParam
     constructor(value = 1) {
@@ -137,14 +143,75 @@ function toneClasses(fake: FakeAudio): { Gain: unknown; Signal: unknown; FFT: un
       return Float32Array.from(fake.read(this.name, this.size))
     }
   }
-  /** A one-channel meter: its level in dB. */
+  /** A one-channel meter: its level in dB, or 0–1 with `normalRange`. */
   class Meter extends ToneNode {
-    constructor() {
+    private gain: boolean
+    constructor(options?: { normalRange?: boolean }) {
       super(fake, fake.next())
-      fake.log(['audioNew', this.name, 'Meter', null])
+      fake.log(['audioNew', this.name, 'Meter', options ?? null])
+      this.gain = Boolean(options?.normalRange)
     }
     getValue(): number {
-      return fake.read(this.name, 1)[0]
+      return fake.read(this.name, 1, this.gain ? 'gain' : 'db')[0]
+    }
+  }
+  /** A node with params (`setParam` writes them) and properties (logged when set), from defaults. */
+  const withParams = (node: ToneNode, params: Record<string, unknown>, props: Record<string, unknown> = {}): void => {
+    for (const [k, v] of Object.entries(params)) Object.defineProperty(node, k, { value: new FakeParam(node, k, v) })
+    for (const [k, v] of Object.entries(props)) {
+      let now = v
+      Object.defineProperty(node, k, {
+        get: () => now,
+        set: (x: unknown) => {
+          now = x
+          fake.log(['audioSet', node.name, k, x])
+        },
+      })
+    }
+  }
+  class FeedbackDelay extends ToneNode {
+    constructor(o: { delayTime?: unknown; feedback?: unknown; wet?: unknown } = {}) {
+      super(fake, fake.next())
+      fake.log(['audioNew', this.name, 'FeedbackDelay', o])
+      withParams(this, { delayTime: o.delayTime ?? 0.25, feedback: o.feedback ?? 0.125, wet: o.wet ?? 1 })
+    }
+  }
+  class Reverb extends ToneNode {
+    constructor(o: { decay?: unknown; wet?: unknown; preDelay?: unknown } = {}) {
+      super(fake, fake.next())
+      fake.log(['audioNew', this.name, 'Reverb', o])
+      withParams(this, { wet: o.wet ?? 1 }, { decay: o.decay ?? 1.5, preDelay: o.preDelay ?? 0.01 })
+    }
+  }
+  /** A noise source: its colour a property, `start()` and `stop()` logged. */
+  class Noise extends ToneNode {
+    constructor(type: unknown = 'white') {
+      super(fake, fake.next())
+      fake.log(['audioNew', this.name, 'Noise', type])
+      withParams(this, { volume: 0 }, { type })
+    }
+    start(): this {
+      fake.log(['audioCall', this.name, 'start'])
+      return this
+    }
+    stop(): this {
+      fake.log(['audioCall', this.name, 'stop'])
+      return this
+    }
+  }
+  class Panner3D extends ToneNode {
+    constructor(o: { panningModel?: unknown; distanceModel?: unknown } = {}) {
+      super(fake, fake.next())
+      fake.log(['audioNew', this.name, 'Panner3D', o])
+      withParams(this, { positionX: 0, positionY: 0, positionZ: 0 }, { panningModel: o.panningModel ?? 'equalpower', rolloffFactor: 1, refDistance: 1 })
+    }
+  }
+  /** `new PanVol(pan, volume)`. */
+  class PanVol extends ToneNode {
+    constructor(pan: unknown = 0, volume: unknown = 0) {
+      super(fake, fake.next())
+      fake.log(['audioNew', this.name, 'PanVol', [pan, volume]])
+      withParams(this, { pan, volume })
     }
   }
   /** A waveform of `size` samples, −1 to 1. */
@@ -154,10 +221,10 @@ function toneClasses(fake: FakeAudio): { Gain: unknown; Signal: unknown; FFT: un
       fake.log(['audioNew', this.name, 'Waveform', size])
     }
     getValue(): Float32Array {
-      return Float32Array.from(fake.read(this.name, this.size, true))
+      return Float32Array.from(fake.read(this.name, this.size, 'wave'))
     }
   }
-  return { Gain, Signal, FFT, Meter, Waveform }
+  return { Gain, Signal, FFT, Meter, Waveform, FeedbackDelay, Reverb, Noise, Panner3D, PanVol }
 }
 
 /** A running context of `fake`'s: its nodes logged, its clock the fake's. */
@@ -291,17 +358,17 @@ export class FakeAudio {
   /**
    * An analysis node's reading, `n` values, logged: silence when nothing feeds it but `silence…`
    * sources; else noise seeded by the node, its feeds (sorted) and the read's count. In dB (byte
-   * 0 → −Infinity, b → b/2 − 120: −119.5 to 7.5 dB), or for a waveform b/128 − 1 (silence 0),
-   * each exact in a Float32.
+   * 0 → −Infinity, b → b/2 − 120: −119.5 to 7.5 dB), a waveform's b/128 − 1 or a gain's b/256
+   * (silence 0 for both), each exact in a Float32.
    */
-  read(name: string, n: number, wave = false): number[] {
+  read(name: string, n: number, mode: 'db' | 'wave' | 'gain' = 'db'): number[] {
     this.log(['audioRead', name])
     const count = (this.reads.get(name) ?? 0) + 1
     this.reads.set(name, count)
     const feeds = [...(this.feeds.get(name) ?? [])].filter((f) => !f.startsWith('silence')).sort()
-    if (!feeds.length) return new Array<number>(n).fill(wave ? 0 : -Infinity)
+    if (!feeds.length) return new Array<number>(n).fill(mode === 'db' ? -Infinity : 0)
     const bytes = [...readNoise(`${name}<${feeds.join(',')}#${count}`, n)]
-    return bytes.map((b) => (wave ? b / 128 - 1 : b === 0 ? -Infinity : b / 2 - 120))
+    return bytes.map((b) => (mode === 'wave' ? b / 128 - 1 : mode === 'gain' ? b / 256 : b === 0 ? -Infinity : b / 2 - 120))
   }
 
   /** The next node's name. */

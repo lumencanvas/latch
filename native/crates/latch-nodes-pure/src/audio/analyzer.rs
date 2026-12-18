@@ -2,7 +2,7 @@
 //! (registry/audio/audio-analyzer/node.ts: with a meter, into Level, Bass, Mid, High and a
 //! 32-band spectrum) and `beat-detect` (registry/audio/beat-detect/node.ts: beats in the bass).
 
-use super::{Audio, audio_node};
+use super::{Audio, audio_node, feed, not_a_node};
 use latch_core::net::Net;
 use latch_core::registry::{Parity, Ported};
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
@@ -104,7 +104,7 @@ impl Node for AudioAnalyzer {
             Some(net) => read(state, net, &id, source.as_deref(), smoothing)?,
             // No audio host: nothing made, silence read.
             None if source.is_some() => (vec![f64::NEG_INFINITY; FFT_SIZE], f64::NEG_INFINITY, 48000.0),
-            None => return Err(not_a_node()),
+            None => return Err(not_a_node("audio")),
         };
 
         // Bass, Mid and High: each band's bins averaged, 0 at −100 dB, 1 at 0 dB.
@@ -182,7 +182,7 @@ impl Node for BeatDetect {
                 net.audio_read(&fft, FFT_SIZE)
             }
             None if source.is_some() => vec![f64::NEG_INFINITY; FFT_SIZE],
-            None => return Err(not_a_node()),
+            None => return Err(not_a_node("audio")),
         };
         let now = ctx.performance_now();
         let st = self.state.get_or_insert_with(Beat::default);
@@ -232,32 +232,6 @@ impl Node for BeatDetect {
     }
 }
 
-/// `audio.connect(fft)` on something that isn't an audio node.
-fn not_a_node() -> NodeError {
-    NodeError::new("audio.connect is not a function")
-}
-
-/// `source` into `into` (the node's analysers), when it isn't what they're fed already. What isn't
-/// a node never is (`prevInput !== audio`): it throws once the previous input is let go, and that
-/// is let go again each frame, being still the one kept.
-fn feed(state: &mut Audio, net: &mut dyn Net, id: &str, source: Option<&str>, into: &[&str]) -> Result<(), NodeError> {
-    let key = format!("{id}_input");
-    let prev = state.nodes.get(&key).cloned();
-    if source.is_none() || prev.as_deref() != source {
-        if let Some(prev) = &prev {
-            for to in into {
-                net.audio_disconnect(prev, Some(to));
-            }
-        }
-        let src = source.ok_or_else(not_a_node)?;
-        for to in into {
-            net.audio_connect(src, to, 0, 0);
-        }
-        state.nodes.insert(key, src.to_owned());
-    }
-    Ok(())
-}
-
 /// The FFT and meter made (once) and fed `source`, then read: the FFT's bins, the meter's level
 /// and the context's sample rate.
 fn read(
@@ -269,7 +243,7 @@ fn read(
 ) -> Result<(Vec<f64>, f64, f64), NodeError> {
     let fft = state.node_or(net, format!("{id}_fft"), |net| net.audio_new("FFT", &Value::Num(FFT_SIZE as f64)));
     // Set as it's made, and again whenever the control moves.
-    state.set_param(net, &fft, "smoothing", smoothing);
+    state.set_param(net, &fft, "smoothing", Value::Num(smoothing));
     let meter = state.node_or(net, format!("{id}_meter"), |net| net.audio_new("Meter", &Value::Null));
     feed(state, net, id, source, &[&fft, &meter])?;
     let bins = net.audio_read(&fft, FFT_SIZE);
