@@ -6,6 +6,7 @@
 
 pub mod blob_track;
 pub mod effects;
+pub mod environment3d;
 pub mod frames;
 pub mod fx;
 pub mod glsl;
@@ -36,6 +37,7 @@ use latch_core::registry::{Ported, Registry};
 pub const NODES: &[&[Ported]] = &[
     nodes::NODES,
     three3d::NODES,
+    environment3d::NODES,
     shapes3d::NODES,
     effects::NODES,
     outputs::NODES,

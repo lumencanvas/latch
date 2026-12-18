@@ -14,10 +14,8 @@ use latch_value::number::{js_max, js_min};
 use latch_value::number::{js_round, number_to_string, to_js_string, to_number};
 use latch_value::{Map, Value, js_add, strict_eq};
 
-/// `userData` keys an Environment 3D node sets on a scene it lights or backs
-/// (services/visual/environment.ts).
-const ENV_BACKGROUND: &str = "latchEnvBackground";
-const ENV_LIGHT: &str = "latchEnvLight";
+/// `userData` keys an Environment 3D node sets on a scene it lights or backs.
+use latch_core::three::environment::{ENV_BACKGROUND, ENV_LIGHT};
 
 /// `(ctx.inputs.get(id) as T) ?? (ctx.controls.get(id) as T) ?? fallback`: the raw value.
 fn input_or_control(ctx: &Ctx<'_>, id: &str, fallback: Value) -> Value {

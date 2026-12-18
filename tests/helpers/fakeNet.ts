@@ -598,6 +598,8 @@ export class FakeNet {
   private act(e: NetEvent): void {
     // A picture's load settling fires its event, as the browser does between frames.
     if (this.images.script(e)) return
+    if ('hdrLoaded' in e) return this.three.hdrSettle(e.hdrLoaded[0], { width: e.hdrLoaded[1], height: e.hdrLoaded[2] })
+    if ('hdrFailed' in e) return this.three.hdrSettle(e.hdrFailed[0], { error: e.hdrFailed[1] })
     if ('when' in e) {
       if (e.when < this.sockets.length) throw new Error(`story: socket ${e.when} is already made`)
       this.plans.set(e.when, e.then)

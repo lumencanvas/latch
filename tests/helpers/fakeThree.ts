@@ -19,6 +19,19 @@
  * them (`dof: [focus, aperture / 1000, maxBlur, width / height]`, `bloom: [strength, radius,
  * threshold]`, `ao: [radius, intensity]`, `vignette: darkness`), the pixels being the host's.
  *
+ * Environment 3D's light (`PMREMGenerator`, [`FakeThree.pmrem`]) is three's own generator, its
+ * target made as three makes it (the scene describes it), with its passes (a cube render, a blur,
+ * the prefilter: the host's) one logged call:
+ *
+ *   ['threeEnv', n, { from, size, sigma?, near?, far? }]   then, when the target is let go of,
+ *   ['threeEnvFree', n]
+ *
+ * `from` is `{ room: true }` (three's RoomEnvironment), `{ sky: { uniforms, scale } }` (a scene
+ * holding three's Sky: its uniforms' values, a vector as an array) or `{ equirect: m }` (HDR load
+ * m's texture). An HDRI (`HDRLoader.loadAsync(url)`, [`FakeThree.hdrLoad`]) is the host's load:
+ * `['hdrLoad', url, m]`, settled by the story (`{ hdrLoaded: [m, width, height] }` or
+ * `{ hdrFailed: [m, message] }`), and `['hdrFree', m]` when its texture is disposed.
+ *
  * Anything else a node asks of the renderer (its GL context) throws, so a case that needs it shows
  * up as unrecorded rather than recorded wrong.
  */
@@ -42,17 +55,101 @@ const unrecorded = (what: string) => () => {
   throw new Error(`fakeThree: ${what} isn't recorded`)
 }
 
+/** Three's PMREMGenerator, with the parts the fake reaches into. */
+type Pmrem = THREE.PMREMGenerator & { _setSize(size: number): void; _allocateTarget(): THREE.WebGLCubeRenderTarget; _cubeSize: number }
+
+/** What a PMREM is made from: three's RoomEnvironment, or a scene holding three's Sky. */
+function envSource(scene: THREE.Scene): unknown {
+  if (scene.name === 'RoomEnvironment') return { room: true }
+  const sky = scene.children[0] as (THREE.Mesh & { isSky?: boolean; material: THREE.ShaderMaterial }) | undefined
+  if (scene.children.length === 1 && sky?.isSky) {
+    const uniforms: Record<string, unknown> = {}
+    for (const [k, u] of Object.entries(sky.material.uniforms)) {
+      const v = u.value as unknown
+      uniforms[k] = v instanceof Object && (v as THREE.Vector3).isVector3 ? (v as THREE.Vector3).toArray() : v
+    }
+    return { sky: { uniforms, scale: sky.scale.toArray() } }
+  }
+  throw new Error("fakeThree: a PMREM of this scene isn't recorded")
+}
+
 export class FakeThree {
   private draws = 0
   private targets = new WeakMap<object, string>()
   private nTargets = 0
+  private envs = 0
+  private hdrs: Array<{ resolve: (t: THREE.DataTexture) => void; reject: (e: unknown) => void }> = []
+  /** Each loaded HDRI's load number. */
+  private hdrOf = new WeakMap<object, number>()
+  /** three.js itself, as the mocks hand it over. */
+  private T: typeof THREE | null = null
   constructor(private readonly log: (call: NetCall) => void) {}
 
-  /** A new case: draws and render targets numbered from 1 again. */
+  /** A new case: draws, render targets, PMREMs and HDR loads numbered from 1 (0) again. */
   reset(): void {
     this.draws = 0
     this.targets = new WeakMap()
     this.nTargets = 0
+    this.envs = 0
+    this.hdrs = []
+  }
+
+  /**
+   * A new `THREE.PMREMGenerator(renderer)`: three's, whose `fromScene` and `fromEquirectangular`
+   * make their target as three does (`_setSize`, `_allocateTarget`) and log the rest as one call.
+   */
+  pmrem(T: typeof THREE, renderer: THREE.WebGLRenderer): THREE.PMREMGenerator {
+    this.T = T
+    const g = new T.PMREMGenerator(renderer) as Pmrem
+    const made = (from: unknown, rest: Record<string, unknown>) => {
+      const target = g._allocateTarget()
+      const n = ++this.envs
+      this.log(['threeEnv', n, { from, size: g._cubeSize, ...rest }])
+      const dispose = target.dispose.bind(target)
+      target.dispose = () => {
+        this.log(['threeEnvFree', n])
+        dispose()
+      }
+      return target
+    }
+    g.fromScene = (scene: THREE.Scene, sigma = 0, near = 0.1, far = 100, options: { size?: number; position?: unknown } = {}) => {
+      if (options.position !== undefined) throw new Error("fakeThree: a PMREM's position isn't recorded")
+      g._setSize(options.size ?? 256)
+      return made(envSource(scene), { sigma, near, far })
+    }
+    g.fromEquirectangular = (texture: THREE.Texture, renderTarget: THREE.WebGLRenderTarget | null = null) => {
+      const m = this.hdrOf.get(texture)
+      if (renderTarget || m === undefined) throw new Error("fakeThree: a PMREM of this texture isn't recorded")
+      g._setSize((texture.image as { width: number }).width / 4)
+      return made({ equirect: m }, {})
+    }
+    g.fromCubemap = unrecorded('a PMREM of a cubemap')
+    return g
+  }
+
+  /** `new HDRLoader().loadAsync(url)`: logged, and settled by the story ([`FakeThree.hdrSettle`]). */
+  hdrLoad(url: string): Promise<THREE.DataTexture> {
+    const m = this.hdrs.length
+    this.log(['hdrLoad', url, m])
+    return new Promise((resolve, reject) => this.hdrs.push({ resolve, reject }))
+  }
+
+  /**
+   * A story's answer to HDR load `m`: its texture (sized; its pixels are the host's), made as
+   * HDRLoader leaves one (half floats, linear, no mipmaps, flipped), or its error.
+   */
+  hdrSettle(m: number, answer: { width: number; height: number } | { error: string }): void {
+    const load = this.hdrs[m]
+    if (!load) throw new Error(`story: no HDR load ${m}`)
+    if ('error' in answer) return load.reject(new Error(answer.error))
+    const T = this.T
+    if (!T) throw new Error('story: an HDRI landed before three.js was met')
+    const t = new T.DataTexture(null, answer.width, answer.height, T.RGBAFormat, T.HalfFloatType)
+    Object.assign(t, { colorSpace: T.LinearSRGBColorSpace, minFilter: T.LinearFilter, magFilter: T.LinearFilter, generateMipmaps: false, flipY: true })
+    t.needsUpdate = true
+    this.hdrOf.set(t, m)
+    t.addEventListener('dispose', () => this.log(['hdrFree', m]))
+    load.resolve(t)
   }
 
   private targetName(t: THREE.WebGLRenderTarget): string {
@@ -63,6 +160,7 @@ export class FakeThree {
 
   /** A new `THREE.WebGLRenderer(params)`, three.js itself (unfaked) given as `T`. */
   renderer(T: typeof THREE, params: { canvas?: HTMLCanvasElement } = {}): THREE.WebGLRenderer {
+    this.T = T
     const canvas = params.canvas ?? document.createElement('canvas')
     let target: THREE.WebGLRenderTarget | null = null
     let ratio = 1
@@ -108,7 +206,7 @@ export class FakeThree {
             camera: describeThree(camera, ids, enc),
             ...(effects !== undefined ? { effects } : {}),
           },
-        ] as unknown as NetCall)
+        ])
         if (target) {
           made.set(target.texture, texture)
           if (target.depthTexture) made.set(target.depthTexture, named(`three-${this.draws}-depth`, size[0], size[1]))

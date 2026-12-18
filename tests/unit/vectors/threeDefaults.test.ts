@@ -55,6 +55,15 @@ const KINDS: Record<string, () => object> = {
   InstancedMesh: () => new THREE.InstancedMesh(undefined, undefined, 0),
   // Material 3D's maps (a texture read back into a canvas).
   CanvasTexture: () => new THREE.CanvasTexture(),
+  // Environment 3D's light: a PMREM's texture (a CubeTexture) as `fromScene` makes it, 256 a side.
+  PMREMTexture: () => {
+    const g = new THREE.PMREMGenerator(null as unknown as THREE.WebGLRenderer) as THREE.PMREMGenerator & {
+      _setSize(size: number): void
+      _allocateTarget(): THREE.WebGLCubeRenderTarget
+    }
+    g._setSize(256)
+    return g._allocateTarget().texture
+  },
 }
 
 /** A fresh one of each, described, without its number or the geometry and material a mesh makes. */

@@ -967,5 +967,62 @@
    0
   ],
   "version": 1
+ },
+ "PMREMTexture": {
+  "kind": "CubeTexture",
+  "image": [
+   {
+    "width": 256,
+    "height": 256,
+    "depth": 1
+   },
+   {
+    "width": 256,
+    "height": 256,
+    "depth": 1
+   },
+   {
+    "width": 256,
+    "height": 256,
+    "depth": 1
+   },
+   {
+    "width": 256,
+    "height": 256,
+    "depth": 1
+   },
+   {
+    "width": 256,
+    "height": 256,
+    "depth": 1
+   },
+   {
+    "width": 256,
+    "height": 256,
+    "depth": 1
+   }
+  ],
+  "wrapS": 1001,
+  "wrapT": 1001,
+  "magFilter": 1006,
+  "minFilter": 1008,
+  "format": 1023,
+  "type": 1016,
+  "anisotropy": 1,
+  "rotation": 0,
+  "mapping": 301,
+  "flipY": false,
+  "generateMipmaps": false,
+  "premultiplyAlpha": false,
+  "colorSpace": "srgb-linear",
+  "repeat": [
+   1,
+   1
+  ],
+  "offset": [
+   0,
+   0
+  ],
+  "version": 0
  }
 }

@@ -6,6 +6,37 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-18 (midday): Environment 3D; 322 node types, 61 flows (branch `rust-rework`)
+
+- **Environment 3D** (`latch-gfx/src/environment3d.rs` reads the controls;
+  `latch_core::three::environment` is the app's `EnvironmentState`): the studio, the sky (its
+  rebuild throttled to one per 100 ms and keyed on rounded values) and an HDRI, put on the scene as
+  its environment and background with the gain the sky takes, the two flags Scene 3D reads, and
+  the sky's sun (a shadow-casting directional light, warmer and weaker low, off below -2°). The
+  state lives in `Three` by node, in the order made, so the `3d` lifecycle lets go of it on Stop
+  and delete, as the node's `defineNodeState` does. day-goes-by is native.
+- **The PMREM is the host's:** `Gfx::three_environment` (made from three's RoomEnvironment, its
+  Sky's uniforms or a loaded HDRI, with its size and planes) and `three_environment_free`. The
+  scene's environment is a `CubeTexture` as r187's generator makes it (`PMREMTexture` in
+  defaults.json, written from three by threeDefaults.test.ts). The recorders' `PMREMGenerator` is
+  three's own, its target made by three's `_allocateTarget`, its passes logged as one `threeEnv`
+  call (`threeEnvFree` when let go of).
+- **An HDRI is the host's load,** recorded at `HDRLoader.loadAsync` (`hdrLoad`, answered by a
+  story's `hdrLoaded: [m, width, height]` or `hdrFailed: [m, message]`; `hdrFree` when its texture
+  is disposed). The raw fetch path wasn't usable: three's FileLoader fetches a `Request`, which
+  happy-dom resolves differently from Chrome. A load the node moved on from is disposed as it
+  lands, as the app's token check does; one let go of with its node too (`three_hdr_forget`). The
+  RGBE parse is the GPU host's, to check apart against three's HDRLoader when it's written; a host
+  without one fails the load.
+- Net stories take `$grid3d` objects now (`tests/helpers/grid3d.ts`, shared with the grid).
+- Checks: environment-3d 2085 frames exact (grid and net); day-goes-by 8966 outputs exact and 34
+  within tolerance (upstream of it), none differ. Sabotage, one at a time: the throttle at 50 ms,
+  a stale HDRI not freed, the dispose order, a texture background left on, the sun left on below
+  the horizon. All caught.
+- Next, none waiting on a call: pick-3d (point-at-it-3d), particles-3d (spark-fountain-3d),
+  text-3d (title-3d), splat-3d (splat-galaxy), physics (physics-drop), bellows-workstation
+  (seed-band), gltf-loader with clip-player (animated-model-3d).
+
 ## 2026-12-18 (late morning): Looper and Audio Code; worklets land after the frame; 321 node types, 60 flows (branch `rust-rework`)
 
 - **Looper** (`audio/looper.rs`): the node's logic (`nextAction`, the bar clock measured from a

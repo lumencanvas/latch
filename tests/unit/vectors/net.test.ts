@@ -49,6 +49,7 @@ import boardSpec from '@/registry/conduyt/conduyt-board/node'
 import { installFakeCanvas } from '../../helpers/fakeCanvas'
 import { installFakeVideo } from '../../helpers/fakeCamera'
 import { installFakeImage } from '../../helpers/fakeImage'
+import { Objects3d } from '../../helpers/grid3d'
 
 const net = vi.hoisted(() => ({ store: undefined as unknown }))
 vi.mock('@/stores/connections', () => ({ useConnectionsStore: () => net.store }))
@@ -146,8 +147,20 @@ vi.mock('three', async (importOriginal) => {
     WebGLRenderer: function WebGLRenderer(params?: { canvas?: HTMLCanvasElement }) {
       return output.fake!.three.renderer(three, params)
     },
+    // Environment 3D's light: three's generator, its passes one logged call.
+    PMREMGenerator: function PMREMGenerator(renderer: import('three').WebGLRenderer) {
+      return output.fake!.three.pmrem(three, renderer)
+    },
   }
 })
+// Environment 3D's HDRI: the host's load, settled by the story (fakeThree.ts).
+vi.mock('three/examples/jsm/loaders/HDRLoader.js', () => ({
+  HDRLoader: class {
+    loadAsync(url: string) {
+      return output.fake!.three.hdrLoad(url)
+    }
+  },
+}))
 // Render 3D's post effects: the fake renderer's draw with the effects logged (fakeThree.ts).
 vi.mock('@/services/visual/postfx', async (importOriginal) => {
   const fx = await importOriginal<typeof import('@/services/visual/postfx')>()
@@ -415,6 +428,7 @@ describe.skipIf(!recorder)('network stories', () => {
       }
       let boardChosen = false
       let nodeThrew = false
+      const objects = new Objects3d()
       try {
         for (const [f, step] of stories[i].entries()) {
           const t = step.t ?? 1 + f * 0.1
@@ -467,11 +481,12 @@ describe.skipIf(!recorder)('network stories', () => {
             }
             // `{ $bleDevice: id }`: the scripted device, as a BLE Scanner's output hands it on.
             // `{ $texture: name }`: a story texture, as an upstream visual node's output.
+            // `{ $grid3d: kind }`: the story's three.js object of that kind, as the grid's.
             const inputs = Object.fromEntries(Object.entries(step.inputs ?? {}).map(([k, v]) => {
               const id = (v as { $bleDevice?: string } | null)?.$bleDevice
               const tex = (v as { $texture?: string } | null)?.$texture
               const sound = (v as { $audio?: string } | null)?.$audio
-              return [k, id !== undefined ? fake.bleWired(id) : tex !== undefined ? fake.gfx.texture(tex) : sound !== undefined ? fake.audio.source(sound) : v]
+              return [k, id !== undefined ? fake.bleWired(id) : tex !== undefined ? fake.gfx.texture(tex) : sound !== undefined ? fake.audio.source(sound) : objects.resolve(v)]
             }))
             const beforeId = `${nodeId}-before`
             const paired = step.board

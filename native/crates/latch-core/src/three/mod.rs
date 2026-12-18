@@ -11,6 +11,7 @@
 
 pub mod color;
 pub mod describe;
+pub mod environment;
 pub mod math;
 
 use crate::net::Net;
@@ -43,7 +44,12 @@ impl Item {
     }
     /// three's `type`, which the description writes: an `InstancedMesh` keeps its `Mesh`.
     pub fn type_name(&self) -> &str {
-        if self.kind == "InstancedMesh" { "Mesh" } else { &self.kind }
+        match self.kind.as_str() {
+            "InstancedMesh" => "Mesh",
+            // Environment 3D's light: a `CubeTexture`, as three's PMREM generator makes it.
+            "PMREMTexture" => "CubeTexture",
+            k => k,
+        }
     }
     pub fn is_texture(&self) -> bool {
         self.kind.ends_with("Texture")
@@ -203,6 +209,8 @@ pub struct Three {
     targets: HashMap<String, String>,
     target_keys: HashMap<String, String>,
     n_targets: u32,
+    /// Environment 3D's `envs`, in the order made (as the app's map lets go of them).
+    pub environments: Vec<(String, environment::EnvironmentState)>,
 }
 
 impl Three {
@@ -473,7 +481,12 @@ impl Three {
 }
 
 impl Shared for Three {
-    fn gc(&mut self, valid: &dyn Fn(&str) -> bool, _net: &mut dyn Net) {
+    fn gc(&mut self, valid: &dyn Fn(&str) -> bool, net: &mut dyn Net) {
+        for node in self.environment_nodes() {
+            if !valid(&node) {
+                self.environment_dispose(&node, net.gfx());
+            }
+        }
         for node in self.owners() {
             if !valid(&node) {
                 self.dispose_node(&node);
@@ -481,7 +494,10 @@ impl Shared for Three {
         }
     }
 
-    fn dispose_all(&mut self, _net: &mut dyn Net) {
+    fn dispose_all(&mut self, net: &mut dyn Net) {
+        for node in self.environment_nodes() {
+            self.environment_dispose(&node, net.gfx());
+        }
         for node in self.owners() {
             self.dispose_node(&node);
         }

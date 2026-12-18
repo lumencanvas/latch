@@ -7,7 +7,8 @@ use super::decks::ReplayDecks;
 use super::files::ReplayFiles;
 use latch_core::canvas::{CanvasId, ImageData, Op, Prop};
 use latch_core::gfx::{
-    Effects, Gfx, Reader, Shader, Targets, ThreeDraw, Uniform, UniformDef, UniformValue, render_size, texture_name,
+    Effects, EnvFrom, Gfx, Reader, Shader, Targets, ThreeDraw, ThreeEnv, Uniform, UniformDef, UniformValue,
+    render_size, texture_name,
 };
 use latch_core::input::{KeyEvent, PointerFrame, PointerState, shadertoy_mouse};
 use latch_core::net::{
@@ -40,6 +41,9 @@ struct Listening {
     kept: Vec<Message>,
 }
 
+/// An HDRI load's landing: its size, or why it failed; none while pending.
+type HdrLanding = Option<Result<[f64; 2], String>>;
+
 /// One case's network. As in the fake, a connection dropped and declared again is a new one, and
 /// listeners and publishes are numbered from 0 across all connections.
 ///
@@ -49,6 +53,11 @@ struct Listening {
 pub struct RecordedNet {
     /// 3D draws in the case (`three_render`).
     three_draws: u32,
+    /// PMREMs made in the case (`three_environment`), numbered from 1 as fakeThree.ts does.
+    three_envs: u64,
+    /// HDR loads asked for in the case, from 0: how each ended (the story's `hdrLoaded`,
+    /// `hdrFailed`), and whether its node let go of it first (disposed as it lands).
+    hdr_loads: Vec<(HdrLanding, bool)>,
     /// Audio graph nodes made in the case (named `a1`, `a2`… as tests/helpers/fakeAudio.ts names
     /// them), and the frame's audio clock (its time, as the fake's is).
     audio_made: u32,
@@ -672,6 +681,18 @@ impl RecordedNet {
                         None => PictureLoad::Failed,
                     });
                 }
+            } else if let Some(h) = e.get("hdrLoaded").or_else(|| e.get("hdrFailed")) {
+                let m = index(&h[0]);
+                let ended = match e.get("hdrLoaded") {
+                    Some(_) => Ok([h[1].as_f64().unwrap(), h[2].as_f64().unwrap()]),
+                    None => Err(text(&h[1])),
+                };
+                let load =
+                    self.hdr_loads.get_mut(m).unwrap_or_else(|| panic!("recording: HDR load {m} wasn't asked for"));
+                if load.1 && ended.is_ok() {
+                    self.calls.push(Value::array(vec!["hdrFree".into(), Value::Num(m as f64)]));
+                }
+                load.0 = Some(ended);
             } else if let Some(w) = e.get("workletPost") {
                 self.worklet_posts.entry(text(&w[0])).or_default().push(decode(&w[1]).unwrap());
             } else if let Some(a) = e.get("assetUrl") {
@@ -2290,6 +2311,68 @@ impl Gfx for RecordedNet {
             Value::Opaque(format!("handle:texture#three-{n}-depth"))
         });
         Some((texture, depth))
+    }
+
+    /// A PMREM as fakeThree.ts logs it (`threeEnv`): numbered from 1 in the case, with what it's
+    /// made from, its size and, for a scene, its blur and planes.
+    fn three_environment(&mut self, env: &ThreeEnv) -> u64 {
+        self.three_envs += 1;
+        let mut from = Map::new();
+        match &env.from {
+            EnvFrom::Room => {
+                from.insert("room".into(), Value::Bool(true));
+            }
+            EnvFrom::Sky { uniforms, scale } => {
+                let mut sky = Map::new();
+                sky.insert(
+                    "uniforms".into(),
+                    Value::object(uniforms.iter().map(|(k, v)| ((*k).to_owned(), v.clone())).collect()),
+                );
+                sky.insert("scale".into(), Value::array(scale.iter().map(|x| Value::Num(*x)).collect()));
+                from.insert("sky".into(), Value::object(sky));
+            }
+            EnvFrom::Equirect(m) => {
+                from.insert("equirect".into(), Value::Num(*m as f64));
+            }
+        }
+        let mut m = Map::new();
+        m.insert("from".into(), Value::object(from));
+        m.insert("size".into(), Value::Num(env.size));
+        if let Some([sigma, near, far]) = env.planes {
+            m.insert("sigma".into(), Value::Num(sigma));
+            m.insert("near".into(), Value::Num(near));
+            m.insert("far".into(), Value::Num(far));
+        }
+        self.calls.push(Value::array(vec!["threeEnv".into(), Value::Num(self.three_envs as f64), Value::object(m)]));
+        self.three_envs
+    }
+
+    fn three_environment_free(&mut self, env: u64) {
+        self.calls.push(Value::array(vec!["threeEnvFree".into(), Value::Num(env as f64)]));
+    }
+
+    fn three_hdr_load(&mut self, url: &str) -> u64 {
+        let m = self.hdr_loads.len();
+        self.hdr_loads.push((None, false));
+        self.calls.push(Value::array(vec!["hdrLoad".into(), Value::Str(url.into()), Value::Num(m as f64)]));
+        m as u64
+    }
+
+    fn three_hdr_loaded(&mut self, load: u64) -> Option<Result<[f64; 2], String>> {
+        self.hdr_loads[load as usize].0.clone()
+    }
+
+    fn three_hdr_free(&mut self, load: u64) {
+        self.calls.push(Value::array(vec!["hdrFree".into(), Value::Num(load as f64)]));
+    }
+
+    /// Landed already: disposed now; on its way: disposed as it lands.
+    fn three_hdr_forget(&mut self, load: u64) {
+        match &self.hdr_loads[load as usize].0 {
+            Some(Ok(_)) => self.three_hdr_free(load),
+            Some(Err(_)) => {}
+            None => self.hdr_loads[load as usize].1 = true,
+        }
     }
 
     fn reader_free(&mut self, reader: Reader) {

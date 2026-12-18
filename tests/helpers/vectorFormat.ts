@@ -122,6 +122,9 @@ export type NetEvent =
   | { assetUrl: [string, string | null] }
   /** A worklet of LATCH's own posted this back to its node (a Looper's report), logged by the fake. */
   | { workletPost: [string, unknown] }
+  /** An HDRI the host was asked for (`['hdrLoad', url, m]`) has loaded, at this size, or failed. */
+  | { hdrLoaded: [number, number, number] }
+  | { hdrFailed: [number, string] }
   /** Adding to the library (`uploadAsset`) fails from now on with this message; `null` mends it. */
   | { assetRefuse: string | null }
   /**
@@ -473,6 +476,14 @@ export type NetCall =
    * exposure, shadow map and output colour space, and the scene and camera described.
    */
   | ['threeRender', unknown, Record<string, unknown>]
+  /**
+   * A PMREM (Environment 3D's light) made from a scene or an HDRI (fakeThree.ts), numbered from 1
+   * in the case, and let go of; an HDRI asked for, numbered from 0, and its texture let go of.
+   */
+  | ['threeEnv', number, { from: unknown; size: number; sigma?: number; near?: number; far?: number }]
+  | ['threeEnvFree', number]
+  | ['hdrLoad', string, number]
+  | ['hdrFree', number]
   /** A camera frame uploaded into a texture (fakeGfx's `uploadVideo`): the `<video>` and its size. */
   | ['gfxVideo', unknown, { w: number; h: number; video: string }]
   /**

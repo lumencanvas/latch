@@ -80,8 +80,20 @@ vi.mock('three', async (importOriginal) => {
     WebGLRenderer: function WebGLRenderer(params?: { canvas?: HTMLCanvasElement }) {
       return threes.fake.renderer(three, params)
     },
+    // Environment 3D's light: three's generator, its passes one logged call.
+    PMREMGenerator: function PMREMGenerator(renderer: import('three').WebGLRenderer) {
+      return threes.fake.pmrem(three, renderer)
+    },
   }
 })
+// Environment 3D's HDRI: the host's load, settled by the story (fakeThree.ts).
+vi.mock('three/examples/jsm/loaders/HDRLoader.js', () => ({
+  HDRLoader: class {
+    loadAsync(url: string) {
+      return threes.fake.hdrLoad(url)
+    }
+  },
+}))
 // Render 3D's post effects: the fake renderer's draw with the effects logged (fakeThree.ts).
 vi.mock('@/services/visual/postfx', async (importOriginal) => {
   const fx = await importOriginal<typeof import('@/services/visual/postfx')>()

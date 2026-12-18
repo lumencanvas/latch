@@ -78,6 +78,28 @@ pub struct ThreeDraw<'a> {
     pub effects: Option<PostEffects>,
 }
 
+/// What a PMREM (`PMREMGenerator`, Environment 3D's light) is made from.
+#[derive(Clone, Debug, PartialEq)]
+pub enum EnvFrom {
+    /// three's `RoomEnvironment` (a soft-boxed studio).
+    Room,
+    /// A scene holding three's `Sky` alone: its uniforms' values (a vector as an array of three)
+    /// in the order three's `SkyShader` lists them, and the box's scale.
+    Sky { uniforms: Vec<(&'static str, Value)>, scale: [f64; 3] },
+    /// An HDRI the host loaded ([`Gfx::three_hdr_load`]): the load's number.
+    Equirect(u64),
+}
+
+/// `pmrem.fromScene(scene, sigma, near, far)` or `pmrem.fromEquirectangular(texture)`: the cube
+/// map's side (`_cubeSize`), and for a scene the blur and the cube camera's planes.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ThreeEnv {
+    pub from: EnvFrom,
+    pub size: f64,
+    /// `sigma`, `near` and `far`, for a scene.
+    pub planes: Option<[f64; 3]>,
+}
+
 /// Render 3D's post effects (`PostFx`, services/visual/postfx.ts): three's `EffectComposer`, a
 /// pass for each effect on, each with the settings `PostFx` gives it.
 #[derive(Clone, Debug, PartialEq)]
@@ -187,6 +209,28 @@ pub trait Gfx: Send {
     fn three_render(&mut self, _draw: &ThreeDraw<'_>) -> Option<(Value, Option<Value>)> {
         None
     }
+    /// A PMREM made for Environment 3D (the cube render, blur and prefilter three's generator
+    /// runs): the host's number for it, which the scene's environment texture stands for. 0
+    /// without a 3D renderer.
+    fn three_environment(&mut self, _env: &ThreeEnv) -> u64 {
+        0
+    }
+    /// `target.dispose()` of a PMREM [`Gfx::three_environment`] made.
+    fn three_environment_free(&mut self, _env: u64) {}
+    /// `new HDRLoader().loadAsync(url)`: the load's number, answered by [`Gfx::three_hdr_loaded`].
+    fn three_hdr_load(&mut self, _url: &str) -> u64 {
+        0
+    }
+    /// HDR load `load`'s texture size once it has loaded, or why it failed; `None` while it's on
+    /// its way. A host without an HDR loader fails it.
+    fn three_hdr_loaded(&mut self, _load: u64) -> Option<Result<[f64; 2], String>> {
+        Some(Err("this host can't load an HDRI".into()))
+    }
+    /// `texture.dispose()` of a loaded HDRI.
+    fn three_hdr_free(&mut self, _load: u64) {}
+    /// A load nobody waits for any more (its node was let go of): its texture is disposed when it
+    /// lands, as the app's promise does.
+    fn three_hdr_forget(&mut self, _load: u64) {}
     /// A texture's pixels, for the host (a picture written out, a window), not the nodes. `None`
     /// for a texture it doesn't hold, or a renderer that can't read back.
     fn pixels(&mut self, _texture: &Value) -> Option<Pixels> {
