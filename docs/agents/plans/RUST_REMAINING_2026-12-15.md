@@ -6,7 +6,7 @@ The plan of record stays `RUST_REWORK_PLAN_2026-12.md` (phases N0–N8) and
 
 ## 1. Where it stands (measured 2026-12-19, after N9 step 3's first 16 nodes)
 
-**Nodes:** 290 of 408 node files native (205 when this plan was written on 2026-12-15).
+**Nodes:** 291 of 408 node files native (205 when this plan was written on 2026-12-15).
 
 | Area | Native | Left |
 |---|---|---|
@@ -18,14 +18,15 @@ The plan of record stays `RUST_REWORK_PLAN_2026-12.md` (phases N0–N8) and
 | outputs | 5/7 | record-audio, record-video |
 | debug | 4/5 | equalizer (N6) |
 | ai | 5/29 | N7 (llm, llm-json, retrieve, vector-memory and eeg-classify are native) |
-| audio | 12/52 | N6 (audio-output, bellows-instrument, synth, poly-voice and the eight bellows effects are native) |
+| audio | 13/52 | N6 (audio-output, audio-analyzer, bellows-instrument, synth, poly-voice and the eight bellows effects are native) |
 | 3d | 17/33 | N9 (`N9_3D_2026-12-18.md`): scene, camera, render (its post effects too), transform, material, the five primitives, three lights, instances, point stream, collide and heightfield build their three.js scene natively; the GPU host's draw (the scene into three.c) is next |
 | characters, opencv, ffmpeg, emulation | 0/26 | later or browser-only |
 
-**Shipped flows:** 46 of 107 run natively (9 on 2026-12-19, 6 on 2026-12-18, 6 on 2026-12-16
+**Shipped flows:** 48 of 107 run natively (11 on 2026-12-19, 6 on 2026-12-18, 6 on 2026-12-16
 night, 6 on 2026-12-15, 3 on 2026-12-11): spinning-torus-3d, firefly-bokeh, 3d-scene-studio,
 warp-tunnel, neon-hills-3d (their scenes; the pixels wait on the GPU host's draw), year-of-weather,
-stream-deck-synth, keyboard-synth, bellows-progression (Synth and Poly Voice), first-sound, hourly-chime, midi-bellows, play-the-keyboard,
+stream-deck-synth, keyboard-synth, bellows-progression (Synth and Poly Voice), sound-city and
+frutiger-aero (Audio Analyzer), first-sound, hourly-chime, midi-bellows, play-the-keyboard,
 play-the-room, endless-melody, liquid-chrome, pop-halftone, restless-shapes, show-settings-yaml, hardware-sketch,
 light-painter, neon-static, echo-tunnel, touch-the-light, signal-decay, ink-mandala,
 lfo-kaleidoscope, lfo-scope, ramp-laps, value-threshold, shader-output, map-a-surface,
@@ -36,12 +37,11 @@ and snapshot). Measured by
 `LATCH_COVERAGE=1 npx vitest run tests/unit/vectors/coverage.test.ts`: `flowSnippets` from
 `data/flow-snippets.ts`, each node's `data.nodeType` against `native/ported.json`.
 
-What blocks the rest, in flows (re-measured 2026-12-19, at 290): audio-input 12, audio-analyzer 7,
-mediapipe-face 6, mediapipe-audio 6, bellows-speak 5, avatar 5, avatar-presence 5, mediapipe-pose 4,
+What blocks the rest, in flows (re-measured 2026-12-19, at 291): audio-input 12, mediapipe-face 6, mediapipe-audio 6, bellows-speak 5, avatar 5, avatar-presence 5, mediapipe-pose 4,
 depth-estimation 4, object-detection-yolo 3, depth-mesh-3d 3.
 
-Which ports complete the most flows (greedy, re-measured 2026-12-19, at 290): audio-analyzer +2,
-mediapipe-hand +2, audio-input +1, mediapipe-face +1, bellows-speak +1, object-detection-yolo +2,
+Which ports complete the most flows (greedy, re-measured 2026-12-19, at 291): mediapipe-hand +2,
+audio-input +1, mediapipe-face +1, bellows-speak +1, object-detection-yolo +2,
 mediapipe-pose +1, live2d +2, depth-estimation +1, depth-mesh-3d +2, beat-detect +2, mixer +1, text-3d +1, mediapipe-audio +1, lip-sync +1, environment-3d +1, particles-3d
 +1, ...; the 3D nodes left one at a time
 (environment, text, particles, heightfield, pick and splat each finish a flow).
@@ -61,8 +61,9 @@ settled what a native host can stand in for, is `BROWSER_ONLY_2026-12-16.md`.
 
 ## 3. The order
 
-Each batch ends with the gates, a whole-suite recording and replay, sabotages, a handoff
-entry, and a push when CI is idle.
+Each batch ends with the gates, a whole-suite recording and replay, a handoff entry, and a push
+when CI is idle. Sabotages only where a story's reach is in doubt (state across frames), batched:
+the exact replay is what proves a port (since 2026-12-18).
 
 **A. Finish 2D visuals (N4).** Small to medium; no decisions needed.
 1. **main-output.** The texture passes to `_input_texture`; the output surface becomes a host

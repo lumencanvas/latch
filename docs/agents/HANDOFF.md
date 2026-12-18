@@ -6,6 +6,23 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-19 (later still): Audio Analyzer; 48 flows (branch `rust-rework`)
+
+- **Audio Analyzer** (`audio/analyzer.rs`): Tone's `FFT` and `Meter` are host nodes now
+  (`audio_new("FFT", 256)`, `"Meter"`) read through a new `Net::audio_read` (logged
+  `audioRead`), with `Net::audio_sample_rate` for the bin width. The fake's readings
+  (fakeAudio.ts `read`, the replay net's twin) are noise seeded by the node, **what feeds it** (both
+  sides now track connections) and the read's count; a node fed only by `silence…` story sources
+  reads −∞, which is how the stories reach the follower's −100 dB floor. 309 frames exact.
+  `performance.now()` is read only after the reads succeed, as in TS: the replay counts clock reads,
+  so reading it early fails on the inputs that throw.
+- The replay net's 3D draw now gives its texture (`three-<n>`) the draw's size, as fakeThree.ts's
+  `named` does; without it an effect fed by Render 3D saw no texture (frutiger-aero's Blur).
+- sound-city and frutiger-aero replay whole: 291 node types, 48 of 107 flows.
+- **Sabotage is now occasional, not per port** (his call, 2026-12-18): the exact replay proves a
+  port; branch-aimed stories plus a look at the recording check coverage; a few batched
+  sabotages only where state across frames makes coverage doubtful.
+
 ## 2026-12-19 (later): Synth and Poly Voice; 46 flows (branch `rust-rework`)
 
 - **Synth** is a voice on bellows' shared kernel as Bellows Instrument is: its knobs become the

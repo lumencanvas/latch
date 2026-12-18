@@ -5,6 +5,7 @@
 //!
 //! An audio value on a wire is a handle to a node of that graph: `handle:audio#<name>`.
 
+pub mod analyzer;
 pub mod bellows;
 pub mod defs;
 pub mod params;
@@ -332,7 +333,7 @@ fx_nodes! {
 /// parameter's value), which V8 takes from the platform's libm: Linux's and macOS's differ by an
 /// ulp on some (note 63's 311.12698372208087 Hz is ...809 on Linux), and `js_pow` is musl's. So
 /// what they send the kernel is compared within a few ulps, as their outputs would be.
-pub const NODES: &[Ported] = &[
+const OWN: &[Ported] = &[
     Ported::new::<AudioOutput>("audio-output").no_outputs("it plays through the master").parity(Parity::Ulps(4)),
     Ported::new::<BellowsInstrument>("bellows-instrument").parity(Parity::Ulps(4)),
     Ported::new::<Synth>("synth").parity(Parity::Ulps(4)),
@@ -346,3 +347,6 @@ pub const NODES: &[Ported] = &[
     Ported::new::<BellowsSaturator>("bellows-saturator").parity(Parity::Ulps(4)),
     Ported::new::<BellowsSpectral>("bellows-spectral").parity(Parity::Ulps(4)),
 ];
+
+/// The category's nodes: these, and Audio Analyzer's.
+pub const NODES: &[&[Ported]] = &[OWN, analyzer::NODES];

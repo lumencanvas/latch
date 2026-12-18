@@ -18,6 +18,7 @@
   "array-sort",
   "array-unique",
   "atan2",
+  "audio-analyzer",
   "audio-output",
   "batch",
   "bellows-delay",

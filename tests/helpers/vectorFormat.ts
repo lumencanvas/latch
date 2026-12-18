@@ -326,6 +326,8 @@ export type NetCall =
   | ['audioDisconnect', string, string | null]
   | ['audioSet', string, string, number]
   | ['audioDispose', string]
+  /** An analysis node read (an FFT's bins, a meter's level), as fakeAudio.ts reads it. */
+  | ['audioRead', string]
   | ['kernel', unknown]
   | ['dial', string]
   | ['subscribe', string, unknown, unknown]

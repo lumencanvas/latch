@@ -16,9 +16,15 @@
  * - `['audioConnect', from, to, output, input]`, `['audioDisconnect', from, to | null]`.
  * - `['audioSet', name, what, value]`: a param or property written (a Gain's `gain`).
  * - `['audioDispose', name]`.
+ * - `['audioRead', name]`: an analysis node read (`getValue()`: an FFT's bins, a meter's level).
  * - `['kernel', message]`: a message posted to bellows' kernel.
+ *
+ * What a reading reads (`FakeAudio.read`): silence (−Infinity dB) when nothing but story sources
+ * named `silence…` feed the node; otherwise noise in dB (`readNoise`), seeded by the node, what
+ * feeds it and how many times it has been read. The native replay's host reads the same.
  */
 import type { NetCall } from './vectorFormat'
+import { readNoise } from './fakeGfx'
 
 const HANDLE = Symbol.for('latch.handle')
 
@@ -92,8 +98,8 @@ function nameOf(n: unknown): string {
   throw new Error(`fakeAudio: connected to something that isn't a fake audio node: ${String(n)}`)
 }
 
-/** Tone's `Gain` and `Signal` on `fake`: each logged as it's made, named in turn. */
-function toneClasses(fake: FakeAudio): { Gain: unknown; Signal: unknown } {
+/** Tone's `Gain`, `Signal`, `FFT` and `Meter` on `fake`: each logged as it's made, named in turn. */
+function toneClasses(fake: FakeAudio): { Gain: unknown; Signal: unknown; FFT: unknown; Meter: unknown } {
   class Gain extends ToneNode {
     readonly gain: FakeParam
     constructor(value = 1) {
@@ -108,14 +114,43 @@ function toneClasses(fake: FakeAudio): { Gain: unknown; Signal: unknown } {
       fake.log(['audioNew', this.name, 'Signal', value])
     }
   }
-  return { Gain, Signal }
+  /** An FFT of `size` bins in dB; its smoothing a property, logged as written. */
+  class FFT extends ToneNode {
+    private s = 0.8
+    readonly context = { sampleRate: fake.sampleRate }
+    constructor(readonly size = 1024) {
+      super(fake, fake.next())
+      fake.log(['audioNew', this.name, 'FFT', size])
+    }
+    get smoothing(): number {
+      return this.s
+    }
+    set smoothing(v: number) {
+      this.s = v
+      fake.log(['audioSet', this.name, 'smoothing', v])
+    }
+    getValue(): Float32Array {
+      return Float32Array.from(fake.read(this.name, this.size))
+    }
+  }
+  /** A one-channel meter: its level in dB. */
+  class Meter extends ToneNode {
+    constructor() {
+      super(fake, fake.next())
+      fake.log(['audioNew', this.name, 'Meter', null])
+    }
+    getValue(): number {
+      return fake.read(this.name, 1)[0]
+    }
+  }
+  return { Gain, Signal, FFT, Meter }
 }
 
 /** A running context of `fake`'s: its nodes logged, its clock the fake's. */
 function makeContext(fake: FakeAudio): object {
   const ctx = Object.assign(Object.create(FakeBaseAudioContext.prototype), {
     state: 'running',
-    sampleRate: 48000,
+    sampleRate: fake.sampleRate,
     destination: fake.destination,
     resume: async () => {},
     close: async () => {},
@@ -161,10 +196,21 @@ export class FakeAudio {
   /** The context's clock: the frame's time. */
   time = 0
   private context!: object
+  /** The context's sample rate. */
+  readonly sampleRate = 48000
   readonly tone: Record<string, unknown>
   readonly audioManager: Record<string, unknown>
+  /** Every call, logged once its effect on the graph is noted. */
+  readonly log: Log
+  /** What feeds each node, by name; and how many times each has been read. */
+  private feeds = new Map<string, Set<string>>()
+  private reads = new Map<string, number>()
 
-  constructor(readonly log: Log) {
+  constructor(log: Log) {
+    this.log = (call) => {
+      this.note(call)
+      log(call)
+    }
     this.tone = {
       ...toneClasses(this),
       connect: (from: unknown, to: unknown, output = 0, input = 0) => {
@@ -186,6 +232,35 @@ export class FakeAudio {
   }
   private sources = new Map<string, ToneNode>()
 
+  /** A connection made or broken, or a node disposed (and so disconnected): kept in `feeds`. */
+  private note(call: NetCall): void {
+    const [kind, a, b] = call as [string, string, string | null]
+    if (kind === 'audioConnect') {
+      const into = this.feeds.get(b!) ?? this.feeds.set(b!, new Set()).get(b!)!
+      into.add(a)
+    } else if (kind === 'audioDisconnect') {
+      if (b === null) for (const into of this.feeds.values()) into.delete(a)
+      else this.feeds.get(b)?.delete(a)
+    } else if (kind === 'audioDispose') {
+      for (const into of this.feeds.values()) into.delete(a)
+      this.feeds.delete(a)
+    }
+  }
+
+  /**
+   * An analysis node's reading, `n` values in dB, logged: −Infinity throughout when nothing feeds
+   * it but `silence…` sources; else noise seeded by the node, its feeds (sorted) and the read's
+   * count, each byte 0 → −Infinity and b → b/2 − 120 (−119.5 to 7.5 dB, exact in a Float32).
+   */
+  read(name: string, n: number): number[] {
+    this.log(['audioRead', name])
+    const count = (this.reads.get(name) ?? 0) + 1
+    this.reads.set(name, count)
+    const feeds = [...(this.feeds.get(name) ?? [])].filter((f) => !f.startsWith('silence')).sort()
+    if (!feeds.length) return new Array<number>(n).fill(-Infinity)
+    return [...readNoise(`${name}<${feeds.join(',')}#${count}`, n)].map((b) => (b === 0 ? -Infinity : b / 2 - 120))
+  }
+
   /** The next node's name. */
   next(): string {
     return `a${++this.made}`
@@ -196,6 +271,8 @@ export class FakeAudio {
     this.made = 0
     this.time = 0
     this.sources.clear()
+    this.feeds.clear()
+    this.reads.clear()
     const master = new ToneNode(this, 'master') as ToneNode & { gain: FakeParam }
     master.gain = new FakeParam(master, 'gain', 1)
     this.master = master

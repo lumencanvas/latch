@@ -39,7 +39,7 @@ pub use latch_core::registry::{BusEnd, Parity, Ported};
 /// Every category's nodes, each declared in its own file.
 const CATEGORIES: &[&[&[Ported]]] = &[
     ai::NODES,
-    &[audio::NODES],
+    audio::NODES,
     code::NODES,
     data::NODES,
     debug::NODES,

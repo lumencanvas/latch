@@ -26,6 +26,10 @@ import { addFolder, joinPath, setPickedFolder } from './sfzManager'
 import { collectedLifecycles } from '@/engine/nodeState'
 import { runFrames } from '../../../../../tests/helpers/testNode'
 
+// It mocks Tone, so its runs aren't the app's: the vector stories' (on tests/helpers/fakeAudio.ts)
+// are what the native replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
+
 const flush = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0)) }
 const file = (path: string, body: string) => Object.assign(new File([body], path.split('/').pop()!), { webkitRelativePath: path })
 

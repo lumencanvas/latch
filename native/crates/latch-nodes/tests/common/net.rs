@@ -52,6 +52,10 @@ pub struct RecordedNet {
     /// them), and the frame's audio clock (its time, as the fake's is).
     audio_made: u32,
     audio_time: f64,
+    /// What feeds each audio node, and how many times each has been read (tests/helpers/fakeAudio.ts
+    /// `feeds`, `reads`).
+    audio_feeds: HashMap<String, std::collections::BTreeSet<String>>,
+    audio_reads: HashMap<String, u32>,
     /// Every connection the case declared, dropped ones too (their handles still reach them).
     conns: Vec<Conn>,
     /// Each id's connection now.
@@ -1084,6 +1088,7 @@ impl Net for RecordedNet {
     }
 
     fn audio_connect(&mut self, from: &str, to: &str, output: u32, input: u32) {
+        self.audio_feeds.entry(to.to_owned()).or_default().insert(from.to_owned());
         self.call(
             "audioConnect",
             [from.into(), to.into(), Value::Num(f64::from(output)), Value::Num(f64::from(input))],
@@ -1091,6 +1096,16 @@ impl Net for RecordedNet {
     }
 
     fn audio_disconnect(&mut self, from: &str, to: Option<&str>) {
+        match to {
+            None => self.audio_feeds.values_mut().for_each(|f| {
+                f.remove(from);
+            }),
+            Some(to) => {
+                if let Some(f) = self.audio_feeds.get_mut(to) {
+                    f.remove(from);
+                }
+            }
+        }
         self.call("audioDisconnect", [from.into(), to.map_or(Value::Null, Value::from)]);
     }
 
@@ -1099,6 +1114,10 @@ impl Net for RecordedNet {
     }
 
     fn audio_dispose(&mut self, node: &str) {
+        self.audio_feeds.values_mut().for_each(|f| {
+            f.remove(node);
+        });
+        self.audio_feeds.remove(node);
         self.call("audioDispose", [node.into()]);
     }
 
@@ -1108,6 +1127,27 @@ impl Net for RecordedNet {
 
     fn audio_time(&mut self) -> f64 {
         self.audio_time
+    }
+
+    /// fakeAudio.ts `read`: silence when nothing but `silence…` sources feed the node, else noise
+    /// seeded by the node, its feeds and the read's count (byte 0 → −∞, b → b/2 − 120).
+    fn audio_read(&mut self, node: &str, n: usize) -> Vec<f64> {
+        self.call("audioRead", [node.into()]);
+        let count = self.audio_reads.entry(node.to_owned()).or_insert(0);
+        *count += 1;
+        let count = *count;
+        let feeds: Vec<&str> = self
+            .audio_feeds
+            .get(node)
+            .map(|f| f.iter().map(String::as_str).filter(|f| !f.starts_with("silence")).collect())
+            .unwrap_or_default();
+        if feeds.is_empty() {
+            return vec![f64::NEG_INFINITY; n];
+        }
+        read_noise(&format!("{node}<{}#{count}", feeds.join(",")), n)
+            .into_iter()
+            .map(|b| if b == 0 { f64::NEG_INFINITY } else { f64::from(b) / 2.0 - 120.0 })
+            .collect()
     }
 
     fn midi_send(&mut self, id: &str, bytes: &[u8], at: Option<f64>) {
@@ -2080,7 +2120,13 @@ impl Gfx for RecordedNet {
             m.insert("effects".into(), Value::object(fx));
         }
         self.calls.push(Value::array(vec!["threeRender".into(), texture.clone(), Value::object(m)]));
-        let depth = d.target.as_ref().filter(|t| t.3).map(|_| Value::Opaque(format!("handle:texture#three-{n}-depth")));
+        // Sized as fakeThree.ts's `named`: the target's size, else the canvas's.
+        let [w, h] = [latch_value::number::to_number(&d.size[0]), latch_value::number::to_number(&d.size[1])];
+        self.gfx.outside(&format!("three-{n}"), w, h);
+        let depth = d.target.as_ref().filter(|t| t.3).map(|_| {
+            self.gfx.outside(&format!("three-{n}-depth"), w, h);
+            Value::Opaque(format!("handle:texture#three-{n}-depth"))
+        });
         Some((texture, depth))
     }
 

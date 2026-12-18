@@ -233,6 +233,15 @@ pub trait Net: Send {
     fn audio_time(&mut self) -> f64 {
         0.0
     }
+    /// The audio context's sample rate, Hz.
+    fn audio_sample_rate(&mut self) -> f64 {
+        48000.0
+    }
+    /// An analysis node's reading (`getValue()`): an FFT's `n` bins or a meter's level (`n` 1), in
+    /// dB, −∞ in silence. Silence without audio.
+    fn audio_read(&mut self, _node: &str, n: usize) -> Vec<f64> {
+        vec![f64::NEG_INFINITY; n]
+    }
     /// `output.clear()`, where the port has it (false where it hasn't: Chrome, the stories' fake).
     fn midi_clear(&mut self, _id: &str) -> bool {
         false
