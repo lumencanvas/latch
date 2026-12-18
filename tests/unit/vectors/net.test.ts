@@ -175,6 +175,7 @@ vi.mock('tone', async (importOriginal) => {
     Compressor: function Compressor(...a: unknown[]) { return new (audio().Compressor as unknown as new (...a: unknown[]) => object)(...a) },
     AmplitudeEnvelope: function AmplitudeEnvelope(...a: unknown[]) { return new (audio().AmplitudeEnvelope as unknown as new (...a: unknown[]) => object)(...a) },
     connect: (...a: unknown[]) => audio().connect(...a),
+    disconnect: (...a: unknown[]) => audio().disconnect(...a),
     getContext: () => audio().getContext(),
     start: () => audio().start(),
   }
@@ -238,6 +239,8 @@ const usesConduyt = (story: Step[]): boolean =>
  */
 // Audio stories each get a fresh bellowsjs (its boot count and interned params are per page).
 const AUDIO_NODES = new Set(['audio-output', 'bellows-instrument', 'synth', 'poly-voice', 'bellows-reverb', 'bellows-modulation', 'bellows-delay', 'bellows-dynamics', 'bellows-filter', 'bellows-saturator', 'bellows-eq', 'bellows-spectral'])
+/** Nodes that listen through an audio tap (services/audio/tap.ts), made after their first frame. */
+const TAP_NODES = new Set(['loudness', 'key-detect', 'audio-features'])
 const usesBluetooth = (story: Step[]): boolean => story.some((s) => s.net?.some((e) => 'bleDevice' in e))
 
 /**
@@ -479,7 +482,7 @@ describe.skipIf(!recorder)('network stories', () => {
                 ? { node: step.before.node, id: beforeId, controls: step.before.controls }
                 : undefined
             const hold = { ms: 0 }
-            const run = bluetooth ? held(paired, hold) : conduyt || files || audio ? settled(paired) : paired
+            const run = bluetooth ? held(paired, hold) : conduyt || files || audio || TAP_NODES.has(id) ? settled(paired) : paired
             fake.framing = true
             try {
               nodeThrew = true

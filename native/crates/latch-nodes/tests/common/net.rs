@@ -17,6 +17,7 @@ use latch_core::net::{
 };
 use latch_core::net::{Camera, CameraAsk, DeckEvent, DeckInfo, PickedFile, Picture, PictureLoad};
 use latch_core::three::describe::Ids;
+use latch_value::number::{number_to_string, to_number};
 use latch_value::object::get as prop;
 use latch_value::tagged::decode;
 use latch_value::{Map, Value};
@@ -59,6 +60,8 @@ pub struct RecordedNet {
     /// What each audio node reads as, from what it was made as (`audioNew`): a waveform
     /// amplitude, a meter with `normalRange` gain, an envelope its level, the rest dB.
     audio_reading: HashMap<String, Reading>,
+    /// The audio taps (`worklet` nodes): what each has been posted and not yet taken.
+    taps: HashMap<String, Tap>,
     /// `audioManager`'s microphone (fakeAudio.ts): its node, whether it started, and how the next
     /// open goes (the story's `micRefuse`: an error's name, or granted).
     mic: Option<String>,
@@ -286,6 +289,29 @@ struct ReplayReader {
 }
 
 /// How an audio node's reading reads (fakeAudio.ts `read`'s mode).
+/// An audio tap (fakeAudio.ts `TapNode`): the next block it posts, whether its port was told to
+/// stop, and the blocks posted that its node hasn't taken.
+struct Tap {
+    next_block: f64,
+    stopped: bool,
+    posted: Vec<(Vec<f32>, Vec<f32>)>,
+}
+
+/// The context's sample rate, and a tap's block.
+const SAMPLE_RATE: f64 = 48000.0;
+const TAP_BLOCK: usize = 1024;
+
+/// fakeAudio.ts `saw`: sample `i` (from the context's start) of a `saw:<f>[+<f>…]` source,
+/// sawtooths 0.5 high in all.
+fn saw(source: &str, i: f64) -> f64 {
+    let freqs: Vec<f64> = source[4..].split('+').map(|f| to_number(&Value::Str(f.into()))).collect();
+    let mut v = 0.0;
+    for f in &freqs {
+        v += (((i * f) % SAMPLE_RATE) / SAMPLE_RATE * 2.0 - 1.0) * (0.5 / freqs.len() as f64);
+    }
+    v
+}
+
 #[derive(Clone, Copy, PartialEq)]
 enum Reading {
     Db,
@@ -387,6 +413,42 @@ impl RecordedNet {
     /// The audio context's clock (`currentTime`): the frame's time, as the fake's is.
     pub fn set_audio_time(&mut self, t: f64) {
         self.audio_time = t;
+        // fakeAudio.ts `TapNode.advance`: each block finished since, posted when something fed it.
+        let due = (t * SAMPLE_RATE / TAP_BLOCK as f64).floor();
+        let names: Vec<String> = self.taps.keys().cloned().collect();
+        for name in names {
+            while self.taps[&name].next_block < due {
+                let b = self.taps[&name].next_block;
+                let block = if self.taps[&name].stopped { None } else { self.block(&name, b) };
+                let tap = self.taps.get_mut(&name).expect("listed");
+                if let Some(l) = block {
+                    tap.posted.push((l.clone(), l));
+                }
+                tap.next_block += 1.0;
+            }
+        }
+    }
+
+    /// fakeAudio.ts `block`: block `b` of what feeds tap `name`, none when nothing does.
+    fn block(&self, name: &str, b: f64) -> Option<Vec<f32>> {
+        let feeds = self.audio_feeds.get(name).filter(|f| !f.is_empty())?;
+        let mut sum = vec![0.0f64; TAP_BLOCK];
+        for f in feeds {
+            if f.starts_with("silence") {
+                continue;
+            }
+            if f.starts_with("saw:") {
+                for (j, v) in sum.iter_mut().enumerate() {
+                    *v += saw(f, b * TAP_BLOCK as f64 + j as f64);
+                }
+            } else {
+                let noise = read_noise(&format!("{f}@{}", number_to_string(b)), TAP_BLOCK);
+                for (v, n) in sum.iter_mut().zip(noise) {
+                    *v += f64::from(n) / 128.0 - 1.0;
+                }
+            }
+        }
+        Some(sum.into_iter().map(|v| v as f32).collect())
     }
 
     pub fn apply(&mut self, frame: &J) {
@@ -1105,12 +1167,17 @@ impl Net for RecordedNet {
         let name = format!("a{}", self.audio_made);
         let gain = matches!(arg, Value::Object(o) if o.get("normalRange").is_some_and(Value::truthy));
         let reading = match kind {
-            "Waveform" => Reading::Wave,
+            // An analyser is read for its waveform (Pitch Detect's); bellows' never is.
+            "Waveform" | "analyser" => Reading::Wave,
             "Meter" if gain => Reading::Gain,
             "AmplitudeEnvelope" => Reading::Level,
             _ => Reading::Db,
         };
         self.audio_reading.insert(name.clone(), reading);
+        if kind == "worklet" {
+            let next_block = (self.audio_time * SAMPLE_RATE / TAP_BLOCK as f64).floor();
+            self.taps.insert(name.clone(), Tap { next_block, stopped: false, posted: Vec::new() });
+        }
         self.call("audioNew", [name.as_str().into(), kind.into(), arg.clone()]);
         name
     }
@@ -1142,7 +1209,17 @@ impl Net for RecordedNet {
     }
 
     fn audio_call(&mut self, node: &str, method: &str) {
+        // A tap's port told to stop: it posts no more.
+        if method == "stop"
+            && let Some(tap) = self.taps.get_mut(node)
+        {
+            tap.stopped = true;
+        }
         self.call("audioCall", [node.into(), method.into()]);
+    }
+
+    fn audio_blocks(&mut self, node: &str) -> Vec<(Vec<f32>, Vec<f32>)> {
+        self.taps.get_mut(node).map(|t| std::mem::take(&mut t.posted)).unwrap_or_default()
     }
 
     fn audio_dispose(&mut self, node: &str) {
@@ -1204,6 +1281,11 @@ impl Net for RecordedNet {
         let reading = self.audio_reading.get(node).copied().unwrap_or(Reading::Db);
         if feeds.is_empty() && reading != Reading::Level {
             return vec![if reading == Reading::Db { f64::NEG_INFINITY } else { 0.0 }; n];
+        }
+        // A waveform of nothing but `saw:` sources: their latest `n` samples by the clock.
+        if reading == Reading::Wave && feeds.iter().all(|f| f.starts_with("saw:")) {
+            let end = (self.audio_time * SAMPLE_RATE).floor();
+            return (0..n).map(|j| feeds.iter().fold(0.0, |v, f| v + saw(f, end - n as f64 + j as f64))).collect();
         }
         read_noise(&format!("{node}<{}#{count}", feeds.join(",")), n)
             .into_iter()

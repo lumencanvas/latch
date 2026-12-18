@@ -119,6 +119,7 @@ vi.mock('tone', async (importOriginal) => {
     Compressor: function Compressor(...a: unknown[]) { return new (audio().Compressor as unknown as new (...a: unknown[]) => object)(...a) },
     AmplitudeEnvelope: function AmplitudeEnvelope(...a: unknown[]) { return new (audio().AmplitudeEnvelope as unknown as new (...a: unknown[]) => object)(...a) },
     connect: (...a: unknown[]) => audio().connect(...a),
+    disconnect: (...a: unknown[]) => audio().disconnect(...a),
     getContext: () => audio().getContext(),
     start: () => audio().start(),
   }

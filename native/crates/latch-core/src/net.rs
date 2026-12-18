@@ -213,9 +213,10 @@ pub trait Net: Send {
     fn midi_send(&mut self, _id: &str, _bytes: &[u8], _at: Option<f64>) {}
     /// Audio (N6, docs/agents/plans/N6_AUDIO_2026-12-17.md): a node of LATCH's audio graph made,
     /// as tests/helpers/fakeAudio.ts logs it. `kind` is Tone's `Gain` (`arg` its gain) or
-    /// `Signal` (its value), the context's `gain` or `analyser`, or bellows' `kernel` (`arg` its
-    /// worklet options). Its name, which the host gives in the order nodes are made (`a1`, `a2`…;
-    /// the master is `master`, the speakers `destination`). None without audio.
+    /// `Signal` (its value), the context's `gain` or `analyser`, bellows' `kernel` (`arg` its
+    /// worklet options), or an audio tap's `worklet` (`arg` its processor, services/audio/tap.ts).
+    /// Its name, which the host gives in the order nodes are made (`a1`, `a2`…; the master is
+    /// `master`, the speakers `destination`). None without audio.
     fn audio_new(&mut self, _kind: &str, _arg: &Value) -> String {
         String::new()
     }
@@ -244,6 +245,11 @@ pub trait Net: Send {
     /// a waveform caller reads none as 0).
     fn audio_read(&mut self, _node: &str, n: usize) -> Vec<f64> {
         vec![f64::NEG_INFINITY; n]
+    }
+    /// What an audio tap (a `worklet` node) captured since last asked, in order: blocks of 1024
+    /// frames, left and right, each from while something fed it. None without audio.
+    fn audio_blocks(&mut self, _node: &str) -> Vec<(Vec<f32>, Vec<f32>)> {
+        Vec::new()
     }
     /// `audioManager.hasMicrophone`: the microphone open and started.
     fn mic_live(&mut self) -> bool {

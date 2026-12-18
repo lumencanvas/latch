@@ -41,6 +41,11 @@ class LatchAudioTap extends AudioWorkletProcessor {
 registerProcessor('${PROCESSOR}', LatchAudioTap)
 `
 
+/** Something that plays audio: a Tone node or a native one. */
+function isAudioSource(v: unknown): v is Tone.ToneAudioNode {
+  return typeof v === 'object' && v !== null && typeof (v as { connect?: unknown }).connect === 'function'
+}
+
 function loadModule(ctx: Tone.BaseContext): Promise<void> {
   return loadWorkletModule(ctx, PROCESSOR, WORKLET_SOURCE)
 }
@@ -76,8 +81,8 @@ export class BlockQueue {
 
 export interface AudioTap {
   readonly sampleRate: number
-  /** Listen to a sound (null unplugs). */
-  setSource(node: Tone.ToneAudioNode | null): void
+  /** Listen to a node's audio input as it stands: an audio node, or nothing (null unplugs). */
+  setSource(value: unknown): void
   /** Every block that arrived since the last drain, in order; returns the frames delivered. */
   drain(fn: (left: Float32Array, right: Float32Array) => void): number
   /** Blocks lost because nobody drained them in time. */
@@ -98,7 +103,10 @@ export async function createAudioTap(): Promise<AudioTap> {
   node.port.onmessage = (e: MessageEvent<[Float32Array, Float32Array]>) => queue.push(e.data[0], e.data[1])
 
   let source: Tone.ToneAudioNode | null = null
-  const setSource = (next: Tone.ToneAudioNode | null) => {
+  const setSource = (value: unknown) => {
+    // Only an audio node: Tone.disconnect walks anything else's `.output` for ever, so a number or
+    // string left on the input hung the tab when it changed, or on Stop.
+    const next = isAudioSource(value) ? value : null
     if (next === source) return
     if (source) {
       try {

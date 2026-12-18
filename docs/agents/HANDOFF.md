@@ -6,7 +6,42 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
-## 2026-12-19 (morning): Group, Spot Light, Lathe and Line 3D; 315 node types, 57 flows (branch `rust-rework`)
+## 2026-12-18 (morning): Pitch Detect and the audio tap's analysers; 319 node types, 58 flows (branch `rust-rework`)
+
+- **Pitch Detect** (`audio/pitch.rs`): McLeod's NSDF as the app has it (32-bit centred samples and
+  correlations, 64-bit energies), the 0.15 s hold and the raw `minFreq`/`maxFreq` coerced where
+  used. Its state lives in `Audio` (it's `pitchState` in shared.ts), let go of between the SVF
+  filters and the EQs on Stop and on removal, as `cleanupAudio`/`gcAudioState` order them.
+- **Loudness, Key Detect, Audio Features** (`audio/tap.rs`, `audio/analysis.rs`): the tap
+  (`services/audio/tap.ts`) and bellowsjs's analysers ported (radix-2 and real FFTs, the 4×
+  half-band oversampler for true peak, BS.1770 K-weighting and gating, chroma and
+  Krumhansl-Kessler key, spectral flux onsets, centroid/flatness/rolloff, MFCC). The host posts a
+  tap its blocks (`Net::audio_blocks`, 1024 frames, left and right). All of it replays exactly but
+  seven Loudness frames, 2 ulps off through `log10`. The app makes a tap after the frame that asks;
+  natively it's made in that frame and used from the next, and the first call reads
+  `performance.now()` as `ensureTapped`'s retry check does. pattern-garden is native.
+- **The fake's taps** (`tests/helpers/fakeAudio.ts`): Tone's context gains `createAudioWorkletNode`,
+  and as the clock moves on each tap is posted every block finished while something fed it: a
+  `saw:<f>[+<f>…]` source plays sawtooths (summed, 0.5 high), `silence…` nothing, any other source
+  noise seeded by source and block. An analyser's waveform fed only by `saw:` sources reads them by
+  the clock, which is how Pitch Detect hears notes. `Tone.disconnect` is faked too (Tone's own
+  loops for ever on a fake node), the grid now moves the fake's audio clock to each frame's time
+  (the replay always did), and a script's blob URL (a worklet module) is `blob:script/<n>`,
+  unlogged, so it doesn't shift the file nodes' `blob:latch/<n>`. The tap nodes' executors are
+  settled within the frame in both the grid and the stories, as bellows' are. Their unit tests
+  feed a tap mock of their own (`fakeTap.ts`), so they're left out of the recordings
+  (`skipFile`); the stories are what the replay checks.
+- **App fix, for main too:** the tap hung the tab. `setSource` handed whatever was on the input to
+  `Tone.connect`, which threw for a number or string; then on the next change, or on Stop,
+  `Tone.disconnect` walked that value's `.output` for ever. `setSource` now takes the raw input
+  and treats anything without a `connect` method as nothing. (pcmCapture's `Tone.disconnect` is
+  safe: its `Tone.connect` throws first, before there is a teardown to run.)
+- **Dates:** the entries from "the first ten audio nodes" on were dated a day ahead; they now carry
+  their commits' dates and times.
+- Left in audio for flows: looper and audio-code (one flow each); then audio-duck, wavetable,
+  audio-player, audio-to-midi and the bellows voices.
+
+## 2026-12-18 (07:00): Group, Spot Light, Lathe and Line 3D; 315 node types, 57 flows (branch `rust-rework`)
 
 - **Group 3D** (`three3d.rs`): `Three::clone_object` is three's `copy` with children (every field
   the description writes is one `Object3D`/`Mesh`/`Light`/`LightShadow.copy` copies; `userData`
@@ -24,7 +59,7 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
   would), which is how Group 3D's light copies are seen following their source.
 - `defaults.json` has LatheGeometry and TubeGeometry.
 
-## 2026-12-19 (small hours): Bellows Tuning; 311 node types, 55 flows (branch `rust-rework`)
+## 2026-12-18 (06:30): Bellows Tuning; 311 node types, 55 flows (branch `rust-rework`)
 
 - **Bellows Tuning** (`audio/tuning.rs`): bellowsjs's `Tuning` (12-TET, n-EDO, just intonation on
   a root, Scala `.scl` with its every refusal message), applied to the kernel's instruments
@@ -37,7 +72,7 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
   in. Bellows Instrument has a story played through a Bellows Tuning (19-EDO, JI on D, a Scala
   file, 12-TET at 432, Stop and Play, then the tuning gone).
 
-## 2026-12-19 (late night): the Tone wrappers and Note Pattern; 310 node types (branch `rust-rework`)
+## 2026-12-18 (06:00): the Tone wrappers and Note Pattern; 310 node types (branch `rust-rework`)
 
 - **Gain, Filter, Audio Distortion, Audio Bitcrusher, Audio Compressor, Parametric EQ**
   (`audio/effects.rs`, one `insert` helper: made once, knobs written in order, then
@@ -63,7 +98,7 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
   what they sit in waits on mediapipe-audio and the like; seed-band now waits only on
   bellows-workstation.
 
-## 2026-12-19 (night): Equalizer and the Tone graph nodes; 54 flows (branch `rust-rework`)
+## 2026-12-18 (05:15): Equalizer and the Tone graph nodes; 54 flows (branch `rust-rework`)
 
 - **Equalizer** shares the Oscilloscope's analyser (`debug/mod.rs` `Analyser`): an FFT(1024)
   read through the host, its `_fft_data` for its own view. Debug is all native.
@@ -83,7 +118,7 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 - Next: the other Tone wrappers (gain, filter, oscillator, envelope, distortion, bitcrusher,
   compressor, parametric-eq, svf-filter, audio-duck) on the same pattern.
 
-## 2026-12-19 (evening): Audio Input, Beat Detect, the Oscilloscope's audio; 50 flows (branch `rust-rework`)
+## 2026-12-18 (04:30): Audio Input, Beat Detect, the Oscilloscope's audio; 50 flows (branch `rust-rework`)
 
 - **Audio Input** (`audio/input.rs`): the host's microphone through `Net::mic_live`,
   `mic_request` and `mic_source`. The fake's `audioManager` now has one (fakeAudio.ts): a request
@@ -105,7 +140,7 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
   cv-canny + cv-contours), audio-delay + reverb, lathe-3d + line-3d, physics-world + body.
 - 293 node types, 50 of 107 flows. Exact: audio-input 59, beat-detect 307, oscilloscope 396.
 
-## 2026-12-19 (later still): Audio Analyzer; 48 flows (branch `rust-rework`)
+## 2026-12-18 (04:00): Audio Analyzer; 48 flows (branch `rust-rework`)
 
 - **Audio Analyzer** (`audio/analyzer.rs`): Tone's `FFT` and `Meter` are host nodes now
   (`audio_new("FFT", 256)`, `"Meter"`) read through a new `Net::audio_read` (logged
@@ -122,7 +157,7 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
   port; branch-aimed stories plus a look at the recording check coverage; a few batched
   sabotages only where state across frames makes coverage doubtful.
 
-## 2026-12-19 (later): Synth and Poly Voice; 46 flows (branch `rust-rework`)
+## 2026-12-18 (03:15): Synth and Poly Voice; 46 flows (branch `rust-rework`)
 
 - **Synth** is a voice on bellows' shared kernel as Bellows Instrument is: its knobs become the
   voice's config (`params::synth_voice_config`, `synthVoiceConfig` line by line: a preset with its
@@ -138,7 +173,7 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
   node types, 46 of 107 flows. Next by the census: audio-analyzer (+2), which needs the host's
   analysis readings (`Tone.FFT`, `Tone.Meter`) faked and on the `Net`.
 
-## 2026-12-19: seventeen 3D nodes build their scenes natively; 42 flows (branch `rust-rework`)
+## 2026-12-18 (small hours): seventeen 3D nodes build their scenes natively; 42 flows (branch `rust-rework`)
 
 N9 step 3 (`plans/N9_3D_2026-12-18.md`). A three.js object on a wire is natively
 `Opaque("three#<n>")`, a handle into `latch_core::three::Three` in the shared state: each object a
@@ -183,7 +218,7 @@ r187's math (`three/math.rs`) and `Color` (`three/color.rs`) ported line by line
   sRGB, instancing, the instance glow), so these flows draw; then the single-node 3D flows
   (environment, text, particles, heightfield, pick, splat) and group-3d.
 
-## 2026-12-18 (later): three.c draws on LATCH's wgpu device (branch `rust-rework`)
+## 2026-12-17 (22:00): three.c draws on LATCH's wgpu device (branch `rust-rework`)
 
 N9 steps 1 and 2 (`plans/N9_3D_2026-12-18.md`). New crate `native/crates/latch-three`; with its
 `gpu` feature it builds three.c (submodule from `virgilvox/three.c`, at upstream's v0.187.85) and
@@ -223,7 +258,7 @@ QuickJS (submodule, quickjs-ng 0.17.0). Run `git submodule update --init` after 
 Next: the native scene store (`Opaque("three#<n>")` handles, design in N9 §3), then scene-3d,
 camera-3d, transform-3d and the primitives, then render-3d through three.c.
 
-## 2026-12-18: the first ten audio nodes native, and the 3D plan (branch `rust-rework`)
+## 2026-12-17 (21:30): the first ten audio nodes native, and the 3D plan (branch `rust-rework`)
 
 N6 steps 3 and 4 (`plans/N6_AUDIO_2026-12-17.md`): 271 of 408 nodes, 37 of 107 shipped flows.
 

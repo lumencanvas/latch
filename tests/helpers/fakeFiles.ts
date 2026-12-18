@@ -45,6 +45,7 @@ export class FakeFiles {
   private inPlace = false
   private disk = new Map<string, Disk>()
   private urls = 0
+  private scripts = 0
   private restore: Array<() => void> = []
 
   constructor(
@@ -56,7 +57,9 @@ export class FakeFiles {
   install(): void {
     const create = URL.createObjectURL
     const revoke = URL.revokeObjectURL
-    URL.createObjectURL = () => `blob:latch/${++this.urls}`
+    // A script's (an audio worklet's module), which no native host has: its own URLs, unlogged.
+    URL.createObjectURL = (obj: Blob | MediaSource) =>
+      obj instanceof Blob && obj.type === 'text/javascript' ? `blob:script/${++this.scripts}` : `blob:latch/${++this.urls}`
     URL.revokeObjectURL = (url: string) => {
       if (url.startsWith('blob:latch/')) this.log(['urlRevoke', url])
     }
@@ -72,6 +75,7 @@ export class FakeFiles {
     this.setInPlace(false)
     this.disk.clear()
     this.urls = 0
+    this.scripts = 0
     for (const r of this.restore.splice(0)) r()
   }
 

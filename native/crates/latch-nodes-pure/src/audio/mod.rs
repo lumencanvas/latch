@@ -5,6 +5,7 @@
 //!
 //! An audio value on a wire is a handle to a node of that graph: `handle:audio#<name>`.
 
+pub mod analysis;
 pub mod analyzer;
 pub mod bellows;
 pub mod defs;
@@ -12,6 +13,8 @@ pub mod effects;
 pub mod input;
 pub mod params;
 pub mod pattern;
+pub mod pitch;
+pub mod tap;
 pub mod tone;
 pub mod tuning;
 
@@ -64,6 +67,9 @@ pub struct Audio {
     /// `svfState`: each SVF Filter's four filters and drive, disposed after `audioNodes` and
     /// before the EQs.
     svf: IndexMap<String, effects::Svf>,
+    /// `pitchState`: each Pitch Detect's analyser, let go of after the SVF filters and before the
+    /// EQs.
+    pitch: IndexMap<String, pitch::PitchState>,
     /// Audio Input's `micFailedAt`, the page's: when a microphone request was last refused (ms
     /// since 1970). Stop leaves it.
     mic_failed_at: f64,
@@ -184,6 +190,12 @@ impl Shared for Audio {
                 svf.dispose(net);
             }
         }
+        let gone: Vec<String> = self.pitch.keys().filter(|k| !valid(k)).cloned().collect();
+        for id in gone {
+            if let Some(p) = self.pitch.shift_remove(&id) {
+                p.release(net);
+            }
+        }
         let gone: Vec<String> = self.eq.keys().filter(|k| !valid(k)).cloned().collect();
         for id in gone {
             if let Some(eq) = self.eq.shift_remove(&id) {
@@ -201,6 +213,9 @@ impl Shared for Audio {
         self.nodes.clear();
         for (_, svf) in self.svf.drain(..) {
             svf.dispose(net);
+        }
+        for (_, p) in self.pitch.drain(..) {
+            p.release(net);
         }
         for (_, eq) in self.eq.drain(..) {
             eq.dispose(net);
@@ -448,5 +463,14 @@ const OWN: &[Ported] = &[
 
 /// The category's nodes: these, the analysis nodes', Audio Input's, the Tone nodes', the insert
 /// effects', Note Pattern's and Bellows Tuning's.
-pub const NODES: &[&[Ported]] =
-    &[OWN, analyzer::NODES, input::NODES, tone::NODES, effects::NODES, pattern::NODES, tuning::NODES];
+pub const NODES: &[&[Ported]] = &[
+    OWN,
+    analyzer::NODES,
+    input::NODES,
+    tone::NODES,
+    effects::NODES,
+    pattern::NODES,
+    tuning::NODES,
+    pitch::NODES,
+    tap::NODES,
+];

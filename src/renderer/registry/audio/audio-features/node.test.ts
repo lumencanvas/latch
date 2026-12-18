@@ -7,6 +7,10 @@ vi.mock('@/services/audio/tap', async (orig) => {
   return h.fake.module
 })
 
+// Its tap is a mock of its own (tests/helpers/fakeTap.ts), not the scripted network's audio: the
+// stories in node.vectors.ts are what the native replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
+
 import spec from './node'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
 

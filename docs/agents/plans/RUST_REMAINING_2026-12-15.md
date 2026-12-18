@@ -4,9 +4,9 @@ The plan of record stays `RUST_REWORK_PLAN_2026-12.md` (phases N0–N8) and
 `N4_GRAPHICS_2026-12.md`. This sets out the remaining work against measurements taken on
 2026-12-15 at a7c96ae2, and the order to do it in.
 
-## 1. Where it stands (measured 2026-12-19, after the Tone graph nodes)
+## 1. Where it stands (measured 2026-12-18, after the audio tap's analysers)
 
-**Nodes:** 315 of 408 node files native (205 when this plan was written on 2026-12-15).
+**Nodes:** 319 of 408 node files native (205 when this plan was written on 2026-12-15).
 
 | Area | Native | Left |
 |---|---|---|
@@ -18,17 +18,17 @@ The plan of record stays `RUST_REWORK_PLAN_2026-12.md` (phases N0–N8) and
 | outputs | 5/7 | record-audio, record-video |
 | debug | 5/5 | none |
 | ai | 5/29 | N7 (llm, llm-json, retrieve, vector-memory and eeg-classify are native) |
-| audio | 31/52 | N6 (audio-output, audio-analyzer, beat-detect, bellows-instrument, synth, poly-voice, the eight bellows effects, bellows-tuning, note-pattern and the Tone wrappers: audio-delay, reverb, audio-noise, panner-3d, mixer, gain, filter, svf-filter, oscillator, distortion, bitcrusher, compressor, parametric-eq, both envelopes). Left: the tap-service analysers (loudness, key-detect, audio-features, pitch-detect), audio-duck (WaveShaper curve), wavetable (DFT → PeriodicWave), audio-player, looper, audio-code, audio-to-midi, stem-split, mouth-calibrate and the bellows voices/instruments |
+| audio | 35/52 | N6 (audio-output, audio-analyzer, beat-detect, bellows-instrument, synth, poly-voice, the eight bellows effects, bellows-tuning, note-pattern, pitch-detect, the tap's analysers loudness, key-detect and audio-features, and the Tone wrappers: audio-delay, reverb, audio-noise, panner-3d, mixer, gain, filter, svf-filter, oscillator, distortion, bitcrusher, compressor, parametric-eq, both envelopes). Left: audio-duck (WaveShaper curve), wavetable (DFT → PeriodicWave), audio-player, looper, audio-code, audio-to-midi, stem-split, mouth-calibrate and the bellows voices/instruments |
 | 3d | 21/33 | N9 (`N9_3D_2026-12-18.md`): scene, camera, render (its post effects too), transform, material, the five primitives, lathe, line (thin, or a tube), group, four lights, instances, point stream, collide and heightfield build their three.js scene natively; the GPU host's draw (the scene into three.c) is next. Left: pick (raycasts real triangles: waits on native geometry), particles (three.quarks), environment (PMREM), text (font shapes), splat, gltf-loader, clip-player, depth-mesh, physics-world/-body, avatar |
 | characters, opencv, ffmpeg, emulation | 0/26 | later or browser-only |
 
-**Shipped flows:** 57 of 107 run natively (20 on 2026-12-19, 6 on 2026-12-18, 6 on 2026-12-16
+**Shipped flows:** 58 of 107 run natively (21 on 2026-12-18, 6 on 2026-12-17 night, 6 on 2026-12-16
 night, 6 on 2026-12-15, 3 on 2026-12-11): spinning-torus-3d, firefly-bokeh, 3d-scene-studio,
 warp-tunnel, neon-hills-3d (their scenes; the pixels wait on the GPU host's draw), year-of-weather,
 stream-deck-synth, keyboard-synth, bellows-progression (Synth and Poly Voice), sound-city and
 frutiger-aero (Audio Analyzer), vj-audio-shader (Audio Input), audio-reactive (Beat Detect, and
 the Oscilloscope's audio input), see-your-voice (Equalizer), midi-file-song (Mixer), melody-synth
-(Audio Delay, Reverb), orbiting-sound (Audio Noise, Panner 3D), rule-110-garden (Bellows Tuning), comet-dodge (Group 3D), vase-and-ring-3d (Lathe 3D, Line 3D), first-sound, hourly-chime, midi-bellows, play-the-keyboard,
+(Audio Delay, Reverb), orbiting-sound (Audio Noise, Panner 3D), rule-110-garden (Bellows Tuning), comet-dodge (Group 3D), vase-and-ring-3d (Lathe 3D, Line 3D), pattern-garden (Key Detect, Loudness, Audio Features), first-sound, hourly-chime, midi-bellows, play-the-keyboard,
 play-the-room, endless-melody, liquid-chrome, pop-halftone, restless-shapes, show-settings-yaml, hardware-sketch,
 light-painter, neon-static, echo-tunnel, touch-the-light, signal-decay, ink-mandala,
 lfo-kaleidoscope, lfo-scope, ramp-laps, value-threshold, shader-output, map-a-surface,
@@ -39,10 +39,10 @@ and snapshot). Measured by
 `LATCH_COVERAGE=1 npx vitest run tests/unit/vectors/coverage.test.ts`: `flowSnippets` from
 `data/flow-snippets.ts`, each node's `data.nodeType` against `native/ported.json`.
 
-What blocks the rest, in flows (re-measured 2026-12-19, at 315): mediapipe-face 6, mediapipe-audio 6, bellows-speak 5, avatar 5, avatar-presence 5, mediapipe-pose 4,
+What blocks the rest, in flows (re-measured 2026-12-18, at 319): mediapipe-face 6, mediapipe-audio 6, bellows-speak 5, avatar 5, avatar-presence 5, mediapipe-pose 4,
 depth-estimation 4, object-detection-yolo 3, depth-mesh-3d 3, mediapipe-hand 3, lip-sync 3, live2d 3.
 
-Which ports complete the most flows (greedy, re-measured 2026-12-19, at 315): mediapipe-audio +3, mediapipe-hand +2, text-3d +2, mediapipe-face +1, bellows-speak +1,
+Which ports complete the most flows (greedy, re-measured 2026-12-18, at 319): mediapipe-audio +4, mediapipe-hand +2, text-3d +2, mediapipe-face +1, bellows-speak +1,
 object-detection-yolo +2, mediapipe-pose +1, live2d +2, depth-estimation +1, depth-mesh-3d +3, lip-sync +1, bellows-singer +1, bellows-mouth-voice +1,
 bellows-workstation +1 (seed-band), environment-3d +1, ...; the 3D nodes left one at a time
 (environment, text, particles, heightfield, pick and splat each finish a flow).

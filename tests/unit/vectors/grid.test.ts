@@ -19,7 +19,7 @@ import * as THREE from 'three'
 import type { NodeSpec } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
 import { runNode, freshNodeState, type RunNodeOptions } from '../../helpers/testNode'
-import { type FakeNet, installFakeNet } from '../../helpers/fakeNet'
+import { type FakeNet, installFakeNet, settle } from '../../helpers/fakeNet'
 import { clearAllOverrides } from '@/engine/overrides'
 import { __resetStoreForTest } from '@/services/data/store'
 import { __clearSongCacheForTest } from '@/registry/connectivity/midi-file-player/node'
@@ -144,6 +144,7 @@ vi.mock('tone', async (importOriginal) => {
     Compressor: function Compressor(...a: unknown[]) { return new (audio().Compressor as unknown as new (...a: unknown[]) => object)(...a) },
     AmplitudeEnvelope: function AmplitudeEnvelope(...a: unknown[]) { return new (audio().AmplitudeEnvelope as unknown as new (...a: unknown[]) => object)(...a) },
     connect: (...a: unknown[]) => audio().connect(...a),
+    disconnect: (...a: unknown[]) => audio().disconnect(...a),
     getContext: () => audio().getContext(),
     start: () => audio().start(),
   }
@@ -482,6 +483,8 @@ const KERNEL_NODES = ['bellows-instrument', 'synth', 'poly-voice', 'bellows-dela
  * the grid sets to 1e21 and Infinity; Store's writes wait on a 200 ms timer, which the grid's
  * page timers never fire within a case while its frame times jump seconds.
  */
+/** Nodes that listen through an audio tap (services/audio/tap.ts). */
+const TAP_NODES = new Set(['loudness', 'key-detect', 'audio-features'])
 const NO_GRID = new Set(['clasp-connection', 'graph', 'store', ...KERNEL_NODES])
 
 describe.skipIf(!recorder)('vector grid', () => {
@@ -519,7 +522,14 @@ describe.skipIf(!recorder)('vector grid', () => {
     .filter(({ id }) => recorder?.wants(id))
 
   it.each(ids)('$id', async ({ file, id }) => {
-    const spec = (await mods[file]()).default
+    const loaded = (await mods[file]()).default
+    // A node that listens through an audio tap makes it after its first call: settled within the
+    // frame, as the native port makes it then.
+    const spec = TAP_NODES.has(id) ? { ...loaded, executor: async (ctx: Parameters<typeof loaded.executor>[0]) => {
+      const out = await loaded.executor(ctx)
+      await settle()
+      return out
+    } } : loaded
     if (spec.definition.id !== id) throw new Error(`${file} defines ${spec.definition.id}, not ${id}`)
     await VECTORS[id]?.prepare?.()
     const cases = [...(NO_GRID.has(id) ? [] : gridCases(spec.definition)), ...extraCases(id), ...sequenceCases(id)]
@@ -560,6 +570,8 @@ describe.skipIf(!recorder)('vector grid', () => {
       if (textured) await fake.apply([{ texture: [GRID_TEXTURE.$texture, ...GRID_TEXTURE_SIZE] }])
       objects = new Map()
       for (const frame of cases[i]) {
+        // The audio context's clock: the frame's time, as the replay reads it.
+        fake.audio.time = frame.totalTime ?? 0
         try {
           await runNode(spec, { ...frame, inputs: withTextures(frame.inputs), nodeId: `grid-${i}` })
         } catch {

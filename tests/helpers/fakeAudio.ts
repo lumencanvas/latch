@@ -16,7 +16,8 @@
  * - `['audioConnect', from, to, output, input]`, `['audioDisconnect', from, to | null]`.
  * - `['audioSet', name, what, value]`: a param or property written (a Gain's `gain`, a Reverb's
  *   `decay`), the value as given.
- * - `['audioCall', name, method]`: a source's `start()` or `stop()`.
+ * - `['audioCall', name, method]`: a source's `start()` or `stop()`; an audio tap's port told
+ *   `'stop'` (services/audio/tap.ts), as the method `stop`.
  * - `['audioDispose', name]`.
  * - `['audioRead', name]`: an analysis node read (`getValue()`: an FFT's bins, a meter's level).
  * - `['micClose', name]`, `['micOpen', name, refusal]`: `audioManager`'s microphone (a `UserMedia`,
@@ -28,7 +29,15 @@
  * `silence…` feed the node (−Infinity dB, or 0 for a waveform or a normal-range meter); otherwise
  * noise (`readNoise`), seeded by the node, what feeds it and how many times it has been read, in
  * dB, as amplitude (a waveform) or as gain (a meter with `normalRange`). An envelope's level is
- * noise whatever feeds it (0–1). The native replay's host reads the same.
+ * noise whatever feeds it (0–1). A waveform (an analyser's time-domain data too) fed only by
+ * `saw:` sources reads them instead: the latest samples by the context's clock. The native
+ * replay's host reads the same.
+ *
+ * An audio tap (the worklet services/audio/tap.ts makes, `['audioNew', name, 'worklet',
+ * processor]`) is posted, as the clock moves on, each 1024-sample block captured while something
+ * fed it (block `b` is samples 1024·b to 1024·b + 1023 from the context's start): what its sources
+ * play summed, a `saw:` source its sawtooths, a `silence…` one nothing, any other noise seeded by
+ * the source and the block. Left and right are the same.
  *
  * The Tone nodes keep what they're given as given: Tone's own conversions (`toSeconds` on a
  * Reverb's decay, range checks) are the host's, not modelled here.
@@ -37,6 +46,22 @@ import type { NetCall } from './vectorFormat'
 import { readNoise } from './fakeGfx'
 
 const HANDLE = Symbol.for('latch.handle')
+
+/** The context's sample rate, Hz. */
+const SAMPLE_RATE = 48000
+/** An audio tap's block, in samples (services/audio/tap.ts's `TAP_BLOCK`). */
+const TAP_BLOCK = 1024
+
+/**
+ * Sample `i` (from the context's start) of a `saw:<f>` source (`saw:220`, or a chord
+ * `saw:220+277+330`): sawtooths at those frequencies, 0.5 high in all.
+ */
+function saw(source: string, i: number): number {
+  const freqs = source.slice(4).split('+').map(Number)
+  let v = 0
+  for (const f of freqs) v += (((i * f) % SAMPLE_RATE) / SAMPLE_RATE * 2 - 1) * (0.5 / freqs.length)
+  return v
+}
 
 type Log = (call: NetCall) => void
 
@@ -312,8 +337,15 @@ function makeContext(fake: FakeAudio): object {
     createAnalyser() {
       const n = new FakeAudioNode(fake, fake.next())
       fake.log(['audioNew', n.name, 'analyser', null])
-      // bellows sets its size and smoothing: properties of a node no LATCH output reads.
-      return Object.assign(n, { fftSize: 2048, smoothingTimeConstant: 0.8 })
+      // bellows sets its size and smoothing, which nothing reads back; Pitch Detect reads its
+      // waveform.
+      return Object.assign(n, {
+        fftSize: 2048,
+        smoothingTimeConstant: 0.8,
+        getFloatTimeDomainData(buf: Float32Array) {
+          buf.set(fake.read(n.name, buf.length, 'wave'))
+        },
+      })
     },
   })
   Object.defineProperty(ctx, 'currentTime', { get: () => fake.time })
@@ -336,16 +368,53 @@ function workletNode(fake: FakeAudio): unknown {
   }
 }
 
+/** An audio tap's worklet node (services/audio/tap.ts): posted its blocks as the clock moves on. */
+class TapNode extends FakeAudioNode {
+  readonly port: { onmessage: ((e: { data: [Float32Array, Float32Array] }) => void) | null; postMessage(msg: unknown): void }
+  /** The next block to post, and whether its port was told to stop. */
+  private nextBlock: number
+  private stopped = false
+  constructor(fake: FakeAudio, processor: string) {
+    super(fake, fake.next())
+    fake.log(['audioNew', this.name, 'worklet', processor])
+    this.nextBlock = Math.floor((fake.time * SAMPLE_RATE) / TAP_BLOCK)
+    this.port = {
+      onmessage: null,
+      postMessage: (msg: unknown) => {
+        if (msg !== 'stop') throw new Error(`fakeAudio: a tap was posted ${String(msg)}`)
+        this.stopped = true
+        fake.log(['audioCall', this.name, 'stop'])
+      },
+    }
+  }
+  /** The clock now at `t`: each block finished since, posted when something fed it. */
+  advance(t: number): void {
+    const due = Math.floor((t * SAMPLE_RATE) / TAP_BLOCK)
+    for (; this.nextBlock < due; this.nextBlock++) {
+      const block = this.stopped ? null : this.fake.block(this.name, this.nextBlock)
+      if (block) this.port.onmessage?.({ data: [block, Float32Array.from(block)] })
+    }
+  }
+}
+
 export class FakeAudio {
   private made = 0
   /** The master gain (`audioManager.getMasterOutput()`) and the speakers. */
   master!: ToneNode & { gain: FakeParam }
   destination!: FakeAudioNode
-  /** The context's clock: the frame's time. */
-  time = 0
+  /** The context's clock: the frame's time. Moving it on posts the taps what they captured. */
+  get time(): number {
+    return this.clock
+  }
+  set time(t: number) {
+    this.clock = t
+    for (const tap of this.taps) tap.advance(t)
+  }
+  private clock = 0
+  private taps = new Set<TapNode>()
   private context!: object
   /** The context's sample rate. */
-  readonly sampleRate = 48000
+  readonly sampleRate = SAMPLE_RATE
   readonly tone: Record<string, unknown>
   readonly audioManager: Record<string, unknown>
   /** Every call, logged once its effect on the graph is noted. */
@@ -368,7 +437,20 @@ export class FakeAudio {
       connect: (from: unknown, to: unknown, output = 0, input = 0) => {
         this.log(['audioConnect', nameOf(from), nameOf(to), output, input])
       },
-      getContext: () => ({ rawContext: this.context }),
+      disconnect: (from: unknown, to?: unknown) => {
+        this.log(['audioDisconnect', nameOf(from), to === undefined ? null : nameOf(to)])
+      },
+      // Tone's context: the raw one, and what the audio tap asks of it.
+      getContext: () => ({
+        rawContext: this.context,
+        sampleRate: this.sampleRate,
+        state: 'running',
+        createAudioWorkletNode: (processor: string) => {
+          const tap = new TapNode(this, processor)
+          this.taps.add(tap)
+          return tap
+        },
+      }),
       start: async () => {},
     }
     // eslint-disable-next-line @typescript-eslint/no-this-alias -- the getters' `this` is the manager
@@ -434,8 +516,29 @@ export class FakeAudio {
     this.reads.set(name, count)
     const feeds = [...(this.feeds.get(name) ?? [])].filter((f) => !f.startsWith('silence')).sort()
     if (!feeds.length && mode !== 'level') return new Array<number>(n).fill(mode === 'db' ? -Infinity : 0)
+    if (mode === 'wave' && feeds.every((f) => f.startsWith('saw:'))) {
+      const end = Math.floor(this.time * SAMPLE_RATE)
+      return Array.from({ length: n }, (_, j) => feeds.reduce((v, f) => v + saw(f, end - n + j), 0))
+    }
     const bytes = [...readNoise(`${name}<${feeds.join(',')}#${count}`, n)]
     return bytes.map((b) => (mode === 'wave' ? b / 128 - 1 : mode === 'gain' || mode === 'level' ? b / 256 : b === 0 ? -Infinity : b / 2 - 120))
+  }
+
+  /**
+   * Block `b` of what feeds tap `name` (1024 samples from sample 1024·b): none when nothing does,
+   * else its sources summed in name order, a `silence…` one nothing, a `saw:` one its sawtooths,
+   * any other noise seeded by the source and the block (8-bit, as a waveform reads it).
+   */
+  block(name: string, b: number): Float32Array | null {
+    const feeds = [...(this.feeds.get(name) ?? [])].sort()
+    if (!feeds.length) return null
+    const sum = new Array<number>(TAP_BLOCK).fill(0)
+    for (const f of feeds) {
+      if (f.startsWith('silence')) continue
+      const noise = f.startsWith('saw:') ? null : readNoise(`${f}@${b}`, TAP_BLOCK)
+      for (let j = 0; j < TAP_BLOCK; j++) sum[j] += noise ? noise[j] / 128 - 1 : saw(f, b * TAP_BLOCK + j)
+    }
+    return Float32Array.from(sum)
   }
 
   /** The next node's name. */
@@ -446,6 +549,7 @@ export class FakeAudio {
   /** A fresh page's audio: nothing made, the master and speakers there (unlogged), the clock at 0. */
   reset(): void {
     this.made = 0
+    this.taps.clear()
     this.time = 0
     this.sources.clear()
     this.feeds.clear()
