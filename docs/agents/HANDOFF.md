@@ -6,6 +6,47 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-19 (late morning): Audio Player natively (branch `rust-rework`)
+
+- **Pushed first**: 2502278a (the NaN hash fix) and be8ab483 (Depth to 3D), after green gates.
+- **Audio Player** (8a2a5570): the node reads back what Tone keeps (`player.state`, `loaded`, the
+  buffer's length), so `audio/player.rs` keeps it as Tone 15 does: the player's StateTimeline
+  (memory 100, increasing, compared within a microsecond), its ToneBufferSources and where each
+  Web Audio source is (its rate set at `now()`, its loop as the spec bounds it), each ending when
+  the clock passes Tone's stop timeout or the buffer's end, and the buffer reversed in place.
+  The fake (`tests/helpers/fakeAudio.ts`) got the same Player on Tone's own StateTimeline, a
+  ToneAudioBuffer, `Tone.now()`, `createBuffer`, and PCM capture's tap posting 4096-frame
+  blocks. Pitch is bellows' offline phase vocoder (`bellows/spectral.rs`), with bellows' FFT
+  moved to `bellows/fft.rs` and given its inverse; the tap's analysers use it from there,
+  unchanged. A Player's `start`/`restart` log their offset: `Net::audio_call_with`.
+- **Where the browser's between-frame work lands natively**: sources end at the frame's start;
+  fetched files go to the decoder, capture blocks arrive and a stopped capture finishes, then a
+  pitched copy whose 150 ms passed is swapped in, all before the node runs (Stop waits for a due
+  pitch, as the app's settle does); decoded files load (and autoplay) and capture worklets are made
+  after the frame. A capture's own blocks of a Stop frame came before the Stop in the app, so only
+  later frames' blocks end its wait.
+- **App behaviour kept, worth his look (main)**: (1) Speed changed after a clip ended, or Loop
+  turned on after Stop, puts Playing back to true with nothing playing: Tone 15's
+  `getNextState` finds the stop that already passed and cancels it. (2) A URL changed while
+  another loads: the old load still runs the node's `onload` (Loading goes false while the new
+  file loads), and if it fails its error shows on the new one; after Stop a failing load disposes
+  its player again and drops the new player's `audioNodes` entry. The port keeps both.
+- **Checked**: four stories (transport, loading, pitch, recording), 92 frames exact, the
+  pitched buffers' hashes included; V8's `Math.pow(2, k / 12)` matches libm's bits for every
+  semitone (a unit test); the analysis nodes and every flow as before. Sabotages (Speed keeping
+  a passed end, a stale load's `onload` skipped, `princarg` flooring, the swap's playhead at this
+  frame's Speed): all caught, the last after a Speed change mid-wait was added to the story.
+- **Not recorded**: a wired URL that isn't a string (Tone holds it as the buffer and never
+  loads; the port does too) and a capture with nothing left to flush (the 200 ms wait).
+- **A gap noted, not fixed**: the Stop and delete order of the bellows managers differs between
+  the native `Audio` (bellows, fx, workstations, singers, granular, soundfont, sfz) and the
+  lifecycles as vitest registers them (bellows, bellows-voice, bellows-fx, bellows-granular,
+  bellows-soundfont, bellows-workstation, sfz-instrument). It only shows in a flow stopping
+  several of them at once, and the app's own import order may differ from vitest's: worth
+  measuring in the app before changing either.
+- **Counts**: 346 of 408 node types, 69 of 111 shipped flows (Audio Player finishes none alone).
+  What's left without a decision of his is the GPU host's draw.
+
 ## 2026-12-19 (morning): Depth to 3D natively, and a CI fix for NaN hashes (branch `rust-rework`)
 
 - **CI fix** (2502278a): the pushed 9cdf8211 failed both Native Replay jobs, GPU Particles'
