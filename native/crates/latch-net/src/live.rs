@@ -350,6 +350,7 @@ impl LiveNet {
     /// None: no library, as a browser without the assets.
     pub fn with_assets(mut self, dir: Option<std::path::PathBuf>) -> LiveNet {
         self.assets = crate::assets::Assets::new(dir);
+        self.give_fetch();
         self
     }
 
@@ -400,12 +401,18 @@ impl LiveNet {
     }
 
     /// The shader renderer visual nodes draw with (none: they draw nothing).
-    pub fn with_gfx(mut self, mut gfx: Option<Box<dyn latch_core::gfx::Gfx>>) -> LiveNet {
-        if let Some(g) = gfx.as_deref_mut() {
-            g.set_fetch(file_fetch(self.page_url()));
-        }
+    pub fn with_gfx(mut self, gfx: Option<Box<dyn latch_core::gfx::Gfx>>) -> LiveNet {
         self.gfx = gfx;
+        self.give_fetch();
         self
+    }
+
+    /// The renderer's fetch for its own loads, reading this host's `blob:` URLs too.
+    fn give_fetch(&mut self) {
+        let fetch = file_fetch(self.page_url(), self.assets.blobs());
+        if let Some(g) = self.gfx.as_deref_mut() {
+            g.set_fetch(fetch);
+        }
     }
 
     /// The Bluetooth device every chooser picks (the browser asks the user), by name, id or
@@ -643,15 +650,16 @@ fn send(r: &Request) -> Fetched {
 }
 
 /// The renderer's own loads (an HDRI) as three's `FileLoader` fetches them: the URL resolved
-/// against `page`; a `data:` URL read in place; HTTP(S) a 2xx response's body, else three's
-/// `HttpError` message. A `blob:` URL (the asset library's) isn't reached from here yet.
-fn file_fetch(page: String) -> latch_core::gfx::Fetch {
+/// against `page`; a `data:` URL read in place, and a `blob:` URL this host handed out (the
+/// library's, a picked file's); HTTP(S) a 2xx response's body, else three's `HttpError` message.
+fn file_fetch(page: String, blobs: crate::assets::Blobs) -> latch_core::gfx::Fetch {
     std::sync::Arc::new(move |given: &str| {
         let failed = || "Failed to fetch".to_owned();
         let url = url::Url::parse(given).or_else(|_| url::Url::parse(&page).and_then(|p| p.join(given)));
         let url = url.map_err(|_| failed())?;
         match url.scheme() {
             "data" => crate::data_url::data_url(url.as_str()).map(|(_, bytes)| bytes).ok_or_else(failed),
+            "blob" => blobs.read(url.as_str()),
             "http" | "https" => {
                 let agent: ureq::Agent =
                     ureq::Agent::config_builder().http_status_as_error(false).tls_config(fetch_tls()).build().into();

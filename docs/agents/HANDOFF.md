@@ -118,13 +118,43 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 - **Environment 3D's HDRI**: `latch-gfx` `hdr.rs` is r187's `HDRLoader` (the header, run-length
   scanlines, half floats truncated as `DataUtils.toHalfFloat` writes them, its error messages).
   The renderer loads on a thread through a `Fetch` the live host gives it (`Gfx::set_fetch`:
-  data:, http(s) and relative URLs as three's FileLoader fetches them, its `HttpError` message;
-  not the library's `blob:` URLs yet), uploads the half floats as three does (`flipY`) and hands
-  them to `fromEquirectangular`. Pixel case `hdri`: light and background as Chrome's; outlines
-  differ, as in every case.
+  data:, http(s) and relative URLs as three's FileLoader fetches them, its `HttpError` message),
+  uploads the half floats as three does (`flipY`) and hands them to `fromEquirectangular`. Pixel
+  case `hdri`: light and background as Chrome's; outlines differ, as in every case.
 
-Next: Render 3D's depth output, mipmaps for wired maps, splats' spherical harmonics, an HDRI from
-the asset library (`blob:`); Sound City waits on the audio host (his call).
+- **Audit (evening)**: the four commits' diffs (51400717..74c11e1c) read again, and `hdr.rs`
+  line by line against r187's `HDRLoader.js`. Found and fixed:
+  - **userData**: the reader followed `{id}` inside `userData` as a described item. A glTF
+    model's extras with an `id` key named a wrong item, or failed the load ("named before it was
+    written"). Described data is copied as it is now; unit test in `describe.rs`, with the
+    `uniforms` case from the sparks commit.
+  - **The loader's edges**: an empty first line is "no header found"; a body of two bytes is run
+    length to three (`buffer[2]` undefined reads 0), so "wrong scanline width"; a height of 0
+    is "Memory Error: unable to allocate buffer space"; a size no ArrayBuffer holds fails as
+    Chrome's allocation does instead of aborting the process. Tests for each.
+  - **The upload**: where WebGL's fails (no texels, a side past the GPU's largest, fewer half
+    floats than the size needs) the texture is incomplete and samples opaque black; natively it
+    is now that, not an error or a half-filled texture.
+  - **Texture size**: the device asked wgpu's default limits, 8192 a side; WebGL's
+    MAX_TEXTURE_SIZE on a Mac is 16384. The device now takes the adapter's resolution limits
+    (`Limits::using_resolution`), so a 16K HDRI or a canvas past 8192 draws as in Chrome. Every
+    pixel case holds unchanged.
+  - **Open File's URL into HDRI URL** (Environment 3D's own help says to): that URL is a
+    `blob:` one natively too. The asset store's `blob:` table is shared now (`assets::Blobs`),
+    and the renderer's fetch reads it; a revoked URL fails as Chrome's fetch does.
+
+- **Render 3D's Include Depth is broken in the app (main), found before porting it.** Checked in
+  Chrome (the gallery's Spinning 3D Torus, nothing else changed): with Include Depth on, the
+  node's own preview says "No texture" and Main Output "No Input", wired to Texture or to Depth;
+  off, the torus draws. With it on (and no effects or tone mapping) both outputs are raw
+  `WebGLTexture`s of the 3D renderer's context (`ThreeRenderer.render(..., true)`), which no 2D
+  consumer reads (another context's texture), and Material 3D's `createTextureFromWebGL` reads a
+  depth texture as colour. Not ported: native would either copy a broken output or invent one.
+  His call what depth should be (a grey canvas, 0 near to 1 far as the code's comment says, is
+  the obvious fix on main; linear or buffer depth is the choice). No shipped flow uses it.
+
+Next: mipmaps for wired maps, splats' spherical harmonics; Render 3D's depth after his call on
+the app's fix; Sound City waits on the audio host (his call).
 
 ## 2026-12-19 (late morning): Audio Player natively (branch `rust-rework`)
 

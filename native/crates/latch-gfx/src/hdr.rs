@@ -3,7 +3,8 @@
 //! default) as `DataUtils.toHalfFloat` writes them. Rows stay in the file's order (top first);
 //! the texture's `flipY` is the uploader's to apply.
 
-/// A read HDRI: its size and RGBA half floats, `width * height * 4` of them.
+/// A read HDRI: its size and RGBA half floats, `width * height * 4` of them when the file holds
+/// them all (flat data is taken as it comes, as the loader takes it, so it may hold fewer or more).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Hdr {
     pub width: u32,
@@ -60,7 +61,10 @@ fn dimensions_of(line: &str) -> Option<(u32, u32)> {
 /// `RGBE_ReadHeader`: width, height and where the pixels start.
 fn header(buf: &[u8]) -> Result<(u32, u32, usize), String> {
     let mut pos = 0;
-    let Some(first) = fgets(buf, &mut pos) else { return Err(read_error("no header found")) };
+    // (an empty first line is falsy to the loader too)
+    let Some(first) = fgets(buf, &mut pos).filter(|l| !l.is_empty()) else {
+        return Err(read_error("no header found"));
+    };
     // /^#\?(\S+)/
     match first.strip_prefix("#?") {
         Some(rest) if rest.starts_with(|c: char| !is_space(c)) => {}
@@ -91,13 +95,26 @@ fn header(buf: &[u8]) -> Result<(u32, u32, usize), String> {
 /// `RGBE_ReadPixels_RLE`: the pixels as RGBE bytes; flat (not run-length) data as it is.
 fn pixels(buf: &[u8], w: u32, h: u32) -> Result<Vec<u8>, String> {
     let width = w as usize;
-    if !(8..=0x7fff).contains(&width) || buf.len() < 3 || buf[0] != 2 || buf[1] != 2 || buf[2] & 0x80 != 0 {
+    // (a byte past the end reads undefined: never 2, and 0 to `&`, `<<` and `|`)
+    let at = |i: usize| buf.get(i).copied();
+    let byte = |i: usize| usize::from(at(i).unwrap_or(0));
+    if !(8..=0x7fff).contains(&width) || at(0) != Some(2) || at(1) != Some(2) || byte(2) & 0x80 != 0 {
         return Ok(buf.to_vec());
     }
-    if buf.len() < 4 || width != (usize::from(buf[2]) << 8 | usize::from(buf[3])) {
+    if width != (byte(2) << 8 | byte(3)) {
         return Err(format_error("wrong scanline width"));
     }
-    let mut out = vec![0u8; 4 * width * h as usize];
+    // `new Uint8Array(4 * w * h)`: a size past what an ArrayBuffer holds, or this machine's memory,
+    // fails as the allocation does instead of taking the process down.
+    let n = 4 * width * h as usize;
+    if n == 0 {
+        return Err("THREE.HDRLoader: Memory Error: unable to allocate buffer space".into());
+    }
+    let mut out = Vec::new();
+    if n > u32::MAX as usize || out.try_reserve_exact(n).is_err() {
+        return Err("Array buffer allocation failed".into());
+    }
+    out.resize(n, 0u8);
     let mut scanline = vec![0u8; 4 * width];
     let (mut offset, mut pos, mut left) = (0, 0, h);
     while left > 0 && pos < buf.len() {
@@ -247,5 +264,17 @@ mod tests {
         );
         let f = file("#?RGBE\nFORMAT=x\n-Y 1 +X 8\n", &[2, 2, 0, 9]);
         assert_eq!(parse(&f), Err("THREE.HDRLoader: Bad File Format: wrong scanline width".into()));
+        // A 256-wide scanline's start cut after its third byte: its width reads as 256 | 0.
+        let f = file("#?RGBE\nFORMAT=x\n-Y 1 +X 256\n", &[2, 2, 1]);
+        assert_eq!(parse(&f), Err("THREE.HDRLoader: Read Error: ".into()));
+        // Two bytes: run-length coded to the loader (the third reads as 0), and not 8 wide.
+        let f = file("#?RGBE\nFORMAT=x\n-Y 1 +X 8\n", &[2, 2]);
+        assert_eq!(parse(&f), Err("THREE.HDRLoader: Bad File Format: wrong scanline width".into()));
+        let f = file("#?RGBE\nFORMAT=x\n-Y 0 +X 8\n", &[2, 2, 0, 8]);
+        assert_eq!(parse(&f), Err("THREE.HDRLoader: Memory Error: unable to allocate buffer space".into()));
+        assert_eq!(parse(b"\n#?RGBE\n"), Err("THREE.HDRLoader: Read Error: no header found".into()));
+        // A header asking for more than an ArrayBuffer holds.
+        let f = file("#?RGBE\nFORMAT=x\n-Y 40000 +X 32000\n", &[2, 2, 0x7d, 0]);
+        assert_eq!(parse(&f), Err("Array buffer allocation failed".into()));
     }
 }

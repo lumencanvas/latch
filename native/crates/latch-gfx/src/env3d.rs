@@ -370,14 +370,14 @@ impl Envs {
                 }
                 EnvFrom::Equirect(_) => {
                     let Some(hdr) = hdr else { return Err("the HDRI isn't loaded".into()) };
-                    let texture = hdr_texture(device, queue, hdr);
+                    let (texture, width, height) = hdr_texture(device, queue, hdr);
                     let view = texture.create_view(&Default::default());
                     // `fromEquirectangular(texture)`: linear filtering, no mipmaps (the loader's).
                     let t = t3_texture_from_wgpu(
                         texture_handle(&texture) as *mut c_void,
                         texture_view_handle(&view) as *mut c_void,
-                        hdr.width as i32,
-                        hdr.height as i32,
+                        width as i32,
+                        height as i32,
                         1,
                         false,
                         true,
@@ -419,9 +419,20 @@ impl Drop for Envs {
 }
 
 /// An HDRI as three uploads the loader's `DataTexture`: half floats, `flipY` (the file's top row
-/// at v = 1, so its last row is texel row 0 here, the equirect's bottom).
-fn hdr_texture(device: &wgpu::Device, queue: &wgpu::Queue, hdr: &crate::hdr::Hdr) -> wgpu::Texture {
-    let size = wgpu::Extent3d { width: hdr.width, height: hdr.height, depth_or_array_layers: 1 };
+/// at v = 1, so its last row is texel row 0 here, the equirect's bottom), with its size. Where
+/// WebGL's upload fails (no texels, a side past the GPU's largest, or fewer half floats than the
+/// size needs), the texture is incomplete and samples black, opaque: so it is here, one such texel.
+fn hdr_texture(device: &wgpu::Device, queue: &wgpu::Queue, hdr: &crate::hdr::Hdr) -> (wgpu::Texture, u32, u32) {
+    let max = device.limits().max_texture_dimension_2d;
+    let (w, h) = (hdr.width as usize, hdr.height as usize);
+    let fails = w == 0 || h == 0 || hdr.width > max || hdr.height > max || hdr.rgba.len() < w * h * 4;
+    let black = [0, 0, 0, 0x3c00];
+    let (width, height, rows): (u32, u32, Vec<&[u16]>) = if fails {
+        (1, 1, vec![&black[..]])
+    } else {
+        (hdr.width, hdr.height, hdr.rgba[..w * h * 4].chunks_exact(w * 4).rev().collect())
+    };
+    let size = wgpu::Extent3d { width, height, depth_or_array_layers: 1 };
     let texture = device.create_texture(&wgpu::TextureDescriptor {
         label: Some("hdri"),
         size,
@@ -433,13 +444,7 @@ fn hdr_texture(device: &wgpu::Device, queue: &wgpu::Queue, hdr: &crate::hdr::Hdr
         view_formats: &[],
         texture_binding_view_dimension: None,
     });
-    let row = hdr.width as usize * 4;
-    let mut bytes = Vec::with_capacity(hdr.rgba.len() * 2);
-    for y in (0..hdr.height as usize).rev() {
-        for h in &hdr.rgba[y * row..(y + 1) * row] {
-            bytes.extend_from_slice(&h.to_le_bytes());
-        }
-    }
+    let bytes: Vec<u8> = rows.into_iter().flatten().flat_map(|h| h.to_le_bytes()).collect();
     queue.write_texture(
         wgpu::TexelCopyTextureInfo {
             texture: &texture,
@@ -448,10 +453,10 @@ fn hdr_texture(device: &wgpu::Device, queue: &wgpu::Queue, hdr: &crate::hdr::Hdr
             aspect: wgpu::TextureAspect::All,
         },
         &bytes,
-        wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(hdr.width * 8), rows_per_image: Some(hdr.height) },
+        wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(width * 8), rows_per_image: Some(height) },
         size,
     );
-    texture
+    (texture, width, height)
 }
 
 /// `new RoomEnvironment()` (r187): a lit box of a room with six boxes in it and six emissive

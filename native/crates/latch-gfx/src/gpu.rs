@@ -444,8 +444,15 @@ impl Renderer {
         let adapter = instance.request_adapter(&options).await.ok()?;
         // three.c filters 32-bit float textures where the adapter can, as r187 asks to.
         let features = adapter.features() & wgpu::Features::FLOAT32_FILTERABLE;
+        // Textures as large as the GPU makes them (WebGL's MAX_TEXTURE_SIZE, 16384 on a Mac, where
+        // wgpu's default asks 8192): a 16K HDRI, a large canvas.
+        let required_limits = wgpu::Limits::default().using_resolution(adapter.limits());
         let (device, queue) = adapter
-            .request_device(&wgpu::DeviceDescriptor { required_features: features, ..Default::default() })
+            .request_device(&wgpu::DeviceDescriptor {
+                required_features: features,
+                required_limits,
+                ..Default::default()
+            })
             .await
             .ok()?;
         let several = shown.len() > 1;

@@ -28,12 +28,30 @@ use std::path::{Path, PathBuf};
 /// What a refused URL fails with, as a fetch the browser couldn't make does.
 pub const FAILED: &str = "Failed to fetch";
 
+/// The `blob:` URLs handed out, each a file and its type: shared, so that a renderer's own loads
+/// on its threads (an HDRI) read them as the host's fetches do.
+#[derive(Default, Clone)]
+pub struct Blobs(std::sync::Arc<std::sync::Mutex<HashMap<String, (PathBuf, String)>>>);
+
+impl Blobs {
+    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, (PathBuf, String)>> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// The file behind a `blob:` URL handed out, read (`Err`, as the browser's fetch fails: one
+    /// not handed out, revoked, or unreadable).
+    pub fn read(&self, url: &str) -> Result<Vec<u8>, String> {
+        let path = self.lock().get(url).map(|(path, _)| path.clone());
+        path.and_then(|p| std::fs::read(p).ok()).ok_or_else(|| FAILED.to_owned())
+    }
+}
+
 /// The asset folder, and the URLs handed out for its files.
 #[derive(Default)]
 pub struct Assets {
     dir: Option<PathBuf>,
-    /// Each `blob:` URL handed out, and its file and type.
-    files: HashMap<String, (PathBuf, String)>,
+    /// Each `blob:` URL handed out, and its file and type (shared with the renderer's fetches).
+    files: Blobs,
     /// Each id found, and its URL.
     urls: HashMap<String, String>,
     /// How many picked files' URLs were handed out.
@@ -54,9 +72,14 @@ impl Assets {
         let sample = || latch_core::net::sample_file(id).map(|f| format!("/samples/{f}"));
         let Some(path) = self.dir.as_deref().and_then(|d| find(d, id)) else { return sample() };
         let url = format!("blob:latch-assets/{}", self.urls.len() + 1);
-        self.files.insert(url.clone(), (path, String::new()));
+        self.files.lock().insert(url.clone(), (path, String::new()));
         self.urls.insert(id.to_owned(), url.clone());
         Some(url)
+    }
+
+    /// The `blob:` URLs this library hands out, for fetches off the host's thread.
+    pub fn blobs(&self) -> Blobs {
+        self.files.clone()
     }
 
     /// `uploadAsset(file)`: the file saved in the folder as `<id>.<ext>`, the desktop app's layout:
@@ -81,12 +104,7 @@ impl Assets {
         let parsed = url::Url::parse(url).ok()?;
         match parsed.scheme() {
             "data" => Some(data_url(url).map(|(_, bytes)| bytes).ok_or_else(|| FAILED.to_owned())),
-            "blob" => Some(
-                self.files
-                    .get(parsed.as_str())
-                    .and_then(|(path, _)| std::fs::read(path).ok())
-                    .ok_or_else(|| FAILED.to_owned()),
-            ),
+            "blob" => Some(self.files.read(parsed.as_str())),
             _ => None,
         }
     }
@@ -95,7 +113,7 @@ impl Assets {
     pub fn mime(&self, url: &str) -> String {
         match data_url(url) {
             Some((mime, _)) => mime,
-            None => self.files.get(url).map(|(_, mime)| mime.clone()).unwrap_or_default(),
+            None => self.files.lock().get(url).map(|(_, mime)| mime.clone()).unwrap_or_default(),
         }
     }
 
@@ -103,14 +121,14 @@ impl Assets {
     pub fn hand_out(&mut self, path: &Path, mime: &str) -> String {
         self.picked += 1;
         let url = format!("blob:latch-files/{}", self.picked);
-        self.files.insert(url.clone(), (path.to_owned(), mime.to_owned()));
+        self.files.lock().insert(url.clone(), (path.to_owned(), mime.to_owned()));
         url
     }
 
     /// `URL.revokeObjectURL(url)` of a picked file's URL: a fetch of it fails from now on.
     pub fn revoke(&mut self, url: &str) {
         if url.starts_with("blob:latch-files/") {
-            self.files.remove(url);
+            self.files.lock().remove(url);
         }
     }
 }
@@ -418,10 +436,14 @@ mod tests {
         let url = assets.hand_out(&path, "text/plain");
         assert_eq!(url, "blob:latch-files/1");
         assert_eq!(assets.local(&url), Some(Ok(b"x".to_vec())));
+        // (and through the library's blobs, as the renderer's own fetches read it)
+        let blobs = assets.blobs();
+        assert_eq!(blobs.read(&url), Ok(b"x".to_vec()));
         assert_eq!(assets.mime(&url), "text/plain");
         assert_eq!(assets.hand_out(&path, ""), "blob:latch-files/2");
         assets.revoke(&url);
         assert_eq!(assets.local(&url), Some(Err(FAILED.into())));
+        assert_eq!(blobs.read(&url), Err(FAILED.into()));
         assert_eq!(mime_of("a.b.JSON"), "application/json");
         assert_eq!(mime_of("noext"), "");
     }

@@ -372,6 +372,11 @@ impl Three {
                     let v = self.load_clips(item, v)?;
                     props.insert(k.clone(), v);
                 }
+                // Plain data as the recorder encodes it (`encodeValue`), never described items: a
+                // glTF model's extras land here, and may hold an `id` of their own.
+                "userData" => {
+                    props.insert(k.clone(), v.clone());
+                }
                 _ => {
                     let v = self.load_ref(v, ids)?;
                     props.insert(k.clone(), v);
@@ -544,5 +549,29 @@ fn holds_item(v: &Value) -> bool {
         Value::Object(m) => m.contains_key("id") || m.values().any(holds_item),
         Value::Array(xs) => xs.iter().any(holds_item),
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn user_data_stays_data_and_uniforms_hold_items() {
+        let d = latch_value::json::parse(
+            r#"{"id": 1, "kind": "Mesh", "userData": {"id": 7, "extras": {"id": 9}},
+                "material": {"id": 2, "kind": "ShaderMaterial",
+                             "uniforms": {"map": {"id": 3, "kind": "Texture"}, "mapTransform": [1, 0, 0]}}}"#,
+        )
+        .unwrap();
+        let mut three = Three::default();
+        let mesh = three.load(&d, &mut Ids::default()).expect("the mesh");
+        let user = three.get(mesh).unwrap().get("userData").clone();
+        assert_eq!(latch_value::json::stringify(&user).as_deref(), Some(r#"{"id":7,"extras":{"id":9}}"#));
+        let material = id_of(three.get(mesh).unwrap().get("material")).expect("the material");
+        let Value::Object(u) = three.get(material).unwrap().get("uniforms").clone() else { panic!("uniforms") };
+        let map = id_of(&u["map"]).expect("the map, an item");
+        assert_eq!(three.get(map).unwrap().kind, "Texture");
+        assert_eq!(u["mapTransform"], Value::array(vec![Value::Num(1.0), Value::Num(0.0), Value::Num(0.0)]));
     }
 }

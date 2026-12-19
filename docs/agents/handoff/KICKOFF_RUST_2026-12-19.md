@@ -57,9 +57,10 @@ cargo, and don't touch the vectors.
    abort (Animated Model 3D loads on the wall clock).
 3. Also done: Particles 3D's sparks (the `quarks` extension) and Gaussian Splat's splats (the
    `splat` extension), so Spark Fountain and Splat Galaxy are whole.
-   An HDRI loads and lights natively too (`hdr.rs`, `Gfx::set_fetch`).
-   Next: Render 3D's depth output, mipmaps for wired maps, splats' spherical harmonics,
-   an HDRI from the asset library (`blob:`).
+   An HDRI loads and lights natively too (`hdr.rs`, `Gfx::set_fetch`), from a URL, a
+   `data:` URL or a `blob:` URL (the library's, a picked file's).
+   Next: mipmaps for wired maps, splats' spherical harmonics. Render 3D's depth output waits:
+   Include Depth is broken in the app itself (HANDOFF, evening audit), his call first.
 4. Hold the upstream three.c PRs (the fork's MSAA commit 6908321, the runtime extension
    builder 80d259b, and wireframe 80196a1). three.c's test suite needs Linux
    EGL plus Dawn, which this Mac can't run. Ask him whether to turn on Actions on the fork.
