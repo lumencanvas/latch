@@ -591,10 +591,15 @@ fn method_name(method: &Value) -> String {
     if ["DELETE", "GET", "HEAD", "OPTIONS", "POST", "PUT"].contains(&upper.as_str()) { upper } else { m }
 }
 
-/// The node's timeout as `setTimeout` reads it: a number of ms, anything not a positive number 0.
-fn timeout_ms(timeout: &Value) -> u64 {
+/// The node's timeout as `setTimeout` reads it: a number of ms, anything not a positive number 0
+/// (at once). A request without one (`undefined`: three's loaders, a sample's file) has no
+/// signal, so no limit.
+fn timeout_of(timeout: &Value) -> Option<Duration> {
+    if *timeout == Value::Undefined {
+        return None;
+    }
     let ms = to_number(timeout);
-    if ms > 0.0 { ms.min(u32::MAX as f64) as u64 } else { 0 }
+    Some(Duration::from_millis(if ms > 0.0 { ms.min(u32::MAX as f64) as u64 } else { 0 }.max(1)))
 }
 
 /// Send one request, as `fetch` would, and say how it ended.
@@ -611,7 +616,7 @@ fn send(r: &Request) -> Fetched {
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .http_status_as_error(false)
         .tls_config(fetch_tls())
-        .timeout_global(Some(Duration::from_millis(timeout_ms(&r.timeout).max(1))))
+        .timeout_global(timeout_of(&r.timeout))
         .build()
         .into();
     match agent.run(request) {
@@ -1877,6 +1882,32 @@ mod tests {
         net.socket_close(s);
         assert!(net.own_sockets.open.is_empty());
         assert!(net.socket_events(s).is_empty());
+
+        // A fetch without a timeout waits for a slow answer; one with a timeout gives up first.
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                std::thread::spawn(move || {
+                    use std::io::{Read, Write};
+                    let mut stream = stream;
+                    let mut buf = [0; 1024];
+                    let _ = stream.read(&mut buf);
+                    std::thread::sleep(Duration::from_millis(300));
+                    let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok");
+                });
+            }
+        });
+        let slow = |timeout| Request {
+            url: format!("http://127.0.0.1:{port}/"),
+            method: Value::Str("GET".into()),
+            headers: Value::Null,
+            body: None,
+            timeout,
+        };
+        assert!(matches!(send(&slow(Value::Undefined)), Fetched::Response { status: 200.0, .. }));
+        assert_eq!(send(&slow(Value::Num(50.0))), Fetched::TimedOut);
+        assert_eq!(timeout_of(&Value::Num(0.0)), Some(Duration::from_millis(1)));
 
         // A cancelled fetch.
         let f = net.fetch(Request {
