@@ -112,6 +112,8 @@ export default defineVectors({
     // reckoned at the Speed of the frame that asked (Speed changed while it waits); a setting
     // changed before it's done supersedes it; back to 0 the copy comes back at once; reversed,
     // the pitched copy is reversed as it's given; Stop; a clip over a minute can't be pitched.
+    // The steps are ones whose `Math.pow(2, k / 12)` every platform rounds alike (not -6, -3, 9,
+    // 10 or 11: V8 takes pow from the platform's libm, and glibc rounds those differently).
     story({ url: url('clip'), loop: true }, [
       {},
       { net: [ok(0, CLIP)] },

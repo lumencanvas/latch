@@ -176,7 +176,10 @@ pub fn pitch_shift_offline(input: &[f32], semitones: f64) -> Vec<f32> {
 mod tests {
     use super::*;
 
-    /// V8's `Math.pow(2, k / 12)` for every whole semitone the node passes (Node 22's bits).
+    /// V8's `Math.pow(2, k / 12)` for every whole semitone the node passes (Node 22's bits, on a
+    /// Mac). V8 takes `pow` from the platform: at -6, -3, 9, 10 and 11 these (and libm's) aren't
+    /// the correctly rounded ratio, which glibc gives, so a Linux recording of those steps
+    /// differs; Audio Player's stories keep to steps where every platform agrees.
     #[test]
     fn semitone_ratios_are_v8s() {
         let v8 = include_str!("spectral_pow_v8.txt");

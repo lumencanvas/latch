@@ -450,4 +450,5 @@ impl Node for BellowsGranular {
     }
 }
 
-pub const NODES: &[Ported] = &[Ported::new::<BellowsGranular>("bellows-granular").parity(Parity::Exact)];
+/// A note's frequency comes from `Math.pow`, which V8 takes from the platform: a few ulps.
+pub const NODES: &[Ported] = &[Ported::new::<BellowsGranular>("bellows-granular").parity(Parity::Ulps(4))];
