@@ -13,6 +13,7 @@ pub mod clock;
 pub mod defs;
 pub mod duck;
 pub mod effects;
+pub mod granular;
 pub mod input;
 pub mod looper;
 pub mod melody;
@@ -85,7 +86,9 @@ pub struct Audio {
     pub workstations: workstation::Workstations,
     /// The voice nodes' singers (singerManager.ts), their hooks after the Workstations'.
     pub singers: singer::Singers,
-    /// Bellows SoundFont's nodes and fonts (soundfontManager.ts), their hooks after the singers'.
+    /// Bellows Granular's nodes and files (granularManager.ts), their hooks after the singers'.
+    pub granulars: granular::Granulars,
+    /// Bellows SoundFont's nodes and fonts (soundfontManager.ts), their hooks after Granular's.
     pub soundfonts: soundfont::Soundfonts,
     /// Audio Input's `micFailedAt`, the page's: when a microphone request was last refused (ms
     /// since 1970). Stop leaves it.
@@ -228,6 +231,7 @@ impl Shared for Audio {
         self.bellows.gc(net, valid);
         self.workstations.gc(&mut self.bellows, net, valid);
         self.singers.gc(&mut self.bellows, net, valid);
+        self.granulars.gc(&mut self.bellows, net, valid);
         self.soundfonts.gc(&mut self.bellows, net, valid);
     }
 
@@ -253,6 +257,7 @@ impl Shared for Audio {
         self.bellows.dispose_all(net);
         self.workstations.dispose_all(&mut self.bellows, net);
         self.singers.dispose_all(&mut self.bellows, net);
+        self.granulars.dispose_all(&mut self.bellows, net);
         self.soundfonts.dispose_all(&mut self.bellows, net);
     }
 
@@ -866,6 +871,7 @@ const OWN: &[Ported] = &[
 /// effects', Note Pattern's and Bellows Tuning's.
 pub const NODES: &[&[Ported]] = &[
     OWN,
+    granular::NODES,
     soundfont::NODES,
     analyzer::NODES,
     input::NODES,

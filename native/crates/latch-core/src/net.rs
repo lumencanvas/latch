@@ -19,6 +19,14 @@ use latch_value::Value;
 
 use crate::shared::Shared;
 
+/// The audio a file decodes to (`decodeAudioData`'s `AudioBuffer`): one array a channel, at
+/// `sample_rate`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DecodedAudio {
+    pub sample_rate: f64,
+    pub channels: Vec<Vec<f32>>,
+}
+
 /// `ConnectionStatus`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Status {
@@ -246,6 +254,17 @@ pub trait Net: Send {
     fn audio_dispose(&mut self, _node: &str) {}
     /// A message posted to bellows' kernel (a `KernelMessage`, as bellowsjs posts it).
     fn kernel_post(&mut self, _msg: &Value) {}
+    /// `decodeAudioData(bytes)` on a context at `rate` (the running one's, or an
+    /// `OfflineAudioContext` of the node's): asked now, answered after the frame, as a browser
+    /// decodes off the main thread. [`Net::audio_decoded`] has the answer.
+    fn audio_decode(&mut self, _bytes: &[u8], _rate: f64) -> Ticket {
+        0
+    }
+    /// Decode `ticket`'s answer, once it's there (and once): the audio, or the message the
+    /// decode failed with. A host with no decoder can't read any file.
+    fn audio_decoded(&mut self, _ticket: Ticket) -> Option<Result<DecodedAudio, String>> {
+        Some(Err(crate::wav::UNDECODABLE.into()))
+    }
     /// The audio context's clock (`currentTime`), in seconds.
     fn audio_time(&mut self) -> f64 {
         0.0

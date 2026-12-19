@@ -55,6 +55,7 @@
 import { resolveObjectURL } from 'node:buffer'
 import type { NetCall, NetEvent } from './vectorFormat'
 import { readNoise } from './fakeGfx'
+import { decodeWav, fnv } from './fakeDecode'
 
 const HANDLE = Symbol.for('latch.handle')
 
@@ -379,14 +380,43 @@ function toneClasses(fake: FakeAudio): Record<string, unknown> {
  * have them.
  */
 const loadingModules: Array<() => void> = []
+/** Files `decodeAudioData` was handed this frame, answered after it (a browser decodes off the main thread). */
+const decoding: Array<() => void> = []
+
+/** `decodeAudioData` on the fake's context or an `OfflineAudioContext` at `rate`: logged, and answered after the frame. */
+function decodeAudio(fake: FakeAudio, buf: ArrayBuffer, rate: number): Promise<object> {
+  const bytes = new Uint8Array(buf.slice(0))
+  fake.log(['audioDecode', bytes.length, fnv(bytes), rate])
+  return new Promise((resolve, reject) => {
+    decoding.push(() => {
+      try {
+        const audio = decodeWav(bytes, rate)
+        const length = audio.channels[0].length
+        resolve({
+          sampleRate: audio.sampleRate,
+          length,
+          duration: length / audio.sampleRate,
+          numberOfChannels: audio.channels.length,
+          getChannelData: (c: number) => audio.channels[c],
+        })
+      } catch (e) {
+        reject(e)
+      }
+    })
+  })
+}
 
 /** A module of LATCH's own: a `text/javascript` blob (`blob:script/<n>` under the fake files). */
 const isLatchModule = (url: string): boolean => url.startsWith('blob:script/') || resolveObjectURL(url)?.type === 'text/javascript'
 
-/** The frame over: every LATCH worklet module loading finishes, and what awaited it runs. */
+/**
+ * The frame over: every LATCH worklet module loading finishes, every file handed to
+ * `decodeAudioData` is decoded, and what awaited them runs.
+ */
 export async function landWorkletModules(): Promise<void> {
-  if (!loadingModules.length) return
+  if (!loadingModules.length && !decoding.length) return
   for (const done of loadingModules.splice(0)) done()
+  for (const done of decoding.splice(0)) done()
   await new Promise((r) => setImmediate(r))
 }
 
@@ -398,6 +428,7 @@ function makeContext(fake: FakeAudio): object {
     destination: fake.destination,
     resume: async () => {},
     close: async () => {},
+    decodeAudioData: (buf: ArrayBuffer) => decodeAudio(fake, buf, fake.sampleRate),
     audioWorklet: {
       addModule: (url: string) => (isLatchModule(url) ? new Promise<void>((r) => loadingModules.push(r)) : Promise.resolve()),
     },
@@ -828,6 +859,7 @@ export class FakeAudio {
     this.clocks.clear()
     this.taps.clear()
     loadingModules.length = 0
+    decoding.length = 0
     this.time = 0
     this.sources.clear()
     this.feeds.clear()
@@ -848,6 +880,17 @@ export class FakeAudio {
     g.BaseAudioContext = FakeBaseAudioContext
     g.AudioNode = FakeAudioNode
     g.AudioWorkletNode = workletNode(this)
+    // A file decoded at a rate of its own (bellows-granular's `new OfflineAudioContext(1, 1, 48000)`).
+    const decode = (buf: ArrayBuffer, rate: number) => decodeAudio(this, buf, rate)
+    g.OfflineAudioContext = class {
+      readonly sampleRate: number
+      constructor(_channels: number, _length: number, rate: number) {
+        this.sampleRate = rate
+      }
+      decodeAudioData(buf: ArrayBuffer) {
+        return decode(buf, this.sampleRate)
+      }
+    }
     // bellows' clock timer is kept for `tickClocks`; every other interval is the page's.
     g.setInterval = ((fn: () => void, ms?: number, ...args: unknown[]) => {
       if (ms === 25 && /bellowsjs/.test(new Error().stack ?? '')) {

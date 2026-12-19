@@ -16,7 +16,7 @@ use latch_core::net::{
     Listener, Message, MidiEvent, MidiPort, Mqtt, Net, Reply, Request, SerialEvent, SerialIo, SerialPortInfo, Settled,
     Socket, SocketEvent, Status, StoreRead, Ticket,
 };
-use latch_core::net::{Camera, CameraAsk, DeckEvent, DeckInfo, PickedFile, Picture, PictureLoad};
+use latch_core::net::{Camera, CameraAsk, DeckEvent, DeckInfo, DecodedAudio, PickedFile, Picture, PictureLoad};
 use latch_core::registry::Parity;
 use latch_core::three::describe::Ids;
 use latch_value::number::{number_to_string, to_number};
@@ -95,6 +95,9 @@ pub struct RecordedNet {
     /// Asset library lookups (`getAssetUrl`), in the order asked: the id, and whether it's still
     /// waiting (`None`), answered (`assetUrl`, before the next frame) or taken by the node.
     asset_asks: Vec<(String, Option<Option<Option<String>>>)>,
+    /// `decodeAudioData` calls: the bytes and rate while waiting, then the answer (decoded after
+    /// the frame it was asked in, as the fake decodes: tests/helpers/fakeDecode.ts), then taken.
+    decodes: Vec<Decode>,
     /// Why the library refuses new files (`assetRefuse`), if it does.
     asset_refusal: Option<String>,
     /// Picture loads by ticket (from 1): waiting, ended as the recording says (`imageLoad`,
@@ -465,7 +468,17 @@ impl RecordedNet {
         Some(sum.into_iter().map(|v| v as f32).collect())
     }
 
+    /// The frame's start: every file handed to `decodeAudioData` before it is decoded.
+    fn land_decodes(&mut self) {
+        for d in &mut self.decodes {
+            if let Decode::Asked(bytes, rate) = d {
+                *d = Decode::Answered(latch_core::wav::decode(bytes, *rate));
+            }
+        }
+    }
+
     pub fn apply(&mut self, frame: &J) {
+        self.land_decodes();
         self.audio_time = frame["t"].as_f64().unwrap_or(0.0);
         let calls = frame["net"]["calls"].as_array().map(Vec::as_slice).unwrap_or_default();
         self.ble_expected =
@@ -1290,6 +1303,30 @@ impl Net for RecordedNet {
 
     fn kernel_post(&mut self, msg: &Value) {
         self.call("kernel", [msg.clone()]);
+    }
+
+    /// A flow's frame starts (the engine's hook; a story's is [`RecordedNet::apply`]).
+    fn frame(&mut self, _now_ms: f64) {
+        self.land_decodes();
+    }
+
+    /// As the fake logs it (`audioDecode` with the bytes' length and FNV-1a, and the rate).
+    fn audio_decode(&mut self, bytes: &[u8], rate: f64) -> Ticket {
+        let hash = f64::from(latch_core::wav::fnv(bytes));
+        self.call("audioDecode", [Value::Num(bytes.len() as f64), Value::Num(hash), Value::Num(rate)]);
+        self.decodes.push(Decode::Asked(bytes.to_vec(), rate));
+        (self.decodes.len() - 1) as Ticket
+    }
+
+    fn audio_decoded(&mut self, ticket: Ticket) -> Option<Result<DecodedAudio, String>> {
+        let d = self.decodes.get_mut(ticket as usize)?;
+        match std::mem::replace(d, Decode::Taken) {
+            Decode::Answered(r) => Some(r),
+            other => {
+                *d = other;
+                None
+            }
+        }
     }
 
     fn audio_time(&mut self) -> f64 {
@@ -2475,4 +2512,13 @@ impl Gfx for RecordedNet {
 /// Bytes as the fake logs them: an array of numbers.
 fn byte_array(bytes: &[u8]) -> Value {
     Value::array(bytes.iter().map(|&b| Value::Num(f64::from(b))).collect())
+}
+
+/// A `decodeAudioData` call's course.
+#[derive(Default)]
+enum Decode {
+    Asked(Vec<u8>, f64),
+    Answered(Result<DecodedAudio, String>),
+    #[default]
+    Taken,
 }

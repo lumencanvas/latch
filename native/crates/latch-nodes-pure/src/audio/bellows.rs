@@ -20,6 +20,7 @@ use latch_core::net::Net;
 use latch_value::object::set;
 use latch_value::{Map, Value};
 use std::collections::HashMap;
+use std::sync::Arc;
 
 /// `RETIRE_RELEASE_SECONDS`: how long a retired channel rings before bellows frees it.
 const RETIRE_RELEASE_SECONDS: f64 = 2.0;
@@ -700,6 +701,27 @@ impl Manager {
     /// `inst.off(noteId)`.
     pub fn channel_off(net: &mut dyn Net, ch: u32, id: f64) {
         Self::off(net, ch, id);
+    }
+
+    /// `inst.rampParam(name, value, { seconds })`.
+    pub fn channel_ramp(&mut self, net: &mut dyn Net, ch: u32, name: &str, value: f64, seconds: f64) {
+        self.ramp_param(net, ch, name, value, seconds);
+    }
+
+    /// The channel number the next voice gets (`b.nextChannel`), which `granular()` names its
+    /// buffer after.
+    pub fn next_channel(&mut self) -> u32 {
+        self.inst().next_channel
+    }
+
+    /// `granular(data, sampleRate)`'s buffer, sent before its channel is made.
+    pub fn grain_bank(&mut self, net: &mut dyn Net, bank_id: &str, data: Arc<Vec<f32>>, sample_rate: f64) {
+        net.kernel_post(&obj([
+            ("type", Value::from("registerGrain")),
+            ("bankId", Value::from(bank_id)),
+            ("data", Value::F32(data)),
+            ("sampleRate", num(sample_rate)),
+        ]));
     }
 
     /// `samplerInstrument(zones, bankId)`'s bank, sent before its channel is made.

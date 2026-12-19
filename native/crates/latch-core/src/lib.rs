@@ -29,6 +29,7 @@ pub mod three;
 pub mod time_zone;
 pub mod trigger;
 pub mod trust;
+pub mod wav;
 pub mod window_host;
 
 pub use clock::{Clock, SystemClock};
