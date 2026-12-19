@@ -16,6 +16,7 @@ pub mod effects;
 pub mod input;
 pub mod looper;
 pub mod melody;
+pub mod mouth;
 pub mod params;
 pub mod pattern;
 pub mod pitch;
@@ -866,4 +867,5 @@ pub const NODES: &[&[Ported]] = &[
     audio_code::NODES,
     duck::NODES,
     workstation::NODES,
+    mouth::NODES,
 ];

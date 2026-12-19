@@ -51,6 +51,9 @@ const CONSONANT_SECONDS: f64 = 0.06;
 const DIPHTHONG_GLIDE: f64 = 0.16;
 /// `KEY_LEAD`: a key's events this far ahead of the context's clock.
 const KEY_LEAD: f64 = 0.01;
+/// `LIVE_SHAPE_PARAMS`: the vocal engine's params a live mouth may steer.
+const LIVE_SHAPE_PARAMS: [&str; 8] =
+    ["jawSet", "lipRound", "lipOpen", "tongueHigh", "tongueFront", "nasal", "glide", "breath"];
 
 fn num(n: impl Into<f64>) -> Value {
     Value::Num(n.into())
@@ -1073,6 +1076,39 @@ impl Singers {
             Self::param_at(m, net, s, "phoneme", p, now + i as f64 * CONSONANT_SECONDS);
         }
         m.off_at(net, s.channel, k.id, now + k.coda.len() as f64 * CONSONANT_SECONDS);
+    }
+
+    /// `vocalShape(nodeId, phoneme, params)`: the held note's phoneme and live mouth params, each
+    /// posted only when it moves (by 0.02 or more, for a param), so a node may call it every frame.
+    pub fn vocal_shape(
+        &mut self,
+        m: &mut Manager,
+        net: &mut dyn Net,
+        id: &str,
+        phoneme: Option<f64>,
+        params: &[(&str, f64)],
+    ) {
+        let Some(s) = self.recs.get_mut(id).and_then(|r| r.singer.as_mut()) else { return };
+        let last = self.last_shape.entry(id.to_owned()).or_default();
+        if let Some(p) = phoneme
+            && p >= 0.0
+            && last.get("phoneme") != Some(&p)
+        {
+            Self::param(m, net, s, "phoneme", p);
+            last.insert("phoneme".to_owned(), p);
+        }
+        for &(k, v) in params {
+            if !LIVE_SHAPE_PARAMS.contains(&k) || !v.is_finite() {
+                continue;
+            }
+            if let Some(l) = last.get(k)
+                && (l - v).abs() < 0.02
+            {
+                continue;
+            }
+            Self::param(m, net, s, k, v);
+            last.insert(k.to_owned(), v);
+        }
     }
 
     /// `vocalHeld(nodeId)`.

@@ -6,6 +6,24 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-19 (early morning): Mouth Voice and Mouth Calibrate natively (branch `rust-rework`)
+
+- **The last voice nodes**: `audio/mouth.rs` reads a face's blendshapes and landmarks into a mouth
+  (mouthFeatures.ts and Mouth Voice's chart, sounds and onsets) and runs Mouth Calibrate's
+  guided run; the singer manager gains `vocal_shape` (each live param posted only when it moves).
+  The tongue reading (`readTongue`) isn't native: it needs the video's pixels, and reads as "can't
+  tell", as the app's does in the dark. Natively a calibration whose `rest`, `vowels` or `scale` is
+  `null` counts as none, and a `null` vowel as an empty one; the app throws on those later, where
+  it first reads them.
+- **Unit tests that mock a manager**: Beatbox's `node.test.ts` mocks the singer manager, so once
+  the node was in `ported.json` its runs were recorded and 31 frames failed the replay. It and
+  Mouth Voice's test now call `__latchVectors?.skipFile()`, as the 3D tests do. Check for a
+  `vi.mock` in a node's tests before porting it.
+- **Checked**: 53 and 106 frames, exact on the first replay. Eight sabotages; three survived the
+  first stories and were caught once the stories had frames for them (N6_VOICE step 4). 335 of 408
+  nodes, 66 of 111 flows; mediapipe-face would now finish four.
+- **Next**: gltf-loader with clip-player (+2 and +1), particles-3d, splat-3d.
+
 ## 2026-12-19 (small hours): Singer, Beatbox and Voice Keys natively (branch `rust-rework`)
 
 - **Merged main** (the holiday flows, faster big flows): eslint's ignores kept from both sides.
@@ -23,7 +41,7 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
   Eight sabotages, seven show; the eighth is equivalent (N6_VOICE). 333 of 408 nodes, 66 of 111
   flows.
 - **Gates**: a full vitest beside a cargo build timed out 11 tests (7 to 18 minutes each); every
-  one passes alone. Don't compile while vitest runs either.
+  one passes alone. Don't compile while vitest runs either. Committed as c61d7005.
 - **Next**: bellows-mouth-voice (and mouth-calibrate, the same mouth reading), then gltf-loader
   with clip-player (+2 and +1 now), particles-3d and splat-3d.
 
