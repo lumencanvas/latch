@@ -846,6 +846,26 @@
    1
   ]
  },
+ "ShaderMaterial": {
+  "kind": "ShaderMaterial",
+  "opacity": 1,
+  "alphaTest": 0,
+  "linewidth": 1,
+  "transparent": false,
+  "wireframe": false,
+  "depthTest": true,
+  "depthWrite": true,
+  "colorWrite": true,
+  "vertexColors": false,
+  "toneMapped": true,
+  "fog": false,
+  "visible": true,
+  "dithering": false,
+  "premultipliedAlpha": false,
+  "alphaToCoverage": false,
+  "side": 0,
+  "blending": 1
+ },
  "BoxGeometry": {
   "kind": "BoxGeometry",
   "parameters": {

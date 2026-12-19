@@ -14,6 +14,7 @@ pub mod color;
 pub mod describe;
 pub mod environment;
 pub mod math;
+pub mod particles;
 pub mod pick;
 
 use crate::net::Net;
@@ -225,6 +226,8 @@ pub struct Three {
     /// 3D Model's loaded model and the key it was loaded for (`loadedGLTFs`, `loadedGLTFUrls`).
     pub models: HashMap<String, (u32, String)>,
     next_load: u64,
+    /// Particles 3D's rigs (`particleRigs`), freed with the node.
+    pub particles: HashMap<String, particles::Rig>,
 }
 
 /// A Clip Player's mixer on its model (`ClipRig`).
@@ -497,6 +500,9 @@ impl Three {
             }
             self.free_model(root);
         }
+        if let Some(rig) = self.particles.remove(node) {
+            self.free_particle_rig(rig);
+        }
         if let Some(obj) = self.node_objects.remove(node) {
             // The mesh's geometry is the node's; a wired material isn't.
             let geometry = self.items.get(&obj).and_then(|o| id_of(o.get("geometry")));
@@ -573,6 +579,7 @@ impl Three {
             .chain(self.clip_rigs.keys())
             .chain(self.model_loads.keys())
             .chain(self.models.keys())
+            .chain(self.particles.keys())
             .cloned()
             .collect();
         ids.sort();

@@ -41,6 +41,8 @@ const KINDS: Record<string, () => object> = {
   MeshToonMaterial: () => new THREE.MeshToonMaterial(),
   PointsMaterial: () => new THREE.PointsMaterial(),
   LineBasicMaterial: () => new THREE.LineBasicMaterial(),
+  // Particles 3D's batches (three.quarks' SpriteBatch draws with one).
+  ShaderMaterial: () => new THREE.ShaderMaterial(),
   // Parametric geometries: their parameters' order.
   BoxGeometry: () => new THREE.BoxGeometry(),
   SphereGeometry: () => new THREE.SphereGeometry(),

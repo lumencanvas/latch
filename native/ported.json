@@ -233,6 +233,7 @@
   "parametric-eq",
   "parse-float",
   "parse-int",
+  "particles-3d",
   "pass-if",
   "physics-body",
   "physics-world",
