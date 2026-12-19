@@ -7,7 +7,7 @@
  *
  * 1. `node tests/pixels/receiver.mjs native/pixels/three` (port 5298; writes what the page posts)
  * 2. `npm run dev`, open the app, and in its console:
- *    `(await import('/tests/pixels/three.ts')).run()`
+ *    `(await import('/tests/pixels/three.ts')).run()` (`run(undefined, ['glow'])` for some cases)
  * 3. `cd native && LATCH_PIXELS3D=$PWD/pixels/three cargo test -p latch-gfx --features gpu --test pixels3d`
  *
  * Each case `<name>` gets `<name>.rgba` (the texture Render 3D hands on: RGBA8, rows bottom first) and
@@ -196,6 +196,23 @@ const CASES: Record<string, () => Case> = {
     return { scene, camera: camera([0, 0, 4]), glow: true }
   },
   // No background: the canvas is clear where nothing is drawn; a see-through plane over a box.
+  // Heightfield 3D's wireframe (Neon Hills): a flat grid and a sphere, lit, their triangles' edges drawn as lines; the
+  // sphere without an index, so both of three's wireframe indexes are drawn.
+  wireframe: () => {
+    const scene = scene3d('#0b0618', true)
+    const grid = material({ type: 'standard', color: 0xff4fd8 })
+    grid.side = THREE.DoubleSide
+    grid.wireframe = true
+    const plane = mesh(new THREE.PlaneGeometry(4, 4, 24, 24), grid)
+    plane.rotation.x = -Math.PI / 2
+    const ball = material({ type: 'standard', color: 0x4fd8ff })
+    ball.wireframe = true
+    const sphere = mesh(new THREE.SphereGeometry(0.7, 16, 12).toNonIndexed(), ball)
+    sphere.position.set(0, 0.8, 0)
+    scene.add(plane, sphere, new THREE.AmbientLight(0xffffff, 0.3))
+    scene.add(r().createDirectionalLight(0xffffff, 1.5, [2, 3, 4], false))
+    return { scene, camera: camera([0, 2.2, 4]) }
+  },
   clear: () => {
     const scene = scene3d(null, false)
     scene.add(mesh(new THREE.BoxGeometry(1, 1, 1), material({ type: 'standard', color: 0xff8844 })))
@@ -205,7 +222,7 @@ const CASES: Record<string, () => Case> = {
   },
 }
 
-export async function run(url = 'http://127.0.0.1:5298'): Promise<Record<string, string>> {
+export async function run(url = 'http://127.0.0.1:5298', only?: string[]): Promise<Record<string, string>> {
   const put = async (name: string, body: BodyInit) => {
     const res = await fetch(`${url}/put?name=${encodeURIComponent(name)}`, { method: 'POST', body })
     if (!res.ok) throw new Error(`receiver: ${name}: ${res.status}`)
@@ -218,6 +235,7 @@ export async function run(url = 'http://127.0.0.1:5298'): Promise<Record<string,
   const copy = canvas.getContext('2d', { willReadFrequently: true })!
   const report: Record<string, string> = {}
   for (const [name, make] of Object.entries(CASES)) {
+    if (only && !only.includes(name)) continue
     const c = make()
     const env = c.env ? new EnvironmentState(webgl) : null
     if (env) env.apply(c.scene, readEnv((id) => c.env![id]), performance.now())
@@ -242,8 +260,11 @@ export async function run(url = 'http://127.0.0.1:5298'): Promise<Record<string,
     // A native host draws the copies, so their matrices and colours are written out whole (the
     // vector files hash long arrays): the scene's instanced meshes in order, as the walk meets them.
     const copies: THREE.InstancedMesh[] = []
+    const plain: THREE.BufferGeometry[] = []
     c.scene.traverse((o) => {
       if ((o as THREE.InstancedMesh).isInstancedMesh) copies.push(o as THREE.InstancedMesh)
+      const g = (o as THREE.Mesh).geometry as (THREE.BufferGeometry & { parameters?: unknown }) | undefined
+      if ((o as THREE.Mesh).isMesh && g && !g.parameters) plain.push(g)
     })
     const whole = (x: unknown): void => {
       if (Array.isArray(x)) x.forEach(whole)
@@ -253,6 +274,14 @@ export async function run(url = 'http://127.0.0.1:5298'): Promise<Record<string,
           const m = copies.shift()!
           o.instanceMatrix = Array.from(m.instanceMatrix.array)
           if (m.instanceColor) o.instanceColor = Array.from(m.instanceColor.array)
+        }
+        if (o.attributes && typeof o.attributes === 'object' && o.kind === 'BufferGeometry') {
+          // A geometry made of its arrays (no parameters to build it from), written whole.
+          const g = plain.shift()!
+          const attrs = o.attributes as Record<string, { array: unknown }>
+          for (const [k, a] of Object.entries(g.attributes)) if (attrs[k]) attrs[k].array = Array.from((a as THREE.BufferAttribute).array)
+          if (g.index) o.index = Array.from(g.index.array)
+          return
         }
         Object.values(o).forEach(whole)
       }

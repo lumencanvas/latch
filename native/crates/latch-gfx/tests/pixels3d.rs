@@ -45,6 +45,10 @@ const CASES: &[(&str, Held)] = &[
     ("sky", Held { past1: 38.0, past8: 8.0 }),
     ("effects", Held { past1: 14.0, past8: 0.5 }),
     ("glow", Held { past1: 12.5, past8: 10.5 }),
+    // Every line where Chrome's is, at its colour (159 at its centre in both), but WebGL's lines (ANGLE) and wgpu's
+    // (Metal) cover a multisampled pixel differently (85/159/85 across a line against 116/140/84), and the grid is
+    // mostly line edges.
+    ("wireframe", Held { past1: 260.0, past8: 225.0 }),
     ("clear", Held { past1: 120.0, past8: 100.0 }),
 ];
 
