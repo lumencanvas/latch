@@ -6,6 +6,12 @@
   output lists everyone in view, each with a number that stays theirs while they move around;
   **Count** says how many there are. The other outputs follow one person, as before, and flows
   that leave Max People at 1 work as they did.
+- **Four new example flows for a camera and a projector:** Merry Main Street (everyone becomes a
+  gingerbread man on a snowy street that plays bells), Cookie Clash (a two-player game), Bubble
+  Garden and Snow Angels.
+- **Big flows run faster in the editor.** Picture previews are shrunk on the GPU instead of being
+  read back at full size, and a node's display wakes for that node only. Merry Main Street, 85
+  nodes, went from 8 to 17 frames a second while following two people.
 
 ## 1.20.1: More printers, and a way to turn a print over
 

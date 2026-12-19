@@ -1,4 +1,5 @@
 import { gallerySnippets } from './flow-snippets-gallery'
+import { holidaySnippets } from './flow-snippets-holiday'
 import type { SnippetStep } from '@/utils/snippetSteps'
 
 /**
@@ -78,6 +79,7 @@ export const flowSnippets: FlowSnippet[] = [
   // The second shelf (CV / YOLO, shader chains, Frutiger Aero, Inventory of a Room) leads each
   // of its groups; the gallery keeps array order within a group.
   ...gallerySnippets,
+  ...holidaySnippets,
   // ── Start here ───────────────────────────────────────────────────────────────
   {
     id: 'lfo-kaleidoscope',
