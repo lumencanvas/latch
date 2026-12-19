@@ -835,6 +835,15 @@ export class FakeNet {
       }
     })(this)
 
+  /**
+   * Every fetch still waiting fails, unlogged: between the grid's cases, so three's FileLoader
+   * lets go of the URLs it was waiting on (its table is the page's) and the next case fetches its
+   * own, as a fresh native engine does.
+   */
+  abandonFetches(): void {
+    for (const f of this.fetches) f.reject(new TypeError('abandoned between cases'))
+  }
+
   private pendingFetch(n: number) {
     const f = this.fetches[n]
     if (!f) throw new Error(`story: no fetch ${n}`)

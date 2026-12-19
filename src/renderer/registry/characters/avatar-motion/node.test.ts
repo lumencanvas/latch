@@ -10,6 +10,10 @@ import { registerAvatar, unregisterAvatar, type AvatarHandle } from '@/services/
 import { makeSkeletonAvatar } from '../../../../../tests/helpers/avatarSkeleton'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
 
+// Its Clip Player runs are on avatars (registered here), which no native node makes yet; the
+// grid and 3D Model's stories are what the native replay checks Clip Player on.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
+
 /** The real @hackbuild/retarget on the wave LATCH ships and on Boxy's Mixamo-style rig with clips. */
 const FILES: Record<string, Uint8Array> = {
   '/m/wave.bvh': new TextEncoder().encode(buildWaveBvh()),

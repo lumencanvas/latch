@@ -9,8 +9,9 @@
 //! runs to its end and is let go of, as the TypeScript's superseded token is. Requests go to the
 //! host's page (`Net::page_url`): a relative URL like `/samples/clip-demo.gltf` is the site's.
 //!
-//! Natively only glTF: OBJ, FBX and USD say so. A library file's format is taken as glTF (the
-//! library's file name isn't known here).
+//! Natively only glTF: an OBJ, FBX or USD file is fetched as the app fetches it, then says it
+//! isn't read natively yet. A library file's format is taken as glTF (the library's file name
+//! isn't known here).
 
 pub mod gltf;
 
@@ -54,6 +55,8 @@ enum Stage {
 struct Job {
     node: String,
     token: u64,
+    /// The loader's format when it isn't glTF (`OBJ`, `FBX`, `USD`): its file fails once here.
+    other: Option<&'static str>,
     /// The path buffers resolve against (`extractUrlBase(url)`).
     base: String,
     stage: Stage,
@@ -114,8 +117,14 @@ impl Models {
     }
 
     /// A load of a URL: `loadGLTF(url)`.
-    fn start_url(&mut self, net: Option<&mut dyn Net>, node: &str, token: u64, url: &str) {
-        let base = gltf::extract_url_base(url);
+    fn start_url(
+        &mut self,
+        net: Option<&mut dyn Net>,
+        job: (&str, u64, Option<&'static str>),
+        url: &str,
+        base: String,
+    ) {
+        let (node, token, other) = job;
         let stage = if is_data(url) {
             match data_url(url) {
                 Some((_, bytes)) => Stage::Arrived(bytes),
@@ -130,16 +139,23 @@ impl Models {
                 None => Stage::Failed(FAILED_FETCH.into()),
             }
         };
-        self.jobs.push(Job { node: node.to_owned(), token, base, stage });
+        self.jobs.push(Job { node: node.to_owned(), token, other, base, stage });
+    }
+
+    /// A load that fails before it fetches anything (GLTFLoader's `load` throwing).
+    fn fail(&mut self, node: &str, token: u64, message: &str) {
+        let stage = Stage::Failed(message.into());
+        self.jobs.push(Job { node: node.to_owned(), token, other: None, base: String::new(), stage });
     }
 
     /// A load of a library file: its URL asked for first (`resolveFile`).
-    fn start_file(&mut self, net: Option<&mut dyn Net>, node: &str, token: u64, file: &str) {
+    fn start_file(&mut self, net: Option<&mut dyn Net>, job: (&str, u64, Option<&'static str>), file: &str) {
+        let (node, token, other) = job;
         let stage = match net {
             Some(net) => Stage::Asset(net.asset_ask(file)),
             None => Stage::Failed(NOT_IN_LIBRARY.into()),
         };
-        self.jobs.push(Job { node: node.to_owned(), token, base: String::new(), stage });
+        self.jobs.push(Job { node: node.to_owned(), token, other, base: String::new(), stage });
     }
 
     /// What arrived since the last pump, taken as the browser's callbacks take it.
@@ -206,6 +222,11 @@ impl Models {
 
     /// The file arrived: read, and its buffers asked for.
     fn read(&mut self, i: usize, file: Result<Vec<u8>, String>, net: &mut dyn Net) {
+        if let Some(name) = self.jobs[i].other {
+            let m = file.map_or_else(|m| m, |_| format!("3D Model: {name} files aren't loaded natively yet"));
+            self.jobs[i].stage = Stage::Failed(m);
+            return;
+        }
         let read = file.and_then(|bytes| {
             let doc = gltf::read(&bytes)?;
             let buffers = gltf::plan(&doc)?;
@@ -414,28 +435,43 @@ impl Node for Model3d {
                     three.node_objects.remove(&node);
                     three.free_model(root);
                 }
-                let token = three.begin_load(&node, &key);
-                let refused = match (&file, format.as_str()) {
-                    (None, "gltf") => None,
-                    (Some(_), _) if chosen == "auto" || chosen == "gltf" => None,
-                    (_, f) => Some(format!("3D Model: {} files aren't loaded natively yet", f.to_uppercase())),
-                };
-                match refused {
-                    Some(m) => {
-                        if let Some(load) = three.model_loads.get_mut(&node) {
-                            load.error = Some(m);
-                        }
-                        None
-                    }
-                    None => Some(token),
-                }
+                Some(three.begin_load(&node, &key))
             }
         };
         if let Some(token) = start {
+            // `loadModel(href, f)`: glTF, OBJ, FBX, and USD for anything else (a library file is
+            // taken as glTF when the format is Auto).
+            let loader = match &file {
+                Some(_) if chosen == "auto" => "gltf",
+                Some(_) => chosen.as_str(),
+                None => format.as_str(),
+            };
+            let other = match loader {
+                "gltf" => None,
+                "obj" => Some("OBJ"),
+                "fbx" => Some("FBX"),
+                _ => Some("USD"),
+            };
             let (models, net, _) = ctx.shared_net::<Models>();
+            let job = (node.as_str(), token, other);
             match &file {
-                Some(f) => models.start_file(net, &node, token, f),
-                None => models.start_url(net, &node, token, &url_text),
+                Some(f) => models.start_file(net, job, f),
+                // OBJLoader hands the URL to FileLoader, whose `path + url` makes a string of
+                // anything. GLTFLoader, FBXLoader and USDLoader take `LoaderUtils.extractUrlBase(url)`
+                // first, which only a string or an array has the `lastIndexOf` for (an array's
+                // finds an element `'/'`).
+                None => match &url {
+                    Some(Value::Str(s)) => models.start_url(net, job, s, gltf::extract_url_base(s)),
+                    Some(_) if other == Some("OBJ") => models.start_url(net, job, &url_text, String::new()),
+                    Some(Value::Array(xs)) => {
+                        let base = match xs.iter().rposition(|x| matches!(x, Value::Str(s) if s == "/")) {
+                            None => "./".to_owned(),
+                            Some(i) => to_js_string(&Value::array(xs[..=i].to_vec())),
+                        };
+                        models.start_url(net, job, &url_text, base);
+                    }
+                    _ => models.fail(&node, token, "url.lastIndexOf is not a function"),
+                },
             }
         }
         let error = ctx.shared::<Three>().model_loads.get(&node).and_then(|l| l.error.clone());

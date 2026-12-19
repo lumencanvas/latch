@@ -463,6 +463,13 @@ const KERNEL_NODES = ['bellows-instrument', 'synth', 'poly-voice', 'bellows-dela
 /** Nodes on a worklet of LATCH's own (an audio tap, the Looper's). */
 const WORKLET_NODES = new Set(['loudness', 'key-detect', 'audio-features', 'looper', 'audio-code'])
 const NO_GRID = new Set(['clasp-connection', 'graph', 'store', ...KERNEL_NODES])
+/**
+ * Nodes whose load starts with a promise chain that reaches the network before the frame ends
+ * natively (3D Model: three's FileLoader fetches after a few awaits): settled after the call, so
+ * the fetch is logged in the frame that made it, as net.test.ts settles them, and their fetches go
+ * to the scripted network (which answers none here) rather than happy-dom's.
+ */
+const MODEL_NODES = new Set(['gltf-loader'])
 
 describe.skipIf(!recorder)('vector grid', () => {
   // A node that opens its own socket (OSC) gets the scripted network's, which never connects: the
@@ -502,9 +509,9 @@ describe.skipIf(!recorder)('vector grid', () => {
     const loaded = (await mods[file]()).default
     // A node on a worklet of LATCH's own makes it after its first call: settled within the frame,
     // as the native port makes it then.
-    const spec = WORKLET_NODES.has(id) ? { ...loaded, executor: async (ctx: Parameters<typeof loaded.executor>[0]) => {
+    const spec = WORKLET_NODES.has(id) || MODEL_NODES.has(id) ? { ...loaded, executor: async (ctx: Parameters<typeof loaded.executor>[0]) => {
       const out = await loaded.executor(ctx)
-      await landWorkletModules()
+      if (WORKLET_NODES.has(id)) await landWorkletModules()
       await settle()
       return out
     } } : loaded
@@ -521,30 +528,46 @@ describe.skipIf(!recorder)('vector grid', () => {
     const object3d = (v: unknown): unknown => objects.resolve(v)
     const withTextures = (inputs: Record<string, unknown> | undefined) =>
       inputs && Object.fromEntries(Object.entries(inputs).map(([k, v]) => [k, isGridTexture(v) ? fake.gfx.texture(GRID_TEXTURE.$texture) : object3d(v)]))
-    for (let i = 0; i < cases.length; i++) {
-      await teardown()
-      // Store's values, MIDI File Player's songs and the picked files: a module's, which a fresh engine's native
-      // side starts without.
-      __resetStoreForTest()
-      __clearSongCacheForTest()
-      __resetFileAccessForTest()
-      clearAllOverrides()
-      // The grid texture's size, which the replay learns from the case's first frame.
-      if (textured) await fake.apply([{ texture: [GRID_TEXTURE.$texture, ...GRID_TEXTURE_SIZE] }])
-      objects = new Objects3d()
-      for (const frame of cases[i]) {
-        // The audio context's clock: the frame's time, as the replay reads it.
-        fake.audio.time = frame.totalTime ?? 0
-        try {
-          await runNode(spec, { ...frame, inputs: withTextures(frame.inputs), nodeId: `grid-${i}` })
-        } catch {
-          // Recorded as an error frame, which the native side must fail the same way. The case
-          // goes on: the engine runs a node again the frame after it throws, on whatever state
-          // the throw left, so what a node does after an error is recorded too.
+    const pageFetch = globalThis.fetch
+    if (MODEL_NODES.has(id)) globalThis.fetch = fake.fetch as typeof fetch
+    try {
+      // Three's FileLoader keeps the URLs it waits on for the page: each case's fail after it.
+      const letGo = async () => {
+        if (!MODEL_NODES.has(id)) return
+        freshNodeState()
+        fake.abandonFetches()
+        await settle()
+      }
+      for (let i = 0; i < cases.length; i++) {
+        await letGo()
+        await teardown()
+        fake.inlineData = MODEL_NODES.has(id)
+        // Store's values, MIDI File Player's songs and the picked files: a module's, which a fresh engine's native
+        // side starts without.
+        __resetStoreForTest()
+        __clearSongCacheForTest()
+        __resetFileAccessForTest()
+        clearAllOverrides()
+        // The grid texture's size, which the replay learns from the case's first frame.
+        if (textured) await fake.apply([{ texture: [GRID_TEXTURE.$texture, ...GRID_TEXTURE_SIZE] }])
+        objects = new Objects3d()
+        for (const frame of cases[i]) {
+          // The audio context's clock: the frame's time, as the replay reads it.
+          fake.audio.time = frame.totalTime ?? 0
+          try {
+            await runNode(spec, { ...frame, inputs: withTextures(frame.inputs), nodeId: `grid-${i}` })
+          } catch {
+            // Recorded as an error frame, which the native side must fail the same way. The case
+            // goes on: the engine runs a node again the frame after it throws, on whatever state
+            // the throw left, so what a node does after an error is recorded too.
+          }
         }
       }
+      await letGo()
+      await teardown()
+    } finally {
+      globalThis.fetch = pageFetch
     }
-    await teardown()
     // A node whose file imports its editor component (Function's) takes a while to load.
   }, 60_000)
 })
