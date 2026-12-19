@@ -6,6 +6,39 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-19 (morning): Clip Player and 3D Model natively (branch `rust-rework`)
+
+- **Clip Player** (15892fb4): three r187's AnimationMixer, actions and PropertyBinding in
+  `latch_core::three::animation`, the node in `latch-gfx/src/clips3d.rs`. The grid's `rig3d` is a
+  rigged object with clips; 1,298 frames exact, three sabotages caught.
+- **3D Model** (91f2f5fb): three 0.187's GLTFLoader for glTF and GLB in `latch-net/src/model/`,
+  written from its source, down to the order attributes are set in (the order their promises
+  resolve) and `createUniqueName` turning `Object.prototype` names into `_NaN`. Fetches are the
+  host's, one per URL across loads and Stop (FileLoader's table); a superseded load finishes and is
+  dropped. Not natively, each with its own error: textures, morph targets, Draco, meshopt, plugin
+  extensions, OBJ/FBX/USD. Four net stories (a kit glTF of every primitive mode, material path and
+  accessor kind, the Robot GLB with 65 bones and 21 clips, errors, Stop, a URL superseded mid-load):
+  49 frames exact on the first replay; sabotages of attribute order, skin-weight normalising and
+  the stale-load check caught. One kept that can't show: the interleaved offset only reaches
+  Pick's vertex buffers, which the description doesn't hash (the formula is three's).
+- **Choices made**: requests resolve against `Net::page_url` (the recorder's page is
+  `http://localhost:3000/`, a live host's default `https://latch.design/`); a library file is
+  taken as glTF; the native fetch has no `statusText`, so the 201 story's was dropped.
+- **Flows** (e03b7530): flows.test.ts answers three's `Request` fetches of the site's own files
+  (public/) and a glTF's data: buffers at once, and the replay serves public/ through
+  `Net::fetch_file`. animated-model-3d records with its model and plays its clip; all 90 flow
+  recordings replay exactly. 337 of 408 nodes, 67 of 111 flows.
+- **The grid** (9b2b2554): the whole-suite recording also ran 3D Model through the grid, where
+  its fetches went to happy-dom and three's FileLoader table (the page's) joined later cases to
+  earlier cases' waiting requests. The grid now sends them to the scripted network, settles them
+  in the frame, and fails what a case left waiting before the next. That showed two things the
+  stories hadn't: a URL that isn't a string fails in `extractUrlBase` ("url.lastIndexOf is not a
+  function"; an array has one, and FileLoader joins it), and any format but glTF, OBJ or FBX goes
+  to USDLoader. OBJ, FBX and USD files are now fetched natively too, then refused. Motion's tests
+  run Clip Player on avatars and are no longer recorded (`skipFile`).
+- **Next**: particles-3d (three.quarks; spark-fountain-3d) and splat-3d (Spark's loaders;
+  splat-galaxy), each +1.
+
 ## 2026-12-19 (early morning): Mouth Voice and Mouth Calibrate natively (branch `rust-rework`)
 
 - **The last voice nodes**: `audio/mouth.rs` reads a face's blendshapes and landmarks into a mouth
