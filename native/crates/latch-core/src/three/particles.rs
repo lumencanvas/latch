@@ -614,9 +614,13 @@ impl Three {
             a[7] = 0.0;
         }
         let attributes = batch.attributes();
+        let mut buffers = Map::new();
+        buffers.insert("instance".into(), Value::f32s(batch.array.clone()));
         if let Some(g) = self.get_mut(batch.geometry) {
             g.set("attributes", attributes);
             g.set("instanceCount", Value::Num(count as f64));
+            // The instance buffer itself, for a host that draws it (not described).
+            g.set("buffers", Value::object(buffers));
         }
     }
 

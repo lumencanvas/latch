@@ -410,6 +410,14 @@ impl Three {
     fn load_ref(&mut self, v: &Value, ids: &mut Ids) -> Result<Value, String> {
         match v {
             Value::Object(m) if m.contains_key("id") => Ok(handle(self.load(v, ids)?)),
+            // (a ShaderMaterial's `uniforms`: items inside a plain object)
+            Value::Object(m) if m.values().any(holds_item) => {
+                let mut out = Map::new();
+                for (k, x) in m.iter() {
+                    out.insert(k.clone(), self.load_ref(x, ids)?);
+                }
+                Ok(Value::object(out))
+            }
             Value::Array(xs) if xs.iter().any(|x| matches!(x, Value::Object(m) if m.contains_key("id"))) => {
                 let mut out = Vec::new();
                 for x in xs.iter() {
@@ -521,4 +529,13 @@ fn load_clip(d: &Value) -> Result<Clip, String> {
         blend_mode: field("blendMode").as_num().unwrap_or(NORMAL_BLEND),
         tracks,
     })
+}
+
+/// Whether a described value is an item, or holds one directly (in a list or a plain object).
+fn holds_item(v: &Value) -> bool {
+    match v {
+        Value::Object(m) => m.contains_key("id") || m.values().any(holds_item),
+        Value::Array(xs) => xs.iter().any(holds_item),
+        _ => false,
+    }
 }

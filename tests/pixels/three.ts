@@ -89,6 +89,9 @@ function mesh(g: THREE.BufferGeometry, m: THREE.Material, at: [number, number, n
 type Mat = Parameters<ReturnType<typeof r>['createMaterial']>[0]
 const material = (o: Mat) => r().createMaterial(o)
 
+/** three.quarks, loaded by `run` for the particle case. */
+let Q: typeof import('three.quarks') | null = null
+
 const CASES: Record<string, () => Case> = {
   // Scene 3D's own lights, a standard box: the plainest flow.
   'default-lights': () => {
@@ -283,6 +286,53 @@ const CASES: Record<string, () => Case> = {
     })
     return c
   },
+  // Particles 3D as Spark Fountain sets it (three.quarks 0.18: a cone fountain, additive, its sprite the node's
+  // radial gradient), stepped a second at 60 fps; the batch's particles drawn as they are.
+  particles: () => {
+    const {
+      ApplyForce, BatchedRenderer, Bezier, ColorOverLife, ConeEmitter, ConstantColor, ConstantValue, Gradient,
+      IntervalValue, ParticleSystem, PiecewiseBezier, RenderMode, SizeOverLife, Vector3: QV3, Vector4: QV4,
+    } = Q!
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 64
+    const g = canvas.getContext('2d')!
+    const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32)
+    grad.addColorStop(0, 'rgba(255,255,255,1)')
+    grad.addColorStop(0.4, 'rgba(255,255,255,0.6)')
+    grad.addColorStop(1, 'rgba(255,255,255,0)')
+    g.fillStyle = grad
+    g.fillRect(0, 0, 64, 64)
+    const material = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(canvas), transparent: true, depthWrite: false })
+    material.blending = THREE.AdditiveBlending
+    const scene = scene3d('#07070c', true)
+    const group = new THREE.Group()
+    const batch = new BatchedRenderer()
+    group.add(batch)
+    scene.add(group)
+    const s = new THREE.Color('#fff1b0')
+    const e = new THREE.Color('#ff3b1f')
+    const system = new ParticleSystem({
+      duration: 1,
+      looping: true,
+      shape: new ConeEmitter({ radius: 0.05, angle: (18 * Math.PI) / 180 }),
+      startLife: new IntervalValue(1.6 * 0.6, 1.6),
+      startSpeed: new IntervalValue(4 * 0.7, 4),
+      startSize: new IntervalValue(0.08 * 0.7, 0.08),
+      startColor: new ConstantColor(new QV4(1, 1, 1, 1)),
+      emissionOverTime: new ConstantValue(120),
+      material,
+      renderMode: RenderMode.BillBoard,
+      worldSpace: false,
+    })
+    system.addBehavior(new ColorOverLife(new Gradient([[new QV3(s.r, s.g, s.b), 0], [new QV3(e.r, e.g, e.b), 1]], [[1, 0], [0.8, 0.6], [0, 1]])))
+    system.addBehavior(new SizeOverLife(new PiecewiseBezier([[new Bezier(1, 1, 0.3, 0.3), 0]])))
+    system.addBehavior(new ApplyForce(new QV3(0, -1, 0), new ConstantValue(4)))
+    system.emitter.rotation.x = -Math.PI / 2
+    group.add(system.emitter)
+    batch.addSystem(system)
+    for (let i = 0; i < 60; i++) batch.update(1 / 60)
+    return { scene, camera: camera([0, 1.5, 5], [0, 1.2, 0]) }
+  },
   clear: () => {
     const scene = scene3d(null, false)
     scene.add(mesh(new THREE.BoxGeometry(1, 1, 1), material({ type: 'standard', color: 0xff8844 })))
@@ -306,6 +356,7 @@ export async function run(url = 'http://127.0.0.1:5298', only?: string[]): Promi
   const report: Record<string, string> = {}
   for (const [name, make] of Object.entries(CASES)) {
     if (only && !only.includes(name)) continue
+    if (name === 'particles') Q ??= await import('three.quarks')
     const c = make()
     const env = c.env ? new EnvironmentState(webgl) : null
     if (env) env.apply(c.scene, readEnv((id) => c.env![id]), performance.now())
@@ -331,10 +382,12 @@ export async function run(url = 'http://127.0.0.1:5298', only?: string[]): Promi
     // vector files hash long arrays): the scene's instanced meshes in order, as the walk meets them.
     const copies: THREE.InstancedMesh[] = []
     const plain: THREE.BufferGeometry[] = []
+    const batches: THREE.InstancedBufferGeometry[] = []
     c.scene.traverse((o) => {
       if ((o as THREE.InstancedMesh).isInstancedMesh) copies.push(o as THREE.InstancedMesh)
       const g = (o as THREE.Mesh).geometry as (THREE.BufferGeometry & { parameters?: unknown }) | undefined
-      if ((o as THREE.Mesh).isMesh && g && !g.parameters) plain.push(g)
+      if ((o as THREE.Mesh).isMesh && g && (g as THREE.InstancedBufferGeometry).isInstancedBufferGeometry) batches.push(g as THREE.InstancedBufferGeometry)
+      else if ((o as THREE.Mesh).isMesh && g && !g.parameters) plain.push(g)
     })
     const whole = (x: unknown): void => {
       if (Array.isArray(x)) x.forEach(whole)
@@ -345,6 +398,12 @@ export async function run(url = 'http://127.0.0.1:5298', only?: string[]): Promi
           const m = copies.shift()!
           o.instanceMatrix = Array.from(m.instanceMatrix.array)
           if (m.instanceColor) o.instanceColor = Array.from(m.instanceColor.array)
+        }
+        if (o.kind === 'InstancedBufferGeometry') {
+          // A quarks batch's instance buffer, kept whole as the native store keeps it.
+          const g = batches.shift()!
+          o.buffers = { instance: Array.from((g.getAttribute('offset') as THREE.InterleavedBufferAttribute).data.array as Float32Array) }
+          return
         }
         if (o.attributes && typeof o.attributes === 'object' && o.kind === 'BufferGeometry') {
           // A geometry made of its arrays (no parameters to build it from), written whole.

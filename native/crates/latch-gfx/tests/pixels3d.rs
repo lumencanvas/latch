@@ -56,6 +56,10 @@ const CASES: &[(&str, Held)] = &[
     // doesn't), each row's brightest line pixel as Chrome's, the rest the lines' coverage as in `wireframe`.
     ("heightfield", Held { past1: 9.5, past8: 7.5 }),
     ("heightfield-wire", Held { past1: 225.0, past8: 200.0 }),
+    // Spark Fountain's sparks (three.quarks' SpriteBatch): the same particles in the same places;
+    // additive sprites blend in linear light here and encoded in WebGL (N9 §2), so each is a
+    // little brighter and its soft edge a little wider.
+    ("particles", Held { past1: 17.5, past8: 16.5 }),
     ("wireframe", Held { past1: 260.0, past8: 225.0 }),
     ("clear", Held { past1: 120.0, past8: 100.0 }),
 ];

@@ -21,11 +21,13 @@
 //! Line 3D's tube is built here (`latch_core::three::tube`). Instances 3D's glow in each copy's
 //! colour and Heightfield 3D's displacement and bump maps are LATCH's generator extensions
 //! (`latch-three/extensions`: `glow`, `heightfield`, `heightwire`), which three.c's builder makes
-//! programs with on first use. A texture on a wire into a material is the renderer's own texture,
+//! programs with on first use. Particles 3D's three.quarks batches are InstancedMeshes of the
+//! quad, each particle a copy, drawn by the `quarks` extension (quarks' `SpriteBatch` shader) with
+//! the node's sprite. A texture on a wire into a material is the renderer's own texture,
 //! wrapped for three.c (`t3_texture_from_wgpu`) and sampled as the app's `CanvasTexture`. Not
-//! drawn yet, each said once: a material three.c has no program for (`ShaderMaterial`:
-//! three.quarks' particles, Depth to 3D's points), an HDRI and other textures not from a wire,
-//! light, env and clearcoat maps, ambient occlusion, and Render 3D's depth texture.
+//! drawn yet, each said once: a material three.c has no program for (other `ShaderMaterial`s:
+//! Depth to 3D's points), an HDRI and other textures not from a wire, light, env and clearcoat
+//! maps, ambient occlusion, and Render 3D's depth texture.
 
 use latch_core::gfx::ThreeDraw;
 use latch_core::three::{Item, Three, id_of};
@@ -87,7 +89,56 @@ struct Out {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Made {
     Plain,
-    Mesh { geometry: *mut t3_geometry, material: *mut t3_material, capacity: usize },
+    Mesh {
+        geometry: *mut t3_geometry,
+        material: *mut t3_material,
+        capacity: usize,
+    },
+    /// A three.quarks `SpriteBatch`: its particles as an InstancedMesh's copies.
+    Batch {
+        geometry: *mut t3_geometry,
+        material: *mut t3_material,
+        capacity: usize,
+    },
+}
+
+/// `BILLBOARD_LAYOUT` on a quarks batch's instance buffer: name, item size, offset; its stride.
+/// (`color` is `particleColor` here: three.c's `color` is the vertex colour slot.)
+const BATCH_LAYOUT: [(&std::ffi::CStr, usize, usize); 5] =
+    [(c"offset", 3, 0), (c"rotation", 1, 3), (c"size", 3, 4), (c"uvTile", 1, 7), (c"particleColor", 4, 8)];
+const BATCH_STRIDE: usize = 12;
+
+/// Particles 3D's sprite (its node's `spriteTexture()`): 64 × 64, white, its alpha a radial
+/// gradient from 1 at the centre through 0.6 at 0.4 of the radius to 0 at the edge, sampled at
+/// each pixel's centre, as Chrome's canvas fills it and WebGL uploads it (not premultiplied).
+fn sprite_pixels() -> Vec<u8> {
+    let mut rgba = Vec::with_capacity(64 * 64 * 4);
+    for y in 0..64 {
+        for x in 0..64 {
+            let (dx, dy) = (f64::from(x) + 0.5 - 32.0, f64::from(y) + 0.5 - 32.0);
+            let t: f64 = (dx * dx + dy * dy).sqrt() / 32.0;
+            let a: f64 = if t <= 0.4 {
+                1.0 - t / 0.4 * 0.4
+            } else if t < 1.0 {
+                0.6 * (1.0 - (t - 0.4) / 0.6)
+            } else {
+                0.0
+            };
+            let a = (a * 255.0).round() as u8;
+            let c = if a > 0 { 255 } else { 0 };
+            rgba.extend_from_slice(&[c, c, c, a]);
+        }
+    }
+    rgba
+}
+
+/// The `quarks` extension's hook: the sprite.
+///
+/// # Safety
+/// `user` is the host's sprite, alive while its renderer draws.
+unsafe extern "C" fn fill_sprite(c: *mut t3_extension_ctx, user: *mut c_void) {
+    // Safety: as the caller promises.
+    unsafe { t3_extension_set_texture(c, c"sprite".as_ptr(), user as *mut t3_texture) };
 }
 
 struct Obj {
@@ -140,6 +191,8 @@ pub(crate) struct Host {
     textures: HashMap<u32, Tx>,
     /// What the heightfield extensions fill, at an address their hook keeps.
     heights: Box<Heights>,
+    /// Particles 3D's sprite, which the `quarks` extension samples.
+    sprite: *mut t3_texture,
     /// The renderer's textures during a draw.
     pictures: Pictures,
     said: HashSet<String>,
@@ -218,6 +271,9 @@ impl Host {
         let _one = THREE_C.lock().unwrap_or_else(|e| e.into_inner());
         let handle = DeviceHandle::new(device, queue);
         let heights: Box<Heights> = Box::default();
+        let pixels = sprite_pixels();
+        // Safety: a new texture from 64 × 64 RGBA pixels.
+        let sprite = unsafe { t3_texture_new(64, 64, pixels.as_ptr()) };
         // Safety: a new renderer on a live device; settings as ThreeRenderer's.
         let r = unsafe {
             let r = t3_renderer_new(1, 1);
@@ -236,6 +292,8 @@ impl Host {
             let user = &*heights as *const Heights as *mut c_void;
             t3_renderer_set_extension(r, c"heightfield".as_ptr(), Some(fill_height), user);
             t3_renderer_set_extension(r, c"heightwire".as_ptr(), Some(fill_height), user);
+            // Particles 3D's sprites (three.quarks' SpriteBatch shader).
+            t3_renderer_set_extension(r, c"quarks".as_ptr(), Some(fill_sprite), sprite as *mut c_void);
             r
         };
         Host {
@@ -248,6 +306,7 @@ impl Host {
             geometries: HashMap::new(),
             textures: HashMap::new(),
             heights,
+            sprite,
             pictures: HashMap::new(),
             said: HashSet::new(),
             envs: crate::env3d::Envs::new(),
@@ -510,7 +569,7 @@ impl Host {
     fn made(&mut self, three: &Three, item: &Item) -> Made {
         let meshy = matches!(
             item.kind.as_str(),
-            "Mesh" | "InstancedMesh" | "Points" | "Line" | "LineSegments" | "LineLoop" | "GridHelper"
+            "Mesh" | "InstancedMesh" | "Points" | "Line" | "LineSegments" | "LineLoop" | "GridHelper" | "VFXBatch"
         );
         if !meshy {
             return Made::Plain;
@@ -521,6 +580,11 @@ impl Host {
             v => id_of(v),
         };
         let (Some(geometry), Some(material)) = (geometry, material) else { return Made::Plain };
+        if three.get(geometry).is_some_and(|g| g.kind == "InstancedBufferGeometry")
+            && three.get(material).is_some_and(|m| m.kind == "ShaderMaterial")
+        {
+            return self.batch_made(three, geometry, material);
+        }
         let capacity = match item.get("instanceMatrix") {
             Value::F32(m) => m.len() / 16,
             v => floats(v).map_or(0, |m| m.len() / 16),
@@ -552,6 +616,9 @@ impl Host {
                 ("SpotLight", _) => {
                     t3_spot_light_new(white, 1.0, 0.0, std::f32::consts::FRAC_PI_3, 0.0, 2.0) as *mut c_void
                 }
+                (_, Made::Batch { geometry: g, material: m, capacity }) => {
+                    t3_instanced_mesh_new(g, m, capacity as i32) as *mut c_void
+                }
                 (kind, Made::Mesh { geometry: g, material: m, capacity }) => match kind {
                     "InstancedMesh" => t3_instanced_mesh_new(g, m, capacity as i32) as *mut c_void,
                     "Points" => t3_points_new(g, m) as *mut c_void,
@@ -561,7 +628,9 @@ impl Host {
                     _ => t3_mesh_new(g, m) as *mut c_void,
                 },
                 (kind, Made::Plain) => {
-                    if !matches!(kind, "Group" | "Object3D" | "Bone") {
+                    // (quarks' BatchedRenderer and ParticleEmitter are Object3Ds: their particles are
+                    // the batches' to draw)
+                    if !matches!(kind, "Group" | "Object3D" | "Bone" | "BatchedRenderer" | "ParticleEmitter") {
                         let what = if matches!(
                             kind,
                             "Mesh" | "InstancedMesh" | "Points" | "Line" | "LineSegments" | "LineLoop"
@@ -613,7 +682,13 @@ impl Host {
                 {
                     write_light(item, &mut *(ptr as *mut t3_light))
                 }
-                t if t == T3_INSTANCED_MESH => self.write_instances(three, item, &mut *(ptr as *mut t3_instanced_mesh)),
+                t if t == T3_INSTANCED_MESH => {
+                    let im = &mut *(ptr as *mut t3_instanced_mesh);
+                    match id_of(item.get("geometry")).and_then(|g| three.get(g).map(|i| (g, i))) {
+                        Some((g, gi)) if gi.kind == "InstancedBufferGeometry" => self.write_batch(g, gi, im),
+                        _ => self.write_instances(three, item, im),
+                    }
+                }
                 _ => {}
             }
         }
@@ -659,6 +734,114 @@ impl Host {
         s.background_intensity = f(item.get("backgroundIntensity"), 1.0);
         s.background_blurriness = f(item.get("backgroundBlurriness"), 0.0);
         s.environment_intensity = f(item.get("environmentIntensity"), 1.0);
+    }
+
+    /// A quarks batch made as an InstancedMesh: its geometry (the quad, and the five particle
+    /// attributes as per-copy ones, kept per geometry item: quarks makes a new one when the buffer
+    /// grows) and its material (a basic one with the `quarks` extension).
+    fn batch_made(&mut self, three: &Three, gid: u32, mid: u32) -> Made {
+        let g = three.get(gid).expect("checked");
+        let attribute = |name: &str| match g.get("attributes") {
+            Value::Object(m) => m.get(name).cloned(),
+            _ => None,
+        };
+        let capacity = attribute("offset").map_or(0.0, |a| match a {
+            Value::Object(a) => a.get("count").map_or(0.0, to_number),
+            _ => 0.0,
+        }) as usize;
+        if capacity == 0 {
+            return Made::Plain;
+        }
+        let from = vec![Value::Str("quarks".into()), Value::Num(capacity as f64)];
+        let geometry = match self.geometries.get(&gid) {
+            Some(k) if k.from == from => k.ptr,
+            _ => {
+                let quad = |name: &str| attribute(name).as_ref().and_then(floats).unwrap_or_default();
+                let index: Vec<u32> = floats(g.get("index")).unwrap_or_default().iter().map(|x| *x as u32).collect();
+                // Safety: a new geometry, given attributes it holds.
+                let ptr = unsafe {
+                    let ptr = arrays_geometry(&quad("position"), &quad("normal"), &quad("uv"), &index);
+                    for (name, size, _) in BATCH_LAYOUT {
+                        let a = t3_instanced_buffer_attribute_new(
+                            T3_FLOAT32,
+                            std::ptr::null(),
+                            capacity as i32,
+                            size as i32,
+                        );
+                        t3_geometry_set_named_attribute(ptr, name.as_ptr(), a);
+                        t3_release(a as *mut c_void);
+                    }
+                    ptr
+                };
+                if let Some(old) = self.geometries.insert(gid, Geo { from, ptr }) {
+                    // Safety: our hold, given up once.
+                    unsafe { t3_release(old.ptr as *mut c_void) };
+                }
+                ptr
+            }
+        };
+        let Some(m) = three.get(mid) else { return Made::Plain };
+        if self.materials.get(&mid).is_some_and(|k| k.kind != m.kind)
+            && let Some(k) = self.materials.remove(&mid)
+        {
+            // Safety: our hold, given up once.
+            unsafe { t3_release(k.ptr as *mut c_void) };
+        }
+        let material = match self.materials.get(&mid) {
+            Some(k) => k.ptr,
+            None => {
+                // Safety: a three.c constructor; the extension the renderer has a hook for.
+                let ptr = unsafe {
+                    let ptr = t3_mesh_basic_material_new(0xffffff);
+                    t3_material_set_extension(ptr, c"quarks".as_ptr());
+                    ptr
+                };
+                self.materials.insert(mid, Mat { kind: m.kind.clone(), ptr, key: Vec::new() });
+                ptr
+            }
+        };
+        // Safety: a live material of ours. The batch's material: transparent, no depth written,
+        // its blending (Glow: additive).
+        unsafe {
+            let k = &mut *material;
+            k.transparent = flag(m.get("transparent"), false);
+            k.depth_write = flag(m.get("depthWrite"), true);
+            k.depth_test = flag(m.get("depthTest"), true);
+            k.blending = num(m.get("blending"), 1.0) as i32;
+        }
+        Made::Batch { geometry, material, capacity }
+    }
+
+    /// A quarks batch's particles this frame: the instance buffer's five attributes written into
+    /// the copies' own, `instanceCount` of them drawn, never culled (quarks' `VFXBatch` isn't).
+    ///
+    /// # Safety
+    /// `im` is live, made by `batch_made` for this geometry item.
+    unsafe fn write_batch(&mut self, gid: u32, g: &Item, im: &mut t3_instanced_mesh) {
+        let Some(geo) = self.geometries.get(&gid) else { return };
+        let array = match g.get("buffers") {
+            Value::Object(m) => m.get("instance").and_then(floats).unwrap_or_default(),
+            _ => Vec::new(),
+        };
+        // Safety: as the caller promises; attributes `batch_made` made with the capacity.
+        unsafe {
+            let mut capacity = 0;
+            for (name, size, at) in BATCH_LAYOUT {
+                let a = t3_geometry_get_named_attribute(geo.ptr, name.as_ptr());
+                if a.is_null() {
+                    return;
+                }
+                let a = &mut *a;
+                capacity = a.count as usize;
+                let out = std::slice::from_raw_parts_mut(a.array as *mut f32, capacity * size);
+                for (i, row) in array.chunks_exact(BATCH_STRIDE).take(capacity).enumerate() {
+                    out[i * size..(i + 1) * size].copy_from_slice(&row[at..at + size]);
+                }
+                a.version = a.version.wrapping_add(1);
+            }
+            im.count = (num(g.get("instanceCount"), 0.0) as i32).clamp(0, capacity as i32);
+            (*(im as *mut t3_instanced_mesh as *mut t3_object)).frustum_culled = false;
+        }
     }
 
     /// An InstancedMesh's count, matrices and colours.
@@ -904,6 +1087,7 @@ impl Drop for Host {
             for (_, t) in self.textures.drain() {
                 t3_release(t.ptr as *mut c_void);
             }
+            t3_release(self.sprite as *mut c_void);
             t3_renderer_destroy(self.r);
             if let Some(o) = self.out.take() {
                 release_texture_view(o.handle);

@@ -55,7 +55,8 @@ cargo, and don't touch the vectors.
 2. Also done: wireframe (fork 80196a1), wired material maps, Heightfield 3D (the `heightfield` and
    `heightwire` extensions), so Neon Hills is whole; and live fetches without a timeout no longer
    abort (Animated Model 3D loads on the wall clock).
-3. Next: Spark Fountain needs three.quarks' sprites (a ShaderMaterial). Splat Galaxy needs splats.
+3. Also done: Particles 3D's sparks (the `quarks` extension), so Spark Fountain is whole.
+   Next: Splat Galaxy needs splats.
    Also still missing: an HDRI (an RGBE loader), Render 3D's depth output, mipmaps for wired maps.
 4. Hold the upstream three.c PRs (the fork's MSAA commit 6908321, the runtime extension
    builder 80d259b, and wireframe 80196a1). three.c's test suite needs Linux

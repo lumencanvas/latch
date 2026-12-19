@@ -89,8 +89,19 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
   r187 drops the bump for wireframes; WebGL keeps it). The host fills each material's map and
   scales from a hook. Neon Hills draws whole. Pixel cases `heightfield` and `heightfield-wire`.
 
-Next, most flows first: quarks' sprites (spark-fountain: a ShaderMaterial three.c has no program
-for), splats (splat-galaxy), then an HDRI and Render 3D's depth output.
+- **Particles 3D's sparks**: a three.quarks batch now keeps `instanceCount` as quarks sets it
+  (0 at setup, the live count each update, 0 for a batch with no system), on both sides, and the
+  native store keeps the instance buffer itself (`buffers.instance`, not described). The host
+  makes each `VFXBatch` an InstancedMesh of quarks' quad, each particle a copy whose five
+  attributes (`offset`, `rotation`, `size`, `uvTile`, `color` as `particleColor`) are split from
+  the interleaved buffer, drawn by the `quarks` extension (quarks' `SpriteBatch` shader: billboard
+  in view space, colour times sprite, unencoded as quarks' fragment is) with the node's 64×64
+  radial-gradient sprite made natively. The scene reader now follows items inside a plain object
+  (a ShaderMaterial's `uniforms.map`). Pixel case `particles` (Spark Fountain's system stepped a
+  second): every spark where Chrome's is; each a little brighter and wider, because additive
+  sprites blend in linear light here and encoded in WebGL (N9 §2). Spark Fountain draws whole.
+
+Next, most flows first: splats (splat-galaxy), then an HDRI and Render 3D's depth output.
 
 ## 2026-12-19 (late morning): Audio Player natively (branch `rust-rework`)
 
