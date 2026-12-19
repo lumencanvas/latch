@@ -1158,7 +1158,7 @@ impl Gfx for Renderer {
             return None;
         }
         let host = three.get_or_insert_with(|| crate::gpu3d::Host::new(&gpu.device, &gpu.queue));
-        let drawn = host.draw(&gpu.device, d, w as u32, h as u32)?;
+        let drawn = host.draw(&gpu.device, &gpu.queue, d, w as u32, h as u32)?;
         if d.target.is_none() {
             three_owners.insert(d.owner.to_owned());
         }

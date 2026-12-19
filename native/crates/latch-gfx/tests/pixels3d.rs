@@ -19,7 +19,7 @@
 
 #![cfg(feature = "gpu")]
 
-use latch_core::gfx::{Gfx, ThreeDraw};
+use latch_core::gfx::{Gfx, PostEffects, ThreeDraw};
 use latch_core::three::Three;
 use latch_core::three::describe::Ids;
 use latch_core::three::environment::EnvSettings;
@@ -43,8 +43,24 @@ const CASES: &[(&str, Held)] = &[
     ("aces", Held { past1: 9.0, past8: 6.0 }),
     ("room", Held { past1: 9.0, past8: 3.5 }),
     ("sky", Held { past1: 38.0, past8: 8.0 }),
+    ("effects", Held { past1: 14.0, past8: 0.5 }),
     ("clear", Held { past1: 120.0, past8: 100.0 }),
 ];
+
+/// Render 3D's effects as `readPostFx` reads the case's controls (`fx`), numbers as given.
+fn post_effects(json: &serde_json::Value) -> Option<PostEffects> {
+    let fx = json.get("fx").filter(|f| f.is_object())?;
+    let on = |k: &str| fx[k].as_bool() == Some(true);
+    let n = |k: &str| fx[k].as_f64().unwrap();
+    let (w, h) = (json["size"][0].as_f64().unwrap(), json["size"][1].as_f64().unwrap());
+    Some(PostEffects {
+        size: [Value::Num(w), Value::Num(h)],
+        ao: None,
+        dof: on("dof").then(|| [n("focus"), n("aperture") / 1000.0, n("maxBlur"), w / h]),
+        bloom: on("bloom").then(|| [n("bloomStrength"), n("bloomRadius"), n("bloomThreshold")]),
+        vignette: on("vignette").then(|| n("vignetteAmount")),
+    })
+}
 
 fn tagged(j: &serde_json::Value) -> Value {
     latch_value::tagged::decode(j).expect("a tagged value")
@@ -85,7 +101,7 @@ fn render_3d_matches_the_app() {
             size,
             tone_mapping: json["toneMapping"].as_f64().unwrap(),
             exposure: json["exposure"].as_f64().unwrap(),
-            effects: None,
+            effects: post_effects(&json),
             owner: "px",
         };
         let Some((texture, _)) = r.three_render(&draw) else {

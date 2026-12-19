@@ -13,6 +13,8 @@ mod env3d;
 pub mod environment3d;
 pub mod frames;
 pub mod fx;
+#[cfg(feature = "gpu")]
+mod fx3d;
 pub mod glsl;
 #[cfg(feature = "gpu")]
 pub mod gpu;

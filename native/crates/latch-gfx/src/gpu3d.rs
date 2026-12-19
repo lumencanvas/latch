@@ -42,7 +42,7 @@ const RGBA8: i32 = 0x16;
 struct Out {
     texture: wgpu::Texture,
     handle: ffi::WGPUTextureView,
-    _view: wgpu::TextureView,
+    view: wgpu::TextureView,
 }
 
 /// What a mirrored object was made as: a mesh-like one with the three.c geometry and material it
@@ -83,6 +83,8 @@ pub(crate) struct Host {
     said: HashSet<String>,
     /// Environment 3D's PMREMs (`Gfx::three_environment`).
     envs: crate::env3d::Envs,
+    /// Render 3D's post effects, made on the first draw with them.
+    fx: Option<crate::fx3d::Fx>,
 }
 
 // Safety: three.c's objects are reached only through the host, by whoever holds it, and every
@@ -173,6 +175,7 @@ impl Host {
             geometries: HashMap::new(),
             said: HashSet::new(),
             envs: crate::env3d::Envs::new(),
+            fx: None,
         }
     }
 
@@ -217,11 +220,19 @@ impl Host {
 
     /// Draws `d` at `w` × `h`: three.c's picture, rows top first, colours as drawn (premultiplied
     /// by their alpha, as a WebGL canvas holds them). `None` when the scene or camera isn't one.
-    pub(crate) fn draw(&mut self, device: &wgpu::Device, d: &ThreeDraw<'_>, w: u32, h: u32) -> Option<wgpu::Texture> {
+    pub(crate) fn draw(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        d: &ThreeDraw<'_>,
+        w: u32,
+        h: u32,
+    ) -> Option<wgpu::Texture> {
         let _one = THREE_C.lock().unwrap_or_else(|e| e.into_inner());
-        if d.effects.is_some() {
-            self.say("Render 3D's effects (bloom, depth of field, AO, vignette) aren't drawn natively yet".into());
+        if d.effects.as_ref().is_some_and(|e| e.ao.is_some()) {
+            self.say("Render 3D's ambient occlusion isn't drawn natively yet".into());
         }
+        let fx = d.effects.as_ref().filter(|e| e.dof.is_some() || e.bloom.is_some() || e.vignette.is_some());
         self.output(device, w, h);
         self.sweep(d.three);
         let mut seen = HashSet::new();
@@ -236,8 +247,47 @@ impl Host {
             if cam.type_ != T3_PERSPECTIVE_CAMERA && cam.type_ != T3_ORTHOGRAPHIC_CAMERA {
                 return None;
             }
-            t3_renderer_set_tone_mapping(self.r, d.tone_mapping as t3_tone_mapping, d.exposure as f32);
-            t3_renderer_render(self.r, scene as *mut t3_scene, camera as *mut t3_camera);
+            match fx {
+                None => {
+                    t3_renderer_set_tone_mapping(self.r, d.tone_mapping as t3_tone_mapping, d.exposure as f32);
+                    t3_renderer_render(self.r, scene as *mut t3_scene, camera as *mut t3_camera);
+                }
+                Some(e) => {
+                    // The composer's render pass: into its half-float target in linear light, not
+                    // tone mapped (three tone maps only on the way to the screen), then the passes.
+                    let post = self.fx.get_or_insert_with(|| crate::fx3d::Fx::new(device));
+                    let (color, depth) = post.scene(device, w, h);
+                    let (color, depth) = (texture_view_handle(color), texture_view_handle(depth));
+                    let mut target: t3_external_target = std::mem::zeroed();
+                    target.color = color as usize;
+                    target.depth = depth as usize;
+                    target.color_format = ffi::WGPUTextureFormat_RGBA16Float as i32;
+                    target.depth_format = ffi::WGPUTextureFormat_Depth32Float as i32;
+                    target.samples = 1;
+                    target.clear_depth = 1.0;
+                    (target.w, target.h) = (w as i32, h as i32);
+                    t3_renderer_set_tone_mapping(self.r, T3_NO_TONE_MAPPING, 1.0);
+                    t3_renderer_set_output_color_space(self.r, T3_LINEAR_SRGB_COLOR_SPACE);
+                    t3_renderer_set_external_target(self.r, &target);
+                    t3_renderer_render(self.r, scene as *mut t3_scene, camera as *mut t3_camera);
+                    t3_renderer_set_external_target(self.r, std::ptr::null());
+                    t3_renderer_set_output_color_space(self.r, T3_SRGB_COLOR_SPACE);
+                    release_texture_view(color);
+                    release_texture_view(depth);
+                    let cam = &*(camera as *const t3_camera);
+                    let perspective = if cam.base.type_ == T3_PERSPECTIVE_CAMERA { 1.0 } else { 0.0 };
+                    let settings = crate::fx3d::Settings {
+                        dof: e.dof.map(|v| (v.map(|x| x as f32), [cam.near, cam.far, perspective])),
+                        bloom: e.bloom.map(|v| v.map(|x| x as f32)),
+                        vignette: e.vignette.map(|v| v as f32),
+                        tone_mapping: d.tone_mapping as i32,
+                        exposure: d.exposure as f32,
+                    };
+                    if let (Some(post), Some(out)) = (self.fx.as_mut(), self.out.as_ref()) {
+                        post.run(device, queue, &out.view, &settings);
+                    }
+                }
+            }
             // three.c keeps the first problem it noted (a material it has no program for, say) for
             // good: the draw went on without what it names.
             let error = t3_renderer_last_error(self.r);
@@ -278,7 +328,7 @@ impl Host {
             t3_renderer_set_size(self.r, w as i32, h as i32);
             t3_renderer_wgpu_set_output(self.r, handle as *mut c_void, RGBA8);
         }
-        if let Some(old) = self.out.replace(Out { texture, handle, _view: view }) {
+        if let Some(old) = self.out.replace(Out { texture, handle, view }) {
             // Safety: the handle `texture_view_handle` gave, no longer set on the renderer.
             unsafe { release_texture_view(old.handle) };
         }
