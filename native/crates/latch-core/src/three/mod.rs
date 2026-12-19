@@ -556,6 +556,34 @@ impl Three {
         geometry
     }
 
+    /// A geometry of `kind` made from its vertices (`TextGeometry`'s, or an empty
+    /// `new THREE.BufferGeometry()`): its attributes in the order given (name, item size, values),
+    /// its draw range all of it, its groups (start, count, material index); the arrays kept as
+    /// `buffers` for the renderer and Pick.
+    pub fn attribute_geometry(
+        &mut self,
+        kind: &str,
+        attributes: Vec<(&str, usize, Vec<f32>)>,
+        groups: &[[f64; 3]],
+    ) -> u32 {
+        let geometry = self.insert(Item { kind: kind.into(), props: Map::new(), parent: None, children: Vec::new() });
+        let (mut attrs, mut buffers) = (Map::new(), Map::new());
+        for (name, item_size, values) in attributes {
+            attrs.insert(name.into(), attribute(item_size, &values));
+            buffers.insert(name.into(), Value::f32s(values));
+        }
+        if let Some(g) = self.get_mut(geometry) {
+            g.set("attributes", Value::object(attrs));
+            g.set("drawRange", Value::array(vec![Value::Num(0.0), Value::Num(f64::INFINITY)]));
+            if !groups.is_empty() {
+                let gs = groups.iter().map(|g| Value::array(g.iter().map(|x| Value::Num(*x)).collect())).collect();
+                g.set("groups", Value::array(gs));
+            }
+            g.set("buffers", Value::object(buffers));
+        }
+        geometry
+    }
+
     /// `new THREE.GridHelper(size, divisions, color1, color2)`: lines in the XZ plane, the middle
     /// ones in `color1`; its geometry's arrays are kept (`buffers`) for the renderer.
     pub fn grid_helper(&mut self, size: f64, divisions: f64, color1: f64, color2: f64) -> u32 {

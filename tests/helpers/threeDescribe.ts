@@ -11,7 +11,9 @@
  *
  * A geometry made from parameters is described by them, and by what was applied to it since
  * (`applied`, the matrix's elements: `rotateX`, `translate` and the rest go through
- * `applyMatrix4`, which is watched here), so a native node need not build its vertices.
+ * `applyMatrix4`, which is watched here), so a native node need not build its vertices. One made
+ * from shapes (Text 3D's `TextGeometry`, whose parameters are its glyphs' shapes and its font) is
+ * described by its attributes, which the native node builds.
  */
 import * as THREE from 'three'
 
@@ -168,7 +170,7 @@ export function describeThree(v: object, ids: ThreeIds, enc: Enc, written = new 
   if (t.isBufferGeometry) {
     const g = v as THREE.BufferGeometry & { parameters?: Record<string, unknown> }
     out.kind = g.type
-    if (g.parameters) {
+    if (g.parameters && !('shapes' in g.parameters)) {
       const p: Record<string, unknown> = {}
       for (const [k, x] of Object.entries(g.parameters)) {
         if (x instanceof THREE.Vector2 || x instanceof THREE.Vector3) p[k] = vec(x, enc)

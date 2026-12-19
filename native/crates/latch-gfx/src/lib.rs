@@ -26,6 +26,7 @@ pub mod shader;
 pub mod shapes3d;
 pub mod snapshot;
 pub mod stream_deck;
+pub mod text3d;
 pub mod text_overlay;
 pub mod texture_to_data;
 pub mod three3d;
@@ -41,6 +42,7 @@ pub const NODES: &[&[Ported]] = &[
     environment3d::NODES,
     pick3d::NODES,
     shapes3d::NODES,
+    text3d::NODES,
     effects::NODES,
     outputs::NODES,
     shader::NODES,

@@ -6,6 +6,62 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-18 (late night, 2): Text 3D; 329 node types, 65 flows (branch `rust-rework`)
+
+- **Text 3D** (`latch-gfx/src/text3d/`): the font read as opentype.js 2.0 reads it (`font.rs`:
+  TTF and WOFF, its tables inflated with miniz_oxide as tinf does; cmap formats 0 in Mac Roman, 4,
+  12 and 13; head, hhea, maxp, post, loca, glyf with composites, hmtx; then `addGlyphNames`'
+  checks), each glyph turned into three's typeface glyph (`typefaceGlyph`), then three r187's
+  `createPaths`, `ShapePath.toShapes`, `ExtrudeGeometry` (bevels, the lids triangulated from the
+  contracted contour as r187 does, world UVs) and earcut 3.0 (`earcut.rs`, a literal port), then
+  `computeVertexNormals` and the node's `translate`. All of it in three's order, f64 as three's
+  arrays, f32 where its attributes store them.
+- Checked first against the app on every glyph of the built-in font (561, U+0020 to U+024F) and
+  eight texts (sizes 0.01 to 100, depth 0, bevel, 1 to 32 segments, rows, each alignment):
+  positions, UVs and normals bit for bit (a normal's zero sign aside, which the description's
+  hash folds).
+- The built-in font (JetBrains Mono, OFL: `latch-gfx/fonts/OFL.txt`) is compiled in. The app
+  fetches it on first use; its recorders load it first (`prepare`, from the bundled file), so both
+  start with it.
+- A Font URL is fetched once it has stayed 0.6 s and is tried again 10 s after it failed. The
+  fonts are a `Shared` (`Fonts`), moved on between frames and at the node's run. A failure is
+  stamped with the frame's first `Date.now()`: the app's `failedAt` is set in the fetch's
+  reaction, before the frame, on the frame's clock, unrecorded.
+- The recorder: loadFont awaits `import('opentype.js')` before it fetches, which a browser
+  resolves after the frame's tasks. Text 3D now runs `settled` in the net stories
+  (`LAZY_NODES`), so its fetch is the frame's that asked, as natively. threeDescribe.ts describes a
+  geometry made from shapes by its attributes.
+- `primitive` takes a geometry closure (`primitive_with`), fallible as `makeGeometry` is: the
+  material is made first. `Three::attribute_geometry` builds an attribute geometry. Pick 3D now
+  tests text natively, and an empty `BufferGeometry` is hit by nothing, as three's raycast has it.
+- Stories: a WOFF by URL through the settle wait, new words and rows, bevel, alignments, wired
+  values, the built-in font and back (waited for, not fetched again), blank text, Stop; the same
+  font as a TTF; a 404 kept for 10 s and retried into a failed fetch; typing a URL; one that isn't
+  a whole address; ten files opentype.js refuses (each message matched: a signature, too short,
+  WOFF2, a flavor, the head's magic, no name table, no outlines, a broken deflate, a table past
+  the end, no head); cmaps of formats 12, 13 and 0 (one reaching the glyphs past hmtx's last
+  advance), and three it refuses; and a TTF of drawn glyphs (a long loca) with outlines the
+  built-in font lacks: straight edges through a point and edges doubling back, upright and level
+  (r187's collinear bevel cases), squares nested two of one turning and two of the other (the
+  innermost is a hole of the outermost, past two left out), and a contour whose box's middle is
+  outside it. 1962 frames, 1877 exact and 85 within an ulp (the default material's colour
+  through `Math.pow`, `Parity::Ulps(4)` as the other primitives). The gallery's title-3d: 3600
+  outputs, 3591 exact, 9 within tolerance.
+- Sabotage, batched: a failure stamped early (29 frames differ), Mac Roman's upper half dropped
+  (5), format 12 not stepped (1), no point merge (1767), the side wall's axis tie (3), holes not
+  sorted for earcut (56); then, once stories reached them, a composite's dy, the advance carried
+  past hmtx, the collinear sign test, a hole's excluded container and the interior point's row
+  (2, 1, 2, 3 and 3). Not observable: earcut's z-order hash (it only speeds the same ear test) and
+  `typed` reset on Stop (the replay makes the node again).
+- A flake seen once, under load (a sabotage run beside a recording): Schedule's grid case
+  `0 0 30 2 *` read "the pattern took longer than 1 s to read" (croner in QuickJS has a 1 s
+  budget, and that pattern searches years for a 30 February). Not seen in a gates run.
+- Not the app's: a CFF font (an OTF) is refused natively ("Text 3D reads TrueType outlines
+  natively"); a malformed font fails natively only as far as Text 3D reads it (opentype.js also
+  reads its name, OS/2, kern and layout tables); a corrupt deflate stream that tinf would accept
+  past the table's length; a surrogate pair cut by the 2000-character cap (the app draws its half
+  as the missing glyph; dropped natively).
+
 ## 2026-12-18 (late night): Bellows Workstation on bellows' clock; 328 node types, 64 flows (branch `rust-rework`)
 
 - **Bellows Workstation** (`audio/workstation/`): the composer (seeded mulberry32 streams, the

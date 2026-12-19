@@ -182,15 +182,26 @@ fn geometry(three: &mut Three, kind: &str, given: &[Value]) -> u32 {
     g
 }
 
-/// `updatePrimitiveMesh` (registry/3d/shared.ts): the node's mesh, its geometry rebuilt only when
-/// `key` (its parameters) changes, its material the wired one or its own default (whose colour
-/// follows the control), moved to the wired position.
+/// `updatePrimitiveMesh` (registry/3d/shared.ts) with a parametric geometry of `kind`.
 pub(crate) fn primitive(
     ctx: &mut Ctx<'_>,
     key: String,
     kind: &str,
     params: &[Value],
     double_sided: bool,
+) -> Result<Outputs, NodeError> {
+    primitive_with(ctx, key, double_sided, |three| Ok(geometry(three, kind, params)))
+}
+
+/// `updatePrimitiveMesh` (registry/3d/shared.ts): the node's mesh, its geometry made (`make`) only
+/// when `key` (its parameters) changes, its material the wired one or its own default (whose
+/// colour follows the control), moved to the wired position. A `make` that fails leaves the
+/// material made and the mesh as it was, as a `makeGeometry` that throws does.
+pub(crate) fn primitive_with(
+    ctx: &mut Ctx<'_>,
+    key: String,
+    double_sided: bool,
+    make: impl FnOnce(&mut Three) -> Result<u32, NodeError>,
 ) -> Result<Outputs, NodeError> {
     let id = ctx.node_id.to_owned();
     let hex = ctx.control_or("color", Value::Str("#808080".into()));
@@ -230,7 +241,7 @@ pub(crate) fn primitive(
 
     let mesh = match three.node_objects.get(&id).copied().filter(|m| three.get(*m).is_some_and(|i| i.kind == "Mesh")) {
         None => {
-            let g = geometry(three, kind, params);
+            let g = make(three)?;
             let mesh = three.make("Mesh");
             if let Some(m) = three.get_mut(mesh) {
                 m.set("geometry", handle(g));
@@ -245,7 +256,7 @@ pub(crate) fn primitive(
         Some(mesh) => {
             if three.geo_keys.get(&id) != Some(&key) {
                 let old = three.get(mesh).and_then(|m| id_of(m.get("geometry")));
-                let g = geometry(three, kind, params);
+                let g = make(three)?;
                 if let Some(m) = three.get_mut(mesh) {
                     m.set("geometry", handle(g));
                 }

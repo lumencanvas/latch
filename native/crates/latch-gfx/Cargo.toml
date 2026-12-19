@@ -13,6 +13,8 @@ latch-core.workspace = true
 latch-defs.workspace = true
 serde_json.workspace = true
 indexmap.workspace = true
+# WOFF fonts' tables (Text 3D), inflated as opentype.js's tinf does.
+miniz_oxide = "0.9"
 # The renderer (`gpu`): wgpu on Metal, Vulkan, GL or DX12, shaders through naga's GLSL front end.
 wgpu = { version = "31.0.1", optional = true, default-features = false, features = ["std", "metal", "vulkan", "gles", "dx12", "wgsl", "naga-ir"] }
 naga = { version = "31.0.1", optional = true, features = ["glsl-in"] }

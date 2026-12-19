@@ -518,6 +518,16 @@ fn buffer_geometry(item: &Item) -> Option<Built> {
         Some(p) => p,
         None => {
             let Value::Object(attrs) = item.get("attributes") else { return None };
+            // No vertices (`new THREE.BufferGeometry()`): its bounding sphere is empty, so no ray
+            // meets it.
+            if attrs.get("position").is_none() {
+                return Some(Built {
+                    position: Vec::new(),
+                    index: None,
+                    draw: (0.0, f64::INFINITY),
+                    groups: Vec::new(),
+                });
+            }
             let Some(Value::Object(pos)) = attrs.get("position") else { return None };
             if pos.get("itemSize").and_then(Value::as_num) != Some(3.0) {
                 return None;
@@ -586,7 +596,7 @@ pub fn build(item: &Item) -> Result<Built, String> {
             param(p, "radius", 1.0),
             param(p, "detail", 0.0),
         ),
-        "BufferGeometry" => buffer_geometry(item),
+        "BufferGeometry" | "TextGeometry" => buffer_geometry(item),
         _ => None,
     };
     let Some(mut built) = built else { return Err(format!("Pick 3D can't test a {} natively yet", item.kind)) };

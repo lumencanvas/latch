@@ -2623,6 +2623,7 @@ dependencies = [
  "latch-core",
  "latch-defs",
  "latch-value",
+ "miniz_oxide 0.9.1",
  "naga",
  "pollster",
  "serde_json",

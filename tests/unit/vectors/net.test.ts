@@ -257,6 +257,12 @@ const usesConduyt = (story: Step[]): boolean =>
 const AUDIO_NODES = new Set(['audio-output', 'bellows-instrument', 'synth', 'poly-voice', 'bellows-reverb', 'bellows-modulation', 'bellows-delay', 'bellows-dynamics', 'bellows-filter', 'bellows-saturator', 'bellows-eq', 'bellows-spectral', 'bellows-workstation'])
 /** Nodes on a worklet of LATCH's own (an audio tap, the Looper's), made after their first frame. */
 const WORKLET_NODES = new Set(['loudness', 'key-detect', 'audio-features', 'looper', 'audio-code'])
+/**
+ * Nodes whose loads `import()` a library before they fetch (Text 3D's opentype.js). The browser
+ * resolves that once the frame's tasks have run, before the next frame; settled, the fetch is the
+ * frame's that asked for it, as the native port makes it then.
+ */
+const LAZY_NODES = new Set(['text-3d'])
 const usesBluetooth = (story: Step[]): boolean => story.some((s) => s.net?.some((e) => 'bleDevice' in e))
 
 /**
@@ -503,7 +509,7 @@ describe.skipIf(!recorder)('network stories', () => {
                 ? { node: step.before.node, id: beforeId, controls: step.before.controls }
                 : undefined
             const hold = { ms: 0 }
-            const run = bluetooth ? held(paired, hold) : conduyt || files || audio || WORKLET_NODES.has(id) ? settled(paired) : paired
+            const run = bluetooth ? held(paired, hold) : conduyt || files || audio || WORKLET_NODES.has(id) || LAZY_NODES.has(id) ? settled(paired) : paired
             fake.framing = true
             try {
               nodeThrew = true
