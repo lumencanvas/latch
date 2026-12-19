@@ -28,10 +28,10 @@ import {
   spellOut,
   toIPA,
   year,
-  type Syllable,
 } from 'bellows-voice/text'
 import { sungEvents, vocalGlideLead, VOCAL_PLAN_LEAD } from 'bellows-voice'
 import { cmudict } from 'bellows-voice/dict'
+import { speechLineOf } from '../../helpers/voiceLines'
 
 const dir = process.env.LATCH_VECTORS
 
@@ -331,21 +331,3 @@ describe.skipIf(!dir)('bellows-voice timing', () => {
     write('beat', cases)
   })
 })
-
-/** speech-line.ts's speechLine, from the package's exports (it isn't one). */
-function speechLineOf(text: string, opts: { accent?: string; hz?: number; rate?: number; breath?: 'between' | 'all' | 'none' }) {
-  const IPA_SPAN = String.raw`(?<![\p{L}\p{M}\p{N}])\/(?![\s/])[^/\n\r]*(?<!\s)\/`
-  const PHRASE = new RegExp('(?:' + IPA_SPAN + '|[^.!?;:,\\n])+[.!?;:,\\n]*', 'gu')
-  const accent = resolveAccent(opts.accent)
-  const syllables: Syllable[] = []
-  const questions: boolean[] = []
-  for (const m of spellOut(text).matchAll(PHRASE)) {
-    const part = lyricsToSyllables(m[0], { numbers: false, accent, reduce: true })
-    if (part.length === 0) continue
-    part[part.length - 1].phraseEnd = true
-    syllables.push(...part)
-    questions.push(m[0].includes('?'))
-  }
-  const plan = speechPlan(syllables, { hz: opts.hz ?? 115, rate: opts.rate, prosody: accent.prosody, breath: opts.breath }, questions)
-  return { syllables: plan.syllables, notes: plan.notes.map((n) => ({ hz: n.rest ? null : n.hz, dur: n.dur })) }
-}

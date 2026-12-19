@@ -14,6 +14,7 @@
 
 use crate::ffi;
 use crate::message::{FxSpec, Message, Zone};
+use crate::vocal::{self, VoicePool};
 use latch_value::{Map, Value};
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -172,24 +173,27 @@ fn seed_fits(seed: &Value) -> Option<Vec<u8>> {
     Some(units.into_iter().map(|u| u as u8).chain([0]).collect())
 }
 
-/// A unit the module calls back for. Natively only a direct input is one.
+/// A unit the module calls back for: a direct input, or a vocal channel's voices.
 enum Foreign {
     Input(usize),
+    Vocal(Box<VoicePool>),
 }
 
 /// The foreign units and the direct inputs of the block being rendered: what the module's
-/// callbacks reach, through [`HOSTED`], while it renders.
+/// callbacks reach, through [`HOSTED`], while it renders or takes a channel's param or a panic.
 #[derive(Default)]
 struct Hosted {
     held: Vec<Option<Foreign>>,
     free: Vec<usize>,
+    /// The module's param names by id (`WasmKernel.names`), which a foreign param names its param by.
+    names: Vec<String>,
     /// Direct input `k` (1 based) at `k - 1`: its channels for this block, none when unconnected.
     inputs: Vec<Vec<Vec<f32>>>,
     block: usize,
 }
 
 thread_local! {
-    static HOSTED: Cell<*const Hosted> = const { Cell::new(std::ptr::null()) };
+    static HOSTED: Cell<*mut Hosted> = const { Cell::new(std::ptr::null_mut()) };
 }
 
 /// A built effect: the module's, with its unit's param indices.
@@ -220,7 +224,6 @@ pub struct Kernel {
     k: *mut ffi::K,
     sample_rate: f64,
     block: usize,
-    names: Vec<String>,
     name_ids: HashMap<String, c_int>,
     index_ids: HashMap<u64, c_int>,
     index_of_name: HashMap<String, f64>,
@@ -286,7 +289,6 @@ impl Kernel {
             k,
             sample_rate,
             block,
-            names: Vec::new(),
             name_ids: HashMap::new(),
             index_ids: HashMap::new(),
             index_of_name: HashMap::new(),
@@ -338,8 +340,8 @@ impl Kernel {
         if let Some(&id) = self.name_ids.get(name) {
             return id;
         }
-        let id = self.names.len() as c_int;
-        self.names.push(name.to_string());
+        let id = self.hosted.names.len() as c_int;
+        self.hosted.names.push(name.to_string());
         self.name_ids.insert(name.to_string(), id);
         for u in engines() {
             if let Some(&i) = u.names.get(name) {
@@ -352,7 +354,7 @@ impl Kernel {
     fn bind_id(&mut self, id: c_int, name: &str) {
         let canon = self.name_id(name);
         unsafe { ffi::bw_k_name_canon(id, canon) };
-        self.names[id as usize] = name.to_string();
+        self.hosted.names[id as usize] = name.to_string();
         for u in engines() {
             unsafe { ffi::bw_k_name_unit(id, u.index, u.names.get(name).copied().unwrap_or(-1)) };
         }
@@ -362,14 +364,21 @@ impl Kernel {
         if let Some(&id) = self.index_ids.get(&key(index)) {
             return id;
         }
-        let id = self.names.len() as c_int;
-        self.names.push(String::new());
+        let id = self.hosted.names.len() as c_int;
+        self.hosted.names.push(String::new());
         self.index_ids.insert(key(index), id);
         if let Some(name) = self.param_names.get(&key(index)).cloned() {
             self.index_of_name.insert(name.clone(), index);
             self.bind_id(id, &name);
         }
         id
+    }
+
+    /// Runs a call into the module that may call back for a foreign unit, with [`HOSTED`] set.
+    fn hosting(&mut self, f: impl FnOnce(*mut ffi::K)) {
+        HOSTED.with(|h| h.set(&mut *self.hosted));
+        f(self.k);
+        HOSTED.with(|h| h.set(std::ptr::null_mut()));
     }
 
     fn hold(&mut self, f: Foreign) -> usize {
@@ -440,7 +449,8 @@ impl Kernel {
                     }
                     let cid = self.id_of(*id);
                     let nid = self.name_id(name);
-                    unsafe { ffi::bw_k_channel_param(k, cid, nid, *value) };
+                    let value = *value;
+                    self.hosting(|k| unsafe { ffi::bw_k_channel_param(k, cid, nid, value) });
                 }
             }
             Message::ChannelGain { id, gain } => {
@@ -508,7 +518,7 @@ impl Kernel {
                 self.set_bank(format!("granular:{bank_id}"), "granular", bank);
             }
             Message::DefOp { .. } => return Err("bellows: a native kernel can't play JavaScript DSP (defOp)".into()),
-            Message::Panic => unsafe { ffi::bw_k_panic(k) },
+            Message::Panic => self.hosting(|k| unsafe { ffi::bw_k_panic(k) }),
         }
         Ok(())
     }
@@ -529,7 +539,16 @@ impl Kernel {
         input: Option<usize>,
     ) -> Result<(), String> {
         let empty = Map::new();
+        let mut vocal: Option<VoicePool> = None;
         let (unit_ref, bank_ref, params, seed) = match engine {
+            Some((engine_id, params, seed, polyphony))
+                if !self.banks.contains_key(engine_id.as_str()) && engine_id == vocal::ENGINE_ID =>
+            {
+                // bellows-voice's engine, a plugin's: its voices in a pool the module calls back to.
+                vocal =
+                    Some(VoicePool::new(self.sample_rate, params, seed, polyphony).map_err(|e| format!("Error: {e}"))?);
+                (None, std::ptr::null_mut(), params, vec![0])
+            }
             Some((engine_id, params, seed, _)) => {
                 let (u, bank) = match self.banks.get(engine_id.as_str()) {
                     Some(b) => (b.unit, b.reference),
@@ -569,9 +588,14 @@ impl Kernel {
                     .collect();
                 (u.index, to_int32(polyphony), voice_variant(u, params), vals)
             }
+            None if vocal.is_some() => (-1, 0, 0, Vec::new()),
             None => (-2, 0, 0, Vec::new()),
         };
-        let handle = input.map(|i| self.hold(Foreign::Input(i)));
+        let handle = match (input, vocal) {
+            (Some(i), _) => Some(self.hold(Foreign::Input(i))),
+            (None, Some(pool)) => Some(self.hold(Foreign::Vocal(Box::new(pool)))),
+            (None, None) => None,
+        };
         let cid = self.id_of(id);
         let ok = unsafe {
             ffi::bw_k_channel(
@@ -690,9 +714,7 @@ impl Kernel {
         if self.input_count > 0 {
             self.hosted.inputs = inputs.map(|i| i.to_vec()).unwrap_or_default();
         }
-        HOSTED.with(|h| h.set(&*self.hosted));
-        unsafe { ffi::bw_k_process(self.k) };
-        HOSTED.with(|h| h.set(std::ptr::null()));
+        self.hosting(|k| unsafe { ffi::bw_k_process(k) });
         unsafe {
             out_l[..n].copy_from_slice(std::slice::from_raw_parts(ffi::bw_k_out(self.k, 0), n));
             out_r[..n].copy_from_slice(std::slice::from_raw_parts(ffi::bw_k_out(self.k, 1), n));
@@ -722,7 +744,7 @@ impl Drop for Kernel {
             }
         }
         // Installed effects went with the kernel (a slot only points at its effect).
-        NAMES_WRITTEN.fetch_max(self.names.len(), Ordering::Relaxed);
+        NAMES_WRITTEN.fetch_max(self.hosted.names.len(), Ordering::Relaxed);
         release();
     }
 }
@@ -843,34 +865,58 @@ fn sampler_bank(zones: &[Zone]) -> Result<*mut ffi::Bank, String> {
     Ok(bank)
 }
 
-fn hosted<R>(f: impl FnOnce(&Hosted) -> R) -> Option<R> {
+fn hosted<R>(f: impl FnOnce(&mut Hosted) -> R) -> Option<R> {
     let p = HOSTED.with(Cell::get);
-    if p.is_null() { None } else { Some(f(unsafe { &*p })) }
+    if p.is_null() { None } else { Some(f(unsafe { &mut *p })) }
 }
 
-// The module's callbacks to the host for its foreign units. Natively the only one is a direct
-// input (`InputSource`): no notes, no params, its sound the input added in.
+/// A vocal channel's pool, for a handle the module calls back with.
+fn pool_at(hosted: &mut Hosted, h: c_int) -> Option<&mut VoicePool> {
+    match hosted.held.get_mut(usize::try_from(h).ok()?) {
+        Some(Some(Foreign::Vocal(pool))) => Some(pool),
+        _ => None,
+    }
+}
+
+// The module's callbacks to the host for its foreign units: a direct input (`InputSource`: no
+// notes, no params, its sound the input added in) or a vocal channel's pool.
 #[unsafe(no_mangle)]
-pub extern "C" fn host_ch_on(_h: c_int, _note: f64, _freq: f64, _vel: f64, _frame: f64) {}
+pub extern "C" fn host_ch_on(h: c_int, note: f64, freq: f64, vel: f64, frame: f64) {
+    hosted(|x| pool_at(x, h).map(|p| p.note_on(note, freq, vel, frame)));
+}
 #[unsafe(no_mangle)]
-pub extern "C" fn host_ch_off(_h: c_int, _note: f64) {}
+pub extern "C" fn host_ch_off(h: c_int, note: f64) {
+    hosted(|x| pool_at(x, h).map(|p| p.note_off(note)));
+}
 #[unsafe(no_mangle)]
-pub extern "C" fn host_ch_alloff(_h: c_int) {}
+pub extern "C" fn host_ch_alloff(h: c_int) {
+    hosted(|x| pool_at(x, h).map(|p| p.all_notes_off()));
+}
 #[unsafe(no_mangle)]
-pub extern "C" fn host_ch_param(_h: c_int, _name: c_int, _value: f64) {}
+pub extern "C" fn host_ch_param(h: c_int, name: c_int, value: f64) {
+    hosted(|x| {
+        let index = usize::try_from(name).ok().and_then(|n| x.names.get(n)).map_or(-1, |n| vocal::param_index(n));
+        pool_at(x, h).map(|p| p.set_param(index, value))
+    });
+}
 /// # Safety
 ///
 /// The module calls it while it renders, with `l` and `r` its block's buffers (`block` frames each).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn host_ch_process(h: c_int, l: *mut f32, r: *mut f32, from: c_int, to: c_int) {
     hosted(|hosted| {
+        let n = hosted.block;
+        let (from, to) = (from.max(0), to.max(0).min(n as c_int));
+        if let Some(pool) = pool_at(hosted, h) {
+            unsafe { pool.process(l, r, from, to) };
+            return;
+        }
         let Some(Some(Foreign::Input(input))) = hosted.held.get(h as usize) else { return };
         let Some(bound) = hosted.inputs.get(input - 1) else { return };
         let Some(in_l) = bound.first() else { return };
         let in_r = bound.get(1).unwrap_or(in_l);
-        let n = hosted.block;
         let (l, r) = unsafe { (std::slice::from_raw_parts_mut(l, n), std::slice::from_raw_parts_mut(r, n)) };
-        for i in from.max(0) as usize..(to.max(0) as usize).min(n) {
+        for i in from as usize..to as usize {
             l[i] += in_l.get(i).copied().unwrap_or(f32::NAN);
             r[i] += in_r.get(i).copied().unwrap_or(f32::NAN);
         }

@@ -6,6 +6,25 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-18 (late night, 4): the vocal engine natively (branch `rust-rework`)
+
+- **main moved**: the maintainer's 0ec8ce59 (Pose Estimation follows several people) made CI's
+  merge ref fail the native defs snapshot. Merged main into the branch (72f8fac1) with the defs
+  regenerated; Pose Estimation isn't native.
+- **The vocal engine** (`latch-audio`: `src/vocal.rs`, `cpp/vocal.cpp`, build.rs builds
+  bellows-voice's C++ as its plugin module is): bellows' `VoicePool` over the C++ `VocalVoice`,
+  a foreign channel on the module's callbacks (`Hosted` now carries the param names, and the
+  callbacks' state is set for a channel param and a panic as well as a render).
+- **Checked** by ten `vocal-*` scores in `_audio` (audioKernel.test.ts runs `voice.worklet` after
+  the kernel's script; `tests/helpers/voiceLines.ts` composes speechScore's lines from the
+  exports). Held to 1e-3 RMS and 1e-2 of the peak, not bit for bit: V8's `Math` against musl's,
+  and Node 24 takes `pow` from the platform (`use_std_math_pow`), so no native libm is every
+  recorder's. Measured drift 6e-16 to 1e-3 of the peak; ten sabotages show at 0.088 RMS or more.
+  Plan: `plans/N6_VOICE_2026-12-18.md`.
+- **Next**: the Singer on the native bellows manager, singerManager.ts, bellows-speak and
+  type-to-speak; the probe's frames need modelling in fakeAudio (the recorder's probe node gets
+  none today, so mouth outputs would read 0 on both sides).
+
 ## 2026-12-18 (late night, 3): bellows-voice's text layer natively (branch `rust-rework`)
 
 - **The plan**: `docs/agents/plans/N6_VOICE_2026-12-18.md`. The five voice nodes (bellows-speak,

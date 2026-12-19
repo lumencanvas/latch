@@ -7,12 +7,18 @@
  * (the messages, tagged as the recorders tag values), `<score>.f32` (each block's master left and
  * right, then each direct output's) and `<score>.in.f32` (the direct inputs, when there are any).
  * Only runs with LATCH_VECTORS=<dir>.
+ *
+ * bellows-voice's plugin script runs after the kernel's, as `b.use(voice)` adds it, so its `vocal`
+ * engine plays as the app plays it: a foreign channel, its voices in the glue's TypeScript pool.
+ * The `vocal-*` scores are spoken and sung lines and the pool's steal order.
  */
 import { describe, it } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
 import { listEffects, listEngines } from 'bellowsjs'
+import { voice } from 'bellows-voice'
 import { encodeValue, VECTOR_FORMAT } from '../../helpers/vectorRecorder'
+import { speechEventsOf, sungEventsOf, type LineIds } from '../../helpers/voiceLines'
 
 const dir = process.env.LATCH_VECTORS
 const SR = 48000
@@ -22,6 +28,8 @@ type Msg = Record<string, unknown>
 
 interface Score {
   name: string
+  /** The context's rate (48 kHz when unset). */
+  sampleRate?: number
   blocks: number
   /** Direct inputs (input 1 plays the test signal; the rest are unconnected). */
   inputs?: number
@@ -198,6 +206,73 @@ function scores(): Score[] {
       ]],
     ],
   })
+  out.push(...vocalScores())
+  return out
+}
+
+/** The vocal lines' param indices, interned first. */
+const VOCAL_IDS: LineIds = { phonemeParam: 0, bendParam: 1, nextPhonemeParam: 2, nextInParam: 3 }
+const VOCAL_INTERN: Msg[] = Object.entries({ phoneme: 0, bend: 1, nextPhoneme: 2, nextIn: 3 }).map(([name, index]) => ({ type: 'internParam', name, index }))
+const hz = (midi: number) => 440 * Math.pow(2, (midi - 69) / 12)
+
+function vocalScores(): Score[] {
+  const out: Score[] = []
+  const line = (name: string, events: Msg[], params: Record<string, number>, end: number, sampleRate = SR): Score => ({
+    name: `vocal-${name}`,
+    sampleRate,
+    blocks: Math.ceil(((end + 0.4) * sampleRate) / N),
+    steps: [[0, [...VOCAL_INTERN, { type: 'createChannel', id: 1, engineId: 'vocal', params, seed: 'latch-voice::ch1' }, { type: 'events', events }]]],
+  })
+  // bellows-voice's own gated lines (test/cpp/speech-lines.ts): three bodies, the three glottis models, settings
+  const spoken: Array<[string, string, Parameters<typeof speechEventsOf>[1], number]> = [
+    ['male', 'I parked my car in Harvard Yard.', {}, 48000],
+    ['female', 'She sells sea shells by the seashore.', { voice: { body: 1 } }, 44100],
+    ['child', 'Many men among the moon.', { voice: { body: 2 } }, 48000],
+    ['geometric', 'The quick brown fox.', { voice: { glottis: 0 } }, 48000],
+    ['folds', 'Hello there.', { voice: { glottis: 1 } }, 48000],
+    ['settings', 'A bright day.', { voice: { nasal: 0.5, twang: 0.4, size: 1.1, pharynx: 0.9, ring: 0.5, tuning: 1 } }, 96000],
+    ['narrator', 'Is it 7:30 already? Yes, it is!', { voice: 'narrator-female', accent: 'scottish' }, 48000],
+  ]
+  for (const [name, text, opts, rate] of spoken) {
+    const { params, events, end } = speechEventsOf(text, opts, VOCAL_IDS, 1)
+    out.push(line(name, events as unknown as Msg[], params, end, rate))
+  }
+  const tune = [72, 72, 79, 79, 81, 81, 79, 77, 77, 76, 76, 74, 74, 72].map((m, i) => ({ time: 0.05 + i * 0.32, dur: i === 6 || i === 13 ? 0.6 : 0.3, hz: hz(m) }))
+  for (const [name, lyrics, voice] of [
+    ['soprano', 'Twinkle twinkle little star, how I wonder what you are', 'soprano'],
+    ['bass', 'Gloria in excelsis', 'bass'],
+  ] as const) {
+    const notes = name === 'bass' ? tune.slice(0, 10).map((n) => ({ ...n, hz: n.hz / 4 })) : tune
+    const { params, events, end } = sungEventsOf(lyrics, notes, voice, VOCAL_IDS, 1)
+    out.push(line(name, events as unknown as Msg[], params, end))
+  }
+  // The pool: two voices stolen in its order, notes off by id, params, a ramp, a panic, a channel made again.
+  const p = (block: number, frame: number, param: number, value: number) => ev(at(block, frame), PARAM, 1, param, value)
+  out.push({
+    name: 'vocal-pool',
+    blocks: 900,
+    steps: [
+      [0, [
+        ...VOCAL_INTERN,
+        { type: 'internParam', name: 'vibratoDepth', index: 4 },
+        { type: 'createChannel', id: 1, engineId: 'vocal', params: { body: 1, tension: 0.7, size: NaN, tuning: Infinity }, seed: 'latch-pool', polyphony: 2 },
+        // no voices: a polyphony that isn't a number
+        { type: 'createChannel', id: 2, engineId: 'vocal', params: {}, seed: 'latch-none', polyphony: NaN },
+        { type: 'events', events: [p(0, 3, 0, 5), ev(at(0, 3), NOTE_ON, 1, 1, 220, 0.8), ev(at(30, 7), NOTE_ON, 1, 2, 330, 0.6), ev(at(31), NOTE_ON, 2, 9, 200, 1)] },
+      ]],
+      [60, [{ type: 'events', events: [ev(at(60, 11), NOTE_ON, 1, 3, 262, 0.9), p(60, 11, 0, 12)] }]],
+      [100, [{ type: 'events', events: [ev(at(100), NOTE_OFF, 1, 2), ev(at(101, 5), NOTE_ON, 1, 4, 392, 0.7), ev(at(104), RAMP, 1, 1, 2, 0.3), ev(at(104), RAMP, 1, 4, 0.8, 0.5)] }]],
+      [180, [{ type: 'channelParam', id: 1, name: 'breath', value: 0.6 }, { type: 'channelParam', id: 1, name: 'nope', value: 3 }, { type: 'channelParam', id: 1, name: 'tension', value: NaN }, { type: 'channelGain', id: 1, gain: 0.6 }, { type: 'channelPan', id: 1, pan: -0.4 }]],
+      [240, [{ type: 'events', events: [ev(at(240, 64), NOTE_OFF, 1, 3), ev(at(250), NOTE_ON, 1, 5, 175, 1), p(250, 0, 2, 20), p(250, 0, 3, 0.08), ev(at(300, 1), ALL_OFF, 1, 0)] }]],
+      [400, [{ type: 'events', events: [ev(at(400, 2), NOTE_ON, 1, 6, 247, 0.5), ev(at(400, 2), NOTE_ON, 1, 7, 311, 0.5)] }]],
+      [470, [{ type: 'panic' }]],
+      [520, [
+        { type: 'removeChannel', id: 1 },
+        { type: 'createChannel', id: 1, engineId: 'vocal', params: { body: 2, glottis: 1 }, seed: 7, polyphony: 2.5 },
+        { type: 'events', events: [ev(at(521), NOTE_ON, 1, 8, 300, 0.9), ev(at(540), NOTE_ON, 1, 9, 400, 0.9), ev(at(560), NOTE_ON, 1, 10, 500, 0.9), ev(at(580), NOTE_ON, 1, 11, 600, 0.9), ev(at(700), NOTE_OFF, 1, 8), ev(at(720), NOTE_OFF, 1, 11)] },
+      ]],
+    ],
+  })
   return out
 }
 
@@ -215,13 +290,14 @@ describe.skipIf(!dir)('bellows kernel samples', () => {
     const pkg = path.resolve('node_modules/bellowsjs/dist')
     const wasm = new WebAssembly.Module(fs.readFileSync(path.join(pkg, 'bellows.wasm')))
     const g = globalThis as Record<string, unknown>
-    const names = ['sampleRate', 'currentFrame', 'AudioWorkletProcessor', 'registerProcessor']
+    const names = ['sampleRate', 'currentFrame', 'AudioWorkletProcessor', 'registerProcessor', 'bellowsKernel', 'bellowsVoiceEngine', 'bellowsVoiceTap']
     const saved = names.map((n) => [n, Object.getOwnPropertyDescriptor(g, n)] as const)
     let frame = 0
+    let rate = SR
     let replies: unknown[] = []
     let Ctor: ProcessorCtor | null = null
     try {
-      Object.defineProperty(g, 'sampleRate', { get: () => SR, configurable: true })
+      Object.defineProperty(g, 'sampleRate', { get: () => rate, configurable: true })
       Object.defineProperty(g, 'currentFrame', { get: () => frame, configurable: true })
       Object.defineProperty(g, 'AudioWorkletProcessor', {
         value: class {
@@ -239,9 +315,12 @@ describe.skipIf(!dir)('bellows kernel samples', () => {
       })
       new Function(fs.readFileSync(path.join(pkg, 'worklet.js'), 'utf8'))()
       if (!Ctor) throw new Error('the worklet script registered no bellows-kernel processor')
+      // the voice's plugin script, as b.use(voice) adds it to the worklet after the kernel's
+      new Function(voice.worklet as string)()
       const Processor: ProcessorCtor = Ctor
       for (const score of scores()) {
         frame = 0
+        rate = score.sampleRate ?? SR
         replies = []
         const inputs = score.inputs ?? 0
         const outputs = score.outputs ?? 0
@@ -271,7 +350,7 @@ describe.skipIf(!dir)('bellows kernel samples', () => {
           path.join(out, `${score.name}.json`),
           JSON.stringify({
             format: VECTOR_FORMAT,
-            sampleRate: SR,
+            sampleRate: rate,
             block: N,
             blocks: score.blocks,
             inputs,
@@ -294,5 +373,5 @@ describe.skipIf(!dir)('bellows kernel samples', () => {
         else delete g[n]
       }
     }
-  }, 120_000)
+  }, 900_000)
 })

@@ -9,6 +9,7 @@ mod ffi;
 pub mod kernel;
 mod libm;
 pub mod message;
+pub mod vocal;
 
 pub use kernel::{Io, Kernel, Unit, units};
 pub use message::{Event, FxSpec, Message, Zone};

@@ -2,6 +2,13 @@
 //! tests/unit/vectors/audioKernel.test.ts through the app's WebAssembly kernel) is rendered here and
 //! must match it bit for bit, the master and every direct output, block for block. Errors must come
 //! where the processor reported them.
+//!
+//! Except the `vocal-*` scores: bellows-voice's engine plays as TypeScript in the app, on V8's
+//! `Math`, and natively as its C++ double build on musl's libm. The C++ computes what the TypeScript
+//! computes (bellows-voice's parity tests hold it bit for bit with the TypeScript on musl), so the
+//! two part only by the last bits of a transcendental, which a voice's feedback then carries. Those
+//! are held to [`VOCAL_RMS`] and [`VOCAL_PEAK`] (bellows-voice's own bound on V8 is 1e-3) and
+//! printed; a wrong note, param or voice moves a line by far more.
 
 use latch_audio::{Io, Kernel, Message};
 use std::fs;
@@ -30,6 +37,11 @@ fn floats(path: &PathBuf) -> Vec<f32> {
         .collect()
 }
 
+/// How far a vocal score may stray: the RMS of the difference over the RMS of the recording.
+const VOCAL_RMS: f64 = 1e-3;
+/// And the largest difference over the recording's peak.
+const VOCAL_PEAK: f64 = 1e-2;
+
 /// The processor's error text, without the registry's list (the TypeScript names its engines).
 fn short(e: &str) -> &str {
     e.split(" (registered:").next().unwrap_or(e)
@@ -46,7 +58,10 @@ fn scores_play_the_modules_samples() {
     assert!(!names.is_empty(), "no scores in {}", dir.display());
     let only = std::env::var("LATCH_AUDIO_SCORES").ok();
     let mut failures = Vec::new();
-    println!("{:<26} {:>6} {:>6}  first difference", "score", "blocks", "exact");
+    println!(
+        "{:<26} {:>6} {:>6}  first difference (vocal: RMS and peak of the difference, relative)",
+        "score", "blocks", "exact"
+    );
     for name in names {
         if only.as_ref().is_some_and(|o| !o.split(',').any(|s| name.contains(s))) {
             continue;
@@ -89,6 +104,8 @@ fn scores_play_the_modules_samples() {
         let mut kernel = Kernel::new(rate, n).expect("kernel");
         let mut errors = Vec::new();
         let (mut exact, mut first) = (0, None::<String>);
+        let vocal = name.starts_with("vocal-");
+        let (mut diff2, mut want2, mut diff_max, mut peak) = (0f64, 0f64, 0f64, 0f64);
         let (mut l, mut r) = (vec![0f32; n], vec![0f32; n]);
         for b in 0..blocks {
             while steps.last().is_some_and(|s| s.0 == b) {
@@ -117,6 +134,11 @@ fn scores_play_the_modules_samples() {
                 for (c, ch) in chs.iter().enumerate() {
                     let at = ((b * (1 + outputs) + o) * 2 + c) * n;
                     for (i, (x, y)) in ch.iter().zip(&want[at..at + n]).enumerate() {
+                        let d = f64::from(*x) - f64::from(*y);
+                        diff2 += if d.is_nan() { f64::INFINITY } else { d * d };
+                        want2 += f64::from(*y) * f64::from(*y);
+                        diff_max = diff_max.max(if d.is_nan() { f64::INFINITY } else { d.abs() });
+                        peak = peak.max(f64::from(y.abs()));
                         if x.to_bits() != y.to_bits() && !(x.is_nan() && y.is_nan()) {
                             block_exact = false;
                             if first.is_none() {
@@ -130,9 +152,17 @@ fn scores_play_the_modules_samples() {
                 exact += 1;
             }
         }
-        println!("{name:<26} {blocks:>6} {exact:>6}  {}", first.as_deref().unwrap_or(""));
-        if exact != blocks {
-            failures.push(format!("{name}: {}", first.unwrap_or_default()));
+        if vocal {
+            let (rms, top) = ((diff2 / want2).sqrt(), diff_max / peak);
+            println!("{name:<26} {blocks:>6} {exact:>6}  {rms:.1e} {top:.1e}");
+            if !(rms <= VOCAL_RMS && top <= VOCAL_PEAK) || want2 == 0.0 {
+                failures.push(format!("{name}: {rms:e} RMS, {top:e} of the peak ({})", first.unwrap_or_default()));
+            }
+        } else {
+            println!("{name:<26} {blocks:>6} {exact:>6}  {}", first.as_deref().unwrap_or(""));
+            if exact != blocks {
+                failures.push(format!("{name}: {}", first.unwrap_or_default()));
+            }
         }
         if errors != expected_errors {
             failures.push(format!("{name}: errors {errors:?}, not {expected_errors:?}"));

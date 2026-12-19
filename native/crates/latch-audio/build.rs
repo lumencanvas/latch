@@ -46,4 +46,31 @@ fn main() {
         b.file(wasm.join(f));
     }
     b.compile("bellows");
+
+    // bellows-voice's vocal engine (its C++, the double build its WebAssembly plugin ships), behind
+    // `cpp/vocal.cpp`'s C ABI: the voices a vocal channel's pool holds. Built as the plugin's module
+    // is (`cpp/wasm/module.mjs`): double, voices for rates up to 192 kHz, the same flags and libm.
+    let voice = manifest.join("../../third_party/bellows-voice/cpp/src");
+    assert!(
+        voice.join("bellows_voice/engines/vocal.h").exists(),
+        "bellows-voice's C++ is missing: run `git submodule update --init native/third_party/bellows-voice`"
+    );
+    println!("cargo:rerun-if-changed=cpp/vocal.cpp");
+    println!("cargo:rerun-if-changed={}", voice.display());
+    let mut v = cc::Build::new();
+    v.cpp(true)
+        .std("c++17")
+        .opt_level(2)
+        .flag("-fno-exceptions")
+        .flag("-fno-rtti")
+        .flag("-fno-builtin-pow")
+        .flag("-ffp-contract=off")
+        .define("BELLOWS_REAL", "double")
+        .define("BELLOWS_VOICE_MAX_RATE", "192000")
+        .include(manifest.join("include"))
+        .include(&embedded)
+        .include(&voice)
+        .warnings(false)
+        .file(manifest.join("cpp/vocal.cpp"));
+    v.compile("bellows_voice");
 }
