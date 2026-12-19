@@ -30,6 +30,8 @@ fn geometry(attributes: &[(&str, usize, Vec<f32>)], index: Option<&[u32]>) -> It
     g.props.insert("attributes".into(), Value::object(attrs));
     if let Some(index) = index {
         g.props.insert("index".into(), u32_numbers(index));
+        // Whole, for the renderer and Pick 3D (the description hashes a long one).
+        buffers.insert("index".into(), Value::f32s(index.iter().map(|i| *i as f32).collect()));
     }
     // What a renderer draws, which the description doesn't write.
     g.props.insert("buffers".into(), Value::object(buffers));

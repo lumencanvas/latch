@@ -14,6 +14,8 @@ pub mod fx;
 pub mod glsl;
 #[cfg(feature = "gpu")]
 pub mod gpu;
+#[cfg(feature = "gpu")]
+mod gpu3d;
 pub mod gpu_particles;
 pub mod image_fx_lut;
 pub mod image_loader;

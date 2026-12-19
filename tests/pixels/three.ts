@@ -1,0 +1,198 @@
+/**
+ * The browser half of the 3D pixel check (docs/agents/plans/N9_3D_2026-12-18.md §2): reference
+ * scenes drawn by the app's own `ThreeRenderer` (the classic WebGLRenderer: MSAA, PCF shadows, sRGB
+ * out) through `renderToCanvas`, as Render 3D draws by default, built from the objects and settings
+ * the 3D nodes use (`createMaterial`, `createDirectionalLight`, Scene 3D's lights). Not part of the
+ * app or of `vitest`: it needs a real GPU.
+ *
+ * 1. `node tests/pixels/receiver.mjs native/pixels/three` (port 5298; writes what the page posts)
+ * 2. `npm run dev`, open the app, and in its console:
+ *    `(await import('/tests/pixels/three.ts')).run()`
+ * 3. `cd native && LATCH_PIXELS3D=$PWD/pixels/three cargo test -p latch-gfx --features gpu --test pixels3d`
+ *
+ * Each case `<name>` gets `<name>.rgba` (the texture Render 3D hands on: RGBA8, rows bottom first) and
+ * `<name>.json`: `{ size, toneMapping, exposure, scene, camera, env }`, the scene and the camera as
+ * the vector files describe them (tests/helpers/threeDescribe.ts, numbers tagged as `encodeValue`
+ * tags them), after the draw set the camera's aspect, and Environment 3D's controls when the case
+ * lights the scene with one (applied as the node applies them: the app's `EnvironmentState`). A
+ * native host loads them into its store, applies the environment through its own, and draws them;
+ * `tests/pixels3d.rs` in latch-gfx compares.
+ */
+import * as THREE from 'three'
+import { getThreeRenderer } from '@/services/visual/ThreeRenderer'
+import { EnvironmentState, readEnv } from '@/services/visual/environment'
+import { ThreeIds, describeThree } from '../helpers/threeDescribe'
+
+const WIDTH = 320
+const HEIGHT = 240
+
+/** A number as `encodeValue` writes it; anything else as it is. */
+function enc(v: unknown): unknown {
+  if (v === undefined) return { $undef: true }
+  if (typeof v !== 'number') return v
+  if (Number.isNaN(v)) return { $num: 'NaN' }
+  if (v === Infinity) return { $num: 'Infinity' }
+  if (v === -Infinity) return { $num: '-Infinity' }
+  if (Object.is(v, -0)) return { $num: '-0' }
+  return v
+}
+
+interface Case {
+  scene: THREE.Scene
+  camera: THREE.Camera
+  toneMapping?: THREE.ToneMapping
+  exposure?: number
+  /** Environment 3D's controls, applied to the scene before the draw. */
+  env?: Record<string, unknown>
+}
+
+const r = () => getThreeRenderer()
+
+/** A Scene 3D's scene: its background, and its two lights when nothing wired lights it. */
+function scene3d(background: string | null, lit: boolean): THREE.Scene {
+  const scene = new THREE.Scene()
+  if (background !== null) scene.background = new THREE.Color(background)
+  const ambient = new THREE.AmbientLight(0xffffff, 0.6)
+  const directional = new THREE.DirectionalLight(0xffffff, 0.8)
+  directional.position.set(5, 10, 7)
+  ambient.visible = directional.visible = !lit
+  scene.add(ambient, directional)
+  return scene
+}
+
+function camera(at: [number, number, number], look: [number, number, number] = [0, 0, 0], fov = 50) {
+  const c = new THREE.PerspectiveCamera(fov, 1, 0.1, 1000)
+  c.position.set(...at)
+  c.lookAt(...look)
+  return c
+}
+
+/** A primitive's mesh as the 3D primitives make it: shadows both ways. */
+function mesh(g: THREE.BufferGeometry, m: THREE.Material, at: [number, number, number] = [0, 0, 0]) {
+  const o = new THREE.Mesh(g, m)
+  o.position.set(...at)
+  o.castShadow = o.receiveShadow = true
+  return o
+}
+
+type Mat = Parameters<ReturnType<typeof r>['createMaterial']>[0]
+const material = (o: Mat) => r().createMaterial(o)
+
+const CASES: Record<string, () => Case> = {
+  // Scene 3D's own lights, a standard box: the plainest flow.
+  'default-lights': () => {
+    const scene = scene3d('#202028', false)
+    scene.add(mesh(new THREE.BoxGeometry(1, 1, 1), material({ type: 'standard', color: 0x4488ff })))
+    return { scene, camera: camera([2, 1.5, 3]) }
+  },
+  // Spinning Torus 3D's look: a physical torus under an ambient and a sun that casts no shadow.
+  torus: () => {
+    const scene = scene3d('#0a0a12', true)
+    const t = mesh(
+      new THREE.TorusGeometry(0.9, 0.32, 32, 160),
+      material({ type: 'physical', color: 0xff4d7d, roughness: 0.25, metalness: 0.6, emissive: 0x3a0a1f })
+    )
+    t.rotation.set(0.4, 0.7, 0)
+    scene.add(t, new THREE.AmbientLight(0xffffff, 0.4))
+    scene.add(r().createDirectionalLight(0xffffff, 1.5, [3, 4, 5], false))
+    return { scene, camera: camera([0, 1, 4]) }
+  },
+  // A sun's shadow (Directional Light 3D's: 1024², ±10, PCF) from a sphere and a box onto a plane.
+  shadows: () => {
+    const scene = scene3d('#101018', true)
+    const floor = mesh(new THREE.PlaneGeometry(8, 8), material({ type: 'standard', color: 0x808080 }))
+    floor.rotation.x = -Math.PI / 2
+    scene.add(floor)
+    scene.add(mesh(new THREE.SphereGeometry(0.6, 32, 16), material({ type: 'standard', color: 0xff6040, roughness: 0.3, metalness: 0.2 }), [0, 0.8, 0]))
+    scene.add(mesh(new THREE.BoxGeometry(0.8, 0.8, 0.8), material({ type: 'standard', color: 0x40c0ff }), [1.4, 0.4, -0.6]))
+    scene.add(new THREE.AmbientLight(0xffffff, 0.3), r().createDirectionalLight(0xffffff, 2, [3, 6, 2], true))
+    return { scene, camera: camera([4, 3, 5], [0, 0.5, 0], 45) }
+  },
+  // A group turned and scaled, its children each another primitive and material, a point light.
+  group: () => {
+    const scene = scene3d('#000000', true)
+    const g = new THREE.Group()
+    g.add(mesh(new THREE.SphereGeometry(0.5, 32, 16), material({ type: 'phong', color: 0xffcc33 }), [-1.2, 0, 0]))
+    g.add(mesh(new THREE.CylinderGeometry(0.3, 0.5, 1, 24, 1), material({ type: 'basic', color: 0x33ff99 }), [0, 0, 0]))
+    const facets = new THREE.MeshStandardMaterial({ color: 0xcc66ff, flatShading: true })
+    g.add(mesh(new THREE.OctahedronGeometry(0.5, 0), facets, [1.2, 0, 0]))
+    g.rotation.set(0.3, -0.5, 0.1)
+    g.scale.set(1.2, 1, 1)
+    const p = new THREE.PointLight(0xffffff, 8)
+    p.position.set(0, 2, 2)
+    scene.add(g, p, new THREE.AmbientLight(0x404060, 0.5))
+    return { scene, camera: camera([0, 1, 4]) }
+  },
+  // ACES at 1.3 (Render 3D's Tone Mapping), over black, which every tone mapping leaves black.
+  aces: () => {
+    const c = CASES.torus()
+    ;(c.scene.background as THREE.Color).set('#000000')
+    return { ...c, toneMapping: THREE.ACESFilmicToneMapping, exposure: 1.3 }
+  },
+  // Environment 3D's room (three's RoomEnvironment through the PMREM), its blurred background, a
+  // mirror-like ball and a rough one.
+  room: () => {
+    const scene = scene3d('#000000', true)
+    scene.add(mesh(new THREE.SphereGeometry(0.6, 48, 24), material({ type: 'standard', color: 0xffffff, metalness: 1, roughness: 0.15 }), [-0.7, 0, 0]))
+    scene.add(mesh(new THREE.SphereGeometry(0.6, 48, 24), material({ type: 'physical', color: 0xd23a3a, metalness: 0.2, roughness: 0.4 }), [0.7, 0, 0]))
+    return { scene, camera: camera([0, 0.3, 3]), env: { source: 'room', background: true, blur: 0.3 } }
+  },
+  // The sky (three's Sky, its clouds too) as light and background, no sun light, under ACES as
+  // Day Goes By draws it.
+  sky: () => {
+    const c = CASES.room()
+    return { ...c, camera: camera([0, 0.2, 3], [0, 0.7, 0]), toneMapping: THREE.ACESFilmicToneMapping, env: { source: 'sky', sunElevation: 12, sunAzimuth: 200, haze: 2, clouds: 0.4, sunLight: false, background: true } }
+  },
+  // No background: the canvas is clear where nothing is drawn; a see-through plane over a box.
+  clear: () => {
+    const scene = scene3d(null, false)
+    scene.add(mesh(new THREE.BoxGeometry(1, 1, 1), material({ type: 'standard', color: 0xff8844 })))
+    const glass = mesh(new THREE.PlaneGeometry(1.6, 1.6), material({ type: 'standard', color: 0x88ccff, opacity: 0.5, transparent: true }), [0.3, 0, 1])
+    scene.add(glass)
+    return { scene, camera: camera([0.5, 0.8, 3.5]) }
+  },
+}
+
+export async function run(url = 'http://127.0.0.1:5298'): Promise<Record<string, string>> {
+  const put = async (name: string, body: BodyInit) => {
+    const res = await fetch(`${url}/put?name=${encodeURIComponent(name)}`, { method: 'POST', body })
+    if (!res.ok) throw new Error(`receiver: ${name}: ${res.status}`)
+  }
+  const renderer = r()
+  const webgl = renderer.getRenderer()
+  const canvas = document.createElement('canvas')
+  canvas.width = WIDTH
+  canvas.height = HEIGHT
+  const copy = canvas.getContext('2d', { willReadFrequently: true })!
+  const report: Record<string, string> = {}
+  for (const [name, make] of Object.entries(CASES)) {
+    const c = make()
+    const env = c.env ? new EnvironmentState(webgl) : null
+    if (env) env.apply(c.scene, readEnv((id) => c.env![id]), performance.now())
+    webgl.toneMapping = c.toneMapping ?? THREE.NoToneMapping
+    webgl.toneMappingExposure = c.exposure ?? 1
+    renderer.renderToCanvas(c.scene, c.camera, WIDTH, HEIGHT)
+    // As Render 3D copies the draw into its own canvas (`clearRect`, `drawImage`), which three
+    // then uploads: the canvas's colours un-premultiplied. Rows bottom first, as a texture holds them.
+    copy.clearRect(0, 0, WIDTH, HEIGHT)
+    copy.drawImage(renderer.getCanvas(), 0, 0)
+    const top = copy.getImageData(0, 0, WIDTH, HEIGHT).data
+    const px = new Uint8Array(WIDTH * HEIGHT * 4)
+    for (let y = 0; y < HEIGHT; y++) px.set(top.subarray((HEIGHT - 1 - y) * WIDTH * 4, (HEIGHT - y) * WIDTH * 4), y * WIDTH * 4)
+    const ids = new ThreeIds()
+    const json = {
+      size: [WIDTH, HEIGHT],
+      toneMapping: webgl.toneMapping,
+      exposure: webgl.toneMappingExposure,
+      scene: describeThree(c.scene, ids, enc),
+      camera: describeThree(c.camera, ids, enc),
+      env: c.env ?? null,
+    }
+    await put(`${name}.rgba`, px)
+    await put(`${name}.json`, JSON.stringify(json))
+    report[name] = env ? `ok (${env.status})` : 'ok'
+  }
+  webgl.toneMapping = THREE.NoToneMapping
+  webgl.toneMappingExposure = 1
+  return report
+}

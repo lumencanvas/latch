@@ -525,6 +525,7 @@ impl Node for Render3d {
             apply_aspect(three, c, &width, &height);
             let draw = ThreeDraw {
                 three,
+                owner: &id,
                 scene: s,
                 camera: c,
                 target: Some((name, width.clone(), height.clone(), true)),
@@ -550,8 +551,17 @@ impl Node for Render3d {
             // node's own canvas, which is the draw's texture here; through the effects if any are on.
             let size = [num(canvas_side(&width, 300.0)), num(canvas_side(&height, 150.0))];
             apply_aspect(three, c, &width, &height);
-            let draw =
-                ThreeDraw { three, scene: s, camera: c, target: None, size, tone_mapping: tone, exposure, effects: fx };
+            let draw = ThreeDraw {
+                three,
+                owner: &id,
+                scene: s,
+                camera: c,
+                target: None,
+                size,
+                tone_mapping: tone,
+                exposure,
+                effects: fx,
+            };
             let drawn = gfx.three_render(&draw);
             out.push(("texture", drawn.map_or(Value::Null, |(t, _)| t)));
             if !include_depth {

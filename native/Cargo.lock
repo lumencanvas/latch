@@ -2679,6 +2679,7 @@ dependencies = [
  "latch-canvas",
  "latch-core",
  "latch-defs",
+ "latch-three",
  "latch-value",
  "miniz_oxide 0.9.1",
  "naga",

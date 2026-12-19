@@ -6,6 +6,45 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-19 (afternoon): the GPU host draws 3D through three.c (branch `rust-rework`)
+
+- **CI**: the pushes of 9cdf8211 and be8ab483 had failed Native Replay on both architectures:
+  Bellows Granular and SFZ Instrument's note 64.5 came out 1 ulp apart. V8 takes `Math.pow`
+  from the platform's libm, glibc on CI and Apple's here, and native uses musl's; for
+  2^(k/12) they part at k = -6, -3, 9, 10 and 11. Both nodes allow 4 ulps now, as Bellows
+  SoundFont already did (352b2c07, CI green on it).
+- **The draw** (`latch-gfx` `gpu3d.rs`, `gpu.rs` `three_render`): three.c on latch-gfx's own
+  wgpu device, set up as the app's `ThreeRenderer`, mirroring the store into three.c objects
+  each draw and copying its picture into the node's texture (flipped to latch-gfx's rows,
+  un-premultiplied for the canvas path as the app's 2D-canvas copy is). Details and what isn't
+  drawn yet: `plans/N9_3D_2026-12-18.md` §3 step 4. `ThreeDraw` names its node (`owner`), so a
+  canvas draw's texture is `three-<node>` and is freed with the node; Depth Mesh keeps its whole
+  index in `buffers` for the draw.
+- **three.c's `last_error` is sticky**: it keeps the first note for good (a material it has no
+  program for, say), and the draw goes on without what it names. The host first treated it as
+  a failed draw, so one wireframe mesh blanked Neon Hills for every later frame.
+- **The fork's first addition**: `virgilvox/three.c` branch `webgpu-screen-msaa` (6908321, the
+  submodule's commit now). Antialias only reached GLES; WebGPU drew one sample. The upstream
+  PR waits on a test in three.c's own suite (Linux, EGL, Dawn), which this Mac can't build, and
+  the fork has Actions off: his call whether to turn them on.
+- **The pixel check against the app**: `tests/pixels/three.ts` (in Chrome, through the app's own
+  renderer and Render 3D's copy) and `latch-gfx/tests/pixels3d.rs`, six scenes. 0.4 to 0.8% of
+  pixels differ by more than 1 level, all on edges (Chrome's and Metal's MSAA); a translucent
+  surface differs by 15 to 19 levels, because the node renderer three.c follows blends in
+  linear light and the app's WebGL renderer blends encoded colours. Native keeps the node
+  renderer's blend (N9 §2's rule); matching the app would take materials encoding their own
+  output, as r187 does for XR layers.
+- **Whole flows**: all 16 3D gallery flows run through `latch run --frames 30 --png` and were
+  looked at. Nine draw with nothing said; the others name their gaps (environment, effects,
+  maps, wireframe, quarks' sprites, a tube). Frame by frame the CLI is offline, so
+  animated-model's model and splat-galaxy's sample didn't load there.
+- **Counts**: unchanged (346 of 408, 69 of 111): every 3D node already built its scene; this
+  makes those scenes visible natively.
+
+Next, most flows first: the environment (PMREM from three.c's own, the sky's sun light) for
+day-goes-by, Render 3D's effects, material maps (a latch-gfx texture handed to three.c as a
+`t3_texture_from_wgpu`), then quarks' sprites, tubes and wireframe.
+
 ## 2026-12-19 (late morning): Audio Player natively (branch `rust-rework`)
 
 - **Pushed first**: 2502278a (the NaN hash fix) and be8ab483 (Depth to 3D), after green gates.

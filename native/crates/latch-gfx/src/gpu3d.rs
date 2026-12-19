@@ -1,0 +1,944 @@
+//! Render 3D's draw on the GPU (docs/agents/plans/N9_3D_2026-12-18.md, step 4): the scene in the
+//! store ([`Three`]) mirrored into three.c objects (`latch-three`) and drawn by three.c's WebGPU
+//! renderer on the shader renderer's own device. three.c draws three.js r187's node renderer's
+//! programs; the app draws with the classic WebGLRenderer, and the two agree within 1 a channel
+//! except where §2 of the plan says (PCF shadow edges, a tone-mapped clear colour, sized points),
+//! which `tests/pixels3d.rs` measures against the app's own pictures.
+//!
+//! The mirror: a three.c object for each store item reached, made on first sight and written
+//! whole on every draw (transform, visibility, shadows, a light's or a camera's numbers, every
+//! field of a material), so a value changed anywhere is drawn as it is. A geometry is built again
+//! only when what it's made from changes (its parameters and `applied`, or its buffers). An item
+//! gone from the store is let go. Store numbers are never reused within a store; a new store (a
+//! new run) may reuse them, which is harmless because everything is rewritten each draw and a
+//! mismatched kind is made again.
+//!
+//! The renderer is set as the app's: MSAA ×4, PCF shadows, sRGB output, cleared to transparent
+//! black, with the draw's tone mapping and exposure.
+//!
+//! Not drawn yet, each said once: a material three.c has no program for (`ShaderMaterial`: three.
+//! quarks' particles, Depth to 3D's points), geometries it can't build (a tube), textures (maps, a
+//! texture background, Environment 3D's light), Render 3D's post effects and depth texture.
+
+use latch_core::gfx::ThreeDraw;
+use latch_core::three::{Item, Three, id_of};
+use latch_three::sys::*;
+use latch_three::webgpu::{DeviceHandle, ffi, release_texture_view, texture_view_handle};
+use latch_value::Value;
+use latch_value::number::to_number;
+use std::collections::{HashMap, HashSet};
+use std::ffi::c_void;
+use std::sync::Mutex;
+
+/// three.c's program tables are process-wide and unguarded: one draw at a time in the process.
+static THREE_C: Mutex<()> = Mutex::new(());
+
+/// `WGPUTextureFormat_RGBA8Unorm`, the output's format.
+const RGBA8: i32 = 0x16;
+
+/// The output three.c draws into (rows top first), and the handle three.c holds to its view.
+struct Out {
+    texture: wgpu::Texture,
+    handle: ffi::WGPUTextureView,
+    _view: wgpu::TextureView,
+}
+
+/// What a mirrored object was made as: a mesh-like one with the three.c geometry and material it
+/// holds (made again when either is: a geometry built anew, a material of another kind) and, for
+/// instances, its capacity; anything else from its kind alone.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Made {
+    Plain,
+    Mesh { geometry: *mut t3_geometry, material: *mut t3_material, capacity: usize },
+}
+
+struct Obj {
+    kind: String,
+    made: Made,
+    ptr: *mut t3_object,
+}
+
+struct Mat {
+    kind: String,
+    ptr: *mut t3_material,
+    /// What three.js would need `needsUpdate` for (the program's choices), as last written.
+    key: Vec<i64>,
+}
+
+struct Geo {
+    from: Vec<Value>,
+    ptr: *mut t3_geometry,
+}
+
+pub(crate) struct Host {
+    _device: DeviceHandle,
+    r: *mut t3_renderer,
+    size: (u32, u32),
+    out: Option<Out>,
+    objects: HashMap<u32, Obj>,
+    materials: HashMap<u32, Mat>,
+    geometries: HashMap<u32, Geo>,
+    said: HashSet<String>,
+}
+
+// Safety: three.c's objects are reached only through the host, by whoever holds it, and every
+// call into three.c is made under `THREE_C`.
+unsafe impl Send for Host {}
+
+fn num(v: &Value, default: f64) -> f64 {
+    match v {
+        Value::Undefined => default,
+        v => to_number(v),
+    }
+}
+
+fn f(v: &Value, default: f64) -> f32 {
+    num(v, default) as f32
+}
+
+fn flag(v: &Value, default: bool) -> bool {
+    match v {
+        Value::Bool(b) => *b,
+        Value::Undefined => default,
+        v => v.truthy(),
+    }
+}
+
+/// A stored vector's components (`position`, a colour).
+fn comps(v: &Value) -> Vec<f64> {
+    match v {
+        Value::Array(xs) => xs.iter().map(to_number).collect(),
+        Value::F32(xs) => xs.iter().map(|x| f64::from(*x)).collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn rgb(v: &Value) -> Option<t3_color> {
+    let c = match v {
+        // `{ kind: 'Color', rgb }`, as a scene's background is held.
+        Value::Object(m) => comps(m.get("rgb")?),
+        v => comps(v),
+    };
+    (c.len() == 3).then(|| t3_color { r: c[0] as f32, g: c[1] as f32, b: c[2] as f32 })
+}
+
+/// A long array's numbers as floats: the kept buffer, or the numbers a description wrote out.
+fn floats(v: &Value) -> Option<Vec<f32>> {
+    match v {
+        Value::F32(xs) => Some(xs.to_vec()),
+        Value::Array(xs) => xs.iter().map(|x| x.as_num().map(|n| n as f32)).collect(),
+        Value::Object(m) => m.get("array").and_then(floats),
+        _ => None,
+    }
+}
+
+/// `parameters[name]`, or three's default for it.
+fn param(item: &Item, name: &str, default: f64) -> f64 {
+    match item.get("parameters") {
+        Value::Object(p) => num(p.get(name).unwrap_or(&Value::Undefined), default),
+        _ => default,
+    }
+}
+
+/// A segment count as three's generators take one (`Math.floor`), at least `min`.
+fn segs(item: &Item, name: &str, default: f64, min: f64) -> i32 {
+    param(item, name, default).floor().max(min) as i32
+}
+
+impl Host {
+    pub(crate) fn new(device: &wgpu::Device, queue: &wgpu::Queue) -> Host {
+        let _one = THREE_C.lock().unwrap_or_else(|e| e.into_inner());
+        let handle = DeviceHandle::new(device, queue);
+        // Safety: a new renderer on a live device; settings as ThreeRenderer's.
+        let r = unsafe {
+            let r = t3_renderer_new(1, 1);
+            t3_renderer_use_wgpu(r, handle.device() as *mut c_void, handle.queue() as *mut c_void, RGBA8);
+            t3_renderer_set_antialias(r, 4);
+            t3_renderer_set_shadow_map(r, true, T3_PCF_SHADOW_MAP);
+            t3_renderer_set_output_color_space(r, T3_SRGB_COLOR_SPACE);
+            t3_renderer_set_clear_color(r, 0x000000, 0.0);
+            r
+        };
+        Host {
+            _device: handle,
+            r,
+            size: (1, 1),
+            out: None,
+            objects: HashMap::new(),
+            materials: HashMap::new(),
+            geometries: HashMap::new(),
+            said: HashSet::new(),
+        }
+    }
+
+    /// Says `what` once.
+    fn say(&mut self, what: String) {
+        if self.said.insert(what.clone()) {
+            eprintln!("latch: 3D: {what}");
+        }
+    }
+
+    /// Draws `d` at `w` × `h`: three.c's picture, rows top first, colours as drawn (premultiplied
+    /// by their alpha, as a WebGL canvas holds them). `None` when the scene or camera isn't one.
+    pub(crate) fn draw(&mut self, device: &wgpu::Device, d: &ThreeDraw<'_>, w: u32, h: u32) -> Option<wgpu::Texture> {
+        let _one = THREE_C.lock().unwrap_or_else(|e| e.into_inner());
+        if d.effects.is_some() {
+            self.say("Render 3D's effects (bloom, depth of field, AO, vignette) aren't drawn natively yet".into());
+        }
+        self.output(device, w, h);
+        self.sweep(d.three);
+        let mut seen = HashSet::new();
+        let scene = self.object(d.three, d.scene, &mut seen)?;
+        let camera = self.object(d.three, d.camera, &mut seen)?;
+        // Safety: live objects this host made; the renderer is ours.
+        unsafe {
+            if (*scene).type_ != T3_SCENE {
+                return None;
+            }
+            let cam = &*(camera as *const t3_object);
+            if cam.type_ != T3_PERSPECTIVE_CAMERA && cam.type_ != T3_ORTHOGRAPHIC_CAMERA {
+                return None;
+            }
+            t3_renderer_set_tone_mapping(self.r, d.tone_mapping as t3_tone_mapping, d.exposure as f32);
+            t3_renderer_render(self.r, scene as *mut t3_scene, camera as *mut t3_camera);
+            // three.c keeps the first problem it noted (a material it has no program for, say) for
+            // good: the draw went on without what it names.
+            let error = t3_renderer_last_error(self.r);
+            if !error.is_null() {
+                let e = std::ffi::CStr::from_ptr(error).to_string_lossy().into_owned();
+                self.say(format!("three.c: {e}"));
+            }
+            let skipped = (*t3_renderer_info(self.r)).skipped;
+            if skipped > 0 {
+                self.say(format!("{skipped} draws had no program in three.c's tables"));
+            }
+        }
+        self.out.as_ref().map(|o| o.texture.clone())
+    }
+
+    /// The output at `w` × `h`, made anew when the size changes.
+    fn output(&mut self, device: &wgpu::Device, w: u32, h: u32) {
+        if self.out.is_some() && self.size == (w, h) {
+            return;
+        }
+        let texture = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("latch 3D"),
+            size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                | wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+            texture_binding_view_dimension: None,
+        });
+        let view = texture.create_view(&Default::default());
+        let handle = texture_view_handle(&view);
+        // Safety: the renderer is ours; the view handle lives until replaced (below) or dropped.
+        unsafe {
+            t3_renderer_set_size(self.r, w as i32, h as i32);
+            t3_renderer_wgpu_set_output(self.r, handle as *mut c_void, RGBA8);
+        }
+        if let Some(old) = self.out.replace(Out { texture, handle, _view: view }) {
+            // Safety: the handle `texture_view_handle` gave, no longer set on the renderer.
+            unsafe { release_texture_view(old.handle) };
+        }
+        self.size = (w, h);
+    }
+
+    /// Lets go of the objects, materials and geometries of items gone from the store.
+    fn sweep(&mut self, three: &Three) {
+        let gone = |id: &u32, kind: &str| three.get(*id).is_none_or(|i| i.kind != kind);
+        let objects: Vec<u32> = self.objects.iter().filter(|(id, o)| gone(id, &o.kind)).map(|(id, _)| *id).collect();
+        for id in objects {
+            self.drop_object(id);
+        }
+        let materials: Vec<u32> =
+            self.materials.iter().filter(|(id, m)| gone(id, &m.kind)).map(|(id, _)| *id).collect();
+        for id in materials {
+            if let Some(m) = self.materials.remove(&id) {
+                // Safety: our hold on it, given up once.
+                unsafe { t3_release(m.ptr as *mut c_void) };
+            }
+        }
+        let geometries: Vec<u32> =
+            self.geometries.keys().copied().filter(|id| three.get(*id).is_none_or(|i| !i.is_geometry())).collect();
+        for id in geometries {
+            if let Some(g) = self.geometries.remove(&id) {
+                // Safety: as above.
+                unsafe { t3_release(g.ptr as *mut c_void) };
+            }
+        }
+    }
+
+    fn drop_object(&mut self, id: u32) {
+        if let Some(o) = self.objects.remove(&id) {
+            // Safety: our object; out of its parent first, then our hold given up.
+            unsafe {
+                let parent = (*o.ptr).parent;
+                if !parent.is_null() {
+                    t3_object_remove(parent, o.ptr as *mut c_void);
+                }
+                t3_release(o.ptr as *mut c_void);
+            }
+        }
+    }
+
+    /// Item `id`'s three.c object, made or rewritten, with its children.
+    fn object(&mut self, three: &Three, id: u32, seen: &mut HashSet<u32>) -> Option<*mut t3_object> {
+        let item = three.get(id)?;
+        if !item.is_object() {
+            return None;
+        }
+        if !seen.insert(id) {
+            return self.objects.get(&id).map(|o| o.ptr);
+        }
+        let made = self.made(three, item);
+        if self.objects.get(&id).is_some_and(|o| o.kind != item.kind || o.made != made) {
+            self.drop_object(id);
+        }
+        if !self.objects.contains_key(&id) {
+            let ptr = self.make(item, made)?;
+            self.objects.insert(id, Obj { kind: item.kind.clone(), made, ptr });
+        }
+        let ptr = self.objects[&id].ptr;
+        // Safety: a live object of the kind `make` made for this item.
+        unsafe { self.write(three, item, ptr) };
+        let want: Vec<*mut t3_object> = item.children.iter().filter_map(|c| self.object(three, *c, seen)).collect();
+        // Safety: as above; children are live objects of ours.
+        unsafe {
+            let o = &*ptr;
+            let have: Vec<*mut t3_object> = if o.child_count > 0 {
+                std::slice::from_raw_parts(o.children, o.child_count as usize).to_vec()
+            } else {
+                Vec::new()
+            };
+            if have != want {
+                for c in have {
+                    t3_object_remove(ptr, c as *mut c_void);
+                }
+                for c in want {
+                    t3_object_add(ptr, c as *mut c_void);
+                }
+            }
+        }
+        Some(ptr)
+    }
+
+    /// What `item` is made as: a mesh-like kind with a geometry and a material three.c can draw,
+    /// else a plain object (its children still drawn).
+    fn made(&mut self, three: &Three, item: &Item) -> Made {
+        let meshy = matches!(
+            item.kind.as_str(),
+            "Mesh" | "InstancedMesh" | "Points" | "Line" | "LineSegments" | "LineLoop" | "GridHelper"
+        );
+        if !meshy {
+            return Made::Plain;
+        }
+        let geometry = id_of(item.get("geometry"));
+        let material = match item.get("material") {
+            Value::Array(ms) => ms.first().and_then(id_of),
+            v => id_of(v),
+        };
+        let (Some(geometry), Some(material)) = (geometry, material) else { return Made::Plain };
+        let capacity = match item.get("instanceMatrix") {
+            Value::F32(m) => m.len() / 16,
+            v => floats(v).map_or(0, |m| m.len() / 16),
+        };
+        if item.kind == "InstancedMesh" && capacity == 0 {
+            self.say("an InstancedMesh whose matrices aren't kept isn't drawn".into());
+            return Made::Plain;
+        }
+        match (self.geometry(three, geometry), self.material(three, material)) {
+            (Some(geometry), Some(material)) => Made::Mesh { geometry, material, capacity },
+            _ => Made::Plain,
+        }
+    }
+
+    fn make(&mut self, item: &Item, made: Made) -> Option<*mut t3_object> {
+        let white = 0xffffff;
+        // Safety: three.c constructors; each returns a hold this host keeps.
+        let ptr: *mut c_void = unsafe {
+            match (item.kind.as_str(), made) {
+                ("Scene", _) => t3_scene_new() as *mut c_void,
+                ("PerspectiveCamera", _) => t3_perspective_camera_new(50.0, 1.0, 0.1, 2000.0) as *mut c_void,
+                ("OrthographicCamera", _) => {
+                    t3_orthographic_camera_new(-1.0, 1.0, 1.0, -1.0, 0.1, 2000.0) as *mut c_void
+                }
+                ("AmbientLight", _) => t3_ambient_light_new(white, 1.0) as *mut c_void,
+                ("HemisphereLight", _) => t3_hemisphere_light_new(white, white, 1.0) as *mut c_void,
+                ("DirectionalLight", _) => t3_directional_light_new(white, 1.0) as *mut c_void,
+                ("PointLight", _) => t3_point_light_new(white, 1.0, 0.0, 2.0) as *mut c_void,
+                ("SpotLight", _) => {
+                    t3_spot_light_new(white, 1.0, 0.0, std::f32::consts::FRAC_PI_3, 0.0, 2.0) as *mut c_void
+                }
+                (kind, Made::Mesh { geometry: g, material: m, capacity }) => match kind {
+                    "InstancedMesh" => t3_instanced_mesh_new(g, m, capacity as i32) as *mut c_void,
+                    "Points" => t3_points_new(g, m) as *mut c_void,
+                    "Line" => t3_line_new(g, m) as *mut c_void,
+                    "LineSegments" | "GridHelper" => t3_line_segments_new(g, m) as *mut c_void,
+                    "LineLoop" => t3_line_loop_new(g, m) as *mut c_void,
+                    _ => t3_mesh_new(g, m) as *mut c_void,
+                },
+                (kind, Made::Plain) => {
+                    if !matches!(kind, "Group" | "Object3D" | "Bone") {
+                        let what = if matches!(
+                            kind,
+                            "Mesh" | "InstancedMesh" | "Points" | "Line" | "LineSegments" | "LineLoop"
+                        ) {
+                            format!("a {kind} whose geometry or material three.c can't draw yet isn't drawn")
+                        } else {
+                            format!("a {kind} is drawn as a group (its own look isn't drawn natively yet)")
+                        };
+                        self.say(what);
+                    }
+                    t3_group_new() as *mut c_void
+                }
+            }
+        };
+        (!ptr.is_null()).then_some(ptr as *mut t3_object)
+    }
+
+    /// Writes `item`'s props onto its object.
+    ///
+    /// # Safety
+    /// `ptr` is the live object `make` made for this item.
+    unsafe fn write(&mut self, three: &Three, item: &Item, ptr: *mut t3_object) {
+        unsafe {
+            let p = comps(item.get("position"));
+            if p.len() == 3 {
+                t3_object_set_position(ptr as *mut c_void, p[0] as f32, p[1] as f32, p[2] as f32);
+            }
+            let q = comps(item.get("quaternion"));
+            if q.len() == 4 {
+                let q = t3_quat { x: q[0] as f32, y: q[1] as f32, z: q[2] as f32, w: q[3] as f32 };
+                t3_object_set_quaternion(ptr as *mut c_void, q);
+            }
+            let s = comps(item.get("scale"));
+            if s.len() == 3 {
+                t3_object_set_scale(ptr as *mut c_void, s[0] as f32, s[1] as f32, s[2] as f32);
+            }
+            let o = &mut *ptr;
+            o.visible = flag(item.get("visible"), true);
+            o.cast_shadow = flag(item.get("castShadow"), false);
+            o.receive_shadow = flag(item.get("receiveShadow"), false);
+            o.render_order = num(item.get("renderOrder"), 0.0) as i32;
+            match o.type_ {
+                t if t == T3_SCENE => self.write_scene(item, &mut *(ptr as *mut t3_scene)),
+                t if t == T3_PERSPECTIVE_CAMERA || t == T3_ORTHOGRAPHIC_CAMERA => {
+                    write_camera(item, &mut *(ptr as *mut t3_camera))
+                }
+                t if [T3_AMBIENT_LIGHT, T3_HEMISPHERE_LIGHT, T3_DIRECTIONAL_LIGHT, T3_POINT_LIGHT, T3_SPOT_LIGHT]
+                    .contains(&t) =>
+                {
+                    write_light(item, &mut *(ptr as *mut t3_light))
+                }
+                t if t == T3_INSTANCED_MESH => self.write_instances(three, item, &mut *(ptr as *mut t3_instanced_mesh)),
+                _ => {}
+            }
+        }
+    }
+
+    fn write_scene(&mut self, item: &Item, s: &mut t3_scene) {
+        match item.get("background") {
+            Value::Null | Value::Undefined => s.has_background = false,
+            v => match rgb(v) {
+                Some(c) => {
+                    s.has_background = true;
+                    s.background = c;
+                }
+                None => {
+                    s.has_background = false;
+                    self.say("a scene's texture background isn't drawn natively yet".into());
+                }
+            },
+        }
+        if item.get("environment").truthy() {
+            self.say("a scene's environment (Environment 3D's light) isn't drawn natively yet".into());
+        }
+        s.background_intensity = f(item.get("backgroundIntensity"), 1.0);
+        s.background_blurriness = f(item.get("backgroundBlurriness"), 0.0);
+        s.environment_intensity = f(item.get("environmentIntensity"), 1.0);
+    }
+
+    /// An InstancedMesh's count, matrices and colours.
+    ///
+    /// # Safety
+    /// `im` is live, made with the capacity of the item's matrices.
+    unsafe fn write_instances(&mut self, _three: &Three, item: &Item, im: &mut t3_instanced_mesh) {
+        unsafe {
+            let Some(matrix) = floats(item.get("instanceMatrix")) else { return };
+            let a = &mut *im.instance_matrix;
+            let n = (a.count as usize * 16).min(matrix.len());
+            std::ptr::copy_nonoverlapping(matrix.as_ptr(), a.array as *mut f32, n);
+            a.version = a.version.wrapping_add(1);
+            im.count = (num(item.get("count"), a.count as f64) as i32).clamp(0, a.count);
+            if let Some(colors) = floats(item.get("instanceColor")) {
+                if im.instance_color.is_null() {
+                    t3_instanced_mesh_set_color_at(im, 0, t3_color { r: 1.0, g: 1.0, b: 1.0 });
+                }
+                let c = &mut *im.instance_color;
+                let n = (c.count as usize * 3).min(colors.len());
+                std::ptr::copy_nonoverlapping(colors.as_ptr(), c.array as *mut f32, n);
+                c.version = c.version.wrapping_add(1);
+            }
+        }
+    }
+
+    /// Item `id`'s geometry, built again when what it's made from changed; `None` for one three.c
+    /// can't build (said).
+    fn geometry(&mut self, three: &Three, id: u32) -> Option<*mut t3_geometry> {
+        let item = three.get(id)?;
+        let from: Vec<Value> = ["parameters", "applied", "buffers", "attributes", "index", "drawRange", "groups"]
+            .iter()
+            .map(|k| item.get(k).clone())
+            .chain(std::iter::once(Value::Str(item.kind.clone())))
+            .collect();
+        if let Some(g) = self.geometries.get(&id)
+            && g.from.len() == from.len()
+            && g.from.iter().zip(&from).all(|(a, b)| a.same_ref(b) || a == b)
+        {
+            return Some(g.ptr);
+        }
+        let built = build_geometry(item);
+        let ptr = match built {
+            Ok(g) => g,
+            Err(what) => {
+                self.say(what);
+                if let Some(old) = self.geometries.remove(&id) {
+                    // Safety: our hold, given up once.
+                    unsafe { t3_release(old.ptr as *mut c_void) };
+                }
+                return None;
+            }
+        };
+        if let Some(old) = self.geometries.insert(id, Geo { from, ptr }) {
+            // Safety: as above.
+            unsafe { t3_release(old.ptr as *mut c_void) };
+        }
+        Some(ptr)
+    }
+
+    /// Item `id`'s material, its fields written; `None` for a kind three.c has no programs for.
+    fn material(&mut self, three: &Three, id: u32) -> Option<*mut t3_material> {
+        let item = three.get(id)?;
+        let kind = item.kind.as_str();
+        if self.materials.get(&id).is_some_and(|m| m.kind != kind)
+            && let Some(m) = self.materials.remove(&id)
+        {
+            // Safety: our hold, given up once.
+            unsafe { t3_release(m.ptr as *mut c_void) };
+        }
+        if !self.materials.contains_key(&id) {
+            // Safety: three.c constructors.
+            let ptr = unsafe {
+                match kind {
+                    "MeshBasicMaterial" => t3_mesh_basic_material_new(0xffffff),
+                    "MeshLambertMaterial" => t3_mesh_lambert_material_new(0xffffff),
+                    "MeshPhongMaterial" => t3_mesh_phong_material_new(0xffffff),
+                    "MeshStandardMaterial" => t3_mesh_standard_material_new(0xffffff),
+                    "MeshPhysicalMaterial" => t3_mesh_physical_material_new(0xffffff),
+                    "MeshToonMaterial" => t3_mesh_toon_material_new(0xffffff),
+                    "MeshNormalMaterial" => t3_mesh_normal_material_new(),
+                    "PointsMaterial" => t3_points_material_new(0xffffff),
+                    "LineBasicMaterial" => t3_line_basic_material_new(0xffffff),
+                    _ => {
+                        self.say(format!("a {kind} isn't drawn natively yet"));
+                        return None;
+                    }
+                }
+            };
+            self.materials.insert(id, Mat { kind: kind.to_owned(), ptr, key: Vec::new() });
+        }
+        let ptr = self.materials[&id].ptr;
+        // Safety: a live material of ours.
+        let key = unsafe { write_material(item, &mut *ptr) };
+        const MAPS: [&str; 15] = [
+            "map",
+            "normalMap",
+            "roughnessMap",
+            "metalnessMap",
+            "emissiveMap",
+            "alphaMap",
+            "aoMap",
+            "envMap",
+            "bumpMap",
+            "displacementMap",
+            "lightMap",
+            "specularMap",
+            "gradientMap",
+            "clearcoatMap",
+            "clearcoatNormalMap",
+        ];
+        if MAPS.iter().any(|k| item.get(k).truthy()) {
+            self.say("a material's textures aren't drawn natively yet".into());
+        }
+        let m = self.materials.get_mut(&id).expect("made above");
+        if m.key != key {
+            // three.js's `needsUpdate`: the program's choices changed.
+            // Safety: as above.
+            unsafe { (*ptr).version = (*ptr).version.wrapping_add(1) };
+            m.key = key;
+        }
+        Some(ptr)
+    }
+}
+
+impl Drop for Host {
+    fn drop(&mut self) {
+        let _one = THREE_C.lock().unwrap_or_else(|e| e.into_inner());
+        let ids: Vec<u32> = self.objects.keys().copied().collect();
+        for id in ids {
+            self.drop_object(id);
+        }
+        // Safety: our holds, each given up once; the renderer last, then the view it drew into.
+        unsafe {
+            for (_, m) in self.materials.drain() {
+                t3_release(m.ptr as *mut c_void);
+            }
+            for (_, g) in self.geometries.drain() {
+                t3_release(g.ptr as *mut c_void);
+            }
+            t3_renderer_destroy(self.r);
+            if let Some(o) = self.out.take() {
+                release_texture_view(o.handle);
+            }
+        }
+    }
+}
+
+/// A camera's numbers, and its projection made from them.
+fn write_camera(item: &Item, c: &mut t3_camera) {
+    c.near = f(item.get("near"), 0.1);
+    c.far = f(item.get("far"), 2000.0);
+    c.zoom = f(item.get("zoom"), 1.0);
+    if c.base.type_ == T3_PERSPECTIVE_CAMERA {
+        c.fov = f(item.get("fov"), 50.0);
+        c.aspect = f(item.get("aspect"), 1.0);
+    } else {
+        c.left = f(item.get("left"), -1.0);
+        c.right = f(item.get("right"), 1.0);
+        c.top = f(item.get("top"), 1.0);
+        c.bottom = f(item.get("bottom"), -1.0);
+    }
+    // Safety: a live camera.
+    unsafe { t3_camera_update_projection_matrix(c) };
+}
+
+/// A light's colour, intensity and reach, its target, and its shadow.
+fn write_light(item: &Item, l: &mut t3_light) {
+    if let Some(c) = rgb(item.get("color")) {
+        l.color = c;
+    }
+    if let Some(c) = rgb(item.get("groundColor")) {
+        l.ground_color = c;
+    }
+    l.intensity = f(item.get("intensity"), 1.0);
+    l.distance = f(item.get("distance"), 0.0);
+    l.decay = f(item.get("decay"), 2.0);
+    l.angle = f(item.get("angle"), std::f64::consts::FRAC_PI_3);
+    l.penumbra = f(item.get("penumbra"), 0.0);
+    let t = comps(item.get("target"));
+    if t.len() == 3 && !l.target.is_null() {
+        // Safety: the light's own target.
+        unsafe { t3_object_set_position(l.target as *mut c_void, t[0] as f32, t[1] as f32, t[2] as f32) };
+    }
+    let Value::Object(s) = item.get("shadow") else { return };
+    if l.shadow.is_null() {
+        return;
+    }
+    // Safety: the light's own shadow and its camera.
+    let sh = unsafe { &mut *l.shadow };
+    let none = Value::Undefined;
+    let get = |k: &str| s.get(k).unwrap_or(&none);
+    let size = comps(get("mapSize"));
+    if size.len() == 2 {
+        sh.map_width = size[0] as i32;
+        sh.map_height = size[1] as i32;
+    }
+    sh.bias = f(get("bias"), 0.0);
+    sh.normal_bias = f(get("normalBias"), 0.0);
+    sh.radius = f(get("radius"), 1.0);
+    if let Value::Object(cam) = get("camera")
+        && !sh.camera.is_null()
+    {
+        // Safety: as above.
+        let c = unsafe { &mut *sh.camera };
+        let g = |k: &str, d: f64| f(cam.get(k).unwrap_or(&none), d);
+        c.near = g("near", 0.5);
+        c.far = g("far", 500.0);
+        c.zoom = g("zoom", 1.0);
+        if c.base.type_ == T3_PERSPECTIVE_CAMERA {
+            c.fov = g("fov", 90.0);
+            c.aspect = g("aspect", 1.0);
+        } else {
+            c.left = g("left", -5.0);
+            c.right = g("right", 5.0);
+            c.top = g("top", 5.0);
+            c.bottom = g("bottom", -5.0);
+        }
+        // Safety: as above.
+        unsafe { t3_camera_update_projection_matrix(c) };
+    }
+}
+
+/// Every field of a material three.js describes, onto three.c's; what would need `needsUpdate`.
+///
+/// # Safety
+/// `m` is live.
+unsafe fn write_material(item: &Item, m: &mut t3_material) -> Vec<i64> {
+    let g = |k: &str| item.get(k);
+    if let Some(c) = rgb(g("color")) {
+        m.color = c;
+    }
+    if let Some(c) = rgb(g("emissive")) {
+        m.emissive = c;
+    }
+    if let Some(c) = rgb(g("specular")) {
+        m.specular = c;
+    }
+    if let Some(c) = rgb(g("specularColor")) {
+        m.specular_color = c;
+    }
+    if let Some(c) = rgb(g("sheenColor")) {
+        m.sheen_color = c;
+    }
+    if let Some(c) = rgb(g("attenuationColor")) {
+        m.attenuation_color = c;
+    }
+    m.opacity = f(g("opacity"), 1.0);
+    m.alpha_test = f(g("alphaTest"), 0.0);
+    m.roughness = f(g("roughness"), 1.0);
+    m.metalness = f(g("metalness"), 0.0);
+    m.emissive_intensity = f(g("emissiveIntensity"), 1.0);
+    m.env_map_intensity = f(g("envMapIntensity"), 1.0);
+    m.clearcoat = f(g("clearcoat"), 0.0);
+    m.clearcoat_roughness = f(g("clearcoatRoughness"), 0.0);
+    m.transmission = f(g("transmission"), 0.0);
+    m.thickness = f(g("thickness"), 0.0);
+    m.ior = f(g("ior"), 1.5);
+    m.iridescence = f(g("iridescence"), 0.0);
+    m.sheen = f(g("sheen"), 0.0);
+    m.sheen_roughness = f(g("sheenRoughness"), 1.0);
+    m.specular_intensity = f(g("specularIntensity"), 1.0);
+    m.shininess = f(g("shininess"), 30.0);
+    if matches!(item.kind.as_str(), "MeshBasicMaterial" | "MeshLambertMaterial" | "MeshPhongMaterial") {
+        m.reflectivity = f(g("reflectivity"), 1.0);
+        m.refraction_ratio = f(g("refractionRatio"), 0.98);
+    }
+    m.size = f(g("size"), 1.0);
+    m.rotation = f(g("rotation"), 0.0);
+    m.ao_map_intensity = f(g("aoMapIntensity"), 1.0);
+    m.light_map_intensity = f(g("lightMapIntensity"), 1.0);
+    let ns = comps(g("normalScale"));
+    if ns.len() == 2 {
+        m.normal_scale = t3_vec2 { x: ns[0] as f32, y: ns[1] as f32 };
+    }
+    m.transparent = flag(g("transparent"), false);
+    m.wireframe = flag(g("wireframe"), false);
+    m.flat_shading = flag(g("flatShading"), false);
+    m.depth_test = flag(g("depthTest"), true);
+    m.depth_write = flag(g("depthWrite"), true);
+    m.color_write = flag(g("colorWrite"), true);
+    m.vertex_colors = flag(g("vertexColors"), false);
+    m.size_attenuation = flag(g("sizeAttenuation"), true);
+    m.tone_mapped = flag(g("toneMapped"), true);
+    m.fog = flag(g("fog"), true);
+    m.visible = flag(g("visible"), true);
+    m.dithering = flag(g("dithering"), false);
+    m.premultiplied_alpha = flag(g("premultipliedAlpha"), false);
+    m.alpha_to_coverage = flag(g("alphaToCoverage"), false);
+    m.side = num(g("side"), 0.0) as t3_side;
+    m.blending = num(g("blending"), 1.0) as i32;
+    if let Value::Num(s) = g("shadowSide") {
+        m.shadow_side = *s as i32;
+    }
+    vec![
+        i64::from(m.transparent),
+        i64::from(m.wireframe),
+        i64::from(m.flat_shading),
+        i64::from(m.vertex_colors),
+        i64::from(m.size_attenuation),
+        i64::from(m.tone_mapped),
+        i64::from(m.fog),
+        i64::from(m.dithering),
+        i64::from(m.premultiplied_alpha),
+        i64::from(m.alpha_to_coverage),
+        i64::from(m.alpha_test > 0.0),
+        m.side as i64,
+        i64::from(m.blending),
+    ]
+}
+
+/// A three.js geometry as three.c builds it: its generator from its parameters, or its kept
+/// buffers (else the arrays its description wrote out); then `applied` and the draw range.
+fn build_geometry(item: &Item) -> Result<*mut t3_geometry, String> {
+    use std::f64::consts::{PI, TAU};
+    let k = item.kind.as_str();
+    let p = |name: &str, d: f64| param(item, name, d) as f32;
+    let full = |start: &str, len: &str, l: f64| param(item, start, 0.0) == 0.0 && param(item, len, l) == l;
+    // Safety: three.c's generators, each giving a hold the caller keeps.
+    let g = unsafe {
+        match k {
+            "BoxGeometry" => t3_box_geometry_new(
+                p("width", 1.0),
+                p("height", 1.0),
+                p("depth", 1.0),
+                segs(item, "widthSegments", 1.0, 1.0),
+                segs(item, "heightSegments", 1.0, 1.0),
+                segs(item, "depthSegments", 1.0, 1.0),
+            ),
+            "PlaneGeometry" => t3_plane_geometry_new(
+                p("width", 1.0),
+                p("height", 1.0),
+                segs(item, "widthSegments", 1.0, 1.0),
+                segs(item, "heightSegments", 1.0, 1.0),
+            ),
+            "SphereGeometry" => t3_sphere_geometry_new_ex(
+                p("radius", 1.0),
+                segs(item, "widthSegments", 32.0, 3.0),
+                segs(item, "heightSegments", 16.0, 2.0),
+                p("phiStart", 0.0),
+                p("phiLength", TAU),
+                p("thetaStart", 0.0),
+                p("thetaLength", PI),
+            ),
+            "CylinderGeometry" if full("thetaStart", "thetaLength", TAU) => t3_cylinder_geometry_new(
+                p("radiusTop", 1.0),
+                p("radiusBottom", 1.0),
+                p("height", 1.0),
+                segs(item, "radialSegments", 32.0, 1.0),
+                segs(item, "heightSegments", 1.0, 1.0),
+                param(item, "openEnded", 0.0) != 0.0,
+            ),
+            "ConeGeometry" if full("thetaStart", "thetaLength", TAU) => t3_cone_geometry_new(
+                p("radius", 1.0),
+                p("height", 1.0),
+                segs(item, "radialSegments", 32.0, 1.0),
+                segs(item, "heightSegments", 1.0, 1.0),
+                param(item, "openEnded", 0.0) != 0.0,
+            ),
+            "TorusGeometry" if full("thetaStart", "thetaLength", TAU) => t3_torus_geometry_new(
+                p("radius", 1.0),
+                p("tube", 0.4),
+                segs(item, "radialSegments", 12.0, 1.0),
+                segs(item, "tubularSegments", 48.0, 1.0),
+                p("arc", TAU),
+            ),
+            "OctahedronGeometry" => t3_octahedron_geometry_new(p("radius", 1.0), param(item, "detail", 0.0) as i32),
+            "TetrahedronGeometry" => t3_tetrahedron_geometry_new(p("radius", 1.0), param(item, "detail", 0.0) as i32),
+            "IcosahedronGeometry" => t3_icosahedron_geometry_new(p("radius", 1.0), param(item, "detail", 0.0) as i32),
+            "DodecahedronGeometry" => t3_dodecahedron_geometry_new(p("radius", 1.0), param(item, "detail", 0.0) as i32),
+            "LatheGeometry" => {
+                let points: Vec<t3_vec2> = match item.get("parameters") {
+                    Value::Object(m) => match m.get("points") {
+                        Some(Value::Array(ps)) => ps
+                            .iter()
+                            .filter_map(|pt| {
+                                let c = comps(pt);
+                                (c.len() >= 2).then(|| t3_vec2 { x: c[0] as f32, y: c[1] as f32 })
+                            })
+                            .collect(),
+                        _ => Vec::new(),
+                    },
+                    _ => Vec::new(),
+                };
+                t3_lathe_geometry_new(
+                    points.as_ptr(),
+                    points.len() as i32,
+                    segs(item, "segments", 12.0, 1.0),
+                    p("phiStart", 0.0),
+                    p("phiLength", TAU),
+                )
+            }
+            _ if !matches!(item.get("parameters"), Value::Object(_)) || k == "TextGeometry" => {
+                buffer_geometry(item).ok_or_else(|| format!("a {k} whose buffers aren't kept isn't drawn"))?
+            }
+            _ => return Err(format!("a {k} isn't built natively yet, so it isn't drawn")),
+        }
+    };
+    if g.is_null() {
+        return Err(format!("three.c couldn't build a {k}"));
+    }
+    // Safety: the geometry just made.
+    unsafe {
+        let m = comps(item.get("applied"));
+        if m.len() == 16 {
+            let mut e = t3_mat4::default();
+            for (i, x) in m.iter().enumerate() {
+                e.e[i] = *x as f32;
+            }
+            t3_geometry_apply_matrix4(g, &e);
+        }
+        if let Value::Array(r) = item.get("drawRange")
+            && r.len() == 2
+        {
+            let (start, count) = (to_number(&r[0]), to_number(&r[1]));
+            (*g).draw_start = start as i32;
+            (*g).draw_count = if count.is_finite() { count as i32 } else { -1 };
+        }
+    }
+    Ok(g)
+}
+
+/// A geometry from its attributes: position, normal, uv and color, its index and groups.
+fn buffer_geometry(item: &Item) -> Option<*mut t3_geometry> {
+    let kept = |name: &str| match item.get("buffers") {
+        Value::Object(m) => m.get(name).and_then(floats),
+        _ => None,
+    };
+    let described = |name: &str| match item.get("attributes") {
+        Value::Object(m) => m.get(name).and_then(floats),
+        _ => None,
+    };
+    let item_size = |name: &str| match item.get("attributes") {
+        Value::Object(m) => match m.get(name) {
+            Some(Value::Object(a)) => a.get("itemSize").and_then(Value::as_num).map(|n| n as i32),
+            _ => None,
+        },
+        _ => None,
+    };
+    let position = kept("position").or_else(|| described("position"))?;
+    // Safety: a new geometry, given attributes it holds.
+    unsafe {
+        let g = t3_geometry_new();
+        for (name, slot, default_size) in [
+            ("position", T3_ATTR_POSITION, 3),
+            ("normal", T3_ATTR_NORMAL, 3),
+            ("uv", T3_ATTR_UV, 2),
+            ("color", T3_ATTR_COLOR, 3),
+        ] {
+            let data = if name == "position" { Some(position.clone()) } else { kept(name).or_else(|| described(name)) };
+            let Some(data) = data else { continue };
+            let size = item_size(name).unwrap_or(default_size).max(1);
+            let a = t3_attribute_new(T3_FLOAT32, data.as_ptr() as *const c_void, data.len() as i32 / size, size);
+            t3_geometry_set_attribute(g, slot, a);
+            t3_release(a as *mut c_void);
+        }
+        let index: Option<Vec<u32>> = match item.get("buffers") {
+            Value::Object(m) => m.get("index").and_then(floats).map(|i| i.iter().map(|x| *x as u32).collect()),
+            _ => None,
+        }
+        .or_else(|| match item.get("index") {
+            Value::Array(xs) => xs.iter().map(|x| x.as_num().map(|n| n as u32)).collect(),
+            Value::F32(xs) => Some(xs.iter().map(|x| *x as u32).collect()),
+            _ => None,
+        });
+        if let Some(index) = index {
+            let a = t3_attribute_new(T3_UINT32, index.as_ptr() as *const c_void, index.len() as i32, 1);
+            t3_geometry_set_index(g, a);
+            t3_release(a as *mut c_void);
+        }
+        if let Value::Array(gs) = item.get("groups") {
+            for gr in gs.iter() {
+                let c = comps(gr);
+                if c.len() == 3 {
+                    t3_geometry_add_group(g, c[0] as i32, c[1] as i32, c[2] as i32);
+                }
+            }
+        }
+        Some(g)
+    }
+}

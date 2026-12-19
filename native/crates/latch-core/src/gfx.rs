@@ -64,6 +64,9 @@ pub struct Reader(pub u64);
 /// the renderer's state as the draw finds it.
 pub struct ThreeDraw<'a> {
     pub three: &'a crate::three::Three,
+    /// The node drawing (Render 3D): a host keeps each node's canvas draw apart, as the app copies
+    /// the shared canvas into the node's own.
+    pub owner: &'a str,
     pub scene: u32,
     pub camera: u32,
     /// The render target drawn into (`rt-<n>`, numbered as made, its size as given and whether it
@@ -481,6 +484,14 @@ impl Targets {
     /// three's `isRenderTargetTexture`: any texture but a canvas's (a story's stands for a render's).
     pub fn is_render_target(&self, v: &Value) -> bool {
         texture_name(v).is_some_and(|n| !self.versions.contains_key(n))
+    }
+
+    /// A texture from outside freed (a Render 3D node's draw, its node gone): its size stays
+    /// readable for a while, as a target's does.
+    pub fn outside_freed(&mut self, name: &str) {
+        if self.outside.remove(name) {
+            self.forget(name.to_owned());
+        }
     }
 
     /// A canvas texture freed: its size stays readable for a while, as a target's does.

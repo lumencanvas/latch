@@ -1,0 +1,111 @@
+//! Render 3D's draws natively against the app's (docs/agents/plans/N9_3D_2026-12-18.md §2): each
+//! reference scene `tests/pixels/three.ts` drew in Chrome with the app's own `ThreeRenderer`,
+//! loaded from its description into a store as a replay loads one, drawn by [`Renderer`]'s
+//! three.c host as Render 3D draws to its canvas, and compared channel by channel with the
+//! texture the app's Render 3D handed on. `LATCH_PIXELS3D` names the directory the page's
+//! receiver wrote. Needs a GPU; skipped (said so) without `LATCH_PIXELS3D`.
+//!
+//! three.c draws r187's node renderer's programs and the app the classic WebGLRenderer's, so a
+//! case is held to what those two differ by (§2): within 1 a channel wherever they agree, and a
+//! measured share of pixels past that where they don't. Measured 2026-12-19 (Apple M-series,
+//! Metal): the edges, where Chrome's and Metal's 4x MSAA cover a pixel differently (0.4 to 0.8%
+//! of the frame past 1, mean difference 0.07 to 0.24 levels), PCF shadow edges, and translucent
+//! surfaces: the node renderer blends in linear light before its output pass encodes sRGB, the
+//! classic one blends the encoded colours (`clear`'s box behind a half-transparent plane, 9% of
+//! the frame, up to 19 levels on a channel). Native follows the node renderer there.
+//! `LATCH_PIXELS3D_OUT` writes native's pictures; `LATCH_PIXELS3D_CASE` runs one case.
+
+#![cfg(feature = "gpu")]
+
+use latch_core::gfx::{Gfx, ThreeDraw};
+use latch_core::three::Three;
+use latch_core::three::describe::Ids;
+use latch_gfx::gpu::Renderer;
+use latch_value::Value;
+use std::path::PathBuf;
+
+/// A case's limits: the share of pixels (in thousandths) allowed past 1 and past 8 levels in any
+/// channel.
+struct Held {
+    past1: f64,
+    past8: f64,
+}
+
+/// Each a little above what was measured (in the module's doc).
+const CASES: &[(&str, Held)] = &[
+    ("default-lights", Held { past1: 5.0, past8: 4.0 }),
+    ("torus", Held { past1: 8.5, past8: 6.0 }),
+    ("shadows", Held { past1: 10.0, past8: 6.5 }),
+    ("group", Held { past1: 9.5, past8: 6.5 }),
+    ("aces", Held { past1: 9.0, past8: 6.0 }),
+    ("clear", Held { past1: 120.0, past8: 100.0 }),
+];
+
+fn tagged(j: &serde_json::Value) -> Value {
+    latch_value::tagged::decode(j).expect("a tagged value")
+}
+
+#[test]
+fn render_3d_matches_the_app() {
+    let Some(dir) = std::env::var_os("LATCH_PIXELS3D").map(PathBuf::from) else {
+        eprintln!("LATCH_PIXELS3D unset: the 3D pixel check skipped (tests/pixels/three.ts writes it)");
+        return;
+    };
+    let mut r = Renderer::default();
+    let mut failed = Vec::new();
+    let only = std::env::var("LATCH_PIXELS3D_CASE").ok();
+    for (name, held) in CASES {
+        if only.as_deref().is_some_and(|o| o != *name) {
+            continue;
+        }
+        let json: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(dir.join(format!("{name}.json"))).expect("the case's json")).unwrap();
+        let expected = std::fs::read(dir.join(format!("{name}.rgba"))).expect("the case's pixels");
+        let mut three = Three::default();
+        let mut ids = Ids::default();
+        let scene = three.load(&tagged(&json["scene"]), &mut ids).expect("the scene");
+        let camera = three.load(&tagged(&json["camera"]), &mut ids).expect("the camera");
+        let size = [tagged(&json["size"][0]), tagged(&json["size"][1])];
+        let draw = ThreeDraw {
+            three: &three,
+            scene,
+            camera,
+            target: None,
+            size,
+            tone_mapping: json["toneMapping"].as_f64().unwrap(),
+            exposure: json["exposure"].as_f64().unwrap(),
+            effects: None,
+            owner: "px",
+        };
+        let Some((texture, _)) = r.three_render(&draw) else {
+            eprintln!("no GPU adapter: the 3D pixel check skipped");
+            return;
+        };
+        let (_, _, got) = r.read(&texture).expect("the draw's pixels");
+        if let Ok(out) = std::env::var("LATCH_PIXELS3D_OUT") {
+            std::fs::write(PathBuf::from(out).join(format!("{name}.rgba")), &got).unwrap();
+        }
+        assert_eq!(got.len(), expected.len(), "{name}: size");
+        let (mut over1, mut over8, mut max, mut sum) = (0usize, 0usize, 0u8, 0u64);
+        for (a, b) in got.chunks(4).zip(expected.chunks(4)) {
+            let d = (0..4).map(|c| a[c].abs_diff(b[c])).max().unwrap();
+            over1 += usize::from(d > 1);
+            over8 += usize::from(d > 8);
+            max = max.max(d);
+            sum += u64::from(d);
+        }
+        let n = (got.len() / 4) as f64;
+        let (p1, p8) = (over1 as f64 * 1000.0 / n, over8 as f64 * 1000.0 / n);
+        eprintln!(
+            "{name:16} past 1: {over1:6} ({p1:6.2}‰)  past 8: {over8:6} ({p8:6.2}‰)  max {max:3}  mean {:.3}",
+            sum as f64 / n
+        );
+        if p1 > held.past1 || p8 > held.past8 {
+            failed.push(format!(
+                "{name}: {p1:.2}‰ past 1 (held to {}), {p8:.2}‰ past 8 (held to {})",
+                held.past1, held.past8
+            ));
+        }
+    }
+    assert!(failed.is_empty(), "{}", failed.join("\n"));
+}
