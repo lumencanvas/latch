@@ -52,14 +52,13 @@ cargo, and don't touch the vectors.
 1. Done since this was first written: Render 3D's effects (`fx3d.rs`) and Instances 3D's glow
    (the `glow` extension, built at run time by the fork's builder, fork branch `latch`). The
    submodule follows the fork's `latch` branch now.
-2. **Material maps**: a `CanvasTexture` whose `image` is a latch-gfx texture becomes
-   `t3_texture_from_wgpu` of that texture. Pass a texture lookup into `Host::draw`. Rows already
-   match (latch-gfx row 0 is the bottom, which is v = 0).
-3. **Neon Hills** needs displacementMap, bumpMap and wireframe: additions to the three.c fork.
-   Spark Fountain needs three.quarks' sprites (a ShaderMaterial). Splat Galaxy needs splats.
-   Also still missing: an HDRI (an RGBE loader) and Render 3D's depth output.
-4. Hold the upstream three.c PRs (the fork's MSAA commit 6908321 and the runtime extension
-   builder 80d259b). three.c's test suite needs Linux
+2. Also done: wireframe (fork 80196a1), wired material maps, Heightfield 3D (the `heightfield` and
+   `heightwire` extensions), so Neon Hills is whole; and live fetches without a timeout no longer
+   abort (Animated Model 3D loads on the wall clock).
+3. Next: Spark Fountain needs three.quarks' sprites (a ShaderMaterial). Splat Galaxy needs splats.
+   Also still missing: an HDRI (an RGBE loader), Render 3D's depth output, mipmaps for wired maps.
+4. Hold the upstream three.c PRs (the fork's MSAA commit 6908321, the runtime extension
+   builder 80d259b, and wireframe 80196a1). three.c's test suite needs Linux
    EGL plus Dawn, which this Mac can't run. Ask him whether to turn on Actions on the fork.
 
 ## Tell him at the end

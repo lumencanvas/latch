@@ -65,8 +65,32 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
   fix PRs only #37 (output windows clear first) isn't merged here, and the native window host
   already clears to black and draws without blending.
 
-Next, most flows first: material maps (a latch-gfx texture handed to three.c as a
-`t3_texture_from_wgpu`), then quarks' sprites, wireframe and an HDRI.
+- **App against native, all 16 3D gallery flows** (the app's Main Output preview after 4 s of
+  play in Chrome, beside native's frame 240): the same pictures, except what was already known
+  (Neon Hills, Spark Fountain, Splat Galaxy) and two found this way:
+  - **Animated Model 3D drew nothing on the wall clock** (0d31c539): the live host gave a fetch
+    without a timeout (three's loaders, splats, MIDI files) a 1 ms limit, so GLTF Loader, Splat
+    Loader and MIDI File Player aborted every load. Frame-by-frame runs are offline by design, which
+    hid it. Now its model loads and plays.
+  - **Sound City is flat natively**: its towers follow an Audio Analyzer on a synth, and the CLI has
+    no audio host yet (N6's cpal step, his call on bellowsjs 1.0.0), so every analyzer reads
+    silence. Not a 3D gap.
+- **Wireframe** (fork 80196a1 on `latch`, LATCH 3ed8edc8): r187's wireframe index (each
+  triangle's edges) as a line list, ranges doubled, same program; shadow casters solid; GLES and
+  BatchedMesh still refuse it, saying so. Pixel case `wireframe`: every line where Chrome's is, at
+  its colour, but WebGL's (ANGLE) and wgpu's (Metal) lines cover a multisampled pixel differently.
+- **Material maps** (a2a1b991): a texture on a wire into a material is latch-gfx's own texture,
+  wrapped for three.c with no copy (`t3_texture_from_wgpu` over latch-three's handles), sampled raw
+  as the app's `CanvasTexture` (row 0 the bottom on both sides, so no flip). Pixel case `maps`:
+  inside, texel for texel; the differences are outlines. No mipmaps natively (one level): a map
+  shown much smaller than its size will alias where Chrome's doesn't.
+- **Heightfield 3D** (0666e65d): three.c has no displacement or bump map, so they are LATCH
+  extensions written as r187 builds them (`heightfield`, and `heightwire` without the bump, as
+  r187 drops the bump for wireframes; WebGL keeps it). The host fills each material's map and
+  scales from a hook. Neon Hills draws whole. Pixel cases `heightfield` and `heightfield-wire`.
+
+Next, most flows first: quarks' sprites (spark-fountain: a ShaderMaterial three.c has no program
+for), splats (splat-galaxy), then an HDRI and Render 3D's depth output.
 
 ## 2026-12-19 (late morning): Audio Player natively (branch `rust-rework`)
 
