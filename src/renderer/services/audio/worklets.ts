@@ -8,6 +8,15 @@ import type * as Tone from 'tone'
 
 const loaded = new WeakMap<object, Map<string, Promise<void>>>()
 
+/**
+ * Something that plays audio, a Tone node or a native one: what may be wired into a worklet.
+ * Anything else on an audio input is nothing (Tone.disconnect walks a non-node's `.output` for
+ * ever, so a number or string left on the input hung the tab when it changed, or on Stop).
+ */
+export function isAudioSource(v: unknown): v is Tone.ToneAudioNode {
+  return typeof v === 'object' && v !== null && typeof (v as { connect?: unknown }).connect === 'function'
+}
+
 export function loadWorkletModule(ctx: Tone.BaseContext, name: string, source: string): Promise<void> {
   const raw = ctx.rawContext as unknown as { audioWorklet?: { addModule(url: string): Promise<void> } }
   if (!raw.audioWorklet) return Promise.reject(new Error('AudioWorklet is not available here'))

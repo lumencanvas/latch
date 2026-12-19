@@ -1,0 +1,19 @@
+[package]
+name = "latch-nodes-pure"
+description = "Native executors for LATCH's pure nodes (math, logic, string, data, timing)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+latch-value.workspace = true
+latch-core.workspace = true
+indexmap.workspace = true
+hackbuild-biosignal.workspace = true
+latch-voice.workspace = true
+
+serde_json.workspace = true
+# SFZ Instrument's samples, resolved next to the .sfz as `new URL` resolves them.
+url = "2"

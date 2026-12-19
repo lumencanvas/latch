@@ -7,16 +7,26 @@ import { EscPosPrinterAdapter, type PrinterTransport } from '@/services/connecti
 import { type DitherMode } from '@/services/ble/escpos/escpos'
 import { buildJob, PRINTER_PROTOCOLS, type PrinterProtocol } from '@/services/ble/escpos/printerProtocols'
 import { getThreeShaderRenderer } from '@/services/visual/ThreeShaderRenderer'
+import { defineLifecycle } from '@/engine/nodeState'
 import { printerState, disposePrinter, type PrinterState } from './printerState'
 import PrintPreview from './PrintPreview.vue'
 
 // ── Source compositing (image/texture or text → ImageData at print width) ──
+// Every printer composes on these two (one at a time: composing never waits). Stop lets them go.
 let work: HTMLCanvasElement | null = null
 let texScratch: HTMLCanvasElement | null = null
 function workCanvas(): HTMLCanvasElement {
   if (!work) work = document.createElement('canvas')
   return work
 }
+defineLifecycle({
+  label: 'thermal-printer-canvas',
+  gc: () => {},
+  disposeAll: () => {
+    work = null
+    texScratch = null
+  },
+})
 
 /** Draw a THREE.Texture / canvas / image / video / bitmap into `ctx` at (w × h). Returns success. */
 function drawInput(input: unknown, ctx: CanvasRenderingContext2D, w: number, h: number): boolean {
@@ -67,14 +77,16 @@ function sourceDims(input: unknown): { w: number; h: number } | null {
 }
 
 /**
- * Whether a source changes without saying so: a video, a shader's render target (no sized
- * `.image`), a bare canvas. These are re-read ~10 times a second; anything else (a Webcam
- * Snapshot, an image) only when it changes: a new object, or a texture whose version moved.
+ * Whether a source changes without saying so: a video, a shader's render target, a bare canvas.
+ * These are re-read ~10 times a second; anything else (a Webcam Snapshot, an image) only when it
+ * changes: a new object, or a texture whose version moved. Since three r184 a render target's
+ * texture has a sized `.image` ({ width, height, depth }), so three's own flag says which it is
+ * (as `renderToCanvas` asks); a texture with no sized image is still taken as one.
  */
 function isLiveSource(input: unknown): boolean {
   if (input instanceof THREE.Texture) {
     const img = input.image as { width?: number } | undefined
-    return img instanceof HTMLVideoElement || !img?.width
+    return img instanceof HTMLVideoElement || !img?.width || (input as { isRenderTargetTexture?: boolean }).isRenderTargetTexture === true
   }
   return input instanceof HTMLVideoElement || input instanceof HTMLCanvasElement
 }

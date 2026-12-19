@@ -310,6 +310,7 @@ defineLifecycle({ label: 'bellows-soundfont', gc: gcSoundfonts, disposeAll: disp
 export function __resetSoundfontsForTest(): void {
   recs.clear()
   fonts.clear()
+  fontSeq = 0
   registered = new Set()
   registeredGen = -1
   registerKernelClient('bellows-soundfont', () => recs.size)

@@ -1,13 +1,8 @@
 /** EEG Classify against the real biosignal wasm core, fed synthetic EEG frame by frame. */
-import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest'
-import { readFileSync } from 'fs'
+import { describe, it, expect, beforeAll, beforeEach } from 'vitest'
 import type { EegBlock } from '@/services/eeg/eegBlock'
 
-// The node loads the core from a URL; under Node read the bytes instead.
-vi.mock('@hackbuild/biosignal', async (orig) => {
-  const m = await orig<typeof import('@hackbuild/biosignal')>()
-  return { ...m, loadBiosignal: () => m.loadBiosignal({ bytes: readFileSync('node_modules/@hackbuild/biosignal/wasm/biosignal.wasm') }) }
-})
+// The node loads the core from a URL; under Node tests/setup.ts has it read the package's file.
 
 const { default: spec, biosignal } = await import('./node')
 const { runNode, resetNodeState } = await import('../../../../../tests/helpers/testNode')

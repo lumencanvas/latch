@@ -72,8 +72,12 @@ const cfg = (over: Partial<VoiceConfig> = {}): VoiceConfig => ({
   preset: '', engine: 'va', params: {}, insertFx: null, fxParams: {}, send: 0, gain: 0.8, pan: 0, ...over,
 })
 
-/** Let queued microtasks / the dynamic import settle. */
+/**
+ * Let queued microtasks / the dynamic import settle. Waiting on the import itself: a fixed number
+ * of ticks lost the race to the first (cold) import when the whole suite ran at once.
+ */
 async function settle(): Promise<void> {
+  await vi.dynamicImportSettled()
   for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0))
 }
 

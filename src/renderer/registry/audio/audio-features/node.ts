@@ -1,4 +1,3 @@
-import type * as Tone from 'tone'
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
@@ -47,7 +46,7 @@ const executor = (ctx: ExecutionContext) => {
   const ready = ensureTapped(slot, async (rate) => new (await import('@/services/audio/analysis')).FeatureExtractor(rate))
   let onset = false
   if (ready) {
-    ready.tap.setSource((ctx.inputs.get('audio') as Tone.ToneAudioNode | null | undefined) ?? null)
+    ready.tap.setSource(ctx.inputs.get('audio'))
     ready.tap.drain((l, r) => ready.analyzer.push(l, r))
     onset = ready.analyzer.pollOnsets().length > 0
   }

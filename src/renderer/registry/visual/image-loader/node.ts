@@ -95,9 +95,13 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
       state.loading = true
       state.error = null
 
-      const loadPromise = (async () => {
+      // Declared first: its `finally` compares the pending entry with it.
+      let loadPromise: Promise<void> | undefined = undefined
+      loadPromise = (async () => {
         try {
           const assetUrl = await assetStorageManager.getAssetUrl(assetId)
+          // Stopped or deleted while the library looked: this state isn't the node's any more.
+          if (imageLoaderState.get(ctx.nodeId) !== state) return
           if (assetUrl) {
             // Load the image from the asset URL
             const img = new Image()
@@ -108,12 +112,14 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
               img.onerror = () => reject(new Error('Failed to load asset image'))
               img.src = assetUrl
             })
+            // A texture made for a state Stop or a delete let go of would never be freed.
+            if (imageLoaderState.get(ctx.nodeId) !== state) return
 
             const renderer = getThreeShaderRenderer()
             if (state!.texture) {
               state!.texture.dispose()
             }
-            state!.texture = renderer.createTexture(img)
+            state!.texture = renderer.createTexture(img, ctx.nodeId)
             state!.image = img
             state!.loadedUrl = assetUrlKey
             state!.loading = false
@@ -129,7 +135,8 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
           state!.loading = false
           state!.loadedUrl = assetUrlKey
         } finally {
-          pendingAssetLoads.delete(ctx.nodeId)
+          // Only its own entry: after a Stop the next run's load may be the one pending.
+          if (pendingAssetLoads.get(ctx.nodeId) === loadPromise) pendingAssetLoads.delete(ctx.nodeId)
         }
       })()
 
@@ -172,19 +179,23 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
     }
 
     img.onload = () => {
+      // Stopped or deleted while it loaded: a texture made for a state let go of would never be
+      // freed.
+      if (imageLoaderState.get(ctx.nodeId) !== state) return
       const renderer = getThreeShaderRenderer()
       // Dispose old texture if exists
       if (state!.texture) {
         state!.texture.dispose()
       }
       // Create texture from image
-      const texture = renderer.createTexture(img)
+      const texture = renderer.createTexture(img, ctx.nodeId)
       state!.image = img
       state!.texture = texture
       state!.loading = false
     }
 
     img.onerror = () => {
+      if (imageLoaderState.get(ctx.nodeId) !== state) return
       state!.loading = false
       state!.error = 'Failed to load image'
       state!.image = null

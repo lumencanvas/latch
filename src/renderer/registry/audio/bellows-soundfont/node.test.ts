@@ -27,6 +27,10 @@ vi.mock('./soundfontManager', () => ({
 import spec from './node'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
 
+// It mocks the manager, so its runs aren't the app's: the stories' are what the native replay
+// checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
+
 const play = (controls: Record<string, unknown> = {}, inputs: Record<string, unknown> = {}) =>
   runNode(spec, { nodeId: 'sf', controls, inputs })
 

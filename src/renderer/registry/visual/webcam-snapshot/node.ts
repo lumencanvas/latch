@@ -129,7 +129,7 @@ const executor: NodeExecutorFn = async (ctx: ExecutionContext) => {
       if (state.texture) {
         renderer.updateTexture(state.texture, state.canvas)
       } else {
-        state.texture = renderer.createTexture(state.canvas)
+        state.texture = renderer.createTexture(state.canvas, ctx.nodeId)
       }
 
       state.lastCaptureTime = now

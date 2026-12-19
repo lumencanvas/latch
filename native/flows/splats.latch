@@ -1,0 +1,245 @@
+{
+  "format": "latch-flow",
+  "formatVersion": 2,
+  "flow": {
+    "id": "splats",
+    "name": "Gaussian Splat: sources, looks and edits",
+    "kind": "main",
+    "description": "Gaussian Splat (Spark's readers): the Galaxy sample from the library and by its URL on the site, a file the site doesn't have (404), a library id that isn't there, a small SPZ written into a data: URL; one held by Group 3D as it is (a live group, not a copy); Tint, Opacity, Scale and Flip Upright changed live, a wrong format (the old splats up while it loads, then the error), back to Auto, a fixed URL, Stop and Play, one deleted while it runs, and one cleared.",
+    "nodes": [
+      {
+        "id": "s1",
+        "type": "splat-3d",
+        "version": 1,
+        "controls": {
+          "file": "sample:galaxy",
+          "tint": "#ffcc88"
+        }
+      },
+      {
+        "id": "s2",
+        "type": "splat-3d",
+        "version": 1,
+        "controls": {
+          "url": "/samples/galaxy.spz",
+          "format": "spz",
+          "flip": false
+        }
+      },
+      {
+        "id": "s3",
+        "type": "splat-3d",
+        "version": 1,
+        "controls": {
+          "url": "/samples/missing.spz"
+        }
+      },
+      {
+        "id": "s4",
+        "type": "splat-3d",
+        "version": 1,
+        "controls": {
+          "file": "asset_nothere"
+        }
+      },
+      {
+        "id": "s5",
+        "type": "splat-3d",
+        "version": 1,
+        "controls": {
+          "url": "data:application/octet-stream;base64,H4sIAAAAAAAA//NzDw5gYmBgYAViBh4g/vAfxPrxH4RYwAwg4AAzOMAqgAwBBhD68f/ElgU9FSnTTiCjiqYeZNSACgAtzEmCbwAAAA==",
+          "scale": 3
+        }
+      },
+      {
+        "id": "g",
+        "type": "group-3d",
+        "version": 1,
+        "controls": {
+          "posY": 1
+        }
+      },
+      {
+        "id": "sc",
+        "type": "scene-3d",
+        "version": 1,
+        "controls": {}
+      }
+    ],
+    "edges": [
+      {
+        "id": "e1",
+        "from": "s1:object",
+        "to": "g:objects"
+      },
+      {
+        "id": "e2",
+        "from": "g:object",
+        "to": "sc:objects"
+      },
+      {
+        "id": "e3",
+        "from": "s2:object",
+        "to": "sc:objects"
+      },
+      {
+        "id": "e4",
+        "from": "s5:object",
+        "to": "sc:objects"
+      }
+    ]
+  },
+  "layout": {
+    "nodes": {}
+  },
+  "testScript": [
+    {
+      "frame": 10,
+      "set": [
+        "s1",
+        "tint",
+        "#3366ff"
+      ]
+    },
+    {
+      "frame": 15,
+      "set": [
+        "s1",
+        "opacity",
+        0.5
+      ]
+    },
+    {
+      "frame": 15,
+      "set": [
+        "s1",
+        "scale",
+        2
+      ]
+    },
+    {
+      "frame": 20,
+      "set": [
+        "s2",
+        "flip",
+        true
+      ]
+    },
+    {
+      "frame": 25,
+      "set": [
+        "s3",
+        "url",
+        "/samples/galaxy.spz"
+      ]
+    },
+    {
+      "frame": 30,
+      "set": [
+        "s1",
+        "format",
+        "ply"
+      ]
+    },
+    {
+      "frame": 35,
+      "set": [
+        "s1",
+        "format",
+        "auto"
+      ]
+    },
+    {
+      "frame": 40,
+      "restart": true
+    },
+    {
+      "frame": 50,
+      "graph": {
+        "nodes": [
+          {
+            "id": "s1",
+            "type": "splat-3d",
+            "version": 1,
+            "controls": {
+              "file": "sample:galaxy",
+              "tint": "#ffcc88"
+            }
+          },
+          {
+            "id": "s3",
+            "type": "splat-3d",
+            "version": 1,
+            "controls": {
+              "url": "/samples/missing.spz"
+            }
+          },
+          {
+            "id": "s4",
+            "type": "splat-3d",
+            "version": 1,
+            "controls": {
+              "file": "asset_nothere"
+            }
+          },
+          {
+            "id": "s5",
+            "type": "splat-3d",
+            "version": 1,
+            "controls": {
+              "url": "data:application/octet-stream;base64,H4sIAAAAAAAA//NzDw5gYmBgYAViBh4g/vAfxPrxH4RYwAwg4AAzOMAqgAwBBhD68f/ElgU9FSnTTiCjiqYeZNSACgAtzEmCbwAAAA==",
+              "scale": 3
+            }
+          },
+          {
+            "id": "g",
+            "type": "group-3d",
+            "version": 1,
+            "controls": {
+              "posY": 1
+            }
+          },
+          {
+            "id": "sc",
+            "type": "scene-3d",
+            "version": 1,
+            "controls": {}
+          }
+        ],
+        "edges": [
+          {
+            "id": "e1",
+            "from": "s1:object",
+            "to": "g:objects"
+          },
+          {
+            "id": "e2",
+            "from": "g:object",
+            "to": "sc:objects"
+          },
+          {
+            "id": "e4",
+            "from": "s5:object",
+            "to": "sc:objects"
+          }
+        ]
+      }
+    },
+    {
+      "frame": 60,
+      "set": [
+        "s1",
+        "file",
+        null
+      ]
+    },
+    {
+      "frame": 65,
+      "set": [
+        "s5",
+        "tint",
+        "rgb(255, 128, 0)"
+      ]
+    }
+  ]
+}

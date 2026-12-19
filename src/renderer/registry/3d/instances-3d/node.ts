@@ -230,6 +230,9 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   }
   mesh.count = n
   mesh.instanceMatrix.needsUpdate = true
+  // three keeps the copies' bounding sphere once measured (Pick 3D's raycast does): let go of it, or
+  // a pick tests where the copies were.
+  mesh.boundingSphere = null
   if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
 
   return new Map<string, unknown>([['object', mesh], ['count', n]])

@@ -5,6 +5,9 @@
  */
 import { describe, it, expect, vi } from 'vitest'
 
+// The executors are stubs here: nothing this file runs is what the nodes do.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
+
 vi.mock('@/engine/executors/clasp', () => {
   const tagged = (name: string) => () => new Map([['ran', name]])
   return {

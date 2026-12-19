@@ -1,5 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
+// It runs the kernels on a fake WebGPU device, which a native host doesn't have (it runs the CPU
+// path, as the app does without WebGPU): the stories' runs are what the native replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
+
 /** A fake WebGPU device: enough of the API for ParticleKernel, counting what it's asked to do. */
 function fakeDevice(o: { pipelineFails?: boolean; bindFails?: boolean } = {}) {
   let loseIt: () => void = () => {}

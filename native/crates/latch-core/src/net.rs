@@ -1,0 +1,1426 @@
+//! The connections a host gives nodes: src/renderer/engine/connection.ts, and the handles of
+//! services/connections/ConnectionHandle.ts.
+//!
+//! In the TypeScript a node asks `ctx.connection()` for a handle onto an adapter the connections
+//! store holds, and the adapter pushes: it calls the node's listener when a message arrives, and
+//! settles a publish's promise later. Here the host is a [`Net`] and the node pulls: each frame
+//! it takes what its listener kept and asks which of its publishes settled, before it does
+//! anything else, so it sees what the TypeScript listener had received by then. A recorded host
+//! (the replay) delivers what arrived between two frames before the second; a live one, whatever
+//! arrived since the node last took.
+//!
+//! The capability gate of `resolveConnectionHandle` is left out: it gates community nodes, and
+//! only built-in nodes run natively.
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use latch_value::Value;
+
+use crate::shared::Shared;
+
+/// The audio a file decodes to (`decodeAudioData`'s `AudioBuffer`): one array a channel, at
+/// `sample_rate`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DecodedAudio {
+    pub sample_rate: f64,
+    pub channels: Vec<Vec<f32>>,
+}
+
+/// `ConnectionStatus`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Status {
+    Disconnected,
+    Connecting,
+    Connected,
+    Reconnecting,
+    Error,
+}
+
+/// The host's connections: the connections store, and what nodes hold onto through it.
+///
+/// Listeners and publishes are numbered by the host, across all its connections. A TypeScript
+/// listener or publish is a closure over the handle it was made with, so it outlives its
+/// connection: [`Net::listener_connection`] is that handle, even after the host dropped or
+/// replaced the connection.
+pub trait Net: Send {
+    /// Connection `id` (`store.getAdapter(id)`), if the host has one by that id now.
+    fn connection(&mut self, id: &str) -> Option<&mut dyn Connection>;
+    /// The connection `listener` was made on, as it was.
+    fn listener_connection(&mut self, listener: Listener) -> Option<&mut dyn Connection>;
+    /// What `listener` kept since it was last asked, in order of arrival. A connection the host
+    /// dropped or replaced brings its listeners nothing more.
+    fn take(&mut self, listener: Listener) -> Vec<Message>;
+    /// The function `onMessage` returned: the listener keeps nothing more.
+    fn unlisten(&mut self, listener: Listener);
+    /// Whether publish `ticket` has settled. It says so once; then the host may forget the
+    /// ticket.
+    fn settled(&mut self, ticket: Ticket) -> Option<Settled>;
+
+    /// `fetch(url, init)`, sent in the background; [`Net::fetched`] says later how it ended.
+    /// Fetches are numbered apart from publishes.
+    fn fetch(&mut self, request: Request) -> Ticket;
+    /// How fetch `ticket` ended, once (then the host may forget it).
+    fn fetched(&mut self, ticket: Ticket) -> Option<Fetched>;
+    /// Abort fetch `ticket` (Stop, the node deleted): it ends unreported.
+    fn cancel(&mut self, ticket: Ticket);
+    /// How a request through an [`Http`] handle ended, once: the response's data, or the error's
+    /// message. Numbered apart from fetches and publishes.
+    fn answered(&mut self, ticket: Ticket) -> Option<Result<Value, String>>;
+
+    /// A file three's loaders fetch (FileLoader, which makes a `Request` of it): a fetch like any
+    /// other, but for a host that serves the site's own files to them.
+    fn fetch_file(&mut self, request: Request) -> Ticket {
+        self.fetch(request)
+    }
+
+    /// The page the app is served from, which a relative URL is resolved against (`new
+    /// Request(url)`): a sample's `/samples/…` is the site's. A host that serves the app's
+    /// files itself names its own.
+    fn page_url(&mut self) -> String {
+        "https://latch.design/".into()
+    }
+
+    // ── The asset library (services/assets/AssetStorage.ts) ─────────────────────────────────────
+    //
+    // A node names a file in the library by id (an asset picker's value); the app's library gives
+    // a URL the node then fetches. How a native host finds the files is the asset contract
+    // (docs/agents/plans/ASSETS_2026-12-16.md): until it's settled, a host has no library, and
+    // every id answers that the file isn't there, as a browser without it does.
+
+    /// `assetStorageManager.getAssetUrl(id)`, asked now; [`Net::asset_answer`] says once the
+    /// library has looked, which the browser's does after the frame (IndexedDB).
+    fn asset_ask(&mut self, _id: &str) -> Ticket {
+        0
+    }
+    /// The answer to ask `ticket`, once it's there: a URL, or `None` for a file the library
+    /// doesn't have.
+    fn asset_answer(&mut self, _ticket: Ticket) -> Option<Option<String>> {
+        Some(None)
+    }
+    /// `assetStorageManager.uploadAsset(file)`: a new file in the library, named `name`, of type
+    /// `mime`. Its id, or the message it failed with. A host with no library has nowhere to put it.
+    fn asset_add(&mut self, _name: &str, _mime: &str, _bytes: &[u8]) -> Result<String, String> {
+        Err(NO_LIBRARY.into())
+    }
+
+    // ── Downloads (services/capture/recorder.ts `saveFile`) ─────────────────────────────────────
+
+    /// `saveFile(blob, name)`: a file the browser downloads. A native host writes it into its
+    /// downloads folder (`--out`); one without a folder writes nothing, as a browser with downloads
+    /// blocked doesn't, and nothing tells the node.
+    fn save_file(&mut self, _name: &str, _bytes: &[u8]) {}
+
+    // ── Picked files (services/files/fileAccess.ts, through browser-fs-access) ─────────────────
+    //
+    // File Open's Open file… and Save File's Choose file… ask the person: only a file they pick is
+    // ever read or written, and a picked file is found again by its name (the browser's handle).
+    // A native host stands for the click with `latch run --pick <node>=<path>`: that node's
+    // picker answers with the path, at its first frame ([`Net::file_picked_up_front`]). A host
+    // with no picks cancels every picker.
+
+    /// `latch run --pick` named this node (its id in its flow): its picker answers as if clicked
+    /// at its first frame. The browser never does.
+    fn file_picked_up_front(&self, _node: &str) -> bool {
+        false
+    }
+    /// Open file…'s picker (`fileOpen`), offering `extensions` (none: any file): the file read,
+    /// `Ok(None)` when cancelled, or the message the picker failed with.
+    fn file_open(&mut self, _node: &str, _extensions: &[String]) -> Result<Option<PickedFile>, String> {
+        Ok(None)
+    }
+    /// The file picked as `name` read again through its handle (`handle.getFile()`): Reload.
+    fn file_read(&mut self, _node: &str, _name: &str) -> Result<PickedFile, String> {
+        Err(FILE_GONE.into())
+    }
+    /// Whether the browser saves in place (`'showSaveFilePicker' in window`: Chrome, Edge, the
+    /// desktop app). Elsewhere each Save downloads ([`Net::save_file`]).
+    fn file_saves_in_place(&self, _node: &str) -> bool {
+        false
+    }
+    /// The Save picker (`showSaveFilePicker`) suggesting `suggested`: the name picked (a new file
+    /// is made empty; one there keeps what it has), `Ok(None)` when cancelled.
+    fn file_save_pick(&mut self, _node: &str, _suggested: &str) -> Result<Option<String>, String> {
+        Ok(None)
+    }
+    /// The file picked as `name` written in place (`createWritable`). `check` reads it first, as
+    /// `fileSave` does with a handle picked earlier, and fails if it can't.
+    fn file_write(&mut self, _node: &str, _name: &str, _bytes: &[u8], _check: bool) -> Result<(), String> {
+        Err(FILE_GONE.into())
+    }
+    /// `URL.revokeObjectURL(url)` of a picked file's URL ([`PickedFile::url`]).
+    fn object_url_revoke(&mut self, _url: &str) {}
+
+    // ── Store's table (services/data/store.ts; IndexedDB's `store` table in the app) ────────────
+    //
+    // Rows by id (`<scope>\u{1f}<key>`), each a value as IndexedDB keeps it. A host with no table
+    // fails every read, as a browser without IndexedDB does (private mode): values then last for
+    // the session, in the Store nodes' cache.
+
+    /// `db.store.get(id)`, asked now; [`Net::store_got`] says once the table has looked (after the
+    /// frame, in the app).
+    fn store_get(&mut self, _id: &str) -> Ticket {
+        0
+    }
+    /// How read `ticket` went, once it has: what the row held when asked, or none, or a failure.
+    fn store_got(&mut self, _ticket: Ticket) -> Option<StoreRead> {
+        Some(StoreRead::Failed)
+    }
+    /// `db.store.put({ id, scope, key, value, updatedAt })`, sent now; a failure is only logged.
+    fn store_put(&mut self, _id: &str, _value: &Value) {}
+    /// `db.store.delete(id)`, sent now.
+    fn store_delete(&mut self, _id: &str) {}
+    /// What reply `reply` from an [`AiEndpoint`] brought since the node last asked, in order: its
+    /// text, then its end or failure, said once.
+    fn chat(&mut self, _reply: Ticket) -> Vec<ChatStep> {
+        Vec::new()
+    }
+    /// Reply `reply`'s abort signal (a new reply on the node, Stop, the node deleted): nothing
+    /// more comes from it.
+    fn chat_abort(&mut self, _reply: Ticket) {}
+
+    /// `new WebSocket(url, protocol)` (binary as bytes), a socket the node owns rather than a
+    /// connection's: the node checked the URL. `protocol`: the subprotocol it asks for, if any
+    /// (CLASP's `"clasp"`). Numbered apart from everything else.
+    fn socket_open(&mut self, url: &str, protocol: Option<&str>) -> Ticket;
+    /// What happened on `socket` since the node last asked, in order.
+    fn socket_events(&mut self, socket: Ticket) -> Vec<SocketEvent>;
+    /// [`Net::socket_events`], but waiting up to `timeout_ms` for something to happen: for a frame
+    /// that awaits a handshake (CLASP's `connect()`). Nothing back means nothing came in time. A
+    /// recording has no time to wait: it gives what it has.
+    fn socket_wait(&mut self, socket: Ticket, timeout_ms: f64) -> Vec<SocketEvent> {
+        let _ = timeout_ms;
+        self.socket_events(socket)
+    }
+    /// A `Date.now()` the browser read while the network acted between frames (a CLASP client
+    /// taking a WELCOME), which the node does at the start of its frame instead: the recording's
+    /// readings, in order. A live host has none (the node reads its clock).
+    fn clock_between_frames(&mut self) -> Option<f64> {
+        None
+    }
+    /// `ws.send(bytes)` (a binary frame).
+    fn socket_send(&mut self, socket: Ticket, bytes: &[u8]);
+    /// `ws.close()` with its handlers removed first: nothing more is reported.
+    fn socket_close(&mut self, socket: Ticket);
+
+    /// The engine is about to run the frame at `now_ms`, its `performance.now()` reading: what a
+    /// MIDI send's `at` is measured against.
+    fn frame(&mut self, _now_ms: f64) {}
+
+    // ── Web MIDI (services/midi/midi.ts): the page's access and its ports ───────────────────
+    // Each listener and sender a node holds subscribes to what happens to the ports, from the
+    // ports as they are when it subscribes; it plays the events at the start of its node's frame,
+    // as the browser's handlers ran between frames. A host without MIDI has none of it.
+
+    /// Whether the page has Web MIDI at all (`midiSupported()`).
+    fn midi_supported(&self) -> bool {
+        false
+    }
+    /// `navigator.requestMIDIAccess()`: the answer comes later, as [`MidiEvent::Ready`] or
+    /// [`MidiEvent::Refused`] to every subscriber.
+    fn midi_request(&mut self) {}
+    /// A new subscriber: its number, and the ports now (inputs then outputs, each in the order
+    /// first plugged in).
+    fn midi_subscribe(&mut self) -> (Ticket, Vec<MidiPort>) {
+        (0, Vec::new())
+    }
+    /// What happened since `sub` last asked, in order.
+    fn midi_events(&mut self, _sub: Ticket) -> Vec<MidiEvent> {
+        Vec::new()
+    }
+    fn midi_unsubscribe(&mut self, _sub: Ticket) {}
+    /// `output.send(bytes, at)` on the plugged-in output `id`; `at` on the `performance.now()`
+    /// clock.
+    fn midi_send(&mut self, _id: &str, _bytes: &[u8], _at: Option<f64>) {}
+    /// Audio (N6, docs/agents/plans/N6_AUDIO_2026-12-17.md): a node of LATCH's audio graph made,
+    /// as tests/helpers/fakeAudio.ts logs it. `kind` is Tone's `Gain` (`arg` its gain) or
+    /// `Signal` (its value), the context's `gain` or `analyser`, bellows' `kernel` (`arg` its
+    /// worklet options), or a `worklet` of LATCH's own (`arg` `{ processor, ...processorOptions }`:
+    /// an audio tap's, services/audio/tap.ts, or a Looper's, services/audio/looper.ts).
+    /// Its name, which the host gives in the order nodes are made (`a1`, `a2`…; the master is
+    /// `master`, the speakers `destination`). None without audio.
+    fn audio_new(&mut self, _kind: &str, _arg: &Value) -> String {
+        String::new()
+    }
+    /// `from.connect(to, output, input)`.
+    fn audio_connect(&mut self, _from: &str, _to: &str, _output: u32, _input: u32) {}
+    /// `from.disconnect(to)`, or from everything.
+    fn audio_disconnect(&mut self, _from: &str, _to: Option<&str>) {}
+    /// A param of a node written (a Gain's `gain`).
+    fn audio_set(&mut self, _node: &str, _what: &str, _value: &Value) {}
+    /// A source's method called (`start()`, `stop()`).
+    fn audio_call(&mut self, _node: &str, _method: &str) {}
+    /// A method called with arguments, as the fake logs them after the method (a Player's
+    /// `start(undefined, offset)`, its offset or `null`). A host that takes no arguments has the
+    /// plain call.
+    fn audio_call_with(&mut self, node: &str, method: &str, _args: &[Value]) {
+        self.audio_call(node, method);
+    }
+    /// A Tone node's `dispose()`.
+    fn audio_dispose(&mut self, _node: &str) {}
+    /// A message posted to bellows' kernel (a `KernelMessage`, as bellowsjs posts it).
+    fn kernel_post(&mut self, _msg: &Value) {}
+    /// `decodeAudioData(bytes)` on a context at `rate` (the running one's, or an
+    /// `OfflineAudioContext` of the node's): asked now, answered after the frame, as a browser
+    /// decodes off the main thread. [`Net::audio_decoded`] has the answer.
+    fn audio_decode(&mut self, _bytes: &[u8], _rate: f64) -> Ticket {
+        0
+    }
+    /// Decode `ticket`'s answer, once it's there (and once): the audio, or the message the
+    /// decode failed with. A host with no decoder can't read any file.
+    fn audio_decoded(&mut self, _ticket: Ticket) -> Option<Result<DecodedAudio, String>> {
+        Some(Err(crate::wav::UNDECODABLE.into()))
+    }
+    /// The audio context's clock (`currentTime`), in seconds.
+    fn audio_time(&mut self) -> f64 {
+        0.0
+    }
+    /// The audio context's sample rate, Hz.
+    fn audio_sample_rate(&mut self) -> f64 {
+        48000.0
+    }
+    /// An analysis node's reading (`getValue()`): an FFT's `n` bins or a meter's level (`n` 1), in
+    /// dB, −∞ in silence; a waveform's `n` samples, −1 to 1. Silence without audio (−∞ throughout:
+    /// a waveform caller reads none as 0).
+    fn audio_read(&mut self, _node: &str, n: usize) -> Vec<f64> {
+        vec![f64::NEG_INFINITY; n]
+    }
+    /// What an audio tap (a `worklet` node) captured since last asked, in order: blocks of 1024
+    /// frames, left and right, each from while something fed it. None without audio.
+    fn audio_blocks(&mut self, _node: &str) -> Vec<(Vec<f32>, Vec<f32>)> {
+        Vec::new()
+    }
+    /// A message posted to a `worklet` node's port (`node.port.postMessage(msg)`).
+    fn audio_post(&mut self, _node: &str, _msg: &Value) {}
+    /// What a `worklet` node's processor posted back since last asked, in order (a Looper's
+    /// reports). None without audio.
+    fn audio_received(&mut self, _node: &str) -> Vec<Value> {
+        Vec::new()
+    }
+    /// `audioManager.hasMicrophone`: the microphone open and started.
+    fn mic_live(&mut self) -> bool {
+        false
+    }
+    /// `audioManager.requestMicrophoneAccess()`: the microphone (re)opened, as a new source node
+    /// (the open one closed first); its name, or the error's name when it can't be (refused, none
+    /// there, no audio).
+    fn mic_request(&mut self) -> Result<String, String> {
+        Err("NotSupportedError".into())
+    }
+    /// `audioManager.microphoneSource`: the microphone's node, started or not (a refused one stays
+    /// until the next request).
+    fn mic_source(&mut self) -> Option<String> {
+        None
+    }
+    /// `output.clear()`, where the port has it (false where it hasn't: Chrome, the stories' fake).
+    fn midi_clear(&mut self, _id: &str) -> bool {
+        false
+    }
+    /// A `performance.now()` the browser read between frames (MIDI access refused, noting when):
+    /// the recording's readings, in order. A live host has none (the node reads its clock).
+    fn perf_between_frames(&mut self) -> Option<f64> {
+        None
+    }
+
+    // ── Web Serial (registry/connectivity/serial) ───────────────────────────────────────────────
+
+    /// Whether the page has Web Serial (`'serial' in navigator`).
+    fn serial_supported(&self) -> bool {
+        false
+    }
+    /// `requestPort()` then `port.open({ baudRate })`, `baud` as the node holds it: the port, or
+    /// the message of the error either threw (the chooser cancelled: "No port selected by the
+    /// user.").
+    fn serial_open(&mut self, _baud: &Value) -> Result<Ticket, String> {
+        Err("Web Serial API not supported".into())
+    }
+    /// `requestPort()` alone, for a port chosen once and opened many times (a CONDUYT board): the
+    /// port chosen, or the message of the chooser's error.
+    fn serial_request(&mut self) -> Result<u64, String> {
+        Err("Web Serial API not supported".into())
+    }
+    /// `port.open({ baudRate })` on a port [`Net::serial_request`] gave: the open port, read and
+    /// written as [`Net::serial_open`]'s, or the message of the error the open threw.
+    fn serial_open_port(&mut self, _port: u64, _baud: &Value) -> Result<Ticket, String> {
+        Err("Web Serial API not supported".into())
+    }
+    /// What the port's read loop got since the last call, in order.
+    fn serial_read(&mut self, _port: Ticket) -> Vec<SerialEvent> {
+        Vec::new()
+    }
+    /// A writer's `write(bytes)`: the message of its error, if it threw.
+    fn serial_write(&mut self, _port: Ticket, _bytes: &[u8]) -> Result<(), String> {
+        Err("not open".into())
+    }
+    /// Let go of the port (its reader cancelled, then closed).
+    fn serial_close(&mut self, _port: Ticket) {}
+
+    // ── Web Serial ports themselves (registry/outputs/dmx-out) ──────────────────────────────────
+    //
+    // A node that holds a port across Stop and Play, opens it with its own settings and writes it
+    // through a writer it flushes, aborts and lets go of, as DMX Out does. A port is known by the
+    // id [`Net::serial_request`] or [`Net::serial_ports`] gave.
+
+    /// `getPorts()`: the ports the page may use without asking, in order.
+    fn serial_ports(&mut self) -> Vec<SerialPortInfo> {
+        Vec::new()
+    }
+    /// `getInfo()`: the port's USB vendor and product ids, if it's a USB port.
+    fn serial_port_usb(&self, _port: u64) -> Option<(u16, u16)> {
+        None
+    }
+    /// `port.open(options)` with the options as the node holds them, then its writable's writer
+    /// taken: the message of the error the open threw, if it did.
+    fn serial_port_open(&mut self, _port: u64, _options: &Value) -> Result<(), String> {
+        Err("Web Serial API not supported".into())
+    }
+    /// Whether the port has `setSignals` (a serial break needs it).
+    fn serial_port_has_signals(&self, _port: u64) -> bool {
+        false
+    }
+    /// `port.setSignals({ break })`: the message of its error, if it threw.
+    fn serial_port_break(&mut self, _port: u64, _on: bool) -> Result<(), String> {
+        Err("not open".into())
+    }
+    /// The writer's `write(bytes)`.
+    fn serial_port_write(&mut self, _port: u64, _bytes: &[u8]) -> SerialIo {
+        SerialIo::Done(Err("not open".into()))
+    }
+    /// The writer's `close()`, which waits until what was written has gone.
+    fn serial_port_flush(&mut self, _port: u64) -> SerialIo {
+        SerialIo::Done(Ok(()))
+    }
+    /// The writer's `abort()`: what it hadn't sent is dropped, each write or flush still going
+    /// failing.
+    fn serial_port_abort(&mut self, _port: u64) {}
+    /// How a [`SerialIo::Pending`] write or flush ended, once it has.
+    fn serial_port_settled(&mut self, _io: Ticket) -> Option<Result<(), String>> {
+        None
+    }
+    /// The writer's lock released, then `port.close()`: the message of its error, if it threw.
+    fn serial_port_close(&mut self, _port: u64) -> Result<(), String> {
+        Ok(())
+    }
+    /// Kiosk mode (`isKioskRunning()`): the desktop app running an installation, which may open
+    /// a device remembered from an earlier chooser without a click.
+    fn kiosk(&self) -> bool {
+        false
+    }
+    /// A run given its serial port up front (`latch run --serial`): a node whose port the browser
+    /// asks for only on a click (DMX Out's Choose interface…) asks at its first frame, as if
+    /// clicked before Play. The browser never does.
+    fn serial_chosen_up_front(&self) -> bool {
+        false
+    }
+
+    // ── Web Bluetooth (registry/connectivity/ble*) ──────────────────────────────────────────────
+    //
+    // Each promise the page awaits is a call that returns how it settled: the value, or the
+    // error's name and message (a `DOMException`'s, or the `TypeError` for a name Chrome doesn't
+    // know). Names, aliases and UUIDs go in as the node holds them; the host resolves them as
+    // `BluetoothUUID` does. Devices are known by their id.
+    //
+    // A GATT operation goes over the link, so its [`Reply`] may come [`Reply::Later`]. What the
+    // node does then is what its TypeScript does: an executor that awaits the promise holds the
+    // frame until it settles ([`Reply::wait`]: the browser's frame loop awaits each executor),
+    // while a chain the executor set going (`.then`, an async call it doesn't await) carries on
+    // in a later frame, once [`Net::ble_answer`] has the answer. The chooser and `getDevices()`
+    // answer at once.
+
+    /// Whether the page has Web Bluetooth (`'bluetooth' in navigator`).
+    fn ble_supported(&self) -> bool {
+        false
+    }
+    /// `navigator.bluetooth.requestDevice(options)`: the device chosen (the chooser cancelled is a
+    /// NotFoundError).
+    fn ble_request(&mut self, _options: &Value) -> Result<BleDevice, DomError> {
+        Err(DomError::new("NotSupportedError", "Web Bluetooth API not supported"))
+    }
+    /// `navigator.bluetooth.getDevices()`: the devices this origin was granted, this visit or an
+    /// earlier one.
+    fn ble_get_devices(&mut self) -> Result<Vec<BleDevice>, DomError> {
+        Ok(Vec::new())
+    }
+    /// `device.name`: what the host knows of a device a handle names (undefined when it
+    /// advertises none, or the host never saw it).
+    fn ble_device_name(&self, _device: &str) -> Option<String> {
+        None
+    }
+    /// `device.gatt.connect()`.
+    fn ble_connect(&mut self, _device: &str) -> Reply<()> {
+        Reply::err(DomError::new("NetworkError", "Bluetooth adapter not available."))
+    }
+    /// `device.gatt.disconnect()`. Listeners hear the device drop, as `gattserverdisconnected`
+    /// fires.
+    fn ble_disconnect(&mut self, _device: &str) {}
+    /// `server.getPrimaryService(name)`: the service's UUID.
+    fn ble_service(&mut self, _device: &str, _name: &Value) -> Reply<String> {
+        Reply::err(DomError::new("NetworkError", "GATT Server is disconnected."))
+    }
+    /// `server.getPrimaryServices()`: their UUIDs.
+    fn ble_services(&mut self, _device: &str) -> Reply<Vec<String>> {
+        Reply::err(DomError::new("NetworkError", "GATT Server is disconnected."))
+    }
+    /// `service.getCharacteristics()` on the service with this UUID: each one's UUID and the
+    /// properties it has (`read`, `write`, `notify`, …).
+    fn ble_characteristics(&mut self, _device: &str, _service: &str) -> Reply<Vec<(String, Vec<String>)>> {
+        Reply::err(DomError::new("NetworkError", "GATT Server is disconnected."))
+    }
+    /// `service.getCharacteristic(name)` on the service with this UUID: the characteristic's UUID
+    /// and its properties.
+    fn ble_characteristic(&mut self, _device: &str, _service: &str, _name: &Value) -> Reply<(String, Vec<String>)> {
+        Reply::err(DomError::new("NetworkError", "GATT Server is disconnected."))
+    }
+    /// `characteristic.startNotifications()` (`on`) or `stopNotifications()`.
+    fn ble_notify(&mut self, _device: &str, _service: &str, _characteristic: &str, _on: bool) -> Reply<()> {
+        Reply::err(DomError::new("NetworkError", "GATT Server is disconnected."))
+    }
+    /// `characteristic.writeValue…(bytes)`, the kind of write as the node chose it.
+    fn ble_write(
+        &mut self,
+        _device: &str,
+        _service: &str,
+        _characteristic: &str,
+        _bytes: &[u8],
+        _kind: BleWrite,
+    ) -> Reply<()> {
+        Reply::err(DomError::new("NetworkError", "GATT Server is disconnected."))
+    }
+    /// `characteristic.readValue()`: the bytes.
+    fn ble_read(&mut self, _device: &str, _service: &str, _characteristic: &str) -> Reply<Vec<u8>> {
+        Reply::err(DomError::new("NetworkError", "GATT Server is disconnected."))
+    }
+    /// Start hearing a device: its notifications (from characteristics notifying) and its link
+    /// dropping, as event listeners on it would.
+    fn ble_listen(&mut self, _device: &str) -> Ticket {
+        0
+    }
+    /// What a listener heard since the last call, in order.
+    fn ble_heard(&mut self, _listener: Ticket) -> Vec<BleEvent> {
+        Vec::new()
+    }
+    /// Stop hearing (the listeners removed).
+    fn ble_unlisten(&mut self, _listener: Ticket) {}
+    /// How the operation answered [`Reply::Later`] with `ticket` settled, once it has (then the
+    /// host forgets the ticket).
+    fn ble_answer(&mut self, _ticket: Ticket) -> Option<Result<BleValue, DomError>> {
+        None
+    }
+    /// The first of these operations to settle, waiting for it: the frame is held until then.
+    /// The others' answers stay for [`Net::ble_answer`] or the next wait. `None`: none of them
+    /// can settle.
+    fn ble_wait(&mut self, _tickets: &[Ticket]) -> Option<(Ticket, Result<BleValue, DomError>)> {
+        None
+    }
+
+    // ── Stream Decks (services/hardware/streamDeck.ts, through @elgato-stream-deck/webhid) ─────
+    //
+    // A deck is known by the handle the library gave out: each request or listing gives a new
+    // one, which hears its deck's keys until it's closed. A call to a deck answers later, as a USB
+    // write takes its time ([`Net::deck_done`]); an action awaiting one holds until it has
+    // ([`Net::deck_wait`]).
+
+    /// Whether the page has WebHID (`navigator.hid`).
+    fn hid_supported(&self) -> bool {
+        false
+    }
+    /// `requestStreamDecks()`, the HID chooser a click opens: the deck picked, none when the
+    /// chooser was cancelled.
+    fn deck_request(&mut self) -> Option<DeckInfo> {
+        None
+    }
+    /// `getStreamDecks()`: the decks this site may already open, answered later.
+    fn deck_list(&mut self) -> Ticket {
+        0
+    }
+    /// The listing's answer, once it has come (then the host forgets the ticket).
+    fn deck_listed(&mut self, _ticket: Ticket) -> Option<Vec<DeckInfo>> {
+        Some(Vec::new())
+    }
+    /// What a handle heard since the last call (its `down`, `up` and `error` events), in order.
+    fn deck_events(&mut self, _deck: u64) -> Vec<DeckEvent> {
+        Vec::new()
+    }
+    /// `fillKeyColor(key, r, g, b)`.
+    fn deck_fill_key(&mut self, _deck: u64, _key: u32, _rgb: [f64; 3]) -> Ticket {
+        0
+    }
+    /// `fillPanelBuffer(rgba, { format: 'rgba' })`: every key's screen at once, top row first.
+    fn deck_fill_panel(&mut self, _deck: u64, _rgba: &[u8]) -> Ticket {
+        0
+    }
+    /// `clearPanel()`.
+    fn deck_clear(&mut self, _deck: u64) -> Ticket {
+        0
+    }
+    /// `close()`: the handle hears nothing more, and calls on it fail.
+    fn deck_close(&mut self, _deck: u64) -> Ticket {
+        0
+    }
+    /// How a call ended, once it has (then the host forgets the ticket): its error's message if
+    /// it failed.
+    fn deck_done(&mut self, _ticket: Ticket) -> Option<Result<(), String>> {
+        Some(Err(NO_DECK.into()))
+    }
+    /// How a call ended, waiting for it.
+    fn deck_wait(&mut self, ticket: Ticket) -> Result<(), String> {
+        self.deck_done(ticket).unwrap_or_else(|| Err(NO_DECK.into()))
+    }
+    /// A run given its Stream Deck up front (`latch run --stream-deck`): a node without a deck asks
+    /// the chooser without a click, as if clicked before Play, and asks again every few seconds
+    /// while none is found. The browser never does.
+    fn deck_chosen_up_front(&self) -> bool {
+        false
+    }
+
+    // ── localStorage ───────────────────────────────────────────────────────────────────────────
+
+    /// `localStorage.getItem(key)`: what the page keeps across reloads (none in private mode, or
+    /// on a host that keeps nothing).
+    fn local_get(&self, _key: &str) -> Option<String> {
+        None
+    }
+    /// `localStorage.setItem(key, value)`.
+    fn local_set(&mut self, _key: &str, _value: &str) {}
+
+    /// A node gone (Stop, deleted) with work still in flight: the browser runs a promise chain
+    /// on after its node is gone (a connect landing after dispose lets its link go). A live host
+    /// keeps running `work` between frames until it's done. Replays drop it: nothing after a
+    /// story's last frame is compared.
+    fn linger(&mut self, _work: Lingering) {}
+    /// A live host between frames (or after Stop, while [`Net::busy`]), at `now_ms` on the clock
+    /// nodes see as total time: lingering work goes on.
+    fn between_frames(&mut self, _now_ms: f64) {}
+    /// Whether lingering work is still going.
+    fn busy(&self) -> bool {
+        false
+    }
+
+    /// The shader renderer, if the host has one ([`crate::gfx`]).
+    fn gfx(&mut self) -> Option<&mut dyn crate::gfx::Gfx> {
+        None
+    }
+
+    /// `getPointer()` (services/input/pointer.ts): the output pointer. Never pressed without a
+    /// window.
+    fn pointer(&mut self) -> crate::input::PointerState {
+        crate::input::PointerState::default()
+    }
+    /// `getPagePointer()`: the whole-window pointer (zeros until held).
+    fn page_pointer(&mut self) -> crate::input::PointerState {
+        crate::input::PointerState::default()
+    }
+    /// `acquirePagePointer()` (`hold`), or the release it hands back.
+    fn hold_page_pointer(&mut self, _hold: bool) {}
+    /// The window's key events since the last call, in order (none without a window): what Key
+    /// Input's window listener would have heard.
+    fn key_events(&mut self) -> Vec<crate::input::KeyEvent> {
+        Vec::new()
+    }
+
+    /// `navigator.getGamepads()`: a slot per entry, a controller or empty. Empty when the page
+    /// has no Gamepad API or the call throws (the node reads both as no controllers).
+    fn gamepads(&mut self) -> Vec<Option<Gamepad>> {
+        Vec::new()
+    }
+
+    /// `navigator.mediaDevices.getUserMedia({ video })`: a camera stream, or how asking failed
+    /// (`[name, message]`, a `DOMException`'s). None without a camera host.
+    fn camera_open(&mut self, _ask: &CameraAsk) -> Result<Camera, (String, String)> {
+        Err(("NotFoundError".into(), "Requested device not found".into()))
+    }
+    /// A camera stream's track stopped (`track.stop()`).
+    fn camera_close(&mut self, _camera: u32) {}
+
+    // ── Pictures (`<img>`) ───────────────────────────────────────────────────────────────────
+    //
+    // A picture loads as an `<img>` does: `src` set, then `load` or `error` between frames. A host
+    // that decodes pictures hands the pixels to its renderer ([`crate::gfx::Gfx::picture_pixels`])
+    // before it tells of the load, so a node can make a texture of it at once
+    // ([`crate::gfx::Gfx::image_texture`]).
+
+    /// `img.src = url` on a new `<img>` whose `crossOrigin` reflects as `cross_origin`
+    /// (`anonymous`, `use-credentials`, or none): a load started. A host without pictures fails
+    /// every load.
+    fn image_load(&mut self, _url: &str, _cross_origin: Option<&str>) -> Ticket {
+        0
+    }
+    /// Load `ticket`'s end once it has one (`load` or `error`), told once.
+    fn image_loaded(&mut self, _ticket: Ticket) -> Option<PictureLoad> {
+        Some(PictureLoad::Failed)
+    }
+    /// Load `ticket` no longer wanted (its node stopped): whatever it ends with is dropped.
+    fn image_cancel(&mut self, _ticket: Ticket) {}
+
+    /// `updateOutputSurface(id, texture)` (services/output/surface.ts): what an output shows,
+    /// once a frame, or `None` for no input. A window host draws it; a headless one keeps it.
+    fn output_surface(&mut self, id: &str, texture: Option<&Value>) {
+        if let Some(g) = self.gfx() {
+            g.show(id, texture);
+        }
+    }
+    /// Output `id`'s node is gone (`gcOutputSurfaces`): its surface goes with it.
+    fn free_output_surface(&mut self, _id: &str) {}
+    /// `isOutputWindowOpen(id)` (services/output/windows.ts): whether Output Window `id` has a
+    /// window showing its surface. None without a window host.
+    fn output_window_open(&mut self, _id: &str) -> bool {
+        false
+    }
+    /// `holdScreenAwake()` (`true`) and the release it returns (`false`): one hold per holder;
+    /// the display stays awake while any is held.
+    fn screen_awake(&mut self, _hold: bool) {}
+
+    /// `printToConsole(line, value)` (services/debugPrint.ts): a Console node's print. The browser
+    /// shows it in DevTools and the Debug panel; a native host writes it to stderr.
+    fn console_log(&mut self, line: &str, value: &Value) {
+        eprintln!("{line} {}", display(value));
+    }
+}
+
+/// A value as a native host prints it: text as it is, a number or `undefined` as `String()`
+/// gives it, an array or object as JSON (a handle by its name).
+pub fn display(value: &Value) -> String {
+    match value {
+        Value::Str(s) => s.to_string(),
+        Value::Array(_) | Value::Object(_) | Value::Bytes(_) | Value::F32(_) => {
+            latch_value::json::stringify(value).unwrap_or_else(|| latch_value::number::to_js_string(value))
+        }
+        Value::Opaque(name) => name.to_string(),
+        v => latch_value::number::to_js_string(v),
+    }
+}
+
+/// What a node asks the camera for (`getUserMedia({ video })`): the size it would like, and a
+/// device, asked for exactly (`{ exact }`) or as it would like (`{ ideal }`); `Null` for none.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CameraAsk {
+    pub width: Value,
+    pub height: Value,
+    pub device: Value,
+    pub exact: bool,
+}
+
+/// A camera stream: the host's number for it and the size its frames come at (`videoWidth`,
+/// `videoHeight` of the `<video>` playing it).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Camera {
+    pub n: u32,
+    pub width: u32,
+    pub height: u32,
+}
+
+impl Camera {
+    /// The `<video>` playing the stream, as a handle (`video#<n>`): what Webcam outputs as `video`.
+    pub fn video(&self) -> Value {
+        Value::Opaque(format!("handle:video#{}", self.n))
+    }
+}
+
+/// A loaded picture: the host's number for its load (`image#<n>`, as the recordings name it)
+/// and its natural size.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Picture {
+    pub n: u32,
+    pub width: u32,
+    pub height: u32,
+}
+
+/// How a picture's load ended: its `load` event, or its `error`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PictureLoad {
+    Loaded(Picture),
+    Failed,
+}
+
+/// A controller as `navigator.getGamepads()` lists it (Standard Gamepad layout).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Gamepad {
+    pub id: String,
+    pub connected: bool,
+    /// Each button's value, 0..1.
+    pub buttons: Vec<f64>,
+    /// Each axis, -1..1 (sticks: x right, y down).
+    pub axes: Vec<f64>,
+}
+
+/// Work a gone node left going (see [`Net::linger`]): run with the network and the time (ms, on
+/// the nodes' total-time clock), it says whether there is more to do.
+pub type Lingering = Box<dyn FnMut(&mut dyn Net, f64) -> bool + Send>;
+
+/// What a deck call fails with on a host without Stream Decks.
+pub const NO_DECK: &str = "no Stream Deck";
+
+/// A Stream Deck as a handle shows it: `PRODUCT_NAME`, its `CONTROLS` and
+/// `calculateFillPanelDimensions()`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DeckInfo {
+    pub handle: u64,
+    pub model: String,
+    /// Its buttons: each one's index, and whether it shows anything (a `feedbackType` other than
+    /// `none`; a Pedal's show nothing).
+    pub buttons: Vec<(u32, bool)>,
+    /// The size of every key's screen together, in pixels, if they have screens.
+    pub panel: Option<(u32, u32)>,
+}
+
+/// What a deck handle hears.
+#[derive(Debug, Clone, PartialEq)]
+pub enum DeckEvent {
+    /// A button went down (its index).
+    Down(u32),
+    Up(u32),
+    /// The library's `error` event: its message.
+    Error(String),
+}
+
+/// How a Web Bluetooth promise settled when it was asked: at once, or not yet, its answer then
+/// coming from [`Net::ble_answer`] with this ticket.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Reply<T> {
+    Now(Result<T, DomError>),
+    Later(Ticket),
+}
+
+impl<T> Reply<T> {
+    /// A rejection at once.
+    pub fn err(e: DomError) -> Reply<T> {
+        Reply::Now(Err(e))
+    }
+
+    /// The answer, waiting for a later one: an executor awaiting the promise.
+    pub fn wait(self, net: &mut dyn Net) -> Result<T, DomError>
+    where
+        T: FromBle,
+    {
+        match self {
+            Reply::Now(r) => r,
+            Reply::Later(ticket) => match net.ble_wait(&[ticket]) {
+                Some((_, r)) => r.map(T::from_ble),
+                None => Err(DomError::new("NetworkError", "GATT Server is disconnected.")),
+            },
+        }
+    }
+
+    pub fn map<U>(self, f: impl FnOnce(T) -> U) -> Reply<U> {
+        match self {
+            Reply::Now(r) => Reply::Now(r.map(f)),
+            Reply::Later(t) => Reply::Later(t),
+        }
+    }
+}
+
+/// What a later GATT answer carries: what the operation it answers gives.
+#[derive(Debug, Clone, PartialEq)]
+pub enum BleValue {
+    /// Connecting, notifications on or off, a write.
+    Done,
+    /// `getPrimaryService`: the UUID.
+    Service(String),
+    /// `getPrimaryServices`.
+    Services(Vec<String>),
+    /// `getCharacteristic`: the UUID and properties.
+    Characteristic(String, Vec<String>),
+    /// `getCharacteristics`.
+    Characteristics(Vec<(String, Vec<String>)>),
+    /// `readValue`.
+    Bytes(Vec<u8>),
+}
+
+// What an answer carries, for the operation that asked (another kind is the host's bug: nothing).
+impl BleValue {
+    pub fn service(self) -> String {
+        match self {
+            BleValue::Service(s) => s,
+            v => mismatched(v),
+        }
+    }
+
+    pub fn services(self) -> Vec<String> {
+        match self {
+            BleValue::Services(s) => s,
+            v => mismatched(v),
+        }
+    }
+
+    pub fn characteristic(self) -> (String, Vec<String>) {
+        match self {
+            BleValue::Characteristic(uuid, props) => (uuid, props),
+            v => mismatched(v),
+        }
+    }
+
+    pub fn characteristics(self) -> Vec<(String, Vec<String>)> {
+        match self {
+            BleValue::Characteristics(c) => c,
+            v => mismatched(v),
+        }
+    }
+
+    pub fn bytes(self) -> Vec<u8> {
+        match self {
+            BleValue::Bytes(b) => b,
+            v => mismatched(v),
+        }
+    }
+}
+
+/// What a GATT operation gives, read from its later answer.
+pub trait FromBle {
+    fn from_ble(v: BleValue) -> Self;
+}
+
+impl FromBle for () {
+    fn from_ble(_: BleValue) {}
+}
+
+impl FromBle for String {
+    fn from_ble(v: BleValue) -> String {
+        v.service()
+    }
+}
+
+impl FromBle for Vec<String> {
+    fn from_ble(v: BleValue) -> Vec<String> {
+        v.services()
+    }
+}
+
+impl FromBle for (String, Vec<String>) {
+    fn from_ble(v: BleValue) -> (String, Vec<String>) {
+        v.characteristic()
+    }
+}
+
+impl FromBle for Vec<(String, Vec<String>)> {
+    fn from_ble(v: BleValue) -> Vec<(String, Vec<String>)> {
+        v.characteristics()
+    }
+}
+
+impl FromBle for Vec<u8> {
+    fn from_ble(v: BleValue) -> Vec<u8> {
+        v.bytes()
+    }
+}
+
+fn mismatched<T: Default>(v: BleValue) -> T {
+    debug_assert!(false, "a GATT answer of the wrong kind: {v:?}");
+    T::default()
+}
+
+/// An error a Web API's promise rejected with: its `name` and `message`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DomError {
+    pub name: String,
+    pub message: String,
+}
+
+impl DomError {
+    pub fn new(name: &str, message: &str) -> DomError {
+        DomError { name: name.to_owned(), message: message.to_owned() }
+    }
+}
+
+/// A Bluetooth device as `requestDevice` gives it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BleDevice {
+    pub id: String,
+    /// `device.name`: undefined when it advertises none.
+    pub name: Option<String>,
+}
+
+/// Which `writeValue…` a node calls.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum BleWrite {
+    /// `writeValue`: whichever write the characteristic has.
+    Default,
+    WithResponse,
+    WithoutResponse,
+}
+
+/// What a device's listener heard.
+#[derive(Debug, Clone, PartialEq)]
+pub enum BleEvent {
+    /// `characteristicvaluechanged` on the characteristic with this UUID.
+    Notify { characteristic: String, bytes: Vec<u8> },
+    /// `gattserverdisconnected`.
+    Drop,
+}
+
+/// A port as `getPorts()` lists it: its id, its USB ids, and whether it's open (its `readable` or
+/// `writable` there), by this node or anything else on the page.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SerialPortInfo {
+    pub port: u64,
+    pub usb: Option<(u16, u16)>,
+    pub open: bool,
+}
+
+/// How a serial write or flush went when asked: done (the message of its error, if it failed),
+/// or still going (a stuck interface), its end then from [`Net::serial_port_settled`].
+#[derive(Debug, Clone, PartialEq)]
+pub enum SerialIo {
+    Done(Result<(), String>),
+    Pending(Ticket),
+}
+
+/// What a serial port's read loop got.
+#[derive(Debug, Clone, PartialEq)]
+pub enum SerialEvent {
+    Data(Vec<u8>),
+    /// The stream ended: done (`None`), or a read threw an error (its name and message).
+    End(Option<(String, String)>),
+}
+
+/// A MIDI port as the page sees it. `serial` tells two pluggings of one id apart: a port
+/// unplugged and plugged in again is a new `MIDIPort` (as the stories' fake makes it).
+#[derive(Debug, Clone, PartialEq)]
+pub struct MidiPort {
+    pub id: String,
+    pub name: String,
+    pub input: bool,
+    pub connected: bool,
+    pub serial: u64,
+}
+
+/// What happens to the page's MIDI.
+#[derive(Debug, Clone, PartialEq)]
+pub enum MidiEvent {
+    /// A port plugged in (`statechange`): new, or a new `MIDIPort` for an id seen before, which
+    /// keeps that id's place in the list.
+    Plug(MidiPort),
+    /// The port with this id unplugged (`statechange`).
+    Unplug(String),
+    /// A message at the input with this id, and its `timeStamp`.
+    Message { id: String, bytes: Vec<u8>, time_stamp: f64 },
+    /// The page's access request was granted.
+    Ready,
+    /// It was refused: the error's name and message.
+    Refused { name: String, message: String },
+}
+
+/// What happens on a node's own socket: its handlers' events.
+#[derive(Debug, Clone, PartialEq)]
+pub enum SocketEvent {
+    Open,
+    /// A binary message's bytes.
+    Message(Vec<u8>),
+    Error,
+    Close,
+}
+
+/// A host with no connections: every lookup finds none, as in a flow without any.
+#[derive(Debug, Default)]
+pub struct NoNet;
+
+/// [`NoNet`]'s answers, for every host without connections.
+macro_rules! no_connections {
+    () => {
+        fn connection(&mut self, _id: &str) -> Option<&mut dyn Connection> {
+            None
+        }
+        fn listener_connection(&mut self, _listener: Listener) -> Option<&mut dyn Connection> {
+            None
+        }
+        fn take(&mut self, _listener: Listener) -> Vec<Message> {
+            Vec::new()
+        }
+        fn unlisten(&mut self, _listener: Listener) {}
+        fn settled(&mut self, _ticket: Ticket) -> Option<Settled> {
+            None
+        }
+        fn fetch(&mut self, _request: Request) -> Ticket {
+            0
+        }
+        fn fetched(&mut self, _ticket: Ticket) -> Option<Fetched> {
+            None
+        }
+        fn cancel(&mut self, _ticket: Ticket) {}
+        fn answered(&mut self, _ticket: Ticket) -> Option<Result<Value, String>> {
+            None
+        }
+        fn socket_open(&mut self, _url: &str, _protocol: Option<&str>) -> Ticket {
+            0
+        }
+        fn socket_events(&mut self, _socket: Ticket) -> Vec<SocketEvent> {
+            Vec::new()
+        }
+        fn socket_send(&mut self, _socket: Ticket, _bytes: &[u8]) {}
+        fn socket_close(&mut self, _socket: Ticket) {}
+    };
+}
+
+impl Net for NoNet {
+    no_connections!();
+}
+
+/// No connections, but a shader renderer: a run offline still draws.
+pub struct Offline(pub Box<dyn crate::gfx::Gfx>);
+
+impl Net for Offline {
+    no_connections!();
+    fn gfx(&mut self) -> Option<&mut dyn crate::gfx::Gfx> {
+        Some(self.0.as_mut())
+    }
+}
+
+/// One connection: an adapter, as its handle shows it.
+pub trait Connection {
+    /// `adapter.protocol`: `"mqtt"`, `"websocket"`, `"http"`…
+    fn protocol(&self) -> &str;
+    fn status(&self) -> Status;
+    /// `adapter.canConnect?.() ?? true`: false while it is dialling or reconnecting on its own.
+    fn can_connect(&self) -> bool;
+    /// `store.connect(id)`, which carries on in the background.
+    fn dial(&mut self);
+    /// The config the store lists for it (`ConnectionConfig`: `url`, `name`…), for nodes that make
+    /// their own client from it (CLASP). `Undefined` when the host keeps none.
+    fn config(&self) -> Value {
+        Value::Undefined
+    }
+    /// Its MQTT handle, if it is an MQTT connection.
+    fn mqtt(&mut self) -> Option<&mut dyn Mqtt> {
+        None
+    }
+    /// Its HTTP handle, if it is an HTTP connection.
+    fn http(&mut self) -> Option<&mut dyn Http> {
+        None
+    }
+    /// Its WebSocket handle, if it is a WebSocket connection.
+    fn socket(&mut self) -> Option<&mut dyn Socket> {
+        None
+    }
+    /// Its AI Endpoint handle, if it is an AI Endpoint connection.
+    fn ai_endpoint(&mut self) -> Option<&mut dyn AiEndpoint> {
+        None
+    }
+}
+
+/// A listener a node registered (`onMessage`), numbered by the host.
+pub type Listener = u64;
+/// A publish, numbered by the host.
+pub type Ticket = u64;
+
+/// How a read of Store's table went ([`Net::store_got`]).
+#[derive(Debug, Clone, PartialEq)]
+pub enum StoreRead {
+    /// The row's value.
+    Row(Value),
+    /// No row by that id.
+    Missing,
+    /// The table failed (no database).
+    Failed,
+}
+
+/// A message as an adapter hands it to a listener: `{ topic?, data }`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Message {
+    pub topic: Option<String>,
+    pub data: Value,
+}
+
+/// How a publish settled: when, among everything the host settled (`seq`), and whether it was sent
+/// or refused with the error's message.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Settled {
+    pub seq: u64,
+    pub result: Result<(), String>,
+}
+
+/// `MqttHandle`. Topics and QoS travel as the node read them, for the host to read: the
+/// TypeScript passes them on unchecked.
+pub trait Mqtt {
+    fn subscribe(&mut self, topic: &Value, qos: &Value);
+    fn unsubscribe(&mut self, topic: &Value);
+    /// `onMessage(cb)`: from now on, each message that arrives is kept for the listener.
+    fn listen(&mut self) -> Listener;
+    /// `publish(topic, data, { qos })`; [`Net::settled`] says later how it went.
+    fn publish(&mut self, topic: &Value, data: &Value, qos: &Value) -> Ticket;
+}
+
+/// `WebSocketHandle`: one duplex channel, no topics. Messages come with no topic.
+pub trait Socket {
+    /// `onMessage(cb)`: from now on, each message that arrives is kept for the listener.
+    fn listen(&mut self) -> Listener;
+    /// `send(data)`: a string as it is, anything else as JSON. The node never learns how it went.
+    fn send(&mut self, data: &Value);
+}
+
+/// A request a node hands the host to send: `fetch(url, init)` as the node built it. The node
+/// keeps the decisions (headers, body, reading the reply); the host only carries it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Request {
+    pub url: String,
+    /// `init.method`, as the node read it.
+    pub method: Value,
+    /// `init.headers`: an object, its values as given (fetch makes them strings).
+    pub headers: Value,
+    /// `init.body`, when it has one.
+    pub body: Option<String>,
+    /// The node's timeout in ms, as it read it (`setTimeout` coerces it).
+    pub timeout: Value,
+}
+
+/// How a fetch ended.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Fetched {
+    /// A response: its status, its `content-type` header (`""` when none) and its body's bytes
+    /// (`res.arrayBuffer()`; [`body_text`] is `res.text()`).
+    Response { status: f64, content_type: String, body: Vec<u8> },
+    /// `fetch` rejected, with this message.
+    Failed(String),
+    /// The node's timeout came first.
+    TimedOut,
+}
+
+/// Why [`Net::asset_add`] fails on a host with no library.
+/// Chrome's words for a picked file that is gone (a `NotFoundError`).
+pub const FILE_GONE: &str = "A requested file or directory could not be found at the time an operation was processed.";
+
+/// A picked file as read (`fileOpen`, `getFile()`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct PickedFile {
+    pub name: String,
+    /// Its type (`file.type`), for its URL.
+    pub mime: String,
+    /// `file.size`: what the node reads depends on it (text up to 16 MB, bytes up to 64 MB). A
+    /// host may leave `bytes` empty past 64 MB.
+    pub size: f64,
+    pub bytes: Arc<Vec<u8>>,
+    /// Whether it can be read again (the File System Access API gave a handle).
+    pub handle: bool,
+    /// `URL.createObjectURL(file)`, made as it was read: the host's fetch answers it until revoked.
+    pub url: String,
+}
+
+pub const NO_LIBRARY: &str = "there's no asset library to add it to (run with --assets <dir>)";
+
+/// A sample's file on the site (`samples.json`, the app's `SAMPLES`): `sample:galaxy` is
+/// `galaxy.spz`, read from `/samples/` as the app reads a sample the browser hasn't kept.
+pub fn sample_file(id: &str) -> Option<&'static str> {
+    static TABLE: std::sync::OnceLock<HashMap<String, &'static str>> = std::sync::OnceLock::new();
+    let table = TABLE.get_or_init(|| {
+        let Ok(Value::Object(m)) = latch_value::json::parse(include_str!("samples.json")) else {
+            panic!("samples.json is an object")
+        };
+        m.iter()
+            .filter_map(|(id, f)| match f {
+                Value::Str(f) => Some((id.clone(), &*Box::leak(f.clone().into_boxed_str()))),
+                _ => None,
+            })
+            .collect()
+    });
+    table.get(id).copied()
+}
+
+/// `res.text()`: the body decoded as UTF-8, a leading byte order mark dropped and what isn't
+/// UTF-8 replaced (U+FFFD), as the Encoding standard's UTF-8 decode does.
+pub fn body_text(body: &[u8]) -> String {
+    String::from_utf8_lossy(body.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(body)).into_owned()
+}
+
+/// `HttpHandle`: requests through a connection, which holds the base URL and credentials.
+/// Arguments travel as the node read them.
+pub trait Http {
+    /// `request({ method, path, headers, body })`; [`Net::answered`] says later how it went.
+    fn request(&mut self, method: &Value, path: &Value, headers: &Value, body: &Value) -> Ticket;
+    /// `executeTemplate(templateId, params, opts)`.
+    fn execute_template(&mut self, template: &Value, params: &Value, opts: &Value) -> Ticket;
+}
+
+/// `AiEndpointHandle` (services/connections/adapters/AiEndpointAdapter.ts): a language model on a
+/// server, which the host reaches with the URL, model and key the connection holds. The node hands
+/// it messages and options and reads the reply's text; it never sees the key. The chat engine's
+/// other events (think blocks, tool calls, the result with its stats) stay in the host, since no
+/// node reads them.
+pub trait AiEndpoint {
+    /// `stream(messages, opts)`, the options as the node built them, without the abort signal
+    /// ([`Net::chat_abort`] is that). [`Net::chat`] says what arrives. Replies number apart from
+    /// everything else.
+    fn stream(&mut self, messages: &Value, opts: &Value) -> Ticket;
+}
+
+/// One step of a reply from an [`AiEndpoint`], as the node sees it.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ChatStep {
+    /// A chunk of its text.
+    Text(String),
+    /// It ended.
+    End,
+    /// It failed, with the message the adapter threw (the key scrubbed out).
+    Failed(String),
+}
+
+/// A dial at most this often per connection (`RECONNECT_THROTTLE_MS`).
+pub const RECONNECT_THROTTLE_MS: f64 = 2000.0;
+
+/// When each connection was last dialled (`lastConnectAttempt`): shared by every node, and never
+/// cleared, as the TypeScript module's map isn't.
+#[derive(Debug, Default)]
+pub struct DialThrottle {
+    last: HashMap<String, f64>,
+}
+
+impl Shared for DialThrottle {}
+
+impl DialThrottle {
+    /// `resolveConnectionHandle`'s auto-connect: a connection that isn't connected and can take a
+    /// dial is dialled, at most every [`RECONNECT_THROTTLE_MS`]; a connected one forgets its last
+    /// attempt. `now` reads `Date.now()` only when it is needed, as the TypeScript does.
+    pub fn visit(&mut self, id: &str, conn: &mut dyn Connection, now: impl FnOnce() -> f64) {
+        if conn.status() != Status::Connected && conn.can_connect() {
+            let now = now();
+            if now - self.last.get(id).copied().unwrap_or(0.0) >= RECONNECT_THROTTLE_MS {
+                self.last.insert(id.to_owned(), now);
+                conn.dial();
+            }
+        } else {
+            self.last.remove(id);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Fake {
+        status: Status,
+        can: bool,
+        dials: u32,
+    }
+
+    impl Connection for Fake {
+        fn protocol(&self) -> &str {
+            "mqtt"
+        }
+        fn status(&self) -> Status {
+            self.status
+        }
+        fn can_connect(&self) -> bool {
+            self.can
+        }
+        fn dial(&mut self) {
+            self.dials += 1;
+        }
+    }
+
+    #[test]
+    fn dials_at_most_every_two_seconds_and_forgets_once_connected() {
+        let mut t = DialThrottle::default();
+        let mut c = Fake { status: Status::Disconnected, can: true, dials: 0 };
+        for now in [5_000.0, 6_999.0, 7_000.0] {
+            t.visit("b", &mut c, || now);
+        }
+        assert_eq!(c.dials, 2);
+        c.status = Status::Connected;
+        t.visit("b", &mut c, || panic!("a connected connection reads no clock"));
+        c.status = Status::Error;
+        t.visit("b", &mut c, || 7_001.0); // forgotten: dials at once
+        assert_eq!(c.dials, 3);
+    }
+
+    #[test]
+    fn a_first_dial_waits_until_two_seconds_after_the_epoch() {
+        // `lastConnectAttempt.get(id) ?? 0`: a clock reading under 2000 ms never dials.
+        let mut t = DialThrottle::default();
+        let mut c = Fake { status: Status::Disconnected, can: true, dials: 0 };
+        t.visit("b", &mut c, || 1_999.0);
+        assert_eq!(c.dials, 0);
+    }
+
+    struct Host(Fake);
+
+    impl Net for Host {
+        fn connection(&mut self, id: &str) -> Option<&mut dyn Connection> {
+            (id == "broker").then_some(&mut self.0 as &mut dyn Connection)
+        }
+        fn listener_connection(&mut self, _listener: Listener) -> Option<&mut dyn Connection> {
+            None
+        }
+        fn take(&mut self, _listener: Listener) -> Vec<Message> {
+            Vec::new()
+        }
+        fn unlisten(&mut self, _listener: Listener) {}
+        fn settled(&mut self, _ticket: Ticket) -> Option<Settled> {
+            None
+        }
+        fn fetch(&mut self, _request: Request) -> Ticket {
+            0
+        }
+        fn fetched(&mut self, _ticket: Ticket) -> Option<Fetched> {
+            None
+        }
+        fn cancel(&mut self, _ticket: Ticket) {}
+        fn answered(&mut self, _ticket: Ticket) -> Option<Result<Value, String>> {
+            None
+        }
+        fn socket_open(&mut self, _url: &str, _protocol: Option<&str>) -> Ticket {
+            0
+        }
+        fn socket_events(&mut self, _socket: Ticket) -> Vec<SocketEvent> {
+            Vec::new()
+        }
+        fn socket_send(&mut self, _socket: Ticket, _bytes: &[u8]) {}
+        fn socket_close(&mut self, _socket: Ticket) {}
+    }
+
+    struct At(f64);
+
+    impl crate::Clock for At {
+        fn date_now(&mut self) -> f64 {
+            self.0
+        }
+        fn performance_now(&mut self) -> f64 {
+            self.0
+        }
+    }
+
+    /// `ctx.connection(protocol)` for a node whose `connectionId` input is `id`.
+    fn lookup(
+        host: &mut Host,
+        shared: &mut crate::shared::SharedState,
+        id: Value,
+        protocol: Option<&str>,
+    ) -> Option<Status> {
+        let inputs = latch_value::Map::from_iter([("connectionId".to_owned(), id)]);
+        let controls = latch_value::Map::new();
+        let (mut edges, mut random, mut clock) = (crate::EdgeState::default(), crate::Rng::new(0), At(10_000.0));
+        let errors = crate::errors::ErrorEvents::new();
+        let env = crate::Env {
+            delta_time: 0.0,
+            total_time: 0.0,
+            frame_count: 0.0,
+            random: &mut random,
+            clock: &mut clock,
+            errors: &errors,
+            shared,
+            net: host,
+        };
+        let mut ctx = crate::Ctx::running("n", &inputs, &controls, None, &mut edges, env);
+        ctx.connection(protocol).map(|c| c.status())
+    }
+
+    #[test]
+    fn ctx_connection_finds_the_named_connection_of_the_protocol_and_dials_it() {
+        let mut host = Host(Fake { status: Status::Disconnected, can: true, dials: 0 });
+        let mut shared = crate::shared::SharedState::new();
+        let broker = || Value::Str("broker".into());
+        assert_eq!(lookup(&mut host, &mut shared, broker(), Some("mqtt")), Some(Status::Disconnected));
+        assert_eq!(lookup(&mut host, &mut shared, broker(), None), Some(Status::Disconnected));
+        assert_eq!(host.0.dials, 1, "the second lookup in the same two seconds doesn't dial");
+        assert_eq!(lookup(&mut host, &mut shared, broker(), Some("websocket")), None);
+        for id in [Value::Str("other".into()), Value::Str(String::new()), Value::Num(1.0), Value::Null] {
+            assert_eq!(lookup(&mut host, &mut shared, id, None), None);
+        }
+        assert_eq!(host.0.dials, 1);
+    }
+
+    #[test]
+    fn a_connection_dialling_on_its_own_is_left_alone() {
+        let mut t = DialThrottle::default();
+        let mut c = Fake { status: Status::Reconnecting, can: false, dials: 0 };
+        t.visit("b", &mut c, || panic!("no clock read"));
+        assert_eq!(c.dials, 0);
+    }
+}

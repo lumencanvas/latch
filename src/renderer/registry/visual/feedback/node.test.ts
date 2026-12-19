@@ -1,5 +1,9 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 
+// Its renderer is a mock of its own, not the scripted one: the stories in node.vectors.ts are
+// what the native replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
+
 // No WebGL in tests: a stub renderer that names each rendered texture after its render id.
 const { r } = vi.hoisted(() => ({ r: {} as Record<string, ReturnType<typeof import('vitest').vi.fn>> }))
 vi.mock('@/services/visual/ThreeShaderRenderer', async (importOriginal) => {

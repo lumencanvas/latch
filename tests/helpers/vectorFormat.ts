@@ -1,0 +1,733 @@
+/**
+ * The files the vector recorders write and native/ replays: the TypeScript half of that contract,
+ * types only. tests/helpers/vectorRecorder.ts writes node files; tests/unit/vectors/flows.test.ts
+ * writes flow files. Their readers are native/crates/latch-nodes-pure/tests/vectors.rs and
+ * flows.rs. Values in them are tagged JSON (`encodeValue`).
+ */
+import type { ConduytConfig, ConduytRule } from './fakeConduyt'
+import type { BleDeviceScript, BleOp } from './fakeBluetooth'
+import type { PointerState } from '@/services/input/pointer'
+
+/** `<LATCH_VECTORS>/<node type>/<test file>.json`: every case one test file ran on one type. */
+export interface NodeVectorFile {
+  format: number
+  node: string
+  source: string
+  /** The zone `Date`'s local time was in while recording (IANA name, as Intl reports it). */
+  timeZone: string
+  /** The default locale `Intl` formatted and compared in (`Intl.NumberFormat().resolvedOptions()`). */
+  locale: string
+  cases: VectorCase[]
+}
+
+/** The frames one node id got between two `resetNodeState()` calls (see vectorRecorder.ts). */
+export interface VectorCase {
+  test: string
+  nodeId: string
+  /** Another node type used the id first in that span: the replay skips the case. */
+  dirty: boolean
+  /** A value couldn't be written as JSON: the replay skips the case. */
+  opaque: boolean
+  frames: VectorFrame[]
+}
+
+export interface VectorFrame {
+  inputs: Record<string, unknown>
+  controls: Record<string, unknown>
+  dt: unknown
+  t: unknown
+  frame: unknown
+  /** The outputs, or the error the executor threw (its message). */
+  out?: Record<string, unknown>
+  error?: string
+  /** What `Math.random()`, `Date.now()` and `performance.now()` returned, in order. */
+  random?: number[]
+  dateNow?: number[]
+  perfNow?: number[]
+  /** The node's button presses waiting for the frame (`engine/nodePresses.ts`), which `ctx.trig`
+   *  takes as a rising edge of the trigger of the same name. */
+  presses?: string[]
+  /** The node's actions run just before the frame (a button on its face: Choose interface…),
+   *  which a native node, having no actions, takes as presses of the same name. */
+  actions?: string[]
+  /** Stopped and played again just before the frame: the node's state disposed, so the frame
+   *  runs as Play's first (what its Stop did is in the frame's calls). */
+  stopped?: true
+  /** The node's output ports with a wire (`ctx.connectedOutputs`), when any has one. */
+  wired?: string[]
+  /** Inputs and controls (`inputs.<port>`, `controls.<id>`) that are the very object the last
+   *  frame had there, not an equal copy: `Object.is` and `!==` tell them apart. */
+  same?: string[]
+  /** `errorEvents.ts`, while it holds anything. */
+  errors?: ErrorSnapshot
+  /** Network traffic (tests/helpers/fakeNet.ts), when there was any. */
+  net?: NetRecord
+  /**
+   * A node that ran first in the same frame, on these controls, its output fed to this one: a
+   * CONDUYT Board (id `id`) whose `device` is this node's `board` input. Its clock readings come
+   * first in the frame's.
+   */
+  companion?: { node: string; id: string; controls: Record<string, unknown> }
+}
+
+/**
+ * Something that happened to the network before a frame, in a story (`node.vectors.ts`, `net`):
+ * - `conn`: connection `conn` exists, with these fields changed (a new one is an MQTT connection,
+ *   disconnected, that can take a dial);
+ * - `drop`: the connection is gone;
+ * - `arrive`: a message arrived on the connection, for every listener it has;
+ * - `settle`: the case's `settle`-th publish (from 0) settled, refused with `error` if given.
+ */
+/** A controller in a story: its buttons' values (0..1, Standard Gamepad order) and its axes. */
+export interface GamepadScript {
+  id: string
+  connected?: boolean
+  buttons?: number[]
+  axes?: number[]
+}
+
+/** A Stream Deck a story plugs in (`deckPlug`); the defaults are an MK.2's. */
+export interface DeckScript {
+  model?: string
+  keys?: number
+  /** Each key's feedback: 'lcd' and 'rgb' show colours and pictures; 'none' (a Pedal) doesn't. */
+  feedback?: 'lcd' | 'rgb' | 'none'
+  /** `calculateFillPanelDimensions()`: the keys' screens as one picture, or null. */
+  panel?: [number, number] | null
+}
+
+/** A file's contents in a story: text (as UTF-8) or bytes; `size` may claim more, for the limits. */
+export interface FileBody {
+  text?: string
+  bytes?: number[]
+  size?: number
+}
+
+export type NetEvent =
+  | { conn: string; protocol?: string; status?: 'disconnected' | 'connecting' | 'connected' | 'reconnecting' | 'error'; canConnect?: boolean; config?: Record<string, unknown> }
+  | { drop: string }
+  | { arrive: string; topic?: string; data: unknown }
+  | { settle: number; error?: string }
+  /**
+   * Fetch n answers: a status (its text `statusText`, empty when unset), a content type (none when
+   * unset) and a body, as text, as `bytes` (a .mid), or as a `file` of the repository's (a model
+   * in public/samples, read where the recording is replayed).
+   */
+  | { respond: number; status: number; statusText?: string; contentType?: string; body: string; bytes?: never; file?: never }
+  | { respond: number; status: number; statusText?: string; contentType?: string; bytes: number[]; body?: never; file?: never }
+  | { respond: number; status: number; statusText?: string; contentType?: string; file: string; body?: never; bytes?: never }
+  /** Fetch n rejects, with this message. */
+  | { fail: number; error: string }
+  /**
+   * The asset library (tests/helpers/fakeNet.ts, `getAssetUrl`): `asset` scripts what an id answers
+   * from now on (not logged: the answers are); `assetUrl` is an ask from the last frame answered,
+   * the URL or `null` (not in the library), logged by the fake, never scripted.
+   */
+  | { asset: [string, string | null] }
+  | { assetUrl: [string, string | null] }
+  /** A worklet of LATCH's own posted this back to its node (a Looper's report), logged by the fake. */
+  | { workletPost: [string, unknown] }
+  /** An HDRI the host was asked for (`['hdrLoad', url, m]`) has loaded, at this size, or failed. */
+  | { hdrLoaded: [number, number, number] }
+  | { hdrFailed: [number, string] }
+  /** Adding to the library (`uploadAsset`) fails from now on with this message; `null` mends it. */
+  | { assetRefuse: string | null }
+  /**
+   * Picked files (tests/helpers/fakeFiles.ts), each as the story leaves it: what Open file… hands
+   * over (a file, which is then on the disk too; `null`: cancelled; `{ error }`: the picker
+   * fails); `handle: false` for a browser without the File System Access API, which can't read it
+   * again. `disk` puts a file on the disk, changes it, makes reading it fail, or (`null`) deletes
+   * it. `inPlace`: whether the browser saves in place (`showSaveFilePicker`). `savePick`: the name
+   * the Save picker answers (`null`: cancelled).
+   */
+  | { pick: ({ name: string; handle?: boolean } & FileBody) | { error: string } | null }
+  | { disk: [string, FileBody | { error: string } | null] }
+  | { inPlace: boolean }
+  | { savePick: string | null }
+  /**
+   * Store's table (`db.store`, services/data/store.ts): `storeRow` scripts a row (a value, or
+   * none: `[id]`), `storeOff` makes the database fail from now on (private mode); neither is
+   * logged. `storeGot` is a read from the last frame answered with the row as it stood when asked
+   * (`[id, value]`, or `[id]` for none, or `failed`), logged by the fake, never scripted.
+   */
+  | { storeRow: [string, unknown] | [string] }
+  | { storeOff: true }
+  | { storeGot: [string, unknown] | [string]; failed?: true }
+  /** The story's node is in flow `flow` (`flowOfNode`), from its first frame. */
+  | { flow: string }
+  /**
+   * Stream Decks (tests/helpers/fakeStreamDeck.ts): a deck plugged in (numbered from 1), one the
+   * page may already open (allowed on an earlier visit), what the chooser picks next (null:
+   * cancelled), deck calls failing from now with a message (null: not), a key pressed (or
+   * released, `up`) on a deck (1 unless `deck` says), and an error event on it.
+   */
+  | { deckPlug: DeckScript }
+  | { deckAllow: number }
+  | { deckPick: number | null }
+  | { deckFail: string | null }
+  | { deckKey: number; up?: true; deck?: number }
+  | { deckError: string; deck?: number }
+  /** A deck call made before this frame ended (the error's message, or null): logged by the fake
+   *  in the order the calls were made, never scripted. */
+  | { deckSettled: string | null }
+  /** WebHID (`navigator.hid`) is there, from here: logged by the fake, never scripted. */
+  | { hidOn: true }
+  /** The page's localStorage as an earlier visit left it (null: no entry). */
+  | { local: [string, string | null] }
+  /** Fetch n was aborted: its node's timeout fired. Logged by the fake, never scripted. */
+  | { abort: number }
+  /** A request through an HTTP connection's handle answers with data, or refuses. */
+  | { answer: number; data: unknown }
+  | { refuse: number; error: string }
+  /**
+   * An AI Endpoint reply n (`handle.stream`): a chunk of its text, a `think` or `tool` event (which
+   * no node shows), its end, or its failure with the message the adapter threw.
+   */
+  | { chatText: number; text: string }
+  | { chatEvent: number; event: { type: 'think'; text: string } | { type: 'tool'; calls: unknown[] } }
+  | { chatEnd: number }
+  | { chatFail: number; error: string }
+  /** A node's own WebSocket n (`new WebSocket(url)`): opens, gets a binary message, errs, closes. */
+  | { sockOpen: number }
+  | { sockMessage: number; bytes: number[] }
+  | { sockError: number }
+  | { sockClose: number }
+  /**
+   * When socket n is made (during a frame, or by a node's timer between frames), these happen
+   * at once: a handshake a frame waits on (CLASP's `connect()`), a reconnect's answer.
+   */
+  | { when: number; then: NetEvent[] }
+  /**
+   * `Date.now()` read while the network acted between frames (a CLASP client taking a WELCOME):
+   * logged by the fake where it happened, never scripted.
+   */
+  | { dateNow: number }
+  /** `performance.now()` read between frames (MIDI access refused): logged, never scripted. */
+  | { perfNow: number }
+  /**
+   * Web MIDI. A port plugged in (or again) and unplugged, a message arriving at an input; the
+   * story sets whether access requests are refused (an error name) or granted (null).
+   */
+  | { midiPlug: string; name: string; kind: 'input' | 'output' }
+  | { midiUnplug: string }
+  | { midiIn: string; bytes: number[]; timeStamp?: number }
+  | { midiRefuse: string | null }
+  /** Whether the microphone's next open is refused (an error name) or granted (null; the default). */
+  | { micRefuse: string | null }
+  /** The page's MIDI request settled (at the start of the frame after it): logged, never scripted. */
+  | { midiReady: true }
+  /** Web MIDI exists on this page: the stories' fake (logged at a story's start, never scripted). */
+  | { midiOn: true }
+  | { midiRefused: string; message: string }
+  /**
+   * Web Serial. Whether the user picks a port at the next chooser (else it's cancelled), whether
+   * the next opens and writes fail (with this message); bytes arriving on the open port, and its
+   * stream ending (done when `serialEnd` is null, else a read failing with an error of that name).
+   */
+  /** Web Serial exists on this page: the stories' fake (logged at a story's start, never scripted). */
+  | { serialOn: true }
+  | { serialPick: boolean }
+  /**
+   * The ports the page may already use (`getPorts()`), numbered from 1 in the story: a script
+   * lists a new one (its USB ids, whether it has `setSignals`, whether something else on the page
+   * has it open already), a number keeps one listed before
+   * (one left out is unplugged). The chooser picks a listed one by number. Their calls are
+   * logged with the number (`serialPort*`).
+   */
+  | { serialPorts: Array<number | { usb?: string; signals?: boolean; open?: boolean }> }
+  | { serialPick: number }
+  /** Opens fail with this message from now on: every port's, or the listed port `port`'s. */
+  | { serialOpenFail: string | null; port?: number }
+  | { serialWriteFail: string | null }
+  /** Writes to listed ports never finish (a stuck interface), until their writer is aborted. */
+  | { serialWriteHang: boolean }
+  /** Kiosk mode (`isKioskRunning()`): nodes may reopen the devices they remember. */
+  | { kiosk: boolean }
+  | { serialData: number[] }
+  | { serialEnd: string | null; message?: string }
+  /**
+   * A CONDUYT board behind the serial port (tests/helpers/fakeConduyt.ts), which answers what the
+   * host writes before each frame, its answers logged as `serialData`. These script it and are
+   * never logged: its capabilities, whether it answers, rules NAKing commands (null clears them), a
+   * pin's value, what a module's read answers, an event it sends unasked (`[type, ...payload]`), and
+   * how many rounds of answers it gives before a frame (unset: until the host stops writing).
+   */
+  /**
+   * Web Bluetooth. Scripted and not logged (their effects are, in the calls' outcomes): a device in
+   * range, what the next chooser picks (null: cancelled), calls of one kind failing from now on
+   * (null: working again). Logged: Web Bluetooth exists on this page (at a story's start), a
+   * notification arriving, a link dropping.
+   */
+  | { bleDevice: BleDeviceScript }
+  | { blePick: string | null }
+  | { bleFail: BleOp; error: [string, string] | null }
+  /** GATT operations settle this many ms after they're asked (null: at once). */
+  | { bleLatency: number | null }
+  /**
+   * What `navigator.getGamepads()` lists from here: a slot per entry, a controller or empty
+   * (not logged: each call's list is).
+   */
+  | { gamepads: Array<GamepadScript | null> }
+  /** The machine's camera from here: its size, or none (`null`, as at the start of a story). */
+  | { camera: [number, number] | null }
+  /** Asking for the camera fails from here with this `[name, message]` (a refused permission), or not. */
+  | { cameraFail: [string, string] | null }
+  /**
+   * Picture load n (tests/helpers/fakeImage.ts) settles before this frame: loaded at `[w, h]`
+   * (`load`), or not (`error`).
+   */
+  | { imageLoad: number; size: [number, number] }
+  | { imageFail: number }
+  /**
+   * Logged, not scripted: the pictures given an empty URL in the last frame fired their `error`
+   * (queued as the URL was set; tests/helpers/fakeImage.ts).
+   */
+  | { emptyImagesFailed: true }
+  /** `getGamepads()` throwing from here (a page whose permissions policy forbids it), or not. */
+  | { gamepadsFail: [string, string] | null }
+  /** Whether an Output Window's window is open from here (not logged: each query's answer is). */
+  | { outputWindowOpen: boolean }
+  /**
+   * The output pointer (`getPointer()`: over Main Output and output windows) from here: these
+   * fields changed, the others as they were. Logged, so the replay's host holds the same.
+   */
+  | { pointer: Partial<PointerState> }
+  /** The whole-window pointer (`getPagePointer()`), the same way. */
+  | { pagePointer: Partial<PointerState> }
+  /** A `keydown` (repeats too) or `keyup` on the window with this `key`, or the window losing focus. Logged. */
+  | { keyDown: string }
+  | { keyUp: string }
+  | { windowBlur: true }
+  /**
+   * A texture from upstream, `[name, width, height]`: `{ $texture: name }` in inputs. A render's
+   * output (a shader's, a Webcam's), or with `'image'` an image's (a Webcam Snapshot's): uploaded
+   * once, and again at each `textureUpload`, which moves its `version`.
+   */
+  | { texture: [string, number, number] | [string, number, number, 'image' | 'video'] }
+  | { textureUpload: string }
+  /** The renderer's next shader compile fails with this message (or doesn't, `null`). */
+  | { gfxCompileFail: string | null }
+  /** The renderer's GL context lost from here (renders answer `null`), or back. */
+  | { gfxLost: boolean }
+  /** The next pixel read started lands this many polls later than the one after it (the GPU slow). */
+  | { gfxReadLate: number }
+  /**
+   * What the next pixel read started holds, instead of the fake's noise: every pixel `fill`, then
+   * each spot's `[x, y, r, g, b, a]` (x from the left, y from the bottom row, as GL reads).
+   */
+  | { gfxPixels: { fill: [number, number, number, number]; spots?: Array<[number, number, number, number, number, number]> } }
+  | { bleOn: true }
+  /** A device handed to the node on a wire (`$bleDevice`): what the host knows of it. */
+  | { bleKnown: { id: string; name: string | null } }
+  | { bleNotify: string; char: string; bytes: number[] }
+  | { bleDrop: string }
+  | { conduyt: ConduytConfig }
+  | { conduytSilent: boolean }
+  | { conduytRule: ConduytRule | null }
+  | { conduytPin: number; value: number }
+  | { conduytModule: string; data: number[] }
+  | { conduytStream: number; data: number[] }
+  | { conduytPush: number[] }
+  | { conduytRounds: number | null }
+
+/**
+ * Something a node did with a connection during a frame. Listeners and publishes are numbered from
+ * 0 in each case, in the order they were made.
+ */
+export type NetCall =
+  /** Audio (tests/helpers/fakeAudio.ts): graph nodes made, wired, set and disposed, and bellows' kernel's messages. */
+  | ['audioNew', string, string, unknown]
+  | ['audioConnect', string, string, number, number]
+  | ['audioDisconnect', string, string | null]
+  | ['audioSet', string, string, unknown]
+  /** A source's `start()` or `stop()`. */
+  | ['audioCall', string, string]
+  /** A Player's `start` or `restart`, with the offset given (`null` for none). */
+  | ['audioCall', string, string, number | null]
+  /** A message posted to a worklet node's port. */
+  | ['audioPost', string, unknown]
+  | ['audioDispose', string]
+  /** An analysis node read (an FFT's bins, a meter's level), as fakeAudio.ts reads it. */
+  | ['audioRead', string]
+  /** A file handed to `decodeAudioData`: its length in bytes, their FNV-1a, the rate (fakeDecode.ts). */
+  | ['audioDecode', number, number, number]
+  /** `audioManager`'s microphone closed, and opened (refused with the error named, or null). */
+  | ['micClose', string]
+  | ['micOpen', string, string | null]
+  | ['kernel', unknown]
+  | ['dial', string]
+  | ['subscribe', string, unknown, unknown]
+  | ['unsubscribe', string, unknown]
+  | ['listen', string, number]
+  | ['unlisten', string, number]
+  | ['publish', string, unknown, unknown, unknown, number]
+  /** A WebSocket handle's `send(data)`. */
+  | ['send', string, unknown]
+  /**
+   * `new WebSocket(url)` by a node itself (OSC, CLASP); such sockets number apart. The
+   * subprotocols, when the node asks for any (CLASP: `"clasp"`), come fourth.
+   */
+  | ['socket', string, number]
+  | ['socket', string, number, unknown]
+  /** A binary frame sent on socket n, as bytes. */
+  | ['socketSend', number, number[]]
+  /** Socket n closed by its node (handlers removed first). */
+  | ['socketClose', number]
+  /** `fetch(url, init)`: url, method, headers and body as fetch got them; fetches number apart. */
+  | ['fetch', unknown, unknown, unknown, unknown, number]
+  /** An HTTP handle's `request(method, path, headers, body)`; handle requests number apart. */
+  | ['request', string, unknown, unknown, unknown, unknown, number]
+  /** An HTTP handle's `executeTemplate(templateId, params, opts)`. */
+  | ['template', string, unknown, unknown, unknown, number]
+  /**
+   * An AI Endpoint handle's `stream(messages, opts)`, its options without the abort signal;
+   * replies number apart. Then `chatAbort` when the node aborts it.
+   */
+  | ['chat', string, unknown, unknown, number]
+  | ['chatAbort', number]
+  /** `navigator.requestMIDIAccess()`: once per page, unless refused. */
+  | ['midiAccess']
+  /** `output.send(bytes, at)` on the port with this id (sent only when it's plugged in). */
+  | ['midiSend', string, number[]]
+  | ['midiSend', string, number[], number]
+  /** `navigator.serial.requestPort()`: the chooser. */
+  | ['serialRequest']
+  /** `port.open({ baudRate })`, as given. */
+  | ['serialOpen', unknown]
+  /** A writer's `write(bytes)`. */
+  | ['serialWrite', number[]]
+  /** The port's reader cancelled (the node let go of the port). */
+  | ['serialClose']
+  /** `navigator.serial.getPorts()`: the listed ports, `[number, usb ids or null, open]` each. */
+  | ['serialPorts', Array<[number, string | null, boolean]>]
+  /** A listed port's `open(options)`, as given. */
+  | ['serialPortOpen', number, unknown]
+  /** A write on a listed port's writer. */
+  | ['serialPortWrite', number, number[]]
+  /** A listed port's `setSignals(signals)`. */
+  | ['serialPortSignals', number, unknown]
+  /** Its writer's `close()` (which waits for what's queued), and `abort()` (which drops it). */
+  | ['serialPortFlush', number]
+  | ['serialPortAbort', number]
+  /** The port's `close()`. */
+  | ['serialPortClose', number]
+  /**
+   * Web Bluetooth (tests/helpers/fakeBluetooth.ts): each promise with how it settled, last
+   * (`{ ok: value }` or `{ error: [name, message] }`), so the replay answers native calls with it.
+   */
+  | ['bleRequest', unknown, unknown]
+  | ['bleGetDevices', unknown]
+  | ['bleForget', string, unknown]
+  | ['bleConnect', string, unknown]
+  /** `gatt.disconnect()` (no promise). */
+  | ['bleDisconnect', string]
+  | ['bleService', string, unknown, unknown]
+  | ['bleServices', string, unknown]
+  | ['bleCharacteristic', string, string, unknown, unknown]
+  | ['bleCharacteristics', string, string, unknown]
+  | ['bleRead', string, string, string, unknown]
+  /** `writeValue` (any write the characteristic has), `…WithResponse`, `…WithoutResponse`. */
+  | ['bleWrite' | 'bleWriteWithResponse' | 'bleWriteNoResponse', string, string, string, number[], unknown]
+  | ['bleNotifyStart' | 'bleNotifyStop', string, string, string, unknown]
+  /** A GATT operation logged `{ later: n }` settling: in the frame it lands in, ahead of the rest. */
+  | ['bleAnswer', number, unknown]
+  /** `navigator.getGamepads()`: the list it gave (`{ ok }`) or what it threw (`{ error }`). */
+  | ['getGamepads', unknown]
+  /**
+   * A shader compiled (`compileShader`): its fragment source's hash (`sourceHash`), the error it
+   * failed with or `null`, then what else it was given: the custom vertex source's hash (`null` for
+   * the default), Shadertoy mode as `if` reads it, and each uniform definition as
+   * `[name, type, default, count]` (those two raw, `undefined` where absent).
+   */
+  | ['gfxCompile', string, string | null, { vertex: string | null; shadertoy: boolean; defs: [string, string, unknown, unknown][] }]
+  /** An effect material made (`compileEffectShader`, once per key): the key, the source's hash, and `null` (the browser's never fails). */
+  | ['gfxEffect', string, string, string | null]
+  /**
+   * A render under a render id: the output size, the renderer's time, `iFrame` and `iMouse` as it
+   * set them (all but the size absent while the context is lost), the node's uniforms
+   * (`[name, type, value]`, a sampler's value a texture or `null`), and the texture it answered.
+   * For an effect material, the size and `material` instead: its uniforms as WebGL takes them.
+   */
+  | ['gfxRender', string, unknown, unknown]
+  /** A render id's targets freed (`disposeVisualNode`, the visual GC). */
+  | ['gfxFree', string]
+  /** `deleteRenderTarget(id)`: every target whose key starts `${id}_` freed (Frame Delay's ring). */
+  | ['gfxDelete', string]
+  /** `createAsyncReader(webgl, w, h)`: a pixel reader, numbered from 1 in each case, and its size. */
+  | ['gfxReader', number, number, number]
+  /** `reader.read(target)`: the target asked for (ignored while a read is in flight). */
+  | ['gfxRead', number, unknown]
+  /** `reader.poll()`: the bytes of a read that landed (RGBA, bottom row first), or `null`. */
+  | ['gfxPoll', number, Uint8Array | null]
+  /** `reader.dispose()`. */
+  | ['gfxReaderFree', number]
+  /**
+   * An overlay's canvas uploaded (`createTexture` or `updateTexture`): its texture, its size, and
+   * what was done to it since its last upload, as made (tests/helpers/fakeCanvas.ts): calls
+   * `[name, ...args]`, property sets `['set', name, value]`, size sets `['width' | 'height', value]`.
+   */
+  | ['gfxCanvas', unknown, { w: number; h: number; ops: unknown[][] }]
+  /**
+   * A drawn canvas read back (`getImageData` on a canvas holding no texture): the read's number in
+   * the case, what was done to the canvas since it was last taken (as `gfxCanvas` logs it), and the
+   * rectangle read, `[x, y, w, h]` with both sides positive, or the message of a read the browser
+   * refused (its arguments). Its pixels are noise from the number.
+   */
+  | ['gfxCanvasRead', number, unknown[][], [number, number, number, number] | string]
+  /**
+   * A texture of pixels made on the CPU (`createDataTexture`, LUT FX's table): the texture, its
+   * size, and its pixels' hash (`bytesHash`, FNV-1a over the RGBA bytes).
+   */
+  | ['gfxDataTexture', unknown, { w: number; h: number; pixels: string }]
+  /**
+   * A three.js draw (fakeThree.ts): the texture it made, then where it drew (a render target's
+   * name, size and depth, or `null` for the canvas), its size, the renderer's tone mapping,
+   * exposure, shadow map and output colour space, and the scene and camera described.
+   */
+  | ['threeRender', unknown, Record<string, unknown>]
+  /**
+   * A PMREM (Environment 3D's light) made from a scene or an HDRI (fakeThree.ts), numbered from 1
+   * in the case, and let go of; an HDRI asked for, numbered from 0, and its texture let go of.
+   */
+  | ['threeEnv', number, { from: unknown; size: number; sigma?: number; near?: number; far?: number }]
+  | ['threeEnvFree', number]
+  | ['hdrLoad', string, number]
+  | ['hdrFree', number]
+  /** A camera frame uploaded into a texture (fakeGfx's `uploadVideo`): the `<video>` and its size. */
+  | ['gfxVideo', unknown, { w: number; h: number; video: string }]
+  /**
+   * `getUserMedia({ video })` (tests/helpers/fakeCamera.ts): the ideal size and device asked for
+   * (`exact`: the device asked for exactly), and the stream's number and size or what was thrown.
+   */
+  | ['camOpen', { w: unknown; h: unknown; device: unknown; exact: boolean }, { ok: [number, number, number] } | { error: [string, string] }]
+  /** A camera stream's track stopped. */
+  | ['camClose', number]
+  /**
+   * `img.src = url` (tests/helpers/fakeImage.ts): load n, the URL as set and the element's
+   * `crossOrigin` as Chrome reflects it.
+   */
+  | ['imgSrc', number, string, string | null]
+  /** A texture made of a loaded picture (`createTexture(img, owner)`): its size and the picture. */
+  | ['gfxImage', unknown, { w: number; h: number; image: string }]
+  /** Such a texture's `dispose()`. */
+  | ['gfxDispose', unknown]
+  /**
+   * `assetStorageManager.getAssetUrl(id)`: the library asked for a file. The answer comes after
+   * the frame, as IndexedDB's does, logged before the next (`assetUrl` event).
+   */
+  | ['assetUrl', string]
+  /**
+   * A file added to the library (`assetStorageManager.uploadAsset(file)`): its name, type and
+   * bytes. It lands at once, or fails as `assetRefuse` says.
+   */
+  | ['assetAdd', string, string, number[]]
+  /** A download (`saveFile(blob, name)`, services/capture/recorder.ts): its name and bytes. */
+  | ['saveFile', string, number[]]
+  /** Open file…'s picker (`fileOpen`), offering these extensions (none: any file). */
+  | ['fileOpen', string[]]
+  /** A picked file read again through its handle (`getFile()`: Reload, and a save in place first). */
+  | ['fileRead', string]
+  /** The Save picker (`showSaveFilePicker`), suggesting this name. */
+  | ['savePick', string]
+  /** A picked file written in place: its name and bytes. */
+  | ['fileWrite', string, number[]]
+  /** `URL.revokeObjectURL` of a picked file's URL (`blob:latch/<n>` in the stories). */
+  | ['urlRevoke', string]
+  /**
+   * Store's table: `db.store.get(id)`, answered after the frame (`storeGot` event); `put` with the
+   * value (its row's scope and key are in the id; its time is the page's own); `delete`.
+   */
+  | ['storeGet', string]
+  | ['storePut', string, unknown]
+  | ['storeDelete', string]
+  /**
+   * Stream Decks: the chooser (`requestStreamDecks`), the listing of decks the page may open
+   * (`getStreamDecks`), and each handle's calls, handles numbered from 1 as the library gives
+   * them out: a key's colour (`fillKeyColor(key, r, g, b)`), a picture over the keys (its byte
+   * count and FNV-1a), `clearPanel`, `close`.
+   */
+  | ['deckRequest']
+  | ['deckList']
+  | ['deckKeyColor', number, number, number, number, number]
+  | ['deckPanel', number, number, string]
+  | ['deckClear', number]
+  | ['deckClose', number]
+  /** `localStorage.setItem(key, value)`. */
+  | ['localSet', string, string]
+  /** `printToConsole(line, value)`: a Console node's print, `[label]` and the value. */
+  | ['consoleLog', string, unknown]
+  /** `updateOutputSurface(id, texture)`: an output's texture this frame, or `null` for none. */
+  | ['outputSurface', string, unknown]
+  /** `isOutputWindowOpen(id)`, and its answer. */
+  | ['outputWindowOpen', string, boolean]
+  /** `holdScreenAwake()` (`true`) and its release (`false`). */
+  | ['screenAwake', boolean]
+  /** `acquirePagePointer()` (`true`) and its release (`false`). */
+  | ['pagePointer', boolean]
+
+/** A frame's traffic, values tagged: what happened before it, and what the node did. */
+export interface NetRecord {
+  before?: NetEvent[]
+  calls?: NetCall[]
+}
+
+/** What `errorEvents.ts` holds: the run start, the recent events and the current errors. */
+export interface ErrorSnapshot {
+  runStart: number
+  recent: Array<{ seq: number; nodeId: string; node: string; type: string; message: string | null }>
+  current: Array<[string, { message: string; node: string; type: string }]>
+}
+
+/** `<LATCH_VECTORS>/_flows/<name>.json`: one flow run frame by frame through the engine. */
+export interface FlowVectorFile {
+  format: number
+  name: string
+  source: string
+  /** The flow file as loaded, its `testScript` included. */
+  doc: unknown
+  /** `Date.now()` is this plus the frame clock, rounded down. */
+  dateOrigin: number
+  /** The zone `Date`'s local time was in while recording (IANA name, as Intl reports it). */
+  timeZone: string
+  /** The default locale `Intl` formatted and compared in. */
+  locale: string
+  frames: FlowFrame[]
+}
+
+export interface FlowFrame {
+  /** The clock reading the frame ran at, in ms. */
+  now: number
+  /** Each recorded node's outputs (tagged), or null for none yet. */
+  outputs: Record<string, Record<string, unknown> | null>
+  /** Each recorded node's error badge, where it has one. */
+  errors?: Record<string, string>
+  /** Every `Math.random()` of the frame, in the order nodes drew them. */
+  random?: number[]
+  /** The script steps applied before the frame. */
+  script?: RecordedStep[]
+  /**
+   * How many Store reads had settled before the frame, where that changed (the recorder has no
+   * IndexedDB: each read fails, some ticks after it's made).
+   */
+  storeSettled?: number
+}
+
+/**
+ * A `testScript` step in a flow file: before frame `frame`, set an override, clear one or a node's,
+ * clear them all, Stop and Play, or edit the running flow (its nodes and edges replaced, as the
+ * editor's updateGraph does).
+ */
+export type ScriptStep =
+  | { frame: number; set: [string, string, unknown] }
+  | { frame: number; clear: [string] | [string, string] }
+  | { frame: number; clearAll: true }
+  | { frame: number; restart: true }
+  | { frame: number; graph: { nodes: unknown[]; edges: unknown[] } }
+
+/**
+ * A step as the record keeps it: the script's shape without its frame, a set value tagged, an
+ * edit's graph as the load normalized it (the whole document).
+ */
+export type RecordedStep =
+  | { set: [string, string, unknown] }
+  | { clear: [string] | [string, string] }
+  | { clearAll: true }
+  | { restart: true }
+  | { graph: unknown }
+
+/** How a scripted `fetch` answers in an adapter case. */
+export type AdapterReply =
+  | { status: number; contentType?: string; body: string }
+  | { fail: string }
+  | { timeout: true }
+
+/** One call into a connection adapter, as `<Adapter>.vectors.ts` gives it. */
+export interface AdapterCase {
+  /** The connection's saved config. */
+  config: Record<string, unknown>
+  /** Whether it is connected when called (default true). */
+  connected?: boolean
+  /** `request(options)`, or `executeTemplate(templateId, params, overrides)`. */
+  call: { request: Record<string, unknown> } | { template: [unknown, unknown?, unknown?] }
+  /** How fetch answers, if the call gets that far (default: 200, empty text). */
+  reply?: AdapterReply
+}
+
+/**
+ * `<LATCH_VECTORS>/_adapters/<protocol>.json`: each case with what the adapter did, values tagged.
+ * `fetch` is null when the adapter threw before fetching; `timeout` is what it gave
+ * `AbortSignal.timeout`.
+ */
+/**
+ * What one request to an AI Endpoint gets back: a status and its body in the chunks it arrives in
+ * (text, or bytes, to split a character), or no response (fetch rejects with this message).
+ */
+export type ChatReplyScript = { status: number; chunks: Array<string | number[]> } | { fail: string }
+
+/** A case of AiEndpointAdapter.vectors.ts: replies streamed in turn on one connection. */
+export interface AiEndpointCase {
+  name: string
+  config: { api: 'openai' | 'anthropic'; baseUrl: string; model: string; apiKey?: string }
+  turns: Array<{ messages: Array<{ role: string; content: string }>; opts: Record<string, unknown>; replies: ChatReplyScript[] }>
+}
+
+/** `_adapters/ai-endpoint.json`: each case's turns as the adapter ran them. */
+export interface AiEndpointVectorFile {
+  format: number
+  protocol: 'ai-endpoint'
+  cases: Array<{
+    name: string
+    config: unknown
+    turns: Array<{
+      messages: unknown
+      opts: unknown
+      replies: ChatReplyScript[]
+      /** Each request, as fetch got it. */
+      fetches: Array<{ url: unknown; method: unknown; headers: unknown; body: unknown }>
+      /** The reply's events but its last (`done`, whose result is `end`). */
+      events: unknown[]
+      /** How it ended: the result without its timings (`stats`), or the error's message. */
+      end: { ok: unknown } | { err: string }
+    }>
+  }>
+}
+
+/** What the Stream Deck recording does to each model, in order (streamDeck.vectors.ts). */
+export type DeckStep =
+  | { clear: true }
+  | { color: [number, number, number, number] }
+  /** The panel's pixels, made by `panelPixel` at the size the library asks for. */
+  | { panel: true }
+  /** A report as the device sends it; only report 1 carries keys. */
+  | { input: number[]; reportId?: number }
+
+/** A packet a Stream Deck was sent: its length, first bytes and FNV-1a hash. */
+export interface DeckWrite { feature: boolean; len: number; head: number[]; hash: number }
+
+/** `_adapters/stream-deck.json`: each model as @elgato-stream-deck/webhid drives it. */
+export interface StreamDeckVectorFile {
+  format: number
+  protocol: 'stream-deck'
+  steps: DeckStep[]
+  models: Array<{
+    productId: number
+    /** What the library makes of the model, or why it wouldn't open it. */
+    open: { name: string; buttons: Array<{ index: number; feedback: string }>; panel: [number, number] | null } | { err: string }
+    steps: Array<{ writes: DeckWrite[]; err?: string; events?: Array<{ key: number; down: boolean }> }>
+  }>
+  /** Feature reports as the wrapper pads them for a device that describes them as longer. */
+  padding: { length: number; writes: DeckWrite[] }
+}
+
+export interface AdapterVectorFile {
+  format: number
+  protocol: string
+  cases: Array<{
+    config: unknown
+    connected: boolean
+    call: ['request', unknown] | ['template', unknown, unknown, unknown]
+    reply?: AdapterReply
+    fetch: { url: unknown; method: unknown; headers: unknown; body: unknown; timeout: unknown } | null
+    result: { ok: unknown } | { err: string }
+  }>
+}

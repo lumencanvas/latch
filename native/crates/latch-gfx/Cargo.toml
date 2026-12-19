@@ -1,0 +1,35 @@
+[package]
+name = "latch-gfx"
+description = "Native executors for LATCH's visual nodes, on a host's shader renderer"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+latch-value.workspace = true
+latch-core.workspace = true
+latch-defs.workspace = true
+serde_json.workspace = true
+indexmap.workspace = true
+# WOFF fonts' tables (Text 3D), inflated as opentype.js's tinf does.
+miniz_oxide = "0.9"
+# Depth to 3D's clouds and reliefs: the maintainer's crate, as the app's wasm runs it.
+hackbuild-depth-mesh.workspace = true
+# The renderer (`gpu`): wgpu on Metal, Vulkan, GL or DX12, shaders through naga's GLSL front end.
+wgpu = { version = "31.0.1", optional = true, default-features = false, features = ["std", "metal", "vulkan", "gles", "dx12", "wgsl", "naga-ir"] }
+naga = { version = "31.0.1", optional = true, features = ["glsl-in"] }
+pollster = { version = "1", optional = true }
+# The overlays' 2D canvases, drawn on the CPU and uploaded by the renderer.
+latch-canvas = { path = "../latch-canvas", optional = true }
+# Render 3D's draw (`gpu`): three.c on the same device.
+latch-three = { path = "../latch-three", optional = true }
+
+[features]
+# A host's shader renderer. Off by default: it builds wgpu, and needs a GPU (or a software one) to run.
+gpu = ["dep:wgpu", "dep:naga", "dep:pollster", "dep:latch-canvas", "dep:latch-three", "latch-three/gpu"]
+
+[dev-dependencies]
+# Every preset stage is checked through naga's GLSL front end, as the renderer will take it.
+naga = { version = "31.0.1", features = ["glsl-in"] }

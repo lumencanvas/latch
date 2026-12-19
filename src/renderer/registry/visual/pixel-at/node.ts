@@ -6,10 +6,10 @@ import type { UniformDefinition } from '@/services/visual/ShaderPresets'
 import { probeTexture } from '../probe'
 
 /** One pixel of the source, at (u_x, u_y), into a 1 × 1 target. */
-const PICK = `void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+export const PICK = `void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   fragColor = texture2D(iChannel0, vec2(u_x, u_y));
 }`
-const PICK_UNIFORMS: UniformDefinition[] = [
+export const PICK_UNIFORMS: UniformDefinition[] = [
   { name: 'u_x', type: 'float', label: 'X', default: 0.5, hidden: true },
   { name: 'u_y', type: 'float', label: 'Y', default: 0.5, hidden: true },
 ]

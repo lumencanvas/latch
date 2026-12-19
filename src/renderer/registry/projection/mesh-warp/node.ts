@@ -21,7 +21,7 @@ import { compileFxMaterial, resolveEffectSource } from '../../visual/shared'
 const MAX = 5
 
 /** The shader's grid: always MAX per row (x, y, 0), so GLSL 1.0 can index it with loop counters. */
-const UNIFORMS: UniformDefinition[] = [
+export const UNIFORMS: UniformDefinition[] = [
   // Declared through the colour-list path, which is what makes a `vec3 u_pts[25]` array.
   { name: 'u_pts', type: 'color[]', label: '', default: [], count: MAX * MAX },
   { name: 'u_cols', type: 'float', label: '', default: 3 },
@@ -30,7 +30,7 @@ const UNIFORMS: UniformDefinition[] = [
   { name: 'u_active', type: 'float', label: '', default: -1 },
 ]
 
-const FRAGMENT = `float cr(vec2 a, vec2 b) { return a.x * b.y - a.y * b.x; }
+export const FRAGMENT = `float cr(vec2 a, vec2 b) { return a.x * b.y - a.y * b.x; }
 // Where p falls in the patch a (0,0) b (1,0) c (1,1) d (0,1); (-1, -1) outside.
 vec2 invBilinear(vec2 p, vec2 a, vec2 b, vec2 c, vec2 d) {
   vec2 e = b - a; vec2 f = d - a; vec2 g = a - b + c - d; vec2 h = p - a;

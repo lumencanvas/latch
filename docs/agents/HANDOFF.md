@@ -6,6 +6,3859 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-19 (afternoon): the GPU host draws 3D through three.c (branch `rust-rework`)
+
+- **CI**: the pushes of 9cdf8211 and be8ab483 had failed Native Replay on both architectures:
+  Bellows Granular and SFZ Instrument's note 64.5 came out 1 ulp apart. V8 takes `Math.pow`
+  from the platform's libm, glibc on CI and Apple's here, and native uses musl's; for
+  2^(k/12) they part at k = -6, -3, 9, 10 and 11. Both nodes allow 4 ulps now, as Bellows
+  SoundFont already did (352b2c07, CI green on it).
+- **The draw** (`latch-gfx` `gpu3d.rs`, `gpu.rs` `three_render`): three.c on latch-gfx's own
+  wgpu device, set up as the app's `ThreeRenderer`, mirroring the store into three.c objects
+  each draw and copying its picture into the node's texture (flipped to latch-gfx's rows,
+  un-premultiplied for the canvas path as the app's 2D-canvas copy is). Details and what isn't
+  drawn yet: `plans/N9_3D_2026-12-18.md` §3 step 4. `ThreeDraw` names its node (`owner`), so a
+  canvas draw's texture is `three-<node>` and is freed with the node; Depth Mesh keeps its whole
+  index in `buffers` for the draw.
+- **three.c's `last_error` is sticky**: it keeps the first note for good (a material it has no
+  program for, say), and the draw goes on without what it names. The host first treated it as
+  a failed draw, so one wireframe mesh blanked Neon Hills for every later frame.
+- **The fork's first addition**: `virgilvox/three.c` branch `webgpu-screen-msaa` (6908321, the
+  submodule's commit now). Antialias only reached GLES; WebGPU drew one sample. The upstream
+  PR waits on a test in three.c's own suite (Linux, EGL, Dawn), which this Mac can't build, and
+  the fork has Actions off: his call whether to turn them on.
+- **The pixel check against the app**: `tests/pixels/three.ts` (in Chrome, through the app's own
+  renderer and Render 3D's copy) and `latch-gfx/tests/pixels3d.rs`, six scenes. 0.4 to 0.8% of
+  pixels differ by more than 1 level, all on edges (Chrome's and Metal's MSAA); a translucent
+  surface differs by 15 to 19 levels, because the node renderer three.c follows blends in
+  linear light and the app's WebGL renderer blends encoded colours. Native keeps the node
+  renderer's blend (N9 §2's rule); matching the app would take materials encoding their own
+  output, as r187 does for XR layers.
+- **Whole flows**: all 16 3D gallery flows run through `latch run --frames 30 --png` and were
+  looked at. Nine draw with nothing said; the others name their gaps (environment, effects,
+  maps, wireframe, quarks' sprites, a tube). Frame by frame the CLI is offline, so
+  animated-model's model and splat-galaxy's sample didn't load there.
+- **Counts**: unchanged (346 of 408, 69 of 111): every 3D node already built its scene; this
+  makes those scenes visible natively.
+
+- **Then the environment and tubes** (second commit): Environment 3D's room and sky through
+  three.c's PMREMGenerator (the sky's shader ported to WGSL), and Line 3D's tube built natively,
+  equal to three's buffers to the bit; Pick 3D tests tubes now too. day-goes-by and
+  vase-and-ring draw whole; the pixel check gained `room` and `sky`. Details: N9 step 4.
+
+- **Audit (end of the afternoon):** the diff reviewed. Pick 3D now tests tubes as the app's
+  raycaster does (before, it said it couldn't). A PMREM the host failed to make (number 0) is said
+  once, as "a texture background", and the draw goes on. day-goes-by's first frame skips three
+  meshes because of three.c's light order (said once). Nothing else was found.
+- **Render 3D's effects** (`fx3d.rs`, commit 9659a40a): three r187's EffectComposer passes in
+  WGSL after three.c draws into an external Rgba16Float + Depth32Float target. Against Chrome's
+  composer, one pixel of 76,800 differs past 8 levels. AO isn't ported (no shipped flow uses it).
+- **Instances 3D's glow**: the app patches the shader so the glow takes each copy's colour. The
+  host drew it white without saying so in the seven gallery flows that use Instances 3D (my
+  earlier "nine draw with nothing said" missed it). It is now a three.c generator extension
+  (`latch-three/extensions/glow.mjs`), built at run time by the fork's builder, which needed a
+  second fork commit (80d259b on the fork's `latch` branch: x-states load `ext-<name>.mjs`). The
+  `glow` pixel case puts every difference past 8 levels on a silhouette edge. Loading a
+  described InstancedMesh (three writes it as `Mesh`) makes an InstancedMesh again.
+- **Main checked** (he asked): `origin/main` (28d78b18) is in `rust-rework`; the local
+  `release-1.12`/`release-1.13` branches are old (forked at 1.9.0, shipped since); of the open
+  fix PRs only #37 (output windows clear first) isn't merged here, and the native window host
+  already clears to black and draws without blending.
+
+- **App against native, all 16 3D gallery flows** (the app's Main Output preview after 4 s of
+  play in Chrome, beside native's frame 240): the same pictures, except what was already known
+  (Neon Hills, Spark Fountain, Splat Galaxy) and two found this way:
+  - **Animated Model 3D drew nothing on the wall clock** (0d31c539): the live host gave a fetch
+    without a timeout (three's loaders, splats, MIDI files) a 1 ms limit, so GLTF Loader, Splat
+    Loader and MIDI File Player aborted every load. Frame-by-frame runs are offline by design, which
+    hid it. Now its model loads and plays.
+  - **Sound City is flat natively**: its towers follow an Audio Analyzer on a synth, and the CLI has
+    no audio host yet (N6's cpal step, his call on bellowsjs 1.0.0), so every analyzer reads
+    silence. Not a 3D gap.
+- **Wireframe** (fork 80196a1 on `latch`, LATCH 3ed8edc8): r187's wireframe index (each
+  triangle's edges) as a line list, ranges doubled, same program; shadow casters solid; GLES and
+  BatchedMesh still refuse it, saying so. Pixel case `wireframe`: every line where Chrome's is, at
+  its colour, but WebGL's (ANGLE) and wgpu's (Metal) lines cover a multisampled pixel differently.
+- **Material maps** (a2a1b991): a texture on a wire into a material is latch-gfx's own texture,
+  wrapped for three.c with no copy (`t3_texture_from_wgpu` over latch-three's handles), sampled raw
+  as the app's `CanvasTexture` (row 0 the bottom on both sides, so no flip). Pixel case `maps`:
+  inside, texel for texel; the differences are outlines. No mipmaps natively (one level): a map
+  shown much smaller than its size will alias where Chrome's doesn't.
+- **Heightfield 3D** (0666e65d): three.c has no displacement or bump map, so they are LATCH
+  extensions written as r187 builds them (`heightfield`, and `heightwire` without the bump, as
+  r187 drops the bump for wireframes; WebGL keeps it). The host fills each material's map and
+  scales from a hook. Neon Hills draws whole. Pixel cases `heightfield` and `heightfield-wire`.
+
+- **Particles 3D's sparks**: a three.quarks batch now keeps `instanceCount` as quarks sets it
+  (0 at setup, the live count each update, 0 for a batch with no system), on both sides, and the
+  native store keeps the instance buffer itself (`buffers.instance`, not described). The host
+  makes each `VFXBatch` an InstancedMesh of quarks' quad, each particle a copy whose five
+  attributes (`offset`, `rotation`, `size`, `uvTile`, `color` as `particleColor`) are split from
+  the interleaved buffer, drawn by the `quarks` extension (quarks' `SpriteBatch` shader: billboard
+  in view space, colour times sprite, unencoded as quarks' fragment is) with the node's 64×64
+  radial-gradient sprite made natively. The scene reader now follows items inside a plain object
+  (a ShaderMaterial's `uniforms.map`). Pixel case `particles` (Spark Fountain's system stepped a
+  second): every spark where Chrome's is; each a little brighter and wider, because additive
+  sprites blend in linear light here and encoded in WebGL (N9 §2). Spark Fountain draws whole.
+
+- **Gaussian Splat's splats**: the native read keeps each splat as Spark's packed encoding rounds
+  it (`encode_packed_splat` read back: f16 centre, 8-bit colour and opacity, log scales, an
+  octahedral quaternion) on the splat object (`buffers.splats`, not described). The host makes a
+  `SplatMesh` an InstancedMesh of Spark's quad, its splats sorted back to front by distance each
+  draw (`sortRadial`), recoloured and faded as SplatMesh does and rounded as Spark's accumulator
+  packs them, drawn by the `splat` extension (Spark 2.4's `splatVertex`/`splatFragment` at
+  SparkRenderer's defaults; double sided, as Spark's material is: the ellipse's second axis
+  mirrors the quad). Spherical harmonics aren't drawn (said). Pixel case `splats` (the galaxy
+  sample): every splat where Chrome's is; faint ones sum brighter (the linear blend, N9 §2).
+- **Live fetches**: a request with no method is a GET (it went out as `undefined`), and a relative
+  URL is resolved against the page as `fetch` does; a `sample:` id the asset folder hasn't is the
+  site's `/samples/<file>`, as the app's `getAssetUrl` answers. With `--realtime` Splat Galaxy
+  loads its sample and draws whole, bloom included.
+
+- **Environment 3D's HDRI**: `latch-gfx` `hdr.rs` is r187's `HDRLoader` (the header, run-length
+  scanlines, half floats truncated as `DataUtils.toHalfFloat` writes them, its error messages).
+  The renderer loads on a thread through a `Fetch` the live host gives it (`Gfx::set_fetch`:
+  data:, http(s) and relative URLs as three's FileLoader fetches them, its `HttpError` message),
+  uploads the half floats as three does (`flipY`) and hands them to `fromEquirectangular`. Pixel
+  case `hdri`: light and background as Chrome's; outlines differ, as in every case.
+
+- **Audit (evening)**: the four commits' diffs (51400717..74c11e1c) read again, and `hdr.rs`
+  line by line against r187's `HDRLoader.js`. Found and fixed:
+  - **userData**: the reader followed `{id}` inside `userData` as a described item. A glTF
+    model's extras with an `id` key named a wrong item, or failed the load ("named before it was
+    written"). Described data is copied as it is now; unit test in `describe.rs`, with the
+    `uniforms` case from the sparks commit.
+  - **The loader's edges**: an empty first line is "no header found"; a body of two bytes is run
+    length to three (`buffer[2]` undefined reads 0), so "wrong scanline width"; a height of 0
+    is "Memory Error: unable to allocate buffer space"; a size no ArrayBuffer holds fails as
+    Chrome's allocation does instead of aborting the process. Tests for each.
+  - **The upload**: where WebGL's fails (no texels, a side past the GPU's largest, fewer half
+    floats than the size needs) the texture is incomplete and samples opaque black; natively it
+    is now that, not an error or a half-filled texture.
+  - **Texture size**: the device asked wgpu's default limits, 8192 a side; WebGL's
+    MAX_TEXTURE_SIZE on a Mac is 16384. The device now takes the adapter's resolution limits
+    (`Limits::using_resolution`), so a 16K HDRI or a canvas past 8192 draws as in Chrome. Every
+    pixel case holds unchanged.
+  - **Open File's URL into HDRI URL** (Environment 3D's own help says to): that URL is a
+    `blob:` one natively too. The asset store's `blob:` table is shared now (`assets::Blobs`),
+    and the renderer's fetch reads it; a revoked URL fails as Chrome's fetch does.
+
+- **Render 3D's Include Depth is broken in the app (main), found before porting it.** Checked in
+  Chrome (the gallery's Spinning 3D Torus, nothing else changed): with Include Depth on, the
+  node's own preview says "No texture" and Main Output "No Input", wired to Texture or to Depth;
+  off, the torus draws. With it on (and no effects or tone mapping) both outputs are raw
+  `WebGLTexture`s of the 3D renderer's context (`ThreeRenderer.render(..., true)`), which no 2D
+  consumer reads (another context's texture), and Material 3D's `createTextureFromWebGL` reads a
+  depth texture as colour. Not ported: native would either copy a broken output or invent one.
+  His call what depth should be (a grey canvas, 0 near to 1 far as the code's comment says, is
+  the obvious fix on main; linear or buffer depth is the choice). No shipped flow uses it.
+
+- **Sized points** (commit after the audit): three.c, like r187's node renderer, draws a
+  `Points` a pixel wide whatever its size, and a native Points 3D past 16 points wasn't drawn
+  at all (its position array is a hash in the store). Now a `Points` with a PointsMaterial is an
+  InstancedMesh of a quad, one copy a point, drawn by the `points` extension with WebGL's point
+  rule: size times half the drawing height over depth when attenuated, clamped to Chrome's 1 to
+  511 (measured), the map at `gl_PointCoord`, which is the quad's uv. A point whose centre is
+  off screen still draws its visible part, as Chrome's does (measured). Points 3D keeps its
+  buffer for the host (`buffers.position`) and marks its dot (`buffers.sprite`), which the host
+  draws itself (`radial_sprite`, Chrome's alpha bytes checked in a unit test). Pixel case
+  `points`: every point in place and at size; translucent edges brighter (N9 §2). Depth to
+  3D's point cloud (its own ShaderMaterial) is still to do.
+
+Next: Depth to 3D's points (an extension with per-material uniforms, as heightfield's), mipmaps
+for wired maps, splats' spherical harmonics; Render 3D's depth after his call on the app's fix;
+Sound City waits on the audio host (his call).
+
+## 2026-12-19 (late morning): Audio Player natively (branch `rust-rework`)
+
+- **Pushed first**: 2502278a (the NaN hash fix) and be8ab483 (Depth to 3D), after green gates.
+- **Audio Player** (8a2a5570): the node reads back what Tone keeps (`player.state`, `loaded`, the
+  buffer's length), so `audio/player.rs` keeps it as Tone 15 does: the player's StateTimeline
+  (memory 100, increasing, compared within a microsecond), its ToneBufferSources and where each
+  Web Audio source is (its rate set at `now()`, its loop as the spec bounds it), each ending when
+  the clock passes Tone's stop timeout or the buffer's end, and the buffer reversed in place.
+  The fake (`tests/helpers/fakeAudio.ts`) got the same Player on Tone's own StateTimeline, a
+  ToneAudioBuffer, `Tone.now()`, `createBuffer`, and PCM capture's tap posting 4096-frame
+  blocks. Pitch is bellows' offline phase vocoder (`bellows/spectral.rs`), with bellows' FFT
+  moved to `bellows/fft.rs` and given its inverse; the tap's analysers use it from there,
+  unchanged. A Player's `start`/`restart` log their offset: `Net::audio_call_with`.
+- **Where the browser's between-frame work lands natively**: sources end at the frame's start;
+  fetched files go to the decoder, capture blocks arrive and a stopped capture finishes, then a
+  pitched copy whose 150 ms passed is swapped in, all before the node runs (Stop waits for a due
+  pitch, as the app's settle does); decoded files load (and autoplay) and capture worklets are made
+  after the frame. A capture's own blocks of a Stop frame came before the Stop in the app, so only
+  later frames' blocks end its wait.
+- **App behaviour kept, worth his look (main)**: (1) Speed changed after a clip ended, or Loop
+  turned on after Stop, puts Playing back to true with nothing playing: Tone 15's
+  `getNextState` finds the stop that already passed and cancels it. (2) A URL changed while
+  another loads: the old load still runs the node's `onload` (Loading goes false while the new
+  file loads), and if it fails its error shows on the new one; after Stop a failing load disposes
+  its player again and drops the new player's `audioNodes` entry. The port keeps both.
+- **Checked**: four stories (transport, loading, pitch, recording), 92 frames exact, the
+  pitched buffers' hashes included; V8's `Math.pow(2, k / 12)` matches libm's bits for every
+  semitone (a unit test); the analysis nodes and every flow as before. Sabotages (Speed keeping
+  a passed end, a stale load's `onload` skipped, `princarg` flooring, the swap's playhead at this
+  frame's Speed): all caught, the last after a Speed change mid-wait was added to the story.
+- **Not recorded**: a wired URL that isn't a string (Tone holds it as the buffer and never
+  loads; the port does too) and a capture with nothing left to flush (the 200 ms wait).
+- **A gap noted, not fixed**: the Stop and delete order of the bellows managers differs between
+  the native `Audio` (bellows, fx, workstations, singers, granular, soundfont, sfz) and the
+  lifecycles as vitest registers them (bellows, bellows-voice, bellows-fx, bellows-granular,
+  bellows-soundfont, bellows-workstation, sfz-instrument). It only shows in a flow stopping
+  several of them at once, and the app's own import order may differ from vitest's: worth
+  measuring in the app before changing either.
+- **Counts**: 346 of 408 node types, 69 of 111 shipped flows (Audio Player finishes none alone).
+  What's left without a decision of his is the GPU host's draw.
+
+## 2026-12-19 (morning): Depth to 3D natively, and a CI fix for NaN hashes (branch `rust-rework`)
+
+- **CI fix** (2502278a): the pushed 9cdf8211 failed both Native Replay jobs, GPU Particles'
+  positions in three grid frames. A long float buffer is hashed over its bytes, and a NaN keeps
+  the sign the processor gave it: x86's NaN from Infinity - Infinity is negative, Arm's positive.
+  CI records on Linux x64 and replays on x64 and arm64; this Mac records and replays on Arm, so
+  it matched here. The recorder's hash now writes every NaN as V8's one NaN (the native hash
+  already did), with a unit test that fails without it.
+- **Depth to 3D** (this commit): the maintainer's `hackbuild-depth-mesh` crate (the one
+  @hackbuild/depth-mesh 0.2.1's wasm is built from, at the rev hackbuild-biosignal is pinned to)
+  makes the cloud and the relief natively; the node's own JS around it (reading Depth
+  Estimation's map in any typed array, the cloud's camera frame and texture coordinates, the
+  relief's photo heights with their blur, the healed and flipped heightfield, the STL and PLY
+  exports) is `latch-gfx/src/depth_mesh3d.rs`, its three.js rig `three/depth_mesh.rs`. Export is
+  a press (`ctx.take_press`) saving through the host (`save_file`); a coloured PLY reads the
+  picture back through `Canvas2d`. The relief's promise settles before the frame is recorded,
+  so its solid is in that frame's object and its count and status in the next frame's outputs,
+  as the native code orders them.
+- **ShaderMaterial uniforms are described now** (both describers): a ShaderMaterial's uniforms
+  are checked, by three's `is…` flags, since three.quarks' sprite batch makes its
+  `mapTransform` with its own copy of three under vitest. Particles 3D's batch gained its
+  sprite (a 1×1 white DataTexture, made once and kept over Stop) and identity `mapTransform`
+  natively; Particles 3D and the two particle flows re-recorded, all exact. `defaults.json` got
+  DataTexture. The net recorder now presses any named button of a node (`step.action`, Depth to
+  3D's Export), catches `downloadBlob` as `saveFile`, and stubs `WebGLTexture` as the grid does.
+- **Checked**: Depth to 3D 1184 cases (two stories, a refused-map sequence and the grid), 1875
+  frames exact and 3 within 1 ulp (`Math.tan`); Particles 3D 1796 cases exact; every flow as
+  before. Sabotages: always rebuilding, retrying a refused map, the relief's waiting status:
+  all caught.
+- **An app bug, on main, kept in the port**: Depth to 3D's Depth slider shares its id with the
+  Depth input, and `ctx.num` reads inputs before controls, so with a map wired (always, in use)
+  `ctx.num('depth', 1)` is the wired object, not a number, and gives 1: the slider does
+  nothing. Renaming the control (with a `migrate`) is a main fix for him to call.
+- **A recorder gap, noted**: the fake canvas has no `createRadialGradient`, so Points 3D's dot
+  and Particles 3D's sprite canvas are recorded (and ported) as their no-gradient fallbacks.
+- **Counts**: 345 of 408 node types, 69 of 111 shipped flows. Depth to 3D's three flows also
+  need Depth Estimation (an AI model, N7), which would now finish four. Next: audio-player, then
+  the GPU host's draw.
+
+## 2026-12-19 (early morning): Bellows SoundFont, Bellows Granular and SFZ Instrument natively (branch `rust-rework`)
+
+- **Bellows SoundFont** (ecececd3): bellowsjs 1.0.0's SF2 reader and `samplerBankFromSf2` in
+  Rust (`latch-nodes-pure/src/bellows/sf2.rs`), and the soundfont manager on the shared kernel
+  (`audio/soundfont.rs`): a font by URL or library id, read, its presets listed in bank and
+  program order, the last four kept (LRU), each preset's bank sent to a kernel once. The stories
+  write SF2 files byte by byte (key and velocity splits, global zones, a stereo pair, loops and
+  offsets, 24-bit samples, ROM and missing samples, every malformed file bellows names).
+- **A host decode call** (e866d498): `decodeAudioData` is `Net::audio_decode` /
+  `audio_decoded`. The recorders' fake decodes WAV itself (`tests/helpers/fakeDecode.ts`: 8, 16,
+  24 and 32-bit integers, 32 and 64-bit floats, plain or extensible, resampled linearly) and
+  `latch_core::wav` is its twin number for number, so a recording logs only
+  `['audioDecode', bytes, fnv, rate]` and the replay decodes the same bytes. A native host gets a
+  WAV reader from it; other formats wait on a real decoder (symphonia, say), which can't be
+  bit-exact with a browser's anyway. Decodes land after the frame: shared modules got an
+  `after_frame` hook (`Shared::after_frame`, run after the nodes' own), which the engine and the
+  single-node runner call.
+- **Bellows Granular** (e866d498): a file fetched (or asked of the library), decoded at 48 kHz,
+  mixed to mono and cut to a minute, kept six deep across Stop (never one a node wants), its
+  grains sent once a kernel (`registerGrain` under the next channel's number), params ramped
+  live and the stepped ones set.
+- **SFZ Instrument** (this commit): bellowsjs' SFZ reader (`bellows/sfz.rs`: headers and their
+  inheritance, `#define` with its bounds, note names, comments, CR and CRLF lines) and
+  `samplerBankFromSfz`, with each sample fetched next to the .sfz in turn (the `url` crate
+  resolves them as `new URL` does) and decoded at the kernel's rate. A folder picked with the
+  node's button is the browser's: no native host has a folder picker, so only URLs load. Found
+  while writing its stories: bellows strips `//` comments anywhere on a line, so a sample written
+  as `sample=https://…` is the path `https:`, which resolves to the .sfz itself. Kept as it is.
+- **Checked**: SoundFont 83 frames, Granular 59, SFZ 63, all exact; every vector and flow
+  replays as before. Sabotages, batched: four on SoundFont (cache size, an evicted load's error,
+  the stereo pair's right half, the bank sent again), four on Granular (one, the cache keeping the
+  file a node wants, can't show with one node: its file is always the newest), four on SFZ, all
+  others caught.
+- **Counts**: 344 of 408 node types, 69 of 111 shipped flows (none of these is in a shipped flow
+  that has everything else native: air-harp's Granular also needs MediaPipe). Audio's left:
+  audio-player (Tone.Player's loading and transport, bellows' offline pitch shifter, PCM capture
+  for recording), audio-to-midi and stem-split (AI models).
+
+## 2026-12-19 (after midnight): Particles, GPU Particles, Points and Gaussian Splat natively (branch `rust-rework`)
+
+- **Particles 3D** (c0e477d5): three.quarks 0.18.0's systems as the node builds them
+  (`latch_core::three::particles`): cone, sphere and point emitters drawing `Math.random` in
+  quarks' order, the looping emission and its waiting count (what Burst adds to), colour and size
+  over life, gravity kept at world down from a turned emitter, one sprite batch per blending
+  whose instance buffer doubles as particles outgrow it. A new system steps twice in its first
+  frame, as quarks' renderer re-adds it inside its own `forEach`. spark-fountain-3d replays whole.
+- **GPU Particles and Points 3D** (a257dd24): GPU Particles runs its presets on the CPU, as the
+  app does without WebGPU (up to 20,000; a custom WGSL kernel says it needs WebGPU), each build
+  landing the frame after it starts; Points 3D draws its buffer or a list through one interleaved
+  attribute with its dot texture (`three::points`). The recorders hash a float buffer's numbers
+  past 48 (`$f32`), as a geometry's are. Points' colour is within 4 ulps (`Math.pow`, sRGB to
+  linear), like the other 3D nodes. New flow `native/flows/gpu-points.latch`.
+- **Gaussian Splat** (03a40039): files are read by **spark-lib**, the Rust Spark's wasm is built
+  from (MIT, sparkjsdev/spark at v2.4.0, ffe210dc), so counts and errors ("Unknown file type",
+  "Invalid PLY file") are Spark's own; the node (`latch-net/src/splat.rs`) runs loads as Spark
+  does: a URL through one of four workers (a fifth waits, a superseded load holds its worker until
+  its fetch ends), a data: URL read in place, a library file looked up and fetched first. Its
+  group is live (`Three::live`): Group 3D now holds such an object as it is rather than a copy, as
+  the app's does. The recorders run Spark's inline worker in the test's own thread
+  (`tests/helpers/fakeWorker.ts`, `prepareSpark()`); the grid's `letGo` rejects the fetches of
+  loads that were still waiting for a worker; the flows' library answers samples from the site
+  (`getAssetUrl` mocked in flows.test.ts) and `latch-core/src/samples.json` (kept equal to
+  `SAMPLES` by `tests/unit/vectors/samples.test.ts`) gives the native host the same table. New
+  flow `native/flows/splats.latch` (the sample by id and by URL, a 404, a missing id, a data: SPZ,
+  Group 3D, a wrong format, Stop, a delete, a clear). Natively there's no progress percent and a
+  library file's name isn't known (pick a format for .splat/.ksplat library files); nothing draws
+  splats yet: three.c has none, so the GPU host's draw will need its own splat pass.
+- **What the whole suite's recording showed** (fixed in the next commit): GPU Particles' `gpu.test.ts`
+  (a fake WebGPU device) and Gaussian Splat's `node.test.ts` (a stand-in for Spark) were recorded
+  once their nodes were in `ported.json`; both skip recording now. And since the flows' recorder
+  serves `/samples/` paths to a plain `fetch`, gallery-midi-file-song's two MIDI File Players
+  really load and play the song in its recording (before, the fetch never settled); the replay's
+  host answers such a fetch from the site too, and the flow replays exactly, all 4,200 outputs.
+- **Checked**: Particles 3D, GPU Particles (2,393 frames), Points 3D (809) and Splat 3D (495) and
+  the gpu-points, particles, splats, spark-fountain-3d and splat-galaxy flows replay exactly or
+  within their ulps. Sabotages: four on GPU Particles and Points, four on Splat 3D (worker count,
+  the old splats kept while a new source loads, Group 3D copying a live group, the tint's
+  conversion), all caught.
+- **Counts**: 341 of 408 node types, 69 of 111 shipped flows. What's left that finishes a flow
+  without a call of his: none. Every remaining flow needs MediaPipe, an AI model (N7), avatars,
+  OpenCV (decision 7), WebXR, ffmpeg or video recording. Next: nodes that finish no flow yet but
+  need no decision (the audio decode path: bellows-granular, audio-player; depth-mesh-3d), then
+  the GPU host's draw.
+
+## 2026-12-19 (morning): Clip Player and 3D Model natively (branch `rust-rework`)
+
+- **Clip Player** (15892fb4): three r187's AnimationMixer, actions and PropertyBinding in
+  `latch_core::three::animation`, the node in `latch-gfx/src/clips3d.rs`. The grid's `rig3d` is a
+  rigged object with clips; 1,298 frames exact, three sabotages caught.
+- **3D Model** (91f2f5fb): three 0.187's GLTFLoader for glTF and GLB in `latch-net/src/model/`,
+  written from its source, down to the order attributes are set in (the order their promises
+  resolve) and `createUniqueName` turning `Object.prototype` names into `_NaN`. Fetches are the
+  host's, one per URL across loads and Stop (FileLoader's table); a superseded load finishes and is
+  dropped. Not natively, each with its own error: textures, morph targets, Draco, meshopt, plugin
+  extensions, OBJ/FBX/USD. Four net stories (a kit glTF of every primitive mode, material path and
+  accessor kind, the Robot GLB with 65 bones and 21 clips, errors, Stop, a URL superseded mid-load):
+  49 frames exact on the first replay; sabotages of attribute order, skin-weight normalising and
+  the stale-load check caught. One kept that can't show: the interleaved offset only reaches
+  Pick's vertex buffers, which the description doesn't hash (the formula is three's).
+- **Choices made**: requests resolve against `Net::page_url` (the recorder's page is
+  `http://localhost:3000/`, a live host's default `https://latch.design/`); a library file is
+  taken as glTF; the native fetch has no `statusText`, so the 201 story's was dropped.
+- **Flows** (e03b7530): flows.test.ts answers three's `Request` fetches of the site's own files
+  (public/) and a glTF's data: buffers at once, and the replay serves public/ through
+  `Net::fetch_file`. animated-model-3d records with its model and plays its clip; all 90 flow
+  recordings replay exactly. 337 of 408 nodes, 67 of 111 flows.
+- **The grid** (9b2b2554): the whole-suite recording also ran 3D Model through the grid, where
+  its fetches went to happy-dom and three's FileLoader table (the page's) joined later cases to
+  earlier cases' waiting requests. The grid now sends them to the scripted network, settles them
+  in the frame, and fails what a case left waiting before the next. That showed two things the
+  stories hadn't: a URL that isn't a string fails in `extractUrlBase` ("url.lastIndexOf is not a
+  function"; an array has one, and FileLoader joins it), and any format but glTF, OBJ or FBX goes
+  to USDLoader. OBJ, FBX and USD files are now fetched natively too, then refused. Motion's tests
+  run Clip Player on avatars and are no longer recorded (`skipFile`).
+- **Next**: particles-3d (three.quarks; spark-fountain-3d) and splat-3d (Spark's loaders;
+  splat-galaxy), each +1.
+
+## 2026-12-19 (early morning): Mouth Voice and Mouth Calibrate natively (branch `rust-rework`)
+
+- **The last voice nodes**: `audio/mouth.rs` reads a face's blendshapes and landmarks into a mouth
+  (mouthFeatures.ts and Mouth Voice's chart, sounds and onsets) and runs Mouth Calibrate's
+  guided run; the singer manager gains `vocal_shape` (each live param posted only when it moves).
+  The tongue reading (`readTongue`) isn't native: it needs the video's pixels, and reads as "can't
+  tell", as the app's does in the dark. Natively a calibration whose `rest`, `vowels` or `scale` is
+  `null` counts as none, and a `null` vowel as an empty one; the app throws on those later, where
+  it first reads them.
+- **Unit tests that mock a manager**: Beatbox's `node.test.ts` mocks the singer manager, so once
+  the node was in `ported.json` its runs were recorded and 31 frames failed the replay. It and
+  Mouth Voice's test now call `__latchVectors?.skipFile()`, as the 3D tests do. Check for a
+  `vi.mock` in a node's tests before porting it.
+- **Checked**: 53 and 106 frames, exact on the first replay. Eight sabotages; three survived the
+  first stories and were caught once the stories had frames for them (N6_VOICE step 4). 335 of 408
+  nodes, 66 of 111 flows; mediapipe-face would now finish four.
+- **Next**: gltf-loader with clip-player (+2 and +1), particles-3d, splat-3d.
+
+## 2026-12-19 (small hours): Singer, Beatbox and Voice Keys natively (branch `rust-rework`)
+
+- **Merged main** (the holiday flows, faster big flows): eslint's ignores kept from both sides.
+  The PR had gone CONFLICTING, and a conflicting pull request gets no CI run, which is why
+  0c6dffe6 never showed one. 111 shipped flows now; the four new ones need MediaPipe, avatars or
+  glTF.
+- **Bellows Singer, Beatbox, Voice Keys** on the singer manager (`singer.rs`, the melodies in
+  `melody.rs`, the nodes in `audio/mod.rs`; Speak and Singer share `run_line_voice`). The
+  manager gains `freq_of`, `on_at` and `off_at` for notes through the instance's tuning and held
+  keys.
+- **Story traps**: stories get no control defaults (Singer's lyrics and melody must be set), a
+  trigger held `true` on frames in a row fires once (space presses out), and a line posted while
+  another still sings is trimmed away, so later lines in a story follow a Stop.
+- **Checked**: 62, 57 and 46 frames exact on the first replay, Speak's 55 too after the refactor.
+  Eight sabotages, seven show; the eighth is equivalent (N6_VOICE). 333 of 408 nodes, 66 of 111
+  flows.
+- **Gates**: a full vitest beside a cargo build timed out 11 tests (7 to 18 minutes each); every
+  one passes alone. Don't compile while vitest runs either. Committed as c61d7005.
+- **Next**: bellows-mouth-voice (and mouth-calibrate, the same mouth reading), then gltf-loader
+  with clip-player (+2 and +1 now), particles-3d and splat-3d.
+
+## 2026-12-18 (late night, 5): Bellows Speak natively, type-to-speak (branch `rust-rework`)
+
+- **Bellows Speak** (`latch-nodes-pure/src/audio/singer.rs`; the node in `audio/mod.rs`):
+  bellows-voice's `Singer` and LATCH's singer manager on the shared bellows kernel, over
+  latch-voice's text layer. The plugin and dictionary loads land as the node returns, after the
+  kernel's boot. The articulator probe is made and stopped as the app does, but nothing reads what
+  it hears (the recorder's probe is posted no frames either), so the mouth outputs read 0 on both.
+- **Recorder changes**: vitest inlines bellows-voice (`server.deps.inline`) so the voice registers
+  on each story's fresh bellowsjs; fakeAudio logs the probe's worklet node and its port posts; the
+  net and flow recorders reset the singer manager per voice story or flow (the page keeps the
+  dictionary once loaded, and a later story would otherwise never wait for it).
+- **Checked**: three stories, 55 frames exact on the first replay; type-to-speak's 600 frames
+  exact. Eight sabotages, seven show; the eighth (past sung windows kept) is equivalent.
+  330 of 408 nodes, 66 of 107 shipped flows.
+- **Gates**: the four physics tests that failed in the last full run (two grid timeouts at 60 s, two
+  physics-body tests at ~7 s) failed under the load of a second vitest run beside the gates; each
+  passes alone.
+- **Next**: bellows-singer, beatbox, vocal-keys and mouth-voice on the same manager (nodes, no flow
+  alone: theirs need MediaPipe or speech recognition), then particles-3d, splat-3d and
+  gltf-loader with clip-player, the flows open without a call of his.
+
+## 2026-12-18 (late night, 4): the vocal engine natively (branch `rust-rework`)
+
+- **main moved**: the maintainer's 0ec8ce59 (Pose Estimation follows several people) made CI's
+  merge ref fail the native defs snapshot. Merged main into the branch (72f8fac1) with the defs
+  regenerated; Pose Estimation isn't native.
+- **The vocal engine** (`latch-audio`: `src/vocal.rs`, `cpp/vocal.cpp`, build.rs builds
+  bellows-voice's C++ as its plugin module is): bellows' `VoicePool` over the C++ `VocalVoice`,
+  a foreign channel on the module's callbacks (`Hosted` now carries the param names, and the
+  callbacks' state is set for a channel param and a panic as well as a render).
+- **Checked** by ten `vocal-*` scores in `_audio` (audioKernel.test.ts runs `voice.worklet` after
+  the kernel's script; `tests/helpers/voiceLines.ts` composes speechScore's lines from the
+  exports). Held to 1e-3 RMS and 1e-2 of the peak, not bit for bit: V8's `Math` against musl's,
+  and Node 24 takes `pow` from the platform (`use_std_math_pow`), so no native libm is every
+  recorder's. Measured drift 6e-16 to 1e-3 of the peak; ten sabotages show at 0.088 RMS or more.
+  Plan: `plans/N6_VOICE_2026-12-18.md`.
+- **Next**: the Singer on the native bellows manager, singerManager.ts, bellows-speak and
+  type-to-speak; the probe's frames need modelling in fakeAudio (the recorder's probe node gets
+  none today, so mouth outputs would read 0 on both sides).
+
+## 2026-12-18 (late night, 3): bellows-voice's text layer natively (branch `rust-rework`)
+
+- **The plan**: `docs/agents/plans/N6_VOICE_2026-12-18.md`. The five voice nodes (bellows-speak,
+  bellows-singer, vocal keys, beatbox, mouth-voice) stand on one Singer; bellows-speak alone
+  finishes type-to-speak. Three layers: the text layer (pure), the vocal engine (a bellows plugin,
+  a foreign channel under bellowsjs 1.0's WebAssembly kernel), the manager and nodes.
+- **`latch-voice`**: bellows-voice 0.9.0's text layer, from its TypeScript (the submodule
+  `native/third_party/bellows-voice` at `v0.9.0`): the English reader (homographs, function words,
+  irregulars, 299 letter-to-sound rules, lexical sets, syllabification), IPA between slashes, the
+  router, accents (31, generated with the voices, shapes, settings, phonemes, beats and engine
+  params into `src/data.rs` by `gen/data.mjs` from the package's exports), allophones, numbers as
+  words, CMUdict (decoded from the submodule's `cmudict-data.gen.ts` as `dict/cmudict.ts` does),
+  pronounce and toIPA, planSung, speechPlan, speechLine, beat patterns, sungEvents with the
+  release rules and the glide lead.
+- JavaScript semantics where they matter: regexes through `regress` (lookbehind, `\p{L}`, `u`;
+  `re!` compiles a literal once), `String.prototype.normalize` through ICU4X, `split(/\s+/)` on
+  JavaScript's white space, UTF-16 lengths and slices where the TypeScript counts units, V8's sort
+  where a comparator could be inconsistent, `x || y` on numbers. The WeakSet of English syllables
+  is a flag on the syllable (a melisma's copy is not English, as in the TypeScript).
+- **Checked** by `tests/unit/vectors/voice.test.ts` → `_voice/*.json`, the package's own results
+  (speechLine composed from its exports, which don't include it), replayed by
+  `latch-voice/tests/vectors.rs` (objects compared by key, numbers to the bit or within 4 ulps,
+  counted): lyrics 909 exact, IPA 4116 exact (every 50th CMUdict word with and without the
+  dictionary), numbers 187, CMUdict text 1, planSung 133, sungEvents 532, beats 106 all exact;
+  speech 194, 38 of them within 2 ulps (`2 ** x`: libm's pow against V8's).
+- **Sabotage**, one batch of 14 on branches the corpus might have missed: all show (the fewest:
+  a dropped full stop after an initialism, 1 + 5; vocalized l, 3).
+- **Next**: the engine. LATCH plays the TypeScript engine (`b.use(mod.voice)` in bellowsManager),
+  so native C++ (musl's libm) can differ in last bits; the audioKernel recorder will load
+  bellows-voice's `worklet.js` after the kernel's and record vocal scores with the probe. A
+  native foreign channel: bellows' VoicePool (steal order, finite params only, `seed::v<i>`
+  labels) over `VocalVoice` through a C shim, on the kernel's
+  `host_ch_*` callbacks. Then the manager (layNotes for `{hz}`, `{seconds}` and MIDI notes,
+  paramIndex, reserveNoteIds, contextState, onUntimedParam) and bellows-speak.
+
+## 2026-12-18 (late night, 2): Text 3D; 329 node types, 65 flows (branch `rust-rework`)
+
+- **Text 3D** (`latch-gfx/src/text3d/`): the font read as opentype.js 2.0 reads it (`font.rs`:
+  TTF and WOFF, its tables inflated with miniz_oxide as tinf does; cmap formats 0 in Mac Roman, 4,
+  12 and 13; head, hhea, maxp, post, loca, glyf with composites, hmtx; then `addGlyphNames`'
+  checks), each glyph turned into three's typeface glyph (`typefaceGlyph`), then three r187's
+  `createPaths`, `ShapePath.toShapes`, `ExtrudeGeometry` (bevels, the lids triangulated from the
+  contracted contour as r187 does, world UVs) and earcut 3.0 (`earcut.rs`, a literal port), then
+  `computeVertexNormals` and the node's `translate`. All of it in three's order, f64 as three's
+  arrays, f32 where its attributes store them.
+- Checked first against the app on every glyph of the built-in font (561, U+0020 to U+024F) and
+  eight texts (sizes 0.01 to 100, depth 0, bevel, 1 to 32 segments, rows, each alignment):
+  positions, UVs and normals bit for bit (a normal's zero sign aside, which the description's
+  hash folds).
+- The built-in font (JetBrains Mono, OFL: `latch-gfx/fonts/OFL.txt`) is compiled in. The app
+  fetches it on first use; its recorders load it first (`prepare`, from the bundled file), so both
+  start with it.
+- A Font URL is fetched once it has stayed 0.6 s and is tried again 10 s after it failed. The
+  fonts are a `Shared` (`Fonts`), moved on between frames and at the node's run. A failure is
+  stamped with the frame's first `Date.now()`: the app's `failedAt` is set in the fetch's
+  reaction, before the frame, on the frame's clock, unrecorded.
+- The recorder: loadFont awaits `import('opentype.js')` before it fetches, which a browser
+  resolves after the frame's tasks. Text 3D now runs `settled` in the net stories
+  (`LAZY_NODES`), so its fetch is the frame's that asked, as natively. threeDescribe.ts describes a
+  geometry made from shapes by its attributes.
+- `primitive` takes a geometry closure (`primitive_with`), fallible as `makeGeometry` is: the
+  material is made first. `Three::attribute_geometry` builds an attribute geometry. Pick 3D now
+  tests text natively, and an empty `BufferGeometry` is hit by nothing, as three's raycast has it.
+- Stories: a WOFF by URL through the settle wait, new words and rows, bevel, alignments, wired
+  values, the built-in font and back (waited for, not fetched again), blank text, Stop; the same
+  font as a TTF; a 404 kept for 10 s and retried into a failed fetch; typing a URL; one that isn't
+  a whole address; ten files opentype.js refuses (each message matched: a signature, too short,
+  WOFF2, a flavor, the head's magic, no name table, no outlines, a broken deflate, a table past
+  the end, no head); cmaps of formats 12, 13 and 0 (one reaching the glyphs past hmtx's last
+  advance), and three it refuses; and a TTF of drawn glyphs (a long loca) with outlines the
+  built-in font lacks: straight edges through a point and edges doubling back, upright and level
+  (r187's collinear bevel cases), squares nested two of one turning and two of the other (the
+  innermost is a hole of the outermost, past two left out), and a contour whose box's middle is
+  outside it. 1962 frames, 1877 exact and 85 within an ulp (the default material's colour
+  through `Math.pow`, `Parity::Ulps(4)` as the other primitives). The gallery's title-3d: 3600
+  outputs, 3591 exact, 9 within tolerance.
+- Sabotage, batched: a failure stamped early (29 frames differ), Mac Roman's upper half dropped
+  (5), format 12 not stepped (1), no point merge (1767), the side wall's axis tie (3), holes not
+  sorted for earcut (56); then, once stories reached them, a composite's dy, the advance carried
+  past hmtx, the collinear sign test, a hole's excluded container and the interior point's row
+  (2, 1, 2, 3 and 3). Not observable: earcut's z-order hash (it only speeds the same ear test) and
+  `typed` reset on Stop (the replay makes the node again).
+- A flake seen once, under load (a sabotage run beside a recording): Schedule's grid case
+  `0 0 30 2 *` read "the pattern took longer than 1 s to read" (croner in QuickJS has a 1 s
+  budget, and that pattern searches years for a 30 February). Not seen in a gates run.
+- Not the app's: a CFF font (an OTF) is refused natively ("Text 3D reads TrueType outlines
+  natively"); a malformed font fails natively only as far as Text 3D reads it (opentype.js also
+  reads its name, OS/2, kern and layout tables); a corrupt deflate stream that tinf would accept
+  past the table's length; a surrogate pair cut by the 2000-character cap (the app draws its half
+  as the missing glyph; dropped natively).
+
+## 2026-12-18 (late night): Bellows Workstation on bellows' clock; 328 node types, 64 flows (branch `rust-rework`)
+
+- **Bellows Workstation** (`audio/workstation/`): the composer (seeded mulberry32 streams, the
+  Markov chains with `Object.entries`' key order, Euclidean patterns, the song forms, every
+  style's drums, bass, chords, arpeggio and lead), the tracks (normalising a saved or wired list,
+  macros, a track's own rhythm, density's stable hash, the harmony a third under) and the
+  manager (voices built and rebuilt per track, the mix and macros only where they changed, the
+  delay bus tuned to the tempo, the pending hits and heard position read back, New Seed, GC and
+  Stop) are the TS's, in its order.
+- **bellows' clock** (`audio/clock.rs`): the transport (tempo map of step changes, swing,
+  `scheduleHorizon`) and the lookahead scheduler, in the kernel's `Instance`. A note's `'8n'` is
+  now measured on the transport's tempo, as bellows does (the same 0.25 s until a Workstation sets
+  one). The kernel stays up while a Workstation's clock runs (`registerKernelClient`).
+- **The clock timer in recordings:** bellows runs `scheduler.tick(ctx.currentTime)` on a 25 ms
+  `setInterval`, which a browser fires as it likes between frames. fakeAudio.ts keeps that one
+  interval and runs it once at the start of each frame (`tickClocks`, after the frame's time is
+  set and its timers fire); natively `Shared::frame_start` (new) does the same, in the engine's
+  frame and the net replay. Every other interval is the page's.
+- Stories: a synthwave band played and edited (energy, a level inlet, tracks added, a sound
+  swapped and rung out, macros set and reset, paused, New Seed while running, unwired, Stop); the
+  Ember kit on tracks of their own rhythm with a wired seed, a style by name and a wired role list;
+  whole pieces at 220 bpm (frames 1 s apart, so the window reaches 1.5 s ahead) of Lo-fi into its
+  second cycle, Folk, Ambient, House, Draw, Strike and Synthwave; frames 1 s apart then 0.1 s (the
+  window shrinking); and lists that aren't. 477 frames exact; seed-band 6000 outputs exact.
+- Sabotage, batched: the catch-up reach (352 differ), the gap's decay (8), the tempo re-set on a
+  new piece (23), a macro's reset (1), density's hash (5), `Object.entries`' order of negative keys
+  (266), a track's own hit keeping the later note (33). The heard position's `>` against `>=` isn't
+  observable (a float time never lands on the frame's).
+- `migrate` (1.0's part switches to tracks) natively, checked against the app's in
+  `native/defs/migrations.json` (four new cases).
+- The gallery's seed-band is native. Flows keep the context's clock at 0, so there the band
+  schedules its first 16th and nothing comes due: the stories carry the timing.
+- The node's unit test runs against a stand-in manager, so it skips recording (`skipFile`); the
+  grid leaves it to its stories, as the other nodes on bellows' shared kernel (`KERNEL_NODES`).
+- Not checked by a replay: GC of a playing Workstation (retire with a 1 s release, then the
+  kernel let go of when idle); mirrored.
+
+## 2026-12-18 (night): Duck and Wavetable; 327 node types, 63 flows (branch `rust-rework`)
+
+- **Duck** (`audio/duck.rs`): the Follower into the WaveShaper into the Gain's gain, the curve
+  4096 points of `duckGain` as f32 (Tone's `setMap`), redrawn when depth or threshold change, the
+  release set as `setProp` sets it, the meter read only with a key, and what isn't audio thrown
+  at `audio?.connect` (V8's message) once the old input is let go. 761 frames exact.
+- **Wavetable**: the started Oscillator in `wavetableState` (disposed after the EQs, on Stop and
+  in GC), presets as its type, a drawn wave's DFT as a `PeriodicWave` set on the raw oscillator,
+  redrawn only when a point moves past 0.001 or the length changes. `new Float32Array(n / 2 + 1)`
+  doesn't throw for an odd n (ToIndex cuts it). `Parity::Relative(2.5e-7)`: a pure tone's DFT
+  cancels to ~1e-17 of last-bit noise from `Math.cos`/`sin`, which V8 and libm (and Node 22 and
+  24) differ in; network calls now honour a relative parity, Float32Arrays included.
+- The fake Tone (fakeAudio.ts) has `Follower`, `WaveShaper` (its curve computed as Tone's
+  `setMap`), a `PeriodicWave` from the raw context, an Oscillator's `_oscillator` once started,
+  and params as a connection's end (`<node>.<param>`).
+- Sabotage: the meter read without a key (235), the 0.001 threshold (5), a preset forgetting the
+  wave (3) caught. A story ends at a thrown frame, so "let go of again next frame" can't be
+  recorded; mirrored as the TS does it.
+- Neither is in a shipped flow: no flow count change.
+
+## 2026-12-18 (evening): Physics World and Body; 325 node types, 63 flows (branch `rust-rework`)
+
+- **Physics** (`native/crates/latch-physics`): Physics World and Physics Body on the `rapier3d`
+  crate natively, the same Rapier as the app's rapier.js (0.21.0 = rapier3d 0.36.0 at b716d375),
+  and **bit-exact** with it, not within a tolerance. A spike first (600 steps of every shape,
+  CCD, a stack, a trimesh ramp, a kinematic body, dt changes, an impulse, gravity changed, a
+  collider removed; every body state, event and force compared) found the recipe: the compat
+  build's features, glam `scalar-math` + `libm`, simba `libm_force`, hashbrown 0.17.1, and Rapier
+  and parry compiled without debug assertions or overflow checks (workspace `Cargo.toml`, as the
+  wasm's release build). Details in N9 §3.4.
+- The ports follow the TS executors step for step: the world's fixed 1/60 s step with at most 4
+  a frame, Speed, the gravity key and `wakeAll`, the floor slab; a body's shapes fitted from the
+  object's meshes (box, ball, hull, mesh; a hull or mesh Rapier can't make falls back to a box
+  with the note), moves, mass, bounce, friction, drags, upright, fast (CCD), push, reset, the
+  contact events and the largest contact force, the shape rebuilt when the object's geometry or
+  scale changes, and the body let go of on a world change, Stop and delete.
+- Worlds on a wire are `handle:physics#n`, numbered per flow in the order made, and the recorder
+  numbers them so too (`ThreeIds.world`). Rapier's own clock reads (its profiler) are left out
+  of recordings. Both nodes' `node.vectors.ts` `prepare` Rapier, so recordings start loaded.
+- New flows: physics-shapes (every shape and mode, gravity, speed slow/paused/fast, the floor
+  off/on/moved, a group's meshes, nothing to fit), physics-edits (world resets, a body with no
+  world or object, a body moved to another object, one deleted, restart), physics-sleep (bodies
+  asleep, the floor moved up and away, a push and a reset on sleeping bodies). The gallery's
+  physics-drop is native.
+- Checks: grid 3087 + 2118 frames exact; physics-shapes, -edits, -sleep and physics-drop: no
+  physics value inexact (the within-tolerance values are upstream: LFO, the orbit camera, the
+  default material colour's 4 ulps). Sabotage, batched: the gravity `wakeAll` (75 differ), the
+  4-step cap (2685), the largest force (124) caught; the floor's `wakeAll` isn't observable
+  (Rapier wakes bodies a moved collider touches or leaves), mirrored anyway.
+- The two nodes' own unit tests skip recording (`skipFile`): they run the world and its bodies
+  as separate nodes, each its own case, and a body's case alone has no world to replay against.
+- `LATCH_FLOWS_DEBUG=<flow>` on the flows replay prints where each within-tolerance value differs.
+- Gap: a Body deleted by an edit restores its object's pose only through the next writer of it
+  natively (`Physics::gc` has no `Three`); every shipped flow has a Transform 3D upstream.
+- Next, none waiting on a call: text-3d, particles-3d, splat-3d, points-3d, bellows-workstation,
+  audio-duck, wavetable, gltf.
+
+## 2026-12-18 (afternoon): Pick 3D; 323 node types, 62 flows (branch `rust-rework`)
+
+- **Pick 3D** (`latch-gfx/src/pick3d.rs`, `latch_core::three::pick`): three r187's raycast
+  natively, step for step: the camera's ray (its projection rebuilt from its props and inverted),
+  world matrices, the Mesh, InstancedMesh, Line, LineLoop, LineSegments and Points raycasts with
+  their bounding-sphere early outs, and the watertight triangle test over Float32 vertices built
+  as three's generators build them (Box, Plane, Sphere, Cylinder, Cone, Torus, Lathe, Octahedron,
+  Tetrahedron, and `applyMatrix4` after), or read from a line's buffer. What pick-3d would throw
+  away (hidden, `noPick`, helpers) is skipped before the cast, which picks the same. A tube, text
+  or a loaded model's geometry is an error natively for now. point-at-it-3d is native.
+- **App fix, for main too:** Instances 3D left its InstancedMesh's bounding sphere as first
+  measured, so once its copies moved Pick 3D tested where they had been. It now clears it after
+  each update (regression test in its node.test.ts).
+- New grid kinds (tests/helpers/grid3d.ts): `shapes3d` (one of each geometry, named, plus a hidden
+  plane, a `noPick` group, a helper, a box with a material per face), `ortho3d` and `filmcam3d`
+  (zoomed, film offset).
+- Checks: pick-3d 966 frames exact, every kind of object hit; point-at-it-3d 6591 outputs exact
+  and 9 within tolerance (upstream sin/cos), none differ. The flow's Pointer sits at (0, 0) with
+  no mouse, so no frame of it hits: the grid is what checks hits. Sabotage: Dice's per-face
+  materials read as one (7 frames caught).
+- Next, none waiting on a call: particles-3d, text-3d, splat-3d, physics (Rapier is Rust: worth a
+  spike on whether its native build replays the wasm one exactly), bellows-workstation, gltf.
+
+## 2026-12-18 (midday): Environment 3D; 322 node types, 61 flows (branch `rust-rework`)
+
+- **Environment 3D** (`latch-gfx/src/environment3d.rs` reads the controls;
+  `latch_core::three::environment` is the app's `EnvironmentState`): the studio, the sky (its
+  rebuild throttled to one per 100 ms and keyed on rounded values) and an HDRI, put on the scene as
+  its environment and background with the gain the sky takes, the two flags Scene 3D reads, and
+  the sky's sun (a shadow-casting directional light, warmer and weaker low, off below -2°). The
+  state lives in `Three` by node, in the order made, so the `3d` lifecycle lets go of it on Stop
+  and delete, as the node's `defineNodeState` does. day-goes-by is native.
+- **The PMREM is the host's:** `Gfx::three_environment` (made from three's RoomEnvironment, its
+  Sky's uniforms or a loaded HDRI, with its size and planes) and `three_environment_free`. The
+  scene's environment is a `CubeTexture` as r187's generator makes it (`PMREMTexture` in
+  defaults.json, written from three by threeDefaults.test.ts). The recorders' `PMREMGenerator` is
+  three's own, its target made by three's `_allocateTarget`, its passes logged as one `threeEnv`
+  call (`threeEnvFree` when let go of).
+- **An HDRI is the host's load,** recorded at `HDRLoader.loadAsync` (`hdrLoad`, answered by a
+  story's `hdrLoaded: [m, width, height]` or `hdrFailed: [m, message]`; `hdrFree` when its texture
+  is disposed). The raw fetch path wasn't usable: three's FileLoader fetches a `Request`, which
+  happy-dom resolves differently from Chrome. A load the node moved on from is disposed as it
+  lands, as the app's token check does; one let go of with its node too (`three_hdr_forget`). The
+  RGBE parse is the GPU host's, to check apart against three's HDRLoader when it's written; a host
+  without one fails the load.
+- Net stories take `$grid3d` objects now (`tests/helpers/grid3d.ts`, shared with the grid).
+- Checks: environment-3d 2085 frames exact (grid and net); day-goes-by 8966 outputs exact and 34
+  within tolerance (upstream of it), none differ. Sabotage, one at a time: the throttle at 50 ms,
+  a stale HDRI not freed, the dispose order, a texture background left on, the sun left on below
+  the horizon. All caught.
+- Next, none waiting on a call: pick-3d (point-at-it-3d), particles-3d (spark-fountain-3d),
+  text-3d (title-3d), splat-3d (splat-galaxy), physics (physics-drop), bellows-workstation
+  (seed-band), gltf-loader with clip-player (animated-model-3d).
+
+## 2026-12-18 (late morning): Looper and Audio Code; worklets land after the frame; 321 node types, 60 flows (branch `rust-rework`)
+
+- **Looper** (`audio/looper.rs`): the node's logic (`nextAction`, the bar clock measured from a
+  Metronome's Bar, presses kept while it starts, the mode tracked across presses in one frame) on
+  the host's worklet: commands go out through `Net::audio_post`, and the worklet's reports
+  (`{ mode, len, pos }`) come back through `Net::audio_received`. loop-station is native.
+- **Audio Code** (`audio/audio_code.rs`): the code sent when it changes (`''` while
+  `_codeDisabled`), P1–P4 set only when they change, the processor's errors read back the same
+  way. The user's `process()` is the host's to run: the browser runs it in V8. A native audio
+  host would run it in its own engine, and its error messages may read differently. Which engine
+  is still his call (decision 9: QuickJS with a frame-time budget, or browser-only). The node's
+  logic is native either way.
+  crushed-strings is native. `CODE_DISABLED_MESSAGE` moved to `latch_core::trust`, beside the
+  key; latch-code re-exports both.
+- **The fake's worklets** (`tests/helpers/fakeAudio.ts`): a Looper's worklet runs its processor
+  by render quantum as the clock moves on; Audio Code's compiles what it's sent and runs it on
+  silence every quantum. Each worklet's replies are recorded as `workletPost` events before the
+  frame, and the replay hands them back instead of running a looper or the user's code itself.
+  Messages to a worklet are logged as `audioPost` (the tap's `'stop'` too, formerly an
+  `audioCall`), and every worklet's `audioNew` names its processor and options.
+- **Worklets land after the frame.** The fake's `addModule` resolved at once, so in a flow a
+  worklet landed wherever the next bellows node's settle ran: Looper's came after the Mixer's
+  nodes and before Audio Output's. Chrome loads a blob module in a later task, so LATCH's own
+  modules (the `text/javascript` blobs of `services/audio/worklets.ts`; bellows' are
+  `application/javascript` and load at once as before) now wait until the harness lands them
+  (`landWorkletModules`): after the node in the stories, and after `executeFrame` in the flows.
+  Natively, `Node::after_frame` (new) makes them. The engine calls it on every node in run order
+  once the frame is over; the replay calls it right after the node's run. The tap's analysers
+  moved onto it too. One known gap: two worklet kinds interleaved in run order land grouped by
+  module in the app (a tap, a Looper, a tap: both taps first) but in run order natively. No
+  shipped flow does that.
+- **App fix, for main too:** Looper and Audio Code had the tap's hang: a number or string left on
+  the audio input went to `Tone.connect` and later to `Tone.disconnect`'s endless walk.
+  `isAudioSource` now lives in `services/audio/worklets.ts`, and all three take the raw input.
+- **App fix, for main too:** Phone Motion's first shake was dropped in a page's first 400 ms
+  (`lastShake` started at 0, against `performance.now()`). It starts at `-Infinity` now. CI
+  caught it: a freshly spawned test worker can be under 400 ms old.
+- Checks: looper 1777 frames and audio-code 2272 replay exactly; loop-station 8400 outputs and
+  crushed-strings 5393 exact (7 within tolerance, upstream). Sabotage, batched: the mode after a
+  Record press (net-0 frame 33), the tempo-change threshold (net-1 frame 41), params set when
+  unchanged (every grid case), and reports taken after the code is sent (net-0 frame 25, the
+  frame an edit lands with a throw's report). All caught. Their unit tests mock the engines, so
+  they're left out of the recordings (`skipFile`).
+- Left in audio for flows: none. MediaPipe is browser-only (decision 8, taken 2026-12-16), so
+  the census's mediapipe-audio +4 can't be had. Flows one or two ports from native, none waiting
+  on a call: day-goes-by (environment-3d), spark-fountain-3d (particles-3d), point-at-it-3d
+  (pick-3d: three's raycast over exact Float32 buffers), title-3d (text-3d: opentype's outlines
+  and ExtrudeGeometry; three.c has Shape, Earcut and ExtrudeGeometry; not recorded yet, no font
+  loads under vitest), physics-drop (physics-world and -body, on Rapier), animated-model-3d
+  (gltf-loader, clip-player), splat-galaxy (splat-3d), seed-band (bellows-workstation).
+
+## 2026-12-18 (morning): Pitch Detect and the audio tap's analysers; 319 node types, 58 flows (branch `rust-rework`)
+
+- **Pitch Detect** (`audio/pitch.rs`): McLeod's NSDF as the app has it (32-bit centred samples and
+  correlations, 64-bit energies), the 0.15 s hold and the raw `minFreq`/`maxFreq` coerced where
+  used. Its state lives in `Audio` (it's `pitchState` in shared.ts), let go of between the SVF
+  filters and the EQs on Stop and on removal, as `cleanupAudio`/`gcAudioState` order them.
+- **Loudness, Key Detect, Audio Features** (`audio/tap.rs`, `audio/analysis.rs`): the tap
+  (`services/audio/tap.ts`) and bellowsjs's analysers ported (radix-2 and real FFTs, the 4×
+  half-band oversampler for true peak, BS.1770 K-weighting and gating, chroma and
+  Krumhansl-Kessler key, spectral flux onsets, centroid/flatness/rolloff, MFCC). The host posts a
+  tap its blocks (`Net::audio_blocks`, 1024 frames, left and right). All of it replays exactly but
+  seven Loudness frames, 2 ulps off through `log10`. The app makes a tap after the frame that asks;
+  natively it's made in that frame and used from the next, and the first call reads
+  `performance.now()` as `ensureTapped`'s retry check does. pattern-garden is native.
+- **The fake's taps** (`tests/helpers/fakeAudio.ts`): Tone's context gains `createAudioWorkletNode`,
+  and as the clock moves on each tap is posted every block finished while something fed it: a
+  `saw:<f>[+<f>…]` source plays sawtooths (summed, 0.5 high), `silence…` nothing, any other source
+  noise seeded by source and block. An analyser's waveform fed only by `saw:` sources reads them by
+  the clock, which is how Pitch Detect hears notes. `Tone.disconnect` is faked too (Tone's own
+  loops for ever on a fake node), the grid now moves the fake's audio clock to each frame's time
+  (the replay always did), and a script's blob URL (a worklet module) is `blob:script/<n>`,
+  unlogged, so it doesn't shift the file nodes' `blob:latch/<n>`. The tap nodes' executors are
+  settled within the frame in both the grid and the stories, as bellows' are. Their unit tests
+  feed a tap mock of their own (`fakeTap.ts`), so they're left out of the recordings
+  (`skipFile`); the stories are what the replay checks.
+- **App fix, for main too:** the tap hung the tab. `setSource` handed whatever was on the input to
+  `Tone.connect`, which threw for a number or string; then on the next change, or on Stop,
+  `Tone.disconnect` walked that value's `.output` for ever. `setSource` now takes the raw input
+  and treats anything without a `connect` method as nothing. (pcmCapture's `Tone.disconnect` is
+  safe: its `Tone.connect` throws first, before there is a teardown to run.)
+- **Dates:** the entries from "the first ten audio nodes" on were dated a day ahead; they now carry
+  their commits' dates and times.
+- Left in audio for flows: looper and audio-code (one flow each); then audio-duck, wavetable,
+  audio-player, audio-to-midi and the bellows voices.
+
+## 2026-12-18 (07:00): Group, Spot Light, Lathe and Line 3D; 315 node types, 57 flows (branch `rust-rework`)
+
+- **Group 3D** (`three3d.rs`): `Three::clone_object` is three's `copy` with children (every field
+  the description writes is one `Object3D`/`Mesh`/`Light`/`LightShadow.copy` copies; `userData`
+  through JSON), `free_tree` lets a copy go. Copies are made again when what's given changes (by
+  object, in order) and kept in step each frame as TS does (place, visibility, a mesh's geometry
+  and material, a light's colour, intensity and shadow switch). No object is "live" natively yet
+  (splat and depth mesh would be held, not copied). comet-dodge is native.
+- **Spot Light 3D**; **Lathe 3D** and **Line 3D** (`shapes3d.rs`, with `parsePoints`). A tube and a
+  lathe are described by their parameters (a tube's curve by its class), so the tube keeps its
+  points in a `curve` prop the description skips, for the GPU draw. A thin smooth line is three's
+  centripetal Catmull-Rom (`Math.pow`, hashed on the 2^-20 grid, so no ulp shows). vase-and-ring-3d
+  is native.
+- The grid's 3D sentinels: `object3d:2` (another of a kind), `group3d` (a Group of a mesh and a
+  light), a list of them, and `set` (the case's object changed before a frame, as an upstream node
+  would), which is how Group 3D's light copies are seen following their source.
+- `defaults.json` has LatheGeometry and TubeGeometry.
+
+## 2026-12-18 (06:30): Bellows Tuning; 311 node types, 55 flows (branch `rust-rework`)
+
+- **Bellows Tuning** (`audio/tuning.rs`): bellowsjs's `Tuning` (12-TET, n-EDO, just intonation on
+  a root, Scala `.scl` with its every refusal message), applied to the kernel's instruments
+  through `bellows::Manager` (`tuning_unapplied`, `apply_tuning`, per kernel generation, so Stop
+  and Play tunes the new kernel; a dead tuning node's instruments go back to 12-TET). Its cents
+  are held to `Relative(1e-12)`: they are the log of a ratio near 1, where a last-bit difference
+  in `Math.pow` comes out a hundred ulps on. rule-110-garden is native.
+- **A story can run another node first** (`before: { node, controls }` on a `net` step): it's
+  recorded as the frame's companion, as a CONDUYT Board was, but only a Board's output is wired
+  in. Bellows Instrument has a story played through a Bellows Tuning (19-EDO, JI on D, a Scala
+  file, 12-TET at 432, Stop and Play, then the tuning gone).
+
+## 2026-12-18 (06:00): the Tone wrappers and Note Pattern; 310 node types (branch `rust-rework`)
+
+- **Gain, Filter, Audio Distortion, Audio Bitcrusher, Audio Compressor, Parametric EQ**
+  (`audio/effects.rs`, one `insert` helper: made once, knobs written in order, then
+  `connectEffectInput`) and **Oscillator, Envelope, Envelope (visual)** (`audio/tone.rs`). The
+  fake has Tone's `Filter`, `Oscillator`, `Distortion`, `BitCrusher`, `Compressor` (its
+  `reduction` a dB reading) and `AmplitudeEnvelope` (triggers logged, its `value` a reading that
+  is noise fed or not). The EQ's bands live in the shared `Audio` state, disposed after
+  `audioNodes` as `disposeAllAudioNodes` and `gcAudioState` do.
+- **Vectors record object identity now** (`same` on a frame: `inputs.<port>` / `controls.<id>`
+  that are the very object the last frame had). The grid's frames share their input objects, so
+  TS's `setParam` (`Object.is`) skipped writing a wired array again while native, decoding each
+  frame anew, wrote it; the replay now reuses the last frame's value for those.
+- **SVF Filter** (four filters side by side, an optional drive rewired in and out; its state in
+  `Audio`, disposed before the EQs as in TS) and **Note Pattern** (`audio/pattern.rs`: the
+  mini-notation parser read in UTF-16 code units, so its error columns match; `?` draws only for
+  marked notes; the cycle's events cached per parse). Its sequences cover every refusal message.
+- envelope-visual's node.test.ts mocks the shared executor: it skips recording now (`skipFile`).
+- bellowsBoot.test.ts's `settle()` waits on the dynamic import itself (`vi.dynamicImportSettled`):
+  ten timer ticks lost the race to the first, cold `import('bellowsjs')` when the whole suite ran, so
+  its first two tests failed in full runs only.
+- Exact: gain 346, filter 867, svf-filter 838, oscillator 568, distortion 786, bitcrusher 785,
+  compressor 931, parametric-eq 506, envelope 382 (and visual), note-pattern 1130. No new flow:
+  what they sit in waits on mediapipe-audio and the like; seed-band now waits only on
+  bellows-workstation.
+
+## 2026-12-18 (05:15): Equalizer and the Tone graph nodes; 54 flows (branch `rust-rework`)
+
+- **Equalizer** shares the Oscilloscope's analyser (`debug/mod.rs` `Analyser`): an FFT(1024)
+  read through the host, its `_fft_data` for its own view. Debug is all native.
+- **Audio Delay, Reverb, Audio Noise, Panner 3D, Mixer** (`audio/tone.rs`). The fake has Tone's
+  `FeedbackDelay`, `Reverb`, `Noise`, `Panner3D` and `PanVol` now, each logged with what it was
+  made with; a `Meter` with `normalRange` reads gain (b/256). Values go to the host as given
+  (`Net::audio_set` takes a `Value`: a wired `'0.5'` delay time stays a string), and the shared
+  `Knobs` keep a node's params as last written (`setParam`, `Object.is`) and its properties as set
+  (`!==`: a NaN decay is set every frame, as in TS). A source's `start()`/`stop()` logs
+  `audioCall`. Noise and the mixer take Ulps(4) for `Math.log10`.
+- **Flows: fetches never settle now** (flows.test.ts stubs `fetch`, as pictures already were).
+  happy-dom's own went to the network, or failed at once for the site's files
+  (`/samples/pentatonic-loop.mid` on localhost:3000), while the replay never answers one;
+  midi-file-song showed it once Mixer finished the flow. Every flow still replays exact.
+- 299 node types, 54 of 107 flows (see-your-voice, midi-file-song, melody-synth, orbiting-sound).
+  Exact: audio-delay 1391, reverb 443, audio-noise 407, panner-3d 1529, mixer 1544, equalizer 242.
+- Next: the other Tone wrappers (gain, filter, oscillator, envelope, distortion, bitcrusher,
+  compressor, parametric-eq, svf-filter, audio-duck) on the same pattern.
+
+## 2026-12-18 (04:30): Audio Input, Beat Detect, the Oscilloscope's audio; 50 flows (branch `rust-rework`)
+
+- **Audio Input** (`audio/input.rs`): the host's microphone through `Net::mic_live`,
+  `mic_request` and `mic_source`. The fake's `audioManager` now has one (fakeAudio.ts): a request
+  closes the open `UserMedia`, makes a new one and opens it, refused when a story says
+  (`{ micRefuse: 'NotAllowedError' }`, logged in `micOpen`), else granted. Before this every
+  recording refused it (the real manager was never initialized under the fake). The page-wide
+  3-second retry wait (`micFailedAt`) lives in the shared `Audio` state, which Stop leaves alone.
+  Its stories put the refusal last: `micFailedAt` is module state in TS and would carry into a
+  later story. **net.test.ts now passes a step's `dateNow` to `runNode`**: it was dropped before,
+  so net stories always read the real clock.
+- **Beat Detect** shares the analyser's FFT path (`feed`); its state lives in the node (TS clears
+  `beatState` on Stop and on delete, as `dispose` does). **Oscilloscope** now takes audio: an opaque
+  audio handle is an audio node (the old check looked for an object with `connect`), read through a
+  fake `Tone.Waveform` (amplitude, b/128 − 1; silence 0; the replay net keys the reading on the
+  node's kind).
+- `coverage.test.ts` also prints the flows short of one or two ports. The non-ML singles now:
+  equalizer (see-your-voice), mixer (midi-file-song), text-3d, environment-3d, particles-3d,
+  pick-3d, group-3d, splat-3d; CV pairs (cv-blur + cv-threshold, cv-grayscale + cv-corners,
+  cv-canny + cv-contours), audio-delay + reverb, lathe-3d + line-3d, physics-world + body.
+- 293 node types, 50 of 107 flows. Exact: audio-input 59, beat-detect 307, oscilloscope 396.
+
+## 2026-12-18 (04:00): Audio Analyzer; 48 flows (branch `rust-rework`)
+
+- **Audio Analyzer** (`audio/analyzer.rs`): Tone's `FFT` and `Meter` are host nodes now
+  (`audio_new("FFT", 256)`, `"Meter"`) read through a new `Net::audio_read` (logged
+  `audioRead`), with `Net::audio_sample_rate` for the bin width. The fake's readings
+  (fakeAudio.ts `read`, the replay net's twin) are noise seeded by the node, **what feeds it** (both
+  sides now track connections) and the read's count; a node fed only by `silence…` story sources
+  reads −∞, which is how the stories reach the follower's −100 dB floor. 309 frames exact.
+  `performance.now()` is read only after the reads succeed, as in TS: the replay counts clock reads,
+  so reading it early fails on the inputs that throw.
+- The replay net's 3D draw now gives its texture (`three-<n>`) the draw's size, as fakeThree.ts's
+  `named` does; without it an effect fed by Render 3D saw no texture (frutiger-aero's Blur).
+- sound-city and frutiger-aero replay whole: 291 node types, 48 of 107 flows.
+- **Sabotage is now occasional, not per port** (his call, 2026-12-18): the exact replay proves a
+  port; branch-aimed stories plus a look at the recording check coverage; a few batched
+  sabotages only where state across frames makes coverage doubtful.
+
+## 2026-12-18 (03:15): Synth and Poly Voice; 46 flows (branch `rust-rework`)
+
+- **Synth** is a voice on bellows' shared kernel as Bellows Instrument is: its knobs become the
+  voice's config (`params::synth_voice_config`, `synthVoiceConfig` line by line: a preset with its
+  dials, or Sine, Moog, Pad or Pluck shaped on an engine). **Poly Voice** plays a chord on one
+  voice (`readNotes`, the manager's `set_poly_gate`). The three share one run (`run_voice`).
+  Every recorded frame matches; 20 sabotages caught (one equivalent: a null instrument is the
+  sine either way).
+- Both are bellows kernel nodes: out of the generated grid (`KERNEL_NODES`, each case would need
+  its own bellowsjs) and given a fresh bellowsjs per story and flow (`AUDIO_NODES` in net.test.ts
+  and flows.test.ts), so their stories take them through odd values. **A new bellows node needs
+  adding to all three lists**, or it records no kernel calls at all.
+- year-of-weather, stream-deck-synth, keyboard-synth and bellows-progression replay whole: 290
+  node types, 46 of 107 flows. Next by the census: audio-analyzer (+2), which needs the host's
+  analysis readings (`Tone.FFT`, `Tone.Meter`) faked and on the `Net`.
+
+## 2026-12-18 (small hours): seventeen 3D nodes build their scenes natively; 42 flows (branch `rust-rework`)
+
+N9 step 3 (`plans/N9_3D_2026-12-18.md`). A three.js object on a wire is natively
+`Opaque("three#<n>")`, a handle into `latch_core::three::Three` in the shared state: each object a
+kind and a bag of what the description writes, started from `three/defaults.json` (written from
+three.js by `tests/unit/vectors/threeDefaults.test.ts`, which fails when three changes them), with
+r187's math (`three/math.rs`) and `Color` (`three/color.rs`) ported line by line. The replay loads
+`$three` inputs into the store and describes outputs and draws as threeDescribe.ts does.
+
+- **Native now (16):** scene-3d, camera-3d, render-3d, transform-3d, box/sphere/plane/cylinder/
+  torus-3d, material-3d, ambient/directional/point-light-3d, instances-3d, point-stream-3d,
+  collide-3d. Every frame matches (colours within 1 ulp, the sRGB `pow`); 62 sabotages
+  caught (one, Instances 3D's colours starting white, the grid can't reach). 287 node types, 41 of 107 flows (spinning-torus-3d, firefly-bokeh,
+  3d-scene-studio, warp-tunnel are new: their scenes build natively, the pixels wait on the GPU
+  host's draw, the next step).
+- **Long float arrays hash on a grid of 2^-20** (threeDescribe.ts `gridded`, native
+  `f32_numbers`): V8's `Math.sin`/`cos` aren't libm's, and an instance matrix element cancelling
+  to ~1e-17 differed in its float32 bytes. Short arrays are still written out and compared in ulps.
+- **Render 3D's post effects** are ported as a description: the recorders fake `PostFx`, so an
+  effects draw is logged with its passes (`passPlan`) and each one's settings as `PostFx` sets
+  them; natively `ThreeDraw::effects`. The pixels wait on the GPU host with the rest.
+- **Whole flows replay:** 3d-scene-studio, spinning-torus-3d, warp-tunnel and firefly-bokeh, 600
+  frames each. flows.test.ts now fakes three's renderer and `PostFx` as the grid does, leaves
+  three's uuid `Math.random` draws out (`fromThreeUuid`) and numbers three.js objects per flow
+  (`freshThreeIds`); flows.rs describes them with one `Ids` per flow (`Engine::shared`).
+- **Recorder:** a canvas holding a texture (a readback, or Render 3D's whole-canvas copy) is
+  written as that texture (`copyOf`), and Main Output's texture of it follows the draw it holds; `WebGLTexture` is stubbed in the grid (happy-dom has none, and
+  the 3D nodes test it before a canvas); 17 test files that mock the 3D renderer now
+  `skipFile()` (their stub runs were being recorded and replayed as the app's).
+- **Heightfield 3D** (after 08bbec1e): its PlaneGeometry turned to lie flat is described with
+  what was applied to it (`applied`: threeDescribe.ts watches `applyMatrix4`, which `rotateX`
+  and `translate` go through), so no native node builds vertices. neon-hills-3d replays whole:
+  288 node types, 42 flows.
+- **Leaks:** the replay now stops each case and fails if a node's own three.js objects are still
+  in the store (only what the recording gave it may stay): Stop frees all `dispose3DNode` does.
+- **CI:** threeDefaults.test.ts compares within 4 ulps, field by field: three's default colours
+  go through `Math.pow`, which differs by an ulp between macOS and Linux (08bbec1e's CI failed
+  there only).
+- **Bugs of the app's found, left out of the grid** (`GRID_OMIT`): sphere/cylinder/torus segments
+  have no maximum (1e21 runs the tab out of memory); Instances 3D's two colours are module-level,
+  so an unreadable colour shows whichever any Instances 3D set last.
+- **Next:** the GPU host's `three_render` (the store's scene into three.c: MSAA 4, alpha, PCF,
+  sRGB, instancing, the instance glow), so these flows draw; then the single-node 3D flows
+  (environment, text, particles, heightfield, pick, splat) and group-3d.
+
+## 2026-12-17 (22:00): three.c draws on LATCH's wgpu device (branch `rust-rework`)
+
+N9 steps 1 and 2 (`plans/N9_3D_2026-12-18.md`). New crate `native/crates/latch-three`; with its
+`gpu` feature it builds three.c (submodule from `virgilvox/three.c`, at upstream's v0.187.85) and
+QuickJS (submodule, quickjs-ng 0.17.0). Run `git submodule update --init` after a pull.
+
+- **One device.** wgpu-native couldn't share latch-gfx's device (it tracks wgpu 29, and wgpu 31
+  hides its core types), so `latch_three::webgpu` implements the `webgpu.h` three.c calls in
+  Rust on the `wgpu` crate: 66 functions, handles around `wgpu` objects. `DeviceHandle` hands
+  latch-gfx's device and queue to three.c.
+- **The runtime builder is in.** A material state three.c's tables lack is captured on first use
+  from three.js r187 itself, in QuickJS, from `native/third_party/three-0.187.0` (the app's own
+  three build files, vendored). The clearcoat scene needed it.
+- **Checked** (`cargo test -p latch-three --features gpu`, references in `latch-three/refs/`
+  made in Chrome from `node_modules/three`): three scenes match r187's WebGPURenderer to within 1
+  on every pixel. Against the classic WebGLRenderer (the app's) the box matches; shadows and
+  points differ where three.js's own two renderers do (clear colour under tone mapping, PCF edges,
+  and points: the node renderer draws them 1 pixel wide). Sized points are a fork addition for
+  points-3d.
+- **Not upstream material:** a built state staying on `t3_renderer_generated_missing` looked like
+  a bug but is by design (three.c's `test_project_table.c` checks for it); `info.skipped` is the
+  check for dropped draws.
+
+- **CI caught a platform difference** (run 50224920246, both Linux jobs): V8's `Math.pow` is the
+  platform's libm, so bellows-instrument's note 63 sends 311.1269837220809 Hz on Linux and
+  311.12698372208087 on macOS (and natively). The ten audio nodes now allow 4 ulps, and the
+  replay compares a node's network and kernel calls within its ulp allowance, as it does its
+  outputs.
+
+- **N9 step 3, the recorders' half** (b8ed4cf4): three.js objects on a wire are written as
+  `$three` descriptions (`tests/helpers/threeDescribe.ts`), the WebGLRenderer is faked
+  (`fakeThree.ts`, its draws logged as `threeRender`), and the grid gives 3D ports fresh objects
+  of their kind. A trial recording of five 3D nodes: no opaque cases but render-3d's canvas
+  output (open, in the plan), no errors, no draws.
+- **CI** now builds and links `latch-three --features gpu` on Linux (e5409bfd; it links, and
+  the runners have no GPU adapter, not even llvmpipe, so the render test skips there).
+
+Next: the native scene store (`Opaque("three#<n>")` handles, design in N9 §3), then scene-3d,
+camera-3d, transform-3d and the primitives, then render-3d through three.c.
+
+## 2026-12-17 (21:30): the first ten audio nodes native, and the 3D plan (branch `rust-rework`)
+
+N6 steps 3 and 4 (`plans/N6_AUDIO_2026-12-17.md`): 271 of 408 nodes, 37 of 107 shipped flows.
+
+- **The fake audio.** `tests/helpers/fakeAudio.ts` stands in for Tone's few pieces, the master and
+  Web Audio around the real bellowsjs main thread, and logs the graph (`audioNew`, `audioConnect`,
+  `audioDisconnect`, `audioSet`, `audioDispose`) and every kernel message. net.test.ts, the grid
+  and flows.test.ts use it; each story and flow imports a fresh bellowsjs (`?story=N`), since a
+  page's boot count and interned names live in its module.
+- **Native.** `latch-nodes-pure/src/audio/`: `defs.rs` (bellows' tables from
+  `native/defs/bellows.json`), `params.rs` (engineParams' and fxParams' pure half), `bellows.rs`
+  (bellowsjs's main thread with bellowsManager and fxManager, one `Manager`), `mod.rs` (the
+  shared audio state and the ten nodes). `Net` gained the audio calls; `Ctx::output_wired` tells
+  bellows-instrument whether its audio is wired (its own port, or the master).
+- **Checked:** all ten replay exactly, audio-output's 137 grid frames too; the grid leaves the
+  nine kernel nodes to their stories (a grid case is a fresh page, and each would need its own
+  bellowsjs). The six flows replay 600 frames each. Sabotage: 35 of 37 caught, two equivalent.
+- **Found on the way:** `centsAt` reads a 12-entry table, so a note whose scale degree falls off it
+  sounds NaN Hz; the native port does the same now. audio-output makes and sets its gain before
+  it throws on a wire that isn't audio.
+- **3D (decision 3, his word 2026-12-18):** three.c, from a fork at `virgilvox/three.c` with what
+  LATCH needs added and each addition offered upstream as a PR. Plan and coverage in
+  `plans/N9_3D_2026-12-18.md`; next is the spike for one GPU device shared by three.c and
+  latch-gfx.
+
+Next: N9's device spike, then the 3D batch (28 flows wait on scene, camera and render); N6's
+synth, poly-voice, mixer and bellows-speak; cpal playback (step 5).
+
+## 2026-12-17 (late night): `latch-audio`, bellows' kernel native and sample-exact (branch `rust-rework`)
+
+N6 step 2 (`plans/N6_AUDIO_2026-12-17.md`). bellows' C++ is a submodule at `v1.0.0`
+(`native/third_party/bellowsjs`; `git submodule update --init` after a pull, and CI's native jobs
+check it out). The new crate `native/crates/latch-audio` builds it with `cc` as the WebAssembly
+module is built (double, `-O2`, `-fno-builtin-pow`, `-ffp-contract=off`, its math renamed to
+`bw_m_*` by `include/math.h` and answered by Rust's `libm` in `src/libm.rs`), and drives it with a
+Rust port of bellowsjs's glue (`src/kernel.rs`, after `wasm-kernel.gen.ts`): every
+`KernelMessage` (`src/message.rs` parses them from recorded values) makes the calls the glue makes,
+in its order, with its ids, name tables, clamps and errors; direct inputs are the one foreign unit.
+
+- **The check.** `tests/unit/vectors/audioKernel.test.ts` (runs with `LATCH_VECTORS`) renders 49
+  message scores through the app's worklet script on its `bellows.wasm` in Node and writes
+  `<vectors>/_audio` (16 MB, gitignored with the rest). `cargo test -p latch-audio` renders them
+  natively: 9,940 of 9,940 blocks bit for bit, direct outputs included, errors in the same
+  blocks. `LATCH_AUDIO_SCORES=a,b` narrows it.
+- **One kernel at a time.** The module's name tables are globals, so natively a second kernel
+  waits for the first to drop, and each new one clears the entries earlier ones bound
+  (`tests/gate.rs`: six on threads play what they play alone).
+- **Sabotages:** 16 of 26 caught; the survivors are platform-equivalent libm calls (Apple's libm
+  agrees with musl's on these inputs; CI's Linux x86 and arm64 runs are the real test of those)
+  and two code-equivalent ones, listed in the plan.
+
+Next, N6 step 3: the recorders' fake Web Audio and Tone around the real bellowsjs main thread,
+logging kernel messages and the graph; then the bellows main-thread API, `bellowsManager`,
+`engineParams`, `fxManager`, and bellows-instrument, bellows-reverb, audio-output (first-sound and
+four more flows).
+
+## 2026-12-17 (night, later): the app on bellowsjs 1.0.0, N6's first step (branch `rust-rework`)
+
+bellowsjs 1.0.0 and bellows-voice 0.9.0 in the app on this branch, as decided on 2026-12-16. 1.0.0
+plays bellows' kernel as WebAssembly (bellows-embedded's C++ in double), the code the native
+build will link. Checked: in Chrome 150 the app's kernel boots on it (`b.dsp === 'wasm'`, no
+kernel errors); `vite build` emits the module; the whole suite passes; every native node replays
+exactly on vectors re-recorded under 1.0.0 (the eight theory nodes, MIDI File Player and Recorder
+use bellows' TypeScript, which 1.0.0 didn't change for them). Next: N6 step 2, `latch-audio` (the
+C++ as a submodule at `v1.0.0`, the kernel glue, and the sample check). Plan:
+`plans/N6_AUDIO_2026-12-17.md`.
+
+## 2026-12-17 (night): File Open and Save File native, with `--pick`; 261 nodes (branch `rust-rework`)
+
+Both file nodes run natively and replay exactly: File Open 174 frames (3 net stories and the
+grid), Save File 411 (5 stories and the grid). 261 of 408 node files; flows unchanged at 31.
+
+What it took:
+- **A fake disk for the recorders** (tests/helpers/fakeFiles.ts, played back by
+  native/crates/latch-nodes/tests/common/files.rs): browser-fs-access mocked in both vector
+  suites, `showSaveFilePicker` present while a story says the browser saves in place, and the
+  page's `blob:` URLs numbered (`blob:latch/<n>`). A story scripts the Open picker (`pick`), the
+  files on disk (`disk`), saving in place (`inPlace`) and the Save picker (`savePick`); the calls
+  are `fileOpen`, `fileRead` (a handle's `getFile()`), `savePick`, `fileWrite` (with the bytes),
+  `saveFile` and `urlRevoke`.
+- **Measured in Chrome 150:** a picked file's `text()` drops a BOM and puts one U+FFFD for each bad
+  sequence (`ef bb bf 68 ff 69 e2 82` reads `h\ufffdi\ufffd`); happy-dom's keeps the BOM, so the fake's
+  `text()` decodes as Chrome does. happy-dom's `File` also reads `Date.now()` for `lastModified`
+  unless given one: the fake gives the file a time of its own.
+- **Two runner fixes:** a story with `choose` was taken for a CONDUYT story (its node put in a flow
+  with a board), whatever the node; the file nodes now settle their reads and writes in the frame
+  (`settled`) without that. The Choose action now gets the frame's controls, as the node's face
+  passes them, and the runner swallows a failing action (the app shows it on the button). File
+  Open's `open` action runs on `choose` too. The grid now logs downloads (Save File's), which
+  showed a leak between its cases: the Stop that ends a case made MIDI File Recorder write its
+  take after an await, so the download landed in the next case's first frame. The grid lets a
+  case's Stop finish before clearing the log (every node re-recorded; all replay exactly).
+- **Natively** (`latch_nodes_pure::file_access`, the port of fileAccess.ts, kept by place across
+  Stop and dropped by `gc_places`): the action is a press of its name, run before the frame; a
+  Reload or a Save runs after the frame's outputs, so the new file, Saved or the error shows in
+  the next frame, as the app's unawaited promise does. A node in no flow keeps nothing, so its
+  Save writes `null` (the app's own quirk, recorded).
+- **The host:** `--pick <node>=<path>` stands for the click at the node's first frame. File Open
+  reads the file (bytes up to 64 MB) and gets a `blob:latch-files/<n>` URL its fetch answers until
+  revoked. Save File's pick makes the file if it isn't there and writes it as Chrome does, into
+  `<name>.crswap` then moved over it; a gone file is Chrome's `NotFoundError`. A Save File with
+  no pick downloads (`--out`). A pick that can't be read says so on stderr.
+
+Sabotages: the nodes 44, 43 caught (two after a story was fixed: Choose's name trimmed; one
+redone that didn't build); 1 equivalent (a save named from the control, not the remembered
+name: the node remembers it first every frame). The host 5, all caught by the new unit and CLI
+tests (`picked_files_are_read_and_written_where_they_are`,
+`picked_files_are_read_and_written_in_place`, `pick_names_a_node_and_a_file`).
+
+Next: N6 (audio), route B, laid out in `plans/N6_AUDIO_2026-12-17.md`: the calls it needs were
+taken on 2026-12-16 (bellowsjs 1.0.0 in the app on this branch, the C++ at `v1.0.0`). Measured:
+route B's bellows-backed nodes complete 12 shipped flows; bellows-instrument, bellows-reverb and
+audio-output alone complete 5. The recorders' seam is bellows' kernel messages, logged under the
+real bellowsjs main thread, and the samples are checked apart (bellows.wasm in Node against the
+native build).
+
+## 2026-12-17 (later): MIDI File Player and Recorder native, with `--out` and library adds; 259 nodes (branch `rust-rework`)
+
+Both MIDI file nodes run natively and replay exactly: the player 1431 frames (7 net stories and
+the grid), the recorder 1716 (4 stories and the grid). 259 of 408 node files; flows unchanged at
+31 (no shipped flow uses them; every flow-completing step left is a model, OpenCV, 3D or audio).
+
+What it took:
+- **bellows' MIDI file reader and writer, ported** (`latch_nodes_pure::bellows::midifile`, from
+  bellowsjs 0.5.2's `src/io/midifile.ts`, its error messages word for word), and the app's
+  `services/midi/midiFile.ts` (`latch_net::midi::song`: `buildSong`, `SongPlayer`, and
+  `SongRecorder` as `Take`).
+- **Fetch bodies are bytes natively** (`Fetched::Response { body: Vec<u8> }`; `body_text` decodes
+  as `res.text()` does). The recorders' fake fetch has `arrayBuffer()`, and a story can answer
+  with `bytes`.
+- **The player:** songs kept by source (eight), one load per source shared by the nodes waiting
+  on it; notes sent 120 ms ahead with their times; Stop releases what it sent just after the last
+  queued send, on the last frame's clock (a dispose has no clock, so a Stop frame's
+  `performance.now()` is the frame before's in the stories).
+- **The recorder:** the app writes a take Stop ended after its frame, before the next (it
+  `await`s bellows), so the file's calls are logged with the next frame and `done` fires there;
+  natively the file is made at Stop and handed over at the start of the next frame, or at Stop of
+  the flow. Measured by straddling a second: the name is Stop's time.
+- **One app change:** `fileNameFor`'s default date is `new Date(Date.now())`, the same clock.
+  `new Date()` reads nothing a recording sees, so a replay had no time for the name (NaN); now it
+  reads the recorded `Date.now()`, and the grid's wall-clock names replay too.
+- **The host:** `Net::save_file` is a download: `--out <dir>` (implies `--realtime`), the app's
+  name made unique as Chrome makes it (`take (1).mid`); without it nothing is written and the run
+  says so once. `Net::asset_add` writes `<id>.<ext>` into `--assets`, the id as the app makes them;
+  without the folder it fails ("there's no asset library to add it to"), which the node shows.
+  The recorders log `saveFile` and `assetAdd` with the bytes; a story's `assetRefuse` fails adds.
+  A library add lands at once, as Store's writes do.
+
+Sabotages: the player 39 (35 caught, 12 of them after the stories were fixed; 4 equivalent:
+a fresh `tracks` array, the pump between frames, two tempos pushed at one tick, a velocity-0 note
+on kept by the reader, all masked by the layers above). The recorder 36 (33 caught, 3 after the
+stories were fixed; 3 equivalent: no Gate note-off at Stop (the held note ends at Stop's tick
+anyway), a velocity of 0 (the writer makes it 1), Velocity's control (the node has none)). The
+host's files 4, all caught by the new unit and CLI tests (`midi_file_player_plays_a_file_in_time`,
+`midi_file_recorder_writes_its_take`, `out_must_be_a_folder`).
+
+Cleanup, as he asked: the scratchpad's old checks (262 MB, mostly an ICU tree), both worktrees'
+`node_modules/.vite` caches, and the dev server are gone; the target is cleaned after the commit.
+
+Next: file-open and file-save need `--pick` (file-save writes in place to a chosen file; `--out`
+is only its download fallback). Then N6.
+
+## 2026-12-17: the audit of Webcam Snapshot and Texture to Data; Image Loader and `--assets` native; 257 nodes (branch `rust-rework`)
+
+He asked for an audit first. An independent reviewer went through d31af3a5 (Webcam Snapshot) and
+caa26e64 (Texture to Data) in its own worktree. Chrome 150 answered two of its questions on the
+dev server; the other two need the camera bubble and are still open. What it found, and what
+became of each:
+
+1. **Live, the frame a camera opens in drew nothing.** `Net::frame` hands the renderer the
+   cameras' frames at the start of a frame, before a node opens its camera, so Webcam's first
+   texture and a still taken that frame were blank. **Fixed:** `LiveNet::camera_open` hands the
+   first frame over as it opens (opening already waits for it). Checked with the real camera on
+   webcam-kaleidoscope, one frame through `--png`: without the fix the Webcam texture has no
+   picture to write; with it, frame 1 is the camera's first frame. It is dark: this camera's
+   exposure settles within a second, and is lit by frame 60. The PNGs were deleted.
+2. **The fake's `ImageData` wasn't Chrome's.** Measured: an `ImageData`'s only own property is
+   `data` (enumerable, read-only); `width`, `height`, `colorSpace` and `pixelFormat` are getters
+   on the prototype, so `JSON.stringify` gives `{"data":{…}}`, and Object Get (own properties
+   only) finds no `width`. The fake had an own `width` and `height`; and natively every Texture
+   to Data capture gave the same handle, so Changed saw no change where the browser has a new
+   object. **Fixed:** fakeCanvas's `ImageData`
+   has Chrome's shape, and each tag is new (`image-data-<k>-of#texture#<name>`, counted per
+   canvas). Native counts the same way across the module's nodes until Stop (`Captures`, as the
+   app's one canvas). Left: a native handle has no pixels, so an Object Get of `data` or JSON
+   Stringify of one differs; no flow does that.
+3. **The read cap was ours, not Chrome's.** Measured: Chrome reads 5000 × 4000 and 16384 × 16384
+   (1 GiB). The 64 MiB "Out of memory at ImageData creation" refusal was ours. **Changed:** the
+   cap is 1 GiB (the largest read measured to work), on both sides, and documented as ours; the
+   stories' too-big camera and texture are now 20000 × 16000.
+4. **Stop while Webcam Snapshot asks for the camera left it on** (app, also on `main`). The
+   stream arrived after dispose, into state nothing held. **Fixed:** it's stopped if the state
+   was let go. Webcam had the same leak, and two Webcam nodes starting at once leaked the first
+   stream: `WebcamCapture` now counts `stop()`s and a stale start lets its camera go (and isn't
+   reported as a failure, which had set the 3 s back-off after Stop). Tests for both fail on the
+   old code.
+5. **A device id that isn't a string** was ignored natively (the default camera opened).
+   **Fixed:** it's a DOMString, as WebIDL converts it (`5` asks for "5"); Chrome refusing
+   `{ exact: 5 }` is unmeasured (the bubble).
+6. **A camera that ends** (unplugged) isn't noticed natively: its frames just stop. In the
+   browser the track ends. Documented, not built.
+
+Corrections to the last entry:
+- "Captured on every beat": the beat in the frame the camera opened was blank (1 above).
+- "Refused as Chrome refuses the arguments (a read too big)": the cap was ours (3 above).
+- "A capture which throws after sizing the canvas leaves those sizes for the next read" wasn't
+  shown: that grid sequence used `imageData`, which reads nothing. It uses `base64` now, and
+  the sabotages that should catch it do.
+- Texture to Data's sabotages were 21, not 17: 15 caught, 3 more once the stories were fixed
+  (`stop: true` runs before its frame; the stop story tested nothing), and 3 equivalent. With
+  the numbering: 24 tried, 21 caught, the same 3 equivalent.
+- The reviewer saw `bundles.test.ts` fail in its worktree; the whole suite passes here (its
+  symlinked node_modules).
+
+**Image Loader** (`latch-gfx/src/image_loader.rs`), on the asset contract he accepted:
+- The recorders' `<img>` is scripted (tests/helpers/fakeImage.ts). Setting `src` logs
+  `['imgSrc', n, url, crossOrigin]`, with Cross Origin as Chrome reflects it (measured:
+  'USE-Credentials' is 'use-credentials', anything else 'anonymous'). Stories script
+  `imageLoad`/`imageFail`. An empty `src` fails before the next frame, as Chrome's does. The
+  texture made from it is `gfxImage`.
+- New host calls: `Net::image_load`/`image_loaded`/`image_cancel` (a `Picture`: its number and
+  size) and `Gfx::image_texture`/`image_texture_free`/`picture_pixels`.
+- The TypeScript's quirks are kept:
+  - Reload counts `true` and positive numbers; 'go' isn't high.
+  - A press while loading is lost.
+  - A URL of `0` is no URL; `5` loads '5'.
+  - An asset shown isn't asked for again until Reload.
+  - A missing asset (or one the library answers with '') says "Asset not found" once.
+  - A failed asset keeps the old texture, where a failed URL drops it.
+  - An asset id of '' falls back to the URL.
+- Five stories, 188 cases, 464 frames, all exact. 23 sabotages, all caught; 2 needed frames
+  added (the library answering '', an empty URL after an error).
+- **App bugs fixed:** a picture or asset arriving after Stop made a texture nothing frees; and a
+  late asset load deleted the next run's pending entry, so it loaded twice. Tests fail on the
+  old code.
+- **Live (`--assets <dir>`, latch-net's `assets` module):**
+  - A library id is `<id>.<ext>` in that folder, the desktop app's own layout. It answers a
+    `blob:latch-assets/<k>` URL, the same one each time; ids with `/`, `\`, NUL or a leading dot
+    are refused.
+  - `data:` URLs decode as the Fetch standard says. Pictures from `http(s):` load on a thread.
+    A `blob:` URL this host didn't hand out fails, as an expired one does.
+  - Pictures decode with the `image` crate (PNG, JPEG, GIF's first frame, WebP, BMP), turned as
+    their EXIF says. No colour profiles, SVG or AVIF.
+  - LUT FX's library `.cube` now loads live through the same fetch.
+  - A CLI test (`--assets`, `--png`) writes the library picture and a `data:` one back byte for
+    byte and reports a missing asset. 4 sabotages on that path, all caught.
+  - JPEG against Chrome isn't measured yet.
+- Still 31 of 107 shipped flows: no shipped flow uses Image Loader with everything else native.
+
+Gates: eslint, vue-tsc, the whole vitest suite recording (6136 passed), every replay exact, cargo
+fmt, clippy (default, gpu, `hid` on latch-net and latch-cli, `camera` on both), the whole cargo
+suite with gpu.
+
+Next: midi-file-player and -recorder (pure once the bytes arrive, which `--assets` now gives),
+then file-open and file-save (`--pick`, `--out`), then N6.
+
+---
+
+## 2026-12-16 (late night, cont.): Webcam Snapshot native; 255 nodes (branch `rust-rework`)
+
+- **Webcam Snapshot** (`latch-gfx/src/webcam_snapshot.rs`): a camera of its own, and stills on
+  a trigger's rising edges, at most one per 100 ms, held until the camera paints.
+  - fakeCanvas now takes a camera's `<video>` in `drawImage` and logs it as its handle
+    (`video#n`). Three net stories, 50 cases, 212 frames, all exact.
+  - The TypeScript quirks kept as they are:
+    - A refusal isn't asked again until the device or resolution changes, compared as
+      `deviceId ?? ''`, so null, '' and undefined count as one.
+    - An absent device (undefined) reopens the camera every frame, because the state's null is
+      never `undefined`.
+    - A resolution that names something on Object's prototype ('toString') asks for no size.
+    - An edge while refused is held, and the still is taken once a camera opens.
+  - 26 sabotages: 24 caught. The 2 survivors needed stories added; the 2 left are equivalent (a
+    stream check that `initialized` already covers, a canvas freed at dispose that nothing
+    records).
+- **The 'default' bug, fixed:** fixed in the app (`initWebcamSnapshot` leaves 'default' out, as
+  Webcam does), and the texture gets its node id.
+- **Live:**
+  - The renderer draws `video#n` from that camera's newest frame, the right way up. Test with 2
+    sabotages, both caught.
+  - The native camera refuses an exact device it doesn't have with OverconstrainedError, as
+    Chrome does.
+  - Checked with the real camera: a metronome at 60 BPM into Webcam Snapshot (480p, mirrored)
+    captured on every beat at 640 × 480.
+  - Mirroring was checked numerically, not by eye. The mirrored still correlates 0.93 with the
+    plain one flipped and 0.45 unflipped. The PNGs were deleted.
+  - Opening the camera stalled the first frame about 3.5 s this time; the loop then runs the
+    missed frames.
+- **Still 31 of 107 flows:** Webcam Snapshot completes no shipped flow. Every port that would
+  complete one is a model, OpenCV, 3D or audio (RUST_REMAINING §1).
+- **Texture to Data** (`latch-gfx/src/texture_to_data.rs`), on his "the pixels are the contract":
+  the data category is all native (42 of 42).
+  - `ImageData` reads nothing: the recordings tag a texture read back into a canvas (the
+    overlays depend on that tag), so it is a handle naming its texture
+    (`image-data-of#texture#<name>`), refused as Chrome refuses the arguments (a read too big).
+  - `base64` and `blob` are `toDataURL('image/png')`, a new host call
+    (`Gfx::canvas_data_url`). A recording names the read
+    (`data:image/png;base64,canvas-read-<n>`), and a live renderer encodes the read's pixels.
+    The encoder moved from latch-cli into `latch_canvas::png`, which `--png` uses too.
+  - `toDataURL` of a canvas holding a texture reads it as the texture drawn over it
+    (`drawImage(texture, 0, 0, w, h)`), logging every size set since the last read: the module
+    shares one canvas.
+  - **Caught on the way:** a first try read every texture-holding canvas through the reader. Text
+    and Tracking Overlay take texture backgrounds through that tag (`putImageData`), and the app's
+    try/catch hid the throw, so their recordings silently lost their backgrounds. Blob Track's
+    replay caught it. The tag path is back, and a fake test pins both paths.
+  - **App bug fixed:** a camera's texture holds its `<video>`, whose `width` is 0 (measured in
+    Chrome). The node read a webcam at 512 × 512, squashing it; it now falls back to
+    `videoWidth`, as Snapshot does. A story texture of kind `video` covers it.
+  - Grid sequences can now name the grid's texture (`{ $texture: 'grid' }`). One shows that a
+    capture which throws after sizing the canvas leaves those sizes for the next read: the app
+    shares one canvas across the module.
+  - Sabotages: 17 tried, 14 caught. The other 3 are equivalent: a camera texture's size natively
+    is already its picture's; a node is rebuilt at Play; a texture's size is a whole number.
+  - Chrome's camera permission for localhost:5181 had gone back to "ask", so the check measured
+    a bare `<video>` instead. A permission bubble may have shown in Chrome; the tab was closed.
+- **Texture Display: held back.** A native no-op replayed the null cases, but where its input is
+  a texture the app's `_display` is a DOM canvas, which the recorder can't keep: 6 of 25 cases
+  went unchecked, over the replay's cap. It stays an editor face until the recorder can name
+  that canvas. 256 nodes native.
+
+---
+
+## 2026-12-16 (late night): the audit of ICU and webcam, and a live camera (branch `rust-rework`)
+
+He allowed the camera prompt and asked for an audit first. An independent reviewer went through
+e6f62341 (ICU) and 7cd96f8b (webcam, snapshot) in its own worktree, measuring every claim. What
+it found, and what became of each:
+
+1. **Array Sort, Unicode 17/18:** ICU4X's collation data is Unicode 18, Node's ICU 77 is 16; V8
+   sorts characters new since then after Han by code point, ICU4X by script. Measured (two such
+   characters in the corpus, counted as differences) and documented in `latch-intl`.
+2. **Format Number, missing languages:** some 50 of V8's 240 languages (gsw, dz, agq, ...) have
+   no data in ICU4X's compiled set and format with root's. Measured (gsw in the table),
+   documented. Closing it needs data generated for every CLDR locale (icu4x-datagen).
+3. **Aliases and `-u-` keywords:** uz-AF and pa-PK (Arabic script), ur-IN's digits, `nu-fullwide`,
+   arabext's separators and `va-posix` aren't applied. Measured and documented, not fixed.
+4. **Currency spacing:** ICU spaces a code from the number only next to a decimal digit (Nd);
+   hanidec's digits are letters. **Fixed** (`icu_properties`' general category);
+   `zh-u-nu-hanidec` must now match, and it does. The intl budget is 7017 with 1–3 added.
+5. **Flow Store timing:** my "answers by the second frame" table (the previous entry) was a
+   heuristic, and wrong: the recorder has no IndexedDB, so every Store read fails, at a frame
+   set by when the read settles. **Replaced** (2a83f2f7): the recorder logs that frame
+   (`storeSettled`) and the replay answers pending reads Failed from it. The reviewer also
+   found `flowOfNode` kept the first flow's Pinia store for every later flow and answered
+   nothing for 2–7 frames (a lazy import). **Fixed** in the recorder: each flow hands its own
+   store over at once (`__setFlowsForTest`). show-guardian's Store now settles at frame 1.
+   Still true: Store writes are on a real timer that doesn't fire while a flow records, so flow
+   vectors don't test Store persistence (Store's own node vectors do).
+6. **Fake canvas sizes:** happy-dom kept whatever it was given (-20, `true`, 2^31). The fake now
+   sizes as a browser does (WebIDL unsigned long, then HTML's reflection) and logs the number,
+   as the native side does. Tested in `fakeCanvas.test.ts`.
+7. **Snapshot of something that isn't a texture:** checked in Chrome on the dev server (three
+   r187): `renderToCanvas` with a number, a string, `true`, an array or a plain `{ image }` throws
+   `Cannot read properties of undefined (reading 'elements')`. The fake held anything. Now the
+   fake throws it and native Snapshot fails the same way; the recorded stories caught a native
+   without it.
+8. **Raster paths and the transform:** points took the scale at the fill, not as they went in.
+   **Fixed** in `latch-canvas`: paths are kept on the pixels, calls under a factor of 0 are
+   ignored (as Blink does), and a stroke is outlined in the space current at the stroke. No
+   node hit it yet. Six sabotages, all caught (the arc's control points needed an area check).
+
+Minor, left: a Webcam `device` given as an object compares by identity in the browser and
+differs in the replay only; `MAX_READ` refuses a 5000 × 4000 read on purpose. Unproven: a
+`videoWidth` that changes mid-stream, `play()` failing after `getUserMedia`, and the live
+default locale coming from `LANG` (a Finder-launched app has none).
+
+- **Live camera (ca7c9219):** `--features camera` on latch-net and latch-cli, macOS for now.
+  - AVFoundation capture on a thread of its own; frames come as BGRA, cropped and scaled to the
+    size asked for, as Chrome's crop-and-scale gives them. This FaceTime camera only gives
+    1280 × 720, so a preset alone left it at 720p.
+  - The newest frame is kept; `Net::frame` hands it to the renderer (`Gfx::camera_frame`), which
+    uploads it once into the Webcam's texture, flipped as three uploads a video.
+  - Access: authorized opens; not determined asks (macOS's prompt) and is refused until
+    answered, and the node's 3 s back-off asks again. This Terminal already had access.
+  - Checked live: webcam-kaleidoscope at 640 × 480 through `--png` (the picture right way up, in
+    true colour, cropped not squashed) and `--window` (90 frames). The PNGs were deleted after
+    (people in the room).
+  - The renderer's side has a test (8 sabotages, all caught). The AVFoundation code is checked
+    only live.
+  - Opening waits for the first frame (about 1.4 s here), which holds up the frame loop.
+- **Chrome check, done** (the app on `npx vite`, Snap and Print, once he'd allowed Chrome's
+  bubble):
+  - Webcam showed the camera, and Snapshot captured it on the trigger.
+  - Stop stopped the track, and Play asked again at once (the back-off reset).
+  - Chrome answered a 640 × 480 ask with exactly 640 × 480 from this 720p-only camera, the
+    native camera's crop-and-scale. No console errors.
+- **Found, app-side:** Webcam Snapshot asks for `deviceId: { exact: 'default' }` with its
+  default Camera setting. Chrome refuses that for video (OverconstrainedError, measured), so the
+  node never opens a camera unless one is picked. Webcam itself leaves `'default'` out. It's on
+  `main` too.
+
+---
+
+## 2026-12-16 (night): ICU, webcam and snapshot; 254 nodes, 31 flows (branch `rust-rework`)
+
+He said "make the right calls", so the calls are recorded in `plans/DECISIONS_2026-12-16.md`
+("Calls made 2026-12-16 (night)"). In short:
+- ICU4X: done.
+- The asset contract proposal: accepted.
+- PNG: compared as pixels.
+- The browser-only list: accepted.
+- Audio: on bellowsjs 1.0.0 and route B.
+- No camera prompt.
+- MSRV: 1.88.
+
+- **ICU (e6f62341):** new crate `latch-intl` runs Format Number and Array Sort on ICU4X, the
+  way V8 runs ECMA-402.
+  - V8's locale list is in `native/defs/intl.json`, written by `nativeDefs.test.ts`.
+  - `_semantics/intl.json` checks 38,852 cases. All must match except 13 locales whose CLDR
+    data differs (within a budget).
+  - Vector files now record the default locale (`Clock::locale`).
+  - Completes github-stars.
+- **Webcam and Snapshot:** completes show-guardian, webcam-kaleidoscope, blob-cam,
+  thermal-photo-booth and thermal-snap-print.
+  - The camera is scripted in the tests (`tests/helpers/fakeCamera.ts`):
+    - a story says the camera's size or how asking for it fails;
+    - each ask is logged (`camOpen`), each stopped track (`camClose`) and each frame's upload
+      (`gfxVideo`);
+    - a flow has a 640 × 480 camera.
+  - Native side:
+    - `Net::camera_open`/`camera_close` and `Gfx::video_texture`;
+    - the shared camera, its 3 s back-off and its release are `latch-gfx`'s `Cameras`.
+  - Snapshot draws the texture at its own size (`Op::DrawImageAt`) and mirrors with
+    `Op::Scale`. The raster now takes a scale.
+  - App changes, both small:
+    - Webcam and Snapshot name their textures by node (`createTexture(src, nodeId)`);
+    - the last Webcam to stop clears the retry back-off, so Play asks again at once.
+  - Replays: webcam 94 frames exact, snapshot 271. All 6 webcam flows are exact.
+  - The flow replay's host gained a Store table that answers by the second frame, as the
+    recorder's IndexedDB does (show-guardian's Store).
+  - Sabotage: 21 tried; 17 were caught as they stood.
+    - One gap: Stop must clear the back-off. A story frame now covers it, and it's caught.
+    - Three were redundant code, now removed: the back-off cleared on success, Snapshot's
+      reset on dispose (the engine makes nodes anew at Stop), and a `?? false`.
+    - Texture freeing on dispose isn't observable in the replay.
+  - **No live camera:** no live host opens one, so native Webcam says "Webcam access denied".
+    A real camera (nokhwa or AVFoundation) needs his OK for the macOS prompt.
+  - webcam-snapshot waits: it draws a `<video>` into a canvas, and it completes no shipped flow.
+- **Cruft:**
+  - `native/mutants.out` was tracked by accident (from 8a30c07f); untracked and ignored
+    (e3a314d0).
+  - Removed: `dist/`, old scratchpads, and in the main checkout `dist`, `out`, `coverage` and
+    `dist-electron`.
+  - `cargo clean` after each commit.
+- **CI flake:** Native Replay failed once on live_dmx's "Stop sends a blackout last" (a Linux
+  pty hangup). It passes locally. I tried keeping the pty open, but that broke the serial lock
+  on macOS, so it's reverted. If it recurs, it needs a Linux-side fix.
+- **Next, greedy:** every port left is a model (N7), OpenCV, 3D (decision 3) or audio (N6). Each
+  of mediapipe-face/-pose/-hand, YOLO, live2d, cv-optical-flow, cv-background-subtraction and
+  text-generation completes one flow. synth with audio-output completes 3 and
+  bellows-instrument 5. Audio is accepted (route B), so N6 is the next big step.
+
+---
+
+## 2026-12-16 (close of day): where the rust rework stands (branch `rust-rework`, 98e02528)
+
+- **Done:** 250 of 408 nodes native; 25 of 107 shipped flows run fully native. All of logic,
+  math, string, code, subflows, messaging, conduyt, projection and timing are native. Devices
+  run live on real hardware: MIDI, serial, DMX, BLE, gamepads and now Stream Decks
+  (`--features hid`). Windows, PNGs, Canvas 2D text and shaders are native on wgpu.
+- **Left: 158 nodes, 82 flows.**
+  - audio: 52 nodes (N6), with equalizer and the record nodes.
+  - 3D: 33 nodes (decision 3).
+  - AI models: 24 nodes (N7).
+  - characters, OpenCV, ffmpeg, emulation: 26 nodes.
+  - files, camera and the rest: about 23 nodes (data 3, connectivity 4, inputs 6, visual 6,
+    outputs 3, debug 1).
+  - Some will never be native and are proposed browser-only (`BROWSER_ONLY_2026-12-16.md`).
+- **What "done" means:** every node native or marked browser-only, every flow native or split,
+  and N8 (RUST_REMAINING §2).
+- **Every remaining port waits on a call of his:** `plans/DECISIONS_2026-12-16.md`, in order:
+  1. audio: 34 flows on audio-output alone;
+  2. the 3D route;
+  3. the asset contract, with PNG bytes and the camera (webcam blocks 29 flows).
+  Then ICU, N7, encoders, OpenCV, the browser-only list and audio-code.
+- **Checks only he can do:** hardware (BLE devices, gamepads, Open DMX, a Stream Deck, a Pi).
+- **Open with him:**
+  - The webhid blue-drop bug: report it upstream? Look at `main`?
+  - Offer (don't open) the `main` PRs for Graph's Points clamp and a5a84021's
+    `isRenderTargetTexture` fix.
+  - PRs #34, #35 and #36 are his to merge or close.
+
+---
+
+## 2026-12-16 (late evening): live Stream Decks over USB (branch `rust-rework`)
+
+- **State:** the Stream Deck runs on real decks natively: `latch run <flow> --stream-deck
+  <serial|model|any>` in a `latch` built with `--features hid`. Counts unchanged (250 of 408
+  nodes, 25 of 107 flows). DECISIONS row 10 is struck: it needed no call (the protocol is MIT,
+  like LATCH), only his deck to check.
+- **The protocol** (`latch-net/src/stream_deck/`, no feature): the part of
+  @elgato-stream-deck/core 7.9.0 the app uses, ported with its MIT notice. `models.rs` has every
+  USB model by product id (not the Galleon K100 or the Network Dock, which `requestStreamDecks`
+  can't reach either). `Driver` gives the reports for `fillKeyColor`, `fillPanelBuffer` and
+  `clearPanel`, in the library's order (keys, then encoder lights, then the touch strip). It
+  reads key reports into presses. It writes nothing itself, and a host gives the JPEG encoder.
+  `pad_feature` and `feature_lengths` do the webhid wrapper's padding, with the length read from
+  the device's report descriptor.
+- **Checked:** `tests/unit/vectors/adapters.test.ts` opens every product id through webhid's
+  real `openDevice` on a fake WebHID device (`FakeHid`). The JPEG stand-in is the size, then the
+  pixels. The run is recorded into `_adapters/stream-deck.json`: each packet's length, first
+  bytes and FNV-1a hash, the errors, and the presses. `replay_stream_deck` (latch-nodes
+  `tests/adapters.rs`) matches all 19 models and 11,992 packets exactly.
+  - 28 sabotages: 23 caught at first. Then 2 more were caught with unit tests: an exactly full
+    last packet, and a NaN colour.
+  - 1 was dead code (Studio's grid offset), now removed. 2 are equivalent: a black strip looks
+    the same flipped, and the Neo's light-only keys take the colour path either way.
+- **Found, in the app's library:** webhid 7.9.0 (still the latest) pads a feature report with a
+  copy that stops a byte short. A key colour `[3,6,key,r,g,b]` therefore reaches a deck whose
+  descriptor makes the report longer as `[3,6,key,r,g,0]`, without its blue. That is likely
+  every gen2 deck, though unconfirmed without one. The native padding keeps the blue, and the
+  replay checks that only that byte differs. **His:** whether to report it upstream, and whether
+  to look at Stream Deck colours on `main`. Nothing was filed.
+- **The live host** (`latch-net/src/live_hid.rs`, feature `hid`):
+  - Crates: hidapi 2.6 with `macos-shared-device`, so a deck isn't locked against other apps.
+    jpeg-encoder 0.6 at Chrome's quality (0.9); 0.7 needs Rust 1.87, past the workspace's MSRV.
+    A `hid` build that is handed out owes the IJG notice in its docs (jpeg-encoder's DCT comes
+    from libjpeg).
+  - Each deck gets a thread, behind a small `Port` trait. The thread makes its calls in order,
+    reads keys between them and files each call's end. It is tested with a fake device: order,
+    padding, presses, unplugging and close.
+  - The chooser opens the deck that `--stream-deck` names. `Net::deck_chosen_up_front` makes a
+    deckless node choose without a click: at its first frame, then every 3 s while none is
+    found (DMX's `--serial` pattern). This is unit-tested on the node.
+  - Not checked: real hardware. Also the IOKit, hidraw and Windows details: report ids on reads,
+    feature reports shorter than the descriptor, and whether a second open of the same deck works.
+- **CI:** the protocol and its replay run in CI. The `hid` feature doesn't (on Linux it needs
+  libudev, like `ble` and `gamepad`). This is in the CI follow-up of DECISIONS/RUST_REMAINING.
+- **Next:** his calls in `plans/DECISIONS_2026-12-16.md`; the hardware check for a deck is in its
+  "Checks" list.
+
+---
+
+## 2026-12-16 (evening): Stream Deck native on host deck calls (branch `rust-rework`)
+
+- **State:** 250 of 408 nodes; flows still 25 of 107 (no shipped flow uses a Stream Deck). This
+  was the last of BROWSER_ONLY §4 row J and the last port needing no call of his.
+- **New host calls** (`latch-core/src/net.rs`, a "Stream Decks" section): `hid_supported`,
+  `deck_request` (the chooser) → `DeckInfo { handle, model, buttons, panel }`, `deck_list` /
+  `deck_listed`, `deck_events` → `DeckEvent { Down, Up, Error }`, `deck_fill_key`,
+  `deck_fill_panel`, `deck_clear`, `deck_close`, each answered later through `deck_done`, and
+  `deck_wait` for an action that awaits. Also `local_get` / `local_set` (localStorage: the owner
+  entry). The defaults are a page without WebHID, so a live host has no decks yet.
+- **Where a node is kept:** `Ctx::place()` (`placeOfNode`: its flow and its id there, a
+  subflow's node shared by its instances) replaces `in_flow`; `flow_of_node()` reads it. A new
+  shared hook, `Shared::gc_places(alive)` (`resourceAlive`), runs after `gc` when an edit
+  removes ids, asking `Store::holds(flow, node)`. The replay calls it at Stop with "the story's
+  flow holds the node", as testNode's GC reads the flows store.
+- **The port** (`latch-gfx/src/stream_deck.rs`):
+  - `DeckTable` is the module's state as shared state behind an `Arc<Mutex>`, which the node
+    holds too, for its dispose. Dispose only records the node's place: Stop blanks those decks
+    (`dispose_all`); an edit that removed the node closes its deck without blanking it, as the
+    app's `peekDeck` finds nothing once the node is out of its flow.
+  - The service's promise chains are `Step`s carried on as each call ends, in the order the
+    calls were made: a colour round a key at a time, a panel send, a reopen's listing, then its
+    blank or its closes. A chain touches the deck it started on, by serial, so a deck chosen in
+    its place isn't changed.
+  - `to_colors` moved to `latch-core::colors` (CONDUYT re-exports it). `probe::Probe` is shared
+    within the crate; the pass shader is in `native/defs/node-shaders.json` as `stream-deck`.
+- **Recording:** `tests/helpers/fakeStreamDeck.ts` scripts the library (mocked in both vector
+  runners): `deckPlug`, `deckAllow`, `deckPick`, `deckFail`, `deckKey`, `deckError`, `local`.
+  A call settles at the fake's next apply, so a chain goes a step a frame, and an action's calls
+  settle at once (`acting`). How each waiting call ended is logged before the frame
+  (`deckSettled`), so the replay takes outcomes from the recording rather than recomputing the
+  fake's failure rules, whose timing it can't see. `prepare` now runs per story after the
+  resets (it preloads the library).
+- **Checks:** 8 stories, 321 frames exact (grid included). 46 sabotages: 43 caught, 2 more
+  after adding frames for them (a picture while colours are being sent; a 0.07 s panel gap), 1
+  equivalent (null colours: the page sends null through `toColors` to nothing, as undefined).
+  Three are caught only by unit tests: a reopen for a node an edit removed, an edit's blank of a
+  node still in its flow, and the round's end on a deck with no keys. One story per node can't
+  show those, nor another node's deck blocking a reopen.
+- **His:** a live HID adapter. Either the `elgato-streamdeck` crate (0.14, hidapi, MPL-2.0: a
+  licence call) or a port of the MIT `@elgato-stream-deck/core` protocol onto `hidapi`. Either
+  needs his deck to check (RUST_REMAINING §4 item 7).
+- **Next:** every port left waits on a call of his. They are gathered, ordered by what each
+  unblocks, in `plans/DECISIONS_2026-12-16.md`: audio (34 flows on audio-output alone), the 3D
+  route, and the asset contract with the camera come first.
+
+---
+
+## 2026-12-16 (afternoon): Store native, its table a host call (branch `rust-rework`)
+
+- **State:** 249 of 408 nodes; flows still 25 of 107 (the one flow Store helps also waits on a
+  port earlier in the greedy order). Graph (99b4536c) and Store are pushed together.
+- **CI on 18641599 (LUT FX):** red only because GitHub never gave the mac-arm64 Electron build a
+  runner. Every real job passed, both native replays included.
+- **Why Store:** it was the last data node needing no call of his (BROWSER_ONLY §4, row J). It
+  waited on how a native host keeps values: that turned out to be the same shape as the asset
+  library, a host call answered after the frame.
+- **New host calls** (`latch-core/src/net.rs`): `Net::store_get(id)` / `store_got(ticket)` →
+  `StoreRead { Row(value), Missing, Failed }`, `store_put(id, value)`, `store_delete(id)`. The
+  default answers `Failed`, as a browser without IndexedDB (private mode): values then last in
+  the nodes' cache for the run.
+  - Recorded as calls `storeGet`, `storePut`, `storeDelete`. The fake (`fakeNet.storeTable`,
+    mocked in as `db.store`) takes the row as it stands when asked and answers at its next apply,
+    recorded as the before-event `{ storeGot: [id, value] | [id], failed? }`. A story scripts the
+    table with `{ storeRow: [id, value] | [id] }` and `{ storeOff: true }`.
+  - LiveNet keeps an in-memory table for the run, so a value outlives Stop and the 500-name
+    cache. Where it lives on disk is his call, the same one as where files live
+    (ASSETS_2026-12-16.md); not built.
+- **The node's flow:** `Ctx::flow_of_node()` (`flowOfNode`), set by the engine from the node's
+  expansion origin (its subflow, which the app's flows store holds too) or the running flow.
+  Stories set it with `{ flow: 'F' }` in their first step, which net.test.ts turns into the flows
+  store; the replay reads it from there.
+- **The port** (`latch-nodes-pure/src/data/store.rs`, `store_values.rs`):
+  - `StoreValues` is the module's cache as shared state: least-recently-used past 500 names, a
+    waiting write never dropped. Each entry has a serial, so a read begun for an entry dropped
+    since lands on nothing, as it lands on an orphaned object in the page.
+  - The 200 ms write timer runs on the timer clock, checked as a Store runs and between frames,
+    due-ness rounded to the nanosecond as DMX's is. Stop writes what's waiting.
+  - `Seen::arrive` is `itemArrived`'s rule with Add unwired, now shared with Split, Join and
+    Batch.
+  - Not ported: `forgetFlowValues`, an editor action (a flow deleted).
+- **Grid:** Store is in `NO_GRID`. Its write timer is the page's in the grid, which never fires
+  within a case while the grid's frame times jump seconds, so the two sides would disagree about
+  writes for reasons that aren't Store's.
+- **Checks:** 8 stories, 589 frames exact. 42 sabotages:
+  - 37 caught at first. 3 more after adding stories for them: `'ALL'` on a name holding
+    different values in each scope, and a name changed while Value changes during the read.
+  - 3 of the 40 are caught only by `store_values.rs`'s unit tests: the depth limit (the vector
+    encoder refuses a value deeper than can be kept), a read landing on a dropped entry (needs
+    501 names in one frame), and the timer firing between frames (the replay runs Stop's flush
+    right after).
+  - 2 equivalent: whether answers land before or after the flush, and the page's
+    `!pending.has(id)` check. Every write marks its entry loaded and Read Again refuses while a
+    write waits, so neither can show.
+- **Open:** stream-deck is the last of row J (needs his deck). The rest waits on his §4 calls.
+
+---
+
+## 2026-12-16 (small hours): LUT FX and Graph native, and the asset library as a host call (branch `rust-rework`)
+
+- **State:** 248 of 408 nodes; flows still 25 of 107 (no shipped flow uses LUT FX). LUT FX is
+  18641599 (pushed).
+- **Why this one:** he asked for the native route wherever it's bounded ("shouldn't have to be
+  browser only"). LUT FX was the one node in the asset-contract group that needed no contract to
+  start, and building it settled how a library lookup is recorded (ASSETS_2026-12-16.md, "How
+  it's recorded", now describes what was built).
+- **New host calls:**
+  - `Gfx::data_texture(owner, w, h, rgba)` / `data_texture_free`: a texture of CPU pixels
+    (three's `DataTexture`, first row at the bottom, linear, no mipmaps). Bookkept by
+    `Targets::data` / `data_freed` as `<owner>/data<n>`. The wgpu renderer has it. A GPU test
+    (`a_lut_table_is_read_the_right_way_round`) runs identity and mono tables through the `lut`
+    preset; a flipped table fails it. The preset itself was already in the Chrome pixel check.
+  - `Net::asset_ask(id)` / `asset_answer(ticket)`: `assetStorageManager.getAssetUrl`. The
+    recorders log `['assetUrl', id]` and answer when the fake next applies a frame (as IndexedDB
+    answers after the frame), recorded as the before-event `{ assetUrl: [id, url | null] }`. A
+    story scripts the library with `{ asset: [id, url] }`. A live host answers null until the
+    contract, as a browser without the file does.
+  - The app gained `ThreeShaderRenderer.createDataTexture` (LUT FX used `new THREE.DataTexture`
+    itself), so the fake can log the upload. Same texture, same settings.
+- **The node** (`latch-gfx/src/lut.rs`, the `.cube` parser, looks and pixel layout;
+  `image_fx_lut.rs`):
+  - The table is held as f32, as the app's `Float32Array` (a story level rounds a byte apart
+    otherwise).
+  - A look named like an Object key (`toString`, `__proto__`) throws V8's message.
+  - Loads are promise chains that outlive the node state that began them: after Stop or a new
+    file they still fetch once the library answers, and only their result is dropped. So they
+    live in a shared `Luts`, moved on at each LUT FX run and between frames, and let go of on
+    Stop or delete once they settle. Unit tests cover what the recordings can't see (a dropped
+    load still fetching, then going).
+- **Replay fix:** testNode's `stopNodes` runs every GC with no node left after disposing; the
+  engine's Stop doesn't, and neither did the replay. The first story to render before a Stop
+  showed it (`gfxFree`). The replay now runs it too. RecordedNet also names an unmade fetch when a
+  recording ends one (it was an index panic).
+- **Checks:** 973 frames exact (5 stories with the grid's). 43 sabotages:
+  - 35 caught by the replay, 4 of them after adding cases for them (a `data:` URL, a 300, size 65,
+    lines of four numbers). The f32 one was a weak stand-in, so it was rewritten as the real
+    mistake: the table kept as f64.
+  - 3 only change what's kept: a dropped load kept, Stop not letting go, no pump between frames.
+    The `Luts` unit tests catch them.
+  - 5 equivalent: the CR the trim already takes, a `#` line's key matching nothing, a NaN clamp
+    NaN can't reach, an error already empty, and a "choose" message only a renderer without
+    data textures could show.
+- **Graph** (`latch-nodes-pure/src/debug`): its `_point<i>_x/_y` outputs, which only its view
+  reads, ported exactly as Monitor's are (BROWSER_ONLY §2 had proposed a no-op). Its loop runs to
+  Points by JavaScript's `<`, and the grid gives Points `1e21`, so it's in `NO_GRID`. `NO_GRID` now
+  skips only the generated cases, as its comment always said, so Graph's own stories still run
+  there. 22 cases exact, 5 sabotages caught. Like the app, it doesn't bound Points (the editor keeps
+  it to 1–8): a flow file with a huge count hangs the app's tab and the native run alike. A one-line
+  clamp on `main` would be the fix, then native follows: his call, not done.
+- **Open:** the flows recorder has no library fake (no shipped flow needs it yet). A live host's
+  library waits on his contract call (ASSETS §"His calls").
+
+---
+
+## 2026-12-16 (late night, later): Blob Track native, and CI red on Console (branch `rust-rework`)
+
+- **State:** 246 of 408 nodes; flows still 25 of 107. DMX Out pushed (33282e50).
+- **CI was red on 6e881517 (Console), my miss.** The registry check refuses a node with no
+  outputs unless its entry says where its values go, and Console's entry didn't. I had replayed
+  the vectors but not run the whole Rust suite before pushing. 2f654f05 marks it
+  (`no_outputs("it prints through the host")`). The printer push's red was only a cancelled
+  mac-arm64 Electron build, superseded by the next push.
+- **Blob Track** (`latch-gfx/src/blob_track.rs`, with the other overlays):
+  - Its 80-wide analysis grid is a second `Canvas2d`, drawn and read back with `get_image_data`
+    as the Thermal Printer's picture is. The recorders answer the read with noise named by its
+    number, so the grid, the blobs, their ids and the drawing over them all replay exactly.
+  - The running background is a `Vec<f32>`, as the app's `Float32Array` (each luma rounded as
+    stored); distances are V8's `Math.hypot` (`js_hypot`); labels go through `tech_label`.
+  - Stories (`node.vectors.ts`): motion at three sensitivities, bright and dark, every box
+    style, line kind and label; few large blobs and the 64 cap; tall and wide sources (the grid's
+    rows, its 8-row floor, the background starting again); no source after a publish; ids carried
+    to the nearest blob within reach; Changed quiet while one blob is kept; motion starting over
+    after a dark frame. 856 frames exact (329 cases with the grid's).
+  - 30 sabotages, 29 caught. The miss is the luma compared unrounded: f32 and f64 differ by under
+    1e-5 against thresholds of 8 to 60, which noise frames can't show. It stays f32, as the source.
+  - Its `node.test.ts` mocks the overlay module, so it skips recording.
+- **Docs:** BROWSER_ONLY §4 had gone stale (26 of its planned nodes are native since it was
+  written): struck through, and §5 notes its flow counts are from then.
+
+---
+
+## 2026-12-16 (late night): Console and DMX Out native (branch `rust-rework`)
+
+- **State:** 245 of 408 nodes; 25 of 107 shipped flows run natively (dmx-breathing-light is new,
+  its last node DMX Out). Console (6e881517, pushed) prints through `Net::console_log`, recorded
+  as `consoleLog` calls through a one-line `services/debugPrint.ts` (59 cases exact, 5 sabotages).
+- **DMX Out** (`latch-nodes-pure/src/outputs/dmx_out.rs`, beside its frame helpers and DMX
+  Fixture; the pure crate already holds nodes that use the host, as Console and Pointer do):
+  - `Net` grew Web Serial's port objects: `serial_ports` (`getPorts`), `serial_port_usb`,
+    `serial_port_open` with options, `serial_port_break`, writes and flushes that may stay
+    pending (`SerialIo`), abort, close, `kiosk`, and `serial_chosen_up_front`.
+  - The node's promises are jobs on each port's queue (`onPort`), run after the executor's
+    outputs, the ports taking turns a step at a time as the microtask queue interleaves them.
+    The recordings pin the order: a port let go of flushes, the new one opens (and, if that
+    fails, looks for the replugged interface), then the old one closes. Timeouts are on the timer
+    clock (total time); a reading the browser takes between frames is the page's clock, kept as
+    an offset.
+  - State lives in a shared `Dmx` (chosen ports kept across Stop, as the app's module map;
+    Stop's blackout and close outlive the node; a deleted node's port stays taken until any
+    choose, as `resourceAlive` is only asked then).
+- **Recording:** the scripted serial (`fakeSerial.ts`) has numbered ports the page may use (USB
+  ids, `setSignals` or not, held open elsewhere), hanging writes, per-port open failures and kiosk
+  mode. A step can `stop` (Stop and Play, once its time's timers have fired: the native replay
+  calls `between_frames` then `dispose_all`), and a node's action is recorded as the frame's
+  `actions`, replayed as a press. Port stories run in a flow, with the flow's session token drawn
+  before any frame. DMX Out's own `node.test.ts` mocks its ports, so it skips recording.
+  Eight stories, 589 frames exact (208 cases with the grid's), plus a delete test in
+  `net_stop.rs`. 14 sabotages of the node, all caught (Open DMX's 30-a-second cap only once a
+  story had a frame between the two intervals), 3 of the delete path and 2 of the live one. The
+  saved `usb` is data the node reads without a control, listed with EEG Classify's `model` in
+  the grid's table check.
+- **Decided, against the plan's proposal (B.2):** a native run is not a kiosk. `latch run
+  --serial <path>` stands for the click, as it does for Serial Port and CONDUYT Board, so a flow
+  chosen on another machine (or never) drives the interface the operator named. Kiosk adoption is
+  ported and replayed, and a live host answers no. Say if you want it the other way (a native run
+  adopting only the saved `usb`).
+- **Live:** 8N2 at 250,000 baud on the `--serial` port, Open DMX's break by `set_break`, flushes
+  (`tcdrain`) bounded at a second, writes at 100 ms; `latch run` sends Stop's blackout as it ends.
+  `live_dmx.rs` drives a pseudo-terminal and reads the frames and the blackout. **Needs your DMX
+  interface:** the break above all (a pseudo-terminal has none), and whether your ENTTEC's driver
+  takes 250,000 baud.
+- **Next:** blob-track on canvas read-back; stash coverage; then everything left waits on your §4
+  calls (ICU, Store, N6 audio, N7 models, cameras).
+
+---
+
+## 2026-12-16 (night): the Thermal Printer native, on canvas read-back (branch `rust-rework`)
+
+- **State:** 243 of 408 nodes (the Thermal Printer). His call on §4.11: "do the thing that makes
+  this possible to do, shouldn't have to be browser only", so the printer composes its picture
+  natively on `latch-canvas`.
+- **Reading a drawn canvas back** (the printer's `getImageData`; no node needed it before):
+  - fakeCanvas takes a reader from the recorders. Each read logs the canvas's calls since its last
+    read as `['gfxCanvasRead', n, ops, rect]` and holds xorshift noise seeded `canvas#n`; the
+    `ImageData` travels as `image-data#n`. The replay host makes the same noise, so everything the
+    node does with the pixels (dither, bytes, chunks) replays exactly.
+  - Arguments are taken as Chrome 150 takes them, measured there: `[EnforceRange] long` with its
+    three messages (not a long, infinite, out of range), a zero side an `IndexSizeError`, a
+    negative side reading the other way, a huge read the `RangeError` (past 64 MB on both
+    sides). A refused read is logged with its message and takes the pending calls all the same,
+    since the app's canvas is shared by every printer.
+  - Natively `Canvas2d::get_image_data`, `Gfx::canvas_read` (the renderer crops `latch-canvas`'s
+    picture), and `Gfx::texture_version` / `is_render_target`, which the printer compares. The
+    fake's textures now carry three's `version` (bumped at each canvas upload) and
+    `isRenderTargetTexture`.
+- **Image smoothing in `latch-canvas`**, measured on 11 new Chrome pictures (`printer-*`: a test
+  card shrunk and grown at each quality). Chrome draws a canvas grown at 'high' with Skia's
+  bicubic and everything else bilinear, with no mipmaps even shrunk 3.3×. Every one lands within
+  1 of Chrome's. The printer's text is 13–15% lighter natively, as all glyph edges are (Core
+  Text's smoothing); growing the outlines evenly doesn't close it, so it's bounded like the other
+  text pictures.
+- **The node** (`latch_net::ble::printer::node`): compose (shared canvas, as the app's module
+  has), the adapter (transport resolution with name and protocol preferences, the last resort),
+  paced 100-byte chunks with cat-printer pauses, presses that wait, feeds, reconnects. Six net
+  stories on fake printers of every language: a slow link, a drop mid-print, refused writes, a
+  refused read, unbinding, a still picture and a size-less one. 843 cases, 1823 frames, all exact;
+  12 sabotages, all caught (one only after the fix below). Its `node.test.ts` mocks the adapter
+  and canvas, so it skips recording as Buzz's does. A node's stories now get 30 s: the printer's
+  274 frames take about 4 s alone and passed the 5 s default under a loaded whole-suite run.
+- **Found on the way:**
+  - `strict_eq` compared two handles (`Value::Opaque`) as different objects, so a texture never
+    matched itself natively, where the app sees the same texture object. The printer would have
+    re-read a still picture ten times a second. A handle now names one object. The live-source
+    sabotage went uncaught until then, and no story had a still texture: stories can now script
+    one (`{ texture: [name, w, h, 'image'] }`, `{ textureUpload: name }`).
+  - Stop now lets the app's two printer canvases go (a lifecycle in `node.ts`), so each recording
+    starts on a fresh one, as native does. It also frees them at Stop.
+  - a5a84021 (app): the preview froze on a shader's picture, because three r184 gave render
+    targets a sized `image`; `isLiveSource` now asks `isRenderTargetTexture`. This bug is on `main`
+    too, and is worth a small PR there (not opened).
+  - 99dc049f: new subflow ports at heights 0 and -0 kept the file's order in the app (V8's sort);
+    native put -0 first.
+- **Audit of the load sync** (an independent read):
+  - The signature hashes id, name, type and nodeId, where the app stringifies the whole records.
+    Both move together: nothing writes a subflow's port records while it runs, so extra keys or
+    their order in a file never change mid-run. Left as is.
+  - `update_graph` always syncs (latent).
+  - A flow saved without an id gets a nanoid in the app (`flowDoc.ts`, `doc.flow.id || nanoid()`)
+    but kept `""` natively, so an unconfigured Subflow (`subflowId` '') would have run it. Fixed:
+    natively it's `(no id) #<position in the file>`, which nothing a file names finds and a file
+    read again keeps. No recorded or shipped flow lacks an id (scanned); a unit test, sabotaged.
+  - `fresh_id` collisions are documented.
+  - `subflow-sync.json` only checks a load with an empty stash; the stash, the wire restore and
+    takes-many aren't checked against app data yet.
+- **Next:** the remaining §4 items are his. What's mine and left: stash coverage in
+  `subflow-sync.json`; Blob Tracker after the camera (F).
+
+---
+
+## 2026-12-16 (afternoon, later): the load sync, and the thermal printer's bytes (branch `rust-rework`)
+
+- **State:** 242 of 408 nodes, 24 of 107 shipped flows, all 44 recorded flows exact. No new node:
+  the sync changes what files out of step with their subflows run, and the printer's half is
+  library code its node will use.
+- **The load sync:** the app runs `syncSubflowPorts` and
+  `syncSubflowInstances` on every load and after an edit that changes a node's choice of subflow
+  (`App.vue`'s watcher on `subflowPortsSignature`). The flow recorder and native didn't, so a file
+  out of step with its subflows ran differently from the app. Measured: `subflow-budget.latch`'s
+  Replicator had saved `_dynamicOutputs` of `sum` alone, so its `frac` output was missing from the
+  recording. Now:
+  - The recorder installs the same watcher, and lets an edit settle before the next frame, as an
+    edit in the editor settles before the next animation frame. It also forgets removed wires
+    between recorded flows (`forgetAllPrunedWires`, a new export: 13 recorded flows share the id
+    `main`).
+  - `latch_core::subflow_sync` ports both syncs, including the stash that brings a removed wire
+    back with its port. The store syncs on load and on `update_graph`; on `update_flow` it syncs
+    only when the signature changes; it does not sync on a rebuild after a write. `subflowDefault`
+    moved to `latch_core::subflow_default`, since the Subflow Input node, the expansion and the
+    sync all read it. `FlowNode.y` and `Port.name` are new, because the sync orders new ports by
+    height and labels them.
+  - `native/defs/subflow-sync.json`: the app writes what its load leaves of every flow file with
+    subflows, and Rust checks against it. A port id the app has to make is random (`nanoid()`), so
+    both sides write it as `(new)`. Only an input port gets one in the recorded flows, so no
+    recorded output is keyed by a random id.
+  - `subflow-sync.latch`: a file out of step with its subflows, then edited. Among the edits, a
+    node switched to another subflow and back; a single input wired anew, which keeps its wire
+    out; an input that takes many; a missing subflow; and an edit that doesn't sync. All 44 flows
+    replay exactly.
+  - 18 sabotages; 15 caught on the first run. Two of the misses had no case, and the flow has one
+    for each now: `inst2`, a node out of step in its inputs alone; and `e14`, a wire that comes
+    back though its single input is wired again, because the other wire (`e13`) was there when it
+    went. The store's unit test checks the second as well. The third miss, syncing on the rebuild
+    after a write, changes nothing, because no write while running moves the signature. A scene
+    leaves out `subflowId` (presets.ts: "no preset or scene holds it"), a recall writes only the
+    running flow's nodes, and port nodes never write their own data. `rebuild_from_store` says so.
+- **Thermal Printer's bytes:** `latch_net::ble::printer` ports `escpos.ts` (`monochrome`: four
+  dithers on grey levels kept as a `Float32Array` keeps them) and `printerProtocols.ts` (`buildJob`
+  and `feedJob` for ESC/POS, Phomemo, cat, MXW01, YHK and LuckPrinter, the CRC, `catFlowControl`
+  and `protocolFromName`). Numbers become bytes as a typed array takes them. Where the app would
+  run out of memory, native stops early: an endless MXW01 feed stops at the 65535 rows its request
+  can count.
+  - `native/defs/printer-jobs.json` (the app writes it) holds 1,000+ cases: seeded pictures, a
+    ramp of every grey and two flat greys (where single precision decides a dot), a 300-row
+    column, every protocol over Darkness and Feed's edges (`NaN`, out of range, halves), Flip and
+    density, feeds, pause notifications, and names. All exact.
+  - 24 sabotages: 20 caught at first. Three needed cases, which the table has now: the grey
+    pictures, and the column for Phomemo's 255-row blocks. The fourth, the cat energy's floor of
+    256, can't be reached: Darkness is at least 1%, so the energy is at least 655.
+  - The node isn't native. Every print starts from pixels Chrome's canvas composes, which the
+    recorder can't make, so it's his call (`RUST_REMAINING` §4, 11). If native composes on
+    `latch-canvas`, the node's own logic ports on the existing BLE layer: transport choice, a
+    press waiting while it connects or prints, 100-byte paced chunks, waiting while a cat printer
+    pauses, and the MXW01's data characteristic.
+- **Next:** with Scene Morph, the sync and the printer's bytes done, every item left in
+  `RUST_REMAINING_2026-12-15.md` waits on one of his calls (§4).
+
+## 2026-12-16 (afternoon): Scene Morph, and the engine keeps the store's flow (branch `rust-rework`)
+
+- **State:** Scene Morph is native: 242 of 408 nodes. Still 24 of 107 shipped flows (no shipped
+  flow uses Scene Morph). Its two hand-written flows replay exactly in the app's recording, as do
+  all the others.
+- **Commits** (not pushed when written): cd3c9b7a (the trust rules), cdd9fbe3 (Scene Morph and
+  the engine), and the docs and sabotage follow-up after it.
+- **Why the engine changed:** Scene Morph moves controls on *other* nodes and Recall A writes
+  into the flow, so the engine needed the flow as the editor's store holds it. The pieces, each in
+  its own module:
+  - `latch_core::trust`: what a scene, preset or control write may set (`isPresettable`,
+    `safeDynamicControls`, the secret-id pattern), and the code-key rules the engine already had.
+    The app writes its answers into `native/defs/scene-trust.json` (every definition's controls,
+    plus crafted ids that cross each rule); the Rust is checked against all 5,000+ of them.
+    Definitions now carry `password` for a password field.
+  - `latch_core::scenes`: the flow's scenes as a load keeps them, `findScene`, `interpolate`,
+    `morphScenes`, and the presets store's filters, through a `SceneView` the engine gives each
+    node (`ctx.scenes()`).
+  - `latch_core::store` (private): the running flow and its subflows, migrated as a load leaves
+    them (migration moved out of `Graph::build`), every write to node data in them by
+    `applyNodeData`'s rules. The graph is built from it.
+  - `Request` replaces `OwnRequest`: overrides on any node, a commit, a data write. A node's
+    dispose can hand back overrides it set (`Node::release_overrides`); Stop and removal clear
+    them.
+- **What the app does, measured from its recording (not assumed):**
+  - A write to a node of the flow is seen at once, even later in the same frame: the browser runs
+    the store's own node objects. A copy inside a subflow sees it when the frame ends.
+  - A write to a Subflow or Replicator node rebuilds the graph *as soon as the writing node
+    returns*: Vue's watcher runs in the microtask before the frame loop's next `await`. The rest
+    of the frame runs the old snapshot of nodes, skipping removed ones, with their frame-start
+    data but read through the *new* wires. A Replicator shrunk mid-frame lists its removed copies
+    as `undefined` for that frame. Native does exactly this now (`Engine::run_all`).
+  - A removed node shows its last outputs until Stop (`getNodeOutputs`); `Engine::outputs` now
+    does too.
+- **Harness:**
+  - The flow recorder connects the presets store, as `App.vue` does.
+  - `Ported::by_flows` marks a node whose recorded cases can't replay alone (Scene Morph's TS
+    test fakes the store). The flow replay asserts a recorded flow runs each such node.
+  - `Engine::update_flow` is a graph edit that keeps the engine's subflows (with their writes),
+    as the editor's store keeps them; the flow replay uses it.
+- **Checked:**
+  - `scenes.latch`: 120 frames, two morphs over each other's targets, every lookup form, a held
+    Recall firing once its scene exists, Stop, deletion, a target deleted and restored.
+    `scenes-subflows.latch`: Recall writing a Subflow node's parameter and a Replicator's count
+    (mid-frame shrink included). Both exact.
+  - 15 sabotages, one at a time, across the trust rules, scenes, the store's write rules, the
+    engine's write timing and Scene Morph (trig read while a scene is missing, overrides kept on
+    Stop or removal, a mid-frame rebuild moved to the frame's end, copies running new data, a
+    write changing a node's type or enabling code, among others): all 15 caught.
+  - Whole native workspace tests, clippy, fmt, vue-tsc and the whole-repo eslint: clean.
+- **CI was red on the LLM push (93474993), now fixed:** `llm-json/node.test.ts` runs WebLLM over
+  a scripted GPU engine. CI records vectors from the whole unit suite (`npm run test:unit`), so it
+  recorded those runs, and native, which has no WebGPU, can't replay them. My local recordings
+  only ran the vector suites, which is why this didn't show here. The file now opts out of
+  recording (`skipFile`), as the other files that mock what an executor calls do. Before a push,
+  record and replay with the whole unit suite (`LATCH_VECTORS=… npx vitest run`), as CI does.
+- **The load sync:** done after Scene Morph; see the next entry up.
+
+## 2026-12-16 (midday): I.1, the LLM nodes and a live AI Endpoint (branch `rust-rework`)
+
+- **State:** LLM and LLM → JSON are native: 241 of 408 nodes. They replay exactly (915 and 942
+  cases). `latch run --connections` now runs AI Endpoint connections with the app's own chat code.
+  Still 24 of 107 shipped flows: no shipped flow is LLM-on-an-endpoint alone (llm-poem uses
+  text-generation).
+- **Commits** (not pushed when written): b3e992a2 and a5ce71eb (LLM), 4971ed1a (LLM → JSON),
+  214656a4 (the app's side), 08a4b90d (the live AI Endpoint), b4974245 (harness), 678d0737 (docs).
+- **The pieces:**
+  - `latch_net::chat` has one file per TypeScript file:
+    - `engines` is `chatEngines.ts`;
+    - `runs` is `chatRuns.ts`, kept through Stop and dropped on delete, as in the app;
+    - `webllm` is the WebLLM service in a browser without WebGPU;
+    - `llm` is the LLM node.
+  - LLM → JSON is `latch_code::llm_json`. Its shape checks and loose JSON reading are the app's own
+    (`shape.ts`, `@hackbuild/structured`), bundled as `structured.js`.
+  - The app side: an AI Endpoint's chat moved out of `AiEndpointAdapter` into
+    `aiEndpointChat.ts`, which imports nothing of the connection's. The adapter keeps the
+    connection and its engine cache.
+  - The native side: `aiEndpointChat.ts` and `@hackbuild/chat` are bundled as `ai_endpoint.js`,
+    run in QuickJS with one runtime per connection on its own thread. The host supplies:
+    - `fetch`: ureq, the body handed over read by read;
+    - a streaming `TextDecoder` that holds back a split character and drops a leading BOM;
+    - `URL`'s host, from the `url` crate.
+  - The seam is `latch_net::chat::host`, because latch-net can't depend on latch-code.
+    `latch-cli` plugs the chat in through `LiveNet::with_chat`.
+  - A dialled endpoint is connecting until the next frame starts. Then it is connected if it has
+    a URL and a model, an error if not (`doConnect`).
+- **Findings about the harness:**
+  - **Leak between node types.** In a whole-suite recording, LLM's stories started on what LLM →
+    JSON's had left. Node ids repeat across node types (`net-0`, `grid-0`), and the harness reset
+    was only Stop, which keeps chat states, as the app does. Recording one node at a time hid
+    this. Fix: `freshNodeState` stops, then garbage-collects every lifecycle with no node left.
+    The whole suite now replays exactly.
+  - **happy-dom's Event constructor reads `performance.now`** (it fired on the abort event). The
+    recorder now ignores reads from there.
+  - **The chat engine binds `fetch` when it is made**, and the adapter caches the engine. So the
+    adapter recorder stubs fetch once per case and routes each request to the turn that is
+    running.
+- **Checked:**
+  - **LLM and LLM → JSON:** 19 sabotages; 16 caught at once. Stop now has unit tests (ChatRuns'
+    stop and gc). The temperature default now has a story frame. One mutant can't be caught:
+    Loading and Generating both read as `generating`.
+  - **AI Endpoint replay:** 14 cases, 18 replies, all exact, including:
+    - bytes that aren't UTF-8;
+    - a BOM split across reads;
+    - a refused schema staying off;
+    - Anthropic's events;
+    - a key scrubbed from a 401.
+  - **AI Endpoint sabotages:** 9 caught by the replay, and 2 on the abort paths caught by unit
+    tests.
+  - **End to end:** `live_ai_endpoint.rs` runs both nodes through the binary against a streaming
+    server.
+  - **Gates:** full replay, clippy, fmt, `eslint .` and vue-tsc are clean.
+- **Not native:**
+  - A picture sent to an endpoint: LLM's Image input needs a JPEG encoder, as
+    `canvas.toDataURL('image/jpeg')` makes. Image Captioning and Vision-Language on an endpoint
+    (`ask`) need the same.
+  - Character Chat, which needs its character wasm and assets.
+  - Agent: it edits its own flow and asks the person before each change. It belongs to the
+    editor, so it is a browser-only candidate.
+- **Next:** the in-page models (I) need ort, the ONNX exports and the asset contract, all his
+  calls. Work that needs no call from him:
+  - Scene Morph: the flow's saved scenes, applied through native overrides.
+  - Thermal Printer: its protocols in `printerProtocols.ts`. Needs his hardware check after.
+  - The image path to an endpoint, once we agree how close to Chrome's JPEG it has to be.
+- **Waiting on him:** as before, including §4 item 10 (bellowsjs 1.0.0 and the C++).
+
+## 2026-12-16 (late morning): the bellows-theory timing nodes; recording past a thrown frame (branch `rust-rework`)
+
+- **State:** G's first step is done. Scale Quantize, Chord, Progression, Arpeggiator, Melody
+  Walk, Cellular Rhythm, Chord Detect and L-System Melody are native, replaying their vectors
+  exactly (12,000+ frames). 239 of 408 nodes; still 24 of 107 shipped flows, since the flows they
+  feed also need audio, but Bellows Instrument would now complete 5. Commits cc7174ff, b1787341,
+  253f73f1, not pushed when written.
+- **The pieces:**
+  - The C++ bellows is the DSP only; the theory exists only as bellowsjs's TypeScript. It is
+    ported as `latch-nodes-pure/src/bellows/`, one file per bellowsjs source file (prng, notes,
+    scales, chords, voicelead, progressions, markov's melody helpers, lsystem, automata, arp),
+    and `timing/theory.rs` is the app's `bellowsTheory.ts` (`getScale`) plus the `clamp` the
+    node files share.
+  - Numbers stay JavaScript's, because the nodes hand bellows raw control values: a root of 1.5
+    gives fractional pitch classes and an `undefined` In Scale; `SCALES['constructor']` is
+    `Object.prototype`'s, gets past bellows' checks and throws on the next array method, worded
+    as the minified bundle words it (`s.slice is not a function`); a string transpose
+    concatenates; `Object.keys(CHORD_TYPES)` puts '6', '7', '9', '11', '13' first, which decides
+    Chord Detect's ties.
+  - L-System Melody keeps 4096 units of the grown string, so the port counts each generation's
+    length (throwing where V8's `join` would) and writes only the kept prefix, never building a
+    string a rule like `A=AAAA` blows up.
+- **Two findings about the harness:**
+  - `getScale` caches by `${root}|${name}`, so a numeric root and the same digits as a string
+    share an entry: `'0'` (which throws as a note name) reads what an earlier `0` built,
+    anywhere in the process. Recordings depended on node order; the stories' `prepare`
+    (`__loadTheoryForTest`) now empties the cache. Left as it is in the app (no option offers a
+    numeric root).
+  - The grid ended a case at its first throw, and the replay stopped to match, but the engine
+    runs a node again the next frame on the state the throw left. Each grid frame now has its
+    own `try` and the replay goes on past a recorded error: 505 frames in 16 nodes now follow an
+    error, all exact. The network stories still stop at a throw (their nodes rarely throw).
+- **Checked:** 8 of 8 sabotages caught (CHORD_TYPES order, NaN seed equality, Cellular Rhythm's
+  skipped Reset read, Melody Walk's rng swapped before a refused rebuild, inherited scale names,
+  the 4096 cut, controls clamped as numbers, Progression's reset). Two were missed at first and
+  led to the harness change and a story moved onto a clock edge. Full replay, clippy, fmt,
+  `eslint .`, vue-tsc clean.
+- **Next, and a question for him:** the rest of G is audio (N6). Starting it showed the app's
+  bellowsjs 0.5.2 plays TypeScript DSP; the C++ that native FFI would run is what 1.0.0 boots
+  on. So G waits on two of his calls (the remaining plan, §4 item 10): the app on bellowsjs
+  1.0.0, and vendoring bellows' C++ (or a submodule). Meanwhile: I's endpoint path (the LLM
+  nodes' "Your endpoint" engine over an AI Endpoint connection in `--connections`).
+- **CI:** the mac-arm64 Electron build was cancelled on the last three runs without starting
+  (no runner in 15 minutes): GitHub's macOS queue, not the code. Every test job passed.
+- **Waiting on him:** as before, plus §4 item 10.
+
+## 2026-12-16 (morning, later): Canvas 2D E.5, the overlays drawn by the renderer (branch `rust-rework`)
+
+- **State:** the CANVAS2D plan is done. With `--features gpu` (and `window`), Text Overlay and
+  Tracking Overlay now draw: `latch run --png` and `--window` show their pictures. Node and flow
+  counts unchanged (231 of 408, 24 of 107): the overlays were already native, drawing nothing.
+- **The pieces:**
+  - `latch_canvas::Canvases`, a host's canvases without the GPU: surfaces by id with their
+    owners and textures, the one `Fonts` (loaded at the first canvas that draws or measures,
+    ~230 ms), and the sources: a `drawImage` naming another canvas's texture draws that canvas
+    as it stands (`drawableOf`); anything else is the host's to read back.
+  - `latch-gfx`'s renderer implements `Gfx::canvas_*` on it. A render target or upload a canvas
+    draws is read back and flipped top first (`renderToCanvas`); a canvas uploads flipped and
+    unpremultiplied (three's canvas texture: linear, clamped, no mipmaps). `put_texture` and
+    `read_texture` are now shared with `upload` and `read`.
+- **Checked:** unit tests on both sides (chained canvases, host sources, orientation both ways,
+  resize, free); 4 of 4 sabotages caught. By eye: muse-brain-states with a typed caption, the
+  native PNG beside the app's own overlay canvas taken from Chrome: same box, glow and text
+  placement; glyphs a little lighter natively (Core Text's smoothing, as in E.4).
+- **Not done:** Tracking Overlay's pictures need MediaPipe's landmarks, which nothing native makes
+  yet, so only its logic and raster are checked, not a flow. Colour emoji still draw nothing.
+- **Next:** the remaining-work plan (`RUST_REMAINING_2026-12-15.md`): with E done, what the flows
+  wait on next (3D, the asset contract and the camera are his decisions).
+- **Waiting on him:** unchanged.
+
+## 2026-12-16 (morning): Canvas 2D E.4, text, measured and drawn as Chrome does (branch `rust-rework`)
+
+- **State:** node counts unchanged (231 of 408, 24 of 107 flows). The overlays' text is ready in
+  `latch-canvas` but drawn by no host until E.5. Commits:
+  - 8651f52f, the Chrome text table (`native/defs/canvas-text.json`: 111 font strings, 275
+    measures, Chrome 150 on macOS) and the `font` shorthand;
+  - 5c2f88d2, fonts, shaping, metrics and `fillText`;
+  - bbeea1aa, four text pictures in the pixel table;
+  - the docs commit after them.
+- **What `latch-canvas` gained**, by concern:
+  - `font`: the `font` shorthand as Chrome reads it (cssparser's tokenizer).
+  - `fonts`: `Fonts`, the system's faces (fontdb), a family list resolved as Chrome on macOS
+    resolves it (the generics measured), CSS face matching, variable faces at the weight and
+    size, Skia's synthetic bold, and Core Text's fallback by the primary face's class and
+    script. Tables are read from the file per table (Apple Color Emoji is 180 MB). Elsewhere it
+    takes fontconfig's generics, unmeasured.
+  - `text`: a line split by bidi, script and face, shaped by harfrust 0.16 as Blink drives
+    HarfBuzz, with Blink's `TextMetrics` and the glyphs' outlines for `fillText`.
+  - `Surface::apply` and `measure` take `&mut Fonts`, which a host keeps (loading the system's
+    faces takes about 230 ms).
+- **Why not cosmic-text** (the plan of record named it): its harfrust 0.2 drops a variable face's
+  GPOS deltas (bold SF's kerning was off), and its fallback, layout and rasterizer aren't Blink's.
+  Its parts are used directly instead. Recorded in the plan.
+- **Checks:** every measure exact but the ink's box, within 1/4096 px (Chrome reaches it through
+  Core Text's variable outlines in single floats); the font grammar exact but viewport units and
+  `calc`. Text pictures: layout agrees, edges bounded. Core Text's font smoothing makes glyphs
+  ~0.3 px fatter a side, and Skia's mask gamma depends on the text's colour; Chrome on Linux
+  does neither. Off macOS both text checks print that they skip. 6 of 6 sabotages caught (a
+  pixel's shift, unrounded advances, the mono fallback, the taller Mac fonts, the small-font
+  rule, `larger`). clippy, fmt, eslint and the table guard clean.
+- **Not ported:** drawing colour emoji (measured right, drawn as nothing), synthetic oblique,
+  `font-stretch` (normal-width faces are taken), `direction`, `letterSpacing` and the text
+  settings no overlay sets. The Core Text probes are in `docs/agents/spikes/coretext-2026-12-16/`.
+- **Next:** E.5, surfaces in the wgpu renderer (`latch-gfx`, feature `gpu`): keep a `Fonts` in
+  the host, read a texture source back, apply the ops at publish, upload with `flipY`; then
+  `latch run --png` on muse-brain-states.
+- **Waiting on him:** unchanged.
+
+## 2026-12-16 (early): Canvas 2D E.3, the raster, checked on pictures from Chrome (branch `rust-rework`)
+
+- **State:** node counts unchanged (231 of 408, 24 of 107 flows); the overlays still draw no text
+  natively. Commits:
+  - b098ca37, CSS colours as Chrome's canvas reads them (455 cases, 0 wrong);
+  - f99e3f4e, `latch-canvas`'s `Surface`: the drawing state, paths, shadows, compositing, images;
+  - f6d37542, the pixel table and what measuring it changed.
+- **What `latch-canvas` is now** (layer 3 of the CANVAS2D plan), modules by concern:
+  - `state`: the drawing state and each setter's rules from the standard (ignored values).
+  - `path`: the current path; arcs sweep as Blink's `AdjustEndAngle`.
+  - `coverage`: each pixel's coverage by a path, the exact area, nonzero. A stroke is the
+    outline tiny-skia's stroker makes, filled.
+  - `blur`: shadows' Gaussian. `blend`: the four non-separable modes. `color`: CSS colours.
+  - `surface`: the ops in order onto a tiny-skia pixmap. tiny-skia only composites and samples
+    images.
+  - `latch_core::canvas::Op::from_value` reads an op back from its log form.
+- **The Chrome table:** `native/defs/canvas-pixels/`, 56 cases (`tests/chrome/canvasPixelCases.ts`),
+  PNGs with their source images, 388 KB. `tests/pixels.rs` compares premultiplied pixels: within
+  2, except the listed pictures with edges, each with its bound and why. A listed picture that
+  comes into line fails until it's taken off the list. `chromeTables.test.ts` fails on cases
+  changed without a new recording.
+- **What measuring Chrome 150 on this Mac settled** (details in the plan, step 3):
+  - Edges can't be matched pixel for pixel. Chrome (Graphite) anti-aliases rects and circles
+    analytically and other paths with 4× MSAA, and other GPUs differ. Exact area is what both
+    approach: each picture's total coverage agrees to within 1% of an edge pixel.
+  - tiny-skia's own AA quantizes to quarters and draws 1 px strokes as hairlines without joins
+    (missing corners). Its `clip_color` tests the wrong channel (hue/color 20 levels off).
+  - Shadows: σ = blur/2 capped at 128; kernel weights integrated over each pixel; the shape's
+    drawn alpha. All shadows are within 2, small and huge blurs included.
+  - `clearRect` isn't anti-aliased. Images at whole-pixel rectangles are exact, scaled up or far
+    down. `drawImage` at fractional edges isn't matched (Chrome AAs two edges and snaps two);
+    no node draws one.
+- **Checks:** latch-canvas's unit tests and the pixel check pass; 24 of 24 sabotages caught (one
+  equivalent arc branch rewritten away, with a test of where a long arc ends); clippy and fmt
+  clean; eslint clean on the new TS. CI's last failure was a macOS arm64 runner never acquired
+  (every code job passed).
+- **Next:** E.4 text (the font shorthand, families and widths measured in Chrome), then E.5
+  (surfaces in the wgpu renderer; `latch run --png` on muse-brain-states).
+- **Waiting on him:** unchanged.
+
+## 2026-12-16 (late night): Canvas 2D E.1–E.2, the overlays; EEG Classify, completing Muse Brain States (branch `rust-rework`)
+
+- **State:** 231 of 408 node types native (+3), 24 of 107 shipped flows (+1, muse-brain-states).
+  Commits:
+  - a3ba9144, the plan `CANVAS2D_2026-12-16.md`;
+  - de2a3120 and b0057735, the overlays;
+  - aed6c52f, their docs;
+  - c21c6b69, EEG Classify.
+- **Canvas 2D, E.1 and E.2** (the plan's three layers: calls, nodes, pixels):
+  - *Recording (E.1).* A node's 2D canvas is recorded as the calls it makes. `fakeCanvas.ts` logs
+    every call and property set. Each upload is one `gfxCanvas` entry with the texture it became.
+  - `measureText` answers by formula: UTF-16 length × px × 0.6. px is the first `px` word that is
+    a finite, non-negative number. An invalid font is ignored, as the browser ignores it. Layout
+    therefore replays exactly, and real glyph widths are left to the raster.
+  - *Nodes (E.2).* `latch_core::canvas::Canvas2d` hands the calls to the host in order
+    (`Gfx::canvas_*`). `latch-gfx` has `overlay` (`overlayCanvas.ts`), `text_overlay` and
+    `tracking_overlay`. The skeletons come from `native/defs/landmarks.json`, so both sides read
+    one table.
+  - Both overlays replay exactly. Natively they draw nothing yet: pixels are E.3 (the
+    `latch-canvas` tiny-skia raster, with a table recorded in Chrome), E.4 (text through
+    cosmic-text, widths checked against Chrome's) and E.5 (surfaces in the wgpu renderer).
+- **EEG Classify, its own port:**
+  - The classifier is `hackbuild-biosignal`'s core, a git dependency pinned to the commit npm
+    0.1.2 was built from. It is MIT, has no dependencies, and is the Rust the app runs as wasm.
+  - It builds with overflow checks off, because the release wasm wraps.
+  - What the package's TypeScript does around the core is ported in `eeg::biosignal`:
+    - `Float64Array.from`, with V8's errors;
+    - the model import, in wasm32's saturating casts and wrapping arithmetic;
+    - a core panic becomes "unreachable", as a trap does.
+  - `eegSession.ts` is ported literally as `eeg::session`; V8's typed array length errors are
+    `eeg::typed_len`.
+  - `BAND_SETS` is a plain object, so the band-set keys every object has are ported too.
+    `toString` and the like are functions, and Train fails with what their `length` makes it
+    say.
+- **Two harness additions:**
+  - *Presses are recorded.* Train, Record and Clear reach the executor through `takePress`, not a
+    wire. Each frame's waiting presses are recorded as `presses` and replayed through
+    `EdgeState::press`, which `Ctx::trig` takes before the edge, as the app does.
+  - *Net stories run `prepare`,* as the grid and the flows recorder already did. The biosignal
+    wasm loads from disk for every test (`tests/setup.ts`), not only in the node's own test.
+- **Checks:**
+  - 3874 frames are exact: the unit test, the grid, and 16 stories. The stories cover training
+    with and without folds, every band set and its edge keys, 19 broken or hand-made saved
+    models, readers that change mid-take, message timing, the hop, and a window too long for an
+    array.
+  - The shipped Muse flow replays 600 frames exactly.
+  - Whole suite: vitest 6064 tests pass while recording; the native replay of that fresh full
+    recording passes (`cargo test -p latch-nodes`: nodes, flows, semantics, services). eslint over
+    the repo and the typecheck are clean.
+  - `tests/` isn't type-checked by CI or `npm run typecheck`, and under `vue-tsc` it has 929
+    errors, older than this branch's harness. The harness's files (`tests/helpers`,
+    `tests/unit/vectors`, `tests/chrome`) are clean: the vector tests' fake output was typed too
+    narrowly, and is now `FakeNet`. Worth a CI step of its own one day.
+  - Sabotages: 26 of 29 caught. The 3 that survive change no output:
+    - the hop counter on a new classifier, which has no last answer to reuse;
+    - `trainedAt` −0 against 0, which `!==` treats as equal;
+    - the core's fold-shuffle seed, which only renumbers folds of one take each.
+- **Not emulated, documented in the code:**
+  - After a wasm trap the browser's core instance stays broken; native carries on.
+  - Native refuses a typed array past 2^28 elements ("Array buffer allocation failed") where V8
+    might manage. Only a hand-edited model asks for that much.
+- **Disk:** 24 GiB free now.
+- **Next:**
+  - E.3, the raster: `latch-canvas` on tiny-skia, and a Chrome table of shapes, paths, gradients
+    and composites.
+  - Then E.4 and E.5. Text-overlay is in 15 flows, though each also waits on something else.
+  - Every flow left that waits on a single port waits on one of his calls (ICU, a model, DMX, the
+    camera).
+- **Waiting on him:** unchanged (B.2 DMX, the asset contract and PNGs, decision 3, ICU, camera,
+  CI libs, the browser-only proposal, the Store decision, hardware checks, PRs #34–#37,
+  `native/mutants.out`).
+
+---
+
+## 2026-12-16 (night): HTML Select, checked against Chrome (branch `rust-rework`)
+
+- **State:** 228 of 408 node types native (+1), 23 of 107 shipped flows (unchanged; no shipped
+  flow uses HTML Select). Commit 7d272d77. RUST_REMAINING §1 re-measured (it still said 205).
+- **A new crate, `latch-html`**, so the pure nodes don't carry a parser. Its parts:
+  - `dom.rs`: the page, built by html5ever (the HTML standard's parser) the way Chrome's
+    `DOMParser` builds it: scripting off, template contents kept out of the tree, and no form
+    association by the parser. Chrome skips that in a document with no frame, so a control's form
+    is its `form` attribute or the nearest form around it. Measured, not assumed: with a
+    `<form>` opened inside a `<table>` (the parser leaves it empty), a checked radio in the table
+    and one after it share a group in Chrome (only the second stays checked), so the form owns
+    neither.
+  - `state.rs`: what each state pseudo-class matches in a parsed page (`:checked`, `:default`,
+    `:disabled`, `:read-only`, `:placeholder-shown`, `:lang`, `:dir`, …), following Blink. For
+    example: the last selected option wins, the first non-disabled option is selected with display
+    size 1, a radio group is (form, name), and `:dir(auto)` is the first strong character.
+  - `select.rs`: Servo's `selectors` (Firefox's matcher), told which pseudo-classes and
+    pseudo-elements Chrome accepts, so the same selectors are rejected.
+  - Not ported: constraint validation (`:valid`, `:invalid`, `:in-range`, `:out-of-range`). It
+    fails with "can't be matched outside the browser" instead of guessing.
+- **A new kind of truth: a table recorded in Chrome.** happy-dom isn't Chrome (different parser,
+  different selector engine), so its recordings can't say what HTML Select does.
+  - The cases live in `tests/chrome/htmlSelectCases.ts`.
+  - `tests/chrome/htmlSelect.ts`, run in the app's console on a dev server, puts each through the
+    app's `selectHtml` and posts the answers to `tests/pixels/receiver.mjs`, which writes
+    `native/defs/html-select.json` (committed, so CI needs no Chrome).
+  - `tests/unit/native/chromeTables.test.ts` fails while the table was recorded from other cases
+    than the file's. `latch-html/tests/chrome.rs` checks every case.
+  - Result: 508 cases from Chrome 150, 500 exact. The 8 that differ are listed in `KNOWN` with
+    reasons, and the test fails if one stops differing:
+    - constraint validation (6);
+    - an `s` flag inside `:is()`: Chrome drops that one selector from the forgiving list, native
+      rejects the list;
+    - a button opened inside a button: Chrome 150 nests it, html5ever closes the first as the
+      standard says. I found no change to the standard. Worth a look if Chrome's parser changes.
+  - The node's unit test and stories are still recorded in happy-dom, on pages both read alike,
+    for the wiring (memo, wired over typed, no page): 458/458 frames exact.
+  - The pattern is in native/README ("How the two sides stay one behaviour"). Use it for any
+    other node whose truth is the browser's and not the app's code.
+- **An app-side change on this branch:** `selectHtml` gives an invalid selector one message,
+  `'<selector>' isn't a valid CSS selector`, instead of the engine's. The engine's wording
+  differs between Chrome, Firefox and happy-dom (and names `Document`, `HTMLDocument` or
+  `Element` by engine), so the Error output was never the same twice. Native says the same.
+- **Licences:** html5ever is MIT/Apache. `selectors` and `cssparser` are MPL-2.0, file-level
+  copyleft like `serialport`, already in the tree: using them unmodified is fine for a closed or
+  open binary. Changing their files would mean publishing those files.
+- **Checks:**
+  - Sabotages: 13 of 13 caught. One needed new cases: `:read-only` on SVG and MathML inside an
+    editable `div`, without which dropping the HTML-only rule passed.
+  - Whole suite: vitest 574 files; native replay of a fresh full recording, all 40 test binaries
+    pass. eslint over the repo, typecheck, the tests' typecheck.
+- **Next:** E, Canvas 2D, with text-overlay first. With eeg-classify (pure,
+  `@hackbuild/biosignal`), it completes muse-brain-states, whose only other blockers those are
+  (24 of 107). It is a Muse flow, and Muse is native. Then tracking-overlay. The bellows-theory
+  nodes complete no flow until audio (every flow with them has audio-output). The design note
+  comes first: `docs/agents/plans/CANVAS2D_2026-12-16.md`.
+- **The disk is short:** 4.8 GiB free, down from 8.3 GiB this afternoon. None of it is build
+  output (cargo targets are cleaned). It's Chrome's cache (4.9 GiB), Messages (2.4 GiB) and App
+  Translocation (1.8 GiB). A full native build needs about 4.4 GiB, so I build single crates
+  until he frees space.
+- **Waiting on him:** unchanged from the last entry (B.2 DMX, the asset contract and PNGs,
+  decision 3, ICU, camera, CI libs, the browser-only proposal, the Store decision, hardware
+  checks, PRs #34–#37, `native/mutants.out`).
+
+---
+
+## 2026-12-16 (evening): Schedule; the code nodes' `Date` in the frame's zone (branch `rust-rework`)
+
+- **State:** 227 of 408 node types native (+1), 23 of 107 shipped flows (unchanged). Commits:
+  a9eff905 (the code nodes' `Date`), 173f2ec9 (Schedule), then docs.
+- **The code nodes' `Date`** (closes the gap the last entry left open):
+  - QuickJS's own local time reads the system's zone through `localtime_r`, in whole minutes and
+    with its own reading of a skipped hour, and its `new Date()` read the system clock.
+  - Now `latch-code/src/clock.js` (installed by `host.rs` into any runtime that runs node code or
+    a library on dates) routes `new Date()`, `Date()`, the local getters and setters,
+    `new Date(y, m, …)` and `toString` through the frame's clock and `latch_value::date`.
+  - `latch_value::date` gained the local setters and V8's `toString` layout. That also fixed
+    negative years, which V8 writes as `-0005`.
+  - Checks:
+    - The dates table now has setters and strings: 20,908 checks in 15 zones, none differ.
+    - A new table runs one Function node's code in V8 and natively in six zones (getters,
+      setters, constructor corners, subclassing, what kind of thing `Date` is): none differ.
+    - Sabotages: 6 of 6 caught. One needed a new case: a subclass built with one argument.
+    - A unit test has node code replace the builtins the shim uses (`Function.prototype.call`,
+      the array iterator, `Date.prototype.setTime`, …), and dates still work.
+  - Still QuickJS's: `Date.parse` and `new Date(string)` read a string without an offset in the
+    system's zone, which is the frame's except under a replay's clock. Also the locale strings,
+    which are the ICU question.
+- **Schedule** (`latch_code::schedule`):
+  - Times and sun events are Rust, on the frame's zone and the suncalc port.
+  - Cron patterns run the app's own call. Croner's call moved into `services/time/cron.ts`,
+    which `cron.entry.js` bundles with croner into `cron.js`. It runs in one QuickJS runtime on
+    the frame's `Date`, so next times land where V8's do across DST changes and the error
+    messages are croner's.
+  - The bundle test now builds both bundles: `tests/unit/native/bundles.test.ts`,
+    `npm run native:bundles` (was `native:formats`).
+  - Checks:
+    - Stories: 1,491/1,491 frames.
+    - A new `_services/schedule.json` table holds its first frame in eight zones (New York,
+      London, Lord Howe's half hour, Santiago's skipped midnight, Chatham, …), around each
+      zone's 2026 clock changes: 1,200 frames, none differ.
+    - Sabotages: 10 of 10 caught. One needed a new row: the place is rounded to 0.001°, which
+      shows only when that moves a sunset across a minute (found: 66.00049°N on 5 July 2026).
+  - Left out on purpose: the wake (the native engine isn't throttled while hidden) and the
+    Fire now button (no editor natively). Its unit test is left out of the recordings
+    (`skipFile`), as it mocks the runtime store Fire now reads.
+- **App-side changes on this branch:**
+  - `services/time/cron.ts` is split out.
+  - `ScheduleWake.arm(at, now)` takes the frame's `now`, so a frame reads the clock once.
+- **A recorder finding.** V8's `new Date()` reads its clock without `Date.now`, so recordings
+  have no reading for it.
+  - Routing it through `Date.now` in the recorder broke the BLE replays: the connection state
+    machine reads `new Date()` for bookkeeping that never reaches an output. That change was
+    reverted.
+  - Instead, `Clock::new_date` gives a replay the frame's reading without counting it. Croner
+    reads it once per `nextRun` and ignores it when given a start.
+- **A testing lesson** (now in memory): restoring a sabotaged file with its old mtime makes cargo
+  keep the sabotaged build. A "clean" run after a sabotage showed that sabotage's 8 differences
+  until the file was rebuilt. Restore with a new mtime, then do one clean run.
+- **Next**, with nothing blocked on him: html-select (html5ever plus Servo's `selectors`), then
+  the bellows-theory nodes (bellowsjs is plain JavaScript, so maybe QuickJS as for the formats,
+  or a port), eeg-classify, console. The coverage report's order of ports that complete flows is
+  all hardware, ML or his decisions: webcam, MediaPipe, blob-track, Store, OpenCV, text
+  generation, format-number (ICU), DMX.
+- **Noticed, left alone:** `native/mutants.out` (a cargo-mutants report, 712 KB) is tracked in
+  git since 8a30c07f, probably by accident. Untrack it and add it to `.gitignore` if he agrees.
+- **Waiting on him:** B.2 DMX, the asset contract and PNGs, decision 3 (3D), ICU, camera, CI libs,
+  the browser-only proposal, the Store decision, hardware checks (BLE, gamepads, the Pi), PRs
+  #34–#37.
+
+---
+
+## 2026-12-16 (later): Date and time zones, Clock and sun times; formats, V8's sort, retrieval; the Pi build in CI (branch `rust-rework`)
+
+- **State:** 226 of 408 node types native (+6), 23 of 107 shipped flows (+2: show-settings-yaml,
+  light-painter). Commits: 69821390 (arm64 replay and Pi build in CI), e3a89739 (V8's sort),
+  7cc0d4c8 (Retrieve, Vector Memory), 36bb64a4 (CSV, XML, YAML), dddcfa12 (parseInt per
+  machine), 8d27c424 (flow recording waits for lazy libraries), 065aa588 (time zones), 8f190f0b
+  (Clock), 4641983e (ICU's zone names), then docs.
+- **The Pi (plan D, CI's part done):**
+  - The Native Replay (Rust, arm64) job replays every vector on arm64 Linux and uploads
+    `latch-linux-arm64`, a `latch` with `window` of about 10 MB, built on Ubuntu 22.04 (glibc 2.35).
+  - The only architecture difference it met is V8's own. `parseInt` past 2^53, in radixes other
+    than powers of two and 10, is a fused multiply-add on arm64 and not on x86-64.
+  - The port already followed its machine. `parseint.json` now records `arch` and the check
+    follows the recording.
+  - Left for him: running it on a Pi.
+- **V8's sort (`latch_value::sort`):** a step-for-step port of `array-sort.tq`, because an
+  inconsistent comparator (NaN scores) leaves V8's TimSort order, which no stable sort
+  reproduces. Checked on 707 arrays against Node; 15/15 sabotages caught.
+- **Retrieve and Vector Memory** (`latch_nodes_pure::ai`): 324 and 934 frames exact. 8 of 10
+  sabotages are caught; the two missed can't be seen by a flow.
+- **CSV, XML, YAML** (`latch_code::formats`):
+  - They run the app's own `services/data/formats.ts` and its libraries in QuickJS. No Rust
+    parser reads `yes`, papaparse's typing or the libraries' error messages the same way.
+  - The bundle is generated by `tests/unit/native/formatsBundle.test.ts` (`npm run
+    native:formats`), with the licences in the app's form.
+  - `latch-code` is now the crate for nodes that run JavaScript:
+    - `js.rs` and `bridge.js` hold what the runtimes share;
+    - `code.rs` holds Function and Expression;
+    - `formats.rs` holds the formats.
+  - Stories can `prepare` (load a lazy library). The flow recorder runs `prepare` too: CI caught
+    show-settings-yaml recording YAML's loading frames.
+- **Time zones (`latch_value::date`, `latch_core::TimeZone`):**
+  - The design:
+    - ECMAScript's Date algorithms over a `Zone` trait, with V8's own turns: whole minutes from
+      `getTimezoneOffset`, and its bounds on `new Date`'s year and month.
+    - The zone is jiff over the system's IANA database.
+    - The `Clock` supplies it (`ctx.time_zone()`): the system's when running, the recording's
+      when replaying. Vector files now note `timeZone`.
+  - The check: `_semantics/dates.json` covers 16 awkward zones (DST gaps and overlaps, negative
+    and half-hour DST, +5:45, Samoa's skipped day, the ends of the range). 6,554 checks; 12/12
+    sabotages caught.
+  - Two findings about the data:
+    - V8 reads ICU's copy of the tz database and the port the system's, and they can be
+      different releases. Casablanca differs (tzdata 2026f moves Morocco off +01 in September
+      2026; Node 22's ICU has 2025b). A zone whose offsets differ is skipped by name; the check
+      fails if UTC or more than a quarter of the zones would be.
+    - Ubuntu 24.04 drops the old zone names that ICU still reports (`Asia/Katmandu`,
+      `Asia/Calcutta`) into tzdata-legacy. `TimeZone::named` falls back through a table of the
+      121 ICU names that tzdata keeps as links. It was checked against a database with all 121
+      removed.
+- **Clock** (`inputs/clock.rs`) and sun times (`latch_nodes_pure::sun`):
+  - Sun times are a line-for-line port of the part of suncalc 2.1.4 the app uses. It matches a
+    new `_services/sun.json` (`tests/unit/vectors/services.test.ts` → `tests/services.rs`)
+    exactly: 15,732 days and places, to the millisecond.
+  - suncalc never returns in V8 for dates near Date's range ends (its bisection can't get below
+    an ulp). The port gives up after 1,000 steps. `Date.now()` can't reach those dates.
+  - Clock replays 572/572 frames; 13/13 sabotages caught.
+  - App side: the executor reads `new Date(Date.now())`, so stories set the time (`dateNow` on
+    `runNode` and story steps).
+  - Flows now run on a wall clock that is a fixed origin plus the frame clock (`dateOrigin` and
+    `timeZone` in the file, `FlowClock` in `flows.rs`). With it Light Painter runs natively, its
+    minute tick wiping the canvas: 3,000/3,000 outputs exact.
+- **Found in the app (main, not fixed):**
+  - `sunTimes`' cache key leaves out the zone, so after a zone change it keeps the old zone's
+    times until the day or the place changes.
+  - suncalc's hang (above), unreachable from the clock.
+- **Open in the port:** the QuickJS code nodes' `Date` local time comes from QuickJS (the system's
+  zone), not `ctx.time_zone()`. A replay made in another zone than the recording would differ;
+  CI records and replays in UTC.
+- **Set aside, and why:**
+  - Store: needs his decision on host persistence and the async-load timing. My proposal is
+    in-memory by default, with `--store <file>`.
+  - html-select: needs html5ever plus Servo's `selectors`.
+  - The bellows-theory nodes complete no flow until audio (N6).
+  - eeg-classify and console.
+- **Next:** Schedule. Its cron comes from croner 11, so there are two routes:
+  - port croner, with a table of next runs as for suncalc;
+  - or run croner in QuickJS with a `Date` backed by `ctx.time_zone()`, which would also close
+    the code nodes' gap above.
+
+  Its sun events are `sun::sun_event_at`. Then html-select and the bellows theory.
+- **Housekeeping:** `cargo clean` freed 14.3 GiB (target had reached 14 GB, with 18 GB free on
+  disk); now cleaned after each commit.
+- **Waiting on him:** B.2 DMX, the asset contract and PNGs, decision 3 (3D), ICU, camera, CI libs,
+  the browser-only proposal, the Store decision, hardware checks (BLE, gamepads, the Pi), PRs
+  #34–#37.
+
+---
+
+## 2026-12-16: Window host audit and rework; the browser-only proposal (branch `rust-rework`)
+
+- **State:** 220 of 408 node types native and 21 of 107 shipped flows, both unchanged. Commits:
+  d7cffc1b (Mesh Warp), 0a18624f (window-host module, vsync), 12fd3818 (keys, clicks, wheel,
+  placement), then docs.
+- **Audit:** an independent agent read the window host, pointer, Key Input and the handle drags
+  at dc44319f against the TypeScript.
+  - The pointer core, the browser semantics, both nodes, the drags and `iMouse` matched.
+  - There were no deadlocks.
+  - Its findings, and what became of them:
+    - **Mesh Warp panic (fixed):** it panicked when Grid shrank under a held point; the app
+      writes past the end of the array and leaves holes. Native now grows the array as JS does,
+      holes as `undefined`, which `grid_size_of` skips as `every` does. Two new stories record
+      it from the app (3×3→2×2 and 4×4→3×3); 218/218 exact.
+    - **Vsync (fixed):** each window presented on Fifo, so two windows waited out two vsyncs
+      (measured: 240 frames in 7.8 s, 30 fps). Several windows now present Immediate, or Mailbox
+      where offered (4.4 s); one window keeps Fifo. On a composited desktop Immediate doesn't
+      tear.
+    - **Fixed in `window.rs`:**
+      - Escape in Main Output's window is the fullscreen view's: it leaves fullscreen, lets go
+        of what the view held (`WindowHost::release_view`, keeping the mouse buttons, as a
+        browser does), and Key Input never hears it.
+      - An Output Window opened fullscreen stays so, as the desktop app's does; one opened in a
+        window toggles with F or a double-click, and Escape leaves fullscreen.
+      - A double-click is the second click's release, within 500 ms and 4 px, and a third click
+        makes none. It used to be the second press, so the picture jumped under a held pointer.
+      - A wheel notch adds 1 to `wheel`, as Chrome's 100 px per tick does. It was 0.33, because
+        winit's LineDelta is a notch, not a line. A Mac line is 40 px. Off a Mac, Shift turns
+        the wheel sideways.
+      - "Another screen" means not the page's. A windowed Output Window there opens at 60 % of
+        the screen, centred, as `windowFeatures` places it.
+      - A second Main Output named pops out instead of acting as a second page.
+    - **Documented, not fixed:**
+      - no "press F" hint;
+      - a press before the first mouse move isn't heard (winit has no cursor query);
+      - pens read as mice;
+      - screens are placed by their whole area, not the part free of menu bars;
+      - Keep Screen Awake: a power assertion on macOS, `SetThreadExecutionState` on Windows; on
+        Linux it depends on the compositor, so it waits for the Pi.
+- **Architecture:** each concern has one owner now.
+  - `latch_core::input` is only the `pointer.ts` port.
+  - `latch_core::window_host::WindowHost` is what windows feed the flow (views, keys, open
+    Output Windows), shared by the CLI's event handling, `LiveNet` and the renderer's slots.
+  - The renderer sees a window only through `latch_gfx::gpu::WindowSlot`: open with a size,
+    hidden or closed, and where its picture landed. A hidden (occluded) window skips presenting.
+    `iMouse` comes from `Gfx::set_pointer`, which LiveNet calls at each frame start.
+  - `window.rs` never calls winit with the host's state locked: an event's handler updates the
+    state, lets it go, then acts (`Then`).
+  - Docs: `window.rs`'s header lists the differences from the app; the README has a new
+    "Pictures: PNGs and windows" section; plan C is updated.
+- **Checks:**
+  - fmt and clippy pass, default and with gpu/ble/gamepad/window features.
+  - Every test passes, including the vector replay.
+  - Sabotage caught 9 of 9 on the new rules, after two tests were tightened: the click test's
+    "too slow" case inherited a count, and the release test couldn't see the buttons.
+  - Two windows were run live and captured.
+- **Browser-only proposal:** `docs/agents/plans/BROWSER_ONLY_2026-12-16.md`. It places all 188
+  unported nodes:
+  - 7 browser-only (xr-input, device-motion, location, screen-capture, emulator, agent,
+    mouth-calibrate);
+  - 3 editor faces as native no-ops;
+  - 87 waiting on his decisions, each with a recommendation (3D, MediaPipe, the asset contract,
+    encoders, OpenCV, ICU, text-to-speech, audio-code);
+  - 91 native, planned by batch.
+  - The shipped flows: 21 native now, 25 more once planned ports land, 18 split, and the rest
+    behind his decisions (3D 20, the asset contract 11).
+- **Needs his hands:** as before (mouse, keys, Escape, one window closed, a second screen), and
+  the proposal.
+- **Next:** D (the aarch64 cross-build in CI), then J (data parsers, store, retrieve,
+  vector-memory, eeg-classify, console), then G's bellows-theory nodes.
+
+---
+
+## 2026-12-15 (night): The window host, pointer and keys (branch `rust-rework`)
+
+- **State:** 220 node types native (Mouse & Touch and Key Input new); still 21 of 107 shipped
+  flows (no gallery flow became fully native from these two; the 5 snippets using them need
+  other nodes). Commits: ae389df9 window, 28d4c4b8 premultiplied over black, 3f9aaaaf input
+  ports + handle drags, acecfca8 lints, 8b9bd45c window input, cd68833c Output Windows. Pushed
+  through d15ff3c0. 8b9bd45c's CI failed: Mouse & Touch's own `node.test.ts` drives the real pointer with DOM events and CI records every test file, so it now calls `skipFile()` (d15ff3c0; the whole-suite recording replays exactly).
+- **Plan C done** (bar the hand checks below). Usage, with a `latch` built
+  `--features window`:
+  - `latch run flow.latch --window` shows the first Main Output; `--fullscreen` fills the screen.
+  - `--window sn-6,ow` (or the flag again) shows those outputs, each in its own window. Naming an
+    Output Window is clicking its Open button: it opens where its controls say, F or a
+    double-click toggles fullscreen, and the cursor hides after 2 s.
+  - Closing a Main Output's window, or the last window, ends the run. Closing an Output Window
+    closes only it, and its node's `open` goes false.
+  - `--frames N` still stops after N frames; with a window the default is 0, which runs until
+    closed.
+- **Window host:** winit 0.30 and a wgpu 31 surface per window. The renderer keeps its instance
+  and adapter so every window gets a surface. Each frame it presents letterboxed (`fit_rect` =
+  `fitRect`), premultiplied over black as the app's `blitToCanvas` and black page show it.
+  Checked by screenshots of single windows (`screencapture -l`, no prompt): Liquid Chrome
+  upright and letterboxed; two windows with their own outputs.
+- **Pointer and keys** live in `latch-core::input`:
+  - `Tracker`, `normalise`, `shadertoyMouse`, `beginPointerFrame` (as `PointerFrame`) are ported
+    from `services/input/pointer.ts`. `HostInput` holds one pointer view per window, and the
+    browser's semantics are there, tested without a window: a press over the picture captures
+    the mouse until the last button lets go; more buttons are chords (moves, not presses); wheels
+    don't capture; a finger is captured by where it starts.
+  - Main Output's window reports area `main-output`, an Output Window's `output-window`. The page
+    pointer and Key Input's keys belong to Main Output's window only; an Output Window's keys stay
+    its own, as the popup's do.
+  - Synthetic focus key events are skipped; focus loss is `blur`. Space is `" "`, ⌘/Super is
+    `Meta`, and the other names are winit's W3C ones.
+  - `Net::pointer`, `page_pointer`, `hold_page_pointer`, `key_events` and `output_window_open`
+    come from LiveNet's input. The renderer's `iMouse`/`u_mouse` read the output pointer, with the
+    click frame begun in `set_time` as `setTime` does (a GPU test checks the click frame).
+- **Node ports:**
+  - Mouse & Touch replays 90/90 frames exactly, Key Input 239/239, Corner Pin 507/507 and Mesh
+    Warp 206/206; Key Input's window listener
+    is shared state (`ctx.shared`).
+  - Corner Pin and Mesh Warp now drag handles: they pick with V8's `Math.hypot`, ported as
+    `latch_value::number::js_hypot`, bit-exact on 2,016 pairs. libm's rounds differently at the
+    pick radius: (0.0576, 0.0168) is 0.06 in libm and 0.060000000000000005 in V8, and a story
+    holds that case.
+  - Sabotage: 13/13 caught after two stories were added: a Deseret key for UTF-16 versus chars,
+    and the hypot press.
+- **Harness changes:**
+  - The fake renderer's `iMouse` and click frame read the story's pointer, and the replay
+    computes the same.
+  - `runNode` hands a node its overrides as the engine does (`getOverrides(nodeId)`).
+  - net/grid stories clear overrides and the handle claim per story, and the replay holds a
+    node's own overrides across a story's frames.
+  - Vector events: `pointer`, `pagePointer`, `keyDown`, `keyUp`, `windowBlur`; call
+    `['pagePointer', hold]`.
+- **Found on main, PR #37 (`fix-output-trails`, CI green):** the output windows and the
+  fullscreen view `drawImage` without clearing, so translucent outputs smear frame over frame.
+  The fix clears first, as the preview does. For him to merge.
+- **Needs his hands:**
+  - Move the mouse, click, drag a Corner Pin handle in edit mode, and type into Key Input in a
+    window.
+  - Close one Output Window while Main Output's stays open.
+  - With a second screen, check `display: other`.
+  - Scripting the mouse needs an accessibility permission, which I didn't ask for.
+- **Not native yet:** Keep Screen Awake (`Net::screen_awake` is a no-op; macOS needs an IOKit
+  power assertion). Output Windows don't reopen after closing (the app's button would).
+- **Next:** the B.2 decision is his. Otherwise D, the Pi cross-build (CI can build aarch64
+  without the Pi), or J's small remainder (the data parsers and store).
+
+---
+
+## 2026-12-15 (late): Pixel reads, projection, Output Window (branch `rust-rework`)
+
+- **State:** 217 node types native; **21 of 107** shipped flows (neon-static, map-a-surface,
+  two-faces-of-a-box, warp-a-curved-surface, two-projectors-one-picture new). Commits:
+  c4d7494e Pixel Sort, 410d4825 Pixel At + Analyze Image, 3e0244ad Corner Pin + Mesh Warp, then
+  Output Window.
+- **Pixel reader host call** (`Gfx::reader`, `reader_read`, `reader_poll`, `reader_free`,
+  `render_target`): the fake decides when a read lands (`gfxReadLate`) and what it holds
+  (`gfxPixels`, else xorshift noise seeded from the texture's name) and logs the bytes; the
+  replay hands recorded answers back and makes the same noise for flows; wgpu reads at once
+  and hands over at the next poll. Analyze Image keeps luma as f32 (a story on the 2% cut-off
+  catches f64).
+- **Own overrides:** `Ctx::set_override`, `clear_override`, `commit_controls`; the engine applies
+  them as the node returns, commits at the frame's end with data writes (the app's
+  `commitControls` lands after the frame). Mesh Warp's grid-size resample uses them. The story
+  runner drops them (Mesh Warp's output is the same each frame either way; resamples end their
+  stories); `a_node_sets_clears_and_commits_its_own_overrides` covers the engine.
+- **Handles aren't dragged natively:** no pointer until the window host (C). Corner Pin and Mesh
+  Warp run as the app does with the pointer never pressed (`u_active` -1).
+- **Output Window:** surface each frame plus `Net::output_window_open` (false without a window
+  host; the fake's answer is scripted with `outputWindowOpen` and logged). Its Open/Close are
+  actions, not run natively yet.
+- **Harness notes:** `native/defs/probes.json` became `node-shaders.json` (every
+  `compileFxMaterial` shader a node owns). net.test stubs the undo history and preloads the
+  bindings store: Vitest's loader reads `performance.now()` when it fetches a module, which a
+  lazy import mid-frame recorded as the node's.
+- **Sabotage:** pixel sort 4/4, pixel reads 4/4 (after the f32 story), projection 9/9 (after
+  grid `'0'`/`'-0.3'` stories for the `|| 3`), Output Window 2/2.
+- **Flake:** `live_conduyt::latch_run_drives_a_conduyt_board_on_a_serial_port` failed once under
+  a parallel load and passed 3/3 alone.
+- **A.6 done:** declarations read as statements (tab, two on a line, split over lines), `bvecN`,
+  `samplerCube` (blank black cube); Chrome pixel cases for the new forms and the four node
+  shaders, all within 1/255 (run 2026-12-15 on a dev server at :5310 in this worktree).
+- **A.4's rest waits on him** (LUT: asset contract; snapshot/texture-to-data: asset contract and
+  PNG bytes). **B.1 done:** DMX Fixture native, 218 node types. **B.2** (DMX Out on a real
+  interface) needs host serial options, a break and USB-id adoption: proposal in the plan, and
+  his interface to verify.
+- **Next:** B.2 if he agrees to the kiosk-style adoption, else C (the window host); coverage's next
+  wins are all +1 (webcam, mediapipe-face/hand, yaml, blob-track, store, cv-*, format-number…),
+  bellows-reverb +2.
+
+---
+
+## 2026-12-15 (evening): Audit of the visual ports, Color and Color Ramp (branch `rust-rework`)
+
+- **State:** 16bb0405 had CI green. Since then: c0d28454 Color and Color Ramp, 9f6e60b8 two
+  Shader fixes from the audit. 211 nodes, 16 of 107 shipped flows native.
+- **Audit** (an independent read of shader.rs and frames.rs against the TS, plus my own of the
+  shared pieces):
+  - Shared pieces clean: `deleteRenderTarget` frees the same targets in the app, the fake and
+    native; every versioned node type (audio-analyzer, bellows-workstation, conduyt-board,
+    emulator, shader) has a migrate, so native's refusal of one without is unreachable today.
+  - Feedback and Frame Delay match line for line.
+  - **Fixed in Shader:** `Number(v) || 0` turns -0 into 0 (native kept -0, for floats, vector
+    components and an int rounding to -0); and the app's parser takes a name at its first
+    declaration even when that is a matrix it skips, so a later one (`#else`) isn't a uniform
+    (native made it one). Both are in the stories now and the old code fails them.
+  - **A main bug, left for him:** the app's Shader can't use an array uniform. Its parser drops
+    the size (`ShaderPresets.ts` keeps no `count`), so the compile's test render hands three a
+    number or a Vector3 for `float a[4]` / `vec3 a[8]`, and three's upload throws
+    (`uniform1fv` overload, or `flatten` reading `toArray` of undefined): the node shows that
+    error. Read in three's `WebGLUniforms.js`; not run in Chrome. Native renders such shaders
+    (the first element set, the rest 0) and is left that way. The fake never fails a render, so
+    the vectors can't see it.
+  - **Native renderer gaps** (vectors can't see them; no shipped flow hits them): `to_vulkan`
+    rewrites line by line, so two declarations on one line, one split over lines or a tab
+    after `uniform` don't compile; `bvecN` goes into the uniform block as is (WGSL can't hold
+    bool there); a used `samplerCube` is bound as 2D. Planned as A.6 with pixel cases.
+  - Known and harmless: a node's own button press isn't `ctx.trig` natively yet; Rust frees a
+    deleted node's material where the TS only drops it; Frame Delay's ring is sparse natively.
+  - The stories have no Stop/Play/delete step, so dispose paths are covered only by flows.
+- **Plan correction:** Color and Color Ramp were in A.4 by mistake; they're plain values (now
+  `latch-nodes-pure/src/visual/`). A palette name an object inherits (`toString`) throws in the
+  app; native throws the same message (V8 says `rgb is not iterable`, recorded). Four
+  sabotages caught after a -0 story was added for one that wasn't.
+- **A.4 re-sorted:** pixel sort is a multi-pass shader (like Feedback); the LUT needs a texture
+  uploaded from the CPU and a `.cube` parser, its file path the asset contract; only pixel-at
+  and analyze-image read pixels back (`probe.ts`, an async reader); snapshot and
+  texture-to-data hand out `ImageData` and PNG data URLs, which need a native value for image
+  data and a PNG encoder decision.
+- **Next:** pixel sort, then pixel-at and analyze-image (a reader host call), then A.5
+  (corner-pin +2, mesh-warp +1). Coverage's other single wins: yaml, store, csv, schedule,
+  format-number (ICU), blob-track, analyze-image.
+
+## 2026-12-15 (later): Shader native; 13 of 107 shipped flows run natively (branch `rust-rework`)
+
+- **Commits:**
+  - 19fad5ad Port Shader;
+  - 801e8481 native migrations;
+  - a9bc466f visual flows recorded on the fake renderer;
+  - then the wrapping fix below.
+  207 nodes.
+- **Shader** (`latch-gfx/src/shader.rs`):
+  - presets load and unload through the special outputs;
+  - `parseUniformsFromCode` uses the app's regular expressions (`latch_value::regexp`), with
+    labels, defaults and ranges from the name heuristics;
+  - the compile key, one material per node, a failed key never retried;
+  - uniform coercion per type;
+  - the replay is exact (922 cases, 1558 frames), and 16 sabotages were caught.
+  - The fake's `gfxCompile` log gained a fourth element (vertex hash, shadertoy, defs), so every
+    fx node's vectors were re-recorded.
+- **Migrations:** `Ported::migrate` and `Registry` carry a node's `migrate`, and the graph loader
+  runs it on data older than the definition, as `migrateNode` does. Before this, such data was
+  refused (`NeedsMigration`). It is checked over `native/defs/migrations.json`, which the app's
+  own `migrate` writes. Every versioned ported node has one, except conduyt-board, which
+  `fix_legacy_boards` handles.
+- **Flows:**
+  - The flow recorder drew visual nodes on the real renderer, which happy-dom can't create, so
+    a Shader flow recorded only the WebGL error.
+  - Each flow now gets its own fake renderer, and Main Output's surface and wake lock are
+    no-ops there.
+  - The native flow replay uses the same bookkeeping.
+  - The 7 flows that Main Output with Shader completes match natively: ink-mandala,
+    lfo-kaleidoscope, liquid-chrome, pop-halftone, shader-output, signal-decay,
+    touch-the-light. Some outputs are within float tolerance, as for every float node.
+- **Pixels:** six Shader cases go through the real executor in Chrome: the starting code, plasma,
+  every uniform type, raw mode with its own main, raw mode without one, and a sampler uniform
+  beside a channel. All match the native renderer: plasma within 1/255, the rest exactly. A
+  raw-mode sabotage was caught.
+- **Wrapping:** native `hasOwnMain` and the declared-uniform test were hand-written
+  approximations and differed from the app on odd input:
+  - a `//` comment ending at `\r`;
+  - `\uFEFF` and `\u0085`;
+  - `uniformfloat u_x;`;
+  - a declaration with no `;`;
+  - a precision word with no type.
+  Both now run the app's regular expressions. `native/defs/glsl.json` (140 cases: every
+  preset's code bare and as Shader compiles it, plus edge cases) is written from the app's own
+  functions, and two sabotages were caught.
+- **Not done:** a custom vertex shader. No shipped flow has one; natively it fails with a clear
+  error.
+- **Then Feedback and Frame Delay** (`latch-gfx/src/frames.rs`, plan §3 A.3):
+  - Feedback alternates two targets, feeding the last frame back as iChannel1; a resize or a
+    `reset` edge drops it.
+  - Frame Delay keeps its ring sparse (its length can reach 2^26 slots). A shorter delay frees the
+    slots it no longer needs through a new host call, `Gfx::delete_render_target`, which the fake
+    logs as `gfxDelete`.
+  - Both replay exactly (6580 and 481 frames); 6 sabotages were caught.
+  - Both presets were already in the pixel corpus.
+  - echo-tunnel, hardware-sketch and restless-shapes now run natively: **16 of 107**.
+  - hardware-sketch showed that the app's per-session flow token (`flowOfNode.ts` `tokenOf`) is
+    drawn with `Math.random` the first time a CONDUYT Board looks up its port. That is host
+    bookkeeping, so the flow recorder now leaves draws made inside `resourceKey` and
+    `resourceAlive` out of what it hands the native engine.
+- **Next:** the CPU pixel reads (A.4: pixel-at, analyze-image, color, color-ramp, LUT, pixel sort,
+  snapshot, texture-to-data). Then corner-pin and mesh-warp (A.5). Coverage's next single wins
+  are webcam, mediapipe-face, output-window and corner-pin (+2).
+
+## 2026-12-15: State, audit and the remaining work (branch `rust-rework`)
+
+- **State:** HEAD a7c96ae2, CI green, 205 of 408 node files native. `main` hasn't moved since
+  v1.20.1. PRs #34 (HTTP), #35 (OSC) and #36 (saved wires) are still open for him.
+- **His questions, answered (2026-12-13), so the next session doesn't re-derive them:**
+  - Browser speed: a finished Rust core would not make the browser app noticeably faster. GPU,
+    audio and ML are already native or WASM there; the editor UI is untouched; the engine's own
+    logic might gain 1.5–2× in WASM, minus boundary costs. The real gains are no GC stutter in the
+    engine and the option of running it in a worker. Unmeasured; a WASM-vs-TS benchmark of pure
+    flows is on offer.
+  - Targets: macOS runs `latch` today. A Pi should, but it has never been built or run there,
+    and N3's exit test ("an IoT flow runs on a Pi as one binary") is unverified. An ESP32 can't
+    host the runtime (it needs an OS, TLS, QuickJS, a GPU stack); it stays a CONDUYT board a
+    flow drives.
+  - The unlock and business angles (author in the browser, run the same file anywhere: kiosks,
+    Pis, servers, CI; hosted fleets, CLASP relay, kits, education, services) were discussed, not
+    researched. A sourced market write-up is on offer.
+- **Plan:** `plans/RUST_REMAINING_2026-12-15.md` sets out the remaining work against today's
+  measurements:
+  - 6 of 107 shipped flows run fully native (3 on 2026-12-11);
+  - Main Output is in 78 of them;
+  - Main Output with Shader completes 7 more, Feedback 2;
+  - his open decisions are listed at the end.
+- **Built since:**
+  - d45aa64a: Main Output, through the host calls `Net::output_surface` and `screen_awake`,
+    which the recorder logs;
+  - 18922162: the engine applies special outputs (`_controlUpdates`, `_preset_code`) at the
+    frame's end, and a subflow copy's write reaches every copy (Shader needs this);
+  - f3da6223: the audit fixes below;
+  - 7bdf7e4f: the flow recorder now has the flows store and the app's graph watcher, so a
+    node's write to its own data lands as it does in the app. `native/flows/special-outputs.latch`
+    drives every rule through Function nodes, whose returned keys become outputs. The native
+    engine matches on all 1800 outputs, and four sabotages were each caught: timing, the
+    code-enable rule, `nodeType`, arrays.
+- **Next:** Shader (plan §3 A.2):
+  - `ShaderPresets.ts` → `native/defs` (presets, `parseUniformsFromCode`,
+    `injectUniformDeclarations`, the generated inputs and controls);
+  - the fake tracks `compileShader` materials' uniforms;
+  - a corpus of the shipped flows' GLSL through naga;
+  - custom vertex code;
+  - then record the 7 flows Main Output with Shader completes.
+- **Recording note:** a full `npx vitest run` with `LATCH_VECTORS` failed two BLE stories while
+  cargo was busy, and passed alone; record with nothing else running.
+- **Audit (an independent read of the 35 visual ports against the TypeScript and
+  ThreeShaderRenderer):** no divergence on any path a normal graph reaches.
+  - **Fixed:**
+    - Compiled shaders were never freed natively; `Gfx::free` now runs on Stop and delete, as
+      `material.dispose()` does.
+    - The renderer's size bookkeeping grew by one entry per resize; it now keeps the last 1024
+      freed textures' sizes.
+    - The fake let an effect material fail to compile. The browser's `compileEffectShader` only
+      builds the material and three compiles at the first draw, so it can't fail; the fake now
+      never does, and three stories lost a step that modelled the impossible case.
+    - Docs said a host with no renderer behaves like a lost context. It doesn't: the browser has
+      no such case (a page with no WebGL throws in the node), so it's native policy.
+  - **A bug on main, not fixed:** `compileFxMaterial` (`registry/visual/shared.ts`) caches by
+    render id alone. A node that changes type in place keeps drawing its old preset's shader
+    with the new node's uniforms; this can happen when a running flow is swapped for one with
+    the same ids. Native compiles the right one. It's rare, so it's left for him, not opened as
+    a fourth PR.
+  - **Not covered by recordings:** the visual GC freeing targets on delete (unit-tested only) and
+    Stop→Play recompiles; both match on reading.
+  - The renderer side (sizes, time, the frame counter, target lifetimes, `--png` file names)
+    matches the browser on reading.
+
+## 2026-12-12: N4 effect pass: 30 visual nodes native, drawn on wgpu (branch `rust-rework`)
+
+648225e6 (the logic), fb12d186 and b79c485b (the renderer and the pixel check), ccf0e109
+(`latch run` draws; `--png`). 200 nodes. Plan: `plans/N4_GRAPHICS_2026-12.md`, steps 1–4 built.
+
+- **Logic, replayed exactly:**
+  - Every node that renders one preset goes through `runImageFx`, now native in the new
+    `latch-gfx` crate. That covers source sizing, generator sizes, uniform coercion per type,
+    passes and their scales, compile errors and a lost context.
+  - Nodes reach the renderer through `Net::gfx()`. `latch-core/src/gfx.rs` has the `Gfx` trait
+    and `Targets`, the bookkeeping every host shares: a target per (id, w, h), a new size frees
+    the old, `iFrame` per render, texture names `handle:texture#<id>/<n>`.
+  - TS side: `tests/helpers/fakeGfx.ts` logs `gfxCompile`, `gfxRender` and `gfxFree`; stories can
+    script `texture`, `gfxCompileFail` and `gfxLost`. The fake's textures are made with
+    `Object.create`, since three's constructor draws `Math.random` for a uuid.
+  - The grid now gives a texture input a 320×240 texture, so every effect renders under its
+    control sweep. Selects also get 2, 99, -1 and 1.5.
+  - `native/defs/presets.json` (43 presets, 48 stages) is generated, with a drift test.
+  - The full suite was recorded and replayed with nothing differing; 15+ sabotages were caught.
+- **Renderer (`latch-gfx --features gpu`, off by default):**
+  - wgpu (Metal, Vulkan, GL, DX12). A stage is wrapped as the browser wraps it, then rewritten
+    from GLSL ES to Vulkan GLSL for naga (`glsl.rs`: the uniform block, bools as ints, split
+    samplers). The block is laid out from naga's reflection.
+  - Texel row 0 is the bottom, as in GL, so passes chain and `gl_FragCoord` matches.
+  - Every preset stage goes through naga's parser and validator in the default `cargo test`, so
+    CI checks the rewrite without a GPU.
+- **Pixel check:** `tests/pixels/chrome.ts` in the app's console writes Chrome's renders to
+  `native/pixels/` (gitignored); `cargo test -p latch-gfx --features gpu --test pixels` diffs.
+  - Result: 46 of 48 stages exact or within 1/255. Film Grain and Watercolor differ, as the
+    spike found (their sin hash differs between ANGLE and Metal).
+  - Sabotages caught: no y flip, nearest sampling, ints packed as floats.
+- **`latch run`:** built with `--features gpu`, visual nodes draw frame by frame
+  (`net::Offline`) or on the wall clock (`LiveNet::with_gfx`). `--png <dir>` writes every texture
+  output of the last frame. A test pattern and noise through glow were checked by eye.
+- **Gaps, recorded in the plan:**
+  - Compiled shaders are never freed natively (fine for one `latch run`; an editor host needs a
+    `free`).
+  - The fake renderer drops the browser's `u_texture` size fallback. No preset reads
+    `u_texture`, but `shader` and the effect nodes do, so the fake must take it first.
+  - `iMouse` is 0 natively.
+- **Effect materials (later the same night):** blur, blend, color-correction, displacement and
+  transform-2d are native (205 nodes). They draw with shared `compileEffectShader` materials.
+  - The fake logs each material's uniforms as WebGL takes them; the replay and wgpu share
+    `latch_core::gfx::Effects`; `native/defs/effects.json` is generated, with a drift test.
+  - Every host now takes `u_texture`'s size fallback.
+  - The full suite was recorded and replays exactly.
+  - Sabotages caught: inherited lookup keys, wired null, the size fallback, the passes cap.
+    ToInt32 can't be seen through these nodes, so a unit test covers it.
+  - Pixel check: 26 effect cases (every blend mode and displacement channel) match Chrome, 25
+    exact and one within 1/255.
+  - Transform 2D reads `pivotX`/`pivotY` but declares no controls for them, so only saved data
+    can set them. The grid allows them by name.
+- **Next:** `shader` (user GLSL; its materials need their state tracked for the size fallback,
+  and `has_own_main` needs JavaScript's whitespace), then feedback and frame-delay.
+- **His calls, unchanged:** lavapipe in CI for the pixel check, the sin-free hash, decision 3.
+
+## 2026-12-12: Gamepad and Visual Gamepad native (branch `rust-rework`)
+
+f31f708a (the port) and 007209cc (live). 170 nodes.
+
+- **Contract:**
+  - `Net::gamepads()` is `navigator.getGamepads()`: a slot per entry, each a `Gamepad { id,
+    connected, buttons, axes }` or empty.
+  - Stories script the pads (`{ gamepads: [...] }`, `{ gamepadsFail: [name, message] }`).
+  - The fake logs each call with the list it gave, or what it threw (`['getGamepads', { ok } |
+    { error }]`), and RecordedNet serves that list back.
+  - The grid installs the fake too, so its generated cases list none, not the test DOM's.
+- **`latch-net/src/gamepad.rs`:**
+  - Both nodes, ported from `executors/gamepad.ts` and `services/input/controllerState.ts`.
+  - The slot pick follows `pads[Number(sel)]`, so `''` and `-0` pick slot 0.
+  - The deadzone keeps `Math.min`/`Math.max` NaN semantics.
+  - The Visual Gamepad keeps raw values (an axis given as text stays text; `connected` is
+    whatever `||` handed back).
+  - Its `interactive` control is undeclared (the component writes `node.data.interactive`), so
+    the grid's id check allows it by name.
+- **Checks:**
+  - Replays exact: gamepad 181/181, gamepad-visual 79/79, including cases from
+    `off-type-inputs.test.ts`, found by recording the whole suite.
+  - Sabotages caught: the tie rule, `||` coerced, `f64::min` for `Math.min`.
+- **Live (`--features gamepad` on latch-cli, off by default; on Linux gilrs needs libudev):**
+  - A thread owns gilrs and keeps the list: the Standard Gamepad layout, Chrome's id form
+    (`<name> (STANDARD GAMEPAD Vendor: vvvv Product: pppp)`), stick y flipped to the Web's
+    down-positive (gilrs normalizes to up), and the slot rule tested.
+  - A smoke run here with no controller attached: it starts, lists none, exits clean.
+  - A build without the feature says so once.
+  - Still to do on his side: a real controller, to check the button order and the trigger
+    values.
+
+## 2026-12-12 (evening): live Bluetooth on btleplug (branch `rust-rework`)
+
+Step 4 of `docs/agents/plans/BLE_ASYNC_GATT.md` (353b7302).
+
+- **Build and run:** `cargo build -p latch-cli --features ble`, then
+  `latch run <flow> --ble <name|id|address>` (it implies `--realtime`).
+  - The feature is off by default: on Linux btleplug reaches BlueZ over D-Bus, which needs
+    libdbus and pkg-config to build. Adding them to CI is his call.
+  - A `latch` built without the feature refuses `--ble` with a hint.
+- **Chooser:**
+  - With `--ble` the radio scans from the start. Every chooser picks the named device once
+    seen, if the node's filters (name, namePrefix, advertised services) would have let Chrome
+    show it; it waits up to 10 s, holding the frame, as an open chooser does.
+  - `getDevices()` lists the device too, so nodes bound to its id find it.
+  - Ids are the system's (CoreBluetooth's UUID, BlueZ's address). The host prints the id when it
+    first sees the device; a flow saved in the browser needs that id in its `deviceId` controls,
+    until the devices file is decided.
+- **`live_ble.rs`:**
+  - Every GATT operation answers `Later`, from a task on a two-thread tokio runtime.
+  - Services are discovered with the connect.
+  - Errors are Chrome's (`bluetooth_error.cc`, read 2026-12-13); btleplug's reason goes to stderr.
+  - Known differences, listed in the module doc: UUID order rather than handle order, no
+    `optionalServices` SecurityError, manufacturer and service data filters not checked, no
+    user-gesture check.
+- **`ble/host.rs` (`Filed`):**
+  - The bookkeeping shared with the engine's thread: tickets, first answer wins, the held-frame
+    wait, listeners.
+  - A dropped link fails the operations in flight on it (not a connect) and is heard once.
+  - Pure std, so its tests run in CI without the feature. So do `ble/uuid.rs`'s
+    (`BluetoothUUID` resolution, ported from the fake).
+- **Lingering:**
+  - A node going (Stop, deleted) hands its parked chains to the host (`Net::linger`).
+  - `LiveNet` runs them between frames, and Stop's drain waits for them (`Net::busy`, at most
+    3 s), as the browser's chains outlive their node. That's how a connect landing after dispose
+    lets its link go.
+  - Replays drop them, as before.
+- **Not done: a real radio.**
+  - Running `--ble` here would raise macOS's Bluetooth permission prompt for the terminal app,
+    and the devices are his.
+  - Checklist for him:
+    1. `latch run flows/<a ble-device flow> --ble <HRM name>`: it connects and lists services;
+       Ctrl-C lets go.
+    2. Buzz: the init commands, then motors from an LFO.
+    3. Muse: EEG at 256 Hz, with no notification loss compared to Chrome.
+    4. Switch a device off mid-run: a drop, then a reconnect 2 s on.
+    5. A name nobody advertises: "no '<name>' seen in 10 s".
+
+## 2026-12-12 (evening): Bluetooth GATT off the frame (branch `rust-rework`)
+
+Phases 1–3 of `docs/agents/plans/BLE_ASYNC_GATT.md` are done (18059af3 … 407c5495).
+
+- **Harness:**
+  - The fake takes `{ bleLatency: ms }`. A GATT call is logged `{ later: n }` when it's asked,
+    and `['bleAnswer', n, …]` in the frame it lands in.
+  - The runner holds a frame while a Bluetooth executor is still awaiting, running the fake clock
+    on a millisecond at a time, as the engine's frame loop awaits each executor.
+- **Contract:**
+  - GATT calls return `Reply::Now` or `Reply::Later(ticket)`.
+  - `Net::ble_answer(ticket)` gives what landed between frames.
+  - `Net::ble_wait(&tickets)` blocks for the first of a set (a held frame).
+- **Native (`ble/task.rs`):**
+  - Each node owns a `Tasks` executor, and each chain is a Rust future. A chain makes its calls
+    through its `Io`, and the executor makes them with the node's net (no unsafe).
+  - `spawn` is an async call that isn't awaited: it runs at once up to its first late answer or
+    sleep, then on at later frames' starts.
+  - `block_on` is an awaited call: it runs within the frame, other chains going on as their
+    answers land.
+  - The adapter's connect, discovery, find, read, write, subscribe and disconnect are now async,
+    await for await with the TS. That includes `doConnect`'s disposed-mid-connect branch (release
+    and disconnect when the connect lands), which the synchronous port could never reach.
+  - Chains report to their node through an inbox tagged with the adapter (the TS's `live()`).
+    What settled at once is applied after the outputs; what landed during a held call, right
+    after that call.
+- **Stories:** slow-link stories for ble, ble-device, ble-characteristic, Buzz and Muse; all six
+  BLE nodes replay exactly.
+- **Sabotages:**
+  - Caught:
+    - `Reply::wait`.
+    - The disposed-connect release.
+    - The hold-landed inbox.
+    - The Buzz init sleep.
+    - Muse subscribe propagation.
+  - Survived, and accepted as unobservable: the Buzz init loop's `_disposed` check. A disposed
+    adapter's empty maps fail the send before any call, in TS too.
+- **Main-side bug (TS, for him):** no BLE node is `deferred`, so these executors' awaits freeze
+  every frame of the flow until the radio answers:
+  - ble-device: the connect, the listing and disconnect (seconds).
+  - ble-characteristic: subscribe and each write (a round trip).
+  - The generic `ble` node: `requestDevice` (the whole graph stops while the chooser is open),
+    the connect, and three round trips per changed value.
+
+  ble-characteristic's connect and reads were already moved off the frame for this reason;
+  the rest weren't. Native replicates the stall, faithfully.
+- **Accepted approximations:**
+  - Timers step per frame (as before).
+  - In a held frame, a timer scheduled after the hold is scheduled from the frame's time, and a
+    reconnect timer falling due mid-hold fires at the next frame.
+  - Two chains settling in the same millisecond order by ticket, not by microtask depth.
+
+  No story depends on any of these.
+- **Live gap to close with btleplug:** a node disposed with chains parked drops them, so a
+  connect landing afterwards would leave its link up. The live BLE runtime must let go of links
+  nobody holds.
+
+Next: phase 4. btleplug behind a `ble` feature (off by default), a runtime thread filing answers
+and notifications for the next frame, and `latch run --ble <name|address>` in place of the chooser.
+
+## 2026-12-12 (late night): Bluetooth audit (branch `rust-rework`)
+
+I re-read each TypeScript original line by line against its port (the Buzz adapter and protocol,
+BleAdapter's lifecycle, the bound-id paths), then the F32 value, the runner changes and the replay
+comparison. Fixed in 381e00b8:
+
+- **Bound `deviceId`:** read as the TS reads it (`?? ''`, then truthiness, `!==`,
+  `getDeviceById`'s strict `===`), not stringified. `0` and `false` bind nothing, and a number
+  is never paired. Native had bound `"0"` and would pair `7` with a device whose id is `'7'`.
+  This applied to all four nodes with the control; they now share `ble::bound_id` and
+  `Bluetooth::device_by_value`.
+- **Buzz motors list:** read as `Number(x) || 0`, so `-0` becomes 0.
+- **Replay comparison:** compares `Value::F32` bit for bit. It used to pass -0 as 0 and could
+  never match a NaN sample.
+- **Runner clocks:** the frame's clocks are installed before the timers advance, so a timer's
+  callbacks and reactions never read the wall clock. A Bluetooth story can't set its own
+  `perfNow`, because native stamps notifications with the frame time.
+- **New stories:**
+  - Buzz swapped mid-init, unbound in its last init sleep (the browser sends nothing more; the
+    disposed adapter's maps are empty), and dropped mid-init (`handleBleDisconnect` ignores a
+    drop while connecting; the next write fails).
+  - Muse with a subscription refused.
+  - All four nodes with falsy and numeric ids.
+- **`Adapter::set_device`:** now states its precondition (one adapter per device). The swap
+  handling I'd added was unreachable.
+
+Checked and fine:
+
+- Protocol helpers: `intensityToByte` (no coercion; NaN through the saturating cast),
+  `extractJsonObjects`' rest rule, the `readCliEvent` chain, `hexToRgb`.
+- Muse thresholds: `!==` on NaN resets the detectors each frame, as the TS does.
+- DSP bits are input-independent (fixed angles and coefficients), and CI's Node records the
+  same bits.
+
+Accepted: timers step at frame granularity in both the harness and native. A browser runs a
+30 ms chain between frames, but at 60 fps the difference is under a frame.
+
+**Design finding:** every native GATT call answers within its frame, which live hardware can't
+do without stalling frames. Plan of record: `docs/agents/plans/BLE_ASYNC_GATT.md` (latency in
+the fake, `Reply::Now/Later`, resumable chains, then btleplug). That is next.
+
+## 2026-12-12 (night): Neosensory Buzz and Muse EEG native (branch `rust-rework`)
+
+Every Bluetooth node now runs natively: 168 nodes. Commits 44d79fab (Buzz), d6919d04
+(Float32Array values), 342c34cd (Muse). All replay bit-exact: Buzz 4771 frames, Muse 255.
+
+- **neosensory-buzz** (`latch-net/src/ble/buzz.rs`): the CLI over the Nordic UART. Four init
+  commands 30 ms apart, motor frames sent on change and paced to 32 ms, pulses, the LED, and
+  battery/button JSON split across notifications. Unbinding stops the motors before the link
+  goes. A band without the UART falls back to any write characteristic.
+- **muse-eeg** (`ble/muse.rs`, `ble/dsp.rs`): MuseAdapter, museSignal and EegAligner. The FFT
+  and biquads round to f32 wherever the TS stores into a `Float32Array`, so Welch band powers
+  match to the bit. Its biquad Q is the literal 0.7071, not 1/√2 (clippy allowed).
+- **`Value::F32`**: a real `Float32Array` (recorder tag `$f32`; only numbers a float holds
+  decode). CLASP sends one as an index-key map, as @clasp-to/core does; QuickJS gets one both
+  ways. Only muse-eeg produces one today. A full record and replay of every node passed.
+- **Runner changes, Bluetooth stories only:**
+  - After advancing fake timers, settle promise reactions (the Buzz's init resumes from a
+    timer). CONDUYT keeps its old timing.
+  - `performance.now()` reads the frame's time all frame, events included (the Muse's blink
+    refractory stamps notifications with it).
+- **Adapter:** `Adapter::start_connect / connect_done / connect_failed` for adapters with their
+  own doConnect. `write()` takes the response flag.
+- **Sabotage that survives:** Q = 1/√2 (a ~1e-5 change to the filters no story hinges on).
+  The warm-up survived at first and is now pinned by a clench at sample 212 after a reconnect.
+- **Trap:** in a batch of sed-then-restore sabotages, cargo sometimes missed a rebuild and
+  reported survivors. Re-run any survivor alone, with `touch` after the restore.
+
+Next: live btleplug behind a `ble` feature (`latch run --ble`), then gamepad.
+
+## 2026-12-12 (later): BLE Scanner, Device and Characteristic native (branch `rust-rework`)
+
+- **`ble-scanner`** (`dde41867`): the chooser on the trigger's rising edge (filters as the TS
+  builds them), and a bound device id found again every 2 s (by `Date.now`): granted this
+  session, else via `getDevices()`. The session's grants live in shared `Bluetooth` state that
+  outlasts Stop, as `BleAdapter`'s statics do; `BleAdapter.resetForTest()` clears them per story.
+  482/482 frames.
+- **`ble-device`** (`5766ba01`) on a port of `BleAdapter` + `BaseAdapter` + `ConnectionStateMachine`
+  (`native/crates/latch-net/src/ble/adapter.rs`). Status moves are queued and drained after each
+  call, where the TS listener ran. The reconnect timer fires at the node's first frame at or
+  after its time, before that frame's device events. 478/478 frames. Sabotages
+  (backoff cap, error cleared on reconnecting, no release on dispose) all fail.
+- **Recording changes:** a fake BLE device's handle now carries its id (`ble-device#<id>`), so
+  native compares it exactly. A story can wire a scripted device into an input as
+  `{ $bleDevice: id }`, and the runner logs `bleKnown` with its name. `Net` gains
+  `ble_get_devices`, `ble_services`, `ble_characteristics` and `ble_device_name`.
+- **Main-side bugs the recordings show** (mirrored natively, for main):
+  - The scanner's standard-service choices are bare 16-bit ids (`'180d'`), which
+    `requestDevice` refuses with a TypeError, so filtering by any of them fails.
+  - BLE Device: a device swapped while connected keeps the old `status`; services stay listed
+    after a drop and after a connect whose listing failed; `serviceUUID` is read only when the
+    adapter is made; a connect that fails after `gatt.connect()` keeps the link up.
+- **Tried and reverted:** draining promise reactions after each fake-timer advance, as a browser
+  does after a timer task. It moved a CONDUYT board's close-and-reopen a frame earlier than the
+  native model has it. The runner is unchanged; worth revisiting with CONDUYT's close timing.
+- **`ble-characteristic`** (`b8b640b1`): the profile parsers (`ble/profiles.rs`), reads, writes in
+  every format, notification handlers, a bound id. 1271/1271 frames; sabotages (read result
+  before the outputs, float32 as float64, the handler's format check, the subscribe throttle) fail.
+  - It connects and reads off the frame (`.then`). BLE stories now settle after each frame, as
+    CONDUYT stories do, so those calls are logged in the frame that began them whatever their
+    promise depth. Without it, the connect's discovery calls landed a frame late but a read's
+    second `getCharacteristic` didn't. Natively the chain runs at once and its result applies
+    after the outputs (`After` in `characteristic.rs`).
+  - A handler parses with the format it subscribed with, not the current control: changing
+    Data Format later doesn't apply until it resubscribes. Mirrored; worth a note for main.
+  - The fake reports a listener's exception (as a browser does) instead of throwing into the
+    story, and logs `[uuid, properties]` for `getCharacteristic`.
+- **Next:** `muse-eeg`, `neosensory-buzz`; then live btleplug.
+
+## 2026-12-12: CONDUYT audit fixes, native bytes, BLE groundwork (branch `rust-rework`)
+
+- **Audit of the native CONDUYT port** (one review agent, every finding re-checked against the
+  code before fixing). Fixed, each with a test that fails when the fix is undone:
+  - **Stop sent no cleanup** (`32a68b48`): Stop and deleting a Board dropped the port at once, so
+    a moving stepper kept moving. Now each capability node's cleanup is queued and the board
+    drains for up to 1.5 s before closing, as on the web. `Shared::busy` lets a live host keep
+    pumping after Stop; `latch run` now stops the flow when it ends. Live test:
+    `stop_sends_the_cleanup_before_the_port_closes`.
+  - **One reply per frame on hardware** (`54f620b9`): the port was read once per frame, so a job
+    of N commands took N frames. New `Shared::between_frames` / `Engine::between_frames`: the
+    live host hands arrivals to shared state while it waits for the next frame. Replays never
+    call it. Live test at 2 fps (was frame 5, now ≤ 3).
+  - **Datastreams** (`f155254d`): bytes are bytes both ways; an empty bool or uint8 is
+    `true` / `undefined` as `raw[0]` gives; a leading BOM is dropped as `TextDecoder` drops it;
+    an empty pushed value no longer panics.
+  - **Live serial EOF** (`a3f637f3`): a 0-byte read (the device gone) is a NetworkError now; it
+    used to leave the board "connected" with every command timing out.
+- **`Value::Bytes`** (`b1b74e65`): a `Uint8Array` natively, recorded as `{"$bytes":[…]}`. It reads
+  as JS reads one: `String` joins with commas, `JSON.stringify` gives index keys, `u8[i]`,
+  `length`. CLASP's BYTES values, CONDUYT's bytes datastreams and QuickJS code nodes carry it.
+  Comparing the one frame that used to be skipped found to-string's `normalizeBytes` missing
+  natively. array-join, array-unique and dispatch now treat bytes as an object.
+- **Harness:** the net story runner swallowed every exception as a node error, so a story with a
+  mistake (a frame going back in time) was cut short silently. Only node errors are recorded now;
+  anything else fails. All 28 stories still pass.
+- **Not fixed:**
+  - Closing while still connecting: TS never touches the transport, so the port stays open and
+    the next open fails. That's a TS bug; native closes. For main.
+  - A stale servo/strip/screen id after a board swap mid-setup: native would send it to the new
+    board; TS calls the dead device and nothing is sent. Rare; needs module ids tagged with their
+    board.
+  - Timers due in one gap fire with no settle between them, in native and in the harness
+    (`advanceTimersByTime`). The browser runs microtasks between them. Fixing it means
+    re-recording with `advanceTimersByTimeAsync`.
+  - Baud error wording for odd values (negative, 0.5): Chrome's WebIDL messages are unchecked.
+    Only reachable from a hand-edited file.
+  - The audit also noted that the companion Board's own outputs aren't compared in capability
+    stories, and that no story has two capability nodes on one board.
+- **For main (TS bugs, his call):** close during connect leaves the port open; `ensureSetup`'s
+  stale results still write module ids into the reset state; `close()` called twice starts two
+  drain loops.
+- **BLE groundwork:** Chrome's GATT name table (`latch-net/src/ble/gatt_names.txt`, from
+  `bluetooth_uuid.cc`) and a scripted Web Bluetooth for recording (`tests/helpers/fakeBluetooth.ts`,
+  wired into `fakeNet`). Every Web Bluetooth promise is logged with how it settled. The generic
+  `ble` node talks to Web Bluetooth directly (not `BleAdapter`), so it goes first.
+- **Next:** the `ble` node's stories, the `Net` `ble_*` contract and its replay, then the node;
+  then scanner, device, characteristic, Muse, Buzz. Pushed at `a3f637f3`.
+
+---
+
+## 2026-12-12: CONDUYT natively (branch `rust-rework`)
+
+- **What runs:** all twelve CONDUYT nodes (`latch-net/src/conduyt/`): the Board (`board.rs`,
+  `board_node.rs`) and the eleven pin and module nodes (`capability.rs`). That makes 162 ported
+  nodes. Every recorded frame replays exactly: 1,244 for the Board and about 160 for the rest
+  across their stories. Commits: `b474f17c`, `f622f92d`, `04d95e0d`. CI was green on `b474f17c`.
+- **How:** the codec is ported from conduyt-js (`wire.rs`), not taken from the `conduyt` crate,
+  because the replay compares the browser's bytes and error wording. The queue, the 25 ms pin
+  poll, the HELLO timeout, retry from error, the close's 1.5 s drain and the legacy pins follow
+  `services/hardware/conduyt.ts`. Timers fire in the frame's pump at their own due times. The
+  port is asked for at the Board's first frame (`Net::serial_request`; live, `--serial`).
+- **Recording:** the real conduyt-js runs against a scripted board (`fakeConduyt.ts`). Pin and
+  module stories carry a `board` companion: the Board runs first in each frame and its handle is
+  fed in (`$handle` in the JSON, `handle:conduyt-board#id` natively, compared without the `#id`).
+  The nodes' own `node.test.ts` mock the SDK or feed a stand-in board, so they skip recording.
+  Breaking the poll period, the drain, a fatal read end, a strip fill, a datastream encoding or
+  the OLED's line fitting each fails the replay.
+- **Harness fixes:** sinon's fake clock floors whole milliseconds, so the net stories now advance
+  it to the nanosecond (a 9.99999 ms step had left it 1 ms behind). The fake serial port nulls
+  `readable` only after a fatal NetworkError, as Web Serial does. Stories settle the last story's
+  Stop before the next begins, and every conduyt-js module is imported up front.
+- **For main (not fixed, his call):** `shared.ts` says a capability node's cleanup runs when the
+  node "moves to another board", but no node passes `attach` its cleanup. Unwiring a servo,
+  strip, screen or stepper leaves it as it was; cleanup runs only on delete and Stop. Native
+  matches the web.
+- **Differences:** Stop dropped the port at once natively, where the web drains queued cleanup
+  for up to 1.5 s first. Fixed in `32a68b48` (see the entry above). No recording covers Stop.
+- **Live (`d64e16a7`):** `latch-cli/tests/live_conduyt.rs` runs Board, Digital Out and Analog In
+  under `latch run --serial` against a stand-in board on a pty pair. Boards saved before data
+  version 2 get `fixLegacyNodeData`'s `legacyPins` as the file loads (`flow.rs`), the first
+  load-time migration native has.
+- **Next:** BLE, then gamepad. Still waiting on him: PRs #35 and #36, the devices file, ICU.
+
+## 2026-12-11 (late night): MIDI and serial natively (branch `rust-rework`)
+
+- **What runs:** `midi-input`, `midi-output`, `midi-clock` (`latch-net/src/midi/`) and `serial`
+  (`latch-net/src/serial.rs`): 150 nodes ported. **681 MIDI Clock and 290 Serial Port frames, all
+  exact**, besides MIDI In/Out's below.
+- **MIDI Clock:** `clock.ts` ported as is (ticks 150 ms ahead with their times, beats as those
+  times pass, tempo from the ticks' spacing). It reads `performance.now()` again when it stops,
+  as the TypeScript does. The engine-awake hold has no native counterpart (a run never pauses).
+- **Serial Port:** on `Net` too (`serial_open/read/write/close`): the host opens and writes at
+  once and keeps what the port said for the node's next frame. The fake (`fakeSerial.ts`)
+  scripts the chooser, failing opens and writes, bytes and the stream's end. Natively a streaming
+  UTF-8 decoder (WHATWG replacement) and the 64 KiB caps; the one documented difference is a
+  surrogate pair split by that cap. Live: `serialport` 4.10 without libudev, a read thread per
+  port; `latch run --serial <path>` is the port every Serial Port node's chooser picks (his
+  devices-file call still stands). On macOS a pseudo-terminal refuses the speed ioctl, so the
+  host opens it without one; writes aren't drained (`flush` is `tcdrain` and deadlocked the
+  test). `latch-cli/tests/live_serial.rs` plays a board on a pty pair. Both live tests read
+  `latch run`'s lines through a channel with a deadline, so a stalled run fails, not hangs.
+- **Not yet:** midi-file-player and midi-file-recorder need assets (a `.mid` from the asset
+  store, a recording saved into it); the native side has no asset contract, and N4's images,
+  audio and video need the same one, so it should be designed once, there or before.
+- **MIDI In and MIDI Out:** 148 nodes at that commit.
+  `midi.ts` ported whole: parse and encode, bend conversions, the page's access, listeners and
+  senders choosing ports by name.
+  - MIDI is part of `Net` (defaulted off), not a separate devices trait: it reuses the network's
+    recording. Each listener and sender subscribes to the host's MIDI events and plays them at
+    its node's frame start, as midi.ts's handlers had run between frames. A port is
+    `(id, serial)`, so a replugged device is a new port, as in the browser.
+- **Replay:** the fake network now stands in for Web MIDI (stories plug and unplug ports, play
+  messages, refuse access; it logs access requests, sends with their `at`, and how each request
+  ended). Stories in both nodes' `node.vectors.ts`. **214 MIDI In and 3,728 MIDI Out frames, all
+  exact.**
+- **Live:** `live_midi.rs` on `midir` 0.11. Access opens the system's MIDI at the next frame;
+  ports are rescanned every 500 ms; every input is opened (sysex ignored, as Web MIDI without
+  sysex); sends go through one thread holding the outputs, so a note's end `at` waits there.
+  `Net::frame` (new) gives it the frame clock. `latch-cli/tests/live_midi.rs` opens two virtual
+  ports and checks a note heard and a note played and released after its Length; it skips where
+  the system has no MIDI. CI installs `libasound2-dev` for the build.
+- **Harness:** the grid's table check got a 60 s timeout too (it imports every ported node).
+  CI failed `a24c9a7b` on MIDI In's own `node.test.ts`: CI records every test file, and the device
+  nodes' unit tests mock Web MIDI / Web Serial outside the scripted network, so their frames carry
+  no traffic to replay. They call `skipFile()` now. **Check a new device node by recording the
+  whole unit suite for it** (`LATCH_VECTORS_NODES=<id> npm run test:unit`), not just the stories.
+- **Next:** CONDUYT on serial (twelve nodes, his `conduyt` crate, recorded at the transport), then
+  BLE; the asset contract for the MIDI file nodes (and N4).
+
+## 2026-12-11 (night): Function and Expression run natively in QuickJS (branch `rust-rework`)
+
+- **What runs:** `function` and `expression` in a new crate, `latch-code` (rquickjs 0.15,
+  quickjs-ng; not for wasm32). 146 nodes ported.
+  - Each node gets its own QuickJS runtime, which runs the TypeScript executor's body nearly
+    verbatim (`glue.js`): the same `with (ctx)`, preamble, state and output spreading. Rust does
+    the trust flag, `code.trim` on non-text (V8's message) and the marshalling, as the recorder
+    writes values (plain data as data; anything else opaque under its constructor's name).
+  - `Math`'s transcendental functions are `latch_value::math` (same bits on every platform);
+    `Math.random`, `Date.now` and `performance.now` read the frame's source and clock, lent to
+    QuickJS by `host.rs`, a scoped thread-local pointer: the native code's only `unsafe`.
+  - **Limits the browser lacks:** 64 MiB heap per node, 1 s per frame. A runaway loop puts
+    "Stopped: …" on the error output and the node runs again next frame; its own try/catch can't
+    hold it.
+- **Replay:** `Ported::messages` names outputs holding an engine's error message; the node and
+  flow replays compare them for being a message, not for the text (QuickJS's wording differs).
+  Scenarios in each node's `node.vectors.ts` (number formatting, strings, sort, JSON, regex, key
+  order, state across frames, recompiles, errors). **1,076 Function and 1,479 Expression frames,
+  all exact** (no ulp needed even for `Math`).
+- **Known differences, documented in the crate:** no `Intl`, `structuredClone`, `TextEncoder`;
+  `localeCompare` compares code units; `toLocaleString` doesn't group; `Date#toString` has no
+  zone name; `new Date()` reads the system clock. Locale waits on the ICU question.
+- **Harness:** the grid's per-node timeout is 60 s (Function's file imports its editor
+  component). With `LATCH_VECTORS_NODES` naming no network node, `net.test.ts` has no tests and
+  vitest calls the file failed; harmless.
+- **Codec cases (from the mutants):** estimate edges above the floor, the 65,535-byte frame and one
+  byte more, partial ANNOUNCE/SUBSCRIBE fields, two more MessagePack headers, and a Rust test for
+  bytes as a map's `__proto__` (the replay's bytes stand-in can't show it). 159 encodes, 127
+  decodes, none differ.
+- **Next:** devices, scoped in `plans/N3_DEVICES_2026-12.md`: MIDI first (a fake exists, ports by
+  name, a live loopback over virtual ports), then serial, CONDUYT (his `conduyt` crate), BLE.
+
+## 2026-12-11 (evening): CLASP natively (branch `rust-rework`)
+
+- **What runs:** the eight CLASP signal nodes (Connection, Subscribe, Set, Emit, Get, Stream,
+  Bundle, Gesture), in `latch-net/src/clasp/`. Video send/receive wait for N4. 144 nodes ported.
+  - `codec.rs`: `@clasp-to/core` 4.3.2's encoder and decoder, byte for byte, quirks included: the
+    buffer sized from its estimate (strings counted in UTF-16 units but written as UTF-8, a
+    bundle sized as if empty), BigInt timestamps with V8's errors, and the decoder's bounds.
+    `codec.vectors.ts` records 151 encodes and 122 decodes into `_adapters/clasp-codec.json`. All
+    replay; the only exceptions are 2 legacy MessagePack frames, which aren't ported (no 4.x relay
+    sends them).
+  - `client.rs`: the JS `Clasp` class as the nodes use it. It covers the handshake, the parameter
+    cache, subscriptions in `Map` order, `get`, `time()` and PONG. Callbacks come back as notes
+    in the order the library calls them; a callback that throws ends that message's handling.
+  - `mod.rs`: the pool from `connections.ts`. It holds connections by id, reconnects with
+    backoff, keeps per-node state and does gc. Timers fire at the start of the first CLASP node's
+    frame, then socket events are handled; a connect the browser awaits in-frame blocks here, up
+    to ten seconds.
+- **Host:** `socket_open` takes a subprotocol ("clasp"); `socket_wait` blocks for events;
+  `clock_between_frames` returns Date.now readings taken between frames; `Connection::config`
+  returns the panel's settings. The live host reads CLASP connections from the connections file.
+- **Recording:** stories in each node's `node.vectors.ts` use `tests/helpers/claspStory.ts`:
+  - real frames from the JS encoder;
+  - `when` plans that answer a socket when it is made;
+  - the fake now reports a throwing handler as a browser would, without passing the error on.
+  - Recording fixes:
+    - the console is muted while a node runs, because vitest stamps every line with Date.now()
+      and that was recorded as a reading by the node;
+    - the CLASP module is imported up front, because its evaluation drew random numbers into
+      the first case;
+    - the grid gets an empty connections store;
+    - the wiring test, which mocks the executors, opts out (`skipFile()`).
+  - Not recorded:
+    - CLASP Connection has no grid (every case would wait out a ten-second connect);
+    - gallery flows with a node that dials a server itself (`DIALS` in `flows.test.ts`): the
+      loopback flow had reached the public relay from the test run.
+  - **Result:** 5,177 CLASP frames, none differ.
+- **Live:** `latch-cli/tests/live_clasp.rs` runs `clasp-router` 4.5 in the test process (it and
+  tokio are dev-only). The binary dials it once from a Connection node and once from the
+  connections file, then sets, subscribes and gets.
+- **Findings in CLASP itself (not changed):**
+  - JS `matchPattern` builds a regex without escaping, so `.` matches anything, and a `(` throws
+    and drops the rest of the message.
+  - A long non-ASCII string can overflow the encoder's buffer estimate ("Offset is outside the
+    bounds of the DataView").
+  - The Rust `clasp-client` 4.5 drops a gesture's phase and gestureId.
+  - Under vitest fake timers a connect timeout says "Connection timeout" (the executor's own
+    timer); in a browser the client's "Connection timeout after 10000ms" wins. The port follows
+    the browser, and no story records a timeout.
+- **Mutants (codec):** first run 291 caught, 32 missed. The estimate edges all sat under the
+  4,096-byte floor; no frame hit the 65,535-byte limit; decode cases set every optional
+  ANNOUNCE/SUBSCRIBE field at once. Fixed with more cases (see the next entry); the rerun on the
+  missed functions leaves 2, both without an observable effect.
+
+## 2026-12-11 (small hours, later still): TLS natively (branch `rust-rework`)
+
+- **What runs:** MQTT over `mqtts` and `wss` (all four of the app's transports now), `wss://`
+  WebSocket connections, `https://` fetches. OSC always dials `ws://`, as the TypeScript does.
+- **One trust rule for all of them** (`live.rs`):
+  - `native_roots` are the system's certificates, read by `rustls-native-certs`. It honours
+    `SSL_CERT_FILE` and `SSL_CERT_DIR`, so a private CA works without a new flag.
+  - `tls()` builds one rustls client config with the provider named outright (`aws-lc-rs`, already
+    in the build through rumqttc), so rustls can't panic over more than one provider.
+  - `fetch_tls` gives ureq the same roots; it brought Mozilla's own before.
+- **Crates:** no new runtime crate. These features were turned on: rumqttc
+  `use-rustls-no-provider`, tungstenite `rustls-tls-native-roots`, rustls and
+  rustls-native-certs directly. Dev-only: `rcgen` 0.13 (aws-lc).
+- **Tests:** `latch-cli/tests/common/tls.rs` makes a CA at test time (no key in the repo) and a
+  TLS-terminating proxy in front of the plain in-process servers. The binary gets
+  `SSL_CERT_FILE` pointed at the test CA.
+  - New live cases: `mqtts` and MQTT over `wss` (by IP), `wss://localhost` (by name), and
+    `https://localhost`.
+  - Each fails as it should when broken: without the CA, `UnknownIssuer` (MQTT, WebSocket);
+    without `fetch_tls`, "Failed to fetch".
+  - All four live-test files passed five runs in a row.
+  - cargo-mutants on the TLS code (`native_roots`, `fetch_tls`, `tls`, `open_ws`, MQTT
+    `options`): 9 caught, 3 unviable, 1 missed. The miss was older code: a username never
+    reaching the broker. A unit test now checks the login goes in, and fails on that mutant.
+- **CI fix:** c1782f88's Native Replay failed. PR #35's `osc/node.test.ts` drove OSC with its own
+  fake socket, and CI records every `runFrames` of a ported node, traffic it couldn't see
+  included. On this branch that test now uses the shared fake network, so its cases record with
+  their traffic and replay (OSC: 3 files, 1,476 frames, none differ). The fake gained `history()`
+  and `openedSocket(n)` for tests' own checks. Lesson: re-record everything (`LATCH_VECTORS_NODES=<id>
+  npx vitest run`, not just net/grid) after merging main-side tests of a ported node.
+- **Next:** CLASP, then QuickJS and devices.
+
+---
+
+## 2026-12-11 (small hours, later): fixes for main (PRs #35, #36), followed on the rework
+
+He asked for the fixes found while porting to go to `main`. Each is its own branch from `main` and
+its own PR (not merged: his call), merged into `rust-rework` as #34 was. Worktree:
+`latch-worktrees/fix`.
+- **PR #35 `fix-osc-messages`:** OSC no longer hangs the tab. The decoder's scans are bounded,
+  and what it can't read is dropped. No type tags means no arguments, and text frames are
+  skipped. Every standard type is read (`b d h t c r m S N I`, `[ ]`), so arguments after a blob
+  aren't misread. Its DataView has a length. Bundles are unpacked, eight deep at most. A `null`
+  on Send isn't sent every frame. Integers past int32 go as floats.
+  - Tests: 12 cases in `osc/node.test.ts`, each failing on the old code (the decoding cases hang
+    it).
+  - Checked live: Chrome on a dev server at :5181, against a local `ws` bridge sending every bad
+    frame, then a bundle and a message. The tab kept 60 fps, and Every delivered `/a`, `/b`,
+    `/fader` in order.
+- **PR #36 `fix-saved-wires`:** the wire drop's cause, traced. Vue Flow runs the canvas's
+  `isValidConnection` on every edge it's given (`createGraphEdges`, `EDGE_INVALID`), and
+  `v-model:edges` writes the drop back. Now an edge already in the flow (it has an id; a drag
+  doesn't) passes. A second commit lets number, string and boolean connect to data, with the LLM
+  reference regenerated.
+  - Checked live: the drop reproduced on `main`'s code, and with the fix the wire stayed, drew,
+    and survived a reload.
+- **Receive** (plan §7): only a frame late; `changed` does fire, through `receiveLastSeen`. Not
+  changed on `main`. My earlier summary to him wrongly said it never fires.
+- **Rust:** `osc.rs` follows #35: the codec line for line (`decode`, `decode_packet`, an `Open`
+  stack for arrays) and the null rule. A new story sends every formerly-hanging frame, every
+  type, and bundles (nested, too deep, cut short). 1,457 OSC frames, none differ.
+  cargo-mutants on `osc.rs`: 138 caught, 5 unviable, 5 timeouts (they make closing arrays loop
+  for ever, so the tests hang: caught), 1 missed: a stray `]` with no `[` open. A unit test and a
+  story case now cover it, and fail on that mutant.
+- **Next:** TLS (`mqtts`, `wss`). `aws-lc-rs` is already the crypto provider in the live build,
+  through rumqttc's WebSocket support, so TLS adds no heavy crate.
+
+---
+
+## 2026-12-11 (small hours): OSC runs natively; the live host stops piling up (branch `rust-rework`)
+
+- **CI** for d0337efa: everything green, mac-arm64 included.
+- **Node-owned sockets** in `latch_core::net` (`socket_open/events/send/close`, `SocketEvent`): OSC
+  dials its own `ws://host:port` rather than a connection. `latch-net/src/osc.rs` is the node with
+  the OSC codec from `connectivity/shared.ts`, line for line (int32 wrap, float32, BOM-stripping
+  TextDecoder, unknown tags skipped without reading data).
+- **Recording:** the fake network has a `WebSocket` class (Chrome's error for a URL that doesn't
+  parse); the grid installs it too, so OSC's default dial is recorded instead of reaching
+  Node's real WebSocket. Fixed on the way: `net.test.ts` unstubbed `fetch` after its first node,
+  so nodes after it would have met the real one. 6 OSC stories (dial throttle, open/error/close,
+  send-on-change, host and port changes, bad URLs, Connect off and on, decoding, Every): 1,433
+  frames with the grid's, none differ. `net_stop.rs` checks its dispose.
+- **Live:** `live_osc.rs` runs the binary against an OSC-over-WebSocket bridge in the test process
+  (ticks arrive decoded; the node's value is echoed back); fails with sends broken. Text frames
+  are skipped (the node reads binary).
+- **TypeScript findings, for him** (plan §7): `decodeOSCMessage` hangs the tab on a message with no
+  NUL after the address, no type tags (old-style OSC), a string cut short, an empty one, or any
+  text frame; OSC resends a `null` every frame. Not fixed here (main's code); the native decoder
+  drops what would hang and skips text frames.
+- **Audit:** the live host kept an entry for every fetch, request, publish and OSC socket for the
+  whole run (a slow leak over weeks; a publish to a broker that's down never even settles). Now a
+  ticket table forgets each once it's done (`Tickets` in `live.rs`, with tests). Stale docs fixed:
+  the CLI's header and skip message, `latch-net`'s feature comment, the fake network's header.
+- **Checked:** 136 nodes, 72,905 frames, none differ; 21 flows; TS suite 570 files, 5,860 tests;
+  cargo-mutants on `osc.rs`: 71 caught, 4 unviable, none missed; the four live tests (MQTT, HTTP,
+  WebSocket, OSC) passed every repeat.
+- **Next:** TLS (`mqtts`, `wss`: many hosted brokers need it), then CLASP, then QuickJS and devices;
+  then N4 graphics.
+
+---
+
+## 2026-12-11 (late night): HTTP connections and WebSocket run natively (branch `rust-rework`)
+
+- **HTTP connections:** `latch-net/src/http_conn.rs` is `HttpAdapter` (`request`,
+  `executeTemplate`) as functions: base URL joining, the connection's headers only to its own
+  origin, `{{placeholders}}` (inherited `Object.prototype` members included), template bodies,
+  Content-Type, and every early error with the adapter's message. Recorded from the real adapter
+  on a scripted `fetch` (`tests/unit/vectors/adapters.test.ts`; cases in `HttpAdapter.vectors.ts`
+  beside it) into `_adapters/http.json`; `latch-nodes`' `tests/adapters.rs` replays it: 71 cases,
+  none differ. Breaking the origin check fails 46 of them and the live test.
+- **WebSocket:** `latch-net/src/websocket.rs` from `executors/websocket.ts` (a `Socket` handle in
+  `latch_core::net`: listen, send), 6 stories (lookups, dial throttle, messages and the pulse,
+  Every and overflow, sends on the rising edge only, changing and dropped connections): 599
+  frames, none differ. `tests/net_stop.rs` checks its dispose.
+- **Live:** the connections file takes `http` and `websocket` connections as the app exports them.
+  HTTP dials with the adapter's HEAD check and is connected however it ends (a press before that
+  is refused "Not connected", as in the app). WebSocket (`tungstenite`, `ws://` only; binary
+  frames skipped, they're a `Blob` in the browser) reconnects as `scheduleReconnect` does.
+  `live_http.rs` (now with a connection: base URL, auth, a template) and `live_websocket.rs` run
+  the binary against servers in the test process; each fails when its send is broken.
+- **Checked:** 135 nodes, 71,472 frames: 71,463 exact, 9 within tolerance, none differ; TS suite
+  re-recorded (570 files, 5,858 tests). cargo-mutants on `http_conn.rs` found 10 gaps (single
+  braces in placeholders, `AbortSignal.timeout`'s range, a config with no templates); each now has
+  a test or a recorded case. A second run over `http_conn.rs` and `websocket.rs`: 74 caught, 1
+  timeout (a mutant that loops for ever), 1 missed (a template ending in `{`; now tested). The range check's message is Chrome's and has no vector (the recorder
+  runs in Node, which words it differently).
+- **CI:** the run for eef7bfae passed everything; its mac-arm64 Electron build was cancelled
+  waiting for a runner, not failed.
+- **Open:** TLS (`mqtts`, `wss`; ureq already does `https`), OSC, CLASP; devices; QuickJS.
+
+---
+
+## 2026-12-11 (night): HTTP Request runs natively (branch `rust-rework`)
+
+- **Merged PR #34's fix into the rework** (fire-and-latch `http.ts`), so the port follows the
+  behaviour main will ship. PR #34 itself stays unmerged.
+- **Host (`latch_core::net`):** `fetch`/`fetched`/`cancel` for direct URLs (the node builds the
+  request, the host only carries it) and an `Http` handle (`request`, `execute_template`,
+  `answered`) for connections. **`latch-net/src/http.rs`**: line for line from `http.ts`, and
+  `dispose` aborts a request in flight.
+- **Recording:** the fake gains `fetch` (respond / fail; aborts it logs itself) and HTTP handles
+  (answer / refuse); `net.test.ts` fakes timers and moves them to each frame's time, so timeouts
+  land on a known frame. 6 HTTP stories: edges and the in-flight lock, JSON/text/non-2xx,
+  failures and bad JSON, timeouts (number and string), what is sent (header order, bodies by
+  method), the connection modes and their errors, a non-string URL throwing.
+- **Live:** any `--realtime` run gets the live host (direct URLs need no connections file);
+  ureq, one thread per request, 4xx/5xx as responses. `tests/live_http.rs` runs the binary
+  against an in-process server (JSON, a 404 page, a POST echo, a timeout); checked by breaking
+  the method and the timeout.
+- **Checked:** 134 nodes, 70,873 frames: 70,864 exact, 9 within tolerance, none differ; full TS
+  suite re-recorded (569 files, 5,855 tests). cargo-mutants on `http.rs`: 40 caught, 2 timeouts
+  (mutants that loop for ever), 5 unviable, 1 missed: `dispose`, against a tree copied before
+  its test existed (`net_stop.rs` now fails when `dispose` does nothing).
+- **bellows:** he says it now has a full C++ wasm build. Read its latest before N6 (audio); the
+  FFI notes in plan §1.6 predate it.
+- **Housekeeping:** the CLI tests leaked a temp file or folder on every failed run (about 60
+  had piled up); they clean up on drop now. Old spike builds and review copies cleared from
+  the scratchpad, and `native/target` cleaned (it had grown to 4.4 GB).
+- **Open:** HTTP connections natively (templates, base URL, auth: `HttpAdapter`), then
+  WebSocket, OSC, CLASP.
+
+---
+
+## 2026-12-11 (evening): N3 starts: MQTT runs natively, on a host's connections (branch `rust-rework`)
+
+- **Host side (`latch_core`):** `inbox` is `engine/inbox.ts`; `net` is the connections a host
+  gives nodes. A node pulls at the start of its frame (messages its listeners kept, publishes that
+  settled, in settle order) where the TypeScript adapter pushes; `ctx.connection()` with the
+  shared dial throttle. `Node::dispose` now gets the host, so a node lets go of what it holds.
+- **`latch-net`** with `mqtt`, line for line from `engine/executors/mqtt.ts`.
+- **Recording traffic:** a node's `node.vectors.ts` can tell network stories (`net`);
+  `tests/unit/vectors/net.test.ts` plays them on a fake connections store
+  (`tests/helpers/fakeNet.ts`) that logs both what happened before each frame and what the node
+  did. The replay plays the first into a recorded host and checks the second. 8 MQTT stories:
+  lookups, dial throttle, Latest/Every and overflow, wildcards, topic and connection changes,
+  publishes and refusals, going offline.
+- **`latch-nodes`** (new): every native node gathered for a host (`latch-cli` uses it); the
+  replay and registry tests moved here from `latch-nodes-pure`.
+- **Undid `node_files!`** (from this morning): cargo-mutants and rustfmt both find files by
+  walking `mod` declarations and can't see into a macro, so every node file had dropped out of
+  mutation testing and `cargo fmt --check`. Categories are plain `pub mod` lines plus a `NODES`
+  list again; the registry test catches a module left off the list. The ~120 node files
+  rustfmt hadn't seen since are reformatted (import order only).
+- **Checked:** 133 nodes, 67,743 frames, none differ; 21 flows (gallery mqtt-listener replays,
+  though with no broker it only waits for its connection). cargo-mutants on `mqtt.rs` and `net.rs`:
+  48 caught; the misses were an unused function (removed), a default no host used (now
+  required), two equivalent mutants, and `dispose`, which no vector exercised (now
+  `tests/net_stop.rs`, checked by breaking it). `eslint .` ignores `native/target` (rustdoc output).
+- **Local mutants:** set `RUSTDOC=$(rustup which rustdoc)` as well as `RUSTC`, or the baseline's
+  doctests fail (Homebrew rustdoc, rustup rlibs).
+- **Live MQTT (`latch_net::live`, feature `live`):** `latch run --connections <file>` takes the
+  app's connection configs (`MqttConnectionConfig`, its defaults) and runs in real time
+  (`--frames 0`: until stopped). rumqttc over TCP or WebSocket; one thread per connection files
+  messages, settlements and status for the node to take next frame. `tests/live_mqtt.rs` runs the
+  binary against rumqttd in the test process over both transports (breaking payload parsing
+  fails it; five runs clean).
+- **Browser ↔ binary, by hand:** the app (worktree dev server, Chrome) and `latch run` on one local
+  broker (`--example broker`), each publishing to the other over WebSocket; the binary's
+  connections file was the app's `exportConnections()` output as is. Found on the way: the editor
+  drops a Number→Data wire after import that both engines run (plan §7).
+- **Next:** HTTP after PR #34.
+
+---
+
+## 2026-12-11: nodes register where they're written; HTTP stops blocking; what testing the whole thing takes
+
+- **Registration (rust-rework, 7b6ce90f):** each Rust node file ends in its own `NODES` entry, as
+  a `node.ts` ends in `defineNode`; categories gather their files with `latch_core::node_files!`;
+  `Ported`, `Parity` and `BusEnd` live in `latch_core::registry`. A test refuses an executor not in
+  its file's entry, a file its category doesn't list, a category the crate doesn't list, and a
+  duplicate id (each broken on purpose and caught).
+- **HTTP (app fix, branch `fix-http-no-block` from main, PR #34, not merged):** the request runs in
+  the background as gltf-loader's loads do; Loading shows; Stop or deleting the node aborts it and
+  drops a late result. Built-in `defineNode({ deferred })` now reaches the engine (it only did for
+  custom nodes). Worktree `latch-worktrees/http` (its `node_modules` is an APFS clone of def's: a
+  symlink makes Vite refuse files outside the root).
+- **Measured:** 3 of the 107 shipped flows run natively; graphics and audio block the rest
+  (`main-output` 49, 3D 24, `audio-output` 22, `webcam` 19). The core builds for wasm32. Plan
+  §5.1 sets out running the editor on the core first (TypeScript executors bridged for unported
+  nodes) as the quickest way to test the whole app on Rust; his call (§8.7).
+- **Toolchain:** Homebrew's `cargo`/`rustc` come before rustup's on `PATH` here, so
+  `rust-toolchain.toml` was never applied locally (both are 1.95.0, so nothing differed). Use
+  `RUSTC=$(rustup which rustc) ~/.cargo/bin/cargo` for wasm32.
+
+---
+
+## 2026-12-11: a maintainability review, and the engine split (branch `rust-rework`)
+
+A third independent review, for structure rather than bugs: ten findings, eight acted on. The
+full list, with commits, is the last section of `docs/agents/AUDIT_2026-12-10_rust-rework.md`
+(now frozen; open items live in `RUST_REWORK_PLAN_2026-12.md` §7).
+
+- **Engine:** `graph.rs` is the flow as it runs, built without side effects; each node's
+  `NodeState` moves whole across an edit; engine-wide state is never rebuilt. Contexts come from
+  one `Env` the engine and the replay both fill.
+- **Bugs:** a top-level id equal to an expanded one (`i1/mul` beside instance `i1`) misrouted
+  wires and panicked on the first edit; now refused at load. Object Set on `__lookupSetter__.0`
+  built an array, not `{"0": 5}`; fixed, with a recorded case the old code fails.
+- **Rules in one place:** SameValueZero and `Object.prototype`'s members in `latch-value`,
+  `isHigh` in `latch_core::trigger`, each node's parity rule on its `NODES` entry,
+  `clippy.toml` refusing platform math.
+- **Harness:** script steps recorded in the `testScript` shape and parsed strictly; record shapes
+  typed in `tests/helpers/vectorFormat.ts`; each node's grid scenarios in `node.vectors.ts`
+  beside its `node.ts` (re-recorded byte-identical); `runNode` takes `perfNow`.
+- **Replay:** 66,561 frames over 132 nodes, 66,552 exact and 9 within tolerance; 20 flows; TS
+  suite 5,841 tests.
+
+**Next:** N3: `engine/inbox.ts` in `latch-core`, a pull-model host interface for connections with
+recorded traffic, MQTT first. **His calls:** HTTP blocking vs the deferred path (deferred
+recommended); the event clock; ICU4X; JS parser libraries; which bellows N6 links; archiving old
+HANDOFF entries.
+
+## 2026-12-10 (late night): a review of the rework, its fixes, and a live engine
+
+On `rust-rework` (draft PR #33). He asked for a whole review of the direction, the organisation
+and the code, then to carry on. The review is in `AUDIT_2026-12-10_rust-rework.md`: an
+independent reviewer read `native/` against the TypeScript, `cargo-mutants` ran over the core,
+and I went over direction and layout.
+
+**Verdict:** the direction holds, and the core matched the TypeScript where it was read line by
+line. The weak spot was the harness, where three rules could let a real difference pass.
+
+**Fixed** (`ecc16ab3`, `c7371103`, `cf302036`, `f19676f2`):
+- **Comparison:**
+  - one node with an ulp allowance used to loosen its whole flow, strings included; now it
+    loosens only what its wires reach;
+  - text that only looks numeric must match exactly, and a zero keeps its sign.
+- **Missing vectors** fail the replay (`LATCH_VECTORS_SKIP=1` skips). Before, they passed, which
+  made cargo-mutants' first runs meaningless.
+- **Restart:** a `testScript` step can Stop and Play, which showed native `stop()` dropping badges
+  the runtime store keeps.
+- **Loading:** saved controls are read as plain JSON, not the vectors' tagged form, and any
+  numeric `formatVersion` loads.
+- **Lookups:** an id index ends quadratic lookups (8,000 nodes: 20.7 s to 3.6 s).
+- **`Send`:** `Node`, `Clock` and `RandomSource` are `Send`.
+- **Shared values:** arrays and objects are `Arc`-shared, so a wire no longer deep-copies and
+  `===` identity is back. A 10,000-item array through 200 Monitors took ~220 ms a frame; 60 frames
+  now take 0.18 s.
+- **Grid:**
+  - every pair of inputs is crossed (66,151 frames, all matching);
+  - error messages are compared (dispatch's one inexact message fixed);
+  - skips are capped at 50‰ a node;
+  - the hand-written tables' ids are checked against the definitions.
+
+**Live engine** (`3e75d384`): `Engine::update_graph` is `updateGraph`.
+- Everything kept per node id survives an edit for the ids still there: state (same type only),
+  overrides, trigger edges, badges and outputs.
+- Removed ids are disposed. An id added back shows its old outputs until it runs, as
+  `nodeOutputs` keeps them.
+- A `testScript` `graph` step edits the running flow; `live-edits.latch` covers it.
+- Of 9 breaks, 8 fail the replay. The ninth can't be seen: a running node resets its badge in
+  the frame it runs.
+- New engine unit tests cover what no flow reaches: multiple inputs, portless wires, empty soft
+  errors, saved versions, and a host's clock.
+
+**Mutation testing:**
+- **Setup:** `native/README.md` says how. Point `LATCH_VECTORS` at the vectors and pass
+  `--test-workspace=true`; otherwise every mutant "survives".
+- **First valid run** over `engine.rs`/`expand.rs`: 133 caught, 0 missed, 55 timed out at 20 s.
+- **Rerun with a 150 s limit:** 16 missed.
+- **Run over the live engine** (`engine.rs`, `expand.rs`, `errors.rs`): 225 mutants, 192 caught,
+  20 missed, 12 unviable, 1 timed out.
+- Every survivor of both now fails a unit test (`326754f8`, `e76ed7f4`, `cbcd7c22`), except six
+  that no test can tell from the correct code:
+  - the 0.25 s delta clamp at exactly 0.25;
+  - instance outputs carried across an edit, which the next fold rewrites;
+  - `expand`'s two flat-graph shortcuts;
+  - the ids of expanded wires, which nothing reads.
+
+**Also done:**
+- **Registry** (`aa8c36da`): crates add node types to `latch_core::registry::Registry`, with
+  closures that can carry host services. `LATCH_WRITE_PORTED=1` writes `ported.json`.
+- **Load errors** (`e76ed7f4`): typed as `flow::LoadError`.
+- **Ports** (`0242a21f`): a wire's port definition is found once.
+- **Layout** (`ebbdde30`): one Rust file per TypeScript source file, now the README's rule. The
+  shared executor files (`input.ts`, `debug.ts`, `signal.ts`) keep one Rust file each; the
+  subflow nodes and `spring` were the only exceptions and are split.
+- **Registry check** (`e70075ff`): a test fails for any `impl Node` missing from `REGISTRY`. This
+  does what generating the table would, with no build script. Ulp allowances stay in the
+  registry, as the planner (N5) needs to know which nodes aren't bit-exact.
+- **CI:** the skip cap failed on `cf302036` (subflow: 1 dirty case of 8). Up to two skips are now
+  allowed outright (`c4e05fef`).
+  - Lesson: re-record the whole suite before pushing harness changes; the grid alone
+    missed it.
+
+**State at `e70075ff`** (CI green): 130 nodes. The grid replays 66,161 frames: 66,152 exact,
+9 within ulps, 0 differ. The 13 flows replay 54,676 node outputs: 54,638 exact, 38 within
+tolerance (downstream of an `lfo`, `random` or other node with an allowance), 0 differ; every error badge matches.
+
+**Open** (ranked in the audit):
+- the rest of a live engine: presses, frame hooks and `connectedOutputs`, which come with
+  their nodes;
+- per-frame map allocation, the main cost now (~3.3 µs per node per frame);
+- per-node vector stories beside each `node.ts` (`grid.test.ts`'s hand tables are 534 lines);
+- the default clock panics on `wasm32-unknown-unknown` (N7): the host must supply one, and
+  this Mac has no wasm target to test it;
+- slimming the docs: the plan's status log, and HANDOFF before 2026-12, which would move to
+  `archive/` if he agrees.
+
+**Second pass, later that night** (`e3fb0e81`, `78dfac12`, `ef718409`; details in the audit's
+last two sections):
+- **Audit:** nothing unpushed or lost (the local-only branches are squash/rebase leftovers);
+  the plan's stale figures corrected; `CLAUDE.md` points at `native/`.
+- **Shared state** (`latch_core::shared`), with `defineLifecycle`'s hooks, and Send and Receive
+  on it (132 nodes). This is N3's groundwork.
+- **Second independent review:** six confirmed differences, all fixed:
+  - identity in Json Parse, Join, Batch and To Array;
+  - outputs lost when an instance turned into a node;
+  - state lost on a type change and back;
+  - overrides for absent ids;
+  - files with lone surrogates;
+  - Object Set's array copy.
+  Each now has a flow (`identity`, `edit-*`) that fails on the old behaviour. The recorder's graph
+  step now keeps unchanged references, as the editor does.
+- **Found in the TypeScript:**
+  - HTTP Request blocks the whole flow while it waits (the `deferred` path was never turned
+    on). How native HTTP should behave is his call before N3 ports network nodes.
+  - Receive sees a change a frame late, always: its change flag is dead.
+
+**His calls:**
+- HTTP: block as now, or turn on `deferred` in the browser first;
+- the event clock and control tree;
+- ICU4X;
+- the JS parser libraries;
+- which bellows (C or C++) N6 links, now that he is bringing the C version to parity.
+
+---
+
+## 2026-12-10 (night): subflows, overrides, and the first gallery flows run natively (130 nodes)
+
+On `rust-rework` (draft PR #33). Nothing touches bellows or bellowsjs; he's doing bellows' C parity.
+
+- **Expansion:** `native/crates/latch-core/src/expand.rs` ports `engine/expandGraph.ts` line for
+  line, with the same node and wire order, ids, budget, depth checks, messages and private keys.
+  `Engine::with_subflows(flow, subflows, make)` expands before sorting (`Engine::new` runs none).
+  The engine folds each visible instance's outputs and its first inner error after every frame
+  (`foldSubflowInstances`), and a Replicator gets only the error.
+- **Files:** `Flow::from_file` reads multi-flow files (`exportedFlows`, `activeFlowId`). Port
+  records are normalized as `normalizeV2Doc` does them. `latch check`/`run` take such files.
+- **Nodes:** subflow, subflow-input (`subflow_default`), subflow-output, replicator and
+  copy-index in `latch-nodes-pure/src/subflows/`. 126 ported.
+- **Error badges:** native `last_error` used to keep only thrown errors. It now follows the
+  runtime store's `lastError`: thrown, else soft (`error`, then `_error`), else the loop message.
+  The flow recorder now:
+  - records every node's badge;
+  - records the nodes subflows expand into (only the Subflow and Replicator ones past 1,000);
+  - loads files through `migrateToExport`, as the app does.
+
+  The replay compares the badges too.
+- **Flows:**
+  - `subflows.latch`: instances, Replicators, nesting, self-containment, missing subflows;
+  - `subflow-ports.latch`: typed Defaults, own values, wires beating them, split lists,
+    repeated or malformed port records;
+  - `subflow-budget.latch`: nested Replicators running out;
+  - `subflow-budget-edge.latch` and `subflow-budget-copies.latch`, which put the 5,000-node
+    budget exactly on its boundary.
+
+  25 deliberate breaks, all caught after two rounds. The first round missed every budget
+  off-by-one, because no flow sat on the boundary.
+- **Debounce and throttle:** both read `ctx.totalTime`, not the clock as the plan said, so they
+  were ready once stories could set time per frame. Stories put the 125 ms boundaries exactly on
+  frames (dt 1/16 s). 15 breaks: 11 caught. Of the other four, three can't be told apart from
+  the original (a negative delay or interval acts as 0; a throttle's pending value is always its
+  last input). The fourth, plain `!=` in place of `sameValue`, was caught once the story held a
+  repeated NaN.
+- **Overrides:** the engine now has runtime overrides, the layer MIDI bindings, scene morphs and
+  recorded motion write to (`engine/overrides.ts`). Each run lays them over the controls, skipping
+  blank numbers; an unset one does set, unlike a saved value. The readers rank them above a wired
+  input. A file's `testScript` sets and clears them by frame (`native/flows/overrides.latch`).
+  6 deliberate breaks, all caught after moving clear-one onto a node whose fallback differs.
+- **Special outputs** (`_controlUpdates` etc.) write back to the document. Only shader, bellows,
+  eeg-classify and mouth-calibrate emit them, so they wait for those nodes.
+- **First gallery flows:** porting `monitor` and `oscilloscope` makes lfo-scope, ramp-laps and
+  value-threshold all-native. Gallery snippets now record for 600 frames, the N1 exit test's
+  length, and all three match. The oscilloscope's audio input needs the audio engine and errors
+  natively.
+- **Not done, and why:**
+  - **Migrations:** no ported node is past data version 1.
+  - **Event clock:** there's nothing in TS to match; it's a server-runtime design and his call.
+  - **Schedule:** needs time zones, `croner` and `suncalc`.
+- **Numbers:** 39,971 grid frames over 130 nodes, 39,962 bit-exact, 9 within ulps. Twelve flows
+  match, outputs and badges.
+- **Still open in N1:** event-clock and async nodes, migrations.
+  Also open: the ICU decision (array-sort, format-number) and schedule's time zones.
+
+## 2026-12-10 (evening): N2 begins: math, logic, string and most of data run natively (121 nodes)
+
+All on `rust-rework` (draft PR #33). He's working on bellows' C parity separately, so nothing here
+touches bellows or bellowsjs.
+
+- **58 more nodes** (`554f095b`, `fd8f78a3`): all of math but `random`, all of logic but `chance`
+  and `catch-errors`, all of string. Each mirrors the TypeScript line by line, raw control reads
+  and throws included.
+- **JavaScript in Rust** (`native/crates/latch-value`): comparisons and `==`, `JSON.parse` with
+  V8's key order, `toFixed`, UTF-16 string operations, regular expressions on the `regress` crate.
+  Each is checked against tables recorded from V8; none differ. The README lists the modules and
+  the known differences.
+- **Recorder fixes:** a `__proto__` key set the copy's prototype instead of being written, and a
+  lone surrogate made a vector file unreadable. It's now written as U+FFFD, which is what the
+  native side and any UTF-8 exit of a browser hold.
+- **Grid:** wider text/data values and a per-node table of control combinations (`EXTRA` in
+  `grid.test.ts`).
+- **Random numbers:** `random` and `chance` too. The recorder keeps each frame's `Math.random()`
+  draws and the replay hands them back through `ctx.random()`. A flow's draws are kept in run
+  order, so `native/flows/dice.latch` checks the engine's order. Live runs use a seeded generator
+  (`latch run --seed`, 0 by default). An injected double draw failed both replays.
+- **Error events in the engine** (N1): every node's error after it runs (thrown, soft or on a
+  loop), under its label, only changes as events. `catch-errors` reads them. Native defs now
+  carry each node's name, for labels.
+- **Code:** counter, template, toggle, value-delay (the plain four; function and expression
+  run user code and wait).
+- **Inputs and time:** constant, slider, knob, textbox, trigger, xy-pad, keyboard, time. Clock
+  readings are now recorded per frame and replayed like random draws, so a node that reads
+  `Date.now()` (trigger's timestamp) is checked rather than skipped.
+- **Timing:** start, interval, delay, timer, metronome, step-sequencer, euclidean, tap-tempo,
+  ramp, timeline, cue-list, repeat. Stories can now set their own frame step, time, frame
+  number and `performance.now()`; ten
+  deliberate breaks (one per node, two for metronome) were each caught, after six stories
+  were sharpened because their first version missed.
+- **Data, 31 of 42** (`6bdafefe`, `8c90427f` and the sequence commit): arrays, objects (path
+  get/set with JavaScript's corners), conversions, JSON, router, to-array, batch/join/split.
+  The grid's new `SEQUENCES` stories check stateful nodes; each was proven by breaking the port
+  on purpose and seeing replay fail. `JSON.parse` fails with V8's exact messages
+  (json-parse outputs them), and `parseInt` rounds as V8 does per radix.
+- **Finding:** V8's own `parseInt` gives different answers above 2^53 on arm64 and x86-64,
+  because one C++ line compiles to a fused multiply-add on arm64 only. The native side follows
+  its CPU. CI confirmed the x86-64 branch.
+- **Replay:** 121 nodes, 38,500 frames: 38,491 bit-exact, 9 within tolerance, none differ.
+  `JSON.parse`'s 78 error messages match Node 22 locally and Node 24 in CI. CI was
+  green on every job for each batch.
+
+**Next:** N1's subflows,
+event-clock and async nodes, overrides and migrations. Waiting on a decision: ICU (ICU4X) for
+`array-sort` and `format-number`. No gallery snippet runs fully native yet. The
+nearest need output nodes (`monitor`, `main-output`; `trigger` is native now), so the N1 exit test needs a
+decision on what those mean headless.
+
+---
+
+## 2026-12-10 (later): N1 started: whole flows run natively; `latch run`
+
+All on `rust-rework` (draft PR #33).
+
+- **CI was red** on the N0 push. The defs drift check failed because wavetable's default is a table of `Math.sin` values,
+  and CI's Node 24 computes `sin` one bit differently from Node 22. The check now keeps the committed
+  number when the fresh one is within 1e-12 (`eb19a638`).
+- **Graph core** (`native/crates/latch-core/src/{flow,engine}.rs`): reads a v2 document and runs it
+  frame by frame the way `ExecutionEngine` does: order, wires, coercion, defaults and blank
+  controls, delta clamp, errors keeping outputs, loops. `RUST_REWORK_PLAN_2026-12.md` (N1 so far)
+  lists the rules.
+- **Flow parity:** `tests/unit/vectors/flows.test.ts` records `native/flows/*.latch` through the
+  real engine on a mocked clock, and the Rust replay compares every node every frame. Both flows
+  match (one exactly, the other within 1e-12 where `sin`'s last bit spreads).
+- **`latch` binary** (`native/crates/latch-cli`): `latch check <flow>` and `latch run <flow>`,
+  which prints JSON lines on a simulated clock.
+- **Math from the `libm` crate:** `f64::sin` calls the platform libm, so results differed by OS.
+  `libm` is the same everywhere. It beat Apple's libm at matching V8 in 21 of 22 functions, and
+  glibc in 15 of 22 (glibc ahead in `tanh`, `log10` and `pow`). CI's replay passed on Linux
+  against Node 24's vectors. All N0 frames are
+  now bit-exact against Node 22.
+
+**Next:** the rest of N1 (subflows, event-clock and async nodes, overrides, migrations), and N2 a
+class at a time, moving each class's executor tests onto `runNode` so they record.
+
+---
+
+## 2026-12-10: everything before Rust is live; the rework starts on `rust-rework` (N0 built)
+
+He asked for all prior work to be committed and live before the rewrite, and for the rewrite to
+happen on its own branch.
+
+**Audit (all checked, not assumed):**
+- **The app is live:** latch.design serves 1.20.1 (its `version` chunk). `main` equals tag
+  v1.20.1, the GitHub release has all 9 assets, and CI on `main` is green.
+- **Branches:** every local and remote branch's commits are in `main`, through a squash-merged PR
+  or an identical commit subject. The two exceptions hold nothing that isn't shipped:
+  - `spike-g1` has the G1 prototype, superseded by the shipped GPU Particles / Points 3D;
+  - `hotfix-1.7.2` has a version bump that was never released (its fix is in `main`).
+- **No stashes.** The main checkout is clean, but parked on the old `release-1.12` branch
+  (1.10-era code; all of it is in `main`). Its dev server shows old code until it moves to `main`.
+  Left alone: it's his checkout.
+- **Lost:** the 2026-12-08 five-node Rust spike lived only in a scratchpad and is gone. N0 rebuilt
+  it properly. The 2026-12-09 spike sources match their copies in `docs/agents/spikes/`.
+- **Stale tag:** the local tag `v0.2.0` points at a different January commit from the remote
+  one. Both commits are in `main`. Harmless, left as is.
+
+**Done:**
+- PR #32 (the spike docs) squash-merged as `5eb37a58`.
+- `rust-rework` branched from that commit and pushed. Draft PR #33 makes CI run on it; it isn't
+  for merging.
+- **N0, the parity harness** (`RUST_REWORK_PLAN_2026-12.md` §5, `native/README.md`):
+  - with `LATCH_VECTORS=<dir>` the unit tests record vectors, and a grid adds awkward values,
+    control ranges and uneven-frame sequences;
+  - `native/` holds `latch-value`, `latch-core`, `latch-defs`, and `latch-nodes-pure` with the
+    five nodes;
+  - 1,311 frames replay: all bit-exact except one LFO frame, 1 ulp off through `sin`. 1,532
+    conversion checks are exact;
+  - `native/defs/nodes.json` comes from `npm run docs:native`, with a drift test;
+  - CI: Unit Tests uploads the vectors, and a Native Replay job runs fmt, clippy and the replay.
+
+**Next on the branch:**
+- N1: the graph core and `latch run` for pure-node flows, compared with a browser run over 600
+  frames.
+- With it, N2 a class at a time, moving each class's `tests/unit/executors` tests onto `runNode`
+  so they record too.
+- Merge `main` into `rust-rework` whenever `main` moves.
+
+---
+
 ## 2026-12-09 (late): Rust spikes — shader pixels, bellows FFI, three.c on wgpu-native
 
 He confirmed the YHK D346 prints with 1.20.1. Then the next Rust spike, which needed no download:

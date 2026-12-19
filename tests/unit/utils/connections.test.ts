@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { areTypesCompatible, validateConnection } from '@/utils/connections'
+import { areTypesCompatible, isWireInFlow, validateConnection } from '@/utils/connections'
 import type { NodeDefinition, DataType } from '@/stores/nodes'
 
 describe('connections utility', () => {
@@ -32,6 +32,12 @@ describe('connections utility', () => {
 
     it('allows boolean to string coercion', () => {
       expect(areTypesCompatible('boolean', 'string')).toBe(true)
+    })
+
+    it('lets numbers, strings and booleans into data ports (a data port takes any JSON value)', () => {
+      for (const t of ['number', 'string', 'boolean'] as DataType[]) expect(areTypesCompatible(t, 'data')).toBe(true)
+      expect(areTypesCompatible('trigger', 'data')).toBe(false)
+      expect(areTypesCompatible('audio', 'data')).toBe(false)
     })
 
     it('prevents audio to number connection', () => {
@@ -136,6 +142,21 @@ describe('connections utility', () => {
         getNodeData
       )
       expect(result.valid).toBe(false)
+    })
+  })
+
+  describe('isWireInFlow', () => {
+    const edges = [{ id: 'e1' }, { id: 'e2' }]
+    const ends = { source: 'a', sourceHandle: 'value', target: 'b', targetHandle: 'publish' }
+
+    it('knows an edge already in the flow, which the canvas must not drop when it loads', () => {
+      expect(isWireInFlow({ ...ends, id: 'e2' } as never, edges)).toBe(true)
+    })
+
+    it('leaves a new wire (a drag has no id) and an edge from elsewhere to be checked', () => {
+      expect(isWireInFlow(ends, edges)).toBe(false)
+      expect(isWireInFlow({ ...ends, id: 'e9' } as never, edges)).toBe(false)
+      expect(isWireInFlow({ ...ends, id: 'e1' } as never, [])).toBe(false)
     })
   })
 })

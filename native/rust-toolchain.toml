@@ -1,0 +1,5 @@
+# Pinned so CI's results (and clippy's lints) change only when this line does.
+[toolchain]
+channel = "1.95.0"
+profile = "minimal"
+components = ["clippy", "rustfmt"]

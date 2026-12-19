@@ -10,7 +10,7 @@
  * oldest blocks are dropped rather than growing without limit.
  */
 import * as Tone from 'tone'
-import { loadWorkletModule } from '@/services/audio/worklets'
+import { isAudioSource, loadWorkletModule } from '@/services/audio/worklets'
 
 /** Frames per block the worklet posts. */
 export const TAP_BLOCK = 1024
@@ -76,8 +76,8 @@ export class BlockQueue {
 
 export interface AudioTap {
   readonly sampleRate: number
-  /** Listen to a sound (null unplugs). */
-  setSource(node: Tone.ToneAudioNode | null): void
+  /** Listen to a node's audio input as it stands: an audio node, or nothing (null unplugs). */
+  setSource(value: unknown): void
   /** Every block that arrived since the last drain, in order; returns the frames delivered. */
   drain(fn: (left: Float32Array, right: Float32Array) => void): number
   /** Blocks lost because nobody drained them in time. */
@@ -98,7 +98,8 @@ export async function createAudioTap(): Promise<AudioTap> {
   node.port.onmessage = (e: MessageEvent<[Float32Array, Float32Array]>) => queue.push(e.data[0], e.data[1])
 
   let source: Tone.ToneAudioNode | null = null
-  const setSource = (next: Tone.ToneAudioNode | null) => {
+  const setSource = (value: unknown) => {
+    const next = isAudioSource(value) ? value : null
     if (next === source) return
     if (source) {
       try {

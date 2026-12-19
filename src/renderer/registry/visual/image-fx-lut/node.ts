@@ -38,21 +38,16 @@ export const lutStates = defineNodeState<LutState>({
   },
 })
 
-function useLut(st: LutState, lut: Lut): void {
+function useLut(st: LutState, lut: Lut, owner: string): void {
   freeTexture(st)
   const px = lutPixels(lut)
-  const tex = new THREE.DataTexture(px.pixels, px.width, px.height, THREE.RGBAFormat)
-  tex.magFilter = THREE.LinearFilter
-  tex.minFilter = THREE.LinearFilter
-  tex.generateMipmaps = false
-  tex.needsUpdate = true
   st.lut = lut
-  st.texture = tex
+  st.texture = getThreeShaderRenderer().createDataTexture(px.pixels, px.width, px.height, owner)
 }
 
 const looksLikeUrl = (s: string) => /^(https?:|blob:|data:|\/)/.test(s)
 
-async function loadCube(st: LutState, source: string): Promise<void> {
+async function loadCube(st: LutState, source: string, owner: string): Promise<void> {
   const gen = st.gen
   try {
     const url = looksLikeUrl(source) ? source : await assetStorageManager.getAssetUrl(source)
@@ -61,7 +56,7 @@ async function loadCube(st: LutState, source: string): Promise<void> {
     if (!res.ok) throw new Error(`the file didn't load (${res.status})`)
     const lut = parseCube(await res.text())
     if (gen !== st.gen) return
-    useLut(st, lut)
+    useLut(st, lut, owner)
     st.error = ''
   } catch (e) {
     if (gen !== st.gen) return
@@ -129,8 +124,8 @@ const executor = (ctx: ExecutionContext) => {
     st.error = ''
     freeTexture(st)
     st.lut = null
-    if (look !== 'file') useLut(st, builtinLut(look))
-    else if (file) void loadCube(st, file)
+    if (look !== 'file') useLut(st, builtinLut(look), ctx.nodeId)
+    else if (file) void loadCube(st, file, ctx.nodeId)
   }
 
   // No table yet (loading, none chosen, or it failed): the picture passes through ungraded.

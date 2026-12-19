@@ -15,6 +15,10 @@ vi.mock('three.quarks', () => {
 
 import particles from '@/registry/3d/particles-3d/node'
 
+// It mocks the 3D renderer, so its runs aren't the app's: the vector grid's are what the native
+// replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
+
 describe('Particles 3D without its library', () => {
   it('shows why on the badge, and asks again only after a pause', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})

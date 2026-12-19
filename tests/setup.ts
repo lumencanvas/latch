@@ -3,6 +3,21 @@
  * Mocks browser APIs that don't exist in happy-dom
  */
 
+import { vi } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { installVectorRecorder } from './helpers/vectorRecorder'
+
+// N0 of the Rust rework: with LATCH_VECTORS=<dir>, runNode/runFrames record replay vectors for
+// the nodes in native/ported.json (tests/helpers/vectorRecorder.ts). Off otherwise.
+if (process.env.LATCH_VECTORS) installVectorRecorder(process.env.LATCH_VECTORS)
+
+// EEG Classify loads the biosignal wasm core from a URL, which under Node would be a fetch to a
+// server that isn't there: read the package's file instead, the same bytes.
+vi.mock('@hackbuild/biosignal', async (orig) => {
+  const m = await orig<typeof import('@hackbuild/biosignal')>()
+  return { ...m, loadBiosignal: () => m.loadBiosignal({ bytes: readFileSync('node_modules/@hackbuild/biosignal/wasm/biosignal.wasm') }) }
+})
+
 // Mock Web Worker
 class MockWorker {
   onmessage: ((event: MessageEvent) => void) | null = null

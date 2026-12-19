@@ -16,7 +16,11 @@ vi.mock('@/stores/connections', () => ({
 
 // Import after mocking
 import { httpExecutor, disposeHttpNode, disposeAllHttpNodes, gcHttpState } from '@/engine/executors/http'
+import { ExecutionEngine } from '@/engine/ExecutionEngine'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
+import { collectedLifecycles } from '@/engine/nodeState'
+import { setActivePinia, createPinia } from 'pinia'
+import type { Node, Edge } from '@vue-flow/core'
 
 // Helper to create mock execution context. These cases exercise the direct-fetch /
 // no-connection paths only (the mocked store's getAdapter returns null), so
@@ -33,6 +37,25 @@ function createMockContext(overrides: Partial<ExecutionContext> = {}): Execution
     connection: () => null,
     ...overrides,
   } as unknown as ExecutionContext
+}
+
+/** Let a request running in the background settle (its fetch and body promises). */
+async function settle(): Promise<void> {
+  for (let i = 0; i < 20; i++) await Promise.resolve()
+}
+
+/**
+ * The frame a rising trigger fires on returns at once, with Loading on: the request runs in the
+ * background. Let it settle, then return the next frame's outputs, which show its result.
+ */
+async function fire(ctx: ExecutionContext): Promise<Map<string, unknown>> {
+  ctx.inputs.set('trigger', true)
+  const firing = httpExecutor(ctx)
+  expect(firing).toBeInstanceOf(Map)
+  expect((firing as Map<string, unknown>).get('loading')).toBe(true)
+  await settle()
+  ctx.inputs.set('trigger', false)
+  return httpExecutor(ctx) as Map<string, unknown>
 }
 
 describe('HTTP Executor', () => {
@@ -176,12 +199,14 @@ describe('HTTP Executor', () => {
         })
       })
 
-      const promise = httpExecutor(ctx)
+      httpExecutor(ctx)
 
       // Advance time to trigger timeout
       await vi.advanceTimersByTimeAsync(5000)
+      await settle()
 
-      const outputs = await promise
+      ctx.inputs.set('trigger', false)
+      const outputs = httpExecutor(ctx) as Map<string, unknown>
 
       expect(outputs.get('error')).toContain('timeout')
       expect(outputs.get('status')).toBe(0)
@@ -209,9 +234,11 @@ describe('HTTP Executor', () => {
         })
       })
 
-      const promise = httpExecutor(ctx)
+      httpExecutor(ctx)
       await vi.advanceTimersByTimeAsync(1000)
-      const outputs = await promise
+      await settle()
+      ctx.inputs.set('trigger', false)
+      const outputs = httpExecutor(ctx) as Map<string, unknown>
 
       expect(outputs.get('error')).toBe('Request timeout after 1000ms')
     })
@@ -235,7 +262,7 @@ describe('HTTP Executor', () => {
         json: () => Promise.resolve({ success: true }),
       })
 
-      const outputs = await httpExecutor(ctx)
+      const outputs = await fire(ctx)
 
       expect(outputs.get('error')).toBeNull()
       expect(outputs.get('status')).toBe(200)
@@ -256,7 +283,7 @@ describe('HTTP Executor', () => {
 
       global.fetch = vi.fn().mockRejectedValue(new Error('Network error'))
 
-      const outputs = await httpExecutor(ctx)
+      const outputs = await fire(ctx)
 
       expect(outputs.get('error')).toBe('Network error')
       expect(outputs.get('status')).toBe(0)
@@ -340,7 +367,7 @@ describe('HTTP Executor', () => {
         json: () => Promise.resolve({ key: 'value', count: 42 }),
       })
 
-      const outputs = await httpExecutor(ctx)
+      const outputs = await fire(ctx)
 
       expect(outputs.get('response')).toEqual({ key: 'value', count: 42 })
     })
@@ -363,7 +390,7 @@ describe('HTTP Executor', () => {
         text: () => Promise.resolve('Hello, World!'),
       })
 
-      const outputs = await httpExecutor(ctx)
+      const outputs = await fire(ctx)
 
       expect(outputs.get('response')).toBe('Hello, World!')
     })
@@ -386,7 +413,7 @@ describe('HTTP Executor', () => {
         json: () => Promise.resolve({ error: 'Not found' }),
       })
 
-      const outputs = await httpExecutor(ctx)
+      const outputs = await fire(ctx)
 
       expect(outputs.get('status')).toBe(404)
       expect(outputs.get('error')).toBe('HTTP 404')
@@ -413,7 +440,7 @@ describe('HTTP Executor', () => {
       })
 
       // First call with trigger
-      await httpExecutor(ctx)
+      await fire(ctx)
 
       // Second call without trigger - should return cached value
       ctx.inputs.set('trigger', false)
@@ -443,7 +470,7 @@ describe('HTTP Executor', () => {
         json: () => Promise.resolve({ data: 'test' }),
       })
 
-      await httpExecutor(ctx)
+      await fire(ctx)
 
       // Dispose node
       disposeHttpNode(nodeId)
@@ -481,8 +508,8 @@ describe('HTTP Executor', () => {
         json: () => Promise.resolve({ data: 'test' }),
       })
 
-      await httpExecutor(ctx1)
-      await httpExecutor(ctx2)
+      await fire(ctx1)
+      await fire(ctx2)
 
       // GC with only node-1 as valid
       gcHttpState(new Set([nodeId1]))
@@ -516,7 +543,7 @@ describe('HTTP Executor', () => {
         json: () => Promise.resolve({ data: 'test' }),
       })
 
-      await httpExecutor(ctx)
+      await fire(ctx)
 
       disposeAllHttpNodes()
 
@@ -583,6 +610,7 @@ describe('HTTP Executor', () => {
       const mockFetch = okFetch()
       global.fetch = mockFetch
       await httpExecutor(directCtx(true)) // edge 1
+      await settle()
       await httpExecutor(directCtx(false)) // release
       await httpExecutor(directCtx(true)) // edge 2
       expect(mockFetch).toHaveBeenCalledTimes(2)
@@ -595,6 +623,171 @@ describe('HTTP Executor', () => {
       await httpExecutor(directCtx(true, 'b'))
       await httpExecutor(directCtx(true, 'a')) // 'a' held → no new fetch
       expect(mockFetch).toHaveBeenCalledTimes(2)
+    })
+  })
+
+  describe('Never waits for the network', () => {
+    // Regression: the executor awaited the fetch, so the frame (every node in the flow) waited
+    // up to the timeout, and Loading was never seen on: it was switched off before returning.
+    const URL_CONTROLS = (): Map<string, unknown> =>
+      new Map<string, unknown>([['url', 'https://api.example.com/data'], ['method', 'GET']])
+
+    /** A fetch that settles only when the test says, and reports whether it was aborted. */
+    function heldFetch() {
+      let resolve: (body: unknown) => void = () => {}
+      let signal: AbortSignal | undefined
+      global.fetch = vi.fn().mockImplementation((_url, options) => {
+        signal = options?.signal
+        return new Promise((res, rej) => {
+          resolve = (body) => res({ ok: true, status: 200, headers: { get: () => 'application/json' }, json: () => Promise.resolve(body) })
+          signal?.addEventListener('abort', () => {
+            const error = new Error('The operation was aborted')
+            error.name = 'AbortError'
+            rej(error)
+          })
+        })
+      })
+      return { resolve: (body: unknown) => resolve(body), aborted: () => signal?.aborted ?? false }
+    }
+
+    it('returns on the frame it fires, with Loading on, and shows the response on a later frame', async () => {
+      const fetch = heldFetch()
+      const ctx = createMockContext({ controls: URL_CONTROLS(), inputs: new Map([['trigger', true]]) })
+
+      const firing = httpExecutor(ctx)
+      expect(firing).toBeInstanceOf(Map) // not a promise: the frame does not wait
+      expect((firing as Map<string, unknown>).get('loading')).toBe(true)
+
+      ctx.inputs.set('trigger', false)
+      await settle()
+      expect((httpExecutor(ctx) as Map<string, unknown>).get('loading')).toBe(true) // still in flight
+
+      fetch.resolve({ temp: 21 })
+      await settle()
+      const done = httpExecutor(ctx) as Map<string, unknown>
+      expect(done.get('loading')).toBe(false)
+      expect(done.get('response')).toEqual({ temp: 21 })
+      expect(done.get('status')).toBe(200)
+    })
+
+    it('keeps showing the last response while the next request is in flight', async () => {
+      const fetch = heldFetch()
+      const ctx = createMockContext({ controls: URL_CONTROLS(), inputs: new Map() })
+      httpExecutor(Object.assign(ctx, { inputs: new Map([['trigger', true]]) }))
+      fetch.resolve({ n: 1 })
+      await settle()
+      ctx.inputs.set('trigger', false)
+      httpExecutor(ctx)
+
+      ctx.inputs.set('trigger', true)
+      const second = httpExecutor(ctx) as Map<string, unknown>
+      expect(second.get('loading')).toBe(true)
+      expect(second.get('response')).toEqual({ n: 1 })
+    })
+
+    it('ignores a Fetch while a request is in flight', async () => {
+      heldFetch()
+      const ctx = createMockContext({ controls: URL_CONTROLS(), inputs: new Map([['trigger', true]]) })
+      httpExecutor(ctx)
+      ctx.inputs.set('trigger', false)
+      httpExecutor(ctx)
+      ctx.inputs.set('trigger', true)
+      httpExecutor(ctx) // a new rising edge, but the first request has not settled
+      expect(global.fetch).toHaveBeenCalledTimes(1)
+    })
+
+    it('cancels the request on Stop and drops its result', async () => {
+      const fetch = heldFetch()
+      const ctx = createMockContext({ controls: URL_CONTROLS(), inputs: new Map([['trigger', true]]) })
+      httpExecutor(ctx)
+
+      disposeAllHttpNodes() // what Stop runs
+      expect(fetch.aborted()).toBe(true)
+      fetch.resolve({ late: true })
+      await settle()
+
+      ctx.inputs.set('trigger', false)
+      const after = httpExecutor(ctx) as Map<string, unknown>
+      expect(after.get('response')).toBeNull()
+      expect(after.get('error')).toBeNull() // the cancel is not reported as an error
+      expect(after.get('loading')).toBe(false)
+    })
+
+    it('cancels the request when its node is deleted', async () => {
+      const fetch = heldFetch()
+      const ctx = createMockContext({ nodeId: 'deleted', controls: URL_CONTROLS(), inputs: new Map([['trigger', true]]) })
+      httpExecutor(ctx)
+      gcHttpState(new Set(['another-node']))
+      expect(fetch.aborted()).toBe(true)
+    })
+
+    /** An engine with the real executor, a frame counter wired to Fetch, and a sink after Response. */
+    function engineFlow() {
+      setActivePinia(createPinia())
+      const engine = new ExecutionEngine()
+      engine.registerExecutor('http-request', httpExecutor)
+      engine.registerLifecycles(collectedLifecycles())
+      const seen = { frames: 0, response: undefined as unknown }
+      engine.registerExecutor('count', () => new Map([['out', ++seen.frames]]))
+      engine.registerExecutor('sink', (ctx) => {
+        seen.response = ctx.inputs.get('in')
+        return new Map()
+      })
+      const node = (id: string, nodeType: string, data: Record<string, unknown> = {}) =>
+        ({ id, type: 'default', position: { x: 0, y: 0 }, data: { nodeType, ...data } }) as unknown as Node
+      const edge = (source: string, sourceHandle: string, target: string, targetHandle: string) =>
+        ({ id: `${source}-${target}`, source, sourceHandle, target, targetHandle }) as unknown as Edge
+      engine.updateGraph(
+        [node('go', 'count'), node('h', 'http-request', { url: 'https://api.example.com/data', method: 'GET' }), node('s', 'sink')],
+        [edge('go', 'out', 'h', 'trigger'), edge('h', 'response', 's', 'in')],
+      )
+      return { engine, seen }
+    }
+
+    it('lets the rest of the flow keep running in the engine', async () => {
+      const fetch = heldFetch()
+      const { engine, seen } = engineFlow()
+
+      for (let i = 0; i < 3; i++) await engine.executeFrame() // the fetch never settles meanwhile
+      expect(seen.frames).toBe(3)
+      expect(engine.getOutputValue('h', 'loading')).toBe(true)
+
+      fetch.resolve({ ok: 1 })
+      await settle()
+      await engine.executeFrame()
+      expect(seen.response).toEqual({ ok: 1 })
+      expect(engine.getOutputValue('h', 'loading')).toBe(false)
+    })
+
+    it("cancels the request when the engine stops", async () => {
+      const fetch = heldFetch()
+      const { engine } = engineFlow()
+      await engine.executeFrame()
+      expect(engine.getOutputValue('h', 'loading')).toBe(true)
+      engine.stop()
+      expect(fetch.aborted()).toBe(true)
+    })
+
+    it('runs a connection request in the background too, and reads a status from its error', async () => {
+      let reject: (e: Error) => void = () => {}
+      const conn = { request: vi.fn(() => new Promise((_res, rej) => { reject = rej })) }
+      const ctx = createMockContext({
+        controls: new Map<string, unknown>([['connectionId', 'api'], ['url', '/items'], ['method', 'GET']]),
+        inputs: new Map([['trigger', true]]),
+        connection: (() => conn) as unknown as ExecutionContext['connection'],
+      })
+
+      const firing = httpExecutor(ctx) as Map<string, unknown>
+      expect(firing.get('loading')).toBe(true)
+      expect(conn.request).toHaveBeenCalledWith({ method: 'GET', path: '/items', headers: {}, body: undefined })
+
+      reject(new Error('HTTP 503 Service Unavailable'))
+      await settle()
+      ctx.inputs.set('trigger', false)
+      const done = httpExecutor(ctx) as Map<string, unknown>
+      expect(done.get('status')).toBe(503)
+      expect(done.get('error')).toBe('HTTP 503 Service Unavailable')
+      expect(done.get('loading')).toBe(false)
     })
   })
 })

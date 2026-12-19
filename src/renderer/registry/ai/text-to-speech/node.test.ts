@@ -54,6 +54,10 @@ import { runNode } from '../../../../../tests/helpers/testNode'
 import { agreeToKokoro } from '@/services/ai/kokoro'
 import { kokoroStates } from './kokoroVoice'
 
+// It mocks Tone, so its runs aren't the app's: the vector stories' (on tests/helpers/fakeAudio.ts)
+// are what the native replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
+
 beforeEach(() => {
   h.speak.mockClear()
   h.cancel.mockClear()

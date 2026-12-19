@@ -8,6 +8,9 @@ export default defineConfig({
     globals: true,
     environment: 'happy-dom',
     setupFiles: ['./tests/setup.ts'],
+    // bellows-voice through vite, so its own `bellowsjs` is the one a test mocks: the vector
+    // recorders give each story a fresh bellowsjs, which the voice must register on and read.
+    server: { deps: { inline: ['bellows-voice'] } },
     // Central suites under tests/unit, PLUS co-located node tests next to their node.ts
     // (registry/<cat>/<id>/node.test.ts) so a hand-authored node ships with its own test.
     include: [

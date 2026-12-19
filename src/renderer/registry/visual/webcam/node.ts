@@ -45,6 +45,10 @@ const definition: NodeDefinition = {
   },
 }
 
+/** Last failed webcam start (shared capture singleton), for retry back-off. */
+let startFailure: { deviceId: string; at: number } | null = null
+const START_RETRY_MS = 3000
+
 /**
  * The Webcam nodes using the shared camera. It used to stay on forever once started (camera
  * light included); now the last node to stop or be deleted turns it off.
@@ -54,13 +58,13 @@ export const webcamUseState = defineNodeState<true>({
   label: 'webcam',
   dispose: (_s, nodeId) => {
     camerasInUse.delete(nodeId)
-    if (camerasInUse.size === 0) webcamCapture.stop()
+    if (camerasInUse.size === 0) {
+      webcamCapture.stop()
+      // Stop clears the back-off: Play asks for the camera again at once.
+      startFailure = null
+    }
   },
 })
-
-/** Last failed webcam start (shared capture singleton), for retry back-off. */
-let startFailure: { deviceId: string; at: number } | null = null
-const START_RETRY_MS = 3000
 
 const executor: NodeExecutorFn = async (ctx: ExecutionContext) => {
   const enabled = (ctx.controls.get('enabled') as boolean) ?? true
@@ -116,7 +120,7 @@ const executor: NodeExecutorFn = async (ctx: ExecutionContext) => {
   let texture = nodeTextures.get(ctx.nodeId)
 
   if (!texture) {
-    texture = threeRenderer.createTexture(video)
+    texture = threeRenderer.createTexture(video, ctx.nodeId)
     nodeTextures.set(ctx.nodeId, texture)
   } else {
     // Update texture with current frame

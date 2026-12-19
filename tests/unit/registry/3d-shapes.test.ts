@@ -20,6 +20,10 @@ import heightfield from '@/registry/3d/heightfield-3d/node'
 import { parsePoints, MAX_POINTS } from '@/registry/3d/points'
 import { dispose3DNode, disposeAll3DNodes, nodeObjects } from '@/registry/3d/shared'
 
+// It mocks the 3D renderer, so its runs aren't the app's: the vector grid's are what the native
+// replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
+
 const run = (node: typeof lathe, id: string, inputs: Record<string, unknown> = {}, controls: Record<string, unknown> = {}) =>
   node.executor(makeContext(inputs, controls, { nodeId: id })) as Map<string, unknown>
 

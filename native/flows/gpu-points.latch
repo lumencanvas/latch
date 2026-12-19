@@ -1,0 +1,168 @@
+{
+  "format": "latch-flow",
+  "formatVersion": 2,
+  "flow": {
+    "id": "gpu-points",
+    "name": "GPU Particles into Points 3D",
+    "kind": "main",
+    "description": "GPU Particles on the CPU (no WebGPU) into Points 3D, in a scene: a fountain steered by an LFO, its count wired into a size (a number over the control), a second Points 3D with nothing wired (an empty list); the preset changed live (a rebuild while the old one steps), the count changed (a new, smaller buffer), Reset, Stop and Play, and GPU Particles deleted while it runs (Points 3D back to its list).",
+    "nodes": [
+      {
+        "id": "g",
+        "type": "gpu-particles",
+        "version": 1,
+        "controls": {
+          "kernel": "fountain",
+          "count": 300,
+          "seed": 4
+        }
+      },
+      {
+        "id": "l",
+        "type": "lfo",
+        "version": 1,
+        "controls": {
+          "frequency": 0.7
+        }
+      },
+      {
+        "id": "p",
+        "type": "points-3d",
+        "version": 1,
+        "controls": {
+          "size": 0.05,
+          "color": "#ffaa33"
+        }
+      },
+      {
+        "id": "q",
+        "type": "points-3d",
+        "version": 1,
+        "controls": {
+          "glow": false
+        }
+      },
+      {
+        "id": "sc",
+        "type": "scene-3d",
+        "version": 1,
+        "controls": {}
+      }
+    ],
+    "edges": [
+      {
+        "id": "e0",
+        "from": "g:positions",
+        "to": "p:positions"
+      },
+      {
+        "id": "e1",
+        "from": "l:value",
+        "to": "g:a"
+      },
+      {
+        "id": "e2",
+        "from": "p:object",
+        "to": "sc:objects"
+      },
+      {
+        "id": "e3",
+        "from": "q:object",
+        "to": "sc:objects"
+      },
+      {
+        "id": "e4",
+        "from": "g:count",
+        "to": "p:size"
+      }
+    ]
+  },
+  "layout": {
+    "nodes": {}
+  },
+  "testScript": [
+    {
+      "frame": 15,
+      "set": [
+        "g",
+        "kernel",
+        "orbit"
+      ]
+    },
+    {
+      "frame": 25,
+      "set": [
+        "g",
+        "count",
+        40
+      ]
+    },
+    {
+      "frame": 32,
+      "set": [
+        "g",
+        "kernel",
+        "swirl"
+      ]
+    },
+    {
+      "frame": 40,
+      "restart": true
+    },
+    {
+      "frame": 50,
+      "graph": {
+        "nodes": [
+          {
+            "id": "l",
+            "type": "lfo",
+            "version": 1,
+            "controls": {
+              "frequency": 0.7
+            }
+          },
+          {
+            "id": "p",
+            "type": "points-3d",
+            "version": 1,
+            "controls": {
+              "size": 0.05,
+              "color": "#ffaa33"
+            }
+          },
+          {
+            "id": "q",
+            "type": "points-3d",
+            "version": 1,
+            "controls": {
+              "glow": false
+            }
+          },
+          {
+            "id": "sc",
+            "type": "scene-3d",
+            "version": 1,
+            "controls": {}
+          }
+        ],
+        "edges": [
+          {
+            "id": "e1",
+            "from": "l:value",
+            "to": "g:a"
+          },
+          {
+            "id": "e2",
+            "from": "p:object",
+            "to": "sc:objects"
+          },
+          {
+            "id": "e3",
+            "from": "q:object",
+            "to": "sc:objects"
+          }
+        ]
+      }
+    }
+  ]
+}

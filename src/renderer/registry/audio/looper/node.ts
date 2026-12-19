@@ -1,4 +1,3 @@
-import type * as Tone from 'tone'
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
@@ -97,7 +96,7 @@ const executor = (ctx: ExecutionContext) => {
     // the first bar right after Play, instead of dropping them.
     if (fired.length) s.queued = [...s.queued, ...fired].slice(-8)
   } else {
-    l.setInput((ctx.inputs.get('audio') as Tone.ToneAudioNode | null | undefined) ?? null)
+    l.setInput(ctx.inputs.get('audio'))
     // The worklet reports its mode back asynchronously, so track it here across several presses.
     let mode = l.status().mode
     for (const t of [...s.queued.splice(0), ...fired]) {

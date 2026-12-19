@@ -77,6 +77,10 @@ import spec from './node'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
 import { getCharacteristicName, getServiceName } from '@/services/ble/BleProfileRegistry'
 
+// Its BleAdapter is a mock of its own, not the scripted network: the stories in node.vectors.ts
+// are what the native replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
+
 const watch = { id: 'dev-1', name: 'HRM' }
 const frame = (inputs: Record<string, unknown> = {}, controls: Record<string, unknown> = {}) =>
   runNode(spec, { nodeId: 'bd', inputs: { device: watch, ...inputs }, controls })

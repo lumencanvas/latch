@@ -1,0 +1,264 @@
+{
+  "format": "latch-flow",
+  "formatVersion": 2,
+  "activeFlowId": "main",
+  "exportedFlows": [
+    {
+      "format": "latch-flow",
+      "formatVersion": 2,
+      "flow": {
+        "id": "main",
+        "name": "main",
+        "nodes": [
+          {
+            "id": "inst",
+            "type": "subflow",
+            "version": 1,
+            "controls": {
+              "subflowId": "sf",
+              "px": 1,
+              "_dynamicInputs": [
+                {
+                  "id": "px",
+                  "type": "number",
+                  "label": "x"
+                }
+              ],
+              "_dynamicOutputs": [
+                {
+                  "id": "y",
+                  "type": "number",
+                  "label": "y"
+                }
+              ],
+              "_dynamicControls": [
+                {
+                  "id": "px",
+                  "type": "number",
+                  "label": "x",
+                  "description": "",
+                  "props": {
+                    "placeholder": "inner node's own"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "rep",
+            "type": "replicator",
+            "version": 1,
+            "controls": {
+              "subflowId": "sf",
+              "count": 2,
+              "spread": false,
+              "px": 3,
+              "_dynamicInputs": [
+                {
+                  "id": "px",
+                  "type": "number",
+                  "label": "x"
+                }
+              ],
+              "_dynamicOutputs": [
+                {
+                  "id": "y",
+                  "type": "any",
+                  "label": "y (list)"
+                }
+              ],
+              "_dynamicControls": [
+                {
+                  "id": "px",
+                  "type": "number",
+                  "label": "x",
+                  "description": "",
+                  "props": {
+                    "placeholder": "inner node's own"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "m",
+            "type": "scene-morph",
+            "version": 1,
+            "controls": {
+              "a": "A",
+              "b": "B",
+              "amount": 0
+            }
+          }
+        ],
+        "edges": [],
+        "scenes": [
+          {
+            "id": "A",
+            "name": "A",
+            "values": {
+              "inst": {
+                "px": 5,
+                "subflowId": "evil"
+              },
+              "rep": {
+                "count": 3,
+                "px": 7
+              }
+            }
+          },
+          {
+            "id": "B",
+            "name": "B",
+            "values": {
+              "inst": {
+                "px": 9
+              },
+              "rep": {
+                "count": 1,
+                "px": 2
+              }
+            }
+          }
+        ],
+        "description": "Recall A and B write a Subflow node's parameter and a Replicator's count and parameter: the graph rebuilds and the copies change; a scene's subflowId is never taken, and the morph's overrides on the two don't expand them."
+      },
+      "layout": {
+        "nodes": {}
+      }
+    },
+    {
+      "format": "latch-flow",
+      "formatVersion": 2,
+      "flow": {
+        "id": "sf",
+        "name": "sf",
+        "kind": "subflow",
+        "nodes": [
+          {
+            "id": "in_x",
+            "type": "subflow-input",
+            "version": 1,
+            "controls": {
+              "portName": "x",
+              "portType": "number",
+              "defaultValue": ""
+            }
+          },
+          {
+            "id": "out_y",
+            "type": "subflow-output",
+            "version": 1,
+            "controls": {
+              "portName": "y",
+              "portType": "number"
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "e0",
+            "from": "in_x:value",
+            "to": "out_y:value"
+          }
+        ],
+        "ports": {
+          "inputs": [
+            {
+              "id": "px",
+              "nodeId": "in_x",
+              "name": "x",
+              "type": "number"
+            }
+          ],
+          "outputs": [
+            {
+              "id": "y",
+              "nodeId": "out_y",
+              "name": "y",
+              "type": "number"
+            }
+          ]
+        }
+      },
+      "layout": {
+        "nodes": {}
+      }
+    }
+  ],
+  "testScript": [
+    {
+      "frame": 5,
+      "set": [
+        "m",
+        "recall",
+        true
+      ]
+    },
+    {
+      "frame": 6,
+      "clear": [
+        "m",
+        "recall"
+      ]
+    },
+    {
+      "frame": 10,
+      "set": [
+        "m",
+        "amount",
+        0.5
+      ]
+    },
+    {
+      "frame": 15,
+      "set": [
+        "m",
+        "a",
+        "B"
+      ]
+    },
+    {
+      "frame": 16,
+      "set": [
+        "m",
+        "recall",
+        true
+      ]
+    },
+    {
+      "frame": 17,
+      "clear": [
+        "m",
+        "recall"
+      ]
+    },
+    {
+      "frame": 25,
+      "restart": true
+    },
+    {
+      "frame": 30,
+      "set": [
+        "m",
+        "b",
+        "A"
+      ]
+    },
+    {
+      "frame": 31,
+      "set": [
+        "m",
+        "recall",
+        true
+      ]
+    },
+    {
+      "frame": 32,
+      "clear": [
+        "m",
+        "recall"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,288 @@
+/** This node's own scenarios for the vector grid (see tests/helpers/vectorScenarios.ts). */
+import { defineVectors, type Step } from '../../../../../tests/helpers/vectorScenarios'
+
+/**
+ * A glTF's binary data, written as it's laid out: each part at the next multiple of 4 (a glTF
+ * buffer view's alignment), little-endian.
+ */
+class Bytes {
+  private parts: Array<{ at: number; bytes: Uint8Array }> = []
+  length = 0
+  add(kind: 'f32' | 'u8' | 'i8' | 'u16' | 'i16' | 'u32', values: number[]): { byteOffset: number; byteLength: number } {
+    const size = { f32: 4, u32: 4, u16: 2, i16: 2, u8: 1, i8: 1 }[kind]
+    const bytes = new Uint8Array(values.length * size)
+    const v = new DataView(bytes.buffer)
+    values.forEach((x, i) => {
+      if (kind === 'f32') v.setFloat32(i * size, x, true)
+      else if (kind === 'u32') v.setUint32(i * size, x, true)
+      else if (kind === 'u16') v.setUint16(i * size, x, true)
+      else if (kind === 'i16') v.setInt16(i * size, x, true)
+      else if (kind === 'u8') v.setUint8(i, x)
+      else v.setInt8(i, x)
+    })
+    const at = this.length
+    this.parts.push({ at, bytes })
+    this.length = Math.ceil((at + bytes.length) / 4) * 4
+    return { byteOffset: at, byteLength: bytes.length }
+  }
+  bytes(): Uint8Array {
+    const out = new Uint8Array(this.length)
+    for (const p of this.parts) out.set(p.bytes, p.at)
+    return out
+  }
+}
+
+const base64 = (b: Uint8Array) => btoa(String.fromCharCode(...b))
+const ascii = (s: string) => [...new TextEncoder().encode(s)]
+
+/**
+ * `kit.gltf`: one of most of what the loader reads, its data in a `data:` URI. Accessors typed and
+ * normalized, interleaved, sparse (over data and over zeros), with no data (zeros); a mesh with no
+ * normals and vertex colours (its material cloned for both), an interleaved one, a strip (indexed
+ * as triangles), an unlit fan, every line mode and points (a group of four), a custom attribute, a
+ * primitive another mesh shares; names repeated, written with dots and spaces, and reserved by a
+ * second scene; a node by matrix, cameras (one sharing a node with a mesh), a mesh used twice,
+ * unknown extensions and extras; clips that step, a cubic spline, a normalized rotation, weights on
+ * a mesh with none, and one with no name.
+ */
+function kit(): string {
+  const b = new Bytes()
+  const quad = b.add('f32', [-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0])
+  const idx = b.add('u8', [0, 1, 2, 0, 2, 3])
+  const inter = b.add('f32', [0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0.5, 0.5])
+  const colors = b.add('u8', [255, 0, 0, 255, 0, 255, 0, 128, 0, 0, 255, 0, 10, 20, 30, 40])
+  const uvs = b.add('u16', [0, 0, 65535, 0, 65535, 65535, 0, 32768])
+  const sparseIdx = b.add('u8', [1, 3])
+  const sparseVal = b.add('f32', [2, -2, 0.5, -3, 3, -0.25])
+  const times = b.add('f32', [0, 0.5, 1])
+  const steps = b.add('f32', [0, 0, 0, 0, 1, 0, 0.5, 0.25, -1])
+  const cubic = b.add('f32', [
+    0, 0, 0, 0, 0, 0, 0, 1, 0.1, 0, 0, 0,
+    0, 0.2, 0, 0, 0, 0.7071067690849304, 0, 0.7071067690849304, 0, -0.1, 0, 0.3,
+    0.2, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0,
+  ])
+  const shorts = b.add('i16', [0, 0, 0, 32767, 0, 0, 23170, 23170, 0, 0, 32767, 0])
+  const line = b.add('f32', [0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0.5])
+  const data = b.bytes()
+  const view = (v: { byteOffset: number; byteLength: number }, extra: Record<string, unknown> = {}) => ({ buffer: 0, ...v, ...extra })
+  const json = {
+    asset: { version: '2.0', generator: 'LATCH gltf-loader vectors' },
+    extensionsUsed: ['KHR_materials_unlit', 'EXT_unknown'],
+    scene: 0,
+    scenes: [
+      { name: 'My Scene', nodes: [0, 9], extras: { mood: 'sunny' } },
+      { name: 'Other', nodes: [11] },
+    ],
+    nodes: [
+      { name: 'Root', translation: [0, 1, 0], extras: { tag: 'root' }, children: [1, 2, 3, 4, 5, 6, 7, 8] },
+      { name: 'Dup', mesh: 0, matrix: [0, 2, 0, 0, -2, 0, 0, 0, 0, 0, 2, 0, 1, 2, 3, 1] },
+      { name: 'Dup', mesh: 1, rotation: [0, 0.7071067690849304, 0, 0.7071067690849304], scale: [1, 2, 3] },
+      { mesh: 2 },
+      { name: 'Lit.Node 1', mesh: 3 },
+      { name: 'Wire', mesh: 4 },
+      { name: 'Cam', camera: 0 },
+      { name: 'Ortho', camera: 1, mesh: 5 },
+      { mesh: 1, translation: [0, 0, -2] },
+      { name: 'Extra', extensions: { EXT_unknown: { a: 1 } }, children: [10] },
+      { mesh: 6 },
+      { name: 'Sh', mesh: 7 },
+    ],
+    cameras: [
+      { name: 'Lens', type: 'perspective', perspective: { yfov: 0.8, aspectRatio: 1.5, znear: 0.1, zfar: 50 } },
+      { type: 'orthographic', orthographic: { xmag: 2, ymag: 1, znear: 0.01, zfar: 10 } },
+    ],
+    meshes: [
+      { name: 'Quad', primitives: [{ attributes: { POSITION: 0, COLOR_0: 4, TEXCOORD_0: 5 }, indices: 1, material: 0 }] },
+      { name: 'Tri', primitives: [{ attributes: { POSITION: 2, NORMAL: 3 }, material: 1, mode: 4 }] },
+      { name: 'Strip', primitives: [{ attributes: { POSITION: 0, NORMAL: 7 }, mode: 5 }] },
+      { name: 'Fan', primitives: [{ attributes: { POSITION: 0 }, indices: 1, mode: 6, material: 2 }] },
+      {
+        name: 'Wire',
+        primitives: [
+          { attributes: { POSITION: 12 }, mode: 1, material: 1 },
+          { attributes: { POSITION: 12 }, mode: 3 },
+          { attributes: { POSITION: 12 }, mode: 2, material: 1 },
+          { attributes: { POSITION: 12 }, mode: 0, material: 0 },
+        ],
+      },
+      { name: 'Dented', primitives: [{ attributes: { POSITION: 6, NORMAL: 7 } }], extras: { dents: 2 } },
+      { primitives: [{ attributes: { POSITION: 13, _CUSTOM: 0 }, material: 1 }] },
+      { name: 'Shared', primitives: [{ attributes: { POSITION: 2, NORMAL: 3 }, material: 1, mode: 4 }] },
+    ],
+    materials: [
+      {
+        name: 'Paint',
+        pbrMetallicRoughness: { baseColorFactor: [0.8, 0.2, 0.1, 0.5], metallicFactor: 0.3, roughnessFactor: 0.6 },
+        alphaMode: 'BLEND',
+        doubleSided: true,
+        emissiveFactor: [0.1, 0.2, 0.3],
+      },
+      { name: 'Cut', alphaMode: 'MASK', alphaCutoff: 0.3, extras: { note: 'x' } },
+      { name: 'Flat', extensions: { KHR_materials_unlit: {} }, pbrMetallicRoughness: { baseColorFactor: [0.2, 0.4, 0.6, 1] } },
+    ],
+    accessors: [
+      { bufferView: 0, componentType: 5126, count: 4, type: 'VEC3', min: [-1, -1, 0], max: [1, 1, 0] },
+      { bufferView: 1, componentType: 5121, count: 6, type: 'SCALAR' },
+      { bufferView: 2, byteOffset: 0, componentType: 5126, count: 3, type: 'VEC3' },
+      { bufferView: 2, byteOffset: 12, componentType: 5126, count: 3, type: 'VEC3' },
+      { bufferView: 3, componentType: 5121, normalized: true, count: 4, type: 'VEC4' },
+      { bufferView: 4, componentType: 5123, normalized: true, count: 4, type: 'VEC2' },
+      { bufferView: 0, componentType: 5126, count: 4, type: 'VEC3', sparse: { count: 2, indices: { bufferView: 5, componentType: 5121 }, values: { bufferView: 6 } } },
+      { componentType: 5126, count: 4, type: 'VEC3' },
+      { bufferView: 7, componentType: 5126, count: 3, type: 'SCALAR', min: [0], max: [1] },
+      { bufferView: 8, componentType: 5126, count: 3, type: 'VEC3' },
+      { bufferView: 9, componentType: 5126, count: 9, type: 'VEC4' },
+      { bufferView: 10, componentType: 5122, normalized: true, count: 3, type: 'VEC4' },
+      { bufferView: 11, componentType: 5126, count: 4, type: 'VEC3' },
+      { componentType: 5126, count: 4, type: 'VEC3', sparse: { count: 2, indices: { bufferView: 5, componentType: 5121 }, values: { bufferView: 6 } } },
+    ],
+    bufferViews: [
+      view(quad), view(idx), view(inter, { byteStride: 24 }), view(colors), view(uvs), view(sparseIdx), view(sparseVal),
+      view(times), view(steps), view(cubic), view(shorts), view(line),
+    ],
+    buffers: [{ byteLength: data.length, uri: `data:application/octet-stream;base64,${base64(data)}` }],
+    animations: [
+      {
+        name: 'Hop',
+        samplers: [
+          { input: 8, output: 9, interpolation: 'STEP' },
+          { input: 8, output: 10, interpolation: 'CUBICSPLINE' },
+          { input: 8, output: 11, interpolation: 'LINEAR' },
+          { input: 8, output: 8 },
+        ],
+        channels: [
+          { sampler: 0, target: { node: 0, path: 'translation' } },
+          { sampler: 1, target: { node: 1, path: 'rotation' } },
+          { sampler: 2, target: { node: 4, path: 'rotation' } },
+          { sampler: 3, target: { node: 3, path: 'weights' } },
+          { sampler: 0, target: { path: 'translation' } },
+        ],
+      },
+      { samplers: [{ input: 8, output: 9 }], channels: [{ sampler: 0, target: { node: 5, path: 'scale' } }] },
+    ],
+  }
+  return JSON.stringify(json)
+}
+
+/**
+ * `pair.glb`: a binary glTF, its first buffer the file's own and its second fetched (`extra.bin`,
+ * beside it), a mesh of each.
+ */
+function pair(): { glb: number[]; bin: number[] } {
+  const own = new Bytes()
+  own.add('f32', [0, 0, 0, 1, 0, 0, 0, 1, 0])
+  const extra = new Bytes()
+  extra.add('f32', [0, 0, 1, 1, 0, 1, 0, 1, 1])
+  const json = {
+    asset: { version: '2.0' },
+    scenes: [{ nodes: [0, 1] }],
+    nodes: [{ name: 'Own', mesh: 0 }, { name: 'Fetched', mesh: 1 }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }, { primitives: [{ attributes: { POSITION: 1 } }] }],
+    accessors: [
+      { bufferView: 0, componentType: 5126, count: 3, type: 'VEC3' },
+      { bufferView: 1, componentType: 5126, count: 3, type: 'VEC3' },
+    ],
+    bufferViews: [{ buffer: 0, byteLength: 36 }, { buffer: 1, byteLength: 36 }],
+    buffers: [{ byteLength: 36 }, { byteLength: 36, uri: 'extra.bin' }],
+  }
+  return { glb: glb(JSON.stringify(json), own.bytes()), bin: [...extra.bytes()] }
+}
+
+/** A GLB container: the 12-byte header, the JSON chunk (padded with spaces), the BIN chunk. */
+function glb(json: string | null, bin: Uint8Array | null, version = 2): number[] {
+  const chunks: number[] = []
+  const u32 = (n: number) => [n & 255, (n >>> 8) & 255, (n >>> 16) & 255, n >>> 24]
+  if (json !== null) {
+    const text = ascii(json)
+    while (text.length % 4) text.push(0x20)
+    chunks.push(...u32(text.length), ...u32(0x4e4f534a), ...text)
+  }
+  if (bin) chunks.push(...u32(bin.length), ...u32(0x004e4942), ...bin)
+  return [...ascii('glTF'), ...u32(version), ...u32(12 + chunks.length), ...chunks]
+}
+
+const triangle = (extra: Record<string, unknown> = {}) => {
+  const b = new Bytes()
+  b.add('f32', [0, 0, 0, 1, 0, 0, 0, 1, 0])
+  return JSON.stringify({
+    asset: { version: '2.0' },
+    scenes: [{ nodes: [0] }],
+    nodes: [{ name: 'Tri', mesh: 0 }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }],
+    accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: 'VEC3' }],
+    bufferViews: [{ buffer: 0, byteLength: 36 }],
+    buffers: [{ byteLength: 36, uri: `data:application/octet-stream;base64,${base64(b.bytes())}` }],
+    ...extra,
+  })
+}
+
+const site = (path: string) => `/samples/${path}`
+
+/** Frames from `t`: the URL typed (fetch `n` out), then answered with `answer`. */
+const load = (t: number, url: string, n: number, answer: Record<string, unknown>, controls: Record<string, unknown> = {}): Step[] => [
+  { t, inputs: {}, controls: { url, ...controls } },
+  { t: t + 0.1, inputs: {}, controls: { url, ...controls }, net: [{ respond: n, status: 200, ...answer } as never] },
+]
+
+export default defineVectors({
+  net: [
+    // The clip demo, as the Animated Model example loads it: loading, then the model and its
+    // clips; placed by its inputs (a string, a null falling back to the control) and scaled; the
+    // same URL again (no second fetch); a 404 (kept, not fetched again); no URL; the same model
+    // again but failing; a file that isn't JSON; a glTF 1.0; a GLB that is version 1.
+    [
+      ...load(1, site('clip-demo.gltf'), 0, { file: 'public/samples/clip-demo.gltf' }),
+      { t: 1.2, inputs: { posX: 1, posY: '2', posZ: null }, controls: { url: site('clip-demo.gltf'), posZ: -1, scale: 2 } },
+      { t: 1.3, inputs: { url: site('clip-demo.gltf') }, controls: { url: 'ignored' } },
+      { t: 1.4, inputs: {}, controls: { url: site('none.glb') } },
+      { t: 1.5, inputs: {}, controls: { url: site('none.glb') }, net: [{ respond: 1, status: 404, body: 'Not found' }] },
+      { t: 1.6, inputs: {}, controls: { url: site('none.glb') } },
+      { t: 1.7, inputs: { url: '' }, controls: { url: '' } },
+      { t: 1.8, inputs: {}, controls: { url: site('clip-demo.gltf') } },
+      { t: 1.9, inputs: {}, controls: { url: site('clip-demo.gltf') }, net: [{ fail: 2, error: 'Failed to fetch' }] },
+      ...load(2, 'https://models.test/hello.gltf', 3, { body: 'hello' }),
+      ...load(2.5, 'https://models.test/old.gltf', 4, { body: '{"asset":{"version":"1.0"}}' }),
+      ...load(3, 'https://models.test/old.glb', 5, { bytes: glb('{}', null, 1) }),
+      ...load(3.5, 'https://models.test/nojson.glb', 6, { bytes: glb(null, new Uint8Array([1, 2, 3, 4])) }),
+    ],
+    // The robot (a skinned model, its numbers quantized), then the kit of everything else.
+    [
+      ...load(1, site('robot.glb'), 0, { file: 'public/samples/robot.glb' }),
+      ...load(2, 'https://models.test/kit.gltf', 1, { body: kit(), contentType: 'model/gltf+json' }),
+      { t: 2.2, inputs: {}, controls: { url: 'https://models.test/kit.gltf', format: 'gltf', scale: 0.5 } },
+    ],
+    // A GLB with a buffer of its own and one beside it (fetched once the GLB is read), then one
+    // whose second buffer is missing; a 201 (not ok to three); a mode three doesn't draw; an
+    // extension it doesn't know that the file requires; a glTF with no asset.
+    [
+      { t: 1, inputs: {}, controls: { url: 'https://models.test/dir/pair.glb' } },
+      { t: 1.1, inputs: {}, controls: { url: 'https://models.test/dir/pair.glb' }, net: [{ respond: 0, status: 200, bytes: pair().glb }] },
+      { t: 1.2, inputs: {}, controls: { url: 'https://models.test/dir/pair.glb' }, net: [{ respond: 1, status: 200, bytes: pair().bin }] },
+      { t: 1.3, inputs: {}, controls: { url: 'https://models.test/dir/pair.glb' } },
+      { t: 1.4, inputs: {}, controls: { url: 'https://models.test/lost/pair.glb' } },
+      { t: 1.5, inputs: {}, controls: { url: 'https://models.test/lost/pair.glb' }, net: [{ respond: 2, status: 200, bytes: pair().glb }] },
+      { t: 1.6, inputs: {}, controls: { url: 'https://models.test/lost/pair.glb' }, net: [{ respond: 3, status: 404, body: '' }] },
+      { t: 1.7, inputs: {}, controls: { url: 'https://models.test/lost/pair.glb' } },
+      ...load(2, 'https://models.test/created.gltf', 4, { body: triangle() }).map((s, i) => (i ? { ...s, net: [{ respond: 4, status: 201, body: triangle() }] } : s)),
+      ...load(2.5, 'https://models.test/fanfare.gltf', 5, { body: triangle({ meshes: [{ primitives: [{ attributes: { POSITION: 0 }, mode: 7 }] }] }) }),
+      ...load(3, 'https://models.test/required.gltf', 6, { body: triangle({ extensionsUsed: ['EXT_who'], extensionsRequired: ['EXT_who'] }) }),
+      ...load(3.5, 'https://models.test/assetless.gltf', 7, { body: '{"scenes":[]}' }),
+    ],
+    // Stopped while loading: the load lands after Stop (dropped), and the node, running again,
+    // waits on the same fetch (three's loader asks once per URL in flight), then has the model.
+    [
+      { t: 1, inputs: {}, controls: { url: 'https://models.test/stop.gltf' } },
+      { t: 1.1, inputs: {}, controls: { url: 'https://models.test/stop.gltf' }, stop: true },
+      { t: 1.2, inputs: {}, controls: { url: 'https://models.test/stop.gltf' }, net: [{ respond: 0, status: 200, body: triangle() }] },
+      { t: 1.3, inputs: {}, controls: { url: 'https://models.test/stop.gltf' } },
+      // A model swapped for another while the first still loads: the first, landing, is dropped.
+      { t: 1.4, inputs: {}, controls: { url: 'https://models.test/a.gltf' } },
+      { t: 1.5, inputs: {}, controls: { url: 'https://models.test/b.gltf' } },
+      { t: 1.6, inputs: {}, controls: { url: 'https://models.test/b.gltf' }, net: [{ respond: 1, status: 200, body: triangle() }] },
+      { t: 1.7, inputs: {}, controls: { url: 'https://models.test/b.gltf' }, net: [{ respond: 2, status: 200, body: triangle({ nodes: [{ name: 'Bee', mesh: 0 }] }) }] },
+      // A format chosen: the same URL as another format is another load.
+      { t: 1.8, inputs: {}, controls: { url: 'https://models.test/b.gltf', format: 'gltf' } },
+      { t: 1.9, inputs: {}, controls: { url: 'https://models.test/b.gltf', format: 'auto' } },
+    ],
+  ],
+})

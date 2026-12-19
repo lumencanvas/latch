@@ -1,0 +1,166 @@
+{
+  "format": "latch-flow",
+  "formatVersion": 2,
+  "activeFlowId": "main",
+  "testScript": [
+    {
+      "frame": 60,
+      "restart": true
+    }
+  ],
+  "exportedFlows": [
+    {
+      "format": "latch-flow",
+      "formatVersion": 2,
+      "flow": {
+        "id": "main",
+        "name": "Special outputs",
+        "kind": "main",
+        "nodes": [
+          {
+            "id": "count",
+            "type": "function",
+            "version": 1,
+            "controls": {
+              "code": "const n = (controls.n ?? 0) + 1; return { n, _controlUpdates: { n } }"
+            }
+          },
+          {
+            "id": "preset",
+            "type": "function",
+            "version": 1,
+            "controls": {
+              "code": "return { v: 1, _preset_code: 'return { v: 2, frame }' }"
+            }
+          },
+          {
+            "id": "rules",
+            "type": "function",
+            "version": 1,
+            "controls": {
+              "code": "return { seen: Object.keys(controls).sort().join(','), extra: controls.extra ?? null, _controlUpdates: { nodeType: 'constant', _codeDisabled: false, label: 'Renamed', extra: 5 } }"
+            }
+          },
+          {
+            "id": "sametype",
+            "type": "function",
+            "version": 1,
+            "controls": {
+              "code": "return { seen: Object.keys(controls).sort().join(','), _controlUpdates: { nodeType: 'function', other: 1 } }"
+            }
+          },
+          {
+            "id": "disable",
+            "type": "function",
+            "version": 1,
+            "controls": {
+              "code": "return { ran: frame, _controlUpdates: { _codeDisabled: true } }"
+            }
+          },
+          {
+            "id": "array",
+            "type": "function",
+            "version": 1,
+            "controls": {
+              "code": "return { zero: controls['0'] ?? null, _controlUpdates: [7] }"
+            }
+          },
+          {
+            "id": "notobj",
+            "type": "function",
+            "version": 1,
+            "controls": {
+              "code": "return { kept: controls.kept ?? null, _controlUpdates: 'kept' }"
+            }
+          },
+          {
+            "id": "i1",
+            "type": "subflow",
+            "version": 1,
+            "controls": {
+              "subflowId": "sf-acc",
+              "k": 1
+            }
+          },
+          {
+            "id": "i2",
+            "type": "subflow",
+            "version": 1,
+            "controls": {
+              "subflowId": "sf-acc",
+              "k": 10
+            }
+          }
+        ],
+        "edges": []
+      }
+    },
+    {
+      "format": "latch-flow",
+      "formatVersion": 2,
+      "flow": {
+        "id": "sf-acc",
+        "name": "Accumulate",
+        "kind": "subflow",
+        "ports": {
+          "inputs": [
+            {
+              "id": "k",
+              "nodeId": "in_k",
+              "name": "k",
+              "type": "number"
+            }
+          ],
+          "outputs": [
+            {
+              "id": "c",
+              "nodeId": "out_c",
+              "name": "c",
+              "type": "number"
+            }
+          ]
+        },
+        "nodes": [
+          {
+            "id": "in_k",
+            "type": "subflow-input",
+            "version": 1,
+            "controls": {
+              "portName": "k",
+              "portType": "number",
+              "defaultValue": "0"
+            }
+          },
+          {
+            "id": "acc",
+            "type": "function",
+            "version": 1,
+            "controls": {
+              "code": "const c = (controls.c ?? 0) + (inputs.a ?? 0); return { c, _controlUpdates: { c } }"
+            }
+          },
+          {
+            "id": "out_c",
+            "type": "subflow-output",
+            "version": 1,
+            "controls": {
+              "portName": "c"
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "e0",
+            "from": "in_k:value",
+            "to": "acc:a"
+          },
+          {
+            "id": "e1",
+            "from": "acc:c",
+            "to": "out_c:value"
+          }
+        ]
+      }
+    }
+  ]
+}

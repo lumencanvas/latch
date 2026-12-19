@@ -233,7 +233,7 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   const out = new Map<string, unknown>([['count', 0], ['activity', 0], ['x', 0.5], ['y', 0.5], ['onset', 0], ['blobs', []]])
   const st = blobState.getOrCreate(ctx.nodeId, () => {
     const small = document.createElement('canvas')
-    return { surface: createSurface(), small, smallCtx: small.getContext('2d', { willReadFrequently: true })!, prev: null, tracked: [], nextId: 1, wasActive: false }
+    return { surface: createSurface(ctx.nodeId), small, smallCtx: small.getContext('2d', { willReadFrequently: true })!, prev: null, tracked: [], nextId: 1, wasActive: false }
   })
   const src = drawableOf(ctx.inputs.get('source'), st.surface)
   if (!src) {
