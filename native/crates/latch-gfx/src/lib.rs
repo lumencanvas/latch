@@ -5,6 +5,7 @@
 //! Overlay, Tracking Overlay, Blob Track), the cameras, and Image Loader's pictures.
 
 pub mod blob_track;
+pub mod clips3d;
 pub mod effects;
 pub mod environment3d;
 pub mod frames;
@@ -39,6 +40,7 @@ use latch_core::registry::{Ported, Registry};
 pub const NODES: &[&[Ported]] = &[
     nodes::NODES,
     three3d::NODES,
+    clips3d::NODES,
     environment3d::NODES,
     pick3d::NODES,
     shapes3d::NODES,

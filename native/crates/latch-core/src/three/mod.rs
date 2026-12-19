@@ -9,6 +9,7 @@
 //! it: three stores what it's given (`position.set('2', …)` holds a string), and converts only
 //! where it computes. The host's renderer reads the bag to draw ([`crate::gfx::Gfx::three_render`]).
 
+pub mod animation;
 pub mod color;
 pub mod describe;
 pub mod environment;
@@ -22,7 +23,7 @@ use latch_value::number::to_number;
 use latch_value::{Map, Value};
 use math::{M4, V3};
 use std::collections::HashMap;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 /// One three.js object, material or geometry.
 #[derive(Debug, Clone)]
@@ -212,6 +213,39 @@ pub struct Three {
     n_targets: u32,
     /// Environment 3D's `envs`, in the order made (as the app's map lets go of them).
     pub environments: Vec<(String, environment::EnvironmentState)>,
+    /// Animation clips, by the number in their handles (`clip#<n>`): what an object's
+    /// `animations` holds.
+    pub clips: HashMap<u64, Arc<animation::Clip>>,
+    pub next_clip: u64,
+    /// Clip Player's rigs (`clipRigs`), released (`stopAllAction`, `uncacheRoot`) with the node.
+    pub clip_rigs: HashMap<String, ClipRig>,
+    /// 3D Model's load in flight or failed (`gltfLoadState`): the key it loads, its number, and
+    /// the error it ended with.
+    pub model_loads: HashMap<String, ModelLoad>,
+    /// 3D Model's loaded model and the key it was loaded for (`loadedGLTFs`, `loadedGLTFUrls`).
+    pub models: HashMap<String, (u32, String)>,
+    next_load: u64,
+}
+
+/// A Clip Player's mixer on its model (`ClipRig`).
+#[derive(Debug, Clone)]
+pub struct ClipRig {
+    pub root: u32,
+    pub mixer: animation::Mixer,
+    pub action: Option<animation::ActionId>,
+    pub clip: Option<u64>,
+    pub playing: bool,
+    pub done: bool,
+    pub started: bool,
+}
+
+/// `gltfLoadState`'s token: the key being loaded, which load it is (a stale one's model is
+/// disposed as it lands), and how it failed.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ModelLoad {
+    pub key: String,
+    pub token: u64,
+    pub error: Option<String>,
 }
 
 impl Three {
@@ -397,9 +431,67 @@ impl Three {
         name
     }
 
+    /// A new load's token (`{ url: key, error: null }`).
+    pub fn begin_load(&mut self, node: &str, key: &str) -> u64 {
+        self.next_load += 1;
+        let load = ModelLoad { key: key.to_owned(), token: self.next_load, error: None };
+        self.model_loads.insert(node.to_owned(), load);
+        self.next_load
+    }
+
+    /// `disposeGLTFGroup(group)` and the JavaScript that lets go of the objects: a loaded model,
+    /// taken out of what holds it, everything in it freed (each object, geometry and material
+    /// once) and its clips.
+    pub fn free_model(&mut self, root: u32) {
+        if let Some(p) = self.parent(root) {
+            self.remove(p, root);
+        }
+        let mut objects = Vec::new();
+        let mut parts = Vec::new();
+        let mut clips = Vec::new();
+        let mut stack = vec![root];
+        while let Some(id) = stack.pop() {
+            let Some(item) = self.items.get(&id) else { continue };
+            objects.push(id);
+            for k in ["geometry", "material"] {
+                match item.get(k) {
+                    Value::Array(ms) => parts.extend(ms.iter().filter_map(id_of)),
+                    v => parts.extend(id_of(v)),
+                }
+            }
+            if let Value::Array(hs) = item.get("animations") {
+                clips.extend(hs.iter().cloned());
+            }
+            stack.extend(item.children.iter().copied());
+        }
+        for id in objects.into_iter().chain(parts) {
+            self.free(id);
+        }
+        self.free_clips(&clips);
+    }
+
+    /// `release(rig)` (registry/3d/clip-player): the mixer stopped and its root uncached, which
+    /// puts what it animated back as it was.
+    pub fn release_rig(&mut self, mut rig: ClipRig) {
+        rig.mixer.stop_all_action(self);
+        rig.mixer.uncache_root(self);
+    }
+
     /// `dispose3DNode(nodeId)`: what the node made, let go of; what it was given stays its
     /// maker's.
     pub fn dispose_node(&mut self, node: &str) {
+        // Clip Player's rig (`clipRigs`' dispose).
+        if let Some(rig) = self.clip_rigs.remove(node) {
+            self.release_rig(rig);
+        }
+        // 3D Model's: its load forgotten (a model landing later is disposed), its model freed.
+        self.model_loads.remove(node);
+        if let Some((root, _)) = self.models.remove(node) {
+            if self.node_objects.get(node) == Some(&root) {
+                self.node_objects.remove(node);
+            }
+            self.free_model(root);
+        }
         if let Some(obj) = self.node_objects.remove(node) {
             // The mesh's geometry is the node's; a wired material isn't.
             let geometry = self.items.get(&obj).and_then(|o| id_of(o.get("geometry")));
@@ -473,6 +565,9 @@ impl Three {
             .chain(self.node_materials.keys())
             .chain(self.retired_materials.keys())
             .chain(self.node_textures.keys())
+            .chain(self.clip_rigs.keys())
+            .chain(self.model_loads.keys())
+            .chain(self.models.keys())
             .cloned()
             .collect();
         ids.sort();

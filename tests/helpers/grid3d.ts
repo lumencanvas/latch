@@ -43,6 +43,8 @@ export function grid3d(type: string): unknown {
     }
     case 'shapes3d':
       return shapes()
+    case 'rig3d':
+      return rig()
     case 'ortho3d': {
       const c = new THREE.OrthographicCamera(-6, 6, 6, -6, 0.1, 100)
       c.zoom = 1.2
@@ -134,6 +136,51 @@ function shapes(): THREE.Scene {
   grid.rotation.x = Math.PI / 2
   scene.add(hidden, veil, grid, new THREE.AmbientLight())
   return scene
+}
+
+/**
+ * `rig3d`: a model with clips, as 3D Model loads one: a Group "Rig" holding a Mesh "Arm" and a
+ * Group "Hat", its clips on the group and one on the hat (Clip Player gathers both). Wave turns and
+ * lifts the arm (a quaternion and a vector, linear); Blink hides it (a flag), fades its material
+ * (a number) and switches its colour (discrete); Grow scales the rig itself (`.scale`, smooth),
+ * turns the hat the long way round (the slerp's flipped sign) and moves a node that isn't there;
+ * Twist is additive; Nod, the hat's own, squashes it.
+ */
+function rig(): THREE.Group {
+  const q = (axis: THREE.Vector3, angle: number) => new THREE.Quaternion().setFromAxisAngle(axis, angle).toArray()
+  const Z = new THREE.Vector3(0, 0, 1)
+  const Y = new THREE.Vector3(0, 1, 0)
+  const g = new THREE.Group()
+  g.name = 'Rig'
+  const arm = new THREE.Mesh(new THREE.BoxGeometry(0.4, 1, 0.4), new THREE.MeshStandardMaterial({ color: 0xff0000, transparent: true }))
+  arm.name = 'Arm'
+  arm.position.set(1, 0, 0)
+  const hat = new THREE.Group()
+  hat.name = 'Hat'
+  hat.position.set(0, 1, 0)
+  g.add(arm, hat)
+  g.animations = [
+    new THREE.AnimationClip('Wave', -1, [
+      new THREE.QuaternionKeyframeTrack('Arm.quaternion', [0, 0.5, 1], [...q(Z, 0), ...q(Z, 0.8), ...q(Z, 0)]),
+      new THREE.VectorKeyframeTrack('Arm.position', [0, 1], [1, 0, 0, 1, 0.5, 0]),
+    ]),
+    new THREE.AnimationClip('Blink', -1, [
+      new THREE.BooleanKeyframeTrack('Arm.visible', [0, 0.3], [true, false]),
+      new THREE.NumberKeyframeTrack('Arm.material.opacity', [0, 0.6], [1, 0.2]),
+      new THREE.ColorKeyframeTrack('Arm.material.color', [0, 0.3], [1, 0, 0, 0, 0, 1], THREE.InterpolateDiscrete),
+    ]),
+    new THREE.AnimationClip('Grow', -1, [
+      new THREE.VectorKeyframeTrack('.scale', [0, 0.5, 1.5, 2], [1, 1, 1, 1.5, 1.2, 1.5, 0.8, 0.8, 0.8, 1, 1, 1], THREE.InterpolateSmooth),
+      new THREE.QuaternionKeyframeTrack('Hat.quaternion', [0, 2], [...q(Y, 0), ...q(Y, 4)]),
+      new THREE.VectorKeyframeTrack('Ghost.position', [0, 1], [0, 0, 0, 1, 1, 1]),
+    ]),
+    new THREE.AnimationClip('Twist', -1, [
+      new THREE.QuaternionKeyframeTrack('Arm.quaternion', [0, 0.8], [...q(Y, 0), ...q(Y, 1)]),
+      new THREE.VectorKeyframeTrack('Hat.position', [0, 0.8], [0, 0, 0, 0, 0.3, 0]),
+    ], THREE.AdditiveAnimationBlendMode),
+  ]
+  hat.animations = [new THREE.AnimationClip('Nod', -1, [new THREE.VectorKeyframeTrack('Hat.scale', [0, 0.4], [1, 1, 1, 1.5, 0.5, 1.5])])]
+  return g
 }
 
 /** A case's objects: each sentinel's made on first use, and the same one after. */

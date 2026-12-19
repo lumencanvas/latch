@@ -83,6 +83,28 @@ function numbers(a: ArrayLike<number> & Partial<ArrayBufferView>, enc: Enc): unk
   return { length: a.length, hash: hashBytes(float ? gridded(a) : (a as ArrayBufferView)) }
 }
 
+/**
+ * A clip (`object.animations`, a loaded model's), inline: its tracks' times and values as
+ * `numbers` writes them, a bool or string track's values as they are. A track GLTFLoader made
+ * for a cubic spline has no interpolation constant (`getInterpolation()` is undefined).
+ */
+function describeClip(c: THREE.AnimationClip, enc: Enc): unknown {
+  return {
+    name: c.name,
+    duration: enc(c.duration),
+    blendMode: c.blendMode,
+    tracks: c.tracks.map((t) => ({
+      name: t.name,
+      type: (t as unknown as { ValueTypeName: string }).ValueTypeName,
+      interpolation: t.getInterpolation() ?? null,
+      times: numbers(t.times, enc),
+      values: ArrayBuffer.isView(t.values)
+        ? numbers(t.values, enc)
+        : Array.from(t.values as ArrayLike<unknown>, (x) => enc(x)),
+    })),
+  }
+}
+
 const vec = (v: { x: number; y: number; z?: number; w?: number }, enc: Enc) =>
   [v.x, v.y, ...(v.z === undefined ? [] : [v.z]), ...(v.w === undefined ? [] : [v.w])].map((x) => enc(x))
 const color = (c: THREE.Color, enc: Enc) => [enc(c.r), enc(c.g), enc(c.b)]
@@ -218,6 +240,7 @@ export function describeThree(v: object, ids: ThreeIds, enc: Enc, written = new 
   out.receiveShadow = o.receiveShadow
   if (o.renderOrder) out.renderOrder = o.renderOrder
   if (Object.keys(o.userData).length) out.userData = enc(o.userData)
+  if (o.animations.length) out.animations = o.animations.map((c) => describeClip(c, enc))
   const mesh = o as THREE.Mesh
   if (mesh.geometry) out.geometry = d(mesh.geometry)
   if (mesh.material) out.material = Array.isArray(mesh.material) ? mesh.material.map(d) : d(mesh.material)

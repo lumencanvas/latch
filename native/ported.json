@@ -71,6 +71,7 @@
   "clasp-set",
   "clasp-stream",
   "clasp-subscribe",
+  "clip-player",
   "clock",
   "coalesce",
   "collide-3d",
