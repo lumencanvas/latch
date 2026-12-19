@@ -423,6 +423,94 @@ const CASES: Record<string, () => Case> = {
     cloud(dust, new THREE.PointsMaterial({ size: 0.0005, color: 0xffffff }))
     return { scene, camera: camera([0, 0.4, 3]), picture }
   },
+  // Depth to 3D's point cloud: the node's own point shader (copied from its node.ts), a wavy sheet
+  // of points coloured by a picture (decoded, as the node sets uDecode for a raw canvas), and a
+  // second sheet in the Color control's colour, scattered and swaying at a moment of its clock.
+  depthPoints: () => {
+    const vertexShader = `
+uniform float uSize;
+uniform float uScale;
+uniform float uScatter;
+uniform float uTime;
+attribute vec2 aUv;
+varying vec2 vUv;
+vec3 hash3(vec2 p) {
+  vec3 q = vec3(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)), dot(p, vec2(419.2, 371.9)));
+  return fract(sin(q) * 43758.5453) * 2.0 - 1.0;
+}
+void main() {
+  vUv = aUv;
+  vec3 p = position;
+  if (uScatter > 0.0) {
+    vec3 r = hash3(aUv * 911.0);
+    float ph = uTime * (0.7 + 0.5 * r.x) + r.y * 6.2832;
+    vec3 sway = vec3(sin(ph + p.y * 3.0), cos(ph * 0.8 + p.x * 3.0), sin(ph * 1.3 + r.z * 6.2832));
+    p += (r * 0.6 + sway * 0.3 + vec3(0.0, 0.3, 0.0)) * uScatter;
+  }
+  vec4 mv = modelViewMatrix * vec4(p, 1.0);
+  gl_PointSize = uSize * (uScale / -mv.z);
+  gl_Position = projectionMatrix * mv;
+}`
+    const fragmentShader = `
+uniform sampler2D uMap;
+uniform bool uHasMap;
+uniform bool uDecode;
+uniform vec3 uColor;
+varying vec2 vUv;
+vec3 srgbToLinear(vec3 c) {
+  return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));
+}
+void main() {
+  vec2 c = gl_PointCoord - 0.5;
+  if (dot(c, c) > 0.25) discard;
+  vec3 col = uColor;
+  if (uHasMap) {
+    col = texture2D(uMap, vUv).rgb;
+    if (uDecode) col = srgbToLinear(col);
+  }
+  gl_FragColor = vec4(col, 1.0);
+  #include <colorspace_fragment>
+}`
+    const picture = document.createElement('canvas')
+    picture.width = picture.height = 32
+    const g = picture.getContext('2d')!
+    const grad = g.createLinearGradient(0, 0, 32, 32)
+    grad.addColorStop(0, '#ff5a36')
+    grad.addColorStop(0.5, '#ffe14d')
+    grad.addColorStop(1, '#3a7bff')
+    g.fillStyle = grad
+    g.fillRect(0, 0, 32, 32)
+    const map = new THREE.CanvasTexture(picture)
+    const scene = scene3d('#07080c', false)
+    const sheet = (x0: number, z: number, uniforms: Record<string, { value: unknown }>) => {
+      const xyz: number[] = []
+      const uv: number[] = []
+      for (let j = 0; j < 24; j++) {
+        for (let i = 0; i < 24; i++) {
+          const u = i / 23
+          const v = j / 23
+          xyz.push(x0 + u * 1.4, v * 1.4 - 0.7, z + Math.sin(u * 6) * 0.15 + v * 0.3)
+          uv.push(u, v)
+        }
+      }
+      const geometry = new THREE.BufferGeometry()
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(xyz, 3))
+      geometry.setAttribute('aUv', new THREE.Float32BufferAttribute(uv, 2))
+      const material = new THREE.ShaderMaterial({ vertexShader, fragmentShader, uniforms })
+      const p = new THREE.Points(geometry, material)
+      const size = new THREE.Vector2()
+      p.onBeforeRender = (renderer) => {
+        renderer.getDrawingBufferSize(size)
+        material.uniforms.uScale.value = size.y / 2
+      }
+      scene.add(p)
+    }
+    const common = () => ({ uScale: { value: 300 }, uMap: { value: null as THREE.Texture | null } })
+    sheet(-1.6, 0, { ...common(), uSize: { value: 0.03 }, uScatter: { value: 0 }, uTime: { value: 0 }, uHasMap: { value: true }, uDecode: { value: true }, uColor: { value: new THREE.Color('#9ad7ff') } })
+    sheet(0.2, -0.4, { ...common(), uSize: { value: 0.025 }, uScatter: { value: 0.35 }, uTime: { value: 1.7 }, uHasMap: { value: false }, uDecode: { value: false }, uColor: { value: new THREE.Color('#9ad7ff') } })
+    ;(scene.children.find((o) => (o as THREE.Points).isPoints) as THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>).material.uniforms.uMap.value = map
+    return { scene, camera: camera([0, 0.2, 3.2]), picture }
+  },
   clear: () => {
     const scene = scene3d(null, false)
     scene.add(mesh(new THREE.BoxGeometry(1, 1, 1), material({ type: 'standard', color: 0xff8844 })))

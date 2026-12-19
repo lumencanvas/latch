@@ -59,8 +59,8 @@ cargo, and don't touch the vectors.
    `splat` extension), so Spark Fountain and Splat Galaxy are whole.
    An HDRI loads and lights natively too (`hdr.rs`, `Gfx::set_fetch`), from a URL, a
    `data:` URL or a `blob:` URL (the library's, a picked file's).
-   Sized points draw too (Points 3D, the `points` extension).
-   Next: Depth to 3D's point cloud, mipmaps for wired maps, splats' spherical harmonics. Render 3D's depth output waits:
+   Sized points draw too (Points 3D and Depth to 3D's cloud: `points`, `depthpoints`).
+   Next: mipmaps for wired maps, splats' spherical harmonics. Render 3D's depth output waits:
    Include Depth is broken in the app itself (HANDOFF, evening audit), his call first.
 4. Hold the upstream three.c PRs (the fork's MSAA commit 6908321, the runtime extension
    builder 80d259b, and wireframe 80196a1). three.c's test suite needs Linux

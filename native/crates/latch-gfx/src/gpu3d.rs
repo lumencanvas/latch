@@ -117,8 +117,38 @@ enum Made {
 }
 
 /// A points object's copies' attributes (the `points` extension's): name, item size, offset.
-const POINTS_LAYOUT: [(&std::ffi::CStr, usize, usize); 3] =
-    [(c"pointPosition", 3, 0), (c"pointSize", 1, 3), (c"pointAttenuate", 1, 4)];
+/// (`pointUv`, Depth to 3D's aUv, read by its `depthpoints` extension only.)
+const POINTS_LAYOUT: [(&std::ffi::CStr, usize, usize); 4] =
+    [(c"pointPosition", 3, 0), (c"pointSize", 1, 3), (c"pointAttenuate", 1, 4), (c"pointUv", 2, 5)];
+
+/// Depth to 3D's point shader's uniforms, by three.c material (what `fill_depth_points` sets).
+#[derive(Clone, Copy)]
+struct DepthPoints {
+    values: [f32; 8],
+    map: *mut t3_texture,
+}
+type DepthPointsByMaterial = HashMap<usize, DepthPoints>;
+
+/// The `depthpoints` extension's hook: the draw's size and the material's uniforms.
+///
+/// # Safety
+/// `user` is the host's `DepthPointsByMaterial`, its first entry the draw's size; alive while its
+/// renderer draws.
+unsafe extern "C" fn fill_depth_points(c: *mut t3_extension_ctx, user: *mut c_void) {
+    // Safety: as the caller promises; three.c's context for this draw.
+    unsafe {
+        let (size, all) = &*(user as *const (Box<[f32; 2]>, DepthPointsByMaterial));
+        t3_extension_set_uniform(c, c"renderSize".as_ptr(), size.as_ptr(), 2);
+        let Some(d) = all.get(&(t3_extension_material(c) as usize)) else { return };
+        for (i, name) in [c"uSize", c"uScatter", c"uTime", c"uHasMap", c"uDecode"].iter().enumerate() {
+            t3_extension_set_uniform(c, name.as_ptr(), &d.values[i], 1);
+        }
+        t3_extension_set_uniform(c, c"uColor".as_ptr(), d.values[5..8].as_ptr(), 3);
+        if !d.map.is_null() {
+            t3_extension_set_texture(c, c"uMap".as_ptr(), d.map);
+        }
+    }
+}
 
 /// What the host made for a points object: its quad with the copies' attributes, by capacity.
 struct PointsDraw {
@@ -284,6 +314,9 @@ pub(crate) struct Host {
     dot: *mut t3_texture,
     /// Each points object's quad, by item.
     points: HashMap<u32, PointsDraw>,
+    /// The draw's size and each Depth to 3D point material's uniforms, at an address the
+    /// `depthpoints` hook keeps.
+    depth_points: Box<(Box<[f32; 2]>, DepthPointsByMaterial)>,
     /// Each splat object's quad and material, by item.
     splats: HashMap<u32, SplatDraw>,
     /// The draw's size in pixels, which the `splat` extension reads.
@@ -373,6 +406,8 @@ impl Host {
         let pixels = radial_sprite(&[(0.0, 1.0), (0.4, 0.6), (1.0, 0.0)]);
         // Safety: a new texture from 64 × 64 RGBA pixels.
         let sprite = unsafe { t3_texture_new(64, 64, pixels.as_ptr()) };
+        let depth_points: Box<(Box<[f32; 2]>, DepthPointsByMaterial)> =
+            Box::new((Box::new([1.0, 1.0]), HashMap::new()));
         let pixels = radial_sprite(&DOT_STOPS);
         // Safety: as above; the dot is an sRGB canvas texture (`colorSpace = SRGBColorSpace`).
         let dot = unsafe {
@@ -404,6 +439,9 @@ impl Host {
             t3_renderer_set_extension(r, c"splat".as_ptr(), Some(fill_render_size), size_ptr);
             // Sized points (WebGL's PointsMaterial program).
             t3_renderer_set_extension(r, c"points".as_ptr(), Some(fill_render_size), size_ptr);
+            // Depth to 3D's point cloud (its node's point shader).
+            let user = &*depth_points as *const (Box<[f32; 2]>, DepthPointsByMaterial) as *mut c_void;
+            t3_renderer_set_extension(r, c"depthpoints".as_ptr(), Some(fill_depth_points), user);
             r
         };
         Host {
@@ -419,6 +457,7 @@ impl Host {
             sprite,
             dot,
             points: HashMap::new(),
+            depth_points,
             splats: HashMap::new(),
             render_size,
             eye: [0.0; 3],
@@ -489,6 +528,7 @@ impl Host {
         self.output(device, w, h);
         self.sweep(d.three);
         *self.render_size = [w as f32, h as f32];
+        *self.depth_points.0 = [w as f32, h as f32];
         let eye = d.three.world_matrix(d.camera);
         self.eye = [eye[12], eye[13], eye[14]];
         let mut seen = HashSet::new();
@@ -603,6 +643,7 @@ impl Host {
         for id in materials {
             if let Some(m) = self.materials.remove(&id) {
                 self.heights.remove(&(m.ptr as usize));
+                self.depth_points.1.remove(&(m.ptr as usize));
                 // Safety: our hold on it, given up once.
                 unsafe { t3_release(m.ptr as *mut c_void) };
             }
@@ -708,7 +749,7 @@ impl Host {
         }
         if item.kind == "Points"
             && let Some(m) = id_of(item.get("material"))
-            && three.get(m).is_some_and(|m| m.kind == "PointsMaterial")
+            && three.get(m).is_some_and(|m| m.kind == "PointsMaterial" || is_depth_points(m))
         {
             return self.points_made(three, id, item, m);
         }
@@ -900,6 +941,53 @@ impl Host {
         s.environment_intensity = f(item.get("environmentIntensity"), 1.0);
     }
 
+    /// Depth to 3D's point material: a basic one with the `depthpoints` extension (opaque, depth
+    /// tested and written, as a ShaderMaterial is by default), its uniforms this draw read from
+    /// the store's for the hook.
+    fn depth_points_material(&mut self, three: &Three, mid: u32) -> Option<*mut t3_material> {
+        let item = three.get(mid)?;
+        if self.materials.get(&mid).is_some_and(|m| m.kind != item.kind)
+            && let Some(m) = self.materials.remove(&mid)
+        {
+            self.depth_points.1.remove(&(m.ptr as usize));
+            // Safety: our hold, given up once.
+            unsafe { t3_release(m.ptr as *mut c_void) };
+        }
+        let ptr = match self.materials.get(&mid) {
+            Some(m) => m.ptr,
+            None => {
+                // Safety: a three.c constructor; the extension the renderer has a hook for.
+                let ptr = unsafe {
+                    let ptr = t3_mesh_basic_material_new(0xffffff);
+                    t3_material_set_extension(ptr, c"depthpoints".as_ptr());
+                    ptr
+                };
+                self.materials.insert(mid, Mat { kind: item.kind.clone(), ptr, key: Vec::new() });
+                ptr
+            }
+        };
+        let u = |k: &str| match item.get("uniforms") {
+            Value::Object(m) => m.get(k).cloned().unwrap_or(Value::Undefined),
+            _ => Value::Undefined,
+        };
+        // (with no picture, a texture still bound for three.c, never read: uHasMap is off)
+        let map = id_of(&u("uMap")).and_then(|t| self.texture(three, t)).unwrap_or(self.dot);
+        let c = rgb(&u("uColor")).unwrap_or(t3_color { r: 1.0, g: 1.0, b: 1.0 });
+        let on = |k: &str| if flag(&u(k), false) { 1.0 } else { 0.0 };
+        let values = [
+            f(&u("uSize"), 0.02),
+            f(&u("uScatter"), 0.0),
+            f(&u("uTime"), 0.0),
+            on("uHasMap"),
+            on("uDecode"),
+            c.r,
+            c.g,
+            c.b,
+        ];
+        self.depth_points.1.insert(ptr as usize, DepthPoints { values, map });
+        Some(ptr)
+    }
+
     /// A points object made as an InstancedMesh of a quad, its copies as many as its position
     /// buffer holds, with its material (a basic one with the `points` extension). Nothing (a group)
     /// for one with no positions kept.
@@ -908,7 +996,12 @@ impl Host {
         if capacity == 0 {
             return Made::Plain;
         }
-        let Some(material) = self.material(three, mid) else { return Made::Plain };
+        let material = if three.get(mid).is_some_and(is_depth_points) {
+            self.depth_points_material(three, mid)
+        } else {
+            self.material(three, mid)
+        };
+        let Some(material) = material else { return Made::Plain };
         if let Some(p) = self.points.get(&id)
             && p.capacity == capacity
         {
@@ -945,6 +1038,15 @@ impl Host {
         let geometry = draw.geometry;
         let Some(g) = id_of(item.get("geometry")).and_then(|g| three.get(g)) else { return };
         let Some(m) = id_of(item.get("material")).and_then(|m| three.get(m)) else { return };
+        let uv = match g.get("buffers") {
+            Value::Object(b) => b.get("aUv").and_then(floats),
+            _ => None,
+        }
+        .or_else(|| match g.get("attributes") {
+            Value::Object(a) => a.get("aUv").and_then(floats),
+            _ => None,
+        })
+        .unwrap_or_default();
         if flag(m.get("vertexColors"), false) {
             self.say("a PointsMaterial's vertex colours aren't drawn natively yet".into());
         }
@@ -974,7 +1076,11 @@ impl Host {
                     match at {
                         0 => o.copy_from_slice(&array[i * stride..i * stride + 3]),
                         3 => o[0] = size,
-                        _ => o[0] = attenuate,
+                        4 => o[0] = attenuate,
+                        _ => {
+                            o[0] = uv.get(i * 2).copied().unwrap_or(0.0);
+                            o[1] = uv.get(i * 2 + 1).copied().unwrap_or(0.0);
+                        }
                     }
                     drawn = slot + 1;
                 }
@@ -1755,6 +1861,12 @@ fn build_geometry(item: &Item) -> Result<*mut t3_geometry, String> {
         }
     }
     Ok(g)
+}
+
+/// Whether a material is Depth to 3D's point shader (a `ShaderMaterial` with its uniforms).
+fn is_depth_points(m: &Item) -> bool {
+    m.kind == "ShaderMaterial"
+        && matches!(m.get("uniforms"), Value::Object(u) if ["uSize", "uScatter", "uHasMap", "uDecode", "uColor"].iter().all(|k| u.contains_key(*k)))
 }
 
 /// A geometry's positions as a points object reads them: the kept buffer (Points 3D's, x y z w

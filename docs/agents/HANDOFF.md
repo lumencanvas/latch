@@ -162,11 +162,16 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
   off screen still draws its visible part, as Chrome's does (measured). Points 3D keeps its
   buffer for the host (`buffers.position`) and marks its dot (`buffers.sprite`), which the host
   draws itself (`radial_sprite`, Chrome's alpha bytes checked in a unit test). Pixel case
-  `points`: every point in place and at size; translucent edges brighter (N9 §2). Depth to
-  3D's point cloud (its own ShaderMaterial) is still to do.
+  `points`: every point in place and at size; translucent edges brighter (N9 §2).
+- **Depth to 3D's point cloud**: its ShaderMaterial on the same quad, through the
+  `depthpoints` extension (its node's point shader in TSL; uniforms per material through the
+  hook, as heightfield's). Pixel case `depthPoints`: the picture-coloured sheet as Chrome's.
+  The scattered sheet can't match: its hash, `fract(sin(x) * 43758.5453)` at x near 10^5,
+  follows the GPU's `sin`, which Chrome's GPU gets wrong by up to 0.025 there (measured against
+  an f32 emulation: given that GPU's sin, the hash is Chrome's on all 576 points; no emulation
+  of the sin matches). The app's scatter is a per-GPU pattern even between browsers.
 
-Next: Depth to 3D's points (an extension with per-material uniforms, as heightfield's), mipmaps
-for wired maps, splats' spherical harmonics; Render 3D's depth after his call on the app's fix;
+Next: mipmaps for wired maps, splats' spherical harmonics; Render 3D's depth after his call on the app's fix;
 Sound City waits on the audio host (his call).
 
 ## 2026-12-19 (late morning): Audio Player natively (branch `rust-rework`)
