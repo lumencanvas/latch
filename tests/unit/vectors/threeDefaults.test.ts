@@ -59,6 +59,8 @@ const KINDS: Record<string, () => object> = {
   InstancedMesh: () => new THREE.InstancedMesh(undefined, undefined, 0),
   // Material 3D's maps (a texture read back into a canvas).
   CanvasTexture: () => new THREE.CanvasTexture(),
+  // Particles 3D's sprite where no canvas can draw one (its batches' `map` uniform).
+  DataTexture: () => new THREE.DataTexture(),
   // Environment 3D's light: a PMREM's texture (a CubeTexture) as `fromScene` makes it, 256 a side.
   PMREMTexture: () => {
     const g = new THREE.PMREMGenerator(null as unknown as THREE.WebGLRenderer) as THREE.PMREMGenerator & {

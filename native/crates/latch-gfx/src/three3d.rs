@@ -956,7 +956,7 @@ const MAP_SLOTS: [(&str, &str); 4] = [
 /// A camera's texture (the app's `VideoTexture`, sRGB) and a drawn canvas, data or image texture
 /// (the app's own `CanvasTexture` or the texture itself) are taken the same way here: no shipped
 /// flow wires one into a material, and the grid has only renders, so nothing checks them yet.
-fn map_texture(three: &mut Three, node: &str, slot: &'static str, v: &Value) -> Option<u32> {
+pub(crate) fn map_texture(three: &mut Three, node: &str, slot: &'static str, v: &Value) -> Option<u32> {
     if !v.truthy() || latch_core::gfx::texture_name(v).is_none() {
         return None;
     }

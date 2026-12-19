@@ -15,6 +15,8 @@ serde_json.workspace = true
 indexmap.workspace = true
 # WOFF fonts' tables (Text 3D), inflated as opentype.js's tinf does.
 miniz_oxide = "0.9"
+# Depth to 3D's clouds and reliefs: the maintainer's crate, as the app's wasm runs it.
+hackbuild-depth-mesh.workspace = true
 # The renderer (`gpu`): wgpu on Metal, Vulkan, GL or DX12, shaders through naga's GLSL front end.
 wgpu = { version = "31.0.1", optional = true, default-features = false, features = ["std", "metal", "vulkan", "gles", "dx12", "wgsl", "naga-ir"] }
 naga = { version = "31.0.1", optional = true, features = ["glsl-in"] }

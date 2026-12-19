@@ -6,7 +6,7 @@ The plan of record stays `RUST_REWORK_PLAN_2026-12.md` (phases N0–N8) and
 
 ## 1. Where it stands (measured 2026-12-19, after the voice nodes, Clip Player, 3D Model, the particles, Gaussian Splat and the sample players)
 
-**Nodes:** 344 of 408 node files native (205 when this plan was written on 2026-12-15).
+**Nodes:** 345 of 408 node files native (205 when this plan was written on 2026-12-15).
 
 | Area | Native | Left |
 |---|---|---|
@@ -19,7 +19,7 @@ The plan of record stays `RUST_REWORK_PLAN_2026-12.md` (phases N0–N8) and
 | debug | 5/5 | none |
 | ai | 5/29 | N7 (llm, llm-json, retrieve, vector-memory and eeg-classify are native) |
 | audio | 49/52 | N6 (audio-output, audio-analyzer, beat-detect, bellows-instrument, synth, poly-voice, the eight bellows effects, bellows-tuning, note-pattern, pitch-detect, the tap's analysers loudness, key-detect and audio-features, looper, audio-code, and the Tone wrappers: audio-delay, reverb, audio-noise, panner-3d, mixer, gain, filter, svf-filter, oscillator, distortion, bitcrusher, compressor, parametric-eq, both envelopes, audio-duck with its WaveShaper curve, wavetable with its DFT as a PeriodicWave; the Bellows Workstation on bellows' clock; Bellows Speak, Singer, Beatbox and Voice Keys, bellows-voice's Singer on the kernel's vocal channels with LATCH's melodies and held keys; bellows-soundfont on bellows' SF2 reader, bellows-granular and sfz-instrument on a host decode call, `Net::audio_decode`, whose replay twin reads WAV). Left: audio-player (Tone.Player, bellows' offline pitch shifter, PCM capture), audio-to-midi and stem-split (AI models) |
-| 3d | 32/33 | N9 (`N9_3D_2026-12-18.md`): scene, camera, render (its post effects too), transform, material, the five primitives, lathe, line (thin, or a tube), group, four lights, instances, point stream, collide, heightfield, environment (the PMREM and an HDRI's load the host's), pick (three's raycast over generated triangles) physics (Rapier's crate, bit for bit with its wasm), text (opentype.js's reading of a TTF or WOFF, three's shapes, extrusion and earcut), clip-player (three's AnimationMixer), gltf-loader (three's GLTFLoader for glTF and GLB, no textures or morph targets yet), particles-3d (three.quarks' systems), gpu-particles (its CPU path), points-3d and splat-3d (Spark's own Rust readers) build their three.js scene natively; the GPU host's draw (the scene into three.c) is next. Left: depth-mesh |
+| 3d | 33/33 | N9 (`N9_3D_2026-12-18.md`): scene, camera, render (its post effects too), transform, material, the five primitives, lathe, line (thin, or a tube), group, four lights, instances, point stream, collide, heightfield, environment (the PMREM and an HDRI's load the host's), pick (three's raycast over generated triangles) physics (Rapier's crate, bit for bit with its wasm), text (opentype.js's reading of a TTF or WOFF, three's shapes, extrusion and earcut), clip-player (three's AnimationMixer), gltf-loader (three's GLTFLoader for glTF and GLB, no textures or morph targets yet), particles-3d (three.quarks' systems), gpu-particles (its CPU path), points-3d and splat-3d (Spark's own Rust readers) and depth-mesh-3d (his `hackbuild-depth-mesh` crate) all build their three.js scene natively; the GPU host's draw (the scene into three.c) is next. | none |
 | characters, opencv, ffmpeg, emulation | 0/26 | later or browser-only |
 
 **Shipped flows:** 69 of 111 run natively (main's four holiday flows, 2026-12-19, need MediaPipe or avatars) (animated-model-3d, spark-fountain-3d and splat-galaxy on 2026-12-19, 29 on 2026-12-18, 6 on 2026-12-17 night, 6 on 2026-12-16
@@ -39,18 +39,18 @@ and snapshot). Measured by
 `LATCH_COVERAGE=1 npx vitest run tests/unit/vectors/coverage.test.ts`: `flowSnippets` from
 `data/flow-snippets.ts`, each node's `data.nodeType` against `native/ported.json`.
 
-What blocks the rest, in flows (re-measured 2026-12-19, at 341): mediapipe-audio 10, mediapipe-pose 8, avatar 7, avatar-presence 7, mediapipe-face 6,
-depth-estimation 4, object-detection-yolo 3, depth-mesh-3d 3, avatar-pose 3, mediapipe-hand 3, lip-sync 3, live2d 3.
+What blocks the rest, in flows (re-measured 2026-12-19, at 345): mediapipe-audio 10, mediapipe-pose 8, avatar 7, avatar-presence 7, mediapipe-face 6,
+depth-estimation 4, object-detection-yolo 3, avatar-pose 3, mediapipe-hand 3, lip-sync 3, live2d 3.
 
-Which ports complete the most flows (greedy, re-measured 2026-12-19, at 341): mediapipe-audio +5, mediapipe-face +4, mediapipe-pose +3, object-detection-yolo +3, mediapipe-hand +2, live2d +2, depth-estimation +1, depth-mesh-3d +3, lip-sync +1,
+Which ports complete the most flows (greedy, re-measured 2026-12-19, at 345): mediapipe-audio +5, mediapipe-face +4, depth-estimation +4, mediapipe-pose +3, object-detection-yolo +3, mediapipe-hand +3, live2d +2, lip-sync +1,
 vla +1, cv-optical-flow +1, cv-background-subtraction +1, text-generation +1, xr-input +1,
 avatar-presence +1, avatar-pose +2, avatar-motion +1, avatar-face +1, ...
 MediaPipe and the browser's text-to-speech are browser-only (decision 8) and OpenCV waits on decision 7, so no flow
 is left open without a call of his: particles-3d (three.quarks' systems) finished spark-fountain-3d and splat-3d
 (Spark's own Rust readers) splat-galaxy on 2026-12-19, as gltf-loader and clip-player (three's GLTFLoader and
 AnimationMixer) finished animated-model-3d; the holiday flows' models wait on their avatars and MediaPipe. What's
-left to port without a call is nodes that finish no flow alone (audio-player, depth-mesh-3d) and the GPU host's
-draw.
+left to port without a call is audio-player, which finishes no flow alone, and the GPU host's draw. depth-mesh-3d is
+native (2026-12-19, at 345, on his `hackbuild-depth-mesh` crate); its three flows wait on depth-estimation.
 Singer, Beatbox, Voice Keys, Mouth Voice and Mouth Calibrate are native now (2026-12-19), on the singer manager
 Bellows Speak brought, which finishes the voice nodes (N6_VOICE_2026-12-18.md); none finished a flow (each of theirs
 needs MediaPipe or speech recognition too). bellows-soundfont, bellows-granular and sfz-instrument are native too

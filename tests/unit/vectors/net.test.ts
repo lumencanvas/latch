@@ -114,6 +114,11 @@ vi.mock('@/services/input/pointer', async (importOriginal) => ({
   acquirePagePointer: () => output.fake!.acquirePagePointer(),
   beginPointerFrame: (frameKey: number) => output.fake!.beginPointerFrame(frameKey),
 }))
+// Depth to 3D's Export downloads through utils/download: logged as the fake's saveFile.
+vi.mock('@/utils/download', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  downloadBlob: (blob: Blob, name: string) => output.fake?.saveFile(blob, name),
+}))
 vi.mock('@/services/output/wakeLock', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   holdScreenAwake: () => output.fake!.holdScreenAwake(),
@@ -382,6 +387,9 @@ describe.skipIf(!recorder)('network stories', () => {
     Object.defineProperty(navigator, 'mediaDevices', { value: fake.cameras.mediaDevices, configurable: true })
     Object.defineProperty(navigator, 'hid', { value: {}, configurable: true })
     vi.stubGlobal('localStorage', fake.localStorage)
+    // A browser's, which happy-dom lacks: a 3D node given a story's texture tests `instanceof
+    // WebGLTexture` before the canvas it reads the texture into (as the grid stubs it).
+    vi.stubGlobal('WebGLTexture', class WebGLTexture {})
     const spec = (await mods[file]()).default
     const stories = VECTORS[id].net ?? []
     // The nodes the stories run first (`before`), by type.
@@ -489,11 +497,13 @@ describe.skipIf(!recorder)('network stories', () => {
             }
             await fake.apply(step.net ?? [])
             if (MODEL_NODES.has(id)) await settle()
-            // The node's Choose button (Open file… on File Open): its action, given the frame's
-            // controls as the node's face does, and recorded with the frame when it has one.
-            const button = spec.actions?.choose ? 'choose' : 'open'
-            const actions = step.choose && spec.actions?.[button] ? [button] : undefined
-            if (step.choose) {
+            // The node's Choose button (Open file… on File Open), or the button a step names
+            // (`action`): its action, given the frame's controls as the node's face does, and
+            // recorded with the frame when it has one.
+            const button = step.action ?? (spec.actions?.choose ? 'choose' : 'open')
+            const pressed = step.choose || step.action !== undefined
+            const actions = pressed && spec.actions?.[button] ? [button] : undefined
+            if (pressed) {
               // The runner awaits the action, so what it awaits settles at once (a Stream Deck's calls).
               fake.decks.acting = true
               try {

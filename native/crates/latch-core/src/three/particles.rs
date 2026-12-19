@@ -509,14 +509,38 @@ impl Three {
         rig.batch = Some(at);
     }
 
+    /// `spriteTexture()`: the module's sprite, made once and kept. A 2D context that draws
+    /// gradients makes it a canvas; the recorders' draws none, so it's the fallback, a 1 × 1
+    /// white `DataTexture` flagged for upload, as it is here.
+    fn particle_sprite(&mut self) -> u32 {
+        if let Some(t) = self.particle_sprite {
+            return t;
+        }
+        let t = self.make("DataTexture");
+        if let Some(it) = self.get_mut(t) {
+            it.set("data", Value::array(vec![Value::Num(255.0); 4]));
+            it.set("version", Value::Num(1.0));
+        }
+        self.particle_sprite = Some(t);
+        t
+    }
+
     /// `new SpriteBatch(settings)`: a mesh, its buffers (`setupBuffers`) and its `ShaderMaterial`.
     fn sprite_batch(&mut self, blending: f64) -> Batch {
         let mesh = self.make_as("Mesh", "VFXBatch");
         let material = self.make("ShaderMaterial");
+        let sprite = self.particle_sprite();
         if let Some(m) = self.get_mut(material) {
             m.set("transparent", Value::Bool(true));
             m.set("depthWrite", Value::Bool(false));
             m.set("blending", Value::Num(blending));
+            // `rebuildMaterial()`: the sprite, and its matrix copied (three's identity until a
+            // renderer updates it).
+            let mut u = Map::new();
+            u.insert("map".into(), handle(sprite));
+            let identity = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0];
+            u.insert("mapTransform".into(), Value::array(identity.iter().map(|x| Value::Num(*x)).collect()));
+            m.set("uniforms", Value::object(u));
         }
         let mut batch = Batch { mesh, geometry: 0, material, blending, max: FIRST_MAX, array: Vec::new() };
         self.setup_buffers(&mut batch);

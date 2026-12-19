@@ -40,6 +40,9 @@ export interface Step extends Scenario {
   /** The node's Choose button pressed before the frame: its `choose` action, a CONDUYT Board's or
    *  DMX Out's, or File Open's `open` (`net` stories only). */
   choose?: boolean
+  /** One of the node's other buttons pressed before the frame (Depth to 3D's `export`; `net`
+   *  stories only), run on the frame's controls as the node's face runs it. */
+  action?: string
   /**
    * Stop, then Play, before the frame, once what its time set off has settled (`net` stories
    * only): every node's state disposed, as the Stop button does. What a module keeps for the

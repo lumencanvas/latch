@@ -6,6 +6,45 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-19 (morning): Depth to 3D natively, and a CI fix for NaN hashes (branch `rust-rework`)
+
+- **CI fix** (2502278a): the pushed 9cdf8211 failed both Native Replay jobs, GPU Particles'
+  positions in three grid frames. A long float buffer is hashed over its bytes, and a NaN keeps
+  the sign the processor gave it: x86's NaN from Infinity - Infinity is negative, Arm's positive.
+  CI records on Linux x64 and replays on x64 and arm64; this Mac records and replays on Arm, so
+  it matched here. The recorder's hash now writes every NaN as V8's one NaN (the native hash
+  already did), with a unit test that fails without it.
+- **Depth to 3D** (this commit): the maintainer's `hackbuild-depth-mesh` crate (the one
+  @hackbuild/depth-mesh 0.2.1's wasm is built from, at the rev hackbuild-biosignal is pinned to)
+  makes the cloud and the relief natively; the node's own JS around it (reading Depth
+  Estimation's map in any typed array, the cloud's camera frame and texture coordinates, the
+  relief's photo heights with their blur, the healed and flipped heightfield, the STL and PLY
+  exports) is `latch-gfx/src/depth_mesh3d.rs`, its three.js rig `three/depth_mesh.rs`. Export is
+  a press (`ctx.take_press`) saving through the host (`save_file`); a coloured PLY reads the
+  picture back through `Canvas2d`. The relief's promise settles before the frame is recorded,
+  so its solid is in that frame's object and its count and status in the next frame's outputs,
+  as the native code orders them.
+- **ShaderMaterial uniforms are described now** (both describers): a ShaderMaterial's uniforms
+  are checked, by three's `is…` flags, since three.quarks' sprite batch makes its
+  `mapTransform` with its own copy of three under vitest. Particles 3D's batch gained its
+  sprite (a 1×1 white DataTexture, made once and kept over Stop) and identity `mapTransform`
+  natively; Particles 3D and the two particle flows re-recorded, all exact. `defaults.json` got
+  DataTexture. The net recorder now presses any named button of a node (`step.action`, Depth to
+  3D's Export), catches `downloadBlob` as `saveFile`, and stubs `WebGLTexture` as the grid does.
+- **Checked**: Depth to 3D 1184 cases (two stories, a refused-map sequence and the grid), 1875
+  frames exact and 3 within 1 ulp (`Math.tan`); Particles 3D 1796 cases exact; every flow as
+  before. Sabotages: always rebuilding, retrying a refused map, the relief's waiting status:
+  all caught.
+- **An app bug, on main, kept in the port**: Depth to 3D's Depth slider shares its id with the
+  Depth input, and `ctx.num` reads inputs before controls, so with a map wired (always, in use)
+  `ctx.num('depth', 1)` is the wired object, not a number, and gives 1: the slider does
+  nothing. Renaming the control (with a `migrate`) is a main fix for him to call.
+- **A recorder gap, noted**: the fake canvas has no `createRadialGradient`, so Points 3D's dot
+  and Particles 3D's sprite canvas are recorded (and ported) as their no-gradient fallbacks.
+- **Counts**: 345 of 408 node types, 69 of 111 shipped flows. Depth to 3D's three flows also
+  need Depth Estimation (an AI model, N7), which would now finish four. Next: audio-player, then
+  the GPU host's draw.
+
 ## 2026-12-19 (early morning): Bellows SoundFont, Bellows Granular and SFZ Instrument natively (branch `rust-rework`)
 
 - **Bellows SoundFont** (ecececd3): bellowsjs 1.0.0's SF2 reader and `samplerBankFromSf2` in

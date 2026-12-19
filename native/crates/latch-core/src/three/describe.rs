@@ -167,7 +167,14 @@ impl Three {
         };
 
         if it.is_texture() {
-            // A data texture's size and data aren't kept: no native node makes one yet.
+            // A data texture's size, and its data once it has some.
+            for k in ["size", "data"] {
+                if let Some(v) = it.props.get(k)
+                    && !v.is_nullish()
+                {
+                    put(&mut out, k, v);
+                }
+            }
             let image = it.get("image");
             if image.truthy() {
                 put(&mut out, "image", image);
@@ -204,6 +211,15 @@ impl Three {
                     let m = d(v, ids, written);
                     out.insert(k.into(), m);
                 }
+            }
+            // A shader's uniforms (a `ShaderMaterial`'s), a texture among them described.
+            if let Value::Object(u) = it.get("uniforms") {
+                let mut m = Map::new();
+                for (k, v) in u.iter() {
+                    let x = d(v, ids, written);
+                    m.insert(k.clone(), x);
+                }
+                out.insert("uniforms".into(), Value::object(m));
             }
             return Value::object(out);
         }

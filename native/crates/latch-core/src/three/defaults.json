@@ -864,7 +864,8 @@
   "premultipliedAlpha": false,
   "alphaToCoverage": false,
   "side": 0,
-  "blending": 1
+  "blending": 1,
+  "uniforms": {}
  },
  "BoxGeometry": {
   "kind": "BoxGeometry",
@@ -1031,6 +1032,35 @@
    0
   ],
   "version": 1
+ },
+ "DataTexture": {
+  "kind": "DataTexture",
+  "size": [
+   1,
+   1
+  ],
+  "wrapS": 1001,
+  "wrapT": 1001,
+  "magFilter": 1003,
+  "minFilter": 1003,
+  "format": 1023,
+  "type": 1009,
+  "anisotropy": 1,
+  "rotation": 0,
+  "mapping": 300,
+  "flipY": false,
+  "generateMipmaps": false,
+  "premultiplyAlpha": false,
+  "colorSpace": "",
+  "repeat": [
+   1,
+   1
+  ],
+  "offset": [
+   0,
+   0
+  ],
+  "version": 0
  },
  "PMREMTexture": {
   "kind": "CubeTexture",

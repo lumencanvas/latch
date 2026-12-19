@@ -104,6 +104,7 @@
   "debounce",
   "default-value",
   "delay",
+  "depth-mesh-3d",
   "derivative",
   "directional-light-3d",
   "dispatch",

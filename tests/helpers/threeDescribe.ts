@@ -118,6 +118,24 @@ const vec = (v: { x: number; y: number; z?: number; w?: number }, enc: Enc) =>
   [v.x, v.y, ...(v.z === undefined ? [] : [v.z]), ...(v.w === undefined ? [] : [v.w])].map((x) => enc(x))
 const color = (c: THREE.Color, enc: Enc) => [enc(c.r), enc(c.g), enc(c.b)]
 
+/**
+ * A uniform's value: a number or flag, a colour (its linear floats), a vector, a matrix (its
+ * elements), a texture (described), null; anything else by its constructor's name. By three's
+ * `is…` flags, not `instanceof`: a library can bring its own copy of three (three.quarks' sprite
+ * batch makes its `mapTransform` with one, under vitest).
+ */
+function uniformValue(x: unknown, enc: Enc, d: (o: object) => unknown): unknown {
+  if (x === null || x === undefined) return null
+  if (typeof x === 'number' || typeof x === 'boolean') return enc(x)
+  const t = x as Record<string, unknown>
+  if (t.isColor) return color(x as THREE.Color, enc)
+  if (t.isVector2 || t.isVector3 || t.isVector4) return vec(x as THREE.Vector4, enc)
+  if (t.isMatrix3 || t.isMatrix4) return (x as THREE.Matrix4).elements.map((e) => enc(e))
+  if (t.isTexture) return d(x as object)
+  if (Array.isArray(x)) return x.map((e) => uniformValue(e, enc, d))
+  return { kind: (x as object).constructor.name }
+}
+
 /** Numbers and flags `obj` has, of those named. */
 function pick(obj: object, names: readonly string[], enc: Enc, into: Record<string, unknown>): void {
   const o = obj as Record<string, unknown>
@@ -237,6 +255,13 @@ export function describeThree(v: object, ids: ThreeIds, enc: Enc, written = new 
     pick(m, MATERIAL_ENUMS, enc, out)
     for (const k of MATERIAL_COLORS) if (m[k] instanceof THREE.Color) out[k] = color(m[k], enc)
     for (const k of MATERIAL_MAPS) if (m[k]) out[k] = d(m[k] as object)
+    // A shader's own inputs (Depth to 3D's point size and colour, a particle batch's sprite).
+    const sm = m as unknown as THREE.ShaderMaterial
+    if (sm.isShaderMaterial) {
+      const u: Record<string, unknown> = {}
+      for (const [k, x] of Object.entries(sm.uniforms)) u[k] = uniformValue(x.value, enc, d)
+      out.uniforms = u
+    }
     return out
   }
 

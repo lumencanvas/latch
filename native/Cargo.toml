@@ -28,10 +28,18 @@ serde_json = { version = "1.0", features = ["float_roundtrip", "preserve_order"]
 # EEG Classify's core: the Rust crate @hackbuild/biosignal 0.1.2 builds its wasm from, at that
 # release's commit, so training and prediction run the same code (MIT, the app's own author).
 hackbuild-biosignal = { git = "https://github.com/hackbuild/hackbuild-browser-ai", rev = "5d9bb1f512c41840d5d1382b1c9c63651f8423ec" }
+# Depth to 3D's core: the crate @hackbuild/depth-mesh 0.2.1 builds its wasm from (the same repo
+# and commit; its code there is the release's, only comments changed since).
+hackbuild-depth-mesh = { git = "https://github.com/hackbuild/hackbuild-browser-ai", rev = "5d9bb1f512c41840d5d1382b1c9c63651f8423ec" }
 
 # The browser runs hackbuild-biosignal as a release wasm, where integer overflow wraps: a debug
 # build must wrap too, not panic where the app goes on (a zero-sample window's covariance).
 [profile.dev.package.hackbuild-biosignal]
+overflow-checks = false
+
+# The same for hackbuild-depth-mesh: a release wasm in the browser, with no checks to stop on.
+[profile.dev.package.hackbuild-depth-mesh]
+debug-assertions = false
 overflow-checks = false
 
 # Rapier (latch-physics) as the app's wasm build runs it, a release build: no debug assertions or

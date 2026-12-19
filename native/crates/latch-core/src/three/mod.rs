@@ -11,6 +11,7 @@
 
 pub mod animation;
 pub mod color;
+pub mod depth_mesh;
 pub mod describe;
 pub mod environment;
 pub mod math;
@@ -234,11 +235,16 @@ pub struct Three {
     pub particles: HashMap<String, particles::Rig>,
     /// Points 3D's objects (`pointsStates`), freed with the node.
     pub points: HashMap<String, points::PointsRig>,
+    /// Depth to 3D's objects (`depthMeshStates`), freed with the node.
+    pub depth_meshes: HashMap<String, depth_mesh::DepthMeshRig>,
     /// Gaussian Splat's objects and loads (`splatStates`), freed with the node.
     pub splats: HashMap<String, splats::SplatNode>,
     /// The splat hooks' material (`HOOK_MATERIAL`): the module's, one for every hook, made with
     /// the first and kept (as the app keeps it).
     pub splat_hook_material: Option<u32>,
+    /// Particles 3D's sprite (`spriteTexture()`): the module's, made with the first batch and
+    /// kept for the page.
+    pub particle_sprite: Option<u32>,
     /// Objects marked live (`markLive`: their contents change after they're output): Group 3D
     /// holds one as it is rather than a copy.
     pub live: HashSet<u32>,
@@ -278,7 +284,7 @@ impl Three {
     /// What the modules keep rather than a node (the splat hooks' material): no node's Stop lets
     /// go of it.
     pub fn module_items(&self) -> Vec<u32> {
-        self.splat_hook_material.into_iter().collect()
+        self.splat_hook_material.into_iter().chain(self.particle_sprite).collect()
     }
 
     /// The last id given out: what's made from here on is numbered past it.
@@ -530,6 +536,9 @@ impl Three {
         if let Some(st) = self.splats.remove(node) {
             self.free_splat_node(st);
         }
+        if let Some(rig) = self.depth_meshes.remove(node) {
+            self.free_depth_mesh_rig(rig);
+        }
         if let Some(obj) = self.node_objects.remove(node) {
             // The mesh's geometry is the node's; a wired material isn't.
             let geometry = self.items.get(&obj).and_then(|o| id_of(o.get("geometry")));
@@ -616,6 +625,7 @@ impl Three {
             .chain(self.particles.keys())
             .chain(self.points.keys())
             .chain(self.splats.keys())
+            .chain(self.depth_meshes.keys())
             .cloned()
             .collect();
         ids.sort();
@@ -662,6 +672,23 @@ pub fn f32_numbers(a: &[f32]) -> Value {
     };
     let mut h: u32 = 0x811c_9dc5;
     for b in a.iter().map(gridded).flat_map(f64::to_le_bytes) {
+        h ^= u32::from(b);
+        h = h.wrapping_mul(0x0100_0193);
+    }
+    let mut m = Map::new();
+    m.insert("length".into(), Value::Num(a.len() as f64));
+    m.insert("hash".into(), Value::Str(format!("{h:08x}")));
+    Value::object(m)
+}
+
+/// `numbers(a)` for a `Uint32Array` (a geometry's index): written out up to 48, else its length
+/// and an FNV-1a hash of its bytes.
+pub fn u32_numbers(a: &[u32]) -> Value {
+    if a.len() <= 48 {
+        return Value::array(a.iter().map(|x| Value::Num(f64::from(*x))).collect());
+    }
+    let mut h: u32 = 0x811c_9dc5;
+    for b in a.iter().flat_map(|x| x.to_le_bytes()) {
         h ^= u32::from(b);
         h = h.wrapping_mul(0x0100_0193);
     }

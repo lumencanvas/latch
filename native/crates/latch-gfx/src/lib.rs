@@ -6,6 +6,7 @@
 
 pub mod blob_track;
 pub mod clips3d;
+pub mod depth_mesh3d;
 pub mod effects;
 pub mod environment3d;
 pub mod frames;
@@ -46,6 +47,7 @@ pub const NODES: &[&[Ported]] = &[
     clips3d::NODES,
     particles3d::NODES,
     points3d::NODES,
+    depth_mesh3d::NODES,
     gpu_particles::NODES,
     environment3d::NODES,
     pick3d::NODES,
