@@ -35,6 +35,8 @@ const QUICKJS: &[&str] = &["dtoa", "libregexp", "libunicode", "quickjs"];
 const BUILDER_TOOLS: &[&str] =
     &["builder-entry.mjs", "capture-core.mjs", "mock-gpu.mjs", "program-model.mjs", "gpu-answers.json"];
 const BUILDER_THREE: &[&str] = &["three.webgpu.js", "three.core.js", "three.tsl.js"];
+/// LATCH's generator extensions (`extensions/`), embedded for the builder as `ext-<file>`.
+const EXTENSIONS: &[&str] = &["glow.mjs"];
 
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
@@ -60,16 +62,26 @@ fn main() {
     );
     let three_js = manifest.join("../../third_party/three-0.187.0");
     println!("cargo:rerun-if-changed={}", three_js.display());
+    let extensions = manifest.join("extensions");
+    println!("cargo:rerun-if-changed={}", extensions.display());
 
     // The builder's files, each with a NUL after it.
     let embedded = out.join("builder");
     fs::create_dir_all(&embedded).unwrap();
     let sources =
         BUILDER_TOOLS.iter().map(|f| three.join("tools").join(f)).chain(BUILDER_THREE.iter().map(|f| three_js.join(f)));
-    for path in sources {
+    // LATCH's generator extensions, as `ext-<file>` (the builder loads `ext-<name>.mjs`).
+    let ext = |f: &str| (extensions.join(f), format!("ext-{f}"));
+    let named = sources
+        .map(|p| {
+            let n = p.file_name().unwrap().to_str().unwrap().to_owned();
+            (p, n)
+        })
+        .chain(EXTENSIONS.iter().map(|f| ext(f)));
+    for (path, name) in named {
         let mut bytes = fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
         bytes.push(0);
-        let dest = embedded.join(path.file_name().unwrap());
+        let dest = embedded.join(name);
         if fs::read(&dest).ok().as_deref() != Some(&bytes[..]) {
             fs::write(dest, bytes).unwrap();
         }

@@ -50,17 +50,22 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
   raycaster does (before, it said it couldn't). A PMREM the host failed to make (number 0) is said
   once, as "a texture background", and the draw goes on. day-goes-by's first frame skips three
   meshes because of three.c's light order (said once). Nothing else was found.
-- **Effects, written, not wired:** `latch-gfx/src/fx3d.rs` ports three r187's EffectComposer
-  passes as PostFx adds them: three.c draws into an external Rgba16Float + Depth32Float target
-  (linear, not tone mapped, no MSAA, as the composer's), then Bokeh (41 taps; the depth buffer
-  holds the same window depth as three's packed MeshDepthMaterial), UnrealBloom (half-size high
-  pass, five blurs of 6–22 taps, composite, additive), Output (tone mapping and sRGB) and Vignette.
-  AO isn't ported (no shipped flow uses it). Chrome's reference `effects` (Firefly Bokeh's
-  settings) is recorded. The wiring is ready as a script; see the kickoff,
-  `handoff/KICKOFF_RUST_2026-12-19.md`.
+- **Render 3D's effects** (`fx3d.rs`, commit 9659a40a): three r187's EffectComposer passes in
+  WGSL after three.c draws into an external Rgba16Float + Depth32Float target. Against Chrome's
+  composer, one pixel of 76,800 differs past 8 levels. AO isn't ported (no shipped flow uses it).
+- **Instances 3D's glow**: the app patches the shader so the glow takes each copy's colour. The
+  host drew it white without saying so in the seven gallery flows that use Instances 3D (my
+  earlier "nine draw with nothing said" missed it). It is now a three.c generator extension
+  (`latch-three/extensions/glow.mjs`), built at run time by the fork's builder, which needed a
+  second fork commit (80d259b on the fork's `latch` branch: x-states load `ext-<name>.mjs`). The
+  `glow` pixel case puts every difference past 8 levels on a silhouette edge. Loading a
+  described InstancedMesh (three writes it as `Mesh`) makes an InstancedMesh again.
+- **Main checked** (he asked): `origin/main` (28d78b18) is in `rust-rework`; the local
+  `release-1.12`/`release-1.13` branches are old (forked at 1.9.0, shipped since); of the open
+  fix PRs only #37 (output windows clear first) isn't merged here, and the native window host
+  already clears to black and draws without blending.
 
-Next, most flows first: wire Render 3D's effects (bloom for firefly-bokeh and splat-galaxy, depth
-of field and vignette for firefly-bokeh), material maps (a latch-gfx texture handed to three.c as a
+Next, most flows first: material maps (a latch-gfx texture handed to three.c as a
 `t3_texture_from_wgpu`), then quarks' sprites, wireframe and an HDRI.
 
 ## 2026-12-19 (late morning): Audio Player natively (branch `rust-rework`)

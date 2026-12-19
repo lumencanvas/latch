@@ -17,9 +17,12 @@
 //! black, with the draw's tone mapping and exposure.
 //!
 //! Environment 3D's PMREM (room, sky) is the host's (`env3d`), drawn as the scene's environment
-//! and background; Line 3D's tube is built here (`latch_core::three::tube`). Not drawn yet, each
-//! said once: a material three.c has no program for (`ShaderMaterial`: three.quarks' particles,
-//! Depth to 3D's points), textures (material maps, an HDRI), Render 3D's post effects and depth
+//! and background; Render 3D's post effects are `fx3d`'s, after three.c draws into their target;
+//! Line 3D's tube is built here (`latch_core::three::tube`). Instances 3D's glow in each copy's
+//! colour is LATCH's `glow` generator extension (`latch-three/extensions`), which three.c's
+//! builder makes programs with on first use. Not drawn yet, each said once: a material three.c has
+//! no program for (`ShaderMaterial`: three.quarks' particles, Depth to 3D's points), textures
+//! (material maps, an HDRI), wireframe and displacement, ambient occlusion, and Render 3D's depth
 //! texture.
 
 use latch_core::gfx::ThreeDraw;
@@ -31,6 +34,12 @@ use latch_value::number::to_number;
 use std::collections::{HashMap, HashSet};
 use std::ffi::c_void;
 use std::sync::Mutex;
+
+/// LATCH's generator extensions (`latch-three/extensions/<name>.mjs`).
+const EXTENSIONS: [&std::ffi::CStr; 1] = [c"glow"];
+
+/// The hook of an extension that declares no values.
+unsafe extern "C" fn fill_nothing(_: *mut t3_extension_ctx, _: *mut c_void) {}
 
 /// three.c's program tables are process-wide and unguarded: one draw at a time in the process.
 static THREE_C: Mutex<()> = Mutex::new(());
@@ -163,6 +172,12 @@ impl Host {
             t3_renderer_set_shadow_map(r, true, T3_PCF_SHADOW_MAP);
             t3_renderer_set_output_color_space(r, T3_SRGB_COLOR_SPACE);
             t3_renderer_set_clear_color(r, 0x000000, 0.0);
+            // LATCH's generator extensions (latch-three/extensions, built by three.c's builder on
+            // first use): none declares values, so their hooks fill nothing.
+            for name in EXTENSIONS {
+                t3_renderer_set_extension(r, name.as_ptr(), Some(fill_nothing), std::ptr::null_mut());
+                t3_renderer_set_extension_batching(r, name.as_ptr(), true);
+            }
             r
         };
         Host {
@@ -662,6 +677,14 @@ impl Host {
         let ptr = self.materials[&id].ptr;
         // Safety: a live material of ours.
         let key = unsafe { write_material(item, &mut *ptr) };
+        // Instances 3D's glow taking each copy's colour (the app's `onBeforeCompile`): the `glow`
+        // extension. Safety: a live material; a name of `EXTENSIONS`.
+        unsafe {
+            let glow = flag(item.get("instanceGlow"), false);
+            if glow == t3_material_get_extension(ptr).is_null() {
+                t3_material_set_extension(ptr, if glow { c"glow".as_ptr() } else { std::ptr::null() });
+            }
+        }
         const MAPS: [&str; 15] = [
             "map",
             "normalMap",

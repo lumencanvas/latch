@@ -48,6 +48,9 @@ interface Case {
   env?: Record<string, unknown>
   /** Render 3D's controls for its post effects: the draw goes through the app's `PostFx`. */
   fx?: Record<string, unknown>
+  /** The scene's standard material glows in each copy's colour (Instances 3D's shader patch), which
+   * the native store marks `instanceGlow`. */
+  glow?: boolean
 }
 
 const r = () => getThreeRenderer()
@@ -166,6 +169,32 @@ const CASES: Record<string, () => Case> = {
       fx: { effects: true, toneMapping: 'aces', exposure: 1.1, bloom: true, bloomStrength: 1.1, bloomRadius: 0.6, bloomThreshold: 0.35, dof: true, focus: 4.5, aperture: 4, maxBlur: 0.02, vignette: true, vignetteAmount: 1.1 },
     }
   },
+  // Instances 3D's copies: one white standard material whose glow takes each copy's colour (its
+  // onBeforeCompile, copied from instances-3d/node.ts), Glow 1.6 as `emissive * 0.5`.
+  glow: () => {
+    const scene = scene3d('#05060a', true)
+    const m = material({ color: 0xffffff }) as THREE.MeshStandardMaterial
+    m.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        'vec3 totalEmissiveRadiance = emissive;',
+        '#if defined( USE_COLOR ) || defined( USE_INSTANCING_COLOR )\n  vec3 totalEmissiveRadiance = emissive * vColor.rgb;\n#else\n  vec3 totalEmissiveRadiance = emissive;\n#endif',
+      )
+    }
+    m.customProgramCacheKey = () => 'latch-instance-glow'
+    m.emissive.set(0xffffff)
+    m.emissiveIntensity = 1.6 * 0.5
+    const copies = new THREE.InstancedMesh(new THREE.SphereGeometry(0.3, 24, 12), m, 9)
+    const a = new THREE.Color('#3a7bff'), b = new THREE.Color('#ff3df0'), c = new THREE.Color(), at = new THREE.Object3D()
+    for (let i = 0; i < 9; i++) {
+      at.position.set((i % 3) - 1, Math.floor(i / 3) - 1, 0)
+      at.updateMatrix()
+      copies.setMatrixAt(i, at.matrix)
+      copies.setColorAt(i, c.copy(a).lerp(b, i / 8))
+    }
+    copies.castShadow = copies.receiveShadow = true
+    scene.add(copies, r().createDirectionalLight(0xffffff, 1.5, [2, 3, 4], false), new THREE.AmbientLight(0xffffff, 0.3))
+    return { scene, camera: camera([0, 0, 4]), glow: true }
+  },
   // No background: the canvas is clear where nothing is drawn; a see-through plane over a box.
   clear: () => {
     const scene = scene3d(null, false)
@@ -209,11 +238,43 @@ export async function run(url = 'http://127.0.0.1:5298'): Promise<Record<string,
     const px = new Uint8Array(WIDTH * HEIGHT * 4)
     for (let y = 0; y < HEIGHT; y++) px.set(top.subarray((HEIGHT - 1 - y) * WIDTH * 4, (HEIGHT - y) * WIDTH * 4), y * WIDTH * 4)
     const ids = new ThreeIds()
+    const scene = describeThree(c.scene, ids, enc)
+    // A native host draws the copies, so their matrices and colours are written out whole (the
+    // vector files hash long arrays): the scene's instanced meshes in order, as the walk meets them.
+    const copies: THREE.InstancedMesh[] = []
+    c.scene.traverse((o) => {
+      if ((o as THREE.InstancedMesh).isInstancedMesh) copies.push(o as THREE.InstancedMesh)
+    })
+    const whole = (x: unknown): void => {
+      if (Array.isArray(x)) x.forEach(whole)
+      else if (x && typeof x === 'object') {
+        const o = x as Record<string, unknown>
+        if ('instanceMatrix' in o) {
+          const m = copies.shift()!
+          o.instanceMatrix = Array.from(m.instanceMatrix.array)
+          if (m.instanceColor) o.instanceColor = Array.from(m.instanceColor.array)
+        }
+        Object.values(o).forEach(whole)
+      }
+    }
+    whole(scene)
+    // Instances 3D's mark on its material, as the native store keeps it.
+    if (c.glow) {
+      const mark = (x: unknown): void => {
+        if (Array.isArray(x)) x.forEach(mark)
+        else if (x && typeof x === 'object') {
+          const o = x as Record<string, unknown>
+          if (o.kind === 'MeshStandardMaterial') o.instanceGlow = true
+          Object.values(o).forEach(mark)
+        }
+      }
+      mark(scene)
+    }
     const json = {
       size: [WIDTH, HEIGHT],
       toneMapping: webgl.toneMapping,
       exposure: webgl.toneMappingExposure,
-      scene: describeThree(c.scene, ids, enc),
+      scene,
       camera: describeThree(c.camera, ids, enc),
       env: c.env ?? null,
       fx: c.fx ?? null,

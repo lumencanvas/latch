@@ -44,6 +44,7 @@ const CASES: &[(&str, Held)] = &[
     ("room", Held { past1: 9.0, past8: 3.5 }),
     ("sky", Held { past1: 38.0, past8: 8.0 }),
     ("effects", Held { past1: 14.0, past8: 0.5 }),
+    ("glow", Held { past1: 12.5, past8: 10.5 }),
     ("clear", Held { past1: 120.0, past8: 100.0 }),
 ];
 

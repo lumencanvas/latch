@@ -1,7 +1,8 @@
 //! The JS three.c's runtime program builder runs (`src/builder.c`'s `t3_builder_files`, which
 //! three.c's own build writes as C with `tools/embed-builder.mjs`): its capture tools and three.js
-//! 0.187.0's node renderer (`native/third_party/three-0.187.0`), each with a NUL after it
-//! (`build.rs` copies them so), `len` counting without it.
+//! 0.187.0's node renderer (`native/third_party/three-0.187.0`), and LATCH's generator extensions
+//! (`extensions/<name>.mjs`, as `ext-<name>.mjs`: the builder loads one for a state with
+//! `x<name>`), each with a NUL after it (`build.rs` copies them so), `len` counting without it.
 
 use std::ffi::{c_char, c_uint};
 
@@ -15,7 +16,7 @@ pub struct BuilderFile {
 
 /// The table, shareable: it is read-only.
 #[repr(transparent)]
-pub struct Files([BuilderFile; 8]);
+pub struct Files([BuilderFile; 9]);
 // Safety: pointers to static, immutable bytes.
 unsafe impl Sync for Files {}
 
@@ -36,7 +37,9 @@ pub static t3_builder_files: Files = Files([
     file!("three.webgpu.js"),
     file!("three.core.js"),
     file!("three.tsl.js"),
+    // LATCH's generator extensions (`extensions/`, embedded by `build.rs` as `ext-<file>`).
+    file!("ext-glow.mjs"),
 ]);
 
 #[unsafe(no_mangle)]
-pub static t3_builder_n_files: c_uint = 8;
+pub static t3_builder_n_files: c_uint = 9;

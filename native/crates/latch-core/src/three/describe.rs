@@ -337,11 +337,13 @@ impl Three {
             // `{ id }`: written in full earlier in this value.
             return ids.item(id).ok_or_else(|| format!("three.js #{id} named before it was written"));
         };
+        // three's `InstancedMesh` keeps `Mesh` as its `type` (`Item::type_name`): its instances tell it.
+        let kind = if kind == "Mesh" && m.contains_key("instanceMatrix") { "InstancedMesh" } else { kind.as_str() };
         let item = match ids.item(id) {
             Some(item) => item,
             None => {
                 let item =
-                    self.insert(Item { kind: kind.clone(), props: Map::new(), parent: None, children: Vec::new() });
+                    self.insert(Item { kind: kind.to_owned(), props: Map::new(), parent: None, children: Vec::new() });
                 if ids.id(item) != id {
                     return Err(format!("three.js #{id} is numbered out of order"));
                 }
@@ -377,7 +379,7 @@ impl Three {
             self.add(item, c);
         }
         if let Some(it) = self.get_mut(item) {
-            it.kind = kind.clone();
+            it.kind = kind.to_owned();
             it.props = props;
         }
         Ok(item)

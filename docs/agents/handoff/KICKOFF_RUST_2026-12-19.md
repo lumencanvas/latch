@@ -41,7 +41,7 @@ cargo, and don't touch the vectors.
 - 346 of 408 nodes are ported and 69 of 111 flows run natively. Everything that's left without one
   of his calls (RUST_REMAINING §4) is the GPU host's 3D draw.
 - The 3D draw: `native/crates/latch-gfx/src/gpu3d.rs` mirrors the store into three.c (our fork
-  virgilvox/three.c, branch `webgpu-screen-msaa`, as the submodule `native/third_party/three.c`)
+  virgilvox/three.c, branch `latch`, as the submodule `native/third_party/three.c`)
   and draws on latch-gfx's wgpu device. `env3d.rs` makes Environment 3D's PMREM (the room, and the
   sky ported to WGSL). `latch_core::three::tube` builds tubes, equal to three's to the bit. The
   pixel check is `tests/pixels/three.ts` (Chrome, the app's own renderer; `receiver.mjs` on
@@ -49,21 +49,17 @@ cargo, and don't touch the vectors.
 - Of the 16 3D gallery flows, 11 draw whole natively.
 
 ## Next, in order
-1. **Render 3D's effects.** `latch-gfx/src/fx3d.rs` is written: three r187's UnrealBloom, Bokeh,
-   Output and Vignette passes in WGSL, after three.c draws into an external half-float target with
-   depth. It isn't wired yet. The wiring is a script, `wire_fx.py` in the scratchpad: it adds
-   `mod fx3d;`, gives `Host::draw` a queue, and adds the external-target path and an `effects`
-   pixel case. If the scratchpad is gone, redo it from the description in HANDOFF. Chrome's
-   reference `native/pixels/three/effects.*` is recorded. Set the held limits from the first
-   measurement. Check firefly-bokeh with `latch run <flow> --frames 30 --png <dir>`; the flow docs
-   come from `native/vectors/_flows/gallery-*.json`.
+1. Done since this was first written: Render 3D's effects (`fx3d.rs`) and Instances 3D's glow
+   (the `glow` extension, built at run time by the fork's builder, fork branch `latch`). The
+   submodule follows the fork's `latch` branch now.
 2. **Material maps**: a `CanvasTexture` whose `image` is a latch-gfx texture becomes
    `t3_texture_from_wgpu` of that texture. Pass a texture lookup into `Host::draw`. Rows already
    match (latch-gfx row 0 is the bottom, which is v = 0).
 3. **Neon Hills** needs displacementMap, bumpMap and wireframe: additions to the three.c fork.
    Spark Fountain needs three.quarks' sprites (a ShaderMaterial). Splat Galaxy needs splats.
    Also still missing: an HDRI (an RGBE loader) and Render 3D's depth output.
-4. Hold the upstream three.c PR (the fork's MSAA commit 6908321). three.c's test suite needs Linux
+4. Hold the upstream three.c PRs (the fork's MSAA commit 6908321 and the runtime extension
+   builder 80d259b). three.c's test suite needs Linux
    EGL plus Dawn, which this Mac can't run. Ask him whether to turn on Actions on the fork.
 
 ## Tell him at the end
