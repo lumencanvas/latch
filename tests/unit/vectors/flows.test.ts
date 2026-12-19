@@ -65,7 +65,7 @@ import { FakeCameras, installFakeVideo } from '../../helpers/fakeCamera'
 import { FakeImages, installFakeImage } from '../../helpers/fakeImage'
 import { FakeAudio, landWorkletModules } from '../../helpers/fakeAudio'
 import { FakeThree } from '../../helpers/fakeThree'
-import { settle } from '../../helpers/fakeNet'
+import { response, settle } from '../../helpers/fakeNet'
 import type { FlowFrame, FlowVectorFile, RecordedStep, ScriptStep } from '../../helpers/vectorFormat'
 
 const gfx = vi.hoisted(() => ({ renderer: undefined as unknown }))
@@ -280,6 +280,33 @@ function flowsToRecord(): Array<{ name: string; source: string; doc: FlowFile; f
   return out
 }
 
+/**
+ * Nodes whose loads run to their end within the frame they start (their executor settled after
+ * it, as an audio node's is): 3D Model, whose file the site answers at once, has its model by the
+ * next frame, as a native run does.
+ */
+const MODEL_NODES = new Set(['gltf-loader'])
+
+/**
+ * A file three's loaders fetch: one of the site's (public/), or a 404; a `data:` one (a glTF's
+ * buffer written into it) its bytes, which the native loader decodes in place; another site's
+ * never settles.
+ */
+function siteFile(url: string): Promise<unknown> {
+  const origin = 'http://localhost:3000/'
+  if (url.startsWith('data:')) {
+    const comma = url.indexOf(',')
+    const head = url.slice(5, comma)
+    const data = decodeURIComponent(url.slice(comma + 1))
+    const bytes = head.endsWith(';base64') ? Uint8Array.from(atob(data), (c) => c.charCodeAt(0)) : new TextEncoder().encode(data)
+    return Promise.resolve(response(url, 200, 'OK', head.replace(/;base64$/, ''), bytes))
+  }
+  if (!url.startsWith(origin)) return new Promise(() => {})
+  const file = path.join(process.cwd(), 'public', decodeURIComponent(new URL(url).pathname))
+  if (!fs.existsSync(file) || !fs.statSync(file).isFile()) return Promise.resolve(response(url, 404, '', null, new Uint8Array()))
+  return Promise.resolve(response(url, 200, '', null, new Uint8Array(fs.readFileSync(file))))
+}
+
 describe.skipIf(!dir || !recorder)('flow vectors', () => {
   // The overlays' 2D canvases (happy-dom has none): each flow's renderer takes their uploads and
   // reads.
@@ -354,8 +381,10 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
     // A browser's, which happy-dom lacks: the 3D nodes test `instanceof WebGLTexture` first.
     vi.stubGlobal('WebGLTexture', class WebGLTexture {})
     // Fetches: a flow scripts none, so one never settles (here and in the replay), as pictures;
-    // happy-dom's own would go to the network, or fail at once for the site's own files.
-    vi.stubGlobal('fetch', () => new Promise(() => {}))
+    // happy-dom's own would go to the network, or fail at once for the site's own files. But for
+    // the files three's loaders fetch (a `Request`, as FileLoader makes): the site's own (public/)
+    // are answered at once, as the dev server would, a missing one with a 404.
+    vi.stubGlobal('fetch', (input: unknown) => (input instanceof Request ? siteFile(input.url) : new Promise(() => {})))
     flowGfx = new FakeGfx(() => {})
     gfx.renderer = flowGfx.renderer
     cameras = new FakeCameras(() => {})
@@ -419,7 +448,7 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
     await prepareNodes(flows.flatMap((f) => f.nodes.map((n) => n.data?.nodeType as string | undefined)))
     try {
       for (const [type, fn] of Object.entries(builtinExecutors)) {
-        engine.registerExecutor(type, AUDIO_NODES.has(type) ? async (ctx) => {
+        engine.registerExecutor(type, AUDIO_NODES.has(type) || MODEL_NODES.has(type) ? async (ctx) => {
           const out = await fn(ctx)
           await settle()
           return out

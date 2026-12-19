@@ -105,7 +105,7 @@ const handle = (f: () => void): void => {
  * A fetch's answer, as the parts the app reads: `ok`, `status`, `statusText`, `url`, the content
  * type, and the body (`text()` as UTF-8 with a BOM dropped, unless the story gave the text).
  */
-function response(url: string, status: number, statusText: string, contentType: string | null, bytes: Uint8Array, text?: string) {
+export function response(url: string, status: number, statusText: string, contentType: string | null, bytes: Uint8Array, text?: string) {
   const body = text ?? new TextDecoder().decode(bytes)
   return {
     ok: status >= 200 && status <= 299,

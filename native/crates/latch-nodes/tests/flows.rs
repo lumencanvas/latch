@@ -45,7 +45,10 @@ fn replay_flows() {
         let mut engine = Engine::with_subflows(&flow, &subflows, create).unwrap_or_else(|e| panic!("{name}: {e}"));
         // The renderer's bookkeeping, nothing scripted: texture names as the recorder's fake gives
         // them, kept across Stop and Play.
-        let net = common::net::RecordedNet::default();
+        // The site's own files, for three's loaders (a model's): public/, as the recorder answers
+        // them.
+        let mut net = common::net::RecordedNet::default();
+        net.site = Some(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../public"));
         let store_settled = std::sync::Arc::clone(&net.flow_store_settled);
         engine.set_net(Box::new(net));
         if let Some(origin) = rec["dateOrigin"].as_f64() {

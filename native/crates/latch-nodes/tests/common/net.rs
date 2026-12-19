@@ -52,6 +52,8 @@ type HdrLanding = Option<Result<[f64; 2], String>>;
 /// selected one: the borrow means a node holds one connection at a time.
 #[derive(Default)]
 pub struct RecordedNet {
+    /// A flow's run: the site's files (public/), which three's loaders get at once.
+    pub site: Option<std::path::PathBuf>,
     /// 3D draws in the case (`three_render`).
     three_draws: u32,
     /// PMREMs made in the case (`three_environment`), numbered from 1 as fakeThree.ts does.
@@ -1651,6 +1653,39 @@ impl Net for RecordedNet {
 
     fn pointer(&mut self) -> PointerState {
         self.pointer.clone()
+    }
+
+    /// A flow's run (flows.test.ts): a file of the site's (public/) answered at once, a missing
+    /// one with a 404, another site's never; a story's, logged and answered as recorded.
+    fn fetch_file(&mut self, r: Request) -> Ticket {
+        let Some(site) = self.site.clone() else { return self.fetch(r) };
+        let n = self.fetches.len();
+        let answer = r.url.strip_prefix("http://localhost:3000/").map(|rest| {
+            // The URL's path, percent-decoded (`decodeURIComponent(new URL(url).pathname)`).
+            let path = rest.split(['?', '#']).next().unwrap_or_default();
+            let (bytes, mut out, mut i) = (path.as_bytes(), Vec::new(), 0);
+            while i < bytes.len() {
+                let hex =
+                    bytes.get(i + 1..i + 3).and_then(|h| u8::from_str_radix(std::str::from_utf8(h).ok()?, 16).ok());
+                match (bytes[i], hex) {
+                    (b'%', Some(b)) => {
+                        out.push(b);
+                        i += 3;
+                    }
+                    (b, _) => {
+                        out.push(b);
+                        i += 1;
+                    }
+                }
+            }
+            let path = String::from_utf8_lossy(&out).into_owned();
+            match std::fs::read(site.join(path)) {
+                Ok(body) => Fetched::Response { status: 200.0, content_type: String::new(), body },
+                Err(_) => Fetched::Response { status: 404.0, content_type: String::new(), body: Vec::new() },
+            }
+        });
+        self.fetches.push(answer);
+        n as Ticket
     }
 
     /// The recorder's page (happy-dom's `location`).

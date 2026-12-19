@@ -102,7 +102,7 @@ impl Models {
             return Ok(());
         }
         let url = absolute(net, key)?;
-        let ticket = net.fetch(Request {
+        let ticket = net.fetch_file(Request {
             url: url.clone(),
             method: Value::Str("GET".into()),
             headers: Value::object(Map::new()),

@@ -60,6 +60,12 @@ pub trait Net: Send {
     /// message. Numbered apart from fetches and publishes.
     fn answered(&mut self, ticket: Ticket) -> Option<Result<Value, String>>;
 
+    /// A file three's loaders fetch (FileLoader, which makes a `Request` of it): a fetch like any
+    /// other, but for a host that serves the site's own files to them.
+    fn fetch_file(&mut self, request: Request) -> Ticket {
+        self.fetch(request)
+    }
+
     /// The page the app is served from, which a relative URL is resolved against (`new
     /// Request(url)`): a sample's `/samples/…` is the site's. A host that serves the app's
     /// files itself names its own.
