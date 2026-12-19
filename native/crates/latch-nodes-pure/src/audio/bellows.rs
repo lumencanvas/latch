@@ -180,6 +180,8 @@ pub struct Manager {
     tuned: IndexMap<String, Option<u32>>,
     /// The voice nodes' singers (`registerKernelClient('bellows-voice', () => recs.size)`).
     voice_clients: usize,
+    /// The other kernel clients' counts (`registerKernelClient(name, count)`).
+    clients: HashMap<&'static str, usize>,
 }
 
 impl Manager {
@@ -676,6 +678,37 @@ impl Manager {
     /// How many voice nodes hold the kernel (their records, live or not).
     pub fn set_voice_clients(&mut self, n: usize) {
         self.voice_clients = n;
+    }
+
+    /// `registerKernelClient(name, count)`: how many of its nodes hold the kernel now.
+    pub fn set_clients(&mut self, name: &'static str, n: usize) {
+        self.clients.insert(name, n);
+    }
+
+    // ── For the samplers (registry/audio/bellows-soundfont/soundfontManager.ts) ─────────────
+
+    /// `inst.note(note, { dur: '8n', vel })`.
+    pub fn channel_note(&mut self, net: &mut dyn Net, ch: u32, note: f64, vel: f64) {
+        self.note(net, ch, note, vel);
+    }
+
+    /// `inst.on(note, vel)`: the note's id.
+    pub fn channel_on(&mut self, net: &mut dyn Net, ch: u32, note: f64, vel: f64) -> f64 {
+        self.on(net, ch, note, vel)
+    }
+
+    /// `inst.off(noteId)`.
+    pub fn channel_off(net: &mut dyn Net, ch: u32, id: f64) {
+        Self::off(net, ch, id);
+    }
+
+    /// `samplerInstrument(zones, bankId)`'s bank, sent before its channel is made.
+    pub fn sampler_bank(&mut self, net: &mut dyn Net, bank_id: &str, zones: Vec<Value>) {
+        net.kernel_post(&obj([
+            ("type", Value::from("registerBank")),
+            ("bankId", Value::from(bank_id)),
+            ("zones", Value::array(zones)),
+        ]));
     }
 
     /// `b.clock.at(subdivision, cb)` for node `owner`: the subscription.
@@ -1181,6 +1214,7 @@ impl Manager {
         !self.voices.is_empty()
             || !self.fx.is_empty()
             || self.voice_clients > 0
+            || self.clients.values().any(|&n| n > 0)
             || self.instance.as_ref().is_some_and(|i| !i.scheduler.is_empty())
     }
 

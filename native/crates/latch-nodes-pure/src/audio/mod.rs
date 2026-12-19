@@ -21,6 +21,7 @@ pub mod params;
 pub mod pattern;
 pub mod pitch;
 pub mod singer;
+pub mod soundfont;
 pub mod tap;
 pub mod tone;
 pub mod tuning;
@@ -84,6 +85,8 @@ pub struct Audio {
     pub workstations: workstation::Workstations,
     /// The voice nodes' singers (singerManager.ts), their hooks after the Workstations'.
     pub singers: singer::Singers,
+    /// Bellows SoundFont's nodes and fonts (soundfontManager.ts), their hooks after the singers'.
+    pub soundfonts: soundfont::Soundfonts,
     /// Audio Input's `micFailedAt`, the page's: when a microphone request was last refused (ms
     /// since 1970). Stop leaves it.
     mic_failed_at: f64,
@@ -225,6 +228,7 @@ impl Shared for Audio {
         self.bellows.gc(net, valid);
         self.workstations.gc(&mut self.bellows, net, valid);
         self.singers.gc(&mut self.bellows, net, valid);
+        self.soundfonts.gc(&mut self.bellows, net, valid);
     }
 
     /// `disposeAllAudioNodes`, `disposeAllBellows`, `disposeAllFx`.
@@ -249,6 +253,7 @@ impl Shared for Audio {
         self.bellows.dispose_all(net);
         self.workstations.dispose_all(&mut self.bellows, net);
         self.singers.dispose_all(&mut self.bellows, net);
+        self.soundfonts.dispose_all(&mut self.bellows, net);
     }
 
     fn between_frames(&mut self, net: &mut dyn Net, now_ms: f64) {
@@ -861,6 +866,7 @@ const OWN: &[Ported] = &[
 /// effects', Note Pattern's and Bellows Tuning's.
 pub const NODES: &[&[Ported]] = &[
     OWN,
+    soundfont::NODES,
     analyzer::NODES,
     input::NODES,
     tone::NODES,

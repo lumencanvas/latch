@@ -254,7 +254,7 @@ const usesConduyt = (story: Step[]): boolean =>
  * frame that began it (natively the host boots it at the end of the node's run).
  */
 // Audio stories each get a fresh bellowsjs (its boot count and interned params are per page).
-const AUDIO_NODES = new Set(['audio-output', 'bellows-instrument', 'synth', 'poly-voice', 'bellows-reverb', 'bellows-modulation', 'bellows-delay', 'bellows-dynamics', 'bellows-filter', 'bellows-saturator', 'bellows-eq', 'bellows-spectral', 'bellows-workstation', 'bellows-speak', 'bellows-singer', 'bellows-beatbox', 'bellows-vocal-keys', 'bellows-mouth-voice'])
+const AUDIO_NODES = new Set(['audio-output', 'bellows-instrument', 'synth', 'poly-voice', 'bellows-reverb', 'bellows-modulation', 'bellows-delay', 'bellows-dynamics', 'bellows-filter', 'bellows-saturator', 'bellows-eq', 'bellows-spectral', 'bellows-workstation', 'bellows-speak', 'bellows-singer', 'bellows-beatbox', 'bellows-vocal-keys', 'bellows-mouth-voice', 'bellows-soundfont'])
 /** The voice nodes (singerManager.ts), whose page keeps the pronouncing dictionary once loaded. */
 const VOICE_NODES = new Set(['bellows-speak', 'bellows-singer', 'bellows-beatbox', 'bellows-vocal-keys', 'bellows-mouth-voice'])
 /** Nodes on a worklet of LATCH's own (an audio tap, the Looper's), made after their first frame. */
@@ -266,13 +266,14 @@ const WORKLET_NODES = new Set(['loudness', 'key-detect', 'audio-features', 'loop
  */
 const LAZY_NODES = new Set(['text-3d'])
 /**
- * Nodes that load a model (3D Model): three's loader starts the fetch a promise after the node
- * returns, and parses what arrives through a chain of them (a buffer written into the file
- * fetched as a `data:` URL, which the page answers itself). Settled after the node runs and again
- * after the frame's events, what arrived is loaded before the node runs, as the browser has it
- * between frames and the native loader does it at the start of the node's run.
+ * Nodes that load a file through a chain of promises: 3D Model (three's loader starts the fetch a
+ * promise after the node returns; a buffer written into the file is fetched as a `data:` URL,
+ * which the page answers itself) and Bellows SoundFont (its font read once the fetch's bytes
+ * arrive). Settled after the node runs and again after the frame's events, what arrived is loaded
+ * before the node runs, as the browser has it between frames and the native loader does it at the
+ * start of the node's run.
  */
-const MODEL_NODES = new Set(['gltf-loader'])
+const MODEL_NODES = new Set(['gltf-loader', 'bellows-soundfont'])
 const usesBluetooth = (story: Step[]): boolean => story.some((s) => s.net?.some((e) => 'bleDevice' in e))
 
 /**
@@ -417,6 +418,8 @@ describe.skipIf(!recorder)('network stories', () => {
       bellows.current = audio ? await import(/* @vite-ignore */ `/node_modules/bellowsjs/dist/bellows.js?story=${++bellows.cases}`) : bellows.loaded
       // A voice node's story starts on a fresh page too: the pronouncing dictionary not loaded yet.
       if (VOICE_NODES.has(id)) (await import('@/registry/audio/bellows-singer/singerManager')).__resetSingersForTest()
+      // Bellows SoundFont's fonts are the page's (kept across Stop), so each story's start without.
+      if (id === 'bellows-soundfont') (await import('@/registry/audio/bellows-soundfont/soundfontManager')).__resetSoundfontsForTest()
       // Web MIDI is the fake's, a fresh page's access each story.
       __setMidiAccessForTest(() => fake.requestMidi() as never)
       fake.midiOn()
