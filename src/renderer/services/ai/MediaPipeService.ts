@@ -364,6 +364,8 @@ class MediaPipeServiceImpl {
   private handLandmarker: HandLandmarker | null = null
   private faceLandmarker: FaceLandmarker | null = null
   private poseLandmarker: PoseLandmarker | null = null
+  /** How many bodies the (shared) pose landmarker looks for now. */
+  private numPoses = 1
   private objectDetector: ObjectDetector | null = null
   private imageSegmenter: ImageSegmenter | null = null
   private gestureRecognizer: GestureRecognizer | null = null
@@ -481,7 +483,7 @@ class MediaPipeServiceImpl {
           delegate: 'GPU',
         },
         runningMode: 'VIDEO',
-        numPoses: 1,
+        numPoses: this.numPoses,
         outputSegmentationMasks: false, // Disable for performance
       })
 
@@ -640,12 +642,17 @@ class MediaPipeServiceImpl {
     }
   }
 
-  async detectPose(video: HTMLVideoElement, timestamp: number): Promise<PoseResult | null> {
+  async detectPose(video: HTMLVideoElement, timestamp: number, maxPeople = 1): Promise<PoseResult | null> {
     // Check for timestamp reset (playback restart)
     const safeTimestamp = this.checkTimestampReset('pose', timestamp)
 
     if (!this.poseLandmarker) {
+      this.numPoses = maxPeople
       await this.loadPoseLandmarker()
+    }
+    if (this.poseLandmarker && this.numPoses !== maxPeople) {
+      this.numPoses = maxPeople
+      await this.poseLandmarker.setOptions({ numPoses: maxPeople })
     }
 
     if (!this.poseLandmarker || video.readyState < 2) {

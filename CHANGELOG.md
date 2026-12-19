@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Pose Estimation follows several people.** Raise **Max People** (1 to 6) and the new **People**
+  output lists everyone in view, each with a number that stays theirs while they move around;
+  **Count** says how many there are. The other outputs follow one person, as before, and flows
+  that leave Max People at 1 work as they did.
+
 ## 1.20.1: More printers, and a way to turn a print over
 
 - **The MXW01 cat printer prints.** It speaks its own language, not the GB01's, which Thermal

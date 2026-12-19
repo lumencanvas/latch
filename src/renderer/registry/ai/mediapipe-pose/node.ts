@@ -1,10 +1,12 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
-import { mediaPipeService } from '@/services/ai/MediaPipeService'
+import { mediaPipeService, type PoseResult } from '@/services/ai/MediaPipeService'
 import { getCached, setCached, clearCached, POSE_LANDMARKS } from '../shared'
 
 import { markRaw } from 'vue'
+import { defineNodeState } from '@/engine/nodeState'
+import { PeopleTracker } from './people'
 import MediaPipePoseNode from './MediaPipePoseNode.vue'
 
 const definition: NodeDefinition = {
@@ -35,6 +37,8 @@ const definition: NodeDefinition = {
     { id: 'rightHip', type: 'data', label: 'Right Hip' },
     { id: 'detected', type: 'boolean', label: 'Detected' },
     { id: 'loading', type: 'boolean', label: 'Loading' },
+    { id: 'people', type: 'data', label: 'People', description: 'Everyone in view, up to Max people: a list of { id, landmarks, worldLandmarks, x, y, size }. An id stays with its person' },
+    { id: 'count', type: 'number', label: 'Count', description: 'How many people are in view' },
   ],
   controls: [
     {
@@ -42,6 +46,14 @@ const definition: NodeDefinition = {
       type: 'toggle',
       label: 'Enabled',
       default: true,
+    },
+    {
+      id: 'maxPeople',
+      type: 'slider',
+      label: 'Max People',
+      default: 1,
+      description: 'How many bodies to follow; each one more costs frame time. The People output lists them all, the other outputs follow one',
+      props: { min: 1, max: 6, step: 1 },
     },
     {
       id: 'showOverlay',
@@ -95,17 +107,36 @@ const definition: NodeDefinition = {
     tips: [
       'Enable "Fade by Visibility" to make occluded or low-confidence landmarks less prominent in the overlay.',
       'Use the individual joint outputs like leftWrist directly instead of parsing the full landmarks array.',
+      'For several people, raise Max People and read the People output: Object Get with the path "[0].worldLandmarks" is the first person in view, ready for Body → Avatar.',
     ],
     pairsWith: ['webcam', 'mediapipe-hand', 'mediapipe-face', 'shader'],
   },
 }
 
+/** Looks a second when following several people. */
+const GROUP_RATE = 15
+
+interface PoseNodeState {
+  tracker: PeopleTracker
+  maxPeople: number
+  last?: PoseResult | null
+  lookedAt?: number
+  videoTime?: number
+}
+
+export const poseNodeStates = defineNodeState<PoseNodeState>({ label: 'mediapipe-pose' })
+
 export const mediapipePoseExecutor: NodeExecutorFn = async (ctx: ExecutionContext) => {
   const outputs = new Map<string, unknown>()
   const videoInput = ctx.inputs.get('video') as HTMLVideoElement | null
   const enabled = (ctx.controls.get('enabled') as boolean) ?? true
+  const asked = Number(ctx.controls.get('maxPeople') ?? 1)
+  const maxPeople = Number.isFinite(asked) ? Math.min(6, Math.max(1, Math.round(asked))) : 1
+  outputs.set('people', [])
+  outputs.set('count', 0)
 
   if (!enabled || !videoInput) {
+    poseNodeStates.delete(ctx.nodeId)
     outputs.set('landmarks', getCached(`${ctx.nodeId}:landmarks`, []))
     outputs.set('worldLandmarks', getCached(`${ctx.nodeId}:worldLandmarks`, []))
     outputs.set('visibility', getCached(`${ctx.nodeId}:visibility`, {}))
@@ -143,7 +174,27 @@ export const mediapipePoseExecutor: NodeExecutorFn = async (ctx: ExecutionContex
   }
 
   try {
-    const result = await mediaPipeService.detectPose(videoInput, ctx.totalTime * 1000)
+    let state = poseNodeStates.get(ctx.nodeId)
+    if (!state) {
+      state = { tracker: new PeopleTracker(), maxPeople }
+      poseNodeStates.set(ctx.nodeId, state)
+    }
+    state.maxPeople = maxPeople
+    // The Pose nodes share one landmarker: it looks for as many as the node that wants the most.
+    const most = Math.max(...Array.from(poseNodeStates.entries(), ([, s]) => s.maxPeople))
+    // Looking for several people costs far more than one, so it waits for a new camera frame and runs at
+    // most GROUP_RATE times a second. One person is looked for on every frame, as before.
+    const since = ctx.totalTime - (state.lookedAt ?? -1)
+    const wait = most > 1 && state.last && since >= 0 && (since < 1 / GROUP_RATE || videoInput.currentTime === state.videoTime)
+    const result = wait ? state.last : await mediaPipeService.detectPose(videoInput, ctx.totalTime * 1000, most)
+    if (!wait) {
+      state.last = result
+      state.lookedAt = ctx.totalTime
+      state.videoTime = videoInput.currentTime
+    }
+    const people = state.tracker.update(result?.landmarks ?? [], result?.worldLandmarks ?? [], maxPeople, ctx.totalTime)
+    outputs.set('people', people)
+    outputs.set('count', people.length)
 
     if (!result || result.landmarks.length === 0) {
       clearCached(ctx.nodeId, 'landmarks', 'worldLandmarks', 'visibility')
@@ -164,8 +215,9 @@ export const mediapipePoseExecutor: NodeExecutorFn = async (ctx: ExecutionContex
       return outputs
     }
 
-    const landmarks = result.landmarks[0] || []
-    const worldLandmarks = result.worldLandmarks[0] || []
+    // The person listed first, not the body: MediaPipe's order changes from frame to frame.
+    const landmarks = people[0]?.landmarks ?? result.landmarks[0] ?? []
+    const worldLandmarks = people[0]?.worldLandmarks ?? result.worldLandmarks[0] ?? []
 
     // Build visibility map
     const visibility: Record<string, number> = {}

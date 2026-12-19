@@ -192,22 +192,26 @@ function updateDisplay() {
     }
 
     const mode = vizMode.value
+    const people = outputs.people as Array<{ landmarks: Landmark[] }> | undefined
+    const bodies = people?.length ? people.map((p) => p.landmarks) : [landmarks]
 
-    if (mode === 'skeleton') {
-      // Draw skeleton connections with visibility
-      drawPoseConnections(c, landmarks, width, height, drawOpts)
-      // Draw landmark points with visibility
-      drawPoseLandmarks(c, landmarks, width, height, drawOpts)
-    } else if (mode === 'points') {
-      // Draw landmark points only
-      drawLandmarks(c, landmarks, width, height, drawOpts)
-    } else if (mode === 'bbox') {
-      // Draw bounding box only
-      drawLandmarkBoundingBox(c, landmarks, width, height, {
-        color: overlayColor.value,
-        lineWidth: lineWidth.value,
-        padding: 10,
-      })
+    for (const body of bodies) {
+      if (mode === 'skeleton') {
+        // Draw skeleton connections with visibility
+        drawPoseConnections(c, body, width, height, drawOpts)
+        // Draw landmark points with visibility
+        drawPoseLandmarks(c, body, width, height, drawOpts)
+      } else if (mode === 'points') {
+        // Draw landmark points only
+        drawLandmarks(c, body, width, height, drawOpts)
+      } else if (mode === 'bbox') {
+        // Draw bounding box only
+        drawLandmarkBoundingBox(c, body, width, height, {
+          color: overlayColor.value,
+          lineWidth: lineWidth.value,
+          padding: 10,
+        })
+      }
     }
 
     // Draw info label
