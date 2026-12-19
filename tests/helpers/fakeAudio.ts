@@ -16,7 +16,8 @@
  * - `['audioConnect', from, to, output, input]`, `['audioDisconnect', from, to | null]`.
  * - `['audioSet', name, what, value]`: a param or property written (a Gain's `gain`, a Reverb's
  *   `decay`), the value as given.
- * - `['audioCall', name, method]`: a source's `start()` or `stop()`.
+ * - `['audioCall', name, method]`: a source's `start()` or `stop()`; a Player's `start` and
+ *   `restart` add the offset given (`null` for none).
  * - `['audioPost', name, message]`: a message posted to a worklet node's port (an audio tap's
  *   `'stop'`, a Looper's commands).
  * - `['audioDispose', name]`.
@@ -56,6 +57,7 @@ import { resolveObjectURL } from 'node:buffer'
 import type { NetCall, NetEvent } from './vectorFormat'
 import { readNoise } from './fakeGfx'
 import { decodeWav, fnv } from './fakeDecode'
+import { StateTimeline } from 'tone/build/esm/core/util/StateTimeline.js'
 
 const HANDLE = Symbol.for('latch.handle')
 
@@ -65,6 +67,59 @@ const SAMPLE_RATE = 48000
 const TAP_BLOCK = 1024
 /** A render quantum, in frames. */
 const QUANTUM = 128
+/** PCM capture's block (services/capture/pcmCapture.ts's worklet), in frames. */
+const PCM_BLOCK = 4096
+/** Tone's lookahead (a `Context`'s `lookAhead`, 0.1 s unless set; LATCH doesn't): `Tone.now()` is the clock plus it. */
+const LOOK_AHEAD = 0.1
+
+// Tone's comparisons (core/util/Math.ts), within a microsecond.
+const EPSILON = 1e-6
+const EQ = (a: number, b: number): boolean => Math.abs(a - b) < EPSILON
+const GT = (a: number, b: number): boolean => a > b + EPSILON
+const GTE = (a: number, b: number): boolean => GT(a, b) || EQ(a, b)
+const LT = (a: number, b: number): boolean => a + EPSILON < b
+
+/** An `AudioBuffer`'s face: a decoded file's, or one `createBuffer` made. */
+interface AudioData {
+  readonly numberOfChannels: number
+  readonly length: number
+  readonly sampleRate: number
+  readonly duration: number
+  getChannelData(c: number): Float32Array
+}
+
+/** `createBuffer(channels, length, rate)`: silent channels, filled by `copyToChannel`. */
+class FakeAudioBuffer implements AudioData {
+  private readonly channels: Float32Array[]
+  constructor(
+    readonly numberOfChannels: number,
+    readonly length: number,
+    readonly sampleRate: number,
+  ) {
+    this.channels = Array.from({ length: numberOfChannels }, () => new Float32Array(length))
+  }
+  get duration(): number {
+    return this.length / this.sampleRate
+  }
+  getChannelData(c: number): Float32Array {
+    return this.channels[c]
+  }
+  /** As far as both reach (a longer source's tail dropped). */
+  copyToChannel(source: Float32Array, c: number, at = 0): void {
+    this.channels[c].set(source.subarray(0, Math.max(0, this.length - at)), at)
+  }
+}
+
+/**
+ * What a player is given to play, as it holds it (reversed in place while Reverse is on): its
+ * channels one after another (`stride` frames each, `count` of them), hashed past 48 numbers as
+ * a float buffer between nodes is.
+ */
+function bufferValue(b: AudioData): { data: Float32Array; stride: number; count: number; sampleRate: number } {
+  const data = new Float32Array(b.length * b.numberOfChannels)
+  for (let c = 0; c < b.numberOfChannels; c++) data.set(b.getChannelData(c), c * b.length)
+  return { data, stride: b.length, count: b.numberOfChannels, sampleRate: b.sampleRate }
+}
 
 /**
  * Sample `i` (from the context's start) of a `saw:<f>` source (`saw:220`, or a chord
@@ -370,7 +425,364 @@ function toneClasses(fake: FakeAudio): Record<string, unknown> {
       return Float32Array.from(fake.read(this.name, this.size, 'wave'))
     }
   }
-  return { Gain, Signal, FFT, Meter, Follower, WaveShaper, Waveform, FeedbackDelay, Reverb, Noise, Panner3D, PanVol, Filter, Oscillator, Distortion, BitCrusher, Compressor, AmplitudeEnvelope }
+  /**
+   * Tone 15's `ToneAudioBuffer` (core/context/ToneAudioBuffer.ts): an `AudioBuffer` held, its
+   * samples reversed in place while `reverse` is on, and a loaded one handed over by sharing it.
+   */
+  class ToneAudioBuffer {
+    private _buffer: AudioData | undefined
+    private _reversed = false
+    constructor(buffer?: AudioData | ToneAudioBuffer) {
+      if (buffer) this.set(buffer)
+    }
+    set(buffer: AudioData | ToneAudioBuffer): this {
+      if (buffer instanceof ToneAudioBuffer) {
+        // Tone waits on an unloaded one's `onload`; nothing here hands one over unloaded.
+        if (!buffer.loaded) throw new Error('fakeAudio: an unloaded ToneAudioBuffer set')
+        this._buffer = buffer.get()
+      } else this._buffer = buffer
+      if (this._reversed) this.flip()
+      return this
+    }
+    get(): AudioData | undefined {
+      return this._buffer
+    }
+    private flip(): void {
+      if (this.loaded) for (let c = 0; c < this.numberOfChannels; c++) this.getChannelData(c).reverse()
+    }
+    get loaded(): boolean {
+      return this.length > 0
+    }
+    get duration(): number {
+      return this._buffer ? this._buffer.duration : 0
+    }
+    get length(): number {
+      return this._buffer ? this._buffer.length : 0
+    }
+    get numberOfChannels(): number {
+      return this._buffer ? this._buffer.numberOfChannels : 0
+    }
+    get sampleRate(): number {
+      return this._buffer ? this._buffer.sampleRate : fake.sampleRate
+    }
+    getChannelData(c: number): Float32Array {
+      return this._buffer ? this._buffer.getChannelData(c) : new Float32Array(0)
+    }
+    get reverse(): boolean {
+      return this._reversed
+    }
+    set reverse(rev: boolean) {
+      if (this._reversed !== rev) {
+        this._reversed = rev
+        this.flip()
+      }
+    }
+    dispose(): this {
+      this._buffer = undefined
+      return this
+    }
+  }
+
+  /**
+   * One of a player's `ToneBufferSource`s (source/buffer/ToneBufferSource.ts, OneShotSource.ts):
+   * Tone's own bookkeeping, and where its Web Audio source is. A stop schedules Tone's context
+   * timeout (`context.setTimeout`, due at `now() + stopTime − currentTime`); the source itself
+   * plays from its offset at its rate from its start (a rate set at `now()` from then), wrapping
+   * in its loop while it loops, and ends at the buffer's end when it doesn't. Either end runs
+   * `onended` (the player's `_onSourceEnd`) once, when the clock has passed it: Tone's ticker and
+   * the source's `ended` event both run between frames, so here as the clock moves on.
+   */
+  class BufferSource {
+    loop: boolean
+    loopStart: number
+    loopEnd: number
+    private timeoutDue: number | null = null
+    private sourceStarted = false
+    private sourceStopped = false
+    private ended = false
+    /** The Web Audio source: from `playAt`, where it is (`pos`) as of `at`, its rate, and rates set for later. */
+    private playAt = 0
+    private pos = 0
+    private at = 0
+    private rate: number
+    private rates: Array<[number, number]> = []
+    constructor(
+      private readonly player: { sourceEnded(s: BufferSource): void },
+      private readonly duration: number,
+      o: { loop: boolean; loopStart: number; loopEnd: number; playbackRate: number },
+    ) {
+      this.loop = o.loop
+      this.loopStart = o.loopStart
+      this.loopEnd = o.loopEnd
+      this.rate = o.playbackRate
+    }
+    start(time: number, offset: number | undefined, duration?: number): void {
+      let at = Math.max(offset ?? (this.loop ? this.loopStart : 0), 0)
+      if (this.loop) {
+        const loopEnd = this.loopEnd || this.duration
+        const loopDuration = loopEnd - this.loopStart
+        if (GTE(at, loopEnd)) at = ((at - this.loopStart) % loopDuration) + this.loopStart
+        if (EQ(at, this.duration)) at = 0
+      }
+      // The Web Audio source's loop end: Tone's, or the buffer's end.
+      this.loopEnd = this.loopEnd || this.duration
+      if (LT(at, this.duration)) {
+        this.sourceStarted = true
+        this.playAt = time
+        this.pos = at
+        this.at = time
+      }
+      if (duration !== undefined) this.stop(time + Math.max(duration, 0))
+    }
+    stop(time: number): void {
+      this.cancelStop()
+      const stopTime = Math.max(time, fake.now())
+      this.timeoutDue = fake.now() + (stopTime - fake.time)
+    }
+    cancelStop(): void {
+      this.timeoutDue = null
+    }
+    setLoop(loop: boolean): void {
+      this.loop = loop
+      if (this.sourceStarted) this.cancelStop()
+    }
+    /** `playbackRate.setValueAtTime(rate, now())`. */
+    setRate(rate: number): void {
+      this.rates.push([fake.now(), rate])
+    }
+    /** The Web Audio source's loop, as the spec bounds it: Tone's points, or the whole buffer. */
+    private region(): [number, number] {
+      const end = Math.min(this.loopEnd, this.duration)
+      return this.loopStart >= 0 && end > 0 && this.loopStart < end ? [this.loopStart, end] : [0, this.duration]
+    }
+    /** The source played on to `t`: true when it reached the buffer's end, not looping. */
+    private playTo(t: number): boolean {
+      while (this.at < t) {
+        if (this.at < this.playAt) {
+          this.at = Math.min(this.playAt, t)
+          continue
+        }
+        const next = this.rates.length && this.rates[0][0] < t ? Math.max(this.rates[0][0], this.at) : t
+        const span = next - this.at
+        if (!this.loop && this.rate > 0 && this.pos + span * this.rate >= this.duration) return true
+        this.pos += span * this.rate
+        if (this.loop) {
+          const [start, end] = this.region()
+          if (this.pos >= end && end > start) this.pos = start + ((this.pos - start) % (end - start))
+        }
+        this.at = next
+        if (this.rates.length && this.rates[0][0] <= this.at) this.rate = this.rates.shift()![1]
+      }
+      return false
+    }
+    /** The clock now at `t`: Tone's timeout, or the source's end, if passed. */
+    advance(t: number): void {
+      if (this.ended) return
+      const timedOut = this.timeoutDue !== null && this.timeoutDue <= fake.now()
+      const reachedEnd = !timedOut && this.sourceStarted && !this.sourceStopped && this.playTo(t)
+      if (timedOut || reachedEnd) {
+        this.sourceStopped = true
+        this.ended = true
+        this.player.sourceEnded(this)
+      }
+    }
+    dispose(): void {
+      this.ended = true
+    }
+  }
+
+  /**
+   * Tone 15's `Player` (source/buffer/Player.ts, on source/Source.ts), what the node reaches of
+   * it: a URL fetched and decoded (each logged as the network's and the decoder's), the samples
+   * it's given logged as an `audioSet` of its `buffer`, its settings logged as set, and
+   * `start(time, offset)`, `restart(time, offset)` and `stop()` logged as calls with the offset.
+   * Its state is Tone's own `StateTimeline`, read at `now()`: a start without looping ends at the
+   * clip's end, at its rate; setting the rate (or turning the loop on) cancels that end, and then
+   * the state ends when its last source does.
+   */
+  class Player extends ToneNode {
+    readonly volume: FakeParam
+    autostart: boolean
+    private readonly _buffer = new ToneAudioBuffer()
+    private _loop: boolean
+    private _loopStart = 0
+    private _loopEnd = 0
+    private _playbackRate: number
+    private readonly _state = new StateTimeline('stopped')
+    private readonly sources = new Set<BufferSource>()
+    constructor(o: Record<string, unknown> = {}) {
+      super(fake, fake.next())
+      fake.log(['audioNew', this.name, 'Player', Object.fromEntries(Object.entries(o).filter(([, v]) => typeof v !== 'function'))])
+      this._state.memory = 100
+      this._state.increasing = true
+      this.volume = new FakeParam(this, 'volume', o.volume ?? 0)
+      this.autostart = (o.autostart as boolean | undefined) ?? false
+      this._loop = (o.loop as boolean | undefined) ?? false
+      this._playbackRate = (o.playbackRate as number | undefined) ?? 1
+      const onload = (o.onload as (() => void) | undefined) ?? (() => {})
+      const onerror = (o.onerror as ((e: unknown) => void) | undefined) ?? (() => {})
+      if (typeof o.url === 'string') this.load(o.url, onload).catch(onerror)
+      else if (o.url) throw new Error('fakeAudio: a Player given a URL that is not a string')
+      fake.players.add(this)
+    }
+    /** `ToneAudioBuffer.load(url)` and its `onload`: the player's `_onload`, which autostarts. */
+    private async load(url: string, onload: () => void): Promise<void> {
+      const response = (await fetch(url)) as { ok: boolean; arrayBuffer(): Promise<ArrayBuffer> }
+      if (!response.ok) throw new Error(`could not load url: ${url}`)
+      const audio = (await decodeAudio(fake, await response.arrayBuffer(), fake.sampleRate)) as AudioData
+      // A player disposed while it loaded carries on in Tone: its buffer set and its `onload` run
+      // (the node's: Loading goes false), its autostart a start nothing hears. Only the callback
+      // reaches the node, so only that runs here.
+      if (!this.disposed) {
+        this._buffer.set(audio)
+        fake.log(['audioSet', this.name, 'buffer', bufferValue(this._buffer.get()!)])
+      }
+      onload()
+      if (this.autostart && !this.disposed) this.start()
+    }
+    get state(): string {
+      return this._state.getValueAtTime(fake.now())
+    }
+    get loaded(): boolean {
+      return this._buffer.loaded
+    }
+    get buffer(): ToneAudioBuffer {
+      return this._buffer
+    }
+    set buffer(b: ToneAudioBuffer) {
+      this._buffer.set(b)
+      fake.log(['audioSet', this.name, 'buffer', bufferValue(this._buffer.get()!)])
+    }
+    get reverse(): boolean {
+      return this._buffer.reverse
+    }
+    set reverse(rev: boolean) {
+      fake.log(['audioSet', this.name, 'reverse', rev])
+      this._buffer.reverse = rev
+    }
+    get loop(): boolean {
+      return this._loop
+    }
+    set loop(loop: boolean) {
+      fake.log(['audioSet', this.name, 'loop', loop])
+      if (this._loop === loop) return
+      this._loop = loop
+      for (const s of this.sources) s.setLoop(loop)
+      if (loop) {
+        const stop = this._state.getNextState('stopped', fake.now())
+        if (stop) this._state.cancel(stop.time)
+      }
+    }
+    get playbackRate(): number {
+      return this._playbackRate
+    }
+    set playbackRate(rate: number) {
+      fake.log(['audioSet', this.name, 'playbackRate', rate])
+      this._playbackRate = rate
+      const stop = this._state.getNextState('stopped', fake.now()) as { time: number; implicitEnd?: boolean } | undefined
+      if (stop?.implicitEnd) {
+        this._state.cancel(stop.time)
+        for (const s of this.sources) s.cancelStop()
+      }
+      for (const s of this.sources) s.setRate(rate)
+    }
+    get loopStart(): number {
+      return this._loopStart
+    }
+    set loopStart(t: number) {
+      fake.log(['audioSet', this.name, 'loopStart', t])
+      this._loopStart = t
+      if (this.loaded) assertRange(t, 0, this._buffer.duration)
+      for (const s of this.sources) s.loopStart = t
+    }
+    get loopEnd(): number {
+      return this._loopEnd
+    }
+    set loopEnd(t: number) {
+      fake.log(['audioSet', this.name, 'loopEnd', t])
+      this._loopEnd = t
+      if (this.loaded) assertRange(t, 0, this._buffer.duration)
+      for (const s of this.sources) s.loopEnd = t
+    }
+    /** Source.start: a restart when already started at that time. */
+    start(time?: number, offset?: number): this {
+      fake.log(['audioCall', this.name, 'start', offset ?? null])
+      if (this.disposed) throw new Error('fakeAudio: a disposed Player started')
+      const t = Math.max(time ?? fake.now(), fake.time)
+      if (this._state.getValueAtTime(t) === 'started') {
+        if (!GT(t, this._state.get(t)!.time)) throw new Error('Start time must be strictly greater than previous start time')
+        this._state.cancel(t)
+        this._state.setStateAtTime('started', t)
+        this.restartAt(t, offset)
+      } else {
+        this._state.setStateAtTime('started', t)
+        this.startSource(t, offset)
+      }
+      return this
+    }
+    restart(time?: number, offset?: number): this {
+      fake.log(['audioCall', this.name, 'restart', offset ?? null])
+      this.restartAt(time ?? fake.now(), offset)
+      return this
+    }
+    /** Source.restart: only when started; the newest source stopped, a new one started. */
+    private restartAt(t: number, offset?: number): void {
+      if (this._state.getValueAtTime(t) !== 'started') return
+      this._state.cancel(t)
+      ;[...this.sources].pop()?.stop(t)
+      this.startSource(t, offset)
+    }
+    stop(time?: number): this {
+      fake.log(['audioCall', this.name, 'stop'])
+      const t = Math.max(time ?? fake.now(), fake.time)
+      if (this._state.getValueAtTime(t) === 'started' || this._state.getNextState('started', t) !== undefined) {
+        for (const s of this.sources) s.stop(t)
+        this._state.cancel(t)
+        this._state.setStateAtTime('stopped', t)
+      }
+      return this
+    }
+    /** Player._start: a new source; without looping, the state's end at the clip's end. */
+    private startSource(t: number, offset?: number): void {
+      const at = offset ?? (this._loop ? this._loopStart : 0)
+      const duration = Math.max(this._buffer.duration - at, 0) / this._playbackRate
+      if (!this._buffer.loaded) throw new Error('buffer is either not set or not loaded')
+      const source = new BufferSource(this, this._buffer.duration, { loop: this._loop, loopStart: this._loopStart, loopEnd: this._loopEnd, playbackRate: this._playbackRate })
+      if (!this._loop) {
+        this._state.cancel(t + duration)
+        this._state.setStateAtTime('stopped', t + duration, { implicitEnd: true })
+      }
+      this.sources.add(source)
+      if (this._loop) source.start(t, at)
+      else source.start(t, at, duration)
+    }
+    /** Player._onSourceEnd. */
+    sourceEnded(s: BufferSource): void {
+      this.sources.delete(s)
+      if (this.sources.size === 0 && this._state.getValueAtTime(fake.now()) === 'started') {
+        this._state.cancel(fake.now())
+        this._state.setStateAtTime('stopped', fake.now())
+      }
+    }
+    /** The clock moved on: its sources' ends. */
+    advance(t: number): void {
+      if (this.disposed) return
+      for (const s of [...this.sources]) s.advance(t)
+    }
+    dispose(): this {
+      for (const s of this.sources) s.dispose()
+      this.sources.clear()
+      this._buffer.dispose()
+      fake.players.delete(this)
+      return super.dispose()
+    }
+  }
+  return { Gain, Signal, FFT, Meter, Follower, WaveShaper, Waveform, FeedbackDelay, Reverb, Noise, Panner3D, PanVol, Filter, Oscillator, Distortion, BitCrusher, Compressor, AmplitudeEnvelope, Player, ToneAudioBuffer }
+}
+
+/** Tone's `assertRange` (core/util/Debug.ts). */
+function assertRange(value: number, gte: number, lte = Infinity): void {
+  if (!(gte <= value && value <= lte)) throw new RangeError(`Value must be within [${gte}, ${lte}], got: ${value}`)
 }
 
 /**
@@ -431,6 +843,10 @@ function makeContext(fake: FakeAudio): object {
     decodeAudioData: (buf: ArrayBuffer) => decodeAudio(fake, buf, fake.sampleRate),
     audioWorklet: {
       addModule: (url: string) => (isLatchModule(url) ? new Promise<void>((r) => loadingModules.push(r)) : Promise.resolve()),
+    },
+    /** An `AudioBuffer` to fill (Audio Player's copies and recordings): made, not logged; logged as a player is given it. */
+    createBuffer(channels: number, length: number, rate: number) {
+      return new FakeAudioBuffer(channels, length, rate)
     },
     /** A periodic wave (Wavetable's custom waveform), named and logged with its real and imaginary parts. */
     createPeriodicWave(real: Float32Array, imag: Float32Array) {
@@ -513,6 +929,67 @@ class TapNode extends FakeAudioNode {
     for (; this.nextBlock < due; this.nextBlock++) {
       const block = this.stopped ? null : this.fake.block(this.name, this.nextBlock)
       if (block) this.port.onmessage?.({ data: [block, Float32Array.from(block)] })
+    }
+  }
+}
+
+/**
+ * PCM capture's worklet node (services/capture/pcmCapture.ts, `latch-pcm-tap`), as its processor
+ * runs: from the quantum it was made in, each quantum's frames of what feeds it (left and right
+ * alike, as an audio tap's; silence when nothing does) fill a 4096-frame block, posted when full;
+ * `'stop'` is taken before the next quantum, posting the part filled (if any) and ending it. Each
+ * post is recorded as the frame's `workletPost` event as the clock reaches it.
+ */
+class PcmTapNode extends FakeAudioNode {
+  readonly port: { onmessage: ((e: { data: Float32Array[] }) => void) | null; postMessage(msg: unknown): void }
+  /** The next frame to capture (from the context's start), the block filling, how full, and the state. */
+  private frame: number
+  private readonly fill = [new Float32Array(PCM_BLOCK), new Float32Array(PCM_BLOCK)]
+  private filled = 0
+  private stopping = false
+  private on = true
+  private block: { b: number; data: Float32Array | null } = { b: -1, data: null }
+  constructor(fake: FakeAudio) {
+    super(fake, fake.next())
+    fake.log(['audioNew', this.name, 'worklet', { processor: 'latch-pcm-tap' }])
+    this.frame = Math.floor((fake.time * SAMPLE_RATE) / QUANTUM) * QUANTUM
+    this.port = {
+      onmessage: null,
+      postMessage: (msg: unknown) => {
+        fake.log(['audioPost', this.name, msg])
+        if (msg !== 'stop') throw new Error(`fakeAudio: a PCM tap was posted ${String(msg)}`)
+        this.stopping = true
+      },
+    }
+  }
+  private post(data: Float32Array[]): void {
+    this.fake.event({ workletPost: [this.name, data] })
+    this.port.onmessage?.({ data })
+  }
+  /** Frame `i`'s sample: its tap block's (`FakeAudio.block`), or silence. */
+  private sample(i: number): number {
+    const b = Math.floor(i / TAP_BLOCK)
+    if (this.block.b !== b) this.block = { b, data: this.fake.block(this.name, b) }
+    return this.block.data ? this.block.data[i - b * TAP_BLOCK] : 0
+  }
+  /** The clock now at `t`: a stop taken (the part filled posted), else each quantum finished since. */
+  advance(t: number): void {
+    if (!this.on) return
+    if (this.stopping) {
+      if (this.filled) this.post(this.fill.map((c) => c.slice(0, this.filled)))
+      this.filled = 0
+      this.on = false
+      return
+    }
+    const due = Math.floor((t * SAMPLE_RATE) / QUANTUM) * QUANTUM
+    for (; this.frame < due; this.frame++) {
+      const v = this.sample(this.frame)
+      this.fill[0][this.filled] = v
+      this.fill[1][this.filled] = v
+      if (++this.filled === PCM_BLOCK) {
+        this.post(this.fill.map((c) => c.slice()))
+        this.filled = 0
+      }
     }
   }
 }
@@ -704,9 +1181,16 @@ export class FakeAudio {
   set time(t: number) {
     this.clock = t
     for (const tap of this.taps) tap.advance(t)
+    for (const player of [...this.players]) player.advance(t)
+  }
+  /** `Tone.now()`: the clock plus Tone's lookahead. */
+  now(): number {
+    return this.clock + LOOK_AHEAD
   }
   private clock = 0
-  private taps = new Set<TapNode | LooperNode | AudioCodeNode>()
+  private taps = new Set<TapNode | LooperNode | AudioCodeNode | PcmTapNode>()
+  /** Tone Players made and not disposed: their sources end as the clock moves on. */
+  readonly players = new Set<{ advance(t: number): void }>()
   private context!: object
   /** The context's sample rate. */
   readonly sampleRate = SAMPLE_RATE
@@ -752,13 +1236,16 @@ export class FakeAudio {
                 ? new AudioCodeNode(this)
                 : processor === 'latch-audio-tap'
                   ? new TapNode(this)
-                  : null
+                  : processor === 'latch-pcm-tap'
+                    ? new PcmTapNode(this)
+                    : null
           if (!node) throw new Error(`fakeAudio: no worklet ${processor}`)
           this.taps.add(node)
           return node
         },
       }),
       start: async () => {},
+      now: () => this.now(),
     }
     // eslint-disable-next-line @typescript-eslint/no-this-alias -- the getters' `this` is the manager
     const self = this
@@ -858,6 +1345,7 @@ export class FakeAudio {
     this.made = 0
     this.clocks.clear()
     this.taps.clear()
+    this.players.clear()
     loadingModules.length = 0
     decoding.length = 0
     this.time = 0

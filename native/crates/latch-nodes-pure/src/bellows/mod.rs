@@ -18,6 +18,7 @@ use latch_core::NodeError;
 pub mod arp;
 pub mod automata;
 pub mod chords;
+pub mod fft;
 pub mod lsystem;
 pub mod markov;
 pub mod midifile;
@@ -27,6 +28,7 @@ pub mod progressions;
 pub mod scales;
 pub mod sf2;
 pub mod sfz;
+pub mod spectral;
 pub mod voicelead;
 
 /// What reading a key of one of bellows' plain-object tables finds.

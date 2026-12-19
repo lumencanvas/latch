@@ -29,6 +29,7 @@
   "audio-input",
   "audio-noise",
   "audio-output",
+  "audio-player",
   "batch",
   "beat-detect",
   "bellows-beatbox",

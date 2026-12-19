@@ -342,6 +342,8 @@ export type NetCall =
   | ['audioSet', string, string, unknown]
   /** A source's `start()` or `stop()`. */
   | ['audioCall', string, string]
+  /** A Player's `start` or `restart`, with the offset given (`null` for none). */
+  | ['audioCall', string, string, number | null]
   /** A message posted to a worklet node's port. */
   | ['audioPost', string, unknown]
   | ['audioDispose', string]

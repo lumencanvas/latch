@@ -21,6 +21,7 @@ pub mod mouth;
 pub mod params;
 pub mod pattern;
 pub mod pitch;
+pub mod player;
 pub mod sfz;
 pub mod singer;
 pub mod soundfont;
@@ -96,6 +97,9 @@ pub struct Audio {
     /// Audio Input's `micFailedAt`, the page's: when a microphone request was last refused (ms
     /// since 1970). Stop leaves it.
     mic_failed_at: f64,
+    /// The Audio Players' `playerState` (disposed after `audioNodes`, before the SVF filters) and
+    /// `samplerState` (its own hooks, after the audio graph's and before bellows').
+    players: player::Players,
 }
 
 impl Audio {
@@ -189,6 +193,7 @@ pub fn level_to_db(level: f64) -> f64 {
 impl Shared for Audio {
     /// `gcAudioState`, `gcBellows`, `gcFx`.
     fn gc(&mut self, valid: &dyn Fn(&str) -> bool, net: &mut dyn Net) {
+        self.players.settle(net);
         let dead: Vec<String> = self.nodes.keys().filter(|k| !valid(base_id(k))).cloned().collect();
         // An `_input` is the upstream node's: unwired from the dying node, never disposed.
         for key in dead.iter().filter(|k| k.ends_with("_input")) {
@@ -207,6 +212,7 @@ impl Shared for Audio {
                 net.audio_dispose(&n);
             }
         }
+        self.players.dispose_players(net, valid);
         let gone: Vec<String> = self.svf.keys().filter(|k| !valid(k)).cloned().collect();
         for id in gone {
             if let Some(svf) = self.svf.shift_remove(&id) {
@@ -231,6 +237,7 @@ impl Shared for Audio {
                 w.dispose(net);
             }
         }
+        self.players.dispose_samplers(net, valid);
         self.bellows.gc(net, valid);
         self.workstations.gc(&mut self.bellows, net, valid);
         self.singers.gc(&mut self.bellows, net, valid);
@@ -241,10 +248,12 @@ impl Shared for Audio {
 
     /// `disposeAllAudioNodes`, `disposeAllBellows`, `disposeAllFx`.
     fn dispose_all(&mut self, net: &mut dyn Net) {
+        self.players.settle(net);
         for n in self.nodes.values() {
             net.audio_dispose(n);
         }
         self.nodes.clear();
+        self.players.dispose_players(net, &|_| false);
         for (_, svf) in self.svf.drain(..) {
             svf.dispose(net);
         }
@@ -258,6 +267,7 @@ impl Shared for Audio {
             w.dispose(net);
         }
         self.knobs.clear();
+        self.players.dispose_samplers(net, &|_| false);
         self.bellows.dispose_all(net);
         self.workstations.dispose_all(&mut self.bellows, net);
         self.singers.dispose_all(&mut self.bellows, net);
@@ -275,6 +285,7 @@ impl Shared for Audio {
     fn after_frame(&mut self, net: &mut dyn Net) {
         self.granulars.pump(net);
         self.sfzs.pump(net);
+        self.players.after_frame(&mut self.nodes, net);
     }
 
     /// The timers due since the last frame, then bellows' clock timer: what it schedules plays
@@ -284,6 +295,7 @@ impl Shared for Audio {
         for (owner, t) in self.bellows.clock_tick(net) {
             self.workstations.tick(&mut self.bellows, net, &owner, t);
         }
+        self.players.frame_start(net, now_ms);
     }
 }
 
@@ -883,6 +895,7 @@ const OWN: &[Ported] = &[
 /// effects', Note Pattern's and Bellows Tuning's.
 pub const NODES: &[&[Ported]] = &[
     OWN,
+    player::NODES,
     granular::NODES,
     soundfont::NODES,
     sfz::NODES,

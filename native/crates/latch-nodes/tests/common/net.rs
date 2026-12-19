@@ -1263,6 +1263,10 @@ impl Net for RecordedNet {
         self.call("audioCall", [node.into(), method.into()]);
     }
 
+    fn audio_call_with(&mut self, node: &str, method: &str, args: &[Value]) {
+        self.call("audioCall", [node.into(), method.into()].into_iter().chain(args.iter().cloned()));
+    }
+
     fn audio_post(&mut self, node: &str, msg: &Value) {
         self.call("audioPost", [node.into(), msg.clone()]);
         // A tap told to stop posts no more.

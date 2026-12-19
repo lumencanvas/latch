@@ -195,6 +195,10 @@ vi.mock('tone', async (importOriginal) => {
     BitCrusher: function BitCrusher(...a: unknown[]) { return new (audio().BitCrusher as unknown as new (...a: unknown[]) => object)(...a) },
     Compressor: function Compressor(...a: unknown[]) { return new (audio().Compressor as unknown as new (...a: unknown[]) => object)(...a) },
     AmplitudeEnvelope: function AmplitudeEnvelope(...a: unknown[]) { return new (audio().AmplitudeEnvelope as unknown as new (...a: unknown[]) => object)(...a) },
+    // Audio Player's: Tone's player and buffer on the fake's clock (`now`, with Tone's lookahead).
+    Player: function Player(...a: unknown[]) { return new (audio().Player as unknown as new (...a: unknown[]) => object)(...a) },
+    ToneAudioBuffer: function ToneAudioBuffer(...a: unknown[]) { return new (audio().ToneAudioBuffer as unknown as new (...a: unknown[]) => object)(...a) },
+    now: () => audio().now(),
     connect: (...a: unknown[]) => audio().connect(...a),
     disconnect: (...a: unknown[]) => audio().disconnect(...a),
     getContext: () => audio().getContext(),
@@ -275,11 +279,13 @@ const LAZY_NODES = new Set(['text-3d'])
  * promise after the node returns; a buffer written into the file is fetched as a `data:` URL,
  * which the page answers itself), Bellows SoundFont (its font read once the fetch's bytes
  * arrive), Bellows Granular (its file handed to the decoder once they arrive) and SFZ Instrument
- * (its .sfz read, and each sample decoded, as they arrive). Settled after the node runs and again
+ * (its .sfz read, and each sample decoded, as they arrive), Audio Player (Tone's player fetches
+ * and decodes its file; its pitch shifts, timers and recordings land through promises too).
+ * Settled after the node runs and again
  * after the frame's events, what arrived is loaded before the node runs, as the browser has it
  * between frames and the native loader does it at the start of the node's run.
  */
-const MODEL_NODES = new Set(['gltf-loader', 'bellows-soundfont', 'bellows-granular', 'sfz-instrument'])
+const MODEL_NODES = new Set(['gltf-loader', 'bellows-soundfont', 'bellows-granular', 'sfz-instrument', 'audio-player'])
 const usesBluetooth = (story: Step[]): boolean => story.some((s) => s.net?.some((e) => 'bleDevice' in e))
 
 /**

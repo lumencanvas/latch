@@ -458,11 +458,12 @@ const KERNEL_NODES = ['bellows-instrument', 'synth', 'poly-voice', 'bellows-dela
  * and waits for the relay within the frame, so every grid case would sit out its ten-second
  * connect on a socket that never opens; Graph makes a point for each count below Points, which
  * the grid sets to 1e21 and Infinity; Store's writes wait on a 200 ms timer, which the grid's
- * page timers never fire within a case while its frame times jump seconds.
+ * page timers never fire within a case while its frame times jump seconds; Audio Player's file
+ * loads through the network and the decoder, which its stories script.
  */
 /** Nodes on a worklet of LATCH's own (an audio tap, the Looper's). */
 const WORKLET_NODES = new Set(['loudness', 'key-detect', 'audio-features', 'looper', 'audio-code'])
-const NO_GRID = new Set(['clasp-connection', 'graph', 'store', ...KERNEL_NODES])
+const NO_GRID = new Set(['clasp-connection', 'graph', 'store', 'audio-player', ...KERNEL_NODES])
 /**
  * Nodes whose load starts with a promise chain that reaches the network before the frame ends
  * natively (3D Model: three's FileLoader fetches after a few awaits; Gaussian Splat: Spark's

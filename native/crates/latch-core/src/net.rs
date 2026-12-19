@@ -250,6 +250,12 @@ pub trait Net: Send {
     fn audio_set(&mut self, _node: &str, _what: &str, _value: &Value) {}
     /// A source's method called (`start()`, `stop()`).
     fn audio_call(&mut self, _node: &str, _method: &str) {}
+    /// A method called with arguments, as the fake logs them after the method (a Player's
+    /// `start(undefined, offset)`, its offset or `null`). A host that takes no arguments has the
+    /// plain call.
+    fn audio_call_with(&mut self, node: &str, method: &str, _args: &[Value]) {
+        self.audio_call(node, method);
+    }
     /// A Tone node's `dispose()`.
     fn audio_dispose(&mut self, _node: &str) {}
     /// A message posted to bellows' kernel (a `KernelMessage`, as bellowsjs posts it).
