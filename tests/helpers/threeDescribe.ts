@@ -65,16 +65,24 @@ function hashBytes(a: ArrayBufferView): string {
   return h.toString(16).padStart(8, '0')
 }
 
+/** The bytes of V8's NaN (0x7ff8000000000000), little-endian: how a hash writes every NaN. */
+const NAN_BYTES = [0, 0, 0, 0, 0, 0, 0xf8, 0x7f]
+
 /**
  * Floats as a long array hashes them: each on a grid of 2^-20 (about a millionth), `Math.round` of
- * it scaled, -0 as 0. V8's `Math.sin` and `Math.cos` aren't the native libm's, so a rotation's
- * quaternion can differ in its last bit, and a matrix element that cancels to ~1e-17 then differs in
- * its bytes; the description is about what's drawn, and nothing drawn differs at a millionth.
+ * it scaled, -0 as 0, and every NaN as V8's one NaN. V8's `Math.sin` and `Math.cos` aren't the
+ * native libm's, so a rotation's quaternion can differ in its last bit, and a matrix element that
+ * cancels to ~1e-17 then differs in its bytes; the description is about what's drawn, and nothing
+ * drawn differs at a millionth. A NaN keeps its sign through the arithmetic, and the sign is the
+ * processor's (x86's NaN from Infinity - Infinity is negative, Arm's positive), so a recording made
+ * on one would differ from a replay on the other in bits no JavaScript reads.
  */
-function gridded(a: ArrayLike<number>): Float64Array {
+function gridded(a: ArrayLike<number>): Uint8Array {
   const out = new Float64Array(a.length)
   for (let i = 0; i < a.length; i++) out[i] = Math.round(a[i] * 1048576) + 0
-  return out
+  const bytes = new Uint8Array(out.buffer)
+  for (let i = 0; i < out.length; i++) if (Number.isNaN(out[i])) bytes.set(NAN_BYTES, i * 8)
+  return bytes
 }
 
 /** Numbers in an array (a typed one or a plain one), written out or hashed (whole numbers exactly). */

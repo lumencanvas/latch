@@ -47,6 +47,18 @@ describe('three.js objects in vector files', () => {
     expect(d.material.size).toBe(0.5)
   })
 
+  it('hashes every NaN alike, whatever its sign bit', () => {
+    // x86 makes a negative NaN where Arm makes a positive one: the recording's machine isn't the replay's.
+    const bits = (nan: number) => {
+      const u = new Uint32Array(64).fill(0x3f800000)
+      u[5] = nan
+      return new Float32Array(u.buffer)
+    }
+    const hash = (a: Float32Array) => (describeThree(new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(a, 3))), new ThreeIds(), enc) as { geometry: { attributes: { position: { array: unknown } } } }).geometry.attributes.position.array
+    expect(hash(bits(0xffc00000))).toEqual(hash(bits(0x7fc00000)))
+    expect(hash(bits(0x7fc00000))).not.toEqual(hash(bits(0x3f800000)))
+  })
+
   it('describes lights with their shadow and cameras with their lens', () => {
     const sun = new THREE.DirectionalLight(0xffffff, 2)
     sun.castShadow = true
