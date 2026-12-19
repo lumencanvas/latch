@@ -21,6 +21,7 @@ pub mod mouth;
 pub mod params;
 pub mod pattern;
 pub mod pitch;
+pub mod sfz;
 pub mod singer;
 pub mod soundfont;
 pub mod tap;
@@ -90,6 +91,8 @@ pub struct Audio {
     pub granulars: granular::Granulars,
     /// Bellows SoundFont's nodes and fonts (soundfontManager.ts), their hooks after Granular's.
     pub soundfonts: soundfont::Soundfonts,
+    /// SFZ Instrument's nodes and instruments (sfzManager.ts), their hooks after SoundFont's.
+    pub sfzs: sfz::Sfzs,
     /// Audio Input's `micFailedAt`, the page's: when a microphone request was last refused (ms
     /// since 1970). Stop leaves it.
     mic_failed_at: f64,
@@ -233,6 +236,7 @@ impl Shared for Audio {
         self.singers.gc(&mut self.bellows, net, valid);
         self.granulars.gc(&mut self.bellows, net, valid);
         self.soundfonts.gc(&mut self.bellows, net, valid);
+        self.sfzs.gc(&mut self.bellows, net, valid);
     }
 
     /// `disposeAllAudioNodes`, `disposeAllBellows`, `disposeAllFx`.
@@ -259,10 +263,18 @@ impl Shared for Audio {
         self.singers.dispose_all(&mut self.bellows, net);
         self.granulars.dispose_all(&mut self.bellows, net);
         self.soundfonts.dispose_all(&mut self.bellows, net);
+        self.sfzs.dispose_all(&mut self.bellows, net);
     }
 
     fn between_frames(&mut self, net: &mut dyn Net, now_ms: f64) {
         self.bellows.fire_timers(net, now_ms / 1000.0);
+    }
+
+    /// Files decoded once the frame is over: Granular's ready for the next frame, an SFZ
+    /// instrument's next sample fetched.
+    fn after_frame(&mut self, net: &mut dyn Net) {
+        self.granulars.pump(net);
+        self.sfzs.pump(net);
     }
 
     /// The timers due since the last frame, then bellows' clock timer: what it schedules plays
@@ -873,6 +885,7 @@ pub const NODES: &[&[Ported]] = &[
     OWN,
     granular::NODES,
     soundfont::NODES,
+    sfz::NODES,
     analyzer::NODES,
     input::NODES,
     tone::NODES,

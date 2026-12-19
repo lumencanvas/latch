@@ -270,6 +270,7 @@
   "select",
   "send",
   "serial",
+  "sfz-instrument",
   "shader",
   "shape-texture",
   "slew-limiter",

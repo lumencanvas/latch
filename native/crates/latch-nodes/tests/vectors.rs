@@ -319,6 +319,7 @@ fn replay() {
                     }
                     // What its promises finish, settled within the frame as the stories settle them.
                     node.after_frame(&mut net);
+                    shared.after_frame(&mut net);
                     // What it put out, three.js objects described as the recorder describes them.
                     let got = got.map(|out| {
                         if !out.values().any(holds_three) {

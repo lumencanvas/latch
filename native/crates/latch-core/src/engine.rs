@@ -395,7 +395,8 @@ impl Engine {
         self.after_frame();
     }
 
-    /// [`Node::after_frame`] on every node, in run order: what lands after `executeFrame`.
+    /// [`Node::after_frame`] on every node, in run order, then the shared modules': what lands
+    /// after `executeFrame`.
     fn after_frame(&mut self) {
         let order = self.graph.order.clone();
         for i in order {
@@ -403,6 +404,7 @@ impl Engine {
                 node.after_frame(self.net.as_mut());
             }
         }
+        self.shared.after_frame(self.net.as_mut());
     }
 
     /// Every node in run order (`executeFrame`'s loop). A write that changes what a Subflow or

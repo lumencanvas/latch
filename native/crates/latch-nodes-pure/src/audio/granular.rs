@@ -127,8 +127,10 @@ impl Granulars {
     }
 
     /// The loads as far as their answers go, each one that ends put in the cache if the cache
-    /// still has it (a load let go of while it ran isn't put back).
-    fn pump(&mut self, net: &mut dyn Net) {
+    /// still has it (a load let go of while it ran isn't put back). A file handed to the decoder
+    /// is decoded after the frame, so it's looked at again only at the next pump: the one after
+    /// the frame ([`Audio`]'s `after_frame`), or the next run's.
+    pub(super) fn pump(&mut self, net: &mut dyn Net) {
         let mut i = 0;
         while i < self.loads.len() {
             let ended = match self.loads[i].stage {
@@ -144,6 +146,7 @@ impl Granulars {
                     None => None,
                     Some(Fetched::Response { status, body, .. }) if (200.0..=299.0).contains(&status) => {
                         self.loads[i].stage = Stage::Decode(net.audio_decode(&body, DECODE_RATE));
+                        i += 1;
                         continue;
                     }
                     Some(Fetched::Response { status, .. }) => {

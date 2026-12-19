@@ -26,6 +26,10 @@ import { addFolder, joinPath, setPickedFolder } from './sfzManager'
 import { collectedLifecycles } from '@/engine/nodeState'
 import { runFrames } from '../../../../../tests/helpers/testNode'
 
+// It mocks bellows, Tone and the manager's kernel, so its runs aren't the app's: the stories' are
+// what the native replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
+
 // It mocks Tone, so its runs aren't the app's: the vector stories' (on tests/helpers/fakeAudio.ts)
 // are what the native replay checks.
 ;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()

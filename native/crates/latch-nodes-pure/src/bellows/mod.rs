@@ -26,6 +26,7 @@ pub mod prng;
 pub mod progressions;
 pub mod scales;
 pub mod sf2;
+pub mod sfz;
 pub mod voicelead;
 
 /// What reading a key of one of bellows' plain-object tables finds.

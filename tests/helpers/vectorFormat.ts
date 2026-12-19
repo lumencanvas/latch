@@ -347,6 +347,8 @@ export type NetCall =
   | ['audioDispose', string]
   /** An analysis node read (an FFT's bins, a meter's level), as fakeAudio.ts reads it. */
   | ['audioRead', string]
+  /** A file handed to `decodeAudioData`: its length in bytes, their FNV-1a, the rate (fakeDecode.ts). */
+  | ['audioDecode', number, number, number]
   /** `audioManager`'s microphone closed, and opened (refused with the error named, or null). */
   | ['micClose', string]
   | ['micOpen', string, string | null]

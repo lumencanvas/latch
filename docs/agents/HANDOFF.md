@@ -6,6 +6,44 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-19 (early morning): Bellows SoundFont, Bellows Granular and SFZ Instrument natively (branch `rust-rework`)
+
+- **Bellows SoundFont** (ecececd3): bellowsjs 1.0.0's SF2 reader and `samplerBankFromSf2` in
+  Rust (`latch-nodes-pure/src/bellows/sf2.rs`), and the soundfont manager on the shared kernel
+  (`audio/soundfont.rs`): a font by URL or library id, read, its presets listed in bank and
+  program order, the last four kept (LRU), each preset's bank sent to a kernel once. The stories
+  write SF2 files byte by byte (key and velocity splits, global zones, a stereo pair, loops and
+  offsets, 24-bit samples, ROM and missing samples, every malformed file bellows names).
+- **A host decode call** (e866d498): `decodeAudioData` is `Net::audio_decode` /
+  `audio_decoded`. The recorders' fake decodes WAV itself (`tests/helpers/fakeDecode.ts`: 8, 16,
+  24 and 32-bit integers, 32 and 64-bit floats, plain or extensible, resampled linearly) and
+  `latch_core::wav` is its twin number for number, so a recording logs only
+  `['audioDecode', bytes, fnv, rate]` and the replay decodes the same bytes. A native host gets a
+  WAV reader from it; other formats wait on a real decoder (symphonia, say), which can't be
+  bit-exact with a browser's anyway. Decodes land after the frame: shared modules got an
+  `after_frame` hook (`Shared::after_frame`, run after the nodes' own), which the engine and the
+  single-node runner call.
+- **Bellows Granular** (e866d498): a file fetched (or asked of the library), decoded at 48 kHz,
+  mixed to mono and cut to a minute, kept six deep across Stop (never one a node wants), its
+  grains sent once a kernel (`registerGrain` under the next channel's number), params ramped
+  live and the stepped ones set.
+- **SFZ Instrument** (this commit): bellowsjs' SFZ reader (`bellows/sfz.rs`: headers and their
+  inheritance, `#define` with its bounds, note names, comments, CR and CRLF lines) and
+  `samplerBankFromSfz`, with each sample fetched next to the .sfz in turn (the `url` crate
+  resolves them as `new URL` does) and decoded at the kernel's rate. A folder picked with the
+  node's button is the browser's: no native host has a folder picker, so only URLs load. Found
+  while writing its stories: bellows strips `//` comments anywhere on a line, so a sample written
+  as `sample=https://…` is the path `https:`, which resolves to the .sfz itself. Kept as it is.
+- **Checked**: SoundFont 83 frames, Granular 59, SFZ 63, all exact; every vector and flow
+  replays as before. Sabotages, batched: four on SoundFont (cache size, an evicted load's error,
+  the stereo pair's right half, the bank sent again), four on Granular (one, the cache keeping the
+  file a node wants, can't show with one node: its file is always the newest), four on SFZ, all
+  others caught.
+- **Counts**: 344 of 408 node types, 69 of 111 shipped flows (none of these is in a shipped flow
+  that has everything else native: air-harp's Granular also needs MediaPipe). Audio's left:
+  audio-player (Tone.Player's loading and transport, bellows' offline pitch shifter, PCM capture
+  for recording), audio-to-midi and stem-split (AI models).
+
 ## 2026-12-19 (after midnight): Particles, GPU Particles, Points and Gaussian Splat natively (branch `rust-rework`)
 
 - **Particles 3D** (c0e477d5): three.quarks 0.18.0's systems as the node builds them

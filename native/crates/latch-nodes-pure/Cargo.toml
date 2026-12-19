@@ -15,3 +15,5 @@ hackbuild-biosignal.workspace = true
 latch-voice.workspace = true
 
 serde_json.workspace = true
+# SFZ Instrument's samples, resolved next to the .sfz as `new URL` resolves them.
+url = "2"

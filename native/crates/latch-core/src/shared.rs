@@ -38,6 +38,10 @@ pub trait Shared: Any + Send {
     /// frame (bellows' clock timer, which schedules notes ahead). `now_ms` as in
     /// [`Shared::between_frames`]. A replay calls it once a frame, after the audio clock moves.
     fn frame_start(&mut self, _net: &mut dyn Net, _now_ms: f64) {}
+    /// After the frame's nodes' [`crate::Node::after_frame`]: what the app's promises finish for
+    /// a module's loads once the frame is over (a decoded file). A single node's runner calls it
+    /// right after the node's, as the stories settle it.
+    fn after_frame(&mut self, _net: &mut dyn Net) {}
     /// Work Stop set going is still running (a board's cleanup draining before its port
     /// closes): a live host keeps calling [`Shared::between_frames`] until it isn't.
     fn busy(&self) -> bool {
@@ -108,6 +112,10 @@ impl SharedState {
 
     pub fn frame_start(&mut self, net: &mut dyn Net, now_ms: f64) {
         self.items.iter_mut().for_each(|(_, s)| s.frame_start(net, now_ms));
+    }
+
+    pub fn after_frame(&mut self, net: &mut dyn Net) {
+        self.items.iter_mut().for_each(|(_, s)| s.after_frame(net));
     }
 
     pub fn busy(&self) -> bool {

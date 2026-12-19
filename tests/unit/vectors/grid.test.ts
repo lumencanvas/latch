@@ -451,7 +451,7 @@ describe('vector grid tables', () => {
  * page: each would need its own copy of bellowsjs, thousands of imports. Their stories
  * (`node.vectors.ts`) take them through odd values instead.
  */
-const KERNEL_NODES = ['bellows-instrument', 'synth', 'poly-voice', 'bellows-delay', 'bellows-dynamics', 'bellows-eq', 'bellows-filter', 'bellows-modulation', 'bellows-reverb', 'bellows-saturator', 'bellows-spectral', 'bellows-workstation', 'bellows-speak', 'bellows-singer', 'bellows-beatbox', 'bellows-vocal-keys', 'bellows-mouth-voice', 'bellows-soundfont', 'bellows-granular']
+const KERNEL_NODES = ['bellows-instrument', 'synth', 'poly-voice', 'bellows-delay', 'bellows-dynamics', 'bellows-eq', 'bellows-filter', 'bellows-modulation', 'bellows-reverb', 'bellows-saturator', 'bellows-spectral', 'bellows-workstation', 'bellows-speak', 'bellows-singer', 'bellows-beatbox', 'bellows-vocal-keys', 'bellows-mouth-voice', 'bellows-soundfont', 'bellows-granular', 'sfz-instrument']
 
 /**
  * Nodes left to their stories (their generated cases skipped): CLASP Connection dials on its own

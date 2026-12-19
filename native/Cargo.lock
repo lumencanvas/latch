@@ -2777,6 +2777,7 @@ dependencies = [
  "latch-value",
  "latch-voice",
  "serde_json",
+ "url",
 ]
 
 [[package]]
