@@ -7299,8 +7299,11 @@ Detects 33 body pose landmarks from a video feed using MediaPipe Pose. Provides 
   - `rightHip` data
   - `detected` boolean
   - `loading` boolean
+  - `people` data: Everyone in view, up to Max people: a list of { id, landmarks, worldLandmarks, x, y, size }. An id stays with its person
+  - `count` number: How many people are in view
 - Controls:
   - `enabled` (toggle; default `true`)
+  - `maxPeople` (slider; default `1`; 1 to 6): How many bodies to follow; each one more costs frame time. The People output lists them all, the other outputs follow one
   - `showOverlay` (toggle; default `true`)
   - `vizMode` (select; default `skeleton`; one of `skeleton` (Skeleton), `points` (Points), `bbox` (Bounding Box))
   - `overlayColor` (color; default `#00ff00`)
@@ -7310,6 +7313,7 @@ Detects 33 body pose landmarks from a video feed using MediaPipe Pose. Provides 
 - Tips:
   - Enable "Fade by Visibility" to make occluded or low-confidence landmarks less prominent in the overlay.
   - Use the individual joint outputs like leftWrist directly instead of parsing the full landmarks array.
+  - For several people, raise Max People and read the People output: Object Get with the path "[0].worldLandmarks" is the first person in view, ready for Body → Avatar.
 
 ### `mediapipe-segmentation` (Selfie Segmentation)
 

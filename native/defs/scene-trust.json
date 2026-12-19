@@ -1189,6 +1189,7 @@
 {"node":"mediapipe-object","control":{"id":"lineWidth","type":"slider"},"presettable":true},
 {"node":"mediapipe-object","control":{"id":"showLabels","type":"toggle"},"presettable":true},
 {"node":"mediapipe-pose","control":{"id":"enabled","type":"toggle"},"presettable":true},
+{"node":"mediapipe-pose","control":{"id":"maxPeople","type":"slider"},"presettable":true},
 {"node":"mediapipe-pose","control":{"id":"showOverlay","type":"toggle"},"presettable":true},
 {"node":"mediapipe-pose","control":{"id":"vizMode","type":"select"},"presettable":true},
 {"node":"mediapipe-pose","control":{"id":"overlayColor","type":"color"},"presettable":true},

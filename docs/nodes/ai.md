@@ -884,6 +884,7 @@ Detects 33 body pose landmarks from a video feed using MediaPipe Pose. Provides 
 **Tips:**
 - Enable "Fade by Visibility" to make occluded or low-confidence landmarks less prominent in the overlay.
 - Use the individual joint outputs like leftWrist directly instead of parsing the full landmarks array.
+- For several people, raise Max People and read the People output: Object Get with the path "[0].worldLandmarks" is the first person in view, ready for Body → Avatar.
 
 **Works well with:** [Webcam](./inputs.md#webcam), [Hand Tracking](#hand-tracking), [Face Mesh](#face-mesh), [Shader](./visual.md#shader)
 
@@ -919,12 +920,15 @@ Detects 33 body pose landmarks from a video feed using MediaPipe Pose. Provides 
 | `rightHip` | `data` | Right Hip |
 | `detected` | `boolean` | Detected |
 | `loading` | `boolean` | Loading |
+| `people` | `data` | People: Everyone in view, up to Max people: a list of { id, landmarks, worldLandmarks, x, y, size }. An id stays with its person |
+| `count` | `number` | Count: How many people are in view |
 
 ### Controls
 
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
 | `enabled` | `toggle` | `true` |  | Enabled |
+| `maxPeople` | `slider` | `1` | 1 – 6, step 1 | Max People: How many bodies to follow; each one more costs frame time. The People output lists them all, the other outputs follow one |
 | `showOverlay` | `toggle` | `true` |  | Overlay |
 | `vizMode` | `select` | `skeleton` | `skeleton`, `points`, `bbox` | Style |
 | `overlayColor` | `color` | `#00ff00` |  | Color |
