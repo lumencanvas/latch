@@ -72,6 +72,9 @@ const CASES: &[(&str, Held)] = &[
     // the scattered one differs, because its hash (fract(sin(x) * 43758.5453) at x near 10^5)
     // follows the GPU's sin, which Chrome's GPU gets wrong by up to 0.025 there (measured), so its
     // scatter is that GPU's own and no emulation reproduces it.
+    // A fine checker shown small (a floor into the distance, a small card): drawn from the map's
+    // mips as WebGL's are (182.85‰ past 1 without them).
+    ("mipmaps", Held { past1: 7.0, past8: 6.5 }),
     ("depthPoints", Held { past1: 18.0, past8: 17.0 }),
     ("splats", Held { past1: 320.0, past8: 260.0 }),
     ("particles", Held { past1: 17.5, past8: 16.5 }),

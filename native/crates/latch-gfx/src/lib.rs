@@ -25,6 +25,8 @@ pub mod hdr;
 pub mod image_fx_lut;
 pub mod image_loader;
 pub mod lut;
+#[cfg(feature = "gpu")]
+mod mips;
 pub mod nodes;
 pub mod outputs;
 mod overlay;

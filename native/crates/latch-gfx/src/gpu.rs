@@ -32,7 +32,7 @@ use latch_value::Value;
 use latch_value::number::to_int32;
 use std::collections::HashMap;
 
-const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
+pub(crate) const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
 /// One triangle over the target. `uv` is (0, 0) at the bottom left, as on three's plane; y is
 /// flipped so texel row 0 is v = 0.

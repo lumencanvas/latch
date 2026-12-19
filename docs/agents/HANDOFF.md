@@ -82,8 +82,11 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 - **Material maps** (a2a1b991): a texture on a wire into a material is latch-gfx's own texture,
   wrapped for three.c with no copy (`t3_texture_from_wgpu` over latch-three's handles), sampled raw
   as the app's `CanvasTexture` (row 0 the bottom on both sides, so no flip). Pixel case `maps`:
-  inside, texel for texel; the differences are outlines. No mipmaps natively (one level): a map
-  shown much smaller than its size will alias where Chrome's doesn't.
+  inside, texel for texel; the differences are outlines. A map whose min filter reads mips (the
+  app's `CanvasTexture`, not a video's) is drawn from a mipmapped copy, its levels made each draw
+  as WebGL's `generateMipmap` makes them at each upload (latch-gfx `mips.rs`: a 2 × 2 box per
+  level, in stored values). Pixel case `mipmaps` (a fine checker on a floor into the distance):
+  5.69‰ past 1, 182.85‰ without the mips.
 - **Heightfield 3D** (0666e65d): three.c has no displacement or bump map, so they are LATCH
   extensions written as r187 builds them (`heightfield`, and `heightwire` without the bump, as
   r187 drops the bump for wireframes; WebGL keeps it). The host fills each material's map and
@@ -171,7 +174,7 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
   an f32 emulation: given that GPU's sin, the hash is Chrome's on all 576 points; no emulation
   of the sin matches). The app's scatter is a per-GPU pattern even between browsers.
 
-Next: mipmaps for wired maps, splats' spherical harmonics; Render 3D's depth after his call on the app's fix;
+Next: splats' spherical harmonics, 3D Model's textures (three's ImageBitmapLoader path); Render 3D's depth after his call on the app's fix;
 Sound City waits on the audio host (his call).
 
 ## 2026-12-19 (late morning): Audio Player natively (branch `rust-rework`)

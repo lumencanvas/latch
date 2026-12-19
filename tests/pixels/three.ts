@@ -272,6 +272,27 @@ const CASES: Record<string, () => Case> = {
     scene.add(new THREE.AmbientLight(0xffffff, 0.6), r().createDirectionalLight(0xffffff, 1.2, [2, 3, 4], false))
     return { scene, camera: camera([0, 0, 3.2]), picture }
   },
+  // A wired map shown far smaller than its size: a fine checker on a floor running into the distance and on a small
+  // card, which WebGL draws from the map's mips (a CanvasTexture's LinearMipmapLinear) and which alias without them.
+  mipmaps: () => {
+    const picture = document.createElement('canvas')
+    picture.width = picture.height = 256
+    const g = picture.getContext('2d')!
+    for (let y = 0; y < 256; y += 4) {
+      for (let x = 0; x < 256; x += 4) {
+        g.fillStyle = (x + y) % 8 === 0 ? '#f2f2f2' : x < 128 ? '#c0392b' : '#1f4e8c'
+        g.fillRect(x, y, 4, 4)
+      }
+    }
+    const map = new THREE.CanvasTexture(picture)
+    const scene = scene3d('#101018', false)
+    const floor = new THREE.MeshBasicMaterial({ map })
+    const card = new THREE.MeshBasicMaterial({ map })
+    const ground = mesh(new THREE.PlaneGeometry(6, 14), floor, [0, -0.8, -5])
+    ground.rotation.x = -Math.PI / 2
+    scene.add(ground, mesh(new THREE.PlaneGeometry(0.5, 0.5), card, [1.1, 0.6, 0]))
+    return { scene, camera: camera([0, 0, 3.2]), picture }
+  },
   // Heightfield 3D: a grid lifted by a picture's brightness (displacementMap) and lit through it (bumpMap), built
   // as the node builds it; `heightfield-wire` is Neon Hills' Wireframe.
   heightfield: () => {

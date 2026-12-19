@@ -26,9 +26,10 @@
 //! programs with on first use. Particles 3D's three.quarks batches are InstancedMeshes of the
 //! quad, each particle a copy, drawn by the `quarks` extension (quarks' `SpriteBatch` shader) with
 //! the node's sprite. A texture on a wire into a material is the renderer's own texture,
-//! wrapped for three.c (`t3_texture_from_wgpu`) and sampled as the app's `CanvasTexture`. Not
-//! drawn yet, each said once: a material three.c has no program for (other `ShaderMaterial`s:
-//! Depth to 3D's points), textures not from a wire, light, env and clearcoat
+//! wrapped for three.c (`t3_texture_from_wgpu`) and sampled as the app's `CanvasTexture`; one
+//! whose min filter reads mips is a mipmapped copy, its levels made each draw ([`crate::mips`]).
+//! Not drawn yet, each said once: a material three.c has no program for (other
+//! `ShaderMaterial`s), textures not from a wire, light, env and clearcoat
 //! maps, ambient occlusion, and Render 3D's depth texture.
 
 use latch_core::gfx::ThreeDraw;
@@ -280,6 +281,9 @@ struct Geo {
 struct Tx {
     src: wgpu::Texture,
     ptr: *mut t3_texture,
+    /// The mipmapped copy three.c samples, for a map whose min filter reads mips
+    /// ([`crate::mips`]): filled from `src` before each draw.
+    mips: Option<wgpu::Texture>,
 }
 
 /// The renderer's textures by name, as a draw finds them (`gpu::Renderer`'s, handles cloned).
@@ -330,6 +334,9 @@ pub(crate) struct Host {
     envs: crate::env3d::Envs,
     /// Render 3D's post effects, made on the first draw with them.
     fx: Option<crate::fx3d::Fx>,
+    /// The mip chains' generator, and the device and queue this draw has (for a map's chain).
+    mips: Option<crate::mips::Mips>,
+    gpu: Option<(wgpu::Device, wgpu::Queue)>,
 }
 
 // Safety: three.c's objects are reached only through the host, by whoever holds it, and every
@@ -465,6 +472,8 @@ impl Host {
             said: HashSet::new(),
             envs: crate::env3d::Envs::new(),
             fx: None,
+            mips: None,
+            gpu: None,
         }
     }
 
@@ -521,6 +530,7 @@ impl Host {
     ) -> Option<wgpu::Texture> {
         let _one = THREE_C.lock().unwrap_or_else(|e| e.into_inner());
         self.pictures = pictures;
+        self.gpu = Some((device.clone(), queue.clone()));
         if d.effects.as_ref().is_some_and(|e| e.ao.is_some()) {
             self.say("Render 3D's ambient occlusion isn't drawn natively yet".into());
         }
@@ -534,6 +544,14 @@ impl Host {
         let mut seen = HashSet::new();
         let scene = self.object(d.three, d.scene, &mut seen)?;
         let camera = self.object(d.three, d.camera, &mut seen)?;
+        // The mipmapped maps' chains, from this frame's pictures (as the app's maps upload).
+        let chains: Vec<_> = self.textures.values().filter_map(|t| Some((t.src.clone(), t.mips.clone()?))).collect();
+        if !chains.is_empty() {
+            let mips = self.mips.get_or_insert_with(|| crate::mips::Mips::new(device));
+            for (src, dst) in &chains {
+                mips.fill(device, queue, src, dst);
+            }
+        }
         // Safety: live objects this host made; the renderer is ours.
         unsafe {
             if (*scene).type_ != T3_SCENE {
@@ -1500,20 +1518,33 @@ impl Host {
             return None;
         };
         let (src, view) = self.pictures.get(name)?.clone();
-        if self.textures.get(&id).is_some_and(|t| t.src != src) {
+        // WebGL makes mips when the min filter reads them and `generateMipmaps` is on (three's
+        // `textureNeedsGenerateMipmaps`; WebGL 2 any size): a canvas's map, not a video's.
+        let mipmapped = matches!(num(item.get("minFilter"), 1008.0) as u32, 1004 | 1005 | 1007 | 1008)
+            && flag(item.get("generateMipmaps"), true)
+            && src.width().max(src.height()) > 1;
+        if self.textures.get(&id).is_some_and(|t| t.src != src || t.mips.is_some() != mipmapped) {
             let t = self.textures.remove(&id).expect("there");
             // Safety: our hold, given up once (three.c keeps it while a material holds it).
             unsafe { t3_release(t.ptr as *mut c_void) };
         }
         if let std::collections::hash_map::Entry::Vacant(e) = self.textures.entry(id) {
+            let mips = match (&self.gpu, mipmapped) {
+                (Some((device, _)), true) => Some(crate::mips::Mips::texture(device, src.width(), src.height())),
+                _ => None,
+            };
+            let (texture, view) = match &mips {
+                Some(m) => (m.clone(), m.create_view(&Default::default())),
+                None => (src.clone(), view),
+            };
             // Safety: handles three.c owns from here (it releases them with the texture).
             let ptr = unsafe {
                 t3_texture_from_wgpu(
-                    texture_handle(&src) as *mut c_void,
+                    texture_handle(&texture) as *mut c_void,
                     texture_view_handle(&view) as *mut c_void,
-                    src.width() as i32,
-                    src.height() as i32,
-                    1,
+                    texture.width() as i32,
+                    texture.height() as i32,
+                    texture.mip_level_count() as i32,
                     false,
                     true,
                 )
@@ -1521,7 +1552,7 @@ impl Host {
             if ptr.is_null() {
                 return None;
             }
-            e.insert(Tx { src, ptr });
+            e.insert(Tx { src, ptr, mips });
         }
         let ptr = self.textures[&id].ptr;
         let g = |k: &str| item.get(k);
