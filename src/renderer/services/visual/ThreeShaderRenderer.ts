@@ -762,6 +762,11 @@ export class ThreeShaderRenderer {
             const last = this.previewReadbackAt.get(targetCanvas)
             if (last !== undefined && now - last < 1000 / PREVIEW_READBACK_FPS) return
             this.previewReadbackAt.set(targetCanvas, now)
+            // A thumbnail is far smaller than what it shows: shrink it on the GPU and skip the readback.
+            if (target.width > width && target.height > height) {
+              this.copyViaCanvas(texture, ctx, width, height)
+              return
+            }
           }
 
           // Read pixels from render target
@@ -871,6 +876,13 @@ export class ThreeShaderRenderer {
     const h = size?.height ?? 0
     if (!w || !h) return false
 
+    fit(w, h)
+    this.copyViaCanvas(texture, ctx, w, h)
+    return true
+  }
+
+  /** Draws a texture into this renderer's own canvas at w × h, then into a 2D canvas. No readPixels. */
+  private copyViaCanvas(texture: THREE.Texture, ctx: CanvasRenderingContext2D, w: number, h: number): void {
     if (!this.blitMaterial) {
       this.blitMaterial = new THREE.ShaderMaterial({
         vertexShader: EFFECT_VERTEX_SHADER,
@@ -895,11 +907,9 @@ export class ThreeShaderRenderer {
     this.renderer.setViewport(0, 0, cw, ch)
     this.blitMaterial.uniforms.map.value = null
 
-    fit(w, h)
     ctx.clearRect(0, 0, w, h)
     // GL's viewport sits at the bottom left; the canvas copy reads top-down.
     ctx.drawImage(this.canvas, 0, ch - h, w, h, 0, 0, w, h)
-    return true
   }
 
   /**

@@ -113,7 +113,7 @@ const definition: NodeDefinition = {
   },
 }
 
-/** Looks a second when following several people. */
+/** Most looks a second when following several people; fewer where a look takes long (see below). */
 const GROUP_RATE = 15
 
 interface PoseNodeState {
@@ -121,6 +121,8 @@ interface PoseNodeState {
   maxPeople: number
   last?: PoseResult | null
   lookedAt?: number
+  /** How long a look takes here, in seconds. */
+  cost?: number
   videoTime?: number
 }
 
@@ -182,12 +184,16 @@ export const mediapipePoseExecutor: NodeExecutorFn = async (ctx: ExecutionContex
     state.maxPeople = maxPeople
     // The Pose nodes share one landmarker: it looks for as many as the node that wants the most.
     const most = Math.max(...Array.from(poseNodeStates.entries(), ([, s]) => s.maxPeople))
-    // Looking for several people costs far more than one, so it waits for a new camera frame and runs at
-    // most GROUP_RATE times a second. One person is looked for on every frame, as before.
+    // Looking for several people costs far more than one, so it waits for a new camera frame, runs at
+    // most GROUP_RATE times a second, and takes at most half the time: a slow machine would look on
+    // every frame and draw nothing else. One person is looked for on every frame, as before.
     const since = ctx.totalTime - (state.lookedAt ?? -1)
-    const wait = most > 1 && state.last && since >= 0 && (since < 1 / GROUP_RATE || videoInput.currentTime === state.videoTime)
+    const wait = most > 1 && state.last && since >= 0 && (since < Math.max(1 / GROUP_RATE, 2 * (state.cost ?? 0)) || videoInput.currentTime === state.videoTime)
+    const began = performance.now()
     const result = wait ? state.last : await mediaPipeService.detectPose(videoInput, ctx.totalTime * 1000, most)
     if (!wait) {
+      // Loading the model is no look, and one slow look shouldn't hold back the next for long.
+      state.cost = Math.min(0.1, (performance.now() - began) / 1000)
       state.last = result
       state.lookedAt = ctx.totalTime
       state.videoTime = videoInput.currentTime

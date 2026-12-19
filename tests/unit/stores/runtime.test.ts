@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest'
+import { computed } from 'vue'
 import { setActivePinia, createPinia } from 'pinia'
 import { useRuntimeStore } from '@/stores/runtime'
 
@@ -46,5 +47,35 @@ describe('runtime store node error metrics', () => {
 
     expect(store.getNodeMetrics('n2')?.lastError).toBe('oops')
     expect(store.getNodeMetrics('n2')?.errorCount).toBe(1)
+  })
+})
+
+describe('runtime store reads', () => {
+  beforeEach(() => setActivePinia(createPinia()))
+
+  it('wake for their own node only, and for its errors and a clear', () => {
+    const store = useRuntimeStore()
+    store.updateNodeMetrics('a', { lastExecutionTime: 1 })
+    let runs = 0
+    const error = computed(() => { runs++; return store.getNodeMetrics('a')?.lastError ?? null })
+    expect(error.value).toBeNull()
+
+    store.updateNodeMetrics('b', { lastExecutionTime: 1 })
+    store.updateNodeMetrics('b', { lastExecutionTime: 2 })
+    expect(error.value).toBeNull()
+    expect(runs).toBe(1)
+
+    store.setNodeError('a', 'boom')
+    expect(error.value).toBe('boom')
+    store.updateNodeMetrics('a', { lastExecutionTime: 2 })
+    expect(error.value).toBeNull()
+  })
+
+  it('wake when a node reports for the first time', () => {
+    const store = useRuntimeStore()
+    const time = computed(() => store.getNodeMetrics('late')?.executionTime ?? null)
+    expect(time.value).toBeNull()
+    store.updateNodeMetrics('late', { lastExecutionTime: 3 })
+    expect(time.value).toBe(3)
   })
 })

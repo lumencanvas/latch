@@ -60,8 +60,8 @@ export const useRuntimeStore = defineStore('runtime', {
     recentErrors: (state) => state.errors.slice(-10),
 
     getNodeMetrics: (state) => (nodeId: string): NodeMetrics | undefined => {
-      // Reference nodeMetricsVersion to ensure reactivity
-      void state.nodeMetricsVersion
+      // The map is reactive per key, so a reader wakes for its own node only. Reading
+      // nodeMetricsVersion here woke every node for every node, each frame.
       return state.nodeMetrics.get(nodeId)
     },
   },
