@@ -6,6 +6,52 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-19 (after midnight): Particles, GPU Particles, Points and Gaussian Splat natively (branch `rust-rework`)
+
+- **Particles 3D** (c0e477d5): three.quarks 0.18.0's systems as the node builds them
+  (`latch_core::three::particles`): cone, sphere and point emitters drawing `Math.random` in
+  quarks' order, the looping emission and its waiting count (what Burst adds to), colour and size
+  over life, gravity kept at world down from a turned emitter, one sprite batch per blending
+  whose instance buffer doubles as particles outgrow it. A new system steps twice in its first
+  frame, as quarks' renderer re-adds it inside its own `forEach`. spark-fountain-3d replays whole.
+- **GPU Particles and Points 3D** (a257dd24): GPU Particles runs its presets on the CPU, as the
+  app does without WebGPU (up to 20,000; a custom WGSL kernel says it needs WebGPU), each build
+  landing the frame after it starts; Points 3D draws its buffer or a list through one interleaved
+  attribute with its dot texture (`three::points`). The recorders hash a float buffer's numbers
+  past 48 (`$f32`), as a geometry's are. Points' colour is within 4 ulps (`Math.pow`, sRGB to
+  linear), like the other 3D nodes. New flow `native/flows/gpu-points.latch`.
+- **Gaussian Splat** (03a40039): files are read by **spark-lib**, the Rust Spark's wasm is built
+  from (MIT, sparkjsdev/spark at v2.4.0, ffe210dc), so counts and errors ("Unknown file type",
+  "Invalid PLY file") are Spark's own; the node (`latch-net/src/splat.rs`) runs loads as Spark
+  does: a URL through one of four workers (a fifth waits, a superseded load holds its worker until
+  its fetch ends), a data: URL read in place, a library file looked up and fetched first. Its
+  group is live (`Three::live`): Group 3D now holds such an object as it is rather than a copy, as
+  the app's does. The recorders run Spark's inline worker in the test's own thread
+  (`tests/helpers/fakeWorker.ts`, `prepareSpark()`); the grid's `letGo` rejects the fetches of
+  loads that were still waiting for a worker; the flows' library answers samples from the site
+  (`getAssetUrl` mocked in flows.test.ts) and `latch-core/src/samples.json` (kept equal to
+  `SAMPLES` by `tests/unit/vectors/samples.test.ts`) gives the native host the same table. New
+  flow `native/flows/splats.latch` (the sample by id and by URL, a 404, a missing id, a data: SPZ,
+  Group 3D, a wrong format, Stop, a delete, a clear). Natively there's no progress percent and a
+  library file's name isn't known (pick a format for .splat/.ksplat library files); nothing draws
+  splats yet: three.c has none, so the GPU host's draw will need its own splat pass.
+- **What the whole suite's recording showed** (fixed in the next commit): GPU Particles' `gpu.test.ts`
+  (a fake WebGPU device) and Gaussian Splat's `node.test.ts` (a stand-in for Spark) were recorded
+  once their nodes were in `ported.json`; both skip recording now. And since the flows' recorder
+  serves `/samples/` paths to a plain `fetch`, gallery-midi-file-song's two MIDI File Players
+  really load and play the song in its recording (before, the fetch never settled); the replay's
+  host answers such a fetch from the site too, and the flow replays exactly, all 4,200 outputs.
+- **Checked**: Particles 3D, GPU Particles (2,393 frames), Points 3D (809) and Splat 3D (495) and
+  the gpu-points, particles, splats, spark-fountain-3d and splat-galaxy flows replay exactly or
+  within their ulps. Sabotages: four on GPU Particles and Points, four on Splat 3D (worker count,
+  the old splats kept while a new source loads, Group 3D copying a live group, the tint's
+  conversion), all caught.
+- **Counts**: 341 of 408 node types, 69 of 111 shipped flows. What's left that finishes a flow
+  without a call of his: none. Every remaining flow needs MediaPipe, an AI model (N7), avatars,
+  OpenCV (decision 7), WebXR, ffmpeg or video recording. Next: nodes that finish no flow yet but
+  need no decision (the audio decode path: bellows-granular, audio-player; depth-mesh-3d), then
+  the GPU host's draw.
+
 ## 2026-12-19 (morning): Clip Player and 3D Model natively (branch `rust-rework`)
 
 - **Clip Player** (15892fb4): three r187's AnimationMixer, actions and PropertyBinding in

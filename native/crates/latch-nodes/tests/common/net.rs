@@ -1001,6 +1001,11 @@ impl Net for RecordedNet {
     }
 
     fn fetch(&mut self, r: Request) -> Ticket {
+        // A flow's sample fetched by its path (MIDI File Player's `fetch('/samples/…')`): the
+        // site's file, as the flows' recorder answers it.
+        if self.site.is_some() && r.url.starts_with("/samples/") {
+            return self.fetch_file(r);
+        }
         let n = self.fetches.len();
         self.fetches.push(None);
         let body = r.body.map_or(Value::Undefined, Value::Str);

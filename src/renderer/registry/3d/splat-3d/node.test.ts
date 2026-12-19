@@ -7,6 +7,10 @@ import * as THREE from 'three'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
 import { isLive } from '../liveObjects'
 
+// It stands a fake in for Spark, so its runs aren't the app's: the stories' (on Spark itself) are
+// what the native replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
+
 const h = vi.hoisted(() => ({
   lib: null as unknown,
   libError: null as string | null,
