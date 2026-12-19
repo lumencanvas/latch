@@ -832,15 +832,21 @@ fx_nodes! {
 /// parameter's value), which V8 takes from the platform's libm: Linux's and macOS's differ by an
 /// ulp on some (note 63's 311.12698372208087 Hz is ...809 on Linux), and `js_pow` is musl's. So
 /// what they send the kernel is compared within a few ulps, as their outputs would be.
+///
+/// The voices sing a phrase's pitches as bends from its first, `12 * log2(hz / openHz)`, each
+/// frequency from `Math.pow`: a frequency an ulp apart on Linux moves a bend of under a semitone by
+/// tens of ulps (Beatbox's hum of -0.7891140576904584 is ...624 there). So their bends are compared
+/// within a relative 1e-12 instead.
+const VOICE: Parity = Parity::Relative(1e-12);
 const OWN: &[Ported] = &[
     Ported::new::<AudioOutput>("audio-output").no_outputs("it plays through the master").parity(Parity::Ulps(4)),
     Ported::new::<BellowsInstrument>("bellows-instrument").parity(Parity::Ulps(4)),
     Ported::new::<Synth>("synth").parity(Parity::Ulps(4)),
     Ported::new::<PolyVoice>("poly-voice").parity(Parity::Ulps(4)),
-    Ported::new::<BellowsSpeak>("bellows-speak"),
-    Ported::new::<BellowsSinger>("bellows-singer"),
-    Ported::new::<BellowsBeatbox>("bellows-beatbox"),
-    Ported::new::<BellowsVocalKeys>("bellows-vocal-keys"),
+    Ported::new::<BellowsSpeak>("bellows-speak").parity(VOICE),
+    Ported::new::<BellowsSinger>("bellows-singer").parity(VOICE),
+    Ported::new::<BellowsBeatbox>("bellows-beatbox").parity(VOICE),
+    Ported::new::<BellowsVocalKeys>("bellows-vocal-keys").parity(VOICE),
     Ported::new::<BellowsDelay>("bellows-delay").parity(Parity::Ulps(4)),
     Ported::new::<BellowsDynamics>("bellows-dynamics").parity(Parity::Ulps(4)),
     Ported::new::<BellowsEq>("bellows-eq").parity(Parity::Ulps(4)),
