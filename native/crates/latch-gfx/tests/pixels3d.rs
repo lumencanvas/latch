@@ -48,6 +48,9 @@ const CASES: &[(&str, Held)] = &[
     // Every line where Chrome's is, at its colour (159 at its centre in both), but WebGL's lines (ANGLE) and wgpu's
     // (Metal) cover a multisampled pixel differently (85/159/85 across a line against 116/140/84), and the grid is
     // mostly line edges.
+    // Inside, every texel as Chrome samples it; the plane's edges lie on pixel boundaries, where the two MSAAs split
+    // a pixel differently (all of it past 8 is the plane's and the box's outlines).
+    ("maps", Held { past1: 22.5, past8: 15.5 }),
     ("wireframe", Held { past1: 260.0, past8: 225.0 }),
     ("clear", Held { past1: 120.0, past8: 100.0 }),
 ];
@@ -87,6 +90,13 @@ fn render_3d_matches_the_app() {
         let json: serde_json::Value =
             serde_json::from_slice(&std::fs::read(dir.join(format!("{name}.json"))).expect("the case's json")).unwrap();
         let expected = std::fs::read(dir.join(format!("{name}.rgba"))).expect("the case's pixels");
+        // A picture on a wire the scene's textures show, as the renderer's texture `px-<name>`.
+        if let Some([w, h]) =
+            json["picture"].as_array().map(|s| [s[0].as_u64().unwrap() as u32, s[1].as_u64().unwrap() as u32])
+        {
+            let rgba = std::fs::read(dir.join(format!("{name}.picture.rgba"))).expect("the case's picture");
+            r.upload(&format!("px-{name}"), w, h, &rgba);
+        }
         let mut three = Three::default();
         let mut ids = Ids::default();
         let scene = three.load(&tagged(&json["scene"]), &mut ids).expect("the scene");

@@ -28,7 +28,7 @@
 use latch_core::gfx::ThreeDraw;
 use latch_core::three::{Item, Three, id_of};
 use latch_three::sys::*;
-use latch_three::webgpu::{DeviceHandle, ffi, release_texture_view, texture_view_handle};
+use latch_three::webgpu::{DeviceHandle, ffi, release_texture_view, texture_handle, texture_view_handle};
 use latch_value::Value;
 use latch_value::number::to_number;
 use std::collections::{HashMap, HashSet};
@@ -81,6 +81,26 @@ struct Geo {
     ptr: *mut t3_geometry,
 }
 
+/// A texture item a material samples: three.c's texture over the renderer's texture it shows.
+struct Tx {
+    src: wgpu::Texture,
+    ptr: *mut t3_texture,
+}
+
+/// The renderer's textures by name, as a draw finds them (`gpu::Renderer`'s, handles cloned).
+pub(crate) type Pictures = HashMap<String, (wgpu::Texture, wgpu::TextureView)>;
+
+/// The material maps three.c samples: the item's key, three.c's slot.
+const MAP_SLOTS: [(&str, t3_map_slot); 7] = [
+    ("map", T3_MAP),
+    ("normalMap", T3_NORMAL_MAP),
+    ("aoMap", T3_AO_MAP),
+    ("emissiveMap", T3_EMISSIVE_MAP),
+    ("roughnessMap", T3_ROUGHNESS_MAP),
+    ("metalnessMap", T3_METALNESS_MAP),
+    ("alphaMap", T3_ALPHA_MAP),
+];
+
 pub(crate) struct Host {
     _device: DeviceHandle,
     r: *mut t3_renderer,
@@ -89,6 +109,10 @@ pub(crate) struct Host {
     objects: HashMap<u32, Obj>,
     materials: HashMap<u32, Mat>,
     geometries: HashMap<u32, Geo>,
+    /// Texture items by id.
+    textures: HashMap<u32, Tx>,
+    /// The renderer's textures during a draw.
+    pictures: Pictures,
     said: HashSet<String>,
     /// Environment 3D's PMREMs (`Gfx::three_environment`).
     envs: crate::env3d::Envs,
@@ -188,6 +212,8 @@ impl Host {
             objects: HashMap::new(),
             materials: HashMap::new(),
             geometries: HashMap::new(),
+            textures: HashMap::new(),
+            pictures: HashMap::new(),
             said: HashSet::new(),
             envs: crate::env3d::Envs::new(),
             fx: None,
@@ -242,8 +268,10 @@ impl Host {
         d: &ThreeDraw<'_>,
         w: u32,
         h: u32,
+        pictures: Pictures,
     ) -> Option<wgpu::Texture> {
         let _one = THREE_C.lock().unwrap_or_else(|e| e.into_inner());
+        self.pictures = pictures;
         if d.effects.as_ref().is_some_and(|e| e.ao.is_some()) {
             self.say("Render 3D's ambient occlusion isn't drawn natively yet".into());
         }
@@ -363,6 +391,18 @@ impl Host {
             if let Some(m) = self.materials.remove(&id) {
                 // Safety: our hold on it, given up once.
                 unsafe { t3_release(m.ptr as *mut c_void) };
+            }
+        }
+        let textures: Vec<u32> = self
+            .textures
+            .keys()
+            .copied()
+            .filter(|id| three.get(*id).is_none_or(|i| !i.kind.ends_with("Texture")))
+            .collect();
+        for id in textures {
+            if let Some(t) = self.textures.remove(&id) {
+                // Safety: our hold on it, given up once.
+                unsafe { t3_release(t.ptr as *mut c_void) };
             }
         }
         let geometries: Vec<u32> =
@@ -685,14 +725,30 @@ impl Host {
                 t3_material_set_extension(ptr, if glow { c"glow".as_ptr() } else { std::ptr::null() });
             }
         }
-        const MAPS: [&str; 15] = [
-            "map",
-            "normalMap",
-            "roughnessMap",
-            "metalnessMap",
-            "emissiveMap",
-            "alphaMap",
-            "aoMap",
+        // The maps three.c samples, each the renderer's texture the item shows (`map_texture`'s
+        // `CanvasTexture` over a texture on a wire); the rest said.
+        let mut key = key;
+        for (k, slot) in MAP_SLOTS {
+            let t = id_of(item.get(k)).and_then(|t| self.texture(three, t));
+            key.push(i64::from(t.is_some()));
+            // Safety: a live material; a live texture of ours, or none.
+            unsafe {
+                let now = match slot {
+                    T3_MAP => (*ptr).map,
+                    T3_NORMAL_MAP => (*ptr).normal_map,
+                    T3_AO_MAP => (*ptr).ao_map,
+                    T3_EMISSIVE_MAP => (*ptr).emissive_map,
+                    T3_ROUGHNESS_MAP => (*ptr).roughness_map,
+                    T3_METALNESS_MAP => (*ptr).metalness_map,
+                    _ => (*ptr).alpha_map,
+                };
+                let t = t.unwrap_or(std::ptr::null_mut());
+                if now != t {
+                    t3_material_set_texture(ptr, slot, t);
+                }
+            }
+        }
+        const OTHER_MAPS: [&str; 8] = [
             "envMap",
             "bumpMap",
             "displacementMap",
@@ -702,8 +758,8 @@ impl Host {
             "clearcoatMap",
             "clearcoatNormalMap",
         ];
-        if MAPS.iter().any(|k| item.get(k).truthy()) {
-            self.say("a material's textures aren't drawn natively yet".into());
+        if OTHER_MAPS.iter().any(|k| item.get(k).truthy()) {
+            self.say("a material's bump, displacement, light, env or clearcoat map isn't drawn natively yet".into());
         }
         let m = self.materials.get_mut(&id).expect("made above");
         if m.key != key {
@@ -711,6 +767,63 @@ impl Host {
             // Safety: as above.
             unsafe { (*ptr).version = (*ptr).version.wrapping_add(1) };
             m.key = key;
+        }
+        Some(ptr)
+    }
+
+    /// Texture item `id` as three.c's texture: the renderer's texture its `image` is, sampled
+    /// as the item says (wrap, filters, repeat, offset, colour space). `None` for an item that
+    /// isn't one (said once) or a texture the renderer hasn't got (blank, as an unloaded image).
+    fn texture(&mut self, three: &Three, id: u32) -> Option<*mut t3_texture> {
+        let item = three.get(id)?;
+        let Some(name) = latch_core::gfx::texture_name(item.get("image")) else {
+            self.say(format!("a {} that isn't a picture from a wire isn't drawn natively yet", item.kind));
+            return None;
+        };
+        let (src, view) = self.pictures.get(name)?.clone();
+        if self.textures.get(&id).is_some_and(|t| t.src != src) {
+            let t = self.textures.remove(&id).expect("there");
+            // Safety: our hold, given up once (three.c keeps it while a material holds it).
+            unsafe { t3_release(t.ptr as *mut c_void) };
+        }
+        if let std::collections::hash_map::Entry::Vacant(e) = self.textures.entry(id) {
+            // Safety: handles three.c owns from here (it releases them with the texture).
+            let ptr = unsafe {
+                t3_texture_from_wgpu(
+                    texture_handle(&src) as *mut c_void,
+                    texture_view_handle(&view) as *mut c_void,
+                    src.width() as i32,
+                    src.height() as i32,
+                    1,
+                    false,
+                    true,
+                )
+            };
+            if ptr.is_null() {
+                return None;
+            }
+            e.insert(Tx { src, ptr });
+        }
+        let ptr = self.textures[&id].ptr;
+        let g = |k: &str| item.get(k);
+        // Safety: a live texture of ours.
+        unsafe {
+            let t = &mut *ptr;
+            t.wrap_s = num(g("wrapS"), 1001.0) as t3_wrapping;
+            t.wrap_t = num(g("wrapT"), 1001.0) as t3_wrapping;
+            t.mag_filter = num(g("magFilter"), 1006.0) as t3_filter;
+            t.min_filter = num(g("minFilter"), 1008.0) as t3_filter;
+            let two = |v: &Value, d: f32| match comps(v)[..] {
+                [x, y] => t3_vec2 { x: x as f32, y: y as f32 },
+                _ => t3_vec2 { x: d, y: d },
+            };
+            t.repeat = two(g("repeat"), 1.0);
+            t.offset = two(g("offset"), 0.0);
+            t.color_space = match g("colorSpace") {
+                Value::Str(s) if s == "srgb" => T3_SRGB_COLOR_SPACE,
+                Value::Str(s) if s == "srgb-linear" => T3_LINEAR_SRGB_COLOR_SPACE,
+                _ => T3_NO_COLOR_SPACE,
+            };
         }
         Some(ptr)
     }
@@ -732,6 +845,9 @@ impl Drop for Host {
             }
             for (_, g) in self.geometries.drain() {
                 t3_release(g.ptr as *mut c_void);
+            }
+            for (_, t) in self.textures.drain() {
+                t3_release(t.ptr as *mut c_void);
             }
             t3_renderer_destroy(self.r);
             if let Some(o) = self.out.take() {

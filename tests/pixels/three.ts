@@ -51,6 +51,10 @@ interface Case {
   /** The scene's standard material glows in each copy's colour (Instances 3D's shader patch), which
    * the native store marks `instanceGlow`. */
   glow?: boolean
+  /** A picture on a wire that the scene's `CanvasTexture`s show (as `convertToThreeTexture` makes one from a
+   * render read back into a canvas): written as `<name>.picture.rgba`, rows bottom first, and described as the
+   * renderer's texture `px-<name>`, which the native check uploads before drawing. */
+  picture?: HTMLCanvasElement
 }
 
 const r = () => getThreeRenderer()
@@ -213,6 +217,31 @@ const CASES: Record<string, () => Case> = {
     scene.add(r().createDirectionalLight(0xffffff, 1.5, [2, 3, 4], false))
     return { scene, camera: camera([0, 2.2, 4]) }
   },
+  // A wired texture as a material's map (Material 3D's Color Map): a plane and a box showing a picture whose
+  // corners differ, sampled raw (the app's CanvasTexture has no colour space) and magnified.
+  maps: () => {
+    const picture = document.createElement('canvas')
+    picture.width = 64
+    picture.height = 32
+    const g = picture.getContext('2d')!
+    const fills: [string, number, number][] = [['#e8403a', 0, 0], ['#3ae86b', 32, 0], ['#3a6be8', 0, 16], ['#e8d43a', 32, 16]]
+    for (const [fill, x, y] of fills) {
+      g.fillStyle = fill
+      g.fillRect(x, y, 32, 16)
+    }
+    g.fillStyle = '#ffffff'
+    g.fillRect(4, 4, 10, 4)
+    const map = new THREE.CanvasTexture(picture)
+    const scene = scene3d('#101018', true)
+    const flat = material({ type: 'standard', color: 0xffffff, roughness: 0.8 })
+    ;(flat as THREE.MeshStandardMaterial).map = map
+    const box = material({ type: 'standard', color: 0xffffff, roughness: 0.5 })
+    ;(box as THREE.MeshStandardMaterial).map = map
+    scene.add(mesh(new THREE.PlaneGeometry(2.4, 1.2), flat, [-0.6, 0.3, 0]), mesh(new THREE.BoxGeometry(0.8, 0.8, 0.8), box, [1.1, -0.5, 0.4]))
+    scene.children[scene.children.length - 1].rotation.set(0.5, 0.6, 0)
+    scene.add(new THREE.AmbientLight(0xffffff, 0.6), r().createDirectionalLight(0xffffff, 1.2, [2, 3, 4], false))
+    return { scene, camera: camera([0, 0, 3.2]), picture }
+  },
   clear: () => {
     const scene = scene3d(null, false)
     scene.add(mesh(new THREE.BoxGeometry(1, 1, 1), material({ type: 'standard', color: 0xff8844 })))
@@ -270,6 +299,7 @@ export async function run(url = 'http://127.0.0.1:5298', only?: string[]): Promi
       if (Array.isArray(x)) x.forEach(whole)
       else if (x && typeof x === 'object') {
         const o = x as Record<string, unknown>
+        if (c.picture && o.kind === 'CanvasTexture') o.image = { $handle: `texture#px-${name}` }
         if ('instanceMatrix' in o) {
           const m = copies.shift()!
           o.instanceMatrix = Array.from(m.instanceMatrix.array)
@@ -307,6 +337,14 @@ export async function run(url = 'http://127.0.0.1:5298', only?: string[]): Promi
       camera: describeThree(c.camera, ids, enc),
       env: c.env ?? null,
       fx: c.fx ?? null,
+      picture: c.picture ? [c.picture.width, c.picture.height] : null,
+    }
+    if (c.picture) {
+      const p = c.picture
+      const rows = p.getContext('2d')!.getImageData(0, 0, p.width, p.height).data
+      const up = new Uint8Array(rows.length)
+      for (let y = 0; y < p.height; y++) up.set(rows.subarray((p.height - 1 - y) * p.width * 4, (p.height - y) * p.width * 4), y * p.width * 4)
+      await put(`${name}.picture.rgba`, up)
     }
     await put(`${name}.rgba`, px)
     await put(`${name}.json`, JSON.stringify(json))
