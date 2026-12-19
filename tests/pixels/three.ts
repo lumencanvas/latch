@@ -384,6 +384,45 @@ const CASES: Record<string, () => Case> = {
     const url = `data:application/octet-stream;base64,${btoa(String.fromCharCode(...hdr))}`
     return { ...c, camera: camera([0, 0.3, 3]), env: { source: 'hdri', hdriUrl: url, background: true, blur: 0 }, hdr }
   },
+  // Points 3D's look: a PointsMaterial with the node's soft dot (its canvas, made as the node makes
+  // it), sized in world units and shrinking with distance, added (Glow) as the node draws it; a
+  // second cloud at a fixed size in pixels, blended normally; and points too small for a pixel,
+  // which WebGL draws a pixel wide.
+  points: () => {
+    const picture = document.createElement('canvas')
+    picture.width = picture.height = 64
+    const g = picture.getContext('2d')!
+    const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32)
+    grad.addColorStop(0, 'rgba(255,255,255,1)')
+    grad.addColorStop(0.4, 'rgba(255,255,255,0.8)')
+    grad.addColorStop(1, 'rgba(255,255,255,0)')
+    g.fillStyle = grad
+    g.fillRect(0, 0, 64, 64)
+    const map = new THREE.CanvasTexture(picture)
+    map.colorSpace = THREE.SRGBColorSpace
+    const scene = scene3d('#05060a', false)
+    const cloud = (xyz: number[], m: THREE.PointsMaterial) => {
+      const geometry = new THREE.BufferGeometry()
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(xyz, 3))
+      const p = new THREE.Points(geometry, m)
+      p.frustumCulled = false
+      scene.add(p)
+      return p
+    }
+    const spiral: number[] = []
+    for (let i = 0; i < 60; i++) {
+      const t = i / 60
+      spiral.push(Math.cos(t * 12) * (0.3 + t), Math.sin(t * 12) * (0.3 + t) * 0.6, 1.2 - t * 3)
+    }
+    cloud(spiral, new THREE.PointsMaterial({ size: 0.12, sizeAttenuation: true, map, transparent: true, depthWrite: false, color: 0x7dd3fc, opacity: 0.8, blending: THREE.AdditiveBlending }))
+    const grid: number[] = []
+    for (let i = 0; i < 25; i++) grid.push((i % 5) * 0.45 - 0.9, Math.floor(i / 5) * 0.3 - 0.6, -0.8)
+    cloud(grid, new THREE.PointsMaterial({ size: 14, sizeAttenuation: false, map, transparent: true, depthWrite: false, color: 0xffb347 }))
+    const dust: number[] = []
+    for (let i = 0; i < 24; i++) dust.push(i * 0.1 - 1.2, 0.9, 0)
+    cloud(dust, new THREE.PointsMaterial({ size: 0.0005, color: 0xffffff }))
+    return { scene, camera: camera([0, 0.4, 3]), picture }
+  },
   clear: () => {
     const scene = scene3d(null, false)
     scene.add(mesh(new THREE.BoxGeometry(1, 1, 1), material({ type: 'standard', color: 0xff8844 })))
@@ -468,7 +507,7 @@ export async function run(url = 'http://127.0.0.1:5298', only?: string[]): Promi
       if ((o as THREE.InstancedMesh).isInstancedMesh) copies.push(o as THREE.InstancedMesh)
       const g = (o as THREE.Mesh).geometry as (THREE.BufferGeometry & { parameters?: unknown }) | undefined
       if ((o as THREE.Mesh).isMesh && g && (g as THREE.InstancedBufferGeometry).isInstancedBufferGeometry) batches.push(g as THREE.InstancedBufferGeometry)
-      else if ((o as THREE.Mesh).isMesh && g && !g.parameters) plain.push(g)
+      else if (((o as THREE.Mesh).isMesh || (o as THREE.Points).isPoints) && g && !g.parameters) plain.push(g)
     })
     const whole = (x: unknown): void => {
       if (Array.isArray(x)) x.forEach(whole)

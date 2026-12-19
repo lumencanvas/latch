@@ -2,8 +2,10 @@
 //! store ([`Three`]) mirrored into three.c objects (`latch-three`) and drawn by three.c's WebGPU
 //! renderer on the shader renderer's own device. three.c draws three.js r187's node renderer's
 //! programs; the app draws with the classic WebGLRenderer, and the two agree within 1 a channel
-//! except where §2 of the plan says (PCF shadow edges, a tone-mapped clear colour, sized points),
-//! which `tests/pixels3d.rs` measures against the app's own pictures.
+//! except where §2 of the plan says (PCF shadow edges, a tone-mapped clear colour, translucent
+//! blending), which `tests/pixels3d.rs` measures against the app's own pictures. Sized points,
+//! which r187's node renderer draws a pixel wide, are drawn as WebGL draws them (the `points`
+//! extension on an instanced quad).
 //!
 //! The mirror: a three.c object for each store item reached, made on first sight and written
 //! whole on every draw (transform, visibility, shadows, a light's or a camera's numbers, every
@@ -106,6 +108,22 @@ enum Made {
         material: *mut t3_material,
         capacity: usize,
     },
+    /// A `Points` with a PointsMaterial: each point an InstancedMesh's copy of a quad.
+    Points {
+        geometry: *mut t3_geometry,
+        material: *mut t3_material,
+        capacity: usize,
+    },
+}
+
+/// A points object's copies' attributes (the `points` extension's): name, item size, offset.
+const POINTS_LAYOUT: [(&std::ffi::CStr, usize, usize); 3] =
+    [(c"pointPosition", 3, 0), (c"pointSize", 1, 3), (c"pointAttenuate", 1, 4)];
+
+/// What the host made for a points object: its quad with the copies' attributes, by capacity.
+struct PointsDraw {
+    geometry: *mut t3_geometry,
+    capacity: usize,
 }
 
 /// A splat object's copies' attributes, from its kept splats (`latch-net` `splat::SPLAT_FLOATS`
@@ -145,9 +163,41 @@ unsafe fn draw_capacity(im: &t3_instanced_mesh) -> usize {
     unsafe { if im.instance_matrix.is_null() { 0 } else { (*im.instance_matrix).count as usize } }
 }
 
+/// A 64 × 64 white sprite whose alpha is a radial gradient through `stops` (at a fraction of the
+/// radius, an alpha), sampled at each pixel's centre and past the last stop its alpha, as Chrome's
+/// canvas fills `createRadialGradient(32, 32, 0, 32, 32, 32)` and WebGL uploads it (not
+/// premultiplied: white wherever it shows). Against Chrome's bytes for Points 3D's dot, the alpha
+/// is the same on 4032 of 4096 pixels and one less on the rest (Skia's rounding at .5).
+fn radial_sprite(stops: &[(f64, f64)]) -> Vec<u8> {
+    let mut rgba = Vec::with_capacity(64 * 64 * 4);
+    for y in 0..64 {
+        for x in 0..64 {
+            let (dx, dy) = (f64::from(x) + 0.5 - 32.0, f64::from(y) + 0.5 - 32.0);
+            let t: f64 = (dx * dx + dy * dy).sqrt() / 32.0;
+            let mut a = stops.last().map_or(0.0, |s| s.1);
+            for w in stops.windows(2) {
+                let ((t0, a0), (t1, a1)) = (w[0], w[1]);
+                if t <= t1 {
+                    a = if t <= t0 { a0 } else { a0 + (a1 - a0) * (t - t0) / (t1 - t0) };
+                    break;
+                }
+            }
+            let a = (a * 255.0).round() as u8;
+            let c = if a > 0 { 255 } else { 0 };
+            rgba.extend_from_slice(&[c, c, c, a]);
+        }
+    }
+    rgba
+}
+
+/// Points 3D's dot (its node's `dotSprite()`): alpha 1 at the centre, 0.8 at 0.4 of the radius, 0
+/// at the edge.
+const DOT_STOPS: [(f64, f64); 3] = [(0.0, 1.0), (0.4, 0.8), (1.0, 0.0)];
+
 /// Particles 3D's sprite (its node's `spriteTexture()`): 64 × 64, white, its alpha a radial
 /// gradient from 1 at the centre through 0.6 at 0.4 of the radius to 0 at the edge, sampled at
 /// each pixel's centre, as Chrome's canvas fills it and WebGL uploads it (not premultiplied).
+#[cfg(test)]
 fn sprite_pixels() -> Vec<u8> {
     let mut rgba = Vec::with_capacity(64 * 64 * 4);
     for y in 0..64 {
@@ -230,6 +280,10 @@ pub(crate) struct Host {
     heights: Box<Heights>,
     /// Particles 3D's sprite, which the `quarks` extension samples.
     sprite: *mut t3_texture,
+    /// Points 3D's dot, the map of its PointsMaterial.
+    dot: *mut t3_texture,
+    /// Each points object's quad, by item.
+    points: HashMap<u32, PointsDraw>,
     /// Each splat object's quad and material, by item.
     splats: HashMap<u32, SplatDraw>,
     /// The draw's size in pixels, which the `splat` extension reads.
@@ -316,9 +370,16 @@ impl Host {
         let heights: Box<Heights> = Box::default();
         let mut render_size = Box::new([1.0f32, 1.0]);
         let size_ptr = render_size.as_mut_ptr() as *mut c_void;
-        let pixels = sprite_pixels();
+        let pixels = radial_sprite(&[(0.0, 1.0), (0.4, 0.6), (1.0, 0.0)]);
         // Safety: a new texture from 64 × 64 RGBA pixels.
         let sprite = unsafe { t3_texture_new(64, 64, pixels.as_ptr()) };
+        let pixels = radial_sprite(&DOT_STOPS);
+        // Safety: as above; the dot is an sRGB canvas texture (`colorSpace = SRGBColorSpace`).
+        let dot = unsafe {
+            let t = t3_texture_new(64, 64, pixels.as_ptr());
+            (*t).color_space = T3_SRGB_COLOR_SPACE;
+            t
+        };
         // Safety: a new renderer on a live device; settings as ThreeRenderer's.
         let r = unsafe {
             let r = t3_renderer_new(1, 1);
@@ -341,6 +402,8 @@ impl Host {
             t3_renderer_set_extension(r, c"quarks".as_ptr(), Some(fill_sprite), sprite as *mut c_void);
             // Gaussian Splat's splats (Spark's splat shaders).
             t3_renderer_set_extension(r, c"splat".as_ptr(), Some(fill_render_size), size_ptr);
+            // Sized points (WebGL's PointsMaterial program).
+            t3_renderer_set_extension(r, c"points".as_ptr(), Some(fill_render_size), size_ptr);
             r
         };
         Host {
@@ -354,6 +417,8 @@ impl Host {
             textures: HashMap::new(),
             heights,
             sprite,
+            dot,
+            points: HashMap::new(),
             splats: HashMap::new(),
             render_size,
             eye: [0.0; 3],
@@ -554,6 +619,13 @@ impl Host {
                 unsafe { t3_release(t.ptr as *mut c_void) };
             }
         }
+        let points: Vec<u32> = self.points.keys().copied().filter(|id| gone(id, "Points")).collect();
+        for id in points {
+            if let Some(p) = self.points.remove(&id) {
+                // Safety: our hold, given up once.
+                unsafe { t3_release(p.geometry as *mut c_void) };
+            }
+        }
         let splats: Vec<u32> = self.splats.keys().copied().filter(|id| gone(id, "SplatMesh")).collect();
         for id in splats {
             if let Some(s) = self.splats.remove(&id) {
@@ -634,6 +706,12 @@ impl Host {
         if item.kind == "SplatMesh" {
             return self.splat_made(id, item);
         }
+        if item.kind == "Points"
+            && let Some(m) = id_of(item.get("material"))
+            && three.get(m).is_some_and(|m| m.kind == "PointsMaterial")
+        {
+            return self.points_made(three, id, item, m);
+        }
         // Gaussian Splat's hook: an empty mesh writing nothing, there only to put Spark's renderer
         // in the scene (`sparkHook`); the splats are drawn above, so it is a plain object.
         if matches!(item.get("name"), Value::Str(n) if n.as_str() == "spark-hook") {
@@ -692,6 +770,9 @@ impl Host {
                     t3_instanced_mesh_new(g, m, capacity as i32) as *mut c_void
                 }
                 (_, Made::Batch { geometry: g, material: m, capacity }) => {
+                    t3_instanced_mesh_new(g, m, capacity as i32) as *mut c_void
+                }
+                (_, Made::Points { geometry: g, material: m, capacity }) => {
                     t3_instanced_mesh_new(g, m, capacity as i32) as *mut c_void
                 }
                 (kind, Made::Mesh { geometry: g, material: m, capacity }) => match kind {
@@ -762,6 +843,9 @@ impl Host {
                 t if t == T3_INSTANCED_MESH && item.kind == "SplatMesh" => {
                     self.write_splats(three, id, item, &mut *(ptr as *mut t3_instanced_mesh))
                 }
+                t if t == T3_INSTANCED_MESH && item.kind == "Points" => {
+                    self.write_points(three, id, item, &mut *(ptr as *mut t3_instanced_mesh))
+                }
                 t if t == T3_INSTANCED_MESH => {
                     let im = &mut *(ptr as *mut t3_instanced_mesh);
                     match id_of(item.get("geometry")).and_then(|g| three.get(g).map(|i| (g, i))) {
@@ -814,6 +898,91 @@ impl Host {
         s.background_intensity = f(item.get("backgroundIntensity"), 1.0);
         s.background_blurriness = f(item.get("backgroundBlurriness"), 0.0);
         s.environment_intensity = f(item.get("environmentIntensity"), 1.0);
+    }
+
+    /// A points object made as an InstancedMesh of a quad, its copies as many as its position
+    /// buffer holds, with its material (a basic one with the `points` extension). Nothing (a group)
+    /// for one with no positions kept.
+    fn points_made(&mut self, three: &Three, id: u32, item: &Item, mid: u32) -> Made {
+        let capacity = id_of(item.get("geometry")).and_then(|g| three.get(g)).map_or(0, |g| points_of(g).1);
+        if capacity == 0 {
+            return Made::Plain;
+        }
+        let Some(material) = self.material(three, mid) else { return Made::Plain };
+        if let Some(p) = self.points.get(&id)
+            && p.capacity == capacity
+        {
+            return Made::Points { geometry: p.geometry, material, capacity };
+        }
+        if let Some(old) = self.points.remove(&id) {
+            // Safety: our hold, given up once.
+            unsafe { t3_release(old.geometry as *mut c_void) };
+        }
+        // Safety: a new geometry, given attributes it holds.
+        let geometry = unsafe {
+            let position = [-1.0f32, -1.0, 0.0, 1.0, -1.0, 0.0, 1.0, 1.0, 0.0, -1.0, 1.0, 0.0];
+            let uv = [0.0f32, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0];
+            let geometry = arrays_geometry(&position, &[0.0; 12], &uv, &[0, 1, 2, 0, 2, 3]);
+            for (name, size, _) in POINTS_LAYOUT {
+                let a = t3_instanced_buffer_attribute_new(T3_FLOAT32, std::ptr::null(), capacity as i32, size as i32);
+                t3_geometry_set_named_attribute(geometry, name.as_ptr(), a);
+                t3_release(a as *mut c_void);
+            }
+            geometry
+        };
+        self.points.insert(id, PointsDraw { geometry, capacity });
+        Made::Points { geometry, material, capacity }
+    }
+
+    /// A points object's points this frame: the draw range's positions, each with the material's
+    /// size (times the pixel ratio, 1) and size attenuation; never culled (its copies are
+    /// placed in the vertex stage, so the quad's own bounds say nothing).
+    ///
+    /// # Safety
+    /// `im` is live, made by `points_made` for this item.
+    unsafe fn write_points(&mut self, three: &Three, id: u32, item: &Item, im: &mut t3_instanced_mesh) {
+        let Some(draw) = self.points.get(&id) else { return };
+        let geometry = draw.geometry;
+        let Some(g) = id_of(item.get("geometry")).and_then(|g| three.get(g)) else { return };
+        let Some(m) = id_of(item.get("material")).and_then(|m| three.get(m)) else { return };
+        if flag(m.get("vertexColors"), false) {
+            self.say("a PointsMaterial's vertex colours aren't drawn natively yet".into());
+        }
+        let (array, count, stride) = points_of(g);
+        let (start, range) = match g.get("drawRange") {
+            Value::Array(r) if r.len() == 2 => (to_number(&r[0]), to_number(&r[1])),
+            _ => (0.0, f64::INFINITY),
+        };
+        let start = if start.is_finite() && start > 0.0 { start as usize } else { 0 };
+        let end = if range.is_finite() { start.saturating_add(range.max(0.0) as usize) } else { usize::MAX };
+        let end = end.min(count);
+        let size = f(m.get("size"), 1.0);
+        let attenuate = if flag(m.get("sizeAttenuation"), true) { 1.0 } else { 0.0 };
+        // Safety: as the caller promises; attributes `points_made` made with the capacity.
+        unsafe {
+            let mut drawn = 0;
+            for (name, width, at) in POINTS_LAYOUT {
+                let a = t3_geometry_get_named_attribute(geometry, name.as_ptr());
+                if a.is_null() {
+                    return;
+                }
+                let a = &mut *a;
+                let out = std::slice::from_raw_parts_mut(a.array as *mut f32, a.count as usize * width);
+                drawn = 0;
+                for (slot, i) in (start..end).take(a.count as usize).enumerate() {
+                    let o = &mut out[slot * width..(slot + 1) * width];
+                    match at {
+                        0 => o.copy_from_slice(&array[i * stride..i * stride + 3]),
+                        3 => o[0] = size,
+                        _ => o[0] = attenuate,
+                    }
+                    drawn = slot + 1;
+                }
+                a.version = a.version.wrapping_add(1);
+            }
+            im.count = drawn as i32;
+            (*(im as *mut t3_instanced_mesh as *mut t3_object)).frustum_culled = false;
+        }
     }
 
     /// A splat object made as an InstancedMesh: Spark's quad (`SplatGeometry`, corners -1 to 1) with
@@ -1122,7 +1291,8 @@ impl Host {
                     "MeshPhysicalMaterial" => t3_mesh_physical_material_new(0xffffff),
                     "MeshToonMaterial" => t3_mesh_toon_material_new(0xffffff),
                     "MeshNormalMaterial" => t3_mesh_normal_material_new(),
-                    "PointsMaterial" => t3_points_material_new(0xffffff),
+                    // (drawn as quads: `points_made`)
+                    "PointsMaterial" => t3_mesh_basic_material_new(0xffffff),
                     "LineBasicMaterial" => t3_line_basic_material_new(0xffffff),
                     _ => {
                         self.say(format!("a {kind} isn't drawn natively yet"));
@@ -1143,7 +1313,9 @@ impl Host {
         if bump.truthy() && (height.is_none() || id_of(bump) != id_of(item.get("displacementMap"))) {
             self.say("a bump map other than a displacement map's texture isn't drawn natively yet".into());
         }
-        let extension = if flag(item.get("instanceGlow"), false) {
+        let extension = if kind == "PointsMaterial" {
+            Some(c"points")
+        } else if flag(item.get("instanceGlow"), false) {
             Some(c"glow")
         } else if height.is_some() {
             // Safety: a live material of ours.
@@ -1212,6 +1384,11 @@ impl Host {
     /// isn't one (said once) or a texture the renderer hasn't got (blank, as an unloaded image).
     fn texture(&mut self, three: &Three, id: u32) -> Option<*mut t3_texture> {
         let item = three.get(id)?;
+        if matches!(item.get("buffers"), Value::Object(b)
+            if matches!(b.get("sprite"), Some(Value::Str(s)) if s.as_str() == "points-dot"))
+        {
+            return Some(self.dot);
+        }
         let Some(name) = latch_core::gfx::texture_name(item.get("image")) else {
             self.say(format!("a {} that isn't a picture from a wire isn't drawn natively yet", item.kind));
             return None;
@@ -1286,6 +1463,10 @@ impl Drop for Host {
                 t3_release(t.ptr as *mut c_void);
             }
             t3_release(self.sprite as *mut c_void);
+            t3_release(self.dot as *mut c_void);
+            for (_, p) in self.points.drain() {
+                t3_release(p.geometry as *mut c_void);
+            }
             for (_, s) in self.splats.drain() {
                 t3_release(s.geometry as *mut c_void);
                 t3_release(s.material as *mut c_void);
@@ -1576,6 +1757,30 @@ fn build_geometry(item: &Item) -> Result<*mut t3_geometry, String> {
     Ok(g)
 }
 
+/// A geometry's positions as a points object reads them: the kept buffer (Points 3D's, x y z w
+/// each) or the described array, how many there are (the attribute's count), and the stride
+/// between them.
+fn points_of(g: &Item) -> (Vec<f32>, usize, usize) {
+    let attribute = match g.get("attributes") {
+        Value::Object(m) => m.get("position").cloned().unwrap_or(Value::Undefined),
+        _ => Value::Undefined,
+    };
+    let array = match g.get("buffers") {
+        Value::Object(m) => m.get("position").and_then(floats),
+        _ => None,
+    }
+    .or_else(|| floats(&attribute))
+    .unwrap_or_default();
+    let count = match &attribute {
+        Value::Object(a) => a.get("count").map_or(0.0, to_number),
+        _ => 0.0,
+    };
+    let count = if count.is_finite() && count > 0.0 { count as usize } else { 0 };
+    let stride = array.len().checked_div(count).map_or(3, |s| s.max(3));
+    let count = count.min(array.len() / stride);
+    (array, count, stride)
+}
+
 /// A geometry from whole arrays (a tube's).
 ///
 /// # Safety
@@ -1652,5 +1857,20 @@ fn buffer_geometry(item: &Item) -> Option<*mut t3_geometry> {
             }
         }
         Some(g)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn points_3ds_dot_is_chromes_gradient() {
+        // Chrome's alpha along the middle row (y = 32) at x = 0, 10, 20 and 31, read back from the
+        // node's own canvas; white wherever it shows.
+        let dot = super::radial_sprite(&super::DOT_STOPS);
+        let alpha = |x: usize| dot[(32 * 64 + x) * 4 + 3];
+        assert_eq!([0, 10, 20, 31].map(alpha), [5, 112, 209, 252]);
+        assert_eq!(&dot[(32 * 64 + 31) * 4..(32 * 64 + 31) * 4 + 3], &[255, 255, 255]);
+        // Particles 3D's sprite comes out as it did.
+        assert_eq!(super::radial_sprite(&[(0.0, 1.0), (0.4, 0.6), (1.0, 0.0)]), super::sprite_pixels());
     }
 }

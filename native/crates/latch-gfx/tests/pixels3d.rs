@@ -65,6 +65,9 @@ const CASES: &[(&str, Held)] = &[
     // Environment 3D's HDRI (a small RGBE sky with a bright sun, read by the HDRLoader port):
     // light and background match; the differences are the spheres' outlines.
     ("hdri", Held { past1: 10.0, past8: 4.5 }),
+    // Points 3D's look (PointsMaterial, its dot; attenuated and added, fixed and blended, under a
+    // pixel): every point where and as large as Chrome's; translucent edges brighter (N9 §2).
+    ("points", Held { past1: 80.0, past8: 70.0 }),
     ("splats", Held { past1: 320.0, past8: 260.0 }),
     ("particles", Held { past1: 17.5, past8: 16.5 }),
     ("wireframe", Held { past1: 260.0, past8: 225.0 }),

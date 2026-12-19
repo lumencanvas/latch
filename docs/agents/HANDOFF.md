@@ -153,8 +153,21 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
   His call what depth should be (a grey canvas, 0 near to 1 far as the code's comment says, is
   the obvious fix on main; linear or buffer depth is the choice). No shipped flow uses it.
 
-Next: mipmaps for wired maps, splats' spherical harmonics; Render 3D's depth after his call on
-the app's fix; Sound City waits on the audio host (his call).
+- **Sized points** (commit after the audit): three.c, like r187's node renderer, draws a
+  `Points` a pixel wide whatever its size, and a native Points 3D past 16 points wasn't drawn
+  at all (its position array is a hash in the store). Now a `Points` with a PointsMaterial is an
+  InstancedMesh of a quad, one copy a point, drawn by the `points` extension with WebGL's point
+  rule: size times half the drawing height over depth when attenuated, clamped to Chrome's 1 to
+  511 (measured), the map at `gl_PointCoord`, which is the quad's uv. A point whose centre is
+  off screen still draws its visible part, as Chrome's does (measured). Points 3D keeps its
+  buffer for the host (`buffers.position`) and marks its dot (`buffers.sprite`), which the host
+  draws itself (`radial_sprite`, Chrome's alpha bytes checked in a unit test). Pixel case
+  `points`: every point in place and at size; translucent edges brighter (N9 §2). Depth to
+  3D's point cloud (its own ShaderMaterial) is still to do.
+
+Next: Depth to 3D's points (an extension with per-material uniforms, as heightfield's), mipmaps
+for wired maps, splats' spherical harmonics; Render 3D's depth after his call on the app's fix;
+Sound City waits on the audio host (his call).
 
 ## 2026-12-19 (late morning): Audio Player natively (branch `rust-rework`)
 

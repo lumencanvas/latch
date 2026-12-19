@@ -16,7 +16,7 @@ pub struct BuilderFile {
 
 /// The table, shareable: it is read-only.
 #[repr(transparent)]
-pub struct Files([BuilderFile; 13]);
+pub struct Files([BuilderFile; 14]);
 // Safety: pointers to static, immutable bytes.
 unsafe impl Sync for Files {}
 
@@ -43,7 +43,8 @@ pub static t3_builder_files: Files = Files([
     file!("ext-heightwire.mjs"),
     file!("ext-quarks.mjs"),
     file!("ext-splat.mjs"),
+    file!("ext-points.mjs"),
 ]);
 
 #[unsafe(no_mangle)]
-pub static t3_builder_n_files: c_uint = 13;
+pub static t3_builder_n_files: c_uint = 14;

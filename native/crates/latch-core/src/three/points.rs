@@ -55,6 +55,11 @@ impl Three {
             image.insert("ops".into(), Value::array(vec![size("height"), size("width")]));
             t.set("image", Value::object(image));
             t.set("colorSpace", Value::Str("srgb".into()));
+            // The dot a browser draws on it (the gradient this host's canvas can't record), which
+            // a host that draws makes itself (not described).
+            let mut kept = Map::new();
+            kept.insert("sprite".into(), Value::Str("points-dot".into()));
+            t.set("buffers", Value::object(kept));
         }
         let material = self.make("PointsMaterial");
         if let Some(m) = self.get_mut(material) {
@@ -102,8 +107,13 @@ impl Three {
         let array = rig.array.as_mut().expect("made above");
         array.copy_from_slice(data);
         let attributes = interleaved_position(array);
+        // The buffer itself, for a host that draws it (not described: the attribute's array is
+        // its hash past 48 numbers).
+        let mut kept = Map::new();
+        kept.insert("position".into(), Value::f32s(array.clone()));
         if let Some(g) = self.get_mut(rig.geometry) {
             g.set("attributes", attributes);
+            g.set("buffers", Value::object(kept));
         }
         self.points_draw_range(rig, count);
         rig.version = version;
