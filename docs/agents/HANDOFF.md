@@ -6,6 +6,27 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-19 (small hours): Singer, Beatbox and Voice Keys natively (branch `rust-rework`)
+
+- **Merged main** (the holiday flows, faster big flows): eslint's ignores kept from both sides.
+  The PR had gone CONFLICTING, and a conflicting pull request gets no CI run, which is why
+  0c6dffe6 never showed one. 111 shipped flows now; the four new ones need MediaPipe, avatars or
+  glTF.
+- **Bellows Singer, Beatbox, Voice Keys** on the singer manager (`singer.rs`, the melodies in
+  `melody.rs`, the nodes in `audio/mod.rs`; Speak and Singer share `run_line_voice`). The
+  manager gains `freq_of`, `on_at` and `off_at` for notes through the instance's tuning and held
+  keys.
+- **Story traps**: stories get no control defaults (Singer's lyrics and melody must be set), a
+  trigger held `true` on frames in a row fires once (space presses out), and a line posted while
+  another still sings is trimmed away, so later lines in a story follow a Stop.
+- **Checked**: 62, 57 and 46 frames exact on the first replay, Speak's 55 too after the refactor.
+  Eight sabotages, seven show; the eighth is equivalent (N6_VOICE). 333 of 408 nodes, 66 of 111
+  flows.
+- **Gates**: a full vitest beside a cargo build timed out 11 tests (7 to 18 minutes each); every
+  one passes alone. Don't compile while vitest runs either.
+- **Next**: bellows-mouth-voice (and mouth-calibrate, the same mouth reading), then gltf-loader
+  with clip-player (+2 and +1 now), particles-3d and splat-3d.
+
 ## 2026-12-18 (late night, 5): Bellows Speak natively, type-to-speak (branch `rust-rework`)
 
 - **Bellows Speak** (`latch-nodes-pure/src/audio/singer.rs`; the node in `audio/mod.rs`):

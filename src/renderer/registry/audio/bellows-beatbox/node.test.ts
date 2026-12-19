@@ -25,6 +25,10 @@ vi.mock('../bellows-singer/singerManager', () => ({
 import spec, { BEAT_PATTERNS } from './node'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
 
+// It mocks the singer manager, so its runs aren't the app's: the stories' are what the native
+// replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
+
 const frame = (controls: Record<string, unknown> = {}, inputs: Record<string, unknown> = {}) =>
   runNode(spec, { nodeId: 'bb', controls, inputs })
 /** Play pressed (a rising edge: the frame before had it low). */

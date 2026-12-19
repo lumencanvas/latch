@@ -254,7 +254,7 @@ const usesConduyt = (story: Step[]): boolean =>
  * frame that began it (natively the host boots it at the end of the node's run).
  */
 // Audio stories each get a fresh bellowsjs (its boot count and interned params are per page).
-const AUDIO_NODES = new Set(['audio-output', 'bellows-instrument', 'synth', 'poly-voice', 'bellows-reverb', 'bellows-modulation', 'bellows-delay', 'bellows-dynamics', 'bellows-filter', 'bellows-saturator', 'bellows-eq', 'bellows-spectral', 'bellows-workstation', 'bellows-speak'])
+const AUDIO_NODES = new Set(['audio-output', 'bellows-instrument', 'synth', 'poly-voice', 'bellows-reverb', 'bellows-modulation', 'bellows-delay', 'bellows-dynamics', 'bellows-filter', 'bellows-saturator', 'bellows-eq', 'bellows-spectral', 'bellows-workstation', 'bellows-speak', 'bellows-singer', 'bellows-beatbox', 'bellows-vocal-keys'])
 /** The voice nodes (singerManager.ts), whose page keeps the pronouncing dictionary once loaded. */
 const VOICE_NODES = new Set(['bellows-speak', 'bellows-singer', 'bellows-beatbox', 'bellows-vocal-keys', 'bellows-mouth-voice'])
 /** Nodes on a worklet of LATCH's own (an audio tap, the Looper's), made after their first frame. */

@@ -648,6 +648,26 @@ impl Manager {
         }
     }
 
+    /// `freqOf(midi)`: a note through this instance's tuning.
+    pub fn freq_of(&self, note: f64) -> f64 {
+        self.instance.as_ref().expect("a booted kernel").tuning.freq_of(note)
+    }
+
+    /// `noteOnEvent(channel, note, vel, at)`: the note's id.
+    pub fn on_at(&mut self, net: &mut dyn Net, ch: u32, note: f64, vel: f64, at: f64) -> f64 {
+        let inst = self.inst();
+        let id = f64::from(inst.next_note);
+        inst.next_note += 1;
+        let freq = inst.tuning.freq_of(note);
+        Self::post_events(net, vec![event(at, NOTE_ON, ch, id, freq, clamp(vel, 0.0, 1.0))]);
+        id
+    }
+
+    /// `noteOffEvent(channel, noteId, at)`.
+    pub fn off_at(&mut self, net: &mut dyn Net, ch: u32, id: f64, at: f64) {
+        Self::post_events(net, vec![event(at, NOTE_OFF, ch, id, 0.0, 0.0)]);
+    }
+
     /// `b.analyser`: the graph node bellows' output passes through.
     pub fn analyser(&self) -> Option<&str> {
         self.instance.as_ref().map(|i| i.analyser.as_str())

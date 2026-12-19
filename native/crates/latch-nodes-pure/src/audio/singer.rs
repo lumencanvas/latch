@@ -10,6 +10,8 @@
 //! read (the recorder's probe is posted no frames either), so a mouth output reads 0.
 
 use super::bellows::Manager;
+use super::melody::{Pitch, SingNote, SyllableShape, improvise_melody, loop_notes_to_fit};
+use crate::bellows::notes::parse_note;
 use indexmap::IndexMap;
 use latch_core::net::Net;
 use latch_value::{Map, Value};
@@ -17,15 +19,17 @@ use latch_voice::cmudict::cmudict;
 use latch_voice::data::{SHAPE_PRESETS, VOICE_PRESETS, VOICE_SETTINGS};
 use latch_voice::data_types::get;
 use latch_voice::lyrics::accents::resolve_accent;
+use latch_voice::lyrics::beat::{BeatTiming, beat_line, parse_beat};
 use latch_voice::lyrics::pronounce::to_ipa;
-use latch_voice::lyrics::read::LyricOptions;
+use latch_voice::lyrics::read::{LyricOptions, lyrics_to_syllables};
 use latch_voice::lyrics::sing::{PlanSungOptions, plan_sung};
 use latch_voice::lyrics::speech::Breath;
 use latch_voice::lyrics::types::{SungNote, SungPlan, Syllable};
 use latch_voice::speech_line::{SPOKEN_CONSONANT_SCALE, SpeechLineOptions, speech_line};
 use latch_voice::sung_events::{KernelEvent, SungEventOptions, SungWindow, sung_events};
+use latch_voice::vocal::vocal_phoneme_index;
 use latch_voice::vocal_lead::{VOCAL_PLAN_LEAD, vocal_glide_lead};
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 /// `PROBE_RATE`: one frame per display frame.
 const PROBE_RATE: f64 = 60.0;
@@ -41,6 +45,12 @@ const STOP_RELEASE_SECONDS: f64 = 0.05;
 const RETIRE_RELEASE_SECONDS: f64 = 0.4;
 /// `EventKind.Param`.
 const PARAM: f64 = 2.0;
+/// `CONSONANT_SECONDS`: a held key's consonant before its vowel, or after it as it lets go.
+const CONSONANT_SECONDS: f64 = 0.06;
+/// `DIPHTHONG_GLIDE`: from one vowel of a diphthong to the next.
+const DIPHTHONG_GLIDE: f64 = 0.16;
+/// `KEY_LEAD`: a key's events this far ahead of the context's clock.
+const KEY_LEAD: f64 = 0.01;
 
 fn num(n: impl Into<f64>) -> Value {
     Value::Num(n.into())
@@ -161,10 +171,47 @@ pub fn resolve_singer_config(control: &dyn Fn(&str) -> Value, default_voice: &st
     }
 }
 
-/// `VoiceLine` (a spoken one; sung lines and beats come with their nodes).
+/// `MelodyFit['mode']`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum FitMode {
+    Fixed,
+    Loop,
+    Improvise,
+}
+
+/// `MelodyFit`: how a sung line's melody meets its words.
+#[derive(Clone, Debug)]
+pub struct MelodyFit {
+    pub mode: FitMode,
+    pub root: f64,
+    pub scale: String,
+    pub bpm: f64,
+    pub beat: f64,
+}
+
+/// `VoiceLine`.
 #[derive(Clone, Debug)]
 pub enum VoiceLine {
+    Sing { lyrics: String, notes: Vec<SingNote>, fit: MelodyFit },
     Speak { text: String, rate: f64, hz: Option<f64>, breath: Breath },
+    Beat { pattern: String, bpm: f64, swing: f64, repeat: f64, vel: f64 },
+}
+
+/// `VocalPhones`: a syllable as the engine's phoneme indices, for a held key.
+#[derive(Clone, Debug)]
+pub struct VocalPhones {
+    pub text: String,
+    pub ipa: String,
+    pub onset: Vec<f64>,
+    pub nucleus: Vec<f64>,
+    pub coda: Vec<f64>,
+}
+
+/// `HeldKey`.
+struct HeldKey {
+    id: f64,
+    note: f64,
+    coda: Vec<f64>,
 }
 
 /// bellows-voice's `Singer`: its channel, and its state on that channel's instance
@@ -238,6 +285,10 @@ pub struct Singers {
     dict: Dict,
     /// The probe slots in use (`used`, per context).
     slots: BTreeSet<u32>,
+    /// `held`: each node's key down.
+    held: HashMap<String, HeldKey>,
+    /// `lastShape`: the live mouth values each node last posted.
+    last_shape: HashMap<String, HashMap<String, f64>>,
 }
 
 impl Singers {
@@ -283,6 +334,22 @@ impl Singers {
         m.intern(net, name);
         Self::rest_on(m, net, s, name, value);
         m.channel_param(net, s.channel, name, value);
+    }
+
+    /// `Singer.param(name, value, at)`: a Param event, which no listener hears.
+    fn param_at(m: &mut Manager, net: &mut dyn Net, s: &Singer, name: &str, value: f64, at: f64) {
+        let idx = m.intern(net, name);
+        Manager::post_kernel_events(
+            net,
+            vec![kernel_event(&KernelEvent {
+                time: at,
+                kind: PARAM,
+                target: f64::from(s.channel),
+                a: f64::from(idx),
+                b: value,
+                c: 0.0,
+            })],
+        );
     }
 
     /// `restOn(name, value)`: the singer's resting phoneme and bend (and glide), and a fix at the
@@ -375,22 +442,84 @@ impl Singers {
                 numbers: None,
             },
         )?;
-        let plan = Self::post(m, net, s, &line.syllables, &line.notes, SPOKEN_CONSONANT_SCALE);
-        Ok(plan.phrases.iter().fold(0.0, |end, p| if p.end > end { p.end } else { end }))
+        let notes: Vec<SingNote> =
+            line.notes.iter().map(|&(hz, seconds)| SingNote { note: hz.map(Pitch::Hz), seconds, vel: None }).collect();
+        Ok(line_end(&Self::post(m, net, s, &line.syllables, &notes, Some(SPOKEN_CONSONANT_SCALE))?))
     }
 
-    /// `layNotes(notes, at)` for notes in seconds: end to end, a rest taking its time.
-    fn lay_notes(notes: &[(Option<f64>, f64)], at: f64) -> Vec<SungNote> {
+    /// `Singer.sing(lyrics, notes, { accent })`: the line's phrases' latest end.
+    fn sing(
+        m: &mut Manager,
+        net: &mut dyn Net,
+        s: &mut Singer,
+        lyrics: &str,
+        notes: &[SingNote],
+    ) -> Result<f64, String> {
+        let syllables = lyrics_to_syllables(
+            lyrics,
+            LyricOptions {
+                dictionary: s.dictionary.then(cmudict),
+                allophones: None,
+                accent: Some(resolve_accent(Some(s.accent.as_str()))?),
+                reduce: false,
+                numbers: None,
+            },
+        )?;
+        Ok(line_end(&Self::post(m, net, s, &syllables, notes, None)?))
+    }
+
+    /// `Singer.beatbox(pattern, { bpm, swing, repeat, vel })`: hums on the voice's own pitch
+    /// (three quarters of its speaking pitch) unless a step names one.
+    #[allow(clippy::too_many_arguments)]
+    fn beatbox(
+        m: &mut Manager,
+        net: &mut dyn Net,
+        s: &mut Singer,
+        pattern: &str,
+        bpm: f64,
+        swing: f64,
+        repeat: f64,
+        vel: f64,
+    ) -> Result<f64, String> {
+        let line =
+            beat_line(&parse_beat(pattern), BeatTiming { bpm: Some(bpm), swing: Some(swing), repeat: Some(repeat) });
+        let hum = Pitch::Hz(0.75 * s.speech_hz);
+        let mut pitch = hum.clone();
+        let notes: Vec<SingNote> = line
+            .steps
+            .iter()
+            .zip(&line.durs)
+            .map(|(step, &seconds)| {
+                if let Some(st) = step
+                    && st.id == "m"
+                {
+                    pitch = st.note.map_or_else(|| hum.clone(), Pitch::Midi);
+                }
+                SingNote { note: Some(pitch.clone()), seconds, vel: Some(vel) }
+            })
+            .collect();
+        Ok(line_end(&Self::post(m, net, s, &line.syllables, &notes, None)?))
+    }
+
+    /// `layNotes(notes, at)` for notes in seconds: end to end, a rest taking its time, each pitch
+    /// through the kernel's tuning (`freqOf`).
+    fn lay_notes(m: &Manager, notes: &[SingNote], at: f64) -> Result<Vec<SungNote>, String> {
         let mut t = at;
         let mut out = Vec::new();
-        for &(hz, d) in notes {
+        for n in notes {
+            let d = n.seconds;
             let dur = if d.is_finite() && d > 0.0 { d } else { 0.0 };
-            if let Some(hz) = hz {
-                out.push(SungNote { time: t, dur, hz, vel: None });
+            if let Some(p) = &n.note {
+                let hz = match p {
+                    Pitch::Hz(hz) => *hz,
+                    Pitch::Midi(midi) => m.freq_of(*midi),
+                    Pitch::Name(name) => m.freq_of(parse_note(name).map_err(|e| e.0)?),
+                };
+                out.push(SungNote { time: t, dur, hz, vel: n.vel });
             }
             t += dur;
         }
-        out
+        Ok(out)
     }
 
     /// `Singer.post(syllables, notes, {}, { consonantScale })`, live: planned from now (again
@@ -400,17 +529,13 @@ impl Singers {
         net: &mut dyn Net,
         s: &mut Singer,
         syllables: &[Syllable],
-        notes: &[(Option<f64>, f64)],
-        consonant_scale: f64,
-    ) -> SungPlan {
+        notes: &[SingNote],
+        consonant_scale: Option<f64>,
+    ) -> Result<SungPlan, String> {
         let now = net.audio_time();
         s.windows.retain(|w| w.end >= now);
         let plan1 = |m: &mut Manager, net: &mut dyn Net, at: f64| {
-            let plan = plan_sung(
-                &Self::lay_notes(notes, at),
-                syllables,
-                PlanSungOptions { consonant_scale: Some(consonant_scale) },
-            );
+            let plan = plan_sung(&Self::lay_notes(m, notes, at)?, syllables, PlanSungOptions { consonant_scale });
             let phoneme_param = m.intern(net, "phoneme");
             let bend_param = m.intern(net, "bend");
             let next_phoneme_param = m.intern(net, "nextPhoneme");
@@ -432,17 +557,17 @@ impl Singers {
                     not_before: Some(now),
                 },
             );
-            (plan, posted)
+            Ok::<_, String>((plan, posted))
         };
-        let (mut plan, mut posted) = plan1(m, net, now + 0.005);
+        let (mut plan, mut posted) = plan1(m, net, now + 0.005)?;
         if posted.lead_in > 0.0 {
-            (plan, posted) = plan1(m, net, now + 0.005 + posted.lead_in);
+            (plan, posted) = plan1(m, net, now + 0.005 + posted.lead_in)?;
         }
         m.reserve_note_ids(plan.phrases.len() as f64);
         Manager::post_kernel_events(net, posted.events.iter().map(kernel_event).collect());
         s.windows.extend(posted.windows);
         latch_value::sort::sort_by(&mut s.windows, |a, c| a.start - c.start);
-        plan
+        Ok(plan)
     }
 
     // ── singerManager.ts ────────────────────────────────────────────────────
@@ -467,6 +592,8 @@ impl Singers {
 
     /// `retire(rec, releaseSeconds)`.
     fn retire(&mut self, m: &mut Manager, net: &mut dyn Net, id: &str, release: f64) {
+        self.held.remove(id);
+        self.last_shape.remove(id);
         self.stop_probe(m, net, id);
         let rec = &mut self.recs[id];
         if let Some(s) = rec.singer.take() {
@@ -579,14 +706,66 @@ impl Singers {
         }
     }
 
-    /// `perform(rec, h, line)`: the line said, its end kept and its IPA shown.
+    /// `fitMelody(h, s, line)`: the notes as written, looped to the words' syllables, or a melody
+    /// made up for them (as written if the words can't be read).
+    fn fit_melody(s: &Singer, lyrics: &str, notes: &[SingNote], fit: &MelodyFit) -> Vec<SingNote> {
+        if fit.mode == FitMode::Fixed {
+            return notes.to_vec();
+        }
+        let syls = resolve_accent(Some(s.accent.as_str())).and_then(|accent| {
+            lyrics_to_syllables(
+                lyrics,
+                LyricOptions {
+                    dictionary: s.dictionary.then(cmudict),
+                    allophones: None,
+                    accent: Some(accent),
+                    reduce: false,
+                    numbers: None,
+                },
+            )
+        });
+        let Ok(syls) = syls else { return notes.to_vec() };
+        if syls.is_empty() {
+            return notes.to_vec();
+        }
+        if fit.mode == FitMode::Loop {
+            return loop_notes_to_fit(notes, syls.len());
+        }
+        let shapes: Vec<SyllableShape> = syls
+            .iter()
+            .map(|x| SyllableShape {
+                stress: f64::from(x.nucleus.stress.unwrap_or(0)),
+                word_end: x.word_end,
+                phrase_end: x.phrase_end,
+            })
+            .collect();
+        improvise_melody(&shapes, fit.root, &fit.scale, fit.bpm, fit.beat, lyrics)
+    }
+
+    /// `perform(rec, h, line)`: the line sung, said or played, its end kept and its IPA shown.
     fn perform(&mut self, m: &mut Manager, net: &mut dyn Net, id: &str, line: &VoiceLine) {
         let rec = &mut self.recs[id];
         let Some(s) = rec.singer.as_mut() else { return };
-        let VoiceLine::Speak { text, rate, hz, breath } = line;
-        match Self::speak(m, net, s, text, *rate, *hz, *breath) {
+        let (result, text) = match line {
+            VoiceLine::Sing { lyrics, notes, fit } => {
+                let notes = Self::fit_melody(s, lyrics, notes, fit);
+                (Self::sing(m, net, s, lyrics, &notes), Some(lyrics))
+            }
+            VoiceLine::Speak { text, rate, hz, breath } => {
+                (Self::speak(m, net, s, text, *rate, *hz, *breath), Some(text))
+            }
+            VoiceLine::Beat { pattern, bpm, swing, repeat, vel } => {
+                (Self::beatbox(m, net, s, pattern, *bpm, *swing, *repeat, *vel), None)
+            }
+        };
+        match result {
             Ok(end) => {
                 rec.line_end = rec.line_end.max(end);
+                let Some(text) = text else {
+                    rec.ipa.clear();
+                    rec.error = None;
+                    return;
+                };
                 let opts = |accent| LyricOptions {
                     dictionary: s.dictionary.then(cmudict),
                     allophones: None,
@@ -752,7 +931,189 @@ impl Singers {
             self.retire(m, net, &id, 0.0);
         }
         self.recs.clear();
+        self.held.clear();
+        self.last_shape.clear();
         self.count(m);
         self.handle = None;
     }
+
+    // ── Held keys (Vocal Keys, Mouth Voice) ─────────────────────────────────
+
+    /// `vocalSyllables(nodeId, text)`: the words' syllables as phoneme indices, through the
+    /// singer's accent and dictionary; none until the voice is up (or while the dictionary loads).
+    pub fn vocal_syllables(&mut self, m: &Manager, id: &str, text: &str) -> Option<Vec<VocalPhones>> {
+        let live = self.current_handle(m).is_some();
+        let waiting = self.recs.get(id).is_some_and(|r| self.waiting_for_dict(r));
+        let rec = self.recs.get_mut(id)?;
+        let s = rec.singer.as_ref()?;
+        if !live || waiting {
+            return None;
+        }
+        let syl = resolve_accent(Some(s.accent.as_str())).and_then(|accent| {
+            lyrics_to_syllables(
+                text,
+                LyricOptions {
+                    dictionary: s.dictionary.then(cmudict),
+                    allophones: None,
+                    accent: Some(accent),
+                    reduce: false,
+                    numbers: None,
+                },
+            )
+        });
+        match syl {
+            Ok(syl) => Some(
+                syl.iter()
+                    .map(|x| VocalPhones {
+                        text: x.text.clone(),
+                        ipa: x.onset.iter().chain([&x.nucleus]).chain(&x.coda).map(|g| g.ipa.as_str()).collect(),
+                        onset: x.onset.iter().flat_map(|g| phoneme_indices(&g.ipa)).collect(),
+                        nucleus: phoneme_indices(&x.nucleus.ipa),
+                        coda: x.coda.iter().flat_map(|g| phoneme_indices(&g.ipa)).collect(),
+                    })
+                    .filter(|x| !x.nucleus.is_empty())
+                    .collect(),
+            ),
+            Err(e) => {
+                rec.error = Some(e);
+                Some(Vec::new())
+            }
+        }
+    }
+
+    /// `vocalVowel(nodeId, ipa)`: one sound as a syllable.
+    pub fn vocal_vowel(&mut self, m: &Manager, id: &str, ipa: &str) -> Option<VocalPhones> {
+        if self.current_handle(m).is_none() || self.channel(id).is_none() {
+            return None;
+        }
+        let nucleus = phoneme_indices(ipa);
+        (!nucleus.is_empty()).then(|| VocalPhones {
+            text: ipa.to_owned(),
+            ipa: ipa.to_owned(),
+            onset: Vec::new(),
+            nucleus,
+            coda: Vec::new(),
+        })
+    }
+
+    /// `schedulePhones(s, phones, t)`: onset, then the vowel (and its glide).
+    fn schedule_phones(m: &mut Manager, net: &mut dyn Net, s: &Singer, phones: &VocalPhones, t: f64) {
+        let mut at = t;
+        for &p in &phones.onset {
+            Self::param_at(m, net, s, "phoneme", p, at);
+            at += CONSONANT_SECONDS;
+        }
+        Self::param_at(m, net, s, "phoneme", phones.nucleus[0], at);
+        for (i, &p) in phones.nucleus.iter().enumerate().skip(1) {
+            Self::param_at(m, net, s, "phoneme", p, at + i as f64 * DIPHTHONG_GLIDE);
+        }
+    }
+
+    /// `vocalKeyDown(nodeId, phones, note, vel, legato)`: one key at a time; legato sings on over
+    /// a held key, bending to the new note.
+    #[allow(clippy::too_many_arguments)]
+    pub fn key_down(
+        &mut self,
+        m: &mut Manager,
+        net: &mut dyn Net,
+        id: &str,
+        phones: &VocalPhones,
+        note: f64,
+        vel: f64,
+        legato: bool,
+    ) {
+        if self.current_handle(m).is_none() || self.channel(id).is_none() {
+            return;
+        }
+        let now = net.audio_time() + KEY_LEAD;
+        if legato && let Some(prev) = self.held.get(id) {
+            let (prev_id, prev_note) = (prev.id, prev.note);
+            let rec = &mut self.recs[id];
+            let s = rec.singer.as_ref().expect("checked");
+            Self::param_at(m, net, s, "bend", note - prev_note, now);
+            Self::schedule_phones(m, net, s, phones, now);
+            self.held.insert(id.to_owned(), HeldKey { id: prev_id, note: prev_note, coda: phones.coda.clone() });
+            rec.ipa.clone_from(&phones.ipa);
+            return;
+        }
+        if self.held.contains_key(id) {
+            self.key_up(m, net, id);
+        }
+        let rec = &mut self.recs[id];
+        let s = rec.singer.as_ref().expect("checked");
+        Self::param_at(m, net, s, "bend", 0.0, now);
+        Self::schedule_phones(m, net, s, phones, now);
+        let key = m.on_at(net, s.channel, note, vel, now);
+        self.held.insert(id.to_owned(), HeldKey { id: key, note, coda: phones.coda.clone() });
+        rec.ipa.clone_from(&phones.ipa);
+        rec.error = None;
+    }
+
+    /// `vocalBend(nodeId, note)`: the held note glides to `note`.
+    pub fn key_bend(&mut self, m: &mut Manager, net: &mut dyn Net, id: &str, note: f64) {
+        let Some(k) = self.held.get(id) else { return };
+        let bend = note - k.note;
+        if self.current_handle(m).is_none() {
+            return;
+        }
+        let Some(s) = self.recs.get(id).and_then(|r| r.singer.as_ref()) else { return };
+        let at = net.audio_time() + KEY_LEAD;
+        Self::param_at(m, net, s, "bend", bend, at);
+    }
+
+    /// `vocalKeyUp(nodeId)`: the held syllable's coda, then the note off.
+    pub fn key_up(&mut self, m: &mut Manager, net: &mut dyn Net, id: &str) {
+        let Some(k) = self.held.remove(id) else { return };
+        if self.current_handle(m).is_none() {
+            return;
+        }
+        let Some(s) = self.recs.get(id).and_then(|r| r.singer.as_ref()) else { return };
+        let now = net.audio_time() + KEY_LEAD;
+        for (i, &p) in k.coda.iter().enumerate() {
+            Self::param_at(m, net, s, "phoneme", p, now + i as f64 * CONSONANT_SECONDS);
+        }
+        m.off_at(net, s.channel, k.id, now + k.coda.len() as f64 * CONSONANT_SECONDS);
+    }
+
+    /// `vocalHeld(nodeId)`.
+    pub fn held(&self, id: &str) -> bool {
+        self.held.contains_key(id)
+    }
+
+    /// `vocalIndex(ipa)`: -1 while the voice isn't up.
+    pub fn vocal_index(&mut self, m: &Manager, ipa: &str) -> f64 {
+        if self.current_handle(m).is_some() { vocal_phoneme_index(ipa) as f64 } else { -1.0 }
+    }
+}
+
+/// The latest end of a plan's phrases (`lineEndOf`).
+fn line_end(plan: &SungPlan) -> f64 {
+    plan.phrases.iter().fold(0.0, |end, p| if p.end > end { p.end } else { end })
+}
+
+/// `phonemeIndices(ipa)`: the engine's sound for it, or its parts, longest first (stress, length
+/// and syllable marks dropped).
+fn phoneme_indices(ipa: &str) -> Vec<f64> {
+    let clean: Vec<char> = ipa.chars().filter(|c| !matches!(c, 'ˈ' | 'ˌ' | 'ː' | 'ˑ' | '.')).collect();
+    let whole: String = clean.iter().collect();
+    let idx = vocal_phoneme_index(&whole);
+    if idx >= 0 {
+        return vec![idx as f64];
+    }
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < clean.len() {
+        let mut matched = 0;
+        for len in (1..=3.min(clean.len() - i)).rev() {
+            let part: String = clean[i..i + len].iter().collect();
+            let idx = vocal_phoneme_index(&part);
+            if idx >= 0 {
+                out.push(idx as f64);
+                matched = len;
+                break;
+            }
+        }
+        i += matched.max(1);
+    }
+    out
 }

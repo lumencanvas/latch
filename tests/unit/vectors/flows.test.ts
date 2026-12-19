@@ -164,7 +164,7 @@ vi.mock('bellowsjs/bellows.wasm?url', async () => {
  * The audio nodes: bellows' kernel boots through promises the fake answers at once, so each one's
  * run settles before the next node's (natively the boot lands as the node that asked returns).
  */
-const AUDIO_NODES = new Set(['audio-output', 'bellows-instrument', 'synth', 'poly-voice', 'bellows-reverb', 'bellows-modulation', 'bellows-delay', 'bellows-dynamics', 'bellows-filter', 'bellows-saturator', 'bellows-eq', 'bellows-spectral', 'bellows-workstation', 'bellows-speak'])
+const AUDIO_NODES = new Set(['audio-output', 'bellows-instrument', 'synth', 'poly-voice', 'bellows-reverb', 'bellows-modulation', 'bellows-delay', 'bellows-dynamics', 'bellows-filter', 'bellows-saturator', 'bellows-eq', 'bellows-spectral', 'bellows-workstation', 'bellows-speak', 'bellows-singer', 'bellows-beatbox', 'bellows-vocal-keys'])
 /** The voice nodes (singerManager.ts), whose page keeps the pronouncing dictionary once loaded. */
 const VOICE_NODES = new Set(['bellows-speak', 'bellows-singer', 'bellows-beatbox', 'bellows-vocal-keys', 'bellows-mouth-voice'])
 vi.mock('@/services/visual/ThreeShaderRenderer', async (importOriginal) => ({

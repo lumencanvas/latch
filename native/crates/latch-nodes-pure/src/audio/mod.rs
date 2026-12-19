@@ -15,6 +15,7 @@ pub mod duck;
 pub mod effects;
 pub mod input;
 pub mod looper;
+pub mod melody;
 pub mod params;
 pub mod pattern;
 pub mod pitch;
@@ -422,6 +423,49 @@ fn breath_of(id: &str) -> latch_voice::lyrics::speech::Breath {
     }
 }
 
+/// `bellows-singer` (registry/audio/bellows-singer/node.ts): lyrics sung on a melody, typed or
+/// wired, as written, looped to fit the words or made up for them.
+#[derive(Default)]
+pub struct BellowsSinger;
+
+/// Bellows Singer's keys (`KEYS`).
+const KEYS: [&str; 12] = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+
+impl Node for BellowsSinger {
+    fn run(&mut self, ctx: &mut Ctx<'_>) -> Result<Outputs, NodeError> {
+        let mut cfg = singer::resolve_singer_config(&|id| ctx.control(id).clone(), "pop-female");
+        cfg.send = 0.0;
+        let wired = ctx.output_wired("audio");
+        let stop = ctx.trig("stop");
+        let line = if ctx.trig("trigger") {
+            let lyrics = latch_voice::js::trim(&ctx.str("lyrics", "")).to_owned();
+            let raw = match ctx.input("notes") {
+                v if v.is_nullish() => ctx.control("notes").clone(),
+                v => v.clone(),
+            };
+            let notes = melody::parse_melody(&raw, ctx.num("noteLength", 1.0), ctx.num("bpm", 100.0));
+            let key = ctx.str("improvKey", "C");
+            let fit = singer::MelodyFit {
+                mode: match ctx.str("melodyMode", "loop").as_str() {
+                    "fixed" => singer::FitMode::Fixed,
+                    "improvise" => singer::FitMode::Improvise,
+                    _ => singer::FitMode::Loop,
+                },
+                root: (js_round(ctx.num("improvOctave", 4.0)) + 1.0) * 12.0
+                    + KEYS.iter().position(|k| *k == key).unwrap_or(0) as f64,
+                scale: ctx.str("improvScale", "major"),
+                bpm: ctx.num("bpm", 100.0),
+                beat: ctx.num("noteLength", 1.0),
+            };
+            (!lyrics.is_empty() && (!notes.is_empty() || fit.mode == singer::FitMode::Improvise))
+                .then_some(singer::VoiceLine::Sing { lyrics, notes, fit })
+        } else {
+            None
+        };
+        run_line_voice(ctx, cfg, wired, stop, line)
+    }
+}
+
 impl Node for BellowsSpeak {
     fn run(&mut self, ctx: &mut Ctx<'_>) -> Result<Outputs, NodeError> {
         let mut cfg = singer::resolve_singer_config(&|id| ctx.control(id).clone(), "narrator-female");
@@ -441,25 +485,255 @@ impl Node for BellowsSpeak {
         } else {
             None
         };
+        run_line_voice(ctx, cfg, wired, stop, line)
+    }
+}
+
+/// A line voice's frame (Bellows Speak's, Bellows Singer's): its singer configured, a Stop, the
+/// line, then its outputs and its channel routed.
+fn run_line_voice(
+    ctx: &mut Ctx<'_>,
+    cfg: singer::SingerConfig,
+    wired: bool,
+    stop: bool,
+    line: Option<singer::VoiceLine>,
+) -> Result<Outputs, NodeError> {
+    let (id, now) = (ctx.node_id.to_owned(), ctx.total_time);
+    let (audio, net, _) = ctx.shared_net::<Audio>();
+    let Some(net) = net else { return Ok(voice_outputs(None, Value::Null)) };
+    let (m, singers) = (&mut audio.bellows, &mut audio.singers);
+    m.fire_timers(net, now);
+    singers.configure(m, net, &id, cfg.clone());
+    if stop {
+        singers.stop_line(m, net, &id, &cfg);
+    }
+    if let Some(line) = line {
+        singers.perform_line(m, net, &id, line);
+    }
+    let read = singers.read(m, net, &id);
+    let ch = singers.channel(&id);
+    let out = m.route_channel(net, &id, ch, wired);
+    m.land_boot(net);
+    singers.land(m, net);
+    Ok(voice_outputs(Some(read), audio_value(out)))
+}
+
+/// `BEAT_PATTERNS` (bellows-beatbox/node.ts): id, tempo, swing, steps.
+const BEAT_PATTERNS: [(&str, f64, f64, &str); 8] = [
+    ("boots-and-cats", 96.0, 0.0, "B . t . | Pf . t . | B . t . | Pf . t ."),
+    ("four-on-the-floor", 122.0, 0.0, "B . t . | B . tss . | B . t . | B . tss ."),
+    ("breakbeat", 94.0, 0.18, "B . t . | Pf . t B | . B t . | Pf . t t"),
+    ("rimshot-shuffle", 88.0, 0.4, "B . t K | . t B . | t . K t | . B K t"),
+    ("inward-snare", 100.0, 0.0, "B . t . | ^K . t . | B B t . | ^K . t ."),
+    ("clicks-and-pops", 90.0, 0.25, "B . ! . | P! . ! . | B ! . ! | P! . ! !"),
+    ("hum-bass", 92.0, 0.1, "B m . m:43 | Pf . m:45 . | B m:40 . m | Pf . t kch"),
+    ("psh-groove", 98.0, 0.12, "B . ch . | Psh . ch B | . B ch . | Psh . ch tss"),
+];
+
+/// `bellows-beatbox` (registry/audio/bellows-beatbox/node.ts): a beat pattern beatboxed by a
+/// bellows-voice singer, once a Play or on a loop.
+#[derive(Default)]
+pub struct BellowsBeatbox;
+
+impl Node for BellowsBeatbox {
+    fn run(&mut self, ctx: &mut Ctx<'_>) -> Result<Outputs, NodeError> {
+        let wired = ctx.output_wired("audio");
+        let mut cfg = singer::resolve_singer_config(&|id| ctx.control(id).clone(), "beatboxer");
+        cfg.dictionary = false;
+        cfg.send = 0.0;
+        let preset_id = ctx.str("preset", "boots-and-cats");
+        let preset = BEAT_PATTERNS.iter().find(|p| p.0 == preset_id);
+        let pattern = match ctx.input("pattern") {
+            Value::Str(s) if !latch_voice::js::trim(s).is_empty() => latch_voice::js::trim(s).to_owned(),
+            _ => match (preset, ctx.control("pattern")) {
+                (Some(p), _) => p.3.to_owned(),
+                (None, Value::Str(s)) => latch_voice::js::trim(s).to_owned(),
+                _ => String::new(),
+            },
+        };
+        let (bpm_set, swing_set) = (ctx.num("bpm", 0.0), ctx.num("swing", -1.0));
+        let line = singer::VoiceLine::Beat {
+            bpm: if bpm_set > 0.0 { js_min(220.0, js_max(30.0, bpm_set)) } else { preset.map_or(96.0, |p| p.1) },
+            swing: if swing_set >= 0.0 { js_min(0.75, swing_set) } else { preset.map_or(0.0, |p| p.2) },
+            repeat: js_max(1.0, js_min(16.0, js_round(ctx.num("repeat", 1.0)))),
+            vel: js_max(0.0, js_min(1.0, ctx.num("vel", 0.8))),
+            pattern: pattern.clone(),
+        };
+        let (stop, trigger, looping) = (ctx.trig("stop"), ctx.trig("trigger"), ctx.bool("loop", false));
         let (id, now) = (ctx.node_id.to_owned(), ctx.total_time);
         let (audio, net, _) = ctx.shared_net::<Audio>();
-        let Some(net) = net else { return Ok(voice_outputs(None, Value::Null)) };
+        let Some(net) = net else { return Ok(beat_outputs(None, Value::Null)) };
         let (m, singers) = (&mut audio.bellows, &mut audio.singers);
         m.fire_timers(net, now);
         singers.configure(m, net, &id, cfg.clone());
         if stop {
             singers.stop_line(m, net, &id, &cfg);
         }
-        if let Some(line) = line {
+        let read = singers.read(m, net, &id);
+        if !pattern.is_empty() && (trigger || (read.done && looping)) {
             singers.perform_line(m, net, &id, line);
         }
-        let read = singers.read(m, net, &id);
         let ch = singers.channel(&id);
         let out = m.route_channel(net, &id, ch, wired);
         m.land_boot(net);
         singers.land(m, net);
-        Ok(voice_outputs(Some(read), audio_value(out)))
+        Ok(beat_outputs(Some(read), audio_value(out)))
     }
+}
+
+/// Bellows Beatbox's outputs: a voice's, without the IPA.
+fn beat_outputs(read: Option<singer::SingerReadout>, audio: Value) -> Outputs {
+    let mut out = voice_outputs(read, audio);
+    out.shift_remove("ipa");
+    out
+}
+
+/// `bellows-vocal-keys` (registry/audio/bellows-vocal-keys/node.ts): a bellows-voice singer
+/// played like an instrument, a syllable of the lyrics (or a vowel) a key.
+pub struct BellowsVocalKeys {
+    index: f64,
+    lyrics_key: String,
+    prev_gate: bool,
+    prev_note: f64,
+    one_shot_until: f64,
+    last_syllable: String,
+}
+
+impl Default for BellowsVocalKeys {
+    fn default() -> Self {
+        BellowsVocalKeys {
+            index: 0.0,
+            lyrics_key: String::new(),
+            prev_gate: false,
+            prev_note: -1.0,
+            one_shot_until: 0.0,
+            last_syllable: String::new(),
+        }
+    }
+}
+
+/// Vocal Keys' `nextPhones()`: the vowel, or the lyrics' next syllable (from the first again on
+/// a loop); none while the voice loads or past the end.
+struct NextPhones<'a> {
+    vowel: Option<&'a str>,
+    syllables: Option<&'a [singer::VocalPhones]>,
+    looping: bool,
+}
+
+impl BellowsVocalKeys {
+    fn next(
+        &mut self,
+        p: &NextPhones<'_>,
+        singers: &mut singer::Singers,
+        m: &bellows::Manager,
+        id: &str,
+    ) -> Option<singer::VocalPhones> {
+        if let Some(v) = p.vowel {
+            return singers.vocal_vowel(m, id, v);
+        }
+        let syl = p.syllables.filter(|s| !s.is_empty())?;
+        if self.index >= syl.len() as f64 {
+            if !p.looping {
+                return None;
+            }
+            self.index = 0.0;
+        }
+        let out = syl[self.index as usize].clone();
+        self.index += 1.0;
+        Some(out)
+    }
+
+    fn down(
+        &mut self,
+        p: &NextPhones<'_>,
+        singers: &mut singer::Singers,
+        m: &mut bellows::Manager,
+        net: &mut dyn Net,
+        id: &str,
+        key: (f64, f64, bool),
+    ) {
+        if let Some(ph) = self.next(p, singers, m, id) {
+            singers.key_down(m, net, id, &ph, key.0, key.1, key.2);
+            self.last_syllable = ph.text;
+        }
+    }
+}
+
+impl Node for BellowsVocalKeys {
+    fn run(&mut self, ctx: &mut Ctx<'_>) -> Result<Outputs, NodeError> {
+        let wired = ctx.output_wired("audio");
+        let mut cfg = singer::resolve_singer_config(&|id| ctx.control(id).clone(), "pop-female");
+        cfg.send = 0.0;
+        let vowel_mode = ctx.str("mode", "lyrics") == "vowel";
+        let lyrics = latch_voice::js::trim(&ctx.str("lyrics", "")).to_owned();
+        let legato = ctx.bool("legato", false);
+        let note = js_max(0.0, js_min(127.0, js_round(ctx.num("note", 60.0))));
+        let vel_raw = ctx.num("velocity", 100.0);
+        let vel = (if vel_raw > 1.0 { vel_raw / 127.0 } else { vel_raw }).clamp(0.0, 1.0);
+        let (reset, trigger, gate) = (ctx.trig("reset"), ctx.trig("trigger"), ctx.level("gate"));
+        let (looping, vowel, length) = (ctx.bool("loop", true), ctx.str("vowel", "ɑ"), ctx.num("length", 0.4));
+        let now_ms = ctx.performance_now();
+        let (id, now) = (ctx.node_id.to_owned(), ctx.total_time);
+        let (audio, net, _) = ctx.shared_net::<Audio>();
+        let Some(net) = net else { return Ok(key_outputs(None, false, &self.last_syllable, self.index, Value::Null)) };
+        let (m, singers) = (&mut audio.bellows, &mut audio.singers);
+        m.fire_timers(net, now);
+        singers.configure(m, net, &id, cfg);
+        let syllables = if !vowel_mode && !lyrics.is_empty() { singers.vocal_syllables(m, &id, &lyrics) } else { None };
+        if !vowel_mode && lyrics != self.lyrics_key {
+            self.lyrics_key.clone_from(&lyrics);
+            self.index = 0.0;
+        }
+        if reset {
+            self.index = 0.0;
+        }
+        let p = NextPhones { vowel: vowel_mode.then_some(vowel.as_str()), syllables: syllables.as_deref(), looping };
+        if gate && !self.prev_gate {
+            self.down(&p, singers, m, net, &id, (note, vel, false));
+            self.prev_note = note;
+        } else if gate && note != self.prev_note {
+            if legato && vowel_mode {
+                singers.key_bend(m, net, &id, note);
+            } else {
+                self.down(&p, singers, m, net, &id, (note, vel, legato));
+            }
+            self.prev_note = note;
+        } else if !gate && self.prev_gate {
+            singers.key_up(m, net, &id);
+        }
+        self.prev_gate = gate;
+        if trigger && let Some(ph) = self.next(&p, singers, m, &id) {
+            singers.key_down(m, net, &id, &ph, note, vel, false);
+            self.last_syllable = ph.text;
+            self.one_shot_until = now_ms + js_max(0.05, js_min(4.0, length)) * 1000.0;
+        }
+        if self.one_shot_until != 0.0 && now_ms >= self.one_shot_until {
+            self.one_shot_until = 0.0;
+            if !gate {
+                singers.key_up(m, net, &id);
+            }
+        }
+        let read = singers.read(m, net, &id);
+        let held = singers.held(&id);
+        let ch = singers.channel(&id);
+        let out = m.route_channel(net, &id, ch, wired);
+        m.land_boot(net);
+        singers.land(m, net);
+        Ok(key_outputs(Some(read), held, &self.last_syllable, self.index, audio_value(out)))
+    }
+}
+
+/// Vocal Keys' outputs: the mouth's, the IPA, whether a key is held, the syllable and its number.
+fn key_outputs(read: Option<singer::SingerReadout>, held: bool, syllable: &str, index: f64, audio: Value) -> Outputs {
+    let mut out = voice_outputs(read, Value::Null);
+    for k in ["busy", "done", "sounding", "audio"] {
+        out.shift_remove(k);
+    }
+    out.insert("held".to_owned(), Value::Bool(held));
+    out.insert("syllable".to_owned(), Value::from(syllable));
+    out.insert("syllableIndex".to_owned(), Value::Num(index));
+    out.insert("audio".to_owned(), audio);
+    out
 }
 
 /// `writeVoiceOutputs(out, readSinger(id))`, then the audio: the mouth's outputs at rest, as
@@ -563,6 +837,9 @@ const OWN: &[Ported] = &[
     Ported::new::<Synth>("synth").parity(Parity::Ulps(4)),
     Ported::new::<PolyVoice>("poly-voice").parity(Parity::Ulps(4)),
     Ported::new::<BellowsSpeak>("bellows-speak"),
+    Ported::new::<BellowsSinger>("bellows-singer"),
+    Ported::new::<BellowsBeatbox>("bellows-beatbox"),
+    Ported::new::<BellowsVocalKeys>("bellows-vocal-keys"),
     Ported::new::<BellowsDelay>("bellows-delay").parity(Parity::Ulps(4)),
     Ported::new::<BellowsDynamics>("bellows-dynamics").parity(Parity::Ulps(4)),
     Ported::new::<BellowsEq>("bellows-eq").parity(Parity::Ulps(4)),
