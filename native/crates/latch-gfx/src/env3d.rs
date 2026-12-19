@@ -9,7 +9,10 @@
 //!   which `fromEquirectangular` turns into the 256 cube the app's `fromScene(sky, 0, 0.1, 100)`
 //!   renders. Its cube camera sits at the sky box's centre, so a texel is the sky along its
 //!   direction either way; only the resampling differs (the sun's 0.5° disc is the visible part);
-//! - **an HDRI**: not yet (this host's HDR load fails, as a host without one does).
+//! - **an HDRI**: `HDRLoader`'s half floats (`hdr`), fetched by the host's [`Fetch`], uploaded as
+//!   three uploads them and given to `fromEquirectangular`, as the app gives it the texture.
+//!
+//! [`Fetch`]: latch_core::gfx::Fetch
 //!
 //! Every call into three.c is made under the host's lock (`gpu3d`).
 
@@ -333,6 +336,7 @@ impl Envs {
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         env: &ThreeEnv,
+        hdr: Option<&crate::hdr::Hdr>,
     ) -> Result<u64, String> {
         unsafe {
             if self.generator.is_null() {
@@ -364,7 +368,24 @@ impl Envs {
                     t3_release(t as *mut c_void);
                     rt
                 }
-                EnvFrom::Equirect(_) => return Err("an HDRI's light isn't made natively yet".into()),
+                EnvFrom::Equirect(_) => {
+                    let Some(hdr) = hdr else { return Err("the HDRI isn't loaded".into()) };
+                    let texture = hdr_texture(device, queue, hdr);
+                    let view = texture.create_view(&Default::default());
+                    // `fromEquirectangular(texture)`: linear filtering, no mipmaps (the loader's).
+                    let t = t3_texture_from_wgpu(
+                        texture_handle(&texture) as *mut c_void,
+                        texture_view_handle(&view) as *mut c_void,
+                        hdr.width as i32,
+                        hdr.height as i32,
+                        1,
+                        false,
+                        true,
+                    );
+                    let rt = t3_pmrem_from_equirectangular(self.generator, t);
+                    t3_release(t as *mut c_void);
+                    rt
+                }
             };
             if rt.is_null() {
                 return Err("three.c couldn't make the environment's PMREM".into());
@@ -395,6 +416,42 @@ impl Drop for Envs {
             unsafe { t3_pmrem_generator_destroy(self.generator) };
         }
     }
+}
+
+/// An HDRI as three uploads the loader's `DataTexture`: half floats, `flipY` (the file's top row
+/// at v = 1, so its last row is texel row 0 here, the equirect's bottom).
+fn hdr_texture(device: &wgpu::Device, queue: &wgpu::Queue, hdr: &crate::hdr::Hdr) -> wgpu::Texture {
+    let size = wgpu::Extent3d { width: hdr.width, height: hdr.height, depth_or_array_layers: 1 };
+    let texture = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("hdri"),
+        size,
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba16Float,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        view_formats: &[],
+        texture_binding_view_dimension: None,
+    });
+    let row = hdr.width as usize * 4;
+    let mut bytes = Vec::with_capacity(hdr.rgba.len() * 2);
+    for y in (0..hdr.height as usize).rev() {
+        for h in &hdr.rgba[y * row..(y + 1) * row] {
+            bytes.extend_from_slice(&h.to_le_bytes());
+        }
+    }
+    queue.write_texture(
+        wgpu::TexelCopyTextureInfo {
+            texture: &texture,
+            mip_level: 0,
+            origin: wgpu::Origin3d::ZERO,
+            aspect: wgpu::TextureAspect::All,
+        },
+        &bytes,
+        wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(hdr.width * 8), rows_per_image: Some(hdr.height) },
+        size,
+    );
+    texture
 }
 
 /// `new RoomEnvironment()` (r187): a lit box of a room with six boxes in it and six emissive

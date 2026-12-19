@@ -13,6 +13,11 @@ use latch_value::Value;
 use latch_value::number::number_to_string;
 use std::collections::HashMap;
 
+/// A file's bytes, fetched as the page fetches one (a URL resolved against it), or the failure's
+/// message: what a host that can reach files gives its renderer for loads it makes itself
+/// ([`Gfx::three_hdr_load`]). Called off the main thread.
+pub type Fetch = std::sync::Arc<dyn Fn(&str) -> Result<Vec<u8>, String> + Send + Sync>;
+
 /// A uniform's value as a node sets it (`ThreeShaderUniform.value`).
 #[derive(Debug, Clone, PartialEq)]
 pub enum UniformValue {
@@ -220,6 +225,9 @@ pub trait Gfx: Send {
     }
     /// `target.dispose()` of a PMREM [`Gfx::three_environment`] made.
     fn three_environment_free(&mut self, _env: u64) {}
+    /// How the renderer fetches files it loads itself (an HDRI): the host's. Without one, those
+    /// loads fail as an unreachable file does.
+    fn set_fetch(&mut self, _fetch: Fetch) {}
     /// `new HDRLoader().loadAsync(url)`: the load's number, answered by [`Gfx::three_hdr_loaded`].
     fn three_hdr_load(&mut self, _url: &str) -> u64 {
         0

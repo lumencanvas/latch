@@ -57,6 +57,29 @@ interface Case {
   picture?: HTMLCanvasElement
   /** Drawn a few times first, with pauses, for a scene that settles over draws (Spark's sort). */
   settle?: boolean
+  /** An HDRI Environment 3D loads (its `hdriUrl` this file as a `data:` URL): written as
+   * `<name>.hdr`, which the native check's fetch answers with. */
+  hdr?: Uint8Array
+}
+
+/** A Radiance file (flat RGBE, not run-length coded): `w` × `h`, each texel's linear colour from
+ * `at(u, v)`, rows top first as the format keeps them (v = 1 at the top). */
+function rgbeFile(w: number, h: number, at: (u: number, v: number) => [number, number, number]): Uint8Array {
+  const head = new TextEncoder().encode(`#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y ${h} +X ${w}\n`)
+  const out = new Uint8Array(head.length + w * h * 4)
+  out.set(head)
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const c = at((x + 0.5) / w, 1 - (y + 0.5) / h)
+      const m = Math.max(...c)
+      const o = head.length + (y * w + x) * 4
+      if (m < 1e-32) continue
+      const e = Math.floor(Math.log2(m)) + 1
+      const f = 256 / 2 ** e
+      out.set([...c.map((v) => Math.min(255, Math.floor(v * f))), e + 128], o)
+    }
+  }
+  return out
 }
 
 const r = () => getThreeRenderer()
@@ -349,6 +372,18 @@ const CASES: Record<string, () => Case> = {
     scene.add(spark)
     return { scene, camera: camera([0, 0.4, 2.6], [0, 0, 0]), settle: true }
   },
+  // Environment 3D's HDRI: a small sky (blue overhead, a warm horizon, a sun many times brighter
+  // than white) as light and background, on a mirror-like ball and a rough one.
+  hdri: () => {
+    const c = CASES.room()
+    const hdr = rgbeFile(64, 32, (u, v) => {
+      const sun = Math.exp(-(((u - 0.3) * 64) ** 2 + ((v - 0.7) * 32) ** 2) / 4) * 40
+      const sky: [number, number, number] = v > 0.5 ? [0.2 + 0.6 * (1 - v), 0.35 + 0.5 * (1 - v), 0.9] : [0.25, 0.2, 0.15]
+      return [sky[0] + sun, sky[1] + sun * 0.9, sky[2] + sun * 0.7]
+    })
+    const url = `data:application/octet-stream;base64,${btoa(String.fromCharCode(...hdr))}`
+    return { ...c, camera: camera([0, 0.3, 3]), env: { source: 'hdri', hdriUrl: url, background: true, blur: 0 }, hdr }
+  },
   clear: () => {
     const scene = scene3d(null, false)
     scene.add(mesh(new THREE.BoxGeometry(1, 1, 1), material({ type: 'standard', color: 0xff8844 })))
@@ -389,6 +424,11 @@ export async function run(url = 'http://127.0.0.1:5298', only?: string[]): Promi
     }
     const env = c.env ? new EnvironmentState(webgl) : null
     if (env) env.apply(c.scene, readEnv((id) => c.env![id]), performance.now())
+    // An HDRI loads in the background: applied again until it has landed and been built.
+    for (let i = 0; env && c.hdr && i < 40; i++) {
+      await new Promise((res) => setTimeout(res, 50))
+      env.apply(c.scene, readEnv((id) => c.env![id]), performance.now())
+    }
     webgl.toneMapping = c.toneMapping ?? THREE.NoToneMapping
     webgl.toneMappingExposure = c.exposure ?? 1
     if (c.fx) {
@@ -488,6 +528,7 @@ export async function run(url = 'http://127.0.0.1:5298', only?: string[]): Promi
       for (let y = 0; y < p.height; y++) up.set(rows.subarray((p.height - 1 - y) * p.width * 4, (p.height - y) * p.width * 4), y * p.width * 4)
       await put(`${name}.picture.rgba`, up)
     }
+    if (c.hdr) await put(`${name}.hdr`, c.hdr)
     await put(`${name}.rgba`, px)
     await put(`${name}.json`, JSON.stringify(json))
     report[name] = env ? `ok (${env.status})` : 'ok'

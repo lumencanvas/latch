@@ -62,6 +62,9 @@ const CASES: &[(&str, Held)] = &[
     // Splat Galaxy's galaxy (Spark's splat shaders as the `splat` extension): every splat where
     // Chrome's is, in its order; the faint ones sum brighter, as translucent surfaces blend in
     // linear light here and encoded in WebGL (N9 §2), so a quarter of the pixels differ, mean 9.
+    // Environment 3D's HDRI (a small RGBE sky with a bright sun, read by the HDRLoader port):
+    // light and background match; the differences are the spheres' outlines.
+    ("hdri", Held { past1: 10.0, past8: 4.5 }),
     ("splats", Held { past1: 320.0, past8: 260.0 }),
     ("particles", Held { past1: 17.5, past8: 16.5 }),
     ("wireframe", Held { past1: 260.0, past8: 225.0 }),
@@ -118,7 +121,19 @@ fn render_3d_matches_the_app() {
         if let Some(env) = json.get("env").filter(|e| e.is_object()) {
             let get = |id: &str| env.get(id).map_or(Value::Undefined, tagged);
             let s = EnvSettings::read(get, &Value::Undefined);
+            // An HDRI's file is the case's `<name>.hdr`, whatever its URL.
+            let hdr = std::fs::read(dir.join(format!("{name}.hdr"))).ok();
+            if let Some(bytes) = hdr.clone() {
+                r.set_fetch(std::sync::Arc::new(move |_: &str| Ok(bytes.clone())));
+            }
             three.environment_apply("px", scene, &s, 0.0, Some(&mut r));
+            // It loads in the background: applied again until it has landed and been built.
+            for _ in 0..200 {
+                if hdr.is_none() || three.environment_apply("px", scene, &s, 0.0, Some(&mut r)).0 != "loading" {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
         }
         let size = [tagged(&json["size"][0]), tagged(&json["size"][1])];
         let draw = ThreeDraw {

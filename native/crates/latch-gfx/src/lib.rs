@@ -21,6 +21,7 @@ pub mod gpu;
 #[cfg(feature = "gpu")]
 mod gpu3d;
 pub mod gpu_particles;
+pub mod hdr;
 pub mod image_fx_lut;
 pub mod image_loader;
 pub mod lut;

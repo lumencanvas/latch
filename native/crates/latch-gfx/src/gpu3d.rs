@@ -26,7 +26,7 @@
 //! the node's sprite. A texture on a wire into a material is the renderer's own texture,
 //! wrapped for three.c (`t3_texture_from_wgpu`) and sampled as the app's `CanvasTexture`. Not
 //! drawn yet, each said once: a material three.c has no program for (other `ShaderMaterial`s:
-//! Depth to 3D's points), an HDRI and other textures not from a wire, light, env and clearcoat
+//! Depth to 3D's points), textures not from a wire, light, env and clearcoat
 //! maps, ambient occlusion, and Render 3D's depth texture.
 
 use latch_core::gfx::ThreeDraw;
@@ -370,10 +370,11 @@ impl Host {
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         env: &latch_core::gfx::ThreeEnv,
+        hdr: Option<&crate::hdr::Hdr>,
     ) -> u64 {
         let _one = THREE_C.lock().unwrap_or_else(|e| e.into_inner());
         // Safety: our live renderer, under the lock.
-        match unsafe { self.envs.make(self.r, device, queue, env) } {
+        match unsafe { self.envs.make(self.r, device, queue, env, hdr) } {
             Ok(n) => n,
             Err(e) => {
                 self.say(e);

@@ -115,8 +115,16 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
   site's `/samples/<file>`, as the app's `getAssetUrl` answers. With `--realtime` Splat Galaxy
   loads its sample and draws whole, bloom included.
 
-Next, most flows first: an HDRI (an RGBE loader) and Render 3D's depth output; then mipmaps for
-wired maps and Sound City's audio host.
+- **Environment 3D's HDRI**: `latch-gfx` `hdr.rs` is r187's `HDRLoader` (the header, run-length
+  scanlines, half floats truncated as `DataUtils.toHalfFloat` writes them, its error messages).
+  The renderer loads on a thread through a `Fetch` the live host gives it (`Gfx::set_fetch`:
+  data:, http(s) and relative URLs as three's FileLoader fetches them, its `HttpError` message;
+  not the library's `blob:` URLs yet), uploads the half floats as three does (`flipY`) and hands
+  them to `fromEquirectangular`. Pixel case `hdri`: light and background as Chrome's; outlines
+  differ, as in every case.
+
+Next: Render 3D's depth output, mipmaps for wired maps, splats' spherical harmonics, an HDRI from
+the asset library (`blob:`); Sound City waits on the audio host (his call).
 
 ## 2026-12-19 (late morning): Audio Player natively (branch `rust-rework`)
 

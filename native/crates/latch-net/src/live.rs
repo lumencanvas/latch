@@ -400,7 +400,10 @@ impl LiveNet {
     }
 
     /// The shader renderer visual nodes draw with (none: they draw nothing).
-    pub fn with_gfx(mut self, gfx: Option<Box<dyn latch_core::gfx::Gfx>>) -> LiveNet {
+    pub fn with_gfx(mut self, mut gfx: Option<Box<dyn latch_core::gfx::Gfx>>) -> LiveNet {
+        if let Some(g) = gfx.as_deref_mut() {
+            g.set_fetch(file_fetch(self.page_url()));
+        }
         self.gfx = gfx;
         self
     }
@@ -637,6 +640,35 @@ fn send(r: &Request) -> Fetched {
         Err(ureq::Error::Timeout(_)) => Fetched::TimedOut,
         Err(_) => failed(),
     }
+}
+
+/// The renderer's own loads (an HDRI) as three's `FileLoader` fetches them: the URL resolved
+/// against `page`; a `data:` URL read in place; HTTP(S) a 2xx response's body, else three's
+/// `HttpError` message. A `blob:` URL (the asset library's) isn't reached from here yet.
+fn file_fetch(page: String) -> latch_core::gfx::Fetch {
+    std::sync::Arc::new(move |given: &str| {
+        let failed = || "Failed to fetch".to_owned();
+        let url = url::Url::parse(given).or_else(|_| url::Url::parse(&page).and_then(|p| p.join(given)));
+        let url = url.map_err(|_| failed())?;
+        match url.scheme() {
+            "data" => crate::data_url::data_url(url.as_str()).map(|(_, bytes)| bytes).ok_or_else(failed),
+            "http" | "https" => {
+                let agent: ureq::Agent =
+                    ureq::Agent::config_builder().http_status_as_error(false).tls_config(fetch_tls()).build().into();
+                let mut response = agent.get(url.as_str()).call().map_err(|_| failed())?;
+                let status = response.status();
+                if !status.is_success() {
+                    return Err(format!(
+                        "fetch for \"{url}\" responded with {}: {}",
+                        status.as_u16(),
+                        status.canonical_reason().unwrap_or("")
+                    ));
+                }
+                response.body_mut().with_config().limit(1 << 30).read_to_vec().map_err(|_| failed())
+            }
+            _ => Err(failed()),
+        }
+    })
 }
 
 /// A picture's bytes over HTTP(S): a 2xx response's body, else nothing (the `error` event).

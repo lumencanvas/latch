@@ -283,7 +283,20 @@ pub struct Renderer {
     three: Option<crate::gpu3d::Host>,
     flips: Option<Flips>,
     three_owners: std::collections::HashSet<String>,
+    /// How files this renderer loads itself are fetched (the host's), and the HDRIs loading or
+    /// loaded (`HDRLoader`), by number: each filled by its load's thread.
+    fetch: Option<latch_core::gfx::Fetch>,
+    hdrs: HashMap<u64, HdrSlot>,
+    made_hdrs: u64,
 }
+
+/// A load's slot, taken whatever a thread that panicked left in it.
+fn lock<T>(m: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// An HDRI's load: empty while on its way, then the picture or why it failed.
+type HdrSlot = std::sync::Arc<std::sync::Mutex<Option<Result<crate::hdr::Hdr, String>>>>;
 
 /// A failed shader, as ANGLE words one: `ERROR: <message>`.
 fn error(msg: impl std::fmt::Display) -> String {
@@ -1125,10 +1138,59 @@ impl Gfx for Renderer {
         if self.gpu().is_none() {
             return 0;
         }
+        let hdr = match env.from {
+            latch_core::gfx::EnvFrom::Equirect(n) => self.hdrs.get(&n).and_then(|s| match &*lock(s) {
+                Some(Ok(h)) => Some(h.clone()),
+                _ => None,
+            }),
+            _ => None,
+        };
         let Renderer { gpu, three, .. } = self;
         let Some(gpu) = gpu.as_ref() else { return 0 };
         let host = three.get_or_insert_with(|| crate::gpu3d::Host::new(&gpu.device, &gpu.queue));
-        host.environment(&gpu.device, &gpu.queue, env)
+        host.environment(&gpu.device, &gpu.queue, env, hdr.as_ref())
+    }
+
+    fn set_fetch(&mut self, fetch: latch_core::gfx::Fetch) {
+        self.fetch = Some(fetch);
+    }
+
+    /// The file fetched and read (`HDRLoader.parse`) on a thread of its own.
+    fn three_hdr_load(&mut self, url: &str) -> u64 {
+        self.made_hdrs += 1;
+        let slot = HdrSlot::default();
+        self.hdrs.insert(self.made_hdrs, slot.clone());
+        let (fetch, url) = (self.fetch.clone(), url.to_owned());
+        std::thread::spawn(move || {
+            let read = match fetch {
+                Some(f) => f(&url).and_then(|bytes| crate::hdr::parse(&bytes)),
+                None => Err("Failed to fetch".into()),
+            };
+            *lock(&slot) = Some(read);
+        });
+        self.made_hdrs
+    }
+
+    fn three_hdr_loaded(&mut self, load: u64) -> Option<Result<[f64; 2], String>> {
+        let Some(slot) = self.hdrs.get(&load) else { return Some(Err("Failed to fetch".into())) };
+        let answer = match &*lock(slot) {
+            None => return None,
+            Some(Ok(h)) => Ok([f64::from(h.width), f64::from(h.height)]),
+            Some(Err(e)) => Err(e.clone()),
+        };
+        if answer.is_err() {
+            self.hdrs.remove(&load);
+        }
+        Some(answer)
+    }
+
+    fn three_hdr_free(&mut self, load: u64) {
+        self.hdrs.remove(&load);
+    }
+
+    /// Let go of now: the thread fills a slot no one holds.
+    fn three_hdr_forget(&mut self, load: u64) {
+        self.hdrs.remove(&load);
     }
 
     fn three_environment_free(&mut self, env: u64) {
