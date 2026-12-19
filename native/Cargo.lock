@@ -2760,6 +2760,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "latch-voice"
+version = "0.0.0"
+dependencies = [
+ "icu_normalizer",
+ "latch-value",
+ "serde_json",
+]
+
+[[package]]
 name = "lazy_static"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

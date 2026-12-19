@@ -6,6 +6,41 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-18 (late night, 3): bellows-voice's text layer natively (branch `rust-rework`)
+
+- **The plan**: `docs/agents/plans/N6_VOICE_2026-12-18.md`. The five voice nodes (bellows-speak,
+  bellows-singer, vocal keys, beatbox, mouth-voice) stand on one Singer; bellows-speak alone
+  finishes type-to-speak. Three layers: the text layer (pure), the vocal engine (a bellows plugin,
+  a foreign channel under bellowsjs 1.0's WebAssembly kernel), the manager and nodes.
+- **`latch-voice`**: bellows-voice 0.9.0's text layer, from its TypeScript (the submodule
+  `native/third_party/bellows-voice` at `v0.9.0`): the English reader (homographs, function words,
+  irregulars, 299 letter-to-sound rules, lexical sets, syllabification), IPA between slashes, the
+  router, accents (31, generated with the voices, shapes, settings, phonemes, beats and engine
+  params into `src/data.rs` by `gen/data.mjs` from the package's exports), allophones, numbers as
+  words, CMUdict (decoded from the submodule's `cmudict-data.gen.ts` as `dict/cmudict.ts` does),
+  pronounce and toIPA, planSung, speechPlan, speechLine, beat patterns, sungEvents with the
+  release rules and the glide lead.
+- JavaScript semantics where they matter: regexes through `regress` (lookbehind, `\p{L}`, `u`;
+  `re!` compiles a literal once), `String.prototype.normalize` through ICU4X, `split(/\s+/)` on
+  JavaScript's white space, UTF-16 lengths and slices where the TypeScript counts units, V8's sort
+  where a comparator could be inconsistent, `x || y` on numbers. The WeakSet of English syllables
+  is a flag on the syllable (a melisma's copy is not English, as in the TypeScript).
+- **Checked** by `tests/unit/vectors/voice.test.ts` → `_voice/*.json`, the package's own results
+  (speechLine composed from its exports, which don't include it), replayed by
+  `latch-voice/tests/vectors.rs` (objects compared by key, numbers to the bit or within 4 ulps,
+  counted): lyrics 909 exact, IPA 4116 exact (every 50th CMUdict word with and without the
+  dictionary), numbers 187, CMUdict text 1, planSung 133, sungEvents 532, beats 106 all exact;
+  speech 194, 38 of them within 2 ulps (`2 ** x`: libm's pow against V8's).
+- **Sabotage**, one batch of 14 on branches the corpus might have missed: all show (the fewest:
+  a dropped full stop after an initialism, 1 + 5; vocalized l, 3).
+- **Next**: the engine. LATCH plays the TypeScript engine (`b.use(mod.voice)` in bellowsManager),
+  so native C++ (musl's libm) can differ in last bits; the audioKernel recorder will load
+  bellows-voice's `worklet.js` after the kernel's and record vocal scores with the probe. A
+  native foreign channel: bellows' VoicePool (steal order, finite params only, `seed::v<i>`
+  labels) over `VocalVoice` through a C shim, on the kernel's
+  `host_ch_*` callbacks. Then the manager (layNotes for `{hz}`, `{seconds}` and MIDI notes,
+  paramIndex, reserveNoteIds, contextState, onUntimedParam) and bellows-speak.
+
 ## 2026-12-18 (late night, 2): Text 3D; 329 node types, 65 flows (branch `rust-rework`)
 
 - **Text 3D** (`latch-gfx/src/text3d/`): the font read as opentype.js 2.0 reads it (`font.rs`:
