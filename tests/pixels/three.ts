@@ -242,6 +242,47 @@ const CASES: Record<string, () => Case> = {
     scene.add(new THREE.AmbientLight(0xffffff, 0.6), r().createDirectionalLight(0xffffff, 1.2, [2, 3, 4], false))
     return { scene, camera: camera([0, 0, 3.2]), picture }
   },
+  // Heightfield 3D: a grid lifted by a picture's brightness (displacementMap) and lit through it (bumpMap), built
+  // as the node builds it; `heightfield-wire` is Neon Hills' Wireframe.
+  heightfield: () => {
+    const picture = document.createElement('canvas')
+    picture.width = picture.height = 64
+    const g = picture.getContext('2d')!
+    g.fillStyle = '#000000'
+    g.fillRect(0, 0, 64, 64)
+    const hills: [number, number, number][] = [[20, 22, 18], [44, 40, 22], [16, 50, 10]]
+    for (const [x, y, rad] of hills) {
+      const grad = g.createRadialGradient(x, y, 0, x, y, rad)
+      grad.addColorStop(0, '#ffffff')
+      grad.addColorStop(1, 'rgba(255,255,255,0)')
+      g.fillStyle = grad
+      g.fillRect(0, 0, 64, 64)
+    }
+    const map = new THREE.CanvasTexture(picture)
+    const m = material({ type: 'standard', side: 'double' }) as THREE.MeshStandardMaterial
+    m.displacementMap = m.bumpMap = map
+    m.displacementScale = 1.2
+    m.bumpScale = 0.6
+    m.roughness = 0.9
+    m.color.set('#8fb37a')
+    const geometry = new THREE.PlaneGeometry(4, 4, 48, 48)
+    geometry.rotateX(-Math.PI / 2)
+    const scene = scene3d('#101018', true)
+    scene.add(mesh(geometry, m), new THREE.AmbientLight(0xffffff, 0.4))
+    scene.add(r().createDirectionalLight(0xffffff, 1.4, [3, 4, 2], false))
+    return { scene, camera: camera([0, 3, 4.2]), picture }
+  },
+  'heightfield-wire': () => {
+    const c = CASES.heightfield()
+    c.scene.traverse((o) => {
+      const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined
+      if (m?.displacementMap) {
+        m.wireframe = true
+        m.color.set('#ff4fd8')
+      }
+    })
+    return c
+  },
   clear: () => {
     const scene = scene3d(null, false)
     scene.add(mesh(new THREE.BoxGeometry(1, 1, 1), material({ type: 'standard', color: 0xff8844 })))

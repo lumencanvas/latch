@@ -19,11 +19,13 @@
 //! Environment 3D's PMREM (room, sky) is the host's (`env3d`), drawn as the scene's environment
 //! and background; Render 3D's post effects are `fx3d`'s, after three.c draws into their target;
 //! Line 3D's tube is built here (`latch_core::three::tube`). Instances 3D's glow in each copy's
-//! colour is LATCH's `glow` generator extension (`latch-three/extensions`), which three.c's
-//! builder makes programs with on first use. Not drawn yet, each said once: a material three.c has
-//! no program for (`ShaderMaterial`: three.quarks' particles, Depth to 3D's points), textures
-//! (material maps, an HDRI), wireframe and displacement, ambient occlusion, and Render 3D's depth
-//! texture.
+//! colour and Heightfield 3D's displacement and bump maps are LATCH's generator extensions
+//! (`latch-three/extensions`: `glow`, `heightfield`, `heightwire`), which three.c's builder makes
+//! programs with on first use. A texture on a wire into a material is the renderer's own texture,
+//! wrapped for three.c (`t3_texture_from_wgpu`) and sampled as the app's `CanvasTexture`. Not
+//! drawn yet, each said once: a material three.c has no program for (`ShaderMaterial`:
+//! three.quarks' particles, Depth to 3D's points), an HDRI and other textures not from a wire,
+//! light, env and clearcoat maps, ambient occlusion, and Render 3D's depth texture.
 
 use latch_core::gfx::ThreeDraw;
 use latch_core::three::{Item, Three, id_of};
@@ -35,11 +37,36 @@ use std::collections::{HashMap, HashSet};
 use std::ffi::c_void;
 use std::sync::Mutex;
 
-/// LATCH's generator extensions (`latch-three/extensions/<name>.mjs`).
+/// LATCH's generator extensions (`latch-three/extensions/<name>.mjs`) that declare no values.
 const EXTENSIONS: [&std::ffi::CStr; 1] = [c"glow"];
 
 /// The hook of an extension that declares no values.
 unsafe extern "C" fn fill_nothing(_: *mut t3_extension_ctx, _: *mut c_void) {}
+
+/// A Heightfield 3D material's values for the `heightfield` and `heightwire` extensions.
+struct Height {
+    map: *mut t3_texture,
+    displacement: f32,
+    bump: f32,
+}
+
+/// Heightfield materials by their address: what the extensions' hook fills.
+type Heights = HashMap<usize, Height>;
+
+/// The heightfield extensions' hook: the material's height map and scales.
+///
+/// # Safety
+/// `user` is the host's `Heights`, alive while its renderer draws.
+unsafe extern "C" fn fill_height(c: *mut t3_extension_ctx, user: *mut c_void) {
+    // Safety: as the caller promises; three.c's context for this draw.
+    unsafe {
+        let heights = &*(user as *const Heights);
+        let Some(h) = heights.get(&(t3_extension_material(c) as usize)) else { return };
+        t3_extension_set_texture(c, c"heightMap".as_ptr(), h.map);
+        t3_extension_set_uniform(c, c"displacementScale".as_ptr(), &h.displacement, 1);
+        t3_extension_set_uniform(c, c"bumpScale".as_ptr(), &h.bump, 1);
+    }
+}
 
 /// three.c's program tables are process-wide and unguarded: one draw at a time in the process.
 static THREE_C: Mutex<()> = Mutex::new(());
@@ -111,6 +138,8 @@ pub(crate) struct Host {
     geometries: HashMap<u32, Geo>,
     /// Texture items by id.
     textures: HashMap<u32, Tx>,
+    /// What the heightfield extensions fill, at an address their hook keeps.
+    heights: Box<Heights>,
     /// The renderer's textures during a draw.
     pictures: Pictures,
     said: HashSet<String>,
@@ -188,6 +217,7 @@ impl Host {
     pub(crate) fn new(device: &wgpu::Device, queue: &wgpu::Queue) -> Host {
         let _one = THREE_C.lock().unwrap_or_else(|e| e.into_inner());
         let handle = DeviceHandle::new(device, queue);
+        let heights: Box<Heights> = Box::default();
         // Safety: a new renderer on a live device; settings as ThreeRenderer's.
         let r = unsafe {
             let r = t3_renderer_new(1, 1);
@@ -202,6 +232,10 @@ impl Host {
                 t3_renderer_set_extension(r, name.as_ptr(), Some(fill_nothing), std::ptr::null_mut());
                 t3_renderer_set_extension_batching(r, name.as_ptr(), true);
             }
+            // Heightfield 3D's (its height map and scales, per material).
+            let user = &*heights as *const Heights as *mut c_void;
+            t3_renderer_set_extension(r, c"heightfield".as_ptr(), Some(fill_height), user);
+            t3_renderer_set_extension(r, c"heightwire".as_ptr(), Some(fill_height), user);
             r
         };
         Host {
@@ -213,6 +247,7 @@ impl Host {
             materials: HashMap::new(),
             geometries: HashMap::new(),
             textures: HashMap::new(),
+            heights,
             pictures: HashMap::new(),
             said: HashSet::new(),
             envs: crate::env3d::Envs::new(),
@@ -389,6 +424,7 @@ impl Host {
             self.materials.iter().filter(|(id, m)| gone(id, &m.kind)).map(|(id, _)| *id).collect();
         for id in materials {
             if let Some(m) = self.materials.remove(&id) {
+                self.heights.remove(&(m.ptr as usize));
                 // Safety: our hold on it, given up once.
                 unsafe { t3_release(m.ptr as *mut c_void) };
             }
@@ -690,6 +726,7 @@ impl Host {
         if self.materials.get(&id).is_some_and(|m| m.kind != kind)
             && let Some(m) = self.materials.remove(&id)
         {
+            self.heights.remove(&(m.ptr as usize));
             // Safety: our hold, given up once.
             unsafe { t3_release(m.ptr as *mut c_void) };
         }
@@ -717,12 +754,38 @@ impl Host {
         let ptr = self.materials[&id].ptr;
         // Safety: a live material of ours.
         let key = unsafe { write_material(item, &mut *ptr) };
-        // Instances 3D's glow taking each copy's colour (the app's `onBeforeCompile`): the `glow`
-        // extension. Safety: a live material; a name of `EXTENSIONS`.
+        // The material's extension: Instances 3D's glow taking each copy's colour (the app's
+        // `onBeforeCompile`), or Heightfield 3D's displacement and bump maps (one texture, which
+        // three.c's material hasn't: r187's code for them as an extension).
+        let height = id_of(item.get("displacementMap")).and_then(|t| self.texture(three, t));
+        let bump = item.get("bumpMap");
+        if bump.truthy() && (height.is_none() || id_of(bump) != id_of(item.get("displacementMap"))) {
+            self.say("a bump map other than a displacement map's texture isn't drawn natively yet".into());
+        }
+        let extension = if flag(item.get("instanceGlow"), false) {
+            Some(c"glow")
+        } else if height.is_some() {
+            // Safety: a live material of ours.
+            Some(if unsafe { (*ptr).wireframe } { c"heightwire" } else { c"heightfield" })
+        } else {
+            None
+        };
+        match height {
+            Some(map) => {
+                let bump = if bump.truthy() { f(item.get("bumpScale"), 1.0) } else { 0.0 };
+                let displacement = f(item.get("displacementScale"), 1.0);
+                self.heights.insert(ptr as usize, Height { map, displacement, bump });
+            }
+            None => {
+                self.heights.remove(&(ptr as usize));
+            }
+        }
+        // Safety: a live material; a name the renderer has a hook for.
         unsafe {
-            let glow = flag(item.get("instanceGlow"), false);
-            if glow == t3_material_get_extension(ptr).is_null() {
-                t3_material_set_extension(ptr, if glow { c"glow".as_ptr() } else { std::ptr::null() });
+            let now = t3_material_get_extension(ptr);
+            let now = (!now.is_null()).then(|| std::ffi::CStr::from_ptr(now));
+            if now != extension {
+                t3_material_set_extension(ptr, extension.map_or(std::ptr::null(), |e| e.as_ptr()));
             }
         }
         // The maps three.c samples, each the renderer's texture the item shows (`map_texture`'s
@@ -748,18 +811,10 @@ impl Host {
                 }
             }
         }
-        const OTHER_MAPS: [&str; 8] = [
-            "envMap",
-            "bumpMap",
-            "displacementMap",
-            "lightMap",
-            "specularMap",
-            "gradientMap",
-            "clearcoatMap",
-            "clearcoatNormalMap",
-        ];
+        const OTHER_MAPS: [&str; 6] =
+            ["envMap", "lightMap", "specularMap", "gradientMap", "clearcoatMap", "clearcoatNormalMap"];
         if OTHER_MAPS.iter().any(|k| item.get(k).truthy()) {
-            self.say("a material's bump, displacement, light, env or clearcoat map isn't drawn natively yet".into());
+            self.say("a material's light, env, specular, gradient or clearcoat map isn't drawn natively yet".into());
         }
         let m = self.materials.get_mut(&id).expect("made above");
         if m.key != key {

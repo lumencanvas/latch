@@ -16,7 +16,7 @@ pub struct BuilderFile {
 
 /// The table, shareable: it is read-only.
 #[repr(transparent)]
-pub struct Files([BuilderFile; 9]);
+pub struct Files([BuilderFile; 11]);
 // Safety: pointers to static, immutable bytes.
 unsafe impl Sync for Files {}
 
@@ -39,7 +39,9 @@ pub static t3_builder_files: Files = Files([
     file!("three.tsl.js"),
     // LATCH's generator extensions (`extensions/`, embedded by `build.rs` as `ext-<file>`).
     file!("ext-glow.mjs"),
+    file!("ext-heightfield.mjs"),
+    file!("ext-heightwire.mjs"),
 ]);
 
 #[unsafe(no_mangle)]
-pub static t3_builder_n_files: c_uint = 9;
+pub static t3_builder_n_files: c_uint = 11;

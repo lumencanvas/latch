@@ -51,6 +51,11 @@ const CASES: &[(&str, Held)] = &[
     // Inside, every texel as Chrome samples it; the plane's edges lie on pixel boundaries, where the two MSAAs split
     // a pixel differently (all of it past 8 is the plane's and the box's outlines).
     ("maps", Held { past1: 22.5, past8: 15.5 }),
+    // Lifted as the app lifts it (the latch-three `heightfield` extension: r187's displacement and bump code), the
+    // differences on the outline. As a wireframe (`heightwire`, no bump: r187 leaves it out of a wireframe, WebGL
+    // doesn't), each row's brightest line pixel as Chrome's, the rest the lines' coverage as in `wireframe`.
+    ("heightfield", Held { past1: 9.5, past8: 7.5 }),
+    ("heightfield-wire", Held { past1: 225.0, past8: 200.0 }),
     ("wireframe", Held { past1: 260.0, past8: 225.0 }),
     ("clear", Held { past1: 120.0, past8: 100.0 }),
 ];
