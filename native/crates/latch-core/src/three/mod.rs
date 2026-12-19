@@ -19,6 +19,7 @@ pub mod particles;
 pub mod pick;
 pub mod points;
 pub mod splats;
+pub mod tube;
 
 use crate::net::Net;
 use crate::shared::Shared;

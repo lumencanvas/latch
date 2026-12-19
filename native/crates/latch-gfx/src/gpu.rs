@@ -1120,6 +1120,23 @@ impl Gfx for Renderer {
         self.prune();
     }
 
+    /// Environment 3D's PMREM (`env3d`): made with the 3D host, on this device.
+    fn three_environment(&mut self, env: &latch_core::gfx::ThreeEnv) -> u64 {
+        if self.gpu().is_none() {
+            return 0;
+        }
+        let Renderer { gpu, three, .. } = self;
+        let Some(gpu) = gpu.as_ref() else { return 0 };
+        let host = three.get_or_insert_with(|| crate::gpu3d::Host::new(&gpu.device, &gpu.queue));
+        host.environment(&gpu.device, &gpu.queue, env)
+    }
+
+    fn three_environment_free(&mut self, env: u64) {
+        if let Some(host) = self.three.as_mut() {
+            host.environment_free(env);
+        }
+    }
+
     /// Render 3D's draw (`gpu3d`): into its target's texture, or into the node's own canvas
     /// texture (`three-<node>`). No depth texture yet.
     fn three_render(&mut self, d: &ThreeDraw<'_>) -> Option<(Value, Option<Value>)> {

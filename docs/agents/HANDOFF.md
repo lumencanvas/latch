@@ -41,9 +41,27 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 - **Counts**: unchanged (346 of 408, 69 of 111): every 3D node already built its scene; this
   makes those scenes visible natively.
 
-Next, most flows first: the environment (PMREM from three.c's own, the sky's sun light) for
-day-goes-by, Render 3D's effects, material maps (a latch-gfx texture handed to three.c as a
-`t3_texture_from_wgpu`), then quarks' sprites, tubes and wireframe.
+- **Then the environment and tubes** (second commit): Environment 3D's room and sky through
+  three.c's PMREMGenerator (the sky's shader ported to WGSL), and Line 3D's tube built natively,
+  equal to three's buffers to the bit; Pick 3D tests tubes now too. day-goes-by and
+  vase-and-ring draw whole; the pixel check gained `room` and `sky`. Details: N9 step 4.
+
+- **Audit (end of the afternoon):** the diff reviewed. Pick 3D now tests tubes as the app's
+  raycaster does (before, it said it couldn't). A PMREM the host failed to make (number 0) is said
+  once, as "a texture background", and the draw goes on. day-goes-by's first frame skips three
+  meshes because of three.c's light order (said once). Nothing else was found.
+- **Effects, written, not wired:** `latch-gfx/src/fx3d.rs` ports three r187's EffectComposer
+  passes as PostFx adds them: three.c draws into an external Rgba16Float + Depth32Float target
+  (linear, not tone mapped, no MSAA, as the composer's), then Bokeh (41 taps; the depth buffer
+  holds the same window depth as three's packed MeshDepthMaterial), UnrealBloom (half-size high
+  pass, five blurs of 6–22 taps, composite, additive), Output (tone mapping and sRGB) and Vignette.
+  AO isn't ported (no shipped flow uses it). Chrome's reference `effects` (Firefly Bokeh's
+  settings) is recorded. The wiring is ready as a script; see the kickoff,
+  `handoff/KICKOFF_RUST_2026-12-19.md`.
+
+Next, most flows first: wire Render 3D's effects (bloom for firefly-bokeh and splat-galaxy, depth
+of field and vignette for firefly-bokeh), material maps (a latch-gfx texture handed to three.c as a
+`t3_texture_from_wgpu`), then quarks' sprites, wireframe and an HDRI.
 
 ## 2026-12-19 (late morning): Audio Player natively (branch `rust-rework`)
 

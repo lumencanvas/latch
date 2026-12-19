@@ -13,6 +13,8 @@
 //! surfaces: the node renderer blends in linear light before its output pass encodes sRGB, the
 //! classic one blends the encoded colours (`clear`'s box behind a half-transparent plane, 9% of
 //! the frame, up to 19 levels on a channel). Native follows the node renderer there.
+//! Environment 3D's sky: native draws it into an equirect that three.c's PMREM resamples, where
+//! the app renders the cube's faces directly (3% of the frame past 1, 0.7% past 8).
 //! `LATCH_PIXELS3D_OUT` writes native's pictures; `LATCH_PIXELS3D_CASE` runs one case.
 
 #![cfg(feature = "gpu")]
@@ -20,6 +22,7 @@
 use latch_core::gfx::{Gfx, ThreeDraw};
 use latch_core::three::Three;
 use latch_core::three::describe::Ids;
+use latch_core::three::environment::EnvSettings;
 use latch_gfx::gpu::Renderer;
 use latch_value::Value;
 use std::path::PathBuf;
@@ -38,6 +41,8 @@ const CASES: &[(&str, Held)] = &[
     ("shadows", Held { past1: 10.0, past8: 6.5 }),
     ("group", Held { past1: 9.5, past8: 6.5 }),
     ("aces", Held { past1: 9.0, past8: 6.0 }),
+    ("room", Held { past1: 9.0, past8: 3.5 }),
+    ("sky", Held { past1: 38.0, past8: 8.0 }),
     ("clear", Held { past1: 120.0, past8: 100.0 }),
 ];
 
@@ -65,6 +70,12 @@ fn render_3d_matches_the_app() {
         let mut ids = Ids::default();
         let scene = three.load(&tagged(&json["scene"]), &mut ids).expect("the scene");
         let camera = three.load(&tagged(&json["camera"]), &mut ids).expect("the camera");
+        // Environment 3D's controls, applied as the node applies them, through this host.
+        if let Some(env) = json.get("env").filter(|e| e.is_object()) {
+            let get = |id: &str| env.get(id).map_or(Value::Undefined, tagged);
+            let s = EnvSettings::read(get, &Value::Undefined);
+            three.environment_apply("px", scene, &s, 0.0, Some(&mut r));
+        }
         let size = [tagged(&json["size"][0]), tagged(&json["size"][1])];
         let draw = ThreeDraw {
             three: &three,

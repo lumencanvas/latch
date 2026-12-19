@@ -271,6 +271,12 @@ impl Three {
         out
     }
 
+    /// The host's number for the PMREM `texture` (a store item) stands for, while an Environment
+    /// 3D node holds it: what a GPU host draws as the scene's environment.
+    pub fn environment_number(&self, texture: u32) -> Option<u64> {
+        self.environments.iter().find_map(|(_, st)| st.target.filter(|(t, _)| *t == texture).map(|(_, n)| n))
+    }
+
     /// `envs.delete(node)`: the node's light taken off its scene and let go of.
     pub fn environment_dispose(&mut self, node: &str, gfx: Option<&mut dyn Gfx>) {
         let Some(i) = self.environments.iter().position(|(n, _)| n == node) else { return };

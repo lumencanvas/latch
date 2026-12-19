@@ -11,16 +11,18 @@
  * 3. `cd native && LATCH_PIXELS3D=$PWD/pixels/three cargo test -p latch-gfx --features gpu --test pixels3d`
  *
  * Each case `<name>` gets `<name>.rgba` (the texture Render 3D hands on: RGBA8, rows bottom first) and
- * `<name>.json`: `{ size, toneMapping, exposure, scene, camera, env }`, the scene and the camera as
+ * `<name>.json`: `{ size, toneMapping, exposure, scene, camera, env, fx }`, the scene and the camera as
  * the vector files describe them (tests/helpers/threeDescribe.ts, numbers tagged as `encodeValue`
  * tags them), after the draw set the camera's aspect, and Environment 3D's controls when the case
  * lights the scene with one (applied as the node applies them: the app's `EnvironmentState`). A
- * native host loads them into its store, applies the environment through its own, and draws them;
+ * native host loads them into its store, applies the environment through its own, and draws them
+ * (through its post effects when `fx`, Render 3D's controls for them, is set);
  * `tests/pixels3d.rs` in latch-gfx compares.
  */
 import * as THREE from 'three'
 import { getThreeRenderer } from '@/services/visual/ThreeRenderer'
 import { EnvironmentState, readEnv } from '@/services/visual/environment'
+import { PostFx, readPostFx } from '@/services/visual/postfx'
 import { ThreeIds, describeThree } from '../helpers/threeDescribe'
 
 const WIDTH = 320
@@ -44,6 +46,8 @@ interface Case {
   exposure?: number
   /** Environment 3D's controls, applied to the scene before the draw. */
   env?: Record<string, unknown>
+  /** Render 3D's controls for its post effects: the draw goes through the app's `PostFx`. */
+  fx?: Record<string, unknown>
 }
 
 const r = () => getThreeRenderer()
@@ -143,6 +147,25 @@ const CASES: Record<string, () => Case> = {
     const c = CASES.room()
     return { ...c, camera: camera([0, 0.2, 3], [0, 0.7, 0]), toneMapping: THREE.ACESFilmicToneMapping, env: { source: 'sky', sunElevation: 12, sunAzimuth: 200, haze: 2, clouds: 0.4, sunLight: false, background: true } }
   },
+  // Render 3D's effects as Firefly Bokeh sets them: glowing spheres before and behind the focus,
+  // a torus at it, bloom, depth of field and a vignette under ACES.
+  effects: () => {
+    const scene = scene3d('#04060c', true)
+    const glow = material({ type: 'standard', color: 0xffd46b, emissive: 0xffd46b, emissiveIntensity: 2 })
+    for (const [x, y, z] of [[-1.6, 0.8, 1.5], [1.4, -0.6, -2], [0.3, 1.1, -0.5], [-0.8, -0.9, 0.6]] as const) {
+      scene.add(mesh(new THREE.SphereGeometry(0.18, 24, 12), glow, [x, y, z]))
+    }
+    const t = mesh(new THREE.TorusGeometry(1, 0.3, 32, 120), material({ type: 'physical', color: 0x3d8fb0, metalness: 0.5, roughness: 0.35 }))
+    t.rotation.set(0.5, 0.3, 0)
+    scene.add(t, r().createDirectionalLight(0xb4c8ff, 3, [3, 5, 6], false))
+    return {
+      scene,
+      camera: camera([0, 0.3, 4.5]),
+      toneMapping: THREE.ACESFilmicToneMapping,
+      exposure: 1.1,
+      fx: { effects: true, toneMapping: 'aces', exposure: 1.1, bloom: true, bloomStrength: 1.1, bloomRadius: 0.6, bloomThreshold: 0.35, dof: true, focus: 4.5, aperture: 4, maxBlur: 0.02, vignette: true, vignetteAmount: 1.1 },
+    }
+  },
   // No background: the canvas is clear where nothing is drawn; a see-through plane over a box.
   clear: () => {
     const scene = scene3d(null, false)
@@ -171,7 +194,13 @@ export async function run(url = 'http://127.0.0.1:5298'): Promise<Record<string,
     if (env) env.apply(c.scene, readEnv((id) => c.env![id]), performance.now())
     webgl.toneMapping = c.toneMapping ?? THREE.NoToneMapping
     webgl.toneMappingExposure = c.exposure ?? 1
-    renderer.renderToCanvas(c.scene, c.camera, WIDTH, HEIGHT)
+    if (c.fx) {
+      // As Render 3D draws with its effects on.
+      const post = new PostFx(webgl)
+      const s = readPostFx((id) => c.fx![id])
+      renderer.renderToCanvas(c.scene, c.camera, WIDTH, HEIGHT, () => post.render(c.scene, c.camera, WIDTH, HEIGHT, s))
+      post.dispose()
+    } else renderer.renderToCanvas(c.scene, c.camera, WIDTH, HEIGHT)
     // As Render 3D copies the draw into its own canvas (`clearRect`, `drawImage`), which three
     // then uploads: the canvas's colours un-premultiplied. Rows bottom first, as a texture holds them.
     copy.clearRect(0, 0, WIDTH, HEIGHT)
@@ -187,6 +216,7 @@ export async function run(url = 'http://127.0.0.1:5298'): Promise<Record<string,
       scene: describeThree(c.scene, ids, enc),
       camera: describeThree(c.camera, ids, enc),
       env: c.env ?? null,
+      fx: c.fx ?? null,
     }
     await put(`${name}.rgba`, px)
     await put(`${name}.json`, JSON.stringify(json))

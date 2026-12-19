@@ -16,9 +16,11 @@
 //! The renderer is set as the app's: MSAA ×4, PCF shadows, sRGB output, cleared to transparent
 //! black, with the draw's tone mapping and exposure.
 //!
-//! Not drawn yet, each said once: a material three.c has no program for (`ShaderMaterial`: three.
-//! quarks' particles, Depth to 3D's points), geometries it can't build (a tube), textures (maps, a
-//! texture background, Environment 3D's light), Render 3D's post effects and depth texture.
+//! Environment 3D's PMREM (room, sky) is the host's (`env3d`), drawn as the scene's environment
+//! and background; Line 3D's tube is built here (`latch_core::three::tube`). Not drawn yet, each
+//! said once: a material three.c has no program for (`ShaderMaterial`: three.quarks' particles,
+//! Depth to 3D's points), textures (material maps, an HDRI), Render 3D's post effects and depth
+//! texture.
 
 use latch_core::gfx::ThreeDraw;
 use latch_core::three::{Item, Three, id_of};
@@ -79,6 +81,8 @@ pub(crate) struct Host {
     materials: HashMap<u32, Mat>,
     geometries: HashMap<u32, Geo>,
     said: HashSet<String>,
+    /// Environment 3D's PMREMs (`Gfx::three_environment`).
+    envs: crate::env3d::Envs,
 }
 
 // Safety: three.c's objects are reached only through the host, by whoever holds it, and every
@@ -168,7 +172,40 @@ impl Host {
             materials: HashMap::new(),
             geometries: HashMap::new(),
             said: HashSet::new(),
+            envs: crate::env3d::Envs::new(),
         }
+    }
+
+    /// A PMREM for Environment 3D: its number, 0 when it can't be made (said once).
+    pub(crate) fn environment(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        env: &latch_core::gfx::ThreeEnv,
+    ) -> u64 {
+        let _one = THREE_C.lock().unwrap_or_else(|e| e.into_inner());
+        // Safety: our live renderer, under the lock.
+        match unsafe { self.envs.make(self.r, device, queue, env) } {
+            Ok(n) => n,
+            Err(e) => {
+                self.say(e);
+                0
+            }
+        }
+    }
+
+    pub(crate) fn environment_free(&mut self, n: u64) {
+        let _one = THREE_C.lock().unwrap_or_else(|e| e.into_inner());
+        self.envs.free(n);
+    }
+
+    /// The PMREM a store texture stands for, while Environment 3D holds it.
+    fn pmrem(&self, three: &Three, v: &Value) -> Option<*mut t3_texture> {
+        let (id, item) = three.item(v)?;
+        if item.kind != "PMREMTexture" {
+            return None;
+        }
+        self.envs.texture(three.environment_number(id)?)
     }
 
     /// Says `what` once.
@@ -426,7 +463,7 @@ impl Host {
             o.receive_shadow = flag(item.get("receiveShadow"), false);
             o.render_order = num(item.get("renderOrder"), 0.0) as i32;
             match o.type_ {
-                t if t == T3_SCENE => self.write_scene(item, &mut *(ptr as *mut t3_scene)),
+                t if t == T3_SCENE => self.write_scene(three, item, &mut *(ptr as *mut t3_scene)),
                 t if t == T3_PERSPECTIVE_CAMERA || t == T3_ORTHOGRAPHIC_CAMERA => {
                     write_camera(item, &mut *(ptr as *mut t3_camera))
                 }
@@ -441,7 +478,8 @@ impl Host {
         }
     }
 
-    fn write_scene(&mut self, item: &Item, s: &mut t3_scene) {
+    fn write_scene(&mut self, three: &Three, item: &Item, s: &mut t3_scene) {
+        let mut background = std::ptr::null_mut();
         match item.get("background") {
             Value::Null | Value::Undefined => s.has_background = false,
             v => match rgb(v) {
@@ -451,12 +489,31 @@ impl Host {
                 }
                 None => {
                     s.has_background = false;
-                    self.say("a scene's texture background isn't drawn natively yet".into());
+                    match self.pmrem(three, v) {
+                        Some(t) => background = t,
+                        None => self.say("a scene's texture background isn't drawn natively yet".into()),
+                    }
                 }
             },
         }
-        if item.get("environment").truthy() {
-            self.say("a scene's environment (Environment 3D's light) isn't drawn natively yet".into());
+        let env = item.get("environment");
+        let environment = match self.pmrem(three, env) {
+            Some(t) => t,
+            None => {
+                if env.truthy() {
+                    self.say("a scene's environment that isn't Environment 3D's isn't drawn natively yet".into());
+                }
+                std::ptr::null_mut()
+            }
+        };
+        // Safety: a live scene; textures the host holds (retained by the scene).
+        unsafe {
+            if s.background_texture != background {
+                t3_scene_set_background_texture(s, background);
+            }
+            if s.environment != environment {
+                t3_scene_set_environment(s, environment);
+            }
         }
         s.background_intensity = f(item.get("backgroundIntensity"), 1.0);
         s.background_blurriness = f(item.get("backgroundBlurriness"), 0.0);
@@ -589,6 +646,8 @@ impl Host {
 impl Drop for Host {
     fn drop(&mut self) {
         let _one = THREE_C.lock().unwrap_or_else(|e| e.into_inner());
+        // The PMREMs and their generator before the renderer they were made with.
+        self.envs = crate::env3d::Envs::new();
         let ids: Vec<u32> = self.objects.keys().copied().collect();
         for id in ids {
             self.drop_object(id);
@@ -853,6 +912,10 @@ fn build_geometry(item: &Item) -> Result<*mut t3_geometry, String> {
                     p("phiLength", TAU),
                 )
             }
+            "TubeGeometry" => {
+                let t = latch_core::three::tube::of_item(item).ok_or("a tube without its points isn't drawn")?;
+                arrays_geometry(&t.position, &t.normal, &t.uv, &t.index)
+            }
             _ if !matches!(item.get("parameters"), Value::Object(_)) || k == "TextGeometry" => {
                 buffer_geometry(item).ok_or_else(|| format!("a {k} whose buffers aren't kept isn't drawn"))?
             }
@@ -881,6 +944,25 @@ fn build_geometry(item: &Item) -> Result<*mut t3_geometry, String> {
         }
     }
     Ok(g)
+}
+
+/// A geometry from whole arrays (a tube's).
+///
+/// # Safety
+/// Calls three.c; the geometry returned is the caller's hold.
+unsafe fn arrays_geometry(position: &[f32], normal: &[f32], uv: &[f32], index: &[u32]) -> *mut t3_geometry {
+    unsafe {
+        let g = t3_geometry_new();
+        for (data, slot, size) in [(position, T3_ATTR_POSITION, 3), (normal, T3_ATTR_NORMAL, 3), (uv, T3_ATTR_UV, 2)] {
+            let a = t3_attribute_new(T3_FLOAT32, data.as_ptr() as *const c_void, data.len() as i32 / size, size);
+            t3_geometry_set_attribute(g, slot, a);
+            t3_release(a as *mut c_void);
+        }
+        let a = t3_attribute_new(T3_UINT32, index.as_ptr() as *const c_void, index.len() as i32, 1);
+        t3_geometry_set_index(g, a);
+        t3_release(a as *mut c_void);
+        g
+    }
 }
 
 /// A geometry from its attributes: position, normal, uv and color, its index and groups.

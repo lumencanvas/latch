@@ -603,6 +603,12 @@ pub fn build(item: &Item) -> Result<Built, String> {
             param(p, "detail", 0.0),
         ),
         "BufferGeometry" | "TextGeometry" => buffer_geometry(item),
+        "TubeGeometry" => super::tube::of_item(item).map(|t| Built {
+            position: t.position,
+            index: Some(t.index.iter().map(|i| f64::from(*i)).collect()),
+            draw: (0.0, f64::INFINITY),
+            groups: Vec::new(),
+        }),
         _ => None,
     };
     let Some(mut built) = built else { return Err(format!("Pick 3D can't test a {} natively yet", item.kind)) };

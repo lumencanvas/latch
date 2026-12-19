@@ -8,6 +8,8 @@ pub mod blob_track;
 pub mod clips3d;
 pub mod depth_mesh3d;
 pub mod effects;
+#[cfg(feature = "gpu")]
+mod env3d;
 pub mod environment3d;
 pub mod frames;
 pub mod fx;

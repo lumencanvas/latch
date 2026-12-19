@@ -4,9 +4,9 @@
 
 use crate::three3d::{is_mesh, num, primitive};
 use latch_core::registry::{Parity, Ported};
+use latch_core::three::tube::catmull_rom;
 use latch_core::three::{self, Three, color, handle, id_of};
 use latch_core::{Ctx, Node, NodeError, Outputs};
-use latch_value::math::pow;
 use latch_value::number::{is_js_space, js_max, js_min, js_round, js_trim, number_to_string, to_number};
 use latch_value::{Map, Value, json};
 
@@ -125,81 +125,6 @@ impl Node for Lathe3d {
 const DEFAULT_POINTS: &str = "-1, 0, 0; -0.5, 0.6, 0; 0, 0, 0; 0.5, 0.6, 0; 1, 0, 0";
 /// `SAMPLES`: steps a curve takes between two points.
 const SAMPLES: f64 = 12.0;
-
-/// three's `CubicPoly`: `c0 + c1·t + c2·t² + c3·t³`.
-#[derive(Clone, Copy)]
-struct Cubic([f64; 4]);
-
-impl Cubic {
-    /// `init(x0, x1, t0, t1)`.
-    fn new(x0: f64, x1: f64, t0: f64, t1: f64) -> Self {
-        Cubic([x0, t0, -3.0 * x0 + 3.0 * x1 - 2.0 * t0 - t1, 2.0 * x0 - 2.0 * x1 + t0 + t1])
-    }
-
-    /// `initNonuniformCatmullRom`.
-    fn nonuniform(x: [f64; 4], dt0: f64, dt1: f64, dt2: f64) -> Self {
-        let [x0, x1, x2, x3] = x;
-        let mut t1 = (x1 - x0) / dt0 - (x2 - x0) / (dt0 + dt1) + (x2 - x1) / dt1;
-        let mut t2 = (x2 - x1) / dt1 - (x3 - x1) / (dt1 + dt2) + (x3 - x2) / dt2;
-        t1 *= dt1;
-        t2 *= dt1;
-        Cubic::new(x1, x2, t1, t2)
-    }
-
-    /// `calc(t)`.
-    fn calc(self, t: f64) -> f64 {
-        let t2 = t * t;
-        let t3 = t2 * t;
-        let [c0, c1, c2, c3] = self.0;
-        c0 + c1 * t + c2 * t2 + c3 * t3
-    }
-}
-
-/// `Vector3.distanceToSquared`.
-fn dist2(a: [f64; 3], b: [f64; 3]) -> f64 {
-    let (dx, dy, dz) = (a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-    dx * dx + dy * dy + dz * dz
-}
-
-/// `tmp.subVectors(a, b).add(a)`: the point past `a`, away from `b`.
-fn past(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [a[0] - b[0] + a[0], a[1] - b[1] + a[1], a[2] - b[2] + a[2]]
-}
-
-/// `new CatmullRomCurve3(points, closed)` (centripetal)`.getPoint(t)`.
-fn catmull_rom(points: &[[f64; 3]], closed: bool, t: f64) -> [f64; 3] {
-    let l = points.len();
-    let lf = l as f64;
-    let p = (lf - if closed { 0.0 } else { 1.0 }) * t;
-    let mut int_point = p.floor();
-    let mut weight = p - int_point;
-    if closed {
-        int_point += if int_point > 0.0 { 0.0 } else { ((int_point.abs() / lf).floor() + 1.0) * lf };
-    } else if weight == 0.0 && int_point == lf - 1.0 {
-        int_point = lf - 2.0;
-        weight = 1.0;
-    }
-    // Whole and not negative from here.
-    let i = int_point as usize;
-    let p0 = if closed || i > 0 { points[(i + l - 1) % l] } else { past(points[0], points[1]) };
-    let p1 = points[i % l];
-    let p2 = points[(i + 1) % l];
-    let p3 = if closed || i + 2 < l { points[(i + 2) % l] } else { past(points[l - 1], points[l - 2]) };
-    let mut dt0 = pow(dist2(p0, p1), 0.25);
-    let mut dt1 = pow(dist2(p1, p2), 0.25);
-    let mut dt2 = pow(dist2(p2, p3), 0.25);
-    // Repeated points.
-    if dt1 < 1e-4 {
-        dt1 = 1.0;
-    }
-    if dt0 < 1e-4 {
-        dt0 = dt1;
-    }
-    if dt2 < 1e-4 {
-        dt2 = dt1;
-    }
-    std::array::from_fn(|k| Cubic::nonuniform([p0[k], p1[k], p2[k], p3[k]], dt0, dt1, dt2).calc(weight))
-}
 
 /// `drop­Object`: the node's object let go of (a tube when it turns thin, a line when it turns
 /// thick, a line for a loop), its geometry with it; a tube's default material stays.
