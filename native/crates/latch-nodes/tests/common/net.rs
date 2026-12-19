@@ -1087,8 +1087,15 @@ impl Net for RecordedNet {
         self.files.revoke(&mut self.calls, url);
     }
 
-    /// As the fake logs it (`assetUrl`); answered when the recording says.
+    /// As the fake logs it (`assetUrl`); answered when the recording says. In a flow, as the
+    /// flows recorder answers, at once: a sample's file on the site, nothing for anything else
+    /// (its library is empty).
     fn asset_ask(&mut self, id: &str) -> Ticket {
+        if self.site.is_some() {
+            let url = latch_core::net::sample_file(id).map(|f| format!("/samples/{f}"));
+            self.asset_asks.push((id.to_owned(), Some(Some(url))));
+            return (self.asset_asks.len() - 1) as Ticket;
+        }
         self.calls.push(Value::array(vec!["assetUrl".into(), id.into()]));
         self.asset_asks.push((id.to_owned(), None));
         (self.asset_asks.len() - 1) as Ticket
@@ -1660,7 +1667,12 @@ impl Net for RecordedNet {
     fn fetch_file(&mut self, r: Request) -> Ticket {
         let Some(site) = self.site.clone() else { return self.fetch(r) };
         let n = self.fetches.len();
-        let answer = r.url.strip_prefix("http://localhost:3000/").map(|rest| {
+        // A path on the site as given (`fetch('/samples/galaxy.spz')`), or a URL on it.
+        let url = match r.url.strip_prefix('/') {
+            Some(path) if !path.starts_with('/') => format!("http://localhost:3000/{path}"),
+            _ => r.url.clone(),
+        };
+        let answer = url.strip_prefix("http://localhost:3000/").map(|rest| {
             // The URL's path, percent-decoded (`decodeURIComponent(new URL(url).pathname)`).
             let path = rest.split(['?', '#']).next().unwrap_or_default();
             let (bytes, mut out, mut i) = (path.as_bytes(), Vec::new(), 0);

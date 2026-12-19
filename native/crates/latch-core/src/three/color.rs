@@ -22,8 +22,14 @@ fn from_srgb(r: f64, g: f64, b: f64) -> Rgb {
 
 /// `setHex(hex)`.
 pub fn from_hex(hex: f64) -> Rgb {
+    let [r, g, b] = hex_components(hex);
+    from_srgb(r, g, b)
+}
+
+/// A hex number's components, as given (not converted).
+fn hex_components(hex: f64) -> Rgb {
     let h = to_int32(hex.floor());
-    from_srgb(f64::from((h >> 16) & 255) / 255.0, f64::from((h >> 8) & 255) / 255.0, f64::from(h & 255) / 255.0)
+    [f64::from((h >> 16) & 255) / 255.0, f64::from((h >> 8) & 255) / 255.0, f64::from(h & 255) / 255.0]
 }
 
 fn hue2rgb(p: f64, q: f64, mut t: f64) -> f64 {
@@ -59,12 +65,6 @@ pub fn set_hsl(h: f64, s: f64, l: f64) -> Rgb {
     let p = if l <= 0.5 { l * (1.0 + s) } else { l + s - (l * s) };
     let q = (2.0 * l) - p;
     [hue2rgb(q, p, h + 1.0 / 3.0), hue2rgb(q, p, h), hue2rgb(q, p, h - 1.0 / 3.0)]
-}
-
-/// `setHSL(h, s, l, SRGBColorSpace)`: the sRGB components converted.
-fn from_hsl(h: f64, s: f64, l: f64) -> Rgb {
-    let [r, g, b] = set_hsl(h, s, l);
-    from_srgb(r, g, b)
 }
 
 /// `getHSL(target)` in three's working space: `[h, s, l]` (a hue of `undefined / 6`, NaN, when
@@ -157,7 +157,7 @@ fn rgb_ints(c: &[char]) -> Option<Rgb> {
         }
         *x = js_min(255.0, parse_float(&d)) / 255.0;
     }
-    s.alpha_end().then(|| from_srgb(v[0], v[1], v[2]))
+    s.alpha_end().then_some(v)
 }
 
 /// `rgb(100%,0%,0%)`.
@@ -178,7 +178,7 @@ fn rgb_percents(c: &[char]) -> Option<Rgb> {
         }
         *x = js_min(100.0, parse_float(&n)) / 100.0;
     }
-    s.alpha_end().then(|| from_srgb(v[0], v[1], v[2]))
+    s.alpha_end().then_some(v)
 }
 
 /// `hsl(120,50%,50%)`, the hue signed.
@@ -205,11 +205,22 @@ fn hsl(c: &[char]) -> Option<Rgb> {
         }
         *x = parse_float(&n) / 100.0;
     }
-    s.alpha_end().then(|| from_hsl(parse_float(&h) / 360.0, sl[0], sl[1]))
+    s.alpha_end().then(|| set_hsl(parse_float(&h) / 360.0, sl[0], sl[1]))
 }
 
 /// `setStyle(style)`: the colour, or `None` where three warns and leaves it as it was.
 pub fn from_style(style: &str) -> Option<Rgb> {
+    style_components(style).map(|[r, g, b]| from_srgb(r, g, b))
+}
+
+/// `setStyle(style, LinearSRGBColorSpace)`: the components as written, not converted (Gaussian
+/// Splat's tint, a display value).
+pub fn from_style_linear(style: &str) -> Option<Rgb> {
+    style_components(style)
+}
+
+/// A CSS colour's components as written, in its own space (sRGB unless said otherwise).
+fn style_components(style: &str) -> Option<Rgb> {
     let c: Vec<char> = style.chars().collect();
     let word = c.iter().take_while(|ch| ch.is_ascii_alphanumeric() || **ch == '_').count();
     // `/^(\w+)\(([^\)]*)\)/`: a model and its components up to the first `)`.
@@ -231,8 +242,8 @@ pub fn from_style(style: &str) -> Option<Rgb> {
     {
         let digit = |i: usize| f64::from(u8::from_str_radix(&hex[i..=i], 16).unwrap_or(0));
         return match hex.len() {
-            3 => Some(from_srgb(digit(0) / 15.0, digit(1) / 15.0, digit(2) / 15.0)),
-            6 => Some(from_hex(f64::from(u32::from_str_radix(hex, 16).unwrap_or(0)))),
+            3 => Some([digit(0) / 15.0, digit(1) / 15.0, digit(2) / 15.0]),
+            6 => Some(hex_components(f64::from(u32::from_str_radix(hex, 16).unwrap_or(0)))),
             _ => None,
         };
     }
@@ -243,9 +254,9 @@ pub fn from_style(style: &str) -> Option<Rgb> {
     // are found too, and `setHex` of a function or an object is black.
     let lower = style.to_lowercase();
     if lower == "constructor" || lower == "__proto__" {
-        return Some(from_hex(f64::NAN));
+        return Some(hex_components(f64::NAN));
     }
-    KEYWORDS.binary_search_by(|(k, _)| (*k).cmp(&lower)).ok().map(|i| from_hex(f64::from(KEYWORDS[i].1)))
+    KEYWORDS.binary_search_by(|(k, _)| (*k).cmp(&lower)).ok().map(|i| hex_components(f64::from(KEYWORDS[i].1)))
 }
 
 /// `color.set(value)`: a number or a string read; anything else leaves `current`.

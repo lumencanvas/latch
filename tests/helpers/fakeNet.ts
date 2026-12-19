@@ -11,6 +11,7 @@
  * Kept on globalThis (`__latchNet`) while installed, so the recorder needs no import of it.
  */
 import { readFileSync } from 'node:fs'
+import { workersIdle } from './fakeWorker'
 import { vi } from 'vitest'
 import type { GamepadScript, NetCall, NetEvent } from './vectorFormat'
 import { FakeAccess, FakePort } from './fakeMidi'
@@ -73,12 +74,13 @@ export interface FakeSocket {
 
 /**
  * Let everything waiting settle: promises, and what they wait on that isn't a timer (a dynamic
- * import, which in vitest goes through the module runner, a write). Timers are the story's,
- * fake, so this never runs one.
+ * import, which in vitest goes through the module runner, a write, an in-thread worker's start).
+ * Timers are the story's, fake, so this never runs one.
  */
 export async function settle(): Promise<void> {
   for (let round = 0; round < 3; round++) {
     await vi.dynamicImportSettled()
+    await workersIdle()
     for (let i = 0; i < 10; i++) await new Promise((r) => setImmediate(r))
   }
 }
@@ -103,7 +105,8 @@ const handle = (f: () => void): void => {
 
 /**
  * A fetch's answer, as the parts the app reads: `ok`, `status`, `statusText`, `url`, the content
- * type, and the body (`text()` as UTF-8 with a BOM dropped, unless the story gave the text).
+ * type, and the body (`text()` as UTF-8 with a BOM dropped, unless the story gave the text, or
+ * as a stream).
  */
 export function response(url: string, status: number, statusText: string, contentType: string | null, bytes: Uint8Array, text?: string) {
   const body = text ?? new TextDecoder().decode(bytes)
@@ -116,6 +119,15 @@ export function response(url: string, status: number, statusText: string, conten
     json: async () => JSON.parse(body),
     text: async () => body,
     arrayBuffer: async () => bytes.slice().buffer,
+    // Streamed (Spark reads a splat file so): the bytes in one chunk.
+    get body() {
+      return new ReadableStream<Uint8Array>({
+        start(c) {
+          if (bytes.length) c.enqueue(bytes.slice())
+          c.close()
+        },
+      })
+    },
   }
 }
 
@@ -838,11 +850,18 @@ export class FakeNet {
   /**
    * Every fetch still waiting fails, unlogged: between the grid's cases, so three's FileLoader
    * lets go of the URLs it was waiting on (its table is the page's) and the next case fetches its
-   * own, as a fresh native engine does.
+   * own, as a fresh native engine does. How many it let go of: a load waiting on one of them
+   * (behind Spark's workers, all busy) may fetch once it ends, so the grid asks until none.
    */
-  abandonFetches(): void {
-    for (const f of this.fetches) f.reject(new TypeError('abandoned between cases'))
+  abandonFetches(): number {
+    const waiting = this.fetches.slice(this.abandoned)
+    this.abandoned = this.fetches.length
+    for (const f of waiting) f.reject(new TypeError('abandoned between cases'))
+    return waiting.length
   }
+
+  /** The fetches `abandonFetches` has let go of: those before it in `fetches`. */
+  private abandoned = 0
 
   private pendingFetch(n: number) {
     const f = this.fetches[n]
@@ -954,6 +973,7 @@ export class FakeNet {
     this.conns.clear()
     this.publishes = []
     this.fetches = []
+    this.abandoned = 0
     this.inlineData = false
     this.answers = []
     this.chats = []

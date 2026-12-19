@@ -94,6 +94,20 @@ vi.mock('three/examples/jsm/loaders/HDRLoader.js', () => ({
     }
   },
 }))
+// The asset library as a browser that has kept nothing: a sample is read from the site, its URL
+// answered at once (as the native replay's host answers it), and anything else isn't there.
+vi.mock('@/services/assets/AssetStorage', async (importOriginal) => {
+  const { isSampleId, sampleById, sampleUrl } = await import('@/services/assets/samples')
+  return {
+    ...(await importOriginal<Record<string, unknown>>()),
+    assetStorageManager: {
+      getAssetUrl: async (id: string) => {
+        const sample = isSampleId(id) ? sampleById(id) : undefined
+        return sample ? sampleUrl(sample) : null
+      },
+    },
+  }
+})
 // Render 3D's post effects: the fake renderer's draw with the effects logged (fakeThree.ts).
 vi.mock('@/services/visual/postfx', async (importOriginal) => {
   const fx = await importOriginal<typeof import('@/services/visual/postfx')>()
@@ -282,10 +296,10 @@ function flowsToRecord(): Array<{ name: string; source: string; doc: FlowFile; f
 
 /**
  * Nodes whose loads run to their end within the frame they start (their executor settled after
- * it, as an audio node's is): 3D Model, whose file the site answers at once, has its model by the
- * next frame, as a native run does.
+ * it, as an audio node's is): 3D Model and Gaussian Splat, whose files the site answers at once,
+ * have them by the next frame, as a native run does.
  */
-const MODEL_NODES = new Set(['gltf-loader'])
+const MODEL_NODES = new Set(['gltf-loader', 'splat-3d'])
 
 /**
  * A file three's loaders fetch: one of the site's (public/), or a 404; a `data:` one (a glTF's
@@ -382,9 +396,13 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
     vi.stubGlobal('WebGLTexture', class WebGLTexture {})
     // Fetches: a flow scripts none, so one never settles (here and in the replay), as pictures;
     // happy-dom's own would go to the network, or fail at once for the site's own files. But for
-    // the files three's loaders fetch (a `Request`, as FileLoader makes): the site's own (public/)
-    // are answered at once, as the dev server would, a missing one with a 404.
-    vi.stubGlobal('fetch', (input: unknown) => (input instanceof Request ? siteFile(input.url) : new Promise(() => {})))
+    // the files three's loaders and Spark's worker fetch (a `Request`, as FileLoader makes) and a
+    // sample read by its path: the site's own (public/) are answered at once, as the dev server
+    // would, a missing one with a 404.
+    const sample = (input: unknown) => typeof input === 'string' && input.startsWith('/samples/')
+    vi.stubGlobal('fetch', (input: unknown) =>
+      input instanceof Request ? siteFile(input.url) : sample(input) ? siteFile(new URL(input as string, 'http://localhost:3000/').href) : new Promise(() => {}),
+    )
     flowGfx = new FakeGfx(() => {})
     gfx.renderer = flowGfx.renderer
     cameras = new FakeCameras(() => {})

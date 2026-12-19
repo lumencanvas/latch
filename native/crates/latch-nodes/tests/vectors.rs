@@ -372,14 +372,15 @@ fn replay() {
                     }
                 }
                 // Stop lets go of every three.js object the node made (`dispose3DNode`): what is
-                // left is a leak the app doesn't have.
+                // left is a leak the app doesn't have (what a module keeps, it keeps there too).
                 node.dispose(&mut net);
                 shared.dispose_all(&mut net);
                 if let Some(three) = shared.peek::<Three>() {
+                    let kept = three.module_items();
                     let left: Vec<String> = three
                         .item_ids()
                         .into_iter()
-                        .filter(|i| !given.contains(i))
+                        .filter(|i| !given.contains(i) && !kept.contains(i))
                         .filter_map(|i| three.get(i).map(|it| it.kind.to_string()))
                         .collect();
                     if !left.is_empty() {

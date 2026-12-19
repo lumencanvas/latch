@@ -267,6 +267,11 @@ export function describeThree(v: object, ids: ThreeIds, enc: Enc, written = new 
       out.shadow = { mapSize: vec(s.mapSize, enc), bias: enc(s.bias), normalBias: enc(s.normalBias), radius: enc(s.radius), camera: cam }
     }
   }
+  // A Gaussian splat (Spark's SplatMesh): how many, and how it's faded and tinted.
+  const splat = o as THREE.Object3D & { numSplats?: unknown; opacity?: unknown; recolor?: unknown }
+  if (typeof splat.numSplats === 'number' && splat.recolor instanceof THREE.Color) {
+    out.splats = { count: enc(splat.numSplats), opacity: enc(splat.opacity), recolor: color(splat.recolor, enc) }
+  }
   if ((o as THREE.Camera).isCamera) pick(o, CAMERA_NUMBERS, enc, out)
   const scene = o as THREE.Scene
   if (scene.isScene) {

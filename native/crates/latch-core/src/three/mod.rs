@@ -17,6 +17,7 @@ pub mod math;
 pub mod particles;
 pub mod pick;
 pub mod points;
+pub mod splats;
 
 use crate::net::Net;
 use crate::shared::Shared;
@@ -24,7 +25,7 @@ use latch_value::json;
 use latch_value::number::to_number;
 use latch_value::{Map, Value};
 use math::{M4, V3};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, OnceLock};
 
 /// One three.js object, material or geometry.
@@ -50,6 +51,8 @@ impl Item {
     pub fn type_name(&self) -> &str {
         match self.kind.as_str() {
             "InstancedMesh" => "Mesh",
+            // Spark's splats: a `SplatGenerator`, an `Object3D` to three.
+            "SplatMesh" => "Object3D",
             // Environment 3D's light: a `CubeTexture`, as three's PMREM generator makes it.
             "PMREMTexture" => "CubeTexture",
             k => k,
@@ -231,6 +234,14 @@ pub struct Three {
     pub particles: HashMap<String, particles::Rig>,
     /// Points 3D's objects (`pointsStates`), freed with the node.
     pub points: HashMap<String, points::PointsRig>,
+    /// Gaussian Splat's objects and loads (`splatStates`), freed with the node.
+    pub splats: HashMap<String, splats::SplatNode>,
+    /// The splat hooks' material (`HOOK_MATERIAL`): the module's, one for every hook, made with
+    /// the first and kept (as the app keeps it).
+    pub splat_hook_material: Option<u32>,
+    /// Objects marked live (`markLive`: their contents change after they're output): Group 3D
+    /// holds one as it is rather than a copy.
+    pub live: HashSet<u32>,
 }
 
 /// A Clip Player's mixer on its model (`ClipRig`).
@@ -262,6 +273,12 @@ impl Three {
     pub fn make(&mut self, kind: &str) -> u32 {
         let props = defaults().get(kind).unwrap_or_else(|| panic!("three: no defaults for {kind}")).clone();
         self.insert(Item { kind: kind.to_owned(), props, parent: None, children: Vec::new() })
+    }
+
+    /// What the modules keep rather than a node (the splat hooks' material): no node's Stop lets
+    /// go of it.
+    pub fn module_items(&self) -> Vec<u32> {
+        self.splat_hook_material.into_iter().collect()
     }
 
     /// The last id given out: what's made from here on is numbered past it.
@@ -309,6 +326,7 @@ impl Three {
 
     /// Item `id` let go of (three's `dispose()` frees its GPU side; nothing here reads it again).
     pub fn free(&mut self, id: u32) {
+        self.live.remove(&id);
         if let Some(item) = self.items.remove(&id) {
             if let Some(p) = item.parent {
                 self.remove(p, id);
@@ -509,6 +527,9 @@ impl Three {
         if let Some(rig) = self.points.remove(node) {
             self.free_points_rig(rig);
         }
+        if let Some(st) = self.splats.remove(node) {
+            self.free_splat_node(st);
+        }
         if let Some(obj) = self.node_objects.remove(node) {
             // The mesh's geometry is the node's; a wired material isn't.
             let geometry = self.items.get(&obj).and_then(|o| id_of(o.get("geometry")));
@@ -525,7 +546,14 @@ impl Three {
         // disposed first, which frees nothing here).
         if let Some(g) = self.groups.remove(node) {
             for c in g.clones {
-                self.free_tree(c);
+                // A live object is the object itself, not a copy: its node owns it.
+                if self.live.contains(&c) {
+                    if let Some(p) = self.parent(c) {
+                        self.remove(p, c);
+                    }
+                } else {
+                    self.free_tree(c);
+                }
             }
         }
         if let Some(st) = self.scene_nodes.remove(node) {
@@ -587,6 +615,7 @@ impl Three {
             .chain(self.models.keys())
             .chain(self.particles.keys())
             .chain(self.points.keys())
+            .chain(self.splats.keys())
             .cloned()
             .collect();
         ids.sort();

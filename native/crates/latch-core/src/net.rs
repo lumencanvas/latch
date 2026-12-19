@@ -1170,6 +1170,24 @@ pub struct PickedFile {
 
 pub const NO_LIBRARY: &str = "there's no asset library to add it to (run with --assets <dir>)";
 
+/// A sample's file on the site (`samples.json`, the app's `SAMPLES`): `sample:galaxy` is
+/// `galaxy.spz`, read from `/samples/` as the app reads a sample the browser hasn't kept.
+pub fn sample_file(id: &str) -> Option<&'static str> {
+    static TABLE: std::sync::OnceLock<HashMap<String, &'static str>> = std::sync::OnceLock::new();
+    let table = TABLE.get_or_init(|| {
+        let Ok(Value::Object(m)) = latch_value::json::parse(include_str!("samples.json")) else {
+            panic!("samples.json is an object")
+        };
+        m.iter()
+            .filter_map(|(id, f)| match f {
+                Value::Str(f) => Some((id.clone(), &*Box::leak(f.clone().into_boxed_str()))),
+                _ => None,
+            })
+            .collect()
+    });
+    table.get(id).copied()
+}
+
 /// `res.text()`: the body decoded as UTF-8, a leading byte order mark dropped and what isn't
 /// UTF-8 replaced (U+FFFD), as the Encoding standard's UTF-8 decode does.
 pub fn body_text(body: &[u8]) -> String {

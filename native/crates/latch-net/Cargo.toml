@@ -15,6 +15,10 @@ indexmap.workspace = true
 latch-nodes-pure = { path = "../latch-nodes-pure" }
 # HTTP connections: whether a URL is the connection's own origin (WHATWG URL parsing).
 url = "2"
+# Gaussian Splat's readers (PLY, SPZ, .splat, .ksplat, SOG, RAD): Spark's own, the Rust its wasm
+# is built from, at the version the app bundles (@sparkjsdev/spark 2.4.0, MIT).
+spark-lib = { git = "https://github.com/sparkjsdev/spark", rev = "ffe210dc0a45d0515a06c9235878108112827d61" }
+anyhow = "1"
 serde_json = { workspace = true, optional = true }
 rumqttc = { version = "0.25", default-features = false, features = ["websocket", "use-rustls-no-provider"], optional = true }
 # HTTP Request's direct URLs.

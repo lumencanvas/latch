@@ -20,6 +20,7 @@ pub mod model;
 pub mod mqtt;
 pub mod osc;
 pub mod serial;
+pub mod splat;
 pub mod stream_deck;
 pub mod websocket;
 
@@ -53,6 +54,7 @@ pub const NODES: &[&[Ported]] = &[
     mqtt::NODES,
     osc::NODES,
     serial::NODES,
+    splat::NODES,
     websocket::NODES,
 ];
 

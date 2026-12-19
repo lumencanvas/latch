@@ -1,0 +1,11 @@
+{
+  "sample:robot": "robot.glb",
+  "sample:moheeb": "moheeb.glb",
+  "sample:dog": "dog.glb",
+  "sample:boxy": "avatar-demo.vrm",
+  "sample:boxy-card": "boxy-card.json",
+  "sample:wave": "wave.bvh",
+  "sample:glass-cloud": "glass-cloud.wav",
+  "sample:pentatonic-loop": "pentatonic-loop.mid",
+  "sample:galaxy": "galaxy.spz"
+}

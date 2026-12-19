@@ -264,6 +264,10 @@ impl Three {
                 }
             }
         }
+        // A Gaussian splat (Spark's SplatMesh): how many, and how it's faded and tinted.
+        if let Some(v) = it.props.get("splats") {
+            put(&mut out, "splats", v);
+        }
         if it.is_camera() {
             pick(&mut out, &CAMERA_NUMBERS);
         }

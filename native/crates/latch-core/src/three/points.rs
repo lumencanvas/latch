@@ -22,7 +22,7 @@ pub struct PointsRig {
 }
 
 /// A `BufferGeometry` of no attributes (three's `new BufferGeometry()`).
-fn empty_geometry() -> Item {
+pub(super) fn empty_geometry() -> Item {
     let mut props = Map::new();
     props.insert("attributes".into(), Value::object(Map::new()));
     props.insert("drawRange".into(), Value::array(vec![Value::Num(0.0), Value::Num(f64::INFINITY)]));

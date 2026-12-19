@@ -1344,8 +1344,9 @@ pub(crate) fn is_mesh(item: &three::Item) -> bool {
 }
 
 /// `group-3d`: a copy of each object given (`clone()`), made again when what's given changes (by
-/// object, in order) and kept in step with its source each frame. A live object (a splat, a depth
-/// mesh) would be held as it is, but none is native yet: every object is copied.
+/// object, in order) and kept in step with its source each frame. A live object (a splat's group:
+/// its contents change after it's output) is held as it is, since a copy would keep its first
+/// contents, or none.
 #[derive(Default)]
 pub struct Group3d;
 
@@ -1376,10 +1377,14 @@ impl Node for Group3d {
         if st.inputs != inputs {
             for c in std::mem::take(&mut st.clones) {
                 three.remove(group, c);
-                three.free_tree(c);
+                // The object itself, not a copy: its node owns it.
+                if !three.live.contains(&c) {
+                    three.free_tree(c);
+                }
             }
             for &o in &inputs {
-                if let Some(c) = three.clone_object(o) {
+                let copy = if three.live.contains(&o) { Some(o) } else { three.clone_object(o) };
+                if let Some(c) = copy {
                     three.add(group, c);
                     st.clones.push(c);
                 }

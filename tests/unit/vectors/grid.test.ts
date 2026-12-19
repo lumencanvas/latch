@@ -465,11 +465,12 @@ const WORKLET_NODES = new Set(['loudness', 'key-detect', 'audio-features', 'loop
 const NO_GRID = new Set(['clasp-connection', 'graph', 'store', ...KERNEL_NODES])
 /**
  * Nodes whose load starts with a promise chain that reaches the network before the frame ends
- * natively (3D Model: three's FileLoader fetches after a few awaits): settled after the call, so
- * the fetch is logged in the frame that made it, as net.test.ts settles them, and their fetches go
- * to the scripted network (which answers none here) rather than happy-dom's.
+ * natively (3D Model: three's FileLoader fetches after a few awaits; Gaussian Splat: Spark's
+ * worker, run in this thread): settled after the call, so the fetch is logged in the frame that
+ * made it, as net.test.ts settles them, and their fetches go to the scripted network (which
+ * answers none here) rather than happy-dom's.
  */
-const MODEL_NODES = new Set(['gltf-loader'])
+const MODEL_NODES = new Set(['gltf-loader', 'splat-3d'])
 
 describe.skipIf(!recorder)('vector grid', () => {
   // A node that opens its own socket (OSC) gets the scripted network's, which never connects: the
@@ -531,12 +532,14 @@ describe.skipIf(!recorder)('vector grid', () => {
     const pageFetch = globalThis.fetch
     if (MODEL_NODES.has(id)) globalThis.fetch = fake.fetch as typeof fetch
     try {
-      // Three's FileLoader keeps the URLs it waits on for the page: each case's fail after it.
+      // Three's FileLoader keeps the URLs it waits on for the page: each case's fail after it,
+      // and those of the loads that were waiting for one of Spark's workers.
       const letGo = async () => {
         if (!MODEL_NODES.has(id)) return
         freshNodeState()
         fake.abandonFetches()
         await settle()
+        while (fake.abandonFetches() > 0) await settle()
       }
       for (let i = 0; i < cases.length; i++) {
         await letGo()
