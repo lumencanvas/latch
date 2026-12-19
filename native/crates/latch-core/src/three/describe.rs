@@ -338,7 +338,14 @@ impl Three {
             return ids.item(id).ok_or_else(|| format!("three.js #{id} named before it was written"));
         };
         // three's `InstancedMesh` keeps `Mesh` as its `type` (`Item::type_name`): its instances tell it.
-        let kind = if kind == "Mesh" && m.contains_key("instanceMatrix") { "InstancedMesh" } else { kind.as_str() };
+        // (Spark's SplatMesh is an `Object3D` to three: its splats tell it.)
+        let kind = if kind == "Mesh" && m.contains_key("instanceMatrix") {
+            "InstancedMesh"
+        } else if kind == "Object3D" && m.contains_key("splats") {
+            "SplatMesh"
+        } else {
+            kind.as_str()
+        };
         let item = match ids.item(id) {
             Some(item) => item,
             None => {

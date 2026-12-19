@@ -55,6 +55,8 @@ interface Case {
    * render read back into a canvas): written as `<name>.picture.rgba`, rows bottom first, and described as the
    * renderer's texture `px-<name>`, which the native check uploads before drawing. */
   picture?: HTMLCanvasElement
+  /** Drawn a few times first, with pauses, for a scene that settles over draws (Spark's sort). */
+  settle?: boolean
 }
 
 const r = () => getThreeRenderer()
@@ -91,6 +93,8 @@ const material = (o: Mat) => r().createMaterial(o)
 
 /** three.quarks, loaded by `run` for the particle case. */
 let Q: typeof import('three.quarks') | null = null
+/** Spark, and the galaxy sample read by it, loaded by `run` for the splat case. */
+let SPARK: { lib: typeof import('@sparkjsdev/spark'); galaxy: import('@sparkjsdev/spark').SplatMesh } | null = null
 
 const CASES: Record<string, () => Case> = {
   // Scene 3D's own lights, a standard box: the plainest flow.
@@ -333,6 +337,18 @@ const CASES: Record<string, () => Case> = {
     for (let i = 0; i < 60; i++) batch.update(1 / 60)
     return { scene, camera: camera([0, 1.5, 5], [0, 1.2, 0]) }
   },
+  // Gaussian Splat as Splat Galaxy sets it: the galaxy sample, turned 25° about x, drawn by Spark's
+  // SparkRenderer (its defaults, as the app makes it); its splats sorted once the draws settle.
+  splats: () => {
+    const { lib, galaxy } = SPARK!
+    const scene = scene3d('#05050a', false)
+    galaxy.rotation.set((25 * Math.PI) / 180, 0.4, 0)
+    scene.add(galaxy)
+    const spark = new lib.SparkRenderer({ renderer: r().getRenderer() })
+    spark.name = 'spark-renderer'
+    scene.add(spark)
+    return { scene, camera: camera([0, 0.4, 2.6], [0, 0, 0]), settle: true }
+  },
   clear: () => {
     const scene = scene3d(null, false)
     scene.add(mesh(new THREE.BoxGeometry(1, 1, 1), material({ type: 'standard', color: 0xff8844 })))
@@ -357,7 +373,20 @@ export async function run(url = 'http://127.0.0.1:5298', only?: string[]): Promi
   for (const [name, make] of Object.entries(CASES)) {
     if (only && !only.includes(name)) continue
     if (name === 'particles') Q ??= await import('three.quarks')
+    if (name === 'splats' && !SPARK) {
+      const lib = await import('@sparkjsdev/spark')
+      const galaxy = new lib.SplatMesh({ url: '/samples/galaxy.spz' })
+      await galaxy.initialized
+      SPARK = { lib, galaxy }
+    }
     const c = make()
+    if (c.settle) {
+      // Spark sorts in a worker and draws the last finished sort: draw until it has caught up.
+      for (let i = 0; i < 30; i++) {
+        renderer.renderToCanvas(c.scene, c.camera, WIDTH, HEIGHT)
+        await new Promise((res) => setTimeout(res, 50))
+      }
+    }
     const env = c.env ? new EnvironmentState(webgl) : null
     if (env) env.apply(c.scene, readEnv((id) => c.env![id]), performance.now())
     webgl.toneMapping = c.toneMapping ?? THREE.NoToneMapping
@@ -376,8 +405,20 @@ export async function run(url = 'http://127.0.0.1:5298', only?: string[]): Promi
     const top = copy.getImageData(0, 0, WIDTH, HEIGHT).data
     const px = new Uint8Array(WIDTH * HEIGHT * 4)
     for (let y = 0; y < HEIGHT; y++) px.set(top.subarray((HEIGHT - 1 - y) * WIDTH * 4, (HEIGHT - y) * WIDTH * 4), y * WIDTH * 4)
+    // The SparkRenderer is put in the scene by the draw (the app's hook); a store never holds it.
+    const spark = c.scene.getObjectByName('spark-renderer')
+    if (spark) c.scene.remove(spark)
     const ids = new ThreeIds()
     const scene = describeThree(c.scene, ids, enc)
+    // A splat object's splats, kept whole as the native store keeps them (`buffers.splats`).
+    const splatData: number[][] = []
+    c.scene.traverse((o) => {
+      const m = o as THREE.Object3D & { forEachSplat?: (f: (i: number, c: THREE.Vector3, s: THREE.Vector3, q: THREE.Quaternion, a: number, col: THREE.Color) => void) => void; numSplats?: number }
+      if (typeof m.numSplats !== 'number' || !m.forEachSplat) return
+      const out: number[] = []
+      m.forEachSplat((_i, ce, sc, q, a, col) => out.push(ce.x, ce.y, ce.z, sc.x, sc.y, sc.z, q.x, q.y, q.z, q.w, col.r, col.g, col.b, a))
+      splatData.push(out)
+    })
     // A native host draws the copies, so their matrices and colours are written out whole (the
     // vector files hash long arrays): the scene's instanced meshes in order, as the walk meets them.
     const copies: THREE.InstancedMesh[] = []
@@ -394,6 +435,7 @@ export async function run(url = 'http://127.0.0.1:5298', only?: string[]): Promi
       else if (x && typeof x === 'object') {
         const o = x as Record<string, unknown>
         if (c.picture && o.kind === 'CanvasTexture') o.image = { $handle: `texture#px-${name}` }
+        if (o.splats && typeof o.splats === 'object' && !Array.isArray(o.splats)) o.buffers = { splats: splatData.shift(), shDegree: 0 }
         if ('instanceMatrix' in o) {
           const m = copies.shift()!
           o.instanceMatrix = Array.from(m.instanceMatrix.array)

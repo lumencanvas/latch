@@ -586,6 +586,10 @@ fn run(
 
 /// `fetch`'s method normalization: these six, in any case, are sent upper-cased.
 fn method_name(method: &Value) -> String {
+    // A request with none (`fetch(url)`: a sample's file, three's loaders) is a GET.
+    if matches!(method, Value::Undefined | Value::Null) {
+        return "GET".into();
+    }
     let m = to_js_string(method);
     let upper = m.to_ascii_uppercase();
     if ["DELETE", "GET", "HEAD", "OPTIONS", "POST", "PUT"].contains(&upper.as_str()) { upper } else { m }
@@ -708,6 +712,14 @@ impl Net for LiveNet {
                 Err(message) => Fetched::Failed(message),
             });
             return ticket;
+        }
+        // `fetch` resolves a relative URL against the page (`new Request(url)`): `/samples/…` is
+        // the site's.
+        let mut request = request;
+        if url::Url::parse(&request.url).is_err()
+            && let Ok(u) = url::Url::parse(&self.page_url()).and_then(|p| p.join(&request.url))
+        {
+            request.url = u.to_string();
         }
         std::thread::spawn(move || {
             let fetched = send(&request);
@@ -1835,6 +1847,13 @@ mod tests {
         assert!(!net.busy());
         net.between_frames(48.0);
         assert_eq!(*seen.lock().unwrap(), [16.0, 32.0], "done: not run again");
+    }
+
+    #[test]
+    fn a_request_without_a_method_is_a_get() {
+        assert_eq!(method_name(&Value::Undefined), "GET");
+        assert_eq!(method_name(&Value::Str("post".into())), "POST");
+        assert_eq!(method_name(&Value::Str("Patch".into())), "Patch");
     }
 
     #[test]

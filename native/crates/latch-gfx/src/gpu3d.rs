@@ -100,6 +100,34 @@ enum Made {
         material: *mut t3_material,
         capacity: usize,
     },
+    /// Gaussian Splat's splats (Spark's `SplatMesh`): each an InstancedMesh's copy.
+    Splats {
+        geometry: *mut t3_geometry,
+        material: *mut t3_material,
+        capacity: usize,
+    },
+}
+
+/// A splat object's copies' attributes, from its kept splats (`latch-net` `splat::SPLAT_FLOATS`
+/// each): name, item size, offset.
+const SPLAT_LAYOUT: [(&std::ffi::CStr, usize, usize); 4] =
+    [(c"splatCenter", 3, 0), (c"splatScale", 3, 3), (c"splatQuat", 4, 6), (c"splatRgba", 4, 10)];
+const SPLAT_FLOATS: usize = 14;
+
+/// What the host made for a splat object: its quad with the copies' attributes, and its material.
+struct SplatDraw {
+    geometry: *mut t3_geometry,
+    material: *mut t3_material,
+    capacity: usize,
+}
+
+/// The `splat` extension's hook: the draw's size in pixels.
+///
+/// # Safety
+/// `user` is the host's size, alive while its renderer draws.
+unsafe extern "C" fn fill_render_size(c: *mut t3_extension_ctx, user: *mut c_void) {
+    // Safety: as the caller promises.
+    unsafe { t3_extension_set_uniform(c, c"renderSize".as_ptr(), user as *const f32, 2) };
 }
 
 /// `BILLBOARD_LAYOUT` on a quarks batch's instance buffer: name, item size, offset; its stride.
@@ -107,6 +135,15 @@ enum Made {
 const BATCH_LAYOUT: [(&std::ffi::CStr, usize, usize); 5] =
     [(c"offset", 3, 0), (c"rotation", 1, 3), (c"size", 3, 4), (c"uvTile", 1, 7), (c"particleColor", 4, 8)];
 const BATCH_STRIDE: usize = 12;
+
+/// An InstancedMesh's capacity (its matrices' count).
+///
+/// # Safety
+/// `im` is live.
+unsafe fn draw_capacity(im: &t3_instanced_mesh) -> usize {
+    // Safety: as the caller promises.
+    unsafe { if im.instance_matrix.is_null() { 0 } else { (*im.instance_matrix).count as usize } }
+}
 
 /// Particles 3D's sprite (its node's `spriteTexture()`): 64 × 64, white, its alpha a radial
 /// gradient from 1 at the centre through 0.6 at 0.4 of the radius to 0 at the edge, sampled at
@@ -193,6 +230,12 @@ pub(crate) struct Host {
     heights: Box<Heights>,
     /// Particles 3D's sprite, which the `quarks` extension samples.
     sprite: *mut t3_texture,
+    /// Each splat object's quad and material, by item.
+    splats: HashMap<u32, SplatDraw>,
+    /// The draw's size in pixels, which the `splat` extension reads.
+    render_size: Box<[f32; 2]>,
+    /// The camera's world position this draw (splats are sorted by distance from it).
+    eye: [f64; 3],
     /// The renderer's textures during a draw.
     pictures: Pictures,
     said: HashSet<String>,
@@ -271,6 +314,8 @@ impl Host {
         let _one = THREE_C.lock().unwrap_or_else(|e| e.into_inner());
         let handle = DeviceHandle::new(device, queue);
         let heights: Box<Heights> = Box::default();
+        let mut render_size = Box::new([1.0f32, 1.0]);
+        let size_ptr = render_size.as_mut_ptr() as *mut c_void;
         let pixels = sprite_pixels();
         // Safety: a new texture from 64 × 64 RGBA pixels.
         let sprite = unsafe { t3_texture_new(64, 64, pixels.as_ptr()) };
@@ -294,6 +339,8 @@ impl Host {
             t3_renderer_set_extension(r, c"heightwire".as_ptr(), Some(fill_height), user);
             // Particles 3D's sprites (three.quarks' SpriteBatch shader).
             t3_renderer_set_extension(r, c"quarks".as_ptr(), Some(fill_sprite), sprite as *mut c_void);
+            // Gaussian Splat's splats (Spark's splat shaders).
+            t3_renderer_set_extension(r, c"splat".as_ptr(), Some(fill_render_size), size_ptr);
             r
         };
         Host {
@@ -307,6 +354,9 @@ impl Host {
             textures: HashMap::new(),
             heights,
             sprite,
+            splats: HashMap::new(),
+            render_size,
+            eye: [0.0; 3],
             pictures: HashMap::new(),
             said: HashSet::new(),
             envs: crate::env3d::Envs::new(),
@@ -372,6 +422,9 @@ impl Host {
         let fx = d.effects.as_ref().filter(|e| e.dof.is_some() || e.bloom.is_some() || e.vignette.is_some());
         self.output(device, w, h);
         self.sweep(d.three);
+        *self.render_size = [w as f32, h as f32];
+        let eye = d.three.world_matrix(d.camera);
+        self.eye = [eye[12], eye[13], eye[14]];
         let mut seen = HashSet::new();
         let scene = self.object(d.three, d.scene, &mut seen)?;
         let camera = self.object(d.three, d.camera, &mut seen)?;
@@ -500,6 +553,16 @@ impl Host {
                 unsafe { t3_release(t.ptr as *mut c_void) };
             }
         }
+        let splats: Vec<u32> = self.splats.keys().copied().filter(|id| gone(id, "SplatMesh")).collect();
+        for id in splats {
+            if let Some(s) = self.splats.remove(&id) {
+                // Safety: our holds, given up once.
+                unsafe {
+                    t3_release(s.geometry as *mut c_void);
+                    t3_release(s.material as *mut c_void);
+                }
+            }
+        }
         let geometries: Vec<u32> =
             self.geometries.keys().copied().filter(|id| three.get(*id).is_none_or(|i| !i.is_geometry())).collect();
         for id in geometries {
@@ -532,7 +595,7 @@ impl Host {
         if !seen.insert(id) {
             return self.objects.get(&id).map(|o| o.ptr);
         }
-        let made = self.made(three, item);
+        let made = self.made(three, id, item);
         if self.objects.get(&id).is_some_and(|o| o.kind != item.kind || o.made != made) {
             self.drop_object(id);
         }
@@ -542,7 +605,7 @@ impl Host {
         }
         let ptr = self.objects[&id].ptr;
         // Safety: a live object of the kind `make` made for this item.
-        unsafe { self.write(three, item, ptr) };
+        unsafe { self.write(three, id, item, ptr) };
         let want: Vec<*mut t3_object> = item.children.iter().filter_map(|c| self.object(three, *c, seen)).collect();
         // Safety: as above; children are live objects of ours.
         unsafe {
@@ -566,7 +629,15 @@ impl Host {
 
     /// What `item` is made as: a mesh-like kind with a geometry and a material three.c can draw,
     /// else a plain object (its children still drawn).
-    fn made(&mut self, three: &Three, item: &Item) -> Made {
+    fn made(&mut self, three: &Three, id: u32, item: &Item) -> Made {
+        if item.kind == "SplatMesh" {
+            return self.splat_made(id, item);
+        }
+        // Gaussian Splat's hook: an empty mesh writing nothing, there only to put Spark's renderer
+        // in the scene (`sparkHook`); the splats are drawn above, so it is a plain object.
+        if matches!(item.get("name"), Value::Str(n) if n.as_str() == "spark-hook") {
+            return Made::Plain;
+        }
         let meshy = matches!(
             item.kind.as_str(),
             "Mesh" | "InstancedMesh" | "Points" | "Line" | "LineSegments" | "LineLoop" | "GridHelper" | "VFXBatch"
@@ -616,6 +687,9 @@ impl Host {
                 ("SpotLight", _) => {
                     t3_spot_light_new(white, 1.0, 0.0, std::f32::consts::FRAC_PI_3, 0.0, 2.0) as *mut c_void
                 }
+                (_, Made::Splats { geometry: g, material: m, capacity }) => {
+                    t3_instanced_mesh_new(g, m, capacity as i32) as *mut c_void
+                }
                 (_, Made::Batch { geometry: g, material: m, capacity }) => {
                     t3_instanced_mesh_new(g, m, capacity as i32) as *mut c_void
                 }
@@ -630,7 +704,9 @@ impl Host {
                 (kind, Made::Plain) => {
                     // (quarks' BatchedRenderer and ParticleEmitter are Object3Ds: their particles are
                     // the batches' to draw)
-                    if !matches!(kind, "Group" | "Object3D" | "Bone" | "BatchedRenderer" | "ParticleEmitter") {
+                    if !matches!(kind, "Group" | "Object3D" | "Bone" | "BatchedRenderer" | "ParticleEmitter")
+                        && !matches!(item.get("name"), Value::Str(n) if n.as_str() == "spark-hook")
+                    {
                         let what = if matches!(
                             kind,
                             "Mesh" | "InstancedMesh" | "Points" | "Line" | "LineSegments" | "LineLoop"
@@ -652,7 +728,7 @@ impl Host {
     ///
     /// # Safety
     /// `ptr` is the live object `make` made for this item.
-    unsafe fn write(&mut self, three: &Three, item: &Item, ptr: *mut t3_object) {
+    unsafe fn write(&mut self, three: &Three, id: u32, item: &Item, ptr: *mut t3_object) {
         unsafe {
             let p = comps(item.get("position"));
             if p.len() == 3 {
@@ -681,6 +757,9 @@ impl Host {
                     .contains(&t) =>
                 {
                     write_light(item, &mut *(ptr as *mut t3_light))
+                }
+                t if t == T3_INSTANCED_MESH && item.kind == "SplatMesh" => {
+                    self.write_splats(three, id, item, &mut *(ptr as *mut t3_instanced_mesh))
                 }
                 t if t == T3_INSTANCED_MESH => {
                     let im = &mut *(ptr as *mut t3_instanced_mesh);
@@ -734,6 +813,124 @@ impl Host {
         s.background_intensity = f(item.get("backgroundIntensity"), 1.0);
         s.background_blurriness = f(item.get("backgroundBlurriness"), 0.0);
         s.environment_intensity = f(item.get("environmentIntensity"), 1.0);
+    }
+
+    /// A splat object made as an InstancedMesh: Spark's quad (`SplatGeometry`, corners -1 to 1) with
+    /// the splats' attributes per copy, and a basic material with the `splat` extension, as
+    /// SparkRenderer's material is set: double sided, transparent, depth tested, no depth written,
+    /// normal blending. Nothing (a group) for one with no splats kept.
+    fn splat_made(&mut self, id: u32, item: &Item) -> Made {
+        let count = match item.get("buffers") {
+            Value::Object(m) => m.get("splats").and_then(floats).map_or(0, |s| s.len() / SPLAT_FLOATS),
+            _ => 0,
+        };
+        if count == 0 {
+            return Made::Plain;
+        }
+        if let Some(s) = self.splats.get(&id)
+            && s.capacity == count
+        {
+            return Made::Splats { geometry: s.geometry, material: s.material, capacity: count };
+        }
+        if let Some(old) = self.splats.remove(&id) {
+            // Safety: our holds, given up once.
+            unsafe {
+                t3_release(old.geometry as *mut c_void);
+                t3_release(old.material as *mut c_void);
+            }
+        }
+        // Safety: a new geometry and material, given attributes they hold.
+        let draw = unsafe {
+            let position = [-1.0f32, -1.0, 0.0, 1.0, -1.0, 0.0, 1.0, 1.0, 0.0, -1.0, 1.0, 0.0];
+            let geometry = arrays_geometry(&position, &[0.0; 12], &[0.0; 8], &[0, 1, 2, 0, 2, 3]);
+            for (name, size, _) in SPLAT_LAYOUT {
+                let a = t3_instanced_buffer_attribute_new(T3_FLOAT32, std::ptr::null(), count as i32, size as i32);
+                t3_geometry_set_named_attribute(geometry, name.as_ptr(), a);
+                t3_release(a as *mut c_void);
+            }
+            let material = t3_mesh_basic_material_new(0xffffff);
+            t3_material_set_extension(material, c"splat".as_ptr());
+            let m = &mut *material;
+            m.transparent = true;
+            m.depth_write = false;
+            m.depth_test = true;
+            m.blending = 1;
+            // (the quad's second axis is the first turned clockwise, so half the splats face away)
+            m.side = T3_DOUBLE_SIDE;
+            SplatDraw { geometry, material, capacity: count }
+        };
+        let made = Made::Splats { geometry: draw.geometry, material: draw.material, capacity: count };
+        self.splats.insert(id, draw);
+        made
+    }
+
+    /// A splat object's splats this frame, in Spark's order (back to front by distance from the
+    /// camera, `sortRadial`), recoloured and faded as its SplatMesh is, rounded as Spark's
+    /// accumulator packs them (8-bit colour, alpha halved into 8 bits), never culled.
+    ///
+    /// # Safety
+    /// `im` is live, made by `splat_made` for this item.
+    unsafe fn write_splats(&mut self, three: &Three, id: u32, item: &Item, im: &mut t3_instanced_mesh) {
+        let Some(draw) = self.splats.get(&id) else { return };
+        let geometry = draw.geometry;
+        let data = match item.get("buffers") {
+            Value::Object(m) => {
+                if m.get("shDegree").and_then(Value::as_num).is_some_and(|d| d > 0.0) {
+                    self.say("a splat's view-dependent colour (spherical harmonics) isn't drawn natively yet".into());
+                }
+                m.get("splats").and_then(floats).unwrap_or_default()
+            }
+            _ => Vec::new(),
+        };
+        let look = item.get("splats");
+        let get = |k: &str| match look {
+            Value::Object(m) => m.get(k).cloned().unwrap_or(Value::Undefined),
+            _ => Value::Undefined,
+        };
+        let opacity = num(&get("opacity"), 1.0) as f32;
+        let recolor = floats(&get("recolor")).filter(|c| c.len() == 3).unwrap_or_else(|| vec![1.0; 3]);
+        let n = data.len() / SPLAT_FLOATS;
+        let world = three.world_matrix(id);
+        let eye = self.eye;
+        let distance = |s: &[f32]| {
+            let (x, y, z) = (f64::from(s[0]), f64::from(s[1]), f64::from(s[2]));
+            let p = [
+                world[0] * x + world[4] * y + world[8] * z + world[12] - eye[0],
+                world[1] * x + world[5] * y + world[9] * z + world[13] - eye[1],
+                world[2] * x + world[6] * y + world[10] * z + world[14] - eye[2],
+            ];
+            p[0] * p[0] + p[1] * p[1] + p[2] * p[2]
+        };
+        let mut order: Vec<(f64, usize)> =
+            data.chunks_exact(SPLAT_FLOATS).enumerate().map(|(i, s)| (distance(s), i)).collect();
+        order.sort_by(|a, b| b.0.total_cmp(&a.0));
+        let byte = |x: f32| (x.clamp(0.0, 1.0) * 255.0).round() / 255.0;
+        // Safety: as the caller promises; attributes `splat_made` made with the capacity.
+        unsafe {
+            for (name, size, at) in SPLAT_LAYOUT {
+                let a = t3_geometry_get_named_attribute(geometry, name.as_ptr());
+                if a.is_null() {
+                    return;
+                }
+                let a = &mut *a;
+                let out = std::slice::from_raw_parts_mut(a.array as *mut f32, a.count as usize * size);
+                for (slot, (_, i)) in order.iter().enumerate().take(a.count as usize) {
+                    let s = &data[i * SPLAT_FLOATS..(i + 1) * SPLAT_FLOATS];
+                    let o = &mut out[slot * size..(slot + 1) * size];
+                    if name == c"splatRgba" {
+                        for c in 0..3 {
+                            o[c] = byte(s[at + c] * recolor[c]);
+                        }
+                        o[3] = byte(s[at + 3] * opacity / 2.0) * 2.0;
+                    } else {
+                        o.copy_from_slice(&s[at..at + size]);
+                    }
+                }
+                a.version = a.version.wrapping_add(1);
+            }
+            im.count = n.min(draw_capacity(im)) as i32;
+            (*(im as *mut t3_instanced_mesh as *mut t3_object)).frustum_culled = false;
+        }
     }
 
     /// A quarks batch made as an InstancedMesh: its geometry (the quad, and the five particle
@@ -1088,6 +1285,10 @@ impl Drop for Host {
                 t3_release(t.ptr as *mut c_void);
             }
             t3_release(self.sprite as *mut c_void);
+            for (_, s) in self.splats.drain() {
+                t3_release(s.geometry as *mut c_void);
+                t3_release(s.material as *mut c_void);
+            }
             t3_renderer_destroy(self.r);
             if let Some(o) = self.out.take() {
                 release_texture_view(o.handle);

@@ -59,6 +59,10 @@ const CASES: &[(&str, Held)] = &[
     // Spark Fountain's sparks (three.quarks' SpriteBatch): the same particles in the same places;
     // additive sprites blend in linear light here and encoded in WebGL (N9 §2), so each is a
     // little brighter and its soft edge a little wider.
+    // Splat Galaxy's galaxy (Spark's splat shaders as the `splat` extension): every splat where
+    // Chrome's is, in its order; the faint ones sum brighter, as translucent surfaces blend in
+    // linear light here and encoded in WebGL (N9 §2), so a quarter of the pixels differ, mean 9.
+    ("splats", Held { past1: 320.0, past8: 260.0 }),
     ("particles", Held { past1: 17.5, past8: 16.5 }),
     ("wireframe", Held { past1: 260.0, past8: 225.0 }),
     ("clear", Held { past1: 120.0, past8: 100.0 }),

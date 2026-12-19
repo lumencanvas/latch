@@ -4,8 +4,9 @@
 //! - A library id (`assetStorageManager.getAssetUrl(id)`) is the file `<id>.<ext>` in the folder
 //!   `--assets` names, the desktop app's own layout (`<userData>/assets`). It answers a `blob:`
 //!   URL, as the web app does, and the same one each time (the app caches them). Without the
-//!   folder, or the file, it answers null, as a browser without the asset does. A `sample:` id
-//!   isn't fetched from the site yet: only the folder is looked in.
+//!   folder, or the file, it answers null, as a browser without the asset does; a `sample:` id
+//!   the folder hasn't is the site's file (`sampleUrl`, `/samples/<file>`), as the app reads a
+//!   sample the browser hasn't kept.
 //! - A `data:` URL is decoded in place, as the Fetch standard's data: URL processor does. A `blob:`
 //!   URL this host handed out reads its file; any other is refused, as an expired one is.
 //! - A file added to the library (`uploadAsset`, MIDI File Recorder's takes) is written into the
@@ -44,12 +45,14 @@ impl Assets {
         Self { dir, ..Self::default() }
     }
 
-    /// `getAssetUrl(id)`: the folder's `<id>.<ext>` as a `blob:` URL, or none.
+    /// `getAssetUrl(id)`: the folder's `<id>.<ext>` as a `blob:` URL; else a sample's file on the
+    /// site; else none.
     pub fn url(&mut self, id: &str) -> Option<String> {
         if let Some(url) = self.urls.get(id) {
             return Some(url.clone());
         }
-        let path = find(self.dir.as_deref()?, id)?;
+        let sample = || latch_core::net::sample_file(id).map(|f| format!("/samples/{f}"));
+        let Some(path) = self.dir.as_deref().and_then(|d| find(d, id)) else { return sample() };
         let url = format!("blob:latch-assets/{}", self.urls.len() + 1);
         self.files.insert(url.clone(), (path, String::new()));
         self.urls.insert(id.to_owned(), url.clone());
@@ -306,6 +309,14 @@ pub fn decode_picture(bytes: &[u8]) -> Result<(u32, u32, Vec<u8>), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_sample_not_kept_is_the_sites() {
+        let mut a = Assets::new(None);
+        assert_eq!(a.url("sample:galaxy").as_deref(), Some("/samples/galaxy.spz"));
+        assert_eq!(a.url("sample:no-such-sample"), None);
+        assert_eq!(a.url("asset_1_abc"), None);
+    }
 
     #[test]
     fn data_urls_decode_as_the_fetch_standard_says() {

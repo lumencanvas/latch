@@ -101,7 +101,22 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
   second): every spark where Chrome's is; each a little brighter and wider, because additive
   sprites blend in linear light here and encoded in WebGL (N9 §2). Spark Fountain draws whole.
 
-Next, most flows first: splats (splat-galaxy), then an HDRI and Render 3D's depth output.
+- **Gaussian Splat's splats**: the native read keeps each splat as Spark's packed encoding rounds
+  it (`encode_packed_splat` read back: f16 centre, 8-bit colour and opacity, log scales, an
+  octahedral quaternion) on the splat object (`buffers.splats`, not described). The host makes a
+  `SplatMesh` an InstancedMesh of Spark's quad, its splats sorted back to front by distance each
+  draw (`sortRadial`), recoloured and faded as SplatMesh does and rounded as Spark's accumulator
+  packs them, drawn by the `splat` extension (Spark 2.4's `splatVertex`/`splatFragment` at
+  SparkRenderer's defaults; double sided, as Spark's material is: the ellipse's second axis
+  mirrors the quad). Spherical harmonics aren't drawn (said). Pixel case `splats` (the galaxy
+  sample): every splat where Chrome's is; faint ones sum brighter (the linear blend, N9 §2).
+- **Live fetches**: a request with no method is a GET (it went out as `undefined`), and a relative
+  URL is resolved against the page as `fetch` does; a `sample:` id the asset folder hasn't is the
+  site's `/samples/<file>`, as the app's `getAssetUrl` answers. With `--realtime` Splat Galaxy
+  loads its sample and draws whole, bloom included.
+
+Next, most flows first: an HDRI (an RGBE loader) and Render 3D's depth output; then mipmaps for
+wired maps and Sound City's audio host.
 
 ## 2026-12-19 (late morning): Audio Player natively (branch `rust-rework`)
 
