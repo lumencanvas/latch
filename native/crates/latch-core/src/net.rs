@@ -60,6 +60,13 @@ pub trait Net: Send {
     /// message. Numbered apart from fetches and publishes.
     fn answered(&mut self, ticket: Ticket) -> Option<Result<Value, String>>;
 
+    /// The page the app is served from, which a relative URL is resolved against (`new
+    /// Request(url)`): a sample's `/samples/…` is the site's. A host that serves the app's
+    /// files itself names its own.
+    fn page_url(&mut self) -> String {
+        "https://latch.design/".into()
+    }
+
     // ── The asset library (services/assets/AssetStorage.ts) ─────────────────────────────────────
     //
     // A node names a file in the library by id (an asset picker's value); the app's library gives

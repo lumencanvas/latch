@@ -19,6 +19,8 @@ const KINDS: Record<string, () => object> = {
   Group: () => new THREE.Group(),
   Scene: () => new THREE.Scene(),
   Mesh: () => new THREE.Mesh(),
+  SkinnedMesh: () => new THREE.SkinnedMesh(),
+  Bone: () => new THREE.Bone(),
   Points: () => new THREE.Points(),
   Line: () => new THREE.Line(),
   LineLoop: () => new THREE.LineLoop(),

@@ -677,14 +677,14 @@ fn find_node(three: &Three, root: u32, node_name: Option<&str>) -> Option<u32> {
     let root_item = three.get(root)?;
     match node_name {
         None | Some("" | ".") => return Some(root),
-        Some(n) if root_item.get("name").is_str(n) => return Some(root),
+        Some(n) if root_item.get("name").is_str(n) || root_item.get("uuid").is_str(n) => return Some(root),
         _ => {}
     }
     let name = node_name?;
     fn search(three: &Three, children: &[u32], name: &str) -> Option<u32> {
         for &c in children {
             let item = three.get(c)?;
-            if item.get("name").is_str(name) {
+            if item.get("name").is_str(name) || item.get("uuid").is_str(name) {
                 return Some(c);
             }
             if let Some(found) = search(three, &item.children, name) {

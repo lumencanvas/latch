@@ -535,9 +535,15 @@ fn buffer_geometry(item: &Item) -> Option<Built> {
             numbers(pos.get("array")?)?
         }
     };
-    let index = match item.get("index") {
-        Value::Undefined | Value::Null => None,
-        v => Some(numbers(v)?),
+    // A loaded model's index is kept whole (its description hashes a long one).
+    let kept_index = match item.get("buffers") {
+        Value::Object(m) => m.get("index").and_then(numbers),
+        _ => None,
+    };
+    let index = match (kept_index, item.get("index")) {
+        (Some(i), _) => Some(i),
+        (None, Value::Undefined | Value::Null) => None,
+        (None, v) => Some(numbers(v)?),
     };
     let draw = match item.get("drawRange") {
         Value::Array(d) if d.len() == 2 => (to_number(&d[0]), to_number(&d[1])),

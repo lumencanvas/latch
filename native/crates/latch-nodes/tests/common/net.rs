@@ -650,10 +650,15 @@ impl RecordedNet {
                 *self.fetch_slot(n) = Some(Fetched::Response {
                     status: e["status"].as_f64().unwrap(),
                     content_type: e.get("contentType").map(text).unwrap_or_default(),
-                    // `bytes` for a binary body, else the text's UTF-8.
-                    body: match e.get("bytes") {
-                        Some(b) => b.as_array().unwrap().iter().map(|x| x.as_u64().unwrap() as u8).collect(),
-                        None => text(&e["body"]).into_bytes(),
+                    // `bytes` for a binary body, `file` for one of the repo's files, else the
+                    // text's UTF-8.
+                    body: match (e.get("bytes"), e.get("file")) {
+                        (Some(b), _) => b.as_array().unwrap().iter().map(|x| x.as_u64().unwrap() as u8).collect(),
+                        (None, Some(f)) => {
+                            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..").join(text(f));
+                            std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+                        }
+                        (None, None) => text(&e["body"]).into_bytes(),
                     },
                 });
             } else if let Some(n) = e.get("fail") {
@@ -1646,6 +1651,11 @@ impl Net for RecordedNet {
 
     fn pointer(&mut self) -> PointerState {
         self.pointer.clone()
+    }
+
+    /// The recorder's page (happy-dom's `location`).
+    fn page_url(&mut self) -> String {
+        "http://localhost:3000/".into()
     }
 
     fn page_pointer(&mut self) -> PointerState {

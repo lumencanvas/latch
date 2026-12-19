@@ -131,6 +131,7 @@
   "gamepad",
   "gamepad-visual",
   "gate",
+  "gltf-loader",
   "gradient-texture",
   "graph",
   "group-3d",

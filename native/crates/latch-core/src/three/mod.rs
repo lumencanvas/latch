@@ -258,6 +258,11 @@ impl Three {
         self.insert(Item { kind: kind.to_owned(), props, parent: None, children: Vec::new() })
     }
 
+    /// The last id given out: what's made from here on is numbered past it.
+    pub fn last_id(&self) -> u32 {
+        self.next
+    }
+
     /// An item made elsewhere (a replay's, from a description).
     pub fn insert(&mut self, item: Item) -> u32 {
         self.next += 1;

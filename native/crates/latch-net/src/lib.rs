@@ -11,10 +11,12 @@ pub mod ble;
 pub mod chat;
 pub mod clasp;
 pub mod conduyt;
+pub mod data_url;
 pub mod gamepad;
 pub mod http;
 pub mod http_conn;
 pub mod midi;
+pub mod model;
 pub mod mqtt;
 pub mod osc;
 pub mod serial;
@@ -43,8 +45,16 @@ mod live_midi;
 mod live_serial;
 
 /// This crate's nodes, file by file (the directories of them apart).
-pub const NODES: &[&[Ported]] =
-    &[clasp::NODES, gamepad::NODES, http::NODES, mqtt::NODES, osc::NODES, serial::NODES, websocket::NODES];
+pub const NODES: &[&[Ported]] = &[
+    clasp::NODES,
+    gamepad::NODES,
+    http::NODES,
+    model::NODES,
+    mqtt::NODES,
+    osc::NODES,
+    serial::NODES,
+    websocket::NODES,
+];
 
 /// Every ported node of this crate.
 pub fn ported() -> impl Iterator<Item = &'static Ported> {

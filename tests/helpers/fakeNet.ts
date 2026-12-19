@@ -10,6 +10,7 @@
  *
  * Kept on globalThis (`__latchNet`) while installed, so the recorder needs no import of it.
  */
+import { readFileSync } from 'node:fs'
 import { vi } from 'vitest'
 import type { GamepadScript, NetCall, NetEvent } from './vectorFormat'
 import { FakeAccess, FakePort } from './fakeMidi'
@@ -100,10 +101,34 @@ const handle = (f: () => void): void => {
   }
 }
 
+/**
+ * A fetch's answer, as the parts the app reads: `ok`, `status`, `statusText`, `url`, the content
+ * type, and the body (`text()` as UTF-8 with a BOM dropped, unless the story gave the text).
+ */
+function response(url: string, status: number, statusText: string, contentType: string | null, bytes: Uint8Array, text?: string) {
+  const body = text ?? new TextDecoder().decode(bytes)
+  return {
+    ok: status >= 200 && status <= 299,
+    status,
+    statusText,
+    url,
+    headers: { get: (k: string) => (k.toLowerCase() === 'content-type' ? contentType : null) },
+    json: async () => JSON.parse(body),
+    text: async () => body,
+    arrayBuffer: async () => bytes.slice().buffer,
+  }
+}
+
 export class FakeNet {
   private conns = new Map<string, Conn>()
   private publishes: Array<{ resolve: () => void; reject: (e: Error) => void }> = []
-  private fetches: Array<{ resolve: (r: unknown) => void; reject: (e: unknown) => void }> = []
+  private fetches: Array<{ url: unknown; resolve: (r: unknown) => void; reject: (e: unknown) => void }> = []
+  /**
+   * Whether a `data:` URL fetched as a `Request` (three's FileLoader: a glTF's buffer written into
+   * the file) is answered at once, unlogged, as the page answers its own data: the bytes are the
+   * file's, which the native loader decodes in place.
+   */
+  inlineData = false
   private answers: Array<{ resolve: (data: unknown) => void; reject: (e: Error) => void }> = []
   private chats: FakeChat[] = []
   private nextListener = 0
@@ -619,16 +644,9 @@ export class FakeNet {
     } else if ('respond' in e) {
       const { status, contentType } = e
       // The body as `res.text()` reads it (UTF-8, a BOM dropped) and as `res.arrayBuffer()` does.
-      const bytes = e.bytes ? new Uint8Array(e.bytes) : new TextEncoder().encode(e.body)
-      const body = e.bytes ? new TextDecoder().decode(bytes) : e.body
-      this.pendingFetch(e.respond).resolve({
-        ok: status >= 200 && status <= 299,
-        status,
-        headers: { get: (k: string) => (k.toLowerCase() === 'content-type' ? (contentType ?? null) : null) },
-        json: async () => JSON.parse(body),
-        text: async () => body,
-        arrayBuffer: async () => bytes.slice().buffer,
-      })
+      const bytes = e.file !== undefined ? new Uint8Array(readFileSync(e.file)) : e.bytes ? new Uint8Array(e.bytes) : new TextEncoder().encode(e.body)
+      const f = this.pendingFetch(e.respond)
+      f.resolve(response(typeof f.url === 'string' ? f.url : '', status, e.statusText ?? '', contentType ?? null, bytes, e.body))
     } else if ('fail' in e) {
       this.pendingFetch(e.fail).reject(new TypeError(e.error))
     } else if ('sockOpen' in e) {
@@ -867,12 +885,25 @@ export class FakeNet {
    * (the node's timeout, on the story's fake timers) is logged as happening before the frame that
    * sees it, and rejects as fetch does.
    */
-  readonly fetch = (url: unknown, init?: { method?: unknown; headers?: unknown; body?: unknown; signal?: AbortSignal }): Promise<unknown> => {
+  readonly fetch = (input: unknown, init?: { method?: unknown; headers?: unknown; body?: unknown; signal?: AbortSignal }): Promise<unknown> => {
+    // A `Request` (three's FileLoader makes one): its URL resolved against the page, its method,
+    // its headers as a plain object.
+    const req = input instanceof Request ? input : undefined
+    const url = req ? req.url : input
+    if (req && this.inlineData && req.url.startsWith('data:')) {
+      const comma = req.url.indexOf(',')
+      const head = req.url.slice(5, comma)
+      const data = decodeURIComponent(req.url.slice(comma + 1))
+      const bytes = head.endsWith(';base64') ? Uint8Array.from(atob(data), (c) => c.charCodeAt(0)) : new TextEncoder().encode(data)
+      return Promise.resolve(response(req.url, 200, 'OK', head.replace(/;base64$/, ''), bytes))
+    }
     const n = this.fetches.length
-    this.calls.push(['fetch', url, init?.method, init?.headers, init?.body, n])
+    const headers = req ? Object.fromEntries(req.headers) : init?.headers
+    this.calls.push(['fetch', url, req ? req.method : init?.method, headers, init?.body, n])
+    const signal = init?.signal ?? req?.signal
     return new Promise((resolve, reject) => {
-      this.fetches.push({ resolve, reject })
-      init?.signal?.addEventListener('abort', () => {
+      this.fetches.push({ url, resolve, reject })
+      signal?.addEventListener('abort', () => {
         this.before.push({ abort: n })
         reject(new DOMException('This operation was aborted', 'AbortError'))
       })
@@ -914,6 +945,7 @@ export class FakeNet {
     this.conns.clear()
     this.publishes = []
     this.fetches = []
+    this.inlineData = false
     this.answers = []
     this.chats = []
     this.sockets = []

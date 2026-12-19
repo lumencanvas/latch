@@ -108,9 +108,14 @@ export type NetEvent =
   | { drop: string }
   | { arrive: string; topic?: string; data: unknown }
   | { settle: number; error?: string }
-  /** Fetch n answers: a status, a content type (none when unset) and a body, as text or as `bytes` (a .mid). */
-  | { respond: number; status: number; contentType?: string; body: string; bytes?: never }
-  | { respond: number; status: number; contentType?: string; bytes: number[]; body?: never }
+  /**
+   * Fetch n answers: a status (its text `statusText`, empty when unset), a content type (none when
+   * unset) and a body, as text, as `bytes` (a .mid), or as a `file` of the repository's (a model
+   * in public/samples, read where the recording is replayed).
+   */
+  | { respond: number; status: number; statusText?: string; contentType?: string; body: string; bytes?: never; file?: never }
+  | { respond: number; status: number; statusText?: string; contentType?: string; bytes: number[]; body?: never; file?: never }
+  | { respond: number; status: number; statusText?: string; contentType?: string; file: string; body?: never; bytes?: never }
   /** Fetch n rejects, with this message. */
   | { fail: number; error: string }
   /**

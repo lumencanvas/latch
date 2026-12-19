@@ -265,6 +265,14 @@ const WORKLET_NODES = new Set(['loudness', 'key-detect', 'audio-features', 'loop
  * frame's that asked for it, as the native port makes it then.
  */
 const LAZY_NODES = new Set(['text-3d'])
+/**
+ * Nodes that load a model (3D Model): three's loader starts the fetch a promise after the node
+ * returns, and parses what arrives through a chain of them (a buffer written into the file
+ * fetched as a `data:` URL, which the page answers itself). Settled after the node runs and again
+ * after the frame's events, what arrived is loaded before the node runs, as the browser has it
+ * between frames and the native loader does it at the start of the node's run.
+ */
+const MODEL_NODES = new Set(['gltf-loader'])
 const usesBluetooth = (story: Step[]): boolean => story.some((s) => s.net?.some((e) => 'bleDevice' in e))
 
 /**
@@ -401,6 +409,7 @@ describe.skipIf(!recorder)('network stories', () => {
       __clearSongCacheForTest()
       __resetFileAccessForTest()
       fake.files.install()
+      fake.inlineData = MODEL_NODES.has(id)
       // What a running flow has ready and the native port always has (a lazily loaded library),
       // after the resets (the Stream Deck's lets go of its library).
       await VECTORS[id].prepare?.()
@@ -473,6 +482,7 @@ describe.skipIf(!recorder)('network stories', () => {
               await settle()
             }
             await fake.apply(step.net ?? [])
+            if (MODEL_NODES.has(id)) await settle()
             // The node's Choose button (Open file… on File Open): its action, given the frame's
             // controls as the node's face does, and recorded with the frame when it has one.
             const button = spec.actions?.choose ? 'choose' : 'open'
@@ -513,7 +523,7 @@ describe.skipIf(!recorder)('network stories', () => {
                 ? { node: step.before.node, id: beforeId, controls: step.before.controls }
                 : undefined
             const hold = { ms: 0 }
-            const run = bluetooth ? held(paired, hold) : conduyt || files || audio || WORKLET_NODES.has(id) || LAZY_NODES.has(id) ? settled(paired) : paired
+            const run = bluetooth ? held(paired, hold) : conduyt || files || audio || WORKLET_NODES.has(id) || LAZY_NODES.has(id) || MODEL_NODES.has(id) ? settled(paired) : paired
             fake.framing = true
             try {
               nodeThrew = true
