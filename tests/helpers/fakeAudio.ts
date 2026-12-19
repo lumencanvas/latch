@@ -431,13 +431,23 @@ function makeContext(fake: FakeAudio): object {
   return ctx
 }
 
-/** bellows' `AudioWorkletNode` on `fake`: its options logged as it's made, its port's messages as posted. */
+/**
+ * bellows' `AudioWorkletNode` on `fake`: its options logged as it's made, its port's messages as
+ * posted. bellows-voice's articulator probe (`bellows-voice-probe`) is a worklet node of a plugin's,
+ * logged as LATCH's own are; it is posted no frames (what a voice's tap reads isn't modelled), so a
+ * probe reads none.
+ */
 function workletNode(fake: FakeAudio): unknown {
   return class extends FakeAudioNode {
     readonly port: { onmessage: unknown; postMessage(msg: unknown): void }
     constructor(_ctx: unknown, processor: string, options: { numberOfInputs?: number; numberOfOutputs?: number; processorOptions?: Record<string, unknown> }) {
       super(fake, fake.next())
       const p = options.processorOptions ?? {}
+      if (processor === 'bellows-voice-probe') {
+        fake.log(['audioNew', this.name, 'worklet', { processor, ...p }])
+        this.port = { onmessage: null, postMessage: (msg: unknown) => fake.log(['audioPost', this.name, msg]) }
+        return
+      }
       fake.log(['audioNew', this.name, 'kernel', { processor, numberOfInputs: options.numberOfInputs, numberOfOutputs: options.numberOfOutputs, outputs: p.outputs, inputs: p.inputs, wasm: p.wasm instanceof WebAssembly.Module }])
       this.port = {
         onmessage: null,

@@ -18,6 +18,7 @@ pub mod looper;
 pub mod params;
 pub mod pattern;
 pub mod pitch;
+pub mod singer;
 pub mod tap;
 pub mod tone;
 pub mod tuning;
@@ -79,6 +80,8 @@ pub struct Audio {
     wavetable: IndexMap<String, duck::Wavetable>,
     /// The Bellows Workstations (workstationManager.ts), their hooks after bellows' and the fx's.
     pub workstations: workstation::Workstations,
+    /// The voice nodes' singers (singerManager.ts), their hooks after the Workstations'.
+    pub singers: singer::Singers,
     /// Audio Input's `micFailedAt`, the page's: when a microphone request was last refused (ms
     /// since 1970). Stop leaves it.
     mic_failed_at: f64,
@@ -219,6 +222,7 @@ impl Shared for Audio {
         }
         self.bellows.gc(net, valid);
         self.workstations.gc(&mut self.bellows, net, valid);
+        self.singers.gc(&mut self.bellows, net, valid);
     }
 
     /// `disposeAllAudioNodes`, `disposeAllBellows`, `disposeAllFx`.
@@ -242,6 +246,7 @@ impl Shared for Audio {
         self.knobs.clear();
         self.bellows.dispose_all(net);
         self.workstations.dispose_all(&mut self.bellows, net);
+        self.singers.dispose_all(&mut self.bellows, net);
     }
 
     fn between_frames(&mut self, net: &mut dyn Net, now_ms: f64) {
@@ -402,6 +407,83 @@ impl Node for PolyVoice {
     }
 }
 
+/// `bellows-speak` (registry/audio/bellows-speak/node.ts): text said by a bellows-voice singer on
+/// the shared kernel, sounding only down the wire.
+#[derive(Default)]
+pub struct BellowsSpeak;
+
+/// Bellows Speak's breaths (`BREATH_OPTIONS`).
+fn breath_of(id: &str) -> latch_voice::lyrics::speech::Breath {
+    use latch_voice::lyrics::speech::Breath;
+    match id {
+        "all" => Breath::All,
+        "none" => Breath::None,
+        _ => Breath::Between,
+    }
+}
+
+impl Node for BellowsSpeak {
+    fn run(&mut self, ctx: &mut Ctx<'_>) -> Result<Outputs, NodeError> {
+        let mut cfg = singer::resolve_singer_config(&|id| ctx.control(id).clone(), "narrator-female");
+        // Sound only down the wire (the shared reverb bus returns into the master).
+        cfg.send = 0.0;
+        let wired = ctx.output_wired("audio");
+        let stop = ctx.trig("stop");
+        let line = if ctx.trig("trigger") {
+            let text = latch_voice::js::trim(&ctx.str("text", "")).to_owned();
+            let pitch = ctx.num("pitch", 0.0);
+            (!text.is_empty()).then(|| singer::VoiceLine::Speak {
+                text,
+                rate: js_min(2.0, js_max(0.5, ctx.num("rate", 1.0))),
+                hz: (pitch > 0.0).then(|| js_min(400.0, js_max(40.0, pitch))),
+                breath: breath_of(&ctx.str("breath", "between")),
+            })
+        } else {
+            None
+        };
+        let (id, now) = (ctx.node_id.to_owned(), ctx.total_time);
+        let (audio, net, _) = ctx.shared_net::<Audio>();
+        let Some(net) = net else { return Ok(voice_outputs(None, Value::Null)) };
+        let (m, singers) = (&mut audio.bellows, &mut audio.singers);
+        m.fire_timers(net, now);
+        singers.configure(m, net, &id, cfg.clone());
+        if stop {
+            singers.stop_line(m, net, &id, &cfg);
+        }
+        if let Some(line) = line {
+            singers.perform_line(m, net, &id, line);
+        }
+        let read = singers.read(m, net, &id);
+        let ch = singers.channel(&id);
+        let out = m.route_channel(net, &id, ch, wired);
+        m.land_boot(net);
+        singers.land(m, net);
+        Ok(voice_outputs(Some(read), audio_value(out)))
+    }
+}
+
+/// `writeVoiceOutputs(out, readSinger(id))`, then the audio: the mouth's outputs at rest, as
+/// nothing the probe hears is read.
+fn voice_outputs(read: Option<singer::SingerReadout>, audio: Value) -> Outputs {
+    let read = read.unwrap_or(singer::SingerReadout { busy: false, done: false, ipa: String::new() });
+    outputs([
+        ("jaw", Value::Num(0.0)),
+        ("mouthOpen", Value::Num(0.0)),
+        ("lipRound", Value::Num(0.0)),
+        ("lipWidth", Value::Num(0.0)),
+        ("nasal", Value::Num(0.0)),
+        ("voicing", Value::Num(0.0)),
+        ("tongueX", Value::Num(0.0)),
+        ("tongueY", Value::Num(0.0)),
+        ("phoneme", Value::from("")),
+        ("sounding", Value::Bool(false)),
+        ("ipa", Value::Str(read.ipa)),
+        ("busy", Value::Bool(read.busy)),
+        ("done", Value::Num(if read.done { 1.0 } else { 0.0 })),
+        ("audio", audio),
+    ])
+}
+
 /// A voice node's frame: its config pushed, its notes played (`play`), and its channel routed
 /// down the wire or to the silent output.
 fn run_voice(
@@ -480,6 +562,7 @@ const OWN: &[Ported] = &[
     Ported::new::<BellowsInstrument>("bellows-instrument").parity(Parity::Ulps(4)),
     Ported::new::<Synth>("synth").parity(Parity::Ulps(4)),
     Ported::new::<PolyVoice>("poly-voice").parity(Parity::Ulps(4)),
+    Ported::new::<BellowsSpeak>("bellows-speak"),
     Ported::new::<BellowsDelay>("bellows-delay").parity(Parity::Ulps(4)),
     Ported::new::<BellowsDynamics>("bellows-dynamics").parity(Parity::Ulps(4)),
     Ported::new::<BellowsEq>("bellows-eq").parity(Parity::Ulps(4)),

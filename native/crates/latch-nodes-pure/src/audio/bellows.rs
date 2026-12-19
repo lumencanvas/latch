@@ -178,6 +178,8 @@ pub struct Manager {
     fx: IndexMap<String, FxRec>,
     /// Each Bellows Tuning's `appliedGen`: the kernel generation it last tuned (none, -1).
     tuned: IndexMap<String, Option<u32>>,
+    /// The voice nodes' singers (`registerKernelClient('bellows-voice', () => recs.size)`).
+    voice_clients: usize,
 }
 
 impl Manager {
@@ -619,6 +621,41 @@ impl Manager {
     /// `releaseKernelIfIdle()`.
     pub fn release_if_idle(&mut self, net: &mut dyn Net) {
         self.release_kernel_if_idle(net);
+    }
+
+    // ── For bellows-voice's Singer (registry/audio/bellows-singer/singerManager.ts) ──────────
+
+    /// `paramIndex(name)`: interned on the page, told to this instance's kernel on first use.
+    pub fn intern(&mut self, net: &mut dyn Net, name: &str) -> u32 {
+        self.param_index(net, name)
+    }
+
+    /// `reserveNoteIds(count)`: the first of `count` note ids.
+    pub fn reserve_note_ids(&mut self, count: f64) -> f64 {
+        let inst = self.inst();
+        let first = f64::from(inst.next_note);
+        let n = count.floor();
+        if n > 0.0 {
+            inst.next_note += n as u32;
+        }
+        first
+    }
+
+    /// `postKernelEvents(events)`: nothing for none.
+    pub fn post_kernel_events(net: &mut dyn Net, events: Vec<Value>) {
+        if !events.is_empty() {
+            Self::post_events(net, events);
+        }
+    }
+
+    /// `b.analyser`: the graph node bellows' output passes through.
+    pub fn analyser(&self) -> Option<&str> {
+        self.instance.as_ref().map(|i| i.analyser.as_str())
+    }
+
+    /// How many voice nodes hold the kernel (their records, live or not).
+    pub fn set_voice_clients(&mut self, n: usize) {
+        self.voice_clients = n;
     }
 
     /// `b.clock.at(subdivision, cb)` for node `owner`: the subscription.
@@ -1123,6 +1160,7 @@ impl Manager {
     fn kernel_in_use(&self) -> bool {
         !self.voices.is_empty()
             || !self.fx.is_empty()
+            || self.voice_clients > 0
             || self.instance.as_ref().is_some_and(|i| !i.scheduler.is_empty())
     }
 

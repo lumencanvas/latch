@@ -164,7 +164,9 @@ vi.mock('bellowsjs/bellows.wasm?url', async () => {
  * The audio nodes: bellows' kernel boots through promises the fake answers at once, so each one's
  * run settles before the next node's (natively the boot lands as the node that asked returns).
  */
-const AUDIO_NODES = new Set(['audio-output', 'bellows-instrument', 'synth', 'poly-voice', 'bellows-reverb', 'bellows-modulation', 'bellows-delay', 'bellows-dynamics', 'bellows-filter', 'bellows-saturator', 'bellows-eq', 'bellows-spectral', 'bellows-workstation'])
+const AUDIO_NODES = new Set(['audio-output', 'bellows-instrument', 'synth', 'poly-voice', 'bellows-reverb', 'bellows-modulation', 'bellows-delay', 'bellows-dynamics', 'bellows-filter', 'bellows-saturator', 'bellows-eq', 'bellows-spectral', 'bellows-workstation', 'bellows-speak'])
+/** The voice nodes (singerManager.ts), whose page keeps the pronouncing dictionary once loaded. */
+const VOICE_NODES = new Set(['bellows-speak', 'bellows-singer', 'bellows-beatbox', 'bellows-vocal-keys', 'bellows-mouth-voice'])
 vi.mock('@/services/visual/ThreeShaderRenderer', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   getThreeShaderRenderer: () => gfx.renderer,
@@ -328,6 +330,10 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
     sound.fake = audio
     if (flows.some((f) => f.nodes.some((n) => AUDIO_NODES.has(n.data?.nodeType as string)))) {
       sound.current = await import(/* @vite-ignore */ `/node_modules/bellowsjs/dist/bellows.js?flow=${++sound.flows}`)
+    }
+    // A flow of voice nodes starts on a fresh page too: the pronouncing dictionary not loaded yet.
+    if (flows.some((f) => f.nodes.some((n) => VOICE_NODES.has(n.data?.nodeType as string)))) {
+      (await import('@/registry/audio/bellows-singer/singerManager')).__resetSingersForTest()
     }
 
     let clock = 1000

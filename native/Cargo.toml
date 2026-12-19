@@ -13,6 +13,7 @@ publish = false
 [workspace.dependencies]
 latch-value = { path = "crates/latch-value" }
 latch-core = { path = "crates/latch-core" }
+latch-voice = { path = "crates/latch-voice" }
 latch-defs = { path = "crates/latch-defs" }
 indexmap = "2.14"
 # Time zones for `Date`'s local time: the IANA database, the system's (or built in on Windows).

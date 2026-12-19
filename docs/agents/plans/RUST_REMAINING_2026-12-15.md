@@ -4,9 +4,9 @@ The plan of record stays `RUST_REWORK_PLAN_2026-12.md` (phases N0–N8) and
 `N4_GRAPHICS_2026-12.md`. This sets out the remaining work against measurements taken on
 2026-12-15 at a7c96ae2, and the order to do it in.
 
-## 1. Where it stands (measured 2026-12-18, after Physics, Duck, Wavetable, the Workstation and Text 3D)
+## 1. Where it stands (measured 2026-12-18, after Physics, Duck, Wavetable, the Workstation, Text 3D and Bellows Speak)
 
-**Nodes:** 329 of 408 node files native (205 when this plan was written on 2026-12-15).
+**Nodes:** 330 of 408 node files native (205 when this plan was written on 2026-12-15).
 
 | Area | Native | Left |
 |---|---|---|
@@ -18,17 +18,17 @@ The plan of record stays `RUST_REWORK_PLAN_2026-12.md` (phases N0–N8) and
 | outputs | 5/7 | record-audio, record-video |
 | debug | 5/5 | none |
 | ai | 5/29 | N7 (llm, llm-json, retrieve, vector-memory and eeg-classify are native) |
-| audio | 40/52 | N6 (audio-output, audio-analyzer, beat-detect, bellows-instrument, synth, poly-voice, the eight bellows effects, bellows-tuning, note-pattern, pitch-detect, the tap's analysers loudness, key-detect and audio-features, looper, audio-code, and the Tone wrappers: audio-delay, reverb, audio-noise, panner-3d, mixer, gain, filter, svf-filter, oscillator, distortion, bitcrusher, compressor, parametric-eq, both envelopes, audio-duck with its WaveShaper curve, wavetable with its DFT as a PeriodicWave; the Bellows Workstation on bellows' clock). Left: audio-player, audio-to-midi, stem-split, mouth-calibrate and the bellows voices/instruments |
+| audio | 41/52 | N6 (audio-output, audio-analyzer, beat-detect, bellows-instrument, synth, poly-voice, the eight bellows effects, bellows-tuning, note-pattern, pitch-detect, the tap's analysers loudness, key-detect and audio-features, looper, audio-code, and the Tone wrappers: audio-delay, reverb, audio-noise, panner-3d, mixer, gain, filter, svf-filter, oscillator, distortion, bitcrusher, compressor, parametric-eq, both envelopes, audio-duck with its WaveShaper curve, wavetable with its DFT as a PeriodicWave; the Bellows Workstation on bellows' clock; Bellows Speak, bellows-voice's Singer on the kernel's vocal channels). Left: audio-player, audio-to-midi, stem-split, mouth-calibrate, the other bellows-voice nodes (singer, beatbox, vocal-keys, mouth-voice) and bellows-granular |
 | 3d | 26/33 | N9 (`N9_3D_2026-12-18.md`): scene, camera, render (its post effects too), transform, material, the five primitives, lathe, line (thin, or a tube), group, four lights, instances, point stream, collide, heightfield, environment (the PMREM and an HDRI's load the host's), pick (three's raycast over generated triangles) physics (Rapier's crate, bit for bit with its wasm) and text (opentype.js's reading of a TTF or WOFF, three's shapes, extrusion and earcut) build their three.js scene natively; the GPU host's draw (the scene into three.c) is next. Left: particles (three.quarks), splat, gltf-loader, clip-player, depth-mesh, avatar |
 | characters, opencv, ffmpeg, emulation | 0/26 | later or browser-only |
 
-**Shipped flows:** 65 of 107 run natively (28 on 2026-12-18, 6 on 2026-12-17 night, 6 on 2026-12-16
+**Shipped flows:** 66 of 107 run natively (29 on 2026-12-18, 6 on 2026-12-17 night, 6 on 2026-12-16
 night, 6 on 2026-12-15, 3 on 2026-12-11): spinning-torus-3d, firefly-bokeh, 3d-scene-studio,
 warp-tunnel, neon-hills-3d (their scenes; the pixels wait on the GPU host's draw), year-of-weather,
 stream-deck-synth, keyboard-synth, bellows-progression (Synth and Poly Voice), sound-city and
 frutiger-aero (Audio Analyzer), vj-audio-shader (Audio Input), audio-reactive (Beat Detect, and
 the Oscilloscope's audio input), see-your-voice (Equalizer), midi-file-song (Mixer), melody-synth
-(Audio Delay, Reverb), orbiting-sound (Audio Noise, Panner 3D), rule-110-garden (Bellows Tuning), comet-dodge (Group 3D), vase-and-ring-3d (Lathe 3D, Line 3D), pattern-garden (Key Detect, Loudness, Audio Features), crushed-strings (Audio Code), loop-station (Looper), day-goes-by (Environment 3D), point-at-it-3d (Pick 3D), physics-drop (Physics World, Physics Body), seed-band (Bellows Workstation), title-3d (Text 3D), first-sound, hourly-chime, midi-bellows, play-the-keyboard,
+(Audio Delay, Reverb), orbiting-sound (Audio Noise, Panner 3D), rule-110-garden (Bellows Tuning), comet-dodge (Group 3D), vase-and-ring-3d (Lathe 3D, Line 3D), pattern-garden (Key Detect, Loudness, Audio Features), crushed-strings (Audio Code), loop-station (Looper), day-goes-by (Environment 3D), point-at-it-3d (Pick 3D), physics-drop (Physics World, Physics Body), seed-band (Bellows Workstation), title-3d (Text 3D), type-to-speak (Bellows Speak), first-sound, hourly-chime, midi-bellows, play-the-keyboard,
 play-the-room, endless-melody, liquid-chrome, pop-halftone, restless-shapes, show-settings-yaml, hardware-sketch,
 light-painter, neon-static, echo-tunnel, touch-the-light, signal-decay, ink-mandala,
 lfo-kaleidoscope, lfo-scope, ramp-laps, value-threshold, shader-output, map-a-surface,
@@ -39,18 +39,18 @@ and snapshot). Measured by
 `LATCH_COVERAGE=1 npx vitest run tests/unit/vectors/coverage.test.ts`: `flowSnippets` from
 `data/flow-snippets.ts`, each node's `data.nodeType` against `native/ported.json`.
 
-What blocks the rest, in flows (re-measured 2026-12-18, at 329): mediapipe-face 6, mediapipe-audio 6, bellows-speak 5, avatar 5, avatar-presence 5, mediapipe-pose 4,
-depth-estimation 4, object-detection-yolo 3, depth-mesh-3d 3, mediapipe-hand 3, lip-sync 3, live2d 3.
+What blocks the rest, in flows (re-measured 2026-12-18, at 330): mediapipe-face 6, mediapipe-audio 6, avatar 5, avatar-presence 5, mediapipe-pose 4,
+depth-estimation 4, object-detection-yolo 3, depth-mesh-3d 3, mediapipe-hand 3, lip-sync 3, live2d 3, bellows-singer 2, bellows-mouth-voice 2.
 
-Which ports complete the most flows (greedy, re-measured 2026-12-18, at 329): mediapipe-audio +5, mediapipe-hand +2, mediapipe-face +1, bellows-speak +1,
-object-detection-yolo +2, mediapipe-pose +1, live2d +2, depth-estimation +1, depth-mesh-3d +3, lip-sync +1, bellows-singer +1, bellows-mouth-voice +1,
+Which ports complete the most flows (greedy, re-measured 2026-12-18, at 330): mediapipe-audio +5, object-detection-yolo +2, mediapipe-hand +2, mediapipe-face +1, mediapipe-pose +1, live2d +2, depth-estimation +1, depth-mesh-3d +3, lip-sync +1, bellows-singer +1, bellows-mouth-voice +1,
 vla +1, cv-optical-flow +1, cv-background-subtraction +1, text-generation +1, xr-input +1, particles-3d +1, bellows-granular +1, bellows-vocal-keys +1,
 splat-3d +1, mouth-calibrate +1, ...
 MediaPipe and the browser's text-to-speech are browser-only (decision 8) and OpenCV waits on decision 7, so of these,
-the ones open without a call of his are the bellows-voice nodes (bellows-speak alone finishes type-to-speak; the
-singer, mouth-voice, vocal-keys and beatbox share its engine; plan in N6_VOICE_2026-12-18.md), particles (three.quarks'
-simulation; spark-fountain-3d), splat (Spark's loaders; splat-galaxy) and gltf-loader with clip-player (three's
-GLTFLoader and AnimationMixer; animated-model-3d). bellows-granular and bellows-vocal-keys finish a flow only with
+the flows open without a call of his are particles (three.quarks' simulation; spark-fountain-3d), splat (Spark's
+loaders; splat-galaxy) and gltf-loader with clip-player (three's GLTFLoader and AnimationMixer; animated-model-3d).
+The other bellows-voice nodes (singer, mouth-voice, vocal-keys, beatbox) finish no flow alone (each of theirs needs
+MediaPipe or speech recognition too), but they sit on the singer manager Bellows Speak brought, so they are nodes
+for little (N6_VOICE_2026-12-18.md). bellows-granular and bellows-vocal-keys finish a flow only with
 MediaPipe (air-harp, face-choir).
 
 ## 2. What "done" means

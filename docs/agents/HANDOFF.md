@@ -6,6 +6,27 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-18 (late night, 5): Bellows Speak natively, type-to-speak (branch `rust-rework`)
+
+- **Bellows Speak** (`latch-nodes-pure/src/audio/singer.rs`; the node in `audio/mod.rs`):
+  bellows-voice's `Singer` and LATCH's singer manager on the shared bellows kernel, over
+  latch-voice's text layer. The plugin and dictionary loads land as the node returns, after the
+  kernel's boot. The articulator probe is made and stopped as the app does, but nothing reads what
+  it hears (the recorder's probe is posted no frames either), so the mouth outputs read 0 on both.
+- **Recorder changes**: vitest inlines bellows-voice (`server.deps.inline`) so the voice registers
+  on each story's fresh bellowsjs; fakeAudio logs the probe's worklet node and its port posts; the
+  net and flow recorders reset the singer manager per voice story or flow (the page keeps the
+  dictionary once loaded, and a later story would otherwise never wait for it).
+- **Checked**: three stories, 55 frames exact on the first replay; type-to-speak's 600 frames
+  exact. Eight sabotages, seven show; the eighth (past sung windows kept) is equivalent.
+  330 of 408 nodes, 66 of 107 shipped flows.
+- **Gates**: the four physics tests that failed in the last full run (two grid timeouts at 60 s, two
+  physics-body tests at ~7 s) failed under the load of a second vitest run beside the gates; each
+  passes alone.
+- **Next**: bellows-singer, beatbox, vocal-keys and mouth-voice on the same manager (nodes, no flow
+  alone: theirs need MediaPipe or speech recognition), then particles-3d, splat-3d and
+  gltf-loader with clip-player, the flows open without a call of his.
+
 ## 2026-12-18 (late night, 4): the vocal engine natively (branch `rust-rework`)
 
 - **main moved**: the maintainer's 0ec8ce59 (Pose Estimation follows several people) made CI's
