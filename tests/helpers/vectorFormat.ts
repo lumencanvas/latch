@@ -279,6 +279,13 @@ export type NetEvent =
   | { imageLoad: number; size: [number, number] }
   | { imageFail: number }
   /**
+   * Logged, not scripted: a `createImageBitmap` of the last frame's (tests/helpers/fakeBitmaps.ts),
+   * settled before this one: numbered in the order of its blob's bytes, its type and length, and
+   * decoded at `[w, h]` or not.
+   */
+  | { bitmapLoad: number; type: string; bytes: number; size: [number, number] }
+  | { bitmapFail: number; type: string; bytes: number }
+  /**
    * Logged, not scripted: the pictures given an empty URL in the last frame fired their `error`
    * (queued as the URL was set; tests/helpers/fakeImage.ts).
    */

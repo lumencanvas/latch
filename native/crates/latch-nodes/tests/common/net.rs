@@ -108,6 +108,11 @@ pub struct RecordedNet {
     images: Vec<ImageSlot>,
     /// The ticket of each numbered load (`imgSrc`'s n, from 1).
     image_numbers: Vec<Ticket>,
+    /// `createImageBitmap` decodes by ticket (from 1): waiting, ended, or told.
+    bitmaps: Vec<BitmapSlot>,
+    /// The decodes asked for since the last frame began: ticket, blob type, bytes. The recording
+    /// ends them before the next frame (`bitmapLoad`, `bitmapFail`), in the order of their bytes.
+    bitmap_asks: Vec<(Ticket, String, Vec<u8>)>,
     /// Reads of Store's table, in the order asked: the id, and how it went once the recording
     /// says (`storeGot`, before the next frame); taken by the node at most once.
     store_reads: Vec<(String, Option<Option<StoreRead>>)>,
@@ -397,7 +402,14 @@ impl RecordedNet {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
+enum BitmapSlot {
+    #[default]
+    Waiting,
+    Ended(Option<Picture>),
+    Done,
+}
+
 enum ImageSlot {
     Waiting,
     /// An empty URL's, whose `error` was queued as it was set.
@@ -483,6 +495,7 @@ impl RecordedNet {
         while let Some((n, landed)) = self.land() {
             self.ble_landed.insert(n, landed);
         }
+        self.end_bitmaps(frame["net"]["before"].as_array().map(Vec::as_slice).unwrap_or_default());
         let Some(events) = frame["net"]["before"].as_array() else { return };
         self.apply_events(events);
     }
@@ -604,6 +617,27 @@ impl RecordedNet {
         }
     }
 
+    /// The last frame's `createImageBitmap` decodes, ended as the recording says: its events in
+    /// the order of the blobs' bytes (as tests/helpers/fakeBitmaps.ts numbers them), so the node's
+    /// asks, sorted so (the same bytes in the order asked), must be the same blobs.
+    fn end_bitmaps(&mut self, events: &[J]) {
+        let ended: Vec<&J> =
+            events.iter().filter(|e| e.get("bitmapLoad").is_some() || e.get("bitmapFail").is_some()).collect();
+        let mut asks = std::mem::take(&mut self.bitmap_asks);
+        asks.sort_by(|a, b| a.2.cmp(&b.2).then_with(|| a.1.cmp(&b.1)));
+        let asked: Vec<_> = asks.iter().map(|a| (a.1.clone(), a.2.len())).collect();
+        let recorded: Vec<_> = ended.iter().map(|e| (text(&e["type"]), index(&e["bytes"]))).collect();
+        assert_eq!(asked, recorded, "the bitmaps decoded (type, length), in the order of their bytes");
+        for ((ticket, ..), e) in asks.into_iter().zip(ended) {
+            let picture = e.get("bitmapLoad").map(|n| Picture {
+                n: index(n) as u32,
+                width: index(&e["size"][0]) as u32,
+                height: index(&e["size"][1]) as u32,
+            });
+            self.bitmaps[ticket as usize - 1] = BitmapSlot::Ended(picture);
+        }
+    }
+
     fn apply_events(&mut self, events: &[J]) {
         for e in events {
             if let Some(id) = e.get("conn") {
@@ -668,6 +702,8 @@ impl RecordedNet {
                 });
             } else if let Some(n) = e.get("fail") {
                 *self.fetch_slot(n) = Some(Fetched::Failed(text(&e["error"])));
+            } else if e.get("bitmapLoad").is_some() || e.get("bitmapFail").is_some() {
+                // Ended by `end_bitmaps`, before the frame's other events.
             } else if e.get("emptyImagesFailed").is_some() {
                 for slot in &mut self.images {
                     if matches!(slot, ImageSlot::Empty) {
@@ -1054,6 +1090,25 @@ impl Net for RecordedNet {
     fn image_cancel(&mut self, ticket: Ticket) {
         if let Some(slot) = self.images.get_mut((ticket as usize).wrapping_sub(1)) {
             *slot = ImageSlot::Done;
+        }
+    }
+
+    /// Unlogged; ended before the next frame as the recording says.
+    fn bitmap_decode(&mut self, kind: &str, bytes: &[u8]) -> Ticket {
+        self.bitmaps.push(BitmapSlot::Waiting);
+        let ticket = self.bitmaps.len() as Ticket;
+        self.bitmap_asks.push((ticket, kind.to_owned(), bytes.to_vec()));
+        ticket
+    }
+
+    fn bitmap_decoded(&mut self, ticket: Ticket) -> Option<Option<Picture>> {
+        let slot = self.bitmaps.get_mut((ticket as usize).wrapping_sub(1))?;
+        match std::mem::replace(slot, BitmapSlot::Done) {
+            BitmapSlot::Ended(end) => Some(end),
+            other => {
+                *slot = other;
+                None
+            }
         }
     }
 

@@ -272,6 +272,63 @@ const CASES: Record<string, () => Case> = {
     scene.add(new THREE.AmbientLight(0xffffff, 0.6), r().createDirectionalLight(0xffffff, 1.2, [2, 3, 4], false))
     return { scene, camera: camera([0, 0, 3.2]), picture }
   },
+  // A glTF's maps as three's loader makes them (a Texture of a decoded picture, `flipY` off, repeating): an sRGB
+  // colour map moved and scaled, one turned by glTF's own matrix (KHR_texture_transform's T * R * S), and a box with
+  // a metal-roughness map, occlusion and an emissive map read through its second UVs.
+  gltfMaps: () => {
+    const picture = document.createElement('canvas')
+    picture.width = 64
+    picture.height = 32
+    const g = picture.getContext('2d')!
+    const fills: [string, number, number][] = [['#e8403a', 0, 0], ['#3ae86b', 32, 0], ['#3a6be8', 0, 16], ['#e8d43a', 32, 16]]
+    for (const [fill, x, y] of fills) {
+      g.fillStyle = fill
+      g.fillRect(x, y, 32, 16)
+    }
+    g.fillStyle = '#ffffff'
+    g.fillRect(4, 4, 10, 4)
+    const texture = (colorSpace: string, channel = 0) => {
+      const t = new THREE.Texture(picture)
+      t.flipY = false
+      t.colorSpace = colorSpace
+      t.wrapS = t.wrapT = THREE.RepeatWrapping
+      t.channel = channel
+      t.needsUpdate = true
+      return t
+    }
+    const moved = texture(THREE.SRGBColorSpace)
+    moved.offset.set(0.25, 0)
+    moved.repeat.set(2, 2)
+    const turned = texture(THREE.SRGBColorSpace)
+    const [rot, k] = [0.4, 1.5]
+    turned.rotation = rot
+    turned.repeat.set(k, k)
+    turned.matrix.set(k * Math.cos(rot), k * Math.sin(rot), 0, -k * Math.sin(rot), k * Math.cos(rot), 0, 0, 0, 1)
+    turned.matrixAutoUpdate = false
+    const data = texture(THREE.NoColorSpace)
+    const scene = scene3d('#101018', true)
+    const left = material({ type: 'standard', color: 0xffffff, roughness: 0.8 }) as THREE.MeshStandardMaterial
+    left.map = moved
+    const right = material({ type: 'standard', color: 0xffffff, roughness: 0.8 }) as THREE.MeshStandardMaterial
+    right.map = turned
+    const lit = material({ type: 'standard', color: 0xffffff, roughness: 1, metalness: 1 }) as THREE.MeshStandardMaterial
+    lit.metalnessMap = lit.roughnessMap = lit.aoMap = data
+    lit.aoMapIntensity = 0.7
+    lit.emissive.setRGB(1, 1, 1)
+    lit.emissiveMap = texture(THREE.SRGBColorSpace, 1)
+    // Arrays, as a glTF's geometry is (not a BoxGeometry, which a native host builds from its parameters).
+    const box = new THREE.BufferGeometry().copy(new THREE.BoxGeometry(0.8, 0.8, 0.8))
+    // The second UVs: the first turned a quarter.
+    const uv = box.getAttribute('uv') as THREE.BufferAttribute
+    const uv1 = new Float32Array(uv.count * 2)
+    for (let i = 0; i < uv.count; i++) uv1.set([1 - uv.getY(i), uv.getX(i)], i * 2)
+    box.setAttribute('uv1', new THREE.BufferAttribute(uv1, 2))
+    scene.add(mesh(new THREE.PlaneGeometry(1.4, 1.4), left, [-0.9, 0.35, 0]), mesh(new THREE.PlaneGeometry(1.4, 1.4), right, [0.75, 0.45, -0.2]))
+    scene.add(mesh(box, lit, [0, -0.75, 0.4]))
+    scene.children[scene.children.length - 1].rotation.set(0.5, 0.6, 0)
+    scene.add(new THREE.AmbientLight(0xffffff, 0.6), r().createDirectionalLight(0xffffff, 1.2, [2, 3, 4], false))
+    return { scene, camera: camera([0, 0, 3.2]), picture }
+  },
   // A wired map shown far smaller than its size: a fine checker on a floor running into the distance and on a small
   // card, which WebGL draws from the map's mips (a CanvasTexture's LinearMipmapLinear) and which alias without them.
   mipmaps: () => {
@@ -623,6 +680,8 @@ export async function run(url = 'http://127.0.0.1:5298', only?: string[]): Promi
       else if (x && typeof x === 'object') {
         const o = x as Record<string, unknown>
         if (c.picture && o.kind === 'CanvasTexture') o.image = { $handle: `texture#px-${name}` }
+        // A Texture of the picture stands for a glTF's decoded bitmap.
+        if (c.picture && o.kind === 'Texture') o.image = { $handle: 'bitmap#1' }
         if (o.splats && typeof o.splats === 'object' && !Array.isArray(o.splats)) o.buffers = { splats: splatData.shift(), shDegree: 0 }
         if ('instanceMatrix' in o) {
           const m = copies.shift()!

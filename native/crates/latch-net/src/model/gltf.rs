@@ -11,16 +11,26 @@
 //! do: indices are a `Uint16Array` (hashed by their bytes), a quantized normal an `Int8Array`, a
 //! skin's weights normalized back into their bytes.
 //!
-//! Not loaded natively yet, each with its own error: textures, morph targets, Draco and meshopt
+//! Textures are loaded as three's ImageBitmapLoader loads them: each picture fetched (or read
+//! from a `data:` URL or a buffer view) and decoded by the host between frames
+//! ([`latch_core::net::Net::bitmap_decode`]); textures one per picture and sampler, clones for
+//! another UV set and for KHR_texture_transform, a colour map's colour space set on what it's
+//! given, in the order three assigns them. A model waits for its pictures; its meshes are made
+//! once everything is here, in the order the walk asked for them (three finishes a mesh whose
+//! textures land later after the rest, which shows only in a unique name taken twice).
+//!
+//! Not loaded natively yet, each with its own error: morph targets, Draco and meshopt
 //! compression, and what three's plugins add (lights, the material extensions, GPU instancing,
 //! WebP, AVIF and Basis images). A skin's skeleton isn't kept (nothing native draws skinning yet).
 
+use latch_core::net::Picture;
 use latch_core::three::animation::{Clip, Interpolation, Track, TrackKind, TrackValues, sanitize_node_name};
+use latch_core::three::describe::MATERIAL_MAPS;
 use latch_core::three::{Item, Three, f32_numbers, handle, id_of, math};
 use latch_value::json;
 use latch_value::jsstr::text_decode;
 use latch_value::number::{js_max, js_round, number_to_string, to_int32, to_js_string, to_number};
-use latch_value::{Map, UNDEFINED, Value};
+use latch_value::{Map, UNDEFINED, Value, strict_eq};
 use std::collections::{HashMap, HashSet};
 use std::f64::consts::PI;
 
@@ -57,6 +67,13 @@ pub struct Doc {
     body: Option<Vec<u8>>,
     /// The parser's `extensions`: the plugins', those `extensionsUsed` turned on, the binary one.
     known: HashSet<String>,
+}
+
+impl Doc {
+    /// A GLB with a binary chunk: buffer 0 is its own.
+    pub fn has_body(&self) -> bool {
+        self.body.is_some()
+    }
 }
 
 fn obj(v: &Value) -> Option<&Map> {
@@ -584,6 +601,81 @@ const PROTOTYPE_NAMES: [&str; 12] = [
     "toLocaleString",
 ];
 
+/// A map slot as `assignTexture` fills it: its material and name, its texture (by cache key), the
+/// UV set asked for, a texture transform (when the file turns the extension on), and whether
+/// it's a colour map (given sRGB).
+struct MapSlot {
+    material: usize,
+    name: &'static str,
+    keyed: usize,
+    tex_coord: Value,
+    transform: Option<Map>,
+    srgb: bool,
+}
+
+/// A picture the loader decodes (`json.images[source]`), as `loadImageSource` asks for it.
+#[derive(Debug, Clone)]
+pub struct PictureAsk {
+    pub source: usize,
+    pub from: PictureFrom,
+}
+
+/// Where a picture's bytes are: at its URI (`data:` or fetched), or in a buffer view, a blob of
+/// the picture's `mimeType`.
+#[derive(Debug, Clone)]
+pub enum PictureFrom {
+    Uri(Value),
+    View { view: usize, buffer: usize, mime: Value },
+}
+
+/// The texture slots three's loader fills: WebGL's filter and wrap numbers as three's.
+const WEBGL_FILTERS: [(u32, f64); 6] =
+    [(9728, 1003.0), (9729, 1006.0), (9984, 1004.0), (9985, 1007.0), (9986, 1005.0), (9987, 1008.0)];
+const WEBGL_WRAPPINGS: [(u32, f64); 3] = [(33071, 1001.0), (33648, 1002.0), (10497, 1000.0)];
+
+/// `TABLE[v] || fallback`: `v` looked up as a property key.
+fn webgl(table: &[(u32, f64)], v: &Value, fallback: f64) -> f64 {
+    let key = to_js_string(v);
+    table.iter().find(|(k, _)| k.to_string() == key).map_or(fallback, |(_, x)| *x)
+}
+
+/// `getImageURIMimeType(uri)`.
+fn image_uri_mime(uri: &str) -> &'static str {
+    // `uri.search(/\.ext($|\?)/i) > 0`: the first match, past the start.
+    let after_start = |exts: &[&str]| {
+        let lower = uri.to_ascii_lowercase();
+        let first = (0..lower.len()).filter(|&i| lower.is_char_boundary(i)).find(|&i| {
+            exts.iter()
+                .any(|e| lower[i..].starts_with(e) && matches!(lower[i + e.len()..].chars().next(), None | Some('?')))
+        });
+        first.is_some_and(|i| i > 0)
+    };
+    if after_start(&[".jpg", ".jpeg"]) || uri.starts_with("data:image/jpeg") {
+        "image/jpeg"
+    } else if after_start(&[".webp"]) || uri.starts_with("data:image/webp") {
+        "image/webp"
+    } else if after_start(&[".ktx2"]) || uri.starts_with("data:image/ktx2") {
+        "image/ktx2"
+    } else {
+        "image/png"
+    }
+}
+
+/// A blob's `type` as `new Blob(parts, { type })` keeps it: lower-cased, or `""` for one with a
+/// character outside U+0020–U+007E.
+pub fn blob_type(t: &str) -> String {
+    if t.chars().all(|c| (' '..='~').contains(&c)) { t.to_ascii_lowercase() } else { String::new() }
+}
+
+/// `texture.clone()`: a copy flagged for upload once (`version` 1), its picture shared.
+fn clone_texture(three: &mut Three, id: u32) -> u32 {
+    let Some(mut item) = three.get(id).cloned() else { return id };
+    item.parent = None;
+    item.children = Vec::new();
+    item.set("version", Value::Num(1.0));
+    three.insert(item)
+}
+
 struct Parser<'a> {
     doc: &'a Doc,
     buffers: &'a HashMap<usize, Vec<u8>>,
@@ -600,6 +692,18 @@ struct Parser<'a> {
     skins: HashSet<usize>,
     buffer_asks: Vec<usize>,
     view_rank: HashMap<usize, usize>,
+    // The textures asked for: the materials walked, each map slot in the order three assigns it,
+    // each texture's cache key (by index), the keys' textures (index, picture), the pictures.
+    walked_materials: HashSet<usize>,
+    slots: Vec<MapSlot>,
+    texture_keys: HashMap<usize, usize>,
+    key_index: HashMap<String, usize>,
+    keyed: Vec<(usize, usize)>,
+    pictures_asked: Vec<PictureAsk>,
+    /// How each picture's decode ended (by image index): a bitmap, or none (it failed).
+    pictures: &'a HashMap<usize, Option<Picture>>,
+    /// What each slot is given (`materialParams[slot]`), by material: slot name and texture.
+    slot_textures: HashMap<usize, Vec<(&'static str, u32)>>,
     accessor_rank: HashMap<usize, usize>,
     // `_markDefs`.
     mesh_refs: HashMap<usize, u32>,
@@ -634,10 +738,22 @@ fn def<'a>(doc: &'a Doc, k: &str, i: usize) -> Result<&'a Map, String> {
 }
 
 impl<'a> Parser<'a> {
-    fn new(doc: &'a Doc, buffers: &'a HashMap<usize, Vec<u8>>) -> Parser<'a> {
+    fn new(
+        doc: &'a Doc,
+        buffers: &'a HashMap<usize, Vec<u8>>,
+        pictures: &'a HashMap<usize, Option<Picture>>,
+    ) -> Parser<'a> {
         let mut p = Parser {
             doc,
             buffers,
+            walked_materials: HashSet::new(),
+            slots: Vec::new(),
+            texture_keys: HashMap::new(),
+            key_index: HashMap::new(),
+            keyed: Vec::new(),
+            pictures_asked: Vec::new(),
+            pictures,
+            slot_textures: HashMap::new(),
             names_used: HashMap::new(),
             scene_names: HashMap::new(),
             shallow: HashMap::new(),
@@ -836,15 +952,7 @@ impl<'a> Parser<'a> {
             if let Some(mat) = index(field(p, "material")) {
                 let md = def(self.doc, "materials", mat)?;
                 self.refuse(md)?;
-                let pbr = obj(field(md, "pbrMetallicRoughness"));
-                let textured =
-                    ["normalTexture", "occlusionTexture", "emissiveTexture"].iter().any(|k| md.contains_key(*k))
-                        || pbr.is_some_and(|p| {
-                            p.contains_key("baseColorTexture") || p.contains_key("metallicRoughnessTexture")
-                        });
-                if textured {
-                    return Err("3D Model: a model's textures aren't loaded natively yet".into());
-                }
+                self.walk_material(mat)?;
             }
         }
         for p in prims {
@@ -874,25 +982,148 @@ impl<'a> Parser<'a> {
         let rank = self.accessor_rank.len();
         self.accessor_rank.insert(a, rank);
         for v in self.views_of(a)? {
-            if self.view_rank.contains_key(&v) {
-                continue;
+            self.walk_view(v)?;
+        }
+        Ok(())
+    }
+
+    /// `loadBufferView(i)`'s request: its buffer.
+    fn walk_view(&mut self, v: usize) -> Result<(), String> {
+        if self.view_rank.contains_key(&v) {
+            return Ok(());
+        }
+        let rank = self.view_rank.len();
+        self.view_rank.insert(v, rank);
+        let view = def(self.doc, "bufferViews", v)?;
+        self.refuse(view)?;
+        let b = index(field(view, "buffer")).ok_or("a buffer view's buffer isn't one")?;
+        if !self.buffer_asks.contains(&b) {
+            let buffer = def(self.doc, "buffers", b)?;
+            if let Some(t) = text(field(buffer, "type")).filter(|t| !t.is_empty() && *t != "arraybuffer") {
+                return Err(format!("THREE.GLTFLoader: {t} buffer type is not supported."));
             }
-            let rank = self.view_rank.len();
-            self.view_rank.insert(v, rank);
-            let view = def(self.doc, "bufferViews", v)?;
-            self.refuse(view)?;
-            let b = index(field(view, "buffer")).ok_or("a buffer view's buffer isn't one")?;
-            if !self.buffer_asks.contains(&b) {
-                let buffer = def(self.doc, "buffers", b)?;
-                if let Some(t) = text(field(buffer, "type")).filter(|t| !t.is_empty() && *t != "arraybuffer") {
-                    return Err(format!("THREE.GLTFLoader: {t} buffer type is not supported."));
+            if matches!(field(buffer, "uri"), Value::Undefined) && b == 0 && !self.doc.glb {
+                return Err("Cannot read properties of undefined (reading 'body')".into());
+            }
+            self.buffer_asks.push(b);
+        }
+        Ok(())
+    }
+
+    /// `loadMaterial(i)`'s textures, once a material: its slots in the order three assigns them
+    /// (`assignTexture`), each texture asked for as it's met.
+    fn walk_material(&mut self, m: usize) -> Result<(), String> {
+        if !self.walked_materials.insert(m) {
+            return Ok(());
+        }
+        let md = def(self.doc, "materials", m)?;
+        let unlit = obj(field(md, "extensions")).is_some_and(|e| field(e, "KHR_materials_unlit").truthy());
+        if unlit && !self.doc.known.contains("KHR_materials_unlit") {
+            // Thrown by `loadMaterial` before it asks for anything.
+            return Err("Cannot read properties of undefined (reading 'getMaterialType')".into());
+        }
+        let pbr = obj(field(md, "pbrMetallicRoughness"));
+        fn at<'m>(d: Option<&'m Map>, k: &str) -> Option<&'m Value> {
+            d.map(|d| field(d, k)).filter(|v| !matches!(v, Value::Undefined))
+        }
+        let mut slots: Vec<(&'static str, &Value, bool)> = Vec::new();
+        if let Some(t) = at(pbr, "baseColorTexture") {
+            slots.push(("map", t, true));
+        }
+        if !unlit {
+            if let Some(t) = at(pbr, "metallicRoughnessTexture") {
+                slots.push(("metalnessMap", t, false));
+                slots.push(("roughnessMap", t, false));
+            }
+            for (k, name, srgb) in [
+                ("normalTexture", "normalMap", false),
+                ("occlusionTexture", "aoMap", false),
+                ("emissiveTexture", "emissiveMap", true),
+            ] {
+                if let Some(t) = at(Some(md), k) {
+                    slots.push((name, t, srgb));
                 }
-                if matches!(field(buffer, "uri"), Value::Undefined) && b == 0 && !self.doc.glb {
-                    return Err("Cannot read properties of undefined (reading 'body')".into());
-                }
-                self.buffer_asks.push(b);
             }
         }
+        for (name, info, srgb) in slots {
+            let info = obj(info).ok_or("Cannot read properties of undefined (reading 'index')")?;
+            let texture = index(field(info, "index"));
+            let keyed = match texture {
+                Some(t) => self.walk_texture(t)?,
+                None => return Err("Cannot read properties of undefined (reading 'source')".into()),
+            };
+            self.slots.push(MapSlot {
+                material: m,
+                name,
+                keyed,
+                tex_coord: field(info, "texCoord").clone(),
+                transform: obj(field(info, "extensions"))
+                    .and_then(|e| obj(field(e, "KHR_texture_transform")))
+                    .filter(|_| self.doc.known.contains("KHR_texture_transform"))
+                    .cloned(),
+                srgb,
+            });
+        }
+        Ok(())
+    }
+
+    /// `loadTexture(i)` (cached by index): `loadTextureImage`'s texture, one per picture and
+    /// sampler (`(uri || bufferView) + ':' + sampler`).
+    fn walk_texture(&mut self, t: usize) -> Result<usize, String> {
+        if let Some(&k) = self.texture_keys.get(&t) {
+            return Ok(k);
+        }
+        let td = json_list(self.doc, "textures")
+            .get(t)
+            .and_then(obj)
+            .ok_or("Cannot read properties of undefined (reading 'source')")?;
+        self.refuse(td)?;
+        let source = index(field(td, "source"));
+        let sd = source
+            .and_then(|s| json_list(self.doc, "images").get(s))
+            .and_then(obj)
+            .ok_or("Cannot read properties of undefined (reading 'uri')")?;
+        let source = source.expect("found above");
+        let uri = field(sd, "uri");
+        let picture = if uri.truthy() { uri } else { field(sd, "bufferView") };
+        let key = format!("{}:{}", to_js_string(picture), to_js_string(field(td, "sampler")));
+        let k = match self.key_index.get(&key) {
+            Some(&k) => k,
+            None => {
+                self.walk_source(source)?;
+                self.keyed.push((t, source));
+                self.key_index.insert(key, self.keyed.len() - 1);
+                self.keyed.len() - 1
+            }
+        };
+        self.texture_keys.insert(t, k);
+        Ok(k)
+    }
+
+    /// `loadImageSource(i)`, once a picture: from its buffer view, else its URI.
+    fn walk_source(&mut self, s: usize) -> Result<(), String> {
+        if self.pictures_asked.iter().any(|p| p.source == s) {
+            return Ok(());
+        }
+        let sd = def(self.doc, "images", s)?;
+        let how = match index(field(sd, "bufferView")) {
+            Some(v) => {
+                self.walk_view(v)?;
+                let view = def(self.doc, "bufferViews", v)?;
+                let buffer = index(field(view, "buffer")).ok_or("a buffer view's buffer isn't one")?;
+                PictureFrom::View { view: v, buffer, mime: field(sd, "mimeType").clone() }
+            }
+            None if matches!(field(sd, "bufferView"), Value::Undefined)
+                && matches!(field(sd, "uri"), Value::Undefined) =>
+            {
+                return Err(format!("THREE.GLTFLoader: Image {s} is missing URI and bufferView"));
+            }
+            None if !matches!(field(sd, "bufferView"), Value::Undefined) => {
+                return Err("3D Model: a picture's buffer view isn't one".into());
+            }
+            None => PictureFrom::Uri(field(sd, "uri").clone()),
+        };
+        self.pictures_asked.push(PictureAsk { source: s, from: how });
         Ok(())
     }
 
@@ -1160,6 +1391,133 @@ impl<'a> Parser<'a> {
     }
 
     /// `loadMaterial(i)`.
+    /// The textures, made as the pictures' decodes end. Each key's first (`loadTextureImage`): the
+    /// picture's texture, or a clone for a picture's second key, set from its texture and
+    /// sampler; none for a picture that failed. Then each slot's, in the order three assigns them
+    /// (`assignTexture`): a clone for another UV set, a texture transform's clone, a colour map's
+    /// colour space set on what it's given (shared, so a texture used both ways is sRGB).
+    fn textures(&mut self, three: &mut Three) {
+        let keyed: Vec<Option<u32>> =
+            self.keyed.clone().into_iter().map(|(t, s)| self.key_texture(three, t, s)).collect();
+        for slot in std::mem::take(&mut self.slots) {
+            let Some(mut id) = keyed[slot.keyed] else { continue };
+            if to_number(&slot.tex_coord) > 0.0 {
+                id = clone_texture(three, id);
+                if let Some(item) = three.get_mut(id) {
+                    item.set("channel", slot.tex_coord.clone());
+                }
+            }
+            if let Some(tr) = &slot.transform {
+                id = Self::transformed(three, id, tr);
+            }
+            if slot.srgb
+                && let Some(item) = three.get_mut(id)
+            {
+                item.set("colorSpace", Value::Str("srgb".into()));
+            }
+            self.slot_textures.entry(slot.material).or_default().push((slot.name, id));
+        }
+    }
+
+    /// `loadTextureImage(t, s)`'s texture, if picture `s` decoded.
+    fn key_texture(&self, three: &mut Three, t: usize, s: usize) -> Option<u32> {
+        let picture = (*self.pictures.get(&s)?)?;
+        let td = def(self.doc, "textures", t).ok()?;
+        let sd = def(self.doc, "images", s).ok()?;
+        // `sourceDef.mimeType || getImageURIMimeType(sourceDef.uri)`, which throws on a picture
+        // with neither (its texture is null).
+        let mime = match (field(sd, "mimeType"), field(sd, "uri")) {
+            (m, _) if m.truthy() => m.clone(),
+            (_, Value::Str(u)) => Value::Str(image_uri_mime(u).into()),
+            _ => return None,
+        };
+        let mut ud = Map::new();
+        extras(&mut ud, sd);
+        ud.insert("mimeType".into(), mime);
+        let name_of = |v: &Value| v.truthy().then(|| v.clone());
+        let mut name =
+            name_of(field(td, "name")).or_else(|| name_of(field(sd, "name"))).unwrap_or(Value::Str(String::new()));
+        if name.is_str("")
+            && let Value::Str(u) = field(sd, "uri")
+            && !u.starts_with("data:image/")
+        {
+            name = Value::Str(u.clone());
+        }
+        let samplers = field(&self.doc.json, "samplers");
+        let sampler = match (samplers, to_js_string(field(td, "sampler"))) {
+            (Value::Array(a), k) => k.parse::<usize>().ok().filter(|i| i.to_string() == k).and_then(|i| a.get(i)),
+            (Value::Object(m), k) => m.get(&k),
+            _ => None,
+        };
+        let sampler = sampler.and_then(obj);
+        let at = |k: &str| sampler.map_or(&UNDEFINED, |m| field(m, k));
+        let min = webgl(&WEBGL_FILTERS, at("minFilter"), 1008.0);
+        let id = three.make("Texture");
+        let item = three.get_mut(id)?;
+        item.set("image", Value::Opaque(format!("handle:bitmap#{}", picture.n)));
+        // `new Texture(bitmap)`, `needsUpdate`.
+        item.set("version", Value::Num(1.0));
+        item.set("userData", Value::object(ud));
+        item.set("flipY", Value::Bool(false));
+        item.set("name", name);
+        item.set("magFilter", Value::Num(webgl(&WEBGL_FILTERS, at("magFilter"), 1006.0)));
+        item.set("minFilter", Value::Num(min));
+        item.set("wrapS", Value::Num(webgl(&WEBGL_WRAPPINGS, at("wrapS"), 1000.0)));
+        item.set("wrapT", Value::Num(webgl(&WEBGL_WRAPPINGS, at("wrapT"), 1000.0)));
+        item.set("generateMipmaps", Value::Bool(min != 1003.0 && min != 1006.0));
+        Some(id)
+    }
+
+    /// KHR_texture_transform's `extendTexture`: the texture itself when it changes nothing, else
+    /// a clone moved, turned and scaled; a turned one's matrix glTF's (T * R * S, not three's).
+    fn transformed(three: &mut Three, id: u32, tr: &Map) -> u32 {
+        let (tc, offset, rotation, scale) =
+            (field(tr, "texCoord"), field(tr, "offset"), field(tr, "rotation"), field(tr, "scale"));
+        let undefined = |v: &Value| matches!(v, Value::Undefined);
+        let channel = match three.get(id).map(|i| i.get("channel").clone()) {
+            Some(Value::Undefined) | None => Value::Num(0.0),
+            Some(c) => c,
+        };
+        if (undefined(tc) || strict_eq(tc, &channel)) && undefined(offset) && undefined(rotation) && undefined(scale) {
+            return id;
+        }
+        let id = clone_texture(three, id);
+        let Some(item) = three.get_mut(id) else { return id };
+        // `fromArray(a)`: its first two.
+        let pair = |v: &Value| {
+            let a = list(v);
+            Value::array(vec![
+                a.first().cloned().unwrap_or(Value::Undefined),
+                a.get(1).cloned().unwrap_or(Value::Undefined),
+            ])
+        };
+        if !undefined(tc) {
+            item.set("channel", tc.clone());
+        }
+        if !undefined(offset) {
+            item.set("offset", pair(offset));
+        }
+        if !undefined(rotation) {
+            item.set("rotation", rotation.clone());
+        }
+        if !undefined(scale) {
+            item.set("repeat", pair(scale));
+        }
+        if !undefined(rotation) {
+            let (c, s) = (latch_value::math::cos(to_number(rotation)), latch_value::math::sin(to_number(rotation)));
+            let two = |k: &str| {
+                let a = list(item.get(k));
+                (a.first().map_or(f64::NAN, to_number), a.get(1).map_or(f64::NAN, to_number))
+            };
+            let ((rx, ry), (ox, oy)) = (two("repeat"), two("offset"));
+            // `matrix.set(rx c, ry s, ox, -rx s, ry c, oy, 0, 0, 1)`, held by columns.
+            item.set("matrix", nums(&[rx * c, -rx * s, 0.0, ry * s, ry * c, 0.0, ox, oy, 1.0]));
+        }
+        let version = to_number(item.get("version"));
+        item.set("version", Value::Num(version + 1.0));
+        id
+    }
+
     fn material(&mut self, three: &mut Three, m: usize) -> Result<u32, String> {
         if let Some(&id) = self.materials.get(&m) {
             return Ok(id);
@@ -1205,6 +1563,17 @@ impl<'a> Parser<'a> {
                 params.push(("alphaTest", cutoff));
             }
         }
+        if !unlit && let Some(nt) = obj(field(md, "normalTexture")) {
+            let scale = field(nt, "scale");
+            let s = if matches!(scale, Value::Undefined) { Value::Num(1.0) } else { scale.clone() };
+            params.push(("normalScale", Value::array(vec![s.clone(), s])));
+        }
+        if !unlit
+            && let Some(ot) = obj(field(md, "occlusionTexture"))
+            && !matches!(field(ot, "strength"), Value::Undefined)
+        {
+            params.push(("aoMapIntensity", field(ot, "strength").clone()));
+        }
         if !unlit && let Value::Array(e) = field(md, "emissiveFactor") {
             params.push(("emissive", rgb(e)));
         }
@@ -1215,6 +1584,10 @@ impl<'a> Parser<'a> {
                 if !matches!(v, Value::Undefined) && item.props.contains_key(k) {
                     item.set(k, v);
                 }
+            }
+            // Its textures (every material has each slot, null until given one).
+            for (k, t) in self.slot_textures.get(&m).into_iter().flatten() {
+                item.set(k, handle(*t));
             }
         }
         self.materials.insert(m, id);
@@ -1766,23 +2139,40 @@ fn nums(xs: &[f64]) -> Value {
     Value::array(xs.iter().map(|x| Value::Num(*x)).collect())
 }
 
-/// The buffers a file needs that aren't in it: each one's number and `uri`, in the order the
-/// parser asks for them. The GLB's own is buffer 0 with no `uri`.
+/// What a read file asks for: its buffers to fetch (number, `uri`) and its pictures.
+pub type Plan = (Vec<(usize, Value)>, Vec<PictureAsk>);
+
+/// The buffers a file needs that aren't in it (each one's number and `uri`, in the order the
+/// parser asks for them; the GLB's own is buffer 0 with no `uri`), and its pictures, in the
+/// order `loadImageSource` asks for them.
 ///
 /// # Errors
 /// What three throws as it walks the file, or a part the native loader can't load yet.
-pub fn plan(doc: &Doc) -> Result<Vec<(usize, Value)>, String> {
-    let none = HashMap::new();
-    let mut p = Parser::new(doc, &none);
+pub fn plan(doc: &Doc) -> Result<Plan, String> {
+    let (none, no_pictures) = (HashMap::new(), HashMap::new());
+    let mut p = Parser::new(doc, &none, &no_pictures);
     p.walk()?;
     let mut out = Vec::new();
-    for b in p.buffer_asks {
+    for &b in &p.buffer_asks {
         let uri = field(def(doc, "buffers", b)?, "uri").clone();
         if !(matches!(uri, Value::Undefined) && b == 0) {
             out.push((b, uri));
         }
     }
-    Ok(out)
+    Ok((out, p.pictures_asked))
+}
+
+/// `loadBufferView(v)` of the buffers here (a GLB's own as buffer 0): a picture's bytes.
+///
+/// # Errors
+/// What three throws slicing it.
+pub fn view_bytes(doc: &Doc, buffers: &HashMap<usize, Vec<u8>>, view: usize) -> Result<Vec<u8>, String> {
+    let mut all = buffers.clone();
+    if let Some(b) = &doc.body {
+        all.entry(0).or_insert_with(|| b.clone());
+    }
+    let none = HashMap::new();
+    Parser::new(doc, &all, &none).buffer_view(view)
 }
 
 /// The loaded model, as `loadGLTF` hands it on: the file's scene (`scenes[json.scene || 0]`)
@@ -1792,9 +2182,14 @@ pub fn plan(doc: &Doc) -> Result<Vec<(usize, Value)>, String> {
 ///
 /// # Errors
 /// What three throws as the parts arrive.
-pub fn build(three: &mut Three, doc: &Doc, buffers: &HashMap<usize, Vec<u8>>) -> Result<u32, String> {
+pub fn build(
+    three: &mut Three,
+    doc: &Doc,
+    buffers: &HashMap<usize, Vec<u8>>,
+    pictures: &HashMap<usize, Option<Picture>>,
+) -> Result<u32, String> {
     let first = three.last_id() + 1;
-    let built = build_parts(three, doc, buffers);
+    let built = build_parts(three, doc, buffers, pictures);
     let last = three.last_id();
     let keep = match &built {
         Ok(scene) => reachable(three, *scene),
@@ -1820,9 +2215,16 @@ fn reachable(three: &Three, root: u32) -> HashSet<u32> {
             continue;
         }
         for k in ["geometry", "material"] {
-            match item.get(k) {
-                Value::Array(ms) => out.extend(ms.iter().filter_map(id_of)),
-                v => out.extend(id_of(v)),
+            let parts: Vec<u32> = match item.get(k) {
+                Value::Array(ms) => ms.iter().filter_map(id_of).collect(),
+                v => id_of(v).into_iter().collect(),
+            };
+            for part in parts {
+                out.insert(part);
+                // A material's textures.
+                if let Some(m) = three.get(part) {
+                    out.extend(MATERIAL_MAPS.iter().filter_map(|k| id_of(m.get(k))));
+                }
             }
         }
         stack.extend(item.children.iter().copied());
@@ -1830,13 +2232,19 @@ fn reachable(three: &Three, root: u32) -> HashSet<u32> {
     out
 }
 
-fn build_parts(three: &mut Three, doc: &Doc, buffers: &HashMap<usize, Vec<u8>>) -> Result<u32, String> {
+fn build_parts(
+    three: &mut Three,
+    doc: &Doc,
+    buffers: &HashMap<usize, Vec<u8>>,
+    pictures: &HashMap<usize, Option<Picture>>,
+) -> Result<u32, String> {
     let mut all = buffers.clone();
     if let Some(b) = &doc.body {
         all.entry(0).or_insert_with(|| b.clone());
     }
-    let mut p = Parser::new(doc, &all);
+    let mut p = Parser::new(doc, &all, pictures);
     p.walk()?;
+    p.textures(three);
     // The meshes, as their parts arrive (in the order the walk asked for them); then each node.
     for m in p.mesh_order.clone() {
         p.mesh(three, m)?;

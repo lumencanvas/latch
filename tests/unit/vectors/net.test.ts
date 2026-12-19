@@ -386,6 +386,8 @@ describe.skipIf(!recorder)('network stories', () => {
 
   it.each(ids)('$id', async ({ file, id }) => {
     vi.stubGlobal('fetch', fake.fetch)
+    // A glTF's textures (three's ImageBitmapLoader): decoded between frames, logged.
+    vi.stubGlobal('createImageBitmap', fake.bitmaps.create)
     vi.stubGlobal('WebSocket', fake.WebSocket)
     Object.defineProperty(navigator, 'serial', { value: fake.serial, configurable: true })
     Object.defineProperty(navigator, 'bluetooth', { value: fake.bluetooth.api, configurable: true })

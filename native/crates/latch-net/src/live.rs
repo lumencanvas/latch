@@ -292,6 +292,9 @@ pub struct LiveNet {
     /// Each picture loading: its number, and its pixels or failure, filed when decoded.
     pictures: Tickets<(u32, Slot<Decoded>)>,
     pictures_made: u32,
+    /// `createImageBitmap` decodes, done when asked: the bitmap's number and size, or none.
+    bitmaps: Tickets<Option<Picture>>,
+    bitmaps_made: u32,
 }
 
 impl LiveNet {
@@ -330,6 +333,8 @@ impl LiveNet {
             asset_answers: Tickets::default(),
             pictures: Tickets::default(),
             pictures_made: 0,
+            bitmaps: Tickets::default(),
+            bitmaps_made: 0,
         };
         for config in configs {
             net.current.insert(config.id().to_owned(), net.conns.len());
@@ -1152,6 +1157,23 @@ impl Net for LiveNet {
     /// The thread runs on to its end and files it where no one looks.
     fn image_cancel(&mut self, ticket: Ticket) {
         self.pictures.remove(ticket);
+    }
+
+    /// Decoded now (the type isn't looked at: Chrome goes by the bytes), told at the next look.
+    fn bitmap_decode(&mut self, _kind: &str, bytes: &[u8]) -> Ticket {
+        let picture = crate::assets::decode_picture(bytes).ok().map(|(width, height, rgba)| {
+            self.bitmaps_made += 1;
+            let n = self.bitmaps_made;
+            if let Some(g) = self.gfx.as_deref_mut() {
+                g.bitmap_pixels(n, width, height, rgba);
+            }
+            Picture { n, width, height }
+        });
+        self.bitmaps.add(picture)
+    }
+
+    fn bitmap_decoded(&mut self, ticket: Ticket) -> Option<Option<Picture>> {
+        self.bitmaps.remove(ticket)
     }
 
     fn store_get(&mut self, id: &str) -> Ticket {

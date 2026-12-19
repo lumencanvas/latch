@@ -207,6 +207,12 @@ export function describeThree(v: object, ids: ThreeIds, enc: Enc, written = new 
     out.repeat = vec(tex.repeat, enc)
     out.offset = vec(tex.offset, enc)
     out.version = tex.version
+    // What a glTF's textures set (written only when set): a name, the UV set (`channel`), its
+    // extras, and the matrix a turned KHR_texture_transform sets in place of three's own.
+    if (tex.name) out.name = tex.name
+    if (tex.channel) out.channel = enc(tex.channel)
+    if (Object.keys(tex.userData).length) out.userData = enc(tex.userData)
+    if (!tex.matrixAutoUpdate) out.matrix = tex.matrix.elements.map((x) => enc(x))
     return out
   }
 

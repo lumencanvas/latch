@@ -498,6 +498,13 @@ impl Three {
                     v => parts.extend(id_of(v)),
                 }
             }
+            // The materials' textures (a glTF's maps).
+            let maps: Vec<u32> = parts
+                .iter()
+                .filter_map(|m| self.items.get(m))
+                .flat_map(|m| describe::MATERIAL_MAPS.iter().filter_map(|k| id_of(m.get(k))))
+                .collect();
+            parts.extend(maps);
             if let Value::Array(hs) = item.get("animations") {
                 clips.extend(hs.iter().cloned());
             }

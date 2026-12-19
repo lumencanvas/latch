@@ -285,6 +285,8 @@ struct Tx {
     /// ([`crate::mips`]): filled from `src` before each draw, its levels averaged in linear light
     /// for an sRGB map (the bool).
     mips: Option<(wgpu::Texture, bool)>,
+    /// Sampled through an sRGB view (decoded as read): an sRGB map.
+    srgb: bool,
 }
 
 /// The renderer's textures by name, as a draw finds them (`gpu::Renderer`'s, handles cloned).
@@ -651,6 +653,17 @@ impl Host {
     }
 
     /// Lets go of the objects, materials and geometries of items gone from the store.
+    /// The bitmaps (`bitmap#<n>`'s n) the textures this host holds show.
+    pub(crate) fn bitmaps_held(&self, three: &Three) -> HashSet<u32> {
+        self.textures
+            .keys()
+            .filter_map(|id| match three.get(*id)?.get("image") {
+                Value::Opaque(s) => s.strip_prefix("handle:bitmap#")?.parse().ok(),
+                _ => None,
+            })
+            .collect()
+    }
+
     fn sweep(&mut self, three: &Three) {
         let gone = |id: &u32, kind: &str| three.get(*id).is_none_or(|i| i.kind != kind);
         let objects: Vec<u32> = self.objects.iter().filter(|(id, o)| gone(id, &o.kind)).map(|(id, _)| *id).collect();
@@ -1514,7 +1527,7 @@ impl Host {
         {
             return Some(self.dot);
         }
-        let Some(name) = latch_core::gfx::texture_name(item.get("image")) else {
+        let Some(name) = image_name(item.get("image")) else {
             self.say(format!("a {} that isn't a picture from a wire isn't drawn natively yet", item.kind));
             return None;
         };
@@ -1525,11 +1538,9 @@ impl Host {
             && flag(item.get("generateMipmaps"), true)
             && src.width().max(src.height()) > 1;
         let srgb = matches!(item.get("colorSpace"), Value::Str(s) if s == "srgb");
-        if self
-            .textures
-            .get(&id)
-            .is_some_and(|t| t.src != src || t.mips.as_ref().map(|m| m.1) != mipmapped.then_some(srgb))
-        {
+        if self.textures.get(&id).is_some_and(|t| {
+            t.src != src || t.srgb != srgb || t.mips.as_ref().map(|m| m.1) != mipmapped.then_some(srgb)
+        }) {
             let t = self.textures.remove(&id).expect("there");
             // Safety: our hold, given up once (three.c keeps it while a material holds it).
             unsafe { t3_release(t.ptr as *mut c_void) };
@@ -1541,9 +1552,18 @@ impl Host {
                 }
                 _ => None,
             };
-            let (texture, view) = match &mips {
-                Some((m, _)) => (m.clone(), m.create_view(&Default::default())),
-                None => (src.clone(), view),
+            // An sRGB map read through an sRGB view: three.c decodes by the format, as WebGL does.
+            let srgb_view = |t: &wgpu::Texture| {
+                t.create_view(&wgpu::TextureViewDescriptor {
+                    format: Some(wgpu::TextureFormat::Rgba8UnormSrgb),
+                    ..Default::default()
+                })
+            };
+            let (texture, view) = match (&mips, srgb) {
+                (Some((m, _)), true) => (m.clone(), srgb_view(m)),
+                (Some((m, _)), false) => (m.clone(), m.create_view(&Default::default())),
+                (None, true) => (src.clone(), srgb_view(&src)),
+                (None, false) => (src.clone(), view),
             };
             // Safety: handles three.c owns from here (it releases them with the texture).
             let ptr = unsafe {
@@ -1560,7 +1580,7 @@ impl Host {
             if ptr.is_null() {
                 return None;
             }
-            e.insert(Tx { src, ptr, mips });
+            e.insert(Tx { src, ptr, mips, srgb });
         }
         let ptr = self.textures[&id].ptr;
         let g = |k: &str| item.get(k);
@@ -1577,6 +1597,16 @@ impl Host {
             };
             t.repeat = two(g("repeat"), 1.0);
             t.offset = two(g("offset"), 0.0);
+            t.rotation = num(g("rotation"), 0.0) as f32;
+            t.center = two(g("center"), 0.0);
+            t.channel = num(g("channel"), 0.0) as i32;
+            // A glTF's turned transform sets its own matrix (T * R * S): three.c's (T * S * R about
+            // the centre) is the same for an even scale at the centre 0.
+            if let Value::Array(_) = g("matrix")
+                && (t.repeat.x != t.repeat.y || t.center.x != 0.0 || t.center.y != 0.0)
+            {
+                self.say("a texture turned by a glTF's transform, scaled unevenly, isn't drawn natively yet".into());
+            }
             t.color_space = match g("colorSpace") {
                 Value::Str(s) if s == "srgb" => T3_SRGB_COLOR_SPACE,
                 Value::Str(s) if s == "srgb-linear" => T3_LINEAR_SRGB_COLOR_SPACE,
@@ -1584,6 +1614,15 @@ impl Host {
             };
         }
         Some(ptr)
+    }
+}
+
+/// The renderer's name for a texture's `image`: a wired texture's, or a decoded bitmap's
+/// (`bitmap#<n>`).
+fn image_name(image: &Value) -> Option<&str> {
+    match image {
+        Value::Opaque(s) if s.starts_with("handle:bitmap#") => s.strip_prefix("handle:"),
+        v => latch_core::gfx::texture_name(v),
     }
 }
 
@@ -1976,6 +2015,7 @@ fn buffer_geometry(item: &Item) -> Option<*mut t3_geometry> {
             ("position", T3_ATTR_POSITION, 3),
             ("normal", T3_ATTR_NORMAL, 3),
             ("uv", T3_ATTR_UV, 2),
+            ("uv1", T3_ATTR_UV1, 2),
             ("color", T3_ATTR_COLOR, 3),
         ] {
             let data = if name == "position" { Some(position.clone()) } else { kept(name).or_else(|| described(name)) };

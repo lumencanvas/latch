@@ -46,6 +46,8 @@ export class FakeFiles {
   private disk = new Map<string, Disk>()
   private urls = 0
   private scripts = 0
+  private pictures = 0
+  private pictureBlobs = new Map<string, Blob>()
   private restore: Array<() => void> = []
 
   constructor(
@@ -58,10 +60,20 @@ export class FakeFiles {
     const create = URL.createObjectURL
     const revoke = URL.revokeObjectURL
     // A script's (an audio worklet's module), which no native host has: its own URLs, unlogged.
-    URL.createObjectURL = (obj: Blob | MediaSource) =>
-      obj instanceof Blob && obj.type === 'text/javascript' ? `blob:script/${++this.scripts}` : `blob:latch/${++this.urls}`
+    // A picture's (three's glTF loader makes one of an image in the file, fetches it and lets it
+    // go): its own URLs too, unlogged, kept for the fake's fetch (`imageBlob`).
+    URL.createObjectURL = (obj: Blob | MediaSource) => {
+      if (obj instanceof Blob && obj.type === 'text/javascript') return `blob:script/${++this.scripts}`
+      if (obj instanceof Blob && obj.type.startsWith('image/')) {
+        const url = `blob:image/${++this.pictures}`
+        this.pictureBlobs.set(url, obj)
+        return url
+      }
+      return `blob:latch/${++this.urls}`
+    }
     URL.revokeObjectURL = (url: string) => {
       if (url.startsWith('blob:latch/')) this.log(['urlRevoke', url])
+      this.pictureBlobs.delete(url)
     }
     this.restore.push(() => {
       URL.createObjectURL = create
@@ -76,7 +88,14 @@ export class FakeFiles {
     this.disk.clear()
     this.urls = 0
     this.scripts = 0
+    this.pictures = 0
+    this.pictureBlobs.clear()
     for (const r of this.restore.splice(0)) r()
+  }
+
+  /** A picture's blob URL's blob (`blob:image/<n>`, made and not yet revoked). */
+  imageBlob(url: string): Blob | undefined {
+    return this.pictureBlobs.get(url)
   }
 
   /** A story's file event. False for any other event. */

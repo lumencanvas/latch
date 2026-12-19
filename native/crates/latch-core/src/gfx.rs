@@ -301,6 +301,10 @@ pub trait Gfx: Send {
     /// A picture's pixels (RGBA, unpremultiplied, top row first) from a host that loads pictures,
     /// before the load is told: what a texture made of it shows. Kept until one is.
     fn picture_pixels(&mut self, _picture: u32, _width: u32, _height: u32, _rgba: Vec<u8>) {}
+    /// A bitmap's pixels (RGBA, unpremultiplied, top row first: [`crate::net::Net::bitmap_decode`])
+    /// from a host that decodes them, before the decode is told: what a texture whose `image` is
+    /// `bitmap#<n>` shows. Kept while the renderer lives.
+    fn bitmap_pixels(&mut self, _bitmap: u32, _width: u32, _height: u32, _rgba: Vec<u8>) {}
     /// `getImageData` of `rect` (`[x, y, w, h]`, both sides positive, as
     /// [`crate::canvas::image_data_rect`] gives it) on `canvas` as it stands: RGBA, unpremultiplied,
     /// top row first, transparent black outside the canvas. `Err` is a read the browser refused (the

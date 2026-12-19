@@ -531,7 +531,11 @@ describe.skipIf(!recorder)('vector grid', () => {
     const withTextures = (inputs: Record<string, unknown> | undefined) =>
       inputs && Object.fromEntries(Object.entries(inputs).map(([k, v]) => [k, isGridTexture(v) ? fake.gfx.texture(GRID_TEXTURE.$texture) : object3d(v)]))
     const pageFetch = globalThis.fetch
-    if (MODEL_NODES.has(id)) globalThis.fetch = fake.fetch as typeof fetch
+    const pageBitmap = globalThis.createImageBitmap
+    if (MODEL_NODES.has(id)) {
+      globalThis.fetch = fake.fetch as typeof fetch
+      globalThis.createImageBitmap = fake.bitmaps.create as typeof createImageBitmap
+    }
     try {
       // Three's FileLoader keeps the URLs it waits on for the page: each case's fail after it,
       // and those of the loads that were waiting for one of Spark's workers.
@@ -571,6 +575,7 @@ describe.skipIf(!recorder)('vector grid', () => {
       await teardown()
     } finally {
       globalThis.fetch = pageFetch
+      globalThis.createImageBitmap = pageBitmap
     }
     // A node whose file imports its editor component (Function's) takes a while to load.
   }, 60_000)

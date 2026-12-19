@@ -65,7 +65,8 @@ const MATERIAL_COLORS: [&str; 6] = ["color", "emissive", "specular", "specularCo
 const TEXTURE_NUMBERS: [&str; 9] =
     ["wrapS", "wrapT", "magFilter", "minFilter", "format", "type", "anisotropy", "rotation", "mapping"];
 const TEXTURE_FLAGS: [&str; 3] = ["flipY", "generateMipmaps", "premultiplyAlpha"];
-const MATERIAL_MAPS: [&str; 15] = [
+/// A material's texture slots (three's names), as a description writes them.
+pub const MATERIAL_MAPS: [&str; 15] = [
     "map",
     "normalMap",
     "roughnessMap",
@@ -183,6 +184,21 @@ impl Three {
             pick(&mut out, &TEXTURE_FLAGS);
             for k in ["colorSpace", "repeat", "offset", "version"] {
                 put(&mut out, k, it.get(k));
+            }
+            // A glTF's: a name, the UV set, extras, a turned transform's own matrix (when set).
+            if let Value::Str(s) = it.get("name")
+                && !s.is_empty()
+            {
+                put(&mut out, "name", it.get("name"));
+            }
+            if it.get("channel").truthy() {
+                put(&mut out, "channel", it.get("channel"));
+            }
+            if matches!(it.get("userData"), Value::Object(m) if !m.is_empty()) {
+                put(&mut out, "userData", it.get("userData"));
+            }
+            if let Some(m) = it.props.get("matrix") {
+                put(&mut out, "matrix", m);
             }
             return Value::object(out);
         }

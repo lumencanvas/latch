@@ -67,8 +67,9 @@ const CASES: &[(&str, Held)] = &[
     ("hdri", Held { past1: 10.0, past8: 4.5 }),
     // Points 3D's look (PointsMaterial, its dot; attenuated and added, fixed and blended, under a
     // pixel): every point where and as large as Chrome's; translucent edges brighter (N9 §2).
-    // The dot is an sRGB CanvasTexture, mipmapped and its levels averaged in linear light as
-    // WebGL 2 does (77.93‰ / 73.68‰; 73.46‰ / 63.63‰ with no mips, the blend difference dominating).
+    // The dot is an sRGB CanvasTexture, mipmapped and its levels averaged in linear light, and read
+    // through an sRGB view, as WebGL 2 does (76.45‰ / 71.93‰; 73.46‰ / 63.63‰ with no mips and no
+    // decode, the blend difference dominating).
     ("points", Held { past1: 80.0, past8: 75.0 }),
     // Depth to 3D's point cloud (its node's point shader): the picture-coloured sheet as Chrome's;
     // the scattered one differs, because its hash (fract(sin(x) * 43758.5453) at x near 10^5)
@@ -77,6 +78,10 @@ const CASES: &[(&str, Held)] = &[
     // A fine checker shown small (a floor into the distance, a small card): drawn from the map's
     // mips as WebGL's are (182.85‰ past 1 without them).
     ("mipmaps", Held { past1: 7.0, past8: 6.5 }),
+    // A glTF's maps (3D Model's textures: a decoded bitmap, `flipY` off): an sRGB map moved and
+    // scaled, one turned by glTF's matrix, metal-roughness, occlusion and an emissive map on the
+    // second UVs, as Chrome's (426.95‰ past 8 before sRGB maps were read through sRGB views).
+    ("gltfMaps", Held { past1: 13.0, past8: 11.0 }),
     ("depthPoints", Held { past1: 18.0, past8: 17.0 }),
     ("splats", Held { past1: 320.0, past8: 260.0 }),
     ("particles", Held { past1: 17.5, past8: 16.5 }),
@@ -125,6 +130,10 @@ fn render_3d_matches_the_app() {
         {
             let rgba = std::fs::read(dir.join(format!("{name}.picture.rgba"))).expect("the case's picture");
             r.upload(&format!("px-{name}"), w, h, &rgba);
+            // And as a glTF's decoded bitmap (`bitmap#1`): rows top first.
+            let row = w as usize * 4;
+            let top: Vec<u8> = rgba.chunks(row).rev().flatten().copied().collect();
+            latch_core::gfx::Gfx::bitmap_pixels(&mut r, 1, w, h, top);
         }
         let mut three = Three::default();
         let mut ids = Ids::default();

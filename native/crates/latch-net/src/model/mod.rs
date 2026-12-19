@@ -16,7 +16,7 @@
 pub mod gltf;
 
 use crate::data_url::data_url;
-use latch_core::net::{Fetched, Net, Request, Ticket};
+use latch_core::net::{Fetched, Net, Picture, Request, Ticket};
 use latch_core::registry::{Parity, Ported};
 use latch_core::shared::Shared;
 use latch_core::three::{Three, handle};
@@ -38,18 +38,38 @@ enum Stage {
     File(String),
     /// Here already (a `data:` URL): read at the next pump.
     Arrived(Vec<u8>),
-    /// Read; waiting for the buffers it names: each one's number, URL and `uri`.
+    /// Read; waiting for the buffers it names (each one's number, URL and `uri`) and its
+    /// pictures.
     Buffers {
         doc: gltf::Doc,
         have: HashMap<usize, Vec<u8>>,
         waiting: Vec<(usize, String, Value)>,
+        pictures: Vec<Pic>,
     },
-    /// Everything here, to be built.
+    /// Everything here, to be built: the buffers, and how each picture's decode ended.
     Ready {
         doc: gltf::Doc,
         have: HashMap<usize, Vec<u8>>,
+        pictures: HashMap<usize, Option<Picture>>,
     },
     Failed(String),
+}
+
+/// A picture of the model's (`loadImageSource`): fetched (ImageBitmapLoader's `fetch`, not
+/// FileLoader's), then decoded (`createImageBitmap` of the response's blob, whatever its status),
+/// or decoded from a `data:` URL or a buffer view once its buffer is here.
+struct Pic {
+    ask: gltf::PictureAsk,
+    state: PicState,
+}
+
+enum PicState {
+    /// In a buffer view whose buffer isn't here yet.
+    Buffer,
+    Fetch(Ticket),
+    Decode(Ticket),
+    /// The bitmap, or none (the fetch or the decode failed: the texture is null).
+    Done(Option<Picture>),
 }
 
 struct Job {
@@ -66,8 +86,11 @@ struct Job {
 struct Settled {
     node: String,
     token: u64,
-    result: Result<(gltf::Doc, HashMap<usize, Vec<u8>>), String>,
+    result: Result<Built, String>,
 }
+
+/// A model's parts: the file, its buffers, its pictures' bitmaps.
+type Built = (gltf::Doc, HashMap<usize, Vec<u8>>, HashMap<usize, Option<Picture>>);
 
 /// FileLoader's `loading` (each URL being fetched: as asked for, as requested, its ticket) and
 /// the loads under way. Stop leaves both: three's table is module-level, and a superseded load
@@ -91,6 +114,43 @@ fn absolute(net: &mut dyn Net, url: &str) -> Result<String, String> {
 
 fn is_data(url: &str) -> bool {
     url.get(..5).is_some_and(|h| h.eq_ignore_ascii_case("data:"))
+}
+
+/// The pictures in a buffer view whose buffer is here, decoded (a blob of the picture's
+/// `mimeType`); a view three can't slice leaves its texture null.
+fn decode_views(doc: &gltf::Doc, have: &HashMap<usize, Vec<u8>>, pictures: &mut [Pic], net: &mut dyn Net) {
+    for p in pictures.iter_mut().filter(|p| matches!(p.state, PicState::Buffer)) {
+        let gltf::PictureFrom::View { view, buffer, mime } = &p.ask.from else { continue };
+        if !(have.contains_key(buffer) || (*buffer == 0 && doc.has_body())) {
+            continue;
+        }
+        p.state = match gltf::view_bytes(doc, have, *view) {
+            Ok(bytes) => {
+                let kind = if matches!(mime, Value::Undefined) { String::new() } else { to_js_string(mime) };
+                PicState::Decode(net.bitmap_decode(&gltf::blob_type(&kind), &bytes))
+            }
+            Err(_) => PicState::Done(None),
+        };
+    }
+}
+
+/// A read load with every buffer here and every picture's decode ended: ready to build.
+fn ready(stage: &mut Stage) {
+    let Stage::Buffers { waiting, pictures, .. } = stage else { return };
+    if !waiting.is_empty() || pictures.iter().any(|p| !matches!(p.state, PicState::Done(_))) {
+        return;
+    }
+    let Stage::Buffers { doc, have, pictures, .. } = std::mem::replace(stage, Stage::Failed(String::new())) else {
+        unreachable!("matched above")
+    };
+    let pictures = pictures
+        .into_iter()
+        .map(|p| match p.state {
+            PicState::Done(end) => (p.ask.source, end),
+            _ => unreachable!("all done"),
+        })
+        .collect();
+    *stage = Stage::Ready { doc, have, pictures };
 }
 
 /// `GLTFLoader.parse`'s message for a buffer that didn't load.
@@ -158,8 +218,21 @@ impl Models {
         self.jobs.push(Job { node: node.to_owned(), token, other, base: String::new(), stage });
     }
 
-    /// What arrived since the last pump, taken as the browser's callbacks take it.
+    /// What arrived since the last pump, taken as the browser's callbacks take it: the bitmaps
+    /// decoded since the last frame first (so one asked for now is told next frame, as Chrome
+    /// decodes between frames).
     fn pump(&mut self, net: &mut dyn Net) {
+        for job in &mut self.jobs {
+            if let Stage::Buffers { pictures, .. } = &mut job.stage {
+                for p in pictures.iter_mut() {
+                    if let PicState::Decode(t) = p.state
+                        && let Some(end) = net.bitmap_decoded(t)
+                    {
+                        p.state = PicState::Done(end);
+                    }
+                }
+            }
+        }
         for i in 0..self.jobs.len() {
             if let Stage::Asset(t) = self.jobs[i].stage
                 && let Some(answer) = net.asset_answer(t)
@@ -212,11 +285,31 @@ impl Models {
                 match &self.jobs[i].stage {
                     Stage::File(k) if *k == key => self.read(i, result.clone(), net),
                     Stage::Buffers { waiting, .. } if waiting.iter().any(|w| w.1 == key) => {
-                        self.buffer_arrived(i, &key, result.clone());
+                        self.buffer_arrived(i, &key, result.clone(), net);
                     }
                     _ => {}
                 }
             }
+        }
+        // The pictures fetched: each response's blob decoded (an error page too: the decode
+        // fails), a failed fetch's texture null.
+        for job in &mut self.jobs {
+            let Stage::Buffers { pictures, .. } = &mut job.stage else { continue };
+            for p in pictures.iter_mut() {
+                if let PicState::Fetch(t) = p.state
+                    && let Some(f) = net.fetched(t)
+                {
+                    p.state = match f {
+                        Fetched::Response { content_type, body, .. } => {
+                            PicState::Decode(net.bitmap_decode(&gltf::blob_type(&content_type), &body))
+                        }
+                        Fetched::Failed(_) | Fetched::TimedOut => PicState::Done(None),
+                    };
+                }
+            }
+        }
+        for job in &mut self.jobs {
+            ready(&mut job.stage);
         }
     }
 
@@ -229,10 +322,10 @@ impl Models {
         }
         let read = file.and_then(|bytes| {
             let doc = gltf::read(&bytes)?;
-            let buffers = gltf::plan(&doc)?;
-            Ok((doc, buffers))
+            let (buffers, pictures) = gltf::plan(&doc)?;
+            Ok((doc, buffers, pictures))
         });
-        let (doc, buffers) = match read {
+        let (doc, buffers, asks) = match read {
             Ok(r) => r,
             Err(m) => {
                 self.jobs[i].stage = Stage::Failed(m);
@@ -257,16 +350,42 @@ impl Models {
                 }
             }
         }
-        self.jobs[i].stage = match failed {
-            Some(m) => Stage::Failed(m),
-            None if waiting.is_empty() => Stage::Ready { doc, have },
-            None => Stage::Buffers { doc, have, waiting },
-        };
+        if let Some(m) = failed {
+            self.jobs[i].stage = Stage::Failed(m);
+            return;
+        }
+        // The pictures: those beside the file fetched (a step after the buffers), then those
+        // written into it decoded, then those in a buffer here already.
+        let mut pictures: Vec<Pic> = asks.into_iter().map(|ask| Pic { ask, state: PicState::Buffer }).collect();
+        for p in &mut pictures {
+            if let gltf::PictureFrom::Uri(uri) = &p.ask.from {
+                let key = gltf::resolve_url(uri, &base);
+                p.state = if is_data(&key) {
+                    match data_url(&key) {
+                        Some((mime, bytes)) => PicState::Decode(net.bitmap_decode(&gltf::blob_type(&mime), &bytes)),
+                        None => PicState::Done(None),
+                    }
+                } else {
+                    PicState::Fetch(net.fetch_file(Request {
+                        url: key,
+                        method: Value::Undefined,
+                        headers: Value::object(Map::new()),
+                        body: None,
+                        timeout: Value::Undefined,
+                    }))
+                };
+            }
+        }
+        // (Fetches are logged in the order made, so the `data:` decodes, unlogged, can follow.)
+        decode_views(&doc, &have, &mut pictures, net);
+        let mut stage = Stage::Buffers { doc, have, waiting, pictures };
+        ready(&mut stage);
+        self.jobs[i].stage = stage;
     }
 
     /// A buffer arrived (or didn't: the load fails with its `uri`).
-    fn buffer_arrived(&mut self, i: usize, key: &str, file: Result<Vec<u8>, String>) {
-        let Stage::Buffers { waiting, have, .. } = &mut self.jobs[i].stage else { return };
+    fn buffer_arrived(&mut self, i: usize, key: &str, file: Result<Vec<u8>, String>, net: &mut dyn Net) {
+        let Stage::Buffers { doc, waiting, have, pictures } = &mut self.jobs[i].stage else { return };
         match file {
             Err(_) => {
                 let uri = waiting.iter().find(|w| w.1 == key).map(|w| w.2.clone()).unwrap_or(Value::Undefined);
@@ -277,14 +396,7 @@ impl Models {
                     have.insert(w.0, bytes.clone());
                 }
                 waiting.retain(|w| w.1 != key);
-                if waiting.is_empty() {
-                    let Stage::Buffers { doc, have, .. } =
-                        std::mem::replace(&mut self.jobs[i].stage, Stage::Failed(String::new()))
-                    else {
-                        unreachable!("matched above")
-                    };
-                    self.jobs[i].stage = Stage::Ready { doc, have };
-                }
+                decode_views(doc, have, pictures, net);
             }
         }
     }
@@ -295,8 +407,8 @@ impl Models {
         let mut kept = Vec::new();
         for job in self.jobs.drain(..) {
             match job.stage {
-                Stage::Ready { doc, have } => {
-                    out.push(Settled { node: job.node, token: job.token, result: Ok((doc, have)) })
+                Stage::Ready { doc, have, pictures } => {
+                    out.push(Settled { node: job.node, token: job.token, result: Ok((doc, have, pictures)) })
                 }
                 Stage::Failed(m) => out.push(Settled { node: job.node, token: job.token, result: Err(m) }),
                 stage => kept.push(Job { stage, ..job }),
@@ -324,7 +436,7 @@ fn pump(ctx: &mut Ctx<'_>) {
     for s in settled {
         let Some(load) = three.model_loads.get(&s.node).filter(|l| l.token == s.token) else { continue };
         let key = load.key.clone();
-        match s.result.and_then(|(doc, have)| gltf::build(three, &doc, &have)) {
+        match s.result.and_then(|(doc, have, pictures)| gltf::build(three, &doc, &have, &pictures)) {
             Ok(root) => {
                 three.models.insert(s.node.clone(), (root, key));
                 three.node_objects.insert(s.node, root);

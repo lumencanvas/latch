@@ -25,6 +25,7 @@ import { FakeImages } from './fakeImage'
 import { FakeAudio } from './fakeAudio'
 import { FakeThree } from './fakeThree'
 import { FakeFiles } from './fakeFiles'
+import { FakeBitmaps } from './fakeBitmaps'
 import { isSampleId, sampleById, sampleUrl } from '@/services/assets/samples'
 import type { PointerState } from '@/services/input/pointer'
 
@@ -119,6 +120,7 @@ export function response(url: string, status: number, statusText: string, conten
     json: async () => JSON.parse(body),
     text: async () => body,
     arrayBuffer: async () => bytes.slice().buffer,
+    blob: async () => new Blob([bytes.slice()], { type: contentType ?? '' }),
     // Streamed (Spark reads a splat file so): the bytes in one chunk.
     get body() {
       return new ReadableStream<Uint8Array>({
@@ -198,6 +200,8 @@ export class FakeNet {
   readonly decks = new FakeDecks((call) => this.calls.push(call))
   /** Picked files, the disk and the page's blob URLs. */
   readonly files = new FakeFiles((call) => this.calls.push(call), (call, blob) => this.readInto(call, blob))
+  /** `createImageBitmap`, while `inlineData` is on (three's ImageBitmapLoader, for a glTF's textures). */
+  readonly bitmaps = new FakeBitmaps()
   /** The machine's camera (`navigator.mediaDevices` while recording). */
   readonly cameras = new FakeCameras((call) => this.calls.push(call))
   /** Pictures loading (`<img>` while the fake is installed; tests/helpers/fakeImage.ts). */
@@ -392,6 +396,14 @@ export class FakeNet {
 
   /** Apply a story's events before a frame, then let settled publishes' callbacks run. */
   async apply(events: NetEvent[]): Promise<void> {
+    // The bitmaps asked for in the last frame, decoded between frames: each a task of Chrome's, so
+    // what it sets going (a glTF's textures, then its model) is done before the next one, and the
+    // frame. Enough microtasks for three's chain from the bitmap to the loaded model.
+    const decoded = this.clocked(() => this.bitmaps.settle())
+    if (decoded.length) {
+      this.before.push(...decoded)
+      for (let i = 0; i < 200; i++) await this.clockedAsync(() => Promise.resolve())
+    }
     // A picture given an empty URL in the last frame: its `error`, queued as it was set, first.
     if (this.clocked(() => this.images.fireQueued())) {
       this.before.push({ emptyImagesFailed: true })
@@ -925,6 +937,20 @@ export class FakeNet {
       const bytes = head.endsWith(';base64') ? Uint8Array.from(atob(data), (c) => c.charCodeAt(0)) : new TextEncoder().encode(data)
       return Promise.resolve(response(req.url, 200, 'OK', head.replace(/;base64$/, ''), bytes))
     }
+    // ImageBitmapLoader's: a picture written into the file (`data:`) or cut from its buffer (a
+    // picture blob URL), answered at once and unlogged, as the page answers its own data.
+    if (!req && this.inlineData && typeof url === 'string' && (url.startsWith('data:') || url.startsWith('blob:image/'))) {
+      if (url.startsWith('blob:image/')) {
+        const blob = this.files.imageBlob(url)
+        if (!blob) return Promise.reject(new TypeError('Failed to fetch'))
+        return blob.arrayBuffer().then((b) => response(url, 200, 'OK', blob.type, new Uint8Array(b)))
+      }
+      const comma = url.indexOf(',')
+      const head = url.slice(5, comma)
+      const data = decodeURIComponent(url.slice(comma + 1))
+      const bytes = head.endsWith(';base64') ? Uint8Array.from(atob(data), (c) => c.charCodeAt(0)) : new TextEncoder().encode(data)
+      return Promise.resolve(response(url, 200, 'OK', head.replace(/;base64$/, ''), bytes))
+    }
     const n = this.fetches.length
     const headers = req ? Object.fromEntries(req.headers) : init?.headers
     this.calls.push(['fetch', url, req ? req.method : init?.method, headers, init?.body, n])
@@ -975,6 +1001,7 @@ export class FakeNet {
     this.fetches = []
     this.abandoned = 0
     this.inlineData = false
+    this.bitmaps.reset()
     this.answers = []
     this.chats = []
     this.sockets = []

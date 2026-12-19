@@ -652,6 +652,19 @@ pub trait Net: Send {
     /// Load `ticket` no longer wanted (its node stopped): whatever it ends with is dropped.
     fn image_cancel(&mut self, _ticket: Ticket) {}
 
+    /// `createImageBitmap(blob)` of a picture's bytes (`kind` the blob's type), as three's glTF
+    /// loader decodes a model's textures: a decode started, ended between frames. A host that
+    /// decodes hands the pixels to its renderer ([`crate::gfx::Gfx::bitmap_pixels`]) before it
+    /// tells of the end. A host without pictures fails every one.
+    fn bitmap_decode(&mut self, _kind: &str, _bytes: &[u8]) -> Ticket {
+        0
+    }
+    /// Decode `ticket`'s end once it has one, told once: the bitmap (`bitmap#<n>`, its size) or
+    /// `None` for bytes that aren't a picture.
+    fn bitmap_decoded(&mut self, _ticket: Ticket) -> Option<Option<Picture>> {
+        Some(None)
+    }
+
     /// `updateOutputSurface(id, texture)` (services/output/surface.ts): what an output shows,
     /// once a frame, or `None` for no input. A window host draws it; a headless one keeps it.
     fn output_surface(&mut self, id: &str, texture: Option<&Value>) {

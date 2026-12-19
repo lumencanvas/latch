@@ -61,6 +61,8 @@ const KINDS: Record<string, () => object> = {
   CanvasTexture: () => new THREE.CanvasTexture(),
   // Particles 3D's sprite where no canvas can draw one (its batches' `map` uniform).
   DataTexture: () => new THREE.DataTexture(),
+  // 3D Model's maps (a glTF's pictures, as its loader makes them of their bitmaps).
+  Texture: () => new THREE.Texture(),
   // Environment 3D's light: a PMREM's texture (a CubeTexture) as `fromScene` makes it, 256 a side.
   PMREMTexture: () => {
     const g = new THREE.PMREMGenerator(null as unknown as THREE.WebGLRenderer) as THREE.PMREMGenerator & {

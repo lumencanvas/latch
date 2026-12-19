@@ -6,6 +6,35 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-19 (night): 3D Model's textures (branch `rust-rework`)
+
+- **3D Model loads a glTF's textures natively**, as three's ImageBitmapLoader does. Each picture
+  is fetched (unlike FileLoader, with no method), or read from a `data:` URL or a buffer view.
+  The host then decodes it between frames: `Net::bitmap_decode`, `Gfx::bitmap_pixels`, handle
+  `bitmap#<n>`. Textures are made one per picture and sampler. Clones are made for a second UV set
+  (`channel`) and for KHR_texture_transform (a turned one gets glTF's own `matrix`). A colour map's
+  sRGB is set on what it's given, in three's assign order, so a texture used both ways is sRGB.
+  The material gets `normalScale` and `aoMapIntensity`. A model waits for its pictures and is
+  built in the frame the last lands.
+- **The recorder**: `tests/helpers/fakeBitmaps.ts` is `createImageBitmap`. Picture blobs get
+  their own unlogged URLs, which the fake `fetch` answers. Three asks for pictures in an order
+  set by promise depth, which isn't visible. So the fake numbers a frame's decodes by their
+  bytes, logged as events (`bitmapLoad`/`bitmapFail` with type and length) before the next frame.
+  The replay sorts the node's asks the same way and checks them. Identical bytes keep the order
+  native asked in (its approximation: `data:` before buffer views). Three new stories: a file
+  with every texture path, a GLB, and a file whose buffer and pictures are beside it. 3D Model
+  replays exactly (1694 frames).
+- **Describer**: textures write `name`, `channel`, `userData` and `matrix` when set. three's plain
+  `Texture` was added to `defaults.json`, and the PMREM texture's name `PMREM` came with the
+  regeneration (Environment 3D and Day Goes By re-recorded).
+- **Drawing**: sRGB maps are now read through an `Rgba8UnormSrgb` view. three.c decodes by
+  format, so they had been drawn undecoded; no earlier case had a coloured sRGB map. Points
+  moved 77.93 → 76.45‰ from this. Also added: `uv1` for a second UV set, the textures'
+  rotation, centre and channel, and bitmaps kept until no drawn texture holds them. A turned
+  glTF transform with an uneven scale is reported, not drawn. New pixel case `gltfMaps`:
+  11.46 / 9.70‰.
+- Next: VRM (glTF extensions, then skinning in three.c), which opens the Avatar node.
+
 ## 2026-12-19 (evening): Look At, and the plan for the last 62 (branch `rust-rework`)
 
 - **The plan for the last 62 nodes**: `plans/RUST_LAST_62_2026-12-19.md`, group by group:

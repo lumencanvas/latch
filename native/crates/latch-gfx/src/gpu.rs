@@ -283,6 +283,10 @@ pub struct Renderer {
     three: Option<crate::gpu3d::Host>,
     flips: Option<Flips>,
     three_owners: std::collections::HashSet<String>,
+    /// Decoded bitmaps (a glTF's pictures, `bitmap#<n>`), rows top first as three uploads them
+    /// (`flipY` off), each with whether a drawn texture has held it: one that has, once none
+    /// does, is let go of.
+    bitmaps: HashMap<u32, (Tex, bool)>,
     /// How files this renderer loads itself are fetched (the host's), and the HDRIs loading or
     /// loaded (`HDRLoader`), by number: each filled by its load's thread.
     fetch: Option<latch_core::gfx::Fetch>,
@@ -937,7 +941,8 @@ fn texture_desc(w: u32, h: u32, usage: wgpu::TextureUsages) -> wgpu::TextureDesc
         dimension: wgpu::TextureDimension::D2,
         format: FORMAT,
         usage,
-        view_formats: &[],
+        // An sRGB map's view (3D's maps decode by their format, as WebGL's sRGB textures do).
+        view_formats: &[wgpu::TextureFormat::Rgba8UnormSrgb],
         texture_binding_view_dimension: None,
     }
 }
@@ -1220,15 +1225,27 @@ impl Gfx for Renderer {
             Some((target, ..)) => target.clone(),
             None => format!("three-{}", d.owner),
         };
-        let Renderer { gpu, three, textures, targets, flips, three_owners, .. } = self;
+        let Renderer { gpu, three, textures, targets, flips, three_owners, bitmaps, .. } = self;
         let gpu = gpu.as_ref()?;
         let max = f64::from(gpu.device.limits().max_texture_dimension_2d);
         if w > max || h > max {
             return None;
         }
         let host = three.get_or_insert_with(|| crate::gpu3d::Host::new(&gpu.device, &gpu.queue));
-        let pictures = textures.iter().map(|(k, t)| (k.clone(), (t.texture.clone(), t.view.clone()))).collect();
-        let drawn = host.draw(&gpu.device, &gpu.queue, d, w as u32, h as u32, pictures)?;
+        let pictures = textures
+            .iter()
+            .map(|(k, t)| (k.clone(), (t.texture.clone(), t.view.clone())))
+            .chain(bitmaps.iter().map(|(n, (t, _))| (format!("bitmap#{n}"), (t.texture.clone(), t.view.clone()))))
+            .collect();
+        let drawn = host.draw(&gpu.device, &gpu.queue, d, w as u32, h as u32, pictures);
+        let held = host.bitmaps_held(d.three);
+        bitmaps.retain(|n, (_, seen)| {
+            let now = held.contains(n);
+            let keep = now || !*seen;
+            *seen |= now;
+            keep
+        });
+        let drawn = drawn?;
         if d.target.is_none() {
             three_owners.insert(d.owner.to_owned());
         }
@@ -1456,6 +1473,27 @@ impl Gfx for Renderer {
 
     fn camera_gone(&mut self, camera: u32) {
         self.camera_frames.remove(&camera);
+    }
+
+    fn bitmap_pixels(&mut self, bitmap: u32, width: u32, height: u32, rgba: Vec<u8>) {
+        let Some(gpu) = self.gpu() else { return };
+        let max = gpu.device.limits().max_texture_dimension_2d;
+        if width == 0 || height == 0 || width > max || height > max {
+            return;
+        }
+        let t = gpu.device.create_texture(&texture_desc(
+            width,
+            height,
+            wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::COPY_SRC,
+        ));
+        gpu.queue.write_texture(
+            t.as_image_copy(),
+            &rgba,
+            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(width * 4), rows_per_image: None },
+            wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+        );
+        let view = t.create_view(&Default::default());
+        self.bitmaps.insert(bitmap, (Tex { texture: t, view }, false));
     }
 
     fn picture_pixels(&mut self, picture: u32, width: u32, height: u32, rgba: Vec<u8>) {
