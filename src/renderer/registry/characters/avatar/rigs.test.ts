@@ -12,6 +12,10 @@ import { registerAvatar, unregisterAvatar, type AvatarHandle } from '@/services/
 import { collectedLifecycles } from '@/engine/nodeState'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
 
+// Its runs are on avatars, which aren't native yet (the Avatar node): Look At's plain-object half
+// is checked by the vector grid and native/flows/look-at.latch.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
+
 /**
  * A rig that isn't VRM (Boxy as a Mixamo-style GLB: bones along their limbs, a roll on the spine
  * chain, centimetres), through the real libraries. Its raw bones aren't aligned with the body, so

@@ -6,6 +6,23 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-19 (evening): Look At, and the plan for the last 62 (branch `rust-rework`)
+
+- **The plan for the last 62 nodes**: `plans/RUST_LAST_62_2026-12-19.md`, group by group:
+  what each runs on in the app and what gives the same results natively. OpenCV through the
+  `opencv` crate on 4.9.0 with the scalar paths; FFmpeg as a sidecar of the core's release;
+  the emulator on EmulatorJS's own libretro cores, native (they're C, not Rust); his Rust
+  crates (ik, rig, retarget, organic, character) linked as biosignal is. His calls listed there.
+- **Look At** (347 of 408): any object turned toward a point or another object, as the app turns
+  a model or a light; an avatar's head waits for the Avatar node. poseLayer.ts is `three::pose`
+  in `Three` (records per bone, a layer per node, released on gc and Stop), its frame moved on by
+  `Three::begin_frame`. The grid calls nodes without the engine's `beginFrame`, so there the
+  layers' frame never moves and turns add up (both sides alike); `native/flows/look-at.latch`
+  runs it through the engine: two Look Ats on one box, and one on a box Transform 3D poses
+  afresh each frame. Sabotage of the restore: grid passes, the flow catches it (357 differ).
+- **Texture Display** stays: its only output is the node's preview canvas, which a grid can't
+  record (wired textures are handles there) and a native runtime has nowhere to show.
+
 ## 2026-12-19 (afternoon): the GPU host draws 3D through three.c (branch `rust-rework`)
 
 - **CI**: the pushes of 9cdf8211 and be8ab483 had failed Native Replay on both architectures:
@@ -85,7 +102,10 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
   inside, texel for texel; the differences are outlines. A map whose min filter reads mips (the
   app's `CanvasTexture`, not a video's) is drawn from a mipmapped copy, its levels made each draw
   as WebGL's `generateMipmap` makes them at each upload (latch-gfx `mips.rs`: a 2 × 2 box per
-  level, in stored values). Pixel case `mipmaps` (a fine checker on a floor into the distance):
+  level, in stored values; an sRGB map's in linear light, through sRGB views, as SRGB8_ALPHA8's
+  are). `maps` went from 21.99‰ to 12.88‰; `points` (an sRGB dot) from 63.63‰ to 73.68‰ past 8,
+  held at 75: its blend difference dominates. (a33b5dec went out with `points` over its old hold:
+  the gates' check missed a `test result: FAILED` line; now grepped for.) Pixel case `mipmaps` (a fine checker on a floor into the distance):
   5.69‰ past 1, 182.85‰ without the mips.
 - **Heightfield 3D** (0666e65d): three.c has no displacement or bump map, so they are LATCH
   extensions written as r187 builds them (`heightfield`, and `heightwire` without the bump, as
@@ -174,7 +194,7 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
   an f32 emulation: given that GPU's sin, the hash is Chrome's on all 576 points; no emulation
   of the sin matches). The app's scatter is a per-GPU pattern even between browsers.
 
-Next: splats' spherical harmonics, 3D Model's textures (three's ImageBitmapLoader path); Render 3D's depth after his call on the app's fix;
+Next: 3D Model's textures (three's ImageBitmapLoader path: a scripted createImageBitmap in the recorder, a native decode, the loader's texture promises), then VRM toward Avatar; splats' spherical harmonics; Render 3D's depth after his call on the app's fix;
 Sound City waits on the audio host (his call).
 
 ## 2026-12-19 (late morning): Audio Player natively (branch `rust-rework`)

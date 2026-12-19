@@ -18,6 +18,7 @@ pub mod math;
 pub mod particles;
 pub mod pick;
 pub mod points;
+pub mod pose;
 pub mod splats;
 pub mod tube;
 
@@ -249,6 +250,8 @@ pub struct Three {
     /// Objects marked live (`markLive`: their contents change after they're output): Group 3D
     /// holds one as it is rather than a copy.
     pub live: HashSet<u32>,
+    /// `poseLayer.ts`'s records and each node's layer (Look At's).
+    pub poses: pose::Poses,
 }
 
 /// A Clip Player's mixer on its model (`ClipRig`).
@@ -635,8 +638,59 @@ impl Three {
     }
 }
 
+impl Three {
+    fn quat_of(items: &HashMap<u32, Item>, id: u32) -> math::Quat {
+        items.get(&id).map_or([f64::NAN; 4], Item::quat)
+    }
+
+    /// `PoseLayer.begin(bones)` for `node`'s layer.
+    pub fn pose_begin(&mut self, node: &str, bones: &[u32]) {
+        let Three { poses, items, .. } = self;
+        let mut set = Vec::new();
+        poses.begin(node, bones, |b| Three::quat_of(items, b), |b, q| set.push((b, q)));
+        for (b, q) in set {
+            if let Some(i) = items.get_mut(&b) {
+                i.set_nums("quaternion", &q);
+            }
+        }
+    }
+
+    /// `PoseLayer.end(bones)`.
+    pub fn pose_end(&mut self, bones: &[u32]) {
+        let Three { poses, items, .. } = self;
+        let mut set = Vec::new();
+        poses.end(bones, |b| Three::quat_of(items, b), |b, q| set.push((b, q)));
+        for (b, q) in set {
+            if let Some(i) = items.get_mut(&b) {
+                i.set_nums("quaternion", &q);
+            }
+        }
+    }
+
+    /// `PoseLayer.release()` of `node`'s layer.
+    pub fn pose_release(&mut self, node: &str) {
+        let Three { poses, items, .. } = self;
+        let mut set = Vec::new();
+        poses.release(node, |b| Three::quat_of(items, b), |b, q| set.push((b, q)));
+        for (b, q) in set {
+            if let Some(i) = items.get_mut(&b) {
+                i.set_nums("quaternion", &q);
+            }
+        }
+    }
+}
+
 impl Shared for Three {
+    fn begin_frame(&mut self) {
+        self.poses.begin_frame();
+    }
+
     fn gc(&mut self, valid: &dyn Fn(&str) -> bool, net: &mut dyn Net) {
+        for node in self.poses.nodes() {
+            if !valid(&node) {
+                self.pose_release(&node);
+            }
+        }
         for node in self.environment_nodes() {
             if !valid(&node) {
                 self.environment_dispose(&node, net.gfx());
@@ -650,6 +704,9 @@ impl Shared for Three {
     }
 
     fn dispose_all(&mut self, net: &mut dyn Net) {
+        for node in self.poses.nodes() {
+            self.pose_release(&node);
+        }
         for node in self.environment_nodes() {
             self.environment_dispose(&node, net.gfx());
         }
