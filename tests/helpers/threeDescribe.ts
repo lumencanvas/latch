@@ -242,6 +242,8 @@ export function describeThree(v: object, ids: ThreeIds, enc: Enc, written = new 
       out.attributes = attrs
       if (g.index) out.index = numbers(g.index.array, enc)
       out.drawRange = [g.drawRange.start, enc(g.drawRange.count)]
+      // three.quarks' batches draw this many particles of their buffer.
+      if ((g as THREE.InstancedBufferGeometry).isInstancedBufferGeometry) out.instanceCount = enc((g as THREE.InstancedBufferGeometry).instanceCount)
       if (g.groups.length) out.groups = g.groups.map((gr) => [gr.start, gr.count, gr.materialIndex ?? 0])
     }
     return out

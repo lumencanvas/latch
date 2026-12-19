@@ -567,6 +567,7 @@ impl Three {
             g.set("attributes", attributes);
             g.set("index", Value::array(PLANE_INDEX.iter().map(|x| Value::Num(*x)).collect()));
             g.set("drawRange", Value::array(vec![Value::Num(0.0), Value::Num(f64::INFINITY)]));
+            g.set("instanceCount", Value::Num(0.0));
         }
         batch.geometry = geometry;
         if let Some(it) = self.get_mut(batch.mesh) {
@@ -575,9 +576,14 @@ impl Three {
     }
 
     /// `BaseSpriteBatch.update()` for each batch: the live system's particles written into its
-    /// batch's buffer through the emitter's world matrix (grown first if they don't fit); a batch
-    /// with no system writes nothing.
+    /// batch's buffer through the emitter's world matrix (grown first if they don't fit), its
+    /// `instanceCount` the particles written; a batch with no system writes nothing and draws none.
     pub fn update_particle_batches(&mut self, rig: &mut Rig) {
+        for b in &rig.batches {
+            if let Some(g) = self.get_mut(b.geometry) {
+                g.set("instanceCount", Value::Num(0.0));
+            }
+        }
         let (Some(system), Some(at), Some(emitter)) = (rig.system.as_ref(), rig.batch, rig.emitter) else { return };
         let e = self.world_matrix(emitter);
         let (_, _, scale) = math::decompose(&e);
@@ -610,6 +616,7 @@ impl Three {
         let attributes = batch.attributes();
         if let Some(g) = self.get_mut(batch.geometry) {
             g.set("attributes", attributes);
+            g.set("instanceCount", Value::Num(count as f64));
         }
     }
 

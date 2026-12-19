@@ -188,7 +188,7 @@ impl Three {
         }
 
         if it.is_geometry() {
-            for k in ["parameters", "applied", "attributes", "index", "drawRange", "groups"] {
+            for k in ["parameters", "applied", "attributes", "index", "drawRange", "instanceCount", "groups"] {
                 if let Some(v) = it.props.get(k) {
                     put(&mut out, k, v);
                 }
