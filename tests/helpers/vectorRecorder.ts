@@ -29,7 +29,7 @@ import path from 'node:path'
 import { afterAll, expect } from 'vitest'
 import { currentNodeErrors, errorEventsSince, errorRunStartSeq } from '@/engine/errorEvents'
 import type { ErrorSnapshot, NetCall, NetEvent, NetRecord, NodeVectorFile, VectorCase as Case, VectorFrame as Frame } from './vectorFormat'
-import { ThreeIds, describeThree, isThree } from './threeDescribe'
+import { ThreeIds, describeThree, isThree, numbers } from './threeDescribe'
 import { copyOf, isFakeCanvas } from './fakeCanvas'
 
 export const VECTOR_FORMAT = 1
@@ -119,6 +119,13 @@ export function encodeValue(v: unknown, depth = 0): unknown {
   }
   const keys = Object.keys(v)
   const rec = v as Record<string, unknown>
+  // A buffer of floats between nodes (GPU Particles' Positions, `{ data, stride, count, version }`):
+  // its numbers past 48 hashed, as a geometry's are, since it can hold a million of them.
+  if (rec.data instanceof Float32Array && typeof rec.stride === 'number' && rec.data.length > 48) {
+    const out: Record<string, unknown> = {}
+    for (const k of keys) out[wellFormed(k)] = k === 'data' ? { $f32: numbers(rec.data, (x) => encodeValue(x)) } : encodeValue(rec[k], depth + 1)
+    return out
+  }
   // `$…` keys would read as tags; `__proto__` assigned into `out` would set its prototype and vanish.
   if (keys.some((k) => k.startsWith('$') || k === '__proto__')) return { $obj: keys.map((k) => [wellFormed(k), encodeValue(rec[k], depth + 1)]) }
   const out: Record<string, unknown> = {}

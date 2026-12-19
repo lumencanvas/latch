@@ -13,6 +13,7 @@ pub mod fx;
 pub mod glsl;
 #[cfg(feature = "gpu")]
 pub mod gpu;
+pub mod gpu_particles;
 pub mod image_fx_lut;
 pub mod image_loader;
 pub mod lut;
@@ -21,6 +22,7 @@ pub mod outputs;
 mod overlay;
 pub mod particles3d;
 pub mod pick3d;
+pub mod points3d;
 pub mod presets;
 pub mod probe;
 pub mod projection;
@@ -43,6 +45,8 @@ pub const NODES: &[&[Ported]] = &[
     three3d::NODES,
     clips3d::NODES,
     particles3d::NODES,
+    points3d::NODES,
+    gpu_particles::NODES,
     environment3d::NODES,
     pick3d::NODES,
     shapes3d::NODES,

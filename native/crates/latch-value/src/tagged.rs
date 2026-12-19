@@ -49,6 +49,14 @@ pub fn decode(j: &J) -> Result<Value, String> {
                         }
                         return Ok(Value::bytes(out));
                     }
+                    // A long buffer of floats between nodes, hashed (GPU Particles' Positions):
+                    // what the replay compares a native one's numbers with.
+                    ("$f32", J::Object(h)) => {
+                        let (Some(J::Number(n)), Some(J::String(hash))) = (h.get("length"), h.get("hash")) else {
+                            return Err(format!("$f32 {h:?}"));
+                        };
+                        return Ok(Value::Opaque(format!("f32:{n}:{hash}")));
+                    }
                     ("$f32", J::Array(items)) => {
                         let mut out = Vec::with_capacity(items.len());
                         for n in items {

@@ -48,10 +48,22 @@ fn ulp_distance(a: f64, b: f64) -> Option<u64> {
     Some((a.to_bits() as i64 - b.to_bits() as i64).unsigned_abs())
 }
 
+/// A recorded buffer of floats too long to write out (`f32:<length>:<hash>`) against a native one:
+/// the same length and hash, as `numbers` in threeDescribe.ts hashes them.
+fn hashed_f32(expected: &str, got: &[f32]) -> Option<Cmp> {
+    let rest = expected.strip_prefix("f32:")?;
+    let hashed = latch_core::three::f32_numbers(got);
+    let n = latch_value::object::get(&hashed, "length").into_owned();
+    let h = latch_value::object::get(&hashed, "hash").into_owned();
+    let mine = format!("{}:{}", latch_value::number::to_js_string(&n), latch_value::number::to_js_string(&h));
+    Some(if rest == mine { Cmp::Exact } else { Cmp::Diff })
+}
+
 /// Compare an expected (TypeScript) value with a native one. Numbers must match bit for bit (any
 /// NaN equals any NaN; -0 is not 0) unless `ulps` allows a distance.
 pub fn compare(expected: &Value, got: &Value, ulps: u64) -> Cmp {
     match (expected, got) {
+        (Value::Opaque(x), Value::F32(ys)) if x.starts_with("f32:") => hashed_f32(x, ys).unwrap_or(Cmp::Diff),
         (Value::Num(x), Value::Num(y)) => {
             if x.to_bits() == y.to_bits() || (x.is_nan() && y.is_nan()) {
                 Cmp::Exact
@@ -177,6 +189,7 @@ fn tokens(s: &str) -> Vec<(bool, &str)> {
 pub fn compare_within(expected: &Value, got: &Value, tolerance: f64) -> Cmp {
     let close = |a: f64, b: f64| close(a, b, tolerance);
     match (expected, got) {
+        (Value::Opaque(x), Value::F32(ys)) if x.starts_with("f32:") => hashed_f32(x, ys).unwrap_or(Cmp::Diff),
         (Value::Num(x), Value::Num(y)) => {
             if x.to_bits() == y.to_bits() || (x.is_nan() && y.is_nan()) {
                 Cmp::Exact

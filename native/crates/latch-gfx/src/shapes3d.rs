@@ -26,7 +26,7 @@ fn point_num(v: &Value) -> Option<f64> {
 /// `parsePoints(value, dims)`: from text ("x, y, z; x, y, z", any run of `;` and newlines between
 /// points, of commas and spaces between numbers) or a list (numbers in a row, `dims` to a point,
 /// or `[x, y, z]` / `{x, y, z}` items). A point needs its first two numbers; a missing third is 0.
-fn parse_points(value: &Value, dims: usize) -> Vec<[f64; 3]> {
+pub(crate) fn parse_points(value: &Value, dims: usize) -> Vec<[f64; 3]> {
     let mut out: Vec<[f64; 3]> = Vec::new();
     let mut push = |x: &Value, y: &Value, z: &Value| {
         let (Some(px), Some(py)) = (point_num(x), point_num(y)) else { return };

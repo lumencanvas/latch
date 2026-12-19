@@ -16,6 +16,7 @@ pub mod environment;
 pub mod math;
 pub mod particles;
 pub mod pick;
+pub mod points;
 
 use crate::net::Net;
 use crate::shared::Shared;
@@ -228,6 +229,8 @@ pub struct Three {
     next_load: u64,
     /// Particles 3D's rigs (`particleRigs`), freed with the node.
     pub particles: HashMap<String, particles::Rig>,
+    /// Points 3D's objects (`pointsStates`), freed with the node.
+    pub points: HashMap<String, points::PointsRig>,
 }
 
 /// A Clip Player's mixer on its model (`ClipRig`).
@@ -503,6 +506,9 @@ impl Three {
         if let Some(rig) = self.particles.remove(node) {
             self.free_particle_rig(rig);
         }
+        if let Some(rig) = self.points.remove(node) {
+            self.free_points_rig(rig);
+        }
         if let Some(obj) = self.node_objects.remove(node) {
             // The mesh's geometry is the node's; a wired material isn't.
             let geometry = self.items.get(&obj).and_then(|o| id_of(o.get("geometry")));
@@ -580,6 +586,7 @@ impl Three {
             .chain(self.model_loads.keys())
             .chain(self.models.keys())
             .chain(self.particles.keys())
+            .chain(self.points.keys())
             .cloned()
             .collect();
         ids.sort();

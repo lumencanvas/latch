@@ -16,6 +16,7 @@
  * described by its attributes, which the native node builds.
  */
 import * as THREE from 'three'
+import { copyOf, isFakeCanvas, peekOps } from './fakeCanvas'
 
 type Enc = (v: unknown) => unknown
 
@@ -77,7 +78,7 @@ function gridded(a: ArrayLike<number>): Float64Array {
 }
 
 /** Numbers in an array (a typed one or a plain one), written out or hashed (whole numbers exactly). */
-function numbers(a: ArrayLike<number> & Partial<ArrayBufferView>, enc: Enc): unknown {
+export function numbers(a: ArrayLike<number> & Partial<ArrayBufferView>, enc: Enc): unknown {
   if (a.length <= INLINE) return Array.from(a, (x) => enc(x))
   const float = !ArrayBuffer.isView(a) || a instanceof Float32Array || a instanceof Float64Array
   return { length: a.length, hash: hashBytes(float ? gridded(a) : (a as ArrayBufferView)) }
@@ -170,6 +171,9 @@ export function describeThree(v: object, ids: ThreeIds, enc: Enc, written = new 
       const data = tex.image as { width: number; height: number; data: ArrayLike<number> | null }
       out.size = [data.width, data.height]
       if (data.data) out.data = numbers(data.data, enc)
+    } else if (img && isFakeCanvas(img) && copyOf(img) === null) {
+      // A canvas drawn for the texture (Points 3D's dot): its size and what was drawn on it.
+      out.image = { canvas: [img.width, img.height], ops: peekOps(img).map((op) => op.map((x) => enc(x))) }
     } else if (img) out.image = enc(img)
     pick(tex, TEXTURE_NUMBERS, enc, out)
     pick(tex, TEXTURE_FLAGS, enc, out)

@@ -162,6 +162,11 @@ export function copyOf(canvas: object): unknown {
 /** The size of the canvas each texture drawn from one was read back into. */
 const copySizes = new WeakMap<object, [number, number]>()
 
+/** A canvas's log since it was last taken, left as it is (a texture's picture, described). */
+export function peekOps(canvas: HTMLCanvasElement): CanvasOp[] {
+  return [...recordOf(canvas).ops]
+}
+
 /** A canvas's log since it was last taken, which empties it. */
 export function takeOps(canvas: HTMLCanvasElement): CanvasOp[] {
   const r = recordOf(canvas)
