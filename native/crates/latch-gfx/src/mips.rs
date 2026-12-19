@@ -1,8 +1,10 @@
 //! Mip chains for the maps a material gets on a wire. The app's map of a canvas or a shader's
 //! picture is a `CanvasTexture` (registry/3d/shared.ts's `convertToThreeTexture`): mipmapped
 //! (`LinearMipmapLinearFilter`, `generateMipmaps`), its levels made again at each upload, which is
-//! every frame (`needsUpdate`). WebGL's `generateMipmap` halves each level with a box filter, in
-//! the texture's stored values (an RGBA8 one: no colour space, so encoded values are averaged).
+//! every frame (`needsUpdate`). WebGL's `generateMipmap` halves each level with a box filter: in
+//! the stored values for an RGBA8 texture (no colour space), in linear light for an sRGB one
+//! (SRGB8_ALPHA8, as three uploads a map whose colour space is sRGB). An sRGB map's levels here
+//! are drawn through sRGB views of the same texture, so they're averaged decoded and stored encoded.
 //! Here: the picture copied into a mipmapped texture of the same format, each level drawn from the
 //! one above by one linear sample at the centre of each 2 × 2 block, which is their average.
 
@@ -24,9 +26,12 @@ struct O { @builtin(position) p: vec4f, @location(0) uv: vec2f }
 
 pub(crate) struct Mips {
     layout: wgpu::BindGroupLayout,
-    pipeline: wgpu::RenderPipeline,
+    /// Drawing stored values, and drawing through sRGB views.
+    pipelines: [wgpu::RenderPipeline; 2],
     sampler: wgpu::Sampler,
 }
+
+const SRGB: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
 
 /// The levels three.js gives a `w` × `h` texture: down to 1 × 1 on its longer side.
 pub(crate) fn levels(w: u32, h: u32) -> u32 {
@@ -65,37 +70,39 @@ impl Mips {
             bind_group_layouts: &[Some(&layout)],
             immediate_size: 0,
         });
-        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("latch mips"),
-            layout: Some(&pipeline_layout),
-            vertex: wgpu::VertexState {
-                module: &module,
-                entry_point: Some("vs"),
-                compilation_options: Default::default(),
-                buffers: &[],
-            },
-            fragment: Some(wgpu::FragmentState {
-                module: &module,
-                entry_point: Some("fs"),
-                compilation_options: Default::default(),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format: FORMAT,
-                    blend: None,
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-            }),
-            primitive: Default::default(),
-            depth_stencil: None,
-            multisample: Default::default(),
-            multiview_mask: None,
-            cache: None,
-        });
+        let pipeline = |format: wgpu::TextureFormat| {
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some("latch mips"),
+                layout: Some(&pipeline_layout),
+                vertex: wgpu::VertexState {
+                    module: &module,
+                    entry_point: Some("vs"),
+                    compilation_options: Default::default(),
+                    buffers: &[],
+                },
+                fragment: Some(wgpu::FragmentState {
+                    module: &module,
+                    entry_point: Some("fs"),
+                    compilation_options: Default::default(),
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format,
+                        blend: None,
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
+                }),
+                primitive: Default::default(),
+                depth_stencil: None,
+                multisample: Default::default(),
+                multiview_mask: None,
+                cache: None,
+            })
+        };
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             mag_filter: wgpu::FilterMode::Linear,
             min_filter: wgpu::FilterMode::Linear,
             ..Default::default()
         });
-        Mips { layout, pipeline, sampler }
+        Mips { pipelines: [pipeline(FORMAT), pipeline(SRGB)], layout, sampler }
     }
 
     /// A mipmapped texture for a `w` × `h` picture (all its levels), for [`Mips::fill`].
@@ -110,18 +117,26 @@ impl Mips {
             usage: wgpu::TextureUsages::TEXTURE_BINDING
                 | wgpu::TextureUsages::COPY_DST
                 | wgpu::TextureUsages::RENDER_ATTACHMENT,
-            view_formats: &[],
+            view_formats: &[SRGB],
             texture_binding_view_dimension: None,
         })
     }
 
     /// `src` (one level, the same size) into `dst`'s first level, and each smaller level from the
-    /// one above.
-    pub(crate) fn fill(&self, device: &wgpu::Device, queue: &wgpu::Queue, src: &wgpu::Texture, dst: &wgpu::Texture) {
+    /// one above (averaged in linear light when `srgb`).
+    pub(crate) fn fill(
+        &self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        src: &wgpu::Texture,
+        dst: &wgpu::Texture,
+        srgb: bool,
+    ) {
         let mut enc = device.create_command_encoder(&Default::default());
         enc.copy_texture_to_texture(src.as_image_copy(), dst.as_image_copy(), src.size());
         let level = |l: u32| {
             dst.create_view(&wgpu::TextureViewDescriptor {
+                format: srgb.then_some(SRGB),
                 base_mip_level: l,
                 mip_level_count: Some(1),
                 ..Default::default()
@@ -150,7 +165,7 @@ impl Mips {
                 })],
                 ..Default::default()
             });
-            p.set_pipeline(&self.pipeline);
+            p.set_pipeline(&self.pipelines[usize::from(srgb)]);
             p.set_bind_group(0, &bg, &[]);
             p.draw(0..3, 0..1);
         }

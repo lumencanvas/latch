@@ -282,8 +282,9 @@ struct Tx {
     src: wgpu::Texture,
     ptr: *mut t3_texture,
     /// The mipmapped copy three.c samples, for a map whose min filter reads mips
-    /// ([`crate::mips`]): filled from `src` before each draw.
-    mips: Option<wgpu::Texture>,
+    /// ([`crate::mips`]): filled from `src` before each draw, its levels averaged in linear light
+    /// for an sRGB map (the bool).
+    mips: Option<(wgpu::Texture, bool)>,
 }
 
 /// The renderer's textures by name, as a draw finds them (`gpu::Renderer`'s, handles cloned).
@@ -548,8 +549,8 @@ impl Host {
         let chains: Vec<_> = self.textures.values().filter_map(|t| Some((t.src.clone(), t.mips.clone()?))).collect();
         if !chains.is_empty() {
             let mips = self.mips.get_or_insert_with(|| crate::mips::Mips::new(device));
-            for (src, dst) in &chains {
-                mips.fill(device, queue, src, dst);
+            for (src, (dst, srgb)) in &chains {
+                mips.fill(device, queue, src, dst, *srgb);
             }
         }
         // Safety: live objects this host made; the renderer is ours.
@@ -1523,18 +1524,25 @@ impl Host {
         let mipmapped = matches!(num(item.get("minFilter"), 1008.0) as u32, 1004 | 1005 | 1007 | 1008)
             && flag(item.get("generateMipmaps"), true)
             && src.width().max(src.height()) > 1;
-        if self.textures.get(&id).is_some_and(|t| t.src != src || t.mips.is_some() != mipmapped) {
+        let srgb = matches!(item.get("colorSpace"), Value::Str(s) if s == "srgb");
+        if self
+            .textures
+            .get(&id)
+            .is_some_and(|t| t.src != src || t.mips.as_ref().map(|m| m.1) != mipmapped.then_some(srgb))
+        {
             let t = self.textures.remove(&id).expect("there");
             // Safety: our hold, given up once (three.c keeps it while a material holds it).
             unsafe { t3_release(t.ptr as *mut c_void) };
         }
         if let std::collections::hash_map::Entry::Vacant(e) = self.textures.entry(id) {
             let mips = match (&self.gpu, mipmapped) {
-                (Some((device, _)), true) => Some(crate::mips::Mips::texture(device, src.width(), src.height())),
+                (Some((device, _)), true) => {
+                    Some((crate::mips::Mips::texture(device, src.width(), src.height()), srgb))
+                }
                 _ => None,
             };
             let (texture, view) = match &mips {
-                Some(m) => (m.clone(), m.create_view(&Default::default())),
+                Some((m, _)) => (m.clone(), m.create_view(&Default::default())),
                 None => (src.clone(), view),
             };
             // Safety: handles three.c owns from here (it releases them with the texture).

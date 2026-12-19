@@ -67,7 +67,9 @@ const CASES: &[(&str, Held)] = &[
     ("hdri", Held { past1: 10.0, past8: 4.5 }),
     // Points 3D's look (PointsMaterial, its dot; attenuated and added, fixed and blended, under a
     // pixel): every point where and as large as Chrome's; translucent edges brighter (N9 §2).
-    ("points", Held { past1: 80.0, past8: 70.0 }),
+    // The dot is an sRGB CanvasTexture, mipmapped and its levels averaged in linear light as
+    // WebGL 2 does (77.93‰ / 73.68‰; 73.46‰ / 63.63‰ with no mips, the blend difference dominating).
+    ("points", Held { past1: 80.0, past8: 75.0 }),
     // Depth to 3D's point cloud (its node's point shader): the picture-coloured sheet as Chrome's;
     // the scattered one differs, because its hash (fract(sin(x) * 43758.5453) at x near 10^5)
     // follows the GPU's sin, which Chrome's GPU gets wrong by up to 0.025 there (measured), so its
