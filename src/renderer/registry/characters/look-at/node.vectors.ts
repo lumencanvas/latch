@@ -1,5 +1,6 @@
 /** This node's own scenarios for the vector grid (see tests/helpers/vectorScenarios.ts). */
 import { defineVectors } from '../../../../../tests/helpers/vectorScenarios'
+import { loadIk } from '../ikLib'
 
 const mesh = { $grid3d: 'object3d' }
 const mesh2 = { $grid3d: 'object3d:2' }
@@ -7,6 +8,8 @@ const light = { $grid3d: 'light3d' }
 const group = { $grid3d: 'group3d' }
 
 export default defineVectors({
+  // On an avatar it turns the head by @hackbuild/ik, loaded before a recorded flow runs.
+  prepare: () => loadIk(),
   sequences: [
     // Part of the way, again and again. The grid calls the node without the engine's beginFrame,
     // so the pose layers' frame never moves on and each turn adds to the last (as a node run twice

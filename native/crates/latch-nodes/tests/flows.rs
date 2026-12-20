@@ -311,7 +311,7 @@ impl Tolerances {
 }
 
 /// Each node's tolerance: the largest of the seeds upstream of it (itself included), following
-/// wires; nodes with no seed upstream are absent (compared exactly). A value also travels from
+/// wires (and back up an object wire into a node that changes that object in place); nodes with no seed upstream are absent (compared exactly). A value also travels from
 /// every Send to every Receive by the message bus. Channels can change at run time (an override),
 /// so any Send counts as feeding any Receive: a Receive loosens only when some Send already has.
 fn downstream_tolerance(engine: &Engine, seed: impl Fn(&str) -> Option<f64>) -> HashMap<String, f64> {
@@ -324,6 +324,14 @@ fn downstream_tolerance(engine: &Engine, seed: impl Fn(&str) -> Option<f64>) -> 
         engine.nodes().filter(|&(_, t)| end(t) == Some(BusEnd::Receives)).map(|(id, _)| id).collect();
     for (id, _) in engine.nodes().filter(|&(_, t)| end(t) == Some(BusEnd::Sends)) {
         next.entry(id).or_default().extend(&receivers);
+    }
+    // A node that changes the object it is handed in place changes what the nodes before it on
+    // that wire show (they output the same object): its drift reaches them too.
+    let types: HashMap<&str, &str> = engine.nodes().collect();
+    for (s, t, port) in engine.wires_to_ports() {
+        if types.get(t).and_then(|ty| find(ty)).and_then(|p| p.changes_input) == Some(port) {
+            next.entry(t).or_default().push(s);
+        }
     }
     let mut out: HashMap<String, f64> = HashMap::new();
     let mut queue: Vec<(&str, f64)> = engine.nodes().filter_map(|(id, ty)| Some((id, seed(ty)?))).collect();

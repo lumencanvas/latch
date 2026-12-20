@@ -13,6 +13,7 @@
 pub mod alive;
 pub mod load;
 pub mod presence;
+pub mod reach;
 pub mod wardrobe;
 
 use crate::data_url::data_url;
@@ -522,7 +523,7 @@ impl Node for Avatar {
 const AVATAR: &[Ported] =
     &[Ported::new::<Avatar>("avatar").parity(Parity::Exact).faked_tests("they load a mocked @hackbuild/avatar")];
 
-pub const NODES: &[&[Ported]] = &[AVATAR, alive::NODES];
+pub const NODES: &[&[Ported]] = &[AVATAR, alive::NODES, reach::NODES];
 
 #[cfg(test)]
 mod tests {

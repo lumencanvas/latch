@@ -1720,6 +1720,15 @@ version = "0.1.0"
 source = "git+https://github.com/hackbuild/hackbuild-browser-ai?rev=5d9bb1f512c41840d5d1382b1c9c63651f8423ec#5d9bb1f512c41840d5d1382b1c9c63651f8423ec"
 
 [[package]]
+name = "hackbuild-ik"
+version = "0.1.0"
+source = "git+https://github.com/hackbuild/hackbuild-motion?rev=298498192d9583e839f3956ab315fa572fd82417#298498192d9583e839f3956ab315fa572fd82417"
+dependencies = [
+ "hackbuild-organic",
+ "libm",
+]
+
+[[package]]
 name = "hackbuild-organic"
 version = "0.1.0"
 source = "git+https://github.com/hackbuild/hackbuild-motion?rev=298498192d9583e839f3956ab315fa572fd82417#298498192d9583e839f3956ab315fa572fd82417"
@@ -2668,6 +2677,7 @@ dependencies = [
 name = "latch-core"
 version = "0.0.0"
 dependencies = [
+ "hackbuild-ik",
  "indexmap",
  "jiff",
  "latch-defs",

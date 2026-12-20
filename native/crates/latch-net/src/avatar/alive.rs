@@ -318,5 +318,7 @@ impl Node for Alive {
     }
 }
 
-pub const NODES: &[Ported] =
-    &[Ported::new::<Alive>("avatar-presence").parity(Parity::Exact).faked_tests("they drive a hand-made avatar")];
+pub const NODES: &[Ported] = &[Ported::new::<Alive>("avatar-presence")
+    .parity(Parity::Exact)
+    .faked_tests("they drive a hand-made avatar")
+    .changes_input("object")];

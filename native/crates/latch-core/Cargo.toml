@@ -13,3 +13,5 @@ latch-defs.workspace = true
 indexmap.workspace = true
 jiff.workspace = true
 serde_json.workspace = true
+# An avatar's look-at and reach (three's adapter is in three::vrm): his `@hackbuild/ik` crate.
+hackbuild-ik.workspace = true

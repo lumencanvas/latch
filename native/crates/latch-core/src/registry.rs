@@ -90,6 +90,9 @@ pub struct Ported {
     /// Why its own unit tests (`node.test.ts`) can't replay: they fake the library it runs on (a
     /// mocked loader, a hand-made avatar). Its grid cases, stories and flows replay as usual.
     pub faked_tests: Option<&'static str>,
+    /// An input whose object it changes in place (an avatar Alive or Look At turns): the nodes
+    /// before it output that same object, so a flow's replay compares them as loosely as it.
+    pub changes_input: Option<&'static str>,
 }
 
 fn make<T: Node + Default + 'static>() -> Box<dyn Node> {
@@ -109,6 +112,7 @@ impl Ported {
             migrate: None,
             by_flows: None,
             faked_tests: None,
+            changes_input: None,
         }
     }
 
@@ -133,6 +137,12 @@ impl Ported {
     /// Migrates data saved at an older version with `migrate`.
     pub const fn migrate(mut self, migrate: Migrate) -> Ported {
         self.migrate = Some(migrate);
+        self
+    }
+
+    /// It changes the object on `port` in place (see [`Ported::changes_input`]).
+    pub const fn changes_input(mut self, port: &'static str) -> Ported {
+        self.changes_input = Some(port);
         self
     }
 

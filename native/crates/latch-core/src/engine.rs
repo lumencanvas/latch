@@ -756,6 +756,14 @@ impl Engine {
 
     /// Every wire as (source node, target node), subflows expanded; and each visible subflow
     /// instance as fed by its Subflow Output nodes, since it shows their values.
+    /// Each wire between two nodes: source, target and the target's port.
+    pub fn wires_to_ports(&self) -> impl Iterator<Item = (&str, &str, &str)> {
+        let g = &self.graph;
+        g.wires_into.iter().enumerate().flat_map(move |(t, ws)| {
+            ws.iter().map(move |w| (g.slots[w.source].id.as_str(), g.slots[t].id.as_str(), w.target_port.as_str()))
+        })
+    }
+
     pub fn wires(&self) -> impl Iterator<Item = (&str, &str)> {
         let g = &self.graph;
         let wires =
