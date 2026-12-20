@@ -6,10 +6,11 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
-## 2026-12-20: avatars natively: Avatar, Alive, Reach, Look At on an avatar (branch `rust-rework`)
+## 2026-12-20: avatars natively: Avatar, Alive, Motion, Reach, Look At, Lip Sync (branch `rust-rework`)
 
-360 of 408 nodes native (avatar, avatar-presence, reach; look-at gained its avatar branch); 75 of
-111 flows (gallery-reach-for-the-ball), plus two test flows (`native/flows/alive.latch`, `reach.latch`).
+362 of 408 nodes native (avatar, avatar-presence, avatar-motion, reach, lip-sync; look-at gained
+its avatar branch); 77 of 111 flows (all three avatar gallery flows: reach-for-the-ball, boxy-waves,
+talking-head), plus test flows `native/flows/alive.latch`, `reach.latch`, `motion.latch`, `lip-sync.latch`.
 
 - **Avatar** (`latch-net/src/avatar/`): VRM 1.0 from the glTF loader (morph targets and skins now
   load natively), the humanoid map, expressions, wardrobe. `latch_core::three::vrm` keeps a copy of
@@ -32,8 +33,22 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 - **Drift**: Alive is `Relative(1e-12)` (V8's `Math.cos` against libm's, kept by a breath).
 - **Sabotage**: the rest stance's f32 rounding, the arms restore, Reach's weight, Look At's chain
   weights: each caught.
-- **Next**: Avatar Motion (BVH through the `retarget` and `rig` crates; drafted in the scratchpad),
-  then Boxy Waves; Lip Sync, then Talking Head.
+- **Motion**: BVH through `hackbuild-retarget` and `-rig` exactly as the wasm binding calls them
+  (its arrays are all f64, so the crate gives the same motion); parsed files cached across Stop by a
+  `Shared` (`MotionFiles`), as the module's cache. VMD, VRMA, FBX and glTF clips (an avatar's own)
+  say they aren't loaded natively yet. The Avatar now registers its `source` (`vrm::Avatar.source`);
+  `Release` can put positions back (the hips).
+- **Lip Sync**: `@hackbuild/lipsync` is JavaScript, so ported (`avatar/lipsync.rs`: timeline, level
+  follower, VRM mix; its Float32Arrays as f32). A bellows voice's own mouth isn't read natively (the
+  probe's frames aren't; none reach the recorder either), so a voice is followed by its level, as in
+  the recording. `Relative(1e-12)`, as Alive (V8's cos and pow against libm).
+- **Recorder fixes**: the fake analyser gained `getByteFrequencyData` (a `byte` read: 0 in silence,
+  else the seeded noise bytes) and a `context` with its `sampleRate`; Lip Sync threw every frame
+  without them. Native `Net::audio_read_bytes`; the test host reads share one count per node.
+- **CI**: Alive at `Exact` failed on Linux (27 outputs): `@hackbuild/presence` is plain JS and its
+  `Math.pow` comes from the platform's libm, so Linux recordings differ from macOS in the last bit.
+- **Next**: the rest of the characters (avatar-pose, avatar-face, MediaPipe-driven) wait on
+  MediaPipe; see `RUST_LAST_62_2026-12-19.md`.
 
 ## 2026-12-20: all nine OpenCV nodes natively, bit for bit (branch `rust-rework`)
 
