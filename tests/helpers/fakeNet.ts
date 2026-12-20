@@ -26,6 +26,7 @@ import { FakeAudio } from './fakeAudio'
 import { FakeThree } from './fakeThree'
 import { FakeFiles } from './fakeFiles'
 import { FakeBitmaps } from './fakeBitmaps'
+import { FakeCv } from './fakeCv'
 import { isSampleId, sampleById, sampleUrl } from '@/services/assets/samples'
 import type { PointerState } from '@/services/input/pointer'
 
@@ -201,6 +202,8 @@ export class FakeNet {
   readonly bluetooth = new FakeBluetooth((call) => this.calls.push(call as NetCall))
   /** The shader renderer (`getThreeShaderRenderer()` while a vector test mocks it in). */
   readonly gfx = new FakeGfx((call) => this.calls.push(call))
+  /** The OpenCV service (tests/helpers/fakeCv.ts). */
+  readonly cv = new FakeCv((call) => this.calls.push(call))
   /** Stream Decks (`@elgato-stream-deck/webhid` while a vector test mocks it in). */
   readonly decks = new FakeDecks((call) => this.calls.push(call))
   /** Picked files, the disk and the page's blob URLs. */
@@ -401,6 +404,13 @@ export class FakeNet {
 
   /** Apply a story's events before a frame, then let settled publishes' callbacks run. */
   async apply(events: NetEvent[]): Promise<void> {
+    // The OpenCV worker's answers to the last frame, each a message task of the browser's: what
+    // they set going is done before this frame.
+    const landed = this.cv.land()
+    if (landed) {
+      this.before.push({ cvLanded: landed })
+      await settle()
+    }
     // The bitmaps asked for in the last frame, decoded between frames: each a task of Chrome's, so
     // what it sets going (a glTF's textures, then its model) is done before the next one, and the
     // frame. Enough microtasks for three's chain from the bitmap to the loaded model.
@@ -732,6 +742,10 @@ export class FakeNet {
       const port = this.midi.inputs.get(e.midiIn)
       if (!port) throw new Error(`story: no MIDI input ${e.midiIn}`)
       port.receive(e.bytes, e.timeStamp ?? 0)
+    } else if ('cvLoadFail' in e) {
+      this.cv.loadFail = e.cvLoadFail
+    } else if ('cvLanded' in e) {
+      throw new Error('story: OpenCV answers are logged by the fake, not scripted')
     } else if ('micRefuse' in e) {
       this.audio.micRefusal = e.micRefuse
     } else if ('midiRefuse' in e) {
@@ -991,6 +1005,7 @@ export class FakeNet {
 
   /** A fresh network for the next case: no connections, numbering from 0, empty logs. */
   reset(): void {
+    this.cv.reset()
     this.pointerState = blankPointer()
     this.pageState = blankPointer()
     this.lastPresses = 0

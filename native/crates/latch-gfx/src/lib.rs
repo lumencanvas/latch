@@ -29,6 +29,7 @@ pub mod lut;
 #[cfg(feature = "gpu")]
 mod mips;
 pub mod nodes;
+pub mod opencv;
 pub mod outputs;
 mod overlay;
 pub mod particles3d;
@@ -72,6 +73,7 @@ pub const NODES: &[&[Ported]] = &[
     projection::NODES,
     text_overlay::NODES,
     tracking_overlay::NODES,
+    opencv::NODES,
     blob_track::NODES,
     image_fx_lut::NODES,
     stream_deck::NODES,

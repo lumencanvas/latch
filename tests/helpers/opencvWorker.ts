@@ -40,7 +40,8 @@ export function openCvWorker(): Promise<CvWorker> {
     const sandbox: Record<string, unknown> = { console, setTimeout, clearTimeout, atob, performance, TextDecoder, TextEncoder, crypto, ImageData: WorkerImageData, location: { href: `file://${OPENCV}` } }
     const context = vm.createContext(sandbox)
     sandbox.self = sandbox
-    sandbox.postMessage = (m: CvMessage) => replies.push(m)
+    // A worker's messages are structured clones: objects of this realm, not the context's.
+    sandbox.postMessage = (m: CvMessage) => replies.push(structuredClone(m))
     sandbox.importScripts = () => {
       const mod = { exports: {} }
       const run = vm.runInContext(`(function (module, exports, require, __dirname, __filename) {${fs.readFileSync(OPENCV, 'utf8')}\n})`, context) as (...a: unknown[]) => void

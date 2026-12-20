@@ -17,7 +17,7 @@
  * clock, so what the host writes lands in the frame that caused it, whatever the SDK's promise
  * depth. A pin or module node's story runs a Board node first each frame (`board`).
  */
-import { describe, it, vi } from 'vitest'
+import { beforeAll, describe, it, vi } from 'vitest'
 import { BleAdapter } from '@/services/connections/adapters/BleAdapter'
 import type { NodeSpec } from '@/engine/defineNode'
 import { runNode, freshNodeState, stopNodes } from '../../helpers/testNode'
@@ -63,6 +63,19 @@ vi.mock('@/services/visual/ThreeShaderRenderer', async (importOriginal) => ({
 }))
 
 // Pixel reads (Pixel At, Analyze Image) go to the fake's reader: `getWebGLRenderer()` is the fake's.
+// The OpenCV service: the fake's (tests/helpers/fakeCv.ts), the app's worker on the real opencv.js.
+vi.mock('@/services/visual/OpenCVService', () => ({
+  openCVService: new Proxy(
+    {},
+    {
+      get: (_t, k) => {
+        const cv = output.fake!.cv as unknown as Record<string | symbol, unknown>
+        const v = cv[k]
+        return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(cv) : v
+      },
+    },
+  ),
+}))
 vi.mock('@/services/visual/readback', () => ({
   createAsyncReader: (webgl: { reader(w: number, h: number): unknown }, w: number, h: number) => webgl.reader(w, h),
 }))
@@ -377,6 +390,7 @@ describe.skipIf(!recorder)('network stories', () => {
   installFakeImage(() => fake.images)
   fake.audio.install()
   output.fake = fake
+  beforeAll(() => fake.cv.prepare(), 120_000)
   // Downloads: the fake's, which logs each file.
   setSaveFile((blob, name) => fake.saveFile(blob, name))
   const ids = Object.keys(mods)

@@ -15,7 +15,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use latch_value::Value;
+use latch_value::{Map, Value};
 
 use crate::shared::Shared;
 
@@ -665,6 +665,43 @@ pub trait Net: Send {
         Some(None)
     }
 
+    // ── OpenCV (services/visual/OpenCVService.ts) ────────────────────────────────────────────
+    //
+    // opencv.js loads once a session, in a worker, and each op is sent a frame read back from a
+    // texture. Answers land between frames, as a worker's messages do: a host settles what has
+    // finished when a frame starts ([`Net::cv_frame_start`]). A host without OpenCV fails to load.
+
+    /// Where the load stands (`isReady()`, `getLoadError()`).
+    fn cv_status(&mut self) -> CvStatus {
+        CvStatus::Failed("OpenCV isn't in this build".into())
+    }
+    /// `load()`: start loading opencv.js, if it isn't loading or loaded.
+    fn cv_load(&mut self) {}
+    /// `process(node, op, params, imageData)`: texture `source` read back at `width × height`
+    /// and sent to the worker with the op and its params, as the executor made them.
+    fn cv_process(
+        &mut self,
+        _node: &str,
+        _op: &str,
+        _params: &Value,
+        _source: &Value,
+        _width: u32,
+        _height: u32,
+    ) -> Ticket {
+        0
+    }
+    /// The answer to `ticket` once it has landed (told once): the worker's picture and outputs, or
+    /// the message of the error it answered with.
+    fn cv_answer(&mut self, _ticket: Ticket) -> Option<Result<CvAnswer, String>> {
+        Some(Err("OpenCV isn't in this build".into()))
+    }
+    /// A frame starts: the worker's answers that came since the last land now.
+    fn cv_frame_start(&mut self) {}
+    /// `dispose(node)` and `disposeAll()`: the worker drops what it kept for the node (optical
+    /// flow's last frame, MOG2's model), or for every node.
+    fn cv_dispose(&mut self, _node: &str) {}
+    fn cv_dispose_all(&mut self) {}
+
     /// `updateOutputSurface(id, texture)` (services/output/surface.ts): what an output shows,
     /// once a frame, or `None` for no input. A window host draws it; a headless one keeps it.
     fn output_surface(&mut self, id: &str, texture: Option<&Value>) {
@@ -688,6 +725,27 @@ pub trait Net: Send {
     fn console_log(&mut self, line: &str, value: &Value) {
         eprintln!("{line} {}", display(value));
     }
+}
+
+/// Where the OpenCV service's load stands.
+#[derive(Debug, Clone, PartialEq)]
+pub enum CvStatus {
+    /// Not asked to load yet.
+    Unloaded,
+    Loading,
+    Ready,
+    /// The load failed, with this message (`getLoadError()`), for the session.
+    Failed(String),
+}
+
+/// The OpenCV worker's answer to a frame: its picture as a texture, the picture's size, and the
+/// op's outputs (`extra`) in the order the worker set them.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CvAnswer {
+    pub texture: Value,
+    pub width: f64,
+    pub height: f64,
+    pub extra: Map,
 }
 
 /// A value as a native host prints it: text as it is, a number or `undefined` as `String()`

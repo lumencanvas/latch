@@ -214,6 +214,11 @@ export type NetEvent =
   | { midiRefuse: string | null }
   /** Whether the microphone's next open is refused (an error name) or granted (null; the default). */
   | { micRefuse: string | null }
+  /** The OpenCV service's next load fails with this message (tests/helpers/fakeCv.ts). */
+  | { cvLoadFail: string }
+  /** The OpenCV service's answers to the last frame landed, this many (a load's among them):
+   *  logged by the fake, never scripted. */
+  | { cvLanded: number }
   /** The page's MIDI request settled (at the start of the frame after it): logged, never scripted. */
   | { midiReady: true }
   /** Web MIDI exists on this page: the stories' fake (logged at a story's start, never scripted). */
@@ -518,6 +523,14 @@ export type NetCall =
   | ['gfxImage', unknown, { w: number; h: number; image: string }]
   /** Such a texture's `dispose()`. */
   | ['gfxDispose', unknown]
+  /** The OpenCV service asked to load opencv.js (tests/helpers/fakeCv.ts). */
+  | ['cvLoad']
+  /**
+   * A frame sent to the OpenCV worker: the request's number, the node, the op and its params, the
+   * frame (the texture read back and the size read), and the answer (the frame's size and bytes'
+   * FNV-1a, and the op's outputs; or the error).
+   */
+  | ['cvProcess', number, string, string, unknown, [string, number, number], { width: number; height: number; hash: string; extra: unknown } | { error: string }]
   /**
    * `assetStorageManager.getAssetUrl(id)`: the library asked for a file. The answer comes after
    * the frame, as IndexedDB's does, logged before the next (`assetUrl` event).

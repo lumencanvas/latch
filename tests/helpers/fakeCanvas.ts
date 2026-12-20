@@ -159,6 +159,16 @@ export function copyOf(canvas: object): unknown {
   return cleared && drawn ? draw[1] : null
 }
 
+/**
+ * An `ImageData` holding `holds` (a handle), as a readback's does: putting it on a canvas logs the
+ * handle, and the canvas then holds it. Its pixels can't be read (fakeCv's worker results).
+ */
+export function heldImageData(width: number, height: number, holds: unknown): ImageData {
+  const image = new FakeImageData(width, height, () => unrecorded("an ImageData's pixels"), undefined)
+  ;(image as unknown as { [HOLDS]: unknown })[HOLDS] = holds
+  return image as unknown as ImageData
+}
+
 /** The size of the canvas each texture drawn from one was read back into. */
 const copySizes = new WeakMap<object, [number, number]>()
 

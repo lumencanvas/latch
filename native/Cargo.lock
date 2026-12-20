@@ -2775,6 +2775,7 @@ version = "0.0.0"
 dependencies = [
  "latch-code",
  "latch-core",
+ "latch-cv",
  "latch-defs",
  "latch-gfx",
  "latch-html",

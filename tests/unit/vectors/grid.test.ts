@@ -14,7 +14,7 @@
  * - a 12-frame sequence with uneven (zero, negative, large) deltaTime, toggling triggers and
  *   changing values, once with defaults and once per option of each select control.
  */
-import { describe, expect, it, vi } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import type { NodeSpec } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
 import { runNode, freshNodeState, type RunNodeOptions } from '../../helpers/testNode'
@@ -51,6 +51,19 @@ vi.mock('@/services/visual/ThreeShaderRenderer', async (importOriginal) => ({
 }))
 
 // Pixel reads (Pixel At, Analyze Image) go to the fake's reader: `getWebGLRenderer()` is the fake's.
+// The OpenCV service: the fake's (tests/helpers/fakeCv.ts), the app's worker on the real opencv.js.
+vi.mock('@/services/visual/OpenCVService', () => ({
+  openCVService: new Proxy(
+    {},
+    {
+      get: (_t, k) => {
+        const cv = output.fake!.cv as unknown as Record<string | symbol, unknown>
+        const v = cv[k]
+        return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(cv) : v
+      },
+    },
+  ),
+}))
 vi.mock('@/services/visual/readback', () => ({
   createAsyncReader: (webgl: { reader(w: number, h: number): unknown }, w: number, h: number) => webgl.reader(w, h),
 }))
@@ -482,6 +495,7 @@ describe.skipIf(!recorder)('vector grid', () => {
   // The overlays' 2D canvases (happy-dom has none), logged into the renderer's uploads and reads.
   installFakeCanvas((ops, rect) => fake.gfx.canvasRead(ops, rect))
   output.fake = fake
+  beforeAll(() => fake.cv.prepare(), 120_000)
   fake.audio.install()
   vi.stubGlobal('WebSocket', fake.WebSocket)
   // A browser's, which happy-dom lacks: the 3D nodes test `instanceof WebGLTexture` before a

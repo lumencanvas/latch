@@ -29,9 +29,6 @@ fn base64(s: &str) -> Vec<u8> {
 fn num(p: &Value, k: &str) -> f64 {
     p[k].as_f64().unwrap_or(f64::NAN)
 }
-fn text(p: &Value, k: &str) -> String {
-    p[k].as_str().unwrap_or_default().to_owned()
-}
 /// JavaScript truthiness of a param.
 fn truthy(p: &Value, k: &str) -> bool {
     match &p[k] {
@@ -44,43 +41,7 @@ fn truthy(p: &Value, k: &str) -> bool {
 }
 
 fn op_of(name: &str, p: &Value) -> Op {
-    match name {
-        "grayscale" => Op::Grayscale,
-        "canny" => Op::Canny { low: num(p, "lowThreshold"), high: num(p, "highThreshold") },
-        "threshold" => Op::Threshold {
-            mode: text(p, "mode"),
-            threshold: num(p, "threshold"),
-            invert: truthy(p, "invert"),
-            block_size: num(p, "blockSize") as usize,
-            c: num(p, "c"),
-        },
-        "blur" => Op::Blur { median: text(p, "mode") == "median", kernel: num(p, "kernel") as usize },
-        "morphology" => Op::Morphology {
-            operation: text(p, "operation"),
-            kernel: num(p, "kernel") as usize,
-            iterations: num(p, "iterations") as usize,
-        },
-        "contours" => Op::Contours {
-            threshold: num(p, "threshold"),
-            min_area: num(p, "minArea"),
-            line_width: num(p, "lineWidth") as i32,
-            color: text(p, "color"),
-        },
-        "corners" => Op::Corners {
-            max_corners: num(p, "maxCorners") as i32,
-            quality: num(p, "quality"),
-            min_distance: num(p, "minDistance"),
-            radius: num(p, "radius") as i32,
-            color: text(p, "color"),
-        },
-        "optical-flow" => Op::OpticalFlow { win_size: num(p, "winSize") as i32, levels: num(p, "levels") as i32 },
-        "background-subtraction" => Op::BackgroundSubtraction {
-            history: num(p, "history") as i32,
-            var_threshold: num(p, "varThreshold"),
-            detect_shadows: truthy(p, "detectShadows"),
-        },
-        other => Op::Unknown(other.to_owned()),
-    }
+    Op::parse(name, |k| num(p, k), |k| p[k].as_str().map(str::to_owned), |k| truthy(p, k))
 }
 
 fn extra_of(v: &Value) -> Vec<(String, Extra)> {

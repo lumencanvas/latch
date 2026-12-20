@@ -18,6 +18,7 @@ latch-intl = { path = "../latch-intl" }
 latch-physics = { path = "../latch-physics" }
 
 [dev-dependencies]
+latch-cv = { path = "../latch-cv" }
 libm.workspace = true
 latch-value.workspace = true
 latch-defs.workspace = true

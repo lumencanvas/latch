@@ -16,7 +16,9 @@ use latch_core::net::{
     Listener, Message, MidiEvent, MidiPort, Mqtt, Net, Reply, Request, SerialEvent, SerialIo, SerialPortInfo, Settled,
     Socket, SocketEvent, Status, StoreRead, Ticket,
 };
-use latch_core::net::{Camera, CameraAsk, DeckEvent, DeckInfo, DecodedAudio, PickedFile, Picture, PictureLoad};
+use latch_core::net::{
+    Camera, CameraAsk, CvAnswer, CvStatus, DeckEvent, DeckInfo, DecodedAudio, PickedFile, Picture, PictureLoad,
+};
 use latch_core::registry::Parity;
 use latch_core::three::describe::Ids;
 use latch_value::number::{number_to_string, to_number};
@@ -45,6 +47,69 @@ struct Listening {
 /// An HDRI load's landing: its size, or why it failed; none while pending.
 type HdrLanding = Option<Result<[f64; 2], String>>;
 
+/// The OpenCV service as tests/helpers/fakeCv.ts is: latch-cv doing each op on noise made as the
+/// fake makes it, each request logged with its answer, the answers landing when the recording
+/// says (`cvLanded`), or as each frame starts in a flow.
+#[derive(Default)]
+struct ReplayCv {
+    status: Option<CvStatus>,
+    /// A story's: the next load fails with this.
+    load_fail: Option<String>,
+    worker: latch_cv::worker::Worker,
+    requests: Ticket,
+    /// Waiting to land, in order: a load (`None`) or a request's answer.
+    queued: Vec<Option<(Ticket, Result<CvAnswer, String>)>>,
+    landed: HashMap<Ticket, Result<CvAnswer, String>>,
+    /// The load's failure, once it lands.
+    loading_fail: Option<Option<String>>,
+}
+
+impl ReplayCv {
+    /// Everything waiting lands: how many.
+    fn land(&mut self) -> usize {
+        let n = self.queued.len();
+        for q in std::mem::take(&mut self.queued) {
+            match q {
+                None => {
+                    self.status = Some(match self.loading_fail.take().flatten() {
+                        Some(e) => CvStatus::Failed(e),
+                        None => CvStatus::Ready,
+                    })
+                }
+                Some((t, answer)) => {
+                    self.landed.insert(t, answer);
+                }
+            }
+        }
+        n
+    }
+}
+
+/// latch-cv's outputs as the worker's `extra` object.
+fn cv_extra(extra: &[(&'static str, latch_cv::worker::Extra)]) -> Map {
+    use latch_cv::worker::Extra;
+    extra
+        .iter()
+        .map(|(k, v)| {
+            let v = match v {
+                Extra::Num(n) => Value::Num(*n),
+                Extra::Str(s) => Value::from(s.as_str()),
+                Extra::Contours(list) => Value::array(
+                    list.iter()
+                        .map(|c| {
+                            let fields = ["area", "x", "y", "width", "height"];
+                            Value::object(
+                                fields.iter().zip(c).map(|(f, n)| ((*f).to_owned(), Value::Num(*n))).collect(),
+                            )
+                        })
+                        .collect(),
+                ),
+            };
+            ((*k).to_owned(), v)
+        })
+        .collect()
+}
+
 /// One case's network. As in the fake, a connection dropped and declared again is a new one, and
 /// listeners and publishes are numbered from 0 across all connections.
 ///
@@ -52,6 +117,7 @@ type HdrLanding = Option<Result<[f64; 2], String>>;
 /// selected one: the borrow means a node holds one connection at a time.
 #[derive(Default)]
 pub struct RecordedNet {
+    cv: ReplayCv,
     /// A flow's run: the site's files (public/), which three's loaders get at once.
     pub site: Option<std::path::PathBuf>,
     /// 3D draws in the case (`three_render`).
@@ -742,6 +808,17 @@ impl RecordedNet {
                 load.0 = Some(ended);
             } else if let Some(w) = e.get("workletPost") {
                 self.worklet_posts.entry(text(&w[0])).or_default().push(decode(&w[1]).unwrap());
+            } else if let Some(m) = e.get("cvLoadFail") {
+                self.cv.load_fail = Some(text(m));
+            } else if let Some(n) = e.get("cvLanded") {
+                let landed = self.cv.land();
+                if Some(landed as u64) != n.as_u64() {
+                    self.calls.push(Value::array(vec![
+                        "cvLanded".into(),
+                        Value::Num(landed as f64),
+                        "(recorded otherwise)".into(),
+                    ]));
+                }
             } else if let Some(a) = e.get("assetUrl") {
                 // The library's answer to the oldest ask for that id still waiting.
                 let id = text(&a[0]);
@@ -1010,6 +1087,90 @@ impl RecordedNet {
 }
 
 impl Net for RecordedNet {
+    fn cv_status(&mut self) -> CvStatus {
+        self.cv.status.clone().unwrap_or(CvStatus::Unloaded)
+    }
+
+    fn cv_load(&mut self) {
+        if self.cv.status.is_some() {
+            return;
+        }
+        self.cv.status = Some(CvStatus::Loading);
+        self.cv.loading_fail = Some(self.cv.load_fail.clone());
+        self.cv.queued.push(None);
+        self.calls.push(Value::array(vec!["cvLoad".into()]));
+    }
+
+    fn cv_process(&mut self, node: &str, op: &str, params: &Value, source: &Value, width: u32, height: u32) -> Ticket {
+        self.cv.requests += 1;
+        let n = self.cv.requests;
+        let name = format!("texture#{}", texture_name(source).unwrap_or("?"));
+        let noise = read_noise(&format!("{name}@{width}x{height}#cv{n}"), (width * height * 4) as usize);
+        let frame = latch_cv::Mat::from(width as usize, height as usize, 4, noise);
+        let field = |k: &str| prop(params, k).into_owned();
+        let parsed = latch_cv::worker::Op::parse(
+            op,
+            |k| to_number(&field(k)),
+            |k| match field(k) {
+                Value::Str(s) => Some(s.to_string()),
+                Value::Undefined | Value::Null => None,
+                other => Some(latch_value::number::to_js_string(&other)),
+            },
+            |k| field(k).truthy(),
+        );
+        let answer = self.cv.worker.process(node, &parsed, &frame);
+        let logged = match &answer {
+            Ok(r) => obj(vec![
+                ("width", Value::Num(r.frame.width as f64)),
+                ("height", Value::Num(r.frame.height as f64)),
+                ("hash", Value::from(latch_gfx::presets::bytes_hash(&r.frame.data))),
+                ("extra", Value::object(cv_extra(&r.extra))),
+            ]),
+            Err(e) => obj(vec![("error", Value::from(e.as_str()))]),
+        };
+        let shown = Value::array(vec![Value::from(name.as_str()), Value::Num(width as f64), Value::Num(height as f64)]);
+        self.calls.push(Value::array(vec![
+            "cvProcess".into(),
+            Value::Num(n as f64),
+            node.into(),
+            op.into(),
+            params.clone(),
+            shown,
+            logged,
+        ]));
+        let answer = answer.map(|r| {
+            let picture = format!("cv/{n}");
+            self.gfx.outside(&picture, r.frame.width as f64, r.frame.height as f64);
+            CvAnswer {
+                texture: Value::Opaque(format!("handle:texture#{picture}")),
+                width: r.frame.width as f64,
+                height: r.frame.height as f64,
+                extra: cv_extra(&r.extra),
+            }
+        });
+        self.cv.queued.push(Some((n, answer)));
+        n
+    }
+
+    fn cv_answer(&mut self, ticket: Ticket) -> Option<Result<CvAnswer, String>> {
+        self.cv.landed.remove(&ticket)
+    }
+
+    fn cv_frame_start(&mut self) {
+        // A flow's run scripts nothing: what was asked lands as the next frame starts.
+        if !self.scripted {
+            self.cv.land();
+        }
+    }
+
+    fn cv_dispose(&mut self, node: &str) {
+        self.cv.worker.dispose(node);
+    }
+
+    fn cv_dispose_all(&mut self) {
+        self.cv.worker.dispose_all();
+    }
+
     fn gfx(&mut self) -> Option<&mut dyn Gfx> {
         Some(self)
     }

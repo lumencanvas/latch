@@ -161,8 +161,13 @@ export function freshNodeState(): void {
   vectors()?.reset()
 }
 
-/** Stop: every node's state disposed, as the Stop button does. A recording goes on in its case. */
+/**
+ * Stop, then Play: every node's state disposed, as the Stop button does, then the engine's start
+ * hooks (`onStart`: what Stop flagged disposed, so a late answer is dropped, works again). A
+ * recording goes on in its case.
+ */
 export function stopNodes(): void {
   for (const l of collectedLifecycles()) l.disposeAll()
   for (const l of collectedLifecycles()) l.gc(new Set())
+  for (const l of collectedLifecycles()) l.onStart?.()
 }

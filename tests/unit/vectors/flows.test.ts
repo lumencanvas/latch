@@ -29,7 +29,7 @@
  * kept across Stop and Play as the app's is, so a texture output is the name the native replay's
  * renderer gives it. Main Output's surface and wake lock do nothing here.
  */
-import { describe, it, vi } from 'vitest'
+import { beforeAll, describe, it, vi } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
@@ -60,6 +60,7 @@ import type { FlowState } from '@/stores/flows'
 import { prepareNodes } from '../../helpers/nodeStories'
 import { encodeValue, freshThreeIds, fromThreeUuid, VECTOR_FORMAT } from '../../helpers/vectorRecorder'
 import { FakeGfx } from '../../helpers/fakeGfx'
+import { FakeCv } from '../../helpers/fakeCv'
 import { installFakeCanvas } from '../../helpers/fakeCanvas'
 import { FakeCameras, installFakeVideo } from '../../helpers/fakeCamera'
 import { FakeImages, installFakeImage } from '../../helpers/fakeImage'
@@ -69,6 +70,7 @@ import { response, settle } from '../../helpers/fakeNet'
 import type { FlowFrame, FlowVectorFile, RecordedStep, ScriptStep } from '../../helpers/vectorFormat'
 
 const gfx = vi.hoisted(() => ({ renderer: undefined as unknown }))
+const cvHold = vi.hoisted(() => ({ cv: undefined as unknown }))
 // three.js itself, its WebGLRenderer faked (tests/helpers/fakeThree.ts) as the grid has it: the
 // app's ThreeRenderer runs on real scenes, and each flow numbers its draws from 1, as a native
 // run's host does (its log isn't kept: a flow's outputs are what's compared).
@@ -187,6 +189,19 @@ vi.mock('@/services/visual/ThreeShaderRenderer', async (importOriginal) => ({
   peekThreeShaderRenderer: () => gfx.renderer,
 }))
 // Pixel reads (Pixel At, Analyze Image) go to the fake's reader: `getWebGLRenderer()` is the fake's.
+// The OpenCV service: the fake's (tests/helpers/fakeCv.ts), the app's worker on the real opencv.js.
+vi.mock('@/services/visual/OpenCVService', () => ({
+  openCVService: new Proxy(
+    {},
+    {
+      get: (_t, k) => {
+        const cv = cvHold.cv as unknown as Record<string | symbol, unknown>
+        const v = cv[k]
+        return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(cv) : v
+      },
+    },
+  ),
+}))
 vi.mock('@/services/visual/readback', () => ({
   createAsyncReader: (webgl: { reader(w: number, h: number): unknown }, w: number, h: number) => webgl.reader(w, h),
 }))
@@ -327,6 +342,10 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
   let flowGfx = new FakeGfx(() => {})
   installFakeCanvas((ops, rect) => flowGfx.canvasRead(ops, rect))
   threes.fake = new FakeThree(() => {})
+  // OpenCV: the app's worker on the real opencv.js, its log not kept (the outputs are compared).
+  const flowCv = new FakeCv(() => {})
+  cvHold.cv = flowCv
+  beforeAll(() => flowCv.prepare(), 120_000)
   // A 640 × 480 camera, which the native replay's host has too when nothing is scripted.
   let cameras = new FakeCameras(() => {})
   Object.defineProperty(navigator, 'mediaDevices', { get: () => cameras.mediaDevices, configurable: true })
@@ -362,6 +381,7 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
     const activeDoc = file.exportedFlows.find((d) => d.flow.id === flow.id) ?? file.exportedFlows[0]
 
     threes.fake.reset()
+    flowCv.reset()
     // Its three.js objects numbered in the order its outputs are written, frame by frame, as the
     // replay describes them.
     freshThreeIds()
@@ -517,6 +537,8 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
         const settled = storeSettled
         // bellows' clock timer, once a frame (fakeAudio.ts `tickClocks`).
         audio.tickClocks()
+        // The OpenCV worker's answers to the last frame, each a message task: done before this one.
+        if (flowCv.land()) for (let i = 0; i < 20; i++) await Promise.resolve()
         await engine.executeFrame()
         // LATCH's own worklet modules finish loading after the frame (fakeAudio.ts).
         await landWorkletModules()

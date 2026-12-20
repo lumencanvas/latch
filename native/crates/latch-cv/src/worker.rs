@@ -62,6 +62,56 @@ pub enum Op {
     Unknown(String),
 }
 
+impl Op {
+    /// The op `name` with its params as the worker reads them: `num` a param as a number (what
+    /// OpenCV's bindings take), `text` one as a string, `truthy` one as JavaScript tests it.
+    pub fn parse(
+        name: &str,
+        num: impl Fn(&str) -> f64,
+        text: impl Fn(&str) -> Option<String>,
+        truthy: impl Fn(&str) -> bool,
+    ) -> Op {
+        let s = |k: &str| text(k).unwrap_or_default();
+        match name {
+            "grayscale" => Op::Grayscale,
+            "canny" => Op::Canny { low: num("lowThreshold"), high: num("highThreshold") },
+            "threshold" => Op::Threshold {
+                mode: s("mode"),
+                threshold: num("threshold"),
+                invert: truthy("invert"),
+                block_size: num("blockSize") as usize,
+                c: num("c"),
+            },
+            "blur" => Op::Blur { median: text("mode").as_deref() == Some("median"), kernel: num("kernel") as usize },
+            "morphology" => Op::Morphology {
+                operation: s("operation"),
+                kernel: num("kernel") as usize,
+                iterations: num("iterations") as usize,
+            },
+            "contours" => Op::Contours {
+                threshold: num("threshold"),
+                min_area: num("minArea"),
+                line_width: num("lineWidth") as i32,
+                color: s("color"),
+            },
+            "corners" => Op::Corners {
+                max_corners: num("maxCorners") as i32,
+                quality: num("quality"),
+                min_distance: num("minDistance"),
+                radius: num("radius") as i32,
+                color: s("color"),
+            },
+            "optical-flow" => Op::OpticalFlow { win_size: num("winSize") as i32, levels: num("levels") as i32 },
+            "background-subtraction" => Op::BackgroundSubtraction {
+                history: num("history") as i32,
+                var_threshold: num("varThreshold"),
+                detect_shadows: truthy("detectShadows"),
+            },
+            other => Op::Unknown(other.to_owned()),
+        }
+    }
+}
+
 /// A value of an op's outputs (`extra`).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Extra {
