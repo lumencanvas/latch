@@ -4,7 +4,7 @@
     "browser-proposed": "native routes researched 2026-12-20 (Agent: an approval broker; Device Motion: Pi IMUs, phone relay; Texture Display: a no-op unless a viewer subscribes); see docs/agents/reports/Native routes for browser only nodes.md",
     "emulator": "buildable (2026-12-20): an out-of-process libretro frontend; GPL cores bundled, non-commercial cores (snes9x, genesis_plus_gx, …) only as the user's download; see docs/agents/reports/Native routes for browser only nodes.md",
     "ffmpeg": "buildable (2026-12-20: desktop bundles an LGPL FFmpeg; OpenH264 only as Cisco's own first-use download); see docs/agents/reports/Native routes for browser only nodes.md",
-    "live2d": "Cubism Core is proprietary and has no Pi build: the user downloads it; Live2D's written answer on 'Expandable Application' first (it touches the shipping app too); see docs/agents/reports/Native routes for browser only nodes.md",
+    "live2d": "buildable (2026-12-20): Ayagami (Rust, wgpu, MIT/Apache, no Cubism Core) plus our own motion3/exp3/pose3 players; see docs/agents/reports/Native routes for browser only nodes.md",
     "models": "buildable (2026-12-20: desktop bundles models, web fetches): ort on the same ONNX files; see docs/agents/reports/Native routes for browser only nodes.md",
     "permission": "buildable from a signed .app (ScreenCaptureKit, CoreLocation, Windows Graphics Capture, portals); see docs/agents/reports/Native routes for browser only nodes.md"
   },
@@ -71,7 +71,7 @@
     },
     "live2d": {
       "waits": "live2d",
-      "why": "Cubism Core and Framework"
+      "why": "Cubism Core and Framework in the app; natively Ayagami, a from-scratch runtime"
     },
     "location": {
       "waits": "permission",

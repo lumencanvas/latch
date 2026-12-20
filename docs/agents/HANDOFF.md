@@ -84,8 +84,9 @@ flows: reach-for-the-ball, boxy-waves, talking-head, talk-with-boxy; and vr-knoc
   build fetches on first use; nothing stays browser only without researched proof. The research is
   `docs/agents/reports/Native routes for browser only nodes.md` (notes beside it in
   `research_notes/`): every node has a native route; what can't be bundled is Cisco's OpenH264,
-  Cubism Core (and Live2D's "Expandable Application" terms may touch the shipping app), the
-  non-commercial emulator cores, and maybe some model weights. Six questions for a lawyer or vendor
+  the non-commercial emulator cores, and maybe some model weights. Live2D needs no Cubism SDK:
+  Ayagami (Rust, wgpu, MIT/Apache, from scratch) runs the models; we add motions, expressions
+  and poses (the report's correction). Six questions for a lawyer or vendor
   are at its end.
 - **Next**: the report's build plan: signed `.app` packaging and a tolerance harness, then `ort`
   with the simple models, then a self-built libmediapipe.

@@ -58,6 +58,34 @@ No maintained Rust libretro frontend exists. retro-rs (0.7.1) is a minimal one b
 
 The licences, not the code, are what make "bundle everything" fail here. EmulatorJS's default for SNES is snes9x, and for Mega Drive, Game Gear and Sega CD it is genesis_plus_gx. Both are non-commercial, as are picodrive (32X), mame2003, opera (3DO) and the FB Alpha cores ([EmulatorJS cores](https://emulatorjs.org/docs4devs/cores); [libretro licences](https://docs.libretro.com/development/licenses/)). Under libretro's licence page, non-commercial cores "may not be sold" or used in commercial products without the holders' approval, and the community enforces this. libretro publicly accused the RetroN 5 of violating these licences in 2014 ([Engadget](https://www.engadget.com/2014/09/28/retroarch-authors-retron-5s-emulators-code-violate-licenses)). **Bundle only GPL, MPL and zlib cores** (fceumm, bsnes, gambatte, mgba, pcsx_rearmed, mupen64plus_next and so on). Make the non-commercial cores a user-initiated download, pinned to buildbot stable builds with hashes. Bundling them is defensible only if LATCH commits never to sell, sponsor-gate or hardware-bundle the desktop app. ROMs and BIOS stay user-supplied. Dolphin is out even in the browser ([EmulatorJS cores](https://emulatorjs.org/docs4devs/cores)). TetaNES's reusable `tetanes-core` (already on wgpu) is a credible in-process NES alternative with no GPL. Its licence still needs confirming ([tetanes](https://github.com/lukexor/tetanes)).
 
+## Live2D: correction (2026-12-20, after the report): no Cubism SDK needed
+
+The research missed that open, from-scratch Live2D runtimes now exist:
+
+| Project | Language | Licence | State (Dec 2026) |
+|---|---|---|---|
+| [Ayagami](https://github.com/AyagamiDev/ayagami) | Rust, wgpu renderer | MIT / Apache-2.0 | 430 stars, pushed 2026-12-15; MOC3 up to SDK 5.0 plus 5.3 blend modes, deformers, glue, masks, physics; web demo. No expression, pose or motion files yet; unstable API, not on crates.io |
+| [Mocari](https://github.com/Eatgrapes/Mocari) | Rust | MIT | 0.4.3 on crates.io, "an experiment" |
+| [moc3-rs](https://github.com/MahouTechnologies/moc3-rs/) | Rust, wgpu | Apache-2.0 | moc3 4.2, missing part support, last push 2026-08 |
+| [Mochi2D](https://github.com/waifucave/Mochi2D) | TypeScript, WebGL2 | MIT | clean-room, moc3 v1–6, 2 stars |
+| [Ayatsuri2D](https://github.com/Ayatsuri2D/ayatsuri_2d) | Rust editor | GPL-3.0 | not usable in MIT LATCH |
+
+Ayagami says it was built by black-box reverse engineering only (no disassembly) and that it may
+be used "including both games with built-in models and expandable applications that load
+user-provided models", without Live2D's permission. That removes both blockers below: Cubism Core
+isn't needed (so it can be bundled, and it runs on a Pi wherever wgpu does), and Live2D's
+Expandable Application terms don't apply to software that isn't Live2D's.
+
+What LATCH still writes itself: motions (`motion3.json` curves: linear, bezier, stepped, inverse
+stepped), expressions (`exp3.json` Add/Multiply/Overwrite blends) and pose groups (`pose3.json`),
+from the published file formats, not from the Cubism Framework's source (that is under Live2D's
+licence). Parity: native draws through a different runtime than the browser's Cubism, so it is a
+pixel-tolerance check, not exact replay. A further option for him: the web build could move to
+Ayagami (wasm on WebGPU/WebGL) too, which would end the shipping app's dependence on Cubism and its
+licence question; that changes the shipping app, so it's his call.
+
+The original section follows, kept for the record.
+
 ## Live2D is legally blocked, not technically blocked
 
 The renderer is the easy part. Cubism Core's C API gives per-drawable vertices, UVs, indices, opacity, draw order, masks and blend flags. A wgpu renderer written from scratch against that API needs per-drawable buffers, an offscreen clipping-mask atlas, three blend modes and premultiplied alpha. None of the official renderers target wgpu, and the official platform table lists Linux as 64-bit only, with no ARM64 or Pi Core ([Live2D platform support](https://docs.live2d.com/en/cubism-sdk-manual/platform/)). Forum staff have said Linux Core is x86_64 only. A recent unverified post mentions an `experimental/linux/arm64` folder in newer packages ([community 1994](https://community.live2d.com/discussion/1994/cubismsdkfornative-5-r-1-for-opengl); [community 4531](https://community.live2d.com/discussion/comment/4531)).
@@ -142,7 +170,7 @@ The table follows the maintainer's node groups. SAM/SlimSAM and Segment Everythi
 | 7 | Text Generation, Captioning, VLA (ORT parity engine, then llama.cpp fast engine) | Heaviest ports; model licences reviewed first |
 | 8 | Emulator out-of-process frontend with software cores | Self-contained; non-commercial core download flow built in |
 | 9 | XR on Windows/Linux; Mac split flow; Device Motion sources and phone relay | Hardware-dependent and lowest priority on macOS |
-| 10 | Live2D renderer against user-supplied Core, and Janus text-to-image | Gated on Live2D's written answer and on Janus licence and timing |
+| 10 | Live2D on Ayagami (plus our own motion, expression and pose players), and Janus text-to-image | Ayagami needs no Core and no Live2D licence (correction above); Janus gated on its licence and timing |
 
 ## Questions for a lawyer or a vendor
 

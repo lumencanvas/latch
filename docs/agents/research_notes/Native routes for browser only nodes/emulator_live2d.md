@@ -361,3 +361,11 @@ Nothing in (A) is technically impossible; only some licensing setups are ruled o
 ### Gaps
 - Live2D's answer on LATCH's classification is the single most decision-relevant unknown.
 - Whether the current SDK package includes an experimental arm64 Core needs a hands-on download.
+
+
+## Correction (2026-12-20, coordinator)
+
+Open Live2D-compatible runtimes exist that need no Cubism Core: Ayagami (Rust + wgpu, MIT/Apache,
+black-box reverse engineered, explicitly allows expandable apps; physics yes; expressions, poses,
+motions not yet), Mocari (Rust, MIT, experiment), moc3-rs (Rust, Apache, partial), Mochi2D (TS,
+MIT). Checked via GitHub's API on 2026-12-20. See the report's Live2D correction.
