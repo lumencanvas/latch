@@ -6,7 +6,7 @@ The plan of record stays `RUST_REWORK_PLAN_2026-12.md` (phases N0–N8) and
 
 ## 1. Where it stands (measured 2026-12-19, after the voice nodes, Clip Player, 3D Model, the particles, Gaussian Splat, the sample players and Audio Player)
 
-**Nodes:** 362 of 408 node files native (205 when this plan was written on 2026-12-15).
+**Nodes:** 363 of 408 node files native (205 when this plan was written on 2026-12-15).
 
 | Area | Native | Left |
 |---|---|---|
@@ -23,7 +23,7 @@ The plan of record stays `RUST_REWORK_PLAN_2026-12.md` (phases N0–N8) and
 | characters | 6/11 | avatar, avatar-presence (Alive), avatar-motion (BVH), reach, lip-sync, look-at (on an avatar too). The rest: `RUST_LAST_62_2026-12-19.md` |
 | opencv, ffmpeg, emulation | 9/15 | all nine OpenCV nodes (`latch-cv`, a pure-Rust port of OpenCV 4.9.0, bit for bit with opencv.js); ffmpeg and emulation: `RUST_LAST_62_2026-12-19.md` |
 
-**Shipped flows:** 77 of 111 run natively (main's four holiday flows, 2026-12-19, need MediaPipe or avatars) (reach-for-the-ball, boxy-waves and talking-head on 2026-12-20 late, webcam-edges, duotone-poster, corner-constellations, motion-ink and ghost-presence on 2026-12-20, animated-model-3d, spark-fountain-3d and splat-galaxy on 2026-12-19, 29 on 2026-12-18, 6 on 2026-12-17 night, 6 on 2026-12-16
+**Shipped flows:** 78 of 111 run natively (main's four holiday flows, 2026-12-19, need MediaPipe or avatars) (reach-for-the-ball, boxy-waves, talking-head and vr-knock-over on 2026-12-20 late, webcam-edges, duotone-poster, corner-constellations, motion-ink and ghost-presence on 2026-12-20, animated-model-3d, spark-fountain-3d and splat-galaxy on 2026-12-19, 29 on 2026-12-18, 6 on 2026-12-17 night, 6 on 2026-12-16
 night, 6 on 2026-12-15, 3 on 2026-12-11): spinning-torus-3d, firefly-bokeh, 3d-scene-studio,
 warp-tunnel, neon-hills-3d (their scenes; the pixels wait on the GPU host's draw), year-of-weather,
 stream-deck-synth, keyboard-synth, bellows-progression (Synth and Poly Voice), sound-city and

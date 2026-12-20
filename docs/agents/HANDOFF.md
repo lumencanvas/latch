@@ -8,9 +8,9 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ## 2026-12-20: avatars natively: Avatar, Alive, Motion, Reach, Look At, Lip Sync (branch `rust-rework`)
 
-362 of 408 nodes native (avatar, avatar-presence, avatar-motion, reach, lip-sync; look-at gained
-its avatar branch); 77 of 111 flows (all three avatar gallery flows: reach-for-the-ball, boxy-waves,
-talking-head), plus test flows `native/flows/alive.latch`, `reach.latch`, `motion.latch`, `lip-sync.latch`.
+363 of 408 nodes native (avatar, avatar-presence, avatar-motion, reach, lip-sync, xr-input; look-at
+gained its avatar branch); 78 of 111 flows (all three avatar gallery flows: reach-for-the-ball,
+boxy-waves, talking-head; and vr-knock-over), plus test flows `native/flows/alive.latch`, `reach.latch`, `motion.latch`, `lip-sync.latch`.
 
 - **Avatar** (`latch-net/src/avatar/`): VRM 1.0 from the glTF loader (morph targets and skins now
   load natively), the humanoid map, expressions, wardrobe. `latch_core::three::vrm` keeps a copy of
@@ -47,8 +47,14 @@ talking-head), plus test flows `native/flows/alive.latch`, `reach.latch`, `motio
   without them. Native `Net::audio_read_bytes`; the test host reads share one count per node.
 - **CI**: Alive at `Exact` failed on Linux (27 outputs): `@hackbuild/presence` is plain JS and its
   `Math.pow` comes from the platform's libm, so Linux recordings differ from macOS in the last bit.
-- **Next**: the rest of the characters (avatar-pose, avatar-face, MediaPipe-driven) wait on
-  MediaPipe; see `RUST_LAST_62_2026-12-19.md`.
+- **XR Input** reads as outside a session (all 0, nothing tracked): no XR runs natively yet. That
+  finished VR Knock Over (exact, 14400 of 14400).
+- **Left (45)**: by flows, mediapipe-audio (6 flows alone), depth-estimation (3), mediapipe-face (3),
+  live2d, mediapipe-hand, mediapipe-pose, text-generation each 1 alone; all wait on his model and
+  runtime calls (`RUST_LAST_62_2026-12-19.md`). Not waiting on him: speech-actions (his
+  `@hackbuild/act`, ~1000 lines of JS; half of talk-with-boxy, whose other half is text-to-speech),
+  device-motion (web only: no desktop source, no flow).
+- **Next**: Speech Actions, then the model calls with him.
 
 ## 2026-12-20: all nine OpenCV nodes natively, bit for bit (branch `rust-rework`)
 
