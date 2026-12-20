@@ -1,0 +1,395 @@
+{
+  "format": "latch-flow",
+  "formatVersion": 2,
+  "flow": {
+    "id": "main",
+    "name": "main",
+    "nodes": [
+      {
+        "id": "reply",
+        "type": "textbox",
+        "version": 1,
+        "controls": {
+          "text": ""
+        }
+      },
+      {
+        "id": "done",
+        "type": "constant",
+        "version": 1,
+        "controls": {
+          "value": 0
+        }
+      },
+      {
+        "id": "spoken",
+        "type": "constant",
+        "version": 1,
+        "controls": {
+          "value": 0
+        }
+      },
+      {
+        "id": "clips",
+        "type": "textbox",
+        "version": 1,
+        "controls": {
+          "text": "Waving, Sitting Idle, Nodding Yes, Shrugging, Bow2, HipHopDance"
+        }
+      },
+      {
+        "id": "exprs",
+        "type": "textbox",
+        "version": 1,
+        "controls": {
+          "text": "happy, sad, aa, Surprised, blink, angry"
+        }
+      },
+      {
+        "id": "act",
+        "type": "speech-actions",
+        "version": 1,
+        "controls": {}
+      },
+      {
+        "id": "words",
+        "type": "speech-actions",
+        "version": 1,
+        "controls": {
+          "mode": "hybrid"
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e0",
+        "from": "reply:text",
+        "to": "act:text"
+      },
+      {
+        "id": "e1",
+        "from": "reply:text",
+        "to": "words:text"
+      },
+      {
+        "id": "e2",
+        "from": "done:value",
+        "to": "act:done"
+      },
+      {
+        "id": "e3",
+        "from": "spoken:value",
+        "to": "act:spoken"
+      },
+      {
+        "id": "e4",
+        "from": "clips:text",
+        "to": "act:clips"
+      },
+      {
+        "id": "e5",
+        "from": "exprs:text",
+        "to": "act:expressions"
+      },
+      {
+        "id": "e6",
+        "from": "exprs:text",
+        "to": "words:expressions"
+      }
+    ],
+    "description": "Speech Actions follows a reply: streamed with Done, a voice reaching each cue, a new reply while the voice is still on the last, keyed tags, the same text again, odd brackets and an emoji, and new clips; beside it, Tags and words mode with no voice."
+  },
+  "layout": {
+    "nodes": {}
+  },
+  "testScript": [
+    {
+      "frame": 2,
+      "set": [
+        "reply",
+        "text",
+        "[happy] Hel"
+      ]
+    },
+    {
+      "frame": 4,
+      "set": [
+        "reply",
+        "text",
+        "[happy] Hello! *wav"
+      ]
+    },
+    {
+      "frame": 6,
+      "set": [
+        "reply",
+        "text",
+        "[happy] Hello! *waves* I like to [sit] make things. Yes, really!"
+      ]
+    },
+    {
+      "frame": 8,
+      "set": [
+        "done",
+        "value",
+        1
+      ]
+    },
+    {
+      "frame": 10,
+      "set": [
+        "done",
+        "value",
+        0
+      ]
+    },
+    {
+      "frame": 12,
+      "set": [
+        "spoken",
+        "value",
+        3
+      ]
+    },
+    {
+      "frame": 16,
+      "set": [
+        "spoken",
+        "value",
+        7
+      ]
+    },
+    {
+      "frame": 20,
+      "set": [
+        "spoken",
+        "value",
+        21.5
+      ]
+    },
+    {
+      "frame": 26,
+      "set": [
+        "spoken",
+        "value",
+        60
+      ]
+    },
+    {
+      "frame": 40,
+      "set": [
+        "reply",
+        "text",
+        "[sad] Oh no. [wave, nod] Bye and *bows*"
+      ]
+    },
+    {
+      "frame": 42,
+      "set": [
+        "done",
+        "value",
+        1
+      ]
+    },
+    {
+      "frame": 44,
+      "set": [
+        "done",
+        "value",
+        0
+      ]
+    },
+    {
+      "frame": 46,
+      "set": [
+        "spoken",
+        "value",
+        0
+      ]
+    },
+    {
+      "frame": 50,
+      "set": [
+        "spoken",
+        "value",
+        10
+      ]
+    },
+    {
+      "frame": 56,
+      "set": [
+        "spoken",
+        "value",
+        30
+      ]
+    },
+    {
+      "frame": 62,
+      "set": [
+        "reply",
+        "text",
+        "[mood: angry] Grr [gesture=shrug] fine [posture: lie] ok"
+      ]
+    },
+    {
+      "frame": 64,
+      "set": [
+        "done",
+        "value",
+        1
+      ]
+    },
+    {
+      "frame": 66,
+      "set": [
+        "done",
+        "value",
+        0
+      ]
+    },
+    {
+      "frame": 68,
+      "set": [
+        "spoken",
+        "value",
+        0
+      ]
+    },
+    {
+      "frame": 72,
+      "set": [
+        "spoken",
+        "value",
+        50
+      ]
+    },
+    {
+      "frame": 78,
+      "set": [
+        "done",
+        "value",
+        1
+      ]
+    },
+    {
+      "frame": 80,
+      "set": [
+        "done",
+        "value",
+        0
+      ]
+    },
+    {
+      "frame": 84,
+      "set": [
+        "reply",
+        "text",
+        "Wow 😊 **really** 【happy】 (laughs) {curly} [unknownthing] ok. No way!\nI think so."
+      ]
+    },
+    {
+      "frame": 86,
+      "set": [
+        "done",
+        "value",
+        1
+      ]
+    },
+    {
+      "frame": 88,
+      "set": [
+        "done",
+        "value",
+        0
+      ]
+    },
+    {
+      "frame": 90,
+      "set": [
+        "spoken",
+        "value",
+        0
+      ]
+    },
+    {
+      "frame": 94,
+      "set": [
+        "spoken",
+        "value",
+        12
+      ]
+    },
+    {
+      "frame": 98,
+      "set": [
+        "spoken",
+        "value",
+        40
+      ]
+    },
+    {
+      "frame": 102,
+      "set": [
+        "clips",
+        "text",
+        "Clapping, Kneel Down, Sitting Idle, Shaking Head"
+      ]
+    },
+    {
+      "frame": 104,
+      "set": [
+        "reply",
+        "text",
+        "[clap] Bravo! [kneel] [sit]"
+      ]
+    },
+    {
+      "frame": 106,
+      "set": [
+        "done",
+        "value",
+        1
+      ]
+    },
+    {
+      "frame": 108,
+      "set": [
+        "done",
+        "value",
+        0
+      ]
+    },
+    {
+      "frame": 110,
+      "set": [
+        "spoken",
+        "value",
+        0
+      ]
+    },
+    {
+      "frame": 114,
+      "set": [
+        "spoken",
+        "value",
+        20
+      ]
+    },
+    {
+      "frame": 116,
+      "set": [
+        "reply",
+        "text",
+        "[head] I am so happy.[sad] Bye."
+      ]
+    },
+    {
+      "frame": 117,
+      "set": [
+        "done",
+        "value",
+        1
+      ]
+    }
+  ]
+}

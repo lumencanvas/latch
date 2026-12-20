@@ -16,6 +16,7 @@ use latch_core::registry::Registry;
 pub mod ai;
 pub mod audio;
 pub mod bellows;
+pub mod characters;
 pub mod code;
 pub mod curve;
 pub mod data;
@@ -40,6 +41,7 @@ pub use latch_core::registry::{BusEnd, Parity, Ported};
 const CATEGORIES: &[&[&[Ported]]] = &[
     ai::NODES,
     audio::NODES,
+    characters::NODES,
     code::NODES,
     data::NODES,
     debug::NODES,
