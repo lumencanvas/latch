@@ -2668,6 +2668,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "latch-cv"
+version = "0.0.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "latch-defs"
 version = "0.0.0"
 dependencies = [

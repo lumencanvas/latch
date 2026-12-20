@@ -1,0 +1,11 @@
+[package]
+name = "latch-cv"
+description = "The OpenCV nodes' image operations, as opencv.js 4.9.0 runs them (ported from OpenCV, Apache 2.0)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
