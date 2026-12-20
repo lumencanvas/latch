@@ -49,6 +49,19 @@ impl WebLlm {
         self.states[node].clone()
     }
 
+    /// `interrupt(nodeId)`: a generation of this node's in flight is let go (Done, if it was still
+    /// loading); the active one, if it is this node's, no longer is.
+    pub fn interrupt(&mut self, node: &str) {
+        self.settle();
+        if self.active.as_deref() == Some(node) {
+            self.gen_token += 1;
+            self.active = None;
+        }
+        if let Some(s) = self.states.get_mut(node).filter(|s| s.busy()) {
+            s.status = Status::Done;
+        }
+    }
+
     /// The checks come back: each generation not superseded since is Unsupported.
     fn settle(&mut self) {
         for (node, token) in std::mem::take(&mut self.checking) {

@@ -19,6 +19,8 @@ url = "2"
 # is built from, at the version the app bundles (@sparkjsdev/spark 2.4.0, MIT).
 spark-lib = { git = "https://github.com/sparkjsdev/spark", rev = "ffe210dc0a45d0515a06c9235878108112827d61" }
 anyhow = "1"
+# Character Chat's cards (V1 to V3, JSON, PNG and CHARX): his crate, as the app's wasm.
+hackbuild-character.workspace = true
 serde_json = { workspace = true, optional = true }
 rumqttc = { version = "0.25", default-features = false, features = ["websocket", "use-rustls-no-provider"], optional = true }
 # HTTP Request's direct URLs.

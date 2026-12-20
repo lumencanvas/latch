@@ -1710,6 +1710,11 @@ version = "0.1.0"
 source = "git+https://github.com/hackbuild/hackbuild-browser-ai?rev=5d9bb1f512c41840d5d1382b1c9c63651f8423ec#5d9bb1f512c41840d5d1382b1c9c63651f8423ec"
 
 [[package]]
+name = "hackbuild-character"
+version = "0.1.0"
+source = "git+https://github.com/hackbuild/hackbuild-browser-ai?rev=5d9bb1f512c41840d5d1382b1c9c63651f8423ec#5d9bb1f512c41840d5d1382b1c9c63651f8423ec"
+
+[[package]]
 name = "hackbuild-depth-mesh"
 version = "0.1.0"
 source = "git+https://github.com/hackbuild/hackbuild-browser-ai?rev=5d9bb1f512c41840d5d1382b1c9c63651f8423ec#5d9bb1f512c41840d5d1382b1c9c63651f8423ec"
@@ -2730,6 +2735,7 @@ dependencies = [
  "dispatch2",
  "futures",
  "gilrs",
+ "hackbuild-character",
  "hidapi",
  "image",
  "indexmap",
