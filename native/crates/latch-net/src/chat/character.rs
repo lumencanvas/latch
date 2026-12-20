@@ -309,22 +309,29 @@ impl CharacterChat {
         self.announce = !self.greeting.is_empty();
     }
 
-    /// The load's next step, as its awaits would have taken it before the frame.
+    /// The load's next steps, as its awaits would have taken it before the frame: an asset's
+    /// fetch already answered goes on at once, as its `await`s run one after another.
     fn pump(&mut self, ctx: &mut Ctx<'_>) {
-        let Some((step, user)) = self.load.take() else { return };
-        let Some(net) = ctx.net() else { return };
-        let result: Result<Vec<u8>, String> = match step {
-            Load::Asking(t) => match net.asset_answer(t) {
+        let Some((mut step, user)) = self.load.take() else { return };
+        let Some(net) = ctx.net() else {
+            self.load = Some((step, user));
+            return;
+        };
+        if let Load::Asking(t) = step {
+            match net.asset_answer(t) {
                 None => {
                     self.load = Some((Load::Asking(t), user));
                     return;
                 }
-                Some(Some(url)) if !url.is_empty() => {
-                    self.load = Some((Load::Fetching(net.fetch(request(url))), user));
+                Some(Some(url)) if !url.is_empty() => step = Load::Fetching(net.fetch(request(url))),
+                Some(_) => {
+                    self.loaded(Err("the file isn't in this browser's library".into()), &user);
                     return;
                 }
-                Some(_) => Err("the file isn't in this browser's library".into()),
-            },
+            }
+        }
+        let result: Result<Vec<u8>, String> = match step {
+            Load::Asking(_) => unreachable!("answered above"),
             Load::Fetching(t) => match net.fetched(t) {
                 None => {
                     self.load = Some((Load::Fetching(t), user));
@@ -348,6 +355,11 @@ impl CharacterChat {
                 Some(Fetched::TimedOut) => Err("timed out".into()),
             },
         };
+        self.loaded(result, &user);
+    }
+
+    /// The card's bytes, or why there are none: the card, read, or the error it shows.
+    fn loaded(&mut self, result: Result<Vec<u8>, String>, user: &str) {
         let card = result.and_then(|bytes| {
             // `core.upgrade(core.read(bytes).card)`.
             let json = hackbuild_character::ops::upgrade(&bytes)?;
@@ -364,7 +376,7 @@ impl CharacterChat {
                     _ => Map::new(),
                 };
                 self.card = Some(Card { text: card_text(&data), book: clean_book(data.get("character_book")) });
-                self.restart(&user);
+                self.restart(user);
             }
             Err(e) => self.error = format!("Couldn't read the character card: {e}"),
         }

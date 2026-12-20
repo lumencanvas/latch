@@ -43,6 +43,28 @@ pub enum Status {
 /// listener or publish is a closure over the handle it was made with, so it outlives its
 /// connection: [`Net::listener_connection`] is that handle, even after the host dropped or
 /// replaced the connection.
+/// How Text to Speech asks a system voice to speak (`SpeechSynthesisUtterance`'s settings).
+#[derive(Clone, Debug, PartialEq)]
+pub struct SpeechOptions {
+    pub rate: f64,
+    pub pitch: f64,
+    pub volume: f64,
+    /// Matched case-insensitively within the voices' names; empty for the default voice.
+    pub voice: String,
+}
+
+/// What an utterance reports, as its `onstart`, `onboundary` (words only), `onend` and
+/// `onerror` do.
+#[derive(Clone, Debug, PartialEq)]
+pub enum SpeechEvent {
+    /// It began, at this `performance.now()`.
+    Start(f64),
+    /// It reached a word: the word's first character's index in the text (UTF-16).
+    Boundary(usize),
+    End,
+    Error,
+}
+
 pub trait Net: Send {
     /// Connection `id` (`store.getAdapter(id)`), if the host has one by that id now.
     fn connection(&mut self, id: &str) -> Option<&mut dyn Connection>;
@@ -288,6 +310,25 @@ pub trait Net: Send {
     /// An analyser's `getByteFrequencyData`: `n` bins, 0–255; silence (all 0) without audio.
     fn audio_read_bytes(&mut self, _node: &str, n: usize) -> Vec<f64> {
         vec![0.0; n]
+    }
+    /// Whether the host has a system voice (`'speechSynthesis' in window`). None by default, as
+    /// in the recorder; Text to Speech then says so.
+    fn speech_supported(&mut self) -> bool {
+        false
+    }
+    /// `speechSynthesis.speak(utterance)`: an id for the utterance, `None` when nothing speaks.
+    fn speech_speak(&mut self, _text: &str, _opts: &SpeechOptions) -> Option<u64> {
+        None
+    }
+    /// `speechSynthesis.cancel()`: all speech stops (it is the page's, not one node's).
+    fn speech_cancel(&mut self) {}
+    /// What utterance `id` reported since last asked, in order.
+    fn speech_events(&mut self, _id: u64) -> Vec<SpeechEvent> {
+        Vec::new()
+    }
+    /// Whether Kokoro was agreed to (`kokoroAgreed()`). No native host loads it yet.
+    fn kokoro_agreed(&mut self) -> bool {
+        false
     }
     /// What an audio tap (a `worklet` node) captured since last asked, in order: blocks of 1024
     /// frames, left and right, each from while something fed it. None without audio.
