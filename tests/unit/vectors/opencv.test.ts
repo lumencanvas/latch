@@ -27,7 +27,7 @@ function rng(seed: number): () => number {
   }
 }
 
-type Kind = 'noise' | 'shapes' | 'gradient' | 'waves' | 'alpha' | 'flat'
+type Kind = 'noise' | 'shapes' | 'gradient' | 'waves' | 'alpha' | 'flat' | 'blobs'
 
 /** An RGBA frame of `kind`, `w`×`h`, shifted by `dx`,`dy` (a sequence's motion). */
 function frame(kind: Kind, w: number, h: number, seed = 1, dx = 0, dy = 0): Uint8ClampedArray {
@@ -65,6 +65,14 @@ function frame(kind: Kind, w: number, h: number, seed = 1, dx = 0, dy = 0): Uint
         case 'flat':
           c = [90, 90, 90, 255]
           break
+        case 'blobs': {
+          // Cells of 4×4 lit or not, rings and specks: many borders, some nested.
+          const cell = (Math.imul((X >> 2) + 1, 73856093) ^ Math.imul((Y >> 2) + 1, 19349663)) >>> 0
+          const ring = ((X - w / 2) ** 2 + (Y - h / 2) ** 2) ** 0.5
+          const lit = (cell % 3 === 0) !== (Math.floor(ring / 6) % 2 === 1) || r() % 97 === 0
+          c = lit ? [230, 220, 210, 255] : [15, 15, 15, 255]
+          break
+        }
         default: {
           c = [20, 24, 30, 255]
           for (const s of shapes) {
@@ -164,7 +172,7 @@ function stateless(): Case[] {
     ],
     big,
   )
-  each('blur', [1, 3, 5, 7, 15, 31].map((kernel) => ({ mode: 'gaussian', kernel })).concat([3, 5, 7, 9].map((kernel) => ({ mode: 'median', kernel }))), big)
+  each('blur', [1, 3, 5, 7, 11, 15, 31, 51].map((kernel) => ({ mode: 'gaussian', kernel })).concat([3, 5, 7, 9].map((kernel) => ({ mode: 'median', kernel }))), big)
   each(
     'morphology',
     ['erode', 'dilate', 'open', 'close', 'gradient', 'other'].flatMap((operation) => [1, 3, 5].flatMap((kernel) => [1, 2, 3].map((iterations) => ({ operation, kernel, iterations })))),
@@ -181,8 +189,20 @@ function stateless(): Case[] {
       { threshold: 127.5, minArea: 2.5, lineWidth: 4, color: '' },
     ],
     SIZES,
-    ['shapes', 'noise', 'gradient', 'flat'],
+    ['shapes', 'noise', 'gradient', 'flat', 'blobs'],
   )
+  // Larger frames full of borders: the contours' order and every drawing path.
+  each(
+    'contours',
+    [
+      { threshold: 127, minArea: 0, lineWidth: 1, color: '#00ff00' },
+      { threshold: 127, minArea: 3, lineWidth: 2, color: '#ff00ff' },
+      { threshold: 100, minArea: 0, lineWidth: 6, color: '#0000ff' },
+    ],
+    [[160, 120]],
+    ['blobs', 'shapes'],
+  )
+  each('canny', [{ lowThreshold: 30, highThreshold: 90 }], [[160, 120]], ['blobs', 'waves'])
   each(
     'corners',
     [

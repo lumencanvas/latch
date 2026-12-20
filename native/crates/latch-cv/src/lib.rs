@@ -9,6 +9,8 @@
 pub mod border;
 pub mod canny;
 pub mod color;
+pub mod contours;
+pub mod drawing;
 pub mod morph;
 pub mod smooth;
 pub mod thresh;

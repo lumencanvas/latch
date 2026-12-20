@@ -5,6 +5,8 @@ use crate::Mat;
 use crate::border::Border;
 use crate::canny::canny;
 use crate::color::{gray_to_rgba, rgb_to_gray, rgb_to_rgba};
+use crate::contours::{bounding_rect, contour_area, find_external};
+use crate::drawing::{Canvas, thick_line};
 use crate::morph::{MorphOp, morphology};
 use crate::smooth::{gaussian_blur, median_blur};
 use crate::thresh::{Kind, adaptive_gaussian, threshold};
@@ -118,6 +120,31 @@ impl Worker {
                 (morphology(src, op, *kernel, *iterations), Vec::new())
             }
             Op::Canny { low, high } => (canny(&rgb_to_gray(src), *low, *high), Vec::new()),
+            Op::Contours { threshold: t, min_area, line_width, color } => {
+                let binary = threshold(&rgb_to_gray(src), *t, 255.0, Kind::Binary, false);
+                let mut out = src.clone();
+                let mut found = Vec::new();
+                let rgba = hex_to_scalar(color);
+                for pts in find_external(&binary) {
+                    let area = contour_area(&pts);
+                    if area >= *min_area {
+                        // `drawContours(…, i, color, lineWidth, LINE_8, hierarchy, 0)`: the closed
+                        // polygon, a `ThickLine` per side, round joins.
+                        let mut cv = Canvas { img: &mut out, color: rgba };
+                        for (i, &a) in pts.iter().enumerate() {
+                            let b = pts[(i + 1) % pts.len()];
+                            thick_line(&mut cv, a, b, *line_width as i64, 2, 0);
+                        }
+                        let (x, y, w, h) = bounding_rect(&pts);
+                        found.push([area, x as f64, y as f64, w as f64, h as f64]);
+                    }
+                }
+                let count = found.len() as f64;
+                return Ok(Reply {
+                    frame: out,
+                    extra: vec![("contours", Extra::Contours(found)), ("count", Extra::Num(count))],
+                });
+            }
             Op::Unknown(name) => return Err(format!("Unknown OpenCV op: {name}")),
             _ => return Err(NOT_NATIVE.into()),
         };
@@ -142,4 +169,15 @@ pub fn to_rgba(m: Mat) -> Mat {
         3 => rgb_to_rgba(&m),
         _ => m,
     }
+}
+
+/// `hexToScalar(hex)`: `#rrggbb` as RGBA, green when it isn't one.
+pub fn hex_to_scalar(hex: &str) -> [u8; 4] {
+    // `/^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i`
+    let h = hex.strip_prefix('#').unwrap_or(hex).as_bytes();
+    if h.len() == 6 && h.iter().all(u8::is_ascii_hexdigit) {
+        let d = |c: u8| (c as char).to_digit(16).unwrap() as u8;
+        return [d(h[0]) * 16 + d(h[1]), d(h[2]) * 16 + d(h[3]), d(h[4]) * 16 + d(h[5]), 255];
+    }
+    [0, 255, 0, 255]
 }
