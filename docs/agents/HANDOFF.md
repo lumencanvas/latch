@@ -36,6 +36,20 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 - Gates caught one recorder slip: the inline `data:` answer for ImageBitmapLoader first applied
   to every `MODEL_NODES` story, so Bellows SoundFont's `data:` font fetch went unlogged. It's now
   its own flag (`inlinePictures`, 3D Model only), and bitmaps settle only when some are waiting.
+- **Audit (textures)**: re-read the walk, the slots, the stages and the renderer against three's
+  GLTFLoader. These are known, live-only or edge cases, not covered by the replay:
+  - The live host decodes when asked and tells at the next pump. With two or more 3D Model nodes
+    (one pump each per frame), a texture can land a frame early. There's no per-frame hook on
+    `Net` to hold it.
+  - Bitmaps a renderer never drew are kept (a model freed before any Render 3D saw it).
+  - A `data:` picture with an empty MIME type: native's blob type is the Fetch standard's
+    (`text/plain;charset=US-ASCII`), the fake's `""`, so such a recording would fail its type
+    check (Chrome agrees with native).
+  - Three finishes a mesh whose textures land later after the others. That changes only a unique
+    name taken twice; native makes meshes in walk order.
+  - The grid's stories have no textured files; the textured stories are net ones.
+  Everything else (cache keys, sampler lookups, clones and versions, colour-space mutation order,
+  `normalScale` flips, freeing textures with their model) matched three's source as written.
 - Next: VRM needs morph targets and skinning in three.c, then three-vrm's MToon, spring bones and
   expressions: a long job. Character Chat comes first: his `character` crate reads cards, and
   macros and lorebook matching port from the library's TypeScript on `latch-value`'s regex.
