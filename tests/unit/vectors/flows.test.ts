@@ -61,6 +61,7 @@ import { prepareNodes } from '../../helpers/nodeStories'
 import { encodeValue, freshThreeIds, fromThreeUuid, VECTOR_FORMAT } from '../../helpers/vectorRecorder'
 import { FakeGfx } from '../../helpers/fakeGfx'
 import { FakeCv } from '../../helpers/fakeCv'
+import { resetOpenCVNodeDisposal } from '@/engine/executors/opencv'
 import { installFakeCanvas } from '../../helpers/fakeCanvas'
 import { FakeCameras, installFakeVideo } from '../../helpers/fakeCamera'
 import { FakeImages, installFakeImage } from '../../helpers/fakeImage'
@@ -382,6 +383,10 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
 
     threes.fake.reset()
     flowCv.reset()
+    // A run starts with Play, whose start hook clears the OpenCV nodes' disposed guard; the flows
+    // here aren't started, so the last flow's Stop would keep this one's nodes (the same ids)
+    // flagged, and their answers dropped.
+    resetOpenCVNodeDisposal()
     // Its three.js objects numbered in the order its outputs are written, frame by frame, as the
     // replay describes them.
     freshThreeIds()
