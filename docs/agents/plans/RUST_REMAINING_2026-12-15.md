@@ -6,7 +6,7 @@ The plan of record stays `RUST_REWORK_PLAN_2026-12.md` (phases N0–N8) and
 
 ## 1. Where it stands (measured 2026-12-19, after the voice nodes, Clip Player, 3D Model, the particles, Gaussian Splat, the sample players and Audio Player)
 
-**Nodes:** 347 of 408 node files native (205 when this plan was written on 2026-12-15).
+**Nodes:** 348 of 408 node files native (205 when this plan was written on 2026-12-15).
 
 | Area | Native | Left |
 |---|---|---|
@@ -285,7 +285,8 @@ no light native route, so its nodes may stay in the browser.
   recorded replies (`_adapters/ai-endpoint.json`) and run end to end against a streaming server
   (`live_ai_endpoint.rs`). Not done: a picture sent to an endpoint (LLM's Image input; needs a
   JPEG encoder, as `canvas.toDataURL('image/jpeg')` makes), Image Captioning and Vision-Language
-  on an endpoint (their `ask`), and Character Chat (its character runtime, wasm, and assets).
+  on an endpoint (their `ask`), and Character Chat's Remember (its memory is IndexedDB and an
+  embedding model). Character Chat itself is native (2026-12-19 night, on his `character` crate).
 - Agent edits the flow it sits in and asks the person before each change: it belongs to the
   editor, so it is a browser-only candidate (with the others in the browser-only proposal).
 - Next in I: the in-page models (text-generation completes llm-poem) need ort and the ONNX

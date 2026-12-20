@@ -6,6 +6,35 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-19 (late night): Character Chat (branch `rust-rework`)
+
+348 of 408 nodes native. No gallery flow uses Character Chat (a snippet does), so the flow count
+stays 69 of 111; it was the last item on the plan that needs none of his calls.
+
+- Cards: his `hackbuild-character` crate at the commit already pinned (5d9bb1f: the crate is
+  unchanged since, and 0.1.5's wasm is built from it). `ops::upgrade(bytes)` is the app's
+  `core.upgrade(core.read(bytes).card)`, its errors the same messages.
+- The library's TypeScript parts (`fillMacros`, `activeLore`, the linear-time lore regex matcher)
+  are ported in `latch-net/src/chat/lore.rs`, line for line: the Pike VM, its limits (1000 states,
+  50000 steps) and what it refuses. Each character rule runs on `regress` on that one character, as
+  the library runs it on V8's engine.
+- The node (`chat/character.rs`) loads a card from a URL or a library file, keeps the
+  conversation, and runs on the LLM engines. New: `WebLlm::interrupt` (the service's). As in LLM,
+  the frame that starts a reply on this GPU reads the state the start returned: the WebGPU check
+  comes back after the executor.
+- Five net stories: Boxy end to end (lore, streaming, a Send mid-reply, Stop, Reset, a failure);
+  every load failure, a library file, an endpoint not chosen; a V2 card with every prompt part and
+  each kind of lorebook key (regex in slashes, `(a+)+$`, lookaround, selective, constant, disabled,
+  case-sensitive, budget, scan depth), a V1 card and a PNG card; too long, sent again three times
+  with half the history, then the last message alone, then said; this GPU, Chrome's model, the Send
+  button, Stop then Play. 2723 frames, all exact. Sabotage, batched: the retry limit, the lore
+  priority order and the selective check each fail a frame.
+- Not native: Remember. With it on in a flow, the node says "Remember isn't available natively
+  yet" and chats without memory. The card size check reads the whole body natively, so a card
+  over 20 MB reports its full size where the app's stream stops at the chunk that crossed (the
+  same message otherwise). On this GPU the app sends what fits the model's context; natively the
+  reply fails on WebGPU before anything is sent, so that budget isn't computed.
+
 ## 2026-12-19 (night): 3D Model's textures (branch `rust-rework`)
 
 - **3D Model loads a glTF's textures natively**, as three's ImageBitmapLoader does. Each picture
