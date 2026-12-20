@@ -8,9 +8,10 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ## 2026-12-20: avatars natively: Avatar, Alive, Motion, Reach, Look At, Lip Sync (branch `rust-rework`)
 
-363 of 408 nodes native (avatar, avatar-presence, avatar-motion, reach, lip-sync, xr-input; look-at
-gained its avatar branch); 78 of 111 flows (all three avatar gallery flows: reach-for-the-ball,
-boxy-waves, talking-head; and vr-knock-over), plus test flows `native/flows/alive.latch`, `reach.latch`, `motion.latch`, `lip-sync.latch`.
+365 of 408 nodes native (avatar, avatar-presence, avatar-motion, reach, lip-sync, speech-actions,
+xr-input, text-to-speech; look-at gained its avatar branch); 79 of 111 flows (all four avatar gallery
+flows: reach-for-the-ball, boxy-waves, talking-head, talk-with-boxy; and vr-knock-over), plus test flows `native/flows/alive.latch`, `reach.latch`, `motion.latch`, `lip-sync.latch`,
+`speech-actions.latch`.
 
 - **Avatar** (`latch-net/src/avatar/`): VRM 1.0 from the glTF loader (morph targets and skins now
   load natively), the humanoid map, expressions, wardrobe. `latch_core::three::vrm` keeps a copy of
@@ -49,12 +50,26 @@ boxy-waves, talking-head; and vr-knock-over), plus test flows `native/flows/aliv
   `Math.pow` comes from the platform's libm, so Linux recordings differ from macOS in the last bit.
 - **XR Input** reads as outside a session (all 0, nothing tracked): no XR runs natively yet. That
   finished VR Knock Over (exact, 14400 of 14400).
-- **Left (45)**: by flows, mediapipe-audio (6 flows alone), depth-estimation (3), mediapipe-face (3),
+- **Speech Actions**: `@hackbuild/act` and `@hackbuild/structured`'s tag parser are JavaScript, so
+  what the node uses is ported (`latch-nodes-pure/src/characters/act.rs`: bindActs,
+  buildVocabulary, promptBlock, the director without an embedder, the tag parser). Offsets stay in
+  UTF-16 units and the patterns run on `latch_value::regexp` (ECMAScript, as the text nodes), so
+  emoji and odd brackets land where the browser puts them. `Date.now()` is read exactly where the
+  library reads it (a replay counts readings). `Relative(1e-12)`: the mood fades by `Math.exp`.
+  Its test flow drives Done from a Constant: a Trigger outputs nothing between presses, so Done
+  reads as unwired and every new text is a whole reply (as in the app).
+- **Text to Speech**: speaks through the host (`Net::speech_speak`, `speech_events` as the
+  utterance's callbacks, `speech_cancel`). The recorder has no `speechSynthesis` and no native host
+  has a voice yet, so it says "not supported" as such a browser does; its state machine is covered
+  by unit tests only. Kokoro reads as not agreed to (no native host loads it). A macOS voice
+  (AVSpeechSynthesizer, no permission needed) is the follow-up.
+- **Character Chat**: a library card (`sample:…`) took a frame per await natively; an answered
+  fetch now follows the asset lookup at once. That was all Talk With Boxy needed.
+- **Left (43)**: by flows, mediapipe-audio (6 flows alone), depth-estimation (3), mediapipe-face (3),
   live2d, mediapipe-hand, mediapipe-pose, text-generation each 1 alone; all wait on his model and
-  runtime calls (`RUST_LAST_62_2026-12-19.md`). Not waiting on him: speech-actions (his
-  `@hackbuild/act`, ~1000 lines of JS; half of talk-with-boxy, whose other half is text-to-speech),
-  device-motion (web only: no desktop source, no flow).
-- **Next**: Speech Actions, then the model calls with him.
+  runtime calls (`RUST_LAST_62_2026-12-19.md`). device-motion is web only (no desktop source, no
+  flow).
+- **Next**: the model calls with him; a native system voice.
 
 ## 2026-12-20: all nine OpenCV nodes natively, bit for bit (branch `rust-rework`)
 
