@@ -553,6 +553,10 @@ impl Three {
         if let Some(rig) = self.depth_meshes.remove(node) {
             self.free_depth_mesh_rig(rig);
         }
+        // Alive's (`release`), before the avatar it adds to may go.
+        if self.avatars.releases.contains_key(node) {
+            self.release_adder(node);
+        }
         // Avatar's (`release`): unregistered, then its model freed.
         if let Some(root) = self.avatars.by_node.remove(node) {
             self.release_avatar(root);
@@ -645,6 +649,7 @@ impl Three {
             .chain(self.splats.keys())
             .chain(self.depth_meshes.keys())
             .chain(self.avatars.by_node.keys())
+            .chain(self.avatars.releases.keys())
             .cloned()
             .collect();
         ids.sort();

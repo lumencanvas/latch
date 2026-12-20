@@ -10,7 +10,9 @@
 //! Natively only VRM 1.0 (see [`load`]): GLB, glTF and FBX characters are fetched as the app
 //! fetches them, then say they aren't loaded natively yet, as does a VRM with separate files.
 
+pub mod alive;
 pub mod load;
+pub mod presence;
 pub mod wardrobe;
 
 use crate::data_url::data_url;
@@ -517,7 +519,10 @@ impl Node for Avatar {
     }
 }
 
-pub const NODES: &[Ported] = &[Ported::new::<Avatar>("avatar").parity(Parity::Exact)];
+pub const NODES: &[Ported] = &[
+    Ported::new::<Avatar>("avatar").parity(Parity::Exact),
+    Ported::new::<alive::Alive>("avatar-presence").parity(Parity::Exact),
+];
 
 #[cfg(test)]
 mod tests {

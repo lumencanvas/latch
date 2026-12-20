@@ -866,6 +866,8 @@ pub struct Avatars {
     pub live: Vec<Avatar>,
     /// Each Avatar node's avatar, by its root.
     pub by_node: HashMap<String, u32>,
+    /// What each node that adds to an avatar's pose (Alive) puts back when it goes.
+    pub releases: HashMap<String, Release>,
     pub matrices: Matrices,
     frame: u64,
     updated_in: Option<u64>,
@@ -895,7 +897,33 @@ impl Avatars {
     }
 }
 
+/// What an adder puts back when it goes (Alive's `release`): its pose layer taken off, the arms
+/// it lowered back to their rest, and every expression its face wrote back to 0.
+#[derive(Debug, Clone, Default)]
+pub struct Release {
+    /// The avatar's root.
+    pub root: u32,
+    pub arms: Vec<(u32, Quat)>,
+    pub written: Vec<String>,
+}
+
 impl Three {
+    /// An adder's `release` (see [`Release`]).
+    pub fn release_adder(&mut self, node: &str) {
+        self.pose_release(node);
+        let Some(r) = self.avatars.releases.remove(node) else { return };
+        for (bone, q) in r.arms {
+            set_quat(self, bone, q);
+        }
+        if let Some(a) = self.avatars.of(&super::handle(r.root))
+            && let Some(m) = a.vrm.expressions.as_mut()
+        {
+            for name in &r.written {
+                m.set_value(name, 0.0);
+            }
+        }
+    }
+
     /// `unregisterAvatar(h)` and `h.avatar.dispose()`: out of the table, its objects freed.
     pub fn release_avatar(&mut self, root: u32) {
         self.avatars.unregister(root);

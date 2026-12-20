@@ -1,0 +1,156 @@
+{
+  "format": "latch-flow",
+  "formatVersion": 2,
+  "flow": {
+    "id": "main",
+    "name": "main",
+    "nodes": [
+      {
+        "id": "boxy",
+        "type": "avatar",
+        "version": 1,
+        "controls": {
+          "url": "/samples/avatar-demo.vrm"
+        }
+      },
+      {
+        "id": "wave",
+        "type": "lfo",
+        "version": 1,
+        "controls": {
+          "frequency": 0.5,
+          "amplitude": 2,
+          "waveform": "sine"
+        }
+      },
+      {
+        "id": "alive",
+        "type": "avatar-presence",
+        "version": 1,
+        "controls": {}
+      }
+    ],
+    "edges": [
+      {
+        "id": "e0",
+        "from": "boxy:object",
+        "to": "alive:object"
+      },
+      {
+        "id": "e1",
+        "from": "wave:value",
+        "to": "alive:lookX"
+      }
+    ],
+    "description": "Boxy kept alive: arms down, breathing, blinking and looking about, the look point swinging side to side; then a mood, Think mode, arms left up, no blinks, no looking, a mood typed with spaces and capitals, and the resting face again."
+  },
+  "layout": {
+    "nodes": {}
+  },
+  "testScript": [
+    {
+      "frame": 30,
+      "set": [
+        "alive",
+        "mood",
+        "happy"
+      ]
+    },
+    {
+      "frame": 36,
+      "set": [
+        "alive",
+        "amount",
+        1
+      ]
+    },
+    {
+      "frame": 44,
+      "set": [
+        "alive",
+        "mode",
+        "think"
+      ]
+    },
+    {
+      "frame": 60,
+      "set": [
+        "alive",
+        "armsDown",
+        false
+      ]
+    },
+    {
+      "frame": 66,
+      "set": [
+        "alive",
+        "armsDown",
+        true
+      ]
+    },
+    {
+      "frame": 72,
+      "set": [
+        "alive",
+        "blink",
+        false
+      ]
+    },
+    {
+      "frame": 80,
+      "set": [
+        "alive",
+        "look",
+        false
+      ]
+    },
+    {
+      "frame": 86,
+      "set": [
+        "alive",
+        "breathe",
+        false
+      ]
+    },
+    {
+      "frame": 92,
+      "set": [
+        "alive",
+        "mood",
+        " Sad "
+      ]
+    },
+    {
+      "frame": 98,
+      "set": [
+        "alive",
+        "blink",
+        true
+      ]
+    },
+    {
+      "frame": 100,
+      "set": [
+        "alive",
+        "look",
+        true
+      ]
+    },
+    {
+      "frame": 104,
+      "set": [
+        "alive",
+        "mood",
+        ""
+      ]
+    },
+    {
+      "frame": 108,
+      "set": [
+        "alive",
+        "mode",
+        "talk"
+      ]
+    }
+  ]
+}

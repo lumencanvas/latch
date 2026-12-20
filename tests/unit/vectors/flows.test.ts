@@ -312,10 +312,10 @@ function flowsToRecord(): Array<{ name: string; source: string; doc: FlowFile; f
 
 /**
  * Nodes whose loads run to their end within the frame they start (their executor settled after
- * it, as an audio node's is): 3D Model and Gaussian Splat, whose files the site answers at once,
- * have them by the next frame, as a native run does.
+ * it, as an audio node's is): 3D Model, Gaussian Splat and Avatar, whose files the site answers at
+ * once, have them by the next frame, as a native run does.
  */
-const MODEL_NODES = new Set(['gltf-loader', 'splat-3d'])
+const MODEL_NODES = new Set(['gltf-loader', 'splat-3d', 'avatar'])
 
 /**
  * A file three's loaders fetch: one of the site's (public/), or a 404; a `data:` one (a glTF's

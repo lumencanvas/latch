@@ -31,6 +31,7 @@
   "audio-output",
   "audio-player",
   "avatar",
+  "avatar-presence",
   "batch",
   "beat-detect",
   "bellows-beatbox",

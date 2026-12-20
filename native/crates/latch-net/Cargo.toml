@@ -21,6 +21,8 @@ spark-lib = { git = "https://github.com/sparkjsdev/spark", rev = "ffe210dc0a45d0
 anyhow = "1"
 # Character Chat's cards (V1 to V3, JSON, PNG and CHARX): his crate, as the app's wasm.
 hackbuild-character.workspace = true
+# Alive's springs, samplers and seeded random numbers: his crate, as @hackbuild/organic.
+hackbuild-organic.workspace = true
 serde_json = { workspace = true, optional = true }
 rumqttc = { version = "0.25", default-features = false, features = ["websocket", "use-rustls-no-provider"], optional = true }
 # HTTP Request's direct URLs.
