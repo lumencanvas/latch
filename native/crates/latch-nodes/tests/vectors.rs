@@ -118,7 +118,16 @@ fn replay() {
     let mut stats: BTreeMap<String, Stats> = BTreeMap::new();
     let mut failures: Vec<String> = Vec::new();
 
-    let mut nodes: Vec<_> = fs::read_dir(&dir).unwrap().flatten().filter(|e| e.path().is_dir()).collect();
+    // LATCH_REPLAY_ONLY=a,b replays just those nodes (while working on them); the checks that
+    // every node has vectors are skipped then.
+    let only: Option<Vec<String>> =
+        std::env::var("LATCH_REPLAY_ONLY").ok().map(|v| v.split(',').map(str::to_owned).collect());
+    let mut nodes: Vec<_> = fs::read_dir(&dir)
+        .unwrap()
+        .flatten()
+        .filter(|e| e.path().is_dir())
+        .filter(|e| only.as_ref().is_none_or(|o| o.iter().any(|n| e.file_name() == n.as_str())))
+        .collect();
     nodes.sort_by_key(|e| e.file_name());
     for node_dir in nodes {
         let id = node_dir.file_name().to_string_lossy().into_owned();
@@ -439,6 +448,9 @@ fn replay() {
             failures.len(),
             shown.iter().map(|s| s.as_str()).collect::<Vec<_>>().join("\n")
         );
+    }
+    if only.is_some() {
+        return;
     }
     for p in ported().filter(|p| p.by_flows.is_none()) {
         let replayed = stats.get(p.id).map_or(0, |s| s.frames);

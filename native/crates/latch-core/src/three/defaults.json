@@ -110,7 +110,26 @@
   ],
   "visible": true,
   "castShadow": false,
-  "receiveShadow": false
+  "receiveShadow": false,
+  "bindMode": "attached",
+  "bindMatrix": [
+   1,
+   0,
+   0,
+   0,
+   0,
+   1,
+   0,
+   0,
+   0,
+   0,
+   1,
+   0,
+   0,
+   0,
+   0,
+   1
+  ]
  },
  "Bone": {
   "kind": "Bone",

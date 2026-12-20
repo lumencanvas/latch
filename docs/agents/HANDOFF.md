@@ -39,6 +39,11 @@ motion-ink, ghost-presence).
   Two are equivalent by construction: Farneback's update stripes (the blur reads further back
   than a stripe rewrites), and MOG2's prune threshold against zero (a mode under the prior is
   pruned a frame later from the weakest slot, which a new mode takes either way).
+- **Recorder trap**: the flows recorder never Plays a flow, so start hooks don't run between flows.
+  The OpenCV executor's disposed guard (cleared only by its start hook) carried one flow's Stop
+  into the next flow's nodes (same `sn-*` ids) and dropped every answer. Recording one flow at a
+  time hides this; CI records all in one run. The recorder now clears it per flow. Any new
+  module-level guard keyed by node id needs the same.
 - **The OpenCV source** used was a sparse clone (core, imgproc, video) in the scratchpad, deleted
   after; `git clone --depth 1 --branch 4.9.0 --filter=blob:none --sparse` gets it again.
 

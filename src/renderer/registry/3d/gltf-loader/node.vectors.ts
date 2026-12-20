@@ -392,6 +392,65 @@ const triangle = (extra: Record<string, unknown> = {}) => {
   })
 }
 
+/**
+ * `morphs.gltf`: morph targets each way three reads them. A target without one kind the others
+ * have takes the base attribute in its place; colour targets; names (`extras.targetNames`) and
+ * starting weights on one mesh, neither on the other; two primitives (a group of meshes), the
+ * second with targets of its own. Node weights over the mesh's (more of them than targets), and
+ * a weights animation on the group's meshes.
+ */
+const morphs = () => {
+  const b = new Bytes()
+  b.add('f32', [0, 0, 0, 1, 0, 0, 0, 1, 0]) // 0: positions
+  b.add('f32', [0, 0, 1, 0, 0, 1, 0, 0, 1]) // 1: normals
+  b.add('f32', [0, 0.5, 0, 0.25, 0, 0, 0, 0, -1]) // 2: position offsets
+  b.add('f32', [0, 1, 0, 1, 0, 0, 0, 0, 1]) // 3: normal offsets
+  b.add('f32', [1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 1, 1]) // 4: colours
+  b.add('f32', [0, 0, 0.5, 0, 0.5, 0, 0, 0, 0, 0, 0, 0]) // 5: colour offsets
+  b.add('f32', [0, 1]) // 6: key times
+  b.add('f32', [0.2, 0.9]) // 7: weights at them
+  const v3 = (i: number) => ({ bufferView: i, componentType: 5126, count: 3, type: 'VEC3' })
+  return JSON.stringify({
+    asset: { version: '2.0' },
+    scenes: [{ nodes: [0, 1, 2] }],
+    nodes: [
+      { name: 'Face', mesh: 0 },
+      { name: 'Plain', mesh: 1, translation: [2, 0, 0], weights: [0.1, 0.2, 0.3, 0.4] },
+      { name: 'Pair', mesh: 2, translation: [4, 0, 0], weights: [0.75] },
+    ],
+    meshes: [
+      {
+        name: 'Face',
+        weights: [0.25, 0.5],
+        extras: { targetNames: ['smile', 'frown'] },
+        primitives: [{ attributes: { POSITION: 0, NORMAL: 1 }, targets: [{ POSITION: 2 }, { NORMAL: 3 }] }],
+      },
+      { primitives: [{ attributes: { POSITION: 0, COLOR_0: 4 }, targets: [{ COLOR_0: 5 }, { POSITION: 2, COLOR_0: 5 }, { POSITION: 2 }] }] },
+      {
+        name: 'Pair',
+        weights: [1],
+        primitives: [
+          { attributes: { POSITION: 0 }, targets: [{ POSITION: 2 }] },
+          { attributes: { POSITION: 0, NORMAL: 1 }, targets: [{ NORMAL: 3, POSITION: 2 }], mode: 4 },
+        ],
+      },
+    ],
+    animations: [{ name: 'Blink', samplers: [{ input: 6, output: 7 }], channels: [{ sampler: 0, target: { node: 2, path: 'weights' } }] }],
+    accessors: [
+      v3(0),
+      v3(1),
+      v3(2),
+      v3(3),
+      { bufferView: 4, componentType: 5126, count: 3, type: 'VEC4' },
+      { bufferView: 5, componentType: 5126, count: 3, type: 'VEC4' },
+      { bufferView: 6, componentType: 5126, count: 2, type: 'SCALAR', min: [0], max: [1] },
+      { bufferView: 7, componentType: 5126, count: 2, type: 'SCALAR' },
+    ],
+    bufferViews: [36, 36, 36, 36, 48, 48, 8, 8].map((byteLength, i, all) => ({ buffer: 0, byteOffset: all.slice(0, i).reduce((x, y) => x + y, 0), byteLength })),
+    buffers: [{ byteLength: b.bytes().length, uri: `data:application/octet-stream;base64,${base64(b.bytes())}` }],
+  })
+}
+
 const site = (path: string) => `/samples/${path}`
 
 /** Frames from `t`: the URL typed (fetch `n` out), then answered with `answer`. */
@@ -426,6 +485,12 @@ export default defineVectors({
       ...load(1, site('robot.glb'), 0, { file: 'public/samples/robot.glb' }),
       ...load(2, 'https://models.test/kit.gltf', 1, { body: kit(), contentType: 'model/gltf+json' }),
       { t: 2.2, inputs: {}, controls: { url: 'https://models.test/kit.gltf', format: 'gltf', scale: 0.5 } },
+    ],
+    // A VRM read as a plain glTF (its extensions aren't three's): a skinned body with morph
+    // targets for its face, then morph targets each way.
+    [
+      ...load(1, site('avatar-demo.vrm'), 0, { file: 'public/samples/avatar-demo.vrm' }, { format: 'gltf' }),
+      ...load(2, 'https://models.test/morphs.gltf', 1, { body: morphs(), contentType: 'model/gltf+json' }),
     ],
     // A GLB with a buffer of its own and one beside it (fetched once the GLB is read), then one
     // whose second buffer is missing; a 201 (not ok to three); a mode three doesn't draw; an

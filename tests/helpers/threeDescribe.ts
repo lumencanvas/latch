@@ -240,17 +240,25 @@ export function describeThree(v: object, ids: ThreeIds, enc: Enc, written = new 
       const m = applied.get(g)
       if (m) out.applied = m.elements.map((x) => enc(x))
     } else {
-      const attrs: Record<string, unknown> = {}
-      for (const [name, a] of Object.entries(g.attributes)) {
+      const attribute = (a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute) => {
         const attr = a as THREE.BufferAttribute
-        attrs[name] = { itemSize: attr.itemSize, count: attr.count, normalized: attr.normalized, array: numbers(attr.array, enc) }
+        return { itemSize: attr.itemSize, count: attr.count, normalized: attr.normalized, array: numbers(attr.array, enc) }
       }
+      const attrs: Record<string, unknown> = {}
+      for (const [name, a] of Object.entries(g.attributes)) attrs[name] = attribute(a)
       out.attributes = attrs
       if (g.index) out.index = numbers(g.index.array, enc)
       out.drawRange = [g.drawRange.start, enc(g.drawRange.count)]
       // three.quarks' batches draw this many particles of their buffer.
       if ((g as THREE.InstancedBufferGeometry).isInstancedBufferGeometry) out.instanceCount = enc((g as THREE.InstancedBufferGeometry).instanceCount)
       if (g.groups.length) out.groups = g.groups.map((gr) => [gr.start, gr.count, gr.materialIndex ?? 0])
+      // Morph targets (a glTF's): each kind's targets, and whether they're offsets.
+      if (Object.keys(g.morphAttributes).length) {
+        const morphs: Record<string, unknown> = {}
+        for (const [name, list] of Object.entries(g.morphAttributes)) morphs[name] = list.map(attribute)
+        out.morphAttributes = morphs
+        out.morphTargetsRelative = g.morphTargetsRelative
+      }
     }
     return out
   }
@@ -295,6 +303,16 @@ export function describeThree(v: object, ids: ThreeIds, enc: Enc, written = new 
     out.instanceMatrix = numbers(inst.instanceMatrix.array, enc)
     if (inst.instanceColor) out.instanceColor = numbers(inst.instanceColor.array, enc)
   }
+  // A mesh with morph targets: how much of each, and their names.
+  if (mesh.isMesh && mesh.morphTargetInfluences) {
+    out.morphTargetInfluences = mesh.morphTargetInfluences.map((x) => enc(x))
+    out.morphTargetDictionary = enc(mesh.morphTargetDictionary)
+  }
+  const skinned = o as THREE.SkinnedMesh
+  if (skinned.isSkinnedMesh) {
+    out.bindMode = skinned.bindMode
+    out.bindMatrix = skinned.bindMatrix.elements.map((x) => enc(x))
+  }
   const light = o as THREE.Light & { target?: THREE.Object3D; groundColor?: THREE.Color; shadow?: THREE.LightShadow }
   if (light.isLight) {
     pick(light, LIGHT_NUMBERS, enc, out)
@@ -322,5 +340,12 @@ export function describeThree(v: object, ids: ThreeIds, enc: Enc, written = new 
     pick(scene, SCENE_NUMBERS, enc, out)
   }
   if (o.children.length) out.children = o.children.map(d)
+  // After the children, where its bones are usually written already: the skeleton it's bound to.
+  if (skinned.isSkinnedMesh && skinned.skeleton) {
+    out.skeleton = {
+      bones: skinned.skeleton.bones.map(d),
+      boneInverses: skinned.skeleton.boneInverses.map((m) => m.elements.map((x) => enc(x))),
+    }
+  }
   return out
 }

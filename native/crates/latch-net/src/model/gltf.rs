@@ -19,9 +19,14 @@
 //! once everything is here, in the order the walk asked for them (three finishes a mesh whose
 //! textures land later after the rest, which shows only in a unique name taken twice).
 //!
-//! Not loaded natively yet, each with its own error: morph targets, Draco and meshopt
-//! compression, and what three's plugins add (lights, the material extensions, GPU instancing,
-//! WebP, AVIF and Basis images). A skin's skeleton isn't kept (nothing native draws skinning yet).
+//! Morph targets are read as `addMorphTargets` reads them, their accessors asked once the
+//! primitive's attributes are in (a mesh with them finishes a few promise steps later in three,
+//! which shows only in a unique name two meshes share). A skin's `Skeleton` is made once and
+//! bound to each skinned mesh of each node that names it.
+//!
+//! Not loaded natively yet, each with its own error: Draco and meshopt compression, and what
+//! three's plugins add (lights, the material extensions, GPU instancing, WebP, AVIF and Basis
+//! images).
 
 use latch_core::net::Picture;
 use latch_core::three::animation::{Clip, Interpolation, Track, TrackKind, TrackValues, sanitize_node_name};
@@ -573,6 +578,8 @@ impl Attrs {
 struct Geometry {
     attributes: Vec<(String, usize)>,
     index: Option<Typed>,
+    /// `morphAttributes`: each kind's targets (position, normal, color, those any target has).
+    morphs: Vec<(String, Vec<usize>)>,
 }
 
 // ── The parser ──────────────────────────────────────────────────────────────────────────────────
@@ -690,6 +697,8 @@ struct Parser<'a> {
     walked_primitives: HashSet<String>,
     camera_names: HashMap<usize, String>,
     skins: HashSet<usize>,
+    /// Morph targets' accessors, asked once their primitive's attributes have arrived.
+    late_accessors: Vec<usize>,
     buffer_asks: Vec<usize>,
     view_rank: HashMap<usize, usize>,
     // The textures asked for: the materials walked, each map slot in the order three assigns it,
@@ -726,6 +735,8 @@ struct Parser<'a> {
     camera_uses: HashMap<usize, u32>,
     nodes: HashMap<usize, u32>,
     nodes_done: HashSet<usize>,
+    /// Each skin's `Skeleton` (`{ bones, boneInverses }`), made once and shared.
+    skeletons: HashMap<usize, Value>,
 }
 
 fn json_list<'a>(doc: &'a Doc, k: &str) -> &'a [Value] {
@@ -763,6 +774,7 @@ impl<'a> Parser<'a> {
             walked_primitives: HashSet::new(),
             camera_names: HashMap::new(),
             skins: HashSet::new(),
+            late_accessors: Vec::new(),
             buffer_asks: Vec::new(),
             view_rank: HashMap::new(),
             accessor_rank: HashMap::new(),
@@ -785,6 +797,7 @@ impl<'a> Parser<'a> {
             camera_uses: HashMap::new(),
             nodes: HashMap::new(),
             nodes_done: HashSet::new(),
+            skeletons: HashMap::new(),
         };
         p.mark_defs();
         p
@@ -874,6 +887,9 @@ impl<'a> Parser<'a> {
         for c in 0..json_list(doc, "cameras").len() {
             self.walk_camera(c)?;
         }
+        for a in std::mem::take(&mut self.late_accessors) {
+            self.walk_accessor(a)?;
+        }
         Ok(())
     }
 
@@ -958,9 +974,6 @@ impl<'a> Parser<'a> {
         for p in prims {
             let p = obj(p).ok_or("a primitive isn't one")?;
             self.refuse(p)?;
-            if !matches!(field(p, "targets"), Value::Undefined) {
-                return Err("3D Model: morph targets aren't loaded natively yet".into());
-            }
             if !self.walked_primitives.insert(primitive_key(p)) {
                 continue;
             }
@@ -969,6 +982,18 @@ impl<'a> Parser<'a> {
             }
             if let Some(i) = index(field(p, "indices")) {
                 self.walk_accessor(i)?;
+            }
+            // `addMorphTargets`, once the attributes are in: each target's, kind by kind.
+            let targets = list(field(p, "targets"));
+            let has = |k: &str| targets.iter().filter_map(obj).any(|t| !matches!(field(t, k), Value::Undefined));
+            let kinds: Vec<&str> = ["POSITION", "NORMAL", "COLOR_0"].into_iter().filter(|k| has(k)).collect();
+            for t in targets {
+                let t = obj(t).ok_or("a morph target isn't one")?;
+                for k in &kinds {
+                    if let Some(a) = index(field(t, k)) {
+                        self.late_accessors.push(a);
+                    }
+                }
             }
         }
         Ok(())
@@ -1328,6 +1353,26 @@ impl<'a> Parser<'a> {
             let id = self.accessor(i)?;
             geo.index = Some(self.attrs.array(id).clone());
         }
+        // `addMorphTargets`: a target without a kind the others have takes the base attribute.
+        let targets = list(field(p, "targets"));
+        for (k, name) in [("POSITION", "position"), ("NORMAL", "normal"), ("COLOR_0", "color")] {
+            if !targets.iter().filter_map(obj).any(|t| !matches!(field(t, k), Value::Undefined)) {
+                continue;
+            }
+            let mut list = Vec::new();
+            for t in targets {
+                let t = obj(t).ok_or("a morph target isn't one")?;
+                list.push(match index(field(t, k)) {
+                    Some(a) => self.accessor(a)?,
+                    None => match geo.attributes.iter().find(|(n, _)| n == name) {
+                        Some(&(_, a)) => a,
+                        // `undefined` in the list: `updateMorphTargets` reads its name.
+                        None => return Err("Cannot read properties of undefined (reading 'name')".into()),
+                    },
+                });
+            }
+            geo.morphs.push((name.to_owned(), list));
+        }
         self.geometries.push(geo);
         let g = self.geometries.len() - 1;
         self.primitives.insert(key, g);
@@ -1361,7 +1406,12 @@ impl<'a> Parser<'a> {
         }
         let attrs = self.geometries[g].attributes.clone();
         let attributes = attrs.into_iter().map(|(n, a)| (n, self.attrs.clone_attr(a))).collect();
-        self.geometries.push(Geometry { attributes, index: Some(index_array(out)) });
+        let morphs = self.geometries[g].morphs.clone();
+        let morphs = morphs
+            .into_iter()
+            .map(|(n, list)| (n, list.into_iter().map(|a| self.attrs.clone_attr(a)).collect()))
+            .collect();
+        self.geometries.push(Geometry { attributes, index: Some(index_array(out)), morphs });
         self.geometries.len() - 1
     }
 
@@ -1384,6 +1434,20 @@ impl<'a> Parser<'a> {
             buffers.insert("index".into(), Value::array(index.values.iter().map(|x| Value::Num(*x)).collect()));
         }
         item.set("drawRange", Value::array(vec![Value::Num(0.0), Value::Num(f64::INFINITY)]));
+        if !geo.morphs.is_empty() {
+            let mut morphs = Map::new();
+            let mut morph_buffers = Map::new();
+            for (name, list) in &geo.morphs {
+                morphs.insert(name.clone(), Value::array(list.iter().map(|a| self.attrs.described(*a)).collect()));
+                morph_buffers.insert(
+                    name.clone(),
+                    Value::array(list.iter().map(|a| Value::f32s(self.attrs.floats(*a))).collect()),
+                );
+            }
+            item.set("morphAttributes", Value::object(morphs));
+            item.set("morphTargetsRelative", Value::Bool(true));
+            buffers.insert("morph".into(), Value::object(morph_buffers));
+        }
         item.set("buffers", Value::object(buffers));
         let id = three.insert(item);
         self.geometry_items.insert(g, id);
@@ -1747,6 +1811,36 @@ impl<'a> Parser<'a> {
                 item.set("geometry", handle(geometry));
                 item.set("material", handle(material));
             }
+            // `updateMorphTargets(mesh, meshDef)`, on a mesh (three's `isMesh`) with morph targets.
+            if matches!(kind, "Mesh" | "SkinnedMesh")
+                && let Some((_, first)) = self.geometries[g].morphs.first()
+            {
+                let mut influences: Vec<Value> = vec![Value::Num(0.0); first.len()];
+                let mut dict = Map::new();
+                for i in 0..first.len() {
+                    dict.insert(i.to_string(), Value::Num(i as f64));
+                }
+                for (i, w) in list(field(md, "weights")).iter().enumerate() {
+                    match influences.get_mut(i) {
+                        Some(slot) => *slot = w.clone(),
+                        None => influences.push(w.clone()),
+                    }
+                }
+                if let Value::Object(e) = field(md, "extras")
+                    && let Some(Value::Array(names)) = e.get("targetNames")
+                    && names.len() == influences.len()
+                {
+                    dict = Map::new();
+                    for (i, n) in names.iter().enumerate() {
+                        // An object's keys are strings: `dict[name] = i`.
+                        dict.insert(to_js_string(n), Value::Num(i as f64));
+                    }
+                }
+                if let Some(item) = three.get_mut(id) {
+                    item.set("morphTargetInfluences", Value::array(influences));
+                    item.set("morphTargetDictionary", Value::object(dict));
+                }
+            }
             meshes.push(id);
         }
         let out = if meshes.len() == 1 {
@@ -1874,10 +1968,29 @@ impl<'a> Parser<'a> {
             let object = self.mesh(three, m)?;
             let refs = self.mesh_refs.get(&m).copied().unwrap_or(0);
             let uses = self.mesh_uses.entry(m).or_default();
-            objects.push(Self::node_ref(three, refs, uses, object));
-            if !list(field(nd, "weights")).is_empty() {
-                // `o.morphTargetInfluences[i] = w`: a mesh with no morph targets has none.
-                return Err("Cannot set properties of undefined (setting '0')".into());
+            let object = Self::node_ref(three, refs, uses, object);
+            objects.push(object);
+            let weights = list(field(nd, "weights"));
+            if !matches!(field(nd, "weights"), Value::Undefined) {
+                // The node's weights over each mesh's (`o.morphTargetInfluences[i] = w`).
+                for o in subtree(three, object) {
+                    let Some(item) = three.get_mut(o) else { continue };
+                    if !matches!(item.kind.as_str(), "Mesh" | "SkinnedMesh" | "InstancedMesh") {
+                        continue;
+                    }
+                    let mut influences = match item.get("morphTargetInfluences") {
+                        Value::Array(xs) => xs.to_vec(),
+                        _ if weights.is_empty() => continue,
+                        _ => return Err("Cannot set properties of undefined (setting '0')".into()),
+                    };
+                    for (i, w) in weights.iter().enumerate() {
+                        match influences.get_mut(i) {
+                            Some(slot) => *slot = w.clone(),
+                            None => influences.push(w.clone()),
+                        }
+                    }
+                    item.set("morphTargetInfluences", Value::array(influences));
+                }
             }
         }
         if let Some(c) = camera {
@@ -1961,6 +2074,18 @@ impl<'a> Parser<'a> {
         for c in list(field(nd, "children")) {
             children.push(self.node(three, index(c).ok_or("a node's child isn't one")?)?);
         }
+        // Its skin: each skinned mesh in it (its children not added yet) bound to the skeleton,
+        // with the identity as its bind matrix (the default already).
+        if let Some(s) = index(field(nd, "skin")) {
+            let skeleton = self.skeleton(three, s)?;
+            for o in subtree(three, node) {
+                if let Some(item) = three.get_mut(o)
+                    && item.kind == "SkinnedMesh"
+                {
+                    item.set("skeleton", skeleton.clone());
+                }
+            }
+        }
         for c in children {
             if let Some(p) = three.parent(c) {
                 three.remove(p, c);
@@ -1968,6 +2093,45 @@ impl<'a> Parser<'a> {
             three.add(node, c);
         }
         Ok(node)
+    }
+
+    /// `loadSkin(i)`: its joints' objects as bones, each with its inverse bind matrix (the
+    /// identity without any).
+    fn skeleton(&mut self, three: &mut Three, s: usize) -> Result<Value, String> {
+        if let Some(v) = self.skeletons.get(&s) {
+            return Ok(v.clone());
+        }
+        let sd = def(self.doc, "skins", s)?;
+        let inverses = match index(field(sd, "inverseBindMatrices")) {
+            Some(a) => Some(self.accessor(a)?),
+            None => None,
+        };
+        let mut bones = Vec::new();
+        let mut boneinv = Vec::new();
+        for (i, j) in list(field(sd, "joints")).iter().enumerate() {
+            let joint = self.node_object(three, index(j).ok_or("a joint isn't one")?)?;
+            bones.push(handle(joint));
+            let m: Vec<Value> = match inverses {
+                // `mat.fromArray(array, i * 16)`.
+                Some(a) => {
+                    let t = self.attrs.array(a);
+                    (0..16)
+                        .map(|k| {
+                            let at = i * 16 + k;
+                            if at < t.values.len() { Value::Num(t.get(at)) } else { Value::Undefined }
+                        })
+                        .collect()
+                }
+                None => math::IDENTITY.iter().map(|x| Value::Num(*x)).collect(),
+            };
+            boneinv.push(Value::array(m));
+        }
+        let mut m = Map::new();
+        m.insert("bones".into(), Value::array(bones));
+        m.insert("boneInverses".into(), Value::array(boneinv));
+        let v = Value::object(m);
+        self.skeletons.insert(s, v.clone());
+        Ok(v)
     }
 
     /// `loadAnimation(i)`.
@@ -1996,9 +2160,27 @@ impl<'a> Parser<'a> {
                 Some("weights") => "morphTargetInfluences",
                 _ => "undefined",
             };
-            // A weights track goes to each mesh with morph targets under the node: none here.
-            let targets: Vec<String> =
-                if property == "morphTargetInfluences" { Vec::new() } else { vec![object_name(three, node)] };
+            // A weights track goes to the node if it has morph targets, and to a group's meshes
+            // that do (a mesh of several primitives).
+            let targets: Vec<String> = if property == "morphTargetInfluences" {
+                let has = |three: &Three, o: u32| {
+                    three.get(o).is_some_and(|it| it.props.contains_key("morphTargetInfluences"))
+                };
+                let mut morphed = Vec::new();
+                if has(three, node) {
+                    morphed.push(node);
+                }
+                if three.get(node).is_some_and(|it| it.kind == "Group") {
+                    for c in three.get(node).map(|it| it.children.clone()).unwrap_or_default() {
+                        if has(three, c) {
+                            morphed.push(c);
+                        }
+                    }
+                }
+                morphed.into_iter().map(|o| object_name(three, o)).collect()
+            } else {
+                vec![object_name(three, node)]
+            };
             let kind = match property {
                 "morphTargetInfluences" => TrackKind::Number,
                 "quaternion" => TrackKind::Quaternion,
@@ -2066,10 +2248,20 @@ fn index_array(values: Vec<f64>) -> Typed {
 
 /// `createPrimitiveKey(primitive)`.
 fn primitive_key(p: &Map) -> String {
-    let mut keys: Vec<(&String, &Value)> = obj(field(p, "attributes")).into_iter().flatten().collect();
+    let attrs = attributes_key(field(p, "attributes"));
+    let mut key = format!("{}:{attrs}:{}", key_part(field(p, "indices")), key_part(field(p, "mode")));
+    for t in list(field(p, "targets")) {
+        key.push(':');
+        key.push_str(&attributes_key(t));
+    }
+    key
+}
+
+/// `createAttributesKey(attributes)`: its keys sorted, each `key:value;`.
+fn attributes_key(v: &Value) -> String {
+    let mut keys: Vec<(&String, &Value)> = obj(v).into_iter().flatten().collect();
     keys.sort_by(|a, b| a.0.encode_utf16().cmp(b.0.encode_utf16()));
-    let attrs: String = keys.iter().map(|(k, v)| format!("{k}:{};", key_part(v))).collect();
-    format!("{}:{attrs}:{}", key_part(field(p, "indices")), key_part(field(p, "mode")))
+    keys.iter().map(|(k, v)| format!("{k}:{};", key_part(v))).collect()
 }
 
 /// `assignExtrasToUserData(object, def)`.
@@ -2300,4 +2492,17 @@ fn build_parts(
         stack.extend(item.children.iter().copied());
     }
     Ok(scene)
+}
+
+/// `object.traverse`'s order: the object, then each child's subtree.
+fn subtree(three: &Three, root: u32) -> Vec<u32> {
+    let mut out = Vec::new();
+    let mut stack = vec![root];
+    while let Some(o) = stack.pop() {
+        out.push(o);
+        if let Some(it) = three.get(o) {
+            stack.extend(it.children.iter().rev());
+        }
+    }
+    out
 }

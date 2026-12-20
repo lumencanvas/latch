@@ -204,7 +204,17 @@ impl Three {
         }
 
         if it.is_geometry() {
-            for k in ["parameters", "applied", "attributes", "index", "drawRange", "instanceCount", "groups"] {
+            for k in [
+                "parameters",
+                "applied",
+                "attributes",
+                "index",
+                "drawRange",
+                "instanceCount",
+                "groups",
+                "morphAttributes",
+                "morphTargetsRelative",
+            ] {
                 if let Some(v) = it.props.get(k) {
                     put(&mut out, k, v);
                 }
@@ -288,6 +298,12 @@ impl Three {
                 None => {}
             }
         }
+        // Morph targets' weights and names; a skinned mesh's bind.
+        for k in ["morphTargetInfluences", "morphTargetDictionary", "bindMode", "bindMatrix"] {
+            if let Some(v) = it.props.get(k) {
+                put(&mut out, k, v);
+            }
+        }
         if it.is_light() {
             pick(&mut out, &LIGHT_NUMBERS);
             for k in ["color", "groundColor", "target", "shadow"] {
@@ -316,6 +332,18 @@ impl Three {
         if !it.children.is_empty() {
             let children = it.children.iter().map(|c| self.describe(*c, ids, written)).collect();
             out.insert("children".into(), Value::array(children));
+        }
+        // After the children, where its bones are usually written already: the skeleton it's
+        // bound to, `{ bones: [handles], boneInverses }`.
+        if let Value::Object(sk) = it.get("skeleton") {
+            let mut m = Map::new();
+            let bones = match sk.get("bones") {
+                Some(Value::Array(bs)) => bs.iter().map(|b| d(b, ids, written)).collect(),
+                _ => Vec::new(),
+            };
+            m.insert("bones".into(), Value::array(bones));
+            m.insert("boneInverses".into(), sk.get("boneInverses").cloned().unwrap_or(Value::array(Vec::new())));
+            out.insert("skeleton".into(), Value::object(m));
         }
         Value::object(out)
     }
