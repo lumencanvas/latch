@@ -1,7 +1,7 @@
 //! Inputs whose executors only read their own controls (the UI writes them):
 //! src/renderer/engine/executors/input.ts; Key Input and Mouse & Touch, which read the host's
-//! window; Clock, which reads the clock; and File Open, which reads a picked file. Location
-//! waits for its service.
+//! window; Clock, which reads the clock; File Open, which reads a picked file; and XR Input, which reads
+//! no session (none runs natively yet). Location waits for its service.
 
 use latch_core::registry::Ported;
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
@@ -13,6 +13,7 @@ pub mod file_open;
 pub mod key_input;
 pub mod pointer;
 pub mod trigger;
+pub mod xr_input;
 
 /// A control as it is, or `fallback` when unset.
 fn raw(ctx: &Ctx<'_>, id: &str, fallback: Value) -> Value {
@@ -115,4 +116,5 @@ pub const NODES: &[&[Ported]] = &[
     file_open::NODES,
     key_input::NODES,
     pointer::NODES,
+    xr_input::NODES,
 ];
