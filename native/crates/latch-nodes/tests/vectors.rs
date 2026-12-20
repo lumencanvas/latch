@@ -292,6 +292,12 @@ fn replay() {
                     }
                     // The flow holding the node, as the story set the flows store (none: not reached).
                     let flow = net.flow.clone();
+                    // A story run with the engine's frame hooks (`hooks`): `beginFrame` before the
+                    // node, `endFrame` once its outputs are described.
+                    let hooks = frame["hooks"] == json!(true);
+                    if hooks {
+                        shared.begin_frame();
+                    }
                     let env = Env {
                         delta_time: num(&frame["dt"]),
                         total_time: num(&frame["t"]),
@@ -354,6 +360,9 @@ fn replay() {
                         (None, Ok(out)) => compare_outputs(&frame["out"], out, p),
                     };
                     let calls = net.compare_calls(frame, p.parity);
+                    if hooks {
+                        shared.end_frame();
+                    }
                     let outcome = match fed.or_else(|| draws.mismatch()).or_else(|| clock.mismatch()) {
                         Some(m) => Err(m),
                         None => match (outcome, calls) {

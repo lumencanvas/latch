@@ -75,31 +75,36 @@ pub struct Doc {
 }
 
 impl Doc {
+    /// The file's JSON.
+    pub fn json(&self) -> &Map {
+        &self.json
+    }
+
     /// A GLB with a binary chunk: buffer 0 is its own.
     pub fn has_body(&self) -> bool {
         self.body.is_some()
     }
 }
 
-fn obj(v: &Value) -> Option<&Map> {
+pub(crate) fn obj(v: &Value) -> Option<&Map> {
     match v {
         Value::Object(m) => Some(m),
         _ => None,
     }
 }
 
-fn field<'a>(m: &'a Map, k: &str) -> &'a Value {
+pub(crate) fn field<'a>(m: &'a Map, k: &str) -> &'a Value {
     m.get(k).unwrap_or(&UNDEFINED)
 }
 
-fn list(v: &Value) -> &[Value] {
+pub(crate) fn list(v: &Value) -> &[Value] {
     match v {
         Value::Array(xs) => xs,
         _ => &[],
     }
 }
 
-fn text(v: &Value) -> Option<&str> {
+pub(crate) fn text(v: &Value) -> Option<&str> {
     match v {
         Value::Str(s) => Some(s),
         _ => None,
@@ -107,7 +112,7 @@ fn text(v: &Value) -> Option<&str> {
 }
 
 /// `v` as an index into a list (`json.nodes[i]`): a whole number.
-fn index(v: &Value) -> Option<usize> {
+pub(crate) fn index(v: &Value) -> Option<usize> {
     let n = v.as_num()?;
     (n >= 0.0 && n.fract() == 0.0).then_some(n as usize)
 }
@@ -556,6 +561,22 @@ impl Attrs {
         let n = self.count(a) as usize;
         let size = self.attrs[a].item_size;
         (0..n).flat_map(|i| (0..size).map(move |c| (i, c))).map(|(i, c)| self.get(a, i, c) as f32).collect()
+    }
+
+    /// `attribute.clone()` with no buffer to clone onto: a plain attribute of the values (an
+    /// interleaved one's read out of its buffer).
+    fn clone_plain(&mut self, a: usize) -> usize {
+        let at = self.attrs[a].clone();
+        let n = self.count(a) as usize;
+        let t = self.array(a);
+        let mut values = Vec::with_capacity(n * at.item_size);
+        for i in 0..n {
+            for c in 0..at.item_size {
+                values.push(t.get(self.slot(a, i, c)));
+            }
+        }
+        let typed = Typed { comp: t.comp, values };
+        self.add(Attr { data: Data::Plain(typed), ..at })
     }
 
     /// `attribute.clone(data)`, as `BufferGeometry.copy` clones one: a copy, an interleaved one
@@ -1420,20 +1441,31 @@ impl<'a> Parser<'a> {
         if let Some(&id) = self.geometry_items.get(&g) {
             return id;
         }
+        let mut item = Item { kind: "BufferGeometry".into(), props: Map::new(), parent: None, children: Vec::new() };
+        self.describe_geometry(&mut item, g);
+        let id = three.insert(item);
+        self.geometry_items.insert(g, id);
+        id
+    }
+
+    /// Geometry `g`'s attributes, index, draw range and morphs written onto its item, with the
+    /// values whole (`buffers`) beside the description.
+    fn describe_geometry(&self, item: &mut Item, g: usize) {
         let geo = &self.geometries[g];
         let (mut attrs, mut buffers) = (Map::new(), Map::new());
         for (name, a) in &geo.attributes {
             attrs.insert(name.clone(), self.attrs.described(*a));
             buffers.insert(name.clone(), Value::f32s(self.attrs.floats(*a)));
         }
-        let mut item = Item { kind: "BufferGeometry".into(), props: Map::new(), parent: None, children: Vec::new() };
         item.set("attributes", Value::object(attrs));
         if let Some(index) = &geo.index {
             item.set("index", index.described());
             // Kept whole for Pick (the description hashes a long one).
             buffers.insert("index".into(), Value::array(index.values.iter().map(|x| Value::Num(*x)).collect()));
         }
-        item.set("drawRange", Value::array(vec![Value::Num(0.0), Value::Num(f64::INFINITY)]));
+        if !item.props.contains_key("drawRange") {
+            item.set("drawRange", Value::array(vec![Value::Num(0.0), Value::Num(f64::INFINITY)]));
+        }
         if !geo.morphs.is_empty() {
             let mut morphs = Map::new();
             let mut morph_buffers = Map::new();
@@ -1449,9 +1481,6 @@ impl<'a> Parser<'a> {
             buffers.insert("morph".into(), Value::object(morph_buffers));
         }
         item.set("buffers", Value::object(buffers));
-        let id = three.insert(item);
-        self.geometry_items.insert(g, id);
-        id
     }
 
     /// `loadMaterial(i)`.
@@ -2218,6 +2247,266 @@ impl<'a> Parser<'a> {
         }
         Ok(Clip::new(name, tracks))
     }
+
+    // ── fromVrm (three-vrm's VRMUtils) ────────────────────────────────────────────────────────────
+
+    /// The geometry made as `id` (its index in `geometries`).
+    fn geometry_of(&self, id: u32) -> Option<usize> {
+        self.geometry_items.iter().find(|(_, item)| **item == id).map(|(g, _)| *g)
+    }
+
+    /// `VRMUtils.removeUnnecessaryVertices`: an indexed mesh whose index leaves vertices out gets
+    /// a geometry of the drawn ones only. Not done natively yet: such a model fails to load.
+    fn unused_vertices(&self, three: &Three, scene: u32) -> Result<(), String> {
+        for o in subtree(three, scene) {
+            let Some(item) = three.get(o) else { continue };
+            if !matches!(item.kind.as_str(), "Mesh" | "SkinnedMesh" | "InstancedMesh") {
+                continue;
+            }
+            let Some(g) = id_of(item.get("geometry")).and_then(|id| self.geometry_of(id)) else { continue };
+            let geo = &self.geometries[g];
+            let Some(index) = &geo.index else { continue };
+            let Some(&(_, position)) = geo.attributes.iter().find(|(n, _)| n == "position") else {
+                return Err("Cannot read properties of undefined (reading 'count')".into());
+            };
+            let count = self.attrs.count(position);
+            let mut used = HashSet::new();
+            for v in &index.values {
+                used.insert(v.to_bits());
+            }
+            if used.len() as f64 != count {
+                return Err("Avatar: a model with vertices it doesn't draw isn't loaded natively yet".into());
+            }
+        }
+        Ok(())
+    }
+
+    /// `VRMUtils.combineSkeletons`: the skinned meshes' bones that carry weight gathered into as
+    /// few skeletons as their inverse bind matrices allow (equal within 1e-4), each mesh's skin
+    /// indices renumbered onto its new skeleton (a copy per skin-index attribute, old skeleton
+    /// and new), and each mesh bound to its new skeleton with the identity as its bind matrix.
+    fn combine_skeletons(&mut self, three: &mut Three, scene: u32) -> Result<(), String> {
+        let meshes: Vec<u32> = subtree(three, scene)
+            .into_iter()
+            .filter(|&o| three.get(o).is_some_and(|i| i.kind == "SkinnedMesh"))
+            .collect();
+        // A geometry two skinned meshes share: the second gets a shallow copy (the same attributes).
+        let mut geometries: Vec<usize> = Vec::new();
+        let mut geometry_of_mesh: HashMap<u32, usize> = HashMap::new();
+        for &m in &meshes {
+            let id = three.get(m).and_then(|i| id_of(i.get("geometry")));
+            let Some(mut g) = id.and_then(|id| self.geometry_of(id)) else {
+                return Err("Cannot read properties of undefined (reading 'getAttribute')".into());
+            };
+            if geometries.contains(&g) {
+                let copy = self.geometries[g].clone();
+                self.geometries.push(copy);
+                let ng = self.geometries.len() - 1;
+                let original = id.and_then(|id| three.get(id)).cloned();
+                let Some(mut item) = original else { continue };
+                item.parent = None;
+                item.children.clear();
+                let nid = three.insert(item);
+                self.geometry_items.insert(ng, nid);
+                if let Some(it) = three.get_mut(m) {
+                    it.set("geometry", handle(nid));
+                }
+                g = ng;
+            }
+            geometries.push(g);
+            geometry_of_mesh.insert(m, g);
+        }
+        let attribute = |geo: &Geometry, name: &str| geo.attributes.iter().find(|(n, _)| n == name).map(|(_, a)| *a);
+        // Each (skin index, skin weight) pair's indices that carry weight, in the order met.
+        let mut used: HashMap<(usize, usize), Vec<f64>> = HashMap::new();
+        for &g in &geometries {
+            let geo = &self.geometries[g];
+            let (Some(si), Some(sw)) = (attribute(geo, "skinIndex"), attribute(geo, "skinWeight")) else {
+                return Err("Cannot read properties of undefined (reading 'count')".into());
+            };
+            let size = self.attrs.attrs[si].item_size;
+            let mut seen: Vec<f64> = Vec::new();
+            for i in 0..self.attrs.count(si) as usize {
+                for j in 0..size {
+                    let index = self.attrs.get(si, i, j);
+                    if self.attrs.get(sw, i, j) != 0.0
+                        && !seen.iter().any(|x| strict_eq(&Value::Num(*x), &Value::Num(index)))
+                    {
+                        seen.push(index);
+                    }
+                }
+            }
+            used.insert((si, sw), seen);
+        }
+        // Each mesh's bones that carry weight, with their inverses (`listUsedBones`).
+        type Bones = Vec<(Value, Value)>;
+        let skeleton_of = |three: &Three, m: u32| -> Result<(Vec<Value>, Vec<Value>), String> {
+            let sk = three.get(m).map(|i| i.get("skeleton").clone()).unwrap_or(Value::Undefined);
+            let Value::Object(sk) = sk else {
+                return Err("Cannot read properties of undefined (reading 'bones')".into());
+            };
+            Ok((list(field(&sk, "bones")).to_vec(), list(field(&sk, "boneInverses")).to_vec()))
+        };
+        let at = |xs: &[Value], i: f64| -> Value {
+            if i >= 0.0 && i.fract() == 0.0 && (i as usize) < xs.len() {
+                xs[i as usize].clone()
+            } else {
+                Value::Undefined
+            }
+        };
+        let mut per_mesh: Vec<(u32, Bones)> = Vec::new();
+        for &m in &meshes {
+            let geo = &self.geometries[geometry_of_mesh[&m]];
+            let key = (attribute(geo, "skinIndex").unwrap_or(0), attribute(geo, "skinWeight").unwrap_or(0));
+            let (bones, inverses) = skeleton_of(three, m)?;
+            let mut map: Bones = Vec::new();
+            for &i in &used[&key] {
+                let (bone, inverse) = (at(&bones, i), at(&inverses, i));
+                match map.iter_mut().find(|(b, _)| strict_eq(b, &bone)) {
+                    Some(slot) => slot.1 = inverse,
+                    None => map.push((bone, inverse)),
+                }
+            }
+            per_mesh.push((m, map));
+        }
+        let elements = |v: &Value| -> Result<Vec<f64>, String> {
+            match v {
+                Value::Array(xs) => Ok(xs.iter().map(to_number).collect()),
+                _ => Err("Cannot read properties of undefined (reading 'elements')".into()),
+            }
+        };
+        let equal = |a: &Value, b: &Value| -> Result<bool, String> {
+            let (a, b) = (elements(a)?, elements(b)?);
+            // `Math.abs(a - b) > 1e-4` fails it: a NaN passes.
+            Ok(a.len() == b.len()
+                && a.iter().zip(&b).all(|(x, y)| (x - y).abs().partial_cmp(&1e-4) != Some(std::cmp::Ordering::Greater)))
+        };
+        let mut groups: Vec<(Bones, Vec<u32>)> = Vec::new();
+        for (m, map) in per_mesh {
+            let mut placed = false;
+            for (candidate, members) in &mut groups {
+                let mut mergeable = true;
+                for (bone, inverse) in &map {
+                    if let Some((_, c)) = candidate.iter().find(|(b, _)| strict_eq(b, bone))
+                        && !c.is_nullish()
+                        && !equal(inverse, c)?
+                    {
+                        mergeable = false;
+                        break;
+                    }
+                }
+                if mergeable {
+                    placed = true;
+                    members.push(m);
+                    for (bone, inverse) in &map {
+                        match candidate.iter_mut().find(|(b, _)| strict_eq(b, bone)) {
+                            Some(slot) => slot.1 = inverse.clone(),
+                            None => candidate.push((bone.clone(), inverse.clone())),
+                        }
+                    }
+                    break;
+                }
+            }
+            if !placed {
+                groups.push((map, vec![m]));
+            }
+        }
+        // The new skin indices, one per (skin index attribute, new skeleton, old bones).
+        let mut bone_keys: Vec<Value> = Vec::new();
+        let mut key_of = |b: &Value| -> usize {
+            match bone_keys.iter().position(|k| strict_eq(k, b)) {
+                Some(i) => i,
+                None => {
+                    bone_keys.push(b.clone());
+                    bone_keys.len() - 1
+                }
+            }
+        };
+        let mut attr_keys: Vec<usize> = Vec::new();
+        let mut cache: HashMap<String, usize> = HashMap::new();
+        let mut touched: Vec<usize> = Vec::new();
+        for (skeleton_key, (map, members)) in groups.iter().enumerate() {
+            let new_bones: Vec<Value> = map.iter().map(|(b, _)| b.clone()).collect();
+            let new_inverses: Vec<Value> = map.iter().map(|(_, i)| i.clone()).collect();
+            for &m in members {
+                let g = geometry_of_mesh[&m];
+                let si = attribute(&self.geometries[g], "skinIndex").unwrap_or(0);
+                let si_key = match attr_keys.iter().position(|&a| a == si) {
+                    Some(i) => i,
+                    None => {
+                        attr_keys.push(si);
+                        attr_keys.len() - 1
+                    }
+                };
+                let (old_bones, _) = skeleton_of(three, m)?;
+                let bones_key: Vec<String> = old_bones.iter().map(|b| key_of(b).to_string()).collect();
+                let key = format!("{si_key};{skeleton_key};{}", bones_key.join(","));
+                let new_attr = match cache.get(&key) {
+                    Some(&a) => a,
+                    None => {
+                        let a = self.attrs.clone_plain(si);
+                        // `boneOldIndexMap.set(bone, boneOldIndexMap.size)`, then each new bone's
+                        // old index to its new one.
+                        let mut old_index: Vec<(Value, f64)> = Vec::new();
+                        for b in &old_bones {
+                            let size = old_index.len() as f64;
+                            match old_index.iter_mut().find(|(k, _)| strict_eq(k, b)) {
+                                Some(slot) => slot.1 = size,
+                                None => old_index.push((b.clone(), size)),
+                            }
+                        }
+                        let mut old_to_new: Vec<(Value, f64)> = Vec::new();
+                        for (i, b) in new_bones.iter().enumerate() {
+                            let old = old_index
+                                .iter()
+                                .find(|(k, _)| strict_eq(k, b))
+                                .map_or(Value::Undefined, |(_, v)| Value::Num(*v));
+                            match old_to_new.iter_mut().find(|(k, _)| strict_eq(k, &old)) {
+                                Some(slot) => slot.1 = i as f64,
+                                None => old_to_new.push((old, i as f64)),
+                            }
+                        }
+                        let size = self.attrs.attrs[a].item_size;
+                        for i in 0..self.attrs.count(a) as usize {
+                            for j in 0..size {
+                                let old = Value::Num(self.attrs.get(a, i, j));
+                                let new =
+                                    old_to_new.iter().find(|(k, _)| strict_eq(k, &old)).map_or(f64::NAN, |(_, v)| *v);
+                                self.attrs.set(a, i, j, new);
+                            }
+                        }
+                        cache.insert(key, a);
+                        a
+                    }
+                };
+                if let Some(slot) = self.geometries[g].attributes.iter_mut().find(|(n, _)| n == "skinIndex") {
+                    slot.1 = new_attr;
+                }
+                if !touched.contains(&g) {
+                    touched.push(g);
+                }
+            }
+            let mut sk = Map::new();
+            sk.insert("bones".into(), Value::array(new_bones.clone()));
+            sk.insert("boneInverses".into(), Value::array(new_inverses.clone()));
+            let sk = Value::object(sk);
+            for &m in members {
+                if let Some(it) = three.get_mut(m) {
+                    it.set("skeleton", sk.clone());
+                    it.set("bindMatrix", Value::array(math::IDENTITY.iter().map(|x| Value::Num(*x)).collect()));
+                }
+            }
+        }
+        for g in touched {
+            let Some(&id) = self.geometry_items.get(&g) else { continue };
+            let Some(mut item) = three.get(id).cloned() else { continue };
+            self.describe_geometry(&mut item, g);
+            if let Some(it) = three.get_mut(id) {
+                *it = item;
+            }
+        }
+        Ok(())
+    }
 }
 
 /// The fields `Material.prototype.copy` copies, of those the description writes.
@@ -2381,9 +2670,41 @@ pub fn build(
     pictures: &HashMap<usize, Option<Picture>>,
 ) -> Result<u32, String> {
     let first = three.last_id() + 1;
-    let built = build_parts(three, doc, buffers, pictures);
+    let built = build_parts(three, doc, buffers, pictures, false).map(|(scene, _)| scene);
+    prune(three, first, &built);
+    built
+}
+
+/// What `loadAvatar` gets of a VRM before three-vrm's plugins and `fromVrm` work on it: the scene
+/// as GLTFLoader hands it (LATCH's `withShadows` not run), each glTF node's object
+/// (`parser.getDependency('node', i)`, `None` for one the scenes don't hold), and the skinned
+/// meshes put on one skeleton (`VRMUtils.combineSkeletons`). `removeUnnecessaryVertices` has
+/// nothing to do on a model whose every vertex is drawn: one with others fails here.
+pub struct Plain {
+    pub scene: u32,
+    pub nodes: Vec<Option<u32>>,
+}
+
+/// [`build`] for a VRM: see [`Plain`].
+///
+/// # Errors
+/// What three throws as the parts arrive, or a part the native loader can't load yet.
+pub fn build_vrm(
+    three: &mut Three,
+    doc: &Doc,
+    buffers: &HashMap<usize, Vec<u8>>,
+    pictures: &HashMap<usize, Option<Picture>>,
+) -> Result<Plain, String> {
+    let first = three.last_id() + 1;
+    let built = build_parts(three, doc, buffers, pictures, true);
+    prune(three, first, &built.as_ref().map(|b| b.0).map_err(Clone::clone));
+    built.map(|(scene, nodes)| Plain { scene, nodes })
+}
+
+/// What a build made that its scene doesn't hold let go of (all of it when it failed).
+fn prune(three: &mut Three, first: u32, built: &Result<u32, String>) {
     let last = three.last_id();
-    let keep = match &built {
+    let keep = match built {
         Ok(scene) => reachable(three, *scene),
         Err(_) => HashSet::new(),
     };
@@ -2394,7 +2715,6 @@ pub fn build(
             three.free_clips(&lost);
         }
     }
-    built
 }
 
 /// Everything a model's root holds: its objects, their geometries and materials.
@@ -2429,7 +2749,8 @@ fn build_parts(
     doc: &Doc,
     buffers: &HashMap<usize, Vec<u8>>,
     pictures: &HashMap<usize, Option<Picture>>,
-) -> Result<u32, String> {
+    vrm: bool,
+) -> Result<(u32, Vec<Option<u32>>), String> {
     let mut all = buffers.clone();
     if let Some(b) = &doc.body {
         all.entry(0).or_insert_with(|| b.clone());
@@ -2481,6 +2802,12 @@ fn build_parts(
     if let Some(item) = three.get_mut(scene) {
         item.set("animations", Value::array(clips));
     }
+    if vrm {
+        p.unused_vertices(three, scene)?;
+        p.combine_skeletons(three, scene)?;
+        let nodes = (0..json_list(doc, "nodes").len()).map(|n| p.nodes.get(&n).copied()).collect();
+        return Ok((scene, nodes));
+    }
     // `withShadows`: every `Mesh` (a skinned one too).
     let mut stack = vec![scene];
     while let Some(id) = stack.pop() {
@@ -2491,7 +2818,7 @@ fn build_parts(
         }
         stack.extend(item.children.iter().copied());
     }
-    Ok(scene)
+    Ok((scene, Vec::new()))
 }
 
 /// `object.traverse`'s order: the object, then each child's subtree.

@@ -165,6 +165,8 @@ export interface RecordedRun {
   /** Stopped and played again just before the call. */
   stopped?: boolean
   wired?: string[]
+  /** The engine's frame hooks ran around the call (`beginFrame` before, `endFrame` after). */
+  hooks?: boolean
 }
 
 /** `<where>.<port>` for each object in `now` that is the one `before` had at that port. */
@@ -370,6 +372,7 @@ export function installVectorRecorder(dir: string): void {
         if (run.actions?.length) frame.actions = run.actions
         if (run.stopped) frame.stopped = true
         if (run.wired?.length) frame.wired = run.wired
+        if (run.hooks) frame.hooks = true
         // An object given again (the grid's frames share theirs): the same one, which `Object.is`
         // and `!==` tell from an equal copy.
         const same = [

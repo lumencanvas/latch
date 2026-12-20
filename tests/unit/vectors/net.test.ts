@@ -570,7 +570,7 @@ describe.skipIf(!recorder)('network stories', () => {
             try {
               nodeThrew = true
               if (frameHooks) for (const l of collectedLifecycles()) l.beginFrame?.()
-              await runNode(run, { inputs, controls: step.controls, deltaTime: dt, totalTime: t, frameCount: frame, perfNow, dateNow: step.dateNow, nodeId, actions, stopped: step.stop, wired: step.wired, companion })
+              await runNode(run, { inputs, controls: step.controls, deltaTime: dt, totalTime: t, frameCount: frame, perfNow, dateNow: step.dateNow, nodeId, actions, stopped: step.stop, wired: step.wired, companion, hooks: frameHooks })
               if (frameHooks) for (const l of collectedLifecycles()) l.endFrame?.()
               nodeThrew = false
             } finally {

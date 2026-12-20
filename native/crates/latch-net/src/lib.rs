@@ -7,6 +7,7 @@
 
 use latch_core::registry::{Ported, Registry};
 
+pub mod avatar;
 pub mod ble;
 pub mod chat;
 pub mod clasp;
@@ -47,6 +48,7 @@ mod live_serial;
 
 /// This crate's nodes, file by file (the directories of them apart).
 pub const NODES: &[&[Ported]] = &[
+    avatar::NODES,
     clasp::NODES,
     gamepad::NODES,
     http::NODES,

@@ -21,6 +21,7 @@ pub mod points;
 pub mod pose;
 pub mod splats;
 pub mod tube;
+pub mod vrm;
 
 use crate::net::Net;
 use crate::shared::Shared;
@@ -252,6 +253,8 @@ pub struct Three {
     pub live: HashSet<u32>,
     /// `poseLayer.ts`'s records and each node's layer (Look At's).
     pub poses: pose::Poses,
+    /// The live avatars (`avatars.ts`) and three's matrix cache they read.
+    pub avatars: vrm::Avatars,
 }
 
 /// A Clip Player's mixer on its model (`ClipRig`).
@@ -550,6 +553,10 @@ impl Three {
         if let Some(rig) = self.depth_meshes.remove(node) {
             self.free_depth_mesh_rig(rig);
         }
+        // Avatar's (`release`): unregistered, then its model freed.
+        if let Some(root) = self.avatars.by_node.remove(node) {
+            self.release_avatar(root);
+        }
         if let Some(obj) = self.node_objects.remove(node) {
             // The mesh's geometry is the node's; a wired material isn't.
             let geometry = self.items.get(&obj).and_then(|o| id_of(o.get("geometry")));
@@ -637,6 +644,7 @@ impl Three {
             .chain(self.points.keys())
             .chain(self.splats.keys())
             .chain(self.depth_meshes.keys())
+            .chain(self.avatars.by_node.keys())
             .cloned()
             .collect();
         ids.sort();
@@ -690,6 +698,12 @@ impl Three {
 impl Shared for Three {
     fn begin_frame(&mut self) {
         self.poses.begin_frame();
+        self.avatars.begin_frame();
+    }
+
+    /// The avatar node's `endFrame`: each avatar's update, unless a render ran it.
+    fn end_frame(&mut self) {
+        self.update_avatars();
     }
 
     fn gc(&mut self, valid: &dyn Fn(&str) -> bool, net: &mut dyn Net) {

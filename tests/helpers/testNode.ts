@@ -37,6 +37,8 @@ export interface RunNodeOptions {
   stopped?: boolean
   /** The node's output ports with a wire (`ctx.connectedOutputs`; VectorFrame.wired). */
   wired?: string[]
+  /** The engine's frame hooks run around the call (VectorFrame.hooks). */
+  hooks?: boolean
 }
 
 /** A node run just before the recorded one in its frame, feeding it: the CONDUYT Board for a pin node. */
@@ -72,6 +74,7 @@ interface VectorRecorderHook {
     actions?: string[]
     stopped?: boolean
     wired?: string[]
+    hooks?: boolean
   }): void
   reset(): void
 }
@@ -118,7 +121,7 @@ async function runOnce(spec: NodeSpec, opts: RunNodeOptions): Promise<Map<string
   const presses = pendingPresses(nodeId)
   const encodedInputs = rec.encodeInputs(spec.definition.id, nodeId, opts.inputs)
   const r = await rec.watch(() => spec.executor(ctx))
-  const base = { companion: opts.companion, inputs: opts.inputs, encodedInputs, controls: opts.controls, deltaTime, totalTime, frameCount, draws: r.draws, dateNow: r.dateNow, perfNow: r.perfNow, presses, actions: opts.actions, stopped: opts.stopped, wired: opts.wired }
+  const base = { companion: opts.companion, inputs: opts.inputs, encodedInputs, controls: opts.controls, deltaTime, totalTime, frameCount, draws: r.draws, dateNow: r.dateNow, perfNow: r.perfNow, presses, actions: opts.actions, stopped: opts.stopped, wired: opts.wired, hooks: opts.hooks }
   if ('error' in r) {
     rec.record(spec.definition.id, nodeId, { ...base, error: r.error })
     throw r.error

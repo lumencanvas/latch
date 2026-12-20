@@ -53,6 +53,11 @@ export interface VectorFrame {
   /** Stopped and played again just before the frame: the node's state disposed, so the frame
    *  runs as Play's first (what its Stop did is in the frame's calls). */
   stopped?: true
+  /**
+   * The engine's frame hooks ran around the call: every lifecycle's `beginFrame` before it and
+   * `endFrame` after (the outputs are as the node returned them, before `endFrame`).
+   */
+  hooks?: true
   /** The node's output ports with a wire (`ctx.connectedOutputs`), when any has one. */
   wired?: string[]
   /** Inputs and controls (`inputs.<port>`, `controls.<id>`) that are the very object the last
