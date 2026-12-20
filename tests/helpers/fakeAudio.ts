@@ -864,12 +864,17 @@ function makeContext(fake: FakeAudio): object {
       const n = new FakeAudioNode(fake, fake.next())
       fake.log(['audioNew', n.name, 'analyser', null])
       // bellows sets its size and smoothing, which nothing reads back; Pitch Detect reads its
-      // waveform.
+      // waveform, Lip Sync its waveform and spectrum.
       return Object.assign(n, {
         fftSize: 2048,
         smoothingTimeConstant: 0.8,
+        context: { sampleRate: fake.sampleRate },
         getFloatTimeDomainData(buf: Float32Array) {
           buf.set(fake.read(n.name, buf.length, 'wave'))
+        },
+        // Lip Sync reads its spectrum as bytes.
+        getByteFrequencyData(buf: Uint8Array) {
+          buf.set(fake.read(n.name, buf.length, 'byte'))
         },
       })
     },
@@ -1304,7 +1309,7 @@ export class FakeAudio {
    * 0 → −Infinity, b → b/2 − 120: −119.5 to 7.5 dB), a waveform's b/128 − 1 or a gain's b/256
    * (silence 0 for both), each exact in a Float32. A `level` (an envelope's) is a gain's, fed or not.
    */
-  read(name: string, n: number, mode: 'db' | 'wave' | 'gain' | 'level' = 'db'): number[] {
+  read(name: string, n: number, mode: 'db' | 'wave' | 'gain' | 'level' | 'byte' = 'db'): number[] {
     this.log(['audioRead', name])
     const count = (this.reads.get(name) ?? 0) + 1
     this.reads.set(name, count)
@@ -1315,7 +1320,7 @@ export class FakeAudio {
       return Array.from({ length: n }, (_, j) => feeds.reduce((v, f) => v + saw(f, end - n + j), 0))
     }
     const bytes = [...readNoise(`${name}<${feeds.join(',')}#${count}`, n)]
-    return bytes.map((b) => (mode === 'wave' ? b / 128 - 1 : mode === 'gain' || mode === 'level' ? b / 256 : b === 0 ? -Infinity : b / 2 - 120))
+    return bytes.map((b) => (mode === 'byte' ? b : mode === 'wave' ? b / 128 - 1 : mode === 'gain' || mode === 'level' ? b / 256 : b === 0 ? -Infinity : b / 2 - 120))
   }
 
   /**

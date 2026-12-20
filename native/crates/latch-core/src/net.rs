@@ -285,6 +285,10 @@ pub trait Net: Send {
     fn audio_read(&mut self, _node: &str, n: usize) -> Vec<f64> {
         vec![f64::NEG_INFINITY; n]
     }
+    /// An analyser's `getByteFrequencyData`: `n` bins, 0–255; silence (all 0) without audio.
+    fn audio_read_bytes(&mut self, _node: &str, n: usize) -> Vec<f64> {
+        vec![0.0; n]
+    }
     /// What an audio tap (a `worklet` node) captured since last asked, in order: blocks of 1024
     /// frames, left and right, each from while something fed it. None without audio.
     fn audio_blocks(&mut self, _node: &str) -> Vec<(Vec<f32>, Vec<f32>)> {

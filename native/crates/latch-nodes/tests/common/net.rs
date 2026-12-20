@@ -407,6 +407,8 @@ enum Reading {
     Gain,
     /// An envelope's: a gain's, fed or not.
     Level,
+    /// A byte spectrum (`getByteFrequencyData`): 0–255, 0 in silence.
+    Byte,
 }
 
 /// A read's bytes when no story scripted them (tests/helpers/fakeGfx.ts `readNoise`): xorshift32,
@@ -1091,6 +1093,40 @@ impl RecordedNet {
     }
 }
 
+impl RecordedNet {
+    /// `fake.read(name, n, mode)`: a read counted per node, whatever its mode (an analyser's
+    /// waveform and spectrum share the count).
+    fn read_as(&mut self, node: &str, n: usize, reading: Reading) -> Vec<f64> {
+        self.call("audioRead", [node.into()]);
+        let count = self.audio_reads.entry(node.to_owned()).or_insert(0);
+        *count += 1;
+        let count = *count;
+        let feeds: Vec<&str> = self
+            .audio_feeds
+            .get(node)
+            .map(|f| f.iter().map(String::as_str).filter(|f| !f.starts_with("silence")).collect())
+            .unwrap_or_default();
+        if feeds.is_empty() && reading != Reading::Level {
+            return vec![if reading == Reading::Db { f64::NEG_INFINITY } else { 0.0 }; n];
+        }
+        // A waveform of nothing but `saw:` sources: their latest `n` samples by the clock.
+        if reading == Reading::Wave && feeds.iter().all(|f| f.starts_with("saw:")) {
+            let end = (self.audio_time * SAMPLE_RATE).floor();
+            return (0..n).map(|j| feeds.iter().fold(0.0, |v, f| v + saw(f, end - n as f64 + j as f64))).collect();
+        }
+        read_noise(&format!("{node}<{}#{count}", feeds.join(",")), n)
+            .into_iter()
+            .map(|b| match (reading, b) {
+                (Reading::Wave, b) => f64::from(b) / 128.0 - 1.0,
+                (Reading::Gain | Reading::Level, b) => f64::from(b) / 256.0,
+                (Reading::Byte, b) => f64::from(b),
+                (Reading::Db, 0) => f64::NEG_INFINITY,
+                (Reading::Db, b) => f64::from(b) / 2.0 - 120.0,
+            })
+            .collect()
+    }
+}
+
 impl Net for RecordedNet {
     fn cv_status(&mut self) -> CvStatus {
         self.cv.status.clone().unwrap_or(CvStatus::Unloaded)
@@ -1567,33 +1603,12 @@ impl Net for RecordedNet {
     /// seeded by the node, its feeds and the read's count (byte 0 → −∞, b → b/2 − 120; a
     /// waveform's b/128 − 1, a gain's b/256, silence 0 for both).
     fn audio_read(&mut self, node: &str, n: usize) -> Vec<f64> {
-        self.call("audioRead", [node.into()]);
-        let count = self.audio_reads.entry(node.to_owned()).or_insert(0);
-        *count += 1;
-        let count = *count;
-        let feeds: Vec<&str> = self
-            .audio_feeds
-            .get(node)
-            .map(|f| f.iter().map(String::as_str).filter(|f| !f.starts_with("silence")).collect())
-            .unwrap_or_default();
         let reading = self.audio_reading.get(node).copied().unwrap_or(Reading::Db);
-        if feeds.is_empty() && reading != Reading::Level {
-            return vec![if reading == Reading::Db { f64::NEG_INFINITY } else { 0.0 }; n];
-        }
-        // A waveform of nothing but `saw:` sources: their latest `n` samples by the clock.
-        if reading == Reading::Wave && feeds.iter().all(|f| f.starts_with("saw:")) {
-            let end = (self.audio_time * SAMPLE_RATE).floor();
-            return (0..n).map(|j| feeds.iter().fold(0.0, |v, f| v + saw(f, end - n as f64 + j as f64))).collect();
-        }
-        read_noise(&format!("{node}<{}#{count}", feeds.join(",")), n)
-            .into_iter()
-            .map(|b| match (reading, b) {
-                (Reading::Wave, b) => f64::from(b) / 128.0 - 1.0,
-                (Reading::Gain | Reading::Level, b) => f64::from(b) / 256.0,
-                (Reading::Db, 0) => f64::NEG_INFINITY,
-                (Reading::Db, b) => f64::from(b) / 2.0 - 120.0,
-            })
-            .collect()
+        self.read_as(node, n, reading)
+    }
+
+    fn audio_read_bytes(&mut self, node: &str, n: usize) -> Vec<f64> {
+        self.read_as(node, n, Reading::Byte)
     }
 
     fn midi_send(&mut self, id: &str, bytes: &[u8], at: Option<f64>) {

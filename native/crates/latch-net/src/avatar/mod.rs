@@ -11,6 +11,8 @@
 //! fetches them, then say they aren't loaded natively yet, as does a VRM with separate files.
 
 pub mod alive;
+pub mod lip;
+pub mod lipsync;
 pub mod load;
 pub mod motion;
 pub mod presence;
@@ -532,7 +534,7 @@ impl Node for Avatar {
 const AVATAR: &[Ported] =
     &[Ported::new::<Avatar>("avatar").parity(Parity::Exact).faked_tests("they load a mocked @hackbuild/avatar")];
 
-pub const NODES: &[&[Ported]] = &[AVATAR, alive::NODES, motion::NODES, reach::NODES];
+pub const NODES: &[&[Ported]] = &[AVATAR, alive::NODES, lip::NODES, motion::NODES, reach::NODES];
 
 #[cfg(test)]
 mod tests {
