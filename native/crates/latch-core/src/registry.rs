@@ -87,6 +87,9 @@ pub struct Ported {
     /// Why a recorded case can't replay it alone (it reads the flow it runs in, as Scene Morph
     /// reads the flow's scenes and nodes): the whole-flow recordings check it instead.
     pub by_flows: Option<&'static str>,
+    /// Why its own unit tests (`node.test.ts`) can't replay: they fake the library it runs on (a
+    /// mocked loader, a hand-made avatar). Its grid cases, stories and flows replay as usual.
+    pub faked_tests: Option<&'static str>,
 }
 
 fn make<T: Node + Default + 'static>() -> Box<dyn Node> {
@@ -105,6 +108,7 @@ impl Ported {
             messages: &[],
             migrate: None,
             by_flows: None,
+            faked_tests: None,
         }
     }
 
@@ -129,6 +133,12 @@ impl Ported {
     /// Migrates data saved at an older version with `migrate`.
     pub const fn migrate(mut self, migrate: Migrate) -> Ported {
         self.migrate = Some(migrate);
+        self
+    }
+
+    /// Its own unit tests left out of the replay, for the reason given (see [`Ported::faked_tests`]).
+    pub const fn faked_tests(mut self, why: &'static str) -> Ported {
+        self.faked_tests = Some(why);
         self
     }
 

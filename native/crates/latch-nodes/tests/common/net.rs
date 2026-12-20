@@ -1040,6 +1040,11 @@ impl RecordedNet {
     /// node worked out with `Math.pow`, which V8 takes from the platform's libm, is a few ulps).
     pub fn compare_calls(&mut self, frame: &J, parity: Parity) -> Result<super::Cmp, String> {
         let got = std::mem::take(&mut self.calls);
+        // A frame recorded with no scripted network logged nothing (the grid's): a library ask
+        // there went to the real library, unrecorded.
+        if frame.get("net").is_none() {
+            return Ok(super::Cmp::Exact);
+        }
         let expected: Vec<Value> = frame["net"]["calls"]
             .as_array()
             .map(|calls| calls.iter().map(|c| decode(c).unwrap()).collect())

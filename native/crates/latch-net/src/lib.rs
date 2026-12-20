@@ -48,7 +48,6 @@ mod live_serial;
 
 /// This crate's nodes, file by file (the directories of them apart).
 pub const NODES: &[&[Ported]] = &[
-    avatar::NODES,
     clasp::NODES,
     gamepad::NODES,
     http::NODES,
@@ -62,7 +61,14 @@ pub const NODES: &[&[Ported]] = &[
 
 /// Every ported node of this crate.
 pub fn ported() -> impl Iterator<Item = &'static Ported> {
-    NODES.iter().chain(chat::NODES).chain(midi::NODES).chain(conduyt::NODES).chain(ble::NODES).flat_map(|f| f.iter())
+    NODES
+        .iter()
+        .chain(avatar::NODES)
+        .chain(chat::NODES)
+        .chain(midi::NODES)
+        .chain(conduyt::NODES)
+        .chain(ble::NODES)
+        .flat_map(|f| f.iter())
 }
 
 /// Add every node of this crate to a host's registry.

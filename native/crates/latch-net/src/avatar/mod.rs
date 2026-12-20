@@ -519,10 +519,10 @@ impl Node for Avatar {
     }
 }
 
-pub const NODES: &[Ported] = &[
-    Ported::new::<Avatar>("avatar").parity(Parity::Exact),
-    Ported::new::<alive::Alive>("avatar-presence").parity(Parity::Exact),
-];
+const AVATAR: &[Ported] =
+    &[Ported::new::<Avatar>("avatar").parity(Parity::Exact).faked_tests("they load a mocked @hackbuild/avatar")];
+
+pub const NODES: &[&[Ported]] = &[AVATAR, alive::NODES];
 
 #[cfg(test)]
 mod tests {

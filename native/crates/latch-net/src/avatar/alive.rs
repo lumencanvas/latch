@@ -8,6 +8,7 @@
 //! ([`latch_core::three::vrm::Matrices`]): three-vrm reads what these calls leave there.
 
 use super::presence::{BreathFrame, Face, Gaze, GazeMode, seeded_rng};
+use latch_core::registry::{Parity, Ported};
 use latch_core::three::math::{self, Quat, V3};
 use latch_core::three::pick::{apply_m4, invert};
 use latch_core::three::vrm::{Matrices, Release};
@@ -316,3 +317,6 @@ impl Node for Alive {
         Ok(out)
     }
 }
+
+pub const NODES: &[Ported] =
+    &[Ported::new::<Alive>("avatar-presence").parity(Parity::Exact).faked_tests("they drive a hand-made avatar")];

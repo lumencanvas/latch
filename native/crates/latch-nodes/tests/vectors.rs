@@ -40,6 +40,8 @@ struct Stats {
     mismatched: usize,
     skipped_dirty: usize,
     skipped_opaque: usize,
+    /// Cases of its own tests, which fake its library (`Ported::faked_tests`).
+    faked: usize,
     /// Frames recorded for a node with no native executor.
     unported_frames: usize,
 }
@@ -150,6 +152,11 @@ fn replay() {
                 st.unported_frames += cases.iter().map(|c| c["frames"].as_array().map_or(0, Vec::len)).sum::<usize>();
                 continue;
             };
+            // Its own tests fake the library it runs on: nothing of the real one to compare.
+            if p.faked_tests.is_some() && source.ends_with("/node.test.ts") {
+                st.faked += cases.len();
+                continue;
+            }
             for case in &cases {
                 st.cases += 1;
                 // Checked by the whole-flow recordings (flows.rs asserts one runs it).
