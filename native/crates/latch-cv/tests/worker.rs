@@ -1,30 +1,14 @@
 //! The worker's recorded replies (tests/unit/vectors/opencv.test.ts) replayed: each frame and op
-//! through [`latch_cv::worker::Worker`], in order, each reply's bytes and outputs the same. Ops
-//! not ported yet are counted, not failed. Only runs with LATCH_VECTORS=<dir>.
+//! through [`latch_cv::worker::Worker`], in order, each reply's bytes and outputs the same. Fails
+//! without the recording (LATCH_VECTORS_SKIP=1 skips it).
 
 use latch_cv::Mat;
 use latch_cv::worker::{Extra, Op, Worker};
 use serde_json::Value;
-use std::collections::BTreeMap;
 
-fn base64(s: &str) -> Vec<u8> {
-    let val = |c: u8| match c {
-        b'A'..=b'Z' => c - b'A',
-        b'a'..=b'z' => c - b'a' + 26,
-        b'0'..=b'9' => c - b'0' + 52,
-        b'+' => 62,
-        b'/' => 63,
-        _ => panic!("not base64: {c}"),
-    };
-    let b: Vec<u8> = s.bytes().filter(|&c| c != b'=').collect();
-    let mut out = Vec::with_capacity(b.len() * 3 / 4);
-    for chunk in b.chunks(4) {
-        let v: Vec<u32> = chunk.iter().map(|&c| val(c) as u32).collect();
-        let n = v.iter().enumerate().fold(0u32, |a, (i, &x)| a | x << (18 - 6 * i));
-        out.extend_from_slice(&n.to_be_bytes()[1..chunk.len()]);
-    }
-    out
-}
+mod common;
+use common::base64;
+use std::collections::BTreeMap;
 
 fn num(p: &Value, k: &str) -> f64 {
     p[k].as_f64().unwrap_or(f64::NAN)
@@ -76,13 +60,7 @@ fn extra_of(v: &Value) -> Vec<(String, Extra)> {
 
 #[test]
 fn replay() {
-    let Ok(dir) = std::env::var("LATCH_VECTORS") else { return };
-    let path = std::path::Path::new(&dir).join("_opencv/worker.json");
-    let Ok(text) = std::fs::read_to_string(&path) else {
-        eprintln!("no {}", path.display());
-        return;
-    };
-    let doc: Value = serde_json::from_str(&text).unwrap();
+    let Some(doc) = common::recorded("worker.json") else { return };
     let mut worker = Worker::default();
     // Per op: cases exact and cases that differ (the first few shown).
     let mut tally: BTreeMap<String, (usize, usize)> = BTreeMap::new();

@@ -1,35 +1,15 @@
 //! `_opencv/farneback.json`: opencv.js's `calcOpticalFlowFarneback`, its field bit for bit, against
 //! `farneback`. The worker's picture rounds the field to bytes; this checks the floats themselves.
-//! Only runs with LATCH_VECTORS.
+//! Fails without the recording (LATCH_VECTORS_SKIP=1 skips it).
 
 use latch_cv::flow::farneback;
-use serde_json::Value;
 
-fn base64(s: &str) -> Vec<u8> {
-    let val = |c: u8| match c {
-        b'A'..=b'Z' => c - b'A',
-        b'a'..=b'z' => c - b'a' + 26,
-        b'0'..=b'9' => c - b'0' + 52,
-        b'+' => 62,
-        _ => 63,
-    };
-    let bytes: Vec<u8> = s.bytes().filter(|&c| c != b'=').collect();
-    let mut out = Vec::with_capacity(bytes.len() * 3 / 4);
-    for chunk in bytes.chunks(4) {
-        let v: Vec<u32> = chunk.iter().map(|&c| u32::from(val(c))).collect();
-        let n = v.iter().enumerate().fold(0u32, |n, (i, &d)| n | d << (18 - 6 * i));
-        for i in 0..chunk.len() - 1 {
-            out.push((n >> (16 - 8 * i)) as u8);
-        }
-    }
-    out
-}
+mod common;
+use common::base64;
 
 #[test]
 fn replay() {
-    let Ok(dir) = std::env::var("LATCH_VECTORS") else { return };
-    let Ok(text) = std::fs::read_to_string(format!("{dir}/_opencv/farneback.json")) else { return };
-    let doc: Value = serde_json::from_str(&text).unwrap();
+    let Some(doc) = common::recorded("farneback.json") else { return };
     let cases = doc["cases"].as_array().unwrap();
     let mut differ = Vec::new();
     for c in cases {
