@@ -3,8 +3,10 @@
 
 use crate::Mat;
 use crate::border::Border;
+use crate::canny::canny;
 use crate::color::{gray_to_rgba, rgb_to_gray, rgb_to_rgba};
-use crate::smooth::gaussian_blur;
+use crate::morph::{MorphOp, morphology};
+use crate::smooth::{gaussian_blur, median_blur};
 use crate::thresh::{Kind, adaptive_gaussian, threshold};
 use std::collections::HashMap;
 
@@ -103,7 +105,19 @@ impl Worker {
                 };
                 (out, Vec::new())
             }
+            Op::Blur { median: true, kernel } => (median_blur(src, *kernel), Vec::new()),
             Op::Blur { median: false, kernel } => (gaussian_blur(src, *kernel, Border::Reflect101), Vec::new()),
+            Op::Morphology { operation, kernel, iterations } => {
+                let op = match operation.as_str() {
+                    "erode" => MorphOp::Erode,
+                    "dilate" => MorphOp::Dilate,
+                    "open" => MorphOp::Open,
+                    "close" => MorphOp::Close,
+                    _ => MorphOp::Gradient,
+                };
+                (morphology(src, op, *kernel, *iterations), Vec::new())
+            }
+            Op::Canny { low, high } => (canny(&rgb_to_gray(src), *low, *high), Vec::new()),
             Op::Unknown(name) => return Err(format!("Unknown OpenCV op: {name}")),
             _ => return Err(NOT_NATIVE.into()),
         };

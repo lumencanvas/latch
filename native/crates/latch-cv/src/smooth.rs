@@ -234,6 +234,42 @@ pub fn gaussian_blur(src: &Mat, ksize: usize, border: Border) -> Mat {
     out
 }
 
+/// `medianBlur(src, dst, k)` on an 8-bit image: each channel's median over the `k`×`k` window,
+/// the edges replicated. OpenCV's three methods (the sorting network for 3 and 5, the `Om` and
+/// `O1` histograms above) all give this exact median.
+pub fn median_blur(src: &Mat, k: usize) -> Mat {
+    if k <= 1 {
+        return src.clone();
+    }
+    let (w, h, cn) = (src.width, src.height, src.cn);
+    let r = (k / 2) as isize;
+    let mut out = Mat::new(w, h, cn);
+    let mut hist = [0u32; 256];
+    let half = (k * k / 2) as u32;
+    for y in 0..h {
+        for x in 0..w {
+            for c in 0..cn {
+                hist.fill(0);
+                for dy in -r..=r {
+                    let sy = (y as isize + dy).clamp(0, h as isize - 1) as usize;
+                    for dx in -r..=r {
+                        let sx = (x as isize + dx).clamp(0, w as isize - 1) as usize;
+                        hist[src.at(sx, sy, c) as usize] += 1;
+                    }
+                }
+                let mut seen = 0;
+                let mut v = 0;
+                while seen + hist[v] <= half {
+                    seen += hist[v];
+                    v += 1;
+                }
+                out.data[(y * w + x) * cn + c] = v as u8;
+            }
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
