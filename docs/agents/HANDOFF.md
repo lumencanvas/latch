@@ -6,6 +6,35 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-20: avatars natively: Avatar, Alive, Reach, Look At on an avatar (branch `rust-rework`)
+
+360 of 408 nodes native (avatar, avatar-presence, reach; look-at gained its avatar branch); 75 of
+111 flows (gallery-reach-for-the-ball), plus two test flows (`native/flows/alive.latch`, `reach.latch`).
+
+- **Avatar** (`latch-net/src/avatar/`): VRM 1.0 from the glTF loader (morph targets and skins now
+  load natively), the humanoid map, expressions, wardrobe. `latch_core::three::vrm` keeps a copy of
+  three's matrix cache (`Matrices`: updateMatrix, updateWorldMatrix, updateMatrixWorld exactly as
+  r187), since three-vrm and the solvers read cached `matrixWorld`s that may be a frame stale.
+- **His crates, not ports**: Alive runs `hackbuild-organic`, Reach and Look At `hackbuild-ik`, as
+  git deps pinned to hackbuild-motion 2984981 (the source of the npm 0.1.4 wasm). Their dev profile
+  has no debug-assertions and no overflow-checks (wasm wraps).
+- **Recorder changes**: a run can record the engine's frame hooks (`hooks: true`, for the Avatar's
+  per-frame update); the fake renderer now updates the scene's and a lone camera's world matrices
+  as `WebGLRenderer.render` does (an avatar's next update reads them; native Render 3D does the same
+  on the avatars' cache, after `update_avatars`).
+- **Registry options**: `faked_tests(why)` leaves a node's own node.test.ts out of the replay when
+  those tests fake its library (a mocked `@hackbuild/avatar`, a hand-made avatar); grid cases,
+  stories and flows still replay. `changes_input(port)` marks a node that changes the object it is
+  handed in place: a flow's drift allowance flows back up that wire, since the nodes before it
+  output the same object.
+- **Replay**: a frame recorded with no scripted network (the grid's) no longer has its native
+  library asks compared.
+- **Drift**: Alive is `Relative(1e-12)` (V8's `Math.cos` against libm's, kept by a breath).
+- **Sabotage**: the rest stance's f32 rounding, the arms restore, Reach's weight, Look At's chain
+  weights: each caught.
+- **Next**: Avatar Motion (BVH through the `retarget` and `rig` crates; drafted in the scratchpad),
+  then Boxy Waves; Lip Sync, then Talking Head.
+
 ## 2026-12-20: all nine OpenCV nodes natively, bit for bit (branch `rust-rework`)
 
 357 of 408 nodes native; 74 of 111 flows (webcam-edges, duotone-poster, corner-constellations,

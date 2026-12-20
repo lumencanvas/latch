@@ -46,7 +46,7 @@ fn mqtt_lets_go_of_its_listener_and_topic_when_disposed() {
     let stopped = json!({ "net": { "calls": [["unlisten", "broker", 0], ["unsubscribe", "broker", "a/#"]] } });
     assert_eq!(net.mismatch(&stopped), None);
     node.dispose(&mut net);
-    assert_eq!(net.mismatch(&json!({})), None, "a second dispose has nothing left to let go of");
+    assert_eq!(net.mismatch(&json!({ "net": {} })), None, "a second dispose has nothing left to let go of");
 }
 
 /// One frame of `node` on `net`, with these inputs and controls (`Date.now()` reads 1.8e12).
@@ -90,7 +90,7 @@ fn http_request_cancels_its_request_and_forgets_its_result_when_disposed() {
     let out = frame(node.as_mut(), &mut net, json!({ "trigger": 0 }), controls.clone());
     assert_eq!(out["loading"], latch_value::Value::Bool(false));
     frame(node.as_mut(), &mut net, json!({ "trigger": 1 }), controls);
-    assert!(net.mismatch(&json!({})).is_some(), "it fired again");
+    assert!(net.mismatch(&json!({ "net": {} })).is_some(), "it fired again");
 }
 
 #[test]
@@ -110,7 +110,7 @@ fn websocket_lets_go_of_its_listener_when_disposed() {
     node.dispose(&mut net);
     assert_eq!(net.mismatch(&json!({ "net": { "calls": [["unlisten", "sock", 0]] } })), None);
     node.dispose(&mut net);
-    assert_eq!(net.mismatch(&json!({})), None, "a second dispose has nothing left to let go of");
+    assert_eq!(net.mismatch(&json!({ "net": {} })), None, "a second dispose has nothing left to let go of");
     // A fresh start: it listens again.
     frame(node.as_mut(), &mut net, json!({}), json!({ "connectionId": "sock" }));
     assert_eq!(net.mismatch(&json!({ "net": { "calls": [["listen", "sock", 1]] } })), None);
@@ -126,7 +126,7 @@ fn osc_closes_its_own_socket_when_disposed() {
     node.dispose(&mut net);
     assert_eq!(net.mismatch(&json!({ "net": { "calls": [["socketClose", 0]] } })), None);
     node.dispose(&mut net);
-    assert_eq!(net.mismatch(&json!({})), None, "a second dispose has nothing left to close");
+    assert_eq!(net.mismatch(&json!({ "net": {} })), None, "a second dispose has nothing left to close");
     // A fresh start dials at once (the two-second throttle went with the rest).
     frame(node.as_mut(), &mut net, json!({}), json!({ "host": "localhost", "port": 8080 }));
     assert_eq!(net.mismatch(&json!({ "net": { "calls": [["socket", "ws://localhost:8080", 1]] } })), None);
@@ -202,7 +202,7 @@ fn dmx_out_blacks_out_and_lets_go_when_deleted_and_its_port_stays_taken_until_a_
     assert_eq!(out["error"], latch_value::Value::from("Choose the interface (Choose interface…)"));
     assert_eq!(net.mismatch(&json!({ "net": { "calls": [["serialPorts", [[1, "0403:6001", false]]]] } })), None);
     dmx_frame("b", &mut net, &mut shared, 1.3, false, usb.clone());
-    assert_eq!(net.mismatch(&json!({})), None, "not looking again for three seconds");
+    assert_eq!(net.mismatch(&json!({ "net": {} })), None, "not looking again for three seconds");
     // Any choose lets it go, even one cancelled: kiosk mode then finds the port.
     net.apply(&json!({ "net": { "before": [{ "serialPick": false }] } }));
     dmx_frame("c", &mut net, &mut shared, 1.4, true, json!({}));
