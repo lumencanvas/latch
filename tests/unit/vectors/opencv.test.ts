@@ -249,4 +249,34 @@ describe.skipIf(!dir)('OpenCV worker ops', () => {
     fs.writeFileSync(path.join(out, 'worker.json'), JSON.stringify({ opencv: '4.9.0', cases }))
     expect(cases.length).toBeGreaterThan(100)
   }, 600_000)
+
+  // The float32 GaussianBlur the adaptive threshold takes its mean with, its output bit for bit:
+  // the thresholded picture rounds a last-bit difference away almost always.
+  it('records the float Gaussian blur', async () => {
+    const { evaluate } = await openCvWorker()
+    const blur = `(cv, w, h, k, bytes) => {
+      const src = cv.matFromArray(h, w, cv.CV_8UC1, Array.from(bytes))
+      const f = new cv.Mat(); src.convertTo(f, cv.CV_32F)
+      const d = new cv.Mat(); cv.GaussianBlur(f, d, new cv.Size(k, k), 0, 0, cv.BORDER_REPLICATE)
+      const out = new Uint8Array(new Float32Array(d.data32F).buffer)
+      src.delete(); f.delete(); d.delete()
+      return out
+    }`
+    const cases: Msg[] = []
+    for (const [w, h] of [[1, 1], [2, 3], [7, 5], [33, 17], [64, 48], [9, 1], [1, 9]]) {
+      for (const k of [3, 5, 7, 9, 11, 13, 21, 31, 51]) {
+        for (const kind of ['noise', 'waves', 'shapes'] as const) {
+          const rgba = frame(kind, w, h, k)
+          const gray = new Uint8Array(w * h)
+          for (let i = 0; i < w * h; i++) gray[i] = rgba[i * 4]
+          const out = evaluate(blur, w, h, k, gray) as Uint8Array
+          cases.push({ width: w, height: h, kernel: k, input: b64(gray), output: b64(out) })
+        }
+      }
+    }
+    const out = path.join(dir!, '_opencv')
+    fs.mkdirSync(out, { recursive: true })
+    fs.writeFileSync(path.join(out, 'blur32.json'), JSON.stringify({ opencv: '4.9.0', cases }))
+    expect(cases.length).toBe(189)
+  }, 600_000)
 })

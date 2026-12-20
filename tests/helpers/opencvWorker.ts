@@ -18,6 +18,11 @@ export type CvMessage = Record<string, unknown>
 
 export interface CvWorker {
   send(message: CvMessage): CvMessage[]
+  /**
+   * A function's source, run in the worker's context on its `cv` with `args`; its answer cloned
+   * into this realm. For recording one of OpenCV's own functions beside the ops that use it.
+   */
+  evaluate(fn: string, ...args: unknown[]): unknown
 }
 
 const OPENCV = path.resolve('public/vendor/opencv/4.9.0/opencv.js')
@@ -58,7 +63,13 @@ export function openCvWorker(): Promise<CvWorker> {
     for (let i = 0; i < 600 && !replies.some((r) => r.type === 'ready'); i++) await new Promise((r) => setTimeout(r, 50))
     const ready = replies.find((r) => r.type === 'ready')
     if (!ready?.ok) throw new Error(`opencv.js didn't load in the worker: ${String(ready?.error ?? 'no answer')}`)
-    return { send }
+    const evaluate = (fn: string, ...args: unknown[]): unknown => {
+      // The worker's `cv` is a script-level binding of the context, which a later script there sees.
+      // The arguments are plain numbers and bytes, which a function in either realm reads alike.
+      const f = vm.runInContext(`((fn) => (...a) => fn(cv, ...a))(${fn})`, context) as (...a: unknown[]) => unknown
+      return structuredClone(f(...args))
+    }
+    return { send, evaluate }
   })()
   return loading
 }

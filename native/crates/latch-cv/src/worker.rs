@@ -147,11 +147,7 @@ impl Worker {
                 let gray = rgb_to_gray(src);
                 let kind = if *invert { Kind::BinaryInv } else { Kind::Binary };
                 let out = match mode.as_str() {
-                    // Its mean is a float32 GaussianBlur (filter.simd.hpp's float paths): next.
-                    "adaptive" => {
-                        let _ = (block_size, c, adaptive_gaussian);
-                        return Err(NOT_NATIVE.into());
-                    }
+                    "adaptive" => adaptive_gaussian(&gray, 255.0, kind, *block_size, *c),
                     "otsu" => threshold(&gray, 0.0, 255.0, kind, true),
                     _ => threshold(&gray, *t, 255.0, kind, false),
                 };

@@ -17,13 +17,14 @@ use latch_core::{Ctx, Node, NodeError, Outputs};
 use latch_value::number::{js_max, js_min, js_round, to_number};
 use latch_value::{Map, Value};
 
-// Threshold (its adaptive mode), Corners, Optical Flow and Background Subtraction wait on
+// Corners, Optical Flow and Background Subtraction wait on
 // latch-cv's float ops; their params are here already.
 pub const NODES: &[Ported] = &[
     Ported::new::<Cv<Grayscale>>("cv-grayscale"),
     Ported::new::<Cv<Canny>>("cv-canny"),
     Ported::new::<Cv<Blur>>("cv-blur"),
     Ported::new::<Cv<Morphology>>("cv-morphology"),
+    Ported::new::<Cv<Threshold>>("cv-threshold"),
     Ported::new::<Cv<Contours>>("cv-contours"),
 ];
 

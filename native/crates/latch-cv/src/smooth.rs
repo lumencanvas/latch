@@ -234,6 +234,65 @@ pub fn gaussian_blur(src: &Mat, ksize: usize, border: Border) -> Mat {
     out
 }
 
+/// `GaussianBlur(src, dst, (k, k), 0, 0, border)` on a one-channel float image, as opencv.js
+/// (no SIMD) runs it: `sepFilter2D` with the kernel as floats (`(float)` of the bit-exact one),
+/// each row through `SymmRowSmallFilter` (a kernel up to 5) or `RowFilter`, then each column through
+/// `SymmColumnSmallFilter` (3) or `SymmColumnFilter`, every sum in float32 in their order.
+pub fn gaussian_blur_f32(src: &[f32], w: usize, h: usize, ksize: usize, border: Border) -> Vec<f32> {
+    let kw = if w == 1 { 1 } else { ksize };
+    let kh = if h == 1 { 1 } else { ksize };
+    if kw == 1 && kh == 1 {
+        return src.to_vec();
+    }
+    let kernel = |n: usize| kernel_bit_exact(n, 0.0).iter().map(|&v| v as f32).collect::<Vec<f32>>();
+    let kx = kernel(kw);
+    let ky = if kh == kw { kx.clone() } else { kernel(kh) };
+    let at = |p: isize, len: usize| interpolate(p, len, border).expect("not a constant border");
+    // Rows.
+    let mut rows = vec![0f32; w * h];
+    let (r2, ky2) = ((kw / 2) as isize, kh / 2);
+    for y in 0..h {
+        let row = &src[y * w..(y + 1) * w];
+        let s = |dx: isize, x: usize| row[at(x as isize + dx, w)];
+        for x in 0..w {
+            rows[y * w + x] = if kw <= 5 {
+                // `S[0]*k0 + (S[-1] + S[1])*k1 + (S[-2] + S[2])*k2`, centred.
+                let c = &kx[kw / 2..];
+                let mut v = s(0, x) * c[0];
+                for k in 1..c.len() {
+                    v += (s(-(k as isize), x) + s(k as isize, x)) * c[k];
+                }
+                v
+            } else {
+                // `kx[0]*S[0]`, then `+= kx[k]*S[k]`, left to right.
+                let mut v = kx[0] * s(-r2, x);
+                for (k, &f) in kx.iter().enumerate().skip(1) {
+                    v += f * s(k as isize - r2, x);
+                }
+                v
+            };
+        }
+    }
+    // Columns, `delta` 0.
+    let c = &ky[ky2..];
+    let mut out = vec![0f32; w * h];
+    for y in 0..h {
+        let r = |dy: isize, x: usize| rows[at(y as isize + dy, h) * w + x];
+        for x in 0..w {
+            out[y * w + x] = if kh == 3 {
+                (r(-1, x) + r(1, x)) * c[1] + r(0, x) * c[0] + 0.0
+            } else {
+                let mut v = c[0] * r(0, x) + 0.0;
+                for (k, &f) in c.iter().enumerate().skip(1) {
+                    v += f * (r(k as isize, x) + r(-(k as isize), x));
+                }
+                v
+            };
+        }
+    }
+    out
+}
+
 /// `medianBlur(src, dst, k)` on an 8-bit image: each channel's median over the `k`×`k` window,
 /// the edges replicated. OpenCV's three methods (the sorting network for 3 and 5, the `Om` and
 /// `O1` histograms above) all give this exact median.

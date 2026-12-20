@@ -1,7 +1,7 @@
 //! imgproc/src/thresh.cpp: `threshold` on 8-bit images (binary and inverted, with Otsu's
 //! automatic level) and `adaptiveThreshold`.
 
-use crate::smooth::gaussian_blur;
+use crate::smooth::gaussian_blur_f32;
 use crate::{Mat, cv_floor, cv_round, sat_u8};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -80,7 +80,10 @@ pub fn adaptive_gaussian(src: &Mat, maxval: f64, kind: Kind, block: usize, c: f6
     if imaxval == 0 {
         return Mat::new(src.width, src.height, 1);
     }
-    let mean = gaussian_blur(src, block, crate::border::Border::Replicate);
+    // `convertTo(CV_32F)`, the float blur, `convertTo(CV_8U)` (`saturate_cast<uchar>`: `lrintf`).
+    let float: Vec<f32> = src.data.iter().map(|&v| f32::from(v)).collect();
+    let blurred = gaussian_blur_f32(&float, src.width, src.height, block, crate::border::Border::Replicate);
+    let mean: Vec<u8> = blurred.iter().map(|&v| v.round_ties_even().clamp(0.0, 255.0) as u8).collect();
     let idelta = if kind == Kind::Binary { (c.ceil()) as i32 } else { cv_floor(c) };
     // `tab[i - mean + 255]`: the answer for each difference.
     let mut tab = [0u8; 768];
@@ -105,7 +108,7 @@ pub fn adaptive_gaussian(src: &Mat, maxval: f64, kind: Kind, block: usize, c: f6
     }
     let mut out = Mat::new(src.width, src.height, 1);
     for i in 0..src.data.len() {
-        out.data[i] = tab[(src.data[i] as i32 - mean.data[i] as i32 + 255) as usize];
+        out.data[i] = tab[(src.data[i] as i32 - mean[i] as i32 + 255) as usize];
     }
     out
 }

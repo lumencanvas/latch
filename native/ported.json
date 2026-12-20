@@ -107,6 +107,7 @@
   "cv-contours",
   "cv-grayscale",
   "cv-morphology",
+  "cv-threshold",
   "cylinder-3d",
   "debounce",
   "default-value",
