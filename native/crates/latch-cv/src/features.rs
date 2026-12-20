@@ -22,7 +22,7 @@ pub fn corner_min_eigen_val(src: &Mat) -> Vec<f32> {
     for y in 0..h {
         for x in 0..w {
             let xi = x as isize;
-            let mut d = -1.0 * px(xi - 1, y);
+            let mut d = -px(xi - 1, y);
             d += 0.0 * px(xi, y);
             d += 1.0 * px(xi + 1, y);
             row_dx[y * w + x] = d;
@@ -104,7 +104,7 @@ pub fn good_features_to_track(src: &Mat, max_corners: i32, quality: f64, min_dis
     let max_val = eig.iter().fold(f64::NEG_INFINITY, |m, &v| m.max(f64::from(v)));
     let thresh = (max_val * quality) as f32;
     for v in eig.iter_mut() {
-        if !(*v > thresh) {
+        if *v <= thresh {
             *v = 0.0;
         }
     }
@@ -148,7 +148,7 @@ pub fn good_features_to_track(src: &Mat, max_corners: i32, quality: f64, min_dis
                 (x1..=x2).all(|xx| {
                     grid[yy * gw + xx].iter().all(|&(mx, my)| {
                         let (dx, dy) = (x as f32 - mx, y as f32 - my);
-                        !(f64::from(dx * dx + dy * dy) < min2)
+                        f64::from(dx * dx + dy * dy) >= min2
                     })
                 })
             });

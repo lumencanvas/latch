@@ -239,12 +239,18 @@ pub fn gaussian_blur(src: &Mat, ksize: usize, border: Border) -> Mat {
 /// each row through `SymmRowSmallFilter` (a kernel up to 5) or `RowFilter`, then each column through
 /// `SymmColumnSmallFilter` (3) or `SymmColumnFilter`, every sum in float32 in their order.
 pub fn gaussian_blur_f32(src: &[f32], w: usize, h: usize, ksize: usize, border: Border) -> Vec<f32> {
+    gaussian_blur_f32_sigma(src, w, h, ksize, 0.0, border)
+}
+
+/// [`gaussian_blur_f32`] with a sigma (`GaussianBlur(src, dst, (k, k), sigma, sigma, border)`).
+pub fn gaussian_blur_f32_sigma(src: &[f32], w: usize, h: usize, ksize: usize, sigma: f64, border: Border) -> Vec<f32> {
     let kw = if w == 1 { 1 } else { ksize };
     let kh = if h == 1 { 1 } else { ksize };
     if kw == 1 && kh == 1 {
         return src.to_vec();
     }
-    let kernel = |n: usize| kernel_bit_exact(n, 0.0).iter().map(|&v| v as f32).collect::<Vec<f32>>();
+    let sigma = sigma.max(0.0);
+    let kernel = |n: usize| kernel_bit_exact(n, sigma).iter().map(|&v| v as f32).collect::<Vec<f32>>();
     let kx = kernel(kw);
     let ky = if kh == kw { kx.clone() } else { kernel(kh) };
     let at = |p: isize, len: usize| interpolate(p, len, border).expect("not a constant border");

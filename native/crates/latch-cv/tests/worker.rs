@@ -3,7 +3,7 @@
 //! not ported yet are counted, not failed. Only runs with LATCH_VECTORS=<dir>.
 
 use latch_cv::Mat;
-use latch_cv::worker::{Extra, NOT_NATIVE, Op, Worker};
+use latch_cv::worker::{Extra, Op, Worker};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -41,7 +41,17 @@ fn truthy(p: &Value, k: &str) -> bool {
 }
 
 fn op_of(name: &str, p: &Value) -> Op {
-    Op::parse(name, |k| num(p, k), |k| p[k].as_str().map(str::to_owned), |k| truthy(p, k))
+    // `String(v)` of a JSON value, as the worker's template strings make it.
+    let js = |k: &str| match &p[k] {
+        Value::Null => None,
+        Value::String(s) => Some(s.clone()),
+        Value::Number(n) => Some(match n.as_f64() {
+            Some(f) if f.fract() == 0.0 && f.abs() < 1e21 => format!("{}", f as i64),
+            _ => n.to_string(),
+        }),
+        other => Some(other.to_string()),
+    };
+    Op::parse(name, |k| num(p, k), js, |k| truthy(p, k))
 }
 
 fn extra_of(v: &Value) -> Vec<(String, Extra)> {
@@ -74,8 +84,8 @@ fn replay() {
     };
     let doc: Value = serde_json::from_str(&text).unwrap();
     let mut worker = Worker::default();
-    // Per op: cases exact, pending (not ported), and the first few that differ.
-    let mut tally: BTreeMap<String, (usize, usize, usize)> = BTreeMap::new();
+    // Per op: cases exact and cases that differ (the first few shown).
+    let mut tally: BTreeMap<String, (usize, usize)> = BTreeMap::new();
     let mut fails = Vec::new();
     for (i, c) in doc["cases"].as_array().unwrap().iter().enumerate() {
         if let Some(node) = c["dispose"].as_str() {
@@ -92,10 +102,6 @@ fn replay() {
         let got = worker.process(c["node"].as_str().unwrap(), &op_of(name, &c["params"]), &src);
         let t = tally.entry(name.to_owned()).or_default();
         let ok = match (&got, c.get("output"), c["error"].as_str()) {
-            (Err(e), _, _) if e == NOT_NATIVE => {
-                t.1 += 1;
-                continue;
-            }
             (Ok(r), Some(o), _) => {
                 let want = base64(o["data"].as_str().unwrap());
                 let (ow, oh) = (o["width"].as_u64().unwrap() as usize, o["height"].as_u64().unwrap() as usize);
@@ -136,12 +142,12 @@ fn replay() {
         if ok {
             t.0 += 1;
         } else {
-            t.2 += 1;
+            t.1 += 1;
         }
     }
-    eprintln!("{:<24} {:>6} {:>8} {:>7}", "op", "exact", "pending", "differ");
-    for (op, (e, p, d)) in &tally {
-        eprintln!("{op:<24} {e:>6} {p:>8} {d:>7}");
+    eprintln!("{:<24} {:>6} {:>7}", "op", "exact", "differ");
+    for (op, (e, d)) in &tally {
+        eprintln!("{op:<24} {e:>6} {d:>7}");
     }
-    assert!(fails.is_empty(), "{} cases differ:\n{}", tally.values().map(|t| t.2).sum::<usize>(), fails.join("\n"));
+    assert!(fails.is_empty(), "{} cases differ:\n{}", tally.values().map(|t| t.1).sum::<usize>(), fails.join("\n"));
 }

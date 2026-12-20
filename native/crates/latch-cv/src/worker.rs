@@ -8,6 +8,8 @@ use crate::color::{gray_to_rgba, rgb_to_gray, rgb_to_rgba};
 use crate::contours::{bounding_rect, contour_area, find_external};
 use crate::drawing::{Canvas, circle_aa, thick_line};
 use crate::features::good_features_to_track;
+use crate::flow::{farneback, flow_picture};
+use crate::mog2::Mog2;
 use crate::morph::{MorphOp, morphology};
 use crate::smooth::{gaussian_blur, median_blur};
 use crate::thresh::{Kind, adaptive_gaussian, threshold};
@@ -58,6 +60,9 @@ pub enum Op {
         history: i32,
         var_threshold: f64,
         detect_shadows: bool,
+        /// `${history}:${varThreshold}:${detectShadows}` of the raw params: a node's subtractor is
+        /// made again when it changes.
+        sig: String,
     },
     /// `default: throw new Error(\`Unknown OpenCV op: ${op}\`)`.
     Unknown(String),
@@ -107,6 +112,9 @@ impl Op {
                 history: num("history") as i32,
                 var_threshold: num("varThreshold"),
                 detect_shadows: truthy("detectShadows"),
+                sig: ["history", "varThreshold", "detectShadows"]
+                    .map(|k| text(k).unwrap_or_else(|| "undefined".into()))
+                    .join(":"),
             },
             other => Op::Unknown(other.to_owned()),
         }
@@ -129,18 +137,17 @@ pub struct Reply {
     pub extra: Vec<(&'static str, Extra)>,
 }
 
-/// What isn't ported yet (the replay counts these apart).
-pub const NOT_NATIVE: &str = "not native yet";
-
 /// The worker's state: optical flow's previous frame and MOG2's model, per node.
 #[derive(Default)]
 pub struct Worker {
     prev_gray: HashMap<String, Mat>,
+    /// `subtractorByNode`: each node's MOG2 and the params it was made with.
+    subtractors: HashMap<String, (String, Mog2)>,
 }
 
 impl Worker {
     /// `handleProcess`: the op on an RGBA frame, its reply or the error it threw.
-    pub fn process(&mut self, _node: &str, op: &Op, src: &Mat) -> Result<Reply, String> {
+    pub fn process(&mut self, node: &str, op: &Op, src: &Mat) -> Result<Reply, String> {
         assert_eq!(src.cn, 4);
         let (frame, extra) = match op {
             Op::Grayscale => (rgb_to_gray(src), Vec::new()),
@@ -203,8 +210,37 @@ impl Worker {
                 let count = corners.len() as f64;
                 return Ok(Reply { frame: out, extra: vec![("count", Extra::Num(count))] });
             }
+            Op::OpticalFlow { win_size, levels } => {
+                let gray = rgb_to_gray(src);
+                // The first frame, or a new size: kept as the last frame, the source passed through.
+                let Some(prev) = self.prev_gray.get(node).filter(|p| (p.width, p.height) == (gray.width, gray.height))
+                else {
+                    self.prev_gray.insert(node.to_owned(), gray);
+                    return Ok(Reply { frame: src.clone(), extra: vec![("motion", Extra::Num(0.0))] });
+                };
+                let flow =
+                    farneback(&prev.data, &gray.data, gray.width, gray.height, *levels, (*win_size).max(0) as usize);
+                let (rgba, motion) = flow_picture(&flow, gray.width, gray.height);
+                self.prev_gray.insert(node.to_owned(), gray);
+                let frame = Mat::from(src.width, src.height, 4, rgba);
+                return Ok(Reply { frame, extra: vec![("motion", Extra::Num(motion))] });
+            }
+            Op::BackgroundSubtraction { history, var_threshold, detect_shadows, sig } => {
+                let entry = self
+                    .subtractors
+                    .entry(node.to_owned())
+                    .or_insert_with(|| (sig.clone(), Mog2::new(*history, *var_threshold, *detect_shadows)));
+                if entry.0 != *sig {
+                    *entry = (sig.clone(), Mog2::new(*history, *var_threshold, *detect_shadows));
+                }
+                // `cvtColor(src, rgb, COLOR_RGBA2RGB)`, then `apply(rgb, fg)`.
+                let rgb: Vec<u8> = src.data.chunks(4).flat_map(|p| [p[0], p[1], p[2]]).collect();
+                let fg = entry.1.apply(&rgb, src.width, src.height, 3);
+                let total = src.width * src.height;
+                let ratio = if total > 0 { fg.iter().filter(|&&v| v != 0).count() as f64 / total as f64 } else { 0.0 };
+                (Mat::from(src.width, src.height, 1, fg), vec![("foreground", Extra::Num(ratio))])
+            }
             Op::Unknown(name) => return Err(format!("Unknown OpenCV op: {name}")),
-            _ => return Err(NOT_NATIVE.into()),
         };
         Ok(Reply { frame: to_rgba(frame), extra })
     }
@@ -212,11 +248,13 @@ impl Worker {
     /// `disposeNode(nodeId)`.
     pub fn dispose(&mut self, node: &str) {
         self.prev_gray.remove(node);
+        self.subtractors.remove(node);
     }
 
     /// `disposeAllNodes()`.
     pub fn dispose_all(&mut self) {
         self.prev_gray.clear();
+        self.subtractors.clear();
     }
 }
 

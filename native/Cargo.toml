@@ -62,3 +62,9 @@ overflow-checks = false
 opt-level = 2
 debug-assertions = false
 overflow-checks = false
+
+# latch-cv runs OpenCV's float kernels on every camera frame of a flow's replay; unoptimized,
+# Motion Ink's Farneback doubled the flows test's time. Optimizing never reorders or fuses float
+# ops in Rust, so the results stay bit for bit.
+[profile.dev.package.latch-cv]
+opt-level = 2

@@ -212,6 +212,11 @@ function sequences(): Array<Case | { dispose: string } | { disposeAll: true }> {
   ]
   run('flow-a', 'optical-flow', { winSize: 15, levels: 3 }, 'shapes', 64, 48, moves)
   run('flow-b', 'optical-flow', { winSize: 3, levels: 1 }, 'waves', 33, 17, moves)
+  // Pyramids: one level at an exact half (the area average) and at an odd size (bilinear), two
+  // and three levels (a quarter and an eighth, bilinear), an even window.
+  run('flow-c', 'optical-flow', { winSize: 15, levels: 3 }, 'blobs', 160, 128, moves.slice(0, 4))
+  run('flow-d', 'optical-flow', { winSize: 4, levels: 2 }, 'shapes', 129, 97, moves.slice(0, 3))
+  run('flow-e', 'optical-flow', { winSize: 9, levels: 5 }, 'waves', 264, 264, moves.slice(0, 3))
   run('flow-a', 'optical-flow', { winSize: 15, levels: 3 }, 'shapes', 33, 17, moves.slice(0, 3))
   run('flow-c', 'optical-flow', { winSize: 9, levels: 5 }, 'gradient', 7, 5, moves.slice(0, 3))
   run('flow-d', 'optical-flow', { winSize: 21, levels: 2 }, 'flat', 2, 3, moves.slice(0, 2))
@@ -223,6 +228,12 @@ function sequences(): Array<Case | { dispose: string } | { disposeAll: true }> {
   run('bg-c', 'background-subtraction', { history: 1, varThreshold: 0, detectShadows: true }, 'noise', 7, 5, moves.slice(0, 4))
   out.push({ disposeAll: true })
   run('bg-a', 'background-subtraction', { history: 10, varThreshold: 16, detectShadows: true }, 'alpha', 7, 5, moves.slice(0, 3))
+  // Long enough for the weakest modes to fall under the complexity prior and be pruned, all five
+  // Gaussians to fill (the weakest replaced), and shadows to show: a scene that keeps changing.
+  const walk: Array<[number, number]> = Array.from({ length: 90 }, (_, i) => [(i * 7) % 23, (i * 3) % 11])
+  run('bg-d', 'background-subtraction', { history: 20, varThreshold: 16, detectShadows: true }, 'shapes', 24, 18, walk)
+  run('bg-e', 'background-subtraction', { history: 8, varThreshold: 9, detectShadows: true }, 'blobs', 20, 16, walk.slice(0, 60))
+  run('bg-f', 'background-subtraction', { history: 6, varThreshold: 16, detectShadows: false }, 'noise', 16, 12, walk.concat(walk))
   run('flow-a', 'optical-flow', { winSize: 15, levels: 3 }, 'shapes', 64, 48, moves.slice(0, 2))
   out.push({ node: 'x', op: 'no-such-op', params: {}, kind: 'flat', w: 2, h: 2 })
   return out
@@ -288,6 +299,42 @@ describe.skipIf(!dir)('OpenCV worker ops', () => {
     fs.mkdirSync(out, { recursive: true })
     fs.writeFileSync(path.join(out, 'eigen32.json'), JSON.stringify({ opencv: '4.9.0', cases }))
     expect(cases.length).toBe(40)
+  }, 600_000)
+
+  // calcOpticalFlowFarneback's field, bit for bit: the picture rounds it to bytes.
+  it('records the Farneback flow', async () => {
+    const { evaluate } = await openCvWorker()
+    const farneback = `(cv, w, h, levels, win, a, b) => {
+      const p = cv.matFromArray(h, w, cv.CV_8UC1, Array.from(a))
+      const n = cv.matFromArray(h, w, cv.CV_8UC1, Array.from(b))
+      const f = new cv.Mat(); cv.calcOpticalFlowFarneback(p, n, f, 0.5, levels, win, 3, 5, 1.2, 0)
+      const out = new Uint8Array(new Float32Array(f.data32F).buffer)
+      p.delete(); n.delete(); f.delete()
+      return out
+    }`
+    const gray = (rgba: Uint8ClampedArray, n: number) => {
+      const g = new Uint8Array(n)
+      for (let i = 0; i < n; i++) g[i] = rgba[i * 4]
+      return g
+    }
+    const cases: Msg[] = []
+    const shapes: Array<[number, number, number, number, Kind]> = [
+      [33, 17, 1, 3, 'waves'],
+      [64, 48, 3, 15, 'shapes'],
+      [160, 128, 3, 15, 'blobs'],
+      [129, 97, 2, 4, 'shapes'],
+      [264, 264, 5, 9, 'waves'],
+      [70, 40, 2, 1, 'noise'],
+    ]
+    for (const [w, h, levels, win, kind] of shapes) {
+      const a = gray(frame(kind, w, h, 7, 0, 0), w * h)
+      const b = gray(frame(kind, w, h, 7, 3, 2), w * h)
+      cases.push({ width: w, height: h, levels, win, prev: b64(a), next: b64(b), output: b64(evaluate(farneback, w, h, levels, win, a, b) as Uint8Array) })
+    }
+    const out = path.join(dir!, '_opencv')
+    fs.mkdirSync(out, { recursive: true })
+    fs.writeFileSync(path.join(out, 'farneback.json'), JSON.stringify({ opencv: '4.9.0', cases }))
+    expect(cases.length).toBe(6)
   }, 600_000)
 
   // The float32 GaussianBlur the adaptive threshold takes its mean with, its output bit for bit:

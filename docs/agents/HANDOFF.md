@@ -6,6 +6,42 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-20: all nine OpenCV nodes natively, bit for bit (branch `rust-rework`)
+
+357 of 408 nodes native; 74 of 111 flows (webcam-edges, duotone-poster, corner-constellations,
+motion-ink, ghost-presence).
+
+- **Not the `opencv` crate.** The plan said OpenCV 4.9 built static. Instead `native/crates/latch-cv`
+  is a pure-Rust port of the 4.9.0 source the app's opencv.js was built from (Apache 2.0, as the
+  crate says). That build has no SIMD and no threads, so only OpenCV's scalar templates run, and
+  wasm has no FMA: each sum is ported in its order, with each float/double promotion. Emscripten's
+  float functions are musl's, so `exp` and `atan2f` come from the `libm` crate (musl's port).
+  `cvRound` is round-half-even.
+- **What's ported**: colour conversion, Canny, box/Gaussian/median blur (8-bit and float),
+  morphology, threshold and adaptive threshold, contours (findContours, drawContours), corners
+  (cornerMinEigenVal, goodFeaturesToTrack, anti-aliased circles), Farneback optical flow (its
+  pyramid, the float resize's area and bilinear paths, PolyExp, the box-blur update) with the
+  worker's HSV picture, and MOG2.
+- **Proof**: `tests/unit/vectors/opencv.test.ts` runs the real opencv.js (`tests/helpers/opencvWorker.ts`)
+  and records the worker's every op (1979 cases: sizes down to 2 × 3, every param edge,
+  sequences up to 180 frames for MOG2) plus the float kernels bit for bit (`_opencv/blur32.json`,
+  `eigen32.json`, `farneback.json`, through the worker's new `evaluate`). `cargo test -p latch-cv`
+  replays them all exactly. The nodes (`latch-gfx/src/opencv.rs`, one generic `Cv<Op>` over
+  `runCvNode`) replay their stories exactly (`tests/helpers/cvStories.ts`: intervals, frame
+  jumps, sizes past 1280, Stop then Play, a failed load).
+- **The host's side**: `Net::cv_*` (status, load, process, answer, frame start, dispose). Answers
+  land at the next frame as the worker's do; the result is the texture `texture#cv/<n>`.
+- **Harness**: the node harness's Stop now runs start hooks too (Stop then Play); AI vectors were
+  unchanged but for `dateNow`. Worker replies are `structuredClone`d (vm-realm objects).
+- **Sabotage**, batched on the doubtful branches: large-kernel blur order (75 float cases), the
+  corners tie-break and the AA last row, Farneback's area resize and float column sum, MOG2's
+  weight slot after a swap, its shadow cutoff and its weakest-mode replacement are each caught.
+  Two are equivalent by construction: Farneback's update stripes (the blur reads further back
+  than a stripe rewrites), and MOG2's prune threshold against zero (a mode under the prior is
+  pruned a frame later from the weakest slot, which a new mode takes either way).
+- **The OpenCV source** used was a sparse clone (core, imgproc, video) in the scratchpad, deleted
+  after; `git clone --depth 1 --branch 4.9.0 --filter=blob:none --sparse` gets it again.
+
 ## 2026-12-19 (late night): Character Chat (branch `rust-rework`)
 
 348 of 408 nodes native. No gallery flow uses Character Chat (a snippet does), so the flow count

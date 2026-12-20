@@ -2671,6 +2671,7 @@ dependencies = [
 name = "latch-cv"
 version = "0.0.0"
 dependencies = [
+ "libm",
  "serde_json",
 ]
 

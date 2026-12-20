@@ -38,8 +38,8 @@ cargo, and don't touch the vectors.
 - Read first: `docs/agents/HANDOFF.md` (top entries, 2026-12-19),
   `docs/agents/plans/RUST_REMAINING_2026-12-15.md` (counts, what's left, greedy order) and
   `docs/agents/plans/N9_3D_2026-12-18.md` (the 3D host, step 4 and the pixel check).
-- 346 of 408 nodes are ported and 69 of 111 flows run natively. Everything that's left without one
-  of his calls (RUST_REMAINING §4) is the GPU host's 3D draw.
+- 357 of 408 nodes are ported and 74 of 111 flows run natively (2026-12-20: all nine OpenCV nodes,
+  `latch-cv`). Left without one of his calls: Remember natively, VRM/Avatar, Render 3D's depth.
 - The 3D draw: `native/crates/latch-gfx/src/gpu3d.rs` mirrors the store into three.c (our fork
   virgilvox/three.c, branch `latch`, as the submodule `native/third_party/three.c`)
   and draws on latch-gfx's wgpu device. `env3d.rs` makes Environment 3D's PMREM (the room, and the

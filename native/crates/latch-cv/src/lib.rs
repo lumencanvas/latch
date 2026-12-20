@@ -12,6 +12,8 @@ pub mod color;
 pub mod contours;
 pub mod drawing;
 pub mod features;
+pub mod flow;
+pub mod mog2;
 pub mod morph;
 pub mod smooth;
 pub mod thresh;
