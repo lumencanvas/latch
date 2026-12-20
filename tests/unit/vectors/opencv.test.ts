@@ -1,8 +1,7 @@
 /**
  * The OpenCV nodes' worker ops, for the native kernels to match (native/crates/latch-cv). The
- * app's own worker (services/visual/opencv.worker.ts) runs here unchanged, on the opencv.js 4.9.0
- * build it serves (public/vendor/opencv/4.9.0, no SIMD, no threads): `importScripts` loads that
- * file, and the worker gets the messages the facade sends it (load, process, dispose). Each
+ * app's own worker runs here unchanged, on the opencv.js 4.9.0 build it serves
+ * (tests/helpers/opencvWorker.ts), and gets the messages the facade sends it. Each
  * process message's frame, op and params, and the worker's reply (the RGBA frame and the op's
  * outputs, or its error), are written in order to `<LATCH_VECTORS>/_opencv/worker.json`, so
  * the stateful ops (optical flow's previous frame, MOG2's model) replay as sequences. Only runs
@@ -11,10 +10,9 @@
 import { describe, it, expect } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
-import vm from 'node:vm'
+import { openCvWorker } from '../../helpers/opencvWorker'
 
 const dir = process.env.LATCH_VECTORS
-const OPENCV = path.resolve('public/vendor/opencv/4.9.0/opencv.js')
 
 type Msg = Record<string, unknown>
 
@@ -90,39 +88,6 @@ function frame(kind: Kind, w: number, h: number, seed = 1, dx = 0, dy = 0): Uint
 }
 
 const b64 = (b: Uint8Array | Uint8ClampedArray) => Buffer.from(b.buffer, b.byteOffset, b.byteLength).toString('base64')
-
-/** The worker, loaded as the app loads it, and a way to send it messages. */
-async function worker(): Promise<{ send: (m: Msg) => Msg[] }> {
-  const g = globalThis as unknown as Record<string, unknown>
-  g.self = globalThis
-  if (typeof g.ImageData !== 'function') {
-    g.ImageData = class {
-      constructor(
-        public data: Uint8ClampedArray,
-        public width: number,
-        public height: number,
-      ) {}
-    }
-  }
-  const replies: Msg[] = []
-  g.postMessage = (m: Msg) => replies.push(m)
-  g.importScripts = () => {
-    const src = fs.readFileSync(OPENCV, 'utf8')
-    const mod = { exports: {} }
-    vm.runInThisContext(`(function (module, exports, require, __dirname, __filename) {${src}\n})`)(mod, mod.exports, require, path.dirname(OPENCV), OPENCV)
-  }
-  await import('@/services/visual/opencv.worker')
-  const onmessage = g.onmessage as (e: { data: Msg }) => void
-  const send = (m: Msg) => {
-    replies.length = 0
-    onmessage({ data: m })
-    return [...replies]
-  }
-  send({ type: 'load', id: 1 })
-  for (let i = 0; i < 600 && !replies.some((r) => r.type === 'ready'); i++) await new Promise((r) => setTimeout(r, 50))
-  expect(replies.find((r) => r.type === 'ready')?.ok).toBe(true)
-  return { send }
-}
 
 interface Case {
   node: string
@@ -251,7 +216,7 @@ function sequences(): Array<Case | { dispose: string } | { disposeAll: true }> {
 
 describe.skipIf(!dir)('OpenCV worker ops', () => {
   it('records each op on opencv.js 4.9.0', async () => {
-    const { send } = await worker()
+    const { send } = await openCvWorker()
     const steps = [...stateless(), ...sequences()]
     const cases: Msg[] = []
     let id = 10
