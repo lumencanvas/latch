@@ -60,9 +60,12 @@ flows: reach-for-the-ball, boxy-waves, talking-head, talk-with-boxy; and vr-knoc
   reads as unwired and every new text is a whole reply (as in the app).
 - **Text to Speech**: speaks through the host (`Net::speech_speak`, `speech_events` as the
   utterance's callbacks, `speech_cancel`). The recorder has no `speechSynthesis` and no native host
-  has a voice yet, so it says "not supported" as such a browser does; its state machine is covered
-  by unit tests only. Kokoro reads as not agreed to (no native host loads it). A macOS voice
-  (AVSpeechSynthesizer, no permission needed) is the follow-up.
+  has a voice in replay, so it says "not supported" as such a browser does; its state machine is
+  covered by unit tests only. Kokoro reads as not agreed to (no native host loads it). A live host
+  built with `speech` (latch-net, latch-cli) speaks with the macOS voice (`live_speech.rs`:
+  AVSpeechSynthesizer on its own thread, no permission needed): start at the asking frame, end when
+  it stops, Spoken estimated from the time as for Chrome's network voices. Checked by an ignored
+  test that speaks a word at volume 0 (`--include-ignored`).
 - **Character Chat**: a library card (`sample:…`) took a frame per await natively; an answered
   fetch now follows the asset lookup at once. That was all Talk With Boxy needed.
 - **Body → Avatar, Face → Avatar**: the app's own solvers (`avatar-pose/solve.ts`, `avatar-face/logic.ts`)
@@ -73,7 +76,7 @@ flows: reach-for-the-ball, boxy-waves, talking-head, talk-with-boxy; and vr-knoc
   live2d, mediapipe-hand, mediapipe-pose, text-generation each 1 alone; all wait on his model and
   runtime calls (`RUST_LAST_62_2026-12-19.md`). device-motion is web only (no desktop source, no
   flow).
-- **Next**: the model calls with him; a native system voice.
+- **Next**: the model calls with him (the kickoff lists all five).
 
 ## 2026-12-20: all nine OpenCV nodes natively, bit for bit (branch `rust-rework`)
 

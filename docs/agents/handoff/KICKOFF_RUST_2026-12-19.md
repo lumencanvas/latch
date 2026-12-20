@@ -1,4 +1,4 @@
-# Rust rework kickoff (written 2026-12-19)
+# Rust rework kickoff (written 2026-12-19, brought up to date 2026-12-20)
 
 Paste everything below the line as the first message of a fresh Claude Code session. It stands on
 its own; the files it names hold the detail.
@@ -26,49 +26,44 @@ Make the right calls yourself, and keep going as far as you can, most shipped fl
 
 ## Gates (the script is in the scratchpad; recreate it if the scratchpad was cleared)
 eslint (`npx eslint . --max-warnings 0`), vue-tsc, the whole vitest suite with
-`LATCH_VECTORS=$PWD/native/vectors`, `cargo fmt --all --check`, and clippy `-D warnings` in seven
+`LATCH_VECTORS=$PWD/native/vectors`, `cargo fmt --all --check`, and clippy `-D warnings` in eight
 variants: the workspace; `-p latch-gfx --features gpu`; latch-net and latch-cli with `hid`;
-latch-net with `camera`; latch-cli with `camera,gpu`; latch-three with `gpu`. Then the whole cargo
+latch-net with `camera`; latch-cli with `camera,gpu`; latch-three with `gpu`; latch-cli with
+`speech`. Then the whole cargo
 suite; `-p latch-nodes --test vectors` with no differ rows; `-p latch-gfx --features gpu` with
 `LATCH_PIXELS3D=$PWD/pixels/three`; `-p latch-cli --features gpu`; `-p latch-three --features gpu`.
 The gates take about an hour. While they run, don't edit any compiled .rs file, don't build with
 cargo, and don't touch the vectors.
 
 ## Where things stand
-- Read first: `docs/agents/HANDOFF.md` (top entries, 2026-12-19),
-  `docs/agents/plans/RUST_REMAINING_2026-12-15.md` (counts, what's left, greedy order) and
-  `docs/agents/plans/N9_3D_2026-12-18.md` (the 3D host, step 4 and the pixel check).
-- 357 of 408 nodes are ported and 74 of 111 flows run natively (2026-12-20: all nine OpenCV nodes,
-  `latch-cv`). Left without one of his calls: Remember natively, VRM/Avatar, Render 3D's depth.
+- Read first: `docs/agents/HANDOFF.md` (top entries, 2026-12-20),
+  `docs/agents/plans/RUST_REMAINING_2026-12-15.md` (counts by category) and
+  `docs/agents/plans/RUST_LAST_62_2026-12-19.md` (what each remaining group runs on).
+- 367 of 408 nodes are ported and 79 of 111 flows run natively (2026-12-20). Everything that
+  needs no decision from him is done: OpenCV in pure Rust (`latch-cv`), the avatars on his crates
+  (`latch-net/src/avatar/`), Speech Actions and Lip Sync ported from his JS packages, Text to
+  Speech on the macOS system voice (the `speech` feature).
 - The 3D draw: `native/crates/latch-gfx/src/gpu3d.rs` mirrors the store into three.c (our fork
-  virgilvox/three.c, branch `latch`, as the submodule `native/third_party/three.c`)
-  and draws on latch-gfx's wgpu device. `env3d.rs` makes Environment 3D's PMREM (the room, and the
-  sky ported to WGSL). `latch_core::three::tube` builds tubes, equal to three's to the bit. The
-  pixel check is `tests/pixels/three.ts` (Chrome, the app's own renderer; `receiver.mjs` on
-  :5298, `npm run dev`) against `tests/pixels3d.rs`.
-- Of the 16 3D gallery flows, 11 draw whole natively.
+  virgilvox/three.c, branch `latch`, the submodule `native/third_party/three.c`) on latch-gfx's
+  wgpu device. Pixel check: `tests/pixels/three.ts` (Chrome; `receiver.mjs` on :5298,
+  `npm run dev`) against `tests/pixels3d.rs`. Every 3D gallery flow but Sound City draws whole.
 
-## Next, in order
-1. Done since this was first written: Render 3D's effects (`fx3d.rs`) and Instances 3D's glow
-   (the `glow` extension, built at run time by the fork's builder, fork branch `latch`). The
-   submodule follows the fork's `latch` branch now.
-2. Also done: wireframe (fork 80196a1), wired material maps, Heightfield 3D (the `heightfield` and
-   `heightwire` extensions), so Neon Hills is whole; and live fetches without a timeout no longer
-   abort (Animated Model 3D loads on the wall clock).
-3. Also done: Particles 3D's sparks (the `quarks` extension) and Gaussian Splat's splats (the
-   `splat` extension), so Spark Fountain and Splat Galaxy are whole.
-   An HDRI loads and lights natively too (`hdr.rs`, `Gfx::set_fetch`), from a URL, a
-   `data:` URL or a `blob:` URL (the library's, a picked file's).
-   Sized points draw too (Points 3D and Depth to 3D's cloud: `points`, `depthpoints`).
-   Wired maps are mipmapped as WebGL's are.
-   Next: splats' spherical harmonics, 3D Model's textures. Render 3D's depth output waits:
-   Include Depth is broken in the app itself (HANDOFF, evening audit), his call first.
-4. Hold the upstream three.c PRs (the fork's MSAA commit 6908321, the runtime extension
-   builder 80d259b, and wireframe 80196a1). three.c's test suite needs Linux
-   EGL plus Dawn, which this Mac can't run. Ask him whether to turn on Actions on the fork.
+## What's left: 41 nodes, each waiting on one of his calls
+1. **Models (26 nodes, most remaining flows)**: the runtime for transformers.js, onnxruntime and
+   MediaPipe models (`ort` + LiteRT proposed). mediapipe-audio alone finishes 6 flows,
+   depth-estimation 3, mediapipe-face 3.
+2. **FFmpeg (10)**: its 5 nodes, video player, the two recorders, CLASP video: ship an LGPL
+   binary or fetch it on first use.
+3. **Emulator**: fetching GPL cores on first use.
+4. **Live2D**: the Cubism SDK (his download).
+5. **Screen capture, location**: macOS permission prompts.
+device-motion is web only (no desktop source, no flow). Smaller open items: Remember in Character
+Chat natively (needs an embedding model, so item 1), Render 3D's depth (Include Depth is broken in
+the app itself), the upstream three.c PRs and Actions on the fork.
 
 ## Tell him at the end
 The Depth to 3D control bug, the radial-gradient recorder gap, the Audio Player quirks, the
 bellows-manager order gap, platform `Math.pow` ulps (fixed in CI), three.c's sticky `last_error`,
-the translucent-blend difference (linear vs encoded, by design per N9 §2), and the question about
-the fork's Actions.
+the translucent-blend difference (linear vs encoded, by design per N9 §2), the question about
+the fork's Actions, and everything in the 2026-12-20 HANDOFF entries (Motion BVH only, Lip Sync
+not reading a voice's own mouth, Kokoro not native, the Character Chat card fix).
