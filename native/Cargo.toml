@@ -41,6 +41,10 @@ hackbuild-organic = { git = "https://github.com/hackbuild/hackbuild-motion", rev
 # Look At's and Reach's solvers on an avatar (`@hackbuild/ik` 0.1.4): his crate, the one its wasm
 # is built from (unchanged since that release).
 hackbuild-ik = { git = "https://github.com/hackbuild/hackbuild-motion", rev = "298498192d9583e839f3956ab315fa572fd82417", default-features = false, features = ["std"] }
+# Motion's BVH reading and retargeting (`@hackbuild/retarget` 0.3.2, `@hackbuild/rig` 0.1.5): his
+# crates, the ones their wasm is built from.
+hackbuild-retarget = { git = "https://github.com/hackbuild/hackbuild-motion", rev = "298498192d9583e839f3956ab315fa572fd82417", default-features = false, features = ["std"] }
+hackbuild-rig = { git = "https://github.com/hackbuild/hackbuild-motion", rev = "298498192d9583e839f3956ab315fa572fd82417", default-features = false, features = ["std"] }
 
 # The browser runs hackbuild-biosignal as a release wasm, where integer overflow wraps: a debug
 # build must wrap too, not panic where the app goes on (a zero-sample window's covariance).
@@ -57,12 +61,20 @@ overflow-checks = false
 debug-assertions = false
 overflow-checks = false
 
-# And hackbuild-organic, Alive's springs and samplers, and hackbuild-ik.
+# And hackbuild-organic, Alive's springs and samplers, hackbuild-ik, -retarget and -rig.
 [profile.dev.package.hackbuild-organic]
 debug-assertions = false
 overflow-checks = false
 
 [profile.dev.package.hackbuild-ik]
+debug-assertions = false
+overflow-checks = false
+
+[profile.dev.package.hackbuild-retarget]
+debug-assertions = false
+overflow-checks = false
+
+[profile.dev.package.hackbuild-rig]
 debug-assertions = false
 overflow-checks = false
 

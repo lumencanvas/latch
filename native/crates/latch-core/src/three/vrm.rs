@@ -858,6 +858,8 @@ impl Vrm {
 pub struct Avatar {
     pub vrm: Vrm,
     pub dt: f64,
+    /// Where it was loaded from: the URL fetched and the name it was told by (`handle.source`).
+    pub source: Option<(String, Option<String>)>,
 }
 
 /// The live avatars (services/visual/avatars.ts): by their root object, in the order registered,
@@ -887,8 +889,8 @@ impl Avatars {
     }
 
     /// `registerAvatar`.
-    pub fn register(&mut self, vrm: Vrm) {
-        self.live.push(Avatar { vrm, dt: 1.0 / 60.0 });
+    pub fn register(&mut self, vrm: Vrm, source: Option<(String, Option<String>)>) {
+        self.live.push(Avatar { vrm, dt: 1.0 / 60.0, source });
     }
 
     /// `unregisterAvatar`: the avatar out of the table, handed back to be freed.
@@ -905,6 +907,8 @@ pub struct Release {
     /// The avatar's root.
     pub root: u32,
     pub arms: Vec<(u32, Quat)>,
+    /// Positions to put back (Motion's hips).
+    pub positions: Vec<(u32, V3)>,
     pub written: Vec<String>,
 }
 
@@ -915,6 +919,11 @@ impl Three {
         let Some(r) = self.avatars.releases.remove(node) else { return };
         for (bone, q) in r.arms {
             set_quat(self, bone, q);
+        }
+        for (bone, p) in r.positions {
+            if let Some(item) = self.get_mut(bone) {
+                item.set_nums("position", &p);
+            }
         }
         if let Some(a) = self.avatars.of(&super::handle(r.root))
             && let Some(m) = a.vrm.expressions.as_mut()
@@ -1044,6 +1053,63 @@ pub fn look_at_chain(
         rotate_world(three, mw, b, ik_quat(&deltas[i]));
     }
     a
+}
+
+/// three's `Quaternion.slerp(qb, t)` on `a` (r187: no shortcut at the ends).
+pub fn quat_slerp(a: Quat, qb: Quat, t: f64) -> Quat {
+    let [mut x, mut y, mut z, mut w] = qb;
+    let mut dot = a[0] * qb[0] + a[1] * qb[1] + a[2] * qb[2] + a[3] * qb[3];
+    if dot < 0.0 {
+        (x, y, z, w) = (-x, -y, -z, -w);
+        dot = -dot;
+    }
+    let mut s = 1.0 - t;
+    let mut t = t;
+    if dot < 0.9995 {
+        let theta = latch_value::math::acos(dot);
+        let sine = latch_value::math::sin(theta);
+        s = latch_value::math::sin(s * theta) / sine;
+        t = latch_value::math::sin(t * theta) / sine;
+        [a[0] * s + x * t, a[1] * s + y * t, a[2] * s + z * t, a[3] * s + w * t]
+    } else {
+        let q = [a[0] * s + x * t, a[1] * s + y * t, a[2] * s + z * t, a[3] * s + w * t];
+        // `normalize()`.
+        let l = (q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]).sqrt();
+        if l == 0.0 {
+            [0.0, 0.0, 0.0, 1.0]
+        } else {
+            let l = 1.0 / l;
+            [q[0] * l, q[1] * l, q[2] * l, q[3] * l]
+        }
+    }
+}
+
+/// `Quaternion.slerpFlat`: as `slerp`, but two equal quaternions give the first unchanged, and the
+/// near case scales by `1 / sqrt` instead of normalizing.
+pub fn slerp_flat(q0: Quat, q1: Quat, t: f64) -> Quat {
+    let [mut x0, mut y0, mut z0, mut w0] = q0;
+    let [mut x1, mut y1, mut z1, mut w1] = q1;
+    if w0 != w1 || x0 != x1 || y0 != y1 || z0 != z1 {
+        let mut dot = x0 * x1 + y0 * y1 + z0 * z1 + w0 * w1;
+        if dot < 0.0 {
+            (x1, y1, z1, w1) = (-x1, -y1, -z1, -w1);
+            dot = -dot;
+        }
+        let mut s = 1.0 - t;
+        let mut t = t;
+        if dot < 0.9995 {
+            let theta = latch_value::math::acos(dot);
+            let sine = latch_value::math::sin(theta);
+            s = latch_value::math::sin(s * theta) / sine;
+            t = latch_value::math::sin(t * theta) / sine;
+            (x0, y0, z0, w0) = (x0 * s + x1 * t, y0 * s + y1 * t, z0 * s + z1 * t, w0 * s + w1 * t);
+        } else {
+            (x0, y0, z0, w0) = (x0 * s + x1 * t, y0 * s + y1 * t, z0 * s + z1 * t, w0 * s + w1 * t);
+            let f = 1.0 / (x0 * x0 + y0 * y0 + z0 * z0 + w0 * w0).sqrt();
+            (x0, y0, z0, w0) = (x0 * f, y0 * f, z0 * f, w0 * f);
+        }
+    }
+    [x0, y0, z0, w0]
 }
 
 #[cfg(test)]

@@ -31,6 +31,7 @@
   "audio-output",
   "audio-player",
   "avatar",
+  "avatar-motion",
   "avatar-presence",
   "batch",
   "beat-detect",

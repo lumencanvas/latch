@@ -1737,6 +1737,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "hackbuild-retarget"
+version = "0.1.0"
+source = "git+https://github.com/hackbuild/hackbuild-motion?rev=298498192d9583e839f3956ab315fa572fd82417#298498192d9583e839f3956ab315fa572fd82417"
+dependencies = [
+ "hackbuild-organic",
+ "hackbuild-rig",
+ "libm",
+]
+
+[[package]]
+name = "hackbuild-rig"
+version = "0.1.0"
+source = "git+https://github.com/hackbuild/hackbuild-motion?rev=298498192d9583e839f3956ab315fa572fd82417#298498192d9583e839f3956ab315fa572fd82417"
+dependencies = [
+ "hackbuild-organic",
+ "libm",
+]
+
+[[package]]
 name = "half"
 version = "2.7.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2763,6 +2782,8 @@ dependencies = [
  "gilrs",
  "hackbuild-character",
  "hackbuild-organic",
+ "hackbuild-retarget",
+ "hackbuild-rig",
  "hidapi",
  "image",
  "indexmap",

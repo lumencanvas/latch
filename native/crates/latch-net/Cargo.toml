@@ -23,6 +23,8 @@ anyhow = "1"
 hackbuild-character.workspace = true
 # Alive's springs, samplers and seeded random numbers: his crate, as @hackbuild/organic.
 hackbuild-organic.workspace = true
+hackbuild-retarget.workspace = true
+hackbuild-rig.workspace = true
 serde_json = { workspace = true, optional = true }
 rumqttc = { version = "0.25", default-features = false, features = ["websocket", "use-rustls-no-provider"], optional = true }
 # HTTP Request's direct URLs.

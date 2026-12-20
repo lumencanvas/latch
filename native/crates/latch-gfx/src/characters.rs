@@ -2,40 +2,12 @@
 //! turns its chest, neck and head by `@hackbuild/ik` ([`latch_core::three::vrm::look_at_chain`]).
 
 use latch_core::registry::{Parity, Ported};
-use latch_core::three::{Three, math};
+use latch_core::three::Three;
+use latch_core::three::vrm::quat_slerp;
 use latch_core::{Ctx, Node, NodeError, Outputs};
 use latch_value::Value;
-use latch_value::math::{acos, atan2, sin};
+use latch_value::math::atan2;
 use latch_value::number::{js_hypot, js_max, js_min};
-
-/// three's `Quaternion.slerp(qb, t)` on `a` (r187: no shortcut at the ends).
-pub fn quat_slerp(a: math::Quat, qb: math::Quat, t: f64) -> math::Quat {
-    let [mut x, mut y, mut z, mut w] = qb;
-    let mut dot = a[0] * qb[0] + a[1] * qb[1] + a[2] * qb[2] + a[3] * qb[3];
-    if dot < 0.0 {
-        (x, y, z, w) = (-x, -y, -z, -w);
-        dot = -dot;
-    }
-    let mut s = 1.0 - t;
-    let mut t = t;
-    if dot < 0.9995 {
-        let theta = acos(dot);
-        let sine = sin(theta);
-        s = sin(s * theta) / sine;
-        t = sin(t * theta) / sine;
-        [a[0] * s + x * t, a[1] * s + y * t, a[2] * s + z * t, a[3] * s + w * t]
-    } else {
-        let q = [a[0] * s + x * t, a[1] * s + y * t, a[2] * s + z * t, a[3] * s + w * t];
-        // `normalize()`.
-        let l = (q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]).sqrt();
-        if l == 0.0 {
-            [0.0, 0.0, 0.0, 1.0]
-        } else {
-            let l = 1.0 / l;
-            [q[0] * l, q[1] * l, q[2] * l, q[3] * l]
-        }
-    }
-}
 
 /// `look-at`: turns an object's front toward a point or another object, each frame, on top of its
 /// pose (a `PoseLayer`, so turns don't pile up); Yaw and Pitch the direction to the point.

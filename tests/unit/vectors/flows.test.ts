@@ -315,7 +315,7 @@ function flowsToRecord(): Array<{ name: string; source: string; doc: FlowFile; f
  * it, as an audio node's is): 3D Model, Gaussian Splat and Avatar, whose files the site answers at
  * once, have them by the next frame, as a native run does.
  */
-const MODEL_NODES = new Set(['gltf-loader', 'splat-3d', 'avatar'])
+const MODEL_NODES = new Set(['gltf-loader', 'splat-3d', 'avatar', 'avatar-motion'])
 
 /**
  * A file three's loaders fetch: one of the site's (public/), or a 404; a `data:` one (a glTF's

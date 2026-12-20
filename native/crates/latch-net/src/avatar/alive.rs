@@ -309,7 +309,7 @@ impl Node for Alive {
             (Some(a), true) => a.bones.iter().copied().zip(a.rest.iter().copied()).collect(),
             _ => Vec::new(),
         };
-        three.avatars.releases.insert(node, Release { root, arms, written: st.written.clone() });
+        three.avatars.releases.insert(node, Release { root, arms, positions: Vec::new(), written: st.written.clone() });
 
         out.insert("blink".into(), Value::Num(if blink { g.blink } else { 0.0 }));
         out.insert("breath".into(), Value::Num(breath.fill));

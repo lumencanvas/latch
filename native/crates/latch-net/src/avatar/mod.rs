@@ -12,6 +12,7 @@
 
 pub mod alive;
 pub mod load;
+pub mod motion;
 pub mod presence;
 pub mod reach;
 pub mod wardrobe;
@@ -62,6 +63,8 @@ enum PicState {
 struct Job {
     load_no: u64,
     stage: Stage,
+    /// The URL fetched, once it is known: the avatar's `source`.
+    fetched: Option<String>,
 }
 
 /// What the node shows of a loaded model.
@@ -109,7 +112,7 @@ fn name_from_url(url: &str) -> Option<String> {
     percent_decode(last)
 }
 
-fn percent_decode(s: &str) -> Option<String> {
+pub(crate) fn percent_decode(s: &str) -> Option<String> {
     let b = s.as_bytes();
     let mut out = Vec::with_capacity(b.len());
     let mut i = 0;
@@ -127,7 +130,7 @@ fn percent_decode(s: &str) -> Option<String> {
 }
 
 /// `sniffFormat(bytes, name)`.
-fn sniff(bytes: &[u8], name: &str) -> &'static str {
+pub(crate) fn sniff(bytes: &[u8], name: &str) -> &'static str {
     let ascii = |from: usize, n: usize| -> String {
         bytes.get(from..bytes.len().min(from + n)).unwrap_or(&[]).iter().map(|&b| char::from(b)).collect()
     };
@@ -167,7 +170,7 @@ fn sniff(bytes: &[u8], name: &str) -> &'static str {
 }
 
 /// `gltfJson(bytes)`: a GLB's JSON chunk, or a `.gltf`'s text, parsed.
-fn gltf_json(bytes: &[u8]) -> Option<Map> {
+pub(crate) fn gltf_json(bytes: &[u8]) -> Option<Map> {
     let text = if bytes.starts_with(b"glTF") {
         let u32_at = |i: usize| bytes.get(i..i + 4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]));
         let len = u32_at(12)? as usize;
@@ -215,7 +218,8 @@ impl Avatar {
             }
             Some(net) => Stage::Asset(net.asset_ask(source)),
         };
-        self.job = Some(Job { load_no: self.load_no, stage });
+        let fetched = matches!(stage, Stage::Fetch(..)).then(|| source.to_owned());
+        self.job = Some(Job { load_no: self.load_no, stage, fetched });
     }
 
     /// What arrived since the last frame, taken as the browser's callbacks take it.
@@ -235,7 +239,10 @@ impl Avatar {
         {
             // The library's blob URL, named by itself (`opts.name` is undefined for a file).
             job.stage = match answer {
-                Some(url) if !url.is_empty() => Stage::Fetch(fetch(net, &url), url.clone(), url),
+                Some(url) if !url.is_empty() => {
+                    job.fetched = Some(url.clone());
+                    Stage::Fetch(fetch(net, &url), url.clone(), url)
+                }
                 _ => Stage::Failed(NOT_IN_LIBRARY.into()),
             };
         }
@@ -303,7 +310,9 @@ impl Avatar {
                 self.hide.clear();
                 self.expression.clear();
                 self.root = Some(root);
-                three.avatars.register(loaded.vrm);
+                // `registerAvatar(avatar, { url, name })`: the URL fetched, named by the node's URL.
+                let name = if looks_like_url(&self.source) { name_from_url(&self.source) } else { None };
+                three.avatars.register(loaded.vrm, job.fetched.map(|url| (url, name)));
                 three.avatars.by_node.insert(node.to_owned(), root);
             }
             Err(m) => self.error = format!("Couldn't load the model: {m}"),
@@ -523,7 +532,7 @@ impl Node for Avatar {
 const AVATAR: &[Ported] =
     &[Ported::new::<Avatar>("avatar").parity(Parity::Exact).faked_tests("they load a mocked @hackbuild/avatar")];
 
-pub const NODES: &[&[Ported]] = &[AVATAR, alive::NODES, reach::NODES];
+pub const NODES: &[&[Ported]] = &[AVATAR, alive::NODES, motion::NODES, reach::NODES];
 
 #[cfg(test)]
 mod tests {

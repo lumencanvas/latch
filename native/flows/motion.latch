@@ -1,0 +1,173 @@
+{
+  "format": "latch-flow",
+  "formatVersion": 2,
+  "flow": {
+    "id": "main",
+    "name": "main",
+    "nodes": [
+      {
+        "id": "boxy",
+        "type": "avatar",
+        "version": 1,
+        "controls": {
+          "url": "/samples/avatar-demo.vrm"
+        }
+      },
+      {
+        "id": "motion",
+        "type": "avatar-motion",
+        "version": 1,
+        "controls": {
+          "url": "/samples/wave.bvh"
+        }
+      },
+      {
+        "id": "alive",
+        "type": "avatar-presence",
+        "version": 1,
+        "controls": {
+          "armsDown": false,
+          "look": false
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e0",
+        "from": "boxy:object",
+        "to": "motion:object"
+      },
+      {
+        "id": "e1",
+        "from": "motion:object",
+        "to": "alive:object"
+      }
+    ],
+    "description": "Boxy waves from the BVH LATCH ships, then: a gesture of the same wave over it at double speed, walking off its spot, at half speed, backwards, once through to its end (Done), and Play from the start."
+  },
+  "layout": {
+    "nodes": {}
+  },
+  "testScript": [
+    {
+      "frame": 4,
+      "set": [
+        "motion",
+        "speed",
+        2
+      ]
+    },
+    {
+      "frame": 6,
+      "set": [
+        "motion",
+        "gesture",
+        "wave"
+      ]
+    },
+    {
+      "frame": 8,
+      "set": [
+        "motion",
+        "playGesture",
+        true
+      ]
+    },
+    {
+      "frame": 10,
+      "set": [
+        "motion",
+        "playGesture",
+        false
+      ]
+    },
+    {
+      "frame": 14,
+      "set": [
+        "motion",
+        "travel",
+        true
+      ]
+    },
+    {
+      "frame": 70,
+      "set": [
+        "motion",
+        "speed",
+        0.5
+      ]
+    },
+    {
+      "frame": 80,
+      "set": [
+        "motion",
+        "speed",
+        -1
+      ]
+    },
+    {
+      "frame": 88,
+      "set": [
+        "motion",
+        "loop",
+        false
+      ]
+    },
+    {
+      "frame": 92,
+      "set": [
+        "motion",
+        "speed",
+        2
+      ]
+    },
+    {
+      "frame": 100,
+      "set": [
+        "motion",
+        "loop",
+        true
+      ]
+    },
+    {
+      "frame": 104,
+      "set": [
+        "motion",
+        "fade",
+        0
+      ]
+    },
+    {
+      "frame": 106,
+      "set": [
+        "motion",
+        "autoPlay",
+        false
+      ]
+    },
+    {
+      "frame": 108,
+      "set": [
+        "motion",
+        "play",
+        true
+      ]
+    },
+    {
+      "frame": 110,
+      "set": [
+        "motion",
+        "play",
+        false
+      ]
+    },
+    {
+      "frame": 112,
+      "set": [
+        "motion",
+        "stop",
+        true
+      ]
+    }
+  ]
+}
