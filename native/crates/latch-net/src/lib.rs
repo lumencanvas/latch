@@ -45,6 +45,8 @@ mod live_hid;
 mod live_midi;
 #[cfg(feature = "live")]
 mod live_serial;
+#[cfg(feature = "speech")]
+mod live_speech;
 
 /// This crate's nodes, file by file (the directories of them apart).
 pub const NODES: &[&[Ported]] = &[

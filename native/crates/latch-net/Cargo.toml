@@ -61,6 +61,8 @@ objc2-core-media = { version = "0.3", optional = true, default-features = false,
 objc2-core-video = { version = "0.3", optional = true, default-features = false, features = ["std", "CVBase", "CVBuffer", "CVImageBuffer", "CVPixelBuffer", "CVReturn"] }
 block2 = { version = "0.6", optional = true }
 dispatch2 = { version = "0.3", optional = true }
+# The system voice (`speech`): AVSpeechSynthesizer.
+objc2-avf-audio = { version = "0.3", optional = true, default-features = false, features = ["std", "AVSpeechSynthesis"] }
 
 [dev-dependencies]
 serde_json.workspace = true
@@ -80,4 +82,7 @@ gamepad = ["live", "dep:gilrs"]
 hid = ["live", "dep:hidapi", "dep:jpeg-encoder"]
 # Cameras for a host's Webcam nodes. Off by default: macOS only for now, and it asks for camera
 # access the first time a flow opens one.
+# Text to Speech's system voice (macOS for now; elsewhere the node says there's none). Speaking
+# asks for no permission.
+speech = ["live", "dep:objc2", "dep:objc2-foundation", "dep:objc2-avf-audio"]
 camera = ["live", "dep:objc2", "dep:objc2-foundation", "dep:objc2-av-foundation", "dep:objc2-core-foundation", "dep:objc2-core-media", "dep:objc2-core-video", "dep:block2", "dep:dispatch2"]

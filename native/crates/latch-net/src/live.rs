@@ -262,6 +262,8 @@ pub struct LiveNet {
     decks: crate::live_hid::LiveHid,
     #[cfg(feature = "camera")]
     cameras: crate::live_camera::Cameras,
+    #[cfg(feature = "speech")]
+    speech: crate::live_speech::Speech,
     /// Work gone nodes left going (a Bluetooth chain), run on between frames.
     lingering: Vec<latch_core::net::Lingering>,
     /// The shader renderer, if the host gave one.
@@ -319,6 +321,8 @@ impl LiveNet {
             decks: crate::live_hid::LiveHid::default(),
             #[cfg(feature = "camera")]
             cameras: crate::live_camera::Cameras::default(),
+            #[cfg(feature = "speech")]
+            speech: crate::live_speech::Speech::default(),
             lingering: Vec::new(),
             gfx: None,
             windows: None,
@@ -830,6 +834,10 @@ impl Net for LiveNet {
     }
 
     fn frame(&mut self, now_ms: f64) {
+        #[cfg(feature = "speech")]
+        {
+            self.speech.now_ms = now_ms;
+        }
         self.settle_ai_endpoints();
         self.midi.frame(now_ms);
         // The renderer's `iMouse` reads the output pointer as the frame starts: events land
@@ -1017,6 +1025,26 @@ impl Net for LiveNet {
         {
             c.abort(reply);
         }
+    }
+
+    #[cfg(feature = "speech")]
+    fn speech_supported(&mut self) -> bool {
+        self.speech.supported()
+    }
+
+    #[cfg(feature = "speech")]
+    fn speech_speak(&mut self, text: &str, opts: &latch_core::net::SpeechOptions) -> Option<u64> {
+        self.speech.speak(text, opts)
+    }
+
+    #[cfg(feature = "speech")]
+    fn speech_cancel(&mut self) {
+        self.speech.cancel();
+    }
+
+    #[cfg(feature = "speech")]
+    fn speech_events(&mut self, id: u64) -> Vec<latch_core::net::SpeechEvent> {
+        self.speech.events(id)
     }
 
     fn between_frames(&mut self, now_ms: f64) {

@@ -21,6 +21,8 @@ hid = ["latch-net/hid"]
 # Webcam nodes open the system's cameras (see latch-net's `camera`; macOS for now). The first
 # open asks for camera access.
 camera = ["latch-net/camera"]
+# Text to Speech speaks with the system voice (see latch-net's `speech`; macOS for now).
+speech = ["latch-net/speech"]
 # Visual nodes draw on the GPU (latch-gfx's `gpu`: wgpu), and `--png` writes what they drew.
 gpu = ["dep:latch-gfx", "latch-gfx/gpu", "dep:latch-canvas"]
 # `--window`: a Main Output in a window (winit), drawn on the GPU.
