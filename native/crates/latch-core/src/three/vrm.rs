@@ -271,7 +271,7 @@ fn quat_normalize(q: Quat) -> Quat {
 }
 
 /// `Quaternion.setFromUnitVectors(from, to)`.
-fn from_unit_vectors(from: V3, to: V3) -> Quat {
+pub fn from_unit_vectors(from: V3, to: V3) -> Quat {
     let r = from[0] * to[0] + from[1] * to[1] + from[2] * to[2] + 1.0;
     let q = if r < 1e-8 {
         if from[0].abs() > from[2].abs() { [-from[1], from[0], 0.0, 0.0] } else { [0.0, -from[2], from[1], 0.0] }
