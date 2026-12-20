@@ -259,8 +259,8 @@ pub fn gaussian_blur_f32(src: &[f32], w: usize, h: usize, ksize: usize, border: 
                 // `S[0]*k0 + (S[-1] + S[1])*k1 + (S[-2] + S[2])*k2`, centred.
                 let c = &kx[kw / 2..];
                 let mut v = s(0, x) * c[0];
-                for k in 1..c.len() {
-                    v += (s(-(k as isize), x) + s(k as isize, x)) * c[k];
+                for (k, &f) in c.iter().enumerate().skip(1) {
+                    v += (s(-(k as isize), x) + s(k as isize, x)) * f;
                 }
                 v
             } else {

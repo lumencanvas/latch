@@ -179,6 +179,20 @@ function stateless(): Case[] {
     SIZES,
     ['shapes', 'noise', 'gradient', 'waves', 'flat'],
   )
+  // Larger frames with many corners: the grid's spacing, ties, and the anti-aliased circles at
+  // every step EllipseEx takes (radius under 3, 10, 15 and above), some across the edges.
+  each(
+    'corners',
+    [
+      { maxCorners: 100, quality: 0.01, minDistance: 10, radius: 4, color: '#ff3030' },
+      { maxCorners: 500, quality: 0.001, minDistance: 1, radius: 2, color: '#30a0ff' },
+      { maxCorners: 30, quality: 0.05, minDistance: 25, radius: 12, color: '#ffffff' },
+      { maxCorners: 12, quality: 0.1, minDistance: 5.5, radius: 20, color: '#00ff00' },
+      { maxCorners: 60, quality: 0.02, minDistance: 3, radius: 7, color: '#000000' },
+    ],
+    [[160, 120]],
+    ['blobs', 'shapes', 'noise', 'waves'],
+  )
   return out
 }
 
@@ -248,6 +262,32 @@ describe.skipIf(!dir)('OpenCV worker ops', () => {
     fs.mkdirSync(out, { recursive: true })
     fs.writeFileSync(path.join(out, 'worker.json'), JSON.stringify({ opencv: '4.9.0', cases }))
     expect(cases.length).toBeGreaterThan(100)
+  }, 600_000)
+
+  // cornerMinEigenVal (block 3, aperture 3), the score Corners ranks by, bit for bit: the corners
+  // themselves are whole pixels, which most last-bit differences never move.
+  it('records the minimum-eigenvalue score', async () => {
+    const { evaluate } = await openCvWorker()
+    const eig = `(cv, w, h, bytes) => {
+      const src = cv.matFromArray(h, w, cv.CV_8UC1, Array.from(bytes))
+      const d = new cv.Mat(); cv.cornerMinEigenVal(src, d, 3, 3)
+      const out = new Uint8Array(new Float32Array(d.data32F).buffer)
+      src.delete(); d.delete()
+      return out
+    }`
+    const cases: Msg[] = []
+    for (const [w, h] of [[1, 1], [2, 3], [7, 5], [33, 17], [64, 48], [9, 1], [1, 9], [160, 120]]) {
+      for (const kind of ['noise', 'waves', 'shapes', 'blobs', 'gradient'] as const) {
+        const rgba = frame(kind, w, h, w + h)
+        const gray = new Uint8Array(w * h)
+        for (let i = 0; i < w * h; i++) gray[i] = rgba[i * 4]
+        cases.push({ width: w, height: h, input: b64(gray), output: b64(evaluate(eig, w, h, gray) as Uint8Array) })
+      }
+    }
+    const out = path.join(dir!, '_opencv')
+    fs.mkdirSync(out, { recursive: true })
+    fs.writeFileSync(path.join(out, 'eigen32.json'), JSON.stringify({ opencv: '4.9.0', cases }))
+    expect(cases.length).toBe(40)
   }, 600_000)
 
   // The float32 GaussianBlur the adaptive threshold takes its mean with, its output bit for bit:

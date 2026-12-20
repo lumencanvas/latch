@@ -11,6 +11,7 @@ pub mod canny;
 pub mod color;
 pub mod contours;
 pub mod drawing;
+pub mod features;
 pub mod morph;
 pub mod smooth;
 pub mod thresh;

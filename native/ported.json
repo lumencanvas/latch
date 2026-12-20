@@ -105,6 +105,7 @@
   "cv-blur",
   "cv-canny",
   "cv-contours",
+  "cv-corners",
   "cv-grayscale",
   "cv-morphology",
   "cv-threshold",

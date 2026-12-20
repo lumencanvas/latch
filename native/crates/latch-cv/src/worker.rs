@@ -6,7 +6,8 @@ use crate::border::Border;
 use crate::canny::canny;
 use crate::color::{gray_to_rgba, rgb_to_gray, rgb_to_rgba};
 use crate::contours::{bounding_rect, contour_area, find_external};
-use crate::drawing::{Canvas, thick_line};
+use crate::drawing::{Canvas, circle_aa, thick_line};
+use crate::features::good_features_to_track;
 use crate::morph::{MorphOp, morphology};
 use crate::smooth::{gaussian_blur, median_blur};
 use crate::thresh::{Kind, adaptive_gaussian, threshold};
@@ -190,6 +191,17 @@ impl Worker {
                     frame: out,
                     extra: vec![("contours", Extra::Contours(found)), ("count", Extra::Num(count))],
                 });
+            }
+            Op::Corners { max_corners, quality, min_distance, radius, color } => {
+                let corners = good_features_to_track(&rgb_to_gray(src), *max_corners, *quality, *min_distance);
+                // `circle(src, (x, y), radius, color, 2, LINE_AA, 0)` at each, in order.
+                let mut out = src.clone();
+                let mut cv = Canvas { img: &mut out, color: hex_to_scalar(color) };
+                for &p in &corners {
+                    circle_aa(&mut cv, p, i64::from(*radius), 2);
+                }
+                let count = corners.len() as f64;
+                return Ok(Reply { frame: out, extra: vec![("count", Extra::Num(count))] });
             }
             Op::Unknown(name) => return Err(format!("Unknown OpenCV op: {name}")),
             _ => return Err(NOT_NATIVE.into()),
