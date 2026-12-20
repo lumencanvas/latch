@@ -428,6 +428,7 @@ describe.skipIf(!recorder)('network stories', () => {
       __resetFileAccessForTest()
       fake.files.install()
       fake.inlineData = MODEL_NODES.has(id)
+      fake.inlinePictures = id === 'gltf-loader'
       // What a running flow has ready and the native port always has (a lazily loaded library),
       // after the resets (the Stream Deck's lets go of its library).
       await VECTORS[id].prepare?.()

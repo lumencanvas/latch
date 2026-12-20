@@ -550,6 +550,7 @@ describe.skipIf(!recorder)('vector grid', () => {
         await letGo()
         await teardown()
         fake.inlineData = MODEL_NODES.has(id)
+        fake.inlinePictures = id === 'gltf-loader'
         // Store's values, MIDI File Player's songs and the picked files: a module's, which a fresh engine's native
         // side starts without.
         __resetStoreForTest()

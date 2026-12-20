@@ -58,6 +58,11 @@ export class FakeBitmaps {
     this.pending = []
   }
 
+  /** Decodes asked for since the last frame. */
+  get waiting(): boolean {
+    return this.pending.length > 0
+  }
+
   /** What `createImageBitmap` is while the fake is installed. */
   readonly create = (source: unknown): Promise<unknown> => {
     if (!(source instanceof Blob)) return Promise.reject(new TypeError('the fake createImageBitmap takes a Blob'))

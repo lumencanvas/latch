@@ -143,6 +143,11 @@ export class FakeNet {
    * file's, which the native loader decodes in place.
    */
   inlineData = false
+  /**
+   * Whether ImageBitmapLoader's fetches (a plain URL, not a `Request`) of a `data:` picture or a
+   * picture's blob URL are answered at once, unlogged: 3D Model's (a glTF's textures).
+   */
+  inlinePictures = false
   private answers: Array<{ resolve: (data: unknown) => void; reject: (e: Error) => void }> = []
   private chats: FakeChat[] = []
   private nextListener = 0
@@ -399,7 +404,7 @@ export class FakeNet {
     // The bitmaps asked for in the last frame, decoded between frames: each a task of Chrome's, so
     // what it sets going (a glTF's textures, then its model) is done before the next one, and the
     // frame. Enough microtasks for three's chain from the bitmap to the loaded model.
-    const decoded = this.clocked(() => this.bitmaps.settle())
+    const decoded = this.bitmaps.waiting ? this.clocked(() => this.bitmaps.settle()) : []
     if (decoded.length) {
       this.before.push(...decoded)
       for (let i = 0; i < 200; i++) await this.clockedAsync(() => Promise.resolve())
@@ -939,7 +944,7 @@ export class FakeNet {
     }
     // ImageBitmapLoader's: a picture written into the file (`data:`) or cut from its buffer (a
     // picture blob URL), answered at once and unlogged, as the page answers its own data.
-    if (!req && this.inlineData && typeof url === 'string' && (url.startsWith('data:') || url.startsWith('blob:image/'))) {
+    if (!req && this.inlinePictures && typeof url === 'string' && (url.startsWith('data:') || url.startsWith('blob:image/'))) {
       if (url.startsWith('blob:image/')) {
         const blob = this.files.imageBlob(url)
         if (!blob) return Promise.reject(new TypeError('Failed to fetch'))
@@ -1001,6 +1006,7 @@ export class FakeNet {
     this.fetches = []
     this.abandoned = 0
     this.inlineData = false
+    this.inlinePictures = false
     this.bitmaps.reset()
     this.answers = []
     this.chats = []

@@ -33,7 +33,12 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
   rotation, centre and channel, and bitmaps kept until no drawn texture holds them. A turned
   glTF transform with an uneven scale is reported, not drawn. New pixel case `gltfMaps`:
   11.46 / 9.70‰.
-- Next: VRM (glTF extensions, then skinning in three.c), which opens the Avatar node.
+- Gates caught one recorder slip: the inline `data:` answer for ImageBitmapLoader first applied
+  to every `MODEL_NODES` story, so Bellows SoundFont's `data:` font fetch went unlogged. It's now
+  its own flag (`inlinePictures`, 3D Model only), and bitmaps settle only when some are waiting.
+- Next: VRM needs morph targets and skinning in three.c, then three-vrm's MToon, spring bones and
+  expressions: a long job. Character Chat comes first: his `character` crate reads cards, and
+  macros and lorebook matching port from the library's TypeScript on `latch-value`'s regex.
 
 ## 2026-12-19 (evening): Look At, and the plan for the last 62 (branch `rust-rework`)
 
