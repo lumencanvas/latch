@@ -8,10 +8,10 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ## 2026-12-20: avatars natively: Avatar, Alive, Motion, Reach, Look At, Lip Sync (branch `rust-rework`)
 
-365 of 408 nodes native (avatar, avatar-presence, avatar-motion, reach, lip-sync, speech-actions,
-xr-input, text-to-speech; look-at gained its avatar branch); 79 of 111 flows (all four avatar gallery
+367 of 408 nodes native (avatar, avatar-presence, avatar-motion, reach, lip-sync, speech-actions,
+avatar-pose, avatar-face, xr-input, text-to-speech; look-at gained its avatar branch); 79 of 111 flows (all four avatar gallery
 flows: reach-for-the-ball, boxy-waves, talking-head, talk-with-boxy; and vr-knock-over), plus test flows `native/flows/alive.latch`, `reach.latch`, `motion.latch`, `lip-sync.latch`,
-`speech-actions.latch`.
+`speech-actions.latch`, `avatar-pose.latch`, `avatar-face.latch`.
 
 - **Avatar** (`latch-net/src/avatar/`): VRM 1.0 from the glTF loader (morph targets and skins now
   load natively), the humanoid map, expressions, wardrobe. `latch_core::three::vrm` keeps a copy of
@@ -65,7 +65,11 @@ flows: reach-for-the-ball, boxy-waves, talking-head, talk-with-boxy; and vr-knoc
   (AVSpeechSynthesizer, no permission needed) is the follow-up.
 - **Character Chat**: a library card (`sample:…`) took a frame per await natively; an answered
   fetch now follows the asset lookup at once. That was all Talk With Boxy needed.
-- **Left (43)**: by flows, mediapipe-audio (6 flows alone), depth-estimation (3), mediapipe-face (3),
+- **Body → Avatar, Face → Avatar**: the app's own solvers (`avatar-pose/solve.ts`, `avatar-face/logic.ts`)
+  on three's maths (`latch-net/src/avatar/pose.rs`, `face.rs`); rig's ARKit table copied. Their
+  node tests drive a hand-made skeleton (faked); test flows drive Boxy from constant landmarks and
+  blendshapes, exact. Mirror Me still needs MediaPipe for its inputs.
+- **Left (41)**: by flows, mediapipe-audio (6 flows alone), depth-estimation (3), mediapipe-face (3),
   live2d, mediapipe-hand, mediapipe-pose, text-generation each 1 alone; all wait on his model and
   runtime calls (`RUST_LAST_62_2026-12-19.md`). device-motion is web only (no desktop source, no
   flow).
