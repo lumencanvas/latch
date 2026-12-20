@@ -939,6 +939,21 @@ impl Three {
         self.free_model(root);
     }
 
+    /// What `WebGLRenderer.render` does first: the scene's world matrices updated, then a lone
+    /// camera's. Kept in the avatars' copy of three's cache, which their next update reads; with
+    /// no avatar nothing reads it.
+    pub fn draw_updates_matrices(&mut self, scene: u32, camera: u32) {
+        if self.avatars.live.is_empty() {
+            return;
+        }
+        let mut mw = std::mem::take(&mut self.avatars.matrices);
+        mw.update_matrix_world(self, scene, false);
+        if self.parent(camera).is_none() {
+            mw.update_matrix_world(self, camera, false);
+        }
+        self.avatars.matrices = mw;
+    }
+
     /// `updateAvatars()`: each live avatar's update, once a frame.
     pub fn update_avatars(&mut self) {
         if self.avatars.updated_in == Some(self.avatars.frame) {

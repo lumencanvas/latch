@@ -318,7 +318,9 @@ impl Node for Alive {
     }
 }
 
+// `@hackbuild/presence` runs on V8's `Math`, these on libm: a cosine's last bit can differ, and a
+// breath's `0.5 - 0.5 cos` keeps the difference.
 pub const NODES: &[Ported] = &[Ported::new::<Alive>("avatar-presence")
-    .parity(Parity::Exact)
+    .parity(Parity::Relative(1e-12))
     .faked_tests("they drive a hand-made avatar")
     .changes_input("object")];

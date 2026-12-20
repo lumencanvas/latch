@@ -507,6 +507,8 @@ impl Node for Render3d {
         };
         let fx = post_effects(ctx, &width, &height);
         let effects = fx.is_some();
+        // Characters apply this frame's pose and face now, not after the draw.
+        ctx.shared::<Three>().update_avatars();
 
         let (three, net, _) = ctx.shared_net::<Three>();
         let gfx = net.and_then(|n| n.gfx());
@@ -518,6 +520,7 @@ impl Node for Render3d {
             return Ok(latch_core::outputs([("texture", Value::Null), ("depth", Value::Null), ("xr", xr)]));
         };
 
+        three.draw_updates_matrices(s, c);
         // `ThreeRenderer.render`: into the node's render target, which keeps depth.
         let target_draw = |three: &mut Three, gfx: &mut dyn latch_core::gfx::Gfx| {
             let key = format!("{id}_{}_{}_true", to_js_string(&width), to_js_string(&height));

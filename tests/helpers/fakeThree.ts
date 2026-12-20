@@ -188,6 +188,10 @@ export class FakeThree {
       },
       getRenderTarget: () => target,
       render: (scene: THREE.Scene, camera: THREE.Camera) => {
+        // three's own first steps of a draw: the scene's world matrices, then a lone camera's.
+        // An avatar's next update reads what this leaves cached (three-vrm reads matrixWorld).
+        if (scene.matrixWorldAutoUpdate === true) scene.updateMatrixWorld()
+        if (camera.parent === null && camera.matrixWorldAutoUpdate === true) camera.updateMatrixWorld()
         const ids = new ThreeIds()
         const enc = (x: unknown) => encodeValue(x)
         const size = target ? [target.width, target.height] : [canvas.width, canvas.height]
