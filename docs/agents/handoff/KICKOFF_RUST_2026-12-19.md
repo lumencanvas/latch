@@ -49,7 +49,9 @@ cargo, and don't touch the vectors.
   `npm run dev`) against `tests/pixels3d.rs`. Every 3D gallery flow but Sound City draws whole.
 
 ## What's left: 41 nodes, each waiting on one of his calls
-1. **Models (26 nodes, most remaining flows)**: the runtime for transformers.js, onnxruntime and
+`native/unported.json` lists each with what it waits on; a port moves its id from there to
+`native/ported.json` (the unported test fails until it does).
+1. **Models (24 nodes, most remaining flows)**: the runtime for transformers.js, onnxruntime and
    MediaPipe models (`ort` + LiteRT proposed). mediapipe-audio alone finishes 6 flows,
    depth-estimation 3, mediapipe-face 3.
 2. **FFmpeg (10)**: its 5 nodes, video player, the two recorders, CLASP video: ship an LGPL
@@ -57,7 +59,8 @@ cargo, and don't touch the vectors.
 3. **Emulator**: fetching GPL cores on first use.
 4. **Live2D**: the Cubism SDK (his download).
 5. **Screen capture, location**: macOS permission prompts.
-device-motion is web only (no desktop source, no flow). Smaller open items: Remember in Character
+Agent, Device Motion and Texture Display are proposed browser only (`BROWSER_ONLY_2026-12-16.md`,
+which also proposes the emulator, location and screen capture; his call on that list). Smaller open items: Remember in Character
 Chat natively (needs an embedding model, so item 1), Render 3D's depth (Include Depth is broken in
 the app itself), the upstream three.c PRs and Actions on the fork.
 

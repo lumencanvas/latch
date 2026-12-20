@@ -1,0 +1,177 @@
+{
+  "_about": "Every node not in ported.json, what it waits on and why: a tracking list, not the browser-only mark (BROWSER_ONLY_2026-12-16.md §6, which waits on his OK to that list). tests/unit/vectors/unported.test.ts holds ported.json and this to the registry, so a new node must land in one of them.",
+  "waits": {
+    "browser-proposed": "proposed browser only in BROWSER_ONLY_2026-12-16.md; his call on that list",
+    "emulator": "fetching the GPL emulator cores on first use; his call; BROWSER_ONLY_2026-12-16.md proposes these browser only instead",
+    "ffmpeg": "FFmpeg natively: ship an LGPL binary or fetch it on first use; his call",
+    "live2d": "the Cubism SDK (a download only he can make)",
+    "models": "N7: the model runtime for native (ort and LiteRT proposed: RUST_LAST_62_2026-12-19.md); his call",
+    "permission": "a macOS permission prompt (Screen Recording, Location); his OK; BROWSER_ONLY_2026-12-16.md proposes these browser only instead"
+  },
+  "nodes": {
+    "agent": {
+      "waits": "browser-proposed",
+      "why": "edits the flow it sits in and asks the person before each change: part of the editor"
+    },
+    "audio-to-midi": {
+      "waits": "models",
+      "why": "runs an in-page model (transformers.js, onnxruntime-web, MediaPipe Tasks or his model packages)"
+    },
+    "clasp-video-receive": {
+      "waits": "ffmpeg",
+      "why": "WebCodecs over CLASP: the codec comes with the FFmpeg work"
+    },
+    "clasp-video-send": {
+      "waits": "ffmpeg",
+      "why": "WebCodecs over CLASP: the codec comes with the FFmpeg work"
+    },
+    "depth-estimation": {
+      "waits": "models",
+      "why": "runs an in-page model (transformers.js, onnxruntime-web, MediaPipe Tasks or his model packages)"
+    },
+    "device-motion": {
+      "waits": "browser-proposed",
+      "why": "DeviceMotion events: a desktop has no source (a desktop browser reports none) and no flow uses it"
+    },
+    "emulator": {
+      "waits": "emulator",
+      "why": "EmulatorJS cores (GPL)"
+    },
+    "feature-extraction": {
+      "waits": "models",
+      "why": "runs an in-page model (transformers.js, onnxruntime-web, MediaPipe Tasks or his model packages)"
+    },
+    "ffmpeg-convert": {
+      "waits": "ffmpeg",
+      "why": "ffmpeg.wasm in the app"
+    },
+    "ffmpeg-extract-frames": {
+      "waits": "ffmpeg",
+      "why": "ffmpeg.wasm in the app"
+    },
+    "ffmpeg-frames-to-video": {
+      "waits": "ffmpeg",
+      "why": "ffmpeg.wasm in the app"
+    },
+    "ffmpeg-probe": {
+      "waits": "ffmpeg",
+      "why": "ffmpeg.wasm in the app"
+    },
+    "ffmpeg-trim": {
+      "waits": "ffmpeg",
+      "why": "ffmpeg.wasm in the app"
+    },
+    "image-captioning": {
+      "waits": "models",
+      "why": "runs an in-page model (transformers.js, onnxruntime-web, MediaPipe Tasks or his model packages)"
+    },
+    "image-classification": {
+      "waits": "models",
+      "why": "runs an in-page model (transformers.js, onnxruntime-web, MediaPipe Tasks or his model packages)"
+    },
+    "live2d": {
+      "waits": "live2d",
+      "why": "Cubism Core and Framework"
+    },
+    "location": {
+      "waits": "permission",
+      "why": "geolocation: CoreLocation natively, which asks for Location"
+    },
+    "mediapipe-audio": {
+      "waits": "models",
+      "why": "runs an in-page model (transformers.js, onnxruntime-web, MediaPipe Tasks or his model packages)"
+    },
+    "mediapipe-face": {
+      "waits": "models",
+      "why": "runs an in-page model (transformers.js, onnxruntime-web, MediaPipe Tasks or his model packages)"
+    },
+    "mediapipe-gesture": {
+      "waits": "models",
+      "why": "runs an in-page model (transformers.js, onnxruntime-web, MediaPipe Tasks or his model packages)"
+    },
+    "mediapipe-hand": {
+      "waits": "models",
+      "why": "runs an in-page model (transformers.js, onnxruntime-web, MediaPipe Tasks or his model packages)"
+    },
+    "mediapipe-object": {
+      "waits": "models",
+      "why": "runs an in-page model (transformers.js, onnxruntime-web, MediaPipe Tasks or his model packages)"
+    },
+    "mediapipe-pose": {
+      "waits": "models",
+      "why": "runs an in-page model (transformers.js, onnxruntime-web, MediaPipe Tasks or his model packages)"
+    },
+    "mediapipe-segmentation": {
+      "waits": "models",
+      "why": "runs an in-page model (transformers.js, onnxruntime-web, MediaPipe Tasks or his model packages)"
+    },
+    "object-detection": {
+      "waits": "models",
+      "why": "runs an in-page model (transformers.js, onnxruntime-web, MediaPipe Tasks or his model packages)"
+    },
+    "object-detection-live": {
+      "waits": "models",
+      "why": "runs an in-page model (transformers.js, onnxruntime-web, MediaPipe Tasks or his model packages)"
+    },
+    "object-detection-yolo": {
+      "waits": "models",
+      "why": "runs an in-page model (transformers.js, onnxruntime-web, MediaPipe Tasks or his model packages)"
+    },
+    "record-audio": {
+      "waits": "ffmpeg",
+      "why": "media encode or decode (MediaRecorder, <video>)"
+    },
+    "record-video": {
+      "waits": "ffmpeg",
+      "why": "media encode or decode (MediaRecorder, <video>)"
+    },
+    "screen-capture": {
+      "waits": "permission",
+      "why": "getDisplayMedia: ScreenCaptureKit natively, which asks for Screen Recording"
+    },
+    "segment-anything": {
+      "waits": "models",
+      "why": "runs an in-page model (transformers.js, onnxruntime-web, MediaPipe Tasks or his model packages)"
+    },
+    "segment-everything": {
+      "waits": "models",
+      "why": "runs an in-page model (transformers.js, onnxruntime-web, MediaPipe Tasks or his model packages)"
+    },
+    "sentiment-analysis": {
+      "waits": "models",
+      "why": "runs an in-page model (transformers.js, onnxruntime-web, MediaPipe Tasks or his model packages)"
+    },
+    "speech-recognition": {
+      "waits": "models",
+      "why": "runs an in-page model (transformers.js, onnxruntime-web, MediaPipe Tasks or his model packages)"
+    },
+    "stem-split": {
+      "waits": "models",
+      "why": "runs an in-page model (transformers.js, onnxruntime-web, MediaPipe Tasks or his model packages)"
+    },
+    "text-generation": {
+      "waits": "models",
+      "why": "runs an in-page model (transformers.js, onnxruntime-web, MediaPipe Tasks or his model packages)"
+    },
+    "text-to-image": {
+      "waits": "models",
+      "why": "runs an in-page model (transformers.js, onnxruntime-web, MediaPipe Tasks or his model packages)"
+    },
+    "text-transformation": {
+      "waits": "models",
+      "why": "runs an in-page model (transformers.js, onnxruntime-web, MediaPipe Tasks or his model packages)"
+    },
+    "texture-display": {
+      "waits": "browser-proposed",
+      "why": "an editor face: its only output is the in-node preview (BROWSER_ONLY §2 proposes a native no-op)"
+    },
+    "video-player": {
+      "waits": "ffmpeg",
+      "why": "media encode or decode (MediaRecorder, <video>)"
+    },
+    "vla": {
+      "waits": "models",
+      "why": "runs an in-page model (transformers.js, onnxruntime-web, MediaPipe Tasks or his model packages)"
+    }
+  }
+}

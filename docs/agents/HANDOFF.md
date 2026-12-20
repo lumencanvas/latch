@@ -76,6 +76,10 @@ flows: reach-for-the-ball, boxy-waves, talking-head, talk-with-boxy; and vr-knoc
   live2d, mediapipe-hand, mediapipe-pose, text-generation each 1 alone; all wait on his model and
   runtime calls (`RUST_LAST_62_2026-12-19.md`). device-motion is web only (no desktop source, no
   flow).
+- **Coverage list**: `native/unported.json` gives each of the 41 what it waits on (models 24,
+  FFmpeg 10, the emulator, Live2D, two permission prompts) or that BROWSER_ONLY_2026-12-16.md
+  proposes it browser only (Agent, Device Motion, Texture Display; his call); `tests/unit/vectors/unported.test.ts` fails if a node is in neither
+  list or both.
 - **Next**: the model calls with him (the kickoff lists all five).
 
 ## 2026-12-20: all nine OpenCV nodes natively, bit for bit (branch `rust-rework`)

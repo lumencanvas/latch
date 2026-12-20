@@ -67,7 +67,9 @@ Not 408 of 408. Some nodes are the browser by nature (xr-input, device-motion, s
 the Live2D and avatar nodes, the emulator), and N5's planner places them in the browser, with
 CLASP between the parts. Done is:
 
-- every node either native or marked browser-only with a reason, in the generated defs;
+- every node either native (`native/ported.json`) or listed in `native/unported.json` with what it
+  waits on (one of his calls, including the browser-only list) and why; `tests/unit/vectors/unported.test.ts`
+  holds both to the registry (2026-12-20);
 - every shipped flow either runs natively or runs split (native core, browser face);
 - N8's serverless build.
 

@@ -9,6 +9,10 @@ in for.
 Measured at 12fd3818: 220 of 408 node files are native; 21 of the 107 shipped flows run fully
 native.
 
+*Status 2026-12-20: 367 of 408 native, 79 of 111 flows. Of §1, xr-input (as outside a session)
+and mouth-calibrate are native now; of §2, all but texture-display. Still his call on the list.
+`native/unported.json` tracks every node not yet native and what it waits on.*
+
 ## The rule proposed
 
 *His word on the Thermal Printer (2026-12-16), "do the thing that makes this possible to do,
