@@ -80,7 +80,15 @@ flows: reach-for-the-ball, boxy-waves, talking-head, talk-with-boxy; and vr-knoc
   FFmpeg 10, the emulator, Live2D, two permission prompts) or that BROWSER_ONLY_2026-12-16.md
   proposes it browser only (Agent, Device Motion, Texture Display; his call); `tests/unit/vectors/unported.test.ts` fails if a node is in neither
   list or both.
-- **Next**: the model calls with him (the kickoff lists all five).
+- **His calls (2026-12-20)**: the desktop app bundles everything (FFmpeg, models, cores); the web
+  build fetches on first use; nothing stays browser only without researched proof. The research is
+  `docs/agents/reports/Native routes for browser only nodes.md` (notes beside it in
+  `research_notes/`): every node has a native route; what can't be bundled is Cisco's OpenH264,
+  Cubism Core (and Live2D's "Expandable Application" terms may touch the shipping app), the
+  non-commercial emulator cores, and maybe some model weights. Six questions for a lawyer or vendor
+  are at its end.
+- **Next**: the report's build plan: signed `.app` packaging and a tolerance harness, then `ort`
+  with the simple models, then a self-built libmediapipe.
 
 ## 2026-12-20: all nine OpenCV nodes natively, bit for bit (branch `rust-rework`)
 

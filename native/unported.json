@@ -1,12 +1,12 @@
 {
   "_about": "Every node not in ported.json, what it waits on and why: a tracking list, not the browser-only mark (BROWSER_ONLY_2026-12-16.md §6, which waits on his OK to that list). tests/unit/vectors/unported.test.ts holds ported.json and this to the registry, so a new node must land in one of them.",
   "waits": {
-    "browser-proposed": "proposed browser only in BROWSER_ONLY_2026-12-16.md; his call on that list",
-    "emulator": "fetching the GPL emulator cores on first use; his call; BROWSER_ONLY_2026-12-16.md proposes these browser only instead",
-    "ffmpeg": "FFmpeg natively: ship an LGPL binary or fetch it on first use; his call",
-    "live2d": "the Cubism SDK (a download only he can make)",
-    "models": "N7: the model runtime for native (ort and LiteRT proposed: RUST_LAST_62_2026-12-19.md); his call",
-    "permission": "a macOS permission prompt (Screen Recording, Location); his OK; BROWSER_ONLY_2026-12-16.md proposes these browser only instead"
+    "browser-proposed": "native routes researched 2026-12-20 (Agent: an approval broker; Device Motion: Pi IMUs, phone relay; Texture Display: a no-op unless a viewer subscribes); see docs/agents/reports/Native routes for browser only nodes.md",
+    "emulator": "buildable (2026-12-20): an out-of-process libretro frontend; GPL cores bundled, non-commercial cores (snes9x, genesis_plus_gx, …) only as the user's download; see docs/agents/reports/Native routes for browser only nodes.md",
+    "ffmpeg": "buildable (2026-12-20: desktop bundles an LGPL FFmpeg; OpenH264 only as Cisco's own first-use download); see docs/agents/reports/Native routes for browser only nodes.md",
+    "live2d": "Cubism Core is proprietary and has no Pi build: the user downloads it; Live2D's written answer on 'Expandable Application' first (it touches the shipping app too); see docs/agents/reports/Native routes for browser only nodes.md",
+    "models": "buildable (2026-12-20: desktop bundles models, web fetches): ort on the same ONNX files; see docs/agents/reports/Native routes for browser only nodes.md",
+    "permission": "buildable from a signed .app (ScreenCaptureKit, CoreLocation, Windows Graphics Capture, portals); see docs/agents/reports/Native routes for browser only nodes.md"
   },
   "nodes": {
     "agent": {
