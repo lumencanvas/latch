@@ -69,6 +69,12 @@ export interface NodeVectors {
   sequences?: Step[][]
   net?: Step[][]
   prepare?: () => Promise<unknown>
+  /**
+   * The engine's frame hooks around each `net` step: every lifecycle's `beginFrame` before the
+   * node runs and `endFrame` after, as a running flow has them (an Avatar applies its pose and
+   * expressions at the end of each frame).
+   */
+  frameHooks?: boolean
 }
 
 /** A node's scenarios (typed; returns them as given). */

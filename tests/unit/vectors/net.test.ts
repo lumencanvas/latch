@@ -21,6 +21,7 @@ import { beforeAll, describe, it, vi } from 'vitest'
 import { BleAdapter } from '@/services/connections/adapters/BleAdapter'
 import type { NodeSpec } from '@/engine/defineNode'
 import { runNode, freshNodeState, stopNodes } from '../../helpers/testNode'
+import { collectedLifecycles } from '@/engine/nodeState'
 import { type FakeNet, installFakeNet, settle } from '../../helpers/fakeNet'
 import { landWorkletModules } from '../../helpers/fakeAudio'
 import { __setFlowsForTest, resourceKey } from '@/services/flowOfNode'
@@ -293,12 +294,13 @@ const LAZY_NODES = new Set(['text-3d'])
  * which the page answers itself), Bellows SoundFont (its font read once the fetch's bytes
  * arrive), Bellows Granular (its file handed to the decoder once they arrive) and SFZ Instrument
  * (its .sfz read, and each sample decoded, as they arrive), Audio Player (Tone's player fetches
- * and decodes its file; its pitch shifts, timers and recordings land through promises too).
+ * and decodes its file; its pitch shifts, timers and recordings land through promises too), Avatar
+ * (its library's fetch, then three's loader and three-vrm's plugins on the bytes).
  * Settled after the node runs and again
  * after the frame's events, what arrived is loaded before the node runs, as the browser has it
  * between frames and the native loader does it at the start of the node's run.
  */
-const MODEL_NODES = new Set(['gltf-loader', 'bellows-soundfont', 'bellows-granular', 'sfz-instrument', 'audio-player'])
+const MODEL_NODES = new Set(['gltf-loader', 'bellows-soundfont', 'bellows-granular', 'sfz-instrument', 'audio-player', 'avatar'])
 const usesBluetooth = (story: Step[]): boolean => story.some((s) => s.net?.some((e) => 'bleDevice' in e))
 
 /**
@@ -465,6 +467,7 @@ describe.skipIf(!recorder)('network stories', () => {
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
       let timersAt: number | undefined
       const files = FILE_NODES.has(id)
+      const frameHooks = VECTORS[id].frameHooks === true
       const conduyt = !files && usesConduyt(stories[i])
       const bluetooth = usesBluetooth(stories[i])
       const nodeId = `net-${i}`
@@ -566,7 +569,9 @@ describe.skipIf(!recorder)('network stories', () => {
             fake.framing = true
             try {
               nodeThrew = true
+              if (frameHooks) for (const l of collectedLifecycles()) l.beginFrame?.()
               await runNode(run, { inputs, controls: step.controls, deltaTime: dt, totalTime: t, frameCount: frame, perfNow, dateNow: step.dateNow, nodeId, actions, stopped: step.stop, wired: step.wired, companion })
+              if (frameHooks) for (const l of collectedLifecycles()) l.endFrame?.()
               nodeThrew = false
             } finally {
               fake.framing = false
