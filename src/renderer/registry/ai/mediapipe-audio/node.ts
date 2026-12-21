@@ -2,7 +2,7 @@ import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
 import { mediaPipeService } from '@/services/ai/MediaPipeService'
-import { pendingOperations, getCached, setCached, isToneAudioNode, getAudioClassifierState, SPEECH_CATEGORIES, MUSIC_CATEGORIES } from '../shared'
+import { pendingOperations, getCached, setCached, isToneAudioNode, isNodeDisposed, getAudioClassifierState, SPEECH_CATEGORIES, MUSIC_CATEGORIES } from '../shared'
 
 import { markRaw } from 'vue'
 import MediaPipeAudioNode from './MediaPipeAudioNode.vue'
@@ -196,6 +196,8 @@ export const mediapipeAudioExecutor: NodeExecutorFn = async (ctx: ExecutionConte
   const operation = (async () => {
     try {
       const result = await mediaPipeService.classifyAudio(audioBuffer, 16000)
+      // Stopped while the model loaded or classified: the cache was cleared, keep it that way.
+      if (isNodeDisposed(ctx.nodeId)) return
       setCached(errorKey, null)
       if (!result || result.categories.length === 0) {
         setCached(`${ctx.nodeId}:summary`, { ...getCached<AudioSummary>(`${ctx.nodeId}:summary`, EMPTY), detected: false })
@@ -205,6 +207,7 @@ export const mediapipeAudioExecutor: NodeExecutorFn = async (ctx: ExecutionConte
     } catch (error) {
       // e.g. the model failed to load: it used to go only to the console
       console.error('[MediaPipe Audio] Classification error:', error)
+      if (isNodeDisposed(ctx.nodeId)) return
       setCached(errorKey, error instanceof Error ? error.message : String(error))
     } finally {
       pendingOperations.delete(ctx.nodeId)

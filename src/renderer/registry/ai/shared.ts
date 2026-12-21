@@ -1007,7 +1007,7 @@ export const MUSIC_CATEGORIES = [
   'techno', 'dubstep', 'drum and bass', 'electronica', 'electronic dance music',
   'ambient music', 'trance music', 'music of latin america', 'salsa music',
   'flamenco', 'blues', 'music for children', 'new-age music', 'vocal music',
-  'a]capella', 'music of africa', 'afrobeat', 'christian music', 'gospel music',
+  'a capella', 'music of africa', 'afrobeat', 'christian music', 'gospel music',
   'music of asia', 'carnatic music', 'music of bollywood', 'ska', 'traditional music',
   'independent music', 'song', 'background music', 'theme music', 'jingle',
   'soundtrack music', 'lullaby', 'video game music', 'christmas music', 'dance music',

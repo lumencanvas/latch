@@ -54,6 +54,7 @@ vi.mock('@/services/audio/AudioBufferService', () => ({
 }))
 
 import spec from './node'
+import { disposeAllAINodes, resetAINodeDisposal } from '../shared'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
 
 const tone = () => ({ connect: () => {}, disconnect: () => {} })
@@ -73,7 +74,8 @@ async function listening(src = tone()) {
 }
 
 beforeEach(() => {
-  resetNodeState()
+  resetNodeState() // Stop
+  resetAINodeDisposal() // and Play: its nodes are live again
   h.loading = false
   h.classify.length = 0
   h.connects.length = 0
@@ -167,6 +169,27 @@ describe('mediapipe-audio (Audio Classifier)', () => {
     await flush()
     now += 100
     expect((await frame(src)).get('_error')).toBe(null)
+  })
+
+  it('a classification still running at Stop does not come back after it', async () => {
+    const src = await listening()
+    await frame(src)
+    disposeAllAINodes() // Stop
+    h.classify[0].done(cats(['Dog', 0.9]))
+    await flush()
+    resetAINodeDisposal() // Play
+    const out = await frame(null)
+    expect([out.get('category'), out.get('_error')]).toEqual(['', null])
+  })
+
+  it('nor does its failure', async () => {
+    const src = await listening()
+    await frame(src)
+    disposeAllAINodes()
+    h.classify[0].fail(new Error('Failed to fetch'))
+    await flush()
+    resetAINodeDisposal()
+    expect((await frame(null)).get('_error')).toBe(null)
   })
 
   it('a source it could not connect to says why, and is not tried again every frame', async () => {

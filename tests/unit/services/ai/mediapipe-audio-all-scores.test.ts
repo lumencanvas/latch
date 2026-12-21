@@ -15,7 +15,7 @@ vi.mock('@mediapipe/tasks-audio', () => ({
     },
   },
 }))
-vi.mock('@/services/security/pinnedFetch', () => ({ pinnedBlobUrl: async () => 'blob:pinned' }))
+vi.mock('@/services/security/pinnedFetch', () => ({ pinnedBlobUrl: async () => 'blob:pinned', fetchPinned: async () => new Uint8Array(1) }))
 
 import { mediaPipeService } from '@/services/ai/MediaPipeService'
 

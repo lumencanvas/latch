@@ -18,7 +18,7 @@ export interface RuntimeFiles {
 }
 
 const JSD = 'https://cdn.jsdelivr.net/npm'
-const TYPES: Record<string, string> = { wasm: 'application/wasm', css: 'text/css', json: 'application/json', data: 'application/octet-stream' }
+const TYPES: Record<string, string> = { wasm: 'application/wasm', css: 'text/css', json: 'application/json', data: 'application/octet-stream', task: 'application/octet-stream', tflite: 'application/octet-stream' }
 const typeOf = (name: string) => TYPES[name.slice(name.lastIndexOf('.') + 1)] ?? 'text/javascript'
 
 /** The pin for one file of a runtime; throws for a file that isn't pinned (it is never fetched). */
@@ -61,6 +61,27 @@ export const MEDIAPIPE_AUDIO: RuntimeFiles = {
   files: {
     'audio_wasm_internal.js': { size: 256897, sha256: 'JqAyEL5hPTCuG97Ng6tEPvPoq9Howuh1Vq+YP1ogURY=' },
     'audio_wasm_internal.wasm': { size: 6707047, sha256: 'b5KHNIMgyqnXNtNEkUI1EDyeoM/jp0IJTOdqRcT9+HA=' },
+  },
+}
+
+/**
+ * MediaPipe's models, from Google's model bucket. Each is fetched at its numbered version, not
+ * `latest` (which can change under a saved flow), and checked like the runtime: a changed, cut-off
+ * or substituted file is never loaded. Hashed on 2026-12-20 from the bucket's files (their stored
+ * MD5s matched), which were also what `latest` served then.
+ */
+export const MEDIAPIPE_MODEL_FILES: RuntimeFiles = {
+  what: "MediaPipe's models",
+  base: 'https://storage.googleapis.com/mediapipe-models/',
+  cache: 'latch-mediapipe-models',
+  files: {
+    'hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task': { size: 7819105, sha256: '+8KjAIDDxVcJO13fwzRpgTLrNBBEzO4yLM+LzzYHzeE=' },
+    'face_landmarker/face_landmarker/float16/1/face_landmarker.task': { size: 3758596, sha256: 'ZBhOIpsmMQe8K4BMZiXbE0H/K7cxh0sLzC/mVE4Lyf8=' },
+    'pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task': { size: 5777746, sha256: 'WZKeHR7pUodzXd2DOxnPSsRtKbx6/du/Z1PEWWkNV0o=' },
+    'object_detector/efficientdet_lite0/int8/1/efficientdet_lite0.tflite': { size: 4602795, sha256: 'ByC/JHvXbmWU6ij6nG98UkK+d0gYmX277/xNpGDHI7s=' },
+    'image_segmenter/selfie_segmenter/float16/1/selfie_segmenter.tflite': { size: 249537, sha256: 'GRrJUprlBu4L7vprLJRaFy2rnQfR6AKikKTkA4ImZYs=' },
+    'gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task': { size: 8373440, sha256: 'l5UjSM9qakkVwuoUlrSzfrq8UMu/gFcUNWQ8RV8rBII=' },
+    'audio_classifier/yamnet/float32/1/yamnet.tflite': { size: 4126810, sha256: 'TYtKUygtyD7wTj59vE+8mAguNORO15jhbDoM3UxYT68=' },
   },
 }
 
