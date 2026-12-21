@@ -7,11 +7,20 @@ use latch_core::registry::Ported;
 pub mod audio_buffer;
 pub mod eeg_classify;
 pub mod mediapipe_audio;
+pub mod mediapipe_face;
+pub mod mediapipe_hand;
 pub mod mediapipe_pose;
 pub mod people;
 pub mod rag;
 pub mod text_to_speech;
 pub mod vector_store;
 
-pub const NODES: &[&[Ported]] =
-    &[rag::NODES, eeg_classify::NODES, text_to_speech::NODES, mediapipe_audio::NODES, mediapipe_pose::NODES];
+pub const NODES: &[&[Ported]] = &[
+    rag::NODES,
+    eeg_classify::NODES,
+    text_to_speech::NODES,
+    mediapipe_audio::NODES,
+    mediapipe_pose::NODES,
+    mediapipe_face::NODES,
+    mediapipe_hand::NODES,
+];

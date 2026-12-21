@@ -777,7 +777,7 @@ pub trait Net: Send {
     // Each task loads on first use, once a session; a caller who asks while it loads is answered
     // with nothing. A host without MediaPipe fails every ask.
 
-    /// `isLoading(kind)`: task `kind` (`"audio"`) is loading.
+    /// `isLoading(kind)`: task `kind` (`"audio"`, `"pose"`, `"face"`, `"hand"`) is loading.
     fn mp_loading(&mut self, _kind: &str) -> bool {
         false
     }
@@ -803,6 +803,16 @@ pub trait Net: Send {
         _timestamp_ms: f64,
         _max_people: u32,
     ) -> Result<Option<PoseResult>, String> {
+        Err("MediaPipe isn't in this build".into())
+    }
+    /// `mediaPipeService.detectFace(video, timestampMs)`: the face landmarker's look (one face,
+    /// with blendshapes and the head's matrix), as [`Net::mp_detect_pose`]'s.
+    fn mp_detect_face(&mut self, _video: &Value, _timestamp_ms: f64) -> Result<Option<FaceResult>, String> {
+        Err("MediaPipe isn't in this build".into())
+    }
+    /// `mediaPipeService.detectHands(video, timestampMs)`: the hand landmarker's look (two hands),
+    /// as [`Net::mp_detect_pose`]'s.
+    fn mp_detect_hands(&mut self, _video: &Value, _timestamp_ms: f64) -> Result<Option<HandResult>, String> {
         Err("MediaPipe isn't in this build".into())
     }
     /// A `<video>`'s `currentTime`, in seconds: a camera's, when its newest frame was taken.
@@ -881,6 +891,34 @@ pub struct MpLandmark {
 pub struct PoseResult {
     pub landmarks: Vec<Vec<MpLandmark>>,
     pub world_landmarks: Vec<Vec<MpLandmark>>,
+}
+
+/// A class a MediaPipe vision task scored (`Category`: `{ index, score, categoryName, displayName }`):
+/// a blendshape, a hand's handedness.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MpCategory {
+    pub index: f64,
+    pub score: f64,
+    pub name: String,
+    pub display_name: String,
+}
+
+/// The face landmarker's look, as the service hands it on: each face's landmarks (478), its
+/// blendshapes in the model's order, and its transformation matrix (4 × 4, column-major).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct FaceResult {
+    pub landmarks: Vec<Vec<MpLandmark>>,
+    pub blendshapes: Vec<Vec<MpCategory>>,
+    pub matrices: Vec<Vec<f64>>,
+}
+
+/// The hand landmarker's look: each hand's 21 landmarks in the image and the world, and its
+/// handedness (the service flattens each hand's list to its one category).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct HandResult {
+    pub landmarks: Vec<Vec<MpLandmark>>,
+    pub world_landmarks: Vec<Vec<MpLandmark>>,
+    pub handedness: Vec<MpCategory>,
 }
 
 /// The MediaPipe service's `checkTimestampReset`, per task: a frame time more than 100 ms before

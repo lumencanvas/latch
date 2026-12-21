@@ -546,13 +546,16 @@ export type NetCall =
   /** The OpenCV service asked to load opencv.js (tests/helpers/fakeCv.ts). */
   | ['cvLoad']
   /** The MediaPipe service asked the library for a task (`createFromOptions`; tests/helpers/fakeMediaPipe.ts). */
-  | ['mpLoad', 'audio' | 'pose']
+  | ['mpLoad', 'audio' | 'pose' | 'face' | 'hand']
   /** A task closed (a frame's time gone back resets it) and a task's options set (Max People). */
-  | ['mpClose', 'audio' | 'pose']
+  | ['mpClose', 'audio' | 'pose' | 'face' | 'hand']
   | ['mpSetOptions', 'pose', number]
   /** The pose landmarker asked to look: the look's number, the `<video>`, the frame time it was
    *  given (made to rise), how many it looks for and how many bodies it found. */
   | ['mpDetectPose', number, string, number, number, number]
+  /** The face and hand landmarkers asked to look, as the pose's: how many faces or hands found. */
+  | ['mpDetectFace', number, string, number, number]
+  | ['mpDetectHands', number, string, number, number]
   /**
    * The MediaPipe service's audio classifier asked to classify: the request's number, the samples'
    * count, their rate and their bytes' FNV-1a, and the categories it answered, highest first.

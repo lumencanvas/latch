@@ -2,6 +2,7 @@
   "_about": "Shipped flows whose node types are all ported but which don't replay yet, and what each waits on. tests/unit/vectors/flows.test.ts doesn't record them (so the native replay doesn't run them) and the coverage report lists them apart. Take a flow off once it replays.",
   "flows": {
     "gallery-cookie-clash": "the Function node's three.js scene: Village walks the street's scene and changes it (traverse, materials' emissive, positions, background), which QuickJS gets as data",
-    "gallery-merry-main-street": "the Function node's three.js scene: Village walks the street's scene and changes it (traverse, materials' emissive, positions, background), which QuickJS gets as data"
+    "gallery-merry-main-street": "the Function node's three.js scene: Village walks the street's scene and changes it (traverse, materials' emissive, positions, background), which QuickJS gets as data",
+    "gallery-mouth-voice-calibrated": "Mouth Voice's tongue reading (Read Tongue From Video): the recorder has no Path2D, so the TypeScript node throws there, and the native node doesn't read the video's pixels yet"
   }
 }

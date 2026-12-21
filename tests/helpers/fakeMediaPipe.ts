@@ -27,6 +27,15 @@
  * figure's, jittered by xorshift32 seeded from the look and the body. Each look is logged
  * (`['mpDetectPose', n, video, timestamp, numPoses, bodies]`), and the native replay works the
  * landmarks out the same way.
+ *
+ * Faces and hands are the same people's. The face landmarker (one face) finds the first body's:
+ * 478 points in a jittered lattice over the head, 52 blendshapes (xorshift, with the jaw, the
+ * eyes, the smile and the brows moving with the clock) and the head's transformation matrix, a
+ * rotation from a quaternion turning with the clock (no trig, so native makes the same bits).
+ * The hand landmarker (two hands) finds the first two hands, each body's left then right, at its
+ * wrists: 21 points shaped as a gesture, a different one every 1.5 s, handedness as MediaPipe
+ * gives it for an image that isn't mirrored (the person's left hand is `Right`). Each look is
+ * logged as a pose's is (`['mpDetectFace', n, video, timestamp, faces]`, `mpDetectHands`).
  */
 import type { NetCall } from './vectorFormat'
 import { bytesHash } from './fakeGfx'
@@ -39,9 +48,12 @@ const CLASSES = [
   'White noise', 'Inside, small room',
 ]
 
-type Kind = 'audio' | 'pose'
+type Kind = 'audio' | 'pose' | 'face' | 'hand'
 type Category = { categoryName: string; score: number }
+type FullCategory = { index: number; score: number; categoryName: string; displayName: string }
 export type Landmark = { x: number; y: number; z: number; visibility: number; presence: number }
+/** A face's or a hand's point: their models give no visibility (0) and no presence. */
+type Point = { x: number; y: number; z: number; visibility: number }
 type Body = [number, number, number]
 
 /**
@@ -204,7 +216,183 @@ export class FakeMediaPipe {
     return { landmarks: people.map((p) => p.landmarks), worldLandmarks: people.map((p) => p.worldLandmarks), segmentationMasks: [] }
   }
 
+  async loadFaceLandmarker(): Promise<void> {
+    if (this.loaded.has('face') || this.loading.has('face')) return
+    this.loading.add('face')
+    try {
+      await this.create('face')
+    } finally {
+      this.loading.delete('face')
+    }
+  }
+
+  async detectFace(video: HTMLVideoElement, timestamp: number): Promise<{ landmarks: Point[][]; blendshapes: Array<{ categories: FullCategory[]; headIndex: number; headName: string }>; transformationMatrixes: number[][] } | null> {
+    const safe = this.checkTimestampReset('face', timestamp)
+    if (!this.loaded.has('face')) {
+      await this.loadFaceLandmarker()
+    }
+    if (!this.loaded.has('face') || !isFakeVideo(video) || video.readyState < 2) return null
+    const n = ++this.requests
+    const found = this.bodies.slice(0, 1)
+    const handle = (video as unknown as { [k: symbol]: string })[Symbol.for('latch.handle')]
+    this.log(['mpDetectFace', n, handle, safe, found.length])
+    const t = cameraTime()
+    const faces = found.map((b) => face(n, b, t))
+    return {
+      landmarks: faces.map((f) => f.landmarks),
+      blendshapes: faces.map((f) => ({ categories: f.blendshapes, headIndex: 0, headName: '' })),
+      transformationMatrixes: faces.map((f) => f.matrix),
+    }
+  }
+
+  async loadHandLandmarker(): Promise<void> {
+    if (this.loaded.has('hand') || this.loading.has('hand')) return
+    this.loading.add('hand')
+    try {
+      await this.create('hand')
+    } finally {
+      this.loading.delete('hand')
+    }
+  }
+
+  async detectHands(video: HTMLVideoElement, timestamp: number): Promise<{ landmarks: Point[][]; worldLandmarks: Point[][]; handedness: FullCategory[] } | null> {
+    const safe = this.checkTimestampReset('hand', timestamp)
+    if (!this.loaded.has('hand')) {
+      await this.loadHandLandmarker()
+    }
+    if (!this.loaded.has('hand') || !isFakeVideo(video) || video.readyState < 2) return null
+    const n = ++this.requests
+    const found = this.bodies.flatMap((b, i) => [[b, i, 1], [b, i, -1]] as const).slice(0, 2)
+    const handle = (video as unknown as { [k: symbol]: string })[Symbol.for('latch.handle')]
+    this.log(['mpDetectHands', n, handle, safe, found.length])
+    const t = cameraTime()
+    const hands = found.map(([b, i, side], k) => hand(n, k, b, i, side, t))
+    return { landmarks: hands.map((h) => h.landmarks), worldLandmarks: hands.map((h) => h.worldLandmarks), handedness: hands.map((h) => h.handedness) }
+  }
+
   dispose(): void {}
+}
+
+/** Face Landmarker's blendshapes, in its order. */
+const BLENDSHAPES = [
+  '_neutral', 'browDownLeft', 'browDownRight', 'browInnerUp', 'browOuterUpLeft', 'browOuterUpRight',
+  'cheekPuff', 'cheekSquintLeft', 'cheekSquintRight', 'eyeBlinkLeft', 'eyeBlinkRight',
+  'eyeLookDownLeft', 'eyeLookDownRight', 'eyeLookInLeft', 'eyeLookInRight', 'eyeLookOutLeft',
+  'eyeLookOutRight', 'eyeLookUpLeft', 'eyeLookUpRight', 'eyeSquintLeft', 'eyeSquintRight',
+  'eyeWideLeft', 'eyeWideRight', 'jawForward', 'jawLeft', 'jawOpen', 'jawRight', 'mouthClose',
+  'mouthDimpleLeft', 'mouthDimpleRight', 'mouthFrownLeft', 'mouthFrownRight', 'mouthFunnel',
+  'mouthLeft', 'mouthLowerDownLeft', 'mouthLowerDownRight', 'mouthPressLeft', 'mouthPressRight',
+  'mouthPucker', 'mouthRight', 'mouthRollLower', 'mouthRollUpper', 'mouthShrugLower',
+  'mouthShrugUpper', 'mouthSmileLeft', 'mouthSmileRight', 'mouthStretchLeft', 'mouthStretchRight',
+  'mouthUpperUpLeft', 'mouthUpperUpRight', 'noseSneerLeft', 'noseSneerRight',
+]
+
+/** The fraction of `u`. */
+const frac = (u: number): number => u - Math.floor(u)
+
+/** The face of body `[cx, cy, size]` at look `n` (the body MediaPipe lists first). */
+function face(n: number, [cx, cy, size]: Body, t: number): { landmarks: Point[]; blendshapes: FullCategory[]; matrix: number[] } {
+  const next = draws(Math.imul(n, 0x9e3779b1) ^ 0x27d4eb2f)
+  // The head: where the figure's nose is, swayed as body 0's.
+  const hx = cx + 0.04 * (triangle(t / 3) - 0.5)
+  const hy = cy - 1.05 * size
+  const landmarks: Point[] = []
+  for (let i = 0; i < 478; i++) {
+    const dx = frac(i * 0.6180339887498949) - 0.5
+    const dy = (i + 0.5) / 478 - 0.5
+    const jx = (next() - 0.5) * 0.004 * size
+    const jy = (next() - 0.5) * 0.004 * size
+    const jz = (next() - 0.5) * 0.004 * size
+    landmarks.push({
+      x: Math.fround(hx + 0.32 * size * dx + jx),
+      y: Math.fround(hy + 0.42 * size * dy + jy),
+      z: Math.fround(0.1 * size * (dx * dx + dy * dy) + jz),
+      visibility: 0,
+    })
+  }
+  const scores = BLENDSHAPES.map(() => 0.1 * next())
+  const set = (name: string, v: number) => (scores[BLENDSHAPES.indexOf(name)] = v)
+  set('jawOpen', triangle(t / 2))
+  const blink = frac(t / 3) < 0.1 ? 0.92 : 0.04
+  set('eyeBlinkLeft', blink)
+  set('eyeBlinkRight', blink)
+  set('mouthSmileLeft', 0.8 * triangle(t / 5 + 0.5))
+  set('mouthSmileRight', 0.8 * triangle(t / 5 + 0.5))
+  set('browInnerUp', 0.5 * triangle(t / 6))
+  const blendshapes = BLENDSHAPES.map((categoryName, index) => ({ index, score: Math.fround(scores[index]), categoryName, displayName: '' }))
+  // The head turned by the quaternion (1, b, a, c), normalized: about y by a (yaw), x by b
+  // (pitch), z by c (roll); then moved to where the head is, in the model's centimetres.
+  const a = 0.3 * (triangle(t / 4) - 0.5)
+  const b = 0.2 * (triangle(t / 5 + 0.3) - 0.5)
+  const c = 0.15 * (triangle(t / 7 + 0.6) - 0.5)
+  const len = Math.sqrt(1 + a * a + b * b + c * c)
+  const [w, x, y, z] = [1 / len, b / len, a / len, c / len]
+  const r = [
+    [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+    [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+    [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)],
+  ]
+  const move = [(hx - 0.5) * 40, (0.5 - hy) * 30, -60 + 40 * size]
+  // Column-major, as MediaPipe gives it.
+  const matrix: number[] = []
+  for (let col = 0; col < 4; col++) {
+    for (let row = 0; row < 4; row++) {
+      const v = col < 3 ? (row < 3 ? r[row][col] : 0) : row < 3 ? move[row] : 1
+      matrix.push(Math.fround(v))
+    }
+  }
+  return { landmarks, blendshapes, matrix }
+}
+
+/**
+ * The gestures the hands make, each finger (index, middle, ring, pinky) out or curled and where
+ * the thumb's tip is: alongside, up, down, or on the index finger's tip.
+ */
+const SHAPES: ReadonlyArray<{ fingers: [boolean, boolean, boolean, boolean]; thumb: 'side' | 'up' | 'down' | 'pinch' }> = [
+  { fingers: [true, true, true, true], thumb: 'side' },
+  { fingers: [false, false, false, false], thumb: 'side' },
+  { fingers: [true, true, false, false], thumb: 'side' },
+  { fingers: [true, false, false, false], thumb: 'side' },
+  { fingers: [false, false, false, false], thumb: 'up' },
+  { fingers: [false, false, false, false], thumb: 'down' },
+  { fingers: [true, true, true, true], thumb: 'pinch' },
+]
+
+/**
+ * Hand `k` of look `n`: body `i`'s left (`side` 1) or right hand (−1), at the figure's wrist, the
+ * palm to the camera and the fingers up, in body sizes.
+ */
+function hand(n: number, k: number, [cx, cy, size]: Body, i: number, side: number, t: number): { landmarks: Point[]; worldLandmarks: Point[]; handedness: FullCategory } {
+  const next = draws(Math.imul(n, 0x9e3779b1) ^ Math.imul(k + 1, 0x165667b1))
+  const shape = SHAPES[(Math.floor(t / 1.5) + k) % SHAPES.length]
+  const x0 = cx + 0.04 * (triangle(t / 3 + i * 0.25) - 0.5)
+  const [fx, fy] = FIGURE[side > 0 ? 15 : 16]
+  const wx = x0 + fx * size
+  const wy = cy + fy * size
+  // The thumb points to the middle of the body: away from the side the hand is on.
+  const in_ = -side
+  const tip = { side: [0.36, -0.32], up: [0.12, -0.58], down: [0.12, 0.52], pinch: [0.12, -0.76] }[shape.thumb]
+  const thumb = [[0.12, -0.08], [0.22, -0.16], [0.3, -0.24], tip]
+  const rows: Array<[number, number, number]> = [[0, 0, 0], ...thumb.map(([x, y]) => [x * in_, y, 0] as [number, number, number])]
+  const across = [0.12, 0.03, -0.06, -0.14]
+  shape.fingers.forEach((out, f) => {
+    const reach = f === 3 ? 0.8 : 1
+    const x = across[f] * in_
+    rows.push([x, -0.4, 0])
+    if (out) rows.push([x, -0.4 - 0.15 * reach, 0], [x, -0.4 - 0.26 * reach, 0], [x, -0.4 - 0.36 * reach, 0])
+    else rows.push([x, -0.5, -0.05], [x, -0.42, -0.1], [x, -0.36, -0.1])
+  })
+  const point = (x: number, y: number, z: number, jitter: number): Point => ({
+    x: Math.fround(x + (next() - 0.5) * jitter),
+    y: Math.fround(y + (next() - 0.5) * jitter),
+    z: Math.fround(z + (next() - 0.5) * jitter),
+    visibility: 0,
+  })
+  const landmarks = rows.map(([x, y, z]) => point(wx + x * size, wy + y * size, z * size, 0.004 * size))
+  const worldLandmarks = rows.map(([x, y, z]) => point(x * 0.08, y * 0.08, z * 0.08, 0.001))
+  const right = side > 0
+  const handedness = { index: right ? 1 : 0, score: Math.fround(0.9 + 0.1 * next()), categoryName: right ? 'Right' : 'Left', displayName: right ? 'Right' : 'Left' }
+  return { landmarks, worldLandmarks, handedness }
 }
 
 /** xorshift32 from `seed`, each draw 0–1. */

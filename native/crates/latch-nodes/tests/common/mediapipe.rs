@@ -5,9 +5,12 @@
 //!
 //! The pose landmarker loads in the frame that first looks (or fails, as a story says), is reset
 //! by a frame time gone back, and finds the story's bodies (`mpBodies`) as standing figures,
-//! swaying with the camera's clock and jittered as the fake jitters them.
+//! swaying with the camera's clock and jittered as the fake jitters them. The face and hand
+//! landmarkers do the same with the first body's face and the first two hands.
 
-use latch_core::net::{AudioCategory, MpLandmark, MpTimestamps, PoseResult, Ticket};
+use latch_core::net::{
+    AudioCategory, FaceResult, HandResult, MpCategory, MpLandmark, MpTimestamps, PoseResult, Ticket,
+};
 use latch_value::Value;
 
 /// fakeMediaPipe.ts `FIGURE`: BlazePose's 33 points of a figure facing the camera, in torso
@@ -115,6 +118,8 @@ pub struct ReplayMp {
     /// What the camera sees: each body's `[x, y, size]`, a story's.
     pub bodies: Vec<[f64; 3]>,
     pose_loaded: bool,
+    face_loaded: bool,
+    hand_loaded: bool,
     timestamps: MpTimestamps,
     num_poses: u32,
 }
@@ -221,6 +226,98 @@ impl ReplayMp {
         Ok(Some(result))
     }
 
+    /// A vision task's part of a look, as the fake's `checkTimestampReset` and load are: closed by
+    /// a frame time gone back, then loaded if it isn't (or failing, as the story says). The time
+    /// to hand it.
+    fn vision(&mut self, task: &'static str, timestamp: f64, calls: &mut Vec<Value>) -> Result<f64, String> {
+        let (safe, reset) = self.timestamps.check(task, timestamp);
+        let loaded = match task {
+            "face" => &mut self.face_loaded,
+            _ => &mut self.hand_loaded,
+        };
+        if reset && std::mem::take(loaded) {
+            calls.push(Value::array(vec!["mpClose".into(), task.into()]));
+        }
+        if !*loaded {
+            calls.push(Value::array(vec!["mpLoad".into(), task.into()]));
+            if let Some(fail) = &self.load_fail {
+                return Err(fail.clone());
+            }
+            *loaded = true;
+        }
+        Ok(safe)
+    }
+
+    /// `detectFace(video, timestamp)`: the first body's face.
+    pub fn detect_face(
+        &mut self,
+        video: &Value,
+        timestamp: f64,
+        camera_time: f64,
+        calls: &mut Vec<Value>,
+    ) -> Result<Option<FaceResult>, String> {
+        let safe = self.vision("face", timestamp, calls)?;
+        let Some(handle) = video_handle(video) else {
+            return Ok(None);
+        };
+        self.requests += 1;
+        let n = self.requests;
+        let found = &self.bodies[..self.bodies.len().min(1)];
+        calls.push(Value::array(vec![
+            "mpDetectFace".into(),
+            Value::Num(n as f64),
+            handle.into(),
+            Value::Num(safe),
+            Value::Num(found.len() as f64),
+        ]));
+        let mut result = FaceResult::default();
+        for body in found {
+            let (landmarks, blendshapes, matrix) = face(n as u32, *body, camera_time);
+            result.landmarks.push(landmarks);
+            result.blendshapes.push(blendshapes);
+            result.matrices.push(matrix);
+        }
+        Ok(Some(result))
+    }
+
+    /// `detectHands(video, timestamp)`: the first two hands, each body's left then right.
+    pub fn detect_hands(
+        &mut self,
+        video: &Value,
+        timestamp: f64,
+        camera_time: f64,
+        calls: &mut Vec<Value>,
+    ) -> Result<Option<HandResult>, String> {
+        let safe = self.vision("hand", timestamp, calls)?;
+        let Some(handle) = video_handle(video) else {
+            return Ok(None);
+        };
+        self.requests += 1;
+        let n = self.requests;
+        let found: Vec<([f64; 3], u32, f64)> = self
+            .bodies
+            .iter()
+            .enumerate()
+            .flat_map(|(i, b)| [(*b, i as u32, 1.0), (*b, i as u32, -1.0)])
+            .take(2)
+            .collect();
+        calls.push(Value::array(vec![
+            "mpDetectHands".into(),
+            Value::Num(n as f64),
+            handle.into(),
+            Value::Num(safe),
+            Value::Num(found.len() as f64),
+        ]));
+        let mut result = HandResult::default();
+        for (k, (body, i, side)) in found.into_iter().enumerate() {
+            let (landmarks, world, handedness) = hand(n as u32, k as u32, body, i, side, camera_time);
+            result.landmarks.push(landmarks);
+            result.world_landmarks.push(world);
+            result.handedness.push(handedness);
+        }
+        Ok(Some(result))
+    }
+
     /// The answer to `ticket`, once there is one, told once.
     pub fn answer(&mut self, ticket: Ticket) -> Option<Result<Option<Vec<AudioCategory>>, String>> {
         let slot = self.asks.get_mut((ticket as usize).checked_sub(1)?)?;
@@ -297,17 +394,7 @@ fn yamnet(samples: &[f32], hash: &str) -> Vec<AudioCategory> {
 /// fakeMediaPipe.ts `figure`: body `i` of look `n`, where the story put it, swayed by the camera
 /// time `t`, jittered by xorshift32 seeded from the two.
 fn figure(n: u32, i: u32, [cx, cy, size]: [f64; 3], t: f64) -> (Vec<MpLandmark>, Vec<MpLandmark>) {
-    let mut x = n.wrapping_mul(0x9e37_79b1) ^ (i + 1).wrapping_mul(0x85eb_ca77);
-    if x == 0 {
-        x = 1;
-    }
-    let mut next = move || {
-        x ^= x << 13;
-        x ^= x >> 17;
-        x ^= x << 5;
-        f64::from(x) / 4_294_967_296.0
-    };
-    let triangle = |u: f64| 1.0 - 2.0 * (u - u.floor() - 0.5).abs();
+    let mut next = draws(n.wrapping_mul(0x9e37_79b1) ^ (i + 1).wrapping_mul(0x85eb_ca77));
     let x0 = cx + 0.04 * (triangle(t / 3.0 + f64::from(i) * 0.25) - 0.5);
     let mut point = |x: f64, y: f64, z: f64, jitter: f64| {
         let jx = (next() - 0.5) * jitter;
@@ -322,4 +409,227 @@ fn figure(n: u32, i: u32, [cx, cy, size]: [f64; 3], t: f64) -> (Vec<MpLandmark>,
         FIGURE.iter().map(|[dx, dy, dz]| point(x0 + dx * size, cy + dy * size, dz * size, 0.01 * size)).collect();
     let world = FIGURE.iter().map(|[dx, dy, dz]| point(dx * 0.5, dy * 0.5, dz * 0.5, 0.005)).collect();
     (landmarks, world)
+}
+
+/// fakeMediaPipe.ts `draws`: xorshift32 from `seed` (0: 1), each draw 0–1.
+fn draws(seed: u32) -> impl FnMut() -> f64 {
+    let mut x = if seed == 0 { 1 } else { seed };
+    move || {
+        x ^= x << 13;
+        x ^= x >> 17;
+        x ^= x << 5;
+        f64::from(x) / 4_294_967_296.0
+    }
+}
+
+/// 0 → 1 → 0 over each whole of `u`.
+fn triangle(u: f64) -> f64 {
+    1.0 - 2.0 * (u - u.floor() - 0.5).abs()
+}
+
+fn frac(u: f64) -> f64 {
+    u - u.floor()
+}
+
+/// A value as MediaPipe's float32 gives it.
+fn f32_of(v: f64) -> f64 {
+    f64::from(v as f32)
+}
+
+/// fakeMediaPipe.ts `BLENDSHAPES`.
+const BLENDSHAPES: [&str; 52] = [
+    "_neutral",
+    "browDownLeft",
+    "browDownRight",
+    "browInnerUp",
+    "browOuterUpLeft",
+    "browOuterUpRight",
+    "cheekPuff",
+    "cheekSquintLeft",
+    "cheekSquintRight",
+    "eyeBlinkLeft",
+    "eyeBlinkRight",
+    "eyeLookDownLeft",
+    "eyeLookDownRight",
+    "eyeLookInLeft",
+    "eyeLookInRight",
+    "eyeLookOutLeft",
+    "eyeLookOutRight",
+    "eyeLookUpLeft",
+    "eyeLookUpRight",
+    "eyeSquintLeft",
+    "eyeSquintRight",
+    "eyeWideLeft",
+    "eyeWideRight",
+    "jawForward",
+    "jawLeft",
+    "jawOpen",
+    "jawRight",
+    "mouthClose",
+    "mouthDimpleLeft",
+    "mouthDimpleRight",
+    "mouthFrownLeft",
+    "mouthFrownRight",
+    "mouthFunnel",
+    "mouthLeft",
+    "mouthLowerDownLeft",
+    "mouthLowerDownRight",
+    "mouthPressLeft",
+    "mouthPressRight",
+    "mouthPucker",
+    "mouthRight",
+    "mouthRollLower",
+    "mouthRollUpper",
+    "mouthShrugLower",
+    "mouthShrugUpper",
+    "mouthSmileLeft",
+    "mouthSmileRight",
+    "mouthStretchLeft",
+    "mouthStretchRight",
+    "mouthUpperUpLeft",
+    "mouthUpperUpRight",
+    "noseSneerLeft",
+    "noseSneerRight",
+];
+
+/// fakeMediaPipe.ts `face`: the face of body `[cx, cy, size]` at look `n`, at camera time `t`.
+fn face(n: u32, [cx, cy, size]: [f64; 3], t: f64) -> (Vec<MpLandmark>, Vec<MpCategory>, Vec<f64>) {
+    let mut next = draws(n.wrapping_mul(0x9e37_79b1) ^ 0x27d4_eb2f);
+    let hx = cx + 0.04 * (triangle(t / 3.0) - 0.5);
+    let hy = cy - 1.05 * size;
+    let landmarks = (0..478)
+        .map(|i| {
+            let i = f64::from(i);
+            let dx = frac(i * 0.618_033_988_749_894_9) - 0.5;
+            let dy = (i + 0.5) / 478.0 - 0.5;
+            let jx = (next() - 0.5) * 0.004 * size;
+            let jy = (next() - 0.5) * 0.004 * size;
+            let jz = (next() - 0.5) * 0.004 * size;
+            MpLandmark {
+                x: f32_of(hx + 0.32 * size * dx + jx),
+                y: f32_of(hy + 0.42 * size * dy + jy),
+                z: f32_of(0.1 * size * (dx * dx + dy * dy) + jz),
+                visibility: 0.0,
+                presence: None,
+            }
+        })
+        .collect();
+    let mut scores: Vec<f64> = BLENDSHAPES.iter().map(|_| 0.1 * next()).collect();
+    let mut set = |name: &str, v: f64| {
+        let i = BLENDSHAPES.iter().position(|b| *b == name).expect("a blendshape");
+        scores[i] = v;
+    };
+    set("jawOpen", triangle(t / 2.0));
+    let blink = if frac(t / 3.0) < 0.1 { 0.92 } else { 0.04 };
+    set("eyeBlinkLeft", blink);
+    set("eyeBlinkRight", blink);
+    set("mouthSmileLeft", 0.8 * triangle(t / 5.0 + 0.5));
+    set("mouthSmileRight", 0.8 * triangle(t / 5.0 + 0.5));
+    set("browInnerUp", 0.5 * triangle(t / 6.0));
+    let blendshapes = BLENDSHAPES
+        .iter()
+        .enumerate()
+        .map(|(i, name)| MpCategory {
+            index: i as f64,
+            score: f32_of(scores[i]),
+            name: (*name).into(),
+            display_name: String::new(),
+        })
+        .collect();
+    let a = 0.3 * (triangle(t / 4.0) - 0.5);
+    let b = 0.2 * (triangle(t / 5.0 + 0.3) - 0.5);
+    let c = 0.15 * (triangle(t / 7.0 + 0.6) - 0.5);
+    let len = (1.0 + a * a + b * b + c * c).sqrt();
+    let (w, x, y, z) = (1.0 / len, b / len, a / len, c / len);
+    let r = [
+        [1.0 - 2.0 * (y * y + z * z), 2.0 * (x * y - z * w), 2.0 * (x * z + y * w)],
+        [2.0 * (x * y + z * w), 1.0 - 2.0 * (x * x + z * z), 2.0 * (y * z - x * w)],
+        [2.0 * (x * z - y * w), 2.0 * (y * z + x * w), 1.0 - 2.0 * (x * x + y * y)],
+    ];
+    let moved = [(hx - 0.5) * 40.0, (0.5 - hy) * 30.0, -60.0 + 40.0 * size];
+    // Column-major, as MediaPipe gives it.
+    let columns = [
+        [r[0][0], r[1][0], r[2][0], 0.0],
+        [r[0][1], r[1][1], r[2][1], 0.0],
+        [r[0][2], r[1][2], r[2][2], 0.0],
+        [moved[0], moved[1], moved[2], 1.0],
+    ];
+    let matrix = columns.iter().flatten().map(|&v| f32_of(v)).collect();
+    (landmarks, blendshapes, matrix)
+}
+
+/// Where a hand's thumb tip is.
+#[derive(Clone, Copy)]
+enum Thumb {
+    Side,
+    Up,
+    Down,
+    Pinch,
+}
+
+/// fakeMediaPipe.ts `SHAPES`: which fingers are out, and the thumb.
+const SHAPES: [([bool; 4], Thumb); 7] = [
+    ([true, true, true, true], Thumb::Side),
+    ([false, false, false, false], Thumb::Side),
+    ([true, true, false, false], Thumb::Side),
+    ([true, false, false, false], Thumb::Side),
+    ([false, false, false, false], Thumb::Up),
+    ([false, false, false, false], Thumb::Down),
+    ([true, true, true, true], Thumb::Pinch),
+];
+
+/// fakeMediaPipe.ts `hand`: hand `k` of look `n`, body `i`'s left (`side` 1) or right (−1).
+fn hand(
+    n: u32,
+    k: u32,
+    [cx, cy, size]: [f64; 3],
+    i: u32,
+    side: f64,
+    t: f64,
+) -> (Vec<MpLandmark>, Vec<MpLandmark>, MpCategory) {
+    let mut next = draws(n.wrapping_mul(0x9e37_79b1) ^ (k + 1).wrapping_mul(0x1656_67b1));
+    let (fingers, thumb) = SHAPES[(((t / 1.5).floor() + f64::from(k)) % SHAPES.len() as f64) as usize];
+    let x0 = cx + 0.04 * (triangle(t / 3.0 + f64::from(i) * 0.25) - 0.5);
+    let [fx, fy, _] = FIGURE[if side > 0.0 { 15 } else { 16 }];
+    let (wx, wy) = (x0 + fx * size, cy + fy * size);
+    let inward = -side;
+    let tip = match thumb {
+        Thumb::Side => [0.36, -0.32],
+        Thumb::Up => [0.12, -0.58],
+        Thumb::Down => [0.12, 0.52],
+        Thumb::Pinch => [0.12, -0.76],
+    };
+    let mut rows: Vec<[f64; 3]> = vec![[0.0, 0.0, 0.0]];
+    for [x, y] in [[0.12, -0.08], [0.22, -0.16], [0.3, -0.24], tip] {
+        rows.push([x * inward, y, 0.0]);
+    }
+    let across = [0.12, 0.03, -0.06, -0.14];
+    for (f, out) in fingers.into_iter().enumerate() {
+        let reach = if f == 3 { 0.8 } else { 1.0 };
+        let x = across[f] * inward;
+        rows.push([x, -0.4, 0.0]);
+        if out {
+            rows.extend([[x, -0.4 - 0.15 * reach, 0.0], [x, -0.4 - 0.26 * reach, 0.0], [x, -0.4 - 0.36 * reach, 0.0]]);
+        } else {
+            rows.extend([[x, -0.5, -0.05], [x, -0.42, -0.1], [x, -0.36, -0.1]]);
+        }
+    }
+    let mut point = |x: f64, y: f64, z: f64, jitter: f64| MpLandmark {
+        x: f32_of(x + (next() - 0.5) * jitter),
+        y: f32_of(y + (next() - 0.5) * jitter),
+        z: f32_of(z + (next() - 0.5) * jitter),
+        visibility: 0.0,
+        presence: None,
+    };
+    let landmarks = rows.iter().map(|[x, y, z]| point(wx + x * size, wy + y * size, z * size, 0.004 * size)).collect();
+    let world = rows.iter().map(|[x, y, z]| point(x * 0.08, y * 0.08, z * 0.08, 0.001)).collect();
+    let right = side > 0.0;
+    let name = if right { "Right" } else { "Left" };
+    let handedness = MpCategory {
+        index: if right { 1.0 } else { 0.0 },
+        score: f32_of(0.9 + 0.1 * next()),
+        name: name.into(),
+        display_name: name.into(),
+    };
+    (landmarks, world, handedness)
 }

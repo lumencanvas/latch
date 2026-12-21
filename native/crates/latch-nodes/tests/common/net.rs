@@ -13,9 +13,9 @@ use latch_core::gfx::{
 };
 use latch_core::input::{KeyEvent, PointerFrame, PointerState, shadertoy_mouse};
 use latch_core::net::{
-    AiEndpoint, AudioCategory, BleDevice, BleEvent, BleValue, BleWrite, ChatStep, Connection, DomError, Fetched,
-    Gamepad, Http, Listener, Message, MidiEvent, MidiPort, Mqtt, Net, PoseResult, Reply, Request, SerialEvent,
-    SerialIo, SerialPortInfo, Settled, Socket, SocketEvent, Status, StoreRead, Ticket,
+    AiEndpoint, AudioCategory, BleDevice, BleEvent, BleValue, BleWrite, ChatStep, Connection, DomError, FaceResult,
+    Fetched, Gamepad, HandResult, Http, Listener, Message, MidiEvent, MidiPort, Mqtt, Net, PoseResult, Reply, Request,
+    SerialEvent, SerialIo, SerialPortInfo, Settled, Socket, SocketEvent, Status, StoreRead, Ticket,
 };
 use latch_core::net::{
     Camera, CameraAsk, CvAnswer, CvStatus, DeckEvent, DeckInfo, DecodedAudio, PickedFile, Picture, PictureLoad,
@@ -1390,6 +1390,22 @@ impl Net for RecordedNet {
         let mut calls = std::mem::take(&mut self.calls);
         let camera_time = self.camera_time();
         let found = self.mp.detect_pose(video, timestamp_ms, max_people, camera_time, &mut calls);
+        self.calls = calls;
+        found
+    }
+
+    fn mp_detect_face(&mut self, video: &Value, timestamp_ms: f64) -> Result<Option<FaceResult>, String> {
+        let mut calls = std::mem::take(&mut self.calls);
+        let camera_time = self.camera_time();
+        let found = self.mp.detect_face(video, timestamp_ms, camera_time, &mut calls);
+        self.calls = calls;
+        found
+    }
+
+    fn mp_detect_hands(&mut self, video: &Value, timestamp_ms: f64) -> Result<Option<HandResult>, String> {
+        let mut calls = std::mem::take(&mut self.calls);
+        let camera_time = self.camera_time();
+        let found = self.mp.detect_hands(video, timestamp_ms, camera_time, &mut calls);
         self.calls = calls;
         found
     }

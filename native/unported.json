@@ -77,15 +77,7 @@
       "waits": "permission",
       "why": "geolocation: CoreLocation natively, which asks for Location"
     },
-    "mediapipe-face": {
-      "waits": "models",
-      "why": "runs an in-page model (transformers.js, onnxruntime-web, MediaPipe Tasks or his model packages)"
-    },
     "mediapipe-gesture": {
-      "waits": "models",
-      "why": "runs an in-page model (transformers.js, onnxruntime-web, MediaPipe Tasks or his model packages)"
-    },
-    "mediapipe-hand": {
       "waits": "models",
       "why": "runs an in-page model (transformers.js, onnxruntime-web, MediaPipe Tasks or his model packages)"
     },

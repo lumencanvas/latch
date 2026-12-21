@@ -218,6 +218,8 @@
   "material-3d",
   "max",
   "mediapipe-audio",
+  "mediapipe-face",
+  "mediapipe-hand",
   "mediapipe-pose",
   "melody-walk",
   "mesh-warp",
