@@ -248,6 +248,9 @@ pub struct Three {
     /// Particles 3D's sprite (`spriteTexture()`): the module's, made with the first batch and
     /// kept for the page.
     pub particle_sprite: Option<u32>,
+    /// The 2D gradients made so far (`gradient#<n>`, as the recorders number a case's): a
+    /// sprite's canvas is described with the one it was filled with.
+    pub gradients: u32,
     /// Objects marked live (`markLive`: their contents change after they're output): Group 3D
     /// holds one as it is rather than a copy.
     pub live: HashSet<u32>,

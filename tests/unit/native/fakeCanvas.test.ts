@@ -91,11 +91,99 @@ describe('fakeCanvas', () => {
     expect(() => g.font).toThrow(/reading font back/)
     expect(() => (g as unknown as { setLineDash(a: number[]): void }).setLineDash([1])).toThrow(TypeError)
     expect(() => {
-      ;(g as unknown as Record<string, unknown>).lineCap = 'round'
+      ;(g as unknown as Record<string, unknown>).miterLimit = 4
     }).toThrow(TypeError)
     expect(() => g.getImageData(0, 0, 4, 4).data).toThrow(/no reader/)
     expect(() => g.drawImage(document.createElement('canvas'), 0, 0)).toThrow(/drawImage/)
     expect(() => g.putImageData({ width: 1, height: 1 } as ImageData, 0, 0)).toThrow(/putImageData/)
+  })
+
+  it("tests a point in a Path2D as Chrome 150 did, on its table", () => {
+    // The page's generator (xorshift32 over 2^32) and its tally of the answers (FNV-1a).
+    let seed = 12345
+    const rnd = () => {
+      seed ^= seed << 13; seed >>>= 0; seed ^= seed >>> 17; seed ^= seed << 5; seed >>>= 0
+      return seed / 4294967296
+    }
+    const { g } = canvas()
+    const tallies: Record<string, { hash: string; points: number; inside: number }> = {}
+    const tally = (group: string, polys: number[][][], pts: number[][], rule?: CanvasFillRule) => {
+      const p = new Path2D()
+      for (const poly of polys) {
+        poly.forEach(([x, y], i) => (i ? p.lineTo(x, y) : p.moveTo(x, y)))
+        p.closePath()
+      }
+      const t = (tallies[group] ??= { hash: '', points: 0, inside: 0 })
+      let h = t.points ? parseInt(t.hash, 16) : 0x811c9dc5
+      for (const [x, y] of pts) {
+        const inside = rule ? g.isPointInPath(p, x, y, rule) : g.isPointInPath(p, x, y)
+        h = Math.imul(h ^ (inside ? 1 : 0), 0x01000193) >>> 0
+        t.points++
+        if (inside) t.inside++
+      }
+      t.hash = h.toString(16).padStart(8, '0')
+    }
+    const centers = Array.from({ length: 960 }, (_, i) => [(i % 40) + 0.5, Math.floor(i / 40) + 0.5])
+    const grid = Array.from({ length: 441 }, (_, i) => [(i % 21) / 2 - 1, Math.floor(i / 21) / 2 - 1])
+    for (let k = 0; k < 150; k++) {
+      const n = 3 + Math.floor(rnd() * 20)
+      tally('float', [Array.from({ length: n }, () => [rnd() * 40, rnd() * 24])], centers)
+    }
+    for (let k = 0; k < 400; k++) {
+      const n = 3 + Math.floor(rnd() * 8)
+      const poly = Array.from({ length: n }, () => [Math.floor(rnd() * 9), Math.floor(rnd() * 9)])
+      tally('int', [poly], grid)
+      tally('int-evenodd', [poly], grid, 'evenodd')
+    }
+    for (let k = 0; k < 200; k++) {
+      const polys = Array.from({ length: 2 + Math.floor(rnd() * 2) }, () => {
+        const n = 3 + Math.floor(rnd() * 5)
+        const pts = Array.from({ length: n }, () => [Math.floor(rnd() * 5) * 2, Math.floor(rnd() * 5) * 2])
+        if (rnd() < 0.5) pts.push(pts[pts.length - 1], [pts[0][0], pts[0][1]])
+        return pts
+      })
+      tally('multi', polys, grid)
+      tally('multi-evenodd', polys, grid, 'evenodd')
+    }
+    expect(tallies).toEqual({
+      float: { hash: '10e8b852', points: 144000, inside: 33131 },
+      int: { hash: 'f201d912', points: 176400, inside: 23537 },
+      'int-evenodd': { hash: '2690d4ce', points: 176400, inside: 22887 },
+      multi: { hash: 'bc54b696', points: 88200, inside: 22363 },
+      'multi-evenodd': { hash: '8aad901d', points: 88200, inside: 20640 },
+    })
+  })
+
+  it("takes a Path2D's arguments as Blink does, and refuses what it doesn't record", () => {
+    const { c, g } = canvas()
+    const p = new Path2D()
+    p.moveTo(0, 0)
+    p.lineTo(NaN, 4)
+    p.lineTo(1e39, 0)
+    p.lineTo('4' as unknown as number, 4)
+    p.lineTo(4, 0)
+    expect((p as unknown as { contours: unknown }).contours).toEqual([[[0, 0], [4, 4], [4, 0]]])
+    expect(g.isPointInPath(p, 3, 1)).toBe(true)
+    expect(g.isPointInPath(p, '3' as unknown as number, 1)).toBe(true)
+    expect([g.isPointInPath(p, NaN, 1), g.isPointInPath(p, Infinity, 1)]).toEqual([false, false])
+    // A line with no point moves there first; one after closePath starts again at the moveTo.
+    const q = new Path2D()
+    q.lineTo(1, 1)
+    q.lineTo(6, 1)
+    q.closePath()
+    q.lineTo(6, 6)
+    expect((q as unknown as { contours: unknown }).contours).toEqual([[[1, 1], [1, 1], [6, 1]], [[1, 1], [6, 6]]])
+    expect(() => g.isPointInPath(p, 3, 1, 'bogus' as CanvasFillRule)).toThrow(
+      "Failed to execute 'isPointInPath' on 'CanvasRenderingContext2D': The provided value 'bogus' is not a valid enum value of type CanvasFillRule.",
+    )
+    expect(() => g.isPointInPath(3, 1)).toThrow(/current path/)
+    expect(() => new Path2D('M0 0')).toThrow(/SVG/)
+    expect(() => p.lineTo(3.4e38, 0)).toThrow(/float range/)
+    expect(takeOps(c)).toEqual([['width', 64], ['height', 32]])
+    g.translate(1, 0)
+    expect(() => g.isPointInPath(p, 3, 1)).toThrow(/moved/)
+    c.width = 64
+    expect(g.isPointInPath(p, 3, 1)).toBe(true)
   })
 })
 

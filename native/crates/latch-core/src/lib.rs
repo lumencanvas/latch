@@ -18,6 +18,7 @@ mod graph;
 pub mod inbox;
 pub mod input;
 pub mod net;
+pub mod path2d;
 pub mod random;
 pub mod registry;
 pub mod scenes;

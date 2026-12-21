@@ -509,18 +509,12 @@ impl Three {
         rig.batch = Some(at);
     }
 
-    /// `spriteTexture()`: the module's sprite, made once and kept. A 2D context that draws
-    /// gradients makes it a canvas; the recorders' draws none, so it's the fallback, a 1 × 1
-    /// white `DataTexture` flagged for upload, as it is here.
+    /// `spriteTexture()`: the module's sprite, made once and kept: a soft round dot on a canvas.
     fn particle_sprite(&mut self) -> u32 {
         if let Some(t) = self.particle_sprite {
             return t;
         }
-        let t = self.make("DataTexture");
-        if let Some(it) = self.get_mut(t) {
-            it.set("data", Value::array(vec![Value::Num(255.0); 4]));
-            it.set("version", Value::Num(1.0));
-        }
+        let t = self.radial_sprite("rgba(255,255,255,0.6)");
         self.particle_sprite = Some(t);
         t
     }

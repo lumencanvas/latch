@@ -820,6 +820,11 @@ pub trait Net: Send {
     fn video_time(&mut self, _video: &Value) -> Option<f64> {
         None
     }
+    /// A `<video>`'s `videoWidth` and `videoHeight`: a camera's, at its stream's size. `None` for
+    /// anything that isn't a video.
+    fn video_size(&mut self, _video: &Value) -> Option<(f64, f64)> {
+        None
+    }
 
     /// `updateOutputSurface(id, texture)` (services/output/surface.ts): what an output shows,
     /// once a frame, or `None` for no input. A window host draws it; a headless one keeps it.
@@ -987,6 +992,14 @@ impl Camera {
     /// The `<video>` playing the stream, as a handle (`video#<n>`): what Webcam outputs as `video`.
     pub fn video(&self) -> Value {
         Value::Opaque(format!("handle:video#{}", self.n))
+    }
+}
+
+/// The camera stream a `<video>` handle ([`Camera::video`]) plays, by its number.
+pub fn video_number(v: &Value) -> Option<u32> {
+    match v {
+        Value::Opaque(h) => h.strip_prefix("handle:video#")?.parse().ok(),
+        _ => None,
     }
 }
 

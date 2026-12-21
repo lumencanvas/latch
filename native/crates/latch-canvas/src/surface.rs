@@ -140,6 +140,7 @@ impl Surface {
             Op::Raw(_) => {}
             Op::DrawImage(source, x, y, w, h) => self.draw_image(source, *x, *y, Some((*w, *h)), images),
             Op::DrawImageAt(source, x, y) => self.draw_image(source, *x, *y, None, images),
+            Op::DrawImageCrop(source, src, dst) => self.draw_image_crop(source, *src, *dst, images),
             // Nothing for a factor that isn't finite, as the standard says.
             Op::Scale(x, y) => {
                 if x.is_finite() && y.is_finite() {
@@ -283,6 +284,64 @@ impl Surface {
             y0 as f32,
         );
         let grows = (w * sx).abs() >= f64::from(img.width) && (h * sy).abs() >= f64::from(img.height);
+        let quality = match (self.state.smoothing, self.state.smoothing_quality) {
+            (false, _) => FilterQuality::Nearest,
+            (true, crate::state::Smoothing::High) if grows => FilterQuality::Bicubic,
+            _ => FilterQuality::Bilinear,
+        };
+        self.draw(Shape::Image(px, dest, to, quality), None, false);
+    }
+}
+
+impl Surface {
+    /// `drawImage(source, sx, sy, sw, sh, dx, dy, dw, dh)`, as the HTML standard has it: nothing
+    /// unless every value is finite and every side non-zero; both rectangles normalized (a negative
+    /// side reaches the other way); the source rectangle clipped to the picture, the destination
+    /// clipped in the same proportion. Not yet checked against Chrome's pixels.
+    fn draw_image_crop(&mut self, source: &Value, src: [f64; 4], dst: [f64; 4], images: &mut dyn Images) {
+        if !src.iter().chain(&dst).all(|v| v.is_finite())
+            || src[2] == 0.0
+            || src[3] == 0.0
+            || dst[2] == 0.0
+            || dst[3] == 0.0
+        {
+            return;
+        }
+        let Some(img) = images.image(source) else { return };
+        let norm = |[x, y, w, h]: [f64; 4]| {
+            let (x, w) = if w < 0.0 { (x + w, -w) } else { (x, w) };
+            let (y, h) = if h < 0.0 { (y + h, -h) } else { (y, h) };
+            [x, y, w, h]
+        };
+        let ([sx, sy, sw, sh], [dx, dy, dw, dh]) = (norm(src), norm(dst));
+        let (iw, ih) = (f64::from(img.width), f64::from(img.height));
+        // Clipped to the picture; the destination shrinks with it.
+        let (kx, ky) = (dw / sw, dh / sh);
+        let (cx0, cy0) = (sx.max(0.0), sy.max(0.0));
+        let (cx1, cy1) = ((sx + sw).min(iw), (sy + sh).min(ih));
+        if cx1 <= cx0 || cy1 <= cy0 {
+            return;
+        }
+        let (x0, y0) = (dx + (cx0 - sx) * kx, dy + (cy0 - sy) * ky);
+        let (x1, y1) = (dx + (cx1 - sx) * kx, dy + (cy1 - sy) * ky);
+        let Some(px) = premultiplied(&img) else { return };
+        let (scx, scy) = self.state.scale;
+        let (ax0, ax1, ay0, ay1) = (x0 * scx, x1 * scx, y0 * scy, y1 * scy);
+        let Some(dest) =
+            Rect::from_ltrb(ax0.min(ax1) as f32, ay0.min(ay1) as f32, ax0.max(ax1) as f32, ay0.max(ay1) as f32)
+        else {
+            return;
+        };
+        // A picture pixel u lands at (dx + (u - sx) · kx) · scale.
+        let to = Transform::from_row(
+            (kx * scx) as f32,
+            0.0,
+            0.0,
+            (ky * scy) as f32,
+            ((dx - sx * kx) * scx) as f32,
+            ((dy - sy * ky) * scy) as f32,
+        );
+        let grows = (kx * scx).abs() >= 1.0 && (ky * scy).abs() >= 1.0;
         let quality = match (self.state.smoothing, self.state.smoothing_quality) {
             (false, _) => FilterQuality::Nearest,
             (true, crate::state::Smoothing::High) if grows => FilterQuality::Bicubic,

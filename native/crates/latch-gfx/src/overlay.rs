@@ -5,8 +5,8 @@
 //! ([`Op::DrawImage`]), which is what the recordings log.
 
 use latch_core::NodeError;
-use latch_core::canvas::{Canvas2d, Op, Prop, reflect_size};
-use latch_core::gfx::{Gfx, texture_name};
+use latch_core::canvas::{Canvas2d, Op, Prop};
+use latch_core::gfx::Gfx;
 use latch_value::Value;
 use latch_value::number::{js_max, js_round, number_to_string};
 use latch_value::object;
@@ -57,20 +57,8 @@ impl Surface {
     }
 }
 
-/// `drawableOf(input)` with `sizeOf`, for what reaches a native node: a texture, at the size a
-/// readback reads it (`threeTextureToImageData`: `image.width || image.videoWidth || 512` a side,
-/// then as a canvas holds a size); anything else isn't drawable, and draws black.
-///
-/// A canvas-backed texture (one overlay into another) is drawn straight from its canvas in the
-/// browser, at the canvas's size; that's the same size here while its node runs (a canvas is never
-/// sized below 1 × 1 by `fitSurface`).
-pub(crate) fn drawable(g: &dyn Gfx, input: &Value) -> Option<(Value, f64, f64)> {
-    texture_name(input)?;
-    let (w, h) = g.texture_size(input).unwrap_or((0.0, 0.0));
-    // `x || 512`, then set as a canvas's side (the scratch canvas the pixels go through).
-    let side = |s: f64, default: u32| f64::from(reflect_size(if s == 0.0 || s.is_nan() { 512.0 } else { s }, default));
-    Some((input.clone(), side(w, 300), side(h, 150)))
-}
+/// `drawableOf(input)` with `sizeOf` (see [`latch_core::gfx::drawable`]).
+pub(crate) use latch_core::gfx::drawable;
 
 /// `techLabel(ctx, text, x, y, color, size)`: a small monospace label on a dark backing.
 pub(crate) fn tech_label(c: &mut Canvas2d, g: &mut dyn Gfx, text: &str, x: f64, y: f64, color: &str, size: f64) {

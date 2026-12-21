@@ -1066,6 +1066,12 @@ impl Net for LiveNet {
     }
 
     #[cfg(feature = "camera")]
+    fn video_size(&mut self, video: &latch_value::Value) -> Option<(f64, f64)> {
+        let (w, h) = self.cameras.size(latch_core::net::video_number(video)?)?;
+        Some((f64::from(w), f64::from(h)))
+    }
+
+    #[cfg(feature = "camera")]
     fn camera_close(&mut self, camera: u32) {
         self.cameras.close(camera);
         if let Some(g) = self.gfx.as_mut() {

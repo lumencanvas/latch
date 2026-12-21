@@ -107,6 +107,9 @@ pub enum Op {
     DrawImage(Value, f64, f64, f64, f64),
     /// `drawImage(texture, dx, dy)`: a texture handle at its own size.
     DrawImageAt(Value, f64, f64),
+    /// `drawImage(source, sx, sy, sw, sh, dx, dy, dw, dh)`: the source's rectangle `[sx, sy, sw,
+    /// sh]` (a `<video>` or a texture) scaled into the canvas's `[dx, dy, dw, dh]`.
+    DrawImageCrop(Value, [f64; 4], [f64; 4]),
     /// `scale(x, y)`: what's drawn after, until a `restore`, scaled about the origin (Snapshot's
     /// mirror).
     Scale(f64, f64),
@@ -146,6 +149,9 @@ impl Op {
             Op::MeasureText(t) => call("measureText", vec![t.as_str().into()]),
             Op::DrawImage(t, x, y, w, h) => call("drawImage", vec![t.clone(), n(*x), n(*y), n(*w), n(*h)]),
             Op::DrawImageAt(t, x, y) => call("drawImage", vec![t.clone(), n(*x), n(*y)]),
+            Op::DrawImageCrop(t, s, d) => {
+                call("drawImage", std::iter::once(t.clone()).chain(s.iter().chain(d).map(|v| n(*v))).collect())
+            }
             Op::Scale(x, y) => call("scale", vec![n(*x), n(*y)]),
             Op::Raw(v) => v.clone(),
         }
@@ -188,6 +194,11 @@ impl Op {
             ("measureText", 1) => Op::MeasureText(text()?),
             ("drawImage", 5) => Op::DrawImage(args[0].clone(), num(1)?, num(2)?, num(3)?, num(4)?),
             ("drawImage", 3) => Op::DrawImageAt(args[0].clone(), num(1)?, num(2)?),
+            ("drawImage", 9) => Op::DrawImageCrop(
+                args[0].clone(),
+                [num(1)?, num(2)?, num(3)?, num(4)?],
+                [num(5)?, num(6)?, num(7)?, num(8)?],
+            ),
             ("scale", 2) => Op::Scale(num(0)?, num(1)?),
             _ => return None,
         };

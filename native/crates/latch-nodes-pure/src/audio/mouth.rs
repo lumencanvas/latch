@@ -3,11 +3,14 @@
 //! face landmarks, folded into open / round / spread, or matched against the person's own recorded
 //! vowels.
 //!
-//! The tongue reading (`readTongue`: the video's pixels inside the open mouth, scaled down on the
-//! browser's canvas) isn't read natively: the tongue reads as the app's does when it can't tell.
+//! The tongue reading (`readTongue`): the open mouth drawn from the video onto the module's small
+//! probe canvas and read back, its pink pixels inside the inner lips counted (a `Path2D` of the
+//! ring, tested as Chrome tests one: latch-core's `path2d`).
 
 use super::{Audio, audio_value, bellows, singer};
+use latch_core::canvas::Op;
 use latch_core::net::Net;
+use latch_core::path2d::{FillRule, Path2d};
 use latch_core::registry::Ported;
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_value::number::{js_hypot, js_max, js_min, js_pow, js_round, to_number};
@@ -87,6 +90,93 @@ const CORNER_L: usize = 61;
 const CORNER_R: usize = 291;
 const CHEEK_L: usize = 234;
 const CHEEK_R: usize = 454;
+
+/// `INNER_LIP_RING`: the inner lips, from the left corner over the top lip and back under.
+const INNER_LIP_RING: [usize; 20] =
+    [78, 191, 80, 81, 82, 13, 312, 311, 310, 415, 308, 324, 318, 402, 317, 14, 87, 178, 88, 95];
+/// The probe canvas's size (`PW`, `PH`).
+const PW: f64 = 40.0;
+const PH: f64 = 24.0;
+
+/// What the tongue is read from (`drawableOf` and `sizeOf`): a camera's `<video>` at its size (none
+/// before it has one), or a texture as a readback reads it.
+fn tongue_source(net: &mut dyn Net, v: &Value) -> Option<(Value, f64, f64)> {
+    if let Some((w, h)) = net.video_size(v) {
+        return (w > 0.0).then(|| (v.clone(), w, h));
+    }
+    latch_core::gfx::drawable(net.gfx()?, v)
+}
+
+/// `readTongue(src, lm, srcW, srcH)`: of the probe's pixels in the upper half of the open mouth
+/// (the inner lips' box drawn onto the 40 × 24 probe), the share that shows tongue (pink, lit)
+/// rather than the dark cavity; `None` when it can't tell (lips nearly shut, a mouth too small in
+/// the picture, fewer than six pixels inside).
+fn read_tongue(net: &mut dyn Net, src: &Value, lm: &Value, w: f64, h: f64) -> Result<Option<f64>, NodeError> {
+    let Some(p) = face_mesh(lm) else { return Ok(None) };
+    if w <= 0.0 || h <= 0.0 {
+        return Ok(None);
+    }
+    // `!g || g.lipGap < 0.035`: a gap that isn't a number goes on.
+    match lip_geometry(lm)? {
+        Some((gap, _)) if gap < 0.035 => return Ok(None),
+        None => return Ok(None),
+        Some(_) => {}
+    }
+    let ring: Vec<&Value> = INNER_LIP_RING.iter().map(|&i| &p[i]).collect();
+    let (mut x0, mut y0, mut x1, mut y1) = (1.0, 1.0, 0.0, 0.0);
+    for q in &ring {
+        x0 = js_min(x0, coord(q, "x")?);
+        y0 = js_min(y0, coord(q, "y")?);
+        x1 = js_max(x1, coord(q, "x")?);
+        y1 = js_max(y1, coord(q, "y")?);
+    }
+    let (sx, sy, sw, sh) = (x0 * w, y0 * h, (x1 - x0) * w, (y1 - y0) * h);
+    if sw < 6.0 || sh < 4.0 {
+        return Ok(None);
+    }
+    let Some(g) = net.gfx() else { return Ok(None) };
+    let Some(probe) = g.canvas_module("mouthFeatures:probe", PW, PH) else { return Ok(None) };
+    g.canvas_draw(
+        probe,
+        &[Op::ClearRect(0.0, 0.0, PW, PH), Op::DrawImageCrop(src.clone(), [sx, sy, sw, sh], [0.0, 0.0, PW, PH])],
+    );
+    let data = g.canvas_read(probe, Ok([0, 0, PW as i64, PH as i64])).map(|d| d.rgba).unwrap_or_default();
+    let mut path = Path2d::new();
+    for (i, q) in ring.iter().enumerate() {
+        let x = ((coord(q, "x")? - x0) / (x1 - x0)) * PW;
+        let y = ((coord(q, "y")? - y0) / (y1 - y0)) * PH;
+        if i == 0 { path.move_to(x, y) } else { path.line_to(x, y) }
+    }
+    path.close_path();
+    let (mut inside, mut tongue) = (0u32, 0u32);
+    for y in 0..(PH as usize / 2) {
+        for x in 0..PW as usize {
+            if !path.contains(x as f64 + 0.5, y as f64 + 0.5, FillRule::NonZero) {
+                continue;
+            }
+            let o = (y * PW as usize + x) * 4;
+            let px = |k: usize| f64::from(data.get(o + k).copied().unwrap_or(0));
+            let (r, gg, bb) = (px(0), px(1), px(2));
+            let luma = 0.299 * r + 0.587 * gg + 0.114 * bb;
+            inside += 1;
+            if luma > 45.0 && r > gg * 1.2 && r > bb * 1.05 && luma < 200.0 {
+                tongue += 1;
+            }
+        }
+    }
+    Ok((inside >= 6).then(|| f64::from(tongue) / f64::from(inside)))
+}
+
+/// The tongue reading a node asks for (Read Tongue on, a face seen, a video wired), or none.
+fn tongue_of(net: &mut dyn Net, on: bool, video: &Value, lm: &Value) -> Result<Option<f64>, NodeError> {
+    if !on || !video.truthy() {
+        return Ok(None);
+    }
+    match tongue_source(net, video) {
+        Some((src, w, h)) => read_tongue(net, &src, lm, w, h),
+        None => Ok(None),
+    }
+}
 
 /// `isFaceMesh(v)`: 468 points or more, the first with a numeric `x`.
 fn face_mesh(v: &Value) -> Option<&[Value]> {
@@ -444,6 +534,8 @@ pub struct BellowsMouthVoice {
     round_at: f64,
     onset_shown: String,
     onset_until: f64,
+    /// `st.tongue`: this frame's tongue reading.
+    tongue: Option<f64>,
 }
 
 impl Default for BellowsMouthVoice {
@@ -462,6 +554,7 @@ impl Default for BellowsMouthVoice {
             round_at: -1e9,
             onset_shown: String::new(),
             onset_until: 0.0,
+            tongue: None,
         }
     }
 }
@@ -470,6 +563,8 @@ impl Default for BellowsMouthVoice {
 struct MouthFrame {
     raw: Value,
     lm: Value,
+    video: Value,
+    read_tongue: bool,
     cal_in: Value,
     sens: f64,
     note: f64,
@@ -522,8 +617,7 @@ impl BellowsMouthVoice {
             self.cal = parse_calibration(&fr.cal_in);
             self.protos = self.cal.as_ref().map(calibrated_prototypes).unwrap_or_default();
         }
-        // The tongue reading needs the video's pixels (see the module's note).
-        let tongue = None;
+        let tongue = self.tongue;
         let mut r = match b {
             Some(b) => Some(read_mouth(b, fr.sens, &fr.lm, &mut self.rest)?),
             None => None,
@@ -637,8 +731,7 @@ impl BellowsMouthVoice {
                 ("lipOpen", lim((r.open - p.open) * follow)),
                 ("lipRound", lim(((r.round - p.round) - (r.spread - p.spread) * 0.6) * follow)),
                 ("tongueFront", lim(((r.spread - p.spread) - (r.round - p.round)) * 0.6 * follow)),
-                // the tongue unread: no lift
-                ("tongueHigh", lim(((p.open - r.open) * 0.8 + 0.0) * follow)),
+                ("tongueHigh", lim(((p.open - r.open) * 0.8 + self.tongue.map_or(0.0, |t| (t - 0.4) * 0.8)) * follow)),
                 ("glide", glide),
             ],
             _ => [
@@ -676,13 +769,13 @@ impl BellowsMouthVoice {
 }
 
 impl BellowsMouthVoice {
-    /// The node's outputs, in the app's order (the tongue unread: 0).
+    /// The node's outputs, in the app's order (the tongue 0 when unread).
     fn outputs(&self, r: Option<MouthReading>, sounding: bool, audio: Value) -> Outputs {
         outputs([
             ("open", Value::Num(r.map_or(0.0, |r| r.open))),
             ("round", Value::Num(r.map_or(0.0, |r| r.round))),
             ("spread", Value::Num(r.map_or(0.0, |r| r.spread))),
-            ("tongue", Value::Num(0.0)),
+            ("tongue", Value::Num(self.tongue.unwrap_or(0.0))),
             ("calibrated", Value::Bool(self.cal.is_some() && !self.protos.is_empty())),
             ("ipa", Value::from(self.ipa.as_str())),
             ("word", Value::from(self.word.as_str())),
@@ -700,6 +793,8 @@ impl Node for BellowsMouthVoice {
         let fr = MouthFrame {
             raw: ctx.input("blendshapes").clone(),
             lm: ctx.input("landmarks").clone(),
+            video: ctx.input("video").clone(),
+            read_tongue: ctx.bool("readTongue", false),
             cal_in: ctx.input("calibration").clone(),
             sens: ctx.num("sensitivity", 1.2),
             note: {
@@ -717,6 +812,7 @@ impl Node for BellowsMouthVoice {
         };
         let (id, now) = (ctx.node_id.to_owned(), ctx.total_time);
         let (audio, net, _) = ctx.shared_net::<Audio>();
+        self.tongue = None;
         let Some(net) = net else {
             let (r, _, _) = self.read(&fr)?;
             return Ok(self.outputs(r, false, Value::Null));
@@ -724,10 +820,16 @@ impl Node for BellowsMouthVoice {
         let (m, singers) = (&mut audio.bellows, &mut audio.singers);
         m.fire_timers(net, now);
         singers.configure(m, net, &id, cfg);
-        let frame = self.read(&fr).map(|(r, on, onset)| {
-            self.sing(&fr, r, on, onset, m, singers, net, &id);
-            r
-        });
+        let face = has_keys(&fr.raw);
+        let frame = tongue_of(net, face && fr.read_tongue, &fr.video, &fr.lm)
+            .and_then(|t| {
+                self.tongue = t;
+                self.read(&fr)
+            })
+            .map(|(r, on, onset)| {
+                self.sing(&fr, r, on, onset, m, singers, net, &id);
+                r
+            });
         let out = frame.map(|r| {
             let ch = singers.channel(&id);
             let audio_out = m.route_channel(net, &id, ch, wired);
@@ -800,8 +902,7 @@ fn round4(f: &Features) -> Value {
 }
 
 /// `mouth-calibrate` (registry/audio/mouth-calibrate/node.ts): a guided run recording the mouth at
-/// rest and on five vowels, for Mouth Voice. The tongue isn't recorded natively (see the module's
-/// note).
+/// rest and on five vowels, for Mouth Voice (with Record Tongue, the tongue reading too).
 pub struct MouthCalibrate {
     running: bool,
     step: usize,
@@ -874,7 +975,13 @@ impl Node for MouthCalibrate {
                 }
             } else {
                 if let Some(b) = b {
-                    self.frames.push(mouth_features(Some(b), ctx.input("landmarks"), None)?);
+                    let (lm, video) = (ctx.input("landmarks").clone(), ctx.input("video").clone());
+                    let on = ctx.bool("readTongue", false);
+                    let tongue = match ctx.net() {
+                        Some(net) => tongue_of(net, on, &video, &lm)?,
+                        None => None,
+                    };
+                    self.frames.push(mouth_features(Some(b), &lm, tongue)?);
                 }
                 prompt = if b.is_some() {
                     format!("{}/{steps} hold {short} ●", self.step + 1)

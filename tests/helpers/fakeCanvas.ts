@@ -47,6 +47,11 @@
  * `gradient#<n>` (n counting the case's), made and given stops in the log of the canvas that made
  * it. Neither checks what Chrome refuses there (a non-finite coordinate, a colour stop it can't
  * read): no script passes one.
+ *
+ * `Path2D` is Blink's from `moveTo`, `lineTo` and `closePath` (Mouth Voice outlines the open
+ * mouth with one), and `isPointInPath` of one is Skia's `SkPath::contains` on its float points,
+ * which Chrome 150 answered the same on 673 200 points (`pathContains`, tests/unit/native/
+ * fakeCanvas.test.ts). It changes nothing, so it isn't logged.
  */
 
 import * as THREE from 'three'
@@ -265,6 +270,137 @@ const unrecorded = (what: string): never => {
   throw new Error(`fakeCanvas: ${what} isn't recorded`)
 }
 
+/** The float range's end (about 3.4e38): a path point there is where Chrome was measured to differ. */
+const FAR = 1e38
+/** `SkScalarNearlyZero`'s tolerance. */
+const NEARLY_ZERO = 1 / 4096
+const fr = Math.fround
+
+/** A path point as Blink takes it: rounded to a float, null (the call dropped) where that isn't finite. */
+function pathPoint(x: unknown, y: unknown): [number, number] | null {
+  const p: [number, number] = [fr(Number(x)), fr(Number(y))]
+  if (!p.every(Number.isFinite)) return null
+  if (p.some((v) => Math.abs(v) > FAR)) unrecorded("a Path2D point at the float range's end")
+  return p
+}
+
+/**
+ * `Path2D` from `moveTo`, `lineTo` and `closePath` (Mouth Voice's outline of the open mouth), as
+ * Blink builds one: each coordinate rounded to a float, a call whose float isn't finite dropped,
+ * a `lineTo` with no point yet moving there first, one after `closePath` starting a new contour at
+ * the last `moveTo`'s point. A `Path2D` made from another or from SVG, and its other methods,
+ * aren't here.
+ */
+export class FakePath2D {
+  readonly contours: [number, number][][] = []
+  #start: [number, number] | null = null
+  #closed = false
+
+  constructor(...a: unknown[]) {
+    if (a.length) unrecorded('a Path2D made from a path or SVG')
+  }
+
+  moveTo(x: unknown, y: unknown): void {
+    const p = pathPoint(x, y)
+    if (!p) return
+    this.#start = p
+    this.contours.push([p])
+    this.#closed = false
+  }
+
+  lineTo(x: unknown, y: unknown): void {
+    const p = pathPoint(x, y)
+    if (!p) return
+    if (!this.#start) this.moveTo(x, y)
+    else if (this.#closed) {
+      this.contours.push([this.#start])
+      this.#closed = false
+    }
+    this.contours[this.contours.length - 1].push(p)
+  }
+
+  closePath(): void {
+    if (this.contours.length) this.#closed = true
+  }
+}
+
+type Pt = [number, number]
+const between = (a: number, b: number, c: number) => fr(fr(a - b) * fr(c - b)) <= 0
+const signOf = (v: number) => (v < 0 ? -1 : v > 0 ? 1 : 0)
+
+/** Each contour's lines, closed back to its start (Skia's iterator closes them). */
+function* pathLines(contours: Pt[][]): Generator<[Pt, Pt]> {
+  for (const c of contours) {
+    for (let i = 1; i < c.length; i++) yield [c[i - 1], c[i]]
+    const [a, b] = [c[c.length - 1], c[0]]
+    if (c.length > 1 && (a[0] !== b[0] || a[1] !== b[1])) yield [a, b]
+  }
+}
+
+/** `winding_line`: the line's crossing of the ray left of the point, counting the point on it. */
+function windingLine([x0, py0]: Pt, [x1, py1]: Pt, x: number, y: number, on: { n: number }): number {
+  let [y0, y1] = [py0, py1]
+  const dy = fr(y1 - y0)
+  let dir = 1
+  if (y0 > y1) {
+    ;[y0, y1] = [y1, y0]
+    dir = -1
+  }
+  if (y < y0 || y > y1) return 0
+  // `checkOnCurve`.
+  if (py0 === py1 ? between(x0, x, x1) && x !== x1 : x === x0 && y === py0) {
+    on.n++
+    return 0
+  }
+  if (y === y1) return 0
+  const cross = fr(fr(fr(x1 - x0) * fr(y - py0)) - fr(dy * fr(x - x0)))
+  if (!cross) {
+    if (x !== x1 || y !== py1) on.n++
+    return 0
+  }
+  return signOf(cross) === dir ? 0 : dir
+}
+
+/** `tangent_line`: the line's direction when the point is on it. */
+function tangentLine([x0, y0]: Pt, [x1, y1]: Pt, x: number, y: number): Pt | null {
+  if (!between(y0, y, y1) || !between(x0, x, x1)) return null
+  const dx = fr(x1 - x0), dy = fr(y1 - y0)
+  return Math.abs(fr(fr(fr(x - x0) * dy) - fr(dx * fr(y - y0)))) <= NEARLY_ZERO ? [dx, dy] : null
+}
+
+/**
+ * `isPointInPath(path, x, y, rule)` with no transform: Skia's `SkPath::contains` on the float
+ * point (winding, its rules for a point on an edge, the tangent test for one two edges pass
+ * through). Chrome 150 answered the same on 673 200 points (tests/unit/native/fakeCanvas.test.ts).
+ */
+export function pathContains(contours: Pt[][], x: number, y: number, evenOdd: boolean): boolean {
+  if (!contours.length) return false
+  const pts = contours.flat()
+  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1])
+  if (!(x >= Math.min(...xs) && x <= Math.max(...xs) && y >= Math.min(...ys) && y <= Math.max(...ys))) return false
+  let w = 0
+  const on = { n: 0 }
+  for (const [a, b] of pathLines(contours)) w += windingLine(a, b, x, y, on)
+  if (evenOdd) w &= 1
+  if (w) return true
+  if (on.n <= 1) return on.n === 1
+  if (on.n & 1 || evenOdd) return (on.n & 1) === 1
+  // On an even number of edges with the winding rule: inside unless they cancel, edges through
+  // the point with opposite tangents cancelling in pairs (the last taking the cancelled one's place).
+  const tangents: Pt[] = []
+  for (const [a, b] of pathLines(contours)) {
+    const v = tangentLine(a, b, x, y)
+    if (!v || fr(fr(v[0] * v[0]) + fr(v[1] * v[1])) <= NEARLY_ZERO) continue
+    const i = tangents.findIndex((u) => Math.abs(fr(fr(u[0] * v[1]) - fr(u[1] * v[0]))) <= NEARLY_ZERO && signOf(fr(v[0] * u[0])) <= 0 && signOf(fr(v[1] * u[1])) <= 0)
+    if (i < 0) tangents.push(v)
+    else {
+      tangents[i] = tangents[tangents.length - 1]
+      tangents.pop()
+    }
+  }
+  return tangents.length > 0
+}
+
 /** A gradient (`createLinearGradient`, `createRadialGradient`): its stops logged on its canvas. */
 class FakeGradient {
   constructor(private readonly record: Record) {
@@ -335,6 +471,8 @@ class Context2D {
   /** The fonts measuring uses: the current one, and those `save` kept. */
   #font = DEFAULT_FONT
   #saved: string[] = []
+  /** Moved, turned or scaled since the last reset: `isPointInPath` would test through that. */
+  #moved = false
 
   constructor(
     private readonly record: Record,
@@ -351,6 +489,7 @@ class Context2D {
   reset(): void {
     this.#font = DEFAULT_FONT
     this.#saved = []
+    this.#moved = false
   }
 
   save(...a: unknown[]): void {
@@ -363,9 +502,31 @@ class Context2D {
     this.op('restore', ...a)
   }
   /** Snapshot's mirror scales (`scale(-1, 1)` around a `drawImage`), and the scripts. */
-  scale(...a: unknown[]): void { this.op('scale', ...a) }
-  translate(...a: unknown[]): void { this.op('translate', ...a) }
-  rotate(...a: unknown[]): void { this.op('rotate', ...a) }
+  scale(...a: unknown[]): void { this.moved('scale', a) }
+  translate(...a: unknown[]): void { this.moved('translate', a) }
+  rotate(...a: unknown[]): void { this.moved('rotate', a) }
+  private moved(name: string, a: unknown[]): void {
+    this.#moved = true
+    this.op(name, ...a)
+  }
+
+  /**
+   * Whether a point is in a `Path2D` (`pathContains`): not logged, as it changes nothing. The
+   * current path's form, and a context moved, turned or scaled, aren't recorded.
+   */
+  isPointInPath(path: unknown, x: unknown, y: unknown, rule?: unknown): boolean {
+    if (!(path instanceof FakePath2D)) return unrecorded('isPointInPath of the current path')
+    if (this.#moved) return unrecorded('isPointInPath on a moved, turned or scaled context')
+    const fill = rule === undefined ? 'nonzero' : String(rule)
+    if (fill !== 'nonzero' && fill !== 'evenodd') {
+      throw new TypeError(`Failed to execute 'isPointInPath' on 'CanvasRenderingContext2D': The provided value '${fill}' is not a valid enum value of type CanvasFillRule.`)
+    }
+    const [px, py] = [Number(x), Number(y)]
+    if (!Number.isFinite(px) || !Number.isFinite(py)) return false
+    const far = 3.4028234663852886e38
+    const at = (v: number) => fr(Math.min(Math.max(v, -far), far))
+    return pathContains(path.contours, at(px), at(py), fill === 'evenodd')
+  }
   quadraticCurveTo(...a: unknown[]): void { this.op('quadraticCurveTo', ...a) }
   bezierCurveTo(...a: unknown[]): void { this.op('bezierCurveTo', ...a) }
   ellipse(...a: unknown[]): void { this.op('ellipse', ...a) }
@@ -505,6 +666,8 @@ export function installFakeCanvas(read?: CanvasReader, scriptHooks?: ScriptCanva
   // Node code's `OffscreenCanvas`, and three's upload flag on a texture of one.
   const offscreen = Object.getOwnPropertyDescriptor(globalThis, 'OffscreenCanvas')
   Object.defineProperty(globalThis, 'OffscreenCanvas', { value: FakeOffscreenCanvas, writable: true, configurable: true })
+  const path2d = Object.getOwnPropertyDescriptor(globalThis, 'Path2D')
+  Object.defineProperty(globalThis, 'Path2D', { value: FakePath2D, writable: true, configurable: true })
   const flag = Object.getOwnPropertyDescriptor(THREE.Texture.prototype, 'needsUpdate')!
   Object.defineProperty(THREE.Texture.prototype, 'needsUpdate', {
     ...flag,
@@ -551,6 +714,8 @@ export function installFakeCanvas(read?: CanvasReader, scriptHooks?: ScriptCanva
     scripts = null
     if (offscreen) Object.defineProperty(globalThis, 'OffscreenCanvas', offscreen)
     else delete (globalThis as { OffscreenCanvas?: unknown }).OffscreenCanvas
+    if (path2d) Object.defineProperty(globalThis, 'Path2D', path2d)
+    else delete (globalThis as { Path2D?: unknown }).Path2D
     Object.defineProperty(THREE.Texture.prototype, 'needsUpdate', flag)
     Object.defineProperty(proto, 'getContext', getContext)
     Object.defineProperty(proto, 'toDataURL', dataURL)

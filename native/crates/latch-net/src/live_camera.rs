@@ -82,6 +82,12 @@ impl Cameras {
         Ok(Camera { n, width, height })
     }
 
+    /// The size of camera `n`'s newest frame (`videoWidth`, `videoHeight`), while it's open.
+    pub fn size(&self, n: u32) -> Option<(u32, u32)> {
+        let l = self.open.get(&n)?.latest.0.lock().unwrap_or_else(|e| e.into_inner());
+        Some((l.width, l.height))
+    }
+
     /// The camera's track stopped.
     pub fn close(&mut self, n: u32) {
         self.open.remove(&n);

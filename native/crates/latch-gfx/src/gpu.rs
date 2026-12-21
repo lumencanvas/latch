@@ -271,6 +271,8 @@ pub struct Renderer {
     /// The overlays' 2D canvases, and how many reads of them have been made.
     canvases: Canvases,
     canvas_reads: u64,
+    /// The modules' canvases (`canvas_module`), kept for the session.
+    module_canvases: HashMap<String, CanvasId>,
     /// Each camera's newest frame (size, rows bottom first as three uploads a video, and its
     /// number), and which frame each camera texture shows: `texture -> (camera, frame)`.
     camera_frames: HashMap<u32, (u32, u32, Vec<u8>, u64)>,
@@ -1365,6 +1367,15 @@ impl Gfx for Renderer {
     fn canvas_new(&mut self, owner: &str) -> Option<CanvasId> {
         self.gpu()?;
         Some(self.canvases.create(owner))
+    }
+
+    fn canvas_module(&mut self, key: &str, width: f64, height: f64) -> Option<CanvasId> {
+        if let Some(&id) = self.module_canvases.get(key) {
+            return Some(id);
+        }
+        let id = self.canvas_new_sized(key, width, height)?;
+        self.module_canvases.insert(key.to_owned(), id);
+        Some(id)
     }
 
     fn canvas_draw(&mut self, canvas: CanvasId, ops: &[Op]) {

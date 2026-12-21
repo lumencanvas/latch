@@ -232,6 +232,8 @@ export type NetEvent =
    *  0–1 of the image, in MediaPipe's order (none, the default). */
   | { mpBodies: Array<[number, number, number]> }
   | { camFps: number }
+  /** A story's own `<video>` (`{ $video: [w, h] }`) made: its stream's number and size. */
+  | { videoMade: [number, number, number] }
   /** The MediaPipe service's loads landed before this frame, this many: logged by the fake, never scripted. */
   | { mpLanded: number }
   /** The OpenCV service's answers to the last frame landed, this many (a load's among them):

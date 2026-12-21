@@ -99,7 +99,11 @@ export class FakeCameras {
   private fail: [string, string] | null = null
   private n = 0
 
-  constructor(private readonly log: (c: NetCall) => void) {}
+  constructor(
+    private readonly log: (c: NetCall) => void,
+    /** What a story's `<video>` is, as made (`videoMade`): its handle alone doesn't say its size. */
+    private readonly made: (e: NetEvent) => void = () => {},
+  ) {}
 
   /** A story's own `<video>`s (`{ $video: [w, h] }`), one per size. */
   private videos = new Map<string, HTMLVideoElement>()
@@ -118,8 +122,10 @@ export class FakeCameras {
     let v = this.videos.get(`${w}x${h}`)
     if (!v) {
       v = document.createElement('video')
-      v.srcObject = new FakeStream(++this.n, w, h, this.log) as unknown as MediaStream
+      const n = ++this.n
+      v.srcObject = new FakeStream(n, w, h, this.log) as unknown as MediaStream
       this.videos.set(`${w}x${h}`, v)
+      this.made({ videoMade: [n, w, h] })
     }
     return v
   }

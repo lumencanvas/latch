@@ -2,12 +2,15 @@
  * This node's own scenarios for the vector grid (see tests/helpers/vectorScenarios.ts): played on
  * the fake audio (tests/helpers/fakeAudio.ts), where the real bellowsjs main thread and
  * bellows-voice's Singer post their kernel messages and LATCH's graph is logged. Consonant onsets
- * are timed on `performance.now()`, the frame's time here. No video is wired: the tongue reading
- * isn't read natively.
+ * are timed on `performance.now()`, the frame's time here. The tongue reading draws the open
+ * mouth from a camera's `<video>` (`{ $video: [w, h] }`) onto a small canvas (fakeCanvas.ts) and
+ * reads it back, noise (fakeGfx.ts `canvasRead`), then tests its pixels inside the inner lips
+ * (`Path2D`, `isPointInPath`).
  */
 import { defineVectors, type Step } from '../../../../../tests/helpers/vectorScenarios'
+import type { NetEvent } from '../../../../../tests/helpers/vectorFormat'
 
-type Frame = { inputs?: Record<string, unknown>; controls?: Record<string, unknown>; wired?: string[]; stop?: boolean; t?: number }
+type Frame = { inputs?: Record<string, unknown>; controls?: Record<string, unknown>; wired?: string[]; stop?: boolean; t?: number; net?: NetEvent[] }
 
 /** Frames 0.1 s apart from 1 s (unless one says its time), controls and inputs carried over. */
 const story = (controls: Record<string, unknown>, frames: Frame[], wired: string[] = ['audio']): Step[] => {
@@ -18,7 +21,7 @@ const story = (controls: Record<string, unknown>, frames: Frame[], wired: string
     now = { ...now, ...f.controls }
     ins = { ...ins, ...f.inputs }
     t = f.t ?? Math.round((t + 0.1) * 1e6) / 1e6
-    return { inputs: ins, controls: now, wired: f.wired ?? wired, stop: f.stop, t, perfNow: t * 1000 }
+    return { inputs: ins, controls: now, wired: f.wired ?? wired, stop: f.stop, t, perfNow: t * 1000, net: f.net }
   })
 }
 
@@ -43,6 +46,21 @@ const mesh = (gap: number, width: number, broken = false): Pt[] => {
   if (broken) pts[13] = null
   return pts
 }
+
+/** MediaPipe's inner lips, from the left corner over the top lip and back under the bottom one. */
+const RING = [78, 191, 80, 81, 82, 13, 312, 311, 310, 415, 308, 324, 318, 402, 317, 14, 87, 178, 88, 95]
+/** `mesh(gap, width)` with the inner lips an oval `gap` tall and 0.8 × `width` wide, centred `at`. */
+const open = (gap: number, width: number, at: [number, number] = [0.5, 0.6]): Pt[] => {
+  const pts = mesh(gap, width)
+  RING.forEach((k, i) => {
+    const a = i <= 10 ? Math.PI * (1 - i / 10) : -Math.PI * ((i - 10) / 10)
+    pts[k] = { x: at[0] + width * 0.16 * Math.cos(a), y: at[1] - gap * 0.2 * Math.sin(a), z: 0 }
+  })
+  return pts
+}
+/** `open(…)` with one of the ring's points changed. */
+const marred = (k: number, p: unknown): unknown[] => Object.assign([...open(0.12, 0.5)], { [k]: p })
+const cam = { $video: [640, 480] }
 
 /** A calibration as Mouth Calibrate writes one: the resting mouth, five vowels and each feature's spread. */
 const CAL = {
@@ -105,6 +123,28 @@ export default defineVectors({
       { inputs: { calibration: '{not json' } }, { inputs: { calibration: CAL_SMALL } }, { inputs: { calibration: '  ' } },
       { inputs: { calibration: { ...CAL, version: 2 } } },
       { inputs: { landmarks: mesh(0.05, 0.5, true) } }, { inputs: { landmarks: mesh(0.05, 0.5) } },
+    ]),
+    // The tongue read from the video: an open mouth (the probe canvas made at the first read), wider,
+    // elsewhere; lips nearly shut (not read); a mouth too narrow, or too short on a small video, to
+    // read; Read Tongue off; no video, a number, a texture (read back first); a ring point without
+    // x (nothing inside); calibrated, the tongue a feature; Stop (the probe is kept); a ring point
+    // missing (thrown).
+    story({ readTongue: true, follow: 1 }, [
+      { inputs: { blendshapes: shapes({ jawOpen: 0.5 }), landmarks: open(0.12, 0.5), video: cam } },
+      { inputs: { landmarks: open(0.15, 0.55) } }, { inputs: { landmarks: open(0.2, 0.6, [0.45, 0.62]) } },
+      { inputs: { landmarks: open(0.02, 0.5) } }, { inputs: { landmarks: open(0.12, 0.02) } },
+      { inputs: { landmarks: open(0.1, 0.5), video: { $video: [64, 48] } } }, { inputs: { landmarks: open(0.12, 0.5), video: cam } },
+      { controls: { readTongue: false } }, { controls: { readTongue: true }, inputs: { video: null } },
+      { inputs: { video: 5 } }, { inputs: { video: { $texture: 'cam' } }, net: [{ texture: ['cam', 320, 240] }] }, { inputs: { video: cam } },
+      { inputs: { landmarks: marred(81, { y: 0.6, z: 0 }) } },
+      { inputs: { landmarks: open(0.12, 0.5), calibration: { ...CAL, scale: { ...CAL.scale, tongueUp: 0.1 }, vowels: { ...CAL.vowels, i: { ...CAL.vowels.i, tongueUp: 0.8 } } } } },
+      { inputs: { landmarks: open(0.03, 0.6) } },
+      { stop: true }, { inputs: { landmarks: open(0.14, 0.5) } }, { inputs: { landmarks: marred(80, null) } },
+    ]),
+    // Another story: the module's probe is the one the last made, its size set long ago.
+    story({ readTongue: true }, [
+      { inputs: { blendshapes: shapes({ jawOpen: 0.5 }), landmarks: open(0.12, 0.5), video: cam } },
+      { inputs: { landmarks: open(0.16, 0.52) } },
     ]),
   ],
 })

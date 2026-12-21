@@ -263,6 +263,12 @@ pub trait Gfx: Send {
         self.canvas_draw(id, &[Op::Width(width), Op::Height(height)]);
         Some(id)
     }
+    /// A canvas a module keeps for the session, named `key` (made `width` × `height` the first
+    /// time it's asked for, as a module's `document.createElement('canvas')` sized at once, and the
+    /// same canvas after), never freed: Mouth Voice's probe. `None` without a 2D canvas.
+    fn canvas_module(&mut self, _key: &str, _width: f64, _height: f64) -> Option<CanvasId> {
+        None
+    }
     /// What a node did to `canvas` since it last handed any over, in order.
     fn canvas_draw(&mut self, _canvas: CanvasId, _ops: &[Op]) {}
     /// `canvas` (`width` × `height`) drawn into another, which names it `handle`: what was done to
@@ -347,6 +353,23 @@ pub trait Gfx: Send {
 /// A texture's handle.
 pub fn texture(name: &str) -> Value {
     Value::Opaque(format!("handle:texture#{name}"))
+}
+
+/// `drawableOf(input)` with `sizeOf`, for a texture reaching a native node: the texture, at the
+/// size a readback reads it (`threeTextureToImageData`: `image.width || image.videoWidth || 512` a
+/// side, then as a canvas holds a size); anything else isn't drawable.
+///
+/// A canvas-backed texture (one overlay into another) is drawn straight from its canvas in the
+/// browser, at the canvas's size; that's the same size here while its node runs (a canvas is never
+/// sized below 1 × 1 by `fitSurface`).
+pub fn drawable(g: &dyn Gfx, input: &Value) -> Option<(Value, f64, f64)> {
+    texture_name(input)?;
+    let (w, h) = g.texture_size(input).unwrap_or((0.0, 0.0));
+    // `x || 512`, then set as a canvas's side (the scratch canvas the pixels go through).
+    let side = |s: f64, default: u32| {
+        f64::from(crate::canvas::reflect_size(if s == 0.0 || s.is_nan() { 512.0 } else { s }, default))
+    };
+    Some((input.clone(), side(w, 300), side(h, 150)))
 }
 
 /// The name in a texture's handle, if `v` is one.

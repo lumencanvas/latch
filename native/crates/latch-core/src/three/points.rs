@@ -43,20 +43,43 @@ fn interleaved_position(array: &[f32]) -> Value {
 }
 
 impl Three {
+    /// A soft round sprite as Points and Particles draw one: a 64 × 64 canvas filled with a radial
+    /// gradient, white fading out through `mid` at 0.4, as a `CanvasTexture` (described by what
+    /// was done to its canvas, as the recorders log it, with the case's next gradient).
+    pub(crate) fn radial_sprite(&mut self, mid: &str) -> u32 {
+        self.gradients += 1;
+        let name = format!("handle:gradient#{}", self.gradients);
+        let sprite = self.make("CanvasTexture");
+        if let Some(t) = self.get_mut(sprite) {
+            let op = |items: Vec<Value>| Value::array(items);
+            let (s, n) = (|v: &str| Value::Str(v.into()), Value::Num);
+            let grad = || Value::Opaque(name.as_str().into());
+            let stop = |at: f64, c: &str| op(vec![s("addColorStop"), grad(), n(at), s(c)]);
+            let mut image = Map::new();
+            image.insert("canvas".into(), op(vec![n(64.0), n(64.0)]));
+            let ops = vec![
+                op(vec![s("height"), n(64.0)]),
+                op(vec![s("width"), n(64.0)]),
+                op(vec![s("createRadialGradient"), grad(), n(32.0), n(32.0), n(0.0), n(32.0), n(32.0), n(32.0)]),
+                stop(0.0, "rgba(255,255,255,1)"),
+                stop(0.4, mid),
+                stop(1.0, "rgba(255,255,255,0)"),
+                op(vec![s("set"), s("fillStyle"), grad()]),
+                op(vec![s("fillRect"), n(0.0), n(0.0), n(64.0), n(64.0)]),
+            ];
+            image.insert("ops".into(), Value::array(ops));
+            t.set("image", Value::object(image));
+        }
+        sprite
+    }
+
     /// `create()`: the dot's canvas texture (sRGB), the material, the empty geometry, the points.
     pub fn points_rig(&mut self) -> PointsRig {
         let geometry = self.insert(empty_geometry());
-        let sprite = self.make("CanvasTexture");
+        let sprite = self.radial_sprite("rgba(255,255,255,0.8)");
         if let Some(t) = self.get_mut(sprite) {
-            // `c.width = c.height = 64`, and a 2D context with no gradients here: nothing drawn.
-            let size = |k: &str| Value::array(vec![Value::Str(k.into()), Value::Num(64.0)]);
-            let mut image = Map::new();
-            image.insert("canvas".into(), Value::array(vec![Value::Num(64.0), Value::Num(64.0)]));
-            image.insert("ops".into(), Value::array(vec![size("height"), size("width")]));
-            t.set("image", Value::object(image));
             t.set("colorSpace", Value::Str("srgb".into()));
-            // The dot a browser draws on it (the gradient this host's canvas can't record), which
-            // a host that draws makes itself (not described).
+            // A host that draws makes the dot itself (not described).
             let mut kept = Map::new();
             kept.insert("sprite".into(), Value::Str("points-dot".into()));
             t.set("buffers", Value::object(kept));

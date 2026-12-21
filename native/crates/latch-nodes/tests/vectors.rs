@@ -157,6 +157,8 @@ fn replay() {
                 st.faked += cases.len();
                 continue;
             }
+            // The modules' canvases the file's cases have made (see `RecordedNet::modules_made`).
+            let mut modules_made = HashSet::new();
             for case in &cases {
                 st.cases += 1;
                 // Checked by the whole-flow recordings (flows.rs asserts one runs it).
@@ -178,6 +180,7 @@ fn replay() {
                 let mut shared = SharedState::new();
                 // And a fresh network: net.test.ts resets its fake for each story.
                 let mut net = RecordedNet::default();
+                net.modules_made = std::mem::take(&mut modules_made);
                 // A node that runs first in each frame: a CONDUYT Board feeding this one, or one
                 // that only changes what's shared (a Bellows Tuning before an instrument).
                 let mut companion: Option<(Box<dyn latch_core::Node>, EdgeState)> = None;
@@ -401,6 +404,7 @@ fn replay() {
                 // left is a leak the app doesn't have (what a module keeps, it keeps there too).
                 node.dispose(&mut net);
                 shared.dispose_all(&mut net);
+                modules_made = std::mem::take(&mut net.modules_made);
                 if let Some(three) = shared.peek::<Three>() {
                     let kept = three.module_items();
                     let left: Vec<String> = three

@@ -214,7 +214,10 @@ export class FakeNet {
   /** `createImageBitmap`, while `inlineData` is on (three's ImageBitmapLoader, for a glTF's textures). */
   readonly bitmaps = new FakeBitmaps()
   /** The machine's camera (`navigator.mediaDevices` while recording). */
-  readonly cameras = new FakeCameras((call) => this.calls.push(call))
+  readonly cameras = new FakeCameras(
+    (call) => this.calls.push(call),
+    (e) => this.before.push(e),
+  )
   /** Pictures loading (`<img>` while the fake is installed; tests/helpers/fakeImage.ts). */
   readonly images = new FakeImages((call) => this.calls.push(call))
   /** Tone, Web Audio and bellows' kernel (tests/helpers/fakeAudio.ts). */

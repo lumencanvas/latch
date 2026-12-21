@@ -296,6 +296,14 @@ pub struct RecordedNet {
     /// The overlays' canvases, by the handles given out (`canvas_new`), as fakeCanvas keeps them.
     canvases: HashMap<CanvasId, FakeCanvas>,
     canvases_made: u64,
+    /// The modules' canvases this case (`canvas_module`), by key.
+    module_canvases: HashMap<String, CanvasId>,
+    /// The modules' canvases made earlier in the recording's file: a module's canvas outlives a
+    /// case there (it's made once a test file), so only its first case logs its sizing. The replay
+    /// carries it from case to case.
+    pub modules_made: std::collections::HashSet<String>,
+    /// Each `<video>`'s size by its stream's number: a story's (`videoMade`) or a camera opened.
+    video_sizes: HashMap<u32, (u32, u32)>,
 }
 
 /// A canvas as tests/helpers/fakeCanvas.ts keeps one: what was done to it since its last upload, as
@@ -911,6 +919,8 @@ impl RecordedNet {
                 self.worklet_posts.entry(text(&w[0])).or_default().push(decode(&w[1]).unwrap());
             } else if let Some(m) = e.get("mpLoadFail") {
                 self.mp.load_fail = m.as_str().map(str::to_owned);
+            } else if let Some(v) = e.get("videoMade") {
+                self.video_sizes.insert(index(&v[0]) as u32, (index(&v[1]) as u32, index(&v[2]) as u32));
             } else if let Some(fps) = e.get("camFps") {
                 self.camera_fps = Some(fps.as_f64().expect("a frame rate"));
             } else if let Some(b) = e.get("mpBodies") {
@@ -1413,6 +1423,12 @@ impl Net for RecordedNet {
     fn video_time(&mut self, video: &Value) -> Option<f64> {
         // A fake camera's `currentTime`: its newest frame's.
         super::mediapipe::video_handle(video).map(|_| self.camera_time())
+    }
+
+    fn video_size(&mut self, video: &Value) -> Option<(f64, f64)> {
+        let n = latch_core::net::video_number(video)?;
+        let &(w, h) = self.video_sizes.get(&n).unwrap_or_else(|| panic!("recording: video#{n}'s size wasn't logged"));
+        Some((f64::from(w), f64::from(h)))
     }
 
     fn frame(&mut self, now_ms: f64) {
@@ -2104,6 +2120,7 @@ impl Net for RecordedNet {
             let n = self.cams_made;
             let ok = Value::array(vec![Value::Num(n.into()), Value::Num(640.0), Value::Num(480.0)]);
             self.call("camOpen", [logged, obj(vec![("ok", ok)])]);
+            self.video_sizes.insert(n, (640, 480));
             return Ok(Camera { n, width: 640, height: 480 });
         }
         let Some(c) = self.cams_expected.pop_front() else {
@@ -2116,6 +2133,7 @@ impl Net for RecordedNet {
             Err(e) => Err((e.name, e.message)),
             Ok(Value::Array(a)) => {
                 let at = |i: usize| latch_value::number::to_number(&a[i]) as u32;
+                self.video_sizes.insert(at(0), (at(1), at(2)));
                 Ok(Camera { n: at(0), width: at(1), height: at(2) })
             }
             Ok(other) => panic!("a recorded stream, got {other:?}"),
@@ -2619,6 +2637,24 @@ impl Gfx for RecordedNet {
             saved: Vec::new(),
         };
         self.canvases.insert(id, canvas);
+        Some(id)
+    }
+
+    /// A module's canvas (Mouth Voice's probe), made once a recording's file: its sizing logged
+    /// as fakeCanvas logs `canvas.width = w; canvas.height = h`, only where the file hadn't made it
+    /// yet.
+    fn canvas_module(&mut self, key: &str, width: f64, height: f64) -> Option<CanvasId> {
+        if let Some(&id) = self.module_canvases.get(key) {
+            return Some(id);
+        }
+        let id = self.canvas_new(key)?;
+        if self.modules_made.insert(key.to_owned()) {
+            let c = self.canvases.get_mut(&id).expect("just made");
+            for (side, v) in [("width", width), ("height", height)] {
+                c.log.push(Value::array(vec![side.into(), Value::Num(v)]));
+            }
+        }
+        self.module_canvases.insert(key.to_owned(), id);
         Some(id)
     }
 

@@ -8,13 +8,13 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ## 2026-12-20 (night): MediaPipe built from source; its audio, pose, face and hand tasks natively; the Function node's OffscreenCanvas (branch `rust-rework`)
 
-371 of 408 nodes native (mediapipe-audio, -pose, -face, -hand); 94 of 111 flows replay natively,
+371 of 408 nodes native (mediapipe-audio, -pose, -face, -hand); 95 of 111 flows replay natively,
 new: voice-costume, clap-on-clap-off, whistle-lift, quiet-when-we-talk, what-the-room-hears,
 skeleton-hud, bubble-garden, snow-angels, face-glitch, hand-tracking, mirror-me, air-harp,
-face-choir, mouth-voice, hand-3d. Three flows have every node ported but wait, in
+face-choir, mouth-voice, hand-3d, mouth-voice-calibrated. Two flows have every node ported but wait, in
 `native/flows-waiting.json` (the flows recorder skips them, the coverage report lists them apart):
 merry-main-street and cookie-clash, whose Village node walks and changes the street's three.js
-scene, which QuickJS only gets as data; mouth-voice-calibrated, for the tongue reading (below).
+scene, which QuickJS only gets as data.
 
 - **libmediapipe from source** (`.github/workflows/libmediapipe.yml`): 1.3.0's C API by Bazel for
   macOS arm64 (deployment target 12.0), Linux x86_64 and arm64, all green in run 50709251050.
@@ -64,21 +64,36 @@ scene, which QuickJS only gets as data; mouth-voice-calibrated, for the tongue r
   `canvas_drawn`. 8 of 8 story frames exact, 2 of 2 sabotages caught (the numbering across Stop,
   an empty `gfxCanvasDrawn`). The fake's arguments-required message said "only 2 present" for one
   argument; fixed before recording.
-- **Mouth Voice's tongue** (why mouth-voice-calibrated waits): with Read Tongue From Video on, the
-  node draws the open mouth from the video onto a 40 × 24 probe canvas, reads its pixels and
-  counts the pink ones inside the inner lips (`Path2D` and `isPointInPath`). happy-dom has no
-  `Path2D`, so the recording throws there, and the native port doesn't read the tongue
-  (latch-nodes-pure `audio/mouth.rs` says so). Both sides can be done: a fake `Path2D` and
-  `isPointInPath` (nonzero winding on the f32 vertices, as Skia stores a path), and natively the
-  probe as a module-level canvas (never freed, shared by every Mouth Voice), its read through
-  `Canvas2d::get_image_data` with the replay's read noise.
+- **Mouth Voice's tongue** (Read Tongue From Video, and Mouth Calibrate's Record Tongue): the open
+  mouth drawn from the video onto the module's 40 × 24 probe canvas, read back, and its pink
+  pixels inside the inner lips counted with a `Path2D` and `isPointInPath`. Both are new in the
+  recorders' canvas (`FakePath2D`, `pathContains`) and native (`latch-core/src/path2d.rs`): Skia's
+  `SkPath::contains` on float points, which Chrome 150 answered the same on 677 610 points
+  (random polygons at pixel centres; integer polygons at half steps, on vertices and edges, the
+  tangent test run 35 480 times); both sides' tests check Chrome's hashes. The one difference
+  measured: a vertex at the float range's end, which the fake refuses. A story's `<video>` now
+  logs its size as made (`videoMade`), which `Net::video_size` answers natively (the live host from
+  its camera's newest frame). The probe is a module's canvas kept for the session
+  (`Gfx::canvas_module`); the replay logs its sizing only in a recording file's first case that
+  makes it, as a module-level canvas outlives a case there. `Op::DrawImageCrop` is the 9-argument
+  `drawImage`; latch-canvas rasters it as the HTML standard clips it, not yet against Chrome's
+  pixels. 73 of 73 Mouth Voice frames and 1135 of 1135 Calibrate frames exact; 3 of 3 sabotages
+  caught (the pixel centres, the tongue's lift on the voice, the probe's sizing once a file).
+- **Gradients in the recorders**: since the fake canvas draws gradients (for the scripts), Points'
+  and Particles' sprites record as the canvas they are, a radial gradient filled on 64 × 64,
+  where they had the fallback; native describes them so (`Three::radial_sprite`), numbering
+  gradients by creation through the case as the fake does (`Three::gradients`). A Function
+  script's gradients count separately natively (latch-code), so a flow with both would differ.
+- **Gates**: fakeCanvas.test.ts still expected `lineCap` refused (fixed). grid.test.ts failed as a
+  file in the full run, after its tests and writes (alone it passes); the gates now keep the whole
+  vitest log.
 - **CI**: the DMX test keeps a plain handle on its pseudo-terminal on Linux, fixing the second
   "Stop sends a blackout last" failure; CI passed on 15ec7737.
 - **Main, PR #38** (his merge): MediaPipe's models pinned by SHA-256 at numbered paths (the
   `/latest/` URLs had no hash), the YAMNet label typo `a]capella`, and the Audio Classifier's
   result landing after Stop.
 
-**Next:** Mouth Voice's tongue (+1 flow, above). Then the ports that complete the most flows:
+**Next:** the ports that complete the most flows:
 depth-estimation +4 and object-detection-yolo +3 on ort, live2d +3 on Ayagami. The live MediaPipe
 host: bindings to the C API (`MpBaseOptions` is long and version-specific, so check the Rust
 layouts against the headers with a C program printing `sizeof`/`offsetof`), loading from
