@@ -316,6 +316,9 @@ function applyScript(script: ScriptStep[] | undefined, frame: number, host: Scri
  */
 const DIALS = new Set(['clasp-connection'])
 
+/** Flows whose node types are all ported that wait on something else (native/flows-waiting.json). */
+const WAITING = (JSON.parse(fs.readFileSync(path.resolve('native/flows-waiting.json'), 'utf8')) as { flows: Record<string, string> }).flows
+
 function flowsToRecord(): Array<{ name: string; source: string; doc: FlowFile; frames: number }> {
   const out: Array<{ name: string; source: string; doc: FlowFile; frames: number }> = []
   const native = path.resolve('native/flows')
@@ -325,6 +328,7 @@ function flowsToRecord(): Array<{ name: string; source: string; doc: FlowFile; f
   for (const s of flowSnippets) {
     // snippetToDoc builds the same document an export writes; its return type is a plain record.
     const doc = snippetToDoc(s, FORMAT_VERSION, (t) => nodeSpecs[t]?.version ?? 1) as unknown as LatchFlowDoc
+    if (Object.hasOwn(WAITING, `gallery-${s.id}`)) continue
     if (doc.flow.nodes.length && doc.flow.nodes.every((n) => recorder?.wants(n.type) && !DIALS.has(n.type))) {
       out.push({ name: `gallery-${s.id}`, source: `gallery: ${s.id}`, doc, frames: GALLERY_FRAMES })
     }

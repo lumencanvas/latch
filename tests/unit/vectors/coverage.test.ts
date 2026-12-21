@@ -12,6 +12,8 @@ import path from 'node:path'
 import { flowSnippets } from '@/data/flow-snippets'
 
 const ported = (): Set<string> => new Set(JSON.parse(fs.readFileSync(path.resolve('native/ported.json'), 'utf8')) as string[])
+/** Flows whose node types are all ported that don't replay yet, and why. */
+const waiting = (): Record<string, string> => (JSON.parse(fs.readFileSync(path.resolve('native/flows-waiting.json'), 'utf8')) as { flows: Record<string, string> }).flows
 
 describe.skipIf(!process.env.LATCH_COVERAGE)('native coverage of the shipped flows', () => {
   it('prints it', () => {
@@ -21,7 +23,10 @@ describe.skipIf(!process.env.LATCH_COVERAGE)('native coverage of the shipped flo
       types: [...new Set(s.nodes.map((n) => String((n.data as { nodeType?: unknown } | undefined)?.nodeType ?? n.type)))],
     })).map((f) => ({ ...f, missing: new Set(f.types.filter((t) => !native.has(t))) }))
 
-    const full = missing.filter((f) => f.types.length && f.missing.size === 0).map((f) => f.id)
+    const held = waiting()
+    const allPorted = missing.filter((f) => f.types.length && f.missing.size === 0).map((f) => f.id)
+    const full = allPorted.filter((id) => !Object.hasOwn(held, `gallery-${id}`))
+    const waits = allPorted.filter((id) => Object.hasOwn(held, `gallery-${id}`))
     const blockers = new Map<string, number>()
     for (const f of missing) for (const t of f.missing) blockers.set(t, (blockers.get(t) ?? 0) + 1)
 
@@ -48,6 +53,7 @@ describe.skipIf(!process.env.LATCH_COVERAGE)('native coverage of the shipped flo
     console.log(
       [
         `${native.size} node types native; ${full.length} of ${flowSnippets.length} shipped flows fully native: ${full.join(' ')}`,
+        `all their nodes ported but waiting (native/flows-waiting.json): ${waits.map((id) => `${id} (${held[`gallery-${id}`]})`).join('; ') || 'none'}`,
         `blocking: ${[...blockers].sort((a, b) => b[1] - a[1]).slice(0, 30).map(([t, n]) => `${t} ${n}`).join(', ')}`,
         `ports in order of flows completed: ${order.join(', ')}`,
         `short of one or two ports: ${missing.filter((f) => f.missing.size && f.missing.size <= 2).map((f) => `${f.id} (${[...f.missing].join(', ')})`).join('; ')}`,
