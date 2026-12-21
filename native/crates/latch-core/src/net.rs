@@ -747,6 +747,37 @@ pub trait Net: Send {
     fn cv_dispose(&mut self, _node: &str) {}
     fn cv_dispose_all(&mut self) {}
 
+    // ── The AI service (services/ai/AIInference.ts) ───────────────────────────────────────
+    //
+    // Models load in a worker, once a session, when the person loads them (a node only asks:
+    // [`Net::ai_model_need`]); estimates land between frames, as the worker's messages do: a host
+    // settles what has finished when a frame starts ([`Net::ai_frame_start`]). A host without the
+    // service has no model loaded.
+
+    /// Where `task`'s `model` stands (`isModelLoaded`, `getModelInfo(…).state`).
+    fn ai_model(&mut self, _task: &str, _model: &str) -> AiModel {
+        AiModel::Absent
+    }
+    /// `reportModelNeed(node, task, model)` (`Some`), `clearModelNeed(node)` (`None`): what the
+    /// editor offers to load.
+    fn ai_model_need(&mut self, _node: &str, _need: Option<(&str, &str)>) {}
+    /// `estimateDepth(imageData, model)`: `image` read back at `width × height` (a texture handle,
+    /// or `image-data#<n>` for a canvas read), sent to the worker.
+    fn ai_estimate_depth(&mut self, _image: &Value, _width: u32, _height: u32, _model: &str) -> Ticket {
+        0
+    }
+    /// The answer to `ticket` once it has landed (told once): the map, or the error's message.
+    fn ai_depth_answer(&mut self, _ticket: Ticket) -> Option<Result<DepthMap, String>> {
+        Some(Err("The AI service isn't in this build".into()))
+    }
+    /// A frame starts: the worker's answers that came since the last land now.
+    fn ai_frame_start(&mut self) {}
+    /// A `performance.now()` the browser read as an answer landed between frames (a node timing
+    /// its estimate): the recording's readings, in order. A live host has none (the frame's time).
+    fn ai_perf_between_frames(&mut self) -> Option<f64> {
+        None
+    }
+
     // ── AudioBufferService's capture (services/audio/AudioBufferService.ts) ──────────────────
     //
     // The service listens to an audio node through a context of its own: the node's stream (a
@@ -852,6 +883,24 @@ pub trait Net: Send {
 }
 
 /// Where the OpenCV service's load stands.
+/// Where a model of the AI service stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AiModel {
+    Loaded,
+    Loading,
+    Absent,
+}
+
+/// A depth map as the AI service answers one: `channels` values a pixel, rows top first, 0–255
+/// (255 nearest).
+#[derive(Debug, Clone, PartialEq)]
+pub struct DepthMap {
+    pub width: u32,
+    pub height: u32,
+    pub channels: u32,
+    pub data: Vec<f64>,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum CvStatus {
     /// Not asked to load yet.

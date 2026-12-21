@@ -231,6 +231,16 @@ export type NetEvent =
   /** What the MediaPipe service's cameras see from now on: each body's torso middle and size,
    *  0–1 of the image, in MediaPipe's order (none, the default). */
   | { mpBodies: Array<[number, number, number]> }
+  /** The AI service's model of a task ('' its default) loaded, loading, or neither (null)
+   *  (tests/helpers/fakeAi.ts); none is, unless a story says. */
+  | { aiModel: [string, string, 'loaded' | 'loading' | null] }
+  /** The AI service's answers land this many frames on from now (1 unless a story says). */
+  | { aiLandFrames: number }
+  /** The AI service's depth estimates fail with this message from now on, or work (null). */
+  | { aiDepthFail: string | null }
+  /** The AI service's answers to the last frame landed, this many, and the clock read as they did:
+   *  logged by the fake, never scripted. */
+  | { aiLanded: number; perfNow: number[] }
   | { camFps: number }
   /** A story's own `<video>` (`{ $video: [w, h] }`) made: its stream's number and size. */
   | { videoMade: [number, number, number] }
@@ -576,6 +586,9 @@ export type NetCall =
    * FNV-1a, and the op's outputs; or the error).
    */
   | ['cvProcess', number, string, string, unknown, [string, number, number], { width: number; height: number; hash: string; extra: unknown } | { error: string }]
+  /** The AI service (tests/helpers/fakeAi.ts): a depth estimate, its number, the model, what was
+   *  read and its size, and the answer's hash or its error. */
+  | ['aiDepth', number, string, string, number, number, string | { error: string }]
   /**
    * `assetStorageManager.getAssetUrl(id)`: the library asked for a file. The answer comes after
    * the frame, as IndexedDB's does, logged before the next (`assetUrl` event).

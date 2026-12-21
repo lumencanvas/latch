@@ -1,6 +1,7 @@
 //! Shared by the replay tests (each test crate uses part of it).
 #![allow(dead_code)]
 
+pub mod ai;
 pub mod decks;
 pub mod files;
 pub mod mediapipe;

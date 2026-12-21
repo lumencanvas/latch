@@ -1378,6 +1378,15 @@ impl Gfx for Renderer {
         Some(id)
     }
 
+    fn canvas_shared(&mut self, key: &str) -> Option<CanvasId> {
+        if let Some(&id) = self.module_canvases.get(key) {
+            return Some(id);
+        }
+        let id = self.canvas_new(key)?;
+        self.module_canvases.insert(key.to_owned(), id);
+        Some(id)
+    }
+
     fn canvas_draw(&mut self, canvas: CanvasId, ops: &[Op]) {
         let mut host = Readback { gpu: self.gpu.as_ref(), textures: &self.textures, cameras: &self.camera_frames };
         self.canvases.draw(canvas, ops, &mut host);

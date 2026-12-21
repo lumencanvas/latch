@@ -120,6 +120,7 @@
   "debounce",
   "default-value",
   "delay",
+  "depth-estimation",
   "depth-mesh-3d",
   "derivative",
   "directional-light-3d",

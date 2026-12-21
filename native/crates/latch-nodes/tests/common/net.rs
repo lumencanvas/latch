@@ -304,6 +304,8 @@ pub struct RecordedNet {
     pub modules_made: std::collections::HashSet<String>,
     /// Each `<video>`'s size by its stream's number: a story's (`videoMade`) or a camera opened.
     video_sizes: HashMap<u32, (u32, u32)>,
+    /// The AI service (tests/helpers/fakeAi.ts).
+    ai: super::ai::ReplayAi,
 }
 
 /// A canvas as tests/helpers/fakeCanvas.ts keeps one: what was done to it since its last upload, as
@@ -448,7 +450,7 @@ enum Reading {
 
 /// A read's bytes when no story scripted them (tests/helpers/fakeGfx.ts `readNoise`): xorshift32,
 /// seeded with `sourceHash(seed)`.
-fn read_noise(seed: &str, length: usize) -> Vec<u8> {
+pub fn read_noise(seed: &str, length: usize) -> Vec<u8> {
     let mut x = u32::from_str_radix(&latch_gfx::presets::source_hash(seed), 16).unwrap();
     if x == 0 {
         x = 1;
@@ -945,6 +947,23 @@ impl RecordedNet {
                 self.capture_refusal = r.as_str().map(str::to_owned);
             } else if let Some(m) = e.get("cvLoadFail") {
                 self.cv.load_fail = Some(text(m));
+            } else if let Some(m) = e.get("aiModel") {
+                self.ai.set_model(&text(&m[0]), &text(&m[1]), m[2].as_str());
+            } else if let Some(n) = e.get("aiLandFrames") {
+                self.ai.land_frames = n.as_u64().expect("recording: aiLandFrames") as u32;
+            } else if let Some(m) = e.get("aiDepthFail") {
+                self.ai.depth_fail = m.as_str().map(str::to_owned);
+            } else if let Some(n) = e.get("aiLanded") {
+                let landed = self.ai.land();
+                if Some(landed as u64) != n.as_u64() {
+                    self.calls.push(Value::array(vec![
+                        "aiLanded".into(),
+                        Value::Num(landed as f64),
+                        "(recorded otherwise)".into(),
+                    ]));
+                }
+                let reads = e["perfNow"].as_array().expect("recording: aiLanded's clock");
+                self.ai.perf.extend(reads.iter().map(|t| t.as_f64().expect("a reading")));
             } else if let Some(n) = e.get("cvLanded") {
                 let landed = self.cv.land();
                 if Some(landed as u64) != n.as_u64() {
@@ -1434,6 +1453,35 @@ impl Net for RecordedNet {
     fn frame(&mut self, now_ms: f64) {
         // flows.test.ts sets the camera's clock to each frame's.
         self.camera_clock = now_ms / 1000.0;
+    }
+
+    fn ai_model(&mut self, task: &str, model: &str) -> latch_core::net::AiModel {
+        self.ai.model(task, model)
+    }
+
+    fn ai_estimate_depth(&mut self, image: &Value, width: u32, height: u32, model: &str) -> Ticket {
+        let source = match image {
+            Value::Opaque(h) => h.strip_prefix("handle:").unwrap_or(h).to_owned(),
+            other => panic!("an estimate of {other:?}"),
+        };
+        let (ticket, call) = self.ai.estimate(&source, width, height, model);
+        self.calls.push(call);
+        ticket
+    }
+
+    fn ai_depth_answer(&mut self, ticket: Ticket) -> Option<Result<latch_core::net::DepthMap, String>> {
+        self.ai.answer(ticket)
+    }
+
+    fn ai_frame_start(&mut self) {
+        // A flow's run scripts nothing: what was asked lands as the next frame starts.
+        if !self.scripted {
+            self.ai.land();
+        }
+    }
+
+    fn ai_perf_between_frames(&mut self) -> Option<f64> {
+        self.ai.perf.pop_front()
     }
 
     fn mp_frame_start(&mut self) {
@@ -2654,6 +2702,18 @@ impl Gfx for RecordedNet {
                 c.log.push(Value::array(vec![side.into(), Value::Num(v)]));
             }
         }
+        self.module_canvases.insert(key.to_owned(), id);
+        Some(id)
+    }
+
+    /// A module's canvas sized before each use (the AI nodes' scratch canvas): made once a case.
+    /// The app's lives for the page, so what was done to it and not read yet waits for a later
+    /// case's read; no story leaves any.
+    fn canvas_shared(&mut self, key: &str) -> Option<CanvasId> {
+        if let Some(&id) = self.module_canvases.get(key) {
+            return Some(id);
+        }
+        let id = self.canvas_new(key)?;
         self.module_canvases.insert(key.to_owned(), id);
         Some(id)
     }

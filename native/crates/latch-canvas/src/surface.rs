@@ -141,6 +141,7 @@ impl Surface {
             Op::DrawImage(source, x, y, w, h) => self.draw_image(source, *x, *y, Some((*w, *h)), images),
             Op::DrawImageAt(source, x, y) => self.draw_image(source, *x, *y, None, images),
             Op::DrawImageCrop(source, src, dst) => self.draw_image_crop(source, *src, *dst, images),
+            Op::PutImageData(image, x, y) => self.put_image_data(image, *x, *y),
             // Nothing for a factor that isn't finite, as the standard says.
             Op::Scale(x, y) => {
                 if x.is_finite() && y.is_finite() {
@@ -167,6 +168,29 @@ impl Surface {
         let (dx, dy) = line.origin(st.text_align, st.text_baseline);
         if let Some(p) = line.outline(x as f32 + dx, y as f32 + dy) {
             self.draw(Shape::Region(p), Some(self.state.fill), true);
+        }
+    }
+
+    /// `putImageData(image, dx, dy)`: the pixels written as they are (no transform, alpha,
+    /// compositing or clip), at the corner truncated to whole pixels, what falls outside dropped.
+    fn put_image_data(&mut self, image: &latch_core::canvas::ImageData, x: f64, y: f64) {
+        let Some(p) = self.pixmap.as_mut() else { return };
+        if !x.is_finite() || !y.is_finite() {
+            return;
+        }
+        let (dx, dy) = (x.trunc() as i64, y.trunc() as i64);
+        let (w, h) = (i64::from(self.width), i64::from(self.height));
+        let pixels = p.pixels_mut();
+        for row in 0..i64::from(image.height) {
+            for col in 0..i64::from(image.width) {
+                let (tx, ty) = (dx + col, dy + row);
+                if tx < 0 || ty < 0 || tx >= w || ty >= h {
+                    continue;
+                }
+                let i = ((row * i64::from(image.width) + col) * 4) as usize;
+                let [r, g, b, a] = [image.rgba[i], image.rgba[i + 1], image.rgba[i + 2], image.rgba[i + 3]];
+                pixels[(ty * w + tx) as usize] = tiny_skia::ColorU8::from_rgba(r, g, b, a).premultiply();
+            }
         }
     }
 

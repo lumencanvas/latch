@@ -269,6 +269,11 @@ pub trait Gfx: Send {
     fn canvas_module(&mut self, _key: &str, _width: f64, _height: f64) -> Option<CanvasId> {
         None
     }
+    /// A module's canvas made with no size set (the AI nodes' scratch canvas, sized before each
+    /// use): kept for the session, as [`Gfx::canvas_module`]'s.
+    fn canvas_shared(&mut self, _key: &str) -> Option<CanvasId> {
+        None
+    }
     /// What a node did to `canvas` since it last handed any over, in order.
     fn canvas_draw(&mut self, _canvas: CanvasId, _ops: &[Op]) {}
     /// `canvas` (`width` × `height`) drawn into another, which names it `handle`: what was done to

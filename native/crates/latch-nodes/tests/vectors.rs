@@ -250,6 +250,8 @@ fn replay() {
                         // (`resourceAlive` reads the flows store, which still holds it).
                         let flow = net.flow.clone();
                         shared.gc_places(&|f, n| flow.as_deref() == Some(f) && n == node_id, &mut net);
+                        // Then Play: the engine's start hooks (`stopNodes`).
+                        shared.on_start();
                         node = (p.create)();
                         edges = EdgeState::default();
                         held.clear();

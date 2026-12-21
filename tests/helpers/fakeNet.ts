@@ -28,6 +28,7 @@ import { FakeFiles } from './fakeFiles'
 import { FakeBitmaps } from './fakeBitmaps'
 import { FakeCv } from './fakeCv'
 import { FakeMediaPipe } from './fakeMediaPipe'
+import { FakeAi } from './fakeAi'
 import { isSampleId, sampleById, sampleUrl } from '@/services/assets/samples'
 import type { PointerState } from '@/services/input/pointer'
 
@@ -207,6 +208,8 @@ export class FakeNet {
   readonly cv = new FakeCv((call) => this.calls.push(call))
   /** The MediaPipe service (tests/helpers/fakeMediaPipe.ts). */
   readonly mp = new FakeMediaPipe((call) => this.calls.push(call))
+  /** The AI service (tests/helpers/fakeAi.ts). */
+  readonly ai = new FakeAi((call) => this.calls.push(call))
   /** Stream Decks (`@elgato-stream-deck/webhid` while a vector test mocks it in). */
   readonly decks = new FakeDecks((call) => this.calls.push(call))
   /** Picked files, the disk and the page's blob URLs. */
@@ -422,6 +425,25 @@ export class FakeNet {
     if (loaded) {
       this.before.push({ mpLanded: loaded })
       await settle()
+    }
+    // The AI service's answers to the last frame: what they set going is done before this frame,
+    // and the clock it read (a node timing its estimate) is logged with them, as no recording runs.
+    if (this.ai.waiting) {
+      const perf = globalThis.performance
+      const now = perf.now
+      const perfNow: number[] = []
+      perf.now = () => {
+        const t = now.call(perf)
+        perfNow.push(t)
+        return t
+      }
+      try {
+        const aiLanded = this.ai.land()
+        await settle()
+        this.before.push({ aiLanded, perfNow })
+      } finally {
+        perf.now = now
+      }
     }
     // The bitmaps asked for in the last frame, decoded between frames: each a task of Chrome's, so
     // what it sets going (a glTF's textures, then its model) is done before the next one, and the
@@ -771,6 +793,14 @@ export class FakeNet {
       throw new Error('story: MediaPipe loads are logged by the fake, not scripted')
     } else if ('mpBodies' in e) {
       this.mp.bodies = e.mpBodies
+    } else if ('aiModel' in e) {
+      this.ai.setModel(...e.aiModel)
+    } else if ('aiLandFrames' in e) {
+      this.ai.landFrames = e.aiLandFrames
+    } else if ('aiDepthFail' in e) {
+      this.ai.depthFail = e.aiDepthFail
+    } else if ('aiLanded' in e) {
+      throw new Error('story: AI answers are logged by the fake, not scripted')
     } else if ('captureRefuse' in e) {
       this.audio.captureRefusal = e.captureRefuse
     } else if ('micRefuse' in e) {
@@ -1034,6 +1064,7 @@ export class FakeNet {
   reset(): void {
     this.cv.reset()
     this.mp.reset()
+    this.ai.reset()
     this.pointerState = blankPointer()
     this.pageState = blankPointer()
     this.lastPresses = 0

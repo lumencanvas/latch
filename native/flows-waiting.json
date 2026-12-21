@@ -2,6 +2,8 @@
   "_about": "Shipped flows whose node types are all ported but which don't replay yet, and what each waits on. tests/unit/vectors/flows.test.ts doesn't record them (so the native replay doesn't run them) and the coverage report lists them apart. Take a flow off once it replays.",
   "flows": {
     "gallery-cookie-clash": "the Function node's three.js scene: Village walks the street's scene and changes it (traverse, materials' emissive, positions, background), which QuickJS gets as data",
+    "gallery-depth-photo-booth": "the recorders' camera texture holds a {width, height} for its image, not the <video>, so Depth to 3D's convertToThreeTexture hands it on as it is where the app (and native) re-source a video-backed texture: the fake camera texture needs its <video>",
+    "gallery-depth-show": "the recorders' camera texture holds a {width, height} for its image, not the <video>, so Depth to 3D's convertToThreeTexture hands it on as it is where the app (and native) re-source a video-backed texture: the fake camera texture needs its <video>",
     "gallery-merry-main-street": "the Function node's three.js scene: Village walks the street's scene and changes it (traverse, materials' emissive, positions, background), which QuickJS gets as data"
   }
 }

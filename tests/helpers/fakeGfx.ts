@@ -464,7 +464,9 @@ export class FakeGfx {
         Object.defineProperty(t, HANDLE, { get: () => (copyOf(source) as Record<symbol, string> | null)?.[HANDLE] })
         return t
       }
-      if (!isFakeCanvas(source) || !name) throw new Error('fakeGfx: only an overlay canvas, a camera or a picture, named, becomes a texture here')
+      if (!isFakeCanvas(source)) throw new Error('fakeGfx: only an overlay canvas, a camera or a picture becomes a texture here')
+      // An unnamed one (Depth Estimation's) is the renderer's default name, ''.
+      name ??= ''
       const n = (this.canvases.get(name) ?? 0) + 1
       this.canvases.set(name, n)
       const texture = named(`${name}/canvas${n}`, source.width, source.height, false)

@@ -110,6 +110,9 @@ pub enum Op {
     /// `drawImage(source, sx, sy, sw, sh, dx, dy, dw, dh)`: the source's rectangle `[sx, sy, sw,
     /// sh]` (a `<video>` or a texture) scaled into the canvas's `[dx, dy, dw, dh]`.
     DrawImageCrop(Value, [f64; 4], [f64; 4]),
+    /// `putImageData(image, dx, dy)` of pixels the node made: written as they are, at the corner.
+    /// Logged as fakeCanvas logs it, by size and the FNV-1a of the bytes.
+    PutImageData(std::sync::Arc<ImageData>, f64, f64),
     /// `scale(x, y)`: what's drawn after, until a `restore`, scaled about the origin (Snapshot's
     /// mirror).
     Scale(f64, f64),
@@ -149,6 +152,13 @@ impl Op {
             Op::MeasureText(t) => call("measureText", vec![t.as_str().into()]),
             Op::DrawImage(t, x, y, w, h) => call("drawImage", vec![t.clone(), n(*x), n(*y), n(*w), n(*h)]),
             Op::DrawImageAt(t, x, y) => call("drawImage", vec![t.clone(), n(*x), n(*y)]),
+            Op::PutImageData(image, x, y) => {
+                let mut m = latch_value::Map::new();
+                m.insert("w".into(), n(f64::from(image.width)));
+                m.insert("h".into(), n(f64::from(image.height)));
+                m.insert("pixels".into(), Value::from(format!("{:08x}", crate::wav::fnv(&image.rgba))));
+                call("putImageData", vec![Value::object(m), n(*x), n(*y)])
+            }
             Op::DrawImageCrop(t, s, d) => {
                 call("drawImage", std::iter::once(t.clone()).chain(s.iter().chain(d).map(|v| n(*v))).collect())
             }

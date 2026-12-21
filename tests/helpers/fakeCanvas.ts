@@ -56,6 +56,7 @@
 
 import * as THREE from 'three'
 import { isFakeVideo } from './fakeCamera'
+import { bytesHash } from './fakeGfx'
 import { isFakeImage } from './fakeImage'
 
 export type CanvasOp = [string, ...unknown[]]
@@ -619,10 +620,23 @@ class Context2D {
     return ops
   }
 
-  /** The canvas holds the texture an `ImageData` carries when it covers the canvas from 0, 0. */
+  /**
+   * The canvas holds the texture an `ImageData` carries when it covers the canvas from 0, 0. One
+   * of pixels the node made (`new ImageData(rgba, w, h)`: Depth Estimation's map) is logged as its
+   * size and the FNV-1a of its bytes, and the canvas then holds no texture.
+   */
   putImageData(image: ImageData, ...a: unknown[]): void {
     const holds = (image as unknown as { [HOLDS]?: unknown })[HOLDS]
-    if (holds === undefined) unrecorded('putImageData of pixels from outside a readback')
+    if (holds === undefined) {
+      const data = (image as { data?: unknown }).data
+      if (!(data instanceof Uint8ClampedArray) || (image as unknown as { [HANDLE]?: string })[HANDLE] !== undefined) {
+        return unrecorded('putImageData of pixels from outside a readback')
+      }
+      this.record.holds = null
+      const pixels = bytesHash(new Uint8Array(data.buffer, data.byteOffset, data.byteLength))
+      this.op('putImageData', { w: image.width, h: image.height, pixels }, ...a)
+      return
+    }
     const [dx, dy] = a
     const covers = dx === 0 && dy === 0 && a.length === 2 && image.width === this.canvas.width && image.height === this.canvas.height
     this.record.holds = covers ? holds : null

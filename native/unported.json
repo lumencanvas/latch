@@ -25,10 +25,6 @@
       "waits": "ffmpeg",
       "why": "WebCodecs over CLASP: the codec comes with the FFmpeg work"
     },
-    "depth-estimation": {
-      "waits": "models",
-      "why": "runs an in-page model (transformers.js, onnxruntime-web, MediaPipe Tasks or his model packages)"
-    },
     "device-motion": {
       "waits": "browser-proposed",
       "why": "DeviceMotion events: a desktop has no source (a desktop browser reports none) and no flow uses it"

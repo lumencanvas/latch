@@ -8,10 +8,10 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ## 2026-12-20 (night): MediaPipe built from source; its audio, pose, face and hand tasks natively; the Function node's OffscreenCanvas (branch `rust-rework`)
 
-371 of 408 nodes native (mediapipe-audio, -pose, -face, -hand); 95 of 111 flows replay natively,
+372 of 408 nodes native (mediapipe-audio, -pose, -face, -hand, depth-estimation); 97 of 111 flows replay natively,
 new: voice-costume, clap-on-clap-off, whistle-lift, quiet-when-we-talk, what-the-room-hears,
 skeleton-hud, bubble-garden, snow-angels, face-glitch, hand-tracking, mirror-me, air-harp,
-face-choir, mouth-voice, hand-3d, mouth-voice-calibrated. Two flows have every node ported but wait, in
+face-choir, mouth-voice, hand-3d, mouth-voice-calibrated, depth-mirror, depth-relief-print. Four flows have every node ported but wait, in
 `native/flows-waiting.json` (the flows recorder skips them, the coverage report lists them apart):
 merry-main-street and cookie-clash, whose Village node walks and changes the street's three.js
 scene, which QuickJS only gets as data.
@@ -79,6 +79,20 @@ scene, which QuickJS only gets as data.
   `drawImage`; latch-canvas rasters it as the HTML standard clips it, not yet against Chrome's
   pixels. 73 of 73 Mouth Voice frames and 1135 of 1135 Calibrate frames exact; 3 of 3 sabotages
   caught (the pixel centres, the tongue's lift on the voice, the probe's sizing once a file).
+- **Depth Estimation** (`latch-nodes-pure/src/ai/depth.rs`): the AI service is a host call now
+  (`Net::ai_model`, `ai_model_need`, `ai_estimate_depth`, `ai_depth_answer`, `ai_frame_start`,
+  `ai_perf_between_frames`). The recorders' fake (tests/helpers/fakeAi.ts) has no model loaded
+  unless a story says (`aiModel`), answers the luma of noise read for the texture, lands answers a
+  frame on (or `aiLandFrames`), and logs the clock read as they land (`aiLanded` + `perfNow`),
+  since the node times each estimate in its continuation, outside any recording. Continuations run
+  at the start of the next Depth node's run (after a recording's landings, which follow its Stop,
+  as in the browser). The map is drawn with `Op::PutImageData` (the fake logs its size and hash),
+  on an unnamed canvas texture (`/canvas<n>`). 412 of 412 frames exact; 3 of 4 sabotages caught,
+  and the fourth (an answer dropped between Stop and Play) can't happen in the harness, which plays
+  straight after Stop. The replay now runs the start hooks after a story's Stop, as `stopNodes`
+  does. No native host has a depth model yet (onnx + Depth Anything, per the packaging decision).
+  Depth Show and Photo Booth wait: the fake camera texture's `image` isn't its `<video>`, so Depth
+  to 3D's `convertToThreeTexture` passes it on in the recording where the app re-sources it.
 - **Gradients in the recorders**: since the fake canvas draws gradients (for the scripts), Points'
   and Particles' sprites record as the canvas they are, a radial gradient filled on 64 × 64,
   where they had the fallback; native describes them so (`Three::radial_sprite`), numbering
@@ -93,7 +107,7 @@ scene, which QuickJS only gets as data.
   `/latest/` URLs had no hash), the YAMNet label typo `a]capella`, and the Audio Classifier's
   result landing after Stop.
 
-**Next:** the ports that complete the most flows:
+**Next:** the fake camera texture's `<video>` (+2 flows), then the ports that complete the most flows:
 depth-estimation +4 and object-detection-yolo +3 on ort, live2d +3 on Ayagami. The live MediaPipe
 host: bindings to the C API (`MpBaseOptions` is long and version-specific, so check the Rust
 layouts against the headers with a C program printing `sizeof`/`offsetof`), loading from

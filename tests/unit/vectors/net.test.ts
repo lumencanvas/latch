@@ -97,6 +97,26 @@ vi.mock('@/services/ai/MediaPipeService', async (importOriginal) => {
     ),
   }
 })
+// The AI service: the fake's (tests/helpers/fakeAi.ts) for what it models (whether a model is
+// loaded, a depth estimate), the app's for the rest.
+vi.mock('@/services/ai/AIInference', async (importOriginal) => {
+  const real = await importOriginal<Record<string, unknown>>()
+  const service = real.aiInference as Record<string | symbol, unknown>
+  const faked = new Set<string | symbol>(['isModelLoaded', 'getModelInfo', 'estimateDepth'])
+  return {
+    ...real,
+    aiInference: new Proxy(
+      {},
+      {
+        get: (_t, k) => {
+          const from = faked.has(k) ? (output.fake!.ai as unknown as Record<string | symbol, unknown>) : service
+          const v = from[k]
+          return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(from) : v
+        },
+      },
+    ),
+  }
+})
 vi.mock('@/services/visual/readback', () => ({
   createAsyncReader: (webgl: { reader(w: number, h: number): unknown }, w: number, h: number) => webgl.reader(w, h),
 }))

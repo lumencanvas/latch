@@ -5,6 +5,7 @@
 use latch_core::registry::Ported;
 
 pub mod audio_buffer;
+pub mod depth;
 pub mod eeg_classify;
 pub mod mediapipe_audio;
 pub mod mediapipe_face;
@@ -23,4 +24,5 @@ pub const NODES: &[&[Ported]] = &[
     mediapipe_pose::NODES,
     mediapipe_face::NODES,
     mediapipe_hand::NODES,
+    depth::NODES,
 ];
