@@ -27,6 +27,7 @@ import { FakeThree } from './fakeThree'
 import { FakeFiles } from './fakeFiles'
 import { FakeBitmaps } from './fakeBitmaps'
 import { FakeCv } from './fakeCv'
+import { FakeMediaPipe } from './fakeMediaPipe'
 import { isSampleId, sampleById, sampleUrl } from '@/services/assets/samples'
 import type { PointerState } from '@/services/input/pointer'
 
@@ -204,6 +205,8 @@ export class FakeNet {
   readonly gfx = new FakeGfx((call) => this.calls.push(call))
   /** The OpenCV service (tests/helpers/fakeCv.ts). */
   readonly cv = new FakeCv((call) => this.calls.push(call))
+  /** The MediaPipe service (tests/helpers/fakeMediaPipe.ts). */
+  readonly mp = new FakeMediaPipe((call) => this.calls.push(call))
   /** Stream Decks (`@elgato-stream-deck/webhid` while a vector test mocks it in). */
   readonly decks = new FakeDecks((call) => this.calls.push(call))
   /** Picked files, the disk and the page's blob URLs. */
@@ -409,6 +412,12 @@ export class FakeNet {
     const landed = this.cv.land()
     if (landed) {
       this.before.push({ cvLanded: landed })
+      await settle()
+    }
+    // The MediaPipe loads due: what waited on them (a classification) is done before this frame.
+    const loaded = this.mp.land()
+    if (loaded) {
+      this.before.push({ mpLanded: loaded })
       await settle()
     }
     // The bitmaps asked for in the last frame, decoded between frames: each a task of Chrome's, so
@@ -746,6 +755,14 @@ export class FakeNet {
       this.cv.loadFail = e.cvLoadFail
     } else if ('cvLanded' in e) {
       throw new Error('story: OpenCV answers are logged by the fake, not scripted')
+    } else if ('mpLoadFail' in e) {
+      this.mp.loadFail = e.mpLoadFail
+    } else if ('mpLoadFrames' in e) {
+      this.mp.loadFrames = e.mpLoadFrames
+    } else if ('mpLanded' in e) {
+      throw new Error('story: MediaPipe loads are logged by the fake, not scripted')
+    } else if ('captureRefuse' in e) {
+      this.audio.captureRefusal = e.captureRefuse
     } else if ('micRefuse' in e) {
       this.audio.micRefusal = e.micRefuse
     } else if ('midiRefuse' in e) {
@@ -1006,6 +1023,7 @@ export class FakeNet {
   /** A fresh network for the next case: no connections, numbering from 0, empty logs. */
   reset(): void {
     this.cv.reset()
+    this.mp.reset()
     this.pointerState = blankPointer()
     this.pageState = blankPointer()
     this.lastPresses = 0

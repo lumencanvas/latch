@@ -26,6 +26,15 @@
  *   made as `['audioNew', name, 'UserMedia', null]`) closed, and opened: refused with the error
  *   named, or not (null), as the story set (`{ micRefuse }`; granted unless it says).
  * - `['kernel', message]`: a message posted to bellows' kernel.
+ * - `['captureNew', n, refusal]`, `['captureSource', n, stream]`, `['captureClose', n]`:
+ *   AudioBufferService's own context (services/audio/AudioBufferService.ts's `new AudioContext()`)
+ *   made, refused with the error named as a story set (`{ captureRefuse }`) or not (null); the
+ *   stream it listens to joined to its script processor (the stream's node: a Tone context's
+ *   `MediaStreamDestination`, logged as `['audioNew', name, 'MediaStreamDestination', null]`, or
+ *   the microphone, whose `UserMedia` holds its own stream once open); and closed. As the clock
+ *   moves on, its processor is handed each 2048-frame chunk finished since the stream was joined
+ *   (chunk c is frames 2048·c to 2048·c + 2047 of the fake context's clock: blocks 2c and 2c + 1 of
+ *   what feeds the stream, as a tap's are; silence when nothing does).
  *
  * What a reading reads (`FakeAudio.read`): silence when nothing but story sources named
  * `silence…` feed the node (−Infinity dB, or 0 for a waveform or a normal-range meter); otherwise
@@ -67,6 +76,8 @@ const SAMPLE_RATE = 48000
 const TAP_BLOCK = 1024
 /** A render quantum, in frames. */
 const QUANTUM = 128
+/** AudioBufferService's script processor's buffer, in frames. */
+const CAPTURE_CHUNK = 2048
 /** PCM capture's block (services/capture/pcmCapture.ts's worklet), in frames. */
 const PCM_BLOCK = 4096
 /** Tone's lookahead (a `Context`'s `lookAhead`, 0.1 s unless set; LATCH doesn't): `Tone.now()` is the clock plus it. */
@@ -854,6 +865,12 @@ function makeContext(fake: FakeAudio): object {
       fake.log(['audioNew', n.name, 'PeriodicWave', { real, imag }])
       return n
     },
+    /** A stream of what is connected to it (AudioBufferService listening to a Tone node). */
+    createMediaStreamDestination() {
+      const n = new FakeAudioNode(fake, fake.next())
+      fake.log(['audioNew', n.name, 'MediaStreamDestination', null])
+      return Object.assign(n, { stream: fakeStream(n.name) })
+    },
     createGain() {
       const n = new FakeAudioNode(fake, fake.next()) as FakeAudioNode & { gain: FakeParam }
       fake.log(['audioNew', n.name, 'gain', 1])
@@ -881,6 +898,76 @@ function makeContext(fake: FakeAudio): object {
   })
   Object.defineProperty(ctx, 'currentTime', { get: () => fake.time })
   return ctx
+}
+
+const STREAM = Symbol('latch.stream')
+
+/** A `MediaStream` of the fake's (to `instanceof`): the node whose sound it carries. */
+function fakeStream(node: string): MediaStream {
+  return Object.assign(Object.create(MediaStream.prototype), { [STREAM]: node }) as MediaStream
+}
+
+/**
+ * AudioBufferService's own `AudioContext` on `fake` (see the calls above): at the fake's rate, with
+ * what the service asks of it. Only joining a stream's source to its script processor does
+ * anything; the analyser and gains are never read.
+ */
+function captureContext(fake: FakeAudio): unknown {
+  const inert = () => ({ fftSize: 2048, smoothingTimeConstant: 0.8, gain: { value: 1 }, connect() {}, disconnect() {} })
+  return class {
+    readonly sampleRate = SAMPLE_RATE
+    state = 'running'
+    readonly destination = {}
+    private readonly n: number
+    private pump: CapturePump | null = null
+    constructor() {
+      this.n = fake.captureNew()
+    }
+    createAnalyser = inert
+    createGain = inert
+    createScriptProcessor(size: number) {
+      if (size !== CAPTURE_CHUNK) throw new Error(`fakeAudio: a script processor of ${size}`)
+      return { onaudioprocess: null, connect() {}, disconnect() {} }
+    }
+    createMediaStreamSource(stream: MediaStream) {
+      const node = (stream as unknown as { [STREAM]?: string })[STREAM]
+      if (node === undefined) throw new Error('fakeAudio: a stream not of the fake')
+      return {
+        connect: (to: { onaudioprocess?: unknown }) => {
+          if (!('onaudioprocess' in to)) return
+          fake.log(['captureSource', this.n, node])
+          this.pump = new CapturePump(fake, node, to as CapturePump['processor'])
+          fake.pumps.add(this.pump)
+        },
+        disconnect() {},
+      }
+    }
+    close() {
+      this.state = 'closed'
+      fake.log(['captureClose', this.n])
+      if (this.pump) fake.pumps.delete(this.pump)
+      return Promise.resolve()
+    }
+  }
+}
+
+/** A capture context's stream joined to its script processor: handed its chunks as the clock moves on. */
+class CapturePump {
+  private nextChunk: number
+  constructor(
+    private readonly fake: FakeAudio,
+    private readonly stream: string,
+    readonly processor: { onaudioprocess: ((e: { inputBuffer: { getChannelData(c: number): Float32Array } }) => void) | null },
+  ) {
+    this.nextChunk = Math.floor((fake.time * SAMPLE_RATE) / CAPTURE_CHUNK)
+  }
+  advance(t: number): void {
+    const due = Math.floor((t * SAMPLE_RATE) / CAPTURE_CHUNK)
+    for (; this.nextChunk < due; this.nextChunk++) {
+      const chunk = this.fake.captureChunk(this.stream, this.nextChunk)
+      this.processor.onaudioprocess?.({ inputBuffer: { getChannelData: () => chunk } })
+    }
+  }
 }
 
 /**
@@ -1186,6 +1273,7 @@ export class FakeAudio {
   set time(t: number) {
     this.clock = t
     for (const tap of this.taps) tap.advance(t)
+    for (const pump of [...this.pumps]) pump.advance(t)
     for (const player of [...this.players]) player.advance(t)
   }
   /** `Tone.now()`: the clock plus Tone's lookahead. */
@@ -1206,6 +1294,10 @@ export class FakeAudio {
   /** What feeds each node, by name; and how many times each has been read. */
   private feeds = new Map<string, Set<string>>()
   private reads = new Map<string, number>()
+  /** AudioBufferService's capture contexts made in the case, their streams joined, and how the next goes. */
+  private captures = 0
+  readonly pumps = new Set<CapturePump>()
+  captureRefusal: string | null = null
   /** `audioManager`'s microphone, whether it started, and how the next open goes (an error's name, or null). */
   private mic: ToneNode | null = null
   private micStarted = false
@@ -1276,6 +1368,8 @@ export class FakeAudio {
         this.log(['micOpen', mic.name, this.micRefusal])
         if (this.micRefusal !== null) throw new DOMException('Permission denied', this.micRefusal)
         this.micStarted = true
+        // Tone's UserMedia keeps the stream it opened (`_stream`), which AudioBufferService takes.
+        ;(mic as unknown as { _stream: MediaStream })._stream = fakeStream(mic.name)
         return mic
       },
     }
@@ -1329,7 +1423,12 @@ export class FakeAudio {
    * any other noise seeded by the source and the block (8-bit, as a waveform reads it).
    */
   block(name: string, b: number): Float32Array | null {
-    const feeds = [...(this.feeds.get(name) ?? [])].sort()
+    return this.blockFrom([...(this.feeds.get(name) ?? [])], b)
+  }
+
+  /** Block `b` of what `feeds` play (see `block`): none when nothing does. */
+  private blockFrom(feeds: string[], b: number): Float32Array | null {
+    feeds.sort()
     if (!feeds.length) return null
     const sum = new Array<number>(TAP_BLOCK).fill(0)
     for (const f of feeds) {
@@ -1338,6 +1437,28 @@ export class FakeAudio {
       for (let j = 0; j < TAP_BLOCK; j++) sum[j] += noise ? noise[j] / 128 - 1 : saw(f, b * TAP_BLOCK + j)
     }
     return Float32Array.from(sum)
+  }
+
+  /** A capture context made: its number, or the story's refusal thrown. */
+  captureNew(): number {
+    const n = ++this.captures
+    this.log(['captureNew', n, this.captureRefusal])
+    if (this.captureRefusal !== null) throw new DOMException('The AudioContext was not allowed to start', this.captureRefusal)
+    return n
+  }
+
+  /**
+   * Chunk `c` of stream `node` (2048 frames from frame 2048·c): blocks 2c and 2c + 1 of what feeds
+   * it, a `MediaStreamDestination`'s connections or the microphone itself; silence when nothing does.
+   */
+  captureChunk(node: string, c: number): Float32Array {
+    const feeds = node === this.mic?.name ? [node] : [...(this.feeds.get(node) ?? [])]
+    const chunk = new Float32Array(CAPTURE_CHUNK)
+    for (let k = 0; k < 2; k++) {
+      const block = this.blockFrom([...feeds], 2 * c + k)
+      if (block) chunk.set(block, k * TAP_BLOCK)
+    }
+    return chunk
   }
 
   /** The next node's name. */
@@ -1360,6 +1481,9 @@ export class FakeAudio {
     this.mic = null
     this.micStarted = false
     this.micRefusal = null
+    this.captures = 0
+    this.pumps.clear()
+    this.captureRefusal = null
     const master = new ToneNode(this, 'master') as ToneNode & { gain: FakeParam }
     master.gain = new FakeParam(master, 'gain', 1)
     this.master = master
@@ -1373,6 +1497,7 @@ export class FakeAudio {
     g.BaseAudioContext = FakeBaseAudioContext
     g.AudioNode = FakeAudioNode
     g.AudioWorkletNode = workletNode(this)
+    g.AudioContext = captureContext(this)
     // A file decoded at a rate of its own (bellows-granular's `new OfflineAudioContext(1, 1, 48000)`).
     const decode = (buf: ArrayBuffer, rate: number) => decodeAudio(this, buf, rate)
     g.OfflineAudioContext = class {

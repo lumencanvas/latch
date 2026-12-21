@@ -219,8 +219,17 @@ export type NetEvent =
   | { midiRefuse: string | null }
   /** Whether the microphone's next open is refused (an error name) or granted (null; the default). */
   | { micRefuse: string | null }
+  /** AudioBufferService's next capture context is refused (an error name) or not (null; the default). */
+  | { captureRefuse: string | null }
   /** The OpenCV service's next load fails with this message (tests/helpers/fakeCv.ts). */
   | { cvLoadFail: string }
+  /** The MediaPipe service's loads fail with this message from now on, or work (null; the default)
+   *  (tests/helpers/fakeMediaPipe.ts). */
+  | { mpLoadFail: string | null }
+  /** The MediaPipe service's next loads land this many frames on (1 unless a story says). */
+  | { mpLoadFrames: number }
+  /** The MediaPipe service's loads landed before this frame, this many: logged by the fake, never scripted. */
+  | { mpLanded: number }
   /** The OpenCV service's answers to the last frame landed, this many (a load's among them):
    *  logged by the fake, never scripted. */
   | { cvLanded: number }
@@ -530,6 +539,20 @@ export type NetCall =
   | ['gfxDispose', unknown]
   /** The OpenCV service asked to load opencv.js (tests/helpers/fakeCv.ts). */
   | ['cvLoad']
+  /** The MediaPipe service asked the library for a task (`createFromOptions`; tests/helpers/fakeMediaPipe.ts). */
+  | ['mpLoad', 'audio']
+  /**
+   * The MediaPipe service's audio classifier asked to classify: the request's number, the samples'
+   * count, their rate and their bytes' FNV-1a, and the categories it answered, highest first.
+   */
+  | ['mpClassifyAudio', number, number, number, string, Array<{ categoryName: string; score: number }>]
+  /**
+   * AudioBufferService's own context made (refused with the error named, or null), the stream it
+   * listens to joined (its node), and closed (tests/helpers/fakeAudio.ts).
+   */
+  | ['captureNew', number, string | null]
+  | ['captureSource', number, string]
+  | ['captureClose', number]
   /**
    * A frame sent to the OpenCV worker: the request's number, the node, the op and its params, the
    * frame (the texture read back and the size read), and the answer (the frame's size and bytes'

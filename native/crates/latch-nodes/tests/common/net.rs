@@ -5,6 +5,7 @@
 
 use super::decks::ReplayDecks;
 use super::files::ReplayFiles;
+use super::mediapipe::ReplayMp;
 use latch_core::canvas::{CanvasId, ImageData, Op, Prop};
 use latch_core::gfx::{
     Effects, EnvFrom, Gfx, Reader, Shader, Targets, ThreeDraw, ThreeEnv, Uniform, UniformDef, UniformValue,
@@ -12,9 +13,9 @@ use latch_core::gfx::{
 };
 use latch_core::input::{KeyEvent, PointerFrame, PointerState, shadertoy_mouse};
 use latch_core::net::{
-    AiEndpoint, BleDevice, BleEvent, BleValue, BleWrite, ChatStep, Connection, DomError, Fetched, Gamepad, Http,
-    Listener, Message, MidiEvent, MidiPort, Mqtt, Net, Reply, Request, SerialEvent, SerialIo, SerialPortInfo, Settled,
-    Socket, SocketEvent, Status, StoreRead, Ticket,
+    AiEndpoint, AudioCategory, BleDevice, BleEvent, BleValue, BleWrite, ChatStep, Connection, DomError, Fetched,
+    Gamepad, Http, Listener, Message, MidiEvent, MidiPort, Mqtt, Net, Reply, Request, SerialEvent, SerialIo,
+    SerialPortInfo, Settled, Socket, SocketEvent, Status, StoreRead, Ticket,
 };
 use latch_core::net::{
     Camera, CameraAsk, CvAnswer, CvStatus, DeckEvent, DeckInfo, DecodedAudio, PickedFile, Picture, PictureLoad,
@@ -118,6 +119,16 @@ fn cv_extra(extra: &[(&'static str, latch_cv::worker::Extra)]) -> Map {
 #[derive(Default)]
 pub struct RecordedNet {
     cv: ReplayCv,
+    /// The MediaPipe service (common/mediapipe.rs).
+    mp: ReplayMp,
+    /// AudioBufferService's captures by number (from 1), how the next is made (the story's
+    /// `captureRefuse`), and the nodes holding a stream of their own (a microphone opened).
+    captures: Vec<Capture>,
+    capture_refusal: Option<String>,
+    streams: HashSet<String>,
+    /// The MediaPipe loads that landed as this frame began, for the recording's `mpLanded` to
+    /// confirm.
+    mp_landed: usize,
     /// A flow's run: the site's files (public/), which three's loaders get at once.
     pub site: Option<std::path::PathBuf>,
     /// 3D draws in the case (`three_render`).
@@ -388,6 +399,18 @@ struct Tap {
 /// The context's sample rate, and a tap's block.
 const SAMPLE_RATE: f64 = 48000.0;
 const TAP_BLOCK: usize = 1024;
+/// AudioBufferService's script processor's buffer (fakeAudio.ts `CAPTURE_CHUNK`).
+const CAPTURE_CHUNK: usize = 2048;
+
+/// A capture context (fakeAudio.ts `captureContext`): the stream joined to its processor and the
+/// next chunk it's handed, the chunks handed and not taken, and whether it closed.
+#[derive(Default)]
+struct Capture {
+    stream: Option<String>,
+    next_chunk: f64,
+    chunks: Vec<Vec<f32>>,
+    closed: bool,
+}
 
 /// fakeAudio.ts `saw`: sample `i` (from the context's start) of a `saw:<f>[+<f>…]` source,
 /// sawtooths 0.5 high in all.
@@ -524,13 +547,54 @@ impl RecordedNet {
                 tap.next_block += 1.0;
             }
         }
+        // fakeAudio.ts `CapturePump.advance`: each chunk finished since.
+        let due = (t * SAMPLE_RATE / CAPTURE_CHUNK as f64).floor();
+        for i in 0..self.captures.len() {
+            let Some(stream) = self.captures[i].stream.clone().filter(|_| !self.captures[i].closed) else {
+                continue;
+            };
+            while self.captures[i].next_chunk < due {
+                let c = self.captures[i].next_chunk;
+                let chunk = self.capture_chunk(&stream, c);
+                let cap = &mut self.captures[i];
+                cap.chunks.push(chunk);
+                cap.next_chunk += 1.0;
+            }
+        }
+    }
+
+    /// fakeAudio.ts `captureChunk`: blocks 2c and 2c + 1 of what feeds stream `node` (the
+    /// microphone itself), silence where nothing does.
+    fn capture_chunk(&self, node: &str, c: f64) -> Vec<f32> {
+        let feeds: Vec<String> = if self.mic.as_deref() == Some(node) {
+            vec![node.to_owned()]
+        } else {
+            self.audio_feeds.get(node).map(|f| f.iter().cloned().collect()).unwrap_or_default()
+        };
+        let mut chunk = vec![0.0f32; CAPTURE_CHUNK];
+        for k in 0..2 {
+            if let Some(block) = self.block_from(&feeds, 2.0 * c + k as f64) {
+                chunk[k * TAP_BLOCK..(k + 1) * TAP_BLOCK].copy_from_slice(&block);
+            }
+        }
+        chunk
     }
 
     /// fakeAudio.ts `block`: block `b` of what feeds tap `name`, none when nothing does.
     fn block(&self, name: &str, b: f64) -> Option<Vec<f32>> {
-        let feeds = self.audio_feeds.get(name).filter(|f| !f.is_empty())?;
+        let feeds: Vec<String> = self.audio_feeds.get(name).map(|f| f.iter().cloned().collect()).unwrap_or_default();
+        self.block_from(&feeds, b)
+    }
+
+    /// Block `b` of what `feeds` play (sorted, as the fake sorts them), none when nothing does.
+    fn block_from(&self, feeds: &[String], b: f64) -> Option<Vec<f32>> {
+        if feeds.is_empty() {
+            return None;
+        }
+        let mut feeds = feeds.to_vec();
+        feeds.sort();
         let mut sum = vec![0.0f64; TAP_BLOCK];
-        for f in feeds {
+        for f in &feeds {
             if f.starts_with("silence") {
                 continue;
             }
@@ -564,8 +628,27 @@ impl RecordedNet {
             self.ble_landed.insert(n, landed);
         }
         self.end_bitmaps(frame["net"]["before"].as_array().map(Vec::as_slice).unwrap_or_default());
-        let Some(events) = frame["net"]["before"].as_array() else { return };
+        // The MediaPipe loads due (the fake lands them as each frame begins, before its events).
+        let mut calls = std::mem::take(&mut self.calls);
+        self.mp_landed = self.mp.land(&mut calls);
+        self.calls = calls;
+        let landed = self.mp_landed;
+        let Some(events) = frame["net"]["before"].as_array() else {
+            self.mp_unconfirmed(landed);
+            return;
+        };
         self.apply_events(events);
+        if !events.iter().any(|e| e.get("mpLanded").is_some()) {
+            self.mp_unconfirmed(landed);
+        }
+    }
+
+    /// Loads landed that the recording doesn't say landed.
+    fn mp_unconfirmed(&mut self, landed: usize) {
+        if landed > 0 {
+            self.calls.push(Value::array(vec!["mpLanded".into(), Value::Num(landed as f64), "(not recorded)".into()]));
+        }
+        self.mp_landed = 0;
     }
 
     /// The next recorded call, if it's a late answer landing: which, and how it settled.
@@ -810,6 +893,21 @@ impl RecordedNet {
                 load.0 = Some(ended);
             } else if let Some(w) = e.get("workletPost") {
                 self.worklet_posts.entry(text(&w[0])).or_default().push(decode(&w[1]).unwrap());
+            } else if let Some(m) = e.get("mpLoadFail") {
+                self.mp.load_fail = m.as_str().map(str::to_owned);
+            } else if let Some(n) = e.get("mpLoadFrames") {
+                self.mp.load_frames = Some(index(n) as u32);
+            } else if let Some(n) = e.get("mpLanded") {
+                if Some(self.mp_landed as u64) != n.as_u64() {
+                    self.calls.push(Value::array(vec![
+                        "mpLanded".into(),
+                        Value::Num(self.mp_landed as f64),
+                        "(recorded otherwise)".into(),
+                    ]));
+                }
+                self.mp_landed = 0;
+            } else if let Some(r) = e.get("captureRefuse") {
+                self.capture_refusal = r.as_str().map(str::to_owned);
             } else if let Some(m) = e.get("cvLoadFail") {
                 self.cv.load_fail = Some(text(m));
             } else if let Some(n) = e.get("cvLanded") {
@@ -1204,6 +1302,69 @@ impl Net for RecordedNet {
         }
     }
 
+    fn capture_new(&mut self) -> Result<(Ticket, f64), String> {
+        self.captures.push(Capture::default());
+        let n = self.captures.len();
+        let refusal = self.capture_refusal.clone();
+        self.call("captureNew", [Value::Num(n as f64), refusal.clone().map_or(Value::Null, Value::from)]);
+        match refusal {
+            // fakeAudio.ts's DOMException: its message.
+            Some(_) => Err("The AudioContext was not allowed to start".into()),
+            None => Ok((n as Ticket, SAMPLE_RATE)),
+        }
+    }
+
+    fn capture_source(&mut self, capture: Ticket, stream: &str) {
+        self.call("captureSource", [Value::Num(capture as f64), stream.into()]);
+        let next_chunk = (self.audio_time * SAMPLE_RATE / CAPTURE_CHUNK as f64).floor();
+        let cap = &mut self.captures[capture as usize - 1];
+        cap.stream = Some(stream.to_owned());
+        cap.next_chunk = next_chunk;
+    }
+
+    fn capture_chunks(&mut self, capture: Ticket) -> Vec<Vec<f32>> {
+        self.captures
+            .get_mut((capture as usize).wrapping_sub(1))
+            .map(|c| std::mem::take(&mut c.chunks))
+            .unwrap_or_default()
+    }
+
+    fn capture_close(&mut self, capture: Ticket) {
+        self.call("captureClose", [Value::Num(capture as f64)]);
+        if let Some(c) = self.captures.get_mut((capture as usize).wrapping_sub(1)) {
+            c.closed = true;
+            c.chunks.clear();
+        }
+    }
+
+    fn audio_has_stream(&mut self, node: &str) -> bool {
+        self.streams.contains(node)
+    }
+
+    fn mp_loading(&mut self, kind: &str) -> bool {
+        kind == "audio" && self.mp.loading()
+    }
+
+    fn mp_classify_audio(&mut self, samples: &[f32], rate: f64) -> Ticket {
+        let mut calls = std::mem::take(&mut self.calls);
+        let t = self.mp.classify(samples, rate, &mut calls);
+        self.calls = calls;
+        t
+    }
+
+    fn mp_audio_answer(&mut self, ticket: Ticket) -> Option<Result<Option<Vec<AudioCategory>>, String>> {
+        self.mp.answer(ticket)
+    }
+
+    fn mp_frame_start(&mut self) {
+        // A flow's run scripts nothing: the loads land as each frame starts.
+        if !self.scripted {
+            let mut calls = std::mem::take(&mut self.calls);
+            self.mp.land(&mut calls);
+            self.calls = calls;
+        }
+    }
+
     fn cv_dispose(&mut self, node: &str) {
         self.cv.worker.dispose(node);
     }
@@ -1590,6 +1751,8 @@ impl Net for RecordedNet {
             Some(name) => Err(name),
             None => {
                 self.mic_started = true;
+                // Tone's UserMedia keeps the stream it opened (`_stream`).
+                self.streams.insert(mic.clone());
                 Ok(mic)
             }
         }

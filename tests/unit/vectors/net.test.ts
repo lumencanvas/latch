@@ -77,6 +77,26 @@ vi.mock('@/services/visual/OpenCVService', () => ({
     },
   ),
 }))
+// The MediaPipe service: the fake's (tests/helpers/fakeMediaPipe.ts) for what it models (the
+// audio classifier), the app's for the rest.
+vi.mock('@/services/ai/MediaPipeService', async (importOriginal) => {
+  const real = await importOriginal<Record<string, unknown>>()
+  const service = real.mediaPipeService as Record<string | symbol, unknown>
+  return {
+    ...real,
+    mediaPipeService: new Proxy(
+      {},
+      {
+        get: (_t, k) => {
+          const mp = output.fake!.mp as unknown as Record<string | symbol, unknown>
+          const from = k in mp ? mp : service
+          const v = from[k]
+          return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(from) : v
+        },
+      },
+    ),
+  }
+})
 vi.mock('@/services/visual/readback', () => ({
   createAsyncReader: (webgl: { reader(w: number, h: number): unknown }, w: number, h: number) => webgl.reader(w, h),
 }))

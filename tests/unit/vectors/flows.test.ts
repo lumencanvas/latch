@@ -61,6 +61,7 @@ import { prepareNodes } from '../../helpers/nodeStories'
 import { encodeValue, freshThreeIds, fromThreeUuid, VECTOR_FORMAT } from '../../helpers/vectorRecorder'
 import { FakeGfx } from '../../helpers/fakeGfx'
 import { FakeCv } from '../../helpers/fakeCv'
+import { FakeMediaPipe } from '../../helpers/fakeMediaPipe'
 import { resetOpenCVNodeDisposal } from '@/engine/executors/opencv'
 import { installFakeCanvas } from '../../helpers/fakeCanvas'
 import { FakeCameras, installFakeVideo } from '../../helpers/fakeCamera'
@@ -72,6 +73,7 @@ import type { FlowFrame, FlowVectorFile, RecordedStep, ScriptStep } from '../../
 
 const gfx = vi.hoisted(() => ({ renderer: undefined as unknown }))
 const cvHold = vi.hoisted(() => ({ cv: undefined as unknown }))
+const mpHold = vi.hoisted(() => ({ mp: undefined as unknown }))
 // three.js itself, its WebGLRenderer faked (tests/helpers/fakeThree.ts) as the grid has it: the
 // app's ThreeRenderer runs on real scenes, and each flow numbers its draws from 1, as a native
 // run's host does (its log isn't kept: a flow's outputs are what's compared).
@@ -203,6 +205,26 @@ vi.mock('@/services/visual/OpenCVService', () => ({
     },
   ),
 }))
+// The MediaPipe service: the fake's (tests/helpers/fakeMediaPipe.ts) for what it models (the
+// audio classifier), the app's for the rest.
+vi.mock('@/services/ai/MediaPipeService', async (importOriginal) => {
+  const real = await importOriginal<Record<string, unknown>>()
+  const service = real.mediaPipeService as Record<string | symbol, unknown>
+  return {
+    ...real,
+    mediaPipeService: new Proxy(
+      {},
+      {
+        get: (_t, k) => {
+          const mp = mpHold.mp as unknown as Record<string | symbol, unknown>
+          const from = k in mp ? mp : service
+          const v = from[k]
+          return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(from) : v
+        },
+      },
+    ),
+  }
+})
 vi.mock('@/services/visual/readback', () => ({
   createAsyncReader: (webgl: { reader(w: number, h: number): unknown }, w: number, h: number) => webgl.reader(w, h),
 }))
@@ -346,6 +368,8 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
   // OpenCV: the app's worker on the real opencv.js, its log not kept (the outputs are compared).
   const flowCv = new FakeCv(() => {})
   cvHold.cv = flowCv
+  const flowMp = new FakeMediaPipe(() => {})
+  mpHold.mp = flowMp
   beforeAll(() => flowCv.prepare(), 120_000)
   // A 640 × 480 camera, which the native replay's host has too when nothing is scripted.
   let cameras = new FakeCameras(() => {})
@@ -383,6 +407,7 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
 
     threes.fake.reset()
     flowCv.reset()
+    flowMp.reset()
     // A run starts with Play, whose start hook clears the OpenCV nodes' disposed guard; the flows
     // here aren't started, so the last flow's Stop would keep this one's nodes (the same ids)
     // flagged, and their answers dropped.
@@ -544,6 +569,8 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
         audio.tickClocks()
         // The OpenCV worker's answers to the last frame, each a message task: done before this one.
         if (flowCv.land()) for (let i = 0; i < 20; i++) await Promise.resolve()
+        // The MediaPipe loads due, and what waited on them.
+        if (flowMp.land()) for (let i = 0; i < 20; i++) await Promise.resolve()
         await engine.executeFrame()
         // LATCH's own worklet modules finish loading after the frame (fakeAudio.ts).
         await landWorkletModules()

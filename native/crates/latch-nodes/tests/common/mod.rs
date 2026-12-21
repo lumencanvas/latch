@@ -3,6 +3,7 @@
 
 pub mod decks;
 pub mod files;
+pub mod mediapipe;
 pub mod net;
 
 use latch_value::Value;

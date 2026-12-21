@@ -747,6 +747,52 @@ pub trait Net: Send {
     fn cv_dispose(&mut self, _node: &str) {}
     fn cv_dispose_all(&mut self) {}
 
+    // ── AudioBufferService's capture (services/audio/AudioBufferService.ts) ──────────────────
+    //
+    // The service listens to an audio node through a context of its own: the node's stream (a
+    // `MediaStreamDestination` on the graph that the node is connected to, or the microphone's own
+    // stream) into a script processor, which is handed each 2048-frame chunk as it plays. A host
+    // without capture refuses to make the context.
+
+    /// `new AudioContext()`: the capture's number and its sample rate, or the error's message.
+    fn capture_new(&mut self) -> Result<(Ticket, f64), String> {
+        Err("AudioContext isn't in this build".into())
+    }
+    /// The stream of graph node `stream` joined to capture `capture`'s processor: chunks from now.
+    fn capture_source(&mut self, _capture: Ticket, _stream: &str) {}
+    /// The chunks capture `capture` was handed since the last call, oldest first.
+    fn capture_chunks(&mut self, _capture: Ticket) -> Vec<Vec<f32>> {
+        Vec::new()
+    }
+    /// `audioContext.close()`.
+    fn capture_close(&mut self, _capture: Ticket) {}
+    /// Whether graph node `node` holds a `MediaStream` of its own (Tone's `UserMedia` once open,
+    /// its `_stream`), which the service listens to directly.
+    fn audio_has_stream(&mut self, _node: &str) -> bool {
+        false
+    }
+
+    // ── MediaPipe (services/ai/MediaPipeService.ts) ──────────────────────────────────────────
+    //
+    // Each task loads on first use, once a session; a caller who asks while it loads is answered
+    // with nothing. A host without MediaPipe fails every ask.
+
+    /// `isLoading(kind)`: task `kind` (`"audio"`) is loading.
+    fn mp_loading(&mut self, _kind: &str) -> bool {
+        false
+    }
+    /// `classifyAudio(samples, rate)`: the audio classifier asked (and loaded first, if it isn't).
+    fn mp_classify_audio(&mut self, _samples: &[f32], _rate: f64) -> Ticket {
+        0
+    }
+    /// The answer to `ticket` once it has one, told once: the categories, highest first, `None`
+    /// for nothing (`null`), or the message of the error it threw.
+    fn mp_audio_answer(&mut self, _ticket: Ticket) -> Option<Result<Option<Vec<AudioCategory>>, String>> {
+        Some(Err("MediaPipe isn't in this build".into()))
+    }
+    /// A frame starts: the loads that finished since land now.
+    fn mp_frame_start(&mut self) {}
+
     /// `updateOutputSurface(id, texture)` (services/output/surface.ts): what an output shows,
     /// once a frame, or `None` for no input. A window host draws it; a headless one keeps it.
     fn output_surface(&mut self, id: &str, texture: Option<&Value>) {
@@ -791,6 +837,13 @@ pub struct CvAnswer {
     pub width: f64,
     pub height: f64,
     pub extra: Map,
+}
+
+/// A class the MediaPipe audio classifier scored (`{ categoryName, score }`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct AudioCategory {
+    pub name: String,
+    pub score: f64,
 }
 
 /// A value as a native host prints it: text as it is, a number or `undefined` as `String()`
