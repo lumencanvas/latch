@@ -88,6 +88,12 @@ flows: reach-for-the-ball, boxy-waves, talking-head, talk-with-boxy; and vr-knoc
   Ayagami (Rust, wgpu, MIT/Apache, from scratch) runs the models; we add motions, expressions
   and poses (the report's correction). Six questions for a lawyer or vendor
   are at its end.
+- **Follow-up research** (`reports/Better libraries for native blockers.md`): 29 blockers re-checked,
+  4 removed, 18 shrunk, 7 unchanged (H.264/AAC patents, Pi 5 encode, 3DO, hardware-rendered cores,
+  Janus, Linux location). Bundleable cores for every EmulatorJS system but 3DO (mesen2, blastem,
+  MAME, geolith); basic-pitch-rs, stem-splitter-core, rten and usls cut the ML glue; Live2D
+  animation from Live2D's public CubismSpecs. Mocari is out (its author decompiled Cubism Core).
+  Twelve decisions for him are at its end.
 - **Next**: the report's build plan: signed `.app` packaging and a tolerance harness, then `ort`
   with the simple models, then a self-built libmediapipe.
 
