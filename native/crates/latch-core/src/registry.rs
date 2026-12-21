@@ -87,8 +87,9 @@ pub struct Ported {
     /// Why a recorded case can't replay it alone (it reads the flow it runs in, as Scene Morph
     /// reads the flow's scenes and nodes): the whole-flow recordings check it instead.
     pub by_flows: Option<&'static str>,
-    /// Why its own unit tests (`node.test.ts`) can't replay: they fake the library it runs on (a
-    /// mocked loader, a hand-made avatar). Its grid cases, stories and flows replay as usual.
+    /// Why its own unit tests (`node.test.ts` and any others beside it) can't replay: they fake the
+    /// library it runs on (a mocked loader or service, a hand-made avatar). Its grid cases, stories
+    /// and flows replay as usual.
     pub faked_tests: Option<&'static str>,
     /// An input whose object it changes in place (an avatar Alive or Look At turns): the nodes
     /// before it output that same object, so a flow's replay compares them as loosely as it.

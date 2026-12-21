@@ -152,8 +152,8 @@ fn replay() {
                 st.unported_frames += cases.iter().map(|c| c["frames"].as_array().map_or(0, Vec::len)).sum::<usize>();
                 continue;
             };
-            // Its own tests fake the library it runs on: nothing of the real one to compare.
-            if p.faked_tests.is_some() && source.ends_with("/node.test.ts") {
+            // Its own tests (any beside it) fake the library it runs on: nothing of the real one to compare.
+            if p.faked_tests.is_some() && source.starts_with("src/renderer/registry/") {
                 st.faked += cases.len();
                 continue;
             }

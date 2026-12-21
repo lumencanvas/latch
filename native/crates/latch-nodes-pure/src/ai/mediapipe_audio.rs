@@ -474,7 +474,8 @@ impl Node for MediapipeAudio {
     }
 }
 
-pub const NODES: &[Ported] = &[Ported::new::<MediapipeAudio>("mediapipe-audio")];
+pub const NODES: &[Ported] = &[Ported::new::<MediapipeAudio>("mediapipe-audio")
+    .faked_tests("they mock the MediaPipe service and AudioBufferService")];
 
 #[cfg(test)]
 mod tests {
