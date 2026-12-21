@@ -1,0 +1,107 @@
+name: libmediapipe
+
+# MediaPipe Tasks' C libraries (vision and audio) for the native host, built from source at the
+# release the web app runs (@mediapipe/tasks-vision 1.3.0), so native and browser run the same task
+# graphs. Built here rather than taken from PyPI's wheel: that one needs macOS 15
+# (objc_claimAutoreleasedReturnValue) and reportedly carries a usage logger the source doesn't.
+# The flags follow MediaPipe's own setup.py and mediapipe/tasks/c/BUILD at the tag. CPU only
+# (XNNPACK), as a Pi runs it.
+#
+# Runs when this file changes, or by hand. Each platform uploads an artifact with the libraries,
+# the C headers, MediaPipe's licence and SHA-256 sums; native/fetch-runtime.sh takes them from a
+# run.
+
+on:
+  push:
+    branches: [rust-rework]
+    paths: [.github/workflows/libmediapipe.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  MEDIAPIPE_TAG: v1.3.0
+  MEDIAPIPE_COMMIT: dd1d0716a979cc3c94803df6c65c0cde3c53726e
+  MACOS_MIN: '12.0'
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 360
+    concurrency:
+      group: libmediapipe-${{ matrix.key }}
+      cancel-in-progress: false
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { key: macos-arm64, name: macOS arm64, os: macos-15, ext: dylib }
+          - { key: linux-arm64, name: Linux arm64, os: ubuntu-24.04-arm, ext: so }
+          - { key: linux-x86_64, name: Linux x86_64, os: ubuntu-24.04, ext: so }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out MediaPipe at the pinned commit
+        run: |
+          git init -q mediapipe && cd mediapipe
+          git remote add origin https://github.com/google-ai-edge/mediapipe.git
+          git fetch -q --depth 1 origin "$MEDIAPIPE_COMMIT"
+          git checkout -q FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$MEDIAPIPE_COMMIT"
+          # A library under prebuilts/ would be copied instead of built (BUILD's genrules).
+          if [ -e mediapipe/tasks/c/prebuilts ]; then echo "::error::prebuilts present"; exit 1; fi
+          cat .bazelversion
+
+      - name: Bazel cache
+        uses: actions/cache@v6
+        with:
+          path: ~/bazel-disk
+          key: bazel-${{ matrix.key }}-${{ env.MEDIAPIPE_COMMIT }}-${{ github.run_id }}
+          restore-keys: bazel-${{ matrix.key }}-${{ env.MEDIAPIPE_COMMIT }}-
+
+      - name: Build
+        working-directory: mediapipe
+        run: |
+          flags=(-c opt --copt=-DNDEBUG --copt=-DLITERT_DISABLE_NPU --define=MEDIAPIPE_DISABLE_GPU=1
+                 --define=OPENCV=source --disk_cache="$HOME/bazel-disk" --verbose_failures)
+          if [ "${{ runner.os }}" = macOS ]; then
+            flags+=(--cpu=darwin_arm64 --macos_minimum_os="$MACOS_MIN" --host_macos_minimum_os="$MACOS_MIN")
+          fi
+          bazel build "${flags[@]}" \
+            //mediapipe/tasks/c:libmediapipe_tasks_vision.${{ matrix.ext }} \
+            //mediapipe/tasks/c:libmediapipe_tasks_audio.${{ matrix.ext }}
+
+      - name: Package
+        run: |
+          out="$PWD/libmediapipe-${{ matrix.key }}"
+          mkdir -p "$out/include"
+          for d in vision audio; do
+            f="mediapipe/bazel-bin/mediapipe/tasks/c/libmediapipe_tasks_$d.${{ matrix.ext }}"
+            cp "$f" "$out/"
+            chmod u+w "$out/libmediapipe_tasks_$d.${{ matrix.ext }}"
+          done
+          (cd mediapipe && find mediapipe/tasks/c -name '*.h' | cpio -pdm "$out/include" 2>/dev/null)
+          cp mediapipe/LICENSE "$out/LICENSE"
+          echo "$MEDIAPIPE_TAG $MEDIAPIPE_COMMIT" > "$out/VERSION"
+          cd "$out"
+          if [ "${{ runner.os }}" = macOS ]; then
+            strip -x *.dylib
+            for f in *.dylib; do otool -l "$f" | grep -A3 LC_BUILD_VERSION | grep minos; done
+            shasum -a 256 *.dylib > SHA256SUMS
+          else
+            strip --strip-unneeded *.so
+            shasum -a 256 *.so > SHA256SUMS
+          fi
+          # What we built must not phone home: no Clearcut logger in the exported or linked symbols.
+          if nm *.${{ matrix.ext }} 2>/dev/null | grep -i -q clearcut; then echo "::error::Clearcut symbols"; exit 1; fi
+          ls -la
+          cat SHA256SUMS
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: libmediapipe-${{ matrix.key }}
+          path: libmediapipe-${{ matrix.key }}
+          retention-days: 90

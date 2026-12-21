@@ -54,6 +54,8 @@ custom-nodes/*
 native/target/
 native/vectors/
 native/pixels/
+# Runtime files a native host loads (MediaPipe's library, models): fetched by native/fetch-runtime.sh
+native/runtime/
 
 # cargo-mutants runs
 native/mutants.out*/
