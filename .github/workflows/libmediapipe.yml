@@ -5,11 +5,11 @@ name: libmediapipe
 # graphs. Built here rather than taken from PyPI's wheel: that one needs macOS 15
 # (objc_claimAutoreleasedReturnValue) and reportedly carries a usage logger the source doesn't.
 # The flags follow MediaPipe's own setup.py and mediapipe/tasks/c/BUILD at the tag. CPU only
-# (XNNPACK), as a Pi runs it.
+# (XNNPACK), as a Pi runs it. OpenCV is the release MediaPipe pins, built static here and linked in.
 #
 # Runs when this file changes, or by hand. Each platform uploads an artifact with the libraries,
-# the C headers, MediaPipe's licence and SHA-256 sums; native/fetch-runtime.sh takes them from a
-# run.
+# the C headers, MediaPipe's and OpenCV's licences and SHA-256 sums; native/fetch-runtime.sh takes
+# them from a run.
 
 on:
   push:
@@ -23,6 +23,9 @@ permissions:
 env:
   MEDIAPIPE_TAG: v1.3.0
   MEDIAPIPE_COMMIT: dd1d0716a979cc3c94803df6c65c0cde3c53726e
+  # The OpenCV release MediaPipe's WORKSPACE builds from source at that commit, and its commit.
+  OPENCV_VERSION: 4.10.0
+  OPENCV_COMMIT: 71d3237a093b60a27601c20e9ee6c3e52154e8b1
   MACOS_MIN: '12.0'
 
 jobs:
@@ -72,17 +75,101 @@ jobs:
           key: bazel-${{ matrix.key }}-${{ env.MEDIAPIPE_COMMIT }}-${{ github.run_id }}
           restore-keys: bazel-${{ matrix.key }}-${{ env.MEDIAPIPE_COMMIT }}-
 
-      # OpenCV from source, linked in statically, as setup.py builds the wheel's library (its
-      # _modify_opencv_cmake_rule), so the libraries need only the OS and the C++ runtime.
+      # OpenCV, static, built here and linked in, so the libraries need only the OS, zlib and the
+      # C++ runtime. Not with --define=OPENCV=source: on macOS rules_foreign_cc's CMake can't link
+      # its test program through Apple's wrapped_clang, and its static linkopts name codec and
+      # FFmpeg libraries Ubuntu 24.04 doesn't have (libavresample). MediaPipe's modules, with the
+      # rule's settings, and nothing from outside: no image codecs, video backends, GUI, IPP or
+      # Carotene (the browser's WebAssembly build has none of them either).
+      - name: OpenCV cache
+        id: opencv-cache
+        uses: actions/cache@v6
+        with:
+          path: opencv-install
+          key: opencv-${{ env.OPENCV_COMMIT }}-static-${{ matrix.key }}-macos${{ env.MACOS_MIN }}-1
+
+      - if: steps.opencv-cache.outputs.cache-hit != 'true'
+        name: OpenCV
+        run: |
+          git init -q opencv-src && cd opencv-src
+          git remote add origin https://github.com/opencv/opencv.git
+          git fetch -q --depth 1 origin "$OPENCV_COMMIT"
+          git checkout -q FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$OPENCV_COMMIT"
+          cd ..
+          if [ "${{ runner.os }}" = macOS ]; then
+            platform=(-DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET="$MACOS_MIN")
+          else
+            platform=(-DCMAKE_C_COMPILER=clang-18 -DCMAKE_CXX_COMPILER=clang++-18)
+          fi
+          cmake -S opencv-src -B opencv-build "${platform[@]}" \
+            -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$PWD/opencv-install" \
+            -DCMAKE_INSTALL_LIBDIR=lib -DOPENCV_LIB_INSTALL_PATH=lib -DOPENCV_3P_LIB_INSTALL_PATH=lib/3rdparty \
+            -DOPENCV_INCLUDE_INSTALL_PATH=include -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+            -DBUILD_SHARED_LIBS=OFF -DOPENCV_SKIP_VISIBILITY_HIDDEN=ON \
+            -DBUILD_LIST=calib3d,core,features2d,highgui,imgcodecs,imgproc,video,videoio \
+            -DBUILD_TESTS=OFF -DBUILD_PERF_TESTS=OFF -DBUILD_EXAMPLES=OFF -DBUILD_opencv_apps=OFF \
+            -DBUILD_JAVA=OFF -DBUILD_opencv_python=OFF -DBUILD_opencv_python3=OFF -DOPENCV_SKIP_PYTHON_LOADER=ON \
+            -DOPENCV_GENERATE_PKGCONFIG=OFF -DENABLE_CCACHE=OFF -DCV_ENABLE_INTRINSICS=ON \
+            -DBUILD_ZLIB=OFF -DWITH_ITT=OFF -DWITH_OPENCL=OFF -DWITH_EIGEN=OFF -DWITH_IPP=OFF -DWITH_CAROTENE=OFF \
+            -DWITH_LAPACK=OFF -DWITH_TBB=OFF -DWITH_OPENMP=OFF -DWITH_PROTOBUF=OFF -DWITH_FLATBUFFERS=OFF \
+            -DWITH_JPEG=OFF -DWITH_PNG=OFF -DWITH_TIFF=OFF -DWITH_WEBP=OFF -DWITH_JASPER=OFF -DWITH_OPENJPEG=OFF \
+            -DWITH_OPENEXR=OFF -DWITH_AVIF=OFF -DWITH_SPNG=OFF -DWITH_IMGCODEC_HDR=OFF -DWITH_IMGCODEC_SUNRASTER=OFF \
+            -DWITH_IMGCODEC_PXM=OFF -DWITH_IMGCODEC_PFM=OFF \
+            -DWITH_FFMPEG=OFF -DWITH_GSTREAMER=OFF -DWITH_V4L=OFF -DWITH_1394=OFF -DWITH_AVFOUNDATION=OFF \
+            -DWITH_GTK=OFF -DWITH_QT=OFF -DWITH_COCOA=OFF -DWITH_VTK=OFF
+          cmake --build opencv-build -j "$(getconf _NPROCESSORS_ONLN)"
+          cmake --install opencv-build
+          find opencv-install/lib -name '*.a' | sort
+
+      # MediaPipe's @linux_opencv / @macos_opencv (meant for a system or Homebrew OpenCV) become the
+      # static build. The archives go in link order: GNU ld reads each once.
+      - name: Point MediaPipe at the OpenCV build
+        working-directory: mediapipe
+        run: |
+          prefix="$(cd ../opencv-install && pwd)"
+          srcs=()
+          for m in highgui videoio imgcodecs calib3d features2d flann video imgproc core; do
+            [ -f "$prefix/lib/libopencv_$m.a" ] && srcs+=("\"lib/libopencv_$m.a\"")
+          done
+          printf '%s\n' "${srcs[@]}" | grep -q libopencv_core.a || { echo "::error::no libopencv_core.a"; exit 1; }
+          while IFS= read -r a; do srcs+=("\"${a#"$prefix"/}\""); done < <(find "$prefix/lib" -path '*3rdparty*' -name '*.a' | sort)
+          if [ "${{ runner.os }}" = macOS ]; then
+            repo=macos_opencv; file=opencv_macos.BUILD; linkopts='"-lz"'
+          else
+            repo=linux_opencv; file=opencv_linux.BUILD; linkopts='"-lz", "-ldl", "-lpthread"'
+          fi
+          cat > "third_party/$file" <<EOF
+          cc_library(
+              name = "opencv",
+              srcs = [$(IFS=,; echo "${srcs[*]}")],
+              hdrs = glob(["include/opencv2/**/*.h*"]),
+              includes = ["include/"],
+              linkopts = [$linkopts],
+              linkstatic = 1,
+              visibility = ["//visibility:public"],
+          )
+          EOF
+          cat "third_party/$file"
+          python - "$repo" "$prefix" <<'EOF'
+          import pathlib, re, sys
+          repo, prefix = sys.argv[1:]
+          ws = pathlib.Path("WORKSPACE")
+          rule = re.compile(r'(new_local_repository\(\s*name = "%s",.*?\bpath = )"[^"]*"' % re.escape(repo), re.S)
+          text, n = rule.subn(lambda m: m.group(1) + '"%s"' % prefix, ws.read_text(), count=1)
+          if n != 1:
+              sys.exit("no %s in WORKSPACE" % repo)
+          ws.write_text(text)
+          EOF
+          grep -n -A6 "name = \"$repo\"" WORKSPACE
+
       # The per-domain cc_binary targets themselves: their lib*.so copies clash with the
       # cc_binary's own output under Bazel 7.7.
       - name: Build
         working-directory: mediapipe
         run: |
-          sed -i.orig 's/OPENCV_SHARED_LIBS = True/OPENCV_SHARED_LIBS = False/' third_party/BUILD
-          grep -q 'OPENCV_SHARED_LIBS = False' third_party/BUILD
           flags=(-c opt --copt=-DNDEBUG --copt=-DLITERT_DISABLE_NPU --define=MEDIAPIPE_DISABLE_GPU=1
-                 --define=OPENCV=source --nobuild_runfile_links --jobs=auto
+                 --nobuild_runfile_links --jobs=auto
                  --repo_env=HERMETIC_PYTHON_VERSION=3.12 --action_env=PYTHON_BIN_PATH="$(which python)"
                  --disk_cache="$HOME/bazel-disk" --verbose_failures)
           if [ "${{ runner.os }}" = macOS ]; then
@@ -111,7 +198,8 @@ jobs:
           done
           (cd mediapipe && find mediapipe/tasks/c -name '*.h' | cpio -pdm "$out/include" 2>/dev/null)
           cp mediapipe/LICENSE "$out/LICENSE"
-          echo "$MEDIAPIPE_TAG $MEDIAPIPE_COMMIT" > "$out/VERSION"
+          cp opencv-src/LICENSE "$out/LICENSE.opencv" 2>/dev/null || curl -fsSL "https://raw.githubusercontent.com/opencv/opencv/$OPENCV_COMMIT/LICENSE" -o "$out/LICENSE.opencv"
+          printf 'mediapipe %s %s\nopencv %s %s\n' "$MEDIAPIPE_TAG" "$MEDIAPIPE_COMMIT" "$OPENCV_VERSION" "$OPENCV_COMMIT" > "$out/VERSION"
           cd "$out"
           if [ "${{ runner.os }}" = macOS ]; then
             strip -x *.dylib
