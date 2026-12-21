@@ -14,8 +14,8 @@ use latch_core::gfx::{
 use latch_core::input::{KeyEvent, PointerFrame, PointerState, shadertoy_mouse};
 use latch_core::net::{
     AiEndpoint, AudioCategory, BleDevice, BleEvent, BleValue, BleWrite, ChatStep, Connection, DomError, Fetched,
-    Gamepad, Http, Listener, Message, MidiEvent, MidiPort, Mqtt, Net, Reply, Request, SerialEvent, SerialIo,
-    SerialPortInfo, Settled, Socket, SocketEvent, Status, StoreRead, Ticket,
+    Gamepad, Http, Listener, Message, MidiEvent, MidiPort, Mqtt, Net, PoseResult, Reply, Request, SerialEvent,
+    SerialIo, SerialPortInfo, Settled, Socket, SocketEvent, Status, StoreRead, Ticket,
 };
 use latch_core::net::{
     Camera, CameraAsk, CvAnswer, CvStatus, DeckEvent, DeckInfo, DecodedAudio, PickedFile, Picture, PictureLoad,
@@ -129,6 +129,10 @@ pub struct RecordedNet {
     /// The MediaPipe loads that landed as this frame began, for the recording's `mpLanded` to
     /// confirm.
     mp_landed: usize,
+    /// fakeCamera.ts `cameraClock`: the frame's time in seconds (a story's `t`, a flow's `now`), and
+    /// the frames a camera delivers a second (`camFps`, a story's).
+    camera_clock: f64,
+    camera_fps: Option<f64>,
     /// A flow's run: the site's files (public/), which three's loaders get at once.
     pub site: Option<std::path::PathBuf>,
     /// 3D draws in the case (`three_render`).
@@ -530,9 +534,21 @@ fn text(j: &J) -> String {
 
 impl RecordedNet {
     /// Apply a frame's `net.before` (none when it has no `net`).
+    /// fakeCamera.ts `cameraTime()`: when the cameras' newest frame was taken.
+    fn camera_time(&self) -> f64 {
+        super::mediapipe::camera_time(self.camera_clock, self.camera_fps.unwrap_or(super::mediapipe::CAMERA_FPS))
+    }
+
+    /// flows.test.ts's scene: three people in view of every camera, as the flows recorder puts them.
+    pub fn flow_scene(&mut self) {
+        self.mp.bodies = vec![[0.34, 0.56, 0.26], [0.66, 0.52, 0.22], [0.5, 0.47, 0.16]];
+    }
+
     /// The audio context's clock (`currentTime`): the frame's time, as the fake's is.
     pub fn set_audio_time(&mut self, t: f64) {
         self.audio_time = t;
+        // net.test.ts sets the camera's clock with the audio's.
+        self.camera_clock = t;
         // fakeAudio.ts `TapNode.advance`: each block finished since, posted when something fed it.
         let due = (t * SAMPLE_RATE / TAP_BLOCK as f64).floor();
         let names: Vec<String> = self.taps.keys().cloned().collect();
@@ -895,6 +911,15 @@ impl RecordedNet {
                 self.worklet_posts.entry(text(&w[0])).or_default().push(decode(&w[1]).unwrap());
             } else if let Some(m) = e.get("mpLoadFail") {
                 self.mp.load_fail = m.as_str().map(str::to_owned);
+            } else if let Some(fps) = e.get("camFps") {
+                self.camera_fps = Some(fps.as_f64().expect("a frame rate"));
+            } else if let Some(b) = e.get("mpBodies") {
+                self.mp.bodies = b
+                    .as_array()
+                    .expect("bodies")
+                    .iter()
+                    .map(|b| std::array::from_fn(|k| b[k].as_f64().expect("a body's number")))
+                    .collect();
             } else if let Some(n) = e.get("mpLoadFrames") {
                 self.mp.load_frames = Some(index(n) as u32);
             } else if let Some(n) = e.get("mpLanded") {
@@ -1354,6 +1379,29 @@ impl Net for RecordedNet {
 
     fn mp_audio_answer(&mut self, ticket: Ticket) -> Option<Result<Option<Vec<AudioCategory>>, String>> {
         self.mp.answer(ticket)
+    }
+
+    fn mp_detect_pose(
+        &mut self,
+        video: &Value,
+        timestamp_ms: f64,
+        max_people: u32,
+    ) -> Result<Option<PoseResult>, String> {
+        let mut calls = std::mem::take(&mut self.calls);
+        let camera_time = self.camera_time();
+        let found = self.mp.detect_pose(video, timestamp_ms, max_people, camera_time, &mut calls);
+        self.calls = calls;
+        found
+    }
+
+    fn video_time(&mut self, video: &Value) -> Option<f64> {
+        // A fake camera's `currentTime`: its newest frame's.
+        super::mediapipe::video_handle(video).map(|_| self.camera_time())
+    }
+
+    fn frame(&mut self, now_ms: f64) {
+        // flows.test.ts sets the camera's clock to each frame's.
+        self.camera_clock = now_ms / 1000.0;
     }
 
     fn mp_frame_start(&mut self) {

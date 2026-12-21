@@ -1,14 +1,17 @@
 //! The AI nodes: retrieval over embeddings, EEG Classify, which trains its own small model, Text
-//! to Speech's system voice (the host's), and the Audio Classifier, whose model is the host's
-//! MediaPipe.
+//! to Speech's system voice (the host's), and the Audio Classifier and Pose, whose models are the
+//! host's MediaPipe.
 
 use latch_core::registry::Ported;
 
 pub mod audio_buffer;
 pub mod eeg_classify;
 pub mod mediapipe_audio;
+pub mod mediapipe_pose;
+pub mod people;
 pub mod rag;
 pub mod text_to_speech;
 pub mod vector_store;
 
-pub const NODES: &[&[Ported]] = &[rag::NODES, eeg_classify::NODES, text_to_speech::NODES, mediapipe_audio::NODES];
+pub const NODES: &[&[Ported]] =
+    &[rag::NODES, eeg_classify::NODES, text_to_speech::NODES, mediapipe_audio::NODES, mediapipe_pose::NODES];

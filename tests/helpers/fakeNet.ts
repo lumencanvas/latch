@@ -516,7 +516,12 @@ export class FakeNet {
         this.before.push(e)
         continue
       }
-      if (this.scriptConduyt(e) || this.scriptBluetooth(e) || this.scriptGamepads(e) || this.cameras.script(e)) continue
+      if (this.scriptConduyt(e) || this.scriptBluetooth(e) || this.scriptGamepads(e)) continue
+      if (this.cameras.script(e)) {
+        // A camera's frame rate is a fact the replay needs; asks show in their outcomes.
+        if ('camFps' in e) this.before.push(e)
+        continue
+      }
       if (this.gfx.script(e)) {
         // A story texture's size is a fact the replay needs; the rest show in the calls' outcomes.
         if ('texture' in e || 'textureUpload' in e) this.before.push(e)
@@ -761,6 +766,8 @@ export class FakeNet {
       this.mp.loadFrames = e.mpLoadFrames
     } else if ('mpLanded' in e) {
       throw new Error('story: MediaPipe loads are logged by the fake, not scripted')
+    } else if ('mpBodies' in e) {
+      this.mp.bodies = e.mpBodies
     } else if ('captureRefuse' in e) {
       this.audio.captureRefusal = e.captureRefuse
     } else if ('micRefuse' in e) {

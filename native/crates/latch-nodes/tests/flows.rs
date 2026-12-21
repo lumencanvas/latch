@@ -49,6 +49,7 @@ fn replay_flows() {
         // them.
         let mut net = common::net::RecordedNet::default();
         net.site = Some(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../public"));
+        net.flow_scene();
         let store_settled = std::sync::Arc::clone(&net.flow_store_settled);
         engine.set_net(Box::new(net));
         if let Some(origin) = rec["dateOrigin"].as_f64() {

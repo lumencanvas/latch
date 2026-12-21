@@ -11,10 +11,29 @@
  * (`HAVE_ENOUGH_DATA`) once it has a stream; its `play()` resolves at once. What it shows is the
  * camera's business: fakeGfx logs each upload of it into a texture (`gfxVideo`) and fakeCanvas each
  * draw of it, and a read of a canvas it was drawn on is noise, as any drawn canvas's is.
+ *
+ * Its `currentTime` is the camera's newest frame: cameras deliver 30 a second on the recorders'
+ * clock (`setCameraClock`, the frame's time), or as many as a story says (`{ camFps: n }`), so it
+ * stands still between two of them.
  */
 import type { NetCall, NetEvent } from './vectorFormat'
 
 const HANDLE = Symbol.for('latch.handle')
+
+/** Frames a camera delivers a second, unless a story says. */
+export const CAMERA_FPS = 30
+let cameraFps = CAMERA_FPS
+let cameraClock = 0
+
+/** The recorders' clock for the cameras, in seconds: the frame's time. */
+export function setCameraClock(t: number): void {
+  cameraClock = t
+}
+
+/** When a camera's newest frame was taken, in seconds: what a `<video>` playing it says it's at. */
+export function cameraTime(): number {
+  return Math.floor(cameraClock * cameraFps) / cameraFps
+}
 
 /** What a node asked for, as the fake logs it: the ideal size and the device, which `exact` says how it was asked for. */
 interface Ask {
@@ -82,16 +101,34 @@ export class FakeCameras {
 
   constructor(private readonly log: (c: NetCall) => void) {}
 
+  /** A story's own `<video>`s (`{ $video: [w, h] }`), one per size. */
+  private videos = new Map<string, HTMLVideoElement>()
+
   reset(): void {
     this.size = null
     this.fail = null
     this.n = 0
+    this.videos.clear()
+    cameraClock = 0
+    cameraFps = CAMERA_FPS
+  }
+
+  /** A `<video>` playing a w × h camera, as an upstream Webcam's output: made unlogged, once a story. */
+  video(w: number, h: number): HTMLVideoElement {
+    let v = this.videos.get(`${w}x${h}`)
+    if (!v) {
+      v = document.createElement('video')
+      v.srcObject = new FakeStream(++this.n, w, h, this.log) as unknown as MediaStream
+      this.videos.set(`${w}x${h}`, v)
+    }
+    return v
   }
 
   /** A camera script event (not logged: each ask's outcome is). False for any other event. */
   script(e: NetEvent): boolean {
     if ('camera' in e) this.size = e.camera
     else if ('cameraFail' in e) this.fail = e.cameraFail
+    else if ('camFps' in e) cameraFps = e.camFps
     else return false
     return true
   }
@@ -120,7 +157,7 @@ export class FakeCameras {
  */
 export function installFakeVideo(): () => void {
   const proto = HTMLVideoElement.prototype
-  const keys = ['srcObject', 'play', 'videoWidth', 'videoHeight', 'readyState'] as const
+  const keys = ['srcObject', 'play', 'videoWidth', 'videoHeight', 'readyState', 'currentTime'] as const
   const saved = keys.map((k) => [k, Object.getOwnPropertyDescriptor(proto, k) ?? Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, k)] as const)
   const sources = new WeakMap<HTMLVideoElement, unknown>()
   Object.defineProperty(proto, 'srcObject', {
@@ -144,6 +181,17 @@ export function installFakeVideo(): () => void {
   Object.defineProperty(proto, 'videoWidth', { configurable: true, get(this: HTMLVideoElement) { return fakeVideoSize(this)[0] } })
   Object.defineProperty(proto, 'videoHeight', { configurable: true, get(this: HTMLVideoElement) { return fakeVideoSize(this)[1] } })
   Object.defineProperty(proto, 'readyState', { configurable: true, get(this: HTMLVideoElement) { return videoStream.has(this) ? 4 : 0 } })
+  // A camera's newest frame; any other video (a file playing) keeps happy-dom's own.
+  const time = saved.find(([k]) => k === 'currentTime')?.[1]
+  Object.defineProperty(proto, 'currentTime', {
+    configurable: true,
+    get(this: HTMLVideoElement) {
+      return videoStream.has(this) ? cameraTime() : (time?.get?.call(this) as number | undefined) ?? 0
+    },
+    set(this: HTMLVideoElement, v: number) {
+      if (!videoStream.has(this)) time?.set?.call(this, v)
+    },
+  })
   return () => {
     for (const [k, d] of saved) {
       if (d) Object.defineProperty(proto, k, d)

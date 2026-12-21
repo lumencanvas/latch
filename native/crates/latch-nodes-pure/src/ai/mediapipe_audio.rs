@@ -267,10 +267,14 @@ struct Asked {
     threshold: Value,
 }
 
-/// The AI module's state that the Audio Classifier keeps (registry/ai/shared.ts).
+/// The AI module's state (registry/ai/shared.ts) as the ported AI nodes keep it, the Audio
+/// Classifier's and the rest of `nodeCache`; cleared on Stop, and a node's part when it's deleted.
 #[derive(Default)]
 pub struct AiModule {
-    /// `nodeCache`: each node's `:summary`, `:error` (set) and `:connectFailed` (the source).
+    /// `nodeCache`, the rest: what a node last found, by `id:name` (Pose's `:landmarks`…).
+    values: HashMap<String, Value>,
+    /// `nodeCache`: each Audio Classifier's `:summary`, `:error` (set) and `:connectFailed` (the
+    /// source).
     summaries: HashMap<String, Summary>,
     errors: HashMap<String, String>,
     failed: HashMap<String, String>,
@@ -287,6 +291,23 @@ pub struct AiModule {
 }
 
 impl AiModule {
+    /// `getCached(key, …)`: what's kept under `key`, if anything.
+    pub fn cached(&self, key: &str) -> Option<&Value> {
+        self.values.get(key)
+    }
+
+    /// `setCached(key, value)`.
+    pub fn set_cached(&mut self, key: String, value: Value) {
+        self.values.insert(key, value);
+    }
+
+    /// `clearCached(id, ...names)`: those of the node's results forgotten.
+    pub fn clear_cached(&mut self, id: &str, names: &[&str]) {
+        for name in names {
+            self.values.remove(&format!("{id}:{name}"));
+        }
+    }
+
     /// `getAudioClassifierState(id)`: made on first use.
     fn classifier(&mut self, id: &str) -> &mut Classifier {
         let i = match self.classifiers.iter().position(|(k, _)| k == id) {
@@ -386,6 +407,7 @@ impl Shared for AiModule {
             state.service.disconnect(net);
         }
         self.classifiers.clear();
+        self.values.clear();
         self.summaries.clear();
         self.errors.clear();
         self.failed.clear();
@@ -395,6 +417,7 @@ impl Shared for AiModule {
     /// `gcAIState`: what removed nodes kept. A cache key's node is the key up to its first colon.
     fn gc(&mut self, valid: &dyn Fn(&str) -> bool, net: &mut dyn Net) {
         let keyed = |id: &String| valid(id.split(':').next().unwrap_or(id));
+        self.values.retain(|key, _| keyed(key));
         self.summaries.retain(|id, _| keyed(id));
         self.errors.retain(|id, _| keyed(id));
         self.failed.retain(|id, _| keyed(id));

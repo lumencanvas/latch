@@ -48,7 +48,7 @@ import 'conduyt-js/modules/oled'
 import 'conduyt-js/modules/stepper'
 import boardSpec from '@/registry/conduyt/conduyt-board/node'
 import { installFakeCanvas } from '../../helpers/fakeCanvas'
-import { installFakeVideo } from '../../helpers/fakeCamera'
+import { installFakeVideo, setCameraClock } from '../../helpers/fakeCamera'
 import { installFakeImage } from '../../helpers/fakeImage'
 import { Objects3d } from '../../helpers/grid3d'
 
@@ -535,6 +535,7 @@ describe.skipIf(!recorder)('network stories', () => {
             if (timersAt !== undefined && bluetooth) await settle()
             timersAt = t * 1000
             fake.audio.time = t
+            setCameraClock(t)
             fake.audio.tickClocks()
             if (step.stop) {
               await settle()
@@ -567,11 +568,13 @@ describe.skipIf(!recorder)('network stories', () => {
             // `{ $bleDevice: id }`: the scripted device, as a BLE Scanner's output hands it on.
             // `{ $texture: name }`: a story texture, as an upstream visual node's output.
             // `{ $grid3d: kind }`: the story's three.js object of that kind, as the grid's.
+            // `{ $video: [w, h] }`: a camera's `<video>`, as an upstream Webcam's output.
             const inputs = Object.fromEntries(Object.entries(step.inputs ?? {}).map(([k, v]) => {
               const id = (v as { $bleDevice?: string } | null)?.$bleDevice
               const tex = (v as { $texture?: string } | null)?.$texture
               const sound = (v as { $audio?: string } | null)?.$audio
-              return [k, id !== undefined ? fake.bleWired(id) : tex !== undefined ? fake.gfx.texture(tex) : sound !== undefined ? fake.audio.source(sound) : objects.resolve(v)]
+              const video = (v as { $video?: [number, number] } | null)?.$video
+              return [k, id !== undefined ? fake.bleWired(id) : tex !== undefined ? fake.gfx.texture(tex) : sound !== undefined ? fake.audio.source(sound) : video !== undefined ? fake.cameras.video(...video) : objects.resolve(v)]
             }))
             const beforeId = `${nodeId}-before`
             const paired = step.board

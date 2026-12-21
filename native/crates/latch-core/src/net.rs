@@ -792,6 +792,24 @@ pub trait Net: Send {
     }
     /// A frame starts: the loads that finished since land now.
     fn mp_frame_start(&mut self) {}
+    /// `mediaPipeService.detectPose(video, timestampMs, maxPeople)`: the pose landmarker's look at
+    /// the `<video>`'s newest frame, looking for up to `max_people`. A frame time more than 100 ms
+    /// before the last resets the landmarker, and it's loaded first if it isn't, in this call: the
+    /// engine awaits the node. `Ok(None)`: nothing to look at (not a playing video); `Err`: the
+    /// load failed, with why.
+    fn mp_detect_pose(
+        &mut self,
+        _video: &Value,
+        _timestamp_ms: f64,
+        _max_people: u32,
+    ) -> Result<Option<PoseResult>, String> {
+        Err("MediaPipe isn't in this build".into())
+    }
+    /// A `<video>`'s `currentTime`, in seconds: a camera's, when its newest frame was taken.
+    /// `None` for anything that isn't a video (`undefined`).
+    fn video_time(&mut self, _video: &Value) -> Option<f64> {
+        None
+    }
 
     /// `updateOutputSurface(id, texture)` (services/output/surface.ts): what an output shows,
     /// once a frame, or `None` for no input. A window host draws it; a headless one keeps it.
@@ -844,6 +862,55 @@ pub struct CvAnswer {
 pub struct AudioCategory {
     pub name: String,
     pub score: f64,
+}
+
+/// A MediaPipe landmark: 0–1 of the image (z in about the same scale), or metres for a world
+/// landmark. `presence` only where the model gives one (Pose's).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MpLandmark {
+    pub x: f64,
+    pub y: f64,
+    pub z: f64,
+    pub visibility: f64,
+    pub presence: Option<f64>,
+}
+
+/// The pose landmarker's look: each body found, in MediaPipe's order, as 33 landmarks in the
+/// image and 33 in the world.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct PoseResult {
+    pub landmarks: Vec<Vec<MpLandmark>>,
+    pub world_landmarks: Vec<Vec<MpLandmark>>,
+}
+
+/// The MediaPipe service's `checkTimestampReset`, per task: a frame time more than 100 ms before
+/// the last means playback restarted (the task is reset); otherwise the time is made to rise.
+#[derive(Debug, Default)]
+pub struct MpTimestamps {
+    last: Vec<(&'static str, f64)>,
+}
+
+impl MpTimestamps {
+    /// The time to hand the task, and whether the task must be reset first.
+    pub fn check(&mut self, task: &'static str, timestamp: f64) -> (f64, bool) {
+        let at = self.last.iter().position(|(t, _)| *t == task);
+        let last = at.map_or(0.0, |i| self.last[i].1);
+        let (safe, reset) = if timestamp < last - 100.0 {
+            (timestamp, true)
+        } else {
+            (latch_value::number::js_max(timestamp, last + 1.0), false)
+        };
+        match at {
+            Some(i) => self.last[i].1 = safe,
+            None => self.last.push((task, safe)),
+        }
+        (safe, reset)
+    }
+
+    /// `dispose(task)`'s part: the task's last time forgotten.
+    pub fn forget(&mut self, task: &str) {
+        self.last.retain(|(t, _)| *t != task);
+    }
 }
 
 /// A value as a native host prints it: text as it is, a number or `undefined` as `String()`
@@ -1452,6 +1519,22 @@ impl DialThrottle {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_task_frame_time_rises_and_a_restart_resets_it() {
+        let mut t = MpTimestamps::default();
+        assert_eq!(t.check("pose", 1000.0), (1000.0, false));
+        // the same frame time again, or a little back (jitter): a millisecond on
+        assert_eq!(t.check("pose", 1000.0), (1001.0, false));
+        assert_eq!(t.check("pose", 950.0), (1002.0, false));
+        // more than 100 ms back: playback restarted
+        assert_eq!(t.check("pose", 16.0), (16.0, true));
+        assert_eq!(t.check("pose", 33.0), (33.0, false));
+        // each task its own
+        assert_eq!(t.check("face", 5.0), (5.0, false));
+        t.forget("pose");
+        assert_eq!(t.check("pose", 10.0), (10.0, false));
+    }
 
     struct Fake {
         status: Status,

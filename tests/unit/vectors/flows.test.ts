@@ -64,7 +64,7 @@ import { FakeCv } from '../../helpers/fakeCv'
 import { FakeMediaPipe } from '../../helpers/fakeMediaPipe'
 import { resetOpenCVNodeDisposal } from '@/engine/executors/opencv'
 import { installFakeCanvas } from '../../helpers/fakeCanvas'
-import { FakeCameras, installFakeVideo } from '../../helpers/fakeCamera'
+import { FakeCameras, installFakeVideo, setCameraClock } from '../../helpers/fakeCamera'
 import { FakeImages, installFakeImage } from '../../helpers/fakeImage'
 import { FakeAudio, landWorkletModules } from '../../helpers/fakeAudio'
 import { FakeThree } from '../../helpers/fakeThree'
@@ -408,6 +408,8 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
     threes.fake.reset()
     flowCv.reset()
     flowMp.reset()
+    // Three people in front of the camera, the nearest on the left (the native replay's too).
+    flowMp.bodies = [[0.34, 0.56, 0.26], [0.66, 0.52, 0.22], [0.5, 0.47, 0.16]]
     // A run starts with Play, whose start hook clears the OpenCV nodes' disposed guard; the flows
     // here aren't started, so the last flow's Stop would keep this one's nodes (the same ids)
     // flagged, and their answers dropped.
@@ -571,6 +573,7 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
         if (flowCv.land()) for (let i = 0; i < 20; i++) await Promise.resolve()
         // The MediaPipe loads due, and what waited on them.
         if (flowMp.land()) for (let i = 0; i < 20; i++) await Promise.resolve()
+        setCameraClock(clock / 1000)
         await engine.executeFrame()
         // LATCH's own worklet modules finish loading after the frame (fakeAudio.ts).
         await landWorkletModules()
