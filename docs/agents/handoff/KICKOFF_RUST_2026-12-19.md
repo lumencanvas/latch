@@ -48,21 +48,19 @@ cargo, and don't touch the vectors.
   wgpu device. Pixel check: `tests/pixels/three.ts` (Chrome; `receiver.mjs` on :5298,
   `npm run dev`) against `tests/pixels3d.rs`. Every 3D gallery flow but Sound City draws whole.
 
-## What's left: 41 nodes, each waiting on one of his calls
-`native/unported.json` lists each with what it waits on; a port moves its id from there to
-`native/ported.json` (the unported test fails until it does).
-1. **Models (24 nodes, most remaining flows)**: the runtime for transformers.js, onnxruntime and
-   MediaPipe models (`ort` + LiteRT proposed). mediapipe-audio alone finishes 6 flows,
-   depth-estimation 3, mediapipe-face 3.
-2. **FFmpeg (10)**: its 5 nodes, video player, the two recorders, CLASP video: ship an LGPL
-   binary or fetch it on first use.
-3. **Emulator**: fetching GPL cores on first use.
-4. **Live2D**: the Cubism SDK (his download).
-5. **Screen capture, location**: macOS permission prompts.
-Agent, Device Motion and Texture Display are proposed browser only (`BROWSER_ONLY_2026-12-16.md`,
-which also proposes the emulator, location and screen capture; his call on that list). Smaller open items: Remember in Character
-Chat natively (needs an embedding model, so item 1), Render 3D's depth (Include Depth is broken in
-the app itself), the upstream three.c PRs and Actions on the fork.
+## What's left: 41 nodes, routes chosen (2026-12-20)
+`native/unported.json` names each node's route; a port moves its id to `native/ported.json` (the
+unported test fails until it does). His calls: bundle everything on desktop, fetch on web; nothing
+browser only; one-maintainer open source is fine; the app stays non-commercial. Order, by flows:
+1. **MediaPipe** (audio 10 flows, pose 8, face 6, hand 3): the C API at 1.3.0, the browser's
+   release. Audio Classifier first.
+2. **Depth, YOLO** (4 and 3 flows): `ort` on the same ONNX files.
+3. **Live2D** (3 flows): Ayagami plus our own animation player.
+4. The other models, FFmpeg and media, the emulator, then capture, location, motion, XR, Agent,
+   Texture Display.
+A model node gets two checks: its logic replayed exactly against a recorder fake's answers, and
+the native model against the browser's within a tolerance (a Chrome harness). This Mac is macOS
+12.7: macOS 14+ routes build here but can't run.
 
 ## Tell him at the end
 The Depth to 3D control bug, the radial-gradient recorder gap, the Audio Player quirks, the

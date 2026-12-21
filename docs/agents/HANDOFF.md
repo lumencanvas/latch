@@ -6,6 +6,45 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-20 (late): his calls on the last 41, the routes chosen, MediaPipe first (branch `rust-rework`)
+
+**His calls (this session, his words in memory `packaging-decision`):** the desktop app bundles
+everything (FFmpeg, models, emulator cores); the web build fetches on first use; nothing stays
+browser only; one-maintainer open-source projects are fine ("if it works it works"); licences
+aren't his concern but prefer open source and check each works; **the app stays non-commercial**,
+so non-commercial cores may ship.
+
+**Research** (`docs/agents/reports/`, notes in `research_notes/`): *Native routes for browser only
+nodes* (every node has a native route) and *Better libraries for native blockers* (29 blockers
+re-checked: 4 removed, 18 shrunk, 7 unchanged). Live2D needs no Cubism SDK (Ayagami); Mocari is out
+(its author decompiled Cubism Core).
+
+**Routes chosen** (each in `native/unported.json`):
+- MediaPipe (7 nodes, gating 27 of the 32 flows left): its official C API at the browser's own
+  release, 1.3.0 (PyPI's `mediapipe` wheels carry `libmediapipe`, macOS 11+ arm64 and Linux
+  aarch64), loaded at run time. Build it from source in CI before shipping (the prebuilt one
+  reportedly logs usage; unverified).
+- transformers.js models: `ort` on the same ONNX files; basic-pitch-rs, stem-splitter-core, rten
+  and usls as sources. Text to Image stays Janus for parity until its loop proves impractical
+  (then stable-diffusion.cpp).
+- Emulator: a libretro frontend, one helper process per core, EmulatorJS's own pinned cores.
+- Live2D: Ayagami plus our own motion/expression/pose player from CubismSpecs.
+- FFmpeg: LGPL build (vcpkg on macOS); AVPlayer playback; platform encoders; VP8/VP9 over CLASP.
+
+**How a model node is checked** (MediaPipe's vision tasks need WebGL, so the recorder can't run
+them as it runs opencv.js): (1) the node's own logic replays exactly against the model answers a
+recorder fake gave (`mp*` calls, as `cv*` are); (2) the native model is checked against the
+browser's within a tolerance, on fixture inputs, by a Chrome harness (as `tests/pixels/` checks
+3D).
+
+**Audit:**
+- This Mac is an M1 on **macOS 12.7**: ScreenCaptureKit's picker and AirPods motion (14+) and
+  Vision Pro remote rendering (26) can be built here but not run.
+- **App bug for main** (a fix branch, his merge): MediaPipe's models load from `/latest/` URLs
+  with no hash, while its WASM is pinned by SHA-256 (`runtimePins.ts`). An upstream model update
+  changes the app silently; bundled copies need fixed versions anyway.
+- Scratchpad cleared of old checks (60 → 20 MB); no build output left.
+
 ## 2026-12-20: avatars natively: Avatar, Alive, Motion, Reach, Look At, Lip Sync (branch `rust-rework`)
 
 367 of 408 nodes native (avatar, avatar-presence, avatar-motion, reach, lip-sync, speech-actions,
