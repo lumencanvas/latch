@@ -6,6 +6,86 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-20 (night): MediaPipe built from source; its audio, pose, face and hand tasks natively; the Function node's OffscreenCanvas (branch `rust-rework`)
+
+371 of 408 nodes native (mediapipe-audio, -pose, -face, -hand); 94 of 111 flows replay natively,
+new: voice-costume, clap-on-clap-off, whistle-lift, quiet-when-we-talk, what-the-room-hears,
+skeleton-hud, bubble-garden, snow-angels, face-glitch, hand-tracking, mirror-me, air-harp,
+face-choir, mouth-voice, hand-3d. Three flows have every node ported but wait, in
+`native/flows-waiting.json` (the flows recorder skips them, the coverage report lists them apart):
+merry-main-street and cookie-clash, whose Village node walks and changes the street's three.js
+scene, which QuickJS only gets as data; mouth-voice-calibrated, for the tongue reading (below).
+
+- **libmediapipe from source** (`.github/workflows/libmediapipe.yml`): 1.3.0's C API by Bazel for
+  macOS arm64 (deployment target 12.0), Linux x86_64 and arm64, all green in run 50709251050.
+  OpenCV 4.10.0 is built by us first (static; only the modules MediaPipe links; codecs, GUI, IPP,
+  Carotene, Eigen, LAPACK off), since rules_foreign_cc's OpenCV failed in `wrapped_clang` on macOS
+  and the Linux static linkopts named libraries that aren't there. The macOS build is `minos 12.0`,
+  links only system libraries, loads here (12.7.4) and exports every task's C API (all 11 vision
+  tasks, the audio classifier and embedder). `native/fetch-runtime.sh` fetches the host's build
+  into `native/runtime/libmediapipe/<platform>/`, with the run and each library's SHA-256 pinned;
+  the artifacts last until 2027-03-21, so a release asset would be the durable home (his call).
+  The PyPI wheel's prebuilt (macOS 15 only) is gone from `native/runtime/`.
+- **The recorders' MediaPipe** (`tests/helpers/fakeMediaPipe.ts`): the service's shape (awaits,
+  `isLoading`, a caller during a load answered with nothing, `checkTimestampReset`, `setOptions`
+  for the number of poses). The audio classifier is YAMNet in stand-in (xorshift32 from the
+  samples' FNV-1a). The landmarkers find a story's bodies (`mpBodies`): standing BlazePose figures
+  swaying with the camera's clock; the first body's face (a jittered lattice of 478 points, 52
+  blendshapes moving with the clock, a head matrix from a quaternion, so no trig and native makes
+  the same bits); the first two hands, each shaped as a gesture that changes every 1.5 s. Every
+  answer is logged (`mpClassifyAudio`, `mpDetectPose`, `mpDetectFace`, `mpDetectHands`, `mpLoad`,
+  `mpClose`, `mpSetOptions`); `tests/common/mediapipe.rs` works the same answers out natively. The
+  recorder refuses a frame time going back, so no story reaches a task's reset; `MpTimestamps`
+  has a unit test for it.
+- **Camera clock**: a camera `<video>`'s `currentTime` is now its newest frame's (30 a second on
+  the frame's time, or a story's `camFps`), so Pose's wait for a new frame is checked.
+- **Audio Classifier**: 456 of 456 frames exact; its five flows exact (what-the-room-hears within
+  tolerance downstream).
+- **Pose** (`latch-nodes-pure/src/ai/mediapipe_pose.rs`, `people.rs`): 538 of 538 frames exact;
+  5 of 5 sabotages caught, two after a story for held ids and a lowered Max People. No story
+  reaches the cost branch (a look over 33 ms: recorded `performance.now()` is real time). The AI
+  module now keeps the rest of `nodeCache`. `faked_tests` now leaves out every recording but the
+  recorders' (tests/unit/registry/mediapipe-nodes.test.ts mocks the service too, which failed the
+  first gates run).
+- **Face Mesh and Hand Tracking** (`mediapipe_face.rs`, `mediapipe_hand.rs`): 377 and 494 frames
+  exact; 3 of 3 sabotages caught (a fractional Hand index, and each node keeping what it found when
+  nobody is there). Face's angles go through `asin`/`atan2`, so it allows 4 ulps; none were needed.
+- **The Function node's `OffscreenCanvas`**: in the recorders, `tests/helpers/fakeCanvas.ts` gives
+  node code an `OffscreenCanvas` on its logging context, which gained the scripts' calls
+  (`translate`, `rotate`, curves, `ellipse`, `roundRect`, `strokeText`, gradients, `lineCap` and
+  `lineJoin`, drawing one canvas into another). A script's canvas is `offscreen#<k>` (k counting the
+  case's, on across Stop), its texture `texture#offscreen<k>/canvas1`, uploaded (`gfxCanvas`) when
+  `needsUpdate` is set and three's unnamed `Texture` until then; a canvas drawn into another logs
+  what was done to it first (`gfxCanvasDrawn`), and a gradient is `gradient#<n>`. Natively,
+  `latch-code/src/canvas.js` gives QuickJS the same classes over the host's canvases
+  (`canvas.rs`): a call that is one of `latch_core::canvas::Op`'s typed ones exactly is handed over
+  as one, the rest as logged (`Op::Raw`), which latch-canvas doesn't draw yet; `lineCap` and
+  `lineJoin` are props it keeps but doesn't stroke with yet. Gfx gained `canvas_new_sized` and
+  `canvas_drawn`. 8 of 8 story frames exact, 2 of 2 sabotages caught (the numbering across Stop,
+  an empty `gfxCanvasDrawn`). The fake's arguments-required message said "only 2 present" for one
+  argument; fixed before recording.
+- **Mouth Voice's tongue** (why mouth-voice-calibrated waits): with Read Tongue From Video on, the
+  node draws the open mouth from the video onto a 40 × 24 probe canvas, reads its pixels and
+  counts the pink ones inside the inner lips (`Path2D` and `isPointInPath`). happy-dom has no
+  `Path2D`, so the recording throws there, and the native port doesn't read the tongue
+  (latch-nodes-pure `audio/mouth.rs` says so). Both sides can be done: a fake `Path2D` and
+  `isPointInPath` (nonzero winding on the f32 vertices, as Skia stores a path), and natively the
+  probe as a module-level canvas (never freed, shared by every Mouth Voice), its read through
+  `Canvas2d::get_image_data` with the replay's read noise.
+- **CI**: the DMX test keeps a plain handle on its pseudo-terminal on Linux, fixing the second
+  "Stop sends a blackout last" failure; CI passed on 15ec7737.
+- **Main, PR #38** (his merge): MediaPipe's models pinned by SHA-256 at numbered paths (the
+  `/latest/` URLs had no hash), the YAMNet label typo `a]capella`, and the Audio Classifier's
+  result landing after Stop.
+
+**Next:** Mouth Voice's tongue (+1 flow, above). Then the ports that complete the most flows:
+depth-estimation +4 and object-detection-yolo +3 on ort, live2d +3 on Ayagami. The live MediaPipe
+host: bindings to the C API (`MpBaseOptions` is long and version-specific, so check the Rust
+layouts against the headers with a C program printing `sizeof`/`offsetof`), loading from
+`native/runtime/`. The Function node's three.js objects over latch-three for Village (+2). The
+raster of `Op::Raw` (transforms, curves, ellipses, round rects, gradients, stroked text, canvas
+into canvas, caps and joins) against a Chrome pixel table.
+
 ## 2026-12-20 (late): his calls on the last 41, the routes chosen, MediaPipe first (branch `rust-rework`)
 
 **His calls (this session, his words in memory `packaging-decision`):** the desktop app bundles

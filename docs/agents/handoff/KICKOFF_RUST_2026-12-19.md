@@ -39,7 +39,9 @@ cargo, and don't touch the vectors.
 - Read first: `docs/agents/HANDOFF.md` (top entries, 2026-12-20),
   `docs/agents/plans/RUST_REMAINING_2026-12-15.md` (counts by category) and
   `docs/agents/plans/RUST_LAST_62_2026-12-19.md` (what each remaining group runs on).
-- 367 of 408 nodes are ported and 79 of 111 flows run natively (2026-12-20). Everything that
+- 371 of 408 nodes are ported and 94 of 111 flows run natively (2026-12-20, night); three more
+  have every node ported and wait (`native/flows-waiting.json`): two on the Function node's three.js
+  scene objects, one on Mouth Voice's tongue reading. Everything that
   needs no decision from him is done: OpenCV in pure Rust (`latch-cv`), the avatars on his crates
   (`latch-net/src/avatar/`), Speech Actions and Lip Sync ported from his JS packages, Text to
   Speech on the macOS system voice (the `speech` feature).
@@ -48,12 +50,14 @@ cargo, and don't touch the vectors.
   wgpu device. Pixel check: `tests/pixels/three.ts` (Chrome; `receiver.mjs` on :5298,
   `npm run dev`) against `tests/pixels3d.rs`. Every 3D gallery flow but Sound City draws whole.
 
-## What's left: 41 nodes, routes chosen (2026-12-20)
+## What's left: 37 nodes, routes chosen (2026-12-20)
 `native/unported.json` names each node's route; a port moves its id to `native/ported.json` (the
 unported test fails until it does). His calls: bundle everything on desktop, fetch on web; nothing
 browser only; one-maintainer open source is fine; the app stays non-commercial. Order, by flows:
-1. **MediaPipe** (audio 10 flows, pose 8, face 6, hand 3): the C API at 1.3.0, the browser's
-   release. Audio Classifier first.
+1. **MediaPipe**: Audio Classifier, Pose, Face and Hand are done, checked against the recorders'
+   fake (`fakeMediaPipe.ts`). The C API at 1.3.0 (the browser's release) is built from source in
+   CI (`libmediapipe.yml`) and fetched by `native/fetch-runtime.sh`; the live host is next to
+   write (HANDOFF, 2026-12-20 night). Gesture, Object and Segmentation complete no flow.
 2. **Depth, YOLO** (4 and 3 flows): `ort` on the same ONNX files.
 3. **Live2D** (3 flows): Ayagami plus our own animation player.
 4. The other models, FFmpeg and media, the emulator, then capture, location, motion, XR, Agent,
