@@ -546,7 +546,7 @@ export type NetCall =
   /** The MediaPipe service asked the library for a task (`createFromOptions`; tests/helpers/fakeMediaPipe.ts). */
   | ['mpLoad', 'audio' | 'pose']
   /** A task closed (a frame's time gone back resets it) and a task's options set (Max People). */
-  | ['mpClose', 'pose']
+  | ['mpClose', 'audio' | 'pose']
   | ['mpSetOptions', 'pose', number]
   /** The pose landmarker asked to look: the look's number, the `<video>`, the frame time it was
    *  given (made to rise), how many it looks for and how many bodies it found. */
