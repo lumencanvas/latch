@@ -55,6 +55,16 @@ jobs:
           if [ -e mediapipe/tasks/c/prebuilts ]; then echo "::error::prebuilts present"; exit 1; fi
           cat .bazelversion
 
+      # TensorFlow's rules pick the hermetic Python from the one on the PATH and have lock files
+      # only up to 3.14; setup.py builds with whatever the maintainers use, 3.12 here.
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - if: runner.os == 'Linux'
+        name: clang 18
+        run: sudo apt-get update -q && sudo apt-get install -y -q clang-18
+
       - name: Bazel cache
         uses: actions/cache@v6
         with:
@@ -62,26 +72,42 @@ jobs:
           key: bazel-${{ matrix.key }}-${{ env.MEDIAPIPE_COMMIT }}-${{ github.run_id }}
           restore-keys: bazel-${{ matrix.key }}-${{ env.MEDIAPIPE_COMMIT }}-
 
+      # OpenCV from source, linked in statically, as setup.py builds the wheel's library (its
+      # _modify_opencv_cmake_rule), so the libraries need only the OS and the C++ runtime.
+      # The per-domain cc_binary targets themselves: their lib*.so copies clash with the
+      # cc_binary's own output under Bazel 7.7.
       - name: Build
         working-directory: mediapipe
         run: |
+          sed -i.orig 's/OPENCV_SHARED_LIBS = True/OPENCV_SHARED_LIBS = False/' third_party/BUILD
+          grep -q 'OPENCV_SHARED_LIBS = False' third_party/BUILD
           flags=(-c opt --copt=-DNDEBUG --copt=-DLITERT_DISABLE_NPU --define=MEDIAPIPE_DISABLE_GPU=1
-                 --define=OPENCV=source --disk_cache="$HOME/bazel-disk" --verbose_failures)
+                 --define=OPENCV=source --nobuild_runfile_links --jobs=auto
+                 --repo_env=HERMETIC_PYTHON_VERSION=3.12 --action_env=PYTHON_BIN_PATH="$(which python)"
+                 --disk_cache="$HOME/bazel-disk" --verbose_failures)
           if [ "${{ runner.os }}" = macOS ]; then
-            flags+=(--cpu=darwin_arm64 --macos_minimum_os="$MACOS_MIN" --host_macos_minimum_os="$MACOS_MIN")
+            flags+=(--cpu=darwin_arm64 --macos_minimum_os="$MACOS_MIN")
+          else
+            flags+=(--repo_env=CC=clang-18)
+            # x86's AVX-VNNI-INT8 XNNPACK kernels; the flag means nothing on arm64.
+            [ "$RUNNER_ARCH" = X64 ] && flags+=(--define=xnn_enable_avxvnniint8=false)
           fi
-          bazel build "${flags[@]}" \
-            //mediapipe/tasks/c:libmediapipe_tasks_vision.${{ matrix.ext }} \
-            //mediapipe/tasks/c:libmediapipe_tasks_audio.${{ matrix.ext }}
+          bazel build "${flags[@]}" //mediapipe/tasks/c:mediapipe_tasks_vision //mediapipe/tasks/c:mediapipe_tasks_audio
+          ls -la bazel-bin/mediapipe/tasks/c/ | grep -i mediapipe_tasks
 
       - name: Package
         run: |
           out="$PWD/libmediapipe-${{ matrix.key }}"
           mkdir -p "$out/include"
           for d in vision audio; do
-            f="mediapipe/bazel-bin/mediapipe/tasks/c/libmediapipe_tasks_$d.${{ matrix.ext }}"
-            cp "$f" "$out/"
-            chmod u+w "$out/libmediapipe_tasks_$d.${{ matrix.ext }}"
+            lib="libmediapipe_tasks_$d.${{ matrix.ext }}"
+            dir=mediapipe/bazel-bin/mediapipe/tasks/c
+            if [ -f "$dir/$lib" ]; then cp -L "$dir/$lib" "$out/$lib"; else cp -L "$dir/mediapipe_tasks_$d" "$out/$lib"; fi
+            chmod u+w "$out/$lib"
+            # What we built must not phone home: Google's builds carry a Clearcut usage logger.
+            if strings "$out/$lib" | grep -i -q -E 'clearcut|play\.googleapis\.com/log'; then
+              echo "::error::$lib has the usage logger"; exit 1
+            fi
           done
           (cd mediapipe && find mediapipe/tasks/c -name '*.h' | cpio -pdm "$out/include" 2>/dev/null)
           cp mediapipe/LICENSE "$out/LICENSE"
@@ -89,14 +115,17 @@ jobs:
           cd "$out"
           if [ "${{ runner.os }}" = macOS ]; then
             strip -x *.dylib
-            for f in *.dylib; do otool -l "$f" | grep -A3 LC_BUILD_VERSION | grep minos; done
-            shasum -a 256 *.dylib > SHA256SUMS
+            # Editing the file breaks its signature, and arm64 macOS loads only signed code.
+            for f in *.dylib; do
+              codesign --force --sign - "$f"
+              otool -l "$f" | grep -A4 LC_BUILD_VERSION | grep minos
+              otool -D "$f"
+            done
           else
             strip --strip-unneeded *.so
-            shasum -a 256 *.so > SHA256SUMS
+            for f in *.so; do objdump -T "$f" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1; done
           fi
-          # What we built must not phone home: no Clearcut logger in the exported or linked symbols.
-          if nm *.${{ matrix.ext }} 2>/dev/null | grep -i -q clearcut; then echo "::error::Clearcut symbols"; exit 1; fi
+          shasum -a 256 *.${{ matrix.ext }} > SHA256SUMS
           ls -la
           cat SHA256SUMS
 
