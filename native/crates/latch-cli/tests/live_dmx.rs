@@ -32,6 +32,16 @@ fn messages(bytes: &[u8]) -> Vec<(u8, Vec<u8>)> {
 fn latch_run_sends_dmx_frames_and_stops_with_a_blackout() {
     let (mut widget, end) = TTYPort::pair().expect("a pseudo-terminal pair");
     let path = end.name().expect("the pair's port has a name");
+    // Linux hangs the pair up when the run closes the last handle on this end, and what the run
+    // wrote last (Stop's blackout) can go unread with it: the test's own plain handle keeps it
+    // open. It takes no lock, so the node still opens the port exclusively. (Keeping `end` open
+    // broke that lock on macOS, which doesn't lose the bytes anyway.)
+    #[cfg(target_os = "linux")]
+    let _held = {
+        use std::os::unix::fs::OpenOptionsExt;
+        // O_NOCTTY on x86_64 and arm64 Linux: the pair isn't made the test's terminal.
+        std::fs::OpenOptions::new().read(true).write(true).custom_flags(0o400).open(&path).expect("the pair's end")
+    };
     // The node opens it by name (exclusively), so let go of this handle.
     drop(end);
     widget.set_timeout(Duration::from_millis(20)).unwrap();
