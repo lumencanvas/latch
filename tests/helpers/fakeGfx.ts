@@ -57,7 +57,7 @@
  */
 import * as THREE from 'three'
 import type { NetCall, NetEvent } from './vectorFormat'
-import { type CanvasOp, copyOf, holdTexture, isFakeCanvas, takeOps } from './fakeCanvas'
+import { type CanvasOp, copyOf, holdTexture, isFakeCanvas, resetFakeCanvas, takeOps } from './fakeCanvas'
 import { fakeVideoSize, isFakeVideo } from './fakeCamera'
 import { fakeImageSize, isFakeImage } from './fakeImage'
 import { beginPointerFrame, getPointer, shadertoyMouse } from '@/services/input/pointer'
@@ -162,9 +162,12 @@ export class FakeGfx {
     return t
   })()
 
-  constructor(private readonly log: (call: NetCall) => void) {}
+  constructor(private readonly log: (call: NetCall) => void) {
+    resetFakeCanvas()
+  }
 
   reset(): void {
+    resetFakeCanvas()
     this.time = 0
     this.frame = 0
     this.clicked = false
@@ -183,6 +186,24 @@ export class FakeGfx {
     this.videos.clear()
     this.images.clear()
     this.effects.clear()
+  }
+
+  /**
+   * A script canvas's texture flagged for upload (fakeCanvas's `upload`): named for the canvas,
+   * `texture#offscreen<k>/canvas1`, and logged as an overlay's upload is.
+   */
+  uploadScriptCanvas(canvas: object, texture: THREE.Texture): void {
+    const c = canvas as { width: number; height: number; [k: symbol]: string }
+    const t = texture as unknown as { [k: symbol]: string }
+    t[HANDLE] ??= `texture#${c[HANDLE].replace('#', '')}/canvas1`
+    this.log(['gfxCanvas', texture, { w: c.width, h: c.height, ops: takeOps(canvas as HTMLCanvasElement) }])
+  }
+
+  /** A script canvas drawn into another (fakeCanvas's `drawn`): what was done to it, if anything. */
+  drawnScriptCanvas(canvas: object): void {
+    const ops = takeOps(canvas as HTMLCanvasElement)
+    const c = canvas as { width: number; height: number }
+    if (ops.length) this.log(['gfxCanvasDrawn', canvas, { w: c.width, h: c.height, ops }])
   }
 
   /**

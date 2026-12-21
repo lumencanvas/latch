@@ -19,6 +19,8 @@ pub enum Prop {
     FillStyle,
     StrokeStyle,
     LineWidth,
+    LineCap,
+    LineJoin,
     Font,
     TextAlign,
     TextBaseline,
@@ -31,10 +33,12 @@ pub enum Prop {
 }
 
 impl Prop {
-    const ALL: [Prop; 12] = [
+    const ALL: [Prop; 14] = [
         Prop::FillStyle,
         Prop::StrokeStyle,
         Prop::LineWidth,
+        Prop::LineCap,
+        Prop::LineJoin,
         Prop::Font,
         Prop::TextAlign,
         Prop::TextBaseline,
@@ -57,6 +61,8 @@ impl Prop {
             Prop::FillStyle => "fillStyle",
             Prop::StrokeStyle => "strokeStyle",
             Prop::LineWidth => "lineWidth",
+            Prop::LineCap => "lineCap",
+            Prop::LineJoin => "lineJoin",
             Prop::Font => "font",
             Prop::TextAlign => "textAlign",
             Prop::TextBaseline => "textBaseline",
@@ -104,6 +110,10 @@ pub enum Op {
     /// `scale(x, y)`: what's drawn after, until a `restore`, scaled about the origin (Snapshot's
     /// mirror).
     Scale(f64, f64),
+    /// Any other call, as logged (`[name, ...args]`): the code nodes' (crate latch-code's
+    /// canvas.js), whose calls and arguments are the scripts' (a curve, a transform, a gradient,
+    /// an argument that isn't a number). The raster reads it as a browser does.
+    Raw(Value),
 }
 
 impl Op {
@@ -137,6 +147,7 @@ impl Op {
             Op::DrawImage(t, x, y, w, h) => call("drawImage", vec![t.clone(), n(*x), n(*y), n(*w), n(*h)]),
             Op::DrawImageAt(t, x, y) => call("drawImage", vec![t.clone(), n(*x), n(*y)]),
             Op::Scale(x, y) => call("scale", vec![n(*x), n(*y)]),
+            Op::Raw(v) => v.clone(),
         }
     }
 
@@ -271,6 +282,22 @@ impl Canvas2d {
         Some(Canvas2d { id, width: 300, height: 150, pending: Vec::new() })
     }
 
+    /// `new OffscreenCanvas(width, height)`, the sizes taken already (whole, in range): made at that
+    /// size, which is no call of the node's ([`Gfx::canvas_new_sized`]).
+    pub fn sized(g: &mut dyn Gfx, owner: &str, width: f64, height: f64) -> Option<Canvas2d> {
+        let id = g.canvas_new_sized(owner, width, height)?;
+        Some(Canvas2d { id, width: width as u32, height: height as u32, pending: Vec::new() })
+    }
+
+    /// An op as made, a size set ([`Op::Width`], [`Op::Height`]) as [`Canvas2d::set_width`] makes it.
+    pub fn apply(&mut self, op: Op) {
+        match op {
+            Op::Width(v) => self.set_width(v),
+            Op::Height(v) => self.set_height(v),
+            op => self.op(op),
+        }
+    }
+
     pub fn width(&self) -> u32 {
         self.width
     }
@@ -314,8 +341,20 @@ impl Canvas2d {
     /// `measureText(text).width`, from the host, on the canvas as it stands.
     pub fn measure_text(&mut self, g: &mut dyn Gfx, text: &str) -> f64 {
         self.pending.push(Op::MeasureText(text.to_owned()));
+        self.measure(g, text)
+    }
+
+    /// [`Canvas2d::measure_text`] for a call already made ([`Canvas2d::apply`]).
+    pub fn measure(&mut self, g: &mut dyn Gfx, text: &str) -> f64 {
         self.flush(g);
         g.canvas_measure(self.id, text)
+    }
+
+    /// The canvas drawn into another (`drawImage(canvas, …)`), as `handle` names it there: handed
+    /// over first ([`Gfx::canvas_drawn`]).
+    pub fn drawn(&mut self, g: &mut dyn Gfx, handle: &Value) {
+        self.flush(g);
+        g.canvas_drawn(self.id, handle, self.width, self.height);
     }
 
     /// `getImageData(sx, sy, sw, sh)`: the pixels, from the host, of the canvas as it stands, or the

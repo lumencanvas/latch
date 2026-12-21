@@ -105,6 +105,8 @@ impl State {
                 }
             }
             Prop::LineWidth | Prop::GlobalAlpha | Prop::ShadowBlur => {}
+            // Strokes are butt-capped and miter-joined for now (the plan's layer 3).
+            Prop::LineCap | Prop::LineJoin => {}
         }
     }
 }

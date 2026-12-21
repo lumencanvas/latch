@@ -17,6 +17,7 @@
 //! the browser runs all of this in its own engine.
 
 pub mod ai_endpoint;
+pub mod canvas;
 pub mod code;
 mod cron;
 pub mod formats;

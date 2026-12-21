@@ -34,8 +34,22 @@
  * Any call this context doesn't have throws, as does reading a tagged `ImageData`'s pixels or a
  * drawn canvas with no reader, so a node that needs more fails here first instead of recording
  * something wrong.
+ *
+ * Node code (the Function node) gets `OffscreenCanvas` on the same context, which also has what
+ * its scripts call: `translate`, `rotate`, curves, `ellipse`, `roundRect`, `strokeText`,
+ * gradients and `lineCap`/`lineJoin`. A script's canvas is the handle `offscreen#<k>` (k counting
+ * the case's) and is sized as WebIDL's `[EnforceRange] unsigned long long` takes a size (messages
+ * as Chrome words its range errors). A three.js texture of one (`new seed.constructor(canvas)`)
+ * is uploaded when it's flagged (`needsUpdate = true`): the recorder's `upload` names it
+ * `texture#offscreen<k>/canvas1` and logs the canvas's calls since the last (`gfxCanvas`), and
+ * until then it is three's unnamed `Texture`. Drawing one into another canvas logs it as itself,
+ * after the recorder's `drawn` has taken what was done to it (`gfxCanvasDrawn`). A gradient is
+ * `gradient#<n>` (n counting the case's), made and given stops in the log of the canvas that made
+ * it. Neither checks what Chrome refuses there (a non-finite coordinate, a colour stop it can't
+ * read): no script passes one.
  */
 
+import * as THREE from 'three'
 import { isFakeVideo } from './fakeCamera'
 import { isFakeImage } from './fakeImage'
 
@@ -65,6 +79,24 @@ const DEFAULT_FONT = '10px sans-serif'
 export type CanvasReader = (ops: CanvasOp[], rect: [number, number, number, number] | string) => { n: number; data: Uint8ClampedArray }
 
 let reader: CanvasReader | null = null
+
+/** The recorder's side of the scripts' canvases (see the top). */
+export interface ScriptCanvasHooks {
+  /** A script canvas is drawn into another: take what was done to it (`takeOps`). */
+  drawn: (canvas: object) => void
+  /** A texture of a script canvas is flagged for upload. */
+  upload: (canvas: object, texture: THREE.Texture) => void
+}
+
+let scripts: ScriptCanvasHooks | null = null
+let offscreens = 0
+let gradients = 0
+
+/** A new case: the scripts' canvases and gradients count from 1 again. */
+export function resetFakeCanvas(): void {
+  offscreens = 0
+  gradients = 0
+}
 
 const imageDataSizes = new WeakMap<object, [number, number]>()
 
@@ -233,7 +265,72 @@ const unrecorded = (what: string): never => {
   throw new Error(`fakeCanvas: ${what} isn't recorded`)
 }
 
-/** The 2D context: the calls the overlay nodes make (the plan's census), each logged as made. */
+/** A gradient (`createLinearGradient`, `createRadialGradient`): its stops logged on its canvas. */
+class FakeGradient {
+  constructor(private readonly record: Record) {
+    ;(this as unknown as { [k: symbol]: string })[HANDLE] = `gradient#${++gradients}`
+  }
+
+  addColorStop(...a: unknown[]): void {
+    this.record.ops.push(['addColorStop', this, ...a])
+  }
+}
+
+/** WebIDL's `[EnforceRange] unsigned long long`, as Chrome words what it refuses. */
+function enforceSize(v: unknown, where: string): number {
+  const n = Number(v)
+  const fail = (why: string) => new TypeError(`${where}: ${why}`)
+  if (Number.isNaN(n)) throw fail("Value is not of type 'unsigned long long'.")
+  if (!Number.isFinite(n)) throw fail("Value is infinite and not of type 'unsigned long long'.")
+  const t = Math.trunc(n)
+  if (t < 0 || t > Number.MAX_SAFE_INTEGER) throw fail("Value is outside the 'unsigned long long' value range.")
+  return t === 0 ? 0 : t
+}
+
+/** A script's `OffscreenCanvas` (see the top). */
+export class FakeOffscreenCanvas {
+  #width: number
+  #height: number
+
+  constructor(width: unknown, height: unknown) {
+    const where = "Failed to construct 'OffscreenCanvas'"
+    if (arguments.length < 2) throw new TypeError(`${where}: 2 arguments required, but only ${arguments.length} present.`)
+    this.#width = enforceSize(width, where)
+    this.#height = enforceSize(height, where)
+    ;(this as unknown as { [k: symbol]: string })[HANDLE] = `offscreen#${++offscreens}`
+    recordOf(this)
+  }
+
+  get width(): number {
+    return this.#width
+  }
+  set width(v: unknown) {
+    this.#width = enforceSize(v, "Failed to set the 'width' property on 'OffscreenCanvas'")
+    this.sized('width', v)
+  }
+  get height(): number {
+    return this.#height
+  }
+  set height(v: unknown) {
+    this.#height = enforceSize(v, "Failed to set the 'height' property on 'OffscreenCanvas'")
+    this.sized('height', v)
+  }
+
+  private sized(p: 'width' | 'height', v: unknown): void {
+    const r = recordOf(this)
+    r.ops.push([p, Number(v)])
+    r.holds = null
+    r.ctx?.reset()
+  }
+
+  getContext(type: unknown): Context2D | null {
+    if (type !== '2d') return null
+    const r = recordOf(this)
+    return (r.ctx ??= new Context2D(r, this as unknown as HTMLCanvasElement))
+  }
+}
+
+/** The 2D context: the calls the overlay nodes and the scripts make, each logged as made. */
 class Context2D {
   /** The fonts measuring uses: the current one, and those `save` kept. */
   #font = DEFAULT_FONT
@@ -265,8 +362,27 @@ class Context2D {
     if (font !== undefined) this.#font = font
     this.op('restore', ...a)
   }
-  /** Only Snapshot's mirror scales (`scale(-1, 1)` around a `drawImage`). */
+  /** Snapshot's mirror scales (`scale(-1, 1)` around a `drawImage`), and the scripts. */
   scale(...a: unknown[]): void { this.op('scale', ...a) }
+  translate(...a: unknown[]): void { this.op('translate', ...a) }
+  rotate(...a: unknown[]): void { this.op('rotate', ...a) }
+  quadraticCurveTo(...a: unknown[]): void { this.op('quadraticCurveTo', ...a) }
+  bezierCurveTo(...a: unknown[]): void { this.op('bezierCurveTo', ...a) }
+  ellipse(...a: unknown[]): void { this.op('ellipse', ...a) }
+  roundRect(...a: unknown[]): void { this.op('roundRect', ...a) }
+  strokeText(...a: unknown[]): void { this.op('strokeText', ...a) }
+
+  createLinearGradient(...a: unknown[]): FakeGradient {
+    const g = new FakeGradient(this.record)
+    this.op('createLinearGradient', g, ...a)
+    return g
+  }
+
+  createRadialGradient(...a: unknown[]): FakeGradient {
+    const g = new FakeGradient(this.record)
+    this.op('createRadialGradient', g, ...a)
+    return g
+  }
   fillRect(...a: unknown[]): void { this.op('fillRect', ...a) }
   strokeRect(...a: unknown[]): void { this.op('strokeRect', ...a) }
   clearRect(...a: unknown[]): void { this.op('clearRect', ...a) }
@@ -289,6 +405,12 @@ class Context2D {
     // A camera's <video> (Webcam Snapshot) or a loaded picture (an overlay given Image Loader's
     // texture draws its `<img>`): logged as itself, the handle `video#<n>` or `image#<n>`.
     if (isFakeVideo(src) || isFakeImage(src)) return this.op('drawImage', src, ...a)
+    // A script's canvas, as it stands: the recorder takes what was done to it first.
+    if (src instanceof FakeOffscreenCanvas) {
+      if (!scripts) return unrecorded('drawImage of a script canvas (no hooks installed)')
+      scripts.drawn(src)
+      return this.op('drawImage', src, ...a)
+    }
     // A canvas holding a texture, or a copy of one (Render 3D's output, which a native node
     // outputs as the texture itself).
     const holds = isFakeCanvas(src) ? (recordOf(src).holds ?? copyOf(src)) : null
@@ -349,6 +471,8 @@ class Context2D {
   set fillStyle(v: unknown) { this.op('set', 'fillStyle', v) }
   set strokeStyle(v: unknown) { this.op('set', 'strokeStyle', v) }
   set lineWidth(v: unknown) { this.op('set', 'lineWidth', v) }
+  set lineCap(v: unknown) { this.op('set', 'lineCap', v) }
+  set lineJoin(v: unknown) { this.op('set', 'lineJoin', v) }
   set textAlign(v: unknown) { this.op('set', 'textAlign', v) }
   set textBaseline(v: unknown) { this.op('set', 'textBaseline', v) }
   set shadowColor(v: unknown) { this.op('set', 'shadowColor', v) }
@@ -365,7 +489,7 @@ class Context2D {
 
 // Reading a property back isn't recorded: no overlay node does, and a browser's answer is the
 // value as it understood it, which only the raster knows.
-for (const p of ['fillStyle', 'strokeStyle', 'lineWidth', 'textAlign', 'textBaseline', 'shadowColor', 'shadowBlur', 'globalAlpha', 'globalCompositeOperation', 'imageSmoothingEnabled', 'imageSmoothingQuality', 'font']) {
+for (const p of ['fillStyle', 'strokeStyle', 'lineWidth', 'lineCap', 'lineJoin', 'textAlign', 'textBaseline', 'shadowColor', 'shadowBlur', 'globalAlpha', 'globalCompositeOperation', 'imageSmoothingEnabled', 'imageSmoothingQuality', 'font']) {
   const d = Object.getOwnPropertyDescriptor(Context2D.prototype, p)!
   Object.defineProperty(Context2D.prototype, p, { ...d, get: () => unrecorded(`reading ${p} back`) })
 }
@@ -375,8 +499,23 @@ for (const p of ['fillStyle', 'strokeStyle', 'lineWidth', 'textAlign', 'textBase
  * go to `read` (without one they throw). Returns the undo. Other context types are left as they
  * were (`null`: happy-dom has no WebGL either).
  */
-export function installFakeCanvas(read?: CanvasReader): () => void {
+export function installFakeCanvas(read?: CanvasReader, scriptHooks?: ScriptCanvasHooks): () => void {
   reader = read ?? null
+  scripts = scriptHooks ?? null
+  // Node code's `OffscreenCanvas`, and three's upload flag on a texture of one.
+  const offscreen = Object.getOwnPropertyDescriptor(globalThis, 'OffscreenCanvas')
+  Object.defineProperty(globalThis, 'OffscreenCanvas', { value: FakeOffscreenCanvas, writable: true, configurable: true })
+  const flag = Object.getOwnPropertyDescriptor(THREE.Texture.prototype, 'needsUpdate')!
+  Object.defineProperty(THREE.Texture.prototype, 'needsUpdate', {
+    ...flag,
+    set(this: THREE.Texture, v: boolean) {
+      flag.set!.call(this, v)
+      if (v === true && this.image instanceof FakeOffscreenCanvas) {
+        if (!scripts) unrecorded('an upload of a script canvas (no hooks installed)')
+        scripts!.upload(this.image, this)
+      }
+    },
+  })
   const proto = HTMLCanvasElement.prototype
   const getContext = Object.getOwnPropertyDescriptor(proto, 'getContext')!
   const dataURL = Object.getOwnPropertyDescriptor(proto, 'toDataURL')!
@@ -409,6 +548,10 @@ export function installFakeCanvas(read?: CanvasReader): () => void {
   }
   return () => {
     reader = null
+    scripts = null
+    if (offscreen) Object.defineProperty(globalThis, 'OffscreenCanvas', offscreen)
+    else delete (globalThis as { OffscreenCanvas?: unknown }).OffscreenCanvas
+    Object.defineProperty(THREE.Texture.prototype, 'needsUpdate', flag)
     Object.defineProperty(proto, 'getContext', getContext)
     Object.defineProperty(proto, 'toDataURL', dataURL)
     for (const [p, d] of sizes) Object.defineProperty(proto, p, d)

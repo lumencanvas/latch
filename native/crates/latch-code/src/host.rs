@@ -55,7 +55,7 @@ pub fn scoped<R>(ctx: &mut Ctx<'_>, f: impl FnOnce() -> R) -> R {
 }
 
 /// Call `f` on the lent context; `None` outside [`scoped`].
-fn with<R>(f: impl FnOnce(&mut Ctx<'static>) -> R) -> Option<R> {
+pub(crate) fn with<R>(f: impl FnOnce(&mut Ctx<'static>) -> R) -> Option<R> {
     // Taken while in use, so a nested call can't make a second `&mut` to it.
     let p = CURRENT.with(Cell::take)?;
     struct Put(NonNull<Ctx<'static>>);

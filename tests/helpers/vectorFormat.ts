@@ -497,6 +497,8 @@ export type NetCall =
    * `[name, ...args]`, property sets `['set', name, value]`, size sets `['width' | 'height', value]`.
    */
   | ['gfxCanvas', unknown, { w: number; h: number; ops: unknown[][] }]
+  /** A script's canvas drawn into another: what was done to it since it was last taken. */
+  | ['gfxCanvasDrawn', unknown, { w: number; h: number; ops: unknown[][] }]
   /**
    * A drawn canvas read back (`getImageData` on a canvas holding no texture): the read's number in
    * the case, what was done to the canvas since it was last taken (as `gfxCanvas` logs it), and the

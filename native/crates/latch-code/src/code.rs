@@ -39,8 +39,8 @@ use latch_value::{Map, Value};
 use rquickjs::object::Property;
 use rquickjs::{Array, Context, Ctx as Js, Function, Object, Runtime};
 
-use crate::host;
 use crate::js::{bridge, from_js, message, pairs, to_js};
+use crate::{canvas, host};
 
 /// The trust flag a node imported from an untrusted file carries, and what such a node outputs as
 /// its error (Audio Code's too).
@@ -85,6 +85,7 @@ impl Engine {
         })));
         context.with(|js| -> rquickjs::Result<()> {
             host::install(&js)?;
+            canvas::install(&js)?;
             let math = Object::new(js.clone())?;
             macro_rules! unary {
                 ($($f:ident),*) => {$(
@@ -130,6 +131,7 @@ impl Engine {
                         let key: String = pair.get(0)?;
                         out.insert(key, from_js(&bridge, pair.get(1)?)?);
                     }
+                    canvas::flush(&js)?;
                     Ok(out)
                 })();
                 match attempt {

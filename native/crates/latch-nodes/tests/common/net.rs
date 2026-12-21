@@ -2606,11 +2606,29 @@ impl Gfx for RecordedNet {
         Some(id)
     }
 
+    /// fakeCanvas's `OffscreenCanvas`: made at its size, which it doesn't log.
+    fn canvas_new_sized(&mut self, owner: &str, _width: f64, _height: f64) -> Option<CanvasId> {
+        self.canvas_new(owner)
+    }
+
     fn canvas_draw(&mut self, canvas: CanvasId, ops: &[Op]) {
         let c = self.canvases.get_mut(&canvas).expect("a canvas made here");
         for op in ops {
             c.apply(op);
         }
+    }
+
+    /// A script canvas drawn into another as fakeGfx logs it (`gfxCanvasDrawn`): what was done to
+    /// it since it was last taken, if anything.
+    fn canvas_drawn(&mut self, canvas: CanvasId, handle: &Value, width: u32, height: u32) {
+        let c = self.canvases.get_mut(&canvas).expect("a canvas made here");
+        if c.log.is_empty() {
+            return;
+        }
+        let ops = Value::array(std::mem::take(&mut c.log));
+        let details =
+            obj(vec![("w", Value::Num(f64::from(width))), ("h", Value::Num(f64::from(height))), ("ops", ops)]);
+        self.calls.push(Value::array(vec!["gfxCanvasDrawn".into(), handle.clone(), details]));
     }
 
     fn canvas_measure(&mut self, canvas: CanvasId, text: &str) -> f64 {

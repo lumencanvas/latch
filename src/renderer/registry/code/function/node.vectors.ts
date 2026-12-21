@@ -39,7 +39,81 @@ const snippets = [
   'return JSON.parse("{bad")',
 ]
 
+/**
+ * A game's canvas, as the holiday flows draw one: an `OffscreenCanvas` made into a texture from a
+ * wired one's class, a sprite drawn into it, gradients, curves and text, uploaded each frame. `a`
+ * moves the sprite, `b` resizes the canvas, `c` flags the upload twice.
+ */
+const GAME = `
+let S = getState('S')
+if (!S) {
+  const c = new OffscreenCanvas(64, 32), g = c.getContext('2d')
+  const tex = new inputs.d.constructor(c)
+  tex.minFilter = tex.magFilter = 1006
+  tex.generateMipmaps = false
+  const sprite = new OffscreenCanvas(16, 16), sg = sprite.getContext('2d')
+  sg.translate(8, 8); sg.fillStyle = '#f00'; sg.beginPath(); sg.arc(0, 0, 6, 0, Math.PI * 2); sg.fill()
+  S = { c, g, tex, sprite, sg, n: 0 }
+  setState('S', S)
+  return { w: c.width, h: c.height, other: c.getContext('webgl'), same: c.getContext('2d') === g, back: g.canvas === c, kind: typeof tex }
+}
+const g = S.g
+S.n++
+if (inputs.b) S.c.width = 80
+g.clearRect(0, 0, S.c.width, 32)
+const lin = g.createLinearGradient(0, 0, 0, 32)
+lin.addColorStop(0, '#000'); lin.addColorStop(1, 'rgba(255,255,255,.5)')
+g.fillStyle = lin; g.fillRect(0, 0, 64, 32)
+if (S.n === 2) { S.sg.fillStyle = 'gold'; S.sg.fillRect(-2, -2, 4, 4) }
+g.save(); g.translate(inputs.a, 4); g.rotate(0.3); g.scale(1.5, 1); g.drawImage(S.sprite, -8, -8, 16, 16); g.restore()
+g.globalAlpha = 0.62; g.drawImage(S.sprite, 0, 0); g.globalAlpha = 1
+g.lineCap = 'round'; g.lineJoin = 'bevel'; g.lineWidth = 3; g.strokeStyle = 'white'
+g.beginPath(); g.moveTo(2, 2); g.quadraticCurveTo(10, 30, 20, 2); g.bezierCurveTo(25, 10, 30, 20, 40, 2); g.closePath(); g.stroke()
+g.beginPath(); g.ellipse(50, 16, 8, 4, 0.5, 0, Math.PI * 2); g.roundRect(4, 20, 20, 8, 3); g.roundRect(30, 20, 10, 8, [2, 4]); g.fill()
+const rad = g.createRadialGradient(32, 16, 1, 32, 16, 12)
+rad.addColorStop(0.5, 'gold')
+g.fillStyle = rad; g.beginPath(); g.arc(32, 16, 10, 0, 1, true); g.lineTo('40', 16); g.fill()
+g.globalCompositeOperation = 'lighter'; g.shadowColor = '#0ff'; g.shadowBlur = 4
+g.font = 'bold 12px serif'; g.textAlign = 'center'; g.textBaseline = 'middle'
+g.fillText('hi', 32, 12); g.strokeText('hi', 32, 12, 20)
+g.globalCompositeOperation = 'source-over'; g.shadowBlur = 0
+const w = g.measureText('hello').width
+S.tex.needsUpdate = true
+if (inputs.c) S.tex.needsUpdate = true
+return { result: { overlay: S.tex, w, n: S.n, size: [S.c.width, S.c.height], version: S.tex.version, lin } }
+`
+
+/** What a canvas refuses, and what it answers. */
+const SIZES = `
+const out = []
+for (const [w, h] of [[10, 5], [0, 0], [2.9, -0.5], [-1, 5], [NaN, 1], [Infinity, 1], [2 ** 53, 1], ['12', '3'], [null, undefined]]) {
+  try { const c = new OffscreenCanvas(w, h); out.push([c.width, c.height]) } catch (e) { out.push(e.message) }
+}
+try { new OffscreenCanvas(5) } catch (e) { out.push(e.message) }
+const c = new OffscreenCanvas(4, 4)
+try { c.width = -3 } catch (e) { out.push(e.message) }
+c.height = 7.8
+out.push([c.width, c.height])
+return out
+`
+
+const paper = { $texture: 'paper' }
+
 export default defineVectors({
+  net: [
+    // A game's frames: drawn on, uploaded, its sprite drawn in (taken when it changed), resized,
+    // flagged twice; Stop makes new canvases, numbered on.
+    [
+      { inputs: { d: paper, a: 10 }, controls: { code: GAME }, net: [{ texture: ['paper', 512, 512] }] },
+      { inputs: { d: paper, a: 12 }, controls: { code: GAME } },
+      { inputs: { d: paper, a: 14 }, controls: { code: GAME } },
+      { inputs: { d: paper, a: 16, b: 1 }, controls: { code: GAME } },
+      { inputs: { d: paper, a: 18, c: 1 }, controls: { code: GAME } },
+      { inputs: { d: paper, a: 20 }, controls: { code: GAME }, stop: true },
+      { inputs: { d: paper, a: 22 }, controls: { code: GAME } },
+    ],
+    [{ inputs: {}, controls: { code: SIZES } }],
+  ],
   extra: snippets.map((code) => ({ inputs: { a: 0.5, b: [1, 2], c: null }, controls: { code } })),
   sequences: [
     // State across frames, and what the state holds is the same object.

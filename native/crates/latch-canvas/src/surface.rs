@@ -136,6 +136,8 @@ impl Surface {
             Op::FillText(text, x, y) => self.fill_text(text, *x, *y, fonts),
             // Answered by `measure`, when it's asked.
             Op::MeasureText(_) => {}
+            // The code nodes' other calls draw nothing yet (the plan's layer 3).
+            Op::Raw(_) => {}
             Op::DrawImage(source, x, y, w, h) => self.draw_image(source, *x, *y, Some((*w, *h)), images),
             Op::DrawImageAt(source, x, y) => self.draw_image(source, *x, *y, None, images),
             // Nothing for a factor that isn't finite, as the standard says.

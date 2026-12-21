@@ -407,7 +407,10 @@ describe.skipIf(!recorder)('network stories', () => {
   net.store = fake.store
   gfx.renderer = fake.gfx.renderer
   // The overlays' 2D canvases (happy-dom has none), logged into the renderer's uploads and reads.
-  installFakeCanvas((ops, rect) => fake.gfx.canvasRead(ops, rect))
+  installFakeCanvas((ops, rect) => fake.gfx.canvasRead(ops, rect), {
+    drawn: (c) => fake.gfx.drawnScriptCanvas(c),
+    upload: (c, t) => fake.gfx.uploadScriptCanvas(c, t),
+  })
   installFakeVideo()
   installFakeImage(() => fake.images)
   fake.audio.install()

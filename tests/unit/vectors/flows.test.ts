@@ -367,7 +367,10 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
   // The overlays' 2D canvases (happy-dom has none): each flow's renderer takes their uploads and
   // reads.
   let flowGfx = new FakeGfx(() => {})
-  installFakeCanvas((ops, rect) => flowGfx.canvasRead(ops, rect))
+  installFakeCanvas((ops, rect) => flowGfx.canvasRead(ops, rect), {
+    drawn: (c) => flowGfx.drawnScriptCanvas(c),
+    upload: (c, t) => flowGfx.uploadScriptCanvas(c, t),
+  })
   threes.fake = new FakeThree(() => {})
   // OpenCV: the app's worker on the real opencv.js, its log not kept (the outputs are compared).
   const flowCv = new FakeCv(() => {})

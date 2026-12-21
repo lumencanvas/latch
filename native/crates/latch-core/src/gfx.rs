@@ -256,8 +256,19 @@ pub trait Gfx: Send {
     fn canvas_new(&mut self, _owner: &str) -> Option<CanvasId> {
         None
     }
+    /// A canvas made at a size (`new OffscreenCanvas(width, height)`), not 300 × 150: as one made
+    /// and sized, but the sizing is no call of the node's (a recording logs none).
+    fn canvas_new_sized(&mut self, owner: &str, width: f64, height: f64) -> Option<CanvasId> {
+        let id = self.canvas_new(owner)?;
+        self.canvas_draw(id, &[Op::Width(width), Op::Height(height)]);
+        Some(id)
+    }
     /// What a node did to `canvas` since it last handed any over, in order.
     fn canvas_draw(&mut self, _canvas: CanvasId, _ops: &[Op]) {}
+    /// `canvas` (`width` × `height`) drawn into another, which names it `handle`: what was done to
+    /// it is drawn already. A recording logs what was done since it was last taken
+    /// (`gfxCanvasDrawn`).
+    fn canvas_drawn(&mut self, _canvas: CanvasId, _handle: &Value, _width: u32, _height: u32) {}
     /// `measureText(text).width` on `canvas` as it stands (its font).
     fn canvas_measure(&mut self, _canvas: CanvasId, _text: &str) -> f64 {
         0.0
