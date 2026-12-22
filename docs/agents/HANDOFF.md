@@ -6,6 +6,54 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-21/22: Depth Estimation, the tongue, and a look at how the work is run (branch `rust-rework`)
+
+**State.** 372 of 408 node types native, 97 of 111 shipped flows replay exactly (600 frames each).
+Pushed through c6b082bb (full gates green). Local, not pushed: a74380c3 Port Depth Estimation
+(needs the gates). Details of the tongue and Depth ports are in the entry below.
+
+**GitHub Actions minutes.** The 3000 included minutes were not LATCH's: lumencanvas/latch is
+public, and standard runners on public repos aren't counted. The only private repo running Actions
+this month is virgilvox/hopper (not touched here): ~2814 job-minutes since 2026-12-01, ci ~2330 of
+them (108 runs). The token can't read billing (no `user` scope); he should confirm in Settings →
+Billing → Usage. LATCH's CI is still wasteful: every push to draft PR #33 runs all 9 jobs (~170
+runs in 11 days, ~1 h each, 3 Electron builds on mac/Windows that native work never touches).
+Proposed, not done (his call): path filters, and skip the Electron builds on rust-rework.
+
+**How the work runs, and what changes** (he said the work felt slow; the review found it was):
+- Gates in a second worktree at the commit checked, so building goes on while they run (the
+  hour-long gates locked the tree; ~25 min went to sleeps this session).
+- Full gates once before a push; between, the touched crates' clippy and tests and the changed
+  recordings and flows only (add a filter so one flow replays in seconds; all flows take ~10 min).
+- `cargo clean` before a push and at session end, or when free disk is under ~40 GB (25 GB free
+  now), instead of after every commit: every clean forced a full rebuild (~16 GB). Asked him.
+- A notes file on how the recorders and replay fit (service fakes, frame order: stop → apply →
+  node run, landings, clock readings) so a port starts there, not from greps.
+- Sabotage only branches the stories reach; read the harness first (Stop is followed by Play's
+  start hooks at once, so nothing lands between them).
+
+**Honest limits.** "Ported" for the model nodes (Depth, Pose, Face, Hand, Audio Classifier) means
+the logic matches the TypeScript on the fakes; no native host runs a model yet (Depth says Model
+not loaded; MediaPipe needs the live libmediapipe host). The fakes can be wrong (the camera
+texture below). The native core isn't used by the app yet. Counts are copied into README, HANDOFF,
+kickoff and memory and drift (native/README.md still says 242 nodes and 24 flows): make them come
+from coverage.json.
+
+**What LATCH can do now that it couldn't:** the `latch` CLI runs flows with no browser (`check`,
+`run`, simulated or wall clock, `--seed`), on real OSC/MQTT/WebSocket/CLASP/HTTP, MIDI, serial,
+Stream Deck, BLE, gamepads, cameras and the system voice (macOS), GPU visuals in a window, full
+screen or PNGs, 3D on three.c/WebGPU, bellows audio natively, Rapier physics; CI builds a Pi arm64
+binary. App bugs found by the parity work went to main as fix PRs.
+
+**Remaining.** 36 nodes: in-page models (16), FFmpeg/media (9), Emulator, Live2D, Location, Screen
+Capture, Agent, Device Motion, Texture Display. 14 flows: 10 on nodes (YOLO 3, Live2D 3, VLA,
+text generation, FFmpeg probe, sentiment), 2 on the Function node's three.js scene, 2 (Depth Show,
+Photo Booth) on the fake camera texture holding its `<video>`. Then live model hosts (ONNX Runtime,
+libmediapipe), Windows/Linux cameras and voice, the desktop app using the core, the stale docs.
+
+**Next:** the fake camera texture's `<video>` (+2 flows; re-record what reads a camera texture's
+image), then YOLO (+3).
+
 ## 2026-12-20 (night): MediaPipe built from source; its audio, pose, face and hand tasks natively; the Function node's OffscreenCanvas (branch `rust-rework`)
 
 372 of 408 nodes native (mediapipe-audio, -pose, -face, -hand, depth-estimation); 97 of 111 flows replay natively,
