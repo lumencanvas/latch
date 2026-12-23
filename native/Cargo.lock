@@ -2986,6 +2986,7 @@ dependencies = [
  "image",
  "indexmap",
  "jpeg-encoder",
+ "latch-audio",
  "latch-core",
  "latch-intl",
  "latch-nodes-pure",

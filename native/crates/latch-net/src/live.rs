@@ -1089,6 +1089,11 @@ impl Net for LiveNet {
     }
 
     #[cfg(feature = "audio")]
+    fn kernel_post(&mut self, msg: &latch_value::Value) {
+        self.audio.kernel_post(msg);
+    }
+
+    #[cfg(feature = "audio")]
     fn audio_time(&mut self) -> f64 {
         self.audio.time()
     }

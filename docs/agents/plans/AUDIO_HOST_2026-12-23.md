@@ -103,3 +103,12 @@ Two traps: an online context builds its HRTF database as it's made, about 5 s un
 engine and its DSP crates build at `opt-level = 3` in dev too (the workspace's `Cargo.toml`); and
 a `MediaStreamAudioDestinationNode` isn't pulled by the renderer (nothing reads its output), so
 the capture is a worklet in the destination's path instead.
+
+**Step 2 (2026-12-23):** bellows' kernel is `latch_audio::kernel::Kernel` in a worklet processor,
+as `bellows-kernel` runs it (the frame locked to the context's, the master on output 0, direct
+inputs and outputs past it, each posted message parsed with `Message::from_value` and applied as
+it arrives). The kernel is made on the main thread (one at a time, as the module allows). Endless
+Melody plays (`--wav`: notes and their decays over five seconds). Trap: it routes a channel out
+of a direct output and back into a direct input, a cycle the spec mutes without a DelayNode, and
+web-audio-api does; Chrome plays it, the worklet reading its own previous block. Each kernel input
+goes through a DelayNode of 0, held to one quantum inside a cycle, so the host does the same.

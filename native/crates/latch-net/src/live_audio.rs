@@ -3,8 +3,9 @@
 //! Tone 15 builds it (docs/agents/plans/AUDIO_HOST_2026-12-23.md). The nodes make their calls as
 //! tests/helpers/fakeAudio.ts logs them; this is what plays them.
 //!
-//! Built: Gain (Tone's and the context's), the master, Signal, Oscillator, PeriodicWave, and the
-//! readings (the context's analyser, Meter, FFT, Waveform). A kind not built yet passes what it's
+//! Built: Gain (Tone's and the context's), the master, Signal, Oscillator, PeriodicWave, the
+//! readings (the context's analyser, Meter, FFT, Waveform), and bellows' kernel (`latch_audio`'s, in
+//! a worklet as bellowsjs runs its own). A kind not built yet passes what it's
 //! fed through unchanged (an effect) or plays nothing (a source), so a flow still plays what it
 //! can. The microphone isn't opened (it would ask for permission).
 //!
@@ -114,6 +115,12 @@ enum Built {
     Waveform(AnalyserNode),
     /// A PeriodicWave, given to an Oscillator by name.
     Wave(PeriodicWave),
+    /// bellows' kernel in its worklet: 16 direct inputs, the master and 16 direct outputs. Each
+    /// input is fed through a DelayNode of 0: bellows routes a channel out of a direct output and
+    /// back into a direct input, a cycle the spec mutes unless a DelayNode is in it. In one, the
+    /// delay is held to a render quantum, which is what Chrome gives such a cycle (the worklet
+    /// reads its own previous block); outside one it delays nothing.
+    Kernel { node: web_audio_api::worklet::AudioWorkletNode, inputs: Vec<web_audio_api::node::DelayNode> },
     /// The speakers.
     Destination,
     /// A source not built yet: nothing comes out.
@@ -129,6 +136,7 @@ impl Built {
             Built::Signal(s) => s,
             Built::Analyser(a) | Built::Waveform(a) => a,
             Built::Meter { analyser, .. } | Built::Fft { analyser, .. } => analyser,
+            Built::Kernel { node, .. } => node,
             Built::Wave(_) | Built::Destination => return None,
         })
     }
@@ -179,6 +187,72 @@ fn oscillator_type(v: &Value) -> Option<OscillatorType> {
             _ => None,
         },
         _ => None,
+    }
+}
+
+/// The direct inputs and outputs bellows' worklet is made with (`numberOfInputs` 16,
+/// `numberOfOutputs` 17: the master, then the direct outputs), each output stereo.
+const KERNEL_IO: usize = 16;
+
+/// bellows' kernel as `bellows-kernel` runs it: the kernel's frame locked to the context's before
+/// each block, the master on output 0, the direct inputs and outputs past it, each message posted
+/// applied as it arrives.
+struct KernelProcessor {
+    kernel: Option<latch_audio::kernel::Kernel>,
+    master: (Vec<f32>, Vec<f32>),
+    inputs: Vec<Vec<Vec<f32>>>,
+    outputs: Vec<Vec<Vec<f32>>>,
+}
+
+impl web_audio_api::worklet::AudioWorkletProcessor for KernelProcessor {
+    type ProcessorOptions = Option<latch_audio::kernel::Kernel>;
+
+    fn constructor(kernel: Self::ProcessorOptions) -> Self {
+        KernelProcessor {
+            kernel,
+            master: (vec![0.0; 128], vec![0.0; 128]),
+            inputs: vec![vec![vec![0.0; 128]; 2]; KERNEL_IO],
+            outputs: vec![vec![vec![0.0; 128]; 2]; KERNEL_IO],
+        }
+    }
+
+    fn process<'a, 'b>(
+        &mut self,
+        inputs: &'b [&'a [&'a [f32]]],
+        outputs: &'b mut [&'a mut [&'a mut [f32]]],
+        _params: web_audio_api::worklet::AudioParamValues<'b>,
+        scope: &'b web_audio_api::worklet::AudioWorkletGlobalScope,
+    ) -> bool {
+        let Some(k) = self.kernel.as_mut() else { return true };
+        k.set_frame(scope.current_frame as f64);
+        for (mine, given) in self.inputs.iter_mut().zip(inputs) {
+            mine.resize(given.len(), vec![0.0; 128]);
+            for (ch, src) in mine.iter_mut().zip(given.iter()) {
+                ch.copy_from_slice(src);
+            }
+        }
+        let io = latch_audio::kernel::Io { inputs: &self.inputs, outputs: &mut self.outputs };
+        k.process(&mut self.master.0, &mut self.master.1, Some(io));
+        if let Some(out) = outputs.first_mut() {
+            let (l, r) = (&self.master.0, &self.master.1);
+            for (j, ch) in out.iter_mut().enumerate() {
+                ch.copy_from_slice(if j == 0 { l } else { r });
+            }
+        }
+        for (out, mine) in outputs.iter_mut().skip(1).zip(&self.outputs) {
+            for (ch, src) in out.iter_mut().zip(mine) {
+                ch.copy_from_slice(src);
+            }
+        }
+        true
+    }
+
+    fn onmessage(&mut self, msg: &mut dyn std::any::Any) {
+        if let (Some(k), Some(m)) = (self.kernel.as_mut(), msg.downcast_mut::<latch_audio::message::Message>()) {
+            // As the worklet does, a message the kernel refuses is reported, not thrown: nothing
+            // here listens for the report.
+            let _ = k.apply(m);
+        }
     }
 }
 
@@ -312,6 +386,7 @@ impl Audio {
     }
 
     pub(crate) fn new_node(&mut self, kind: &str, arg: &Value) -> String {
+        let kernel_lives = self.nodes.values().any(|n| matches!(n, Built::Kernel { .. }));
         let Some(ctx) = self.context() else { return String::new() };
         let built = match kind {
             "Gain" | "gain" => {
@@ -349,6 +424,30 @@ impl Audio {
                 }
             }
             "analyser" => Built::Analyser(ctx.create_analyser()),
+            "kernel" => {
+                // One kernel at a time, as the module allows: a second is never made while one lives.
+                if kernel_lives {
+                    Built::Silent(ctx.create_gain())
+                } else {
+                    let rate = f64::from(ctx.sample_rate());
+                    let opts = web_audio_api::worklet::AudioWorkletNodeOptions {
+                        number_of_inputs: KERNEL_IO,
+                        number_of_outputs: KERNEL_IO + 1,
+                        output_channel_count: vec![2; KERNEL_IO + 1],
+                        processor_options: latch_audio::kernel::Kernel::new(rate, 128).ok(),
+                        ..Default::default()
+                    };
+                    let node = web_audio_api::worklet::AudioWorkletNode::new::<KernelProcessor>(ctx, opts);
+                    let inputs = (0..KERNEL_IO)
+                        .map(|k| {
+                            let d = ctx.create_delay(1.0);
+                            d.connect_from_output_to_input(&node, 0, k);
+                            d
+                        })
+                        .collect();
+                    Built::Kernel { node, inputs }
+                }
+            }
             "Meter" => Built::Meter {
                 analyser: tone_analyser(ctx, 256),
                 smoothing: get(arg, "smoothing").map_or(0.8, to_number),
@@ -397,6 +496,11 @@ impl Audio {
                     src.connect(&ctx.destination());
                 }
             }
+            (None, Built::Kernel { inputs, .. }) => {
+                if let Some(d) = inputs.get(input as usize) {
+                    src.connect_from_output_to_input(d, output as usize, 0);
+                }
+            }
             (None, d) => {
                 if let Some(dest) = d.input() {
                     src.connect_from_output_to_input(dest, output as usize, input as usize);
@@ -421,6 +525,11 @@ impl Audio {
                     (Some(Built::Destination), None) => {
                         if let Some(ctx) = &self.ctx {
                             src.disconnect_dest(&ctx.destination());
+                        }
+                    }
+                    (Some(Built::Kernel { inputs, .. }), None) => {
+                        for d in inputs {
+                            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| src.disconnect_dest(d)));
                         }
                     }
                     (Some(d), None) => {
@@ -503,6 +612,14 @@ impl Audio {
                     _ => {}
                 }
             }));
+        }
+    }
+
+    /// A message posted to bellows' kernel.
+    pub(crate) fn kernel_post(&mut self, msg: &Value) {
+        let Ok(m) = latch_audio::message::Message::from_value(msg) else { return };
+        if let Some(Built::Kernel { node, .. }) = self.nodes.values().find(|n| matches!(n, Built::Kernel { .. })) {
+            node.port().post_message(m);
         }
     }
 

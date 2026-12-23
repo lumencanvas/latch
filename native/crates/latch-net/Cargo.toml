@@ -66,6 +66,7 @@ objc2-core-video = { version = "0.3", optional = true, default-features = false,
 block2 = { version = "0.6", optional = true }
 dispatch2 = { version = "0.3", optional = true }
 # The system voice (`speech`): AVSpeechSynthesizer.
+latch-audio = { path = "../latch-audio", optional = true }
 web-audio-api = { version = "1.8", optional = true, default-features = false, features = ["cpal"] }
 objc2-avf-audio = { version = "0.3", optional = true, default-features = false, features = ["std", "AVSpeechSynthesis"] }
 
@@ -92,5 +93,5 @@ hid = ["live", "dep:hidapi", "dep:jpeg-encoder"]
 speech = ["live", "dep:objc2", "dep:objc2-foundation", "dep:objc2-avf-audio"]
 # The audio graph plays (web-audio-api's context through cpal, docs/agents/plans/AUDIO_HOST_2026-12-23.md):
 # the default output, which asks for no permission.
-audio = ["live", "dep:web-audio-api"]
+audio = ["live", "dep:web-audio-api", "dep:latch-audio"]
 camera = ["live", "dep:objc2", "dep:objc2-foundation", "dep:objc2-av-foundation", "dep:objc2-core-foundation", "dep:objc2-core-media", "dep:objc2-core-video", "dep:block2", "dep:dispatch2"]
