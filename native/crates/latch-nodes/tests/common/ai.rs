@@ -7,7 +7,7 @@
 use latch_core::net::{AiModel, DepthMap, DetectAsk, Detector, Ticket};
 use latch_value::number::js_round;
 use latch_value::{Map, Value};
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 
 /// `getDefaultModel(task)` with nothing picked, for the tasks the ported nodes use.
 const DEFAULTS: &[(&str, &str)] = &[
@@ -21,6 +21,7 @@ const DEFAULTS: &[(&str, &str)] = &[
     ("image-text-to-text", "HuggingFaceTB/SmolVLM-256M-Instruct"),
     ("image-to-text", "HuggingFaceTB/SmolVLM-256M-Instruct"),
     ("automatic-speech-recognition", "Xenova/whisper-tiny.en"),
+    ("text-to-image", "onnx-community/Janus-Pro-1B-ONNX"),
 ];
 
 /// fakeAi.ts's `NOISE_LABELS`.
@@ -87,10 +88,13 @@ pub struct ReplayAi {
     pub vad_fail: Option<String>,
     /// Voice detection streams by key, in the order first heard of in the case.
     streams: Vec<String>,
-    /// The newest YOLO detection, whose callback a story's `aiProgress` reports to.
-    last_yolo: Option<Ticket>,
-    /// The progress reported, not yet taken.
+    /// The newest call with a progress callback, which a story's `aiProgress` reports to: a YOLO
+    /// detection (`true`) or a picture (`generateImage`).
+    last_progress: Option<(Ticket, bool)>,
+    /// The YOLO downloads' progress reported, not yet taken.
     pub progress: Vec<(Ticket, f64)>,
+    /// The pictures' progress reported, the newest of each, not yet taken.
+    pub infer_progress: BTreeMap<Ticket, f64>,
     /// A story's: how many frames on an answer lands.
     pub land_frames: u32,
     /// Waiting to land, in order, each with the frames left.
@@ -111,7 +115,8 @@ impl Default for ReplayAi {
             infer_fail: None,
             vad_fail: None,
             streams: Vec::new(),
-            last_yolo: None,
+            last_progress: None,
+            infer_progress: BTreeMap::new(),
             progress: Vec::new(),
             requests: 0,
             land_frames: 1,
@@ -192,6 +197,9 @@ impl ReplayAi {
             }
         };
         self.queued.push((self.land_frames.max(1), n, Answer::Infer(answer)));
+        if method == "generateImage" {
+            self.last_progress = Some((n, false));
+        }
         let call = Value::array(vec![
             "aiInfer".into(),
             Value::Num(n as f64),
@@ -241,10 +249,14 @@ impl ReplayAi {
         Value::array(vec!["aiVadRelease".into(), Value::Num(self.stream(key))])
     }
 
-    /// A story's `aiProgress`: told to the newest YOLO detection's callback.
+    /// A story's `aiProgress`: told to the newest callback (a YOLO detection's, or a picture's).
     pub fn report_progress(&mut self, percent: f64) {
-        let ticket = self.last_yolo.expect("story: aiProgress with no YOLO detection asked");
-        self.progress.push((ticket, percent));
+        match self.last_progress.expect("story: aiProgress with no YOLO detection or picture asked") {
+            (ticket, true) => self.progress.push((ticket, percent)),
+            (ticket, false) => {
+                self.infer_progress.insert(ticket, percent);
+            }
+        }
     }
 
     /// A detection of `source` asked: its ticket and the call as the fake logs it.
@@ -263,7 +275,7 @@ impl ReplayAi {
         self.requests += 1;
         let n = self.requests;
         if ask.detector == Detector::Yolo {
-            self.last_yolo = Some(n);
+            self.last_progress = Some((n, true));
         }
         let (answer, logged) = match &self.detect_fail {
             Some(message) => {

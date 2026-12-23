@@ -57,7 +57,7 @@
  */
 import * as THREE from 'three'
 import type { NetCall, NetEvent } from './vectorFormat'
-import { type CanvasOp, copyOf, drawTexture, holdTexture, isFakeCanvas, resetFakeCanvas, takeOps } from './fakeCanvas'
+import { type CanvasOp, copyOf, drawTexture, holdTexture, isFakeCanvas, markUploaded, resetFakeCanvas, takeOps } from './fakeCanvas'
 import { fakeVideoSize, isFakeVideo } from './fakeCamera'
 import { fakeImageSize, isFakeImage } from './fakeImage'
 import { beginPointerFrame, getPointer, shadertoyMouse } from '@/services/input/pointer'
@@ -443,6 +443,7 @@ export class FakeGfx {
       this.canvases.set(name, n)
       const texture = named(`${name}/canvas${n}`, source.width, source.height, false)
       this.uploadCanvas(texture, source)
+      markUploaded(source, texture)
       return texture
     },
     updateTexture: (texture: THREE.Texture, source: unknown): void => {

@@ -6,13 +6,13 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
-## 2026-12-23 (night): FFmpeg, Record Video, Record Audio, Screen Capture, Location and Phone Motion native; every shipped flow replays (branch `rust-rework`)
+## 2026-12-23 (night): FFmpeg, Record Video, Record Audio, Screen Capture, Text to Image, Location and Phone Motion native; every shipped flow replays (branch `rust-rework`)
 
-**State.** 398 of 408 node types native (Record Audio and Screen Capture are new, below), and all 111 shipped flows replay exactly (new: GIF Maker,
+**State.** 399 of 408 node types native (Record Audio, Screen Capture and Text to Image are new, below), and all 111 shipped flows replay exactly (new: GIF Maker,
 Record → Delay → Stop → Convert to GIF → Save and Probe; Merry Main Street and Cookie Clash, on
-the three.js bridge below). `native/flows-waiting.json` is empty. 10 nodes left: Video Player,
-CLASP Video Send and Receive, the emulator, Agent, and five models (SAM, Segment Everything, Stem
-Split, Audio to MIDI, Text to Image), none of which a shipped flow needs.
+the three.js bridge below). `native/flows-waiting.json` is empty. 9 nodes left: Video Player,
+CLASP Video Send and Receive, the emulator, Agent, and four models (SAM, Segment Everything, Stem
+Split, Audio to MIDI), none of which a shipped flow needs.
 
 **Location, Texture Display, Phone Motion** (040958f5, 4884bbe0): Location on `Net::geo_*` (no
 host by default), Texture Display's preview the texture last drawn (at most 30 a second), Phone
@@ -67,6 +67,16 @@ own Stop sharing (`Net::display_ended`; the fake logs `displayEnd`), Stop or del
 fakeCamera's `getDisplayMedia` (`{ display }`, `{ displayFail }`, `{ displayEnded }`), fakeAudio's
 `createMediaStreamSource`. 2 stories, 19 frames exact. The host behind it (ScreenCaptureKit, which
 asks for Screen Recording) isn't built.
+
+**Text to Image** (`latch-nodes-pure/src/ai/text_to_image.rs`): `generateImage` through
+`Net::ai_infer`, its progress through the new `Net::ai_infer_progress(ticket)` (per ticket, so it
+can't take YOLO's download reports, which stay on `ai_detect_progress`). The picture is put on
+the node's canvas and published; the state is a `Shared` (`Pictures`), so a picture still being
+made at Stop or deletion is taken as it lands and dropped, not left in the host. The recorder now
+writes a canvas a node made into a texture as that texture (`uploadedAs` in fakeCanvas, after
+`copyOf`), which is how the preview (`_display`, the canvas) is checked: natively the canvas and
+its texture are one surface. SAM and Segment Everything show their canvases the same way. 2
+stories, 380 frames exact; sabotaging the progress order and the after-landing report both failed.
 
 Also: Texture Display's registry entry now says it has no outputs (the full gates' registry test
 failed on it, and cargo stopped there: the gates now run cargo with `--no-fail-fast`).

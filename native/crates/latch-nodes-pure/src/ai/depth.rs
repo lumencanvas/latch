@@ -283,7 +283,7 @@ pub fn depth_color(t: f64) -> [f64; 3] {
 }
 
 /// A number stored into a `Uint8ClampedArray`: clamped, rounded half to even, NaN as 0.
-fn clamped(v: f64) -> u8 {
+pub(super) fn clamped(v: f64) -> u8 {
     if v.is_nan() {
         return 0;
     }

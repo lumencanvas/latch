@@ -178,6 +178,23 @@ export function fontPx(font: string): number | null {
 /** `measureText(text).width` as the fake answers it. */
 export const fakeTextWidth = (text: string, px: number): number => text.length * px * 0.6
 
+/** The texture each canvas was made into (fakeGfx's `createTexture`), which uploads follow. */
+const uploads = new WeakMap<object, unknown>()
+
+/** `canvas` was made into `texture` (`createTexture(canvas)`). */
+export function markUploaded(canvas: object, texture: unknown): void {
+  uploads.set(canvas, texture)
+}
+
+/**
+ * The texture `canvas` was made into, if it was: a node that shows its own canvas (Text to
+ * Image's preview) and uploads it after each draw shows what that texture holds, and natively
+ * the canvas and its texture are one surface.
+ */
+export function uploadedAs(canvas: object): unknown {
+  return uploads.get(canvas)
+}
+
 /** Whether `v` is a canvas with a fake context or a size set (one this module logs). */
 export const isFakeCanvas = (v: unknown): v is HTMLCanvasElement => typeof v === 'object' && v !== null && records.has(v)
 

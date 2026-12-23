@@ -1708,6 +1708,10 @@ impl Net for RecordedNet {
         std::mem::take(&mut self.ai.progress)
     }
 
+    fn ai_infer_progress(&mut self, ticket: Ticket) -> Option<f64> {
+        self.ai.infer_progress.remove(&ticket)
+    }
+
     fn ai_frame_start(&mut self) {
         // A flow's run scripts nothing: what was asked lands as the next frame starts.
         if !self.scripted {

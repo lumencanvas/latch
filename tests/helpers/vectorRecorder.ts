@@ -30,7 +30,7 @@ import { afterAll, expect } from 'vitest'
 import { currentNodeErrors, errorEventsSince, errorRunStartSeq } from '@/engine/errorEvents'
 import type { ErrorSnapshot, NetCall, NetEvent, NetRecord, NodeVectorFile, VectorCase as Case, VectorFrame as Frame } from './vectorFormat'
 import { ThreeIds, describeThree, isThree, numbers } from './threeDescribe'
-import { copyOf, isFakeCanvas } from './fakeCanvas'
+import { copyOf, isFakeCanvas, uploadedAs } from './fakeCanvas'
 import { blobBytes } from './fakeBlob'
 
 export const VECTOR_FORMAT = 1
@@ -117,6 +117,9 @@ export function encodeValue(v: unknown, depth = 0): unknown {
   // A canvas that is a copy of a texture (Render 3D's output): the texture.
   const copied = isFakeCanvas(v) ? copyOf(v) : null
   if (copied !== null) return encodeValue(copied, depth + 1)
+  // A canvas a node shows and uploads after each draw (Text to Image's preview): its texture.
+  const uploaded = isFakeCanvas(v) ? uploadedAs(v) : undefined
+  if (uploaded !== undefined) return encodeValue(uploaded, depth + 1)
   // A three.js scene object, material or geometry: what it draws (threeDescribe.ts).
   if (isThree(v)) return { $three: describeThree(v, threeIds, (x) => encodeValue(x, depth + 1)) }
   // A Physics World (registry/3d/physics.ts): which one, as the native side's handle into its worlds.

@@ -1,7 +1,7 @@
 //! The AI nodes: retrieval over embeddings, EEG Classify, which trains its own small model, Text
 //! to Speech's system voice (the host's), the Audio Classifier and Pose, whose models are the
-//! host's MediaPipe, and Depth, the live detectors, Sentiment and Text Generate, whose are the host's
-//! AI service.
+//! host's MediaPipe, and Depth, the live detectors, Sentiment, Text Generate and Text to Image,
+//! whose are the host's AI service.
 
 use latch_core::registry::Ported;
 
@@ -23,6 +23,7 @@ pub mod people;
 pub mod rag;
 pub mod stt;
 pub mod text_models;
+pub mod text_to_image;
 pub mod text_to_speech;
 pub mod vector_store;
 pub mod vision;
@@ -44,4 +45,5 @@ pub const NODES: &[&[Ported]] = &[
     image_models::NODES,
     vision::NODES,
     stt::NODES,
+    text_to_image::NODES,
 ];

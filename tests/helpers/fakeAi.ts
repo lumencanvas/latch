@@ -23,10 +23,11 @@
  * (`{ aiDetectFail }`). Each is logged with what was asked and the answer
  * (`['aiDetect', n, kind, model, threshold, iou, texture, w, h, answer]`, iou null for the
  * transformers one) and lands as an estimate does. A story's `{ aiProgress: pct }` is the YOLO
- * model's download reporting to the newest detection's callback, then.
+ * model's download reporting to the newest detection's callback, then (or, once a picture is
+ * asked, `generateImage`'s progress, to its callback).
  *
  * A model's inference by its worker method (`analyzeSentiment`, `generateText`, `extractFeatures`,
- * `text2text`, `classifyImage`, `visionAction`, `captionImage`, `transcribe` (its samples logged by
+ * `text2text`, `classifyImage`, `visionAction`, `captionImage`, `generateImage`, `transcribe` (its samples logged by
  * count and hash), whose picture is logged by its texture and size) answers what a
  * story says (`{ aiAnswer }`, kept for the requests after it) or fails as it says
  * (`{ aiInferFail }`); a story that asks one without either is wrong. Each is logged with what was
@@ -124,7 +125,7 @@ export class FakeAi {
   inferAnswer: unknown = undefined
   /** A story's: inferences fail with this message from now on (null: they answer). */
   inferFail: string | null = null
-  /** The newest YOLO detection's progress callback. */
+  /** The newest progress callback: a YOLO detection's, or a picture's (`generateImage`). */
   private onProgress: ((percent: number) => void) | null = null
   /** A story's: Silero fails with this message from now on (null: it answers). */
   vadFail: string | null = null
@@ -244,6 +245,12 @@ export class FakeAi {
     return this.infer('automatic-speech-recognition', modelId, 'transcribe', [soundArg(audio)])
   }
 
+  /** Text to Image's picture: a story's `aiProgress` reports to it while it's the newest. */
+  async generateImage(prompt: string, modelId?: string, onProgress?: (percent: number) => void): Promise<{ width: number; height: number; data: number[] }> {
+    this.onProgress = onProgress ?? null
+    return this.infer('text-to-image', modelId, 'generateImage', [prompt])
+  }
+
   private stream(key: string): number {
     if (!this.streams.includes(key)) this.streams.push(key)
     return this.streams.indexOf(key)
@@ -290,9 +297,9 @@ export class FakeAi {
     return this.later(() => answer)
   }
 
-  /** A story's: the YOLO download's progress, told to the newest detection's callback. */
+  /** A story's: progress told to the newest callback (a YOLO detection's download, or a picture's making). */
   progress(percent: number): void {
-    if (!this.onProgress) throw new Error('story: aiProgress with no YOLO detection asked')
+    if (!this.onProgress) throw new Error('story: aiProgress with no YOLO detection or picture asked')
     this.onProgress(percent)
   }
 

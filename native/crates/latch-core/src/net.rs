@@ -917,6 +917,11 @@ pub trait Net: Send {
     fn ai_infer_answer(&mut self, _ticket: Ticket) -> Option<Result<Value, String>> {
         Some(Err("The AI service isn't in this build".into()))
     }
+    /// What worker call `ticket` reported since it was last asked (`onProgress(percent)`: Text to
+    /// Image's `generateImage`, 0–100 as the picture's image tokens are made): the newest.
+    fn ai_infer_progress(&mut self, _ticket: Ticket) -> Option<f64> {
+        None
+    }
     /// `transcribe(audio, model)`: a loaded speech model's text for `audio` (16 kHz mono), answered
     /// through [`Net::ai_infer_answer`] (a string). `model` '' is the task's default.
     fn ai_transcribe(&mut self, _model: &str, _audio: &[f32]) -> Ticket {
