@@ -338,7 +338,11 @@ describe('reading a drawn canvas back', () => {
     ])
     c.width = 0
     expect(c.toDataURL()).toBe('data:,')
-    expect(() => c.toDataURL('image/jpeg')).toThrow(/toDataURL as image\/jpeg/)
+    expect(() => c.toDataURL('image/webp')).toThrow(/toDataURL as image\/webp/)
+    // A picture sent to an AI Endpoint: a JPEG at imageDataUrl's quality only.
+    expect(() => c.toDataURL('image/jpeg')).toThrow(/a JPEG at quality undefined/)
+    c.width = 6
+    expect(c.toDataURL('image/jpeg', 0.85)).toBe('data:image/jpeg;base64,canvas-read-3')
   })
 
   it('a canvas texture counts its uploads; a render target never moves', () => {
