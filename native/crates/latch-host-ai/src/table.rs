@@ -28,8 +28,6 @@ impl Dtype {
 /// A model's entry.
 #[derive(Debug, Clone)]
 pub struct Model {
-    pub id: String,
-    pub task: String,
     /// The precisions to try on the CPU, in order (the ladder's 'wasm' rungs).
     pub cpu: Vec<Dtype>,
     /// `load.promptFormat` ('chat', 'completion'), for text generation.
@@ -62,8 +60,6 @@ fn table() -> &'static Table {
                     .filter_map(|r| dtype(&r["dtype"]))
                     .collect();
                 let model = Model {
-                    id: id.clone(),
-                    task: m["task"].as_str()?.to_owned(),
                     cpu,
                     prompt_format: m["load"]["promptFormat"].as_str().map(str::to_owned),
                 };
@@ -91,10 +87,8 @@ pub fn resolve(task: &str, model: &str) -> String {
 
 /// `id`'s entry; a model the table doesn't list gets the fallback ladder's CPU rungs (q8, then
 /// fp32), as `ladderOf` gives it.
-pub fn model(id: &str, task: &str) -> Model {
+pub fn model(id: &str) -> Model {
     table().models.get(id).cloned().unwrap_or_else(|| Model {
-        id: id.to_owned(),
-        task: task.to_owned(),
         cpu: vec![Dtype::One("q8".into()), Dtype::One("fp32".into())],
         prompt_format: None,
     })
@@ -108,9 +102,9 @@ mod tests {
     fn the_table_gives_defaults_and_cpu_rungs() {
         assert_eq!(resolve("depth-estimation", ""), "onnx-community/depth-anything-v2-small");
         assert_eq!(resolve("depth-estimation", "x/y"), "x/y");
-        let depth = model("onnx-community/depth-anything-v2-small", "depth-estimation");
+        let depth = model("onnx-community/depth-anything-v2-small");
         assert_eq!(depth.cpu, vec![Dtype::One("q8".into()), Dtype::One("fp32".into())]);
-        let vlm = model("HuggingFaceTB/SmolVLM-256M-Instruct", "image-text-to-text");
+        let vlm = model("HuggingFaceTB/SmolVLM-256M-Instruct");
         assert_eq!(vlm.cpu.len(), 1);
         assert_eq!((vlm.cpu[0].of("vision_encoder"), vlm.cpu[0].of("decoder_model_merged")), ("q8", "q4"));
         assert_eq!(vlm.cpu[0].of("absent"), "q8");

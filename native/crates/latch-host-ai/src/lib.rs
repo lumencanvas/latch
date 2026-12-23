@@ -9,7 +9,9 @@
 //! What each task does around the model (preprocessing, the post-processing, the answer's
 //! shape) is transformers.js's, ported in the task's module.
 
+mod chat;
 mod depth;
+mod generate;
 mod hub;
 mod image;
 mod onnx;
@@ -18,6 +20,7 @@ mod onnx;
 mod ops_graphs;
 mod runtime;
 mod table;
+mod text;
 
 pub use runtime::VERSION as ONNX_RUNTIME;
 
@@ -84,10 +87,51 @@ impl Task for depth::Depth {
     }
 }
 
+impl Task for text::Classify {
+    fn infer(&mut self, method: &str, args: &[Value], _image: Option<&Frame>) -> Result<Value, String> {
+        match method {
+            "analyzeSentiment" => self.classify(&string_arg(args)),
+            _ => Err(format!("{method} isn't a text classifier's")),
+        }
+    }
+}
+
+/// The first argument as the worker reads a string (`String(x)` of what isn't one).
+fn string_arg(args: &[Value]) -> String {
+    args.first().map(latch_value::number::to_js_string).unwrap_or_else(|| "undefined".into())
+}
+
+impl Task for generate::Generator {
+    fn infer(&mut self, method: &str, args: &[Value], _image: Option<&Frame>) -> Result<Value, String> {
+        match method {
+            "generateText" => {
+                let options = args.get(1);
+                let number = |k: &str| match options {
+                    Some(Value::Object(o)) => match o.get(k) {
+                        Some(Value::Undefined | Value::Null) | None => None,
+                        Some(v) => Some(latch_value::number::to_number(v)),
+                    },
+                    _ => None,
+                };
+                let text = self.generate_text(&string_arg(args), number("maxLength"), number("temperature"))?;
+                Ok(Value::Str(text))
+            }
+            _ => Err(format!("{method} isn't a text generator's")),
+        }
+    }
+}
+
 /// `task`'s model loaded at precision `dtype`.
-fn load_task(task: &str, fetch: &mut hub::Fetch<'_>, dtype: &table::Dtype) -> Result<Box<dyn Task>, String> {
+fn load_task(
+    task: &str,
+    fetch: &mut hub::Fetch<'_>,
+    dtype: &table::Dtype,
+    entry: &table::Model,
+) -> Result<Box<dyn Task>, String> {
     match task {
+        "text-generation" => Ok(Box::new(generate::Generator::load(fetch, dtype, entry)?)),
         "depth-estimation" => Ok(Box::new(depth::Depth::load(fetch, dtype)?)),
+        "sentiment-analysis" | "text-classification" => Ok(Box::new(text::Classify::load(fetch, dtype)?)),
         _ => Err(format!("The native AI service doesn't run {task} models yet")),
     }
 }
@@ -95,7 +139,7 @@ fn load_task(task: &str, fetch: &mut hub::Fetch<'_>, dtype: &table::Dtype) -> Re
 /// A model's thread: it loads the model, walking its CPU rungs, then answers its jobs in order.
 fn model_thread(key: Key, jobs: Receiver<Job>, notes: Sender<Note>) {
     let (task, id) = (&key.0, &key.1);
-    let entry = table::model(id, task);
+    let entry = table::model(id);
     let mut report = |p: f64| {
         let _ = notes.send(Note::Progress(key.clone(), p));
     };
@@ -103,7 +147,7 @@ fn model_thread(key: Key, jobs: Receiver<Job>, notes: Sender<Note>) {
     let mut loaded = None;
     for dtype in &entry.cpu {
         let mut fetch = hub::Fetch { model: id, progress: hub::Progress::default(), report: &mut report };
-        match load_task(task, &mut fetch, dtype) {
+        match load_task(task, &mut fetch, dtype, &entry) {
             Ok(t) => {
                 loaded = Some(t);
                 break;

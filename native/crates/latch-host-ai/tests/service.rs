@@ -1,9 +1,9 @@
-//! The service on a picture, end to end (ignored: it fetches models and needs ONNX Runtime):
+//! The service end to end (ignored: it fetches models and needs ONNX Runtime):
 //!
-//!   LATCH_AI_PICTURE=portrait.jpg cargo test -p latch-host-ai --test pictures -- --ignored --nocapture
+//!   LATCH_AI_PICTURE=portrait.jpg cargo test -p latch-host-ai --test service -- --ignored --nocapture
 //!
-//! Prints what each task answers; `LATCH_AI_OUT` (a folder) also gets the depth map as a PNG,
-//! to set beside the browser's for the same picture.
+//! Prints what each task answers, to set beside the browser's for the same input;
+//! `LATCH_AI_OUT` (a folder) also gets the depth map as a PNG.
 
 use latch_core::host::{AiHost, Frame};
 use latch_host_ai::AiService;
@@ -50,5 +50,16 @@ fn depth_of_a_picture() {
         let out = std::path::Path::new(&dir).join("depth.png");
         img.save(&out).unwrap();
         println!("wrote {}", out.display());
+    }
+}
+
+#[test]
+#[ignore]
+fn sentiment_of_some_sentences() {
+    let mut ai = AiService::new(true);
+    for text in ["I love this!", "This is the worst film I have ever seen.", "It's fine, I guess.", ""] {
+        let ticket = ai.infer("sentiment-analysis", "", "analyzeSentiment", &[latch_value::Value::Str(text.into())], None);
+        let answer = wait(&mut ai, Duration::from_secs(600), |ai| ai.infer_answer(ticket)).expect("an answer");
+        println!("{text:?} → {}", latch_value::json::stringify(&answer).unwrap_or_default());
     }
 }

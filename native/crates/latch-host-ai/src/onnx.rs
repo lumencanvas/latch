@@ -9,6 +9,7 @@ use std::path::Path;
 pub enum Data {
     F32(Vec<f32>),
     I64(Vec<i64>),
+    Bool(Vec<bool>),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -24,11 +25,14 @@ impl Tensorish {
     pub fn i64(shape: &[usize], data: Vec<i64>) -> Tensorish {
         Tensorish { shape: shape.iter().map(|&d| d as i64).collect(), data: Data::I64(data) }
     }
+    pub fn bool(shape: &[usize], data: Vec<bool>) -> Tensorish {
+        Tensorish { shape: shape.iter().map(|&d| d as i64).collect(), data: Data::Bool(data) }
+    }
     /// The values as floats, or an error naming the tensor that isn't.
     pub fn floats(self, name: &str) -> Result<(Vec<i64>, Vec<f32>), String> {
         match self.data {
             Data::F32(v) => Ok((self.shape, v)),
-            Data::I64(_) => Err(format!("The model's {name} isn't float32")),
+            _ => Err(format!("The model's {name} isn't float32")),
         }
     }
 
@@ -37,8 +41,35 @@ impl Tensorish {
         let v = match &self.data {
             Data::F32(v) => Tensor::from_array((shape, v.clone())).map(Tensor::into_dyn),
             Data::I64(v) => Tensor::from_array((shape, v.clone())).map(Tensor::into_dyn),
+            Data::Bool(v) => Tensor::from_array((shape, v.clone())).map(Tensor::into_dyn),
         };
         v.map_err(|e| format!("Couldn't make a tensor: {e}"))
+    }
+}
+
+/// An input as the graph declares it: its name, element type and shape (a symbolic dimension
+/// −1, with its symbol).
+#[derive(Debug, Clone)]
+pub struct InputSpec {
+    pub name: String,
+    pub float: bool,
+    pub shape: Vec<i64>,
+    pub symbols: Vec<String>,
+}
+
+impl InputSpec {
+    /// `addPastKeyValues`' empty cache entry: `batch_size` resolved, every other symbol 0.
+    pub fn empty(&self, batch: usize) -> Result<Tensorish, String> {
+        if !self.float {
+            return Err(format!("{} isn't a float32 cache, which the native host doesn't make yet", self.name));
+        }
+        let shape: Vec<usize> = self
+            .shape
+            .iter()
+            .zip(self.symbols.iter().chain(std::iter::repeat(&String::new())))
+            .map(|(&d, s)| if d >= 0 { d as usize } else if s == "batch_size" { batch } else { 0 })
+            .collect();
+        Ok(Tensorish::f32(&shape, Vec::new()))
     }
 }
 
@@ -64,6 +95,28 @@ impl Graph {
             .and_then(|mut b| b.commit_from_memory(bytes))
             .map_err(|e| format!("Couldn't load an op graph: {e}"))?;
         Ok(Graph { session })
+    }
+
+    /// The graph's input names, in order.
+    pub fn inputs(&self) -> Vec<String> {
+        self.session.inputs().iter().map(|i| i.name().to_owned()).collect()
+    }
+
+    /// The graph's inputs as it declares them.
+    pub fn input_specs(&self) -> Vec<InputSpec> {
+        self.session
+            .inputs()
+            .iter()
+            .map(|i| match i.dtype() {
+                ort::value::ValueType::Tensor { ty, shape, dimension_symbols } => InputSpec {
+                    name: i.name().to_owned(),
+                    float: *ty == ort::value::TensorElementType::Float32,
+                    shape: shape.to_vec(),
+                    symbols: dimension_symbols.iter().map(|s| s.to_string()).collect(),
+                },
+                _ => InputSpec { name: i.name().to_owned(), float: false, shape: Vec::new(), symbols: Vec::new() },
+            })
+            .collect()
     }
 
     /// The graph run on `inputs` (by name): every output, by name, in the graph's order.
