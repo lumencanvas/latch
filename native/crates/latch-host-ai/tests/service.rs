@@ -85,6 +85,56 @@ fn yolo_on_a_picture() {
     println!("again in {:?}, the same: {}", again.elapsed(), second == boxes);
 }
 
+/// `LATCH_AI_MODEL`, or '' for the task's default.
+fn model() -> String {
+    std::env::var("LATCH_AI_MODEL").unwrap_or_default()
+}
+
+#[test]
+#[ignore]
+fn embedding_of_some_sentences() {
+    let mut ai = AiService::new(true);
+    let model = model();
+    for text in ["A cat sat on the mat.", "A kitten rested on the rug.", "Stock prices fell sharply today."] {
+        let ticket =
+            ai.infer("feature-extraction", &model, "extractFeatures", &[latch_value::Value::Str(text.into())], None);
+        let answer = wait(&mut ai, Duration::from_secs(600), |ai| ai.infer_answer(ticket)).expect("an embedding");
+        let latch_value::Value::Array(v) = &answer else { panic!("not an array: {answer:?}") };
+        let first: Vec<String> = v.iter().take(4).map(|x| format!("{x:?}")).collect();
+        println!("{text:?} → {} numbers, first {}", v.len(), first.join(", "));
+    }
+}
+
+#[test]
+#[ignore]
+fn classification_of_a_picture() {
+    let frame = picture();
+    let mut ai = AiService::new(true);
+    let top_k =
+        latch_value::Value::Num(std::env::var("LATCH_AI_TOPK").ok().and_then(|t| t.parse().ok()).unwrap_or(5.0));
+    let mut arg = latch_value::Map::new();
+    arg.insert("image".into(), latch_value::Value::Str("picture".into()));
+    let args = [latch_value::Value::Object(arg.into()), top_k];
+    let started = Instant::now();
+    let ticket = ai.infer("image-classification", &model(), "classifyImage", &args, Some(&frame));
+    let answer = wait(&mut ai, Duration::from_secs(600), |ai| ai.infer_answer(ticket)).expect("labels");
+    println!("in {:?}: {}", started.elapsed(), latch_value::json::stringify(&answer).unwrap_or_default());
+}
+
+#[test]
+#[ignore]
+fn objects_in_a_picture() {
+    let frame = picture();
+    let mut ai = AiService::new(true);
+    let t = std::env::var("LATCH_AI_THRESHOLD").ok().and_then(|t| t.parse().ok()).unwrap_or(0.5);
+    let (model, threshold) = (latch_value::Value::Str(model()), latch_value::Value::Num(t));
+    let started = Instant::now();
+    let ticket =
+        ai.detect(latch_core::net::Detector::Objects, Some(&frame), &model, &threshold, &latch_value::Value::Null);
+    let boxes = wait(&mut ai, Duration::from_secs(900), |ai| ai.detect_answer(ticket)).expect("boxes");
+    println!("in {:?}: {}", started.elapsed(), latch_value::json::stringify(&boxes).unwrap_or_default());
+}
+
 /// The node's default weights (`DEFAULT_YOLO_URL`).
 fn latch_nodes_pure_yolo_url() -> &'static str {
     "https://huggingface.co/onnx-community/yolov10s/resolve/main/onnx/model.onnx"

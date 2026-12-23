@@ -21,6 +21,7 @@ mod ops_graphs;
 mod runtime;
 mod table;
 mod text;
+mod vision;
 mod whisper;
 mod yolo;
 
@@ -104,6 +105,37 @@ trait Task {
     }
 }
 
+impl Task for text::Embed {
+    fn infer(&mut self, method: &str, args: &[Value], _image: Option<&Frame>) -> Result<Value, String> {
+        match method {
+            "extractFeatures" => self.embed(&string_arg(args)),
+            _ => Err(format!("{method} isn't a feature extractor's")),
+        }
+    }
+}
+
+impl Task for vision::ImageClassifier {
+    fn infer(&mut self, method: &str, args: &[Value], image: Option<&Frame>) -> Result<Value, String> {
+        match method {
+            // `classifyImage(imageData, topK)`: `{ top_k: topK ?? 5 }`.
+            "classifyImage" => {
+                let top_k = match args.get(1) {
+                    None | Some(Value::Undefined | Value::Null) => Value::Num(5.0),
+                    Some(v) => v.clone(),
+                };
+                self.classify(image.ok_or(NO_PICTURE)?, &top_k)
+            }
+            _ => Err(format!("{method} isn't an image classifier's")),
+        }
+    }
+}
+
+impl Task for vision::ObjectDetector {
+    fn detect(&mut self, frame: &Frame, threshold: f64, _iou: f64) -> Result<Value, String> {
+        vision::ObjectDetector::detect(self, frame, threshold)
+    }
+}
+
 impl Task for whisper::Whisper {
     fn transcribe(&mut self, audio: &[f32]) -> Result<Value, String> {
         whisper::Whisper::transcribe(self, audio).map(Value::Str)
@@ -167,14 +199,17 @@ fn load_task(task: &str, fetch: &mut hub::Fetch<'_>, dtype: &table::Dtype) -> Re
         "text-generation" => Ok(Box::new(generate::Generator::load(fetch, dtype)?)),
         "depth-estimation" => Ok(Box::new(depth::Depth::load(fetch, dtype)?)),
         "sentiment-analysis" | "text-classification" => Ok(Box::new(text::Classify::load(fetch, dtype)?)),
+        "feature-extraction" => Ok(Box::new(text::Embed::load(fetch, dtype)?)),
+        "image-classification" => Ok(Box::new(vision::ImageClassifier::load(fetch, dtype)?)),
+        "object-detection" => Ok(Box::new(vision::ObjectDetector::load(fetch, dtype)?)),
         _ => Err(format!("The native AI service doesn't run {task} models yet")),
     }
 }
 
-/// A model's thread: it loads the model, walking its CPU rungs, then answers its jobs in order.
 /// The slot of the raw YOLO sessions (`detectYolo`), keyed by the weights' URL.
 const YOLO: &str = "yolo";
 
+/// A model's thread: it loads the model, walking its CPU rungs, then answers its jobs in order.
 fn model_thread(key: Key, jobs: Receiver<Job>, notes: Sender<Note>) {
     let (task, id) = (&key.0, &key.1);
     let mut entry = table::model(id);
@@ -394,14 +429,15 @@ impl AiHost for AiService {
             let _ = self.notes_out.send(Note::Answer(ticket, Answer::Value(Err(NO_PICTURE.into()))));
             return ticket;
         };
-        // `options?.threshold ?? 0.25`, `options?.iou ?? 0.45`.
         let or = |v: &Value, d: f64| match v {
             Value::Undefined | Value::Null => d,
             v => latch_value::number::to_number(v),
         };
-        let job = Job::Detect { ticket, frame: frame.clone(), threshold: or(threshold, 0.25), iou: or(iou, 0.45) };
         match detector {
             Detector::Yolo => {
+                // `options?.threshold ?? 0.25`, `options?.iou ?? 0.45`.
+                let job =
+                    Job::Detect { ticket, frame: frame.clone(), threshold: or(threshold, 0.25), iou: or(iou, 0.45) };
                 let key = (YOLO.to_owned(), latch_value::number::to_js_string(model));
                 // A failed load isn't kept: the next detection loads again (`yoloSessions.delete`).
                 if matches!(self.slots.get(&key), Some(Slot { state: State::Failed(_), .. })) {
@@ -413,11 +449,10 @@ impl AiHost for AiService {
                 self.send(key, job)
             }
             Detector::Objects => {
-                let _ = self.notes_out.send(Note::Answer(
-                    ticket,
-                    Answer::Value(Err("Detect Objects (Live) isn't in the native AI service yet".into())),
-                ));
-                ticket
+                // `detectObjects(image, threshold = 0.5, modelId)`, the worker's `threshold ?? 0.5`.
+                let task = "object-detection";
+                let key = (task.to_owned(), table::resolve(task, &latch_value::number::to_js_string(model)));
+                self.send(key, Job::Detect { ticket, frame: frame.clone(), threshold: or(threshold, 0.5), iou: 0.0 })
             }
         }
     }
