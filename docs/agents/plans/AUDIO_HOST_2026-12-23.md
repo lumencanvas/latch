@@ -132,3 +132,10 @@ Reverse changes) and `Net::audio_decode`: symphonia through web-audio-api's
 does. A looped 0.5 s 220 Hz WAV from a `data:` URL plays at 220 Hz, peak 0.293 (its 0.366 × the
 master's 0.8). One difference: 22050 frames at 44.1 kHz resample to 24001 at 48 kHz where Chrome
 gives 24000, so Duration reads 0.50002.
+
+**Step 5, first half (2026-12-23):** LATCH's own worklets, as Rust processors: the audio tap
+(blocks of 1024 while something feeds it: Chrome gives an unconnected worklet no input channels,
+so the host tracks what feeds each one), the PCM tap (blocks of 4096, silence counted, flushed on
+stop) and the Looper (services/audio/looper.ts line for line, its reports posted back). Loop
+Station records, closes on the bar at 9.6 s and plays it back; its Loudness reads −23 LUFS
+integrated. Audio Code and bellows' voice probe are still silent.

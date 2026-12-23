@@ -1107,6 +1107,21 @@ impl Net for LiveNet {
     }
 
     #[cfg(feature = "audio")]
+    fn audio_post(&mut self, node: &str, msg: &latch_value::Value) {
+        self.audio.post(node, msg);
+    }
+
+    #[cfg(feature = "audio")]
+    fn audio_blocks(&mut self, node: &str) -> Vec<(Vec<f32>, Vec<f32>)> {
+        self.audio.blocks(node)
+    }
+
+    #[cfg(feature = "audio")]
+    fn audio_received(&mut self, node: &str) -> Vec<latch_value::Value> {
+        self.audio.received(node)
+    }
+
+    #[cfg(feature = "audio")]
     fn kernel_post(&mut self, msg: &latch_value::Value) {
         self.audio.kernel_post(msg);
     }

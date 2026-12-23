@@ -16,6 +16,7 @@
 use latch_value::Value;
 use latch_value::number::to_number;
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use web_audio_api::context::{AudioContext, AudioContextOptions, BaseAudioContext};
 use web_audio_api::node::{
@@ -145,6 +146,9 @@ enum Built {
     Player(Box<Player>),
     /// Tone's wet/dry effects: FeedbackDelay, Distortion, BitCrusher, Reverb.
     Effect(Box<Effect>),
+    /// A worklet of LATCH's own (an audio tap, a PCM tap, a Looper), what it posts back, and
+    /// whether anything feeds it.
+    Worklet { node: web_audio_api::worklet::AudioWorkletNode, posted: Posted, fed: Arc<AtomicBool> },
     /// The speakers.
     Destination,
     /// A source not built yet: nothing comes out.
@@ -171,6 +175,7 @@ impl Built {
             Built::Noise { volume, .. } => volume,
             Built::Player(p) => &p.volume,
             Built::Effect(e) => &e.input,
+            Built::Worklet { node, .. } => node,
             Built::Wave(_) | Built::Destination => return None,
         })
     }
@@ -484,6 +489,228 @@ impl Player {
     }
 }
 
+/// What a worklet's processor posted back, for the main thread to take: a tap's blocks (left,
+/// right), or the messages others post.
+type Posted = Arc<Mutex<PostedQueue>>;
+
+#[derive(Default)]
+struct PostedQueue {
+    blocks: std::collections::VecDeque<(Vec<f32>, Vec<f32>)>,
+    messages: Vec<Value>,
+}
+
+/// The most of a tap's blocks kept for a node that doesn't take them (the node keeps four seconds).
+const MAX_POSTED_BLOCKS: usize = 512;
+
+/// Which of LATCH's processors a worklet runs, with its state.
+enum Processor {
+    /// services/audio/tap.ts: blocks of 1024 frames while something feeds it.
+    Tap { l: Vec<f32>, r: Vec<f32>, on: bool },
+    /// services/capture/pcmCapture.ts: blocks of 4096, silence counted, the rest flushed on stop.
+    Pcm { l: Vec<f32>, r: Vec<f32>, on: bool },
+    /// services/audio/looper.ts.
+    Looper(Box<Looper>),
+}
+
+struct Looper {
+    max: usize,
+    l: Vec<f32>,
+    r: Vec<f32>,
+    len: usize,
+    pos: usize,
+    mode: &'static str,
+    tick: u64,
+    dead: bool,
+}
+
+impl Looper {
+    fn report(&self) -> Value {
+        let mut m = latch_value::Map::new();
+        m.insert("mode".into(), Value::from(self.mode));
+        m.insert("len".into(), Value::Num(self.len as f64));
+        m.insert("pos".into(), Value::Num(self.pos as f64));
+        Value::Object(Arc::new(m))
+    }
+
+    fn close(&mut self, bar: f64) {
+        let mut len = self.pos as f64;
+        if bar > 0.0 {
+            len = (self.max as f64).min(bar.max((len / bar).round() * bar));
+        }
+        self.len = (len as usize).max(1);
+        self.pos = 0;
+        self.mode = "playing";
+    }
+
+    /// `command(m)`: whether to report.
+    fn command(&mut self, m: &Value) -> bool {
+        let cmd = match get(m, "cmd") {
+            Some(Value::Str(c)) => c.as_str(),
+            _ => "",
+        };
+        match cmd {
+            "dispose" => {
+                self.dead = true;
+                self.l = Vec::new();
+                self.r = Vec::new();
+                return false;
+            }
+            "record" => {
+                self.l.fill(0.0);
+                self.r.fill(0.0);
+                (self.len, self.pos, self.mode) = (0, 0, "recording");
+            }
+            "close" if self.mode == "recording" => {
+                let bar = get(m, "barFrames").map_or(0.0, to_number);
+                self.close(if bar.is_nan() { 0.0 } else { bar });
+            }
+            "overdub" if self.len > 0 => self.mode = "overdubbing",
+            "play" if self.len > 0 => {
+                if self.mode == "stopped" {
+                    self.pos = 0;
+                }
+                self.mode = "playing";
+            }
+            "stop" if self.len > 0 => self.mode = "stopped",
+            "clear" => {
+                self.l.fill(0.0);
+                self.r.fill(0.0);
+                (self.len, self.pos, self.mode) = (0, 0, "empty");
+            }
+            _ => {}
+        }
+        true
+    }
+}
+
+struct LatchWorklet {
+    processor: Processor,
+    posted: Posted,
+    fed: Arc<AtomicBool>,
+}
+
+impl web_audio_api::worklet::AudioWorkletProcessor for LatchWorklet {
+    type ProcessorOptions = Option<(Processor, Posted, Arc<AtomicBool>)>;
+
+    fn constructor(opts: Self::ProcessorOptions) -> Self {
+        let (processor, posted, fed) = opts.expect("a worklet is made with its processor");
+        LatchWorklet { processor, posted, fed }
+    }
+
+    fn process<'a, 'b>(
+        &mut self,
+        inputs: &'b [&'a [&'a [f32]]],
+        outputs: &'b mut [&'a mut [&'a mut [f32]]],
+        _params: web_audio_api::worklet::AudioParamValues<'b>,
+        _scope: &'b web_audio_api::worklet::AudioWorkletGlobalScope,
+    ) -> bool {
+        // Chrome gives a worklet no input channels when nothing is connected to it.
+        let input: &[&[f32]] =
+            if self.fed.load(Ordering::Relaxed) { inputs.first().copied().unwrap_or(&[]) } else { &[] };
+        let (il, ir) = (input.first().copied(), input.get(1).or(input.first()).copied());
+        match &mut self.processor {
+            Processor::Tap { l, r, on } => {
+                if !*on {
+                    return false;
+                }
+                if let (Some(il), Some(ir)) = (il, ir) {
+                    for (a, b) in il.iter().zip(ir) {
+                        l.push(*a);
+                        r.push(*b);
+                        if l.len() == 1024 {
+                            let mut q = self.posted.lock().unwrap_or_else(|e| e.into_inner());
+                            q.blocks.push_back((std::mem::take(l), std::mem::take(r)));
+                            while q.blocks.len() > MAX_POSTED_BLOCKS {
+                                q.blocks.pop_front();
+                            }
+                        }
+                    }
+                }
+            }
+            Processor::Pcm { l, r, on } => {
+                if !*on {
+                    return false;
+                }
+                for i in 0..il.map_or(128, <[f32]>::len) {
+                    l.push(il.map_or(0.0, |c| c[i]));
+                    r.push(ir.map_or(0.0, |c| c[i]));
+                    if l.len() == 4096 {
+                        let block = Value::Array(Arc::new(vec![
+                            Value::F32(Arc::new(std::mem::take(l))),
+                            Value::F32(Arc::new(std::mem::take(r))),
+                        ]));
+                        self.posted.lock().unwrap_or_else(|e| e.into_inner()).messages.push(block);
+                    }
+                }
+            }
+            Processor::Looper(lp) => {
+                if lp.dead {
+                    return false;
+                }
+                let Some(out) = outputs.first_mut() else { return true };
+                for i in 0..out.first().map_or(0, |c| c.len()) {
+                    let (a, b) = (il.map_or(0.0, |c| c[i]), ir.map_or(0.0, |c| c[i]));
+                    let (mut ol, mut or) = (0.0, 0.0);
+                    if lp.mode == "recording" {
+                        lp.l[lp.pos] = a;
+                        lp.r[lp.pos] = b;
+                        lp.pos += 1;
+                        if lp.pos >= lp.max {
+                            lp.close(0.0);
+                            let report = lp.report();
+                            self.posted.lock().unwrap_or_else(|e| e.into_inner()).messages.push(report);
+                        }
+                    } else if (lp.mode == "playing" || lp.mode == "overdubbing") && lp.len > 0 {
+                        (ol, or) = (lp.l[lp.pos], lp.r[lp.pos]);
+                        if lp.mode == "overdubbing" {
+                            lp.l[lp.pos] += a;
+                            lp.r[lp.pos] += b;
+                        }
+                        lp.pos += 1;
+                        if lp.pos >= lp.len {
+                            lp.pos = 0;
+                        }
+                    }
+                    out[0][i] = ol;
+                    if let Some(ch) = out.get_mut(1) {
+                        ch[i] = or;
+                    }
+                }
+                // A position report about ten times a second.
+                lp.tick += 1;
+                if lp.tick.is_multiple_of(32) {
+                    let report = lp.report();
+                    self.posted.lock().unwrap_or_else(|e| e.into_inner()).messages.push(report);
+                }
+            }
+        }
+        true
+    }
+
+    fn onmessage(&mut self, msg: &mut dyn std::any::Any) {
+        let Some(m) = msg.downcast_ref::<Value>() else { return };
+        let stop = matches!(m, Value::Str(s) if s == "stop");
+        match &mut self.processor {
+            Processor::Tap { on, .. } if stop => *on = false,
+            Processor::Pcm { l, r, on } if stop => {
+                if !l.is_empty() {
+                    let block = Value::Array(Arc::new(vec![
+                        Value::F32(Arc::new(std::mem::take(l))),
+                        Value::F32(Arc::new(std::mem::take(r))),
+                    ]));
+                    self.posted.lock().unwrap_or_else(|e| e.into_inner()).messages.push(block);
+                }
+                *on = false;
+            }
+            Processor::Looper(lp) => {
+                let report = lp.command(m).then(|| lp.report());
+                self.posted.lock().unwrap_or_else(|e| e.into_inner()).messages.extend(report);
+            }
+            _ => {}
+        }
+    }
+}
+
 /// What sits between an effect's send and return.
 enum Inner {
     /// FeedbackDelay: a delay, its return fed back to its send.
@@ -683,6 +910,8 @@ pub(crate) struct Audio {
     capture: Option<web_audio_api::worklet::AudioWorkletNode>,
     /// Each decode's answer, until it's taken.
     decodes: Vec<Option<Result<latch_core::net::DecodedAudio, String>>>,
+    /// What feeds each node (its audio input, not a param), for the worklets that care.
+    feeders: HashMap<String, std::collections::HashSet<String>>,
 }
 
 /// What passes through it kept, left and right interleaved (`--wav`). It sits between the master
@@ -995,6 +1224,52 @@ impl Audio {
                 let wet = get(arg, "wet").map_or(1.0, to_number);
                 Built::Effect(Box::new(Effect::new(ctx, wet, Inner::Reverb { convolver, decay, pre_delay })))
             }
+            "worklet" => {
+                let processor = match get(arg, "processor") {
+                    Some(Value::Str(p)) if p == "latch-audio-tap" => {
+                        Some(Processor::Tap { l: Vec::with_capacity(1024), r: Vec::with_capacity(1024), on: true })
+                    }
+                    Some(Value::Str(p)) if p == "latch-pcm-tap" => {
+                        Some(Processor::Pcm { l: Vec::with_capacity(4096), r: Vec::with_capacity(4096), on: true })
+                    }
+                    Some(Value::Str(p)) if p == "latch-looper" => {
+                        let max = get(arg, "maxFrames").map_or(1.0, to_number).max(1.0) as usize;
+                        Some(Processor::Looper(Box::new(Looper {
+                            max,
+                            l: vec![0.0; max],
+                            r: vec![0.0; max],
+                            len: 0,
+                            pos: 0,
+                            mode: "empty",
+                            tick: 0,
+                            dead: false,
+                        })))
+                    }
+                    _ => None,
+                };
+                match processor {
+                    Some(processor) => {
+                        let posted = Posted::default();
+                        let fed = Arc::new(AtomicBool::new(false));
+                        let opts = web_audio_api::worklet::AudioWorkletNodeOptions {
+                            number_of_inputs: 1,
+                            number_of_outputs: 1,
+                            output_channel_count: vec![2],
+                            processor_options: Some((processor, Arc::clone(&posted), Arc::clone(&fed))),
+                            audio_node_options: web_audio_api::node::AudioNodeOptions {
+                                channel_count: 2,
+                                channel_count_mode: ChannelCountMode::Explicit,
+                                channel_interpretation: ChannelInterpretation::Speakers,
+                            },
+                            ..Default::default()
+                        };
+                        let node = web_audio_api::worklet::AudioWorkletNode::new::<LatchWorklet>(ctx, opts);
+                        Built::Worklet { node, posted, fed }
+                    }
+                    // Processors not built yet (Audio Code, bellows' voice probe): silent.
+                    None => Built::Silent(ctx.create_gain()),
+                }
+            }
             "Player" => {
                 let n = |k: &str, d: f64| get(arg, k).map_or(d, to_number);
                 let volume = ctx.create_gain();
@@ -1023,6 +1298,10 @@ impl Audio {
 
     pub(crate) fn connect(&mut self, from: &str, to: &str, output: u32, input: u32) {
         let (to_node, param) = to.split_once('.').map_or((to, None), |(n, p)| (n, Some(p)));
+        if param.is_none() && self.nodes.contains_key(from) {
+            self.feeders.entry(to_node.to_owned()).or_default().insert(from.to_owned());
+            self.refeed(to_node);
+        }
         let Some(src) = self.nodes.get(from).and_then(Built::output) else { return };
         let Some(dest) = self.nodes.get(to_node) else { return };
         // A Signal on a param overrides it, as Tone's connectSignal sets the param to 0 first.
@@ -1055,6 +1334,7 @@ impl Audio {
     }
 
     pub(crate) fn disconnect(&mut self, from: &str, to: Option<&str>) {
+        self.unfeed(from, to);
         let Some(src) = self.nodes.get(from).and_then(Built::output) else { return };
         let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match to {
             None => src.disconnect(),
@@ -1325,7 +1605,12 @@ impl Audio {
         if node == "master" || node == "destination" {
             return;
         }
+        self.unfeed(node, None);
         if let Some(n) = self.nodes.remove(node) {
+            if let Built::Worklet { node, .. } = &n {
+                // As the app does on dispose: the processor told to stop.
+                node.port().post_message(Value::from("stop"));
+            }
             let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 if let Some(out) = n.output() {
                     out.disconnect();
@@ -1352,6 +1637,54 @@ impl Audio {
                     _ => {}
                 }
             }));
+        }
+    }
+
+    /// `from` no longer feeding `to` (or anything).
+    fn unfeed(&mut self, from: &str, to: Option<&str>) {
+        let targets: Vec<String> = match to {
+            Some(t) => vec![t.split_once('.').map_or(t, |(n, _)| n).to_owned()],
+            None => self.feeders.keys().cloned().collect(),
+        };
+        for t in targets {
+            if let Some(f) = self.feeders.get_mut(&t) {
+                f.remove(from);
+            }
+            self.refeed(&t);
+        }
+    }
+
+    /// Tell a worklet whether anything feeds it.
+    fn refeed(&self, node: &str) {
+        if let Some(Built::Worklet { fed, .. }) = self.nodes.get(node) {
+            fed.store(self.feeders.get(node).is_some_and(|f| !f.is_empty()), Ordering::Relaxed);
+        }
+    }
+
+    /// A message posted to a worklet's port.
+    pub(crate) fn post(&mut self, node: &str, msg: &Value) {
+        if let Some(Built::Worklet { node, .. }) = self.nodes.get(node) {
+            node.port().post_message(msg.clone());
+        }
+    }
+
+    /// A tap's blocks since last asked.
+    pub(crate) fn blocks(&mut self, node: &str) -> Vec<(Vec<f32>, Vec<f32>)> {
+        match self.nodes.get(node) {
+            Some(Built::Worklet { posted, .. }) => {
+                posted.lock().unwrap_or_else(|e| e.into_inner()).blocks.drain(..).collect()
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    /// What a worklet's processor posted since last asked.
+    pub(crate) fn received(&mut self, node: &str) -> Vec<Value> {
+        match self.nodes.get(node) {
+            Some(Built::Worklet { posted, .. }) => {
+                std::mem::take(&mut posted.lock().unwrap_or_else(|e| e.into_inner()).messages)
+            }
+            _ => Vec::new(),
         }
     }
 
