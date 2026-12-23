@@ -3159,9 +3159,11 @@ dependencies = [
 name = "latch-host-mediapipe"
 version = "0.0.0"
 dependencies = [
+ "image",
  "latch-cache",
  "latch-core",
  "libloading",
+ "serde_json",
 ]
 
 [[package]]

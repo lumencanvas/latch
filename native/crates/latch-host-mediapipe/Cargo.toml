@@ -11,3 +11,8 @@ publish.workspace = true
 latch-core.workspace = true
 latch-cache = { path = "../latch-cache" }
 libloading = "0.8"
+
+[dev-dependencies]
+# The pictures tests/pictures.rs reads.
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+serde_json.workspace = true
