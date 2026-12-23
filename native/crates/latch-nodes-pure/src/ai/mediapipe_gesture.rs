@@ -141,4 +141,5 @@ impl Node for MediapipeGesture {
     }
 }
 
-pub const NODES: &[Ported] = &[Ported::new::<MediapipeGesture>("mediapipe-gesture")];
+pub const NODES: &[Ported] =
+    &[Ported::new::<MediapipeGesture>("mediapipe-gesture").faked_tests("they mock the MediaPipe service")];

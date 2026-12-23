@@ -142,4 +142,5 @@ impl Node for MediapipeObject {
     }
 }
 
-pub const NODES: &[Ported] = &[Ported::new::<MediapipeObject>("mediapipe-object")];
+pub const NODES: &[Ported] =
+    &[Ported::new::<MediapipeObject>("mediapipe-object").faked_tests("they mock the MediaPipe service")];

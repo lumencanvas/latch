@@ -63,4 +63,5 @@ impl Node for MediapipeSegmentation {
     }
 }
 
-pub const NODES: &[Ported] = &[Ported::new::<MediapipeSegmentation>("mediapipe-segmentation")];
+pub const NODES: &[Ported] =
+    &[Ported::new::<MediapipeSegmentation>("mediapipe-segmentation").faked_tests("they mock the MediaPipe service")];
