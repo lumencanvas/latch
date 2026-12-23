@@ -6,6 +6,82 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-23 (later): hosts begin (MediaPipe, the microphone, the AI service), custom nodes in JavaScript, TypeScript or Rust (branch `rust-rework`)
+
+He asked for a deep audit, a plan to make the hosts real (every prompt approved), and custom nodes
+that stay easy, in TypeScript too, or Rust, or both. Plan of record:
+docs/agents/plans/HOSTS_2026-12-23.md (audit, architecture, the hosts in order, how each is
+checked, what isn't possible). Commits bf28a07c, f99c8021, 1a233e40, 058ad81e, then the AI
+service (c9876fa6, a7872244, 52d7bdc2 and the two after).
+
+- **CI's Bubble Garden failure** (Linux only): QuickJS's `Math.hypot` is the platform's C hypot,
+  a last bit off V8's on glibc. Function nodes now get V8's (`latch_value::number::js_hypot`, all
+  its arguments), and acosh/asinh/atanh from libm. The four flows using hypot replay exactly here.
+- **Host architecture**: per-service traits in `latch_core::host` that `Net` forwards to
+  (`mediapipe_host()`, `video_frame()`), pictures crossing as `Frame`; one crate per host
+  (`latch-host-mediapipe`), `latch-cache` for model downloads and runtime libraries. Nodes and the
+  replay fake are unchanged.
+- **MediaPipe** (`latch-host-mediapipe`): the C API 1.3.0 opened at run time (libloading), seven
+  tasks in VIDEO mode, the browser's own models. On MediaPipe's test pictures it finds the
+  portrait's face (478 landmarks, smile 0.95), the thumbs-up (right hand, Thumb_Up 0.70), people
+  and cats (`tests/pictures.rs`, ignored). Live with the camera: 600 frames, no errors, every task
+  loaded; the room was empty, so nothing to find (the frame checked: `latch-net/tests/camera_frame.rs`).
+  Not compared with Chrome yet. The pose task reports a pose in every picture, cats included: see
+  whether Chrome does.
+- **Microphone and capture**: `mic_request` opens the default input (web-audio-api's
+  `get_user_media_sync` behind catch_unwind) as Tone's UserMedia; capture contexts listen through a
+  worklet that hands on 2048-frame mono chunks. Live: the mic level reads the room (−52 to −76 dB),
+  MediaPipe's audio classifier says Silence/Glass from its chunks.
+- **Custom nodes** (plan §2.2): `custom-nodes/<pkg>/definition.json` with `executor.js`,
+  `executor.ts` or `executor.wasm`, in the app and in `latch run --nodes <dir>`. JS runs in
+  QuickJS with the app's whole ctx; TS is stripped (Electron's `stripTypeScriptTypes`; natively
+  swc's, which Node's amaro wraps); WASM speaks a JSON ABI (`latch_alloc`, `latch_run`, optional
+  `latch_abi`), wasmi natively with a 1 s frame limit. `latch-node-sdk` writes the ABI for Rust
+  (an 80 KB module). `compileExecutor` now takes helpers before or after `export default` and
+  async executors (before, the export had to open the file), in both hosts. Example: an LFO
+  through a TypeScript Scale and a Rust Smooth (`native/examples/custom-nodes`).
+- **The AI service** (`latch-host-ai`, plan §3.4): `ort` on ONNX Runtime opened at run time, the
+  browser's ONNX files from the same hub, each task's pre- and post-processing ported from
+  transformers.js 4.3.2. **ONNX Runtime 1.26.0, pinned everywhere** (`fetch-runtime.sh
+  onnxruntime`, sha256-checked). Measured here: 1.20.1 can't read today's 4-bit exports
+  (`GatherBlockQuantized` `bits`); 1.22–1.26 call two libc++ pieces from macOS 13.3 (`to_chars`
+  for floats, `__libcpp_verbose_abort`), so on macOS 12 the host loads a copy pointed at a shim
+  that adds them and re-exports the system's libc++ (`compat/macos12.c`); 1.27 on need `std::pmr`
+  (macOS 14). Done and checked on still pictures (`tests/service.rs`, ignored):
+  - Depth (Depth Anything V2): the map at the picture's size, the same on a second run.
+  - Sentiment: "I love this!" POSITIVE 0.99988, the worst-film line NEGATIVE 0.99973.
+  - Text Generation: decoder-only with the KV cache; chat templates on minijinja set up as
+    `@huggingface/jinja` is; the browser's logits processors in its order; top-k multinomial
+    sampling; chat models told by id (`isChatModel`). Gemma 3 270M answers a prompt, a
+    different sentence each run, ending at its end token.
+  - Speech Recognition (Whisper tiny.en): the log-mel features through transformers.js's own
+    FFT (radix-4 under a chirp-z transform, checked against a direct DFT), the encoder once,
+    the merged decoder with the encoder's cache kept after step one, `_decode_asr`. A
+    sentence spoken by macOS `say` comes back word for word (6.1 s of audio in 2 s, debug).
+    ONNX Runtime 1.26 can't optimise its q8 decoder (the MatMulNBits rewrite of a tied
+    embedding), so a graph that fails to load loads again with QDQ fusions off.
+  - YOLO (yolov10s): the four animals boxed in the cats-and-dogs picture, 2.2 s a detection in a
+    debug build. The model itself calls the corgi and the poodle cats (raw rows: cat 0.93, dog
+    0.0025); see whether Chrome does.
+  `latch run` loads a model when a node needs it. None of it compared with Chrome yet.
+- **Gates**: this round's failures were the machine (load average 126): the flows the vitest run
+  recorded under it (a stack overflow in Depth Show, a timed-out Frutiger Aero) replay exactly
+  when recorded alone. The registry test now skips custom nodes' executors, which a package makes
+  when a flow runs.
+- **Process**: disk ran out mid-test (another project's release build plus ours); gates now run in
+  this worktree with `CARGO_INCREMENTAL=0` and line-table debug info (`gates-15.sh`). Don't run
+  anything heavy beside them: under load, the vitest recordings break.
+
+**Open, in the plan's order**: the AI service's other tasks (Feature Extraction,
+Classification, DETR, Captioning, VLA, SlimSAM, Silero, Audio to MIDI, Split Stems, Text to Image
+last) and a Chrome comparison of the five done (inputs staged in `native/vectors/_ai/`); Live2D; the FFmpeg sidecar
+(Record Video, Video Player, `--camera <file>`); screen capture and location; the emulator;
+Agent; hardware-bound last. Also: Chrome comparison for MediaPipe; a live check of the example
+packages in the Electron app; the segmentation mask isn't forwarded yet; offer the compile-rule
+change and executor.ts/.wasm to main as a PR.
+
+---
+
 ## 2026-12-23 (late): the audio host: `latch run` plays the audio graph (branch `rust-rework`)
 
 Every audio node was native only as the calls it makes; on a live host they were silent and every
