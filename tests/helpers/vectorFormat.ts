@@ -264,6 +264,12 @@ export type NetEvent =
   | { camFps: number }
   /** A story's own `<video>` (`{ $video: [w, h] }`) made: its stream's number and size. */
   | { videoMade: [number, number, number] }
+  /** The story's node has an emulator (tests/helpers/fakeEmulator.ts) for this system; a game
+   *  running or not; what it draws on (its size, or null for nothing); whether it has sound. */
+  | { emulator: string }
+  | { emuReady: boolean }
+  | { emuCanvas: [number, number] | null }
+  | { emuAudio: boolean }
   /** What a video file's URL plays as (tests/helpers/fakeCamera.ts): its length in seconds and
    *  size, or null for one that fails to load. Not logged: the loads are. */
   | { videoFile: [string, [number, number, number] | null] }
@@ -724,6 +730,11 @@ export type NetCall =
    *  the boxes answered or the error. */
   | ['aiDetect', number, 'yolo' | 'objects', string, unknown, unknown, string, number, number, unknown]
   | ['aiInfer', number, string, string, string, unknown[], unknown]
+  /** The node's emulator (tests/helpers/fakeEmulator.ts): its component's Load, Stop or Reset; an
+   *  input injected (seat, index, value); torn down. */
+  | ['emuCall', 'start' | 'stop' | 'reset']
+  | ['emuInput', number, number, number]
+  | ['emuTeardown']
   /** A `<video>` given a file (tests/helpers/fakeCamera.ts): its number, the URL and the properties
    *  set before (`loop`, `playbackRate`, `volume`, `muted`); closed as its `src` is emptied; its
    *  `play()` or `pause()`; a property or `currentTime` written. */

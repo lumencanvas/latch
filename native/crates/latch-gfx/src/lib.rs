@@ -9,6 +9,7 @@ pub mod characters;
 pub mod clips3d;
 pub mod depth_mesh3d;
 pub mod effects;
+pub mod emulator;
 #[cfg(feature = "gpu")]
 mod env3d;
 pub mod environment3d;
@@ -68,6 +69,7 @@ pub const NODES: &[&[Ported]] = &[
     shapes3d::NODES,
     text3d::NODES,
     effects::NODES,
+    emulator::NODES,
     outputs::NODES,
     shader::NODES,
     frames::NODES,

@@ -299,6 +299,11 @@ pub trait Gfx: Send {
     fn canvas_publish(&mut self, _canvas: CanvasId, _width: u32, _height: u32) -> Option<Value> {
         None
     }
+    /// `canvas` uploaded into a new texture, its old one disposed (`texture.dispose()`, then
+    /// `createTexture(canvas)`: the Emulator's, at a new size).
+    fn canvas_republish(&mut self, canvas: CanvasId, width: u32, height: u32) -> Option<Value> {
+        self.canvas_publish(canvas, width, height)
+    }
     /// `canvas` and its texture freed (`disposeSurface`).
     fn canvas_free(&mut self, _canvas: CanvasId) {}
     /// `threeTextureToImageData`'s pixels: `texture` rendered at `width` × `height` and read back

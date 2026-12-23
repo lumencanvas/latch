@@ -559,6 +559,7 @@ describe.skipIf(!recorder)('network stories', () => {
       const bluetooth = usesBluetooth(stories[i])
       const nodeId = `net-${i}`
       const boardId = `${nodeId}-board`
+      fake.emulators.node = nodeId
       // A story may put its node in a flow (`{ flow }`, Store's "This flow"), from its first frame.
       const flow = stories[i][0]?.net?.find((e): e is { flow: string } => 'flow' in e)?.flow
       if (flow !== undefined) {

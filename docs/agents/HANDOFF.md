@@ -6,12 +6,12 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
-## 2026-12-23 (night): FFmpeg, Record Video, Record Audio, Screen Capture, Text to Image, the two Segment nodes, Audio to MIDI, Split Stems, Video Player, Location and Phone Motion native; every shipped flow replays (branch `rust-rework`)
+## 2026-12-23 (night): FFmpeg, Record Video, Record Audio, Screen Capture, Text to Image, the two Segment nodes, Audio to MIDI, Split Stems, Video Player, the Emulator, Location and Phone Motion native; every shipped flow replays (branch `rust-rework`)
 
-**State.** 404 of 408 node types native (Record Audio, Screen Capture, Text to Image, Segment Anything, Segment Everything, Audio to MIDI, Split Stems and Video Player are new, below), and all 111 shipped flows replay exactly (new: GIF Maker,
+**State.** 405 of 408 node types native (Record Audio, Screen Capture, Text to Image, Segment Anything, Segment Everything, Audio to MIDI, Split Stems, Video Player and the Emulator are new, below), and all 111 shipped flows replay exactly (new: GIF Maker,
 Record → Delay → Stop → Convert to GIF → Save and Probe; Merry Main Street and Cookie Clash, on
-the three.js bridge below). `native/flows-waiting.json` is empty. 4 nodes left: CLASP Video
-Send and Receive, the emulator and Agent, none of which a shipped flow needs.
+the three.js bridge below). `native/flows-waiting.json` is empty. 3 nodes left: CLASP Video
+Send and Receive and Agent, none of which a shipped flow needs.
 
 **Location, Texture Display, Phone Motion** (040958f5, 4884bbe0): Location on `Net::geo_*` (no
 host by default), Texture Display's preview the texture last drawn (at most 30 a second), Phone
@@ -132,6 +132,25 @@ the grid, 1156 frames exact; sabotaging the route's remaking for a new element a
 for the clip's length both failed. The nodes whose recordings hold a `<video>` (Webcam, the
 MediaPipe nodes, Screen Capture and others) were recorded again and replay exactly. No host plays
 files yet: `video_open` gives `None` by default and the node then shows nothing.
+
+**Emulator** (`latch-gfx/src/emulator.rs`) drives the emulator its node's surface runs, through
+new `Net::emulator_*` calls: `emulator(node)` answers the system and whether a game runs (the
+app's is the Vue component's EmulatorJS loader, registered on mount; natively it would be a
+libretro frontend, not built), `emulator_call` is the surface's Load/Stop/Reset, `emulator_input`
+its `simulateInput`, `emulator_canvas`/`emulator_audio` what the game draws on and sounds through,
+and `emulator_teardown(node, remove)` ends the game (with `remove`, the surface goes with the
+node). coreMap's tables and `controllerStateToEmuInputs` are ported whole, injected in the map's
+order; the canvas is copied into a 2D canvas and uploaded, with a new texture at each new size
+(`Gfx::canvas_republish`). The entries are shared state, as the module's map is: Stop keeps the
+triggers' and pads' last values, deletion drops the registration. In the recorders a story
+registers a stand-in surface for its node (tests/helpers/fakeEmulator.ts: `{ emulator: core }`,
+`{ emuReady }`, `{ emuCanvas: [w, h] }`, `{ emuAudio }`; calls `emuCall`, `emuInput`,
+`emuTeardown`), drawn by fakeCanvas as its handle `emulator#1`. The recorder's Stop also runs gc
+with no node valid, so a story's registration is gone after a Stop, a second teardown with it;
+the native entries do the same. 4 stories plus the grid, 2855 frames exact; sabotaging the gc's
+removal and the texture's remaking at a new size both failed. Its version-2 `migrate` is native
+too, checked on 8 cases in `native/defs/migrations.json`. The CLI test's unported example is now
+Agent.
 
 Also: Texture Display's registry entry now says it has no outputs (the full gates' registry test
 failed on it, and cargo stopped there: the gates now run cargo with `--no-fail-fast`). Record

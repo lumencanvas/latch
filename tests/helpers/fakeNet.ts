@@ -21,6 +21,7 @@ import { FakeBluetooth } from './fakeBluetooth'
 import { FakeGfx } from './fakeGfx'
 import { FakeDecks } from './fakeStreamDeck'
 import { FakeCameras } from './fakeCamera'
+import { FakeEmulators } from './fakeEmulator'
 import { FakeImages } from './fakeImage'
 import { FakeAudio } from './fakeAudio'
 import { FakeThree } from './fakeThree'
@@ -259,6 +260,11 @@ export class FakeNet {
   readonly bitmaps = new FakeBitmaps()
   /** The machine's camera (`navigator.mediaDevices` while recording). */
   readonly cameras = new FakeCameras(
+    (call) => this.calls.push(call),
+    (e) => this.before.push(e),
+  )
+  /** The emulator a story's Emulator node has (tests/helpers/fakeEmulator.ts). */
+  readonly emulators = new FakeEmulators(
     (call) => this.calls.push(call),
     (e) => this.before.push(e),
   )
@@ -654,6 +660,7 @@ export class FakeNet {
         continue
       }
       if (this.scriptConduyt(e) || this.scriptBluetooth(e) || this.scriptGamepads(e)) continue
+      if (this.emulators.script(e)) continue
       if (this.cameras.script(e)) {
         // A camera's frame rate is a fact the replay needs; asks show in their outcomes.
         if ('camFps' in e) this.before.push(e)
@@ -1282,6 +1289,7 @@ export class FakeNet {
     this.decks.reset()
     this.files.reset()
     this.cameras.reset()
+    this.emulators.reset()
     this.images.reset()
     this.audio.reset()
     this.locals.clear()

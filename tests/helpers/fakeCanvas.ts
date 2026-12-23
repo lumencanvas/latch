@@ -78,6 +78,9 @@ interface Record {
 const records = new WeakMap<object, Record>()
 const HOLDS = Symbol('fakeCanvas.holds')
 /** The calls that change a canvas's pixels (a putImageData says itself what the canvas holds). */
+/** Other fakes' canvases (an emulator's), drawn as their handles. */
+export const drawnAsThemselves = new WeakSet<object>()
+
 const PAINTS = new Set(['fill', 'stroke', 'fillRect', 'strokeRect', 'clearRect', 'fillText', 'strokeText', 'drawImage'])
 const HANDLE = Symbol.for('latch.handle')
 const DEFAULT_FONT = '10px sans-serif'
@@ -633,9 +636,12 @@ class Context2D {
   }
 
   drawImage(src: unknown, ...a: unknown[]): void {
-    // A camera's <video> (Webcam Snapshot) or a loaded picture (an overlay given Image Loader's
-    // texture draws its `<img>`): logged as itself, the handle `video#<n>` or `image#<n>`.
-    if (isFakeVideo(src) || isFakeImage(src)) return this.op('drawImage', src, ...a)
+    // A camera's <video> (Webcam Snapshot), a loaded picture (an overlay given Image Loader's
+    // texture draws its `<img>`) or another fake's canvas (an emulator's): logged as itself, the
+    // handle `video#<n>`, `image#<n>` or the fake's own.
+    if (isFakeVideo(src) || isFakeImage(src) || (typeof src === 'object' && src !== null && drawnAsThemselves.has(src))) {
+      return this.op('drawImage', src, ...a)
+    }
     // A script's canvas, as it stands: the recorder takes what was done to it first.
     if (src instanceof FakeOffscreenCanvas) {
       if (!scripts) return unrecorded('drawImage of a script canvas (no hooks installed)')

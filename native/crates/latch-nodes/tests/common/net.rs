@@ -281,6 +281,12 @@ pub struct RecordedNet {
     /// The `videoOpen`s the frame recorded, answered in order; the video files open, as the fake
     /// plays them; and a flow's own numbering of them (nothing recorded).
     videos_expected: VecDeque<J>,
+    /// The story's emulator (tests/helpers/fakeEmulator.ts): its system, a game running, its
+    /// canvas's size and whether it has sound.
+    emulator: Option<String>,
+    emulator_ready: bool,
+    emulator_canvas: Option<(f64, f64)>,
+    emulator_audio: bool,
     videos: HashMap<u32, latch_core::net::VideoFile>,
     videos_made: u32,
     /// Whether anything is recorded at all. A flow has nothing: its camera is 640 × 480, and its
@@ -979,6 +985,14 @@ impl RecordedNet {
                 self.camera_fps = Some(fps.as_f64().expect("a frame rate"));
             } else if e.get("display").is_some() || e.get("displayFail").is_some() {
                 // What the shares answer is in each ask's recorded outcome (`displayOpen`).
+            } else if let Some(core) = e.get("emulator") {
+                self.emulator = Some(core.as_str().expect("a system").to_owned());
+            } else if let Some(r) = e.get("emuReady") {
+                self.emulator_ready = r.as_bool().expect("ready or not");
+            } else if let Some(c) = e.get("emuCanvas") {
+                self.emulator_canvas = c.as_array().map(|a| (a[0].as_f64().expect("w"), a[1].as_f64().expect("h")));
+            } else if let Some(a) = e.get("emuAudio") {
+                self.emulator_audio = a.as_bool().expect("sound or not");
             } else if let Some(v) = e.get("videoLoaded") {
                 // A file opened in the last frame loaded: its length and size, a frame ready.
                 let at = |i: usize| v[i].as_f64().expect("a number");
@@ -2675,6 +2689,36 @@ impl Net for RecordedNet {
         }
     }
 
+    fn emulator(&mut self, _node: &str) -> Option<latch_core::net::Emulator> {
+        let core = self.emulator.clone()?;
+        Some(latch_core::net::Emulator { core, ready: self.emulator_ready })
+    }
+
+    fn emulator_call(&mut self, _node: &str, what: &str) {
+        self.call("emuCall", [what.into()]);
+    }
+
+    fn emulator_input(&mut self, _node: &str, seat: u32, index: u32, value: f64) {
+        self.call("emuInput", [Value::Num(seat.into()), Value::Num(index.into()), Value::Num(value)]);
+    }
+
+    fn emulator_canvas(&mut self, _node: &str) -> Option<(Value, f64, f64)> {
+        let (w, h) = self.emulator_canvas.filter(|_| self.emulator_ready)?;
+        Some((Value::Opaque("handle:emulator#1".into()), w, h))
+    }
+
+    fn emulator_audio(&mut self, _node: &str) -> Option<String> {
+        self.emulator_audio.then(|| "emulator#1".to_owned())
+    }
+
+    fn emulator_teardown(&mut self, _node: &str, remove: bool) {
+        self.call("emuTeardown", []);
+        self.emulator_ready = false;
+        if remove {
+            self.emulator = None;
+        }
+    }
+
     fn video_open(&mut self, url: &str, props: &latch_core::net::VideoProps) -> Option<u32> {
         let n = match self.videos_expected.pop_front() {
             Some(c) => c[1].as_f64().expect("a video's number") as u32,
@@ -3383,6 +3427,14 @@ impl Gfx for RecordedNet {
         let details = obj(vec![("w", Value::Num(w)), ("h", Value::Num(h)), ("ops", ops)]);
         self.calls.push(Value::array(vec!["gfxCanvas".into(), texture.clone(), details]));
         Some(texture)
+    }
+
+    fn canvas_republish(&mut self, canvas: CanvasId, width: u32, height: u32) -> Option<Value> {
+        let c = self.canvases.get_mut(&canvas).expect("a canvas made here");
+        if let Some(t) = c.texture.take() {
+            self.gfx.canvas_freed(&t);
+        }
+        self.canvas_publish(canvas, width, height)
     }
 
     fn canvas_free(&mut self, canvas: CanvasId) {

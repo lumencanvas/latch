@@ -19,10 +19,6 @@
     "clasp-video-send": {
       "waits": "ffmpeg",
       "why": "WebCodecs over CLASP: the codec comes with the FFmpeg work"
-    },
-    "emulator": {
-      "waits": "emulator",
-      "why": "EmulatorJS cores (GPL)"
     }
   }
 }

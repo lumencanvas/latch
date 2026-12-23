@@ -411,9 +411,21 @@ describe('native node definitions (npm run docs:native)', () => {
       [{ drums: 0, bassOn: 'no', chordsOn: null, leadOn: false, tracks: 'old', level: 0.5, _dynamicInputs: 5 }, 1],
       [{ drums: false, seed: 'rain' }, 2],
     ]
+    // The Emulator's EmulatorJS path: one on its CDN (any case, padded) becomes the pinned one.
+    const emulatorCases: Array<[Record<string, unknown>, number]> = [
+      [{ pathToData: 'https://cdn.emulatorjs.org/stable/data/', core: 'snes' }, 1],
+      [{ pathToData: '  HTTPS://CDN.EmulatorJS.org/latest/data/ ' }, 1],
+      [{ pathToData: 'https://cdn.emulatorjs.org/stable/data/' }, 2],
+      [{ pathToData: '/emulatorjs/data/' }, 1],
+      [{ pathToData: 'https://cdn.emulatorjs.org' }, 1],
+      [{ pathToData: 'http://cdn.emulatorjs.org/stable/data/' }, 1],
+      [{ pathToData: 5 }, 1],
+      [{ core: 'nes' }, 1],
+    ]
     const cases = [
       ...shaderCases.map(([data, from]) => ['shader', data, from] as const),
       ...workstationCases.map(([data, from]) => ['bellows-workstation', data, from] as const),
+      ...emulatorCases.map(([data, from]) => ['emulator', data, from] as const),
     ].map(([type, data, from]) => ({
       type,
       from,

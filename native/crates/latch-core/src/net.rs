@@ -794,6 +794,30 @@ pub trait Net: Send {
     /// A shared screen's tracks stopped (`track.stop()` on each).
     fn display_close(&mut self, _display: u32) {}
 
+    // ── The emulator (the Emulator node's own surface) ─────────────────────────────────────────
+
+    /// The emulator the node's surface runs (in the app its component's EmulatorJS loader, which
+    /// registers on mount; natively a libretro frontend): its system's key and whether a game is
+    /// running. `None` with none registered.
+    fn emulator(&mut self, _node: &str) -> Option<Emulator> {
+        None
+    }
+    /// The surface's Load (`"start"`), Stop or Reset, as its buttons do.
+    fn emulator_call(&mut self, _node: &str, _what: &str) {}
+    /// `simulateInput(seat, index, value)`: one input of a player's pad.
+    fn emulator_input(&mut self, _node: &str, _seat: u32, _index: u32, _value: f64) {}
+    /// What a running game draws on: its handle and size.
+    fn emulator_canvas(&mut self, _node: &str) -> Option<(Value, f64, f64)> {
+        None
+    }
+    /// Its sound, a stream's handle for a `MediaStreamSource`, once it has one.
+    fn emulator_audio(&mut self, _node: &str) -> Option<String> {
+        None
+    }
+    /// The game torn down (`loader.teardown()`); with `remove`, the surface gone with the node,
+    /// which then has no emulator.
+    fn emulator_teardown(&mut self, _node: &str, _remove: bool) {}
+
     // ── Video files (Video Player's `<video>`) ─────────────────────────────────────────────────
 
     /// A `<video>` given `url` as its `src`, with what was written to it before: its number,
@@ -1440,6 +1464,14 @@ impl Camera {
     pub fn video(&self) -> Value {
         Value::Opaque(format!("handle:video#{}", self.n))
     }
+}
+
+/// The emulator a node's surface runs ([`Net::emulator`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Emulator {
+    /// The system's key (`snes`, `n64`…), as the surface resolved it from the ROM or the picker.
+    pub core: String,
+    pub ready: bool,
 }
 
 /// What a `<video>` was given before its file ([`Net::video_open`]): `loop`, `playbackRate`,
