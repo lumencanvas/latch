@@ -26,6 +26,7 @@ pub mod sfz;
 pub mod singer;
 pub mod soundfont;
 pub mod tap;
+pub mod to_midi;
 pub mod tone;
 pub mod tuning;
 pub mod workstation;
@@ -910,6 +911,7 @@ pub const NODES: &[&[Ported]] = &[
     looper::NODES,
     audio_code::NODES,
     duck::NODES,
+    to_midi::NODES,
     workstation::NODES,
     mouth::NODES,
 ];

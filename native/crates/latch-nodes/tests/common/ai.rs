@@ -90,7 +90,7 @@ pub struct ReplayAi {
     /// Voice detection streams by key, in the order first heard of in the case.
     streams: Vec<String>,
     /// The newest call with a progress callback, which a story's `aiProgress` reports to: a YOLO
-    /// detection (`true`) or a picture (`generateImage`).
+    /// detection (`true`), a picture (`generateImage`) or a recording (`audioToMidi`).
     last_progress: Option<(Ticket, bool)>,
     /// The YOLO downloads' progress reported, not yet taken.
     pub progress: Vec<(Ticket, f64)>,
@@ -103,6 +103,8 @@ pub struct ReplayAi {
     landed: HashMap<Ticket, Answer>,
     /// The clock read as answers landed, not yet taken.
     pub perf: VecDeque<f64>,
+    /// `Date.now()` read as answers landed (a .mid named), not yet taken.
+    pub dates: VecDeque<f64>,
 }
 
 impl Default for ReplayAi {
@@ -124,6 +126,7 @@ impl Default for ReplayAi {
             queued: Vec::new(),
             landed: HashMap::new(),
             perf: VecDeque::new(),
+            dates: VecDeque::new(),
         }
     }
 }
@@ -182,7 +185,14 @@ impl ReplayAi {
 
     /// fakeAi.ts's `infer`: a loaded model's worker method, answered as the story says.
     pub fn infer(&mut self, task: &str, model: &str, method: &str, args: &[Value]) -> (Ticket, Value) {
-        assert_eq!(self.model(task, model), AiModel::Loaded, "{method} of a model not loaded (the fake refuses one)");
+        // Audio to MIDI's worker loads its model itself.
+        if method != "audioToMidi" {
+            assert_eq!(
+                self.model(task, model),
+                AiModel::Loaded,
+                "{method} of a model not loaded (the fake refuses one)"
+            );
+        }
         let resolved = key(task, model)[task.len() + 1..].to_owned();
         self.requests += 1;
         let n = self.requests;
@@ -198,7 +208,7 @@ impl ReplayAi {
             }
         };
         self.queued.push((self.land_frames.max(1), n, Answer::Infer(answer)));
-        if method == "generateImage" {
+        if method == "generateImage" || method == "audioToMidi" {
             self.last_progress = Some((n, false));
         }
         let call = Value::array(vec![

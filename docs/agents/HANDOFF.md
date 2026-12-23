@@ -6,13 +6,13 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
-## 2026-12-23 (night): FFmpeg, Record Video, Record Audio, Screen Capture, Text to Image, the two Segment nodes, Location and Phone Motion native; every shipped flow replays (branch `rust-rework`)
+## 2026-12-23 (night): FFmpeg, Record Video, Record Audio, Screen Capture, Text to Image, the two Segment nodes, Audio to MIDI, Location and Phone Motion native; every shipped flow replays (branch `rust-rework`)
 
-**State.** 401 of 408 node types native (Record Audio, Screen Capture, Text to Image, Segment Anything and Segment Everything are new, below), and all 111 shipped flows replay exactly (new: GIF Maker,
+**State.** 402 of 408 node types native (Record Audio, Screen Capture, Text to Image, Segment Anything, Segment Everything and Audio to MIDI are new, below), and all 111 shipped flows replay exactly (new: GIF Maker,
 Record → Delay → Stop → Convert to GIF → Save and Probe; Merry Main Street and Cookie Clash, on
-the three.js bridge below). `native/flows-waiting.json` is empty. 7 nodes left: Video Player,
-CLASP Video Send and Receive, the emulator, Agent, and two models (Stem Split, Audio to MIDI),
-none of which a shipped flow needs.
+the three.js bridge below). `native/flows-waiting.json` is empty. 6 nodes left: Video Player,
+CLASP Video Send and Receive, the emulator, Agent and Stem Split, none of which a shipped flow
+needs.
 
 **Location, Texture Display, Phone Motion** (040958f5, 4884bbe0): Location on `Net::geo_*` (no
 host by default), Texture Display's preview the texture last drawn (at most 30 a second), Phone
@@ -94,8 +94,21 @@ fingerprint that keeps a still picture from being sent again, the list and the t
 bitset masks (once the story's masks differed from the label map), a label past the segments and
 the still-picture check each failed.
 
+**Audio to MIDI** (`latch-nodes-pure/src/audio/to_midi.rs`): the file by URL or from the library,
+fetched, decoded at 22.05 kHz by the host and mixed to mono, then a new host call,
+`Net::ai_audio_to_midi` (Basic Pitch in the worker, which loads its own model; its progress
+through `ai_infer_progress`). The answer's notes are rounded with `toFixed` as the app does, the
+.mid is named with the clock read as the answer lands (the fake's AI landing now logs `dateNow`
+when something reads it; `Net::ai_date_between_frames`), added to the library and/or saved. After
+Stop a load under way still fetches and decodes, as the app checks its job only after
+`decodeMono`; an answer still being heard is dropped. 3 stories plus the grid, 907 frames exact;
+sabotaging the orphaned loads and the hand-over after the frame both failed. In the stories'
+runner it is one of the `MODEL_NODES` (settled after the frame, which lands its decode).
+
 Also: Texture Display's registry entry now says it has no outputs (the full gates' registry test
-failed on it, and cargo stopped there: the gates now run cargo with `--no-fail-fast`).
+failed on it, and cargo stopped there: the gates now run cargo with `--no-fail-fast`). Record
+Audio is out of the grid (`NO_GRID`): its WAV takes there ran on the page's real clock, so their
+length and name changed with each recording and the replay had no dates for them.
 
 **The code nodes' three.js bridge** (`latch-code/src/three.{rs,js}`), for the Village scripts:
 - A handle on a wire (`three#<n>`) is, in a Function's runtime, an object over the flow's store,

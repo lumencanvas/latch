@@ -468,22 +468,31 @@ export class FakeNet {
       await settle()
     }
     // The AI service's answers to the last frame: what they set going is done before this frame,
-    // and the clock it read (a node timing its estimate) is logged with them, as no recording runs.
+    // and the clocks it read (a node timing its estimate, a .mid named) are logged with them, as no
+    // recording runs.
     if (this.ai.waiting) {
       const perf = globalThis.performance
       const now = perf.now
+      const date = Date.now
       const perfNow: number[] = []
+      const dateNow: number[] = []
       perf.now = () => {
         const t = now.call(perf)
         perfNow.push(t)
         return t
       }
+      Date.now = () => {
+        const t = date()
+        dateNow.push(t)
+        return t
+      }
       try {
         const aiLanded = this.ai.land()
         await settle()
-        this.before.push({ aiLanded, perfNow })
+        this.before.push(dateNow.length ? { aiLanded, perfNow, dateNow } : { aiLanded, perfNow })
       } finally {
         perf.now = now
+        Date.now = date
       }
     }
     // ffmpeg.wasm's answers to earlier frames: what they set going (the job's files read, the

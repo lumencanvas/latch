@@ -1076,6 +1076,9 @@ impl RecordedNet {
                 }
                 let reads = e["perfNow"].as_array().expect("recording: aiLanded's clock");
                 self.ai.perf.extend(reads.iter().map(|t| t.as_f64().expect("a reading")));
+                if let Some(reads) = e.get("dateNow").and_then(|d| d.as_array()) {
+                    self.ai.dates.extend(reads.iter().map(|t| t.as_f64().expect("a reading")));
+                }
             } else if let Some(n) = e.get("cvLanded") {
                 let landed = self.cv.land();
                 if Some(landed as u64) != n.as_u64() {
@@ -1689,6 +1692,13 @@ impl Net for RecordedNet {
         ticket
     }
 
+    fn ai_audio_to_midi(&mut self, mono: &[f32], opts: &Value) -> Ticket {
+        let args = [super::ai::sound_arg(mono), opts.clone()];
+        let (ticket, call) = self.ai.infer("audio-to-midi", "basic-pitch", "audioToMidi", &args);
+        self.calls.push(call);
+        ticket
+    }
+
     fn ai_vad_probs(&mut self, key: &str, frames: &[f32]) -> Ticket {
         let (ticket, call) = self.ai.vad(key, frames);
         self.calls.push(call);
@@ -1754,6 +1764,13 @@ impl Net for RecordedNet {
 
     fn ai_perf_between_frames(&mut self) -> Option<f64> {
         self.ai.perf.pop_front()
+    }
+
+    fn ai_date_between_frames(&mut self) -> f64 {
+        if !self.scripted {
+            return self.flow_date();
+        }
+        self.ai.dates.pop_front().expect("recording: a Date.now() as an answer landed that wasn't read")
     }
 
     fn live2d_view(&mut self, _canvas: Option<CanvasId>, width: u32, height: u32) -> Result<u32, String> {

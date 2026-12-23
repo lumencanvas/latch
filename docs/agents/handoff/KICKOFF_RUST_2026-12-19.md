@@ -39,7 +39,7 @@ cargo, and don't touch the vectors.
 - Read first: `docs/agents/HANDOFF.md` (top entries, 2026-12-20),
   `docs/agents/plans/RUST_REMAINING_2026-12-15.md` (counts by category) and
   `docs/agents/plans/RUST_LAST_62_2026-12-19.md` (what each remaining group runs on).
-- 401 of 408 nodes are ported and all 111 shipped flows run natively (2026-12-23; the Village
+- 402 of 408 nodes are ported and all 111 shipped flows run natively (2026-12-23; the Village
   flows on the Function node's three.js bridge, `latch-code/src/three.rs`). The coverage test
   prints the live counts. Everything that
   needs no decision from him is done: OpenCV in pure Rust (`latch-cv`), the avatars on his crates
@@ -69,8 +69,8 @@ browser only; one-maintainer open source is fine; the app stays non-commercial. 
    HANDOFF 2026-12-23), and so is the AI Endpoint picture path (`AiEndpoint::ask`, a JPEG from
    `Gfx::canvas_jpeg_url`). Speech Recognition is done too (Sing It Back), and MediaPipe Gesture,
    Object and Segmentation, Text to Image (`Net::ai_infer_progress`) and both Segment nodes
-   (`Net::ai_segment`, `Gfx::texture_pixels`). Left of the models: Stem Split, Audio to MIDI (no
-   flow needs them).
+   (`Net::ai_segment`, `Gfx::texture_pixels`) and Audio to MIDI (`Net::ai_audio_to_midi`). Left of
+   the models: Stem Split (no flow needs it).
 5. FFmpeg (all five), Record Video and Record Audio are done on host calls (`Net::ffmpeg_*`,
    `record_*`, the audio graph's PCM tap), which completed GIF Maker, the last flow that waited
    on nodes; Location, Phone Motion and Texture Display are done too. The hosts behind them (a

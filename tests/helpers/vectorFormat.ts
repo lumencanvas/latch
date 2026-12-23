@@ -251,9 +251,9 @@ export type NetEvent =
   | { vadFail: string | null }
   /** The YOLO model's download reports this percent to the newest detection's progress callback. */
   | { aiProgress: number }
-  /** The AI service's answers to the last frame landed, this many, and the clock read as they did:
-   *  logged by the fake, never scripted. */
-  | { aiLanded: number; perfNow: number[] }
+  /** The AI service's answers to the last frame landed, this many, and the clocks read as they did
+   *  (`Date.now()` only when read): logged by the fake, never scripted. */
+  | { aiLanded: number; perfNow: number[]; dateNow?: number[] }
   /** What loading the Live2D model of this name answers from now on (tests/helpers/fakeLive2D.ts):
    *  what's in it, or the message it fails with; null for a model with nothing in it. */
   | { l2dModel: [string, import('./fakeLive2D').FakeLive2DModel | null] }

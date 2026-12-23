@@ -927,13 +927,22 @@ pub trait Net: Send {
         0
     }
     /// What worker call `ticket` reported since it was last asked (`onProgress(percent)`: Text to
-    /// Image's `generateImage`, 0–100 as the picture's image tokens are made): the newest.
+    /// Image's `generateImage`, 0–100 as the picture's image tokens are made; Audio to MIDI's
+    /// `audioToMidi`, 0–90 while it listens for notes): the newest.
     fn ai_infer_progress(&mut self, _ticket: Ticket) -> Option<f64> {
         None
     }
     /// `transcribe(audio, model)`: a loaded speech model's text for `audio` (16 kHz mono), answered
     /// through [`Net::ai_infer_answer`] (a string). `model` '' is the task's default.
     fn ai_transcribe(&mut self, _model: &str, _audio: &[f32]) -> Ticket {
+        0
+    }
+    /// `audioToMidi(mono, opts)`: Basic Pitch's notes and the drum hits in `mono` (22.05 kHz),
+    /// answered through [`Net::ai_infer_answer`] (`{ notes, drums, bpm, midi }`: each note `{ t,
+    /// dur, m, v }` in seconds, MIDI number and velocity 0–1, a drum hit's with `drum`; the tempo,
+    /// `opts.tempo` when above 0, else found; the .mid's bytes). `opts`: `{ detail, melody, drums,
+    /// tempo }`. The worker loads the model itself: none is loaded first.
+    fn ai_audio_to_midi(&mut self, _mono: &[f32], _opts: &Value) -> Ticket {
         0
     }
     /// `vadProbs(key, frames)`: Silero's speech probability of each 512-sample frame (16 kHz) of
@@ -954,6 +963,11 @@ pub trait Net: Send {
     /// its estimate): the recording's readings, in order. A live host has none (the frame's time).
     fn ai_perf_between_frames(&mut self) -> Option<f64> {
         None
+    }
+    /// `Date.now()` as what an answer set going reads it, between frames (a .mid named): the
+    /// recording's readings in a replay, the wall clock live.
+    fn ai_date_between_frames(&mut self) -> f64 {
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_millis() as f64)
     }
 
     // ── The Live2D node's renderer (registry/characters/live2d/runtime.ts) ─────────────────────

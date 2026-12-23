@@ -28,8 +28,8 @@
  *
  * A model's inference by its worker method (`analyzeSentiment`, `generateText`, `extractFeatures`,
  * `text2text`, `classifyImage`, `visionAction`, `captionImage`, `generateImage`, `segment` and
- * `segmentEverything` (their picture logged by size and hash), `transcribe` (its samples logged by
- * count and hash), whose picture is logged by its texture and size) answers what a
+ * `segmentEverything` (their picture logged by size and hash), `transcribe` and `audioToMidi` (their
+ * samples logged by count and hash), whose picture is logged by its texture and size) answers what a
  * story says (`{ aiAnswer }`, kept for the requests after it) or fails as it says
  * (`{ aiInferFail }`); a story that asks one without either is wrong. Each is logged with what was
  * asked and the answer (`['aiInfer', n, task, model, method, args, answer]`) and lands as an
@@ -131,7 +131,7 @@ export class FakeAi {
   inferAnswer: unknown = undefined
   /** A story's: inferences fail with this message from now on (null: they answer). */
   inferFail: string | null = null
-  /** The newest progress callback: a YOLO detection's, or a picture's (`generateImage`). */
+  /** The newest progress callback: a YOLO detection's, a picture's (`generateImage`) or a recording's (`audioToMidi`). */
   private onProgress: ((percent: number) => void) | null = null
   /** A story's: Silero fails with this message from now on (null: it answers). */
   vadFail: string | null = null
@@ -265,6 +265,17 @@ export class FakeAi {
     return this.infer('mask-generation', options.modelId, 'segmentEverything', [pixelsArg(image), { perSide, minScore, minArea, maxSegments }, !!options.reuseEmbedding, options.key])
   }
 
+  /**
+   * Audio to MIDI's notes (Basic Pitch): the samples logged by count and hash, with what was
+   * asked; a story's `aiProgress` reports to it while it's the newest. The worker loads its model
+   * itself, so none need be loaded; the answer's `.mid` (the story's bytes) comes as bytes.
+   */
+  async audioToMidi(mono: Float32Array, opts: { detail: string; melody: boolean; drums: boolean; tempo: number }, onProgress?: (percent: number) => void): Promise<unknown> {
+    this.onProgress = onProgress ?? null
+    const answer = await this.infer<Record<string, unknown>>('audio-to-midi', 'basic-pitch', 'audioToMidi', [soundArg(mono), opts], false)
+    return Array.isArray(answer.midi) ? { ...answer, midi: new Uint8Array(answer.midi as number[]) } : answer
+  }
+
   /** Text to Image's picture: a story's `aiProgress` reports to it while it's the newest. */
   async generateImage(prompt: string, modelId?: string, onProgress?: (percent: number) => void): Promise<{ width: number; height: number; data: number[] }> {
     this.onProgress = onProgress ?? null
@@ -299,9 +310,9 @@ export class FakeAi {
   }
 
   /** `sendToWorker({ type: 'infer', task, model, method, args })` of a loaded model. */
-  private infer<T>(task: string, modelId: string | undefined, method: string, args: unknown[]): Promise<T> {
+  private infer<T>(task: string, modelId: string | undefined, method: string, args: unknown[], needsModel = true): Promise<T> {
     const model = modelId || defaultModel(task)
-    if (!this.isModelLoaded(task, model)) throw new Error(`fakeAi: ${method} of a model not loaded (the service would load it)`)
+    if (needsModel && !this.isModelLoaded(task, model)) throw new Error(`fakeAi: ${method} of a model not loaded (the service would load it)`)
     const n = ++this.requests
     if (this.inferFail !== null) {
       const message = this.inferFail
@@ -319,7 +330,7 @@ export class FakeAi {
 
   /** A story's: progress told to the newest callback (a YOLO detection's download, or a picture's making). */
   progress(percent: number): void {
-    if (!this.onProgress) throw new Error('story: aiProgress with no YOLO detection or picture asked')
+    if (!this.onProgress) throw new Error('story: aiProgress with no YOLO detection, picture or recording asked')
     this.onProgress(percent)
   }
 
