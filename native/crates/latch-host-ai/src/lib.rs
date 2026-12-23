@@ -486,3 +486,44 @@ impl AiHost for AiService {
         }
     }
 }
+
+#[cfg(test)]
+mod look {
+    use super::*;
+
+    /// One task at one precision, for setting beside Chrome's on the same rung (ignored: it
+    /// fetches the model). LATCH_AI_TASK, LATCH_AI_MODEL ('' the default), LATCH_AI_DTYPE, and
+    /// LATCH_AI_PICTURE or LATCH_AI_TEXT; LATCH_AI_OUT gets a depth map as `depth.png`.
+    #[test]
+    #[ignore]
+    fn task_at_a_precision() {
+        let env = |k: &str| std::env::var(k).unwrap_or_default();
+        let (task, dtype) = (env("LATCH_AI_TASK"), table::Dtype::One(env("LATCH_AI_DTYPE")));
+        let model = table::resolve(&task, &env("LATCH_AI_MODEL"));
+        let frame = std::env::var("LATCH_AI_PICTURE").ok().map(|p| {
+            let img = ::image::open(p).unwrap().to_rgba8();
+            Frame::new(img.width(), img.height(), img.into_raw()).unwrap()
+        });
+        let text = Value::Str(env("LATCH_AI_TEXT"));
+        let mut report = |_: f64| {};
+        let mut fetch = hub::Fetch { model: &model, progress: hub::Progress::default(), report: &mut report };
+        let mut t = load_task(&task, &mut fetch, &dtype).unwrap();
+        let answer = match task.as_str() {
+            "depth-estimation" => {
+                let map = t.depth(frame.as_ref().unwrap()).unwrap();
+                let bytes: Vec<u8> = map.data.iter().map(|&v| v as u8).collect();
+                let out = std::path::Path::new(&env("LATCH_AI_OUT")).join("depth.png");
+                ::image::GrayImage::from_raw(map.width, map.height, bytes).unwrap().save(out).unwrap();
+                Value::Str("depth.png".into())
+            }
+            "object-detection" => t.detect(frame.as_ref().unwrap(), 0.5, 0.0).unwrap(),
+            "image-classification" => {
+                t.infer("classifyImage", &[Value::Null, Value::Num(5.0)], frame.as_ref()).unwrap()
+            }
+            "feature-extraction" => t.infer("extractFeatures", &[text], None).unwrap(),
+            "sentiment-analysis" => t.infer("analyzeSentiment", &[text], None).unwrap(),
+            _ => panic!("no look at {task} yet"),
+        };
+        println!("{}", latch_value::json::stringify(&answer).unwrap_or_default());
+    }
+}

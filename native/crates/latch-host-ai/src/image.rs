@@ -401,17 +401,20 @@ mod tests {
 
 #[cfg(test)]
 mod look {
-    /// The resize alone, for setting beside Chrome's `drawImage` (LATCH_AI_PICTURE, LATCH_AI_OUT,
-    /// LATCH_AI_SIZE=w×h).
+    /// A processor's `pixel_values` as little-endian floats, for setting beside transformers.js's
+    /// in Chrome (LATCH_AI_PICTURE, LATCH_AI_OUT, LATCH_AI_PRE: a `preprocessor_config.json`;
+    /// one with `do_rescale` and `do_normalize` false gives the bare resize).
     #[test]
     #[ignore]
-    fn resize_dump() {
+    fn pixels_dump() {
         let img = image::open(std::env::var("LATCH_AI_PICTURE").unwrap()).unwrap().to_rgba8();
         let frame = latch_core::host::Frame::new(img.width(), img.height(), img.into_raw()).unwrap();
-        let size = std::env::var("LATCH_AI_SIZE").unwrap();
-        let (w, h) = size.split_once('x').unwrap();
-        let out = super::resize(&frame, w.parse().unwrap(), h.parse().unwrap());
-        std::fs::write(std::path::Path::new(&std::env::var("LATCH_AI_OUT").unwrap()).join("resized.rgba"), out)
-            .unwrap();
+        let config = std::fs::read_to_string(std::env::var("LATCH_AI_PRE").unwrap()).unwrap();
+        let processor = super::ImageProcessor::new(&serde_json::from_str(&config).unwrap()).unwrap();
+        let px = processor.preprocess(&frame).unwrap();
+        println!("pixels {}×{}", px.width, px.height);
+        let bytes: Vec<u8> = px.values.iter().flat_map(|v| v.to_le_bytes()).collect();
+        let out = std::path::Path::new(&std::env::var("LATCH_AI_OUT").unwrap()).join("pixels.f32");
+        std::fs::write(out, bytes).unwrap();
     }
 }
