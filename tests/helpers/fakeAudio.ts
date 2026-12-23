@@ -866,6 +866,15 @@ function makeContext(fake: FakeAudio): object {
       fake.log(['audioNew', n.name, 'PeriodicWave', { real, imag }])
       return n
     },
+    /**
+     * A stream's sound as a node (Screen Capture's shared audio): logged with the stream's handle
+     * (`display#<n>`).
+     */
+    createMediaStreamSource(stream: MediaStream) {
+      const n = new FakeAudioNode(fake, fake.next())
+      fake.log(['audioNew', n.name, 'MediaStreamSource', (stream as unknown as { [HANDLE]?: string })[HANDLE] ?? null])
+      return n
+    },
     /** A stream of what is connected to it (AudioBufferService listening to a Tone node). */
     createMediaStreamDestination() {
       const n = new FakeAudioNode(fake, fake.next())

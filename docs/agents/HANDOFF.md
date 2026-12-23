@@ -6,13 +6,13 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
-## 2026-12-23 (night): FFmpeg, Record Video, Record Audio, Location and Phone Motion native; every shipped flow replays (branch `rust-rework`)
+## 2026-12-23 (night): FFmpeg, Record Video, Record Audio, Screen Capture, Location and Phone Motion native; every shipped flow replays (branch `rust-rework`)
 
-**State.** 397 of 408 node types native, and all 111 shipped flows replay exactly (new: GIF Maker,
+**State.** 398 of 408 node types native (Record Audio and Screen Capture are new, below), and all 111 shipped flows replay exactly (new: GIF Maker,
 Record → Delay → Stop → Convert to GIF → Save and Probe; Merry Main Street and Cookie Clash, on
-the three.js bridge below). `native/flows-waiting.json` is empty. 11 nodes left: Video Player,
-CLASP Video Send and Receive, Screen Capture, the emulator, Agent, and five models (SAM, Segment
-Everything, Stem Split, Audio to MIDI, Text to Image), none of which a shipped flow needs.
+the three.js bridge below). `native/flows-waiting.json` is empty. 10 nodes left: Video Player,
+CLASP Video Send and Receive, the emulator, Agent, and five models (SAM, Segment Everything, Stem
+Split, Audio to MIDI, Text to Image), none of which a shipped flow needs.
 
 **Location, Texture Display, Phone Motion** (040958f5, 4884bbe0): Location on `Net::geo_*` (no
 host by default), Texture Display's preview the texture last drawn (at most 30 a second), Phone
@@ -57,6 +57,19 @@ such a value as LATCH's sound, and now fails as the app does (a new frame checks
 48 frames exact; sabotage of the start's clock read, Stop's saving, the arrival check and the WAV
 rounding caught. Not covered: the Record and Stop *buttons* on a WAV take (their actions wait on
 real timers, which a story's runner would hang on; they share the trigger's code).
+
+**Screen Capture** (`latch-gfx/src/screen_capture.rs`): Pick screen asks the host
+(`Net::display_open`, `getDisplayMedia`'s answer: a stream numbered with the cameras', its size,
+surface and whether its sound came); the share's `<video>` is drawn on the node's canvas each frame
+as a camera is for an effect (`latch_core::gfx::video_source`, split out of `effect_source`), and
+shared sound is a `MediaStreamSource` into a Gain. A share ends on Stop sharing, a newer pick, its
+own Stop sharing (`Net::display_ended`; the fake logs `displayEnd`), Stop or deletion. Fakes:
+fakeCamera's `getDisplayMedia` (`{ display }`, `{ displayFail }`, `{ displayEnded }`), fakeAudio's
+`createMediaStreamSource`. 2 stories, 19 frames exact. The host behind it (ScreenCaptureKit, which
+asks for Screen Recording) isn't built.
+
+Also: Texture Display's registry entry now says it has no outputs (the full gates' registry test
+failed on it, and cargo stopped there: the gates now run cargo with `--no-fail-fast`).
 
 **The code nodes' three.js bridge** (`latch-code/src/three.{rs,js}`), for the Village scripts:
 - A handle on a wire (`three#<n>`) is, in a Function's runtime, an object over the flow's store,

@@ -784,6 +784,21 @@ pub trait Net: Send {
     /// A camera stream's track stopped (`track.stop()`).
     fn camera_close(&mut self, _camera: u32) {}
 
+    /// `navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 60 } }, audio: true })`:
+    /// what the person picked to share (asked inside a button's click), or how asking failed
+    /// (`[name, message]`: `NotAllowedError` when they cancelled). A host that can't capture the
+    /// screen fails as a browser without it does.
+    fn display_open(&mut self) -> Result<Display, (String, String)> {
+        Err(("Error".into(), "This browser can't share the screen".into()))
+    }
+    /// A shared screen's tracks stopped (`track.stop()` on each).
+    fn display_close(&mut self, _display: u32) {}
+    /// Whether a share ended by itself since last asked (the browser's or the system's own Stop
+    /// sharing, its video track's `ended`).
+    fn display_ended(&mut self, _display: u32) -> bool {
+        false
+    }
+
     // ── Pictures (`<img>`) ───────────────────────────────────────────────────────────────────
     //
     // A picture loads as an `<img>` does: `src` set, then `load` or `error` between frames. A host
@@ -1343,6 +1358,16 @@ impl Camera {
     pub fn video(&self) -> Value {
         Value::Opaque(format!("handle:video#{}", self.n))
     }
+}
+
+/// A shared screen ([`Net::display_open`]): its stream, numbered with the cameras' and played in a
+/// `<video>` the same way ([`Camera::video`]); what was shared (`displaySurface`: `monitor`,
+/// `window` or `browser`); and whether its sound is shared too.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Display {
+    pub stream: Camera,
+    pub surface: String,
+    pub audio: bool,
 }
 
 /// The camera stream a `<video>` handle ([`Camera::video`]) plays, by its number.

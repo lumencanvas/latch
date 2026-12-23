@@ -69,6 +69,52 @@ class FakeStream {
   }
 }
 
+/**
+ * A shared screen's stream (`getDisplayMedia`): the handle `display#<n>`, its video track saying
+ * what was shared (`getSettings().displaySurface`) and its `ended` listeners, and an audio track
+ * when its sound is shared. Stopping it logs `['displayClose', n]` once; its own Stop sharing
+ * (`end`) ends every track, so stopping it after logs nothing.
+ */
+class FakeDisplayStream extends FakeStream {
+  private readonly listeners: Array<() => void> = []
+  private readonly tracks: Array<{ kind: string; stop(): void; getSettings?(): { displaySurface: string }; addEventListener?(type: string, fn: () => void): void }>
+  constructor(n: number, width: number, height: number, surface: string, audio: boolean, log: (c: NetCall) => void) {
+    super(n, width, height, log)
+    ;(this as unknown as { [k: symbol]: string })[HANDLE] = `display#${n}`
+    const stop = () => {
+      if (!this.active) return
+      this.active = false
+      log(['displayClose', n])
+    }
+    this.tracks = [
+      {
+        kind: 'video',
+        stop,
+        getSettings: () => ({ displaySurface: surface }),
+        addEventListener: (type: string, fn: () => void) => {
+          if (type === 'ended') this.listeners.push(fn)
+        },
+      },
+      ...(audio ? [{ kind: 'audio', stop }] : []),
+    ]
+  }
+  override getTracks(): Array<{ stop(): void }> {
+    return this.tracks
+  }
+  getVideoTracks(): unknown[] {
+    return this.tracks.filter((t) => t.kind === 'video')
+  }
+  getAudioTracks(): unknown[] {
+    return this.tracks.filter((t) => t.kind === 'audio')
+  }
+  /** Its own Stop sharing: the tracks end (`ended` on the video track's listeners). */
+  end(): void {
+    if (!this.active) return
+    this.active = false
+    for (const fn of this.listeners) fn()
+  }
+}
+
 /** The stream a `<video>` plays, if it's one of the fake's. */
 const videoStream = new WeakMap<HTMLVideoElement, FakeStream>()
 
@@ -96,6 +142,10 @@ function askOf(constraints: MediaStreamConstraints | undefined): Ask {
 export class FakeCameras {
   /** The machine's camera: its size, or none. */
   private size: [number, number] | null = null
+  /** What sharing the screen gives (size, surface, sound), or a refusal; how the next ask fails. */
+  private display: [number, number, string, boolean] | null = null
+  private displayFail: [string, string] | null = null
+  private displays: FakeDisplayStream[] = []
   private fail: [string, string] | null = null
   private n = 0
 
@@ -111,6 +161,9 @@ export class FakeCameras {
   reset(): void {
     this.size = null
     this.fail = null
+    this.display = null
+    this.displayFail = null
+    this.displays = []
     this.n = 0
     this.videos.clear()
     cameraClock = 0
@@ -135,6 +188,15 @@ export class FakeCameras {
     if ('camera' in e) this.size = e.camera
     else if ('cameraFail' in e) this.fail = e.cameraFail
     else if ('camFps' in e) cameraFps = e.camFps
+    else if ('display' in e) this.display = e.display
+    else if ('displayFail' in e) this.displayFail = e.displayFail
+    else if ('displayEnded' in e) {
+      // Logged as each live share ends, before what its `ended` listeners do.
+      for (const d of this.displays.splice(0).filter((d) => d.active)) {
+        this.made({ displayEnd: d.n })
+        d.end()
+      }
+    }
     else return false
     return true
   }
@@ -152,6 +214,25 @@ export class FakeCameras {
       const n = ++this.n
       this.log(['camOpen', ask, { ok: [n, w, h] }])
       return new FakeStream(n, w, h, this.log) as unknown as MediaStream
+    },
+    /**
+     * Sharing the screen: what the story picked (`{ display }`), numbered with the cameras, or a
+     * refusal (`NotAllowedError`, as when the person cancels the picker), or the failure the story
+     * set for this ask (`{ displayFail }`). Each ask is logged with how it went (`displayOpen`).
+     */
+    getDisplayMedia: async (): Promise<MediaStream> => {
+      const refusal = this.displayFail ?? (this.display ? null : ['NotAllowedError', 'Permission denied'])
+      this.displayFail = null
+      if (refusal) {
+        this.log(['displayOpen', { error: refusal }])
+        throw new DOMException(refusal[1], refusal[0])
+      }
+      const [w, h, surface, audio] = this.display!
+      const n = ++this.n
+      this.log(['displayOpen', { ok: [n, w, h, surface, audio] }])
+      const stream = new FakeDisplayStream(n, w, h, surface, audio, this.log)
+      this.displays.push(stream)
+      return stream as unknown as MediaStream
     },
   }
 }

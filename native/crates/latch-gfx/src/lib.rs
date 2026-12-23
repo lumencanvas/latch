@@ -38,6 +38,7 @@ pub mod points3d;
 pub mod presets;
 pub mod probe;
 pub mod projection;
+pub mod screen_capture;
 pub mod shader;
 pub mod shapes3d;
 pub mod snapshot;
@@ -79,6 +80,7 @@ pub const NODES: &[&[Ported]] = &[
     stream_deck::NODES,
     snapshot::NODES,
     texture_to_data::NODES,
+    screen_capture::NODES,
     webcam::NODES,
     webcam_snapshot::NODES,
     image_loader::NODES,

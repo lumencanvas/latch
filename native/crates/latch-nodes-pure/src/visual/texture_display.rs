@@ -8,8 +8,9 @@ use latch_core::registry::Ported;
 use latch_core::{Ctx, Node, NodeError, Outputs};
 use latch_value::Value;
 
-pub const NODES: &[Ported] =
-    &[Ported::new::<TextureDisplay>("texture-display").faked_tests("they mock the renderer that draws the preview")];
+pub const NODES: &[Ported] = &[Ported::new::<TextureDisplay>("texture-display")
+    .faked_tests("they mock the renderer that draws the preview")
+    .no_outputs("it shows the texture in the node")];
 
 /// `displayState`: when it last drew, and what (its canvas holds it). Made fresh after Stop.
 pub struct TextureDisplay {

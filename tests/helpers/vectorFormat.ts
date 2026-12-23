@@ -328,6 +328,18 @@ export type NetEvent =
   /** Asking for the camera fails from here with this `[name, message]` (a refused permission), or not. */
   | { cameraFail: [string, string] | null }
   /**
+   * What a person picks when a node asks to share the screen (`getDisplayMedia`), from then on:
+   * its size, what it is (`displaySurface`: monitor, window or browser) and whether its sound is
+   * shared too; none (the default) is a refusal.
+   */
+  | { display: [number, number, string, boolean] | null }
+  /** How the next ask to share the screen fails, `[name, message]` of its `DOMException`. */
+  | { displayFail: [string, string] }
+  /** The shared screen's own Stop sharing (the browser's bar): every live share's tracks end. */
+  | { displayEnded: true }
+  /** Logged, not scripted: share n's tracks ended by themselves (`displayEnded`). */
+  | { displayEnd: number }
+  /**
    * Picture load n (tests/helpers/fakeImage.ts) settles before this frame: loaded at `[w, h]`
    * (`load`), or not (`error`).
    */
@@ -644,6 +656,10 @@ export type NetCall =
   | ['camOpen', { w: unknown; h: unknown; device: unknown; exact: boolean }, { ok: [number, number, number] } | { error: [string, string] }]
   /** A camera stream's track stopped. */
   | ['camClose', number]
+  /** Asking to share the screen (`getDisplayMedia`), and how it went: the share's number, size, surface and whether its sound came too. */
+  | ['displayOpen', { ok: [number, number, number, string, boolean] } | { error: [string, string] }]
+  /** A share's tracks stopped. */
+  | ['displayClose', number]
   /**
    * `img.src = url` (tests/helpers/fakeImage.ts): load n, the URL as set and the element's
    * `crossOrigin` as Chrome reflects it.

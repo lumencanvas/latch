@@ -413,11 +413,18 @@ pub fn effect_source(g: &mut dyn Gfx, key: &str, input: &Value) -> Option<(Value
         let side = |s: f64| if s == 0.0 || s.is_nan() { 512.0 } else { s };
         return Some((input.clone(), side(w), side(h)));
     };
-    // `video.videoWidth || 0`, and `!w || !h || readyState < 2`: a camera's video plays once it
+    video_source(g, key, &video, w, h)
+}
+
+/// `resolveEffectSource(key, …)` for a `<video>` of `w` × `h` (a camera's or a shared screen's):
+/// drawn on the key's canvas, uploaded, and sampled in its place; `None` with no picture yet.
+pub fn video_source(g: &mut dyn Gfx, key: &str, video: &Value, w: f64, h: f64) -> Option<(Value, f64, f64)> {
+    // `video.videoWidth || 0`, and `!w || !h || readyState < 2`: a stream's video plays once it
     // has a stream, so it has a picture once it has a size.
     if w == 0.0 || h == 0.0 || w.is_nan() || h.is_nan() {
         return None;
     }
+    let video = video.clone();
     let canvas = match g.effect_canvases()?.get(key).copied() {
         Some(c) => c,
         None => {

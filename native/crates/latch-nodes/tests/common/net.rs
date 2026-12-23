@@ -272,6 +272,12 @@ pub struct RecordedNet {
     windows_expected: VecDeque<J>,
     /// The frame's recorded camera asks (`camOpen`), each with how it went.
     cams_expected: VecDeque<J>,
+    /// The frame's recorded asks to share the screen (`displayOpen`), each with how it went.
+    displays_expected: VecDeque<J>,
+    /// The shares live (made and not closed) and those that ended by themselves (`displayEnd`)
+    /// that the node hasn't heard of yet.
+    displays_live: std::collections::BTreeSet<u32>,
+    displays_ended: std::collections::BTreeSet<u32>,
     /// Whether anything is recorded at all. A flow has nothing: its camera is 640 × 480, and its
     /// Store has no database (each read fails), as the recorder's.
     scripted: bool,
@@ -685,6 +691,7 @@ impl RecordedNet {
         self.gamepads_expected = calls.iter().filter(|c| c[0] == "getGamepads").cloned().collect();
         self.windows_expected = calls.iter().filter(|c| c[0] == "outputWindowOpen").cloned().collect();
         self.cams_expected = calls.iter().filter(|c| c[0] == "camOpen").cloned().collect();
+        self.displays_expected = calls.iter().filter(|c| c[0] == "displayOpen").cloned().collect();
         self.scripted = true;
         self.gfx_expected =
             calls.iter().filter(|c| c[0].as_str().is_some_and(|n| n.starts_with("gfx"))).cloned().collect();
@@ -964,6 +971,13 @@ impl RecordedNet {
                 self.video_sizes.insert(index(&v[0]) as u32, (index(&v[1]) as u32, index(&v[2]) as u32));
             } else if let Some(fps) = e.get("camFps") {
                 self.camera_fps = Some(fps.as_f64().expect("a frame rate"));
+            } else if e.get("display").is_some() || e.get("displayFail").is_some() {
+                // What the shares answer is in each ask's recorded outcome (`displayOpen`).
+            } else if let Some(n) = e.get("displayEnd") {
+                // A share's own Stop sharing (the story's `displayEnded`), as the fake logs it.
+                let n = index(n) as u32;
+                self.displays_live.remove(&n);
+                self.displays_ended.insert(n);
             } else if let Some(b) = e.get("mpBodies") {
                 self.mp.bodies = b
                     .as_array()
@@ -2549,6 +2563,42 @@ impl Net for RecordedNet {
             }
             Ok(other) => panic!("a recorded stream, got {other:?}"),
         }
+    }
+
+    /// As fakeCamera logs it (`displayOpen`): answered as recorded; a flow's run shares nothing
+    /// (no one picks).
+    fn display_open(&mut self) -> Result<latch_core::net::Display, (String, String)> {
+        let Some(c) = self.displays_expected.pop_front() else {
+            self.call("displayOpen", ["(not recorded)".into()]);
+            return Err(("NotAllowedError".into(), "(not recorded)".into()));
+        };
+        let outcome = decode(&c[1]).expect("a recorded outcome");
+        self.call("displayOpen", [outcome.clone()]);
+        match settled(&outcome) {
+            Err(e) => Err((e.name, e.message)),
+            Ok(Value::Array(a)) => {
+                let at = |i: usize| latch_value::number::to_number(&a[i]) as u32;
+                self.video_sizes.insert(at(0), (at(1), at(2)));
+                self.displays_live.insert(at(0));
+                let stream = latch_core::net::Camera { n: at(0), width: at(1), height: at(2) };
+                let surface = latch_value::number::to_js_string(&a[3]);
+                Ok(latch_core::net::Display { stream, surface, audio: a[4].truthy() })
+            }
+            Ok(other) => panic!("a recorded share, got {other:?}"),
+        }
+    }
+
+    fn display_close(&mut self, display: u32) {
+        // An ended share's tracks are stopped already: the fake logs nothing.
+        if self.displays_live.remove(&display) {
+            self.call("displayClose", [Value::Num(display.into())]);
+        }
+        self.displays_ended.remove(&display);
+    }
+
+    /// The story's `displayEnded`: every share live then ended.
+    fn display_ended(&mut self, display: u32) -> bool {
+        self.displays_ended.remove(&display)
     }
 
     fn camera_close(&mut self, camera: u32) {
