@@ -349,6 +349,16 @@ export type NetEvent =
   | { gamepadsFail: [string, string] | null }
   /** Whether an Output Window's window is open from here (not logged: each query's answer is). */
   | { outputWindowOpen: boolean }
+  /** A `deviceorientation` event on the window: its angles (null where unknown) and Safari's compass heading. */
+  | { deviceOrientation: { alpha: number | null; beta: number | null; gamma: number | null; webkitCompassHeading?: number } }
+  /** A `devicemotion` event on the window: each of its readings an `{ x, y, z }` / `{ alpha, beta, gamma }`, or null. */
+  | {
+      deviceMotion: {
+        acceleration: { x: number | null; y: number | null; z: number | null } | null
+        accelerationIncludingGravity: { x: number | null; y: number | null; z: number | null } | null
+        rotationRate: { alpha: number | null; beta: number | null; gamma: number | null } | null
+      }
+    }
   /** Whether the page has geolocation (`navigator.geolocation`) from here: none until a story says. */
   | { geoOn: boolean }
   /** A position fix reaching every watch (`watchPosition`'s success callback), in the order they started. */

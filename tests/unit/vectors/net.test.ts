@@ -35,6 +35,7 @@ import { __resetDecksForTest } from '@/services/hardware/streamDeck'
 import { setSaveFile } from '@/services/capture/recorder'
 import { __clearSongCacheForTest } from '@/registry/connectivity/midi-file-player/node'
 import { __resetFileAccessForTest } from '@/services/files/fileAccess'
+import { resetMotion } from '@/services/input/motion'
 import type { NodeVectors } from '../../helpers/vectorScenarios'
 // Loaded up front, as in grid.test.ts: the first story would record the module's own draws.
 import '@/engine/executors/clasp'
@@ -501,6 +502,8 @@ describe.skipIf(!recorder)('network stories', () => {
       __resetDecksForTest()
       __clearSongCacheForTest()
       __resetFileAccessForTest()
+      // The motion readings are the page's (kept across Stop): a fresh page's each story.
+      resetMotion()
       fake.files.install()
       fake.inlineData = MODEL_NODES.has(id)
       fake.inlinePictures = id === 'gltf-loader'

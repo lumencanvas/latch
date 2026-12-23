@@ -669,6 +669,12 @@ pub trait Net: Send {
         Vec::new()
     }
 
+    /// The window's `deviceorientation` and `devicemotion` events since the last call, in order
+    /// (none on a host without motion sensors, as a desktop browser sends none).
+    fn motion_events(&mut self) -> Vec<MotionEvent> {
+        Vec::new()
+    }
+
     /// `navigator.geolocation.watchPosition(…, { enableHighAccuracy, maximumAge, timeout })`: the
     /// watch's id, or None where there is no geolocation (a host without location services).
     fn geo_watch(&mut self, _precise: bool, _maximum_age: f64, _timeout: f64) -> Option<u32> {
@@ -1272,6 +1278,21 @@ pub struct Picture {
 pub enum PictureLoad {
     Loaded(Picture),
     Failed,
+}
+
+/// A device's motion event, as the window hears it: degrees, m/s², degrees per second; `None`
+/// where the event gives null (or not a number).
+#[derive(Clone, Debug, PartialEq)]
+pub enum MotionEvent {
+    /// `deviceorientation`: `alpha`, `beta`, `gamma`, and Safari's `webkitCompassHeading`.
+    Orientation { alpha: Option<f64>, beta: Option<f64>, gamma: Option<f64>, compass: Option<f64> },
+    /// `devicemotion`: `acceleration`, `accelerationIncludingGravity` (x, y, z) and `rotationRate`
+    /// (alpha, beta, gamma), each `None` where the event has none.
+    Motion {
+        acceleration: Option<[Option<f64>; 3]>,
+        gravity: Option<[Option<f64>; 3]>,
+        rotation: Option<[Option<f64>; 3]>,
+    },
 }
 
 /// A position fix (`GeolocationCoordinates`): degrees, metres, metres per second; altitude and

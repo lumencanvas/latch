@@ -15,8 +15,8 @@ use latch_core::input::{KeyEvent, PointerFrame, PointerState, shadertoy_mouse};
 use latch_core::net::{
     AiEndpoint, AudioCategory, BleDevice, BleEvent, BleValue, BleWrite, ChatStep, Connection, DomError, FaceResult,
     Fetched, Gamepad, GeoEvent, GeoFix, GestureResult, HandResult, Http, Listener, Message, MidiEvent, MidiPort,
-    MpDetection, Mqtt, Net, PoseResult, Reply, Request, SerialEvent, SerialIo, SerialPortInfo, Settled, Socket,
-    SocketEvent, Status, StoreRead, Ticket,
+    MotionEvent, MpDetection, Mqtt, Net, PoseResult, Reply, Request, SerialEvent, SerialIo, SerialPortInfo, Settled,
+    Socket, SocketEvent, Status, StoreRead, Ticket,
 };
 use latch_core::net::{
     Camera, CameraAsk, CvAnswer, CvStatus, DeckEvent, DeckInfo, DecodedAudio, Live2DDrive, Live2DInfo, ModelFiles,
@@ -297,6 +297,8 @@ pub struct RecordedNet {
     geo_on: bool,
     geo_next: u32,
     geo_watches: BTreeMap<u32, Vec<GeoEvent>>,
+    /// The window's motion events not yet handed over.
+    motion: Vec<MotionEvent>,
     /// `beginPointerFrame` as the fake renderer's `setTime` calls it, and what it said.
     pointer_frame: PointerFrame,
     clicked: bool,
@@ -1218,6 +1220,24 @@ impl RecordedNet {
                 self.keys.push(KeyEvent::Up(text(k)));
             } else if e.get("windowBlur").is_some() {
                 self.keys.push(KeyEvent::Blur);
+            } else if let Some(o) = e.get("deviceOrientation") {
+                let n = |k: &str| o.get(k).and_then(J::as_f64);
+                let compass = n("webkitCompassHeading");
+                self.motion.push(MotionEvent::Orientation {
+                    alpha: n("alpha"),
+                    beta: n("beta"),
+                    gamma: n("gamma"),
+                    compass,
+                });
+            } else if let Some(m) = e.get("deviceMotion") {
+                let three = |k: &str, axes: [&str; 3]| {
+                    m.get(k).filter(|v| !v.is_null()).map(|v| axes.map(|a| v.get(a).and_then(J::as_f64)))
+                };
+                self.motion.push(MotionEvent::Motion {
+                    acceleration: three("acceleration", ["x", "y", "z"]),
+                    gravity: three("accelerationIncludingGravity", ["x", "y", "z"]),
+                    rotation: three("rotationRate", ["alpha", "beta", "gamma"]),
+                });
             } else if let Some(on) = e.get("geoOn") {
                 self.geo_on = on.as_bool().expect("geoOn's flag");
             } else if let Some(f) = e.get("geoFix") {
@@ -2468,6 +2488,10 @@ impl Net for RecordedNet {
 
     fn key_events(&mut self) -> Vec<KeyEvent> {
         std::mem::take(&mut self.keys)
+    }
+
+    fn motion_events(&mut self) -> Vec<MotionEvent> {
+        std::mem::take(&mut self.motion)
     }
 
     fn geo_watch(&mut self, precise: bool, maximum_age: f64, timeout: f64) -> Option<u32> {

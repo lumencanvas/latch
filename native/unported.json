@@ -24,10 +24,6 @@
       "waits": "ffmpeg",
       "why": "WebCodecs over CLASP: the codec comes with the FFmpeg work"
     },
-    "device-motion": {
-      "waits": "browser-proposed",
-      "why": "DeviceMotion events: a desktop has no source (a desktop browser reports none) and no flow uses it"
-    },
     "emulator": {
       "waits": "emulator",
       "why": "EmulatorJS cores (GPL)"

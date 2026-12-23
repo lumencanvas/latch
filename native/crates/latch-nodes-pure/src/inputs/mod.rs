@@ -9,6 +9,7 @@ use latch_value::number::to_number;
 use latch_value::{Value, js_add};
 
 pub mod clock;
+pub mod device_motion;
 pub mod file_open;
 pub mod key_input;
 pub mod location;
@@ -114,6 +115,7 @@ pub const NODES: &[&[Ported]] = &[
     ],
     trigger::NODES,
     clock::NODES,
+    device_motion::NODES,
     file_open::NODES,
     key_input::NODES,
     location::NODES,

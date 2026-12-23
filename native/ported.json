@@ -123,6 +123,7 @@
   "depth-estimation",
   "depth-mesh-3d",
   "derivative",
+  "device-motion",
   "directional-light-3d",
   "dispatch",
   "displacement",

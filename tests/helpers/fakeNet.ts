@@ -744,6 +744,9 @@ export class FakeNet {
     else if ('keyDown' in e) window.dispatchEvent(new KeyboardEvent('keydown', { key: e.keyDown }))
     else if ('keyUp' in e) window.dispatchEvent(new KeyboardEvent('keyup', { key: e.keyUp }))
     else if ('windowBlur' in e) window.dispatchEvent(new Event('blur'))
+    // A phone's sensors, heard by whatever listens on the window then (services/input/motion.ts).
+    else if ('deviceOrientation' in e) window.dispatchEvent(Object.assign(new Event('deviceorientation'), e.deviceOrientation))
+    else if ('deviceMotion' in e) window.dispatchEvent(Object.assign(new Event('devicemotion'), e.deviceMotion))
     else if ('geoFix' in e) {
       const coords = { ...e.geoFix, altitudeAccuracy: null, heading: null } as GeolocationCoordinates
       for (const w of [...this.geoWatches.values()]) w.ok({ coords, timestamp: 0 } as GeolocationPosition)
