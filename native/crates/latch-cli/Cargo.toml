@@ -41,6 +41,8 @@ latch-code = { path = "../latch-code" }
 # MediaPipe's tasks (docs/agents/plans/HOSTS_2026-12-23.md): the library opens at run time, so
 # this builds anywhere; a run without it says how to fetch it.
 latch-host-mediapipe = { path = "../latch-host-mediapipe" }
+# The AI service (the AI nodes' models), on ONNX Runtime opened at run time.
+latch-host-ai = { path = "../latch-host-ai" }
 # Custom nodes (`--nodes`): the app's custom-nodes packages, in JavaScript, TypeScript or wasm.
 latch-custom = { path = "../latch-custom" }
 serde_json.workspace = true

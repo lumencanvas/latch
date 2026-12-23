@@ -53,7 +53,9 @@ impl ImageProcessor {
             ("do_crop_margin", "a margin crop"),
         ] {
             if config[key].as_bool() == Some(true) {
-                return Err(format!("This model's image processor asks for {what}, which the native host doesn't do yet"));
+                return Err(format!(
+                    "This model's image processor asks for {what}, which the native host doesn't do yet"
+                ));
             }
         }
         let size = if config["size"].is_null() { config["image_size"].clone() } else { config["size"].clone() };

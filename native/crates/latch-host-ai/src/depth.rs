@@ -21,7 +21,11 @@ impl Depth {
         let config = fetch.json("config.json")?;
         let processor = ImageProcessor::new(&fetch.json("preprocessor_config.json")?)?;
         let graph = fetch.onnx(&config, "model", "model", dtype.of("model"))?;
-        Ok(Depth { model: Graph::file(&graph)?, processor, bilinear: Graph::bytes(crate::ops_graphs::BILINEAR_INTERPOLATE_4D)? })
+        Ok(Depth {
+            model: Graph::file(&graph)?,
+            processor,
+            bilinear: Graph::bytes(crate::ops_graphs::BILINEAR_INTERPOLATE_4D)?,
+        })
     }
 
     pub fn estimate(&mut self, frame: &Frame) -> Result<DepthMap, String> {

@@ -59,10 +59,7 @@ fn table() -> &'static Table {
                     .filter(|r| r["device"] == "wasm")
                     .filter_map(|r| dtype(&r["dtype"]))
                     .collect();
-                let model = Model {
-                    cpu,
-                    prompt_format: m["load"]["promptFormat"].as_str().map(str::to_owned),
-                };
+                let model = Model { cpu, prompt_format: m["load"]["promptFormat"].as_str().map(str::to_owned) };
                 Some((id, model))
             })
             .collect();
@@ -88,10 +85,11 @@ pub fn resolve(task: &str, model: &str) -> String {
 /// `id`'s entry; a model the table doesn't list gets the fallback ladder's CPU rungs (q8, then
 /// fp32), as `ladderOf` gives it.
 pub fn model(id: &str) -> Model {
-    table().models.get(id).cloned().unwrap_or_else(|| Model {
-        cpu: vec![Dtype::One("q8".into()), Dtype::One("fp32".into())],
-        prompt_format: None,
-    })
+    table()
+        .models
+        .get(id)
+        .cloned()
+        .unwrap_or_else(|| Model { cpu: vec![Dtype::One("q8".into()), Dtype::One("fp32".into())], prompt_format: None })
 }
 
 #[cfg(test)]

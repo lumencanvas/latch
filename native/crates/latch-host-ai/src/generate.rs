@@ -277,7 +277,12 @@ impl Generator {
     /// The worker's `generateText(prompt, { maxLength, temperature })`: a chat model answers the
     /// prompt as a user's message (the assistant's reply); any other continues it (the prompt and
     /// what follows). Sampled, `max_new_tokens` 100 and temperature 0.7 unless given.
-    pub fn generate_text(&mut self, prompt: &str, max_new: Option<f64>, temperature: Option<f64>) -> Result<String, String> {
+    pub fn generate_text(
+        &mut self,
+        prompt: &str,
+        max_new: Option<f64>,
+        temperature: Option<f64>,
+    ) -> Result<String, String> {
         let kwargs = serde_json::json!({
             "max_new_tokens": max_new.unwrap_or(100.0),
             "temperature": temperature.unwrap_or(0.7),
@@ -299,7 +304,8 @@ impl Generator {
             return Ok(decoded);
         }
         // The prompt's decoded length cut off the front, in UTF-16 units as `slice` counts.
-        let prompt_len: usize = if prompt_ids.is_empty() { 0 } else { self.decode(&prompt_ids)?.encode_utf16().count() };
+        let prompt_len: usize =
+            if prompt_ids.is_empty() { 0 } else { self.decode(&prompt_ids)?.encode_utf16().count() };
         let units: Vec<u16> = decoded.encode_utf16().collect();
         Ok(String::from_utf16_lossy(units.get(prompt_len..).unwrap_or(&[])))
     }

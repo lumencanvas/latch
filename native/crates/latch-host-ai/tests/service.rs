@@ -58,8 +58,34 @@ fn depth_of_a_picture() {
 fn sentiment_of_some_sentences() {
     let mut ai = AiService::new(true);
     for text in ["I love this!", "This is the worst film I have ever seen.", "It's fine, I guess.", ""] {
-        let ticket = ai.infer("sentiment-analysis", "", "analyzeSentiment", &[latch_value::Value::Str(text.into())], None);
+        let ticket =
+            ai.infer("sentiment-analysis", "", "analyzeSentiment", &[latch_value::Value::Str(text.into())], None);
         let answer = wait(&mut ai, Duration::from_secs(600), |ai| ai.infer_answer(ticket)).expect("an answer");
         println!("{text:?} → {}", latch_value::json::stringify(&answer).unwrap_or_default());
     }
+}
+
+#[test]
+#[ignore]
+fn yolo_on_a_picture() {
+    let frame = picture();
+    let mut ai = AiService::new(true);
+    let url = latch_value::Value::from(latch_nodes_pure_yolo_url());
+    let t = std::env::var("LATCH_AI_THRESHOLD").ok().and_then(|t| t.parse().ok()).unwrap_or(0.25);
+    let (threshold, iou) = (latch_value::Value::Num(t), latch_value::Value::Num(0.45));
+    let started = Instant::now();
+    let ticket = ai.detect(latch_core::net::Detector::Yolo, Some(&frame), &url, &threshold, &iou);
+    let boxes = wait(&mut ai, Duration::from_secs(600), |ai| ai.detect_answer(ticket)).expect("boxes");
+    let reports = ai.detect_progress();
+    println!("{} download reports, the last {:?}", reports.len(), reports.last());
+    println!("in {:?}: {}", started.elapsed(), latch_value::json::stringify(&boxes).unwrap_or_default());
+    let again = Instant::now();
+    let ticket = ai.detect(latch_core::net::Detector::Yolo, Some(&frame), &url, &threshold, &iou);
+    let second = wait(&mut ai, Duration::from_secs(60), |ai| ai.detect_answer(ticket)).expect("boxes");
+    println!("again in {:?}, the same: {}", again.elapsed(), second == boxes);
+}
+
+/// The node's default weights (`DEFAULT_YOLO_URL`).
+fn latch_nodes_pure_yolo_url() -> &'static str {
+    "https://huggingface.co/onnx-community/yolov10s/resolve/main/onnx/model.onnx"
 }

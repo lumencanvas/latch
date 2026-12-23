@@ -75,6 +75,18 @@ impl Fetch<'_> {
         Ok(path)
     }
 
+    /// A file at its own URL (YOLO's weights), fetched the first time and kept, reporting the
+    /// browser's whole percent (`Math.floor(loaded / total * 100)`).
+    pub fn whole(&mut self, url: &str) -> Result<PathBuf, String> {
+        let report = &mut *self.report;
+        let path = latch_cache::fetch(url, &mut |got, whole| {
+            if let Some(w) = whole.filter(|w| *w > 0) {
+                report((got as f64 / w as f64 * 100.0).floor());
+            }
+        })?;
+        Ok(path)
+    }
+
     /// `file`, read as JSON.
     pub fn json(&mut self, file: &str) -> Result<Json, String> {
         let path = self.file(file)?;

@@ -438,7 +438,9 @@ fn prepare(
             .with_gfx(gfx)
             .with_windows(windows)
             .with_chat(Some(std::sync::Arc::new(latch_code::ai_endpoint::QuickJsChat)))
-            .with_mediapipe(Box::new(latch_host_mediapipe::MediaPipe::new()));
+            .with_mediapipe(Box::new(latch_host_mediapipe::MediaPipe::new()))
+            // No editor to load a model from: each loads when a node needs it.
+            .with_ai(Box::new(latch_host_ai::AiService::new(true)));
         #[cfg(feature = "ble")]
         let net = net.with_ble(args.ble.clone());
         #[cfg(feature = "hid")]

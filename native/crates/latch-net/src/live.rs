@@ -276,6 +276,8 @@ pub struct LiveNet {
     chat_host: Option<Arc<dyn ChatHost>>,
     /// The MediaPipe service, if the host gave one (`latch-host-mediapipe`).
     mediapipe: Option<Box<dyn latch_core::host::MediaPipeHost>>,
+    /// The AI service, if the host gave one (`latch-host-ai`).
+    ai: Option<Box<dyn latch_core::host::AiHost>>,
     /// Each reply still coming: its connection.
     replies: Tickets<usize>,
     /// Each `ask` still out: where its request's thread leaves the answer.
@@ -336,6 +338,7 @@ impl LiveNet {
             windows: None,
             chat_host: None,
             mediapipe: None,
+            ai: None,
             replies: Tickets::default(),
             asks: HashMap::new(),
             settling: Vec::new(),
@@ -407,6 +410,12 @@ impl LiveNet {
     }
 
     /// The MediaPipe service the vision and audio nodes look through.
+    /// The AI service the nodes' models run on.
+    pub fn with_ai(mut self, host: Box<dyn latch_core::host::AiHost>) -> LiveNet {
+        self.ai = Some(host);
+        self
+    }
+
     pub fn with_mediapipe(mut self, host: Box<dyn latch_core::host::MediaPipeHost>) -> LiveNet {
         self.mediapipe = Some(host);
         self
@@ -1253,6 +1262,13 @@ impl Net for LiveNet {
 
     fn mediapipe_host(&mut self) -> Option<&mut dyn latch_core::host::MediaPipeHost> {
         match &mut self.mediapipe {
+            Some(h) => Some(h.as_mut()),
+            None => None,
+        }
+    }
+
+    fn ai_host(&mut self) -> Option<&mut dyn latch_core::host::AiHost> {
+        match &mut self.ai {
             Some(h) => Some(h.as_mut()),
             None => None,
         }

@@ -21,11 +21,12 @@ mod ops_graphs;
 mod runtime;
 mod table;
 mod text;
+mod yolo;
 
 pub use runtime::VERSION as ONNX_RUNTIME;
 
 use latch_core::host::{AiHost, Frame};
-use latch_core::net::{AiModel, DepthMap, Ticket};
+use latch_core::net::{AiModel, DepthMap, Detector, Ticket};
 use latch_value::Value;
 use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -37,12 +38,13 @@ type Key = (String, String);
 enum Job {
     Depth(Ticket, Frame),
     Infer { ticket: Ticket, method: String, args: Vec<Value>, image: Option<Frame> },
+    Detect { ticket: Ticket, frame: Frame, threshold: f64, iou: f64 },
 }
 
 impl Job {
     fn ticket(&self) -> Ticket {
         match self {
-            Job::Depth(t, _) | Job::Infer { ticket: t, .. } => *t,
+            Job::Depth(t, _) | Job::Infer { ticket: t, .. } | Job::Detect { ticket: t, .. } => *t,
         }
     }
 }
@@ -50,6 +52,16 @@ impl Job {
 enum Answer {
     Depth(Result<DepthMap, String>),
     Value(Result<Value, String>),
+}
+
+impl Answer {
+    /// `job`'s answer when it can't run: `e`.
+    fn failed(job: &Job, e: String) -> Answer {
+        match job {
+            Job::Depth(..) => Answer::Depth(Err(e)),
+            Job::Infer { .. } | Job::Detect { .. } => Answer::Value(Err(e)),
+        }
+    }
 }
 
 /// What a model's thread tells the service.
@@ -78,6 +90,15 @@ trait Task {
     }
     fn infer(&mut self, method: &str, _args: &[Value], _image: Option<&Frame>) -> Result<Value, String> {
         Err(format!("{method} isn't in the native AI service yet"))
+    }
+    fn detect(&mut self, _frame: &Frame, _threshold: f64, _iou: f64) -> Result<Value, String> {
+        Err("This model doesn't detect objects".into())
+    }
+}
+
+impl Task for yolo::Yolo {
+    fn detect(&mut self, frame: &Frame, threshold: f64, iou: f64) -> Result<Value, String> {
+        yolo::Yolo::detect(self, frame, threshold, iou)
     }
 }
 
@@ -129,6 +150,10 @@ fn load_task(
     entry: &table::Model,
 ) -> Result<Box<dyn Task>, String> {
     match task {
+        YOLO => {
+            let url = fetch.model;
+            Ok(Box::new(yolo::Yolo::new(onnx::Graph::file(&fetch.whole(url)?)?)))
+        }
         "text-generation" => Ok(Box::new(generate::Generator::load(fetch, dtype, entry)?)),
         "depth-estimation" => Ok(Box::new(depth::Depth::load(fetch, dtype)?)),
         "sentiment-analysis" | "text-classification" => Ok(Box::new(text::Classify::load(fetch, dtype)?)),
@@ -137,9 +162,16 @@ fn load_task(
 }
 
 /// A model's thread: it loads the model, walking its CPU rungs, then answers its jobs in order.
+/// The slot of the raw YOLO sessions (`detectYolo`), keyed by the weights' URL.
+const YOLO: &str = "yolo";
+
 fn model_thread(key: Key, jobs: Receiver<Job>, notes: Sender<Note>) {
     let (task, id) = (&key.0, &key.1);
-    let entry = table::model(id);
+    let mut entry = table::model(id);
+    if task == YOLO {
+        // One file at its URL: no precisions to walk.
+        entry.cpu.truncate(1);
+    }
     let mut report = |p: f64| {
         let _ = notes.send(Note::Progress(key.clone(), p));
     };
@@ -158,11 +190,7 @@ fn model_thread(key: Key, jobs: Receiver<Job>, notes: Sender<Note>) {
     let Some(mut model) = loaded else {
         let _ = notes.send(Note::Failed(key.clone(), failure.clone()));
         for job in jobs {
-            let answer = match job {
-                Job::Depth(..) => Answer::Depth(Err(failure.clone())),
-                Job::Infer { .. } => Answer::Value(Err(failure.clone())),
-            };
-            let _ = notes.send(Note::Answer(job.ticket(), answer));
+            let _ = notes.send(Note::Answer(job.ticket(), Answer::failed(&job, failure.clone())));
         }
         return;
     };
@@ -172,6 +200,9 @@ fn model_thread(key: Key, jobs: Receiver<Job>, notes: Sender<Note>) {
             Job::Depth(t, frame) => (t, Answer::Depth(model.depth(&frame))),
             Job::Infer { ticket, method, args, image } => {
                 (ticket, Answer::Value(model.infer(&method, &args, image.as_ref())))
+            }
+            Job::Detect { ticket, frame, threshold, iou } => {
+                (ticket, Answer::Value(model.detect(&frame, threshold, iou)))
             }
         };
         if notes.send(Note::Answer(ticket, answer)).is_err() {
@@ -190,6 +221,11 @@ pub struct AiService {
     next: Ticket,
     load_on_need: bool,
     said: HashSet<Key>,
+    /// The detection that started each YOLO load, which its download reports to (the browser's
+    /// `onProgress` is the first call's: later calls wait on the same load).
+    yolo_first: HashMap<Key, Ticket>,
+    /// YOLO's download reports since last asked, each with its detection.
+    yolo_progress: Vec<(Ticket, f64)>,
 }
 
 impl AiService {
@@ -203,6 +239,8 @@ impl AiService {
             next: 0,
             load_on_need,
             said: HashSet::new(),
+            yolo_first: HashMap::new(),
+            yolo_progress: Vec::new(),
         }
     }
 
@@ -239,11 +277,7 @@ impl AiService {
             None => self.slot(&key).jobs.send(job).map_err(|j| (j.0, "The model's thread stopped".to_owned())),
         };
         if let Err((job, e)) = job {
-            let answer = match job {
-                Job::Depth(..) => Answer::Depth(Err(e)),
-                Job::Infer { .. } => Answer::Value(Err(e)),
-            };
-            let _ = self.notes_out.send(Note::Answer(ticket, answer));
+            let _ = self.notes_out.send(Note::Answer(ticket, Answer::failed(&job, e)));
         }
         ticket
     }
@@ -288,6 +322,12 @@ impl AiHost for AiService {
             match note {
                 Note::Progress(key, p) => {
                     if let Some(Slot { state: State::Loading(at), .. }) = self.slots.get_mut(&key) {
+                        if key.0 == YOLO
+                            && *at != p
+                            && let Some(&t) = self.yolo_first.get(&key)
+                        {
+                            self.yolo_progress.push((t, p));
+                        }
                         *at = p;
                     }
                 }
@@ -328,6 +368,55 @@ impl AiHost for AiService {
             Answer::Depth(r) => Some(r),
             Answer::Value(_) => Some(Err("The worker answered something other than a depth map".into())),
         }
+    }
+
+    fn detect(
+        &mut self,
+        detector: Detector,
+        image: Option<&Frame>,
+        model: &Value,
+        threshold: &Value,
+        iou: &Value,
+    ) -> Ticket {
+        let ticket = self.ticket();
+        let Some(frame) = image else {
+            let _ = self.notes_out.send(Note::Answer(ticket, Answer::Value(Err(NO_PICTURE.into()))));
+            return ticket;
+        };
+        // `options?.threshold ?? 0.25`, `options?.iou ?? 0.45`.
+        let or = |v: &Value, d: f64| match v {
+            Value::Undefined | Value::Null => d,
+            v => latch_value::number::to_number(v),
+        };
+        let job = Job::Detect { ticket, frame: frame.clone(), threshold: or(threshold, 0.25), iou: or(iou, 0.45) };
+        match detector {
+            Detector::Yolo => {
+                let key = (YOLO.to_owned(), latch_value::number::to_js_string(model));
+                // A failed load isn't kept: the next detection loads again (`yoloSessions.delete`).
+                if matches!(self.slots.get(&key), Some(Slot { state: State::Failed(_), .. })) {
+                    self.slots.remove(&key);
+                }
+                if !self.slots.contains_key(&key) {
+                    self.yolo_first.insert(key.clone(), ticket);
+                }
+                self.send(key, job)
+            }
+            Detector::Objects => {
+                let _ = self.notes_out.send(Note::Answer(
+                    ticket,
+                    Answer::Value(Err("Detect Objects (Live) isn't in the native AI service yet".into())),
+                ));
+                ticket
+            }
+        }
+    }
+
+    fn detect_answer(&mut self, ticket: Ticket) -> Option<Result<Value, String>> {
+        self.infer_answer(ticket)
+    }
+
+    fn detect_progress(&mut self) -> Vec<(Ticket, f64)> {
+        std::mem::take(&mut self.yolo_progress)
     }
 
     fn infer(&mut self, task: &str, model: &str, method: &str, args: &[Value], image: Option<&Frame>) -> Ticket {

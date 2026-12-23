@@ -67,7 +67,15 @@ impl InputSpec {
             .shape
             .iter()
             .zip(self.symbols.iter().chain(std::iter::repeat(&String::new())))
-            .map(|(&d, s)| if d >= 0 { d as usize } else if s == "batch_size" { batch } else { 0 })
+            .map(|(&d, s)| {
+                if d >= 0 {
+                    d as usize
+                } else if s == "batch_size" {
+                    batch
+                } else {
+                    0
+                }
+            })
             .collect();
         Ok(Tensorish::f32(&shape, Vec::new()))
     }
