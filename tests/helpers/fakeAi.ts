@@ -27,7 +27,8 @@
  * asked, `generateImage`'s progress, to its callback).
  *
  * A model's inference by its worker method (`analyzeSentiment`, `generateText`, `extractFeatures`,
- * `text2text`, `classifyImage`, `visionAction`, `captionImage`, `generateImage`, `transcribe` (its samples logged by
+ * `text2text`, `classifyImage`, `visionAction`, `captionImage`, `generateImage`, `segment` (its
+ * picture logged by size and hash), `transcribe` (its samples logged by
  * count and hash), whose picture is logged by its texture and size) answers what a
  * story says (`{ aiAnswer }`, kept for the requests after it) or fails as it says
  * (`{ aiInferFail }`); a story that asks one without either is wrong. Each is logged with what was
@@ -65,6 +66,11 @@ export function fakeSileroProb(frame: Float32Array): number {
   let s = 0
   for (const v of frame) s += v * v
   return Math.min(1, Math.sqrt(s / frame.length) * 4)
+}
+
+/** A picture whose pixels are sent as a call logs it: its size, and its bytes' hash. */
+function pixelsArg(image: ImageData): { pixels: string; width: number; height: number } {
+  return { pixels: bytesHash(new Uint8Array(image.data.buffer, image.data.byteOffset, image.data.byteLength)), width: image.width, height: image.height }
 }
 
 function pictureArg(image: ImageData): { image: string; width: number; height: number } {
@@ -243,6 +249,14 @@ export class FakeAi {
 
   async transcribe(audio: Float32Array, modelId?: string): Promise<string> {
     return this.infer('automatic-speech-recognition', modelId, 'transcribe', [soundArg(audio)])
+  }
+
+  /**
+   * Segment Anything's mask of the object under `points`: the picture (a copy of a read-back's
+   * pixels) logged by its size and its bytes' hash.
+   */
+  async segment(image: ImageData, points: Array<{ x: number; y: number; label?: number }>, options: { modelId?: string; reuseEmbedding?: boolean; key?: string } = {}): Promise<unknown> {
+    return this.infer('mask-generation', options.modelId, 'segment', [pixelsArg(image), points, !!options.reuseEmbedding, options.key])
   }
 
   /** Text to Image's picture: a story's `aiProgress` reports to it while it's the newest. */

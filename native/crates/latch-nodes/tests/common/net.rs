@@ -1708,6 +1708,24 @@ impl Net for RecordedNet {
         std::mem::take(&mut self.ai.progress)
     }
 
+    fn ai_segment(&mut self, ask: &latch_core::net::SegmentAsk<'_>) -> Ticket {
+        // The picture logged by its size and its bytes' hash, as the fake logs it.
+        let picture = obj(vec![
+            ("pixels", latch_gfx::presets::bytes_hash(&ask.image.rgba).into()),
+            ("width", Value::Num(f64::from(ask.image.width))),
+            ("height", Value::Num(f64::from(ask.image.height))),
+        ]);
+        let points = ask
+            .points
+            .iter()
+            .map(|&(x, y, label)| obj(vec![("x", Value::Num(x)), ("y", Value::Num(y)), ("label", Value::Num(label))]))
+            .collect();
+        let args = [picture, Value::array(points), Value::Bool(ask.reuse), Value::from(ask.key)];
+        let (ticket, call) = self.ai.infer("mask-generation", ask.model, "segment", &args);
+        self.calls.push(call);
+        ticket
+    }
+
     fn ai_infer_progress(&mut self, ticket: Ticket) -> Option<f64> {
         self.ai.infer_progress.remove(&ticket)
     }
@@ -3254,6 +3272,14 @@ impl Gfx for RecordedNet {
         if let Some(t) = self.canvases.remove(&canvas).and_then(|c| c.texture) {
             self.gfx.canvas_freed(&t);
         }
+    }
+
+    /// fakeCanvas's tagged `ImageData`'s pixels: noise seeded by the texture and the size.
+    fn texture_pixels(&mut self, texture: &Value, width: u32, height: u32) -> Option<ImageData> {
+        let Value::Opaque(h) = texture else { return None };
+        let name = h.strip_prefix("handle:").unwrap_or(h);
+        let rgba = read_noise(&format!("{name}@{width}x{height}"), (width * height * 4) as usize);
+        Some(ImageData { id: 0, width, height, rgba })
     }
 
     /// As fakeGfx logs it (`gfxDataTexture`): the texture, its size and its pixels' hash.

@@ -31,9 +31,13 @@
  * (measured): an own, enumerable, read-only `data`, and the size on the prototype, so
  * `Object.keys` lists only `data` and an Object Get of `width` finds nothing.
  *
- * Any call this context doesn't have throws, as does reading a tagged `ImageData`'s pixels or a
- * drawn canvas with no reader, so a node that needs more fails here first instead of recording
- * something wrong.
+ * A tagged `ImageData`'s pixels, read (Segment Anything cuts its picture out of them), are noise
+ * seeded by its texture and size (`texture#<name>@<w>x<h>`), the same at each read of the same
+ * texture at that size, as the native replay's `Gfx::texture_pixels` makes them. One of a texture
+ * with no handle can't be read.
+ *
+ * Any call this context doesn't have throws, as does reading a drawn canvas with no reader, so a
+ * node that needs more fails here first instead of recording something wrong.
  *
  * Node code (the Function node) gets `OffscreenCanvas` on the same context, which also has what
  * its scripts call: `translate`, `rotate`, curves, `ellipse`, `roundRect`, `strokeText`,
@@ -56,7 +60,7 @@
 
 import * as THREE from 'three'
 import { isFakeVideo } from './fakeCamera'
-import { bytesHash } from './hashes'
+import { bytesHash, readNoise } from './hashes'
 import { isFakeImage } from './fakeImage'
 
 export type CanvasOp = [string, ...unknown[]]
@@ -110,10 +114,10 @@ const imageDataSizes = new WeakMap<object, [number, number]>()
 
 /**
  * An `ImageData` as Chrome 150's is (measured): its pixels an own, enumerable, read-only `data`;
- * its size, colour space and format getters on the prototype. A tag's pixels can't be read.
+ * its size, colour space and format getters on the prototype. A tag's pixels are read lazily.
  */
 class FakeImageData {
-  constructor(width: number, height: number, data: Uint8ClampedArray | (() => never), handle: string | undefined) {
+  constructor(width: number, height: number, data: Uint8ClampedArray | (() => Uint8ClampedArray), handle: string | undefined) {
     imageDataSizes.set(this, [width, height])
     if (typeof data === 'function') Object.defineProperty(this, 'data', { get: data, enumerable: true })
     else Object.defineProperty(this, 'data', { value: data, enumerable: true })
@@ -658,7 +662,13 @@ class Context2D {
       const rect = readRect(sx, sy, sw, sh)
       const named = (holds as { [HANDLE]?: string })[HANDLE]
       const k = ++this.record.tags
-      const image = new FakeImageData(rect[2], rect[3], () => unrecorded("an ImageData's pixels"), named ? `image-data-${k}-of#${named}` : undefined)
+      let pixels: Uint8ClampedArray | null = null
+      const data = (): Uint8ClampedArray => {
+        if (!named) return unrecorded('the pixels of a texture with no handle')
+        pixels ??= new Uint8ClampedArray(readNoise(`${named}@${rect[2]}x${rect[3]}`, rect[2] * rect[3] * 4))
+        return pixels
+      }
+      const image = new FakeImageData(rect[2], rect[3], data, named ? `image-data-${k}-of#${named}` : undefined)
       ;(image as unknown as { [HOLDS]: unknown })[HOLDS] = holds
       return image as unknown as ImageData
     }

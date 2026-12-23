@@ -21,6 +21,7 @@ pub mod mediapipe_pose;
 pub mod mediapipe_segmentation;
 pub mod people;
 pub mod rag;
+pub mod segment_anything;
 pub mod stt;
 pub mod text_models;
 pub mod text_to_image;
@@ -46,4 +47,5 @@ pub const NODES: &[&[Ported]] = &[
     vision::NODES,
     stt::NODES,
     text_to_image::NODES,
+    segment_anything::NODES,
 ];

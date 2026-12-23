@@ -917,6 +917,12 @@ pub trait Net: Send {
     fn ai_infer_answer(&mut self, _ticket: Ticket) -> Option<Result<Value, String>> {
         Some(Err("The AI service isn't in this build".into()))
     }
+    /// `segment(image, points, { modelId, reuseEmbedding, key })`: Segment Anything's mask of the
+    /// object under the points, answered through [`Net::ai_infer_answer`] (`{ width, height, data,
+    /// score }`, data one value a pixel, set where the object is).
+    fn ai_segment(&mut self, _ask: &SegmentAsk<'_>) -> Ticket {
+        0
+    }
     /// What worker call `ticket` reported since it was last asked (`onProgress(percent)`: Text to
     /// Image's `generateImage`, 0–100 as the picture's image tokens are made): the newest.
     fn ai_infer_progress(&mut self, _ticket: Ticket) -> Option<f64> {
@@ -1152,6 +1158,17 @@ pub struct DetectAsk<'a> {
     pub model: &'a Value,
     pub threshold: &'a Value,
     pub iou: &'a Value,
+}
+
+/// A mask asked of the AI service: the picture's pixels, the points (`x`, `y` 0–1 from the top
+/// left, and a label: 1 for the object), whether the worker may reuse the picture it encoded last
+/// for `key` (only the point moved), the model ('' the default) and the node (`key`).
+pub struct SegmentAsk<'a> {
+    pub model: &'a str,
+    pub image: &'a crate::canvas::ImageData,
+    pub points: &'a [(f64, f64, f64)],
+    pub reuse: bool,
+    pub key: &'a str,
 }
 
 /// What a host without the Live2D renderer answers.

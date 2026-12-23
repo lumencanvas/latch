@@ -320,13 +320,17 @@ describe('reading a drawn canvas back', () => {
     gfx.reset()
     const { c, g } = canvas(6, 3)
     r.renderToCanvas(tex, c)
-    // No pixels read: a tag, a new one each time, refused as Chrome refuses the arguments. Shaped
-    // as Chrome 150's ImageData (measured): an own `data` only, the size on the prototype.
+    // A tag, a new one each time, refused as Chrome refuses the arguments. Shaped as Chrome 150's
+    // ImageData (measured): an own `data` only, the size on the prototype. Its pixels are noise
+    // seeded by the texture and the size: one array at each read, the same for every tag of it.
     const tag = g.getImageData(0, 0, 6, -3)
     expect(nameOf(tag)).toBe('image-data-1-of#texture#held')
     expect([tag.width, tag.height, Object.keys(tag), Object.hasOwn(tag, 'width')]).toEqual([6, 3, ['data'], false])
-    expect(() => tag.data).toThrow(/pixels/)
-    expect(nameOf(g.getImageData(0, 0, 6, 3))).toBe('image-data-2-of#texture#held')
+    expect(tag.data).toBe(tag.data)
+    expect([...tag.data]).toEqual([...readNoise('texture#held@6x3', 72)])
+    const again = g.getImageData(0, 0, 6, 3)
+    expect(nameOf(again)).toBe('image-data-2-of#texture#held')
+    expect([...again.data]).toEqual([...tag.data])
     expect(() => g.getImageData(0, 0, 0, 3)).toThrow('The source width is 0.')
     expect(() => g.getImageData(0, 0, 20000, 16000)).toThrow('Out of memory at ImageData creation.')
     expect(calls).toEqual([])

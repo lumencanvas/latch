@@ -301,6 +301,11 @@ pub trait Gfx: Send {
     }
     /// `canvas` and its texture freed (`disposeSurface`).
     fn canvas_free(&mut self, _canvas: CanvasId) {}
+    /// `threeTextureToImageData`'s pixels: `texture` rendered at `width` × `height` and read back
+    /// (Segment Anything cuts its picture out of them). `None` from a renderer that can't read.
+    fn texture_pixels(&mut self, _texture: &Value, _width: u32, _height: u32) -> Option<ImageData> {
+        None
+    }
     /// `createDataTexture(pixels, w, h, owner)`: a texture of RGBA8 pixels made on the CPU (LUT
     /// FX's table), top row first, sampled linearly with no mipmaps: its value, or `None` from a
     /// renderer that has none.

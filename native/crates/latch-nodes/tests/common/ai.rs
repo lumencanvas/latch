@@ -22,6 +22,7 @@ const DEFAULTS: &[(&str, &str)] = &[
     ("image-to-text", "HuggingFaceTB/SmolVLM-256M-Instruct"),
     ("automatic-speech-recognition", "Xenova/whisper-tiny.en"),
     ("text-to-image", "onnx-community/Janus-Pro-1B-ONNX"),
+    ("mask-generation", "Xenova/slimsam-77-uniform"),
 ];
 
 /// fakeAi.ts's `NOISE_LABELS`.

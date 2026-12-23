@@ -140,6 +140,8 @@ pub(super) struct Cached {
     pub(super) done: bool,
     /// Sentiment's `:lastText`.
     pub(super) last_text: Option<String>,
+    /// Segment Anything's `:segError`, `:score`, `:result`, `:encoded` and `:point`.
+    pub(super) segment: super::segment_anything::SegmentCache,
 }
 
 /// `depthEstimateState`: the canvas the map is drawn on and its texture.
@@ -172,6 +174,7 @@ pub struct AiModule {
     asked: Vec<Asked>,
     pub(crate) detect: super::detect::DetectModule,
     pub(crate) stt: super::stt::SttModule,
+    pub(crate) segment: super::segment_anything::SegmentModule,
 }
 
 impl AiModule {
@@ -251,6 +254,7 @@ impl Shared for AiModule {
         self.cache.clear();
         self.pending.clear();
         self.detect.dispose_all(net);
+        self.segment.dispose_all(net);
         let stt = self.stt.dispose_all(net);
         self.disposed.extend(stt);
     }
@@ -271,6 +275,7 @@ impl Shared for AiModule {
             }
         }
         self.detect.gc(valid, net);
+        self.segment.gc(valid, net);
         self.stt.gc(valid, net);
     }
 }

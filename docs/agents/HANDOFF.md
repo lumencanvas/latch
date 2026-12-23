@@ -6,12 +6,12 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
-## 2026-12-23 (night): FFmpeg, Record Video, Record Audio, Screen Capture, Text to Image, Location and Phone Motion native; every shipped flow replays (branch `rust-rework`)
+## 2026-12-23 (night): FFmpeg, Record Video, Record Audio, Screen Capture, Text to Image, Segment Anything, Location and Phone Motion native; every shipped flow replays (branch `rust-rework`)
 
-**State.** 399 of 408 node types native (Record Audio, Screen Capture and Text to Image are new, below), and all 111 shipped flows replay exactly (new: GIF Maker,
+**State.** 400 of 408 node types native (Record Audio, Screen Capture, Text to Image and Segment Anything are new, below), and all 111 shipped flows replay exactly (new: GIF Maker,
 Record → Delay → Stop → Convert to GIF → Save and Probe; Merry Main Street and Cookie Clash, on
-the three.js bridge below). `native/flows-waiting.json` is empty. 9 nodes left: Video Player,
-CLASP Video Send and Receive, the emulator, Agent, and four models (SAM, Segment Everything, Stem
+the three.js bridge below). `native/flows-waiting.json` is empty. 8 nodes left: Video Player,
+CLASP Video Send and Receive, the emulator, Agent, and three models (Segment Everything, Stem
 Split, Audio to MIDI), none of which a shipped flow needs.
 
 **Location, Texture Display, Phone Motion** (040958f5, 4884bbe0): Location on `Net::geo_*` (no
@@ -77,6 +77,17 @@ writes a canvas a node made into a texture as that texture (`uploadedAs` in fake
 `copyOf`), which is how the preview (`_display`, the canvas) is checked: natively the canvas and
 its texture are one surface. SAM and Segment Everything show their canvases the same way. 2
 stories, 380 frames exact; sabotaging the progress order and the after-landing report both failed.
+
+**Segment Anything** (`latch-nodes-pure/src/ai/segment_anything.rs`): in the AI module beside
+Depth and the detectors (its cache, pending runs and disposed nodes, so their Stop quirks hold: an
+answer asked before Stop lands after Play, and its `finally` clears the pending flag of the run
+asked since). New host calls: `Net::ai_segment` (the picture's pixels, the point, whether the
+worker may reuse its embedding) answered through `ai_infer_answer`, and `Gfx::texture_pixels`
+(`threeTextureToImageData`'s pixels), since the cut-out is made of the picture read. In the fake a
+texture's read-back pixels are now noise seeded by the texture and size
+(`texture#<name>@<w>x<h>`) instead of a throw; the harness makes the same. 2 stories plus the grid,
+1340 frames exact; sabotaging the pending quirk, the resampling of a smaller mask, the black
+background's alpha and the reuse flag each failed.
 
 Also: Texture Display's registry entry now says it has no outputs (the full gates' registry test
 failed on it, and cargo stopped there: the gates now run cargo with `--no-fail-fast`).
