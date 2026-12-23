@@ -22,7 +22,9 @@ use latch_value::Value;
 use latch_value::number::{js_max, js_min, js_round, number_to_string};
 use std::collections::HashSet;
 
-pub const NODES: &[Ported] = &[Ported::new::<Live2d>("live2d").parity(Parity::Exact)];
+pub const NODES: &[Ported] = &[Ported::new::<Live2d>("live2d")
+    .parity(Parity::Exact)
+    .faked_tests("they mock the Live2D runtime, its files and the asset library")];
 
 const NOT_IN_LIBRARY: &str = "the file isn't in this browser's library";
 const NOT_A_ZIP: &str =
