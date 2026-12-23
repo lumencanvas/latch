@@ -81,6 +81,13 @@ const HOLDS = Symbol('fakeCanvas.holds')
 /** Other fakes' canvases (an emulator's), drawn as their handles. */
 export const drawnAsThemselves = new WeakSet<object>()
 
+/**
+ * A fake texture's `image` (tests/helpers/fakeGfx.ts) as `drawImage` takes it (CLASP Video Send
+ * draws `texture.image`): a canvas's texture holds its canvas, drawn as the texture; any other's
+ * (`null`: a render's `{ width, height }`) is no picture, refused as Chrome refuses it.
+ */
+export const textureImages = new WeakMap<object, unknown>()
+
 const PAINTS = new Set(['fill', 'stroke', 'fillRect', 'strokeRect', 'clearRect', 'fillText', 'strokeText', 'drawImage'])
 const HANDLE = Symbol.for('latch.handle')
 const DEFAULT_FONT = '10px sans-serif'
@@ -636,6 +643,15 @@ class Context2D {
   }
 
   drawImage(src: unknown, ...a: unknown[]): void {
+    if (typeof src === 'object' && src !== null && textureImages.has(src)) {
+      const texture = textureImages.get(src)
+      if (texture === null) {
+        throw new TypeError(
+          "Failed to execute 'drawImage' on 'CanvasRenderingContext2D': The provided value is not of type '(CSSImageValue or HTMLCanvasElement or HTMLImageElement or HTMLVideoElement or ImageBitmap or OffscreenCanvas or SVGImageElement or VideoFrame)'.",
+        )
+      }
+      return this.op('drawImage', texture, ...a)
+    }
     // A camera's <video> (Webcam Snapshot), a loaded picture (an overlay given Image Loader's
     // texture draws its `<img>`) or another fake's canvas (an emulator's): logged as itself, the
     // handle `video#<n>`, `image#<n>` or the fake's own.

@@ -11,10 +11,6 @@
     "agent": {
       "waits": "browser-proposed",
       "why": "edits the flow it sits in and asks the person before each change: part of the editor"
-    },
-    "clasp-video-send": {
-      "waits": "ffmpeg",
-      "why": "WebCodecs over CLASP: the codec comes with the FFmpeg work"
     }
   }
 }

@@ -57,7 +57,7 @@
  */
 import * as THREE from 'three'
 import type { NetCall, NetEvent } from './vectorFormat'
-import { type CanvasOp, copyOf, drawTexture, holdTexture, isFakeCanvas, markUploaded, resetFakeCanvas, takeOps } from './fakeCanvas'
+import { type CanvasOp, copyOf, drawTexture, holdTexture, isFakeCanvas, markUploaded, resetFakeCanvas, takeOps, textureImages } from './fakeCanvas'
 import { fakeVideoSize, isFakeVideo } from './fakeCamera'
 import { fakeImageSize, isFakeImage } from './fakeImage'
 import { beginPointerFrame, getPointer, shadertoyMouse } from '@/services/input/pointer'
@@ -82,7 +82,9 @@ type Material = {
  */
 function named(name: string, width: number, height: number, renderTarget = true): THREE.Texture {
   const t = Object.create(THREE.Texture.prototype) as THREE.Texture
-  Object.defineProperty(t, 'image', { value: { width, height }, writable: true })
+  const image = { width, height }
+  textureImages.set(image, null)
+  Object.defineProperty(t, 'image', { value: image, writable: true })
   Object.defineProperty(t, 'version', { value: 0, writable: true })
   if (renderTarget) Object.defineProperty(t, 'isRenderTargetTexture', { value: true })
   ;(t as unknown as Record<symbol, string>)[HANDLE] = `texture#${name}`
@@ -182,7 +184,10 @@ export class FakeGfx {
    */
   private uploadCanvas(texture: THREE.Texture, canvas: HTMLCanvasElement): void {
     const { width, height } = canvas
-    ;(texture as { image: unknown }).image = { width, height }
+    // The app's holds the canvas itself: drawn, it's the canvas as last uploaded.
+    const image = { width, height }
+    textureImages.set(image, texture)
+    ;(texture as { image: unknown }).image = image
     texture.version++
     this.log(['gfxCanvas', texture, { w: width, h: height, ops: takeOps(canvas) }])
   }

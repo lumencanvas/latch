@@ -2,7 +2,7 @@
 //! client ([`client`]), and the eight signal nodes of `engine/executors/clasp/` (Connection,
 //! Subscribe, Set, Emit, Get, Stream, Bundle, Gesture) with the connection pool they share
 //! (`connections.ts`): named connections any node can use, connecting with a timeout, reconnecting
-//! with backoff, and the state kept per node; and Video Receive ([`video`]).
+//! with backoff, and the state kept per node; and Video Send and Receive ([`video`]).
 //!
 //! The pool is shared state ([`Pool`]), as the module-level maps are in TypeScript. What the
 //! browser does between frames (timers firing, messages arriving), a node here does at the start
@@ -105,6 +105,12 @@ enum Timer {
         conn: u64,
         client: u64,
     },
+    /// A Video Send's presence, every five seconds: where, and what.
+    Presence {
+        node: String,
+        address: Value,
+        value: Value,
+    },
 }
 
 /// Who a subscription's callback belongs to.
@@ -115,6 +121,8 @@ enum Owner {
     /// A Video Receive's presence subscription, and its stream's.
     Presence(String),
     Stream(String),
+    /// A Video Send's key-frame requests.
+    Keyframe(String),
 }
 
 /// A get's `.then` handlers: the node, the connection object it asked through, and the client.
@@ -162,8 +170,9 @@ pub struct Pool {
     state: Vec<(String, Kept)>,
     subs: Vec<(String, NodeSub)>,
     gestures: Vec<(String, GestureState)>,
-    /// `videoReceiveState`.
+    /// `videoReceiveState`, `videoSendState`.
     receives: Vec<(String, video::Receive)>,
+    sends: Vec<(String, video::Send)>,
     /// Connects `disconnect()` let go of, still running to their end.
     orphans: Vec<Pending>,
     /// `setTimeout`s: id, when (timer milliseconds), what.
@@ -190,6 +199,7 @@ impl Shared for Pool {
         };
         self.subs.iter().for_each(|(id, _)| add(id));
         self.receives.iter().for_each(|(id, _)| add(id));
+        self.sends.iter().for_each(|(id, _)| add(id));
         self.gestures.iter().for_each(|(id, _)| add(id));
         self.state.iter().for_each(|(k, _)| add(k.split(':').next().unwrap_or("")));
         self.conns.iter().for_each(|(_, c)| c.subscribers.iter().for_each(|id| add(id)));
@@ -209,6 +219,10 @@ impl Shared for Pool {
         let receives: Vec<String> = self.receives.iter().map(|(id, _)| id.clone()).collect();
         for id in receives {
             self.dispose_receive(&id, net);
+        }
+        let sends: Vec<String> = self.sends.iter().map(|(id, _)| id.clone()).collect();
+        for id in sends {
+            self.dispose_send(&id, net);
         }
         let gestures: Vec<String> = self.gestures.iter().map(|(id, _)| id.clone()).collect();
         for id in gestures {
@@ -549,6 +563,7 @@ impl Pool {
                         Some(Owner::Gesture(node)) => gesture_heard(&mut self.gestures, &node, &value),
                         Some(Owner::Presence(node)) => self.presence_heard(&node, &address, value, io),
                         Some(Owner::Stream(node)) => self.stream_heard(&node, value, io),
+                        Some(Owner::Keyframe(node)) => self.key_asked(&node),
                         None => {}
                     }
                 }
@@ -604,10 +619,15 @@ impl Pool {
             let Some(id) = next else { break };
             let at = self.timers.iter().position(|(t, _, _)| *t == id).unwrap();
             let (_, due, timer) = self.timers.remove(at);
+            // An interval's next run is set before this one's callback, as the clock sets it.
+            if let Timer::Presence { .. } = &timer {
+                self.timers.push((id, due + video::PRESENCE_EVERY, timer.clone()));
+            }
             self.fire(timer, io, due);
         }
-        // What the decoders made, before the sockets' messages (the browser's order of tasks).
+        // What the codecs made, before the sockets' messages (the browser's order of tasks).
         self.land_decoded(io);
+        self.land_encoded(io);
         for o in 0..self.orphans.len() {
             let events = io.net.socket_events(self.orphans[o].client.socket);
             let _ = self.orphans[o].client.feed(io, events);
@@ -638,6 +658,7 @@ impl Pool {
             let client = c.id;
             self.run_notes(client, notes, io, now);
         }
+        self.pump_sends(io, now);
     }
 
     fn fire(&mut self, timer: Timer, io: &mut Io, now: f64) {
@@ -673,6 +694,7 @@ impl Pool {
                 p.client.handshake = Handshake::Failed(format!("Connection timeout after {CONNECTION_TIMEOUT}ms"));
                 let _ = self.settle(i, net, now);
             }
+            Timer::Presence { node, address, value } => self.presence_due(&node, &address, &value, io),
         }
     }
 
@@ -684,7 +706,7 @@ impl Pool {
     fn unsubscribe(&mut self, net: &mut dyn Net, client: u64, sub: u32) {
         self.callbacks.retain(|(k, _)| *k != (client, sub));
         if let Some(c) = self.client_mut(client) {
-            let mut no_clock = |_: &mut dyn Net| 0.0;
+            let mut no_clock = |_: &mut dyn Net, _: client::Reading| 0.0;
             let _ = c.unsubscribe(&mut Io { net, now: &mut no_clock }, sub);
         }
     }
@@ -721,6 +743,7 @@ impl Pool {
         let prefix = format!("{node}:");
         self.state.retain(|(k, _)| !k.starts_with(&prefix));
         self.dispose_receive(node, net);
+        self.dispose_send(node, net);
         self.dispose_gesture(node, net);
     }
 }
@@ -768,7 +791,10 @@ fn with_pool<R>(ctx: &mut Ctx<'_>, f: impl FnOnce(&mut Pool, &mut Io, f64) -> R)
     let (pool, net, clock) = ctx.shared_net::<Pool>();
     let net = net.unwrap_or(&mut none);
     let clock = clock.expect("CLASP nodes read the clock: a runner gives one");
-    let mut read = |net: &mut dyn Net| net.clock_between_frames().unwrap_or_else(|| clock.date_now());
+    let mut read = |net: &mut dyn Net, r: client::Reading| match r {
+        client::Reading::Date => net.clock_between_frames().unwrap_or_else(|| clock.date_now()),
+        client::Reading::Perf => clock.performance_now(),
+    };
     let mut io = Io { net, now: &mut read };
     pool.pump(&mut io, now);
     f(pool, &mut io, now)

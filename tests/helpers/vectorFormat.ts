@@ -272,6 +272,7 @@ export type NetEvent =
   | { codecUnsupported: boolean }
   | { encodeQueue: number }
   | { encodedSize: number }
+  | { encodeError: boolean }
   /** Logged, not scripted: decoder n made frame k (its size); encoder n made a chunk (its type,
    *  timestamp and length); decoder n failed (and is closed). */
   | { codecFrame: [number, number, number, number] }

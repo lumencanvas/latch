@@ -75,6 +75,11 @@ export interface NodeVectors {
    * expressions at the end of each frame).
    */
   frameHooks?: boolean
+  /**
+   * The page's `setInterval` and `clearInterval` faked too in `net` stories, beside `setTimeout`
+   * (a CLASP Video Send's presence, every five seconds); every other story keeps the real ones.
+   */
+  intervals?: boolean
 }
 
 /** A node's scenarios (typed; returns them as given). */

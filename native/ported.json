@@ -82,6 +82,7 @@
   "clasp-stream",
   "clasp-subscribe",
   "clasp-video-receive",
+  "clasp-video-send",
   "clip-player",
   "clock",
   "coalesce",

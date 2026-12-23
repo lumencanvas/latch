@@ -6,12 +6,12 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
-## 2026-12-23 (night): FFmpeg, Record Video, Record Audio, Screen Capture, Text to Image, the two Segment nodes, Audio to MIDI, Split Stems, Video Player, the Emulator, CLASP Video Receive, Location and Phone Motion native; every shipped flow replays (branch `rust-rework`)
+## 2026-12-23 (night): FFmpeg, Record Video, Record Audio, Screen Capture, Text to Image, the two Segment nodes, Audio to MIDI, Split Stems, Video Player, the Emulator, CLASP Video Receive and Send, Location and Phone Motion native; every shipped flow replays (branch `rust-rework`)
 
-**State.** 406 of 408 node types native (Record Audio, Screen Capture, Text to Image, Segment Anything, Segment Everything, Audio to MIDI, Split Stems, Video Player, the Emulator and CLASP Video Receive are new, below), and all 111 shipped flows replay exactly (new: GIF Maker,
+**State.** 407 of 408 node types native (Record Audio, Screen Capture, Text to Image, Segment Anything, Segment Everything, Audio to MIDI, Split Stems, Video Player, the Emulator and CLASP Video Receive and Send are new, below), and all 111 shipped flows replay exactly (new: GIF Maker,
 Record → Delay → Stop → Convert to GIF → Save and Probe; Merry Main Street and Cookie Clash, on
-the three.js bridge below). `native/flows-waiting.json` is empty. 2 nodes left: CLASP Video
-Send and Agent, neither of which a shipped flow needs.
+the three.js bridge below). `native/flows-waiting.json` is empty. 1 node left: Agent, which no
+shipped flow needs and which waits on his call (it edits the flow it sits in).
 
 **Location, Texture Display, Phone Motion** (040958f5, 4884bbe0): Location on `Net::geo_*` (no
 host by default), Texture Display's preview the texture last drawn (at most 30 a second), Phone
@@ -174,6 +174,27 @@ with readings between frames (the CLASP and MIDI nodes) were recorded again and 
 4 stories plus the grid, 1397 frames exact; sabotaging the prune's count, the assembly error's
 peer check and the chunk type check each failed, after two story frames were added to catch the
 first two.
+
+**CLASP Video Send** (same file) keeps `videoSendState` in the pool too. Start dials a client of
+its own (`<name>-send`, waited for as the frame awaits it, its own ten seconds), takes the session
+the relay gives it for the stream address (`_controlUpdates` tells the control, and clears it when
+the client drops), configures the encoder at the quality's size (`prefer-software` when the host
+says the hardware config isn't supported), announces presence now and every five seconds (a pool
+timer that reschedules itself before it runs, as an interval does), and listens for key-frame
+requests. Each frame it draws the `<video>` (if it has a frame) or `texture.image` at the
+quality's size, encodes it at the quality's frame rate unless five wait (a key frame every three
+seconds or when asked), and streams what the encoder made in 16000-byte chunks as it lands
+(before the sockets' messages, after the timers). `Io` now reads `performance.now()` too (a frame's
+timestamp), and `Gfx::texture_image` answers what a canvas draws of a texture's `image`.
+In the recorders: the fakes model `texture.image` for `drawImage` (`fakeCanvas.textureImages`):
+a canvas's texture draws as itself, and a render's plain `{ width, height }` throws Chrome's
+TypeError. That is a real bug in the TS node (a shader's output never sends; Video Send is the only
+code that draws `texture.image`): it should read a render back the way `overlayCanvas.drawableOf`
+does, as a PR on main. A story's `intervals: true` fakes `setInterval` too (no other story's
+recording changes), and `{ encodeError: true }` makes what's encoded from then land as the
+encoder's error. 3 stories plus the grid, 2249 frames exact; sabotaging the frame-rate gate, the
+interval's reschedule and the error's stop each failed. The encoder gives no `description` with
+Annex B, so nothing native keeps one.
 
 Also: Texture Display's registry entry now says it has no outputs (the full gates' registry test
 failed on it, and cargo stopped there: the gates now run cargo with `--no-fail-fast`). Record

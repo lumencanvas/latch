@@ -552,7 +552,7 @@ describe.skipIf(!recorder)('network stories', () => {
       fake.hidOn()
       BleAdapter.resetForTest()
       epoch += 10_000_000
-      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      vi.useFakeTimers({ toFake: VECTORS[id].intervals ? ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] : ['setTimeout', 'clearTimeout'] })
       let timersAt: number | undefined
       const files = FILE_NODES.has(id)
       const frameHooks = VECTORS[id].frameHooks === true

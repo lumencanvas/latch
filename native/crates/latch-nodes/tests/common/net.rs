@@ -1070,8 +1070,8 @@ impl RecordedNet {
                 self.codec_unsupported = u.as_bool().expect("supported or not");
             } else if let Some(q) = e.get("encodeQueue") {
                 self.encode_queue = q.as_f64().expect("a queue's length");
-            } else if e.get("encodedSize").is_some() {
-                // Each chunk's length is in what landed (`codecChunk`).
+            } else if e.get("encodedSize").is_some() || e.get("encodeError").is_some() {
+                // Each chunk's length is in what landed (`codecChunk`), an encoder's error too.
             } else if e.get("videoFailed").is_some() {
                 // It stays as it opened: nothing to show.
             } else if let Some(v) = e.get("videoTick") {
@@ -2945,6 +2945,19 @@ impl Net for RecordedNet {
         self.call("canvasCaptureStop", [Value::Num(video.into())]);
     }
 
+    /// fakeCodecs's `VideoFrame` of a canvas: what was drawn on it since it was last taken, and
+    /// the timestamp as a whole number of microseconds.
+    fn frame_new(&mut self, canvas: CanvasId, width: f64, height: f64, timestamp: f64) -> Option<u32> {
+        let c = self.canvases.get_mut(&canvas).expect("a canvas made here");
+        let ops = Value::array(std::mem::take(&mut c.log));
+        self.codec_frames += 1;
+        let n = self.codec_frames;
+        self.frame_sizes.insert(n, (width as u32, height as u32));
+        let details = obj(vec![("w", Value::Num(width)), ("h", Value::Num(height)), ("ops", ops)]);
+        self.call("frameNew", [Value::Num(n.into()), details, Value::Num(timestamp.trunc() + 0.0)]);
+        Some(n)
+    }
+
     fn display_close(&mut self, display: u32) {
         // An ended share's tracks are stopped already: the fake logs nothing.
         if self.displays_live.remove(&display) {
@@ -3609,6 +3622,13 @@ impl Gfx for RecordedNet {
             self.gfx.canvas_freed(&t);
         }
         self.canvas_publish(canvas, width, height)
+    }
+
+    /// fakeCanvas's `textureImages`: a canvas's texture draws as itself; a render's, or a story's,
+    /// is no picture. (A camera's texture would draw its `<video>`, a picture's its `<img>`: no
+    /// story gives a Video Send one.)
+    fn texture_image(&mut self, texture: &Value) -> Option<Value> {
+        self.canvases.values().find_map(|c| c.texture.as_ref().filter(|t| *t == texture).cloned())
     }
 
     fn canvas_free(&mut self, canvas: CanvasId) {

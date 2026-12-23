@@ -13,8 +13,9 @@
  * frame, its size), an encoded chunk (`codecChunk`: the encoder, its type, timestamp and length) or
  * a decoder's error (`codecError`, after which it's closed, as Chrome's is). A reset or close drops
  * what hadn't landed. A story can say the encoder's config isn't supported
- * (`{ codecUnsupported: true }`) and how many frames wait to encode (`{ encodeQueue: n }`); both
- * are logged, as the replay answers them.
+ * (`{ codecUnsupported: true }`), how many frames wait to encode (`{ encodeQueue: n }`) and that
+ * what's encoded from then on fails (`{ encodeError: true }`: an encoder's error); all are
+ * logged, as the replay answers them.
  */
 import { drawnAsThemselves, takeOps } from './fakeCanvas'
 import type { NetCall, NetEvent } from './vectorFormat'
@@ -42,6 +43,7 @@ export class FakeCodecs {
   private supported = true
   private queue = 0
   private size = 64
+  private failing = false
 
   constructor(
     private readonly log: (c: NetCall) => void,
@@ -53,6 +55,7 @@ export class FakeCodecs {
     if ('codecUnsupported' in e) this.supported = !e.codecUnsupported
     else if ('encodeQueue' in e) this.queue = e.encodeQueue
     else if ('encodedSize' in e) this.size = e.encodedSize
+    else if ('encodeError' in e) this.failing = e.encodeError
     else return false
     this.made(e)
     return true
@@ -72,6 +75,7 @@ export class FakeCodecs {
     this.supported = true
     this.queue = 0
     this.size = 64
+    this.failing = false
   }
 
   /** The globals, for the recorders. */
@@ -197,8 +201,15 @@ export class FakeCodecs {
         const epoch = this.epoch
         const { displayWidth: w, displayHeight: h, timestamp } = frame
         const size = codecs.size
+        const fails = codecs.failing
         codecs.due.push(() => {
           if (this.epoch !== epoch || this.state !== 'configured') return
+          if (fails) {
+            this.state = 'closed'
+            codecs.made({ codecError: this.n })
+            this.init.error(new DOMException('Encoding error.', 'EncodingError'))
+            return
+          }
           const data = new Uint8Array(size)
           data.set([(w >> 8) & 255, w & 255, (h >> 8) & 255, h & 255].slice(0, size))
           for (let i = 4; i < size; i++) data[i] = (i * 7 + this.n) & 255

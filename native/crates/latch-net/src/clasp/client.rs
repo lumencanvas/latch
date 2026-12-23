@@ -15,16 +15,30 @@ use latch_value::{Value, object, strict_eq};
 use std::collections::HashMap;
 use std::sync::Arc;
 
-/// What the client needs from its host while it works: the socket, and `Date.now()`.
+/// Which clock a reading is of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reading {
+    /// `Date.now()`.
+    Date,
+    /// `performance.now()`.
+    Perf,
+}
+
+/// What the client needs from its host while it works: the socket, and the clocks.
 pub struct Io<'a> {
     pub net: &'a mut dyn Net,
-    /// `Date.now()` (a reading the browser took between frames first, if the host has one).
-    pub now: &'a mut dyn FnMut(&mut dyn Net) -> f64,
+    /// A clock read: `Date.now()` (a reading the browser took between frames first, if the host
+    /// has one) or `performance.now()`.
+    pub now: &'a mut dyn FnMut(&mut dyn Net, Reading) -> f64,
 }
 
 impl Io<'_> {
     pub fn date_now(&mut self) -> f64 {
-        (self.now)(self.net)
+        (self.now)(self.net, Reading::Date)
+    }
+
+    pub fn performance_now(&mut self) -> f64 {
+        (self.now)(self.net, Reading::Perf)
     }
 }
 

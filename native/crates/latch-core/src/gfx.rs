@@ -306,6 +306,12 @@ pub trait Gfx: Send {
     }
     /// `canvas` and its texture freed (`disposeSurface`).
     fn canvas_free(&mut self, _canvas: CanvasId) {}
+    /// What a 2D canvas draws of `texture.image` (CLASP Video Send's): a canvas's texture, the
+    /// `<video>` a camera's texture holds, the `<img>` of a picture's; `None` for a render's, whose
+    /// `image` is no picture (the browser's `drawImage` throws), and for anything not a texture.
+    fn texture_image(&mut self, _texture: &Value) -> Option<Value> {
+        None
+    }
     /// `threeTextureToImageData`'s pixels: `texture` rendered at `width` × `height` and read back
     /// (Segment Anything cuts its picture out of them). `None` from a renderer that can't read.
     fn texture_pixels(&mut self, _texture: &Value, _width: u32, _height: u32) -> Option<ImageData> {
