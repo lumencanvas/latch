@@ -33,7 +33,7 @@ export function sizeOf(src: CanvasImageSource): { w: number; h: number } {
  * A drawable for a texture-port value: a video/canvas/image directly, a THREE texture's own image
  * when it has one, otherwise a GPU readback into the surface's scratch canvas.
  */
-export function drawableOf(input: unknown, surface: OverlaySurface): CanvasImageSource | null {
+export function drawableOf(input: unknown, surface: Pick<OverlaySurface, 'scratch'>): CanvasImageSource | null {
   if (!input) return null
   if (isDrawable(input)) return sizeOf(input).w > 0 ? input : null
   const img = (input as { image?: unknown }).image
