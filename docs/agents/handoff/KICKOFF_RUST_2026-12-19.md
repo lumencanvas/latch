@@ -80,6 +80,13 @@ browser only; one-maintainer open source is fine; the app stays non-commercial. 
    (its ScreenCaptureKit host isn't built). Video Player is done on `Net::video_*` (no host
    plays files yet), the Emulator on `Net::emulator_*` (no libretro host yet), and CLASP Video
    Send and Receive on `Net::codec_*` (no host has WebCodecs yet). Left: Agent.
+6. **The audio host** (docs/agents/plans/AUDIO_HOST_2026-12-23.md): `latch run` built with
+   `--features audio` plays the graph on web-audio-api (cpal), and `--wav <file>` renders it to a
+   file without a device. Built: the context, Gain, Signal, Oscillator, PeriodicWave, the
+   readings, bellows' kernel, Tone's effects, Player and decoding, the tap, PCM tap and Looper
+   worklets, Audio Code (latch-code's QuickJS). Not built: the microphone (no prompt), media
+   elements (no video host), bellows' voice probe, a Chrome comparison. CI doesn't build the
+   feature (cpal needs ALSA on Linux; ci.yml waits on his answer).
 A model node gets two checks: its logic replayed exactly against a recorder fake's answers, and
 the native model against the browser's within a tolerance (a Chrome harness). This Mac is macOS
 12.7: macOS 14+ routes build here but can't run.

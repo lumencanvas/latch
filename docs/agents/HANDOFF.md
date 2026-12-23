@@ -6,6 +6,41 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-23 (late): the audio host: `latch run` plays the audio graph (branch `rust-rework`)
+
+Every audio node was native only as the calls it makes; on a live host they were silent and every
+analyser read silence. `latch run`, built with `--features audio`, now plays them on web-audio-api
+1.8 (MIT, cpal), and `--wav <file>` renders what the master played to a 32-bit float WAV with no
+device (the `"none"` sink, captured by a pass-through worklet). Plan and per-step notes:
+docs/agents/plans/AUDIO_HOST_2026-12-23.md. Commits 3474e4f5, a403fcd1, 092db687, 912c93a4,
+bd2cda3d, 53f192b2.
+
+- **Built**: the context, names and connections; Gain, Signal, Oscillator, PeriodicWave; the
+  readings (analyser, Meter, FFT, Waveform, an envelope's level, a compressor's reduction);
+  bellows' kernel (`latch_audio::kernel::Kernel` in a worklet, as bellowsjs runs it); Tone's
+  Filter, PanVol, Panner3D, WaveShaper, Follower, AmplitudeEnvelope, Compressor, Noise and the
+  wet/dry effects (FeedbackDelay, Distortion, BitCrusher, Reverb) as Tone builds them; Player and
+  `decodeAudioData` (symphonia, resampled); LATCH's tap, PCM tap and Looper worklets; Audio Code
+  (`latch_core::net::AudioScript`, latch-code's QuickJS, given by the CLI).
+- **Checked by ear-free measurement**: a 440 Hz −6 dB sine reads 440.0 Hz and −8.97 dB on Audio
+  Analyzer; Endless Melody, Melody Synth, Orbiting Sound, Pattern Garden, Crushed Strings, Loop
+  Station (records, closes on the bar, plays back; Loudness −23 LUFS), Sound City, Year of
+  Weather, Comet Dodge, Rule 110 Garden, Bellows Progression and Frutiger Aero all play, no NaN;
+  a looped WAV from a `data:` URL plays at its pitch and level. Not compared with Chrome yet.
+- **Traps**: an online context builds its HRTF database when made (5 s unoptimised; the engine,
+  DSP and decoder crates build at opt-level 3 in dev); bellows routes direct outputs back into
+  direct inputs, a cycle web-audio-api mutes without a DelayNode (each kernel input goes through a
+  DelayNode of 0, one quantum in a cycle, as Chrome plays it); a WaveShaper's curve, an IIR's
+  coefficients and a buffer source's buffer are set once (swapped whole inside a `Slot`); Chrome
+  gives an unconnected worklet no input channels (the host tracks what feeds each one).
+- **Differences**: a block of Audio Code past 50 ms stops it with an error (Chrome would hang);
+  a 44.1 kHz file of 22050 frames resamples to 24001 at 48 kHz (Chrome 24000).
+- **Not built**: the microphone (no prompt without his say), media element sources (no video
+  host), bellows' voice probe (Singer's), the Chrome tolerance check. CI doesn't build `audio`
+  (cpal needs ALSA headers on Linux); adding it to ci.yml waits on his answer about CI.
+
+---
+
 ## 2026-12-23 (night): FFmpeg, Record Video, Record Audio, Screen Capture, Text to Image, the two Segment nodes, Audio to MIDI, Split Stems, Video Player, the Emulator, CLASP Video Receive and Send, Location and Phone Motion native; every shipped flow replays (branch `rust-rework`)
 
 **State.** 407 of 408 node types native (Record Audio, Screen Capture, Text to Image, Segment Anything, Segment Everything, Audio to MIDI, Split Stems, Video Player, the Emulator and CLASP Video Receive and Send are new, below), and all 111 shipped flows replay exactly (new: GIF Maker,
