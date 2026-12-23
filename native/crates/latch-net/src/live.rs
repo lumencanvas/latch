@@ -1089,6 +1089,24 @@ impl Net for LiveNet {
     }
 
     #[cfg(feature = "audio")]
+    fn audio_call_with(&mut self, node: &str, method: &str, args: &[latch_value::Value]) {
+        self.audio.call_with(node, method, args);
+    }
+
+    #[cfg(feature = "audio")]
+    fn audio_decode(&mut self, bytes: &[u8], rate: f64) -> latch_core::net::Ticket {
+        self.audio.decode(bytes, rate)
+    }
+
+    #[cfg(feature = "audio")]
+    fn audio_decoded(
+        &mut self,
+        ticket: latch_core::net::Ticket,
+    ) -> Option<Result<latch_core::net::DecodedAudio, String>> {
+        self.audio.decoded(ticket)
+    }
+
+    #[cfg(feature = "audio")]
     fn kernel_post(&mut self, msg: &latch_value::Value) {
         self.audio.kernel_post(msg);
     }

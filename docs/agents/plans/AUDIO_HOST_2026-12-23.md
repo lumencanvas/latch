@@ -124,3 +124,11 @@ whole. Of the 37 recorded gallery flows with an Audio Output, the eleven
 measured (Melody Synth, Orbiting Sound, Pattern Garden, Crushed Strings, Loop Station, Sound City,
 Year of Weather, Comet Dodge, Rule 110 Garden, Bellows Progression, Frutiger Aero) all play,
 peaks 0.05 to 0.40, no NaN. Not yet compared with Chrome.
+
+**Step 4 (2026-12-23):** Player (Tone's: one source at a time, a new one at each start or restart
+from the offset given, loop points and rate carried to it, the buffer flipped in place when
+Reverse changes) and `Net::audio_decode`: symphonia through web-audio-api's
+`decode_audio_data_sync` on an OfflineAudioContext at the rate asked, so it resamples as Chrome
+does. A looped 0.5 s 220 Hz WAV from a `data:` URL plays at 220 Hz, peak 0.293 (its 0.366 × the
+master's 0.8). One difference: 22050 frames at 44.1 kHz resample to 24001 at 48 kHz where Chrome
+gives 24000, so Duration reads 0.50002.

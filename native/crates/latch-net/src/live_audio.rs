@@ -140,6 +140,9 @@ enum Built {
     Compressor(DynamicsCompressorNode),
     /// Tone's Noise: a looped buffer of its colour into its Volume, a source made at each start.
     Noise { buffer: Option<AudioBuffer>, source: Option<AudioBufferSourceNode>, volume: GainNode },
+    /// Tone's Player: what it was given (reversed in place, as Tone reverses it), the source
+    /// playing it, its Volume, and what each new source is made with.
+    Player(Box<Player>),
     /// Tone's wet/dry effects: FeedbackDelay, Distortion, BitCrusher, Reverb.
     Effect(Box<Effect>),
     /// The speakers.
@@ -166,6 +169,7 @@ impl Built {
             Built::Envelope { gain, .. } => gain,
             Built::Compressor(c) => c,
             Built::Noise { volume, .. } => volume,
+            Built::Player(p) => &p.volume,
             Built::Effect(e) => &e.input,
             Built::Wave(_) | Built::Destination => return None,
         })
@@ -407,6 +411,79 @@ impl web_audio_api::worklet::AudioWorkletProcessor for Crusher {
     }
 }
 
+struct Player {
+    buffer: Option<AudioBuffer>,
+    source: Option<AudioBufferSourceNode>,
+    volume: GainNode,
+    loops: bool,
+    loop_start: f64,
+    loop_end: f64,
+    rate: f64,
+    reversed: bool,
+}
+
+impl Player {
+    /// Tone's `restart`: the source playing stopped, a new one started at `offset` (from the
+    /// loop's start when looping, as ToneBufferSource wraps it).
+    fn start(&mut self, ctx: &AudioContext, offset: Option<f64>) {
+        self.stop();
+        let Some(b) = &self.buffer else { return };
+        let mut s = ctx.create_buffer_source();
+        s.set_buffer(b.clone());
+        self.configure(&mut s);
+        if self.rate.is_finite() {
+            s.playback_rate().set_value(self.rate as f32);
+        }
+        s.connect(&self.volume);
+        let mut offset = offset.map_or(0.0, seconds);
+        let end = if self.loop_end > 0.0 { self.loop_end } else { b.duration() };
+        if self.loops && offset > end && end > self.loop_start {
+            offset = self.loop_start + (offset - self.loop_start) % (end - self.loop_start);
+        }
+        s.start_at_with_offset(ctx.current_time(), offset);
+        self.source = Some(s);
+    }
+
+    fn configure(&self, s: &mut AudioBufferSourceNode) {
+        s.set_loop(self.loops);
+        s.set_loop_start(seconds(self.loop_start));
+        s.set_loop_end(seconds(self.loop_end));
+    }
+
+    fn stop(&mut self) {
+        if let Some(mut s) = self.source.take() {
+            s.stop();
+            s.disconnect();
+        }
+    }
+
+    /// `player.buffer = b`: `{ data, stride, count, sampleRate }`, the channels one after another.
+    fn set_buffer(&mut self, v: &Value) {
+        let data = numbers(get(v, "data"));
+        let stride = get(v, "stride").map_or(0.0, to_number);
+        let rate = get(v, "sampleRate").map_or(0.0, to_number);
+        if !(stride >= 1.0 && (3000.0..=768_000.0).contains(&rate)) {
+            self.buffer = None;
+            return;
+        }
+        let channels: Vec<Vec<f32>> = data.chunks(stride as usize).map(<[f32]>::to_vec).collect();
+        self.buffer = (!channels.is_empty()).then(|| AudioBuffer::from(channels, rate as f32));
+    }
+
+    /// `player.reverse = r`: Tone flips its buffer in place when it changes.
+    fn set_reverse(&mut self, reverse: bool) {
+        if self.reversed == reverse {
+            return;
+        }
+        self.reversed = reverse;
+        if let Some(b) = &self.buffer {
+            let channels =
+                (0..b.number_of_channels()).map(|c| b.get_channel_data(c).iter().rev().copied().collect()).collect();
+            self.buffer = Some(AudioBuffer::from(channels, b.sample_rate()));
+        }
+    }
+}
+
 /// What sits between an effect's send and return.
 enum Inner {
     /// FeedbackDelay: a delay, its return fed back to its send.
@@ -604,6 +681,8 @@ pub(crate) struct Audio {
     played: Arc<Mutex<(Vec<f32>, f32)>>,
     /// The capture between the master and the speakers.
     capture: Option<web_audio_api::worklet::AudioWorkletNode>,
+    /// Each decode's answer, until it's taken.
+    decodes: Vec<Option<Result<latch_core::net::DecodedAudio, String>>>,
 }
 
 /// What passes through it kept, left and right interleaved (`--wav`). It sits between the master
@@ -916,8 +995,23 @@ impl Audio {
                 let wet = get(arg, "wet").map_or(1.0, to_number);
                 Built::Effect(Box::new(Effect::new(ctx, wet, Inner::Reverb { convolver, decay, pre_delay })))
             }
+            "Player" => {
+                let n = |k: &str, d: f64| get(arg, k).map_or(d, to_number);
+                let volume = ctx.create_gain();
+                volume.gain().set_value(db_to_gain(n("volume", 0.0)) as f32);
+                Built::Player(Box::new(Player {
+                    buffer: None,
+                    source: None,
+                    volume,
+                    loops: get(arg, "loop").is_some_and(Value::truthy),
+                    loop_start: n("loopStart", 0.0),
+                    loop_end: n("loopEnd", 0.0),
+                    rate: n("playbackRate", 1.0),
+                    reversed: get(arg, "reverse").is_some_and(Value::truthy),
+                }))
+            }
             // Sources not built yet, and the microphone: nothing comes out.
-            "Player" | "UserMedia" | "MediaElementSource" | "MediaStreamSource" => Built::Silent(ctx.create_gain()),
+            "UserMedia" | "MediaElementSource" | "MediaStreamSource" => Built::Silent(ctx.create_gain()),
             // Everything else passes what it's fed through, for now.
             _ => Built::Gain(ctx.create_gain()),
         };
@@ -1090,6 +1184,29 @@ impl Audio {
                 };
                 write(param, now, to_number(value));
             }
+            (Built::Player(p), k) => match k {
+                "buffer" => p.set_buffer(value),
+                "reverse" => p.set_reverse(value.truthy()),
+                "volume" => write(p.volume.gain(), now, db_to_gain(to_number(value))),
+                "playbackRate" => {
+                    p.rate = to_number(value);
+                    if let Some(s) = &p.source {
+                        write(s.playback_rate(), now, p.rate);
+                    }
+                }
+                "loop" | "loopStart" | "loopEnd" => {
+                    match k {
+                        "loop" => p.loops = value.truthy(),
+                        "loopStart" => p.loop_start = to_number(value),
+                        _ => p.loop_end = to_number(value),
+                    }
+                    if let Some(mut s) = p.source.take() {
+                        p.configure(&mut s);
+                        p.source = Some(s);
+                    }
+                }
+                _ => {}
+            },
             (Built::Effect(e), "wet") => e.set_wet(now, to_number(value)),
             (Built::Effect(e), k) => {
                 let v = to_number(value);
@@ -1130,6 +1247,11 @@ impl Audio {
     }
 
     pub(crate) fn call(&mut self, node: &str, method: &str) {
+        self.call_with(node, method, &[]);
+    }
+
+    /// A call with its arguments: a Player's `start` and `restart` take an offset.
+    pub(crate) fn call_with(&mut self, node: &str, method: &str, args: &[Value]) {
         let now = self.time();
         let Some(ctx) = self.ctx.as_ref() else { return };
         let Some(n) = self.nodes.get_mut(node) else { return };
@@ -1147,6 +1269,14 @@ impl Audio {
                 s.start();
                 *source = Some(s);
             }
+            (Built::Player(p), "start" | "restart") => {
+                let offset = match args.first() {
+                    Some(Value::Num(o)) => Some(*o),
+                    _ => None,
+                };
+                p.start(ctx, offset);
+            }
+            (Built::Player(p), "stop") => p.stop(),
             (Built::Noise { source, .. }, "stop") => {
                 if let Some(mut s) = source.take() {
                     s.stop();
@@ -1217,11 +1347,36 @@ impl Audio {
                         lowpass.disconnect();
                     }
                     Built::Noise { source: Some(mut s), .. } => s.stop(),
+                    Built::Player(mut p) => p.stop(),
                     Built::Effect(e) => e.disconnect(),
                     _ => {}
                 }
             }));
         }
+    }
+
+    /// `decodeAudioData(bytes)` at `rate`: decoded now (symphonia, through web-audio-api) and
+    /// resampled to the rate, answered when asked.
+    pub(crate) fn decode(&mut self, bytes: &[u8], rate: f64) -> u64 {
+        let answer = if (3000.0..=768_000.0).contains(&rate) {
+            let ctx = web_audio_api::context::OfflineAudioContext::new(1, 1, rate as f32);
+            match ctx.decode_audio_data_sync(std::io::Cursor::new(bytes.to_vec())) {
+                Ok(b) if b.length() > 0 => Ok(latch_core::net::DecodedAudio {
+                    sample_rate: f64::from(b.sample_rate()),
+                    channels: (0..b.number_of_channels()).map(|c| b.get_channel_data(c).to_vec()).collect(),
+                }),
+                _ => Err(latch_core::wav::UNDECODABLE.to_owned()),
+            }
+        } else {
+            Err(latch_core::wav::UNDECODABLE.to_owned())
+        };
+        self.decodes.push(Some(answer));
+        self.decodes.len() as u64
+    }
+
+    pub(crate) fn decoded(&mut self, ticket: u64) -> Option<Result<latch_core::net::DecodedAudio, String>> {
+        let i = usize::try_from(ticket).ok()?.checked_sub(1)?;
+        self.decodes.get_mut(i)?.take()
     }
 
     /// A message posted to bellows' kernel.

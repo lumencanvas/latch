@@ -48,7 +48,7 @@ hackbuild-rig = { git = "https://github.com/hackbuild/hackbuild-motion", rev = "
 
 # The browser runs hackbuild-biosignal as a release wasm, where integer overflow wraps: a debug
 # build must wrap too, not panic where the app goes on (a zero-sample window's covariance).
-# The audio host's engine and its DSP (the `audio` feature) optimised in debug builds too: unoptimised,
+# The audio host's engine, its DSP and its decoders (the `audio` feature) optimised in debug builds too: unoptimised,
 # the HRTF database an online context builds takes ~5 s and the render thread can't keep real time.
 # Nothing the replay checks runs on them.
 [profile.dev.package.web-audio-api]
@@ -67,6 +67,33 @@ opt-level = 3
 opt-level = 3
 
 [profile.dev.package.rubato]
+opt-level = 3
+
+[profile.dev.package.symphonia-core]
+opt-level = 3
+
+[profile.dev.package.symphonia-bundle-mp3]
+opt-level = 3
+
+[profile.dev.package.symphonia-bundle-flac]
+opt-level = 3
+
+[profile.dev.package.symphonia-codec-aac]
+opt-level = 3
+
+[profile.dev.package.symphonia-codec-pcm]
+opt-level = 3
+
+[profile.dev.package.symphonia-codec-vorbis]
+opt-level = 3
+
+[profile.dev.package.symphonia-format-isomp4]
+opt-level = 3
+
+[profile.dev.package.symphonia-format-ogg]
+opt-level = 3
+
+[profile.dev.package.symphonia-format-riff]
 opt-level = 3
 
 [profile.dev.package.hackbuild-biosignal]
