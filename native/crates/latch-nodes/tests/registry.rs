@@ -28,6 +28,10 @@ fn rust_files(dir: &Path) -> Vec<(PathBuf, String)> {
     out
 }
 
+/// Executors a package makes when a flow runs (custom nodes: `--nodes`), not the app's nodes:
+/// nothing registers them ahead, by design. The crate, or the type and its file.
+const MADE_AT_RUN_TIME: &[&str] = &["latch-node-sdk", "latch-custom", "CustomNode in latch-code/src/custom.rs"];
+
 /// A node is registered where it is written: its file's `NODES` lists its executor, the module
 /// above gathers the file, the crate's `ported()` gathers its modules, and this crate's
 /// `ported()` gathers the crates.
@@ -40,7 +44,7 @@ fn every_executor_is_registered() {
     for krate in fs::read_dir(here.join("..")).unwrap().flatten() {
         let name = krate.file_name().to_string_lossy().into_owned();
         // latch-core's executors are its tests' stand-ins.
-        if name == "latch-core" {
+        if name == "latch-core" || MADE_AT_RUN_TIME.contains(&name.as_str()) {
             continue;
         }
         let src = krate.path().join("src");
@@ -60,6 +64,9 @@ fn every_executor_is_registered() {
             for line in text.lines() {
                 let Some(rest) = line.strip_prefix("impl Node for ") else { continue };
                 let ty = rest.split(|c: char| !c.is_alphanumeric() && c != '_').next().unwrap_or("");
+                if MADE_AT_RUN_TIME.contains(&format!("{ty} in {where_}").as_str()) {
+                    continue;
+                }
                 if !text.contains(&format!("Ported::new::<{ty}>(")) {
                     missing.push(format!("{ty}: not in {where_}'s NODES"));
                 }
