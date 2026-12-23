@@ -13,6 +13,7 @@ pub mod chat;
 pub mod clasp;
 pub mod conduyt;
 pub mod data_url;
+pub mod frames_to_video;
 pub mod gamepad;
 pub mod http;
 pub mod http_conn;
@@ -25,6 +26,7 @@ pub mod serial;
 pub mod splat;
 pub mod stream_deck;
 pub mod websocket;
+pub mod zip;
 
 /// The files a flow names and the pictures it loads, for a host (the `live` feature).
 #[cfg(feature = "live")]
@@ -52,6 +54,7 @@ mod live_speech;
 /// This crate's nodes, file by file (the directories of them apart).
 pub const NODES: &[&[Ported]] = &[
     clasp::NODES,
+    frames_to_video::NODES,
     gamepad::NODES,
     http::NODES,
     model::NODES,

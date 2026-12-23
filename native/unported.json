@@ -28,14 +28,6 @@
       "waits": "emulator",
       "why": "EmulatorJS cores (GPL)"
     },
-    "ffmpeg-extract-frames": {
-      "waits": "ffmpeg",
-      "why": "ffmpeg.wasm in the app"
-    },
-    "ffmpeg-frames-to-video": {
-      "waits": "ffmpeg",
-      "why": "ffmpeg.wasm in the app"
-    },
     "record-audio": {
       "waits": "ffmpeg",
       "why": "media encode or decode (MediaRecorder, <video>)"

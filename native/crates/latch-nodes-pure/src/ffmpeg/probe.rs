@@ -1,7 +1,7 @@
 //! ffmpeg-probe/node.ts: what a video or sound file is (length, size, frame rate, codecs), read
 //! from the description FFmpeg writes of its input before saying no output was given.
 
-use super::{Output, Plan, ext_of, run};
+use super::{Output, Plan, SOURCE, ext_of, run};
 use latch_core::registry::Ported;
 use latch_core::{Ctx, Node, NodeError, Outputs};
 use latch_value::jsstr::units;
@@ -49,16 +49,16 @@ fn info(log: &[String]) -> Result<Map, String> {
 
 impl Node for Probe {
     fn run(&mut self, ctx: &mut Ctx<'_>) -> Result<Outputs, NodeError> {
-        let (mut out, info) = run(ctx, "probe".into(), |src| {
-            let input = format!("in.{}", ext_of(src));
-            Plan {
-                args: vec!["-hide_banner".into(), "-i".into(), input.clone()],
-                input,
-                output: Output::None,
-                ext: None,
-                info: Some(info),
-            }
-        })?;
+        let super::Ran { mut out, info, .. } = run(
+            ctx,
+            "probe".into(),
+            |src| {
+                let input = format!("in.{}", ext_of(src));
+                let args = vec!["-hide_banner".into(), "-i".into(), input.clone()];
+                Plan { info: Some(info), ..Plan::new(input, Output::None, None, args) }
+            },
+            &SOURCE,
+        )?;
         let i = info.unwrap_or_default();
         for k in ["duration", "width", "height", "fps"] {
             out.insert(k.into(), i.get(k).cloned().unwrap_or(Value::Num(0.0)));

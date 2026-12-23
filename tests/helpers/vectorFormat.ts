@@ -365,8 +365,11 @@ export type NetEvent =
   | { ffmpegCrash: string | null }
   | { ffmpegExit: [number, string[]] | null }
   | { ffmpegProgress: number }
-  /** Logged, not scripted: how many of ffmpeg.wasm's answers landed as the frame began. */
-  | { ffLanded: number }
+  /**
+   * Logged, not scripted: how many of ffmpeg.wasm's answers landed as the frame began, and the
+   * `Date.now()` readings of what they set going (a zip's times), when there were any.
+   */
+  | { ffLanded: number; dateNow?: number[] }
   /** A `deviceorientation` event on the window: its angles (null where unknown) and Safari's compass heading. */
   | { deviceOrientation: { alpha: number | null; beta: number | null; gamma: number | null; webkitCompassHeading?: number } }
   /** A `devicemotion` event on the window: each of its readings an `{ x, y, z }` / `{ alpha, beta, gamma }`, or null. */

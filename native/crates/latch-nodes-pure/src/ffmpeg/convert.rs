@@ -1,6 +1,6 @@
 //! ffmpeg-convert/node.ts and logic.ts: a video or sound file in another format, by preset.
 
-use super::{Output, Plan, ext_of, run};
+use super::{Output, Plan, SOURCE, ext_of, run};
 use latch_core::registry::Ported;
 use latch_core::{Ctx, Node, NodeError, Outputs};
 use latch_value::number::{js_max, js_round, number_to_string};
@@ -87,18 +87,19 @@ impl Node for Convert {
         let width = ctx.num("width", 0.0);
         let fps = ctx.num("fps", 0.0);
         let key = format!("{preset}|{}|{}", number_to_string(width), number_to_string(fps));
-        let (out, _) = run(ctx, key, |src| {
-            let ext = PRESETS.iter().find(|(p, _)| *p == preset).map_or("mp4", |(_, e)| e);
-            let input = format!("in.{}", ext_of(src));
-            let output = format!("out.{ext}");
-            Plan {
-                args: convert_args(preset, &input, &output, width, fps),
-                input,
-                output: Output::File(output),
-                ext: Some(ext),
-                info: None,
-            }
-        })?;
+        let out = run(
+            ctx,
+            key,
+            |src| {
+                let ext = PRESETS.iter().find(|(p, _)| *p == preset).map_or("mp4", |(_, e)| e);
+                let input = format!("in.{}", ext_of(src));
+                let output = format!("out.{ext}");
+                let args = convert_args(preset, &input, &output, width, fps);
+                Plan::new(input, Output::File(output), Some(ext), args)
+            },
+            &SOURCE,
+        )?
+        .out;
         Ok(out)
     }
 }

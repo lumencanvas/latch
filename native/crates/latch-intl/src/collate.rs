@@ -1,5 +1,5 @@
 //! `new Intl.Collator(locale)` and `new Intl.Collator(locale, { numeric: true, sensitivity:
-//! 'base' })`, the two Array Sort builds.
+//! 'base' })`, the two Array Sort builds, and `{ numeric: true }` alone.
 
 use core::cmp::Ordering;
 use icu_collator::options::{CollatorOptions, Strength};
@@ -25,6 +25,18 @@ impl Collator {
             options.strength = Some(Strength::Primary);
         }
         Collator(IcuCollator::try_new(prefs, options).expect("ICU4X's compiled collation data"))
+    }
+
+    /// `{ numeric: true }`: digits compared by their value (`f2` before `f10`), the rest as the
+    /// defaults (`localeCompare(b, undefined, { numeric: true })`).
+    ///
+    /// # Panics
+    /// If ICU4X's compiled data has no root collation, which it always has.
+    #[must_use]
+    pub fn numeric(locale: &Locale) -> Self {
+        let mut prefs = CollatorPreferences::from(locale);
+        prefs.numeric_ordering = Some(CollationNumericOrdering::True);
+        Collator(IcuCollator::try_new(prefs, CollatorOptions::default()).expect("ICU4X's compiled collation data"))
     }
 
     /// `compare(a, b)`.

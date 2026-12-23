@@ -634,10 +634,13 @@ describe.skipIf(!recorder)('network stories', () => {
             // `{ $texture: name }`: a story texture, as an upstream visual node's output.
             // `{ $grid3d: kind }`: the story's three.js object of that kind, as the grid's.
             // `{ $video: [w, h] }`: a camera's `<video>`, as an upstream Webcam's output.
-            // `{ $blob: name }`: the story's Blob of that name, the same one every frame.
+            // `{ $blob: name }`: the story's Blob of that name, the same one every frame;
+            // `{ $blobs: names }`: a list of them, the same list every frame.
             const inputs = Object.fromEntries(Object.entries(step.inputs ?? {}).map(([k, v]) => {
               const blob = (v as { $blob?: string } | null)?.$blob
               if (typeof blob === 'string') return [k, fake.blob(blob)]
+              const blobs = (v as { $blobs?: string[] } | null)?.$blobs
+              if (Array.isArray(blobs)) return [k, fake.blobList(blobs)]
               const id = (v as { $bleDevice?: string } | null)?.$bleDevice
               const tex = (v as { $texture?: string } | null)?.$texture
               const sound = (v as { $audio?: string } | null)?.$audio

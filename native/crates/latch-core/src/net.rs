@@ -218,6 +218,11 @@ pub trait Net: Send {
     fn ffmpeg_progress(&mut self) -> Vec<f64> {
         Vec::new()
     }
+    /// `Date.now()` as what an answer set going reads it, between frames (a zip's times): the
+    /// recording's readings in a replay, the wall clock live.
+    fn ffmpeg_date_between_frames(&mut self) -> f64 {
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_millis() as f64)
+    }
 
     // ── Store's table (services/data/store.ts; IndexedDB's `store` table in the app) ────────────
     //

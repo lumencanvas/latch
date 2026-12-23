@@ -232,6 +232,14 @@ export class FakeNet {
   readonly ai = new FakeAi((call) => this.calls.push(call))
   /** A story's Blobs, by name (`blob` events), for `{ $blob: name }` inputs. */
   private readonly blobs = new Map<string, Blob>()
+  /** `{ $blobs: names }`: one list of the story's Blobs, the same array every frame. */
+  private readonly blobLists = new Map<string, Blob[]>()
+  blobList(names: string[]): Blob[] {
+    const key = names.join('\u0000')
+    let list = this.blobLists.get(key)
+    if (!list) this.blobLists.set(key, (list = names.map((n) => this.blob(n))))
+    return list
+  }
   blob(name: string): Blob {
     const b = this.blobs.get(name)
     if (!b) throw new Error(`no story Blob '${name}' (script { blob: [name, type, bytes] } first)`)
@@ -477,10 +485,22 @@ export class FakeNet {
     }
     // ffmpeg.wasm's answers to earlier frames: what they set going (the job's files read, the
     // next job begun) is done before this frame.
+    // The clock they read is logged with them (a zip's times), as no node is running.
     if (this.ffmpeg.waiting) {
-      const ffLanded = this.ffmpeg.land()
-      await settle()
-      this.before.push({ ffLanded })
+      const now = Date.now
+      const dateNow: number[] = []
+      Date.now = () => {
+        const t = now()
+        dateNow.push(t)
+        return t
+      }
+      try {
+        const ffLanded = this.ffmpeg.land()
+        await settle()
+        this.before.push(dateNow.length ? { ffLanded, dateNow } : { ffLanded })
+      } finally {
+        Date.now = now
+      }
     }
     // The Live2D models asked for in the last frame, set up: what waited on them is done before this one.
     if (this.live2d.waiting) {
@@ -1181,6 +1201,7 @@ export class FakeNet {
     this.ai.reset()
     this.ffmpeg.reset()
     this.blobs.clear()
+    this.blobLists.clear()
     this.live2d.reset()
     this.pointerState = blankPointer()
     this.pageState = blankPointer()

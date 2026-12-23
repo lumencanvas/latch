@@ -1011,6 +1011,9 @@ impl RecordedNet {
                 }
             } else if let Some(n) = e.get("ffLanded") {
                 let landed = self.ffmpeg.land();
+                if let Some(reads) = e.get("dateNow").and_then(J::as_array) {
+                    self.ffmpeg.dates.extend(reads.iter().map(|t| t.as_f64().expect("a reading")));
+                }
                 if Some(landed as u64) != n.as_u64() {
                     self.calls.push(Value::array(vec![
                         "ffLanded".into(),
@@ -1915,6 +1918,10 @@ impl Net for RecordedNet {
 
     fn ffmpeg_progress(&mut self) -> Vec<f64> {
         self.ffmpeg.progress()
+    }
+
+    fn ffmpeg_date_between_frames(&mut self) -> f64 {
+        self.ffmpeg.dates.pop_front().expect("recording: a Date.now() between frames that wasn't read")
     }
 
     /// As the fake logs it (`assetUrl`); answered when the recording says. In a flow, as the

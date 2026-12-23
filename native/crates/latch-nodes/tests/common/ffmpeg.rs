@@ -7,7 +7,7 @@
 use latch_value::Value;
 use latch_value::number::{number_to_string, to_fixed};
 use serde_json::Value as J;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 
 const TERMINATED: &str = "called FFmpeg.terminate()";
 
@@ -90,6 +90,8 @@ pub struct ReplayFfmpeg {
     /// Answers landed, until the engine takes them (one per instance at most).
     landed: HashMap<u32, Answer>,
     progress: Vec<f64>,
+    /// The `Date.now()` readings logged as answers landed, for what they set going.
+    pub dates: VecDeque<f64>,
 }
 
 impl Default for ReplayFfmpeg {
@@ -104,6 +106,7 @@ impl Default for ReplayFfmpeg {
             queued: Vec::new(),
             landed: HashMap::new(),
             progress: Vec::new(),
+            dates: VecDeque::new(),
         }
     }
 }

@@ -144,6 +144,8 @@
   "feature-extraction",
   "feedback",
   "ffmpeg-convert",
+  "ffmpeg-extract-frames",
+  "ffmpeg-frames-to-video",
   "ffmpeg-probe",
   "ffmpeg-trim",
   "file-open",

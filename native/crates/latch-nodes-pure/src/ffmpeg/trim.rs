@@ -1,6 +1,6 @@
 //! ffmpeg-trim/node.ts: a video or sound file cut down to a start and end time.
 
-use super::{Output, Plan, ext_of, run};
+use super::{Output, Plan, SOURCE, ext_of, run};
 use latch_core::registry::Ported;
 use latch_core::{Ctx, Node, NodeError, Outputs};
 use latch_value::number::{js_max, number_to_string};
@@ -34,20 +34,21 @@ impl Node for Trim {
         let end = ctx.num("end", 0.0);
         let exact = ctx.bool("exact", false);
         let key = format!("{}|{}|{exact}", number_to_string(start), number_to_string(end));
-        let (out, _) = run(ctx, key, |src| {
-            let in_ext = ext_of(src);
-            // A stream-copy cut keeps the source's format; unknown sources and exact cuts become MP4.
-            let ext = if exact || in_ext == "bin" { "mp4" } else { in_ext };
-            let input = format!("in.{in_ext}");
-            let output = format!("out.{ext}");
-            Plan {
-                args: trim_args(&input, &output, start, end, exact),
-                input,
-                output: Output::File(output),
-                ext: Some(ext),
-                info: None,
-            }
-        })?;
+        let out = run(
+            ctx,
+            key,
+            |src| {
+                let in_ext = ext_of(src);
+                // A stream-copy cut keeps the source's format; unknown sources and exact cuts become MP4.
+                let ext = if exact || in_ext == "bin" { "mp4" } else { in_ext };
+                let input = format!("in.{in_ext}");
+                let output = format!("out.{ext}");
+                let args = trim_args(&input, &output, start, end, exact);
+                Plan::new(input, Output::File(output), Some(ext), args)
+            },
+            &SOURCE,
+        )?
+        .out;
         Ok(out)
     }
 }
