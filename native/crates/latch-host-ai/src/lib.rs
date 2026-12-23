@@ -19,6 +19,7 @@ mod onnx;
 #[allow(dead_code)]
 mod ops_graphs;
 mod runtime;
+mod seq2seq;
 mod table;
 mod text;
 mod vision;
@@ -137,6 +138,22 @@ impl Task for vision::ObjectDetector {
     }
 }
 
+impl Task for seq2seq::Text2Text {
+    fn infer(&mut self, method: &str, args: &[Value], _image: Option<&Frame>) -> Result<Value, String> {
+        match method {
+            // `text2text(input, options)`: `options?.maxLength`.
+            "text2text" => {
+                let max = match args.get(1) {
+                    Some(Value::Object(o)) => o.get("maxLength").cloned().unwrap_or(Value::Undefined),
+                    _ => Value::Undefined,
+                };
+                self.generate(&string_arg(args), &max).map(Value::Str)
+            }
+            _ => Err(format!("{method} isn't a text-to-text model's")),
+        }
+    }
+}
+
 impl Task for vlm::Vlm {
     fn infer(&mut self, method: &str, args: &[Value], image: Option<&Frame>) -> Result<Value, String> {
         let frame = image.ok_or(NO_PICTURE)?;
@@ -226,6 +243,7 @@ fn load_task(task: &str, fetch: &mut hub::Fetch<'_>, dtype: &table::Dtype) -> Re
         "sentiment-analysis" | "text-classification" => Ok(Box::new(text::Classify::load(fetch, dtype)?)),
         "feature-extraction" => Ok(Box::new(text::Embed::load(fetch, dtype)?)),
         "vlm" => Ok(Box::new(vlm::Vlm::load(fetch, dtype)?)),
+        "text2text-generation" => Ok(Box::new(seq2seq::Text2Text::load(fetch, dtype)?)),
         "janus" => Err("Janus-Pro isn't in the native AI service yet".into()),
         "image-classification" => Ok(Box::new(vision::ImageClassifier::load(fetch, dtype)?)),
         "object-detection" => Ok(Box::new(vision::ObjectDetector::load(fetch, dtype)?)),
@@ -569,6 +587,7 @@ mod look {
             "feature-extraction" => t.infer("extractFeatures", &[text], None).unwrap(),
             "sentiment-analysis" => t.infer("analyzeSentiment", &[text], None).unwrap(),
             "image-to-text" => t.infer("captionImage", &[Value::Null], frame.as_ref()).unwrap(),
+            "text2text-generation" => t.infer("text2text", &[text], None).unwrap(),
             _ => panic!("no look at {task} yet"),
         };
         println!("{}", latch_value::json::stringify(&answer).unwrap_or_default());

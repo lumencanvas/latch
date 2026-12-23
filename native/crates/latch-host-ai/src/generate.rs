@@ -433,6 +433,40 @@ impl Run {
 }
 
 /// The last position's logits of a run's `logits` output.
+/// One step of an encoder-decoder's merged decoder (`seq2seq_forward`, then `decoder_forward`):
+/// the fresh ids, the encoder's state and, where the graph takes it, the encoder's mask, the
+/// cache branch and the past (empty on the first step, then what the last step left). The last
+/// position's logits.
+pub fn seq2seq_step(
+    decoder: &mut Graph,
+    inputs: &[crate::onnx::InputSpec],
+    hidden: &Tensorish,
+    encoder_mask: Option<&Tensorish>,
+    past: &mut Option<Vec<(String, Tensorish)>>,
+    step: &[i64],
+) -> Result<Vec<f32>, String> {
+    let has = |n: &str| inputs.iter().any(|i| i.name == n);
+    let mut feed: Vec<(String, Tensorish)> = vec![
+        ("input_ids".into(), Tensorish::i64(&[1, step.len()], step.to_vec())),
+        ("encoder_hidden_states".into(), hidden.clone()),
+    ];
+    if let Some(m) = encoder_mask {
+        feed.push(("encoder_attention_mask".into(), m.clone()));
+    }
+    if has("use_cache_branch") {
+        feed.push(("use_cache_branch".into(), Tensorish::bool(&[1], vec![past.is_some()])));
+    }
+    match past {
+        Some(p) => feed.extend(p.iter().cloned()),
+        None => feed.extend(empty_past(inputs)?),
+    }
+    let fed: Vec<(&str, &Tensorish)> = feed.iter().filter(|(n, _)| has(n)).map(|(n, t)| (n.as_str(), t)).collect();
+    let outputs = decoder.run(&fed)?;
+    let logits = last_logits(&outputs)?;
+    *past = Some(next_past(outputs, past.take()));
+    Ok(logits)
+}
+
 pub fn last_logits(outputs: &[(String, Tensorish)]) -> Result<Vec<f32>, String> {
     let (_, t) = outputs.iter().find(|(n, _)| n == "logits").ok_or("The model has no logits")?;
     let (shape, data) = t.floats_ref("logits")?;

@@ -4,7 +4,7 @@
 //! encoder once, then the merged decoder one token a step from the init tokens, greedy, with the
 //! generation config's suppressions, and the tokens decoded as `_decode_asr` decodes them.
 
-use crate::generate::{Random, Run, empty_past, generation_config, last_logits, next_past};
+use crate::generate::{Random, Run, generation_config};
 use crate::hub::Fetch;
 use crate::onnx::{Graph, Tensorish};
 use crate::table::Dtype;
@@ -453,27 +453,10 @@ impl Whisper {
         let encoded = self.encoder.run(&[("input_features", &features)])?;
         let hidden = Graph::output(encoded, "last_hidden_state")?;
         let inputs = self.decoder.input_specs();
-        let has = |n: &str| inputs.iter().any(|i| i.name == n);
         let decoder = &mut self.decoder;
-        let mut past: Option<Vec<(String, Tensorish)>> = None;
+        let mut past = None;
         let tokens = run.generate(&init, &mut self.random, |step, _| {
-            let mut feed: Vec<(String, Tensorish)> = vec![
-                ("input_ids".into(), Tensorish::i64(&[1, step.len()], step.to_vec())),
-                ("encoder_hidden_states".into(), hidden.clone()),
-            ];
-            if has("use_cache_branch") {
-                feed.push(("use_cache_branch".into(), Tensorish::bool(&[1], vec![past.is_some()])));
-            }
-            match &past {
-                Some(p) => feed.extend(p.iter().cloned()),
-                None => feed.extend(empty_past(&inputs)?),
-            }
-            let fed: Vec<(&str, &Tensorish)> =
-                feed.iter().filter(|(n, _)| has(n)).map(|(n, t)| (n.as_str(), t)).collect();
-            let outputs = decoder.run(&fed)?;
-            let logits = last_logits(&outputs)?;
-            past = Some(next_past(outputs, past.take()));
-            Ok(logits)
+            crate::generate::seq2seq_step(decoder, &inputs, &hidden, None, &mut past, step)
         })?;
         self.decode_asr(&tokens)
     }

@@ -36,6 +36,20 @@ fn pixel_values(processor: &ImageProcessor, frame: &Frame) -> Result<Tensorish, 
     Ok(Tensorish::f32(&[1, 3, px.height, px.width], px.values))
 }
 
+/// The `pixel_mask` a graph that takes one gets: DETR's processor's 64 × 64 of ones, else
+/// `encoder_forward`'s ones the picture's size.
+fn pixel_mask(processor: &ImageProcessor, model: &Graph, pixels: &Tensorish) -> Option<Tensorish> {
+    if !model.inputs().iter().any(|n| n == "pixel_mask") {
+        return None;
+    }
+    let (h, w) = if matches!(processor.class.as_str(), "DetrImageProcessor" | "DetrFeatureExtractor") {
+        (64, 64)
+    } else {
+        (pixels.shape[2] as usize, pixels.shape[3] as usize)
+    };
+    Some(Tensorish::i64(&[1, h, w], vec![1; h * w]))
+}
+
 /// Image classification.
 pub struct ImageClassifier(Loaded);
 
@@ -49,7 +63,10 @@ impl ImageClassifier {
     pub fn classify(&mut self, frame: &Frame, top_k: &Value) -> Result<Value, String> {
         let m = &mut self.0;
         let pixels = pixel_values(&m.processor, frame)?;
-        let (_, logits) = Graph::output(m.model.run(&[("pixel_values", &pixels)])?, "logits")?.floats("logits")?;
+        let mask = pixel_mask(&m.processor, &m.model, &pixels);
+        let mut feed = vec![("pixel_values", &pixels)];
+        feed.extend(mask.as_ref().map(|t| ("pixel_mask", t)));
+        let (_, logits) = Graph::output(m.model.run(&feed)?, "logits")?.floats("logits")?;
         let scores = softmax(&logits);
         // `topk(x, k)`: `Math.min(k, n)`, then `BigInt(k)`, which takes only whole numbers.
         let k = match top_k {
@@ -95,13 +112,9 @@ impl ObjectDetector {
     pub fn detect(&mut self, frame: &Frame, threshold: f64) -> Result<Value, String> {
         let m = &mut self.0;
         let pixels = pixel_values(&m.processor, frame)?;
-        // DETR's processor adds a 64 × 64 mask of ones; the graph is fed only what it takes.
-        let detr = matches!(m.processor.class.as_str(), "DetrImageProcessor" | "DetrFeatureExtractor");
-        let mask = Tensorish::i64(&[1, 64, 64], vec![1; 64 * 64]);
+        let mask = pixel_mask(&m.processor, &m.model, &pixels);
         let mut feed = vec![("pixel_values", &pixels)];
-        if detr && m.model.inputs().iter().any(|n| n == "pixel_mask") {
-            feed.push(("pixel_mask", &mask));
-        }
+        feed.extend(mask.as_ref().map(|t| ("pixel_mask", t)));
         let mut outputs = m.model.run(&feed)?;
         let at = outputs.iter().position(|(n, _)| n == "pred_boxes").ok_or("The model has no pred_boxes")?;
         let (_, boxes) = outputs.swap_remove(at).1.floats("pred_boxes")?;
