@@ -199,6 +199,24 @@ export class FakeNet {
   /** The Gamepad API: the controllers listed, slot by slot, and whether listing them throws. */
   private pads: Array<GamepadScript | null> = []
   private padsFail: [string, string] | null = null
+  /** The page's geolocation, once a story turns it on (`geoOn`): each watch's callbacks by id. */
+  private geoOn = false
+  private geoNext = 0
+  private readonly geoWatches = new Map<number, { ok: PositionCallback; fail: PositionErrorCallback | null | undefined }>()
+  private readonly geolocationApi = {
+    watchPosition: (ok: PositionCallback, fail?: PositionErrorCallback | null, options?: PositionOptions): number => {
+      const id = ++this.geoNext
+      this.calls.push(['geoWatch', id, options?.enableHighAccuracy ?? false, options?.maximumAge ?? null, options?.timeout ?? null])
+      this.geoWatches.set(id, { ok, fail })
+      return id
+    },
+    clearWatch: (id: number): void => {
+      this.calls.push(['geoClear', id])
+      this.geoWatches.delete(id)
+    },
+  }
+  /** What `navigator.geolocation` is while the fake is installed: nothing until a story says. */
+  readonly geolocation = (): typeof this.geolocationApi | undefined => (this.geoOn ? this.geolocationApi : undefined)
   /** Whether an Output Window's window is open (`outputWindowOpen`). */
   private windowOpen = false
   /** Web Bluetooth: the devices in range, the chooser and failures, as the story scripts them. */
@@ -540,6 +558,12 @@ export class FakeNet {
         this.before.push(e)
         continue
       }
+      // Whether there is geolocation is a fact the replay needs (no call shows it).
+      if ('geoOn' in e) {
+        this.geoOn = e.geoOn
+        this.before.push(e)
+        continue
+      }
       // The story runner puts the node in its flow; the replay reads it from here.
       if ('flow' in e) {
         this.before.push(e)
@@ -720,6 +744,13 @@ export class FakeNet {
     else if ('keyDown' in e) window.dispatchEvent(new KeyboardEvent('keydown', { key: e.keyDown }))
     else if ('keyUp' in e) window.dispatchEvent(new KeyboardEvent('keyup', { key: e.keyUp }))
     else if ('windowBlur' in e) window.dispatchEvent(new Event('blur'))
+    else if ('geoFix' in e) {
+      const coords = { ...e.geoFix, altitudeAccuracy: null, heading: null } as GeolocationCoordinates
+      for (const w of [...this.geoWatches.values()]) w.ok({ coords, timestamp: 0 } as GeolocationPosition)
+    } else if ('geoError' in e) {
+      const error = { code: e.geoError, message: '' } as GeolocationPositionError
+      for (const w of [...this.geoWatches.values()]) w.fail?.(error)
+    }
     else if ('conn' in e) this.upsert(e)
     else if ('drop' in e) this.conns.delete(e.drop)
     else if ('arrive' in e) {
@@ -1126,6 +1157,9 @@ export class FakeNet {
     this.pads = []
     this.padsFail = null
     this.windowOpen = false
+    this.geoOn = false
+    this.geoNext = 0
+    this.geoWatches.clear()
     this.gfx.reset()
     this.three.reset()
     this.conns.clear()

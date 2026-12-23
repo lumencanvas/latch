@@ -14,9 +14,9 @@ use latch_core::gfx::{
 use latch_core::input::{KeyEvent, PointerFrame, PointerState, shadertoy_mouse};
 use latch_core::net::{
     AiEndpoint, AudioCategory, BleDevice, BleEvent, BleValue, BleWrite, ChatStep, Connection, DomError, FaceResult,
-    Fetched, Gamepad, GestureResult, HandResult, Http, Listener, Message, MidiEvent, MidiPort, MpDetection, Mqtt, Net,
-    PoseResult, Reply, Request, SerialEvent, SerialIo, SerialPortInfo, Settled, Socket, SocketEvent, Status, StoreRead,
-    Ticket,
+    Fetched, Gamepad, GeoEvent, GeoFix, GestureResult, HandResult, Http, Listener, Message, MidiEvent, MidiPort,
+    MpDetection, Mqtt, Net, PoseResult, Reply, Request, SerialEvent, SerialIo, SerialPortInfo, Settled, Socket,
+    SocketEvent, Status, StoreRead, Ticket,
 };
 use latch_core::net::{
     Camera, CameraAsk, CvAnswer, CvStatus, DeckEvent, DeckInfo, DecodedAudio, Live2DDrive, Live2DInfo, ModelFiles,
@@ -29,7 +29,7 @@ use latch_value::object::get as prop;
 use latch_value::tagged::decode;
 use latch_value::{Map, Value};
 use serde_json::Value as J;
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 
 struct Conn {
     id: String,
@@ -292,6 +292,11 @@ pub struct RecordedNet {
     pointer: PointerState,
     page_pointer: PointerState,
     keys: Vec<KeyEvent>,
+    /// The page's geolocation, once a story turns it on (`geoOn`), and what each watch heard
+    /// that it hasn't been handed, by id (the order they started).
+    geo_on: bool,
+    geo_next: u32,
+    geo_watches: BTreeMap<u32, Vec<GeoEvent>>,
     /// `beginPointerFrame` as the fake renderer's `setTime` calls it, and what it said.
     pointer_frame: PointerFrame,
     clicked: bool,
@@ -1213,6 +1218,25 @@ impl RecordedNet {
                 self.keys.push(KeyEvent::Up(text(k)));
             } else if e.get("windowBlur").is_some() {
                 self.keys.push(KeyEvent::Blur);
+            } else if let Some(on) = e.get("geoOn") {
+                self.geo_on = on.as_bool().expect("geoOn's flag");
+            } else if let Some(f) = e.get("geoFix") {
+                let n = |k: &str| f[k].as_f64();
+                let fix = GeoFix {
+                    latitude: n("latitude").expect("a fix's latitude"),
+                    longitude: n("longitude").expect("a fix's longitude"),
+                    accuracy: n("accuracy").expect("a fix's accuracy"),
+                    altitude: n("altitude"),
+                    speed: n("speed"),
+                };
+                for heard in self.geo_watches.values_mut() {
+                    heard.push(GeoEvent::Fix(fix.clone()));
+                }
+            } else if let Some(c) = e.get("geoError") {
+                let code = c.as_u64().expect("an error's code") as u32;
+                for heard in self.geo_watches.values_mut() {
+                    heard.push(GeoEvent::Error(code));
+                }
             } else if e.get("hidOn").is_some() {
                 self.hid = true;
             } else if let Some(r) = e.get("assetRefuse") {
@@ -2444,6 +2468,32 @@ impl Net for RecordedNet {
 
     fn key_events(&mut self) -> Vec<KeyEvent> {
         std::mem::take(&mut self.keys)
+    }
+
+    fn geo_watch(&mut self, precise: bool, maximum_age: f64, timeout: f64) -> Option<u32> {
+        if !self.geo_on {
+            return None;
+        }
+        self.geo_next += 1;
+        let id = self.geo_next;
+        self.calls.push(Value::array(vec![
+            Value::from("geoWatch"),
+            Value::Num(f64::from(id)),
+            Value::Bool(precise),
+            Value::Num(maximum_age),
+            Value::Num(timeout),
+        ]));
+        self.geo_watches.insert(id, Vec::new());
+        Some(id)
+    }
+
+    fn geo_clear(&mut self, watch: u32) {
+        self.calls.push(Value::array(vec![Value::from("geoClear"), Value::Num(f64::from(watch))]));
+        self.geo_watches.remove(&watch);
+    }
+
+    fn geo_events(&mut self, watch: u32) -> Vec<GeoEvent> {
+        self.geo_watches.get_mut(&watch).map(std::mem::take).unwrap_or_default()
     }
 
     fn serial_open(&mut self, baud: &Value) -> Result<Ticket, String> {

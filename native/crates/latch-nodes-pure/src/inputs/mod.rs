@@ -11,6 +11,7 @@ use latch_value::{Value, js_add};
 pub mod clock;
 pub mod file_open;
 pub mod key_input;
+pub mod location;
 pub mod pointer;
 pub mod trigger;
 pub mod xr_input;
@@ -115,6 +116,7 @@ pub const NODES: &[&[Ported]] = &[
     clock::NODES,
     file_open::NODES,
     key_input::NODES,
+    location::NODES,
     pointer::NODES,
     xr_input::NODES,
 ];

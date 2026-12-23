@@ -563,6 +563,8 @@ describe.skipIf(!recorder)('vector grid', () => {
   Object.defineProperty(navigator, 'getGamepads', { value: fake.getGamepads, configurable: true })
   // The Webcam asks the scripted camera (none here) and plays it in a fake <video>.
   Object.defineProperty(navigator, 'mediaDevices', { value: fake.cameras.mediaDevices, configurable: true })
+  // Location watches the scripted geolocation (none here), not the test DOM's.
+  Object.defineProperty(navigator, 'geolocation', { get: fake.geolocation, configurable: true })
   installFakeVideo()
   // Image Loader's pictures: logged, and never settling (a grid scripts none).
   installFakeImage(() => fake.images)

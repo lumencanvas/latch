@@ -669,6 +669,18 @@ pub trait Net: Send {
         Vec::new()
     }
 
+    /// `navigator.geolocation.watchPosition(…, { enableHighAccuracy, maximumAge, timeout })`: the
+    /// watch's id, or None where there is no geolocation (a host without location services).
+    fn geo_watch(&mut self, _precise: bool, _maximum_age: f64, _timeout: f64) -> Option<u32> {
+        None
+    }
+    /// `navigator.geolocation.clearWatch(id)`.
+    fn geo_clear(&mut self, _watch: u32) {}
+    /// What a watch heard since the last call, in order: fixes and errors.
+    fn geo_events(&mut self, _watch: u32) -> Vec<GeoEvent> {
+        Vec::new()
+    }
+
     /// `navigator.mediaDevices.getUserMedia({ video })`: a camera stream, or how asking failed
     /// (`[name, message]`, a `DOMException`'s). None without a camera host.
     fn camera_open(&mut self, _ask: &CameraAsk) -> Result<Camera, (String, String)> {
@@ -1260,6 +1272,25 @@ pub struct Picture {
 pub enum PictureLoad {
     Loaded(Picture),
     Failed,
+}
+
+/// A position fix (`GeolocationCoordinates`): degrees, metres, metres per second; altitude and
+/// speed where the device knows them.
+#[derive(Clone, Debug, PartialEq)]
+pub struct GeoFix {
+    pub latitude: f64,
+    pub longitude: f64,
+    pub accuracy: f64,
+    pub altitude: Option<f64>,
+    pub speed: Option<f64>,
+}
+
+/// What a position watch hears: a fix, or a `GeolocationPositionError`'s code (1 denied,
+/// 2 unavailable, 3 timed out).
+#[derive(Clone, Debug, PartialEq)]
+pub enum GeoEvent {
+    Fix(GeoFix),
+    Error(u32),
 }
 
 /// A controller as `navigator.getGamepads()` lists it (Standard Gamepad layout).

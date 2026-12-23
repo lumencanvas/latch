@@ -349,6 +349,12 @@ export type NetEvent =
   | { gamepadsFail: [string, string] | null }
   /** Whether an Output Window's window is open from here (not logged: each query's answer is). */
   | { outputWindowOpen: boolean }
+  /** Whether the page has geolocation (`navigator.geolocation`) from here: none until a story says. */
+  | { geoOn: boolean }
+  /** A position fix reaching every watch (`watchPosition`'s success callback), in the order they started. */
+  | { geoFix: { latitude: number; longitude: number; accuracy: number; altitude: number | null; speed: number | null } }
+  /** A `GeolocationPositionError` of this code reaching every watch (1 denied, 2 unavailable, 3 timed out). */
+  | { geoError: number }
   /**
    * The output pointer (`getPointer()`: over Main Output and output windows) from here: these
    * fields changed, the others as they were. Logged, so the replay's host holds the same.
@@ -497,6 +503,10 @@ export type NetCall =
   | ['bleAnswer', number, unknown]
   /** `navigator.getGamepads()`: the list it gave (`{ ok }`) or what it threw (`{ error }`). */
   | ['getGamepads', unknown]
+  /** `navigator.geolocation.watchPosition(…, options)`: the watch's id, then `enableHighAccuracy`, `maximumAge` and `timeout`. */
+  | ['geoWatch', number, boolean, number | null, number | null]
+  /** `navigator.geolocation.clearWatch(id)`. */
+  | ['geoClear', number]
   /**
    * A shader compiled (`compileShader`): its fragment source's hash (`sourceHash`), the error it
    * failed with or `null`, then what else it was given: the custom vertex source's hash (`null` for

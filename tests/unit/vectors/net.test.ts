@@ -468,6 +468,7 @@ describe.skipIf(!recorder)('network stories', () => {
     Object.defineProperty(navigator, 'getGamepads', { value: fake.getGamepads, configurable: true })
     Object.defineProperty(navigator, 'mediaDevices', { value: fake.cameras.mediaDevices, configurable: true })
     Object.defineProperty(navigator, 'hid', { value: {}, configurable: true })
+    Object.defineProperty(navigator, 'geolocation', { get: fake.geolocation, configurable: true })
     vi.stubGlobal('localStorage', fake.localStorage)
     // A browser's, which happy-dom lacks: a 3D node given a story's texture tests `instanceof
     // WebGLTexture` before the canvas it reads the texture into (as the grid stubs it).
@@ -661,6 +662,7 @@ describe.skipIf(!recorder)('network stories', () => {
     delete (navigator as { getGamepads?: unknown }).getGamepads
     delete (navigator as { mediaDevices?: unknown }).mediaDevices
     delete (navigator as { hid?: unknown }).hid
+    delete (navigator as { geolocation?: unknown }).geolocation
     vi.unstubAllGlobals()
     // All of a node's stories in one test: the Thermal Printer's 274 frames take about 4 s alone,
     // past the default 5 s once the whole suite shares the machine.
