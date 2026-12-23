@@ -9,6 +9,7 @@
 //!   [`runtime_dirs`]: `LATCH_RUNTIME`, then `runtime/` beside the executable (a bundle), then
 //!   the checkout's `native/runtime/` (`native/fetch-runtime.sh` fills it).
 
+use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
@@ -53,6 +54,34 @@ pub fn fetch(url: &str, progress: &mut dyn FnMut(u64, Option<u64>)) -> Result<Pa
     if path.is_file() {
         return Ok(path);
     }
+    download(url, &path, None, progress)
+}
+
+/// [`fetch`] of a file pinned by its SHA-256 (lowercase hex), as the app's weight store keeps
+/// them: a kept copy that doesn't match is fetched again, and a download that doesn't is refused.
+pub fn fetch_pinned(url: &str, sha256: &str, progress: &mut dyn FnMut(u64, Option<u64>)) -> Result<PathBuf, String> {
+    let path = model_path(url).ok_or_else(|| format!("Can't keep {url}: not an http(s) URL"))?;
+    if path.is_file() {
+        let bytes = std::fs::read(&path).map_err(|e| format!("Can't read {}: {e}", path.display()))?;
+        if hex(&Sha256::digest(&bytes)) == sha256 {
+            return Ok(path);
+        }
+        std::fs::remove_file(&path).map_err(|e| format!("Can't replace {}: {e}", path.display()))?;
+    }
+    download(url, &path, Some(sha256), progress)
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// `url` written to `<path>.part`, checked (its length, and its hash when pinned), then renamed.
+fn download(
+    url: &str,
+    path: &Path,
+    sha256: Option<&str>,
+    progress: &mut dyn FnMut(u64, Option<u64>),
+) -> Result<PathBuf, String> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| format!("Can't make {}: {e}", dir.display()))?;
     }
@@ -66,12 +95,14 @@ pub fn fetch(url: &str, progress: &mut dyn FnMut(u64, Option<u64>)) -> Result<Pa
     let mut body = response.body_mut().with_config().limit(u64::MAX).reader();
     let mut buf = vec![0u8; 1 << 16];
     let mut got = 0u64;
+    let mut hasher = Sha256::new();
     loop {
         let n = body.read(&mut buf).map_err(|e| format!("Couldn't fetch {url}: {e}"))?;
         if n == 0 {
             break;
         }
         out.write_all(&buf[..n]).map_err(|e| format!("Can't write {}: {e}", part.display()))?;
+        hasher.update(&buf[..n]);
         got += n as u64;
         progress(got, whole);
     }
@@ -81,8 +112,15 @@ pub fn fetch(url: &str, progress: &mut dyn FnMut(u64, Option<u64>)) -> Result<Pa
         let _ = std::fs::remove_file(&part);
         return Err(format!("Couldn't fetch {url}: it ended early"));
     }
-    std::fs::rename(&part, &path).map_err(|e| format!("Can't keep {}: {e}", path.display()))?;
-    Ok(path)
+    if let Some(want) = sha256 {
+        let got = hex(&hasher.finalize());
+        if got != want {
+            let _ = std::fs::remove_file(&part);
+            return Err(format!("{url} isn't the file it was pinned to (sha256 {got}, not {want})"));
+        }
+    }
+    std::fs::rename(&part, path).map_err(|e| format!("Can't keep {}: {e}", path.display()))?;
+    Ok(path.to_path_buf())
 }
 
 /// The folders run-time libraries are looked for in, in order.
@@ -122,6 +160,12 @@ pub fn platform() -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hashes_are_lowercase_hex() {
+        let abc = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+        assert_eq!(hex(&Sha256::digest(b"abc")), abc);
+    }
 
     #[test]
     fn a_url_is_kept_by_its_host_and_path() {

@@ -156,6 +156,29 @@ fn caption_of_a_picture() {
     }
 }
 
+#[test]
+#[ignore]
+fn voice_in_a_recording() {
+    let audio = wav(&std::env::var("LATCH_AI_SPEECH").expect("LATCH_AI_SPEECH names a 16 kHz WAV"));
+    let mut ai = AiService::new(true);
+    // In two calls, as a stream arrives: the state carries over.
+    let half = audio.len() / 2 / 512 * 512;
+    let mut probs = Vec::new();
+    for part in [&audio[..half], &audio[half..]] {
+        let ticket = ai.vad_probs("stream", part);
+        let answer = wait(&mut ai, Duration::from_secs(300), |ai| ai.infer_answer(ticket)).expect("probabilities");
+        let latch_value::Value::Array(a) = answer else { panic!("not an array") };
+        probs.extend(a.iter().map(latch_value::number::to_number));
+    }
+    ai.vad_release("stream");
+    let speech = probs.iter().filter(|&&p| p >= 0.5).count();
+    println!("{} frames, {speech} at 0.5 or more, max {:?}", probs.len(), probs.iter().copied().fold(0.0, f64::max));
+    if let Ok(dir) = std::env::var("LATCH_AI_OUT") {
+        let text: Vec<String> = probs.iter().map(|p| p.to_string()).collect();
+        std::fs::write(std::path::Path::new(&dir).join("vad-native.json"), format!("[{}]", text.join(","))).unwrap();
+    }
+}
+
 /// The node's default weights (`DEFAULT_YOLO_URL`).
 fn latch_nodes_pure_yolo_url() -> &'static str {
     "https://huggingface.co/onnx-community/yolov10s/resolve/main/onnx/model.onnx"

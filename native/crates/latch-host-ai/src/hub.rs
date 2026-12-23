@@ -87,6 +87,16 @@ impl Fetch<'_> {
         Ok(path)
     }
 
+    /// [`Fetch::whole`] of a file pinned by its SHA-256.
+    pub fn pinned(&mut self, url: &str, sha256: &str) -> Result<PathBuf, String> {
+        let report = &mut *self.report;
+        latch_cache::fetch_pinned(url, sha256, &mut |got, whole| {
+            if let Some(w) = whole.filter(|w| *w > 0) {
+                report((got as f64 / w as f64 * 100.0).floor());
+            }
+        })
+    }
+
     /// `file`, read as JSON.
     pub fn json(&mut self, file: &str) -> Result<Json, String> {
         let path = self.file(file)?;

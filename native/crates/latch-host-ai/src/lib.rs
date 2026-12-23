@@ -22,6 +22,7 @@ mod runtime;
 mod seq2seq;
 mod table;
 mod text;
+mod vad;
 mod vision;
 mod vlm;
 mod whisper;
@@ -41,9 +42,29 @@ type Key = (String, String);
 /// What a model's thread is asked.
 enum Job {
     Depth(Ticket, Frame),
-    Infer { ticket: Ticket, method: String, args: Vec<Value>, image: Option<Frame> },
-    Detect { ticket: Ticket, frame: Frame, threshold: f64, iou: f64 },
-    Transcribe { ticket: Ticket, audio: Vec<f32> },
+    Infer {
+        ticket: Ticket,
+        method: String,
+        args: Vec<Value>,
+        image: Option<Frame>,
+    },
+    Detect {
+        ticket: Ticket,
+        frame: Frame,
+        threshold: f64,
+        iou: f64,
+    },
+    Transcribe {
+        ticket: Ticket,
+        audio: Vec<f32>,
+    },
+    Vad {
+        ticket: Ticket,
+        key: String,
+        frames: Vec<f32>,
+    },
+    /// A stream's state dropped; nothing answers.
+    VadRelease(String),
 }
 
 impl Job {
@@ -52,7 +73,9 @@ impl Job {
             Job::Depth(t, _)
             | Job::Infer { ticket: t, .. }
             | Job::Detect { ticket: t, .. }
-            | Job::Transcribe { ticket: t, .. } => *t,
+            | Job::Transcribe { ticket: t, .. }
+            | Job::Vad { ticket: t, .. } => *t,
+            Job::VadRelease(_) => 0,
         }
     }
 }
@@ -67,7 +90,9 @@ impl Answer {
     fn failed(job: &Job, e: String) -> Answer {
         match job {
             Job::Depth(..) => Answer::Depth(Err(e)),
-            Job::Infer { .. } | Job::Detect { .. } | Job::Transcribe { .. } => Answer::Value(Err(e)),
+            Job::Infer { .. } | Job::Detect { .. } | Job::Transcribe { .. } | Job::Vad { .. } | Job::VadRelease(_) => {
+                Answer::Value(Err(e))
+            }
         }
     }
 }
@@ -104,6 +129,20 @@ trait Task {
     }
     fn transcribe(&mut self, _audio: &[f32]) -> Result<Value, String> {
         Err("This model doesn't recognise speech".into())
+    }
+    fn vad_probs(&mut self, _key: &str, _frames: &[f32]) -> Result<Value, String> {
+        Err("This model doesn't detect voices".into())
+    }
+    fn vad_release(&mut self, _key: &str) {}
+}
+
+impl Task for vad::Vad {
+    fn vad_probs(&mut self, key: &str, frames: &[f32]) -> Result<Value, String> {
+        let probs = self.probs(key, frames)?;
+        Ok(Value::Array(std::sync::Arc::new(probs.into_iter().map(Value::Num).collect())))
+    }
+    fn vad_release(&mut self, key: &str) {
+        self.release(key);
     }
 }
 
@@ -243,6 +282,7 @@ fn load_task(task: &str, fetch: &mut hub::Fetch<'_>, dtype: &table::Dtype) -> Re
         "sentiment-analysis" | "text-classification" => Ok(Box::new(text::Classify::load(fetch, dtype)?)),
         "feature-extraction" => Ok(Box::new(text::Embed::load(fetch, dtype)?)),
         "vlm" => Ok(Box::new(vlm::Vlm::load(fetch, dtype)?)),
+        VAD => Ok(Box::new(vad::Vad::new(onnx::Graph::file(&fetch.pinned(vad::URL, vad::SHA256)?)?))),
         "text2text-generation" => Ok(Box::new(seq2seq::Text2Text::load(fetch, dtype)?)),
         "janus" => Err("Janus-Pro isn't in the native AI service yet".into()),
         "image-classification" => Ok(Box::new(vision::ImageClassifier::load(fetch, dtype)?)),
@@ -253,12 +293,14 @@ fn load_task(task: &str, fetch: &mut hub::Fetch<'_>, dtype: &table::Dtype) -> Re
 
 /// The slot of the raw YOLO sessions (`detectYolo`), keyed by the weights' URL.
 const YOLO: &str = "yolo";
+/// The slot of Silero VAD (`vadProbs`), the worker's task name for it.
+const VAD: &str = "vad";
 
 /// A model's thread: it loads the model, walking its CPU rungs, then answers its jobs in order.
 fn model_thread(key: Key, jobs: Receiver<Job>, notes: Sender<Note>) {
     let (task, id) = (&key.0, &key.1);
     let mut entry = table::model(id);
-    if task == YOLO {
+    if task == YOLO || task == VAD {
         // One file at its URL: no precisions to walk.
         entry.cpu.truncate(1);
     }
@@ -280,7 +322,9 @@ fn model_thread(key: Key, jobs: Receiver<Job>, notes: Sender<Note>) {
     let Some(mut model) = loaded else {
         let _ = notes.send(Note::Failed(key.clone(), failure.clone()));
         for job in jobs {
-            let _ = notes.send(Note::Answer(job.ticket(), Answer::failed(&job, failure.clone())));
+            if !matches!(job, Job::VadRelease(_)) {
+                let _ = notes.send(Note::Answer(job.ticket(), Answer::failed(&job, failure.clone())));
+            }
         }
         return;
     };
@@ -295,6 +339,11 @@ fn model_thread(key: Key, jobs: Receiver<Job>, notes: Sender<Note>) {
                 (ticket, Answer::Value(model.detect(&frame, threshold, iou)))
             }
             Job::Transcribe { ticket, audio } => (ticket, Answer::Value(model.transcribe(&audio))),
+            Job::Vad { ticket, key, frames } => (ticket, Answer::Value(model.vad_probs(&key, &frames))),
+            Job::VadRelease(key) => {
+                model.vad_release(&key);
+                continue;
+            }
         };
         if notes.send(Note::Answer(ticket, answer)).is_err() {
             return;
@@ -534,6 +583,20 @@ impl AiHost for AiService {
         let key = key_of(TASK, model);
         let ticket = self.ticket();
         self.send(key, Job::Transcribe { ticket, audio: audio.to_vec() })
+    }
+
+    fn vad_probs(&mut self, key: &str, frames: &[f32]) -> Ticket {
+        let ticket = self.ticket();
+        let job = Job::Vad { ticket, key: key.to_owned(), frames: frames.to_vec() };
+        self.send((VAD.to_owned(), "silero-vad-v5".to_owned()), job)
+    }
+
+    fn vad_release(&mut self, key: &str) {
+        // Only a model that is or will be there has a stream to drop.
+        let slot = (VAD.to_owned(), "silero-vad-v5".to_owned());
+        if let Some(Slot { state: State::Loading(_) | State::Loaded, jobs }) = self.slots.get(&slot) {
+            let _ = jobs.send(Job::VadRelease(key.to_owned()));
+        }
     }
 
     fn infer(&mut self, task: &str, model: &str, method: &str, args: &[Value], image: Option<&Frame>) -> Ticket {
