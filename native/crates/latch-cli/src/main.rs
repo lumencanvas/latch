@@ -5,7 +5,7 @@
 //! latch run <flow.latch> [--frames N] [--fps F] [--seed N] [--only id,id] [--allow-missing]
 //!                         [--realtime] [--connections <file>] [--serial <port>] [--ble <device>]
 //!                         [--stream-deck <serial|model|any>] [--assets <dir>] [--out <dir>]
-//!                         [--pick <node>=<path>] [--png <dir>]
+//!                         [--pick <node>=<path>] [--png <dir>] [--wav <file>]
 //!                         [--window [node,...]] [--fullscreen]
 //! ```
 //!
@@ -57,6 +57,10 @@
 //! Give it once per node. A Save File without one downloads each Save (`--out`), as a browser
 //! that can't save in place does. It implies `--realtime`.
 //!
+//! In a `latch` built with `--features audio`, the audio graph plays through the default output on
+//! the wall clock. `--wav <file>` plays it to no device and writes what the master played, a
+//! 32-bit float stereo WAV, as the run ends. It implies `--realtime`.
+//!
 //! On the wall clock, Gamepad nodes read the system's controllers in a `latch` built with
 //! `--features gamepad` (frame by frame, or without it, they see none).
 //!
@@ -100,7 +104,7 @@ const USAGE: &str = "usage:
   latch run <flow.latch> [--frames N] [--fps F] [--seed N] [--only id,id] [--allow-missing]
                          [--realtime] [--connections <file>] [--serial <port>] [--ble <device>]
                          [--stream-deck <serial|model|any>] [--assets <dir>] [--out <dir>]
-                         [--pick <node>=<path>] [--png <dir>]
+                         [--pick <node>=<path>] [--png <dir>] [--wav <file>]
                          [--window [node,...]] [--fullscreen]";
 
 struct RunArgs {
@@ -121,6 +125,8 @@ struct RunArgs {
     /// `--pick`: each node's picked file.
     picks: Vec<(String, std::path::PathBuf)>,
     png: Option<String>,
+    /// `--wav`: what the master played, written as the run ends.
+    wav: Option<String>,
     /// `--window`: the outputs shown (Main Output and Output Window ids; none for the flow's
     /// first Main Output).
     window: Option<Vec<String>>,
@@ -173,6 +179,7 @@ fn parse_run_args(rest: &[String]) -> Result<RunArgs, String> {
         out: None,
         picks: Vec::new(),
         png: None,
+        wav: None,
         window: None,
         fullscreen: false,
     };
@@ -251,6 +258,13 @@ fn parse_run_args(rest: &[String]) -> Result<RunArgs, String> {
                     return Err(format!("--pick {v}: {node} already has a file"));
                 }
                 out.picks.push((node.to_owned(), path));
+                out.realtime = true;
+            }
+            "--wav" => {
+                if !cfg!(feature = "audio") {
+                    return Err("--wav needs a latch built to play audio (cargo build --features audio)".into());
+                }
+                out.wav = Some(value()?.clone());
                 out.realtime = true;
             }
             "--png" => {
@@ -389,6 +403,8 @@ fn prepare(
         let net = net.with_ble(args.ble.clone());
         #[cfg(feature = "hid")]
         let net = net.with_stream_deck(args.stream_deck.clone());
+        #[cfg(feature = "audio")]
+        let net = net.with_wav(args.wav.as_ref().map(std::path::PathBuf::from));
         engine.set_net(Box::new(net));
     } else if let Some(gfx) = gfx {
         engine.set_net(Box::new(latch_core::net::Offline(gfx)));

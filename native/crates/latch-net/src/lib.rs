@@ -34,6 +34,8 @@ pub mod assets;
 /// Real connections for a host (the `live` feature).
 #[cfg(feature = "live")]
 pub mod live;
+#[cfg(feature = "audio")]
+mod live_audio;
 #[cfg(feature = "ble")]
 mod live_ble;
 #[cfg(feature = "camera")]

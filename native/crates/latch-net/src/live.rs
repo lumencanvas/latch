@@ -264,6 +264,8 @@ pub struct LiveNet {
     cameras: crate::live_camera::Cameras,
     #[cfg(feature = "speech")]
     speech: crate::live_speech::Speech,
+    #[cfg(feature = "audio")]
+    audio: crate::live_audio::Audio,
     /// Work gone nodes left going (a Bluetooth chain), run on between frames.
     lingering: Vec<latch_core::net::Lingering>,
     /// The shader renderer, if the host gave one.
@@ -325,6 +327,8 @@ impl LiveNet {
             cameras: crate::live_camera::Cameras::default(),
             #[cfg(feature = "speech")]
             speech: crate::live_speech::Speech::default(),
+            #[cfg(feature = "audio")]
+            audio: crate::live_audio::Audio::default(),
             lingering: Vec::new(),
             gfx: None,
             windows: None,
@@ -390,6 +394,14 @@ impl LiveNet {
     }
 
     /// The serial port every Serial Port node's chooser picks (the browser asks the user).
+    /// What the audio graph plays is written to `path` as a WAV when the run ends, and nothing
+    /// plays aloud (`latch run --wav`).
+    #[cfg(feature = "audio")]
+    pub fn with_wav(mut self, path: Option<std::path::PathBuf>) -> LiveNet {
+        self.audio.record_to(path);
+        self
+    }
+
     pub fn with_serial(mut self, path: Option<String>) -> LiveNet {
         self.serial.path = path;
         self
@@ -1044,6 +1056,56 @@ impl Net for LiveNet {
         {
             c.abort(reply);
         }
+    }
+
+    #[cfg(feature = "audio")]
+    fn audio_new(&mut self, kind: &str, arg: &latch_value::Value) -> String {
+        self.audio.new_node(kind, arg)
+    }
+
+    #[cfg(feature = "audio")]
+    fn audio_connect(&mut self, from: &str, to: &str, output: u32, input: u32) {
+        self.audio.connect(from, to, output, input);
+    }
+
+    #[cfg(feature = "audio")]
+    fn audio_disconnect(&mut self, from: &str, to: Option<&str>) {
+        self.audio.disconnect(from, to);
+    }
+
+    #[cfg(feature = "audio")]
+    fn audio_set(&mut self, node: &str, what: &str, value: &latch_value::Value) {
+        self.audio.set(node, what, value);
+    }
+
+    #[cfg(feature = "audio")]
+    fn audio_call(&mut self, node: &str, method: &str) {
+        self.audio.call(node, method);
+    }
+
+    #[cfg(feature = "audio")]
+    fn audio_dispose(&mut self, node: &str) {
+        self.audio.dispose(node);
+    }
+
+    #[cfg(feature = "audio")]
+    fn audio_time(&mut self) -> f64 {
+        self.audio.time()
+    }
+
+    #[cfg(feature = "audio")]
+    fn audio_sample_rate(&mut self) -> f64 {
+        self.audio.sample_rate()
+    }
+
+    #[cfg(feature = "audio")]
+    fn audio_read(&mut self, node: &str, n: usize) -> Vec<f64> {
+        self.audio.read(node, n)
+    }
+
+    #[cfg(feature = "audio")]
+    fn audio_read_bytes(&mut self, node: &str, n: usize) -> Vec<f64> {
+        self.audio.read_bytes(node, n)
     }
 
     #[cfg(feature = "speech")]

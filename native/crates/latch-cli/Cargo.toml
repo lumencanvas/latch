@@ -23,6 +23,8 @@ hid = ["latch-net/hid"]
 camera = ["latch-net/camera"]
 # Text to Speech speaks with the system voice (see latch-net's `speech`; macOS for now).
 speech = ["latch-net/speech"]
+# The audio graph plays through the default output (see latch-net's `audio`).
+audio = ["latch-net/audio"]
 # Visual nodes draw on the GPU (latch-gfx's `gpu`: wgpu), and `--png` writes what they drew.
 gpu = ["dep:latch-gfx", "latch-gfx/gpu", "dep:latch-canvas"]
 # `--window`: a Main Output in a window (winit), drawn on the GPU.
