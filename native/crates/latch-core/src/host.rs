@@ -8,7 +8,11 @@
 //! (`latch-host-*`), which depends on this crate and `latch-value` only: pictures reach it as
 //! [`Frame`]s, never as the host's handles.
 
-use crate::net::{AudioCategory, FaceResult, GestureResult, HandResult, MpDetection, PoseResult, Ticket};
+use crate::net::{
+    AiModel, AudioCategory, DepthMap, Detector, FaceResult, GestureResult, HandResult, MpDetection, PoseResult,
+    SegmentAsk, Ticket,
+};
+use latch_value::Value;
 use std::sync::Arc;
 
 /// A picture handed to a service: RGBA, 8 bits a channel, rows top first, no padding.
@@ -83,4 +87,82 @@ pub trait MediaPipeHost: Send {
     fn segment(&mut self, _frame: &Frame, _timestamp_ms: f64) -> Result<Option<Frame>, String> {
         Err(NO_MEDIAPIPE.into())
     }
+}
+
+/// What a host without the AI service answers.
+pub const NO_AI: &str = "The AI service isn't in this build";
+
+/// The AI service (services/ai/AIInference.ts and its worker): models load once a session, runs
+/// happen off the frame and land when a frame starts ([`AiHost::frame_start`]), each told once.
+/// `model` '' is the task's default. Pictures arrive read ([`Frame`]); `None` where the node's
+/// picture couldn't be read. The defaults are a host without the service, answering as `Net`'s
+/// own defaults do.
+pub trait AiHost: Send {
+    /// Where `task`'s `model` stands.
+    fn model(&mut self, _task: &str, _model: &str) -> AiModel {
+        AiModel::Absent
+    }
+    /// What `node` needs loaded (`Some((task, model))`), or that it needs nothing now.
+    fn model_need(&mut self, _node: &str, _need: Option<(&str, &str)>) {}
+    /// How far `model`'s download is, in percent.
+    fn model_progress(&mut self, _task: &str, _model: &str) -> f64 {
+        0.0
+    }
+    /// A frame starts: loads and runs that finished since land now.
+    fn frame_start(&mut self) {}
+    /// `estimateDepth(image, model)`.
+    fn estimate_depth(&mut self, _image: Option<&Frame>, _model: &str) -> Ticket {
+        0
+    }
+    fn depth_answer(&mut self, _ticket: Ticket) -> Option<Result<DepthMap, String>> {
+        Some(Err(NO_AI.into()))
+    }
+    /// `detectYolo` or `detectObjects` on `image` (`model`, `threshold`, `iou` as the node gave them).
+    fn detect(
+        &mut self,
+        _detector: Detector,
+        _image: Option<&Frame>,
+        _model: &Value,
+        _threshold: &Value,
+        _iou: &Value,
+    ) -> Ticket {
+        0
+    }
+    fn detect_answer(&mut self, _ticket: Ticket) -> Option<Result<Value, String>> {
+        Some(Err(NO_AI.into()))
+    }
+    /// What the YOLO downloads reported since last asked, each with its detection.
+    fn detect_progress(&mut self) -> Vec<(Ticket, f64)> {
+        Vec::new()
+    }
+    /// A loaded model's worker `method` on `args`; `image` the picture an `{ image, width, height }`
+    /// argument names, read.
+    fn infer(&mut self, _task: &str, _model: &str, _method: &str, _args: &[Value], _image: Option<&Frame>) -> Ticket {
+        0
+    }
+    /// The answer to an `infer`, `segment`, `transcribe`, `vad_probs`, `audio_to_midi` or
+    /// `separate_stems` ticket.
+    fn infer_answer(&mut self, _ticket: Ticket) -> Option<Result<Value, String>> {
+        Some(Err(NO_AI.into()))
+    }
+    fn infer_progress(&mut self, _ticket: Ticket) -> Option<f64> {
+        None
+    }
+    fn infer_cancel(&mut self, _ticket: Ticket) {}
+    fn segment(&mut self, _ask: &SegmentAsk<'_>) -> Ticket {
+        0
+    }
+    fn transcribe(&mut self, _model: &str, _audio: &[f32]) -> Ticket {
+        0
+    }
+    fn audio_to_midi(&mut self, _mono: &[f32], _opts: &Value) -> Ticket {
+        0
+    }
+    fn separate_stems(&mut self, _left: &[f32], _right: &[f32], _quality: &str) -> Ticket {
+        0
+    }
+    fn vad_probs(&mut self, _key: &str, _frames: &[f32]) -> Ticket {
+        0
+    }
+    fn vad_release(&mut self, _key: &str) {}
 }

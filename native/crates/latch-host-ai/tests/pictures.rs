@@ -1,0 +1,54 @@
+//! The service on a picture, end to end (ignored: it fetches models and needs ONNX Runtime):
+//!
+//!   LATCH_AI_PICTURE=portrait.jpg cargo test -p latch-host-ai --test pictures -- --ignored --nocapture
+//!
+//! Prints what each task answers; `LATCH_AI_OUT` (a folder) also gets the depth map as a PNG,
+//! to set beside the browser's for the same picture.
+
+use latch_core::host::{AiHost, Frame};
+use latch_host_ai::AiService;
+use std::time::{Duration, Instant};
+
+fn picture() -> Frame {
+    let path = std::env::var("LATCH_AI_PICTURE").expect("LATCH_AI_PICTURE names a picture");
+    let img = image::open(&path).expect("the picture reads").to_rgba8();
+    Frame::new(img.width(), img.height(), img.into_raw()).unwrap()
+}
+
+/// Frames started until `answer` gives something, at most `limit`.
+fn wait<T>(ai: &mut AiService, limit: Duration, mut answer: impl FnMut(&mut AiService) -> Option<T>) -> T {
+    let start = Instant::now();
+    loop {
+        ai.frame_start();
+        if let Some(a) = answer(ai) {
+            return a;
+        }
+        assert!(start.elapsed() < limit, "no answer in {limit:?}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+#[test]
+#[ignore]
+fn depth_of_a_picture() {
+    let frame = picture();
+    let mut ai = AiService::new(true);
+    let started = Instant::now();
+    let ticket = ai.estimate_depth(Some(&frame), "");
+    let map = wait(&mut ai, Duration::from_secs(600), |ai| ai.depth_answer(ticket)).expect("a depth map");
+    println!("depth {}×{}×{} in {:?} (with the load)", map.width, map.height, map.channels, started.elapsed());
+    let again = Instant::now();
+    let ticket = ai.estimate_depth(Some(&frame), "");
+    let second = wait(&mut ai, Duration::from_secs(60), |ai| ai.depth_answer(ticket)).expect("a depth map");
+    println!("again in {:?}, the same: {}", again.elapsed(), second == map);
+    let mean = map.data.iter().sum::<f64>() / map.data.len() as f64;
+    let (min, max) = map.data.iter().fold((255.0f64, 0.0f64), |(a, b), &v| (a.min(v), b.max(v)));
+    println!("min {min} max {max} mean {mean:.2}");
+    if let Ok(dir) = std::env::var("LATCH_AI_OUT") {
+        let bytes: Vec<u8> = map.data.iter().map(|&v| v as u8).collect();
+        let img = image::GrayImage::from_raw(map.width, map.height, bytes).unwrap();
+        let out = std::path::Path::new(&dir).join("depth.png");
+        img.save(&out).unwrap();
+        println!("wrote {}", out.display());
+    }
+}

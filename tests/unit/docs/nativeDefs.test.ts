@@ -25,6 +25,10 @@ import { PASS as STREAM_DECK_PASS } from '@/registry/inputs/stream-deck/node'
 import { FACE_CONTOURS, HAND_CONNECTIONS, POSE_CONNECTIONS } from '@/registry/ai/utils/mediapipe-drawing'
 import { DETECTION_PALETTE } from '@/registry/ai/shared'
 import { COCO_LABELS } from '@/services/ai/yolo'
+import { AI_MODELS } from '@/services/ai/AIInference'
+import { modelSpecs } from '@/services/ai/modelRegistry'
+import { ladderOf } from '@/services/ai/modelRecords'
+import { withSessionKeys } from '@/services/ai/sessionKeys'
 import { FRAGMENT as CORNER_PIN_FRAGMENT, UNIFORMS as CORNER_PIN_UNIFORMS } from '@/registry/projection/corner-pin/node'
 import { FRAGMENT as MESH_WARP_FRAGMENT, UNIFORMS as MESH_WARP_UNIFORMS } from '@/registry/projection/mesh-warp/node'
 import {
@@ -372,6 +376,28 @@ describe('native node definitions (npm run docs:native)', () => {
   it('native/defs/detection.json', async () => {
     const rows = [`"coco": ${JSON.stringify(COCO_LABELS)}`, `"palette": ${JSON.stringify(DETECTION_PALETTE)}`]
     await expect(`{\n${rows.join(',\n')}\n}\n`).toMatchFileSnapshot(resolve(ROOT, 'native/defs/detection.json'))
+  })
+
+  // The AI service's models (services/ai/): each task's default (`getDefaultModel`, the first
+  // entry for the task), and each transformers.js model's task, ladder of devices and precisions
+  // (`ladderOf`, per-file precisions under their session keys as the worker passes them) and load
+  // hints. A native host runs the ladder's CPU ('wasm') rungs.
+  it('native/defs/ai-models.json', async () => {
+    const defaults: Record<string, string> = {}
+    for (const m of AI_MODELS) defaults[m.task] ??= m.defaultModel
+    const models = Object.values(modelSpecs)
+      .filter((s) => s.family === 'transformers')
+      .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+      .map((s) =>
+        JSON.stringify({
+          id: s.id,
+          task: s.task,
+          ladder: ladderOf(s).map((r) => ({ device: r.device, dtype: withSessionKeys(r.dtype) })),
+          ...(s.load ? { load: s.load } : {}),
+        }),
+      )
+    const rows = [`"defaults": ${JSON.stringify(defaults)}`, `"models": [\n${models.join(',\n')}\n]`]
+    await expect(`{\n${rows.join(',\n')}\n}\n`).toMatchFileSnapshot(resolve(ROOT, 'native/defs/ai-models.json'))
   })
 
   // Each `migrate` a native node runs, over saved data that takes every branch: each case's data

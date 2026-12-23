@@ -257,6 +257,11 @@ pub trait Gfx: Send {
     fn pixels(&mut self, _texture: &Value) -> Option<Pixels> {
         None
     }
+    /// A recent `canvas_read` by its number (`image-data#<n>`), for a service the read was handed
+    /// to. `None` once the renderer has let it go.
+    fn image_data(&mut self, _id: u64) -> Option<crate::canvas::ImageData> {
+        None
+    }
 
     // The 2D canvases the overlay nodes draw on ([`crate::canvas`]). A renderer without one keeps
     // these defaults: no canvas, so those nodes output no texture.

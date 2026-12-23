@@ -36,6 +36,9 @@ pub(crate) const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
 /// One triangle over the target. `uv` is (0, 0) at the bottom left, as on three's plane; y is
 /// flipped so texel row 0 is v = 0.
+/// How many canvas reads the renderer keeps for `image_data`.
+const RECENT_READS: usize = 4;
+
 const VERTEX: &str = r"
 struct VOut { @builtin(position) pos: vec4<f32>, @location(0) uv: vec2<f32> }
 @vertex fn main(@builtin(vertex_index) i: u32) -> VOut {
@@ -271,6 +274,9 @@ pub struct Renderer {
     /// The overlays' 2D canvases, and how many reads of them have been made.
     canvases: Canvases,
     canvas_reads: u64,
+    /// The last few reads, for a service a node hands one to (`image_data`): a depth estimate
+    /// reads the frame it was just given.
+    recent_reads: std::collections::VecDeque<ImageData>,
     /// The modules' canvases (`canvas_module`), kept for the session.
     module_canvases: HashMap<String, CanvasId>,
     /// Each camera's newest frame (size, rows bottom first as three uploads a video, and its
@@ -1449,7 +1455,16 @@ impl Gfx for Renderer {
         let rect = rect.ok()?;
         self.canvas_reads += 1;
         let rgba = self.canvases.read(canvas, rect)?;
-        Some(ImageData { id: self.canvas_reads, width: rect[2] as u32, height: rect[3] as u32, rgba })
+        let read = ImageData { id: self.canvas_reads, width: rect[2] as u32, height: rect[3] as u32, rgba };
+        if self.recent_reads.len() == RECENT_READS {
+            self.recent_reads.pop_front();
+        }
+        self.recent_reads.push_back(read.clone());
+        Some(read)
+    }
+
+    fn image_data(&mut self, id: u64) -> Option<ImageData> {
+        self.recent_reads.iter().find(|r| r.id == id).cloned()
     }
 
     fn canvas_data_url(&mut self, canvas: CanvasId, width: u32, height: u32) -> Option<String> {

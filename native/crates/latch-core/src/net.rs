@@ -986,46 +986,92 @@ pub trait Net: Send {
     // settles what has finished when a frame starts ([`Net::ai_frame_start`]). A host without the
     // service has no model loaded.
 
+    /// The AI service, if this host has one: the methods below forward to it.
+    fn ai_host(&mut self) -> Option<&mut dyn crate::host::AiHost> {
+        None
+    }
+    /// A picture a node hands a service, read: a canvas read (`image-data#<n>`) or a texture.
+    fn picture(&mut self, image: &Value) -> Option<crate::host::Frame> {
+        let g = self.gfx()?;
+        if let Some(n) = image_data_number(image) {
+            let read = g.image_data(n)?;
+            return crate::host::Frame::new(read.width, read.height, read.rgba);
+        }
+        // A texture reads back bottom row first, as WebGL's `readPixels`.
+        let p = g.pixels(image)?;
+        let row = p.width as usize * 4;
+        let rgba: Vec<u8> = p.rgba.chunks_exact(row.max(1)).rev().flatten().copied().collect();
+        crate::host::Frame::new(p.width, p.height, rgba)
+    }
     /// Where `task`'s `model` stands (`isModelLoaded`, `getModelInfo(…).state`).
-    fn ai_model(&mut self, _task: &str, _model: &str) -> AiModel {
-        AiModel::Absent
+    fn ai_model(&mut self, task: &str, model: &str) -> AiModel {
+        self.ai_host().map_or(AiModel::Absent, |h| h.model(task, model))
     }
     /// `reportModelNeed(node, task, model)` (`Some`), `clearModelNeed(node)` (`None`): what the
     /// editor offers to load.
-    fn ai_model_need(&mut self, _node: &str, _need: Option<(&str, &str)>) {}
+    fn ai_model_need(&mut self, node: &str, need: Option<(&str, &str)>) {
+        if let Some(h) = self.ai_host() {
+            h.model_need(node, need);
+        }
+    }
     /// `estimateDepth(imageData, model)`: `image` read back at `width × height` (a texture handle,
     /// or `image-data#<n>` for a canvas read), sent to the worker.
-    fn ai_estimate_depth(&mut self, _image: &Value, _width: u32, _height: u32, _model: &str) -> Ticket {
-        0
+    fn ai_estimate_depth(&mut self, image: &Value, _width: u32, _height: u32, model: &str) -> Ticket {
+        if self.ai_host().is_none() {
+            return 0;
+        }
+        let picture = self.picture(image);
+        self.ai_host().map_or(0, |h| h.estimate_depth(picture.as_ref(), model))
     }
     /// The answer to `ticket` once it has landed (told once): the map, or the error's message.
-    fn ai_depth_answer(&mut self, _ticket: Ticket) -> Option<Result<DepthMap, String>> {
-        Some(Err("The AI service isn't in this build".into()))
+    fn ai_depth_answer(&mut self, ticket: Ticket) -> Option<Result<DepthMap, String>> {
+        match self.ai_host() {
+            Some(h) => h.depth_answer(ticket),
+            None => Some(Err(crate::host::NO_AI.into())),
+        }
     }
     /// A detection asked ([`DetectAsk`]), sent to the worker.
-    fn ai_detect(&mut self, _ask: &DetectAsk<'_>) -> Ticket {
-        0
+    fn ai_detect(&mut self, ask: &DetectAsk<'_>) -> Ticket {
+        if self.ai_host().is_none() {
+            return 0;
+        }
+        let picture = self.picture(ask.image);
+        self.ai_host().map_or(0, |h| h.detect(ask.detector, picture.as_ref(), ask.model, ask.threshold, ask.iou))
     }
     /// The answer to `ticket` once it has landed (told once): the boxes (`[{label, score, box:
     /// {xmin, ymin, xmax, ymax}}]`, in the picture's pixels), or the error's message.
-    fn ai_detect_answer(&mut self, _ticket: Ticket) -> Option<Result<Value, String>> {
-        Some(Err("The AI service isn't in this build".into()))
+    fn ai_detect_answer(&mut self, ticket: Ticket) -> Option<Result<Value, String>> {
+        match self.ai_host() {
+            Some(h) => h.detect_answer(ticket),
+            None => Some(Err(crate::host::NO_AI.into())),
+        }
     }
     /// What the YOLO downloads reported since it was last asked (`onProgress(percent)`), each with
     /// the detection it was for, in order.
     fn ai_detect_progress(&mut self) -> Vec<(Ticket, f64)> {
-        Vec::new()
+        self.ai_host().map_or_else(Vec::new, |h| h.detect_progress())
     }
     /// `sendToWorker({ type: 'infer', task, model, method, args })`: a loaded model's worker
     /// `method` (`analyzeSentiment`, `generateText`…) run on `args`; `model` '' is the task's
     /// default (`getDefaultModel(task)`).
-    fn ai_infer(&mut self, _task: &str, _model: &str, _method: &str, _args: &[Value]) -> Ticket {
-        0
+    fn ai_infer(&mut self, task: &str, model: &str, method: &str, args: &[Value]) -> Ticket {
+        if self.ai_host().is_none() {
+            return 0;
+        }
+        let named = args.iter().find_map(|a| match a {
+            Value::Object(m) => m.get("image").cloned(),
+            _ => None,
+        });
+        let picture = named.and_then(|image| self.picture(&image));
+        self.ai_host().map_or(0, |h| h.infer(task, model, method, args, picture.as_ref()))
     }
     /// The answer to `ticket` once it has landed (told once): what the worker answered, or the
     /// error's message.
-    fn ai_infer_answer(&mut self, _ticket: Ticket) -> Option<Result<Value, String>> {
-        Some(Err("The AI service isn't in this build".into()))
+    fn ai_infer_answer(&mut self, ticket: Ticket) -> Option<Result<Value, String>> {
+        match self.ai_host() {
+            Some(h) => h.infer_answer(ticket),
+            None => Some(Err(crate::host::NO_AI.into())),
+        }
     }
     /// SlimSAM on a picture, answered through [`Net::ai_infer_answer`]: `segment(image, points, {
     /// modelId, reuseEmbedding, key })`, Segment Anything's mask of the object under the points
@@ -1033,53 +1079,65 @@ pub trait Net: Send {
     /// `segmentEverything(image, settings, …)`, every object (`{ width, height, labels, masks,
     /// segments }`: a label map, 0 none and k + 1 segment k, largest first; each segment's whole
     /// mask as a bitset; and its score, area 0–1 and box 0–1 `[x0, y0, x1, y1]`).
-    fn ai_segment(&mut self, _ask: &SegmentAsk<'_>) -> Ticket {
-        0
+    fn ai_segment(&mut self, ask: &SegmentAsk<'_>) -> Ticket {
+        self.ai_host().map_or(0, |h| h.segment(ask))
     }
     /// What worker call `ticket` reported since it was last asked (`onProgress(percent)`: Text to
     /// Image's `generateImage`, 0–100 as the picture's image tokens are made; Audio to MIDI's
     /// `audioToMidi`, 0–90 while it listens for notes): the newest.
-    fn ai_infer_progress(&mut self, _ticket: Ticket) -> Option<f64> {
-        None
+    fn ai_infer_progress(&mut self, ticket: Ticket) -> Option<f64> {
+        self.ai_host()?.infer_progress(ticket)
     }
     /// `transcribe(audio, model)`: a loaded speech model's text for `audio` (16 kHz mono), answered
     /// through [`Net::ai_infer_answer`] (a string). `model` '' is the task's default.
-    fn ai_transcribe(&mut self, _model: &str, _audio: &[f32]) -> Ticket {
-        0
+    fn ai_transcribe(&mut self, model: &str, audio: &[f32]) -> Ticket {
+        self.ai_host().map_or(0, |h| h.transcribe(model, audio))
     }
     /// `audioToMidi(mono, opts)`: Basic Pitch's notes and the drum hits in `mono` (22.05 kHz),
     /// answered through [`Net::ai_infer_answer`] (`{ notes, drums, bpm, midi }`: each note `{ t,
     /// dur, m, v }` in seconds, MIDI number and velocity 0–1, a drum hit's with `drum`; the tempo,
     /// `opts.tempo` when above 0, else found; the .mid's bytes). `opts`: `{ detail, melody, drums,
     /// tempo }`. The worker loads the model itself: none is loaded first.
-    fn ai_audio_to_midi(&mut self, _mono: &[f32], _opts: &Value) -> Ticket {
-        0
+    fn ai_audio_to_midi(&mut self, mono: &[f32], opts: &Value) -> Ticket {
+        self.ai_host().map_or(0, |h| h.audio_to_midi(mono, opts))
     }
     /// `separateStems(left, right, quality)`: htdemucs' drums, bass, other and vocals of a 44.1 kHz
     /// stereo song, answered through [`Net::ai_infer_answer`] (four `[left, right]`, each channel
     /// numbers or samples), its progress through [`Net::ai_infer_progress`] (0–50 downloading the
     /// model the first time, 50–100 separating). `quality` "fast" or "best". The worker loads the
     /// model itself.
-    fn ai_separate_stems(&mut self, _left: &[f32], _right: &[f32], _quality: &str) -> Ticket {
-        0
+    fn ai_separate_stems(&mut self, left: &[f32], right: &[f32], quality: &str) -> Ticket {
+        self.ai_host().map_or(0, |h| h.separate_stems(left, right, quality))
     }
     /// Worker call `ticket` cancelled (Split Stems' separation, on Stop and deletion): the worker
     /// stops working on it. What it answers is no one's.
-    fn ai_infer_cancel(&mut self, _ticket: Ticket) {}
+    fn ai_infer_cancel(&mut self, ticket: Ticket) {
+        if let Some(h) = self.ai_host() {
+            h.infer_cancel(ticket);
+        }
+    }
     /// `vadProbs(key, frames)`: Silero's speech probability of each 512-sample frame (16 kHz) of
     /// `frames`, for stream `key` (Silero carries its state between calls), answered through
     /// [`Net::ai_infer_answer`] (an array of numbers). The first call loads the model.
-    fn ai_vad_probs(&mut self, _key: &str, _frames: &[f32]) -> Ticket {
-        0
+    fn ai_vad_probs(&mut self, key: &str, frames: &[f32]) -> Ticket {
+        self.ai_host().map_or(0, |h| h.vad_probs(key, frames))
     }
     /// `releaseVad(key)`: stream `key`'s Silero state freed.
-    fn ai_vad_release(&mut self, _key: &str) {}
+    fn ai_vad_release(&mut self, key: &str) {
+        if let Some(h) = self.ai_host() {
+            h.vad_release(key);
+        }
+    }
     /// `getModelInfo(task, model)?.progress ?? 0`: how far a model's download is, in percent.
-    fn ai_model_progress(&mut self, _task: &str, _model: &str) -> f64 {
-        0.0
+    fn ai_model_progress(&mut self, task: &str, model: &str) -> f64 {
+        self.ai_host().map_or(0.0, |h| h.model_progress(task, model))
     }
     /// A frame starts: the worker's answers that came since the last land now.
-    fn ai_frame_start(&mut self) {}
+    fn ai_frame_start(&mut self) {
+        if let Some(h) = self.ai_host() {
+            h.frame_start();
+        }
+    }
     /// A `performance.now()` the browser read as an answer landed between frames (a node timing
     /// its estimate): the recording's readings, in order. A live host has none (the frame's time).
     fn ai_perf_between_frames(&mut self) -> Option<f64> {
@@ -1629,6 +1687,14 @@ pub struct Display {
 }
 
 /// The camera stream a `<video>` handle ([`Camera::video`]) plays, by its number.
+/// The number of a canvas read's handle (`image-data#<n>`).
+pub fn image_data_number(v: &Value) -> Option<u64> {
+    match v {
+        Value::Opaque(h) => h.strip_prefix("handle:image-data#")?.parse().ok(),
+        _ => None,
+    }
+}
+
 pub fn video_number(v: &Value) -> Option<u32> {
     match v {
         Value::Opaque(h) => h.strip_prefix("handle:video#")?.parse().ok(),
