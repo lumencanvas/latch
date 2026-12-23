@@ -112,3 +112,15 @@ Melody plays (`--wav`: notes and their decays over five seconds). Trap: it route
 of a direct output and back into a direct input, a cycle the spec mutes without a DelayNode, and
 web-audio-api does; Chrome plays it, the worklet reading its own previous block. Each kernel input
 goes through a DelayNode of 0, held to one quantum inside a cycle, so the host does the same.
+
+**Step 3 (2026-12-23):** Tone's effects, built as Tone builds them: Filter (one biquad, since
+nothing sets a rolloff), PanVol, Panner3D, WaveShaper, Follower (Abs into a one-pole IIR),
+AmplitudeEnvelope (Tone's attack, decay and release curves on a Gain), Compressor (its
+`reduction` read), Noise (Tone's white, pink and brown buffers, looped), and the wet/dry Effects
+(FeedbackDelay, Distortion, BitCrusher as a worklet, Reverb with Tone's impulse response) behind
+CrossFade's equal-power fade. web-audio-api sets a WaveShaper's curve, an IIR's coefficients and a
+buffer source's buffer only once, so those sit in a `Slot` between two Gains and are replaced
+whole. Of the 37 recorded gallery flows with an Audio Output, the eleven
+measured (Melody Synth, Orbiting Sound, Pattern Garden, Crushed Strings, Loop Station, Sound City,
+Year of Weather, Comet Dodge, Rule 110 Garden, Bellows Progression, Frutiger Aero) all play,
+peaks 0.05 to 0.40, no NaN. Not yet compared with Chrome.

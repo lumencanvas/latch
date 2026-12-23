@@ -19,10 +19,12 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use web_audio_api::context::{AudioContext, AudioContextOptions, BaseAudioContext};
 use web_audio_api::node::{
-    AnalyserNode, AudioNode, AudioScheduledSourceNode, ChannelCountMode, ChannelInterpretation, ConstantSourceNode,
-    GainNode, OscillatorNode, OscillatorType,
+    AnalyserNode, AudioBufferSourceNode, AudioNode, AudioScheduledSourceNode, BiquadFilterNode, BiquadFilterType,
+    ChannelCountMode, ChannelInterpretation, ConstantSourceNode, ConvolverNode, DelayNode, DistanceModelType,
+    DynamicsCompressorNode, GainNode, IIRFilterNode, OscillatorNode, OscillatorType, PannerNode, PanningModelType,
+    StereoPannerNode, WaveShaperNode,
 };
-use web_audio_api::{AudioParam, PeriodicWave, PeriodicWaveOptions};
+use web_audio_api::{AudioBuffer, AudioParam, PeriodicWave, PeriodicWaveOptions};
 
 /// What the app's master gain is made with (`AudioManager`'s `_masterVolume`).
 const MASTER_VOLUME: f32 = 0.8;
@@ -92,6 +94,7 @@ fn get<'a>(arg: &'a Value, key: &str) -> Option<&'a Value> {
 fn numbers(v: Option<&Value>) -> Vec<f32> {
     match v {
         Some(Value::Array(a)) => a.iter().map(|x| to_number(x) as f32).collect(),
+        Some(Value::F32(a)) => a.to_vec(),
         _ => Vec::new(),
     }
 }
@@ -121,6 +124,24 @@ enum Built {
     /// delay is held to a render quantum, which is what Chrome gives such a cycle (the worklet
     /// reads its own previous block); outside one it delays nothing.
     Kernel { node: web_audio_api::worklet::AudioWorkletNode, inputs: Vec<web_audio_api::node::DelayNode> },
+    /// Tone's Filter (one biquad: nothing sets a rolloff) between its input and output Gains.
+    Filter { input: GainNode, filter: BiquadFilterNode, output: GainNode },
+    /// Tone's PanVol: a StereoPanner into its Volume.
+    PanVol { pan: StereoPannerNode, volume: GainNode },
+    /// Tone's Panner3D.
+    Panner(PannerNode),
+    /// Tone's WaveShaper.
+    Shaper(Slot<WaveShaperNode>),
+    /// Tone's Follower: Abs (a WaveShaper) into a one-pole lowpass at 1 / smoothing Hz.
+    Follower { abs: WaveShaperNode, lowpass: Slot<IIRFilterNode> },
+    /// Tone's AmplitudeEnvelope: a Gain its envelope drives.
+    Envelope { gain: GainNode, attack: f64, decay: f64, sustain: f64, release: f64 },
+    /// Tone's Compressor.
+    Compressor(DynamicsCompressorNode),
+    /// Tone's Noise: a looped buffer of its colour into its Volume, a source made at each start.
+    Noise { buffer: Option<AudioBuffer>, source: Option<AudioBufferSourceNode>, volume: GainNode },
+    /// Tone's wet/dry effects: FeedbackDelay, Distortion, BitCrusher, Reverb.
+    Effect(Box<Effect>),
     /// The speakers.
     Destination,
     /// A source not built yet: nothing comes out.
@@ -137,19 +158,35 @@ impl Built {
             Built::Analyser(a) | Built::Waveform(a) => a,
             Built::Meter { analyser, .. } | Built::Fft { analyser, .. } => analyser,
             Built::Kernel { node, .. } => node,
+            Built::Filter { input, .. } => input,
+            Built::PanVol { pan, .. } => pan,
+            Built::Panner(p) => p,
+            Built::Shaper(s) => &s.pre,
+            Built::Follower { abs, .. } => abs,
+            Built::Envelope { gain, .. } => gain,
+            Built::Compressor(c) => c,
+            Built::Noise { volume, .. } => volume,
+            Built::Effect(e) => &e.input,
             Built::Wave(_) | Built::Destination => return None,
         })
     }
 
     /// What it connects onward from.
     fn output(&self) -> Option<&dyn AudioNode> {
-        self.input()
+        Some(match self {
+            Built::Filter { output, .. } => output,
+            Built::PanVol { volume, .. } => volume,
+            Built::Shaper(s) => &s.post,
+            Built::Follower { lowpass, .. } => &lowpass.post,
+            Built::Effect(e) => &e.output,
+            _ => return self.input(),
+        })
     }
 
     /// A param connected to (`a5.gain`).
     fn param(&self, name: &str) -> Option<&AudioParam> {
         match (self, name) {
-            (Built::Gain(g), "gain") => Some(g.gain()),
+            (Built::Gain(g), "gain") | (Built::Envelope { gain: g, .. }, "gain") => Some(g.gain()),
             (Built::Oscillator { osc, .. }, "frequency") => Some(osc.frequency()),
             (Built::Oscillator { osc, .. }, "detune") => Some(osc.detune()),
             (Built::Signal(s), "offset") => Some(s.offset()),
@@ -175,6 +212,305 @@ fn write(param: &AudioParam, now: f64, v: f64) {
         param.cancel_scheduled_values(now);
         param.set_value_at_time(v as f32, now);
     }
+}
+
+/// A node between two fixed Gains, so it can be replaced: a WaveShaper's curve, an IIR filter's
+/// coefficients and a buffer source's buffer are each set once.
+struct Slot<N: AudioNode> {
+    pre: GainNode,
+    node: N,
+    post: GainNode,
+}
+
+impl<N: AudioNode> Slot<N> {
+    fn new(ctx: &AudioContext, node: N) -> Self {
+        let (pre, post) = (ctx.create_gain(), ctx.create_gain());
+        pre.connect(&node);
+        node.connect(&post);
+        Slot { pre, node, post }
+    }
+
+    fn replace(&mut self, node: N) {
+        self.pre.connect(&node);
+        node.connect(&self.post);
+        self.pre.disconnect_dest(&self.node);
+        self.node.disconnect();
+        self.node = node;
+    }
+
+    fn disconnect(&self) {
+        self.pre.disconnect();
+        self.node.disconnect();
+        self.post.disconnect();
+    }
+}
+
+/// Tone's WaveShaper `setMap`: `length` points of `f` over −1 to 1.
+fn map_curve(length: usize, f: impl Fn(f64) -> f64) -> Vec<f32> {
+    let last = (length - 1) as f64;
+    (0..length).map(|i| f(i as f64 / last * 2.0 - 1.0) as f32).collect()
+}
+
+fn shaper(ctx: &AudioContext, curve: Vec<f32>) -> WaveShaperNode {
+    let mut s = ctx.create_wave_shaper();
+    if curve.len() >= 2 {
+        s.set_curve(curve);
+    }
+    s
+}
+
+/// Distortion's curve (Tone's `set distortion`).
+fn distortion_curve(amount: f64) -> Vec<f32> {
+    let k = amount * 100.0;
+    let deg = std::f64::consts::PI / 180.0;
+    map_curve(4096, |x| {
+        if x.abs() < 0.001 { 0.0 } else { (3.0 + k) * x * 20.0 * deg / (std::f64::consts::PI + k * x.abs()) }
+    })
+}
+
+/// Tone's OnePoleFilter, a lowpass at `hz`.
+fn one_pole(ctx: &AudioContext, hz: f64) -> IIRFilterNode {
+    let t = 1.0 / (2.0 * std::f64::consts::PI * hz);
+    let a0 = 1.0 / (t * f64::from(ctx.sample_rate()));
+    let a0 = if a0.is_finite() && a0 > 0.0 && a0 < 2.0 { a0 } else { 1.0 };
+    ctx.create_iir_filter(vec![a0, 0.0], vec![1.0, a0 - 1.0])
+}
+
+fn filter_type(v: &Value) -> Option<BiquadFilterType> {
+    let Value::Str(s) = v else { return None };
+    Some(match s.as_str() {
+        "lowpass" => BiquadFilterType::Lowpass,
+        "highpass" => BiquadFilterType::Highpass,
+        "bandpass" => BiquadFilterType::Bandpass,
+        "lowshelf" => BiquadFilterType::Lowshelf,
+        "highshelf" => BiquadFilterType::Highshelf,
+        "peaking" => BiquadFilterType::Peaking,
+        "notch" => BiquadFilterType::Notch,
+        "allpass" => BiquadFilterType::Allpass,
+        _ => return None,
+    })
+}
+
+/// A small generator for noise and impulse responses (what they sound like, not which numbers).
+struct Rng(u64);
+
+impl Rng {
+    fn next(&mut self) -> f64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        (self.0 >> 11) as f64 / (1u64 << 53) as f64 * 2.0 - 1.0
+    }
+}
+
+/// Tone's noise buffers: five seconds of two channels, white, pink (Paul Kellet's) or brown.
+fn noise_buffer(kind: &str, rate: f32) -> Option<AudioBuffer> {
+    let len = 44100 * 5;
+    let mut rng = Rng(0x9E37_79B9_7F4A_7C15);
+    let mut channels = Vec::new();
+    for _ in 0..2 {
+        let mut ch = Vec::with_capacity(len);
+        match kind {
+            "white" => (0..len).for_each(|_| ch.push(rng.next() as f32)),
+            "brown" => {
+                let mut last = 0.0;
+                for _ in 0..len {
+                    last = (last + 0.02 * rng.next()) / 1.02;
+                    ch.push((last * 3.5) as f32);
+                }
+            }
+            "pink" => {
+                let mut b = [0.0f64; 7];
+                for _ in 0..len {
+                    let w = rng.next();
+                    b[0] = 0.99886 * b[0] + w * 0.0555179;
+                    b[1] = 0.99332 * b[1] + w * 0.0750759;
+                    b[2] = 0.969 * b[2] + w * 0.153852;
+                    b[3] = 0.8665 * b[3] + w * 0.3104856;
+                    b[4] = 0.55 * b[4] + w * 0.5329522;
+                    b[5] = -0.7616 * b[5] - w * 0.016898;
+                    ch.push(((b.iter().sum::<f64>() + w * 0.5362) * 0.11) as f32);
+                    b[6] = w * 0.115926;
+                }
+            }
+            _ => return None,
+        }
+        channels.push(ch);
+    }
+    Some(AudioBuffer::from(channels, rate))
+}
+
+/// Reverb's impulse response (Tone's `generate`): noise silent until the pre-delay, then
+/// approaching 0 over the decay as `exponentialApproachValueAtTime` does.
+fn reverb_buffer(decay: f64, pre_delay: f64, rate: f32) -> Option<AudioBuffer> {
+    let (decay, pre_delay) = (decay.max(0.001), pre_delay.max(0.0));
+    if !(decay + pre_delay).is_finite() {
+        return None;
+    }
+    let len = (((decay + pre_delay) * f64::from(rate)).ceil() as usize).max(1);
+    let tc = latch_value::math::log(decay + 1.0) / latch_value::math::log(200.0);
+    let hold = pre_delay + decay * 0.9;
+    let held = latch_value::math::exp(-(decay * 0.9) / tc);
+    let mut rng = Rng(0x2545_F491_4F6C_DD1D);
+    let channels = (0..2)
+        .map(|_| {
+            (0..len)
+                .map(|i| {
+                    let t = i as f64 / f64::from(rate);
+                    let env = if t < pre_delay {
+                        0.0
+                    } else if t < hold {
+                        latch_value::math::exp(-(t - pre_delay) / tc)
+                    } else {
+                        held * (1.0 - (t - hold) / (decay * 0.1)).max(0.0)
+                    };
+                    (rng.next() * env) as f32
+                })
+                .collect()
+        })
+        .collect();
+    Some(AudioBuffer::from(channels, rate))
+}
+
+/// The bits a BitCrusher worklet quantises to, shared with its processor (an f64's bits).
+type Bits = std::sync::Arc<std::sync::atomic::AtomicU64>;
+
+/// Tone's bit-crusher worklet: each sample to the nearest step of 0.5^(bits − 1), bits held to
+/// 1–16 as its param is.
+struct Crusher(Bits);
+
+impl web_audio_api::worklet::AudioWorkletProcessor for Crusher {
+    type ProcessorOptions = Bits;
+
+    fn constructor(bits: Bits) -> Self {
+        Crusher(bits)
+    }
+
+    fn process<'a, 'b>(
+        &mut self,
+        inputs: &'b [&'a [&'a [f32]]],
+        outputs: &'b mut [&'a mut [&'a mut [f32]]],
+        _params: web_audio_api::worklet::AudioParamValues<'b>,
+        _scope: &'b web_audio_api::worklet::AudioWorkletGlobalScope,
+    ) -> bool {
+        let bits = f64::from_bits(self.0.load(std::sync::atomic::Ordering::Relaxed));
+        let bits = if bits.is_nan() { 12.0 } else { bits.clamp(1.0, 16.0) };
+        let step = latch_value::math::pow(0.5, bits - 1.0);
+        if let (Some(input), Some(output)) = (inputs.first(), outputs.first_mut()) {
+            for (out, inp) in output.iter_mut().zip(input.iter()) {
+                for (o, &x) in out.iter_mut().zip(inp.iter()) {
+                    *o = (step * (f64::from(x) / step + 0.5).floor()) as f32;
+                }
+            }
+        }
+        true
+    }
+}
+
+/// What sits between an effect's send and return.
+enum Inner {
+    /// FeedbackDelay: a delay, its return fed back to its send.
+    Delay {
+        delay: DelayNode,
+        feedback: GainNode,
+    },
+    Distortion(Slot<WaveShaperNode>),
+    Crusher {
+        node: web_audio_api::worklet::AudioWorkletNode,
+        bits: Bits,
+    },
+    Reverb {
+        convolver: ConvolverNode,
+        decay: f64,
+        pre_delay: f64,
+    },
+}
+
+/// Tone's Effect: the input to the output dry, and through the effect wet, faded by CrossFade's
+/// equal-power curve.
+struct Effect {
+    input: GainNode,
+    dry: GainNode,
+    send: GainNode,
+    ret: GainNode,
+    wet: GainNode,
+    output: GainNode,
+    inner: Inner,
+}
+
+impl Effect {
+    fn new(ctx: &AudioContext, wet: f64, inner: Inner) -> Effect {
+        let g = || ctx.create_gain();
+        let e = Effect { input: g(), dry: g(), send: g(), ret: g(), wet: g(), output: g(), inner };
+        e.input.connect(&e.dry);
+        e.input.connect(&e.send);
+        e.dry.connect(&e.output);
+        e.ret.connect(&e.wet);
+        e.wet.connect(&e.output);
+        match &e.inner {
+            Inner::Delay { delay, feedback } => {
+                e.send.connect(delay);
+                delay.connect(&e.ret);
+                e.ret.connect(feedback);
+                feedback.connect(&e.send);
+            }
+            Inner::Distortion(s) => {
+                e.send.connect(&s.pre);
+                s.post.connect(&e.ret);
+            }
+            Inner::Crusher { node, .. } => {
+                e.send.connect(node);
+                node.connect(&e.ret);
+            }
+            Inner::Reverb { convolver, .. } => {
+                e.send.connect(convolver);
+                convolver.connect(&e.ret);
+            }
+        }
+        e.set_wet(0.0, wet);
+        e
+    }
+
+    fn set_wet(&self, now: f64, fade: f64) {
+        if !fade.is_finite() {
+            return;
+        }
+        let x = fade.clamp(0.0, 1.0) * std::f64::consts::FRAC_PI_2;
+        write(self.dry.gain(), now, latch_value::math::cos(x));
+        write(self.wet.gain(), now, latch_value::math::sin(x));
+    }
+
+    fn disconnect(&self) {
+        for g in [&self.input, &self.dry, &self.send, &self.ret, &self.wet, &self.output] {
+            g.disconnect();
+        }
+        match &self.inner {
+            Inner::Delay { delay, feedback } => {
+                delay.disconnect();
+                feedback.disconnect();
+            }
+            Inner::Distortion(s) => s.disconnect(),
+            Inner::Crusher { node, .. } => node.disconnect(),
+            Inner::Reverb { convolver, .. } => convolver.disconnect(),
+        }
+    }
+}
+
+/// Tone's `exponentialApproachValueAtTime`.
+fn approach(param: &AudioParam, value: f64, time: f64, ramp: f64) {
+    let tc = latch_value::math::log(ramp + 1.0) / latch_value::math::log(200.0);
+    if !(tc > 0.0 && tc.is_finite()) {
+        param.set_value_at_time(value as f32, time);
+        return;
+    }
+    param.set_target_at_time(value as f32, time, tc);
+    param.cancel_and_hold_at_time(time + ramp * 0.9);
+    param.linear_ramp_to_value_at_time(value as f32, time + ramp);
+}
+
+/// A time Tone reads as seconds: non-finite or negative as 0.
+fn seconds(v: f64) -> f64 {
+    if v.is_finite() { v.max(0.0) } else { 0.0 }
 }
 
 fn oscillator_type(v: &Value) -> Option<OscillatorType> {
@@ -464,10 +800,124 @@ impl Audio {
                 let size = get_number(arg).or_else(|| get(arg, "size").map(to_number)).unwrap_or(1024.0);
                 Built::Waveform(tone_analyser(ctx, size as usize))
             }
-            // Sources not built yet, and the microphone: nothing comes out.
-            "Noise" | "Player" | "UserMedia" | "MediaElementSource" | "MediaStreamSource" => {
-                Built::Silent(ctx.create_gain())
+            "Filter" => {
+                let (input, output) = (ctx.create_gain(), ctx.create_gain());
+                let mut filter = ctx.create_biquad_filter();
+                filter.set_type(get(arg, "type").and_then(filter_type).unwrap_or(BiquadFilterType::Lowpass));
+                filter.frequency().set_value(get(arg, "frequency").and_then(frequency).unwrap_or(350.0) as f32);
+                filter.q().set_value(get(arg, "Q").map_or(1.0, to_number) as f32);
+                filter.gain().set_value(get(arg, "gain").map_or(0.0, to_number) as f32);
+                input.connect(&filter);
+                filter.connect(&output);
+                Built::Filter { input, filter, output }
             }
+            "PanVol" => {
+                let (p, v) = match arg {
+                    Value::Array(a) => (a.first().map_or(0.0, to_number), a.get(1).map_or(0.0, to_number)),
+                    _ => (get(arg, "pan").map_or(0.0, to_number), get(arg, "volume").map_or(0.0, to_number)),
+                };
+                let pan = ctx.create_stereo_panner();
+                pan.pan().set_value(p as f32);
+                let volume = ctx.create_gain();
+                volume.gain().set_value(db_to_gain(v) as f32);
+                pan.connect(&volume);
+                Built::PanVol { pan, volume }
+            }
+            "Panner3D" => {
+                let mut p = ctx.create_panner();
+                p.set_panning_model(match get(arg, "panningModel") {
+                    Some(Value::Str(s)) if s == "equalpower" => PanningModelType::EqualPower,
+                    _ => PanningModelType::HRTF,
+                });
+                p.set_distance_model(match get(arg, "distanceModel") {
+                    Some(Value::Str(s)) if s == "linear" => DistanceModelType::Linear,
+                    Some(Value::Str(s)) if s == "exponential" => DistanceModelType::Exponential,
+                    _ => DistanceModelType::Inverse,
+                });
+                Built::Panner(p)
+            }
+            "WaveShaper" => {
+                let curve = match arg {
+                    Value::Array(_) | Value::F32(_) => numbers(Some(arg)),
+                    _ => numbers(get(arg, "curve")),
+                };
+                Built::Shaper(Slot::new(ctx, shaper(ctx, curve)))
+            }
+            "Follower" => {
+                let smoothing = get_number(arg).or_else(|| get(arg, "smoothing").map(to_number)).unwrap_or(0.05);
+                let abs = shaper(ctx, map_curve(1024, |x| if x.abs() < 0.001 { 0.0 } else { x.abs() }));
+                let lowpass = Slot::new(ctx, one_pole(ctx, 1.0 / smoothing));
+                abs.connect(&lowpass.pre);
+                Built::Follower { abs, lowpass }
+            }
+            "AmplitudeEnvelope" => {
+                let gain = ctx.create_gain();
+                gain.gain().set_value(0.0);
+                let n = |k: &str, d: f64| get(arg, k).map_or(d, to_number);
+                Built::Envelope {
+                    gain,
+                    attack: n("attack", 0.01),
+                    decay: n("decay", 0.1),
+                    sustain: n("sustain", 1.0),
+                    release: n("release", 1.0),
+                }
+            }
+            "Compressor" => {
+                let c = ctx.create_dynamics_compressor();
+                let n = |k: &str, d: f64| get(arg, k).map_or(d, to_number) as f32;
+                c.threshold().set_value(n("threshold", -24.0));
+                c.ratio().set_value(n("ratio", 12.0));
+                c.attack().set_value(n("attack", 0.003));
+                c.release().set_value(n("release", 0.25));
+                c.knee().set_value(n("knee", 30.0));
+                Built::Compressor(c)
+            }
+            "Noise" => {
+                let kind = match arg {
+                    Value::Str(s) => s.as_str(),
+                    _ => match get(arg, "type") {
+                        Some(Value::Str(s)) => s.as_str(),
+                        _ => "white",
+                    },
+                };
+                Built::Noise { buffer: noise_buffer(kind, ctx.sample_rate()), source: None, volume: ctx.create_gain() }
+            }
+            "FeedbackDelay" => {
+                let delay = ctx.create_delay(1.0);
+                delay.delay_time().set_value(seconds(get(arg, "delayTime").map_or(0.25, to_number)) as f32);
+                let feedback = ctx.create_gain();
+                feedback.gain().set_value(get(arg, "feedback").map_or(0.125, to_number) as f32);
+                let wet = get(arg, "wet").map_or(1.0, to_number);
+                Built::Effect(Box::new(Effect::new(ctx, wet, Inner::Delay { delay, feedback })))
+            }
+            "Distortion" => {
+                let amount = get(arg, "distortion").map_or(0.4, to_number);
+                let s = Slot::new(ctx, shaper(ctx, distortion_curve(amount)));
+                let wet = get(arg, "wet").map_or(1.0, to_number);
+                Built::Effect(Box::new(Effect::new(ctx, wet, Inner::Distortion(s))))
+            }
+            "BitCrusher" => {
+                let bits: Bits = Arc::new(get(arg, "bits").map_or(4.0, to_number).to_bits().into());
+                let opts = web_audio_api::worklet::AudioWorkletNodeOptions {
+                    processor_options: Arc::clone(&bits),
+                    ..Default::default()
+                };
+                let node = web_audio_api::worklet::AudioWorkletNode::new::<Crusher>(ctx, opts);
+                let wet = get(arg, "wet").map_or(1.0, to_number);
+                Built::Effect(Box::new(Effect::new(ctx, wet, Inner::Crusher { node, bits })))
+            }
+            "Reverb" => {
+                let decay = get(arg, "decay").map_or(1.5, to_number);
+                let pre_delay = get(arg, "preDelay").map_or(0.01, to_number);
+                let mut convolver = ctx.create_convolver();
+                if let Some(b) = reverb_buffer(decay, pre_delay, ctx.sample_rate()) {
+                    convolver.set_buffer(b);
+                }
+                let wet = get(arg, "wet").map_or(1.0, to_number);
+                Built::Effect(Box::new(Effect::new(ctx, wet, Inner::Reverb { convolver, decay, pre_delay })))
+            }
+            // Sources not built yet, and the microphone: nothing comes out.
+            "Player" | "UserMedia" | "MediaElementSource" | "MediaStreamSource" => Built::Silent(ctx.create_gain()),
             // Everything else passes what it's fed through, for now.
             _ => Built::Gain(ctx.create_gain()),
         };
@@ -575,6 +1025,100 @@ impl Audio {
             }
             (Built::Oscillator { volume, .. }, "volume") => write(volume.gain(), now, db_to_gain(to_number(value))),
             (Built::Meter { smoothing, .. }, "smoothing") => *smoothing = to_number(value),
+            (Built::Filter { filter, .. }, "type") => {
+                if let Some(t) = filter_type(value) {
+                    filter.set_type(t);
+                }
+            }
+            (Built::Filter { filter, .. }, "frequency") => {
+                if let Some(hz) = frequency(value) {
+                    write(filter.frequency(), now, hz);
+                }
+            }
+            (Built::Filter { filter, .. }, "Q") => write(filter.q(), now, to_number(value)),
+            (Built::Filter { filter, .. }, "gain") => write(filter.gain(), now, to_number(value)),
+            (Built::PanVol { pan, .. }, "pan") => write(pan.pan(), now, to_number(value)),
+            (Built::PanVol { volume, .. }, "volume") | (Built::Noise { volume, .. }, "volume") => {
+                write(volume.gain(), now, db_to_gain(to_number(value)));
+            }
+            (Built::Panner(p), "positionX") => write(p.position_x(), now, to_number(value)),
+            (Built::Panner(p), "positionY") => write(p.position_y(), now, to_number(value)),
+            (Built::Panner(p), "positionZ") => write(p.position_z(), now, to_number(value)),
+            (Built::Panner(p), "refDistance") => {
+                let v = to_number(value);
+                if v.is_finite() && v >= 0.0 {
+                    p.set_ref_distance(v);
+                }
+            }
+            (Built::Panner(p), "rolloffFactor") => {
+                let v = to_number(value);
+                if v.is_finite() && v >= 0.0 {
+                    p.set_rolloff_factor(v);
+                }
+            }
+            (Built::Panner(p), "panningModel") => {
+                if let Value::Str(s) = value {
+                    p.set_panning_model(if s == "equalpower" {
+                        PanningModelType::EqualPower
+                    } else {
+                        PanningModelType::HRTF
+                    });
+                }
+            }
+            (Built::Shaper(s), "curve") => {
+                if let Some(ctx) = &self.ctx {
+                    s.replace(shaper(ctx, numbers(Some(value))));
+                }
+            }
+            (Built::Follower { lowpass, .. }, "smoothing") => {
+                if let Some(ctx) = &self.ctx {
+                    lowpass.replace(one_pole(ctx, 1.0 / to_number(value)));
+                }
+            }
+            (Built::Envelope { attack, .. }, "attack") => *attack = to_number(value),
+            (Built::Envelope { decay, .. }, "decay") => *decay = to_number(value),
+            (Built::Envelope { sustain, .. }, "sustain") => *sustain = to_number(value),
+            (Built::Envelope { release, .. }, "release") => *release = to_number(value),
+            (Built::Compressor(c), k) => {
+                let param = match k {
+                    "threshold" => c.threshold(),
+                    "ratio" => c.ratio(),
+                    "attack" => c.attack(),
+                    "release" => c.release(),
+                    "knee" => c.knee(),
+                    _ => return,
+                };
+                write(param, now, to_number(value));
+            }
+            (Built::Effect(e), "wet") => e.set_wet(now, to_number(value)),
+            (Built::Effect(e), k) => {
+                let v = to_number(value);
+                match (&mut e.inner, k) {
+                    (Inner::Delay { delay, .. }, "delayTime") => write(delay.delay_time(), now, seconds(v)),
+                    (Inner::Delay { feedback, .. }, "feedback") => write(feedback.gain(), now, v),
+                    (Inner::Distortion(s), "distortion") => {
+                        if let Some(ctx) = &self.ctx {
+                            s.replace(shaper(ctx, distortion_curve(v)));
+                        }
+                    }
+                    (Inner::Crusher { bits, .. }, "bits") => {
+                        bits.store(v.to_bits(), std::sync::atomic::Ordering::Relaxed)
+                    }
+                    (Inner::Reverb { convolver, decay, pre_delay }, "decay" | "preDelay") => {
+                        if k == "decay" {
+                            *decay = v
+                        } else {
+                            *pre_delay = v
+                        }
+                        if let Some(b) =
+                            self.ctx.as_ref().and_then(|c| reverb_buffer(*decay, *pre_delay, c.sample_rate()))
+                        {
+                            convolver.set_buffer(b);
+                        }
+                    }
+                    _ => {}
+                }
+            }
             (Built::Fft { analyser, .. }, "smoothing") => {
                 let v = to_number(value);
                 if (0.0..=1.0).contains(&v) {
@@ -586,10 +1130,63 @@ impl Audio {
     }
 
     pub(crate) fn call(&mut self, node: &str, method: &str) {
+        let now = self.time();
+        let Some(ctx) = self.ctx.as_ref() else { return };
         let Some(n) = self.nodes.get_mut(node) else { return };
         let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match (n, method) {
             (Built::Oscillator { osc, .. }, "start") => osc.start(),
             (Built::Oscillator { osc, .. }, "stop") => osc.stop(),
+            (Built::Noise { buffer: Some(b), source, volume }, "start") => {
+                if let Some(mut s) = source.take() {
+                    s.stop();
+                }
+                let mut s = ctx.create_buffer_source();
+                s.set_buffer(b.clone());
+                s.set_loop(true);
+                s.connect(volume);
+                s.start();
+                *source = Some(s);
+            }
+            (Built::Noise { source, .. }, "stop") => {
+                if let Some(mut s) = source.take() {
+                    s.stop();
+                }
+            }
+            // Tone's Envelope: a linear attack to 1 (shortened by what's already there), an
+            // exponential approach to the sustain, an exponential approach to 0 on release.
+            (Built::Envelope { gain, attack, decay, sustain, .. }, "triggerAttack") => {
+                let p = gain.gain();
+                let current = f64::from(p.value());
+                let mut attack = seconds(*attack);
+                if current > 0.0 && attack > 0.0 {
+                    attack *= 1.0 - current;
+                }
+                p.cancel_and_hold_at_time(now);
+                if attack < 1.0 / f64::from(ctx.sample_rate()) {
+                    p.set_value_at_time(1.0, now);
+                } else {
+                    p.set_value_at_time(current as f32, now);
+                    p.linear_ramp_to_value_at_time(1.0, now + attack);
+                }
+                let sustain = if sustain.is_finite() { sustain.clamp(0.0, 1.0) } else { 1.0 };
+                if *decay > 0.0 && sustain < 1.0 {
+                    approach(p, sustain, now + attack, seconds(*decay));
+                }
+            }
+            (Built::Envelope { gain, release, .. }, "triggerRelease") => {
+                let p = gain.gain();
+                let current = f64::from(p.value());
+                if current > 0.0 {
+                    p.cancel_and_hold_at_time(now);
+                    let release = seconds(*release);
+                    if release < 1.0 / f64::from(ctx.sample_rate()) {
+                        p.set_value_at_time(0.0, now);
+                    } else {
+                        p.set_value_at_time(current as f32, now);
+                        approach(p, 0.0, now, release);
+                    }
+                }
+            }
             _ => {}
         }));
     }
@@ -609,6 +1206,18 @@ impl Audio {
                         volume.disconnect();
                     }
                     Built::Signal(mut s) => s.stop(),
+                    Built::Filter { input, filter, .. } => {
+                        input.disconnect();
+                        filter.disconnect();
+                    }
+                    Built::PanVol { pan, .. } => pan.disconnect(),
+                    Built::Shaper(s) => s.disconnect(),
+                    Built::Follower { abs, lowpass } => {
+                        abs.disconnect();
+                        lowpass.disconnect();
+                    }
+                    Built::Noise { source: Some(mut s), .. } => s.stop(),
+                    Built::Effect(e) => e.disconnect(),
                     _ => {}
                 }
             }));
@@ -645,6 +1254,8 @@ impl Audio {
                 out.resize(n, f64::NEG_INFINITY);
                 out
             }
+            Built::Envelope { gain, .. } => vec![f64::from(gain.gain().value()); n.max(1)],
+            Built::Compressor(c) => vec![f64::from(c.reduction()); n.max(1)],
             Built::Waveform(a) | Built::Analyser(a) => {
                 let mut buf = vec![0f32; n];
                 a.get_float_time_domain_data(&mut buf);
@@ -687,6 +1298,22 @@ mod tests {
         assert_eq!(note_frequency("H4"), None);
         assert_eq!(frequency(&Value::Num(220.0)), Some(220.0));
         assert_eq!(frequency(&Value::Str("x".into())), None);
+    }
+
+    #[test]
+    fn curves_and_impulses_are_made_as_tone_makes_them() {
+        // Tone's Distortion at 0.4: k 40, the last point (x 1) is 43 · 20° / (π + 40).
+        let c = distortion_curve(0.4);
+        assert_eq!(c.len(), 4096);
+        let want = 43.0 * 20.0 * std::f64::consts::PI / 180.0 / (std::f64::consts::PI + 40.0);
+        assert!((f64::from(c[4095]) - want).abs() < 1e-6);
+        assert_eq!(c[2047], 0.0);
+        // 1.5 s of decay after 0.01 s of silence.
+        let ir = reverb_buffer(1.5, 0.01, 48000.0).unwrap();
+        assert_eq!(ir.length(), 72480);
+        assert!(ir.get_channel_data(0)[..480].iter().all(|&x| x == 0.0));
+        assert!(ir.get_channel_data(0)[480..2000].iter().any(|&x| x.abs() > 0.1));
+        assert!(noise_buffer("bogus", 48000.0).is_none());
     }
 
     #[test]
