@@ -421,7 +421,9 @@ export class FakeGfx {
         this.log(['gfxImage', texture, { w, h, image }])
         return texture
       }
-      if (isFakeVideo(source) && name) {
+      // A camera's (the owner's name given) or a file's (Video Player's: none, the renderer's '').
+      if (isFakeVideo(source)) {
+        name ??= ''
         const n = (this.videos.get(name) ?? 0) + 1
         this.videos.set(name, n)
         const [w, h] = fakeVideoSize(source)

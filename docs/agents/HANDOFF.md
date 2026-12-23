@@ -6,12 +6,12 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
-## 2026-12-23 (night): FFmpeg, Record Video, Record Audio, Screen Capture, Text to Image, the two Segment nodes, Audio to MIDI, Split Stems, Location and Phone Motion native; every shipped flow replays (branch `rust-rework`)
+## 2026-12-23 (night): FFmpeg, Record Video, Record Audio, Screen Capture, Text to Image, the two Segment nodes, Audio to MIDI, Split Stems, Video Player, Location and Phone Motion native; every shipped flow replays (branch `rust-rework`)
 
-**State.** 403 of 408 node types native (Record Audio, Screen Capture, Text to Image, Segment Anything, Segment Everything, Audio to MIDI and Split Stems are new, below), and all 111 shipped flows replay exactly (new: GIF Maker,
+**State.** 404 of 408 node types native (Record Audio, Screen Capture, Text to Image, Segment Anything, Segment Everything, Audio to MIDI, Split Stems and Video Player are new, below), and all 111 shipped flows replay exactly (new: GIF Maker,
 Record → Delay → Stop → Convert to GIF → Save and Probe; Merry Main Street and Cookie Clash, on
-the three.js bridge below). `native/flows-waiting.json` is empty. 5 nodes left: Video Player,
-CLASP Video Send and Receive, the emulator and Agent, none of which a shipped flow needs.
+the three.js bridge below). `native/flows-waiting.json` is empty. 4 nodes left: CLASP Video
+Send and Receive, the emulator and Agent, none of which a shipped flow needs.
 
 **Location, Texture Display, Phone Motion** (040958f5, 4884bbe0): Location on `Net::geo_*` (no
 host by default), Texture Display's preview the texture last drawn (at most 30 a second), Phone
@@ -114,6 +114,24 @@ Tone does. 3 stories plus the grid, 993 frames exact; sabotaging the cancel and 
 channel's cut and fill both failed. Natively the four start at once rather than 0.05 s ahead (the
 fake logs no start time, and a host starts them in one batch). Every node's recordings were made
 again after the fake changes and replay exactly.
+
+**Video Player** (`latch-gfx/src/video_player.rs`) plays a file in a `<video>` on new
+`Net::video_*` calls: `video_open(url, props)` gives the element's number (counted with the
+cameras' streams, so its handle is `video#<n>`), `video_state` answers paused, time, length,
+readiness and size, and `video_play`/`video_pause`/`video_set`/`video_close` act on it. The node
+keeps the element's properties itself (the TS reads them back from the element), uploads each
+frame through `Gfx::video_texture` with no owner (`texture#/video<n>`, the renderer's), and routes
+the sound as `MediaElementSource` → Gain → master once there's an audio graph, the element then at
+full level and the Gain at the volume (through `setParam`'s same-value check). The fake `<video>`
+in tests/helpers/fakeCamera.ts now plays files: a story says what a URL is (`{ videoFile: [url,
+[seconds, w, h]] }` or `null` to fail) and when time passes (`{ videoPlayed: s }`, at its rate,
+looping or ending paused); loads (`videoLoaded`/`videoFailed`) and ticks (`videoTick`) are logged
+as events, and `videoOpen`/`videoSet`/`videoCall`/`videoClose` as calls. fakeAudio's raw context
+has `createMediaElementSource`, and fakeGfx names an unnamed video texture `''`. 2 stories plus
+the grid, 1156 frames exact; sabotaging the route's remaking for a new element and the seek's wait
+for the clip's length both failed. The nodes whose recordings hold a `<video>` (Webcam, the
+MediaPipe nodes, Screen Capture and others) were recorded again and replay exactly. No host plays
+files yet: `video_open` gives `None` by default and the node then shows nothing.
 
 Also: Texture Display's registry entry now says it has no outputs (the full gates' registry test
 failed on it, and cargo stopped there: the gates now run cargo with `--no-fail-fast`). Record

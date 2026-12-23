@@ -23,10 +23,6 @@
     "emulator": {
       "waits": "emulator",
       "why": "EmulatorJS cores (GPL)"
-    },
-    "video-player": {
-      "waits": "ffmpeg",
-      "why": "media encode or decode (MediaRecorder, <video>)"
     }
   }
 }

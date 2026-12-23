@@ -39,7 +39,7 @@ cargo, and don't touch the vectors.
 - Read first: `docs/agents/HANDOFF.md` (top entries, 2026-12-20),
   `docs/agents/plans/RUST_REMAINING_2026-12-15.md` (counts by category) and
   `docs/agents/plans/RUST_LAST_62_2026-12-19.md` (what each remaining group runs on).
-- 403 of 408 nodes are ported and all 111 shipped flows run natively (2026-12-23; the Village
+- 404 of 408 nodes are ported and all 111 shipped flows run natively (2026-12-23; the Village
   flows on the Function node's three.js bridge, `latch-code/src/three.rs`). The coverage test
   prints the live counts. Everything that
   needs no decision from him is done: OpenCV in pure Rust (`latch-cv`), the avatars on his crates
@@ -75,8 +75,8 @@ browser only; one-maintainer open source is fine; the app stays non-commercial. 
    `record_*`, the audio graph's PCM tap), which completed GIF Maker, the last flow that waited
    on nodes; Location, Phone Motion and Texture Display are done too. The hosts behind them (a
    bundled FFmpeg, a real encoder) aren't built. Screen Capture is done on `Net::display_*`
-   (its ScreenCaptureKit host isn't built). Left: Video Player, CLASP Video Send/Receive, the
-   emulator, Agent.
+   (its ScreenCaptureKit host isn't built). Video Player is done on `Net::video_*` (no host
+   plays files yet). Left: CLASP Video Send/Receive, the emulator, Agent.
 A model node gets two checks: its logic replayed exactly against a recorder fake's answers, and
 the native model against the browser's within a tolerance (a Chrome harness). This Mac is macOS
 12.7: macOS 14+ routes build here but can't run.

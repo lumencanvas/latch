@@ -278,6 +278,11 @@ pub struct RecordedNet {
     /// that the node hasn't heard of yet.
     displays_live: std::collections::BTreeSet<u32>,
     displays_ended: std::collections::BTreeSet<u32>,
+    /// The `videoOpen`s the frame recorded, answered in order; the video files open, as the fake
+    /// plays them; and a flow's own numbering of them (nothing recorded).
+    videos_expected: VecDeque<J>,
+    videos: HashMap<u32, latch_core::net::VideoFile>,
+    videos_made: u32,
     /// Whether anything is recorded at all. A flow has nothing: its camera is 640 × 480, and its
     /// Store has no database (each read fails), as the recorder's.
     scripted: bool,
@@ -692,6 +697,7 @@ impl RecordedNet {
         self.windows_expected = calls.iter().filter(|c| c[0] == "outputWindowOpen").cloned().collect();
         self.cams_expected = calls.iter().filter(|c| c[0] == "camOpen").cloned().collect();
         self.displays_expected = calls.iter().filter(|c| c[0] == "displayOpen").cloned().collect();
+        self.videos_expected = calls.iter().filter(|c| c[0] == "videoOpen").cloned().collect();
         self.scripted = true;
         self.gfx_expected =
             calls.iter().filter(|c| c[0].as_str().is_some_and(|n| n.starts_with("gfx"))).cloned().collect();
@@ -973,6 +979,22 @@ impl RecordedNet {
                 self.camera_fps = Some(fps.as_f64().expect("a frame rate"));
             } else if e.get("display").is_some() || e.get("displayFail").is_some() {
                 // What the shares answer is in each ask's recorded outcome (`displayOpen`).
+            } else if let Some(v) = e.get("videoLoaded") {
+                // A file opened in the last frame loaded: its length and size, a frame ready.
+                let at = |i: usize| v[i].as_f64().expect("a number");
+                if let Some(f) = self.videos.get_mut(&(at(0) as u32)) {
+                    f.duration = at(1);
+                    f.width = at(2) as u32;
+                    f.height = at(3) as u32;
+                    f.ready = 4;
+                }
+            } else if e.get("videoFailed").is_some() {
+                // It stays as it opened: nothing to show.
+            } else if let Some(v) = e.get("videoTick") {
+                if let Some(f) = self.videos.get_mut(&(v[0].as_f64().expect("a number") as u32)) {
+                    f.time = v[1].as_f64().expect("a time");
+                    f.paused = v[2].as_bool().expect("paused");
+                }
             } else if let Some(n) = e.get("displayEnd") {
                 // A share's own Stop sharing (the story's `displayEnded`), as the fake logs it.
                 let n = index(n) as u32;
@@ -2650,6 +2672,58 @@ impl Net for RecordedNet {
                 Ok(latch_core::net::Display { stream, surface, audio: a[4].truthy() })
             }
             Ok(other) => panic!("a recorded share, got {other:?}"),
+        }
+    }
+
+    fn video_open(&mut self, url: &str, props: &latch_core::net::VideoProps) -> Option<u32> {
+        let n = match self.videos_expected.pop_front() {
+            Some(c) => c[1].as_f64().expect("a video's number") as u32,
+            None => {
+                self.videos_made += 1;
+                1000 + self.videos_made
+            }
+        };
+        let logged = obj(vec![
+            ("loop", Value::Bool(props.looping)),
+            ("playbackRate", Value::Num(props.rate)),
+            ("volume", Value::Num(props.volume)),
+            ("muted", Value::Bool(props.muted)),
+        ]);
+        self.call("videoOpen", [Value::Num(n.into()), url.into(), logged]);
+        self.videos.insert(n, latch_core::net::VideoFile::LOADING);
+        Some(n)
+    }
+
+    fn video_close(&mut self, video: u32) {
+        if self.videos.remove(&video).is_some() {
+            self.call("videoClose", [Value::Num(video.into())]);
+        }
+    }
+
+    fn video_state(&mut self, video: u32) -> latch_core::net::VideoFile {
+        self.videos.get(&video).copied().unwrap_or(latch_core::net::VideoFile::LOADING)
+    }
+
+    fn video_play(&mut self, video: u32) {
+        if let Some(f) = self.videos.get_mut(&video) {
+            f.paused = false;
+            self.call("videoCall", [Value::Num(video.into()), "play".into()]);
+        }
+    }
+
+    fn video_pause(&mut self, video: u32) {
+        if let Some(f) = self.videos.get_mut(&video) {
+            f.paused = true;
+            self.call("videoCall", [Value::Num(video.into()), "pause".into()]);
+        }
+    }
+
+    fn video_set(&mut self, video: u32, what: &str, value: &Value) {
+        if let Some(f) = self.videos.get_mut(&video) {
+            if what == "currentTime" {
+                f.time = latch_value::number::to_number(value);
+            }
+            self.call("videoSet", [Value::Num(video.into()), what.into(), value.clone()]);
         }
     }
 

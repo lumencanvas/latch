@@ -881,6 +881,12 @@ function makeContext(fake: FakeAudio): object {
       fake.log(['audioNew', n.name, 'MediaStreamSource', (stream as unknown as { [HANDLE]?: string })[HANDLE] ?? null])
       return n
     },
+    /** A `<video>`'s sound as a node (Video Player's): logged with the element's handle (`video#<n>`). */
+    createMediaElementSource(element: HTMLMediaElement) {
+      const n = new FakeAudioNode(fake, fake.next())
+      fake.log(['audioNew', n.name, 'MediaElementSource', (element as unknown as { [HANDLE]?: string })[HANDLE] ?? null])
+      return n
+    },
     /** A stream of what is connected to it (AudioBufferService listening to a Tone node). */
     createMediaStreamDestination() {
       const n = new FakeAudioNode(fake, fake.next())

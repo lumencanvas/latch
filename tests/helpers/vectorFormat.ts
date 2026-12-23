@@ -264,6 +264,16 @@ export type NetEvent =
   | { camFps: number }
   /** A story's own `<video>` (`{ $video: [w, h] }`) made: its stream's number and size. */
   | { videoMade: [number, number, number] }
+  /** What a video file's URL plays as (tests/helpers/fakeCamera.ts): its length in seconds and
+   *  size, or null for one that fails to load. Not logged: the loads are. */
+  | { videoFile: [string, [number, number, number] | null] }
+  /** This many seconds of playing pass for every video file playing (not logged: the ticks are). */
+  | { videoPlayed: number }
+  /** Logged, not scripted: file video n loaded (its length and size), or failed to. */
+  | { videoLoaded: [number, number, number, number] }
+  | { videoFailed: number }
+  /** Logged, not scripted: file video n played on to this time, and whether it's paused now. */
+  | { videoTick: [number, number, boolean] }
   /** The MediaPipe service's loads landed before this frame, this many: logged by the fake, never scripted. */
   | { mpLanded: number }
   /** The OpenCV service's answers to the last frame landed, this many (a load's among them):
@@ -714,6 +724,13 @@ export type NetCall =
    *  the boxes answered or the error. */
   | ['aiDetect', number, 'yolo' | 'objects', string, unknown, unknown, string, number, number, unknown]
   | ['aiInfer', number, string, string, string, unknown[], unknown]
+  /** A `<video>` given a file (tests/helpers/fakeCamera.ts): its number, the URL and the properties
+   *  set before (`loop`, `playbackRate`, `volume`, `muted`); closed as its `src` is emptied; its
+   *  `play()` or `pause()`; a property or `currentTime` written. */
+  | ['videoOpen', number, string, { loop: boolean; playbackRate: number; volume: number; muted: boolean }]
+  | ['videoClose', number]
+  | ['videoCall', number, 'play' | 'pause']
+  | ['videoSet', number, string, unknown]
   /** Worker call `n` cancelled (Split Stems' separation, aborted on Stop and deletion). */
   | ['aiCancel', number]
   /** Silero asked (tests/helpers/fakeAi.ts): its number, the stream (by first use in the case), the

@@ -793,6 +793,28 @@ pub trait Net: Send {
     }
     /// A shared screen's tracks stopped (`track.stop()` on each).
     fn display_close(&mut self, _display: u32) {}
+
+    // ── Video files (Video Player's `<video>`) ─────────────────────────────────────────────────
+
+    /// A `<video>` given `url` as its `src`, with what was written to it before: its number,
+    /// counted with the cameras' streams (its handle `video#<n>`, [`Camera::video`]). It loads
+    /// after the frame. `None` from a host that can't play files.
+    fn video_open(&mut self, _url: &str, _props: &VideoProps) -> Option<u32> {
+        None
+    }
+    /// Its `src` emptied: closed.
+    fn video_close(&mut self, _video: u32) {}
+    /// How it's playing now: paused, where, how long, how ready and its size.
+    fn video_state(&mut self, _video: u32) -> VideoFile {
+        VideoFile::LOADING
+    }
+    /// `play()`: playing from now (before it loads too, as a browser's).
+    fn video_play(&mut self, _video: u32) {}
+    /// `pause()`.
+    fn video_pause(&mut self, _video: u32) {}
+    /// A property written, as the element holds it: `loop` or `muted` (booleans), `playbackRate`
+    /// or `volume` (numbers), or `currentTime` (a seek).
+    fn video_set(&mut self, _video: u32, _what: &str, _value: &Value) {}
     /// Whether a share ended by itself since last asked (the browser's or the system's own Stop
     /// sharing, its video track's `ended`).
     fn display_ended(&mut self, _display: u32) -> bool {
@@ -1418,6 +1440,36 @@ impl Camera {
     pub fn video(&self) -> Value {
         Value::Opaque(format!("handle:video#{}", self.n))
     }
+}
+
+/// What a `<video>` was given before its file ([`Net::video_open`]): `loop`, `playbackRate`,
+/// `volume` and `muted` as the element holds them.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct VideoProps {
+    pub looping: bool,
+    pub rate: f64,
+    pub volume: f64,
+    pub muted: bool,
+}
+
+/// How a video file plays ([`Net::video_state`]).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct VideoFile {
+    pub paused: bool,
+    /// `currentTime`, in seconds.
+    pub time: f64,
+    /// `duration`: NaN until it loads.
+    pub duration: f64,
+    /// `readyState`: 0 nothing yet, 1 its length and size known, 2 and up a frame to show.
+    pub ready: u8,
+    pub width: u32,
+    pub height: u32,
+}
+
+impl VideoFile {
+    /// Opened, not loaded (or failed to).
+    pub const LOADING: VideoFile =
+        VideoFile { paused: true, time: 0.0, duration: f64::NAN, ready: 0, width: 0, height: 0 };
 }
 
 /// A shared screen ([`Net::display_open`]): its stream, numbered with the cameras' and played in a

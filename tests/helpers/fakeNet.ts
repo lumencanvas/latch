@@ -573,6 +573,8 @@ export class FakeNet {
       ask.resolve(url)
       for (let i = 0; i < 10; i++) await this.clockedAsync(() => Promise.resolve())
     }
+    // Video files opened in the last frame: loaded (or failed) since.
+    this.cameras.landFiles()
     // Store's reads from the last frame too.
     for (const ask of this.rowAsks.splice(0)) {
       if (this.rowsOff) {

@@ -15,6 +15,15 @@
  * Its `currentTime` is the camera's newest frame: cameras deliver 30 a second on the recorders'
  * clock (`setCameraClock`, the frame's time), or as many as a story says (`{ camFps: n }`), so it
  * stands still between two of them.
+ *
+ * A `<video>` given a `src` plays a file (Video Player's): it's opened then, numbered with the
+ * streams (`video#<n>`) and logged with the properties set before (`videoOpen`), and loads before
+ * the next frame as the story says what the URL is (`{ videoFile: [url, [seconds, w, h]] }`, or
+ * `null` for one that fails; `videoLoaded`, `videoFailed`), its `readyState` then 4. It plays on
+ * as a story says time passes (`{ videoPlayed: seconds }`, at its rate; looping, or ending
+ * paused), each playing file's time and pause logged after (`videoTick`). Its `play()`,
+ * `pause()`, `currentTime` and properties written are logged as they're called (`videoCall`,
+ * `videoSet`), and an empty `src` closes it (`videoClose`).
  */
 import type { NetCall, NetEvent } from './vectorFormat'
 
@@ -118,15 +127,52 @@ class FakeDisplayStream extends FakeStream {
 /** The stream a `<video>` plays, if it's one of the fake's. */
 const videoStream = new WeakMap<HTMLVideoElement, FakeStream>()
 
-/** Whether `v` is a `<video>` playing a fake camera's stream. */
-export function isFakeVideo(v: unknown): v is HTMLVideoElement {
-  return typeof v === 'object' && v !== null && videoStream.has(v as HTMLVideoElement)
+/** A file a `<video>` plays, as the fake plays it. */
+interface FileVideo {
+  n: number
+  url: string
+  paused: boolean
+  time: number
+  /** NaN until it loads. */
+  duration: number
+  ready: number
+  w: number
+  h: number
+  open: boolean
+}
+const videoFile = new WeakMap<HTMLVideoElement, FileVideo>()
+
+/** A media element's properties as written (happy-dom's don't hold them), with the defaults. */
+interface MediaProps {
+  loop: boolean
+  playbackRate: number
+  volume: number
+  muted: boolean
+}
+const mediaProps = new WeakMap<HTMLVideoElement, MediaProps>()
+const propsOf = (v: HTMLVideoElement): MediaProps => {
+  let p = mediaProps.get(v)
+  if (!p) mediaProps.set(v, (p = { loop: false, playbackRate: 1, volume: 1, muted: false }))
+  return p
 }
 
-/** A `<video>`'s size as the camera gives it (0 × 0 with no stream). */
+/** The cameras of the case: a file's `<video>` is numbered with their streams and logged there. */
+let active: FakeCameras | null = null
+const activate = (cameras: FakeCameras): void => {
+  active = cameras
+}
+
+/** Whether `v` is a `<video>` playing a fake camera's stream or a file of the story's. */
+export function isFakeVideo(v: unknown): v is HTMLVideoElement {
+  return typeof v === 'object' && v !== null && (videoStream.has(v as HTMLVideoElement) || !!videoFile.get(v as HTMLVideoElement)?.open)
+}
+
+/** A `<video>`'s size as the camera or the file gives it (0 × 0 with neither, or a file loading). */
 export function fakeVideoSize(v: HTMLVideoElement): [number, number] {
   const s = videoStream.get(v)
-  return s ? [s.width, s.height] : [0, 0]
+  if (s) return [s.width, s.height]
+  const f = videoFile.get(v)
+  return f?.open ? [f.w, f.h] : [0, 0]
 }
 
 const ideal = (v: unknown): unknown => (typeof v === 'object' && v !== null && 'ideal' in v ? (v as { ideal: unknown }).ideal : v)
@@ -153,12 +199,83 @@ export class FakeCameras {
     private readonly log: (c: NetCall) => void,
     /** What a story's `<video>` is, as made (`videoMade`): its handle alone doesn't say its size. */
     private readonly made: (e: NetEvent) => void = () => {},
-  ) {}
+  ) {
+    activate(this)
+  }
 
   /** A story's own `<video>`s (`{ $video: [w, h] }`), one per size. */
   private videos = new Map<string, HTMLVideoElement>()
+  /** What each URL plays as (`videoFile`): its length and size, or null for one that fails. */
+  private files = new Map<string, [number, number, number] | null>()
+  /** The files opened, in order; and those opened since the last frame, loading. */
+  private opened: FileVideo[] = []
+  private loading: FileVideo[] = []
+
+  /** A `<video>` given `url` as its `src`: opened, to load before the next frame. */
+  openFile(el: HTMLVideoElement, url: string): void {
+    const v: FileVideo = { n: ++this.n, url, paused: true, time: 0, duration: NaN, ready: 0, w: 0, h: 0, open: true }
+    videoFile.set(el, v)
+    ;(el as unknown as { [k: symbol]: string })[HANDLE] = `video#${v.n}`
+    this.log(['videoOpen', v.n, url, { ...propsOf(el) }])
+    this.opened.push(v)
+    this.loading.push(v)
+    this.elements.set(v, el)
+  }
+
+  /** A file's `<video>` called or written (`videoCall`, `videoSet`). */
+  noteFile(call: NetCall): void {
+    this.log(call)
+  }
+
+  /** Its `src` emptied (or set again): closed. */
+  closeFile(el: HTMLVideoElement): void {
+    const v = videoFile.get(el)
+    if (!v?.open) return
+    v.open = false
+    delete (el as unknown as { [k: symbol]: string })[HANDLE]
+    this.log(['videoClose', v.n])
+  }
+
+  /** Before a frame: the files opened in the last one loaded (a frame ready) or failed. */
+  landFiles(): void {
+    for (const v of this.loading.splice(0)) {
+      if (!v.open) continue
+      const f = this.files.get(v.url)
+      if (f) {
+        ;[v.duration, v.w, v.h] = f
+        v.ready = 4
+        this.made({ videoLoaded: [v.n, ...f] })
+      } else this.made({ videoFailed: v.n })
+    }
+  }
+
+  /** `seconds` of playing: each loaded file playing moves on at its rate, looping or ending paused. */
+  private played(seconds: number, propsFor: (v: FileVideo) => MediaProps): void {
+    for (const v of this.opened) {
+      if (!v.open || v.ready < 1 || v.paused) continue
+      const p = propsFor(v)
+      let t = v.time + seconds * p.playbackRate
+      if (t >= v.duration) {
+        if (p.loop && v.duration > 0) t %= v.duration
+        else {
+          t = v.duration
+          v.paused = true
+        }
+      }
+      v.time = t
+      this.made({ videoTick: [v.n, v.time, v.paused] })
+    }
+  }
+
+  /** The element each file plays in, for its properties. */
+  private elements = new Map<FileVideo, HTMLVideoElement>()
 
   reset(): void {
+    activate(this)
+    this.files.clear()
+    this.opened = []
+    this.loading = []
+    this.elements.clear()
     this.size = null
     this.fail = null
     this.display = null
@@ -190,6 +307,8 @@ export class FakeCameras {
     else if ('camFps' in e) cameraFps = e.camFps
     else if ('display' in e) this.display = e.display
     else if ('displayFail' in e) this.displayFail = e.displayFail
+    else if ('videoFile' in e) this.files.set(e.videoFile[0], e.videoFile[1])
+    else if ('videoPlayed' in e) this.played(e.videoPlayed, (v) => propsOf(this.elements.get(v)!))
     else if ('displayEnded' in e) {
       // Logged as each live share ends, before what its `ended` listeners do.
       for (const d of this.displays.splice(0).filter((d) => d.active)) {
@@ -245,7 +364,7 @@ export class FakeCameras {
  */
 export function installFakeVideo(): () => void {
   const proto = HTMLVideoElement.prototype
-  const keys = ['srcObject', 'play', 'videoWidth', 'videoHeight', 'width', 'height', 'readyState', 'currentTime'] as const
+  const keys = ['srcObject', 'play', 'videoWidth', 'videoHeight', 'width', 'height', 'readyState', 'currentTime', 'src', 'pause', 'paused', 'duration', 'load', 'loop', 'playbackRate', 'volume', 'muted'] as const
   const saved = keys.map((k) => [k, Object.getOwnPropertyDescriptor(proto, k) ?? Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, k)] as const)
   const sources = new WeakMap<HTMLVideoElement, unknown>()
   Object.defineProperty(proto, 'srcObject', {
@@ -265,7 +384,19 @@ export function installFakeVideo(): () => void {
       }
     },
   })
-  Object.defineProperty(proto, 'play', { configurable: true, writable: true, value: () => Promise.resolve() })
+  // A file's `<video>` plays at once (its `play()` before it loads too, as a browser's).
+  Object.defineProperty(proto, 'play', {
+    configurable: true,
+    writable: true,
+    value(this: HTMLVideoElement) {
+      const f = videoFile.get(this)
+      if (f?.open) {
+        f.paused = false
+        active?.noteFile(['videoCall', f.n, 'play'])
+      }
+      return Promise.resolve()
+    },
+  })
   Object.defineProperty(proto, 'videoWidth', { configurable: true, get(this: HTMLVideoElement) { return fakeVideoSize(this)[0] } })
   Object.defineProperty(proto, 'videoHeight', { configurable: true, get(this: HTMLVideoElement) { return fakeVideoSize(this)[1] } })
   // A camera's `<video>` has no width or height attribute, which the properties reflect: 0 (a
@@ -282,18 +413,84 @@ export function installFakeVideo(): () => void {
       },
     })
   }
-  Object.defineProperty(proto, 'readyState', { configurable: true, get(this: HTMLVideoElement) { return videoStream.has(this) ? 4 : 0 } })
+  Object.defineProperty(proto, 'readyState', {
+    configurable: true,
+    get(this: HTMLVideoElement) {
+      const f = videoFile.get(this)
+      return videoStream.has(this) ? 4 : f?.open ? f.ready : 0
+    },
+  })
   // A camera's newest frame; any other video (a file playing) keeps happy-dom's own.
   const time = saved.find(([k]) => k === 'currentTime')?.[1]
   Object.defineProperty(proto, 'currentTime', {
     configurable: true,
     get(this: HTMLVideoElement) {
+      const f = videoFile.get(this)
+      if (f?.open) return f.time
       return videoStream.has(this) ? cameraTime() : (time?.get?.call(this) as number | undefined) ?? 0
     },
     set(this: HTMLVideoElement, v: number) {
-      if (!videoStream.has(this)) time?.set?.call(this, v)
+      const f = videoFile.get(this)
+      if (f?.open) {
+        f.time = Number(v)
+        active?.noteFile(['videoSet', f.n, 'currentTime', f.time])
+      } else if (!videoStream.has(this)) time?.set?.call(this, v)
     },
   })
+  // A file: set opens it (while a fake's cameras are about), emptied closes it.
+  const urls = new WeakMap<HTMLVideoElement, string>()
+  Object.defineProperty(proto, 'src', {
+    configurable: true,
+    get(this: HTMLVideoElement) {
+      return urls.get(this) ?? ''
+    },
+    set(this: HTMLVideoElement, url: string) {
+      urls.set(this, String(url))
+      active?.closeFile(this)
+      if (url && active) active.openFile(this, String(url))
+    },
+  })
+  Object.defineProperty(proto, 'load', { configurable: true, writable: true, value() {} })
+  Object.defineProperty(proto, 'pause', {
+    configurable: true,
+    writable: true,
+    value(this: HTMLVideoElement) {
+      const f = videoFile.get(this)
+      if (f?.open) {
+        f.paused = true
+        active?.noteFile(['videoCall', f.n, 'pause'])
+      }
+    },
+  })
+  Object.defineProperty(proto, 'paused', {
+    configurable: true,
+    get(this: HTMLVideoElement) {
+      const f = videoFile.get(this)
+      return f?.open ? f.paused : true
+    },
+  })
+  Object.defineProperty(proto, 'duration', {
+    configurable: true,
+    get(this: HTMLVideoElement) {
+      const f = videoFile.get(this)
+      return f?.open ? f.duration : NaN
+    },
+  })
+  for (const key of ['loop', 'playbackRate', 'volume', 'muted'] as const) {
+    Object.defineProperty(proto, key, {
+      configurable: true,
+      get(this: HTMLVideoElement) {
+        return propsOf(this)[key]
+      },
+      // As the element holds it: a boolean attribute or a double.
+      set(this: HTMLVideoElement, v: unknown) {
+        const held = key === 'loop' || key === 'muted' ? Boolean(v) : Number(v)
+        ;(propsOf(this) as unknown as Record<string, unknown>)[key] = held
+        const f = videoFile.get(this)
+        if (f?.open) active?.noteFile(['videoSet', f.n, key, held])
+      },
+    })
+  }
   return () => {
     for (const [k, d] of saved) {
       if (d) Object.defineProperty(proto, k, d)

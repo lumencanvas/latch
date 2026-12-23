@@ -48,6 +48,7 @@ pub mod text_overlay;
 pub mod texture_to_data;
 pub mod three3d;
 pub mod tracking_overlay;
+pub mod video_player;
 pub mod webcam;
 pub mod webcam_snapshot;
 
@@ -81,6 +82,7 @@ pub const NODES: &[&[Ported]] = &[
     snapshot::NODES,
     texture_to_data::NODES,
     screen_capture::NODES,
+    video_player::NODES,
     webcam::NODES,
     webcam_snapshot::NODES,
     image_loader::NODES,
