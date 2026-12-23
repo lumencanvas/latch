@@ -170,8 +170,54 @@ pub trait Net: Send {
     fn file_write(&mut self, _node: &str, _name: &str, _bytes: &[u8], _check: bool) -> Result<(), String> {
         Err(FILE_GONE.into())
     }
+    /// `URL.createObjectURL(blob)`: a URL a player or an image node can load it from, until
+    /// revoked ([`Net::object_url_revoke`]). Empty on a host that can't serve one.
+    fn object_url(&mut self, _blob: &Value) -> String {
+        String::new()
+    }
     /// `URL.revokeObjectURL(url)` of a picked file's URL ([`PickedFile::url`]).
     fn object_url_revoke(&mut self, _url: &str) {}
+
+    // ── FFmpeg (services/media/ffmpeg.ts: ffmpeg.wasm in a page, the bundled ffmpeg natively) ───
+    //
+    // Instances numbered by the host from 1, each with its own files. One call waits on an
+    // instance at a time, a load or a run, answered by [`Net::ffmpeg_answer`].
+
+    /// `new FFmpeg()`, its log and progress heard, then `load()`: the instance.
+    fn ffmpeg_load(&mut self) -> u32 {
+        0
+    }
+    /// `ff.terminate()`: what it was still answering fails (`called FFmpeg.terminate()`).
+    fn ffmpeg_terminate(&mut self, _ff: u32) {}
+    /// `ff.writeFile(name, data)`.
+    fn ffmpeg_write(&mut self, _ff: u32, _name: &str, _data: &[u8]) -> Result<(), String> {
+        Err(NO_FFMPEG.into())
+    }
+    /// `ff.exec(args)`, answered by [`Net::ffmpeg_answer`].
+    fn ffmpeg_exec(&mut self, _ff: u32, _args: &[String]) -> Result<(), String> {
+        Err(NO_FFMPEG.into())
+    }
+    /// `ff.listDir(path)`: each entry's name and whether it is a directory.
+    fn ffmpeg_list(&mut self, _ff: u32, _path: &str) -> Result<Vec<(String, bool)>, String> {
+        Err(NO_FFMPEG.into())
+    }
+    /// `ff.readFile(name)`.
+    fn ffmpeg_read(&mut self, _ff: u32, _name: &str) -> Result<Vec<u8>, String> {
+        Err(NO_FFMPEG.into())
+    }
+    /// `ff.deleteFile(name)`.
+    fn ffmpeg_delete(&mut self, _ff: u32, _name: &str) -> Result<(), String> {
+        Err(NO_FFMPEG.into())
+    }
+    /// What the instance's load or run came to, once it has: a load `Ok(None)`, a run its exit
+    /// code and the log lines it wrote, a failure its message.
+    fn ffmpeg_answer(&mut self, _ff: u32) -> Option<FfmpegAnswer> {
+        Some(Err(NO_FFMPEG.into()))
+    }
+    /// The progress the instances reported since the last call (`progress` events), in order.
+    fn ffmpeg_progress(&mut self) -> Vec<f64> {
+        Vec::new()
+    }
 
     // ── Store's table (services/data/store.ts; IndexedDB's `store` table in the app) ────────────
     //
@@ -1754,6 +1800,13 @@ pub enum Fetched {
     /// The node's timeout came first.
     TimedOut,
 }
+
+/// What an FFmpeg instance's load or run came to ([`Net::ffmpeg_answer`]): a load `Ok(None)`, a
+/// run its exit code and the log lines it wrote, a failure its message.
+pub type FfmpegAnswer = Result<Option<(f64, Vec<String>)>, String>;
+
+/// Why FFmpeg fails on a host without it.
+pub const NO_FFMPEG: &str = "FFmpeg isn't available here";
 
 /// Why [`Net::asset_add`] fails on a host with no library.
 /// Chrome's words for a picked file that is gone (a `NotFoundError`).

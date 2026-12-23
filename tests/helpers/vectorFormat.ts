@@ -349,6 +349,24 @@ export type NetEvent =
   | { gamepadsFail: [string, string] | null }
   /** Whether an Output Window's window is open from here (not logged: each query's answer is). */
   | { outputWindowOpen: boolean }
+  /**
+   * A Blob for `{ $blob: name }` inputs (an upstream recording's take, an FFmpeg result): its type
+   * and bytes, made once so every frame given it gets the same one (not logged: inputs write it).
+   */
+  | { blob: [string, string, number[]] }
+  /**
+   * ffmpeg.wasm (tests/helpers/fakeFfmpeg.ts), each sticky: the frames its answers take to land,
+   * what a run's log says of its inputs, loads failing with a message, runs crashing with one, or
+   * exiting with a code and log lines (null mends each). Progress fires at every live instance.
+   */
+  | { ffmpegLandFrames: number }
+  | { ffmpegMedia: { duration: number; video: [string, number, number, number] | null; audio: string | null; frames: number } | null }
+  | { ffmpegLoadFail: string | null }
+  | { ffmpegCrash: string | null }
+  | { ffmpegExit: [number, string[]] | null }
+  | { ffmpegProgress: number }
+  /** Logged, not scripted: how many of ffmpeg.wasm's answers landed as the frame began. */
+  | { ffLanded: number }
   /** A `deviceorientation` event on the window: its angles (null where unknown) and Safari's compass heading. */
   | { deviceOrientation: { alpha: number | null; beta: number | null; gamma: number | null; webkitCompassHeading?: number } }
   /** A `devicemotion` event on the window: each of its readings an `{ x, y, z }` / `{ alpha, beta, gamma }`, or null. */
@@ -513,6 +531,17 @@ export type NetCall =
   | ['bleAnswer', number, unknown]
   /** `navigator.getGamepads()`: the list it gave (`{ ok }`) or what it threw (`{ error }`). */
   | ['getGamepads', unknown]
+  /**
+   * ffmpeg.wasm, each call with its instance's number: `load()`, `terminate()`, a file written
+   * (its name, size and FNV-1a), `exec(args)`, `listDir(path)`, a file read, a file deleted.
+   */
+  | ['ffLoad', number]
+  | ['ffTerminate', number]
+  | ['ffWrite', number, string, number, number]
+  | ['ffExec', number, string[]]
+  | ['ffList', number, string]
+  | ['ffRead', number, string]
+  | ['ffDelete', number, string]
   /** `navigator.geolocation.watchPosition(…, options)`: the watch's id, then `enableHighAccuracy`, `maximumAge` and `timeout`. */
   | ['geoWatch', number, boolean, number | null, number | null]
   /** `navigator.geolocation.clearWatch(id)`. */

@@ -14,7 +14,7 @@
  * - a 12-frame sequence with uneven (zero, negative, large) deltaTime, toggling triggers and
  *   changing values, once with defaults and once per option of each select control.
  */
-import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { NodeSpec } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
 import { runNode, freshNodeState, type RunNodeOptions } from '../../helpers/testNode'
@@ -36,6 +36,9 @@ import { Objects3d } from '../../helpers/grid3d'
 // Loaded up front: a lazily imported module draws random numbers and reads the clocks as it
 // evaluates, and the first case to load it would record those as the node's.
 import '@/engine/executors/clasp'
+import { installBlobBytes } from '../../helpers/fakeBlob'
+import { __resetEngineForTest, __setCoreFetchForTest } from '@/services/media/ffmpeg'
+import { __resetFfmpegRunsForTest } from '@/registry/ffmpeg/shared'
 
 // The connections panel, empty: a node looking up a connection finds none (with no store at all it
 // throws, and the console line it logs reads the clock).
@@ -89,6 +92,12 @@ vi.mock('@/services/ai/MediaPipeService', async (importOriginal) => {
 vi.mock('@/registry/characters/live2d/core', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   loadCore: () => Promise.resolve(0x05010000),
+}))
+// ffmpeg.wasm: the fake's instances (tests/helpers/fakeFfmpeg.ts).
+vi.mock('@ffmpeg/ffmpeg', () => ({
+  FFmpeg: function FFmpeg() {
+    return output.fake!.ffmpeg.make()
+  },
 }))
 vi.mock('@/registry/characters/live2d/runtime', () => ({
   startLive2D: () => Promise.resolve(0x05010000),
@@ -532,11 +541,12 @@ const NO_GRID = new Set(['clasp-connection', 'graph', 'store', 'audio-player', .
 /**
  * Nodes whose load starts with a promise chain that reaches the network before the frame ends
  * natively (3D Model: three's FileLoader fetches after a few awaits; Gaussian Splat: Spark's
- * worker, run in this thread): settled after the call, so the fetch is logged in the frame that
+ * worker, run in this thread; the FFmpeg nodes, whose runs read a source and load ffmpeg.wasm a
+ * few promises on): settled after the call, so the fetch is logged in the frame that
  * made it, as net.test.ts settles them, and their fetches go to the scripted network (which
  * answers none here) rather than happy-dom's.
  */
-const MODEL_NODES = new Set(['gltf-loader', 'splat-3d'])
+const MODEL_NODES = new Set(['gltf-loader', 'splat-3d', 'ffmpeg-probe', 'ffmpeg-convert', 'ffmpeg-trim', 'ffmpeg-extract-frames', 'ffmpeg-frames-to-video'])
 
 describe.skipIf(!recorder)('vector grid', () => {
   // A node that opens its own socket (OSC) gets the scripted network's, which never connects: the
@@ -551,6 +561,14 @@ describe.skipIf(!recorder)('vector grid', () => {
   })
   output.fake = fake
   beforeAll(() => fake.cv.prepare(), 120_000)
+  // FFmpeg's core is the app's to fetch, not a story's: a URL at once (revoked unlogged).
+  beforeAll(() => __setCoreFetchForTest(async () => 'blob:core'))
+  // Every Blob made keeps its bytes, for the recorder (tests/helpers/fakeBlob.ts).
+  let restoreBlobs: () => void = () => {}
+  beforeAll(() => {
+    restoreBlobs = installBlobBytes()
+  })
+  afterAll(() => restoreBlobs())
   beforeAll(async () => {
     await (await import('@/registry/characters/live2d/node')).loadLive2D()
   })
@@ -630,6 +648,9 @@ describe.skipIf(!recorder)('vector grid', () => {
         __resetStoreForTest()
         __clearSongCacheForTest()
         __resetFileAccessForTest()
+        // A fresh page's FFmpeg: nothing loaded, no runs kept.
+        __resetEngineForTest()
+        __resetFfmpegRunsForTest()
         clearAllOverrides()
         // The grid texture's size, which the replay learns from the case's first frame.
         if (textured) await fake.apply([{ texture: [GRID_TEXTURE.$texture, ...GRID_TEXTURE_SIZE] }])

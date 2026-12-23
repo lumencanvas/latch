@@ -48,6 +48,12 @@ pub fn get<'a>(v: &'a Value, key: &str) -> std::borrow::Cow<'a, Value> {
                 None => Cow::Borrowed(&UNDEFINED),
             }
         }
+        // `blob.size`, `blob.type`.
+        Value::Blob(b) => match key {
+            "size" => Cow::Owned(Value::Num(b.bytes.len() as f64)),
+            "type" => Cow::Owned(Value::Str(b.mime.clone())),
+            _ => Cow::Borrowed(&UNDEFINED),
+        },
         Value::F32(f) => {
             if key == "length" {
                 return Cow::Owned(Value::Num(f.len() as f64));

@@ -17,7 +17,7 @@
  * clock, so what the host writes lands in the frame that caused it, whatever the SDK's promise
  * depth. A pin or module node's story runs a Board node first each frame (`board`).
  */
-import { beforeAll, describe, it, vi } from 'vitest'
+import { afterAll, beforeAll, describe, it, vi } from 'vitest'
 import { BleAdapter } from '@/services/connections/adapters/BleAdapter'
 import type { NodeSpec } from '@/engine/defineNode'
 import { runNode, freshNodeState, stopNodes } from '../../helpers/testNode'
@@ -52,6 +52,9 @@ import { installFakeCanvas } from '../../helpers/fakeCanvas'
 import { installFakeVideo, setCameraClock } from '../../helpers/fakeCamera'
 import { installFakeImage } from '../../helpers/fakeImage'
 import { Objects3d } from '../../helpers/grid3d'
+import { installBlobBytes } from '../../helpers/fakeBlob'
+import { __resetEngineForTest, __setCoreFetchForTest } from '@/services/media/ffmpeg'
+import { __resetFfmpegRunsForTest } from '@/registry/ffmpeg/shared'
 
 const net = vi.hoisted(() => ({ store: undefined as unknown }))
 vi.mock('@/stores/connections', () => ({ useConnectionsStore: () => net.store }))
@@ -103,6 +106,12 @@ vi.mock('@/services/ai/MediaPipeService', async (importOriginal) => {
 vi.mock('@/registry/characters/live2d/core', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   loadCore: () => Promise.resolve(0x05010000),
+}))
+// ffmpeg.wasm: the fake's instances (tests/helpers/fakeFfmpeg.ts).
+vi.mock('@ffmpeg/ffmpeg', () => ({
+  FFmpeg: function FFmpeg() {
+    return output.fake!.ffmpeg.make()
+  },
 }))
 vi.mock('@/registry/characters/live2d/runtime', () => ({
   startLive2D: () => Promise.resolve(0x05010000),
@@ -348,12 +357,15 @@ const LAZY_NODES = new Set(['text-3d'])
  * arrive), Bellows Granular (its file handed to the decoder once they arrive) and SFZ Instrument
  * (its .sfz read, and each sample decoded, as they arrive), Audio Player (Tone's player fetches
  * and decodes its file; its pitch shifts, timers and recordings land through promises too), Avatar
- * (its library's fetch, then three's loader and three-vrm's plugins on the bytes).
+ * (its library's fetch, then three's loader and three-vrm's plugins on the bytes), and the FFmpeg
+ * nodes (a run reads its source, loads ffmpeg.wasm through an `import()`, writes the files and
+ * starts, a few promises apart).
  * Settled after the node runs and again
  * after the frame's events, what arrived is loaded before the node runs, as the browser has it
  * between frames and the native loader does it at the start of the node's run.
  */
-const MODEL_NODES = new Set(['gltf-loader', 'bellows-soundfont', 'bellows-granular', 'sfz-instrument', 'audio-player', 'avatar'])
+const FFMPEG_NODES = ['ffmpeg-probe', 'ffmpeg-convert', 'ffmpeg-trim', 'ffmpeg-extract-frames', 'ffmpeg-frames-to-video']
+const MODEL_NODES = new Set(['gltf-loader', 'bellows-soundfont', 'bellows-granular', 'sfz-instrument', 'audio-player', 'avatar', ...FFMPEG_NODES])
 const usesBluetooth = (story: Step[]): boolean => story.some((s) => s.net?.some((e) => 'bleDevice' in e))
 
 /**
@@ -449,6 +461,14 @@ describe.skipIf(!recorder)('network stories', () => {
   fake.audio.install()
   output.fake = fake
   beforeAll(() => fake.cv.prepare(), 120_000)
+  // FFmpeg's core is the app's to fetch, not a story's: a URL at once (revoked unlogged).
+  beforeAll(() => __setCoreFetchForTest(async () => 'blob:core'))
+  // Every Blob made keeps its bytes, for the recorder (tests/helpers/fakeBlob.ts).
+  let restoreBlobs: () => void = () => {}
+  beforeAll(() => {
+    restoreBlobs = installBlobBytes()
+  })
+  afterAll(() => restoreBlobs())
   beforeAll(async () => {
     await (await import('@/registry/characters/live2d/node')).loadLive2D()
   })
@@ -502,6 +522,9 @@ describe.skipIf(!recorder)('network stories', () => {
       __resetDecksForTest()
       __clearSongCacheForTest()
       __resetFileAccessForTest()
+      // A fresh page's FFmpeg: nothing loaded, no runs kept.
+      __resetEngineForTest()
+      __resetFfmpegRunsForTest()
       // The motion readings are the page's (kept across Stop): a fresh page's each story.
       resetMotion()
       fake.files.install()
@@ -611,7 +634,10 @@ describe.skipIf(!recorder)('network stories', () => {
             // `{ $texture: name }`: a story texture, as an upstream visual node's output.
             // `{ $grid3d: kind }`: the story's three.js object of that kind, as the grid's.
             // `{ $video: [w, h] }`: a camera's `<video>`, as an upstream Webcam's output.
+            // `{ $blob: name }`: the story's Blob of that name, the same one every frame.
             const inputs = Object.fromEntries(Object.entries(step.inputs ?? {}).map(([k, v]) => {
+              const blob = (v as { $blob?: string } | null)?.$blob
+              if (typeof blob === 'string') return [k, fake.blob(blob)]
               const id = (v as { $bleDevice?: string } | null)?.$bleDevice
               const tex = (v as { $texture?: string } | null)?.$texture
               const sound = (v as { $audio?: string } | null)?.$audio

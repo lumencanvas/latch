@@ -31,6 +31,7 @@ import { currentNodeErrors, errorEventsSince, errorRunStartSeq } from '@/engine/
 import type { ErrorSnapshot, NetCall, NetEvent, NetRecord, NodeVectorFile, VectorCase as Case, VectorFrame as Frame } from './vectorFormat'
 import { ThreeIds, describeThree, isThree, numbers } from './threeDescribe'
 import { copyOf, isFakeCanvas } from './fakeCanvas'
+import { blobBytes } from './fakeBlob'
 
 export const VECTOR_FORMAT = 1
 
@@ -107,6 +108,12 @@ export function encodeValue(v: unknown, depth = 0): unknown {
   if (proto === Uint8Array.prototype) return { $bytes: [...(v as Uint8Array)] }
   // A Float32Array (EEG blocks): its numbers, each tagged as a number is.
   if (proto === Float32Array.prototype) return { $f32: [...(v as Float32Array)].map((x) => encodeValue(x)) }
+  // A Blob made while the recorder watched (tests/helpers/fakeBlob.ts): its type and bytes.
+  if (typeof Blob !== 'undefined' && v instanceof Blob) {
+    const bytes = blobBytes(v)
+    if (!bytes) throw new Opaque(v instanceof File ? 'File' : 'Blob')
+    return { $blob: { type: v.type, bytes: { $bytes: [...bytes] } } }
+  }
   // A canvas that is a copy of a texture (Render 3D's output): the texture.
   const copied = isFakeCanvas(v) ? copyOf(v) : null
   if (copied !== null) return encodeValue(copied, depth + 1)

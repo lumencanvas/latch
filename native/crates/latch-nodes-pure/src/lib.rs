@@ -22,6 +22,7 @@ pub mod curve;
 pub mod data;
 pub mod debug;
 pub mod eeg;
+pub mod ffmpeg;
 pub mod file_access;
 pub mod files;
 pub mod inputs;
@@ -45,6 +46,7 @@ const CATEGORIES: &[&[&[Ported]]] = &[
     code::NODES,
     data::NODES,
     debug::NODES,
+    ffmpeg::NODES,
     inputs::NODES,
     logic::NODES,
     math::NODES,

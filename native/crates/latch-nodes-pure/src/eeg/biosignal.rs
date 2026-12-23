@@ -165,7 +165,8 @@ fn float64_from(v: &Value) -> Result<Vec<f64>, String> {
             let len = typed_len(n, 8.0)?;
             return Ok((0..len).map(|i| to_number(&object::get(v, &i.to_string()))).collect());
         }
-        Value::Bool(_) | Value::Num(_) | Value::Opaque(_) => Vec::new(),
+        // Not iterable and no `length`: a Blob is an empty array-like.
+        Value::Bool(_) | Value::Num(_) | Value::Opaque(_) | Value::Blob(_) => Vec::new(),
     };
     typed_len(out.len() as f64, 8.0)?;
     Ok(out)

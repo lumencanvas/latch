@@ -271,6 +271,18 @@ export function parseProbe(lines: string[]): { duration: number; width: number; 
   }
 }
 
+/** Tests: a fresh page's engine (none loaded or loading, no jobs, no users, idle). */
+export function __resetEngineForTest(): void {
+  resetEngine()
+  users.clear()
+  queue = Promise.resolve()
+  log = []
+  onProgress = null
+  status.state = 'idle'
+  status.progress = 0
+  status.error = null
+}
+
 /** Register a node as using FFmpeg (the engine stops when the last one is deleted). */
 export function useEngine(nodeId: string): void {
   users.add(nodeId)

@@ -3,6 +3,7 @@
 
 pub mod ai;
 pub mod decks;
+pub mod ffmpeg;
 pub mod files;
 pub mod live2d;
 pub mod mediapipe;

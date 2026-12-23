@@ -32,6 +32,7 @@ import { FakeAi } from './fakeAi'
 import { FakeLive2D } from './fakeLive2D'
 import { isSampleId, sampleById, sampleUrl } from '@/services/assets/samples'
 import type { PointerState } from '@/services/input/pointer'
+import { FakeFfmpeg } from './fakeFfmpeg'
 
 /** `initialState()` of services/input/pointer.ts: a pointer never moved. */
 const blankPointer = (): PointerState => ({
@@ -229,6 +230,15 @@ export class FakeNet {
   readonly mp = new FakeMediaPipe((call) => this.calls.push(call))
   /** The AI service (tests/helpers/fakeAi.ts). */
   readonly ai = new FakeAi((call) => this.calls.push(call))
+  /** A story's Blobs, by name (`blob` events), for `{ $blob: name }` inputs. */
+  private readonly blobs = new Map<string, Blob>()
+  blob(name: string): Blob {
+    const b = this.blobs.get(name)
+    if (!b) throw new Error(`no story Blob '${name}' (script { blob: [name, type, bytes] } first)`)
+    return b
+  }
+  /** ffmpeg.wasm (tests/helpers/fakeFfmpeg.ts): what `new FFmpeg()` gives while installed. */
+  readonly ffmpeg = new FakeFfmpeg((call) => this.calls.push(call))
   readonly live2d = new FakeLive2D((call) => this.calls.push(call))
   /** Stream Decks (`@elgato-stream-deck/webhid` while a vector test mocks it in). */
   readonly decks = new FakeDecks((call) => this.calls.push(call))
@@ -465,6 +475,13 @@ export class FakeNet {
         perf.now = now
       }
     }
+    // ffmpeg.wasm's answers to earlier frames: what they set going (the job's files read, the
+    // next job begun) is done before this frame.
+    if (this.ffmpeg.waiting) {
+      const ffLanded = this.ffmpeg.land()
+      await settle()
+      this.before.push({ ffLanded })
+    }
     // The Live2D models asked for in the last frame, set up: what waited on them is done before this one.
     if (this.live2d.waiting) {
       const l2dLanded = this.live2d.land()
@@ -555,6 +572,16 @@ export class FakeNet {
       }
       // A deck's script, which the replay applies too.
       if (this.decks.script(e)) {
+        this.before.push(e)
+        continue
+      }
+      // A story's Blob, made now: inputs that name it write it.
+      if ('blob' in e) {
+        this.blobs.set(e.blob[0], new Blob([new Uint8Array(e.blob[2])], { type: e.blob[1] }))
+        continue
+      }
+      // ffmpeg.wasm's script: facts the replay needs.
+      if (this.ffmpeg.script(e)) {
         this.before.push(e)
         continue
       }
@@ -744,6 +771,7 @@ export class FakeNet {
     else if ('keyDown' in e) window.dispatchEvent(new KeyboardEvent('keydown', { key: e.keyDown }))
     else if ('keyUp' in e) window.dispatchEvent(new KeyboardEvent('keyup', { key: e.keyUp }))
     else if ('windowBlur' in e) window.dispatchEvent(new Event('blur'))
+    else if ('ffmpegProgress' in e) this.ffmpeg.fireProgress(e.ffmpegProgress)
     // A phone's sensors, heard by whatever listens on the window then (services/input/motion.ts).
     else if ('deviceOrientation' in e) window.dispatchEvent(Object.assign(new Event('deviceorientation'), e.deviceOrientation))
     else if ('deviceMotion' in e) window.dispatchEvent(Object.assign(new Event('devicemotion'), e.deviceMotion))
@@ -1151,6 +1179,8 @@ export class FakeNet {
     this.cv.reset()
     this.mp.reset()
     this.ai.reset()
+    this.ffmpeg.reset()
+    this.blobs.clear()
     this.live2d.reset()
     this.pointerState = blankPointer()
     this.pageState = blankPointer()

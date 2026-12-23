@@ -317,6 +317,8 @@ pub struct RecordedNet {
     ai: super::ai::ReplayAi,
     /// The Live2D node's renderer (tests/helpers/fakeLive2D.ts).
     live2d: super::live2d::ReplayLive2D,
+    /// ffmpeg.wasm (tests/helpers/fakeFfmpeg.ts).
+    ffmpeg: super::ffmpeg::ReplayFfmpeg,
 }
 
 /// A canvas as tests/helpers/fakeCanvas.ts keeps one: what was done to it since its last upload, as
@@ -1007,6 +1009,16 @@ impl RecordedNet {
                         "(recorded otherwise)".into(),
                     ]));
                 }
+            } else if let Some(n) = e.get("ffLanded") {
+                let landed = self.ffmpeg.land();
+                if Some(landed as u64) != n.as_u64() {
+                    self.calls.push(Value::array(vec![
+                        "ffLanded".into(),
+                        Value::Num(landed as f64),
+                        "(recorded otherwise)".into(),
+                    ]));
+                }
+            } else if self.ffmpeg.script(e) {
             } else if let Some(n) = e.get("aiLanded") {
                 let landed = self.ai.land();
                 if Some(landed as u64) != n.as_u64() {
@@ -1859,6 +1871,50 @@ impl Net for RecordedNet {
 
     fn object_url_revoke(&mut self, url: &str) {
         self.files.revoke(&mut self.calls, url);
+    }
+
+    fn object_url(&mut self, blob: &Value) -> String {
+        let mime = match blob {
+            Value::Blob(b) => b.mime.as_str(),
+            _ => "",
+        };
+        self.files.object_url(mime)
+    }
+
+    fn ffmpeg_load(&mut self) -> u32 {
+        self.ffmpeg.load(&mut self.calls)
+    }
+
+    fn ffmpeg_terminate(&mut self, ff: u32) {
+        self.ffmpeg.terminate(&mut self.calls, ff);
+    }
+
+    fn ffmpeg_write(&mut self, ff: u32, name: &str, data: &[u8]) -> Result<(), String> {
+        self.ffmpeg.write(&mut self.calls, ff, name, data)
+    }
+
+    fn ffmpeg_exec(&mut self, ff: u32, args: &[String]) -> Result<(), String> {
+        self.ffmpeg.exec(&mut self.calls, ff, args)
+    }
+
+    fn ffmpeg_list(&mut self, ff: u32, path: &str) -> Result<Vec<(String, bool)>, String> {
+        self.ffmpeg.list(&mut self.calls, ff, path)
+    }
+
+    fn ffmpeg_read(&mut self, ff: u32, name: &str) -> Result<Vec<u8>, String> {
+        self.ffmpeg.read(&mut self.calls, ff, name)
+    }
+
+    fn ffmpeg_delete(&mut self, ff: u32, name: &str) -> Result<(), String> {
+        self.ffmpeg.delete(&mut self.calls, ff, name)
+    }
+
+    fn ffmpeg_answer(&mut self, ff: u32) -> Option<latch_core::net::FfmpegAnswer> {
+        self.ffmpeg.answer(ff)
+    }
+
+    fn ffmpeg_progress(&mut self) -> Vec<f64> {
+        self.ffmpeg.progress()
     }
 
     /// As the fake logs it (`assetUrl`); answered when the recording says. In a flow, as the

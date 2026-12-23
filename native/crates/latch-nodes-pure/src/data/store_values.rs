@@ -59,7 +59,7 @@ pub fn storable(v: &Value, depth: u32) -> bool {
     match v {
         Value::Null | Value::Str(_) | Value::Bool(_) | Value::Num(_) => true,
         _ if depth > 32 => false,
-        Value::Bytes(_) | Value::F32(_) => true,
+        Value::Bytes(_) | Value::F32(_) | Value::Blob(_) => true,
         Value::Array(a) => a.iter().all(|x| storable(x, depth + 1)),
         Value::Object(o) => o.values().all(|x| storable(x, depth + 1)),
         Value::Undefined | Value::Opaque(_) => false,

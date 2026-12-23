@@ -1,7 +1,7 @@
 //! `JSON.stringify` (no replacer) and `JSON.parse`.
 
-use crate::Value;
 use crate::number::number_to_string;
+use crate::{Map, Value};
 
 /// `JSON.stringify(v)`. `None` where JavaScript returns `undefined` (top-level `undefined`, and
 /// values it can't represent here).
@@ -61,6 +61,8 @@ fn write_pretty(v: &Value, gap: &str, indent: &str, out: &mut String) -> bool {
         }
         Value::Bytes(b) => write_pretty(&bytes_object(b), gap, indent, out),
         Value::F32(f) => write_pretty(&f32_object(f), gap, indent, out),
+        // A Blob's own properties: none.
+        Value::Blob(_) => write_pretty(&Value::object(Map::new()), gap, indent, out),
         other => write(other, out),
     }
 }
@@ -90,6 +92,7 @@ fn write(v: &Value, out: &mut String) -> bool {
         Value::Str(s) => quote(s, out),
         Value::Bytes(b) => return write(&bytes_object(b), out),
         Value::F32(f) => return write(&f32_object(f), out),
+        Value::Blob(_) => return write(&Value::object(Map::new()), out),
         Value::Array(items) => {
             out.push('[');
             for (i, item) in items.iter().enumerate() {

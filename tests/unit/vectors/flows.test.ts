@@ -29,7 +29,7 @@
  * kept across Stop and Play as the app's is, so a texture output is the name the native replay's
  * renderer gives it. Main Output's surface and wake lock do nothing here.
  */
-import { beforeAll, describe, it, vi } from 'vitest'
+import { afterAll, beforeAll, describe, it, vi } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
@@ -72,6 +72,7 @@ import { response, settle } from '../../helpers/fakeNet'
 import { FakeAi } from '../../helpers/fakeAi'
 import { FakeLive2D } from '../../helpers/fakeLive2D'
 import type { FlowFrame, FlowVectorFile, RecordedStep, ScriptStep } from '../../helpers/vectorFormat'
+import { installBlobBytes } from '../../helpers/fakeBlob'
 
 const gfx = vi.hoisted(() => ({ renderer: undefined as unknown }))
 const cvHold = vi.hoisted(() => ({ cv: undefined as unknown }))
@@ -414,6 +415,12 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
   const flowMp = new FakeMediaPipe(() => {})
   mpHold.mp = flowMp
   beforeAll(() => flowCv.prepare(), 120_000)
+  // Every Blob made keeps its bytes, for the recorder (tests/helpers/fakeBlob.ts).
+  let restoreBlobs: () => void = () => {}
+  beforeAll(() => {
+    restoreBlobs = installBlobBytes()
+  })
+  afterAll(() => restoreBlobs())
   l2dHold.live2d = new FakeLive2D(() => {})
   beforeAll(async () => {
     await (await import('@/registry/characters/live2d/node')).loadLive2D()

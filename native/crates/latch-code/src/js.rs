@@ -63,6 +63,8 @@ pub fn to_js<'js>(js: &Js<'js>, bridge: &Object<'js>, v: &Value) -> rquickjs::Re
         }
         Value::Object(map) => bridge.get::<_, Function>("fromEntries")?.call((pairs(js, bridge, map.iter())?,))?,
         Value::Opaque(name) => bridge.get::<_, Function>("opaque")?.call((name.as_str(),))?,
+        // No Blob in QuickJS: an object of its class, as anything else the runtime can't hold.
+        Value::Blob(_) => bridge.get::<_, Function>("opaque")?.call(("Blob",))?,
         Value::Bytes(b) => {
             bridge.get::<_, Function>("bytes")?.call((b.iter().map(|n| u32::from(*n)).collect::<Vec<_>>(),))?
         }

@@ -27,6 +27,8 @@ pub struct ReplayFiles {
     pub in_place: bool,
     disk: HashMap<String, Disk>,
     urls: u64,
+    scripts: u64,
+    pictures: u64,
 }
 
 /// A `FileBody`'s bytes: `bytes`, or `text` as UTF-8.
@@ -134,6 +136,21 @@ impl ReplayFiles {
         calls.push(Value::array(vec!["fileWrite".into(), name.into(), byte_array(bytes)]));
         self.disk.insert(name.to_owned(), Disk::File { bytes: Arc::new(bytes.to_vec()), size: None });
         Ok(())
+    }
+
+    /// `URL.createObjectURL(blob)` as the fake makes it: a script's and a picture's their own
+    /// numbers, anything else the next `blob:latch/<n>`.
+    pub fn object_url(&mut self, mime: &str) -> String {
+        if mime == "text/javascript" {
+            self.scripts += 1;
+            format!("blob:script/{}", self.scripts)
+        } else if mime.starts_with("image/") {
+            self.pictures += 1;
+            format!("blob:image/{}", self.pictures)
+        } else {
+            self.urls += 1;
+            format!("blob:latch/{}", self.urls)
+        }
     }
 
     pub fn revoke(&mut self, calls: &mut Vec<Value>, url: &str) {

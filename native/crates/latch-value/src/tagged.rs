@@ -1,7 +1,8 @@
 //! The replay vectors' JSON (tests/helpers/vectorRecorder.ts `encodeValue`): plain JSON plus
 //! `{"$undef":true}`, `{"$num":"NaN"|"Infinity"|"-Infinity"|"-0"}`, `{"$obj":[[key, value], ...]}`
 //! for objects with a key starting `$`, `{"$opaque":"Ctor"}`, and `{"$handle":"kind"}` (read as an
-//! opaque `handle:kind`; a native handle adds `#id`), `{"$bytes":[…]}` for a `Uint8Array` and `{"$f32":[…]}` for a `Float32Array`.
+//! opaque `handle:kind`; a native handle adds `#id`), `{"$bytes":[…]}` for a `Uint8Array`, `{"$f32":[…]}` for a
+//! `Float32Array` and `{"$blob":{"type":…,"bytes":{"$bytes":[…]}}}` for a `Blob`.
 
 use crate::{Map, Value};
 use serde_json::Value as J;
@@ -40,6 +41,15 @@ pub fn decode(j: &J) -> Result<Value, String> {
                     ("$opaque", J::String(s)) => return Ok(Value::Opaque(s.clone())),
                     // A live object a native runtime holds as a handle (a CONDUYT board): its kind.
                     ("$handle", J::String(s)) => return Ok(Value::Opaque(format!("handle:{s}"))),
+                    // A Blob: its type and bytes.
+                    ("$blob", J::Object(b)) => {
+                        let mime = b.get("type").and_then(J::as_str).ok_or("$blob without a type")?;
+                        let bytes = match decode(b.get("bytes").ok_or("$blob without bytes")?)? {
+                            Value::Bytes(bytes) => bytes.as_ref().clone(),
+                            other => return Err(format!("$blob bytes {other:?}")),
+                        };
+                        return Ok(Value::blob(mime, bytes));
+                    }
                     ("$bytes", J::Array(items)) => {
                         let mut out = Vec::with_capacity(items.len());
                         for n in items {

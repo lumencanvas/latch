@@ -28,23 +28,11 @@
       "waits": "emulator",
       "why": "EmulatorJS cores (GPL)"
     },
-    "ffmpeg-convert": {
-      "waits": "ffmpeg",
-      "why": "ffmpeg.wasm in the app"
-    },
     "ffmpeg-extract-frames": {
       "waits": "ffmpeg",
       "why": "ffmpeg.wasm in the app"
     },
     "ffmpeg-frames-to-video": {
-      "waits": "ffmpeg",
-      "why": "ffmpeg.wasm in the app"
-    },
-    "ffmpeg-probe": {
-      "waits": "ffmpeg",
-      "why": "ffmpeg.wasm in the app"
-    },
-    "ffmpeg-trim": {
       "waits": "ffmpeg",
       "why": "ffmpeg.wasm in the app"
     },

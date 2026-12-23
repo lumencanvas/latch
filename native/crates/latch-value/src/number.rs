@@ -34,7 +34,7 @@ pub fn number_to_string(n: f64) -> String {
 /// `toString()`; primitives are unchanged.
 pub fn to_primitive(v: &Value) -> Value {
     match v {
-        Value::Array(_) | Value::Object(_) | Value::Opaque(_) | Value::Bytes(_) | Value::F32(_) => {
+        Value::Array(_) | Value::Object(_) | Value::Opaque(_) | Value::Bytes(_) | Value::F32(_) | Value::Blob(_) => {
             Value::Str(to_js_string(v))
         }
         _ => v.clone(),
@@ -66,6 +66,7 @@ pub fn to_js_string(v: &Value) -> String {
         // TypedArray.prototype.join(',').
         Value::Bytes(b) => b.iter().map(u8::to_string).collect::<Vec<_>>().join(","),
         Value::F32(f) => f.iter().map(|x| number_to_string(f64::from(*x))).collect::<Vec<_>>().join(","),
+        Value::Blob(_) => "[object Blob]".into(),
     }
 }
 
@@ -78,7 +79,7 @@ pub fn to_number(v: &Value) -> f64 {
         Value::Num(n) => *n,
         Value::Str(s) => string_to_number(s),
         Value::Array(_) | Value::Object(_) | Value::Bytes(_) | Value::F32(_) => string_to_number(&to_js_string(v)),
-        Value::Opaque(_) => f64::NAN,
+        Value::Opaque(_) | Value::Blob(_) => f64::NAN,
     }
 }
 
