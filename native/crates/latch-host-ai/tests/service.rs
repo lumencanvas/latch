@@ -89,3 +89,38 @@ fn yolo_on_a_picture() {
 fn latch_nodes_pure_yolo_url() -> &'static str {
     "https://huggingface.co/onnx-community/yolov10s/resolve/main/onnx/model.onnx"
 }
+
+/// A 16-bit PCM WAV's first channel, as floats.
+fn wav(path: &str) -> Vec<f32> {
+    let bytes = std::fs::read(path).expect("the WAV reads");
+    let mut i = 12;
+    let (mut channels, mut data) = (1usize, None);
+    while i + 8 <= bytes.len() {
+        let id = &bytes[i..i + 4];
+        let len = u32::from_le_bytes(bytes[i + 4..i + 8].try_into().unwrap()) as usize;
+        if id == b"fmt " {
+            channels = u16::from_le_bytes(bytes[i + 10..i + 12].try_into().unwrap()) as usize;
+        } else if id == b"data" {
+            data = Some(&bytes[i + 8..(i + 8 + len).min(bytes.len())]);
+        }
+        i += 8 + len + (len & 1);
+    }
+    let data = data.expect("a data chunk");
+    data.chunks_exact(2 * channels).map(|f| f32::from(i16::from_le_bytes([f[0], f[1]])) / 32768.0).collect()
+}
+
+#[test]
+#[ignore]
+fn speech_of_a_recording() {
+    let audio = wav(&std::env::var("LATCH_AI_SPEECH").expect("LATCH_AI_SPEECH names a 16 kHz WAV"));
+    let mut ai = AiService::new(true);
+    let started = Instant::now();
+    let ticket = ai.transcribe("", &audio);
+    let text = wait(&mut ai, Duration::from_secs(600), |ai| ai.infer_answer(ticket)).expect("a transcript");
+    println!(
+        "{:.1} s of audio in {:?}: {}",
+        audio.len() as f64 / 16000.0,
+        started.elapsed(),
+        latch_value::json::stringify(&text).unwrap_or_default()
+    );
+}

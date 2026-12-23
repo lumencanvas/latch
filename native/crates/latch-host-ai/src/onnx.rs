@@ -36,6 +36,14 @@ impl Tensorish {
         }
     }
 
+    /// The values as floats, borrowed.
+    pub fn floats_ref(&self, name: &str) -> Result<(&[i64], &[f32]), String> {
+        match &self.data {
+            Data::F32(v) => Ok((&self.shape, v)),
+            _ => Err(format!("The model's {name} isn't float32")),
+        }
+    }
+
     fn value(&self) -> Result<DynValue, String> {
         let shape: Vec<usize> = self.shape.iter().map(|&d| d as usize).collect();
         let v = match &self.data {
@@ -88,11 +96,20 @@ pub struct Graph {
 
 impl Graph {
     /// The graph in `path` (its external data beside it).
+    ///
+    /// If ONNX Runtime can't optimise it, it loads again with the QDQ fusions off: 1.26's
+    /// rewrite of DequantizeLinear into MatMulNBits fails on some of the q8 exports the browser's
+    /// newer runtime takes (Whisper's merged decoder, its tied embedding).
     pub fn file(path: &Path) -> Result<Graph, String> {
         let env = crate::runtime::environment()?;
-        let session = Session::builder(env)
-            .and_then(|mut b| b.commit_from_file(path))
-            .map_err(|e| format!("Couldn't load {}: {e}", path.display()))?;
+        let first = Session::builder(env).and_then(|mut b| b.commit_from_file(path));
+        let session = match first {
+            Ok(s) => s,
+            Err(e) => Session::builder(env)
+                .and_then(|b| b.with_quant_qdq(false).map_err(ort::Error::from))
+                .and_then(|mut b| b.commit_from_file(path))
+                .map_err(|_| format!("Couldn't load {}: {e}", path.display()))?,
+        };
         Ok(Graph { session })
     }
 

@@ -21,6 +21,7 @@ mod ops_graphs;
 mod runtime;
 mod table;
 mod text;
+mod whisper;
 mod yolo;
 
 pub use runtime::VERSION as ONNX_RUNTIME;
@@ -39,12 +40,16 @@ enum Job {
     Depth(Ticket, Frame),
     Infer { ticket: Ticket, method: String, args: Vec<Value>, image: Option<Frame> },
     Detect { ticket: Ticket, frame: Frame, threshold: f64, iou: f64 },
+    Transcribe { ticket: Ticket, audio: Vec<f32> },
 }
 
 impl Job {
     fn ticket(&self) -> Ticket {
         match self {
-            Job::Depth(t, _) | Job::Infer { ticket: t, .. } | Job::Detect { ticket: t, .. } => *t,
+            Job::Depth(t, _)
+            | Job::Infer { ticket: t, .. }
+            | Job::Detect { ticket: t, .. }
+            | Job::Transcribe { ticket: t, .. } => *t,
         }
     }
 }
@@ -59,7 +64,7 @@ impl Answer {
     fn failed(job: &Job, e: String) -> Answer {
         match job {
             Job::Depth(..) => Answer::Depth(Err(e)),
-            Job::Infer { .. } | Job::Detect { .. } => Answer::Value(Err(e)),
+            Job::Infer { .. } | Job::Detect { .. } | Job::Transcribe { .. } => Answer::Value(Err(e)),
         }
     }
 }
@@ -93,6 +98,15 @@ trait Task {
     }
     fn detect(&mut self, _frame: &Frame, _threshold: f64, _iou: f64) -> Result<Value, String> {
         Err("This model doesn't detect objects".into())
+    }
+    fn transcribe(&mut self, _audio: &[f32]) -> Result<Value, String> {
+        Err("This model doesn't recognise speech".into())
+    }
+}
+
+impl Task for whisper::Whisper {
+    fn transcribe(&mut self, audio: &[f32]) -> Result<Value, String> {
+        whisper::Whisper::transcribe(self, audio).map(Value::Str)
     }
 }
 
@@ -154,6 +168,7 @@ fn load_task(
             let url = fetch.model;
             Ok(Box::new(yolo::Yolo::new(onnx::Graph::file(&fetch.whole(url)?)?)))
         }
+        "automatic-speech-recognition" => Ok(Box::new(whisper::Whisper::load(fetch, dtype)?)),
         "text-generation" => Ok(Box::new(generate::Generator::load(fetch, dtype, entry)?)),
         "depth-estimation" => Ok(Box::new(depth::Depth::load(fetch, dtype)?)),
         "sentiment-analysis" | "text-classification" => Ok(Box::new(text::Classify::load(fetch, dtype)?)),
@@ -204,6 +219,7 @@ fn model_thread(key: Key, jobs: Receiver<Job>, notes: Sender<Note>) {
             Job::Detect { ticket, frame, threshold, iou } => {
                 (ticket, Answer::Value(model.detect(&frame, threshold, iou)))
             }
+            Job::Transcribe { ticket, audio } => (ticket, Answer::Value(model.transcribe(&audio))),
         };
         if notes.send(Note::Answer(ticket, answer)).is_err() {
             return;
@@ -417,6 +433,13 @@ impl AiHost for AiService {
 
     fn detect_progress(&mut self) -> Vec<(Ticket, f64)> {
         std::mem::take(&mut self.yolo_progress)
+    }
+
+    fn transcribe(&mut self, model: &str, audio: &[f32]) -> Ticket {
+        const TASK: &str = "automatic-speech-recognition";
+        let key = (TASK.to_owned(), table::resolve(TASK, model));
+        let ticket = self.ticket();
+        self.send(key, Job::Transcribe { ticket, audio: audio.to_vec() })
     }
 
     fn infer(&mut self, task: &str, model: &str, method: &str, args: &[Value], image: Option<&Frame>) -> Ticket {
