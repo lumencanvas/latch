@@ -1715,13 +1715,28 @@ impl Net for RecordedNet {
             ("width", Value::Num(f64::from(ask.image.width))),
             ("height", Value::Num(f64::from(ask.image.height))),
         ]);
-        let points = ask
-            .points
-            .iter()
-            .map(|&(x, y, label)| obj(vec![("x", Value::Num(x)), ("y", Value::Num(y)), ("label", Value::Num(label))]))
-            .collect();
-        let args = [picture, Value::array(points), Value::Bool(ask.reuse), Value::from(ask.key)];
-        let (ticket, call) = self.ai.infer("mask-generation", ask.model, "segment", &args);
+        let (method, what) = match ask.what {
+            latch_core::net::SegmentWhat::Points(points) => {
+                let points = points
+                    .iter()
+                    .map(|&(x, y, label)| {
+                        obj(vec![("x", Value::Num(x)), ("y", Value::Num(y)), ("label", Value::Num(label))])
+                    })
+                    .collect();
+                ("segment", Value::array(points))
+            }
+            latch_core::net::SegmentWhat::Everything { per_side, min_score, min_area, max_segments } => {
+                let settings = obj(vec![
+                    ("perSide", Value::Num(per_side)),
+                    ("minScore", Value::Num(min_score)),
+                    ("minArea", Value::Num(min_area)),
+                    ("maxSegments", Value::Num(max_segments)),
+                ]);
+                ("segmentEverything", settings)
+            }
+        };
+        let args = [picture, what, Value::Bool(ask.reuse), Value::from(ask.key)];
+        let (ticket, call) = self.ai.infer("mask-generation", ask.model, method, &args);
         self.calls.push(call);
         ticket
     }

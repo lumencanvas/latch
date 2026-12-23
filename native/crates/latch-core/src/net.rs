@@ -917,9 +917,12 @@ pub trait Net: Send {
     fn ai_infer_answer(&mut self, _ticket: Ticket) -> Option<Result<Value, String>> {
         Some(Err("The AI service isn't in this build".into()))
     }
-    /// `segment(image, points, { modelId, reuseEmbedding, key })`: Segment Anything's mask of the
-    /// object under the points, answered through [`Net::ai_infer_answer`] (`{ width, height, data,
-    /// score }`, data one value a pixel, set where the object is).
+    /// SlimSAM on a picture, answered through [`Net::ai_infer_answer`]: `segment(image, points, {
+    /// modelId, reuseEmbedding, key })`, Segment Anything's mask of the object under the points
+    /// (`{ width, height, data, score }`, data one value a pixel, set where the object is), or
+    /// `segmentEverything(image, settings, …)`, every object (`{ width, height, labels, masks,
+    /// segments }`: a label map, 0 none and k + 1 segment k, largest first; each segment's whole
+    /// mask as a bitset; and its score, area 0–1 and box 0–1 `[x0, y0, x1, y1]`).
     fn ai_segment(&mut self, _ask: &SegmentAsk<'_>) -> Ticket {
         0
     }
@@ -1160,15 +1163,25 @@ pub struct DetectAsk<'a> {
     pub iou: &'a Value,
 }
 
-/// A mask asked of the AI service: the picture's pixels, the points (`x`, `y` 0–1 from the top
-/// left, and a label: 1 for the object), whether the worker may reuse the picture it encoded last
-/// for `key` (only the point moved), the model ('' the default) and the node (`key`).
+/// Masks asked of the AI service: the picture's pixels, what to find, whether the worker may reuse
+/// the picture it encoded last for `key` (only the point or the settings changed), the model (''
+/// the default) and the node (`key`).
 pub struct SegmentAsk<'a> {
     pub model: &'a str,
     pub image: &'a crate::canvas::ImageData,
-    pub points: &'a [(f64, f64, f64)],
+    pub what: SegmentWhat<'a>,
     pub reuse: bool,
     pub key: &'a str,
+}
+
+/// What a [`SegmentAsk`] finds.
+pub enum SegmentWhat<'a> {
+    /// The object under the points: `x`, `y` 0–1 from the top left, and a label (1: the object).
+    Points(&'a [(f64, f64, f64)]),
+    /// Every object (`segmentEverything`): a grid of `per_side` × `per_side` point prompts, masks
+    /// scoring under `min_score` or covering under `min_area` (0–1) of the picture left out, at
+    /// most `max_segments`.
+    Everything { per_side: f64, min_score: f64, min_area: f64, max_segments: f64 },
 }
 
 /// What a host without the Live2D renderer answers.

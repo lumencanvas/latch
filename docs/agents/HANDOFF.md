@@ -6,13 +6,13 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
-## 2026-12-23 (night): FFmpeg, Record Video, Record Audio, Screen Capture, Text to Image, Segment Anything, Location and Phone Motion native; every shipped flow replays (branch `rust-rework`)
+## 2026-12-23 (night): FFmpeg, Record Video, Record Audio, Screen Capture, Text to Image, the two Segment nodes, Location and Phone Motion native; every shipped flow replays (branch `rust-rework`)
 
-**State.** 400 of 408 node types native (Record Audio, Screen Capture, Text to Image and Segment Anything are new, below), and all 111 shipped flows replay exactly (new: GIF Maker,
+**State.** 401 of 408 node types native (Record Audio, Screen Capture, Text to Image, Segment Anything and Segment Everything are new, below), and all 111 shipped flows replay exactly (new: GIF Maker,
 Record → Delay → Stop → Convert to GIF → Save and Probe; Merry Main Street and Cookie Clash, on
-the three.js bridge below). `native/flows-waiting.json` is empty. 8 nodes left: Video Player,
-CLASP Video Send and Receive, the emulator, Agent, and three models (Segment Everything, Stem
-Split, Audio to MIDI), none of which a shipped flow needs.
+the three.js bridge below). `native/flows-waiting.json` is empty. 7 nodes left: Video Player,
+CLASP Video Send and Receive, the emulator, Agent, and two models (Stem Split, Audio to MIDI),
+none of which a shipped flow needs.
 
 **Location, Texture Display, Phone Motion** (040958f5, 4884bbe0): Location on `Net::geo_*` (no
 host by default), Texture Display's preview the texture last drawn (at most 30 a second), Phone
@@ -78,7 +78,7 @@ writes a canvas a node made into a texture as that texture (`uploadedAs` in fake
 its texture are one surface. SAM and Segment Everything show their canvases the same way. 2
 stories, 380 frames exact; sabotaging the progress order and the after-landing report both failed.
 
-**Segment Anything** (`latch-nodes-pure/src/ai/segment_anything.rs`): in the AI module beside
+**Segment Anything and Segment Everything** (`latch-nodes-pure/src/ai/segment.rs`): in the AI module beside
 Depth and the detectors (its cache, pending runs and disposed nodes, so their Stop quirks hold: an
 answer asked before Stop lands after Play, and its `finally` clears the pending flag of the run
 asked since). New host calls: `Net::ai_segment` (the picture's pixels, the point, whether the
@@ -87,7 +87,12 @@ worker may reuse its embedding) answered through `ai_infer_answer`, and `Gfx::te
 texture's read-back pixels are now noise seeded by the texture and size
 (`texture#<name>@<w>x<h>`) instead of a throw; the harness makes the same. 2 stories plus the grid,
 1340 frames exact; sabotaging the pending quirk, the resampling of a smaller mask, the black
-background's alpha and the reuse flag each failed.
+background's alpha and the reuse flag each failed. Segment Everything shares the landing, the
+read and the upload; its maths is the worker's (`SegmentWhat::Everything`), the node's is the
+fingerprint that keeps a still picture from being sent again, the list and the three textures
+(segments, overlay, mask from the bitsets or the label map). 948 frames exact; sabotaging the
+bitset masks (once the story's masks differed from the label map), a label past the segments and
+the still-picture check each failed.
 
 Also: Texture Display's registry entry now says it has no outputs (the full gates' registry test
 failed on it, and cargo stopped there: the gates now run cargo with `--no-fail-fast`).

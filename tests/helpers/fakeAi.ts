@@ -27,8 +27,8 @@
  * asked, `generateImage`'s progress, to its callback).
  *
  * A model's inference by its worker method (`analyzeSentiment`, `generateText`, `extractFeatures`,
- * `text2text`, `classifyImage`, `visionAction`, `captionImage`, `generateImage`, `segment` (its
- * picture logged by size and hash), `transcribe` (its samples logged by
+ * `text2text`, `classifyImage`, `visionAction`, `captionImage`, `generateImage`, `segment` and
+ * `segmentEverything` (their picture logged by size and hash), `transcribe` (its samples logged by
  * count and hash), whose picture is logged by its texture and size) answers what a
  * story says (`{ aiAnswer }`, kept for the requests after it) or fails as it says
  * (`{ aiInferFail }`); a story that asks one without either is wrong. Each is logged with what was
@@ -257,6 +257,12 @@ export class FakeAi {
    */
   async segment(image: ImageData, points: Array<{ x: number; y: number; label?: number }>, options: { modelId?: string; reuseEmbedding?: boolean; key?: string } = {}): Promise<unknown> {
     return this.infer('mask-generation', options.modelId, 'segment', [pixelsArg(image), points, !!options.reuseEmbedding, options.key])
+  }
+
+  /** Segment Everything's segments of the picture (a copy of a read-back's pixels), logged as `segment`'s. */
+  async segmentEverything(image: ImageData, options: { perSide: number; minScore: number; minArea: number; maxSegments: number; modelId?: string; reuseEmbedding?: boolean; key?: string }): Promise<unknown> {
+    const { perSide, minScore, minArea, maxSegments } = options
+    return this.infer('mask-generation', options.modelId, 'segmentEverything', [pixelsArg(image), { perSide, minScore, minArea, maxSegments }, !!options.reuseEmbedding, options.key])
   }
 
   /** Text to Image's picture: a story's `aiProgress` reports to it while it's the newest. */

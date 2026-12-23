@@ -28,10 +28,6 @@
       "waits": "emulator",
       "why": "EmulatorJS cores (GPL)"
     },
-    "segment-everything": {
-      "waits": "models",
-      "why": "runs an in-page model (transformers.js, onnxruntime-web, MediaPipe Tasks or his model packages)"
-    },
     "stem-split": {
       "waits": "models",
       "why": "runs an in-page model (transformers.js, onnxruntime-web, MediaPipe Tasks or his model packages)"
