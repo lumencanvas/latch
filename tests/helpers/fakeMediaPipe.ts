@@ -36,6 +36,16 @@
  * wrists: 21 points shaped as a gesture, a different one every 1.5 s, handedness as MediaPipe
  * gives it for an image that isn't mirrored (the person's left hand is `Right`). Each look is
  * logged as a pose's is (`['mpDetectFace', n, video, timestamp, faces]`, `mpDetectHands`).
+ * The gesture recognizer (its own task, two hands) finds the same hands and names each one's
+ * shape as MediaPipe's canned gestures do (a pinch is `None`), sure of it by an xorshift draw
+ * (`mpRecognizeGestures`).
+ * The object detector (EfficientDet's labels) finds each body as a `person` box around the figure,
+ * and what the bodies hold: the first body a `cell phone` at its right hand, the second a `cup` at
+ * its left, the third a `book`, each in the video's pixels (rounded, as MediaPipe's are), sure of it
+ * by an xorshift draw over its threshold (0.5), the surest first (`mpDetectObjects`).
+ * The selfie segmenter's category mask is the video's size, white where a body is (its torso and
+ * head) and black elsewhere, opaque; it's a handle naming the look (`mp-mask#<n>`), and the call
+ * logs its size and its bytes' hash (`['mpSegment', n, video, timestamp, w, h, hash]`).
  */
 import type { NetCall } from './vectorFormat'
 import { bytesHash } from './hashes'
@@ -48,7 +58,7 @@ const CLASSES = [
   'White noise', 'Inside, small room',
 ]
 
-type Kind = 'audio' | 'pose' | 'face' | 'hand'
+type Kind = 'audio' | 'pose' | 'face' | 'hand' | 'gesture' | 'object' | 'segmentation'
 type Category = { categoryName: string; score: number }
 type FullCategory = { index: number; score: number; categoryName: string; displayName: string }
 export type Landmark = { x: number; y: number; z: number; visibility: number; presence: number }
@@ -270,7 +280,141 @@ export class FakeMediaPipe {
     return { landmarks: hands.map((h) => h.landmarks), worldLandmarks: hands.map((h) => h.worldLandmarks), handedness: hands.map((h) => h.handedness) }
   }
 
+  async loadGestureRecognizer(): Promise<void> {
+    if (this.loaded.has('gesture') || this.loading.has('gesture')) return
+    this.loading.add('gesture')
+    try {
+      await this.create('gesture')
+    } finally {
+      this.loading.delete('gesture')
+    }
+  }
+
+  async recognizeGestures(video: HTMLVideoElement, timestamp: number): Promise<{ gestures: Category[][]; handedness: FullCategory[]; landmarks: Point[][]; worldLandmarks: Point[][] } | null> {
+    const safe = this.checkTimestampReset('gesture', timestamp)
+    if (!this.loaded.has('gesture')) {
+      await this.loadGestureRecognizer()
+    }
+    if (!this.loaded.has('gesture') || !isFakeVideo(video) || video.readyState < 2) return null
+    const n = ++this.requests
+    const found = this.bodies.flatMap((b, i) => [[b, i, 1], [b, i, -1]] as const).slice(0, 2)
+    const handle = (video as unknown as { [k: symbol]: string })[Symbol.for('latch.handle')]
+    this.log(['mpRecognizeGestures', n, handle, safe, found.length])
+    const t = cameraTime()
+    const hands = found.map(([b, i, side], k) => hand(n, k, b, i, side, t))
+    const gestures = found.map((_, k) => [cannedGesture(n, k, t)])
+    return { gestures, handedness: hands.map((h) => h.handedness), landmarks: hands.map((h) => h.landmarks), worldLandmarks: hands.map((h) => h.worldLandmarks) }
+  }
+
+  async loadObjectDetector(): Promise<void> {
+    if (this.loaded.has('object') || this.loading.has('object')) return
+    this.loading.add('object')
+    try {
+      await this.create('object')
+    } finally {
+      this.loading.delete('object')
+    }
+  }
+
+  async detectObjects(video: HTMLVideoElement, timestamp: number): Promise<{ detections: Detection[] } | null> {
+    const safe = this.checkTimestampReset('object', timestamp)
+    if (!this.loaded.has('object')) {
+      await this.loadObjectDetector()
+    }
+    if (!this.loaded.has('object') || !isFakeVideo(video) || video.readyState < 2) return null
+    const n = ++this.requests
+    const handle = (video as unknown as { [k: symbol]: string })[Symbol.for('latch.handle')]
+    const detections = objects(n, this.bodies, video.videoWidth, video.videoHeight, cameraTime())
+    this.log(['mpDetectObjects', n, handle, safe, detections.length])
+    return { detections }
+  }
+
+  async loadImageSegmenter(): Promise<void> {
+    if (this.loaded.has('segmentation') || this.loading.has('segmentation')) return
+    this.loading.add('segmentation')
+    try {
+      await this.create('segmentation')
+    } finally {
+      this.loading.delete('segmentation')
+    }
+  }
+
+  async segmentImage(video: HTMLVideoElement, timestamp: number): Promise<{ categoryMask: ImageData; confidenceMasks: []; width: number; height: number } | null> {
+    const safe = this.checkTimestampReset('segmentation', timestamp)
+    if (!this.loaded.has('segmentation')) {
+      await this.loadImageSegmenter()
+    }
+    if (!this.loaded.has('segmentation') || !isFakeVideo(video) || video.readyState < 2) return null
+    const n = ++this.requests
+    const handle = (video as unknown as { [k: symbol]: string })[Symbol.for('latch.handle')]
+    const [w, h] = [video.videoWidth, video.videoHeight]
+    const rgba = silhouettes(this.bodies, w, h, cameraTime())
+    this.log(['mpSegment', n, handle, safe, w, h, bytesHash(new Uint8Array(rgba.buffer))])
+    const mask = { data: rgba, width: w, height: h, colorSpace: 'srgb', [Symbol.for('latch.handle')]: `mp-mask#${n}` }
+    return { categoryMask: mask as unknown as ImageData, confidenceMasks: [], width: w, height: h }
+  }
+
   dispose(): void {}
+}
+
+/** The category mask of `bodies` in a `w` × `h` video: white on each body's torso and head. */
+function silhouettes(bodies: Body[], w: number, h: number, t: number): Uint8ClampedArray {
+  const rgba = new Uint8ClampedArray(w * h * 4)
+  const shapes = bodies.map(([cx, cy, size], i) => [cx + 0.04 * (triangle(t / 3 + i * 0.25) - 0.5), cy, size])
+  for (let py = 0; py < h; py++) {
+    const v = (py + 0.5) / h
+    for (let px = 0; px < w; px++) {
+      const u = (px + 0.5) / w
+      const on = shapes.some(([x0, cy, size]) => {
+        if (Math.abs(u - x0) <= 0.3 * size && v >= cy - 0.9 * size && v <= cy + 1.8 * size) return true
+        const dx = (u - x0) / (0.14 * size)
+        const dy = (v - (cy - 1.05 * size)) / (0.18 * size)
+        return dx * dx + dy * dy <= 1
+      })
+      const o = (py * w + px) * 4
+      const c = on ? 255 : 0
+      rgba[o] = c
+      rgba[o + 1] = c
+      rgba[o + 2] = c
+      rgba[o + 3] = 255
+    }
+  }
+  return rgba
+}
+
+type Detection = { boundingBox: { originX: number; originY: number; width: number; height: number; angle: number }; categories: FullCategory[] }
+
+/** What the bodies hold, the first three's: the label, its index in EfficientDet's map, the hand. */
+const HELD: ReadonlyArray<readonly [string, number, number]> = [['cell phone', 76, 16], ['cup', 46, 15], ['book', 83, 16]]
+
+/** Look `n`'s detections of `bodies` in a `w` × `h` video: each body, then what it holds. */
+function objects(n: number, bodies: Body[], w: number, h: number, t: number): Detection[] {
+  const next = draws(Math.imul(n, 0x27d4eb2f) ^ 0x165667b1)
+  const found: Detection[] = []
+  const add = (label: string, index: number, x: number, y: number, bw: number, bh: number) => {
+    const box = { originX: Math.round(x * w), originY: Math.round(y * h), width: Math.round(bw * w), height: Math.round(bh * h), angle: 0 }
+    const score = Math.fround(0.5 + 0.5 * next())
+    found.push({ boundingBox: box, categories: [{ index, score, categoryName: label, displayName: '' }] })
+  }
+  bodies.forEach(([cx, cy, size], i) => {
+    const x0 = cx + 0.04 * (triangle(t / 3 + i * 0.25) - 0.5)
+    add('person', 0, x0 - 0.55 * size, cy - 1.2 * size, 1.1 * size, 3.1 * size)
+    const held = HELD[i]
+    if (held) {
+      const [fx, fy] = FIGURE[held[2]]
+      add(held[0], held[1], x0 + fx * size - 0.08 * size, cy + fy * size - 0.1 * size, 0.16 * size, 0.2 * size)
+    }
+  })
+  return found.sort((a, b) => b.categories[0].score - a.categories[0].score)
+}
+
+/** The canned gesture each of {@link SHAPES} is (MediaPipe's names; a pinch isn't one). */
+const GESTURES = ['Open_Palm', 'Closed_Fist', 'Victory', 'Pointing_Up', 'Thumb_Up', 'Thumb_Down', 'None']
+
+/** Hand `k` of look `n`'s gesture: its shape's, the score drawn. */
+function cannedGesture(n: number, k: number, t: number): Category {
+  const next = draws(Math.imul(n, 0x85ebca6b) ^ Math.imul(k + 1, 0xc2b2ae35))
+  return { categoryName: GESTURES[(Math.floor(t / 1.5) + k) % SHAPES.length], score: Math.fround(0.3 + 0.7 * next()) }
 }
 
 /** Face Landmarker's blendshapes, in its order. */

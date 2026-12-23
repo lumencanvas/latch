@@ -247,6 +247,8 @@ export type NetEvent =
   | { aiAnswer: unknown }
   /** The AI service's inferences fail with this message from now on (null: they answer). */
   | { aiInferFail: string | null }
+  /** Silero (the AI service's voice detection) fails with this message from now on (null: it answers). */
+  | { vadFail: string | null }
   /** The YOLO model's download reports this percent to the newest detection's progress callback. */
   | { aiProgress: number }
   /** The AI service's answers to the last frame landed, this many, and the clock read as they did:
@@ -578,9 +580,9 @@ export type NetCall =
   /** The OpenCV service asked to load opencv.js (tests/helpers/fakeCv.ts). */
   | ['cvLoad']
   /** The MediaPipe service asked the library for a task (`createFromOptions`; tests/helpers/fakeMediaPipe.ts). */
-  | ['mpLoad', 'audio' | 'pose' | 'face' | 'hand']
+  | ['mpLoad', 'audio' | 'pose' | 'face' | 'hand' | 'gesture' | 'object' | 'segmentation']
   /** A task closed (a frame's time gone back resets it) and a task's options set (Max People). */
-  | ['mpClose', 'audio' | 'pose' | 'face' | 'hand']
+  | ['mpClose', 'audio' | 'pose' | 'face' | 'hand' | 'gesture' | 'object' | 'segmentation']
   | ['mpSetOptions', 'pose', number]
   /** The pose landmarker asked to look: the look's number, the `<video>`, the frame time it was
    *  given (made to rise), how many it looks for and how many bodies it found. */
@@ -588,6 +590,12 @@ export type NetCall =
   /** The face and hand landmarkers asked to look, as the pose's: how many faces or hands found. */
   | ['mpDetectFace', number, string, number, number]
   | ['mpDetectHands', number, string, number, number]
+  /** A gesture recognizer's look, as a hand landmarker's. */
+  | ['mpRecognizeGestures', number, string, number, number]
+  /** The object detector's look, as the landmarkers': how many objects it found. */
+  | ['mpDetectObjects', number, string, number, number]
+  /** The segmenter's look: the mask's size and its bytes' hash (the mask is a handle, `mp-mask#<n>`). */
+  | ['mpSegment', number, string, number, number, number, string]
   /**
    * The MediaPipe service's audio classifier asked to classify: the request's number, the samples'
    * count, their rate and their bytes' FNV-1a, and the categories it answered, highest first.
@@ -614,6 +622,11 @@ export type NetCall =
    *  the boxes answered or the error. */
   | ['aiDetect', number, 'yolo' | 'objects', string, unknown, unknown, string, number, number, unknown]
   | ['aiInfer', number, string, string, string, unknown[], unknown]
+  /** Silero asked (tests/helpers/fakeAi.ts): its number, the stream (by first use in the case), the
+   *  frames' samples as `{ samples, hash }`, and each frame's probability or the error. */
+  | ['aiVad', number, number, { samples: number; hash: string }, unknown]
+  /** A stream's Silero state freed. */
+  | ['aiVadRelease', number]
   /** A Live2D view made (tests/helpers/fakeLive2D.ts): its number and size, or the error it threw. */
   | ['l2dView', number, number, number]
   | ['l2dView', number, number, number, { error: string }]

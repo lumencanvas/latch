@@ -171,9 +171,15 @@ pub struct AiModule {
     states: HashMap<String, DepthState>,
     asked: Vec<Asked>,
     pub(crate) detect: super::detect::DetectModule,
+    pub(crate) stt: super::stt::SttModule,
 }
 
 impl AiModule {
+    /// Speech Recognition's part, with the pending operations and the disposed nodes.
+    pub(super) fn stt_parts(&mut self) -> (&mut super::stt::SttModule, &mut HashSet<String>, &HashSet<String>) {
+        (&mut self.stt, &mut self.pending, &self.disposed)
+    }
+
     pub(super) fn cached(&mut self, id: &str) -> &mut Cached {
         self.cache.entry(id.to_owned()).or_default()
     }
@@ -245,6 +251,8 @@ impl Shared for AiModule {
         self.cache.clear();
         self.pending.clear();
         self.detect.dispose_all(net);
+        let stt = self.stt.dispose_all(net);
+        self.disposed.extend(stt);
     }
 
     /// `gcAIState`: what removed nodes kept, and those nodes marked disposed.
@@ -263,6 +271,7 @@ impl Shared for AiModule {
             }
         }
         self.detect.gc(valid, net);
+        self.stt.gc(valid, net);
     }
 }
 

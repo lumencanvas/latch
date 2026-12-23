@@ -26,7 +26,8 @@
  * model's download reporting to the newest detection's callback, then.
  *
  * A model's inference by its worker method (`analyzeSentiment`, `generateText`, `extractFeatures`,
- * `text2text`, `classifyImage`, `visionAction`, `captionImage`, whose picture is logged by its texture and size) answers what a
+ * `text2text`, `classifyImage`, `visionAction`, `captionImage`, `transcribe` (its samples logged by
+ * count and hash), whose picture is logged by its texture and size) answers what a
  * story says (`{ aiAnswer }`, kept for the requests after it) or fails as it says
  * (`{ aiInferFail }`); a story that asks one without either is wrong. Each is logged with what was
  * asked and the answer (`['aiInfer', n, task, model, method, args, answer]`) and lands as an
@@ -50,6 +51,21 @@ export function defaultModel(task: string): string {
 }
 
 /** A read-back picture as an inference logs it: the texture it holds (or its read), and size. */
+/** Samples as a call logs them: how many, and their bytes' hash. */
+function soundArg(audio: Float32Array): { samples: number; hash: string } {
+  return { samples: audio.length, hash: bytesHash(new Uint8Array(audio.buffer, audio.byteOffset, audio.byteLength)) }
+}
+
+/**
+ * Silero's speech probability of a 512-sample frame, as the fake's model hears it: its RMS
+ * (summed in doubles, in order) times 4, at most 1. A sawtooth is speech, silence isn't.
+ */
+export function fakeSileroProb(frame: Float32Array): number {
+  let s = 0
+  for (const v of frame) s += v * v
+  return Math.min(1, Math.sqrt(s / frame.length) * 4)
+}
+
 function pictureArg(image: ImageData): { image: string; width: number; height: number } {
   return { image: imageSource(image), width: image.width, height: image.height }
 }
@@ -110,6 +126,11 @@ export class FakeAi {
   inferFail: string | null = null
   /** The newest YOLO detection's progress callback. */
   private onProgress: ((percent: number) => void) | null = null
+  /** A story's: Silero fails with this message from now on (null: it answers). */
+  vadFail: string | null = null
+  /** Voice detection streams by key, in the order first heard of in the case: the key's text is a
+   *  page-wide counter's, which a recorder run doesn't restart. */
+  private streams: string[] = []
   /** A story's: how many frames on an answer lands (1: before the next). */
   landFrames = 1
   /** Answers waiting to land, in the order asked, each with the frames left. */
@@ -124,6 +145,8 @@ export class FakeAi {
     this.detectFail = null
     this.inferAnswer = undefined
     this.inferFail = null
+    this.vadFail = null
+    this.streams = []
     this.onProgress = null
     this.requests = 0
     this.landFrames = 1
@@ -215,6 +238,37 @@ export class FakeAi {
 
   async captionImage(image: ImageData, modelId?: string): Promise<string> {
     return this.infer('image-to-text', modelId, 'captionImage', [pictureArg(image)])
+  }
+
+  async transcribe(audio: Float32Array, modelId?: string): Promise<string> {
+    return this.infer('automatic-speech-recognition', modelId, 'transcribe', [soundArg(audio)])
+  }
+
+  private stream(key: string): number {
+    if (!this.streams.includes(key)) this.streams.push(key)
+    return this.streams.indexOf(key)
+  }
+
+  /** Silero on `frames` (512 samples each) for stream `key`: {@link fakeSileroProb} of each. */
+  vadProbs(key: string, frames: Float32Array): Promise<number[]> {
+    const n = ++this.requests
+    const count = frames.length / 512
+    const args = [this.stream(key), soundArg(frames)]
+    if (this.vadFail !== null) {
+      const message = this.vadFail
+      this.log(['aiVad', n, ...args, { error: message }] as NetCall)
+      return this.later(() => {
+        throw new Error(message)
+      })
+    }
+    const probs = Array.from({ length: count }, (_, i) => fakeSileroProb(frames.subarray(i * 512, (i + 1) * 512)))
+    this.log(['aiVad', n, ...args, probs] as NetCall)
+    return this.later(() => probs)
+  }
+
+  /** Silero's state for stream `key` freed. */
+  releaseVad(key: string): void {
+    this.log(['aiVadRelease', this.stream(key)])
   }
 
   /** `sendToWorker({ type: 'infer', task, model, method, args })` of a loaded model. */

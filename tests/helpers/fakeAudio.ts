@@ -48,7 +48,8 @@
  * ...processorOptions }]`. An audio tap's (services/audio/tap.ts) is posted, as the clock moves on,
  * each 1024-sample block captured while something fed it (block `b` is samples 1024·b to
  * 1024·b + 1023 from the context's start): what its sources play summed, a `saw:` source its
- * sawtooths, a `silence…` one nothing, any other noise seeded by the source and the block. Left and
+ * sawtooths, a `talk:<hz>@<from>-<to>,…` one a sawtooth during those seconds of the clock and
+ * nothing between, a `silence…` one nothing, any other noise seeded by the source and the block. Left and
  * right are the same. A Looper's (services/audio/looper.ts) runs its processor by render quantum
  * (128 frames) as the clock moves on, the commands posted since taken first, and hands its port
  * each report as it makes one (every command's but `dispose`, and every 32nd quantum's), each
@@ -1433,6 +1434,15 @@ export class FakeAudio {
     const sum = new Array<number>(TAP_BLOCK).fill(0)
     for (const f of feeds) {
       if (f.startsWith('silence')) continue
+      if (f.startsWith('talk:')) {
+        // `talk:<hz>@<from>-<to>,…`: a sawtooth while the clock (at the block's first sample) is in
+        // a span, else quiet: someone speaking now and then on one source.
+        const [hz, spans] = f.slice(5).split('@')
+        const at = (b * TAP_BLOCK) / SAMPLE_RATE
+        if (!spans.split(',').some((span) => { const [from, to] = span.split('-').map(Number); return at >= from && at < to })) continue
+        for (let j = 0; j < TAP_BLOCK; j++) sum[j] += saw(`saw:${hz}`, b * TAP_BLOCK + j)
+        continue
+      }
       const noise = f.startsWith('saw:') ? null : readNoise(`${f}@${b}`, TAP_BLOCK)
       for (let j = 0; j < TAP_BLOCK; j++) sum[j] += noise ? noise[j] / 128 - 1 : saw(f, b * TAP_BLOCK + j)
     }

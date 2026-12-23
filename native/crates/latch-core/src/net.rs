@@ -795,6 +795,19 @@ pub trait Net: Send {
     fn ai_infer_answer(&mut self, _ticket: Ticket) -> Option<Result<Value, String>> {
         Some(Err("The AI service isn't in this build".into()))
     }
+    /// `transcribe(audio, model)`: a loaded speech model's text for `audio` (16 kHz mono), answered
+    /// through [`Net::ai_infer_answer`] (a string). `model` '' is the task's default.
+    fn ai_transcribe(&mut self, _model: &str, _audio: &[f32]) -> Ticket {
+        0
+    }
+    /// `vadProbs(key, frames)`: Silero's speech probability of each 512-sample frame (16 kHz) of
+    /// `frames`, for stream `key` (Silero carries its state between calls), answered through
+    /// [`Net::ai_infer_answer`] (an array of numbers). The first call loads the model.
+    fn ai_vad_probs(&mut self, _key: &str, _frames: &[f32]) -> Ticket {
+        0
+    }
+    /// `releaseVad(key)`: stream `key`'s Silero state freed.
+    fn ai_vad_release(&mut self, _key: &str) {}
     /// `getModelInfo(task, model)?.progress ?? 0`: how far a model's download is, in percent.
     fn ai_model_progress(&mut self, _task: &str, _model: &str) -> f64 {
         0.0
@@ -918,6 +931,22 @@ pub trait Net: Send {
     /// `mediaPipeService.detectHands(video, timestampMs)`: the hand landmarker's look (two hands),
     /// as [`Net::mp_detect_pose`]'s.
     fn mp_detect_hands(&mut self, _video: &Value, _timestamp_ms: f64) -> Result<Option<HandResult>, String> {
+        Err("MediaPipe isn't in this build".into())
+    }
+    /// `mediaPipeService.recognizeGestures(video, timestampMs)`: the gesture recognizer's look (two
+    /// hands, each with its canned gestures), as [`Net::mp_detect_pose`]'s.
+    fn mp_recognize_gestures(&mut self, _video: &Value, _timestamp_ms: f64) -> Result<Option<GestureResult>, String> {
+        Err("MediaPipe isn't in this build".into())
+    }
+    /// `mediaPipeService.detectObjects(video, timestampMs)`: the object detector's look (at most
+    /// 10, each at least 0.5 sure), as [`Net::mp_detect_pose`]'s.
+    fn mp_detect_objects(&mut self, _video: &Value, _timestamp_ms: f64) -> Result<Option<Vec<MpDetection>>, String> {
+        Err("MediaPipe isn't in this build".into())
+    }
+    /// `mediaPipeService.segmentImage(video, timestampMs)`: the selfie segmenter's category mask
+    /// (an `ImageData` the video's size, white where a person is), as the host holds a picture
+    /// (a handle), or `None` when there's nothing to look at.
+    fn mp_segment(&mut self, _video: &Value, _timestamp_ms: f64) -> Result<Option<Value>, String> {
         Err("MediaPipe isn't in this build".into())
     }
     /// A `<video>`'s `currentTime`, in seconds: a camera's, when its newest frame was taken.
@@ -1120,6 +1149,24 @@ pub struct HandResult {
     pub landmarks: Vec<Vec<MpLandmark>>,
     pub world_landmarks: Vec<Vec<MpLandmark>>,
     pub handedness: Vec<MpCategory>,
+}
+
+/// The gesture recognizer's look: each hand's gestures (`categoryName`, `score`; the likeliest
+/// first), handedness and landmarks, as the service hands them on.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct GestureResult {
+    pub gestures: Vec<Vec<(String, f64)>>,
+    pub handedness: Vec<MpCategory>,
+    pub landmarks: Vec<Vec<MpLandmark>>,
+    pub world_landmarks: Vec<Vec<MpLandmark>>,
+}
+
+/// An object the detector found: its box in the video's pixels (`originX`, `originY`, `width`,
+/// `height`, `angle`) and its categories.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MpDetection {
+    pub bounding_box: [f64; 5],
+    pub categories: Vec<MpCategory>,
 }
 
 /// The MediaPipe service's `checkTimestampReset`, per task: a frame time more than 100 ms before

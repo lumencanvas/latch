@@ -815,6 +815,8 @@ export class FakeNet {
       this.ai.inferAnswer = e.aiAnswer
     } else if ('aiInferFail' in e) {
       this.ai.inferFail = e.aiInferFail
+    } else if ('vadFail' in e) {
+      this.ai.vadFail = e.vadFail
     } else if ('aiProgress' in e) {
       this.ai.progress(e.aiProgress)
     } else if ('aiLanded' in e) {

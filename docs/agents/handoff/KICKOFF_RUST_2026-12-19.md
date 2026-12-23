@@ -39,7 +39,7 @@ cargo, and don't touch the vectors.
 - Read first: `docs/agents/HANDOFF.md` (top entries, 2026-12-20),
   `docs/agents/plans/RUST_REMAINING_2026-12-15.md` (counts by category) and
   `docs/agents/plans/RUST_LAST_62_2026-12-19.md` (what each remaining group runs on).
-- 383 of 408 nodes are ported and 107 of 111 flows run natively (2026-12-23); two more have
+- 387 of 408 nodes are ported and 108 of 111 flows run natively (2026-12-23); two more have
   every node ported and wait (`native/flows-waiting.json`) on the Function node's three.js scene
   objects. The coverage test prints the live counts. Everything that
   needs no decision from him is done: OpenCV in pure Rust (`latch-cv`), the avatars on his crates
@@ -58,7 +58,7 @@ browser only; one-maintainer open source is fine; the app stays non-commercial. 
 1. **MediaPipe**: Audio Classifier, Pose, Face and Hand are done, checked against the recorders'
    fake (`fakeMediaPipe.ts`). The C API at 1.3.0 (the browser's release) is built from source in
    CI (`libmediapipe.yml`) and fetched by `native/fetch-runtime.sh`; the live host is next to
-   write (HANDOFF, 2026-12-20 night). Gesture, Object and Segmentation complete no flow.
+   write (HANDOFF, 2026-12-20 night). Gesture, Object and Segmentation are done too (they complete no flow).
 2. **Depth, YOLO** (4 and 3 flows): their logic is done on a host AI call (`Net::ai_depth`,
    `ai_detect`); the host side is `ort` on the same ONNX files.
 3. **Live2D** (3 flows): the node's logic is done on host calls (`Net::live2d_*`, HANDOFF
@@ -67,8 +67,11 @@ browser only; one-maintainer open source is fine; the app stays non-commercial. 
 4. The one-shot models' logic is done on `Net::ai_infer` (Sentiment, Text Generation, Feature
    Extraction, Text Transform, Image Classification, Object Detection, VLA, Image Captioning;
    HANDOFF 2026-12-23), and so is the AI Endpoint picture path (`AiEndpoint::ask`, a JPEG from
-   `Gfx::canvas_jpeg_url`). Next by flows: Speech Recognition (Sing It Back), FFmpeg Probe.
-5. FFmpeg and media, the emulator, then capture, location, motion, XR, Agent, Texture Display.
+   `Gfx::canvas_jpeg_url`). Speech Recognition is done too (Sing It Back), and MediaPipe Gesture,
+   Object and Segmentation. Left of the models: SAM, Segment Everything, Stem Split, Audio to
+   MIDI, Text to Image (no flow needs them).
+5. FFmpeg and media (Record Video, FFmpeg Convert and FFmpeg Probe complete the last flow that
+   waits on nodes), the emulator, then capture, location, motion, Agent, Texture Display.
 A model node gets two checks: its logic replayed exactly against a recorder fake's answers, and
 the native model against the browser's within a tolerance (a Chrome harness). This Mac is macOS
 12.7: macOS 14+ routes build here but can't run.

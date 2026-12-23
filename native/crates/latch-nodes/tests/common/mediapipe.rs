@@ -9,9 +9,11 @@
 //! landmarkers do the same with the first body's face and the first two hands.
 
 use latch_core::net::{
-    AudioCategory, FaceResult, HandResult, MpCategory, MpLandmark, MpTimestamps, PoseResult, Ticket,
+    AudioCategory, FaceResult, GestureResult, HandResult, MpCategory, MpDetection, MpLandmark, MpTimestamps,
+    PoseResult, Ticket,
 };
 use latch_value::Value;
+use latch_value::number::js_round;
 
 /// fakeMediaPipe.ts `FIGURE`: BlazePose's 33 points of a figure facing the camera, in torso
 /// lengths from the torso's middle.
@@ -120,6 +122,9 @@ pub struct ReplayMp {
     pose_loaded: bool,
     face_loaded: bool,
     hand_loaded: bool,
+    gesture_loaded: bool,
+    object_loaded: bool,
+    segmentation_loaded: bool,
     timestamps: MpTimestamps,
     num_poses: u32,
 }
@@ -233,6 +238,9 @@ impl ReplayMp {
         let (safe, reset) = self.timestamps.check(task, timestamp);
         let loaded = match task {
             "face" => &mut self.face_loaded,
+            "gesture" => &mut self.gesture_loaded,
+            "object" => &mut self.object_loaded,
+            "segmentation" => &mut self.segmentation_loaded,
             _ => &mut self.hand_loaded,
         };
         if reset && std::mem::take(loaded) {
@@ -316,6 +324,100 @@ impl ReplayMp {
             result.handedness.push(handedness);
         }
         Ok(Some(result))
+    }
+
+    /// `recognizeGestures(video, timestamp)`: the hand landmarker's hands, each one's shape named.
+    pub fn recognize_gestures(
+        &mut self,
+        video: &Value,
+        timestamp: f64,
+        camera_time: f64,
+        calls: &mut Vec<Value>,
+    ) -> Result<Option<GestureResult>, String> {
+        let safe = self.vision("gesture", timestamp, calls)?;
+        let Some(handle) = video_handle(video) else {
+            return Ok(None);
+        };
+        self.requests += 1;
+        let n = self.requests;
+        let found: Vec<([f64; 3], u32, f64)> = self
+            .bodies
+            .iter()
+            .enumerate()
+            .flat_map(|(i, b)| [(*b, i as u32, 1.0), (*b, i as u32, -1.0)])
+            .take(2)
+            .collect();
+        calls.push(Value::array(vec![
+            "mpRecognizeGestures".into(),
+            Value::Num(n as f64),
+            handle.into(),
+            Value::Num(safe),
+            Value::Num(found.len() as f64),
+        ]));
+        let mut result = GestureResult::default();
+        for (k, (body, i, side)) in found.into_iter().enumerate() {
+            let (landmarks, world, handedness) = hand(n as u32, k as u32, body, i, side, camera_time);
+            result.landmarks.push(landmarks);
+            result.world_landmarks.push(world);
+            result.handedness.push(handedness);
+            result.gestures.push(vec![canned_gesture(n as u32, k as u32, camera_time)]);
+        }
+        Ok(Some(result))
+    }
+
+    /// `detectObjects(video, timestamp)`: each body and what the first three hold, in a `size` video.
+    pub fn detect_objects(
+        &mut self,
+        video: &Value,
+        timestamp: f64,
+        camera_time: f64,
+        size: Option<(f64, f64)>,
+        calls: &mut Vec<Value>,
+    ) -> Result<Option<Vec<MpDetection>>, String> {
+        let safe = self.vision("object", timestamp, calls)?;
+        let (Some(handle), Some((w, h))) = (video_handle(video), size) else {
+            return Ok(None);
+        };
+        self.requests += 1;
+        let n = self.requests;
+        let found = objects(n as u32, &self.bodies, w, h, camera_time);
+        calls.push(Value::array(vec![
+            "mpDetectObjects".into(),
+            Value::Num(n as f64),
+            handle.into(),
+            Value::Num(safe),
+            Value::Num(found.len() as f64),
+        ]));
+        Ok(Some(found))
+    }
+
+    /// `segmentImage(video, timestamp)`: the bodies' silhouettes in a `size` video, a handle naming
+    /// the look (`mp-mask#<n>`); the call logs the mask's hash.
+    pub fn segment(
+        &mut self,
+        video: &Value,
+        timestamp: f64,
+        camera_time: f64,
+        size: Option<(f64, f64)>,
+        calls: &mut Vec<Value>,
+    ) -> Result<Option<Value>, String> {
+        let safe = self.vision("segmentation", timestamp, calls)?;
+        let (Some(handle), Some((w, h))) = (video_handle(video), size) else {
+            return Ok(None);
+        };
+        self.requests += 1;
+        let n = self.requests;
+        let rgba = silhouettes(&self.bodies, w as usize, h as usize, camera_time);
+        calls.push(Value::array(vec![
+            "mpSegment".into(),
+            Value::Num(n as f64),
+            handle.into(),
+            Value::Num(safe),
+            Value::Num(w),
+            Value::Num(h),
+            Value::from(latch_gfx::presets::bytes_hash(&rgba).as_str()),
+        ]));
+        Ok(Some(Value::Opaque(format!("handle:mp-mask#{n}"))))
     }
 
     /// The answer to `ticket`, once there is one, told once.
@@ -577,6 +679,69 @@ const SHAPES: [([bool; 4], Thumb); 7] = [
     ([false, false, false, false], Thumb::Down),
     ([true, true, true, true], Thumb::Pinch),
 ];
+
+/// fakeMediaPipe.ts `silhouettes`: the category mask of `bodies`, white on each torso and head.
+fn silhouettes(bodies: &[[f64; 3]], w: usize, h: usize, t: f64) -> Vec<u8> {
+    let shapes: Vec<[f64; 3]> = bodies
+        .iter()
+        .enumerate()
+        .map(|(i, &[cx, cy, size])| [cx + 0.04 * (triangle(t / 3.0 + i as f64 * 0.25) - 0.5), cy, size])
+        .collect();
+    let mut rgba = vec![0u8; w * h * 4];
+    for py in 0..h {
+        let v = (py as f64 + 0.5) / h as f64;
+        for px in 0..w {
+            let u = (px as f64 + 0.5) / w as f64;
+            let on = shapes.iter().any(|&[x0, cy, size]| {
+                if (u - x0).abs() <= 0.3 * size && v >= cy - 0.9 * size && v <= cy + 1.8 * size {
+                    return true;
+                }
+                let dx = (u - x0) / (0.14 * size);
+                let dy = (v - (cy - 1.05 * size)) / (0.18 * size);
+                dx * dx + dy * dy <= 1.0
+            });
+            let o = (py * w + px) * 4;
+            let c = if on { 255 } else { 0 };
+            rgba[o..o + 4].copy_from_slice(&[c, c, c, 255]);
+        }
+    }
+    rgba
+}
+
+/// fakeMediaPipe.ts `HELD`: what the first three bodies hold (label, index, the hand's landmark).
+const HELD: [(&str, f64, usize); 3] = [("cell phone", 76.0, 16), ("cup", 46.0, 15), ("book", 83.0, 16)];
+
+/// fakeMediaPipe.ts `objects`: look `n`'s detections of `bodies` in a `w` × `h` video.
+fn objects(n: u32, bodies: &[[f64; 3]], w: f64, h: f64, t: f64) -> Vec<MpDetection> {
+    let mut next = draws(n.wrapping_mul(0x27d4_eb2f) ^ 0x1656_67b1);
+    let mut found = Vec::new();
+    let mut add = |label: &str, index: f64, x: f64, y: f64, bw: f64, bh: f64| {
+        let bounding_box = [js_round(x * w), js_round(y * h), js_round(bw * w), js_round(bh * h), 0.0];
+        let score = f32_of(0.5 + 0.5 * next());
+        let category = MpCategory { index, score, name: label.into(), display_name: String::new() };
+        found.push(MpDetection { bounding_box, categories: vec![category] });
+    };
+    for (i, &[cx, cy, size]) in bodies.iter().enumerate() {
+        let x0 = cx + 0.04 * (triangle(t / 3.0 + i as f64 * 0.25) - 0.5);
+        add("person", 0.0, x0 - 0.55 * size, cy - 1.2 * size, 1.1 * size, 3.1 * size);
+        if let Some(&(label, index, hand)) = HELD.get(i) {
+            let [fx, fy, _] = FIGURE[hand];
+            add(label, index, x0 + fx * size - 0.08 * size, cy + fy * size - 0.1 * size, 0.16 * size, 0.2 * size);
+        }
+    }
+    found.sort_by(|a, b| b.categories[0].score.total_cmp(&a.categories[0].score));
+    found
+}
+
+/// fakeMediaPipe.ts `GESTURES`: the canned gesture each of [`SHAPES`] is.
+const GESTURES: [&str; 7] = ["Open_Palm", "Closed_Fist", "Victory", "Pointing_Up", "Thumb_Up", "Thumb_Down", "None"];
+
+/// fakeMediaPipe.ts `cannedGesture`: hand `k` of look `n`'s gesture, the score drawn.
+fn canned_gesture(n: u32, k: u32, t: f64) -> (String, f64) {
+    let mut next = draws(n.wrapping_mul(0x85eb_ca6b) ^ (k + 1).wrapping_mul(0xc2b2_ae35));
+    let name = GESTURES[(((t / 1.5).floor() + f64::from(k)) % SHAPES.len() as f64) as usize];
+    (name.into(), f32_of(0.3 + 0.7 * next()))
+}
 
 /// fakeMediaPipe.ts `hand`: hand `k` of look `n`, body `i`'s left (`side` 1) or right (−1).
 fn hand(

@@ -6,6 +6,53 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-23 (later): Speech Recognition and MediaPipe Gesture, Object and Segmentation native (branch `rust-rework`)
+
+**State.** 387 of 408 node types native, 108 of 111 shipped flows replay exactly (Sing It Back is
+new, 4800 of 4800 outputs). The three left: Merry Main Street and Cookie Clash wait on the Function
+node's three.js scene (`native/flows-waiting.json`); the media flow needs Record Video, FFmpeg
+Convert and FFmpeg Probe together. 21 nodes left: the FFmpeg and media family (10), five model
+nodes (SAM, Segment Everything, Stem Split, Audio to MIDI, Text to Image), the emulator, Location,
+Screen Capture, Device Motion, Agent, Texture Display.
+
+**Speech Recognition** (`latch_nodes_pure::ai::stt`), on the shared AI module:
+- AudioBufferService grew what the node uses (`ai/audio_buffer.rs`): the level VAD with the room's
+  noise floor, the full buffer, `clearBuffer`, `restartUtterance`, and the tap with its carried
+  resampler. A frame's chunks are heard when the node pumps the capture, at the frame's
+  `Date.now()`, *before* the frame's settings: `onaudioprocess` runs before the node, so a changed
+  threshold applies from the next chunk (the one replay difference, fixed).
+- Voice mode is `voice.ts` on `@hackbuild/listen`'s VadMachine and energy source, ported to Rust
+  (`ai/listen.rs`, the package has no Rust crate). Silero is a host call (`Net::ai_vad_probs`,
+  `ai_vad_release`); its failure falls back to the level, as the page's does.
+- Transcription is `Net::ai_transcribe`, answered through `ai_infer_answer`.
+- Its states and voices keep the order they were made in (IndexMap), so Stop lets them go as the
+  page's Maps do: every capture disconnected, then each voice's Silero state freed.
+- Fakes: fakeAi's `transcribe` (an inference logged with the audio's count and hash), `vadProbs`
+  (Silero as 4 × each 512 frame's RMS, logged per stream, `vadFail`), `releaseVad`; fakeAudio and
+  the harness have a `talk:<hz>@<from>-<to>,…` source (a saw in those spans, quiet between).
+- Five stories (VAD, Manual, Continuous, Voice, and a steady sound held until the floor creeps past
+  it): 1165 frames exact. Sabotage of the tap's carry, the floor's creep, the too-long cut and the
+  Silero fallback is each caught; the creep needed the fifth story.
+
+**MediaPipe Gesture, Object, Segmentation**, on the pattern Hand set (the model loads in the frame
+that first looks; `Net::mp_recognize_gestures`, `mp_detect_objects`, `mp_segment`):
+- The fake's gesture recognizer names the hands' shapes as MediaPipe's canned gestures (a pinch is
+  `None`) with a drawn score; the object detector finds each body (`person`) and what the first
+  three hold, in the video's pixels, the surest first; the segmenter's mask is a handle
+  (`mp-mask#<n>`) whose look logs the silhouettes' size and hash, which the harness makes the same.
+- 345, 477 and 315 frames exact on the first replay.
+
+**Fixes found by the full gates** (before pushing the last batch):
+- The fake canvas test still expected every JPEG refused; it now checks the AI Endpoint's quality
+  is named and others refused.
+- The grid recorder ran Live2D on the real runtime, which can't load Cubism Core under vitest, so
+  each grid case read a clock the native node never reads. The grid has net.test.ts's Live2D mocks
+  now; Live2D's own unit tests mock its runtime, files and asset library (`faked_tests`).
+
+**Report to him:** the MediaPipe time-reset branch (a frame's time going back closes the task) is
+unreachable in stories, for every vision task; Speech Recognition's `text.trim is not a function`
+(a non-string transcription in Continuous mode) is mirrored but unrecorded.
+
 ## 2026-12-23: VLA, Image Captioning and pictures to an AI Endpoint native (branch `rust-rework`)
 
 **State.** 383 of 408 node types native, 107 of 111 shipped flows replay exactly (Narrated Camera

@@ -56,18 +56,6 @@
       "waits": "permission",
       "why": "geolocation: CoreLocation natively, which asks for Location"
     },
-    "mediapipe-gesture": {
-      "waits": "models",
-      "why": "runs an in-page model (transformers.js, onnxruntime-web, MediaPipe Tasks or his model packages)"
-    },
-    "mediapipe-object": {
-      "waits": "models",
-      "why": "runs an in-page model (transformers.js, onnxruntime-web, MediaPipe Tasks or his model packages)"
-    },
-    "mediapipe-segmentation": {
-      "waits": "models",
-      "why": "runs an in-page model (transformers.js, onnxruntime-web, MediaPipe Tasks or his model packages)"
-    },
     "record-audio": {
       "waits": "ffmpeg",
       "why": "media encode or decode (MediaRecorder, <video>)"
@@ -85,10 +73,6 @@
       "why": "runs an in-page model (transformers.js, onnxruntime-web, MediaPipe Tasks or his model packages)"
     },
     "segment-everything": {
-      "waits": "models",
-      "why": "runs an in-page model (transformers.js, onnxruntime-web, MediaPipe Tasks or his model packages)"
-    },
-    "speech-recognition": {
       "waits": "models",
       "why": "runs an in-page model (transformers.js, onnxruntime-web, MediaPipe Tasks or his model packages)"
     },

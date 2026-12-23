@@ -20,6 +20,7 @@ const DEFAULTS: &[(&str, &str)] = &[
     ("image-classification", "Xenova/vit-base-patch16-224"),
     ("image-text-to-text", "HuggingFaceTB/SmolVLM-256M-Instruct"),
     ("image-to-text", "HuggingFaceTB/SmolVLM-256M-Instruct"),
+    ("automatic-speech-recognition", "Xenova/whisper-tiny.en"),
 ];
 
 /// fakeAi.ts's `NOISE_LABELS`.
@@ -82,6 +83,10 @@ pub struct ReplayAi {
     /// A story's: what inferences answer (`aiAnswer`), and their failure (`aiInferFail`).
     pub infer_answer: Option<Value>,
     pub infer_fail: Option<String>,
+    /// A story's: Silero fails with this (`vadFail`).
+    pub vad_fail: Option<String>,
+    /// Voice detection streams by key, in the order first heard of in the case.
+    streams: Vec<String>,
     /// The newest YOLO detection, whose callback a story's `aiProgress` reports to.
     last_yolo: Option<Ticket>,
     /// The progress reported, not yet taken.
@@ -104,6 +109,8 @@ impl Default for ReplayAi {
             detect_fail: None,
             infer_answer: None,
             infer_fail: None,
+            vad_fail: None,
+            streams: Vec::new(),
             last_yolo: None,
             progress: Vec::new(),
             requests: 0,
@@ -197,6 +204,43 @@ impl ReplayAi {
         (n, call)
     }
 
+    /// Stream `key`'s number: the order it was first heard of in the case.
+    fn stream(&mut self, key: &str) -> f64 {
+        let i = self.streams.iter().position(|k| k == key).unwrap_or_else(|| {
+            self.streams.push(key.to_owned());
+            self.streams.len() - 1
+        });
+        i as f64
+    }
+
+    /// fakeAi.ts `vadProbs(key, frames)`: each 512-sample frame's `fakeSileroProb`, or the story's
+    /// failure; the call logged as `['aiVad', n, stream, {samples, hash}, probs]`.
+    pub fn vad(&mut self, key: &str, frames: &[f32]) -> (Ticket, Value) {
+        self.requests += 1;
+        let n = self.requests;
+        let stream = self.stream(key);
+        let (answer, logged) = match &self.vad_fail {
+            Some(message) => {
+                let mut m = Map::new();
+                m.insert("error".into(), Value::from(message.as_str()));
+                (Err(message.clone()), Value::object(m))
+            }
+            None => {
+                let probs = Value::array(frames.chunks(512).map(|f| Value::Num(silero_prob(f))).collect());
+                (Ok(probs.clone()), probs)
+            }
+        };
+        self.queued.push((self.land_frames.max(1), n, Answer::Infer(answer)));
+        let call =
+            Value::array(vec!["aiVad".into(), Value::Num(n as f64), Value::Num(stream), sound_arg(frames), logged]);
+        (n, call)
+    }
+
+    /// `releaseVad(key)`, logged by its stream.
+    pub fn vad_release(&mut self, key: &str) -> Value {
+        Value::array(vec!["aiVadRelease".into(), Value::Num(self.stream(key))])
+    }
+
     /// A story's `aiProgress`: told to the newest YOLO detection's callback.
     pub fn report_progress(&mut self, percent: f64) {
         let ticket = self.last_yolo.expect("story: aiProgress with no YOLO detection asked");
@@ -285,4 +329,19 @@ impl ReplayAi {
         ]);
         (n, call)
     }
+}
+
+/// fakeAi.ts `soundArg`: samples as a call logs them, their count and their bytes' hash.
+pub fn sound_arg(audio: &[f32]) -> Value {
+    let bytes: Vec<u8> = audio.iter().flat_map(|s| s.to_le_bytes()).collect();
+    let mut m = Map::new();
+    m.insert("samples".into(), Value::Num(audio.len() as f64));
+    m.insert("hash".into(), Value::from(latch_gfx::presets::bytes_hash(&bytes).as_str()));
+    Value::object(m)
+}
+
+/// fakeAi.ts `fakeSileroProb`: a frame's RMS (summed in doubles, in order) times 4, at most 1.
+fn silero_prob(frame: &[f32]) -> f64 {
+    let s = frame.iter().fold(0.0, |s, &v| s + f64::from(v) * f64::from(v));
+    ((s / frame.len() as f64).sqrt() * 4.0).min(1.0)
 }

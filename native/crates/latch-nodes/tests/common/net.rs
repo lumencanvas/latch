@@ -14,8 +14,9 @@ use latch_core::gfx::{
 use latch_core::input::{KeyEvent, PointerFrame, PointerState, shadertoy_mouse};
 use latch_core::net::{
     AiEndpoint, AudioCategory, BleDevice, BleEvent, BleValue, BleWrite, ChatStep, Connection, DomError, FaceResult,
-    Fetched, Gamepad, HandResult, Http, Listener, Message, MidiEvent, MidiPort, Mqtt, Net, PoseResult, Reply, Request,
-    SerialEvent, SerialIo, SerialPortInfo, Settled, Socket, SocketEvent, Status, StoreRead, Ticket,
+    Fetched, Gamepad, GestureResult, HandResult, Http, Listener, Message, MidiEvent, MidiPort, MpDetection, Mqtt, Net,
+    PoseResult, Reply, Request, SerialEvent, SerialIo, SerialPortInfo, Settled, Socket, SocketEvent, Status, StoreRead,
+    Ticket,
 };
 use latch_core::net::{
     Camera, CameraAsk, CvAnswer, CvStatus, DeckEvent, DeckInfo, DecodedAudio, Live2DDrive, Live2DInfo, ModelFiles,
@@ -627,6 +628,24 @@ impl RecordedNet {
             if f.starts_with("silence") {
                 continue;
             }
+            // fakeAudio.ts's `talk:<hz>@<from>-<to>,…`: a sawtooth while the clock (at the block's
+            // first sample) is in a span, else quiet.
+            if let Some(talk) = f.strip_prefix("talk:") {
+                let (hz, spans) = talk.split_once('@').expect("a talk: source's spans");
+                let at = b * TAP_BLOCK as f64 / SAMPLE_RATE;
+                let speaking = spans.split(',').any(|span| {
+                    let (from, to) = span.split_once('-').expect("a span's from-to");
+                    let (from, to): (f64, f64) = (from.parse().expect("a number"), to.parse().expect("a number"));
+                    at >= from && at < to
+                });
+                if speaking {
+                    let wave = format!("saw:{hz}");
+                    for (j, v) in sum.iter_mut().enumerate() {
+                        *v += saw(&wave, b * TAP_BLOCK as f64 + j as f64);
+                    }
+                }
+                continue;
+            }
             if f.starts_with("saw:") {
                 for (j, v) in sum.iter_mut().enumerate() {
                     *v += saw(f, b * TAP_BLOCK as f64 + j as f64);
@@ -964,6 +983,8 @@ impl RecordedNet {
                 self.ai.infer_answer = Some(decode(a).expect("recording: aiAnswer"));
             } else if let Some(m) = e.get("aiInferFail") {
                 self.ai.infer_fail = m.as_str().map(str::to_owned);
+            } else if let Some(m) = e.get("vadFail") {
+                self.ai.vad_fail = m.as_str().map(str::to_owned);
             } else if let Some(p) = e.get("aiProgress") {
                 self.ai.report_progress(p.as_f64().expect("recording: aiProgress"));
             } else if let Some(m) = e.get("l2dModel") {
@@ -1465,6 +1486,32 @@ impl Net for RecordedNet {
         found
     }
 
+    fn mp_detect_objects(&mut self, video: &Value, timestamp_ms: f64) -> Result<Option<Vec<MpDetection>>, String> {
+        let mut calls = std::mem::take(&mut self.calls);
+        let camera_time = self.camera_time();
+        let size = self.video_size(video);
+        let found = self.mp.detect_objects(video, timestamp_ms, camera_time, size, &mut calls);
+        self.calls = calls;
+        found
+    }
+
+    fn mp_segment(&mut self, video: &Value, timestamp_ms: f64) -> Result<Option<Value>, String> {
+        let mut calls = std::mem::take(&mut self.calls);
+        let camera_time = self.camera_time();
+        let size = self.video_size(video);
+        let made = self.mp.segment(video, timestamp_ms, camera_time, size, &mut calls);
+        self.calls = calls;
+        made
+    }
+
+    fn mp_recognize_gestures(&mut self, video: &Value, timestamp_ms: f64) -> Result<Option<GestureResult>, String> {
+        let mut calls = std::mem::take(&mut self.calls);
+        let camera_time = self.camera_time();
+        let found = self.mp.recognize_gestures(video, timestamp_ms, camera_time, &mut calls);
+        self.calls = calls;
+        found
+    }
+
     fn video_time(&mut self, video: &Value) -> Option<f64> {
         // A fake camera's `currentTime`: its newest frame's.
         super::mediapipe::video_handle(video).map(|_| self.camera_time())
@@ -1531,6 +1578,24 @@ impl Net for RecordedNet {
 
     fn ai_infer_answer(&mut self, ticket: Ticket) -> Option<Result<Value, String>> {
         self.ai.infer_answer(ticket)
+    }
+
+    fn ai_transcribe(&mut self, model: &str, audio: &[f32]) -> Ticket {
+        let (ticket, call) =
+            self.ai.infer("automatic-speech-recognition", model, "transcribe", &[super::ai::sound_arg(audio)]);
+        self.calls.push(call);
+        ticket
+    }
+
+    fn ai_vad_probs(&mut self, key: &str, frames: &[f32]) -> Ticket {
+        let (ticket, call) = self.ai.vad(key, frames);
+        self.calls.push(call);
+        ticket
+    }
+
+    fn ai_vad_release(&mut self, key: &str) {
+        let call = self.ai.vad_release(key);
+        self.calls.push(call);
     }
 
     fn ai_detect_answer(&mut self, ticket: Ticket) -> Option<Result<Value, String>> {
