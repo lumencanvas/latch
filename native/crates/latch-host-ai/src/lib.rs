@@ -157,19 +157,14 @@ impl Task for generate::Generator {
 }
 
 /// `task`'s model loaded at precision `dtype`.
-fn load_task(
-    task: &str,
-    fetch: &mut hub::Fetch<'_>,
-    dtype: &table::Dtype,
-    entry: &table::Model,
-) -> Result<Box<dyn Task>, String> {
+fn load_task(task: &str, fetch: &mut hub::Fetch<'_>, dtype: &table::Dtype) -> Result<Box<dyn Task>, String> {
     match task {
         YOLO => {
             let url = fetch.model;
             Ok(Box::new(yolo::Yolo::new(onnx::Graph::file(&fetch.whole(url)?)?)))
         }
         "automatic-speech-recognition" => Ok(Box::new(whisper::Whisper::load(fetch, dtype)?)),
-        "text-generation" => Ok(Box::new(generate::Generator::load(fetch, dtype, entry)?)),
+        "text-generation" => Ok(Box::new(generate::Generator::load(fetch, dtype)?)),
         "depth-estimation" => Ok(Box::new(depth::Depth::load(fetch, dtype)?)),
         "sentiment-analysis" | "text-classification" => Ok(Box::new(text::Classify::load(fetch, dtype)?)),
         _ => Err(format!("The native AI service doesn't run {task} models yet")),
@@ -194,7 +189,7 @@ fn model_thread(key: Key, jobs: Receiver<Job>, notes: Sender<Note>) {
     let mut loaded = None;
     for dtype in &entry.cpu {
         let mut fetch = hub::Fetch { model: id, progress: hub::Progress::default(), report: &mut report };
-        match load_task(task, &mut fetch, dtype, &entry) {
+        match load_task(task, &mut fetch, dtype) {
             Ok(t) => {
                 loaded = Some(t);
                 break;

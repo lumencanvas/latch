@@ -30,8 +30,6 @@ impl Dtype {
 pub struct Model {
     /// The precisions to try on the CPU, in order (the ladder's 'wasm' rungs).
     pub cpu: Vec<Dtype>,
-    /// `load.promptFormat` ('chat', 'completion'), for text generation.
-    pub prompt_format: Option<String>,
 }
 
 struct Table {
@@ -59,7 +57,7 @@ fn table() -> &'static Table {
                     .filter(|r| r["device"] == "wasm")
                     .filter_map(|r| dtype(&r["dtype"]))
                     .collect();
-                let model = Model { cpu, prompt_format: m["load"]["promptFormat"].as_str().map(str::to_owned) };
+                let model = Model { cpu };
                 Some((id, model))
             })
             .collect();
@@ -89,7 +87,7 @@ pub fn model(id: &str) -> Model {
         .models
         .get(id)
         .cloned()
-        .unwrap_or_else(|| Model { cpu: vec![Dtype::One("q8".into()), Dtype::One("fp32".into())], prompt_format: None })
+        .unwrap_or_else(|| Model { cpu: vec![Dtype::One("q8".into()), Dtype::One("fp32".into())] })
 }
 
 #[cfg(test)]

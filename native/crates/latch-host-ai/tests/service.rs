@@ -124,3 +124,20 @@ fn speech_of_a_recording() {
         latch_value::json::stringify(&text).unwrap_or_default()
     );
 }
+
+#[test]
+#[ignore]
+fn generation_from_a_prompt() {
+    let model = std::env::var("LATCH_AI_LM").unwrap_or_else(|_| "onnx-community/gemma-3-270m-it-ONNX".into());
+    let mut ai = AiService::new(true);
+    let prompt = latch_value::Value::from("Write one short sentence about the sea.");
+    let mut options = latch_value::Map::new();
+    options.insert("maxLength".into(), latch_value::Value::Num(40.0));
+    let args = [prompt, latch_value::Value::Object(std::sync::Arc::new(options))];
+    for _ in 0..2 {
+        let started = Instant::now();
+        let ticket = ai.infer("text-generation", &model, "generateText", &args, None);
+        let text = wait(&mut ai, Duration::from_secs(900), |ai| ai.infer_answer(ticket)).expect("some text");
+        println!("{model} in {:?}: {}", started.elapsed(), latch_value::json::stringify(&text).unwrap_or_default());
+    }
+}

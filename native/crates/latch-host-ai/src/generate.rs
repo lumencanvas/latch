@@ -9,7 +9,7 @@
 
 use crate::hub::Fetch;
 use crate::onnx::{Graph, Tensorish};
-use crate::table::{Dtype, Model};
+use crate::table::Dtype;
 use crate::text::{softmax, tokenizer};
 use serde_json::Value as Json;
 use tokenizers::Tokenizer;
@@ -261,13 +261,13 @@ pub struct Generator {
 }
 
 impl Generator {
-    pub fn load(fetch: &mut Fetch<'_>, dtype: &Dtype, entry: &Model) -> Result<Generator, String> {
+    pub fn load(fetch: &mut Fetch<'_>, dtype: &Dtype) -> Result<Generator, String> {
         let config = fetch.json("config.json")?;
         let generation = fetch.json("generation_config.json").unwrap_or(Json::Null);
         let tokenizer = tokenizer(fetch)?;
         let tokenizer_config = fetch.json("tokenizer_config.json").unwrap_or(Json::Null);
         let graph = fetch.onnx(&config, "model", "model", dtype.of("model"))?;
-        let chat = entry.prompt_format.as_deref() == Some("chat");
+        let chat = is_chat_model(fetch.model);
         Ok(Generator {
             tokenizer,
             model: Graph::file(&graph)?,
@@ -364,6 +364,13 @@ impl Generator {
             Ok(logits)
         })
     }
+}
+
+/// `isChatModel` (services/ai/textGenFormat.ts): whether the worker prompts a model with the
+/// messages format, by its id.
+pub fn is_chat_model(id: &str) -> bool {
+    let id = id.to_lowercase();
+    ["chat", "instruct", "llama", "qwen", "-it-", "-it_", "phi-"].iter().any(|s| id.contains(s)) || id.ends_with("-it")
 }
 
 /// One `generate` call's settings: the length, the sampler, the processors and the end tokens.
@@ -522,5 +529,9 @@ mod tests {
             ]
         );
         assert_eq!(clean_up("Hi , it 's me ."), "Hi, it's me.");
+        assert!(
+            is_chat_model("onnx-community/gemma-3-270m-it-ONNX") && is_chat_model("onnx-community/Qwen3-0.6B-ONNX")
+        );
+        assert!(!is_chat_model("Xenova/distilgpt2") && is_chat_model("google/gemma-2b-it"));
     }
 }
