@@ -6,13 +6,13 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
-## 2026-12-23 (night): FFmpeg, Record Video, Location and Phone Motion native; every shipped flow replays (branch `rust-rework`)
+## 2026-12-23 (night): FFmpeg, Record Video, Record Audio, Location and Phone Motion native; every shipped flow replays (branch `rust-rework`)
 
-**State.** 396 of 408 node types native, and all 111 shipped flows replay exactly (new: GIF Maker,
+**State.** 397 of 408 node types native, and all 111 shipped flows replay exactly (new: GIF Maker,
 Record → Delay → Stop → Convert to GIF → Save and Probe; Merry Main Street and Cookie Clash, on
-the three.js bridge below). `native/flows-waiting.json` is empty. 12 nodes left: Record Audio, Video Player, CLASP Video Send and
-Receive, Screen Capture, the emulator, Agent, and five models (SAM, Segment Everything, Stem
-Split, Audio to MIDI, Text to Image), none of which a shipped flow needs.
+the three.js bridge below). `native/flows-waiting.json` is empty. 11 nodes left: Video Player,
+CLASP Video Send and Receive, Screen Capture, the emulator, Agent, and five models (SAM, Segment
+Everything, Stem Split, Audio to MIDI, Text to Image), none of which a shipped flow needs.
 
 **Location, Texture Display, Phone Motion** (040958f5, 4884bbe0): Location on `Net::geo_*` (no
 host by default), Texture Display's preview the texture last drawn (at most 30 a second), Phone
@@ -44,6 +44,19 @@ reads a list or a zip (`latch-net/src/zip.rs`, shared with Live2D) in `Collator:
 the stories name them (`FakeFiles`); FFmpeg and Record Video settle after they run, as the model
 nodes do; their answers land as a frame begins (`ffmpeg_frame_start`, `record_frame_start`), at
 the frame's `Date.now()`.
+
+**Record Audio** (`latch-nodes-pure/src/outputs/record_audio.rs`): a compressed take is the host's
+recorder on a stream of the graph (audio only, Record Video's calls); a WAV take is a PCM tap
+(`latch-pcm-tap`, as Audio Player's recording), started after the frame that asked, its blocks
+joined and written as bellows' `encodeWav` does (`latch_core::wav::encode16`). Its state is the
+module's, so a take that Stop or a deletion ends still lands: a compressed file as a later frame
+begins, a WAV once a block comes after the stop (or 200 ms on). The recorder logs the clock a WAV
+landing reads before the frame (`pcmDates`). fakeAudio's `Tone.connect` now throws Tone's own
+error for a source that isn't a node, which both recorders show: Record Video natively treated
+such a value as LATCH's sound, and now fails as the app does (a new frame checks it). 4 stories,
+48 frames exact; sabotage of the start's clock read, Stop's saving, the arrival check and the WAV
+rounding caught. Not covered: the Record and Stop *buttons* on a WAV take (their actions wait on
+real timers, which a story's runner would hang on; they share the trigger's code).
 
 **The code nodes' three.js bridge** (`latch-code/src/three.{rs,js}`), for the Village scripts:
 - A handle on a wire (`three#<n>`) is, in a Function's runtime, an object over the flow's store,

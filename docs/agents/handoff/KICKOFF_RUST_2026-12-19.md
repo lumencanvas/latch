@@ -39,7 +39,7 @@ cargo, and don't touch the vectors.
 - Read first: `docs/agents/HANDOFF.md` (top entries, 2026-12-20),
   `docs/agents/plans/RUST_REMAINING_2026-12-15.md` (counts by category) and
   `docs/agents/plans/RUST_LAST_62_2026-12-19.md` (what each remaining group runs on).
-- 396 of 408 nodes are ported and all 111 shipped flows run natively (2026-12-23; the Village
+- 397 of 408 nodes are ported and all 111 shipped flows run natively (2026-12-23; the Village
   flows on the Function node's three.js bridge, `latch-code/src/three.rs`). The coverage test
   prints the live counts. Everything that
   needs no decision from him is done: OpenCV in pure Rust (`latch-cv`), the avatars on his crates
@@ -70,11 +70,11 @@ browser only; one-maintainer open source is fine; the app stays non-commercial. 
    `Gfx::canvas_jpeg_url`). Speech Recognition is done too (Sing It Back), and MediaPipe Gesture,
    Object and Segmentation. Left of the models: SAM, Segment Everything, Stem Split, Audio to
    MIDI, Text to Image (no flow needs them).
-5. FFmpeg (all five) and Record Video are done on host calls (`Net::ffmpeg_*`, `record_*`),
-   which completed GIF Maker, the last flow that waited on nodes; Location, Phone Motion and
-   Texture Display are done too. The hosts behind them (a bundled FFmpeg, a real encoder) aren't
-   built. Left: Record Audio, Video Player, CLASP Video Send/Receive, Screen Capture, the
-   emulator, Agent.
+5. FFmpeg (all five), Record Video and Record Audio are done on host calls (`Net::ffmpeg_*`,
+   `record_*`, the audio graph's PCM tap), which completed GIF Maker, the last flow that waited
+   on nodes; Location, Phone Motion and Texture Display are done too. The hosts behind them (a
+   bundled FFmpeg, a real encoder) aren't built. Left: Video Player, CLASP Video Send/Receive,
+   Screen Capture, the emulator, Agent.
 A model node gets two checks: its logic replayed exactly against a recorder fake's answers, and
 the native model against the browser's within a tolerance (a Chrome harness). This Mac is macOS
 12.7: macOS 14+ routes build here but can't run.

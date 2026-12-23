@@ -1328,6 +1328,10 @@ export class FakeAudio {
     this.tone = {
       ...toneClasses(this),
       connect: (from: unknown, to: unknown, output = 0, input = 0) => {
+        // Tone's own checks of the source (core/context/ToneAudioNode.ts): a value wired into an
+        // audio input isn't a node, and has no `numberOfOutputs`.
+        if (from === undefined) throw new Error('Cannot connect from undefined node')
+        if (!(from instanceof Node || from instanceof FakeParam)) throw new Error('Cannot connect from node with no outputs')
         this.log(['audioConnect', nameOf(from), nameOf(to), output, input])
       },
       disconnect: (from: unknown, to?: unknown) => {

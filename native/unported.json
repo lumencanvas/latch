@@ -28,10 +28,6 @@
       "waits": "emulator",
       "why": "EmulatorJS cores (GPL)"
     },
-    "record-audio": {
-      "waits": "ffmpeg",
-      "why": "media encode or decode (MediaRecorder, <video>)"
-    },
     "screen-capture": {
       "waits": "permission",
       "why": "getDisplayMedia: ScreenCaptureKit natively, which asks for Screen Recording"

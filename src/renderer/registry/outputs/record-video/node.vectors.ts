@@ -25,7 +25,7 @@ export default defineVectors({
   net: [
     // A video take of the wired texture, with LATCH's sound: Record, a new texture mid-take, Stop;
     // the file lands and is saved, and Done fires. Then a take at a clamped frame rate and a low
-    // bit rate, without sound, that Stop (the transport) ends and saves.
+    // bit rate, without sound, that Stop (the transport) ends and saves; then sound that isn't.
     story({}, [
       [{ texture: A }, { net: textures }],
       [{ texture: A, record: 1 }],
@@ -39,6 +39,9 @@ export default defineVectors({
       [{ texture: A }, { stop: true }],
       [{ texture: A }],
       [{ texture: A }],
+      // A wired value that isn't sound: Tone can't connect it, and the take doesn't start.
+      [{ texture: A, audio: 5, record: 1 }],
+      [{ texture: A, audio: 5, record: 0 }],
     ]),
     // Kept, not downloaded: Record pressed before anything was wired, then before the first frame
     // drew its texture, then once it had; Record again while recording; Stop pressed, which waits

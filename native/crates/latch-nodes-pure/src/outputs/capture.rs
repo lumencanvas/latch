@@ -5,6 +5,12 @@ use latch_core::TimeZone;
 use latch_core::net::Net;
 use latch_value::date::local_fields;
 use latch_value::number::js_trim;
+use latch_value::{Map, Value};
+
+use crate::audio::audio_node;
+
+/// What `Tone.connect` throws for a source that isn't an audio node (a value wired into Audio).
+pub const NO_OUTPUTS: &str = "Cannot connect from node with no outputs";
 
 /// `extensionFor(mime)`.
 pub fn extension_for(mime: &str) -> &'static str {
@@ -67,24 +73,54 @@ pub fn file_name_for(template: &str, ext: &str, now: f64, zone: &TimeZone) -> St
     format!("{safe}.{ext}")
 }
 
-/// `audioStreamOf(node)`: a `MediaStreamDestination` the node's sound (LATCH's master without
-/// one) is connected to, as `(source, destination)`; `None` from a host without audio. The
+/// `audioStreamOf(node)`: a `MediaStreamDestination` the node's sound (LATCH's master when it's
+/// falsy) is connected to, as `(source, destination)`; `None` from a host without audio, and
+/// [`NO_OUTPUTS`] for a value that isn't an audio node, once the destination is made. The
 /// browser's keep-alive (a constant source, so a silent output still sends frames) isn't made:
 /// the recorded context has none.
-pub fn audio_stream_of(net: &mut dyn Net, node: Option<&str>) -> Option<(String, String)> {
-    let source = node.unwrap_or("master").to_owned();
-    let dest = net.audio_new("MediaStreamDestination", &latch_value::Value::Null);
+pub fn audio_stream_of(net: &mut dyn Net, node: &Value) -> Result<Option<(String, String)>, String> {
+    let source = if node.truthy() { audio_node(node).map(str::to_owned) } else { Some("master".to_owned()) };
+    let dest = net.audio_new("MediaStreamDestination", &Value::Null);
     if dest.is_empty() {
-        return None;
+        return Ok(None);
     }
+    let Some(source) = source else { return Err(NO_OUTPUTS.into()) };
     net.audio_connect(&source, &dest, 0, 0);
-    Some((source, dest))
+    Ok(Some((source, dest)))
 }
 
 /// The stream's `release()`: the source let go of (its tracks stop with it).
 pub fn release_audio(net: &mut dyn Net, audio: Option<(String, String)>) {
     if let Some((source, dest)) = audio {
         net.audio_disconnect(&source, Some(&dest));
+    }
+}
+
+/// `controlsFor(s, given)`'s reads: a button's given value (`k in given`), else the latest
+/// frame's; then the default unless it's of the type asked for.
+pub fn typed(controls: Option<&Map>, given: Option<&Map>, k: &str) -> Value {
+    match given.and_then(|g| g.get(k)) {
+        Some(v) => v.clone(),
+        None if given.is_some_and(|g| g.contains_key(k)) => Value::Undefined,
+        None => controls.and_then(|c| c.get(k)).cloned().unwrap_or(Value::Undefined),
+    }
+}
+pub fn typed_str(controls: Option<&Map>, given: Option<&Map>, k: &str, d: &str) -> String {
+    match typed(controls, given, k) {
+        Value::Str(s) => s,
+        _ => d.to_owned(),
+    }
+}
+pub fn typed_num(controls: Option<&Map>, given: Option<&Map>, k: &str, d: f64) -> f64 {
+    match typed(controls, given, k) {
+        Value::Num(n) => n,
+        _ => d,
+    }
+}
+pub fn typed_bool(controls: Option<&Map>, given: Option<&Map>, k: &str, d: bool) -> bool {
+    match typed(controls, given, k) {
+        Value::Bool(b) => b,
+        _ => d,
     }
 }
 

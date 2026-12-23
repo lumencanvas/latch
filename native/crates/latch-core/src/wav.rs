@@ -1,7 +1,8 @@
-//! A WAV reader: what a host without a browser's decoder hands nodes for `decodeAudioData`, and
-//! the recordings' decoder (tests/helpers/fakeDecode.ts), written to match it number for number.
-//! It reads PCM WAV (8, 16, 24 and 32-bit integers, 32 and 64-bit floats, plain or extensible)
-//! and resamples to the rate asked for linearly, where a browser uses its own resampler.
+//! WAV files. The reader is what a host without a browser's decoder hands nodes for
+//! `decodeAudioData`, and the recordings' decoder (tests/helpers/fakeDecode.ts), written to match
+//! it number for number. It reads PCM WAV (8, 16, 24 and 32-bit integers, 32 and 64-bit floats,
+//! plain or extensible) and resamples to the rate asked for linearly, where a browser uses its
+//! own resampler. The writer is bellows' `encodeWav` at 16 bits ([`encode16`], Record Audio's).
 
 use crate::net::DecodedAudio;
 
@@ -111,8 +112,62 @@ pub fn decode(bytes: &[u8], rate: f64) -> Result<DecodedAudio, String> {
     Ok(DecodedAudio { sample_rate: rate, channels })
 }
 
+/// bellows' `encodeWav(channels, sampleRate, { bitDepth: 16 })`: a 16-bit PCM WAV of channels of
+/// the same length, each sample clamped to ±1 and rounded as `Math.round(s * 32767)` (NaN as 0).
+pub fn encode16(channels: &[&[f32]], rate: f64) -> Vec<u8> {
+    let frames = channels.first().map_or(0, |c| c.len());
+    let num_ch = channels.len() as u32;
+    let block_align = num_ch * 2;
+    let data_size = frames as u32 * block_align;
+    let riff_body = 4 + (8 + 16) + (8 + data_size + (data_size & 1));
+    // `setUint32(sampleRate)`: ToUint32 of the rate.
+    let rate = rate as i64 as u32;
+    let mut out = Vec::with_capacity(8 + riff_body as usize);
+    out.extend(b"RIFF");
+    out.extend(riff_body.to_le_bytes());
+    out.extend(b"WAVEfmt ");
+    out.extend(16u32.to_le_bytes());
+    out.extend(1u16.to_le_bytes());
+    out.extend((num_ch as u16).to_le_bytes());
+    out.extend(rate.to_le_bytes());
+    out.extend(rate.wrapping_mul(block_align).to_le_bytes());
+    out.extend((block_align as u16).to_le_bytes());
+    out.extend(16u16.to_le_bytes());
+    out.extend(b"data");
+    out.extend(data_size.to_le_bytes());
+    for i in 0..frames {
+        for c in channels {
+            let s = f64::from(c[i]);
+            // `s < -1 ? -1 : s > 1 ? 1 : s`, NaN kept.
+            let clamped = s.clamp(-1.0, 1.0);
+            let q = latch_value::number::js_round(clamped * 32767.0);
+            let q = if q.is_nan() { 0 } else { q as i16 };
+            out.extend(q.to_le_bytes());
+        }
+    }
+    // The ArrayBuffer's pad byte for an odd data size (never, at two bytes a sample).
+    out.resize(8 + riff_body as usize, 0);
+    out
+}
+
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn encode16_writes_bellows_wav() {
+        let l = [0.0f32, 0.5, -1.5, f32::NAN];
+        let r = [1.0f32, -0.5, 0.25, 2.0];
+        let wav = encode16(&[&l, &r], 48000.0);
+        assert_eq!(wav.len(), 44 + 16);
+        assert_eq!(&wav[0..4], b"RIFF");
+        assert_eq!(u32::from_le_bytes(wav[4..8].try_into().unwrap()), 36 + 16);
+        assert_eq!(u32::from_le_bytes(wav[28..32].try_into().unwrap()), 48000 * 4);
+        let samples: Vec<i16> = wav[44..].chunks(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect();
+        // 0.5 * 32767 = 16383.5 rounds up, -16383.5 rounds up to -16383 (Math.round).
+        assert_eq!(samples, [0, 32767, 16384, -16383, -32767, 8192, 0, 32767]);
+        let back = decode(&wav, 48000.0).expect("it reads back");
+        assert_eq!(back.channels.len(), 2);
+    }
     use super::*;
 
     fn wav(format: u16, bits: u16, channels: u16, rate: u32, data: &[u8]) -> Vec<u8> {

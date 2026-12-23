@@ -343,7 +343,7 @@ const AUDIO_NODES = new Set(['audio-output', 'bellows-instrument', 'synth', 'pol
 /** The voice nodes (singerManager.ts), whose page keeps the pronouncing dictionary once loaded. */
 const VOICE_NODES = new Set(['bellows-speak', 'bellows-singer', 'bellows-beatbox', 'bellows-vocal-keys', 'bellows-mouth-voice'])
 /** Nodes on a worklet of LATCH's own (an audio tap, the Looper's), made after their first frame. */
-const WORKLET_NODES = new Set(['loudness', 'key-detect', 'audio-features', 'looper', 'audio-code'])
+const WORKLET_NODES = new Set(['loudness', 'key-detect', 'audio-features', 'looper', 'audio-code', 'record-audio'])
 /**
  * Nodes whose loads `import()` a library before they fetch (Text 3D's opentype.js). The browser
  * resolves that once the frame's tasks have run, before the next frame; settled, the fetch is the
@@ -603,6 +603,23 @@ describe.skipIf(!recorder)('network stories', () => {
             fake.audio.time = t
             setCameraClock(t)
             fake.audio.tickClocks()
+            if (id === 'record-audio') {
+              // A WAV take's last block (or its 200 ms wait) makes its file before the frame: the
+              // clock that reads (the file's name) is logged with the frame, as no node is running.
+              const now = Date.now
+              const pcmDates: number[] = []
+              Date.now = () => {
+                const t = now()
+                pcmDates.push(t)
+                return t
+              }
+              try {
+                await settle()
+              } finally {
+                Date.now = now
+              }
+              if (pcmDates.length) fake.note({ pcmDates })
+            }
             if (step.stop) {
               await settle()
               // What Stop sets going reads the frame's clock (a take finished and named), logged

@@ -23,8 +23,7 @@ use latch_core::{Ctx, Node, NodeError, Outputs, TimeZone};
 use latch_value::number::{js_max, js_min};
 use latch_value::{Blob, Map, Value};
 
-use super::capture::{audio_stream_of, extension_for, file_name_for, release_audio};
-use crate::audio::audio_node;
+use super::capture::{audio_stream_of, extension_for, file_name_for, release_audio, typed_bool, typed_num, typed_str};
 use crate::ffmpeg::stored_zip;
 
 pub const NODES: &[Ported] = &[Ported::new::<RecordVideo>("record-video").faked_tests("they mock the recorder")];
@@ -283,33 +282,6 @@ impl Recorders {
     }
 }
 
-/// `controlsFor(s, given)`'s typed reads: the given value of that type, else the latest frame's.
-fn typed(controls: Option<&Map>, given: Option<&Map>, k: &str) -> Value {
-    match given.and_then(|g| g.get(k)) {
-        Some(v) => v.clone(),
-        None if given.is_some_and(|g| g.contains_key(k)) => Value::Undefined,
-        None => controls.and_then(|c| c.get(k)).cloned().unwrap_or(Value::Undefined),
-    }
-}
-fn typed_str(controls: Option<&Map>, given: Option<&Map>, k: &str, d: &str) -> String {
-    match typed(controls, given, k) {
-        Value::Str(s) => s,
-        _ => d.to_owned(),
-    }
-}
-fn typed_num(controls: Option<&Map>, given: Option<&Map>, k: &str, d: f64) -> f64 {
-    match typed(controls, given, k) {
-        Value::Num(n) => n,
-        _ => d,
-    }
-}
-fn typed_bool(controls: Option<&Map>, given: Option<&Map>, k: &str, d: bool) -> bool {
-    match typed(controls, given, k) {
-        Value::Bool(b) => b,
-        _ => d,
-    }
-}
-
 /// The settings a take starts with: the executor's `ctx` reads, or a button's (`controlsFor`).
 struct Settings {
     fps: f64,
@@ -327,7 +299,7 @@ impl RecordVideo {
         s: &mut State,
         set: &Settings,
         canvas: Option<CanvasId>,
-        audio: Option<&str>,
+        audio: &Value,
         net: &mut dyn Net,
         clock: &mut dyn Clock,
     ) {
@@ -345,7 +317,18 @@ impl RecordVideo {
             s.status = "recording frames".into();
             return;
         }
-        let stream = if set.sound { audio_stream_of(net, audio) } else { None };
+        // A wired value that isn't sound throws as it's connected, which the take's `try` shows.
+        let stream = if set.sound {
+            match audio_stream_of(net, audio) {
+                Ok(stream) => stream,
+                Err(e) => {
+                    s.status = format!("can't record: {e}");
+                    return;
+                }
+            }
+        } else {
+            None
+        };
         let tracks: Vec<String> = stream.iter().map(|(_, d)| d.clone()).collect();
         let ask = RecordAsk {
             canvas: Some((canvas, fps, s.size.0, s.size.1)),
@@ -429,7 +412,7 @@ impl Node for RecordVideo {
                 quality: typed_num(l, g, "quality", 8.0),
             };
             let canvas = s.canvas;
-            RecordVideo::start(s, &set, canvas, None, net, &mut *clock);
+            RecordVideo::start(s, &set, canvas, &Value::Null, net, &mut *clock);
         }
         if stop_pressed
             && let Some(s) = module.states.get_mut(&id)
@@ -477,7 +460,7 @@ impl Node for RecordVideo {
         };
 
         if record {
-            RecordVideo::start(s, &set, canvas, audio_node(&audio_in), net, &mut *clock);
+            RecordVideo::start(s, &set, canvas, &audio_in, net, &mut *clock);
         }
         let life = s.life;
         let mut stopped: Option<Take> = None;

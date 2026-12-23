@@ -157,6 +157,8 @@ pub struct RecordedNet {
     audio_reading: HashMap<String, Reading>,
     /// The audio taps (`worklet` nodes): what each has been posted and not yet taken.
     taps: HashMap<String, Tap>,
+    /// The frame being applied stopped first (its Stop read what came before it: `stop_dates`).
+    frame_stopped: bool,
     /// What each worklet posted back (the recording's `workletPost` events), not yet taken.
     worklet_posts: HashMap<String, Vec<Value>>,
     /// `audioManager`'s microphone (fakeAudio.ts): its node, whether it started, and how the next
@@ -676,6 +678,7 @@ impl RecordedNet {
 
     pub fn apply(&mut self, frame: &J) {
         self.audio_time = frame["t"].as_f64().unwrap_or(0.0);
+        self.frame_stopped = frame["stopped"].as_bool() == Some(true);
         let calls = frame["net"]["calls"].as_array().map(Vec::as_slice).unwrap_or_default();
         self.ble_expected =
             calls.iter().filter(|c| c[0].as_str().is_some_and(|n| n.starts_with("ble"))).cloned().collect();
@@ -1042,6 +1045,12 @@ impl RecordedNet {
             } else if self.recorder.script(e) {
             } else if e.get("stopDateNow").is_some() {
                 // Read at Stop (`stop_dates`), before the frame's events.
+            } else if let Some(reads) = e.get("pcmDates").and_then(J::as_array) {
+                // A WAV take's file made before the frame (Record Audio's): read at Stop when the
+                // frame stops (`stop_dates`).
+                if !self.frame_stopped {
+                    self.recorder.dates.extend(reads.iter().map(|t| t.as_f64().expect("a reading")));
+                }
             } else if let Some(n) = e.get("aiLanded") {
                 let landed = self.ai.land();
                 if Some(landed as u64) != n.as_u64() {
@@ -2961,7 +2970,8 @@ impl RecordedNet {
     pub fn stop_dates(&mut self, frame: &J) {
         let before = frame["net"]["before"].as_array().map(Vec::as_slice).unwrap_or_default();
         for e in before {
-            if let Some(reads) = e.get("stopDateNow").and_then(J::as_array) {
+            // A WAV take made before the Stop (Record Audio's), then what Stop set going.
+            if let Some(reads) = e.get("pcmDates").or_else(|| e.get("stopDateNow")).and_then(J::as_array) {
                 self.recorder.dates.extend(reads.iter().map(|t| t.as_f64().expect("a reading")));
             }
         }

@@ -383,6 +383,8 @@ export type NetEvent =
   | { recLanded: number; dateNow?: number[] }
   /** Logged, not scripted: the `Date.now()` readings of what Stop set going (a take finished), when there were any. */
   | { stopDateNow: number[] }
+  /** The clock a WAV take's file read as it was made, before the frame (Record Audio). */
+  | { pcmDates: number[] }
   /** A `deviceorientation` event on the window: its angles (null where unknown) and Safari's compass heading. */
   | { deviceOrientation: { alpha: number | null; beta: number | null; gamma: number | null; webkitCompassHeading?: number } }
   /** A `devicemotion` event on the window: each of its readings an `{ x, y, z }` / `{ alpha, beta, gamma }`, or null. */
