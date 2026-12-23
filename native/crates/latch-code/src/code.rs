@@ -40,7 +40,7 @@ use rquickjs::object::Property;
 use rquickjs::{Array, Context, Ctx as Js, Function, Object, Runtime};
 
 use crate::js::{bridge, from_js, message, pairs, to_js};
-use crate::{canvas, host};
+use crate::{canvas, host, three};
 
 /// The trust flag a node imported from an untrusted file carries, and what such a node outputs as
 /// its error (Audio Code's too).
@@ -86,6 +86,7 @@ impl Engine {
         context.with(|js| -> rquickjs::Result<()> {
             host::install(&js)?;
             canvas::install(&js)?;
+            three::install(&js)?;
             let math = Object::new(js.clone())?;
             macro_rules! unary {
                 ($($f:ident),*) => {$(

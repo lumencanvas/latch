@@ -32,6 +32,11 @@ use math::{M4, V3};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, OnceLock};
 
+/// Where an object keeps three's Euler (`rotation`), and the quaternion it goes with: never
+/// described.
+const EULER: &str = "_euler";
+const EULER_FOR: &str = "_eulerFor";
+
 /// One three.js object, material or geometry.
 #[derive(Debug, Clone)]
 pub struct Item {
@@ -120,6 +125,40 @@ impl Item {
 
     pub fn set_nums(&mut self, key: &str, xs: &[f64]) {
         self.set(key, Value::array(xs.iter().map(|x| Value::Num(*x)).collect()));
+    }
+
+    /// three's `rotation` (XYZ), which it keeps in step with the quaternion: as last set while the
+    /// quaternion is still the one that set, else the quaternion's (`setFromQuaternion`, as
+    /// three's `onChange` makes it). A fresh object's is `(0, 0, 0)`.
+    pub fn rotation(&self) -> [Value; 3] {
+        if let (Value::Array(e), Value::Array(at), Value::Array(q)) =
+            (self.get(EULER), self.get(EULER_FOR), self.get("quaternion"))
+            && e.len() == 3
+            && at.len() == q.len()
+            && at.iter().zip(q.iter()).all(|(a, b)| latch_value::strict_eq(a, b))
+        {
+            return [e[0].clone(), e[1].clone(), e[2].clone()];
+        }
+        let q = self.quat();
+        if q.iter().zip([0.0, 0.0, 0.0, 1.0]).all(|(a, b)| a.to_bits() == f64::to_bits(b)) {
+            return [Value::Num(0.0), Value::Num(0.0), Value::Num(0.0)];
+        }
+        math::euler_xyz_from_quat(q).map(Value::Num)
+    }
+
+    /// `rotation.set(x, y, z)` (kept as given): the quaternion set from it (`setFromEuler`).
+    pub fn set_rotation(&mut self, e: [Value; 3]) {
+        let q = math::quat_from_euler_xyz(to_number(&e[0]), to_number(&e[1]), to_number(&e[2]));
+        self.set_nums("quaternion", &q);
+        self.set(EULER, Value::array(e.to_vec()));
+        self.set(EULER_FOR, self.get("quaternion").clone());
+    }
+
+    /// `quaternion.copy(…)` and the like: the Euler follows it, as three's `onChange` sets it.
+    fn rotation_from_quaternion(&mut self) {
+        let e = math::euler_xyz_from_quat(self.quat());
+        self.set(EULER, Value::array(e.map(Value::Num).to_vec()));
+        self.set(EULER_FOR, self.get("quaternion").clone());
     }
 
     /// `userData`, as an object (a fresh one when it has none).
@@ -369,7 +408,12 @@ impl Three {
             let copied = json::stringify(u).and_then(|s| json::parse(&s).ok()).unwrap_or(Value::Undefined);
             props.insert("userData".into(), copied);
         }
-        let copy = self.insert(Item { kind, props, parent: None, children: Vec::new() });
+        let mut made = Item { kind, props, parent: None, children: Vec::new() };
+        // `this.quaternion.copy(source.quaternion)`, whose `onChange` sets the Euler from it.
+        if made.is_object() && made.props.contains_key("quaternion") {
+            made.rotation_from_quaternion();
+        }
+        let copy = self.insert(made);
         for c in children {
             if let Some(c) = self.clone_object(c) {
                 self.add(copy, c);

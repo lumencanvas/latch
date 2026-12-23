@@ -6,11 +6,11 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
-## 2026-12-23 (night): FFmpeg, Record Video, Location and Phone Motion native; GIF Maker replays (branch `rust-rework`)
+## 2026-12-23 (night): FFmpeg, Record Video, Location and Phone Motion native; every shipped flow replays (branch `rust-rework`)
 
-**State.** 396 of 408 node types native, 109 of 111 shipped flows replay exactly (GIF Maker is
-new: Record → Delay → Stop → Convert to GIF → Save and Probe). The two left are the Village flows
-(`native/flows-waiting.json`). 12 nodes left: Record Audio, Video Player, CLASP Video Send and
+**State.** 396 of 408 node types native, and all 111 shipped flows replay exactly (new: GIF Maker,
+Record → Delay → Stop → Convert to GIF → Save and Probe; Merry Main Street and Cookie Clash, on
+the three.js bridge below). `native/flows-waiting.json` is empty. 12 nodes left: Record Audio, Video Player, CLASP Video Send and
 Receive, Screen Capture, the emulator, Agent, and five models (SAM, Segment Everything, Stem
 Split, Audio to MIDI, Text to Image), none of which a shipped flow needs.
 
@@ -45,7 +45,33 @@ the stories name them (`FakeFiles`); FFmpeg and Record Video settle after they r
 nodes do; their answers land as a frame begins (`ffmpeg_frame_start`, `record_frame_start`), at
 the frame's `Date.now()`.
 
-**Report to him:** the native hosts aren't built (a bundled FFmpeg; a real recorder, PNG encode
+**The code nodes' three.js bridge** (`latch-code/src/three.{rs,js}`), for the Village scripts:
+- A handle on a wire (`three#<n>`) is, in a Function's runtime, an object over the flow's store,
+  one per item for the runtime's life (`===` and Sets hold across frames). Reads and sets go to
+  the store as done: names, `type`, the `is*` flags, `children`, `parent`, `traverse`,
+  `getObjectByName`, `position`/`scale`/`quaternion` parts, colours (`setRGB`), a material's
+  numbers, `scene.background`.
+- `rotation` is three's Euler, which the store now keeps beside the quaternion
+  (`Item::rotation`, `set_rotation`): Transform 3D, the splat flip and the particle emitter set
+  it as three does, a clone takes it from the quaternion (`copy`'s `onChange`), and a loaded
+  description keeps it while the quaternion is the one it went with.
+- A script's canvas texture (`new seed.constructor(canvas)`) stays a 2D texture on wires; put
+  into the store it's a three `Texture` item, the canvas's node's, given its settings and
+  version at each upload (canvas.js reports them).
+- glTF materials have their names now (and a line material copied from one keeps it), and the
+  recorders describe a material's name when set; the model nodes' and 14 model flows'
+  recordings were redone and replay exactly.
+- The street model never loads under the recorder (its embedded pictures never decode there),
+  so the flows only check the background; a Function story on a street scene
+  (`grid3d.ts` `street3d`) checks the walk. Sabotage of a texture's settings, the texture
+  mapping and the Euler from a quaternion is caught; the stored Euler against one recomputed
+  is 3 ulps, inside Function's math tolerance.
+
+**Report to him:** the bridge's gaps: three's methods beyond `traverse`, `getObjectByName`,
+`set` and `setRGB` aren't there; `userData` read is a copy; `scene.background` read back isn't
+`===` the script's texture; calls drawn after a canvas's last upload aren't in the described
+image; `Math.sin(9.9)` is an ulp from V8's (libm), which a nearly cancelling sum can make dozens.
+The native hosts aren't built (a bundled FFmpeg; a real recorder, PNG encode
 and output-surface capture); no folder picker natively; no keep-alive source for a take with no
 sound; a non-audio value wired to Audio records the master; PNG frames skipped while one encodes
 aren't reachable in the fake; a deleted node's take lands only when another Record Video runs; a

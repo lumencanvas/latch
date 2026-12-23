@@ -223,6 +223,12 @@ impl Three {
         }
 
         if it.is_material() {
+            // A glTF's names its materials (written only when set).
+            if it.get("name").truthy()
+                && let Some(v) = raw(it.get("name"))
+            {
+                put(&mut out, "name", &v);
+            }
             pick(&mut out, &MATERIAL_NUMBERS);
             pick(&mut out, &MATERIAL_FLAGS);
             pick(&mut out, &MATERIAL_ENUMS);
@@ -436,6 +442,13 @@ impl Three {
         }
         if let Some(it) = self.get_mut(item) {
             it.kind = kind.to_owned();
+            // three's Euler, which no description holds: the same object's, good while the
+            // quaternion is the one it was set for (`Item::rotation`).
+            for k in [super::EULER, super::EULER_FOR] {
+                if let Some(v) = it.props.get(k) {
+                    props.insert(k.into(), v.clone());
+                }
+            }
             it.props = props;
         }
         Ok(item)

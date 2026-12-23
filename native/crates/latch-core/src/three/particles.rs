@@ -487,9 +487,8 @@ impl Three {
     /// same blending, or a new one.
     pub fn build_particle_system(&mut self, rig: &mut Rig, settings: &Settings, rate: f64) {
         let emitter = self.make_as("Object3D", "ParticleEmitter");
-        let q = math::quat_from_euler_xyz(-PI / 2.0, 0.0, 0.0);
         if let Some(it) = self.get_mut(emitter) {
-            it.set_nums("quaternion", &q);
+            it.set_rotation([Value::Num(-PI / 2.0), Value::Num(0.0), Value::Num(0.0)]);
         }
         self.add(rig.group, emitter);
         rig.emitter = Some(emitter);

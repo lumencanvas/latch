@@ -115,11 +115,12 @@ impl Three {
         let count = latch_value::object::get(last, "count").into_owned();
         let recolor = color::of(&latch_value::object::get(last, "recolor"));
         let recolor = color::from_style_linear(look.tint).unwrap_or(recolor);
-        let q = super::math::quat_from_euler_xyz(if look.flip { PI } else { 0.0 }, 0.0, 0.0);
+        let turn = [Value::Num(if look.flip { PI } else { 0.0 }), Value::Num(0.0), Value::Num(0.0)];
         let scale = latch_value::number::js_max(0.0001, look.scale);
         let opacity = latch_value::number::js_min(1.0, latch_value::number::js_max(0.0, look.opacity));
         if let Some(m) = self.get_mut(mesh) {
-            m.set_nums("quaternion", &q);
+            // `mesh.rotation.set(flip ? Math.PI : 0, 0, 0)`.
+            m.set_rotation(turn);
             m.set_nums("scale", &[scale; 3]);
             m.set("splats", splats(count.as_num().unwrap_or(0.0), opacity, recolor));
         }

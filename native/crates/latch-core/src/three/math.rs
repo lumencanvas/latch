@@ -219,6 +219,16 @@ fn clamp(v: f64, lo: f64, hi: f64) -> f64 {
     latch_value::number::js_max(lo, latch_value::number::js_min(hi, v))
 }
 
+/// `new Euler().setFromQuaternion(q)` in three's default order, XYZ: `[x, y, z]`.
+pub fn euler_xyz_from_quat(q: Quat) -> V3 {
+    let m = compose([0.0; 3], q, [1.0; 3]);
+    let (m11, m12, m13) = (m[0], m[4], m[8]);
+    let (m22, m23) = (m[5], m[9]);
+    let (m32, m33) = (m[6], m[10]);
+    let y = asin(clamp(m13, -1.0, 1.0));
+    if m13.abs() < 0.9999999 { [atan2(-m23, m33), y, atan2(-m12, m11)] } else { [atan2(m32, m22), y, 0.0] }
+}
+
 /// `new Euler().setFromQuaternion(q, 'YXZ')`: `[x, y, z]`.
 pub fn euler_yxz_from_quat(q: Quat) -> V3 {
     let m = compose([0.0; 3], q, [1.0; 3]);

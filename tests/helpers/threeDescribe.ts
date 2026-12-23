@@ -266,6 +266,8 @@ export function describeThree(v: object, ids: ThreeIds, enc: Enc, written = new 
   if (t.isMaterial) {
     const m = v as THREE.Material & Record<string, unknown>
     out.kind = m.type
+    // A glTF's names its materials (written only when set): a script finds one by it.
+    if (m.name) out.name = m.name
     pick(m, MATERIAL_NUMBERS, enc, out)
     pick(m, MATERIAL_FLAGS, enc, out)
     pick(m, MATERIAL_ENUMS, enc, out)

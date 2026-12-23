@@ -1682,6 +1682,11 @@ impl<'a> Parser<'a> {
             for (k, t) in self.slot_textures.get(&m).into_iter().flatten() {
                 item.set(k, handle(*t));
             }
+            // `if (materialDef.name) material.name = materialDef.name`: a script finds it by name.
+            let name = field(md, "name");
+            if name.truthy() {
+                item.set("name", name.clone());
+            }
         }
         self.materials.insert(m, id);
         Ok(id)
@@ -2510,7 +2515,8 @@ impl<'a> Parser<'a> {
 }
 
 /// The fields `Material.prototype.copy` copies, of those the description writes.
-const BASE_MATERIAL: [&str; 15] = [
+const BASE_MATERIAL: [&str; 16] = [
+    "name",
     "opacity",
     "alphaTest",
     "transparent",

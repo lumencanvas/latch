@@ -97,6 +97,60 @@ out.push([c.width, c.height])
 return out
 `
 
+/**
+ * The holiday flows' Village script on a street (grid3d.ts `street3d`): the scene walked once and
+ * kept, its bulbs' materials (one per material, a list's each) lit, a window's glow, the snowman
+ * hopping and turning (its Euler read from its quaternion, then as set), the train moved, a
+ * canvas texture made the background; and what reads back (names, classes, flags, the Euler,
+ * the same material twice, a parent, a search, a material with no emissive).
+ */
+const VILLAGE = `
+const scene = inputs.a
+let V = getState('V')
+if (!V || V.scene !== scene) {
+  V = { scene, bulbs: [], windows: [], snowmen: [], train: null, seen: new Set(), names: [], kinds: [] }
+  scene.traverse((o) => {
+    V.names.push(o.name)
+    V.kinds.push([o.type, o.constructor.name, !!o.isMesh, !!o.isObject3D, o.material ? (Array.isArray(o.material) ? o.material.length : o.material.type) : null])
+    if (/^snowman/.test(o.name)) V.snowmen.push({ o, y: o.position.y, r: o.rotation.z, x: o.rotation.x })
+    if (o.name === 'train') V.train = o
+    const m = o.material
+    if (!m || V.seen.has(m)) return
+    V.seen.add(m)
+    for (const x of Array.isArray(m) ? m : [m]) {
+      const b = /bulb(\\d)$/.exec(x.name || '')
+      if (b) V.bulbs.push({ m: x, i: +b[1], tree: /Festival/.test(x.name) })
+      else if (/sugar_glass|Caramel_window/.test(x.name)) V.windows.push(x)
+    }
+  })
+  const c = new OffscreenCanvas(16, 9), g = c.getContext('2d')
+  g.fillStyle = '#123'; g.fillRect(0, 0, 16, 9)
+  V.sky = new inputs.d.constructor(c)
+  V.sky.minFilter = V.sky.magFilter = 1006
+  V.sky.generateMipmaps = false
+  setState('V', V)
+}
+const t = time
+V.bulbs.forEach(({ m, i, tree }) => { m.emissive.setRGB(1, 0.25 * i, t); m.emissiveIntensity = tree ? 1.5 * t : 0.75 + Math.sin(t + i) })
+for (const m of V.windows) m.emissiveIntensity = 0.5 + Math.sin(t * 0.8) * 0.04
+// The turn by plain arithmetic: Math.sin is libm's natively, an ulp from V8's at some angles,
+// which this nearly cancelling sum would make dozens.
+V.snowmen.forEach((s, i) => {
+  s.o.position.y = s.y + Math.abs(Math.sin(t * 6 + i)) * 0.35
+  s.o.rotation.z = s.r + (t - 1.15) * 0.4
+})
+if (V.train) V.train.position.x = -75 + t * 5.2
+V.sky.needsUpdate = true
+if (inputs.b) scene.background = V.sky
+const s = V.snowmen[0]
+const kids = scene.children
+return { result: scene, names: V.names, kinds: V.kinds, bulbs: V.bulbs.length, windows: V.windows.length,
+  rot: s ? [s.o.rotation.x, s.o.rotation.y, s.o.rotation.z, s.x, s.r] : null, pos: s ? s.o.position.y : null,
+  same: kids[0].material === kids[1].material, parent: kids[0].parent === scene, kidsSame: kids[0] === scene.children[0],
+  found: scene.getObjectByName('carriage')?.name ?? null, missing: scene.getObjectByName('nope') ?? null,
+  plain: kids[6].material.emissive ?? null, color: kids[2].material.color.r, has: 'emissive' in kids[2].material }
+`
+
 const paper = { $texture: 'paper' }
 
 export default defineVectors({
@@ -113,6 +167,13 @@ export default defineVectors({
       { inputs: { d: paper, a: 22 }, controls: { code: GAME } },
     ],
     [{ inputs: {}, controls: { code: SIZES } }],
+    // A Village script on a street; from the third frame the background is its canvas.
+    [
+      { inputs: { a: { $grid3d: 'street3d' }, d: paper }, controls: { code: VILLAGE }, net: [{ texture: ['paper', 64, 64] }] },
+      { inputs: { a: { $grid3d: 'street3d' }, d: paper }, controls: { code: VILLAGE } },
+      { inputs: { a: { $grid3d: 'street3d' }, b: 1, d: paper }, controls: { code: VILLAGE } },
+      { inputs: { a: { $grid3d: 'street3d' }, b: 1, d: paper }, controls: { code: VILLAGE } },
+    ],
   ],
   extra: snippets.map((code) => ({ inputs: { a: 0.5, b: [1, 2], c: null }, controls: { code } })),
   sequences: [

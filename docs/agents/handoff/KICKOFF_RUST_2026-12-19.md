@@ -39,9 +39,9 @@ cargo, and don't touch the vectors.
 - Read first: `docs/agents/HANDOFF.md` (top entries, 2026-12-20),
   `docs/agents/plans/RUST_REMAINING_2026-12-15.md` (counts by category) and
   `docs/agents/plans/RUST_LAST_62_2026-12-19.md` (what each remaining group runs on).
-- 396 of 408 nodes are ported and 109 of 111 flows run natively (2026-12-23); the other two have
-  every node ported and wait (`native/flows-waiting.json`) on the Function node's three.js scene
-  objects. The coverage test prints the live counts. Everything that
+- 396 of 408 nodes are ported and all 111 shipped flows run natively (2026-12-23; the Village
+  flows on the Function node's three.js bridge, `latch-code/src/three.rs`). The coverage test
+  prints the live counts. Everything that
   needs no decision from him is done: OpenCV in pure Rust (`latch-cv`), the avatars on his crates
   (`latch-net/src/avatar/`), Speech Actions and Lip Sync ported from his JS packages, Depth and
   the live detectors on a host AI service call, Text to Speech on the macOS system voice (the

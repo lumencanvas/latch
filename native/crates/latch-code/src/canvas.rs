@@ -86,6 +86,7 @@ pub fn install(js: &Js<'_>) -> rquickjs::Result<()> {
     host.set("canvasPublish", Function::new(js.clone(), canvas_publish)?)?;
     host.set("canvasMeasure", Function::new(js.clone(), canvas_measure)?)?;
     host.set("gradientNew", Function::new(js.clone(), gradient_new)?)?;
+    host.set("textureShown", Function::new(js.clone(), crate::three::texture_shown)?)?;
     let make: Function = js.eval(CANVAS)?;
     let made: Object = make.call((host, bridge(js)?))?;
     js.globals().set("OffscreenCanvas", made.get::<_, rquickjs::Value>("OffscreenCanvas")?)?;

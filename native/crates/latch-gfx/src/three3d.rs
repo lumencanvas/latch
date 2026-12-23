@@ -376,8 +376,7 @@ impl Node for Transform3d {
         if let Some(item) = three.get_mut(o) {
             item.set_vec("position", &pos);
             // `rotation.set(degToRad(x), …)`, which sets the quaternion from the Euler angles.
-            let [x, y, z] = rot.each_ref().map(|r| to_number(r) * (std::f64::consts::PI / 180.0));
-            item.set_nums("quaternion", &three::math::quat_from_euler_xyz(x, y, z));
+            item.set_rotation(rot.each_ref().map(|r| num(to_number(r) * (std::f64::consts::PI / 180.0))));
             item.set_vec("scale", &scale);
         }
         let xyz = |v: &[Value; 3]| {

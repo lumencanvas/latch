@@ -220,7 +220,14 @@
       const r = canvases.get(this.image)
       if (!r) return
       hand(r)
-      handles.set(this, host.canvasPublish(r.k))
+      const name = host.canvasPublish(r.k)
+      handles.set(this, name)
+      // What a 3D scene shows of it (three.rs): its own settings and version, its canvas's size.
+      if (name !== undefined) {
+        const own = {}
+        for (const k of Object.keys(this)) if (k !== 'image') own[k] = this[k]
+        host.textureShown(name, own, this.image.width, this.image.height)
+      }
     }
   }
 

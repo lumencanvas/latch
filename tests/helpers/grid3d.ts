@@ -43,6 +43,8 @@ export function grid3d(type: string): unknown {
     }
     case 'shapes3d':
       return shapes()
+    case 'street3d':
+      return street()
     case 'rig3d':
       return rig()
     case 'ortho3d': {
@@ -64,6 +66,40 @@ export function grid3d(type: string): unknown {
     }
   }
   throw new Error(`no grid object for ${type}`)
+}
+
+/**
+ * `street3d`: a Scene as the holiday flows' Village script walks one (main-street.glb's names):
+ * strings of bulbs sharing a material, a tree's, a window, a snowman turned by its quaternion (so
+ * its Euler is three's from it), a train holding a carriage with a material per face, and a mesh
+ * whose material has no emissive.
+ */
+function street(): THREE.Scene {
+  const scene = new THREE.Scene()
+  const named = (name: string) => new THREE.MeshStandardMaterial({ name, color: 0x332211 })
+  const box = () => new THREE.BoxGeometry(1, 1, 1)
+  const string = named('Lights_bulb0')
+  const a = new THREE.Mesh(box(), string)
+  a.name = 'string_a'
+  const b = new THREE.Mesh(box(), string)
+  b.name = 'string_b'
+  b.position.set(1, 2, 0)
+  const tree = new THREE.Mesh(new THREE.SphereGeometry(1, 8, 6), named('Festival_tree_bulb2'))
+  tree.name = 'tree'
+  const pane = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), named('sugar_glass.001'))
+  const snowman = new THREE.Group()
+  snowman.name = 'snowman_1'
+  snowman.position.set(2, 0.5, -1)
+  snowman.quaternion.setFromAxisAngle(new THREE.Vector3(0.3, 1, 0.2).normalize(), 0.7)
+  snowman.add(new THREE.Mesh(new THREE.SphereGeometry(0.5, 8, 6), named('snow')))
+  const train = new THREE.Object3D()
+  train.name = 'train'
+  const carriage = new THREE.Mesh(box(), [named('car_bulb1'), named('car_bulb3'), named('car')])
+  carriage.name = 'carriage'
+  train.add(carriage)
+  const plain = new THREE.Mesh(box(), new THREE.MeshBasicMaterial())
+  scene.add(a, b, tree, pane, snowman, train, plain)
+  return scene
 }
 
 /** Where `shapes3d` puts each of its objects, by name (on z = 0, in view of a camera at z = 12). */
