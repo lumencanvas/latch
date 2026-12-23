@@ -155,8 +155,8 @@ pub(crate) fn math<'js>(js: &Js<'js>) -> rquickjs::Result<Object<'js>> {
         )*};
     }
     unary!(
-        acos, acosh, asin, asinh, atan, atanh, cbrt, cos, cosh, exp, expm1, log, log1p, log2, log10, sin, sinh,
-        tan, tanh
+        acos, acosh, asin, asinh, atan, atanh, cbrt, cos, cosh, exp, expm1, log, log1p, log2, log10, sin, sinh, tan,
+        tanh
     );
     math.set("atan2", Function::new(js.clone(), |y: f64, x: f64| latch_value::math::atan2(y, x))?)?;
     math.set("pow", Function::new(js.clone(), |x: f64, y: f64| latch_value::number::js_pow(x, y))?)?;

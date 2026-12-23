@@ -1,0 +1,3 @@
+target/
+executor.wasm
+Cargo.lock

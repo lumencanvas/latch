@@ -153,7 +153,7 @@ declare global {
         getPath: () => Promise<string>
         scanDirectory: () => Promise<{ success: boolean; packages: string[]; error?: string }>
         readDefinition: (packageName: string) => Promise<{ success: boolean; definition?: unknown; error?: string }>
-        readExecutor: (packageName: string) => Promise<{ success: boolean; code?: string; error?: string }>
+        readExecutor: (packageName: string) => Promise<{ success: boolean; code?: string; wasm?: Uint8Array; error?: string }>
         watchDirectory: () => Promise<{ success: boolean; error?: string }>
         stopWatching: () => Promise<{ success: boolean }>
         onFileChange: (callback: (data: FileChange) => void) => () => void

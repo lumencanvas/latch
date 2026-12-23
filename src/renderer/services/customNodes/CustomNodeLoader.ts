@@ -3,6 +3,7 @@ import { getExecutionEngine, type NodeExecutorFn } from '@/engine/ExecutionEngin
 import { defineNode } from '@/engine/defineNode'
 import { validateDefinition, validateSpecExtras, ValidationError, type NodeSpecExtras } from './validator'
 import { compileExecutor, CompilationError } from './compiler'
+import { compileWasmExecutor } from './wasmExecutor'
 
 /**
  * Assemble a validated custom-node definition + compiled executor into the SAME `defineNode`
@@ -149,15 +150,17 @@ class CustomNodeLoaderService {
 
     // Read executor
     const execResult = await api.readExecutor(packageName)
-    if (!execResult.success || !execResult.code) {
+    if (!execResult.success || (execResult.code === undefined && execResult.wasm === undefined)) {
       this.recordError(packageName, execResult.error ?? 'Failed to read executor', 'load')
       return null
     }
 
-    // Compile executor
+    // Compile executor (executor.js, executor.ts as stripped, or executor.wasm)
     let executor: NodeExecutorFn
     try {
-      executor = compileExecutor(execResult.code, definition.id)
+      executor = execResult.wasm
+        ? await compileWasmExecutor(execResult.wasm, definition.id)
+        : compileExecutor(execResult.code ?? '', definition.id)
     } catch (error) {
       const message = error instanceof CompilationError ? error.message : String(error)
       this.recordError(packageName, message, 'compilation')

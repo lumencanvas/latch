@@ -37,39 +37,28 @@ export class CompilationError extends Error {
  * - ctx.totalTime: number - Seconds since execution started
  * - ctx.frameCount: number - Current frame number
  *
- * The executor must return a Map<string, unknown> with output port IDs as keys.
+ * The executor must return a Map<string, unknown> with output port IDs as keys. Helpers may come
+ * before or after the `export default`, and the executor may be async.
  */
 export function compileExecutor(code: string, nodeId: string): NodeExecutorFn {
-  // Transform ES module syntax to CommonJS-style for Function constructor
-  // This handles: export default function(ctx) { ... }
-  //           and: export default (ctx) => { ... }
-
-  let transformedCode = code.trim()
-
-  // Handle "export default function name(ctx)" or "export default function(ctx)"
-  transformedCode = transformedCode.replace(
-    /export\s+default\s+function\s*\w*\s*\(/,
-    'return function('
-  )
-
-  // Handle "export default (ctx) =>" or "export default ctx =>"
-  transformedCode = transformedCode.replace(
-    /export\s+default\s+(\([^)]*\)|[a-zA-Z_$][a-zA-Z0-9_$]*)\s*=>/,
-    'return $1 =>'
-  )
-
-  // If no export default was found, try to detect a standalone function
-  if (!transformedCode.startsWith('return')) {
-    // Check if the code is just a function expression
-    if (transformedCode.match(/^function\s*\w*\s*\(/)) {
-      transformedCode = 'return ' + transformedCode
-    } else if (transformedCode.match(/^\([^)]*\)\s*=>/) || transformedCode.match(/^[a-zA-Z_$][a-zA-Z0-9_$]*\s*=>/)) {
-      transformedCode = 'return ' + transformedCode
-    } else {
-      throw new CompilationError(
-        `Invalid executor format for node "${nodeId}". Expected "export default function(ctx) { ... }" or "export default (ctx) => { ... }"`
-      )
-    }
+  // ES module syntax for the Function constructor: the `export default` that starts a line becomes
+  // an assignment, returned once the rest has run, so helpers may come before or after it and the
+  // executor may be async. Code that is just a function or an arrow is returned as it is. The native
+  // host (native/crates/latch-code/src/custom.js) compiles the same way.
+  const EXPORT = /^([ \t]*)export\s+default\s+/m
+  const trimmed = code.trim()
+  let transformedCode: string
+  if (EXPORT.test(trimmed)) {
+    transformedCode = `let __latchExecutor;\n${trimmed.replace(EXPORT, '$1__latchExecutor = ')}\n;return __latchExecutor`
+  } else if (
+    /^(async\s+)?function\s*\w*\s*\(/.test(trimmed) ||
+    /^(async\s+)?(\([^)]*\)|[a-zA-Z_$][a-zA-Z0-9_$]*)\s*=>/.test(trimmed)
+  ) {
+    transformedCode = 'return ' + trimmed
+  } else {
+    throw new CompilationError(
+      `Invalid executor format for node "${nodeId}". Expected "export default function(ctx) { ... }" or "export default (ctx) => { ... }"`
+    )
   }
 
   try {

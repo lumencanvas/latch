@@ -80,7 +80,78 @@ pub fn all() -> &'static [NodeDef] {
 
 pub fn get(id: &str) -> Option<&'static NodeDef> {
     let defs = all();
-    defs.binary_search_by(|d| d.id.as_str().cmp(id)).ok().map(|i| &defs[i])
+    if let Ok(i) = defs.binary_search_by(|d| d.id.as_str().cmp(id)) {
+        return Some(&defs[i]);
+    }
+    EXTRA.read().unwrap_or_else(|e| e.into_inner()).iter().copied().find(|d| d.id == id)
+}
+
+/// Definitions added at run time: custom nodes' (`custom-nodes/<package>/definition.json`). Kept
+/// for the life of the process, as the built-in ones are.
+static EXTRA: std::sync::RwLock<Vec<&'static NodeDef>> = std::sync::RwLock::new(Vec::new());
+
+/// A definition added at run time, found by [`get`] from now on. An id a built-in node or an
+/// earlier addition has is refused: the built-in keeps it.
+pub fn add(def: NodeDef) -> Result<(), String> {
+    if all().iter().any(|d| d.id == def.id) {
+        return Err(format!("\"{}\" is a built-in node's id", def.id));
+    }
+    let mut extra = EXTRA.write().unwrap_or_else(|e| e.into_inner());
+    if extra.iter().any(|d| d.id == def.id) {
+        return Err(format!("\"{}\" is already defined", def.id));
+    }
+    extra.push(Box::leak(Box::new(def)));
+    Ok(())
+}
+
+/// A definition as the app writes one (`NodeDefinition`: a custom node's `definition.json`),
+/// read as `npm run docs:native` reads the built-in ones: each control's `props.min`, `max` and
+/// `step`, a select's option values, a password field; the data version is `dataVersion` (a
+/// custom node has no `migrate`), 1 when it says none.
+pub fn from_app(j: &J) -> Result<NodeDef, String> {
+    let ports = |key: &str| -> Result<Vec<Port>, String> {
+        match j.get(key) {
+            None | Some(J::Null) => Ok(Vec::new()),
+            Some(list) => ports(list),
+        }
+    };
+    let controls = match j.get("controls") {
+        None | Some(J::Null) => Vec::new(),
+        Some(J::Array(list)) => list
+            .iter()
+            .map(|c| {
+                let props = c.get("props").cloned().unwrap_or(J::Null);
+                let num = |k: &str| props.get(k).and_then(J::as_f64);
+                Ok(Control {
+                    id: string(c, "id")?,
+                    ty: string(c, "type")?,
+                    default: c.get("default").map(decode).transpose()?.unwrap_or(Value::Undefined),
+                    min: num("min"),
+                    max: num("max"),
+                    step: num("step"),
+                    password: props.get("type").and_then(J::as_str) == Some("password"),
+                    options: match props.get("options") {
+                        Some(J::Array(opts)) => opts
+                            .iter()
+                            .map(|o| decode(o.get("value").filter(|_| o.is_object()).unwrap_or(o)))
+                            .collect::<Result<_, _>>()?,
+                        _ => Vec::new(),
+                    },
+                })
+            })
+            .collect::<Result<_, String>>()?,
+        Some(_) => return Err("controls must be an array".into()),
+    };
+    Ok(NodeDef {
+        id: string(j, "id")?,
+        name: string(j, "name")?,
+        category: j.get("category").and_then(J::as_str).unwrap_or("custom").to_owned(),
+        data_version: j.get("dataVersion").and_then(J::as_u64).and_then(|v| u32::try_from(v).ok()).unwrap_or(1),
+        requires: Vec::new(),
+        inputs: ports("inputs")?,
+        outputs: ports("outputs")?,
+        controls,
+    })
 }
 
 fn string(j: &J, key: &str) -> Result<String, String> {
@@ -160,6 +231,28 @@ mod tests {
         let defs = all();
         assert!(defs.len() > 300, "only {} definitions", defs.len());
         assert!(defs.windows(2).all(|w| w[0].id < w[1].id), "ids must be sorted and unique");
+    }
+
+    #[test]
+    fn a_custom_definition_is_read_as_the_app_writes_it_and_found_after_the_built_ins() {
+        let j: J = serde_json::from_str(
+            r#"{"id":"my-double","name":"Double","category":"custom","version":"1.0.0",
+                "inputs":[{"id":"in","type":"number","label":"In"}],
+                "outputs":[{"id":"out","type":"number","label":"Out"}],
+                "controls":[{"id":"factor","type":"slider","label":"Factor","default":2,"props":{"min":0,"max":10,"step":0.5}},
+                            {"id":"mode","type":"select","default":"a","props":{"options":[{"label":"A","value":"a"},"b"]}}]}"#,
+        )
+        .unwrap();
+        let def = from_app(&j).unwrap();
+        assert_eq!(def.data_version, 1);
+        assert_eq!(def.control("factor").and_then(|c| c.max), Some(10.0));
+        assert_eq!(def.control("mode").map(|c| c.options.clone()), Some(vec![Value::from("a"), Value::from("b")]));
+        assert!(get("my-double").is_none());
+        add(def).unwrap();
+        assert_eq!(get("my-double").map(|d| d.name.as_str()), Some("Double"));
+        let lfo = from_app(&serde_json::json!({"id": "lfo", "name": "Mine"})).unwrap();
+        assert!(add(lfo).is_err(), "a built-in's id stays the built-in's");
+        assert_eq!(get("lfo").map(|d| d.name.as_str()), Some("LFO"));
     }
 
     #[test]

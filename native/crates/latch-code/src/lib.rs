@@ -9,6 +9,8 @@
 //! - [`llm_json`]: LLM → JSON, on the LLM nodes' engines (`latch_net::chat`), its shape and the
 //!   reading of its replies on the app's own code, in one runtime every such node shares.
 //! - [`audio_code`]: not a node, Audio Code's engine for a live host's audio graph.
+//! - [`custom`]: custom nodes' executors in JavaScript (`custom-nodes/<package>/executor.js`),
+//!   as the app's `compileExecutor` runs them, each node in its own runtime.
 //! - [`ai_endpoint`]: not a node, an AI Endpoint connection's chat for a live host (the app's
 //!   aiEndpointChat.ts and `@hackbuild/chat`), one runtime on its own thread per connection.
 //!
@@ -25,6 +27,7 @@ pub mod audio_code;
 pub mod canvas;
 pub mod code;
 mod cron;
+pub mod custom;
 pub mod formats;
 mod host;
 mod js;

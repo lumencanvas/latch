@@ -100,8 +100,8 @@ mod window;
 use std::time::{Duration, Instant};
 
 const USAGE: &str = "usage:
-  latch check <flow.latch>
-  latch run <flow.latch> [--frames N] [--fps F] [--seed N] [--only id,id] [--allow-missing]
+  latch check <flow.latch> [--nodes <dir>]
+  latch run <flow.latch> [--nodes <dir>] [--frames N] [--fps F] [--seed N] [--only id,id] [--allow-missing]
                          [--realtime] [--connections <file>] [--serial <port>] [--ble <device>]
                          [--stream-deck <serial|model|any>] [--assets <dir>] [--out <dir>]
                          [--pick <node>=<path>] [--png <dir>] [--wav <file>]
@@ -148,12 +148,51 @@ fn run_cli(args: &[String]) -> Result<ExitCode, String> {
     let (Some(cmd), Some(path)) = (args.first(), args.get(1)) else {
         return Err(USAGE.into());
     };
+    // Custom nodes first: the flow reads their ports as it loads.
+    let rest = load_custom_nodes(&args[2..])?;
     let (flow, subflows) = load(path)?;
     match cmd.as_str() {
         "check" => Ok(check(&flow, &subflows)),
-        "run" => run(&flow, &subflows, &parse_run_args(&args[2..])?),
+        "run" => run(&flow, &subflows, &parse_run_args(&rest)?),
         _ => Err(USAGE.into()),
     }
+}
+
+/// The custom nodes `--nodes <dir>` loaded (each folder in it a package, as the app's
+/// custom-nodes folder), for every registry [`registry`] makes.
+static CUSTOM: std::sync::OnceLock<Vec<latch_custom::Package>> = std::sync::OnceLock::new();
+
+/// Every `--nodes <dir>` loaded and defined; the other arguments, as given. A package that
+/// doesn't load is said and skipped, as the app does.
+fn load_custom_nodes(args: &[String]) -> Result<Vec<String>, String> {
+    let (mut rest, mut packages) = (Vec::new(), Vec::new());
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        if a != "--nodes" {
+            rest.push(a.clone());
+            continue;
+        }
+        let dir = it.next().ok_or("--nodes needs a folder")?;
+        let loaded = latch_custom::load(std::path::Path::new(dir))?;
+        for (name, e) in &loaded.errors {
+            eprintln!("latch: custom node {dir}/{name} not loaded: {e}");
+        }
+        for p in loaded.packages {
+            p.define().map_err(|e| format!("--nodes {dir}/{}: {e}", p.name))?;
+            packages.push(p);
+        }
+    }
+    let _ = CUSTOM.set(packages);
+    Ok(rest)
+}
+
+/// The native nodes and the custom ones.
+fn registry() -> latch_core::registry::Registry {
+    let mut r = latch_nodes::registry();
+    for p in CUSTOM.get().into_iter().flatten() {
+        p.add_to(&mut r);
+    }
+    r
 }
 
 /// The flow to run and the subflows saved with it.
@@ -340,7 +379,7 @@ fn check(flow: &Flow, subflows: &[Flow]) -> ExitCode {
     if !unknown.is_empty() {
         println!("  unknown node types: {}", unknown.join(", "));
     }
-    let engine = match Engine::with_subflows(flow, subflows, latch_nodes::registry()) {
+    let engine = match Engine::with_subflows(flow, subflows, registry()) {
         Ok(e) => e,
         Err(e) => {
             println!("  can't run: {e}");
@@ -374,7 +413,7 @@ fn prepare(
     gfx: Option<Box<dyn latch_core::gfx::Gfx>>,
     windows: Option<latch_core::window_host::SharedWindowHost>,
 ) -> Result<Prepared, String> {
-    let mut engine = Engine::with_subflows(flow, subflows, latch_nodes::registry())?;
+    let mut engine = Engine::with_subflows(flow, subflows, registry())?;
     engine.set_random(Box::new(Rng::new(args.seed)));
     // On the wall clock the flow talks to the real network (direct URLs need no connections file);
     // frame by frame it stays offline, so a run is the same every time.
@@ -398,7 +437,8 @@ fn prepare(
             .with_picks(args.picks.clone())
             .with_gfx(gfx)
             .with_windows(windows)
-            .with_chat(Some(std::sync::Arc::new(latch_code::ai_endpoint::QuickJsChat)));
+            .with_chat(Some(std::sync::Arc::new(latch_code::ai_endpoint::QuickJsChat)))
+            .with_mediapipe(Box::new(latch_host_mediapipe::MediaPipe::new()));
         #[cfg(feature = "ble")]
         let net = net.with_ble(args.ble.clone());
         #[cfg(feature = "hid")]

@@ -1,0 +1,243 @@
+//! Custom nodes written in JavaScript or TypeScript (`custom-nodes/<package>/executor.js` or
+//! `executor.ts`, beside its `definition.json`): what src/renderer/services/customNodes does in
+//! the app. The executor is compiled as `compileExecutor` compiles it (`custom.js`) and called
+//! each frame with the app's `ExecutionContext`, in the node's own QuickJS runtime, under the same
+//! limits as a Function node's code ([`crate::code::MEMORY_LIMIT`], [`crate::code::TIME_LIMIT`]).
+//!
+//! As in the app: an error thrown or rejected is no outputs; a returned object's entries are the
+//! outputs, a `Map` as it is, anything else none; an async executor's promise is waited for.
+//! Natively an executor has no host globals (no `fetch`, timers or DOM: a promise waiting on one
+//! never settles, and the frame gives no outputs) and `ctx.connection()` is `null`. An
+//! `executor.ts` comes here with its types stripped (`latch-custom`).
+
+use std::sync::{Arc, Mutex};
+use std::time::Instant;
+
+use latch_core::{Ctx, Node, NodeError, Outputs};
+use latch_value::{Map, Value};
+use rquickjs::object::Property;
+use rquickjs::{Array, Context, Function, Object, Runtime};
+
+use crate::code::{MEMORY_LIMIT, TIME_LIMIT, math};
+use crate::js::{bridge, from_js, message, pairs, to_js};
+
+const CUSTOM: &str = include_str!("custom.js");
+/// Where the runtime keeps the compiled executor. Read-only.
+const RUN_GLOBAL: &str = "__latchCustom";
+
+/// A custom node's executor: its code (JavaScript) and its definition, as `definition.json` has it.
+#[derive(Debug, Clone)]
+pub struct CustomCode {
+    pub code: Arc<str>,
+    pub definition: Value,
+}
+
+impl CustomCode {
+    /// The executor of a package, compiled once to report what `compileExecutor` reports (a
+    /// package that doesn't compile isn't loaded).
+    pub fn new(code: impl Into<Arc<str>>, definition: Value) -> Result<CustomCode, String> {
+        let custom = CustomCode { code: code.into(), definition };
+        Engine::new(&custom).map(drop)?;
+        Ok(custom)
+    }
+
+    /// A node of this type.
+    pub fn node(&self) -> CustomNode {
+        CustomNode { code: self.clone(), engine: None }
+    }
+}
+
+/// One node of a custom type.
+pub struct CustomNode {
+    code: CustomCode,
+    engine: Option<Engine>,
+}
+
+struct Engine {
+    deadline: Arc<Mutex<Option<Instant>>>,
+    context: Context,
+    _runtime: Runtime,
+}
+
+impl Engine {
+    fn new(custom: &CustomCode) -> Result<Engine, String> {
+        let (runtime, context) = crate::js::runtime(MEMORY_LIMIT).map_err(|e| e.to_string())?;
+        // Compiling has the frame's time too (top-level code runs as it compiles).
+        let deadline = Arc::new(Mutex::new(Some(Instant::now() + TIME_LIMIT)));
+        let watch = Arc::clone(&deadline);
+        runtime.set_interrupt_handler(Some(Box::new(move || {
+            watch.lock().map_or(true, |d| d.is_some_and(|d| Instant::now() >= d))
+        })));
+        context.with(|js| {
+            let made = (|| -> rquickjs::Result<()> {
+                crate::host::install(&js)?;
+                let make: Function = js.eval(CUSTOM)?;
+                let makers: Object = make.call((math(&js)?,))?;
+                let readers = Object::new(js.clone())?;
+                readers.set("num", Function::new(js.clone(), |id: String, f: f64| read(|c| c.num(&id, f), f))?)?;
+                readers.set("bool", Function::new(js.clone(), |id: String, f: bool| read(|c| c.bool(&id, f), f))?)?;
+                readers.set(
+                    "str",
+                    Function::new(js.clone(), |id: String, f: String| read(|c| c.str(&id, &f), f.clone()))?,
+                )?;
+                readers.set("trig", Function::new(js.clone(), |id: String| read(|c| c.trig(&id), false))?)?;
+                readers.set("level", Function::new(js.clone(), |id: String| read(|c| c.level(&id), false))?)?;
+                let bridge = bridge(&js)?;
+                let definition = to_js(&js, &bridge, &custom.definition)?;
+                let code = rquickjs::String::from_str(js.clone(), &custom.code)?;
+                let run: Function = makers.get::<_, Function>("customNode")?.call((code, definition, readers))?;
+                js.globals().prop(RUN_GLOBAL, Property::from(run))
+            })();
+            made.map_err(|e| match e {
+                rquickjs::Error::Exception => message(&js.catch()),
+                e => e.to_string(),
+            })
+        })?;
+        *deadline.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        Ok(Engine { deadline, context, _runtime: runtime })
+    }
+
+    /// The frame's outputs, or `None` when the executor ran out of time.
+    fn run(&self, ctx: &mut Ctx<'_>) -> Result<Option<Outputs>, String> {
+        let set = |d| *self.deadline.lock().unwrap_or_else(|e| e.into_inner()) = d;
+        set(Some(Instant::now() + TIME_LIMIT));
+        let (inputs, controls, overrides, wired) = (ctx.inputs, ctx.controls, ctx.overrides, ctx.wired_outputs());
+        let (node, t, dt, frame) = (ctx.node_id.to_owned(), ctx.total_time, ctx.delta_time, ctx.frame_count);
+        let result = crate::host::scoped(ctx, || {
+            self.context.with(|js| {
+                let attempt = (|| -> rquickjs::Result<Outputs> {
+                    let bridge = bridge(&js)?;
+                    let run: Function = js.globals().get(RUN_GLOBAL)?;
+                    let overrides = match overrides {
+                        Some(o) => pairs(&js, &bridge, o.iter())?.into_value(),
+                        None => rquickjs::Value::new_null(js.clone()),
+                    };
+                    let wired: Vec<&str> = wired.iter().map(String::as_str).collect();
+                    let args = [
+                        rquickjs::String::from_str(js.clone(), &node)?.into_value(),
+                        pairs(&js, &bridge, inputs.iter())?.into_value(),
+                        pairs(&js, &bridge, controls.iter())?.into_value(),
+                        overrides,
+                        rquickjs::IntoJs::into_js(wired, &js)?,
+                        rquickjs::Value::new_float(js.clone(), t),
+                        rquickjs::Value::new_float(js.clone(), dt),
+                        rquickjs::Value::new_float(js.clone(), frame),
+                    ];
+                    let mut call = rquickjs::function::Args::new(js.clone(), args.len());
+                    call.push_args(args)?;
+                    let out: rquickjs::Value = run.call_arg(call)?;
+                    let list: Array = match out.as_promise() {
+                        // Waited for: its jobs run now, within the frame's time.
+                        Some(p) => match p.finish::<Array>() {
+                            Ok(list) => list,
+                            Err(rquickjs::Error::WouldBlock) => Array::new(js.clone())?,
+                            Err(e) => return Err(e),
+                        },
+                        None => Array::from_value(out)?,
+                    };
+                    let mut map = Map::new();
+                    for pair in list.iter::<Array>() {
+                        let pair = pair?;
+                        map.insert(pair.get::<String>(0)?, from_js(&bridge, pair.get(1)?)?);
+                    }
+                    Ok(map)
+                })();
+                match attempt {
+                    Ok(out) => Ok(Some(out)),
+                    Err(rquickjs::Error::Exception) => {
+                        let thrown = js.catch();
+                        if thrown.is_uncatchable_error() || self.timed_out() { Ok(None) } else { Err(message(&thrown)) }
+                    }
+                    Err(e) => Err(e.to_string()),
+                }
+            })
+        });
+        set(None);
+        result
+    }
+
+    fn timed_out(&self) -> bool {
+        self.deadline.lock().is_ok_and(|d| d.is_some_and(|d| Instant::now() >= d))
+    }
+}
+
+/// A reader on the frame's context; `fallback` outside one (which can't happen).
+fn read<R>(f: impl FnOnce(&mut Ctx<'static>) -> R, fallback: R) -> R {
+    crate::host::with(f).unwrap_or(fallback)
+}
+
+impl Node for CustomNode {
+    fn run(&mut self, ctx: &mut Ctx<'_>) -> Result<Outputs, NodeError> {
+        if self.engine.is_none() {
+            self.engine = Some(Engine::new(&self.code).map_err(NodeError::new)?);
+        }
+        let engine = self.engine.as_ref().unwrap_or_else(|| unreachable!("just made"));
+        // Out of time, as an error the app would log: no outputs.
+        match engine.run(ctx) {
+            Ok(Some(out)) => Ok(out),
+            Ok(None) => Ok(Map::new()),
+            Err(e) => Err(NodeError::new(e)),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use latch_core::outputs;
+
+    fn custom(code: &str) -> CustomNode {
+        let def = Value::Object(Arc::new([("id".to_owned(), Value::from("my-node"))].into_iter().collect()));
+        CustomCode::new(code, def).expect("compiles").node()
+    }
+
+    fn run(node: &mut CustomNode, inputs: &[(&str, Value)], controls: &[(&str, Value)]) -> Outputs {
+        crate::testing::run(node, inputs, controls).expect("runs")
+    }
+
+    #[test]
+    fn an_executor_compiles_and_runs_as_the_app_s() {
+        let mut node = custom(
+            "export default function (ctx) {\n  const f = ctx.num('factor', 2)\n  return new Map([['out', ctx.inputs.get('in') * f], ['id', ctx.definition.id]])\n}",
+        );
+        let out = run(&mut node, &[("in", Value::Num(4.0))], &[("factor", Value::Num(3.0))]);
+        assert_eq!(out, outputs([("out", Value::Num(12.0)), ("id", Value::from("my-node"))]));
+        // An arrow, a plain object, ctx.str's fallback.
+        let mut node = custom("export default (ctx) => ({ s: ctx.str('missing', 'none'), t: ctx.frameCount })");
+        assert_eq!(run(&mut node, &[], &[])["s"], Value::from("none"));
+    }
+
+    #[test]
+    fn errors_are_no_outputs_and_promises_are_waited_for() {
+        let mut thrower = custom("export default () => { throw new Error('no') }");
+        assert!(run(&mut thrower, &[], &[]).is_empty());
+        let mut not_an_object = custom("export default () => 5");
+        assert!(run(&mut not_an_object, &[], &[]).is_empty());
+        let mut later = custom("export default async (ctx) => { await null; return { v: await Promise.resolve(7) } }");
+        assert_eq!(run(&mut later, &[], &[]), outputs([("v", Value::Num(7.0))]));
+        let mut rejected = custom("export default () => Promise.reject(new Error('later'))");
+        assert!(run(&mut rejected, &[], &[]).is_empty());
+    }
+
+    #[test]
+    fn helpers_may_come_before_or_after_the_export() {
+        let mut node = custom(
+            ";\nconst twice = (n) => n * 2\n\nexport default function scale(ctx) {\n  return { out: twice(ctx.num('in', 0)) + bias }\n}\nconst bias = 1\n",
+        );
+        assert_eq!(run(&mut node, &[("in", Value::Num(4.0))], &[]), outputs([("out", Value::Num(9.0))]));
+        let mut bare = custom("(ctx) => ({ out: 1 })");
+        assert_eq!(run(&mut bare, &[], &[]), outputs([("out", Value::Num(1.0))]));
+        let mut named = custom("function f(ctx) { return { out: 2 } }\nexport default f");
+        assert_eq!(run(&mut named, &[], &[]), outputs([("out", Value::Num(2.0))]));
+    }
+
+    #[test]
+    fn code_that_isn_t_an_executor_is_refused_as_compile_executor_refuses_it() {
+        let def = Value::Object(Arc::new([("id".to_owned(), Value::from("x"))].into_iter().collect()));
+        let e = CustomCode::new("const a = 1", def.clone()).unwrap_err();
+        assert!(e.contains("Invalid executor format for node \"x\""), "{e}");
+        assert!(CustomCode::new("export default function (ctx) {", def.clone()).is_err());
+        let e = CustomCode::new("export default 5", def).unwrap_err();
+        assert!(e.contains("must export a function"), "{e}");
+    }
+}
