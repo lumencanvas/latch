@@ -89,3 +89,26 @@ mod tests {
         assert_eq!(stretch(&[4.0, 4.0]), vec![0.0, 0.0]);
     }
 }
+
+#[cfg(test)]
+mod look {
+    /// One precision's map as a PNG, for setting beside Chrome's (LATCH_AI_PICTURE, LATCH_AI_OUT,
+    /// LATCH_AI_DTYPE).
+    #[test]
+    #[ignore]
+    fn depth_at_a_precision() {
+        let img = image::open(std::env::var("LATCH_AI_PICTURE").unwrap()).unwrap().to_rgba8();
+        let frame = latch_core::host::Frame::new(img.width(), img.height(), img.into_raw()).unwrap();
+        let dtype = crate::table::Dtype::One(std::env::var("LATCH_AI_DTYPE").unwrap());
+        let mut report = |_: f64| {};
+        let mut fetch = crate::hub::Fetch {
+            model: "onnx-community/depth-anything-v2-small",
+            progress: crate::hub::Progress::default(),
+            report: &mut report,
+        };
+        let map = super::Depth::load(&mut fetch, &dtype).unwrap().estimate(&frame).unwrap();
+        let bytes: Vec<u8> = map.data.iter().map(|&v| v as u8).collect();
+        let out = std::path::Path::new(&std::env::var("LATCH_AI_OUT").unwrap()).join("depth-native-fp32.png");
+        image::GrayImage::from_raw(map.width, map.height, bytes).unwrap().save(out).unwrap();
+    }
+}

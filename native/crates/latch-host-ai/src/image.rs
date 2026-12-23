@@ -261,3 +261,20 @@ mod tests {
         assert!(e.contains("center crop"), "{e}");
     }
 }
+
+#[cfg(test)]
+mod look {
+    /// The resize alone, for setting beside Chrome's `drawImage` (LATCH_AI_PICTURE, LATCH_AI_OUT,
+    /// LATCH_AI_SIZE=w×h).
+    #[test]
+    #[ignore]
+    fn resize_dump() {
+        let img = image::open(std::env::var("LATCH_AI_PICTURE").unwrap()).unwrap().to_rgba8();
+        let frame = latch_core::host::Frame::new(img.width(), img.height(), img.into_raw()).unwrap();
+        let size = std::env::var("LATCH_AI_SIZE").unwrap();
+        let (w, h) = size.split_once('x').unwrap();
+        let out = super::resize(&frame, w.parse().unwrap(), h.parse().unwrap());
+        std::fs::write(std::path::Path::new(&std::env::var("LATCH_AI_OUT").unwrap()).join("resized.rgba"), out)
+            .unwrap();
+    }
+}
