@@ -1166,21 +1166,37 @@ pub trait Net: Send {
     // Each task loads on first use, once a session; a caller who asks while it loads is answered
     // with nothing. A host without MediaPipe fails every ask.
 
+    /// The MediaPipe service, if this host has one: the methods below forward to it.
+    fn mediapipe_host(&mut self) -> Option<&mut dyn crate::host::MediaPipeHost> {
+        None
+    }
+    /// A `<video>`'s newest frame as pixels (a camera's), for a service to look at; `None` for
+    /// anything that isn't a playing video.
+    fn video_frame(&mut self, _video: &Value) -> Option<crate::host::Frame> {
+        None
+    }
     /// `isLoading(kind)`: task `kind` (`"audio"`, `"pose"`, `"face"`, `"hand"`) is loading.
-    fn mp_loading(&mut self, _kind: &str) -> bool {
-        false
+    fn mp_loading(&mut self, kind: &str) -> bool {
+        self.mediapipe_host().is_some_and(|h| h.loading(kind))
     }
     /// `classifyAudio(samples, rate)`: the audio classifier asked (and loaded first, if it isn't).
-    fn mp_classify_audio(&mut self, _samples: &[f32], _rate: f64) -> Ticket {
-        0
+    fn mp_classify_audio(&mut self, samples: &[f32], rate: f64) -> Ticket {
+        self.mediapipe_host().map_or(0, |h| h.classify_audio(samples, rate))
     }
     /// The answer to `ticket` once it has one, told once: the categories, highest first, `None`
     /// for nothing (`null`), or the message of the error it threw.
-    fn mp_audio_answer(&mut self, _ticket: Ticket) -> Option<Result<Option<Vec<AudioCategory>>, String>> {
-        Some(Err("MediaPipe isn't in this build".into()))
+    fn mp_audio_answer(&mut self, ticket: Ticket) -> Option<Result<Option<Vec<AudioCategory>>, String>> {
+        match self.mediapipe_host() {
+            Some(h) => h.audio_answer(ticket),
+            None => Some(Err(crate::host::NO_MEDIAPIPE.into())),
+        }
     }
     /// A frame starts: the loads that finished since land now.
-    fn mp_frame_start(&mut self) {}
+    fn mp_frame_start(&mut self) {
+        if let Some(h) = self.mediapipe_host() {
+            h.frame_start();
+        }
+    }
     /// `mediaPipeService.detectPose(video, timestampMs, maxPeople)`: the pose landmarker's look at
     /// the `<video>`'s newest frame, looking for up to `max_people`. A frame time more than 100 ms
     /// before the last resets the landmarker, and it's loaded first if it isn't, in this call: the
@@ -1188,31 +1204,31 @@ pub trait Net: Send {
     /// load failed, with why.
     fn mp_detect_pose(
         &mut self,
-        _video: &Value,
-        _timestamp_ms: f64,
-        _max_people: u32,
+        video: &Value,
+        timestamp_ms: f64,
+        max_people: u32,
     ) -> Result<Option<PoseResult>, String> {
-        Err("MediaPipe isn't in this build".into())
+        mp_look(self, video, |h, f| h.detect_pose(f, timestamp_ms, max_people))
     }
     /// `mediaPipeService.detectFace(video, timestampMs)`: the face landmarker's look (one face,
     /// with blendshapes and the head's matrix), as [`Net::mp_detect_pose`]'s.
-    fn mp_detect_face(&mut self, _video: &Value, _timestamp_ms: f64) -> Result<Option<FaceResult>, String> {
-        Err("MediaPipe isn't in this build".into())
+    fn mp_detect_face(&mut self, video: &Value, timestamp_ms: f64) -> Result<Option<FaceResult>, String> {
+        mp_look(self, video, |h, f| h.detect_face(f, timestamp_ms))
     }
     /// `mediaPipeService.detectHands(video, timestampMs)`: the hand landmarker's look (two hands),
     /// as [`Net::mp_detect_pose`]'s.
-    fn mp_detect_hands(&mut self, _video: &Value, _timestamp_ms: f64) -> Result<Option<HandResult>, String> {
-        Err("MediaPipe isn't in this build".into())
+    fn mp_detect_hands(&mut self, video: &Value, timestamp_ms: f64) -> Result<Option<HandResult>, String> {
+        mp_look(self, video, |h, f| h.detect_hands(f, timestamp_ms))
     }
     /// `mediaPipeService.recognizeGestures(video, timestampMs)`: the gesture recognizer's look (two
     /// hands, each with its canned gestures), as [`Net::mp_detect_pose`]'s.
-    fn mp_recognize_gestures(&mut self, _video: &Value, _timestamp_ms: f64) -> Result<Option<GestureResult>, String> {
-        Err("MediaPipe isn't in this build".into())
+    fn mp_recognize_gestures(&mut self, video: &Value, timestamp_ms: f64) -> Result<Option<GestureResult>, String> {
+        mp_look(self, video, |h, f| h.recognize_gestures(f, timestamp_ms))
     }
     /// `mediaPipeService.detectObjects(video, timestampMs)`: the object detector's look (at most
     /// 10, each at least 0.5 sure), as [`Net::mp_detect_pose`]'s.
-    fn mp_detect_objects(&mut self, _video: &Value, _timestamp_ms: f64) -> Result<Option<Vec<MpDetection>>, String> {
-        Err("MediaPipe isn't in this build".into())
+    fn mp_detect_objects(&mut self, video: &Value, timestamp_ms: f64) -> Result<Option<Vec<MpDetection>>, String> {
+        mp_look(self, video, |h, f| h.detect_objects(f, timestamp_ms))
     }
     /// `mediaPipeService.segmentImage(video, timestampMs)`: the selfie segmenter's category mask
     /// (an `ImageData` the video's size, white where a person is), as the host holds a picture
@@ -1253,6 +1269,21 @@ pub trait Net: Send {
     /// shows it in DevTools and the Debug panel; a native host writes it to stderr.
     fn console_log(&mut self, line: &str, value: &Value) {
         eprintln!("{line} {}", display(value));
+    }
+}
+
+/// A MediaPipe look at a `<video>`'s newest frame: the host's service on its pixels; nothing to
+/// look at without a frame; the service's absence as its error.
+fn mp_look<N: Net + ?Sized, T>(
+    net: &mut N,
+    video: &Value,
+    look: impl FnOnce(&mut dyn crate::host::MediaPipeHost, &crate::host::Frame) -> Result<Option<T>, String>,
+) -> Result<Option<T>, String> {
+    let frame = net.video_frame(video);
+    let Some(host) = net.mediapipe_host() else { return Err(crate::host::NO_MEDIAPIPE.into()) };
+    match frame {
+        Some(f) => look(host, &f),
+        None => Ok(None),
     }
 }
 

@@ -7,7 +7,8 @@
 //! readings (the context's analyser, Meter, FFT, Waveform), and bellows' kernel (`latch_audio`'s, in
 //! a worklet as bellowsjs runs its own). A kind not built yet passes what it's
 //! fed through unchanged (an effect) or plays nothing (a source), so a flow still plays what it
-//! can. The microphone isn't opened (it would ask for permission).
+//! can. The microphone opens as Tone's UserMedia (the first open asks for microphone access),
+//! and the service's capture contexts listen to a node through a worklet in the same graph.
 //!
 //! With a WAV file to write (`latch run --wav`), the context plays to no device and what the
 //! master played is kept and written when the run ends, so a flow's sound can be checked without
@@ -156,6 +157,12 @@ enum Built {
     },
     /// The speakers.
     Destination,
+    /// Tone's UserMedia, open: the microphone's stream into its Volume.
+    Mic {
+        _stream: web_audio_api::media_streams::MediaStream,
+        source: web_audio_api::node::MediaStreamAudioSourceNode,
+        volume: GainNode,
+    },
     /// A source not built yet: nothing comes out.
     Silent(GainNode),
 }
@@ -181,6 +188,7 @@ impl Built {
             Built::Player(p) => &p.volume,
             Built::Effect(e) => &e.input,
             Built::Worklet { node, .. } => node,
+            Built::Mic { volume, .. } => volume,
             Built::Wave(_) | Built::Destination => return None,
         })
     }
@@ -973,6 +981,54 @@ pub(crate) struct Audio {
     feeders: HashMap<String, std::collections::HashSet<String>>,
     /// Audio Code's engine, from the host.
     pub(crate) scripts: Option<latch_core::net::AudioScripts>,
+    /// The microphone's node (`microphoneSource`), opened or refused, and whether it's open.
+    mic: Option<(String, bool)>,
+    /// The service's capture contexts, by number: the worklet listening, and the chunks it heard.
+    captures: HashMap<u64, (Option<web_audio_api::worklet::AudioWorkletNode>, Chunks)>,
+    captures_made: u64,
+}
+
+/// What a capture heard, in 2048-frame chunks, until taken.
+type Chunks = Arc<Mutex<Vec<Vec<f32>>>>;
+
+/// The script processor's buffer (`createScriptProcessor(2048, 1, 1)`).
+const CAPTURE_CHUNK: usize = 2048;
+
+/// A capture context's script processor: one channel (its input mixed down, as a processor of one
+/// input channel mixes), handed on in chunks of 2048.
+struct Chunker {
+    chunks: Chunks,
+    now: Vec<f32>,
+}
+
+impl web_audio_api::worklet::AudioWorkletProcessor for Chunker {
+    type ProcessorOptions = Chunks;
+
+    fn constructor(chunks: Self::ProcessorOptions) -> Self {
+        Chunker { chunks, now: Vec::with_capacity(CAPTURE_CHUNK) }
+    }
+
+    fn process<'a, 'b>(
+        &mut self,
+        inputs: &'b [&'a [&'a [f32]]],
+        _outputs: &'b mut [&'a mut [&'a mut [f32]]],
+        _params: web_audio_api::worklet::AudioParamValues<'b>,
+        _scope: &'b web_audio_api::worklet::AudioWorkletGlobalScope,
+    ) -> bool {
+        let input = inputs.first().and_then(|c| c.first()).copied();
+        for i in 0..input.map_or(128, <[f32]>::len) {
+            self.now.push(input.map_or(0.0, |c| c[i]));
+            if self.now.len() == CAPTURE_CHUNK {
+                let chunk = std::mem::replace(&mut self.now, Vec::with_capacity(CAPTURE_CHUNK));
+                let mut chunks = self.chunks.lock().unwrap_or_else(|e| e.into_inner());
+                chunks.push(chunk);
+                // Nobody took them for a while: keep the last ten seconds or so.
+                let excess = chunks.len().saturating_sub(256);
+                chunks.drain(..excess);
+            }
+        }
+        true
+    }
 }
 
 /// What passes through it kept, left and right interleaved (`--wav`). It sits between the master
@@ -1355,7 +1411,7 @@ impl Audio {
                     reversed: get(arg, "reverse").is_some_and(Value::truthy),
                 }))
             }
-            // Sources not built yet, and the microphone: nothing comes out.
+            // Sources not built yet: nothing comes out. (The microphone is `mic_request`'s.)
             "UserMedia" | "MediaElementSource" | "MediaStreamSource" => Built::Silent(ctx.create_gain()),
             // Everything else passes what it's fed through, for now.
             _ => Built::Gain(ctx.create_gain()),
@@ -1364,6 +1420,120 @@ impl Audio {
         let name = format!("a{}", self.made);
         self.nodes.insert(name.clone(), built);
         name
+    }
+
+    /// `requestMicrophoneAccess()`: the open microphone closed, a new one opened (Tone's
+    /// `UserMedia`: the stream into its Volume); its node, or the error's name. A refused one
+    /// stays the microphone's node, playing nothing, until the next request.
+    pub(crate) fn mic_request(&mut self) -> Result<String, String> {
+        if let Some((old, _)) = self.mic.take() {
+            self.dispose(&old);
+        }
+        if self.context().is_none() {
+            return Err("NotSupportedError".into());
+        }
+        let has_input = std::panic::catch_unwind(web_audio_api::media_devices::enumerate_devices_sync)
+            .map(|d| d.iter().any(|d| d.kind() == web_audio_api::media_devices::MediaDeviceInfoKind::AudioInput))
+            .unwrap_or(false);
+        let opened = has_input
+            .then(|| {
+                std::panic::catch_unwind(|| {
+                    web_audio_api::media_devices::get_user_media_sync(
+                        web_audio_api::media_devices::MediaStreamConstraints::Audio,
+                    )
+                })
+                .ok()
+            })
+            .flatten();
+        let ctx = self.ctx.as_ref().expect("made above");
+        let (built, open, refusal) = match opened {
+            Some(stream) => {
+                let source = ctx.create_media_stream_source(&stream);
+                let volume = ctx.create_gain();
+                source.connect(&volume);
+                (Built::Mic { _stream: stream, source, volume }, true, None)
+            }
+            None => {
+                let name = if has_input { "NotAllowedError" } else { "NotFoundError" };
+                (Built::Silent(ctx.create_gain()), false, Some(name))
+            }
+        };
+        self.made += 1;
+        let name = format!("a{}", self.made);
+        self.nodes.insert(name.clone(), built);
+        self.mic = Some((name.clone(), open));
+        match refusal {
+            None => Ok(name),
+            Some(e) => Err(e.into()),
+        }
+    }
+
+    /// `hasMicrophone`: the microphone open and started.
+    pub(crate) fn mic_live(&self) -> bool {
+        self.mic.as_ref().is_some_and(|(n, open)| *open && self.nodes.contains_key(n))
+    }
+
+    /// `microphoneSource`.
+    pub(crate) fn mic_source(&self) -> Option<String> {
+        self.mic.as_ref().filter(|(n, _)| self.nodes.contains_key(n)).map(|(n, _)| n.clone())
+    }
+
+    /// Whether `node` holds a stream of its own (an open microphone).
+    pub(crate) fn has_stream(&self, node: &str) -> bool {
+        matches!(self.nodes.get(node), Some(Built::Mic { .. }))
+    }
+
+    /// `new AudioContext()` for a capture: its number and rate (the graph's: it listens in the
+    /// same context).
+    pub(crate) fn capture_new(&mut self) -> Result<(u64, f64), String> {
+        if self.context().is_none() {
+            return Err("AudioContext isn't available on this host".into());
+        }
+        self.captures_made += 1;
+        self.captures.insert(self.captures_made, (None, Chunks::default()));
+        Ok((self.captures_made, self.sample_rate()))
+    }
+
+    /// Node `stream`'s sound into capture `capture`'s processor, chunks from now.
+    pub(crate) fn capture_source(&mut self, capture: u64, stream: &str) {
+        let Some(ctx) = self.ctx.as_ref() else { return };
+        let Some(src) = self.nodes.get(stream).and_then(Built::output) else { return };
+        let Some((worklet, chunks)) = self.captures.get_mut(&capture) else { return };
+        let opts = web_audio_api::worklet::AudioWorkletNodeOptions {
+            number_of_outputs: 1,
+            output_channel_count: vec![1],
+            processor_options: Arc::clone(chunks),
+            audio_node_options: web_audio_api::node::AudioNodeOptions {
+                channel_count: 1,
+                channel_count_mode: ChannelCountMode::Explicit,
+                channel_interpretation: ChannelInterpretation::Speakers,
+            },
+            ..Default::default()
+        };
+        let node = web_audio_api::worklet::AudioWorkletNode::new::<Chunker>(ctx, opts);
+        // Pulled by the speakers, to which it plays nothing (as the processor's silent gain).
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            src.connect(&node);
+            node.connect(&ctx.destination());
+        }));
+        if let Some(old) = worklet.replace(node) {
+            old.disconnect();
+        }
+    }
+
+    /// What capture `capture` heard since the last call, oldest first.
+    pub(crate) fn capture_chunks(&mut self, capture: u64) -> Vec<Vec<f32>> {
+        self.captures
+            .get(&capture)
+            .map(|(_, c)| std::mem::take(&mut *c.lock().unwrap_or_else(|e| e.into_inner())))
+            .unwrap_or_default()
+    }
+
+    /// `audioContext.close()`.
+    pub(crate) fn capture_close(&mut self, capture: u64) {
+        if let Some((Some(node), _)) = self.captures.remove(&capture) {
+            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| node.disconnect()));
+        }
     }
 
     pub(crate) fn connect(&mut self, from: &str, to: &str, output: u32, input: u32) {
@@ -1701,6 +1871,7 @@ impl Audio {
                         volume.disconnect();
                     }
                     Built::Signal(mut s) => s.stop(),
+                    Built::Mic { source, .. } => source.disconnect(),
                     Built::Filter { input, filter, .. } => {
                         input.disconnect();
                         filter.disconnect();

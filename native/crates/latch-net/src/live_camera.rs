@@ -88,6 +88,12 @@ impl Cameras {
         Some((l.width, l.height))
     }
 
+    /// Camera `n`'s newest frame, for a service to look at.
+    pub fn frame(&self, n: u32) -> Option<latch_core::host::Frame> {
+        let l = self.open.get(&n)?.latest.0.lock().unwrap_or_else(|e| e.into_inner());
+        latch_core::host::Frame::new(l.width, l.height, l.rgba.as_slice())
+    }
+
     /// The camera's track stopped.
     pub fn close(&mut self, n: u32) {
         self.open.remove(&n);

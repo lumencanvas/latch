@@ -1,0 +1,136 @@
+//! What a native host fetches once and keeps, and where it finds the libraries it loads at run
+//! time (docs/agents/plans/HOSTS_2026-12-23.md §2.1).
+//!
+//! - **Model files** are kept under [`cache_dir`]`/models/<host>/<path>`, named by their URL, so
+//!   the browser's URLs stay the source of truth and a desktop bundle can pre-seed the folder.
+//!   A fetch writes `<file>.part` and renames it when whole, so an interrupted one never passes
+//!   for a model.
+//! - **Run-time libraries** (libmediapipe, ONNX Runtime, libretro cores) are looked for in
+//!   [`runtime_dirs`]: `LATCH_RUNTIME`, then `runtime/` beside the executable (a bundle), then
+//!   the checkout's `native/runtime/` (`native/fetch-runtime.sh` fills it).
+
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+
+/// The cache: `LATCH_CACHE`, else the platform's (`~/Library/Caches/latch`,
+/// `$XDG_CACHE_HOME/latch` or `~/.cache/latch`, `%LOCALAPPDATA%\latch`).
+pub fn cache_dir() -> PathBuf {
+    if let Some(dir) = std::env::var_os("LATCH_CACHE") {
+        return PathBuf::from(dir);
+    }
+    let home = || std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
+    let base = if cfg!(target_os = "macos") {
+        home().join("Library/Caches")
+    } else if cfg!(windows) {
+        std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir)
+    } else {
+        std::env::var_os("XDG_CACHE_HOME").map(PathBuf::from).unwrap_or_else(|| home().join(".cache"))
+    };
+    base.join("latch")
+}
+
+/// Where `url`'s file is kept: its host and path under `models/`, each part made safe for a file
+/// name. `None` for a URL that isn't http(s).
+pub fn model_path(url: &str) -> Option<PathBuf> {
+    let rest = url.strip_prefix("https://").or_else(|| url.strip_prefix("http://"))?;
+    let rest = rest.split(['?', '#']).next()?;
+    let mut path = cache_dir().join("models");
+    for part in rest.split('/').filter(|p| !p.is_empty()) {
+        let safe: String =
+            part.chars().map(|c| if c.is_ascii_alphanumeric() || "-_.@+=".contains(c) { c } else { '_' }).collect();
+        if safe == "." || safe == ".." {
+            return None;
+        }
+        path.push(safe);
+    }
+    Some(path)
+}
+
+/// `url`'s file, fetched the first time and kept: its path. `progress` is told the bytes so far
+/// and the whole, where the server says it.
+pub fn fetch(url: &str, progress: &mut dyn FnMut(u64, Option<u64>)) -> Result<PathBuf, String> {
+    let path = model_path(url).ok_or_else(|| format!("Can't keep {url}: not an http(s) URL"))?;
+    if path.is_file() {
+        return Ok(path);
+    }
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| format!("Can't make {}: {e}", dir.display()))?;
+    }
+    let mut response = ureq::get(url).call().map_err(|e| format!("Couldn't fetch {url}: {e}"))?;
+    let whole = response.headers().get("content-length").and_then(|v| v.to_str().ok()?.parse().ok());
+    let part = path.with_extension(match path.extension() {
+        Some(e) => format!("{}.part", e.to_string_lossy()),
+        None => "part".into(),
+    });
+    let mut out = std::fs::File::create(&part).map_err(|e| format!("Can't write {}: {e}", part.display()))?;
+    let mut body = response.body_mut().with_config().limit(u64::MAX).reader();
+    let mut buf = vec![0u8; 1 << 16];
+    let mut got = 0u64;
+    loop {
+        let n = body.read(&mut buf).map_err(|e| format!("Couldn't fetch {url}: {e}"))?;
+        if n == 0 {
+            break;
+        }
+        out.write_all(&buf[..n]).map_err(|e| format!("Can't write {}: {e}", part.display()))?;
+        got += n as u64;
+        progress(got, whole);
+    }
+    out.flush().map_err(|e| format!("Can't write {}: {e}", part.display()))?;
+    drop(out);
+    if whole.is_some_and(|w| w != got) {
+        let _ = std::fs::remove_file(&part);
+        return Err(format!("Couldn't fetch {url}: it ended early"));
+    }
+    std::fs::rename(&part, &path).map_err(|e| format!("Can't keep {}: {e}", path.display()))?;
+    Ok(path)
+}
+
+/// The folders run-time libraries are looked for in, in order.
+pub fn runtime_dirs() -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
+    if let Some(d) = std::env::var_os("LATCH_RUNTIME") {
+        dirs.push(PathBuf::from(d));
+    }
+    if let Some(exe) = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf)) {
+        dirs.push(exe.join("runtime"));
+        // A macOS bundle: Contents/MacOS/latch beside Contents/Resources/runtime.
+        dirs.push(exe.join("../Resources/runtime"));
+    }
+    dirs.push(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../runtime"));
+    dirs
+}
+
+/// The first of `names` (a path relative to a runtime folder) that exists, in the first folder
+/// holding one.
+pub fn runtime_file(names: &[&str]) -> Option<PathBuf> {
+    runtime_dirs().into_iter().find_map(|d| names.iter().map(|n| d.join(n)).find(|p| p.is_file()))
+}
+
+/// This platform's folder name in `native/runtime/<library>/` (`macos-arm64`, `linux-x86_64`,
+/// `linux-arm64`, `windows-x86_64`).
+pub fn platform() -> &'static str {
+    match (std::env::consts::OS, std::env::consts::ARCH) {
+        ("macos", "aarch64") => "macos-arm64",
+        ("macos", _) => "macos-x86_64",
+        ("linux", "aarch64") => "linux-arm64",
+        ("linux", _) => "linux-x86_64",
+        ("windows", "aarch64") => "windows-arm64",
+        _ => "windows-x86_64",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_url_is_kept_by_its_host_and_path() {
+        let p = model_path("https://storage.googleapis.com/mediapipe-models/hand_landmarker/x/latest/hand.task?alt=1")
+            .unwrap();
+        assert!(p.ends_with("models/storage.googleapis.com/mediapipe-models/hand_landmarker/x/latest/hand.task"));
+        assert!(model_path("https://example.com/a/../b").is_none());
+        assert!(model_path("file:///etc/passwd").is_none());
+        let odd = model_path("https://example.com/a b/c:d").unwrap();
+        assert!(odd.ends_with("example.com/a_b/c_d"));
+    }
+}

@@ -274,6 +274,8 @@ pub struct LiveNet {
     windows: Option<latch_core::window_host::SharedWindowHost>,
     /// What runs AI Endpoints' chats, if the host gave one (none: their replies fail).
     chat_host: Option<Arc<dyn ChatHost>>,
+    /// The MediaPipe service, if the host gave one (`latch-host-mediapipe`).
+    mediapipe: Option<Box<dyn latch_core::host::MediaPipeHost>>,
     /// Each reply still coming: its connection.
     replies: Tickets<usize>,
     /// Each `ask` still out: where its request's thread leaves the answer.
@@ -333,6 +335,7 @@ impl LiveNet {
             gfx: None,
             windows: None,
             chat_host: None,
+            mediapipe: None,
             replies: Tickets::default(),
             asks: HashMap::new(),
             settling: Vec::new(),
@@ -400,6 +403,12 @@ impl LiveNet {
     #[cfg(feature = "audio")]
     pub fn with_audio_scripts(mut self, scripts: latch_core::net::AudioScripts) -> LiveNet {
         self.audio.scripts = Some(scripts);
+        self
+    }
+
+    /// The MediaPipe service the vision and audio nodes look through.
+    pub fn with_mediapipe(mut self, host: Box<dyn latch_core::host::MediaPipeHost>) -> LiveNet {
+        self.mediapipe = Some(host);
         self
     }
 
@@ -1134,6 +1143,46 @@ impl Net for LiveNet {
     }
 
     #[cfg(feature = "audio")]
+    fn mic_live(&mut self) -> bool {
+        self.audio.mic_live()
+    }
+
+    #[cfg(feature = "audio")]
+    fn mic_request(&mut self) -> Result<String, String> {
+        self.audio.mic_request()
+    }
+
+    #[cfg(feature = "audio")]
+    fn mic_source(&mut self) -> Option<String> {
+        self.audio.mic_source()
+    }
+
+    #[cfg(feature = "audio")]
+    fn audio_has_stream(&mut self, node: &str) -> bool {
+        self.audio.has_stream(node)
+    }
+
+    #[cfg(feature = "audio")]
+    fn capture_new(&mut self) -> Result<(latch_core::net::Ticket, f64), String> {
+        self.audio.capture_new()
+    }
+
+    #[cfg(feature = "audio")]
+    fn capture_source(&mut self, capture: latch_core::net::Ticket, stream: &str) {
+        self.audio.capture_source(capture, stream);
+    }
+
+    #[cfg(feature = "audio")]
+    fn capture_chunks(&mut self, capture: latch_core::net::Ticket) -> Vec<Vec<f32>> {
+        self.audio.capture_chunks(capture)
+    }
+
+    #[cfg(feature = "audio")]
+    fn capture_close(&mut self, capture: latch_core::net::Ticket) {
+        self.audio.capture_close(capture);
+    }
+
+    #[cfg(feature = "audio")]
     fn audio_time(&mut self) -> f64 {
         self.audio.time()
     }
@@ -1195,6 +1244,18 @@ impl Net for LiveNet {
     fn video_size(&mut self, video: &latch_value::Value) -> Option<(f64, f64)> {
         let (w, h) = self.cameras.size(latch_core::net::video_number(video)?)?;
         Some((f64::from(w), f64::from(h)))
+    }
+
+    #[cfg(feature = "camera")]
+    fn video_frame(&mut self, video: &latch_value::Value) -> Option<latch_core::host::Frame> {
+        self.cameras.frame(latch_core::net::video_number(video)?)
+    }
+
+    fn mediapipe_host(&mut self) -> Option<&mut dyn latch_core::host::MediaPipeHost> {
+        match &mut self.mediapipe {
+            Some(h) => Some(h.as_mut()),
+            None => None,
+        }
     }
 
     #[cfg(feature = "camera")]

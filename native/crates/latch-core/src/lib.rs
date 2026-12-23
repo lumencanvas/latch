@@ -15,6 +15,7 @@ mod expand;
 pub mod flow;
 pub mod gfx;
 mod graph;
+pub mod host;
 pub mod inbox;
 pub mod input;
 pub mod net;
@@ -233,6 +234,11 @@ impl<'a> Ctx<'a> {
     /// `ctx.connectedOutputs?.has(port)`.
     pub fn output_wired(&self, port: &str) -> bool {
         self.wired.iter().any(|p| p == port)
+    }
+
+    /// `ctx.connectedOutputs`: every output port with a wire.
+    pub fn wired_outputs(&self) -> &'a [String] {
+        self.wired
     }
 
     /// `flowOfNode(ctx.nodeId)`: the id of the flow holding the node; `None` where none is known
