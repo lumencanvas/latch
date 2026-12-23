@@ -1699,6 +1699,17 @@ impl Net for RecordedNet {
         ticket
     }
 
+    fn ai_separate_stems(&mut self, left: &[f32], right: &[f32], quality: &str) -> Ticket {
+        let args = [super::ai::sound_arg(left), super::ai::sound_arg(right), Value::from(quality)];
+        let (ticket, call) = self.ai.infer("stems", &format!("htdemucs-{quality}"), "separateStems", &args);
+        self.calls.push(call);
+        ticket
+    }
+
+    fn ai_infer_cancel(&mut self, ticket: Ticket) {
+        self.calls.push(Value::array(vec!["aiCancel".into(), Value::Num(ticket as f64)]));
+    }
+
     fn ai_vad_probs(&mut self, key: &str, frames: &[f32]) -> Ticket {
         let (ticket, call) = self.ai.vad(key, frames);
         self.calls.push(call);

@@ -90,7 +90,8 @@ pub struct ReplayAi {
     /// Voice detection streams by key, in the order first heard of in the case.
     streams: Vec<String>,
     /// The newest call with a progress callback, which a story's `aiProgress` reports to: a YOLO
-    /// detection (`true`), a picture (`generateImage`) or a recording (`audioToMidi`).
+    /// detection (`true`), a picture (`generateImage`) or a recording (`audioToMidi`,
+    /// `separateStems`).
     last_progress: Option<(Ticket, bool)>,
     /// The YOLO downloads' progress reported, not yet taken.
     pub progress: Vec<(Ticket, f64)>,
@@ -185,8 +186,8 @@ impl ReplayAi {
 
     /// fakeAi.ts's `infer`: a loaded model's worker method, answered as the story says.
     pub fn infer(&mut self, task: &str, model: &str, method: &str, args: &[Value]) -> (Ticket, Value) {
-        // Audio to MIDI's worker loads its model itself.
-        if method != "audioToMidi" {
+        // Audio to MIDI's and Split Stems' workers load their models themselves.
+        if method != "audioToMidi" && method != "separateStems" {
             assert_eq!(
                 self.model(task, model),
                 AiModel::Loaded,
@@ -208,7 +209,7 @@ impl ReplayAi {
             }
         };
         self.queued.push((self.land_frames.max(1), n, Answer::Infer(answer)));
-        if method == "generateImage" || method == "audioToMidi" {
+        if matches!(method, "generateImage" | "audioToMidi" | "separateStems") {
             self.last_progress = Some((n, false));
         }
         let call = Value::array(vec![

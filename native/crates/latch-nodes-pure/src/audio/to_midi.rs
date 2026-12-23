@@ -12,8 +12,9 @@
 //! finishes its fetch and decode (the app checks only after them) and goes no further, and an
 //! answer still being heard is dropped as it lands.
 
+use super::worker_job::{Ended, Job};
 use crate::files::file_name_for;
-use latch_core::net::{DecodedAudio, Fetched, Net, Request, Ticket};
+use latch_core::net::{DecodedAudio, Net, Ticket};
 use latch_core::registry::Ported;
 use latch_core::shared::Shared;
 use latch_core::{Ctx, Node, NodeError, Outputs, TimeZone};
@@ -31,22 +32,6 @@ pub const NODES: &[Ported] =
 const RATE: f64 = 22050.0;
 const MAX_SECONDS: f64 = 15.0 * 60.0;
 
-/// `looksLikeUrl`.
-fn looks_like_url(s: &str) -> bool {
-    ["http:", "https:", "blob:", "data:", "/"].iter().any(|p| s.starts_with(p))
-}
-
-/// `fetch(url)`: no options.
-fn fetch(url: &str) -> Request {
-    Request {
-        url: url.to_owned(),
-        method: Value::Undefined,
-        headers: Value::Undefined,
-        body: None,
-        timeout: Value::Undefined,
-    }
-}
-
 /// `Settings`: what Convert was pressed with.
 struct Settings {
     detail: &'static str,
@@ -57,60 +42,9 @@ struct Settings {
     name: String,
 }
 
-/// Where `convert` is: waiting on the library, the fetch, the decoder or the worker.
-enum Stage {
-    Asset(Ticket),
-    File(Ticket),
-    Decode(Ticket),
-    Listen(Ticket),
-}
-
 struct Work {
-    stage: Stage,
+    job: Job,
     settings: Settings,
-}
-
-/// What a step of [`Work`] came to.
-enum Ended {
-    Failed(String),
-    Decoded(DecodedAudio),
-    Heard(Result<Value, String>),
-}
-
-impl Work {
-    /// As far as the answers go: `None` while it waits (and, unless `heard`, once the worker has
-    /// it: its answer is taken at the run).
-    fn pump(&mut self, net: &mut dyn Net, heard: bool) -> Option<Ended> {
-        loop {
-            match self.stage {
-                Stage::Asset(t) => match net.asset_answer(t)? {
-                    Some(url) if !url.is_empty() => self.stage = Stage::File(net.fetch(fetch(&url))),
-                    _ => return Some(Ended::Failed("the file isn't in this browser's library".into())),
-                },
-                Stage::File(t) => {
-                    return match net.fetched(t)? {
-                        Fetched::Response { status, body, .. } if (200.0..=299.0).contains(&status) => {
-                            // Decoded after the frame.
-                            self.stage = Stage::Decode(net.audio_decode(&body, RATE));
-                            None
-                        }
-                        Fetched::Response { status, .. } => {
-                            Some(Ended::Failed(format!("the file didn't load ({})", number_to_string(status))))
-                        }
-                        Fetched::Failed(m) => Some(Ended::Failed(m)),
-                        Fetched::TimedOut => Some(Ended::Failed("The operation was aborted.".into())),
-                    };
-                }
-                Stage::Decode(t) => {
-                    return net.audio_decoded(t).map(|r| match r {
-                        Ok(audio) => Ended::Decoded(audio),
-                        Err(m) => Ended::Failed(m),
-                    });
-                }
-                Stage::Listen(t) => return if heard { net.ai_infer_answer(t).map(Ended::Heard) } else { None },
-            }
-        }
-    }
 }
 
 /// `A2MState`.
@@ -153,18 +87,13 @@ impl State {
         self.error.clear();
         self.progress = 0.0;
         self.status = "Reading the recording".into();
-        let stage = if looks_like_url(source) {
-            Stage::File(net.fetch(fetch(source)))
-        } else {
-            Stage::Asset(net.asset_ask(source))
-        };
-        self.work = Some(Work { stage, settings });
+        self.work = Some(Work { job: Job::start(net, source, RATE), settings });
     }
 
     /// The work as far as its answers go; the worker's answer only at the run (`zone`).
     fn pump(&mut self, net: &mut dyn Net, zone: Option<&TimeZone>) {
         let Some(mut work) = self.work.take() else { return };
-        let Some(ended) = work.pump(net, zone.is_some()) else {
+        let Some(ended) = work.job.pump(net, zone.is_some()) else {
             self.work = Some(work);
             return;
         };
@@ -172,13 +101,13 @@ impl State {
             Ended::Failed(m) => Err(m),
             Ended::Decoded(audio) => match self.listen(net, &audio, &work.settings) {
                 Ok(t) => {
-                    work.stage = Stage::Listen(t);
+                    work.job.asked(t);
                     self.work = Some(work);
                     return;
                 }
                 Err(m) => Err(m),
             },
-            Ended::Heard(answer) => {
+            Ended::Answered(answer) => {
                 let zone = zone.expect("taken only at the run");
                 answer.and_then(|a| self.write(net, &a, &work.settings, zone))
             }
@@ -318,7 +247,7 @@ impl Conversions {
     }
 
     fn pump_orphans(&mut self, net: &mut dyn Net) {
-        self.orphans.retain_mut(|w| w.pump(net, true).is_none());
+        self.orphans.retain_mut(|w| w.job.pump(net, true).is_none());
     }
 }
 

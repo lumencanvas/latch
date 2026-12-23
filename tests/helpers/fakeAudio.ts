@@ -622,8 +622,11 @@ function toneClasses(fake: FakeAudio): Record<string, unknown> {
     private _playbackRate: number
     private readonly _state = new StateTimeline('stopped')
     private readonly sources = new Set<BufferSource>()
-    constructor(o: Record<string, unknown> = {}) {
+    constructor(given: Record<string, unknown> | ToneAudioBuffer = {}) {
       super(fake, fake.next())
+      // `new Player(buffer)` (Split Stems' stems): Tone takes it as the options' `url`, set at once.
+      const buffer = given instanceof ToneAudioBuffer ? given : undefined
+      const o: Record<string, unknown> = buffer ? {} : (given as Record<string, unknown>)
       fake.log(['audioNew', this.name, 'Player', Object.fromEntries(Object.entries(o).filter(([, v]) => typeof v !== 'function'))])
       this._state.memory = 100
       this._state.increasing = true
@@ -633,7 +636,10 @@ function toneClasses(fake: FakeAudio): Record<string, unknown> {
       this._playbackRate = (o.playbackRate as number | undefined) ?? 1
       const onload = (o.onload as (() => void) | undefined) ?? (() => {})
       const onerror = (o.onerror as ((e: unknown) => void) | undefined) ?? (() => {})
-      if (typeof o.url === 'string') this.load(o.url, onload).catch(onerror)
+      if (buffer) {
+        this._buffer.set(buffer)
+        fake.log(['audioSet', this.name, 'buffer', bufferValue(this._buffer.get()!)])
+      } else if (typeof o.url === 'string') this.load(o.url, onload).catch(onerror)
       else if (o.url) throw new Error('fakeAudio: a Player given a URL that is not a string')
       fake.players.add(this)
     }

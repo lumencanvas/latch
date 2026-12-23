@@ -124,7 +124,7 @@ vi.mock('@/registry/characters/live2d/runtime', () => ({
 vi.mock('@/services/ai/AIInference', async (importOriginal) => {
   const real = await importOriginal<Record<string, unknown>>()
   const service = real.aiInference as Record<string | symbol, unknown>
-  const faked = new Set<string | symbol>(['isModelLoaded', 'getModelInfo', 'estimateDepth', 'detectYolo', 'detectObjects', 'analyzeSentiment', 'generateText', 'extractFeatures', 'text2text', 'classifyImage', 'visionAction', 'captionImage', 'generateImage', 'segment', 'segmentEverything', 'audioToMidi', 'transcribe', 'vadProbs', 'releaseVad'])
+  const faked = new Set<string | symbol>(['isModelLoaded', 'getModelInfo', 'estimateDepth', 'detectYolo', 'detectObjects', 'analyzeSentiment', 'generateText', 'extractFeatures', 'text2text', 'classifyImage', 'visionAction', 'captionImage', 'generateImage', 'segment', 'segmentEverything', 'audioToMidi', 'separateStems', 'transcribe', 'vadProbs', 'releaseVad'])
   return {
     ...real,
     aiInference: new Proxy(
@@ -359,14 +359,14 @@ const LAZY_NODES = new Set(['text-3d'])
  * and decodes its file; its pitch shifts, timers and recordings land through promises too), Avatar
  * (its library's fetch, then three's loader and three-vrm's plugins on the bytes), and the FFmpeg
  * nodes (a run reads its source, loads ffmpeg.wasm through an `import()`, writes the files and
- * starts, a few promises apart), Audio to MIDI (its file fetched, decoded and handed to the
- * worker, whose answer it adds to the files).
+ * starts, a few promises apart), Audio to MIDI and Split Stems (the file fetched, decoded and
+ * handed to the worker, whose answer the node writes out or plays).
  * Settled after the node runs and again
  * after the frame's events, what arrived is loaded before the node runs, as the browser has it
  * between frames and the native loader does it at the start of the node's run.
  */
 const FFMPEG_NODES = ['ffmpeg-probe', 'ffmpeg-convert', 'ffmpeg-trim', 'ffmpeg-extract-frames', 'ffmpeg-frames-to-video']
-const MODEL_NODES = new Set(['gltf-loader', 'bellows-soundfont', 'bellows-granular', 'sfz-instrument', 'audio-player', 'avatar', 'audio-to-midi', ...FFMPEG_NODES])
+const MODEL_NODES = new Set(['gltf-loader', 'bellows-soundfont', 'bellows-granular', 'sfz-instrument', 'audio-player', 'avatar', 'audio-to-midi', 'stem-split', ...FFMPEG_NODES])
 const usesBluetooth = (story: Step[]): boolean => story.some((s) => s.net?.some((e) => 'bleDevice' in e))
 
 /**

@@ -25,10 +25,12 @@ pub mod player;
 pub mod sfz;
 pub mod singer;
 pub mod soundfont;
+pub mod stems;
 pub mod tap;
 pub mod to_midi;
 pub mod tone;
 pub mod tuning;
+pub mod worker_job;
 pub mod workstation;
 
 use indexmap::IndexMap;
@@ -912,6 +914,7 @@ pub const NODES: &[&[Ported]] = &[
     audio_code::NODES,
     duck::NODES,
     to_midi::NODES,
+    stems::NODES,
     workstation::NODES,
     mouth::NODES,
 ];

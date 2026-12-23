@@ -6,13 +6,12 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
-## 2026-12-23 (night): FFmpeg, Record Video, Record Audio, Screen Capture, Text to Image, the two Segment nodes, Audio to MIDI, Location and Phone Motion native; every shipped flow replays (branch `rust-rework`)
+## 2026-12-23 (night): FFmpeg, Record Video, Record Audio, Screen Capture, Text to Image, the two Segment nodes, Audio to MIDI, Split Stems, Location and Phone Motion native; every shipped flow replays (branch `rust-rework`)
 
-**State.** 402 of 408 node types native (Record Audio, Screen Capture, Text to Image, Segment Anything, Segment Everything and Audio to MIDI are new, below), and all 111 shipped flows replay exactly (new: GIF Maker,
+**State.** 403 of 408 node types native (Record Audio, Screen Capture, Text to Image, Segment Anything, Segment Everything, Audio to MIDI and Split Stems are new, below), and all 111 shipped flows replay exactly (new: GIF Maker,
 Record → Delay → Stop → Convert to GIF → Save and Probe; Merry Main Street and Cookie Clash, on
-the three.js bridge below). `native/flows-waiting.json` is empty. 6 nodes left: Video Player,
-CLASP Video Send and Receive, the emulator, Agent and Stem Split, none of which a shipped flow
-needs.
+the three.js bridge below). `native/flows-waiting.json` is empty. 5 nodes left: Video Player,
+CLASP Video Send and Receive, the emulator and Agent, none of which a shipped flow needs.
 
 **Location, Texture Display, Phone Motion** (040958f5, 4884bbe0): Location on `Net::geo_*` (no
 host by default), Texture Display's preview the texture last drawn (at most 30 a second), Phone
@@ -104,6 +103,17 @@ Stop a load under way still fetches and decodes, as the app checks its job only 
 `decodeMono`; an answer still being heard is dropped. 3 stories plus the grid, 907 frames exact;
 sabotaging the orphaned loads and the hand-over after the frame both failed. In the stories'
 runner it is one of the `MODEL_NODES` (settled after the frame, which lands its decode).
+
+**Split Stems** (`latch-nodes-pure/src/audio/stems.rs`) loads the same way (the loader is shared:
+`audio/worker_job.rs`), at 44.1 kHz stereo, then `Net::ai_separate_stems`; each stem lands as a
+Tone player on one of the node's four Gains, played together if Play When Ready was on when
+Separate was pressed (the app's closures read that frame's controls). Stop cancels a separation
+under way (`Net::ai_infer_cancel`, `['aiCancel', n]` from the fake's abort listener) and frees the
+players, then the outputs. The fake's Player now takes a buffer (`new Tone.Player(buffer)`), as
+Tone does. 3 stories plus the grid, 993 frames exact; sabotaging the cancel and the right
+channel's cut and fill both failed. Natively the four start at once rather than 0.05 s ahead (the
+fake logs no start time, and a host starts them in one batch). Every node's recordings were made
+again after the fake changes and replay exactly.
 
 Also: Texture Display's registry entry now says it has no outputs (the full gates' registry test
 failed on it, and cargo stopped there: the gates now run cargo with `--no-fail-fast`). Record

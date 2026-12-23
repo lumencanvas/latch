@@ -714,6 +714,8 @@ export type NetCall =
    *  the boxes answered or the error. */
   | ['aiDetect', number, 'yolo' | 'objects', string, unknown, unknown, string, number, number, unknown]
   | ['aiInfer', number, string, string, string, unknown[], unknown]
+  /** Worker call `n` cancelled (Split Stems' separation, aborted on Stop and deletion). */
+  | ['aiCancel', number]
   /** Silero asked (tests/helpers/fakeAi.ts): its number, the stream (by first use in the case), the
    *  frames' samples as `{ samples, hash }`, and each frame's probability or the error. */
   | ['aiVad', number, number, { samples: number; hash: string }, unknown]

@@ -945,6 +945,17 @@ pub trait Net: Send {
     fn ai_audio_to_midi(&mut self, _mono: &[f32], _opts: &Value) -> Ticket {
         0
     }
+    /// `separateStems(left, right, quality)`: htdemucs' drums, bass, other and vocals of a 44.1 kHz
+    /// stereo song, answered through [`Net::ai_infer_answer`] (four `[left, right]`, each channel
+    /// numbers or samples), its progress through [`Net::ai_infer_progress`] (0–50 downloading the
+    /// model the first time, 50–100 separating). `quality` "fast" or "best". The worker loads the
+    /// model itself.
+    fn ai_separate_stems(&mut self, _left: &[f32], _right: &[f32], _quality: &str) -> Ticket {
+        0
+    }
+    /// Worker call `ticket` cancelled (Split Stems' separation, on Stop and deletion): the worker
+    /// stops working on it. What it answers is no one's.
+    fn ai_infer_cancel(&mut self, _ticket: Ticket) {}
     /// `vadProbs(key, frames)`: Silero's speech probability of each 512-sample frame (16 kHz) of
     /// `frames`, for stream `key` (Silero carries its state between calls), answered through
     /// [`Net::ai_infer_answer`] (an array of numbers). The first call loads the model.

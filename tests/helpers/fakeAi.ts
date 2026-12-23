@@ -28,8 +28,8 @@
  *
  * A model's inference by its worker method (`analyzeSentiment`, `generateText`, `extractFeatures`,
  * `text2text`, `classifyImage`, `visionAction`, `captionImage`, `generateImage`, `segment` and
- * `segmentEverything` (their picture logged by size and hash), `transcribe` and `audioToMidi` (their
- * samples logged by count and hash), whose picture is logged by its texture and size) answers what a
+ * `segmentEverything` (their picture logged by size and hash), `transcribe`, `audioToMidi` and
+ * `separateStems` (their samples logged by count and hash), whose picture is logged by its texture and size) answers what a
  * story says (`{ aiAnswer }`, kept for the requests after it) or fails as it says
  * (`{ aiInferFail }`); a story that asks one without either is wrong. Each is logged with what was
  * asked and the answer (`['aiInfer', n, task, model, method, args, answer]`) and lands as an
@@ -131,7 +131,7 @@ export class FakeAi {
   inferAnswer: unknown = undefined
   /** A story's: inferences fail with this message from now on (null: they answer). */
   inferFail: string | null = null
-  /** The newest progress callback: a YOLO detection's, a picture's (`generateImage`) or a recording's (`audioToMidi`). */
+  /** The newest progress callback: a YOLO detection's, a picture's (`generateImage`) or a recording's (`audioToMidi`, `separateStems`). */
   private onProgress: ((percent: number) => void) | null = null
   /** A story's: Silero fails with this message from now on (null: it answers). */
   vadFail: string | null = null
@@ -274,6 +274,21 @@ export class FakeAi {
     this.onProgress = onProgress ?? null
     const answer = await this.infer<Record<string, unknown>>('audio-to-midi', 'basic-pitch', 'audioToMidi', [soundArg(mono), opts], false)
     return Array.isArray(answer.midi) ? { ...answer, midi: new Uint8Array(answer.midi as number[]) } : answer
+  }
+
+  /**
+   * Split Stems' four stems (htdemucs): each channel of the song logged by count and hash, with the
+   * quality (the token the service makes for cancelling is its own, not logged); a story's
+   * `aiProgress` reports to it while it's the newest. Aborting it logs the cancel the service
+   * sends (`['aiCancel', n]`); its answer still lands, as the worker's does. The worker loads its
+   * model itself; the story's stems (arrays of numbers) come as `Float32Array`s.
+   */
+  async separateStems(left: Float32Array, right: Float32Array, quality: 'fast' | 'best', onProgress?: (percent: number) => void, signal?: AbortSignal): Promise<Float32Array[][]> {
+    this.onProgress = onProgress ?? null
+    const n = this.requests + 1
+    signal?.addEventListener('abort', () => this.log(['aiCancel', n]), { once: true })
+    const stems = await this.infer<number[][][]>('stems', `htdemucs-${quality}`, 'separateStems', [soundArg(left), soundArg(right), quality], false)
+    return stems.map((stem) => stem.map((ch) => new Float32Array(ch)))
   }
 
   /** Text to Image's picture: a story's `aiProgress` reports to it while it's the newest. */
