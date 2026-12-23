@@ -14,7 +14,7 @@
  * native/crates/latch-nodes/tests/common/decks.rs plays the decks back.
  */
 import type { NetCall, NetEvent } from './vectorFormat'
-import { bytesHash } from './fakeGfx'
+import { bytesHash } from './hashes'
 
 interface Device {
   n: number

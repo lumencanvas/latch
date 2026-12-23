@@ -39,12 +39,13 @@ cargo, and don't touch the vectors.
 - Read first: `docs/agents/HANDOFF.md` (top entries, 2026-12-20),
   `docs/agents/plans/RUST_REMAINING_2026-12-15.md` (counts by category) and
   `docs/agents/plans/RUST_LAST_62_2026-12-19.md` (what each remaining group runs on).
-- 372 of 408 nodes are ported and 99 of 111 flows run natively (2026-12-23); two more have
+- 374 of 408 nodes are ported and 102 of 111 flows run natively (2026-12-23); two more have
   every node ported and wait (`native/flows-waiting.json`) on the Function node's three.js scene
   objects. The coverage test prints the live counts. Everything that
   needs no decision from him is done: OpenCV in pure Rust (`latch-cv`), the avatars on his crates
-  (`latch-net/src/avatar/`), Speech Actions and Lip Sync ported from his JS packages, Text to
-  Speech on the macOS system voice (the `speech` feature).
+  (`latch-net/src/avatar/`), Speech Actions and Lip Sync ported from his JS packages, Depth and
+  the live detectors on a host AI service call, Text to Speech on the macOS system voice (the
+  `speech` feature).
 - The 3D draw: `native/crates/latch-gfx/src/gpu3d.rs` mirrors the store into three.c (our fork
   virgilvox/three.c, branch `latch`, the submodule `native/third_party/three.c`) on latch-gfx's
   wgpu device. Pixel check: `tests/pixels/three.ts` (Chrome; `receiver.mjs` on :5298,

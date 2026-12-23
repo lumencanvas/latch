@@ -21,7 +21,7 @@
 import type { NetCall } from './vectorFormat'
 import { type CvWorker, openCvWorker } from './opencvWorker'
 import { heldImageData } from './fakeCanvas'
-import { bytesHash, readNoise } from './fakeGfx'
+import { bytesHash, readNoise } from './hashes'
 
 const HANDLE = Symbol.for('latch.handle')
 

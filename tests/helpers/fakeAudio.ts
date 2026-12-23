@@ -64,7 +64,7 @@
  */
 import { resolveObjectURL } from 'node:buffer'
 import type { NetCall, NetEvent } from './vectorFormat'
-import { readNoise } from './fakeGfx'
+import { readNoise } from './hashes'
 import { decodeWav, fnv } from './fakeDecode'
 import { StateTimeline } from 'tone/build/esm/core/util/StateTimeline.js'
 

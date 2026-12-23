@@ -23,8 +23,8 @@ use crate::text::{Line, TextMetrics};
 use latch_core::canvas::{Op, reflect_size};
 use latch_value::Value;
 use tiny_skia::{
-    BlendMode, ColorU8, FilterQuality, IntSize, LineCap, LineJoin, Paint, PathBuilder, Pattern, Pixmap, PixmapPaint,
-    Point, PremultipliedColorU8, Rect, SpreadMode, Stroke, Transform,
+    BlendMode, ColorU8, FilterQuality, IntSize, Paint, PathBuilder, Pattern, Pixmap, PixmapPaint, Point,
+    PremultipliedColorU8, Rect, SpreadMode, Stroke, Transform,
 };
 
 /// An image a node draws (`drawImage`): a texture's pixels, unpremultiplied RGBA, rows top first.
@@ -114,6 +114,8 @@ impl Surface {
             Op::LineTo(x, y) => self.path.line_to(*x, *y, self.state.scale),
             Op::Arc(x, y, r, a0, a1) => self.path.arc(*x, *y, *r, *a0, *a1, self.state.scale),
             Op::Rect(x, y, w, h) => self.path.rect(*x, *y, *w, *h, self.state.scale),
+            Op::RoundRect(x, y, w, h, r) => self.path.round_rect(*x, *y, *w, *h, *r, self.state.scale),
+            Op::SetLineDash(d) => self.state.set_line_dash(d),
             // The path is on the canvas's pixels already.
             Op::Fill => {
                 if let Some(p) = self.path.to_skia() {
@@ -142,6 +144,7 @@ impl Surface {
             Op::DrawImageAt(source, x, y) => self.draw_image(source, *x, *y, None, images),
             Op::DrawImageCrop(source, src, dst) => self.draw_image_crop(source, *src, *dst, images),
             Op::PutImageData(image, x, y) => self.put_image_data(image, *x, *y),
+            Op::PutTexture(source, x, y) => self.put_texture(source, *x, *y, images),
             // Nothing for a factor that isn't finite, as the standard says.
             Op::Scale(x, y) => {
                 if x.is_finite() && y.is_finite() {
@@ -207,17 +210,34 @@ impl Surface {
             .collect()
     }
 
-    /// The outline of `path` stroked `lineWidth` wide: butt caps, miter joins, a miter limit of 10
-    /// (the defaults; no node changes them).
+    /// The outline of `path` stroked `lineWidth` wide, with its caps, joins and dashes (from the
+    /// path's start: no node sets `lineDashOffset`), a miter limit of 10 (the default; no node
+    /// changes it). A dash list of zeros strokes solid.
     fn outline(&self, path: &tiny_skia::Path) -> Option<tiny_skia::Path> {
+        let st = &self.state;
+        let dash = (!st.dash.is_empty())
+            .then(|| tiny_skia::StrokeDash::new(st.dash.iter().map(|v| *v as f32).collect(), 0.0))
+            .flatten();
         let stroke = Stroke {
-            width: self.state.line_width as f32,
+            width: st.line_width as f32,
             miter_limit: 10.0,
-            line_cap: LineCap::Butt,
-            line_join: LineJoin::Miter,
+            line_cap: st.line_cap,
+            line_join: st.line_join,
             dash: None,
         };
-        path.stroke(&stroke, 1.0)
+        // `Path::stroke` doesn't dash (tiny-skia's own `stroke_path` dashes first): the dashes
+        // stroked, each capped.
+        match dash {
+            Some(d) => path.dash(&d, 1.0)?.stroke(&stroke, 1.0),
+            None => path.stroke(&stroke, 1.0),
+        }
+    }
+
+    /// `putImageData` of a texture read back: its pixels, as [`Surface::put_image_data`] writes them.
+    fn put_texture(&mut self, source: &Value, x: f64, y: f64, images: &mut dyn Images) {
+        let Some(img) = images.image(source) else { return };
+        let pixels = latch_core::canvas::ImageData { id: 0, width: img.width, height: img.height, rgba: img.rgba };
+        self.put_image_data(&pixels, x, y);
     }
 
     /// Draws `shape`: a region in the transform's space (`user`) is mapped to the canvas through
@@ -544,6 +564,59 @@ mod tests {
     fn at(s: &Surface, x: u32, y: u32) -> [u8; 4] {
         let i = ((y * s.width + x) * 4) as usize;
         s.rgba()[i..i + 4].try_into().unwrap()
+    }
+
+    /// One texture, a 2 × 1 picture of red then blue.
+    struct Two;
+    impl Images for Two {
+        fn image(&mut self, source: &Value) -> Option<Image> {
+            source.is_str("t").then(|| Image { width: 2, height: 1, rgba: vec![255, 0, 0, 255, 0, 0, 255, 255] })
+        }
+    }
+
+    #[test]
+    fn a_round_rect_a_dash_and_a_texture_put() {
+        let set = |p, v: &str| Op::Set(p, v.into());
+        // Rounded by 4: the corner pixel is outside, the middle of an edge inside.
+        let s = draw(
+            10,
+            10,
+            &[set(Prop::FillStyle, "#fff"), Op::BeginPath, Op::RoundRect(0.0, 0.0, 10.0, 10.0, 4.0), Op::Fill],
+        );
+        assert_eq!(at(&s, 0, 0)[3], 0);
+        assert_eq!(at(&s, 5, 0), [255, 255, 255, 255]);
+        // A radius past half a side is cut to fit: a 10 × 4 pill's, to 2.
+        let s = draw(
+            10,
+            4,
+            &[set(Prop::FillStyle, "#fff"), Op::BeginPath, Op::RoundRect(0.0, 0.0, 10.0, 4.0, 50.0), Op::Fill],
+        );
+        assert!(at(&s, 0, 0)[3] < 128, "the corner pixel mostly outside a radius of 2");
+        assert_eq!(at(&s, 5, 0), [255, 255, 255, 255]);
+        // A line dashed 2 on, 2 off along a row; `[]` solid again.
+        let line = |dash: Vec<f64>| {
+            draw(
+                8,
+                3,
+                &[
+                    set(Prop::StrokeStyle, "#fff"),
+                    Op::Set(Prop::LineWidth, Value::Num(2.0)),
+                    Op::SetLineDash(dash),
+                    Op::BeginPath,
+                    Op::MoveTo(0.0, 1.0),
+                    Op::LineTo(8.0, 1.0),
+                    Op::Stroke,
+                ],
+            )
+        };
+        let dashed = line(vec![2.0]);
+        assert_eq!((at(&dashed, 1, 1)[3], at(&dashed, 3, 1)[3]), (255, 0));
+        assert_eq!(line(vec![]).rgba(), line(vec![0.0, 0.0]).rgba(), "all zeros is solid");
+        assert_eq!(at(&line(vec![]), 3, 1)[3], 255);
+        // A texture put as it is at a corner, what falls outside dropped.
+        let mut s = Surface::new(3, 1);
+        s.apply(&Op::PutTexture("t".into(), 1.0, 0.0), &mut Two, &mut crate::Fonts::none());
+        assert_eq!(s.rgba(), vec![0, 0, 0, 0, 255, 0, 0, 255, 0, 0, 255, 255]);
     }
 
     #[test]

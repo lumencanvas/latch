@@ -38,7 +38,7 @@
  * logged as a pose's is (`['mpDetectFace', n, video, timestamp, faces]`, `mpDetectHands`).
  */
 import type { NetCall } from './vectorFormat'
-import { bytesHash } from './fakeGfx'
+import { bytesHash } from './hashes'
 import { cameraTime, isFakeVideo } from './fakeCamera'
 
 /** Some of YAMNet's classes, by the names its labels give them. */

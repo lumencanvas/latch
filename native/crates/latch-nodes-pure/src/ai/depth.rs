@@ -145,19 +145,21 @@ struct Asked {
     started_at: f64,
 }
 
-/// The AI module's part Depth uses: `nodeCache`, `pendingOperations`, `disposedNodes` and
-/// `depthEstimateState`, and the estimates in flight (they aren't the cache's: one asked before a
-/// Stop lands after it).
+/// The AI module (registry/ai/shared.ts): Depth's `nodeCache`, `pendingOperations`,
+/// `disposedNodes` and `depthEstimateState`, and the estimates in flight (they aren't the cache's:
+/// one asked before a Stop lands after it); the live detectors' the same ([`super::detect`]). One
+/// module, so the worker's answers land once a frame.
 #[derive(Default)]
-pub struct DepthModule {
+pub struct AiModule {
     cache: HashMap<String, Cached>,
     pending: HashSet<String>,
     disposed: HashSet<String>,
     states: HashMap<String, DepthState>,
     asked: Vec<Asked>,
+    pub(crate) detect: super::detect::DetectModule,
 }
 
-impl DepthModule {
+impl AiModule {
     fn cached(&mut self, id: &str) -> &mut Cached {
         self.cache.entry(id.to_owned()).or_default()
     }
@@ -204,7 +206,7 @@ impl DepthModule {
     }
 }
 
-impl Shared for DepthModule {
+impl Shared for AiModule {
     /// The worker's answers land; their continuations run when the next Depth node does (after a
     /// recording's landings, which come after its Stop, as the browser's do).
     fn frame_start(&mut self, net: &mut dyn Net, _now_ms: f64) {
@@ -214,6 +216,7 @@ impl Shared for DepthModule {
     /// `resetAINodeDisposal`: the nodes work again after Play.
     fn on_start(&mut self) {
         self.disposed.clear();
+        self.detect.on_start();
     }
 
     /// `disposeAllAINodes`: every node that kept something marked disposed, its texture let go of,
@@ -222,10 +225,11 @@ impl Shared for DepthModule {
         self.disposed.extend(self.cache.keys().cloned());
         self.disposed.extend(self.pending.iter().cloned());
         for (_, state) in self.states.drain() {
-            DepthModule::dispose_state(state, net);
+            AiModule::dispose_state(state, net);
         }
         self.cache.clear();
         self.pending.clear();
+        self.detect.dispose_all(net);
     }
 
     /// `gcAIState`: what removed nodes kept, and those nodes marked disposed.
@@ -239,9 +243,10 @@ impl Shared for DepthModule {
         let dead: Vec<String> = self.states.keys().filter(|id| !valid(id)).cloned().collect();
         for id in dead {
             if let Some(state) = self.states.remove(&id) {
-                DepthModule::dispose_state(state, net);
+                AiModule::dispose_state(state, net);
             }
         }
+        self.detect.gc(valid, net);
     }
 }
 
@@ -282,13 +287,22 @@ fn paint(map: &DepthMap, colorize: bool) -> Vec<u8> {
 }
 
 /// `isSupportedImageInput(source)` for what reaches a native node: a texture or a `<video>`.
-fn supported(source: &Value) -> bool {
+pub(crate) fn supported(source: &Value) -> bool {
     latch_core::gfx::texture_name(source).is_some() || video_number(source).is_some()
 }
 
-/// `convertToImageData(source)`, for the estimate: what was read and its size. A texture is read
-/// back through the scratch canvas, which then holds it; a `<video>` is drawn on it and read.
-fn read_back(net: &mut dyn Net, source: &Value) -> Option<(Value, u32, u32)> {
+/// A picture read back ([`read_back`]): what names it (a texture's handle, or `image-data#<n>`),
+/// its size, and the pixels of a canvas read.
+pub(crate) struct Read {
+    pub image: Value,
+    pub width: u32,
+    pub height: u32,
+    pub pixels: Option<latch_core::canvas::ImageData>,
+}
+
+/// `convertToImageData(source)`: what was read. A texture is read back through the scratch
+/// canvas, which then holds it; a `<video>` is drawn on it and read.
+pub(crate) fn read_back(net: &mut dyn Net, source: &Value) -> Option<Read> {
     if video_number(source).is_some() {
         // `videoElementToImageData`: `videoWidth || width || 640`, `videoHeight || height || 480`.
         let (w, h) = net.video_size(source).unwrap_or((0.0, 0.0));
@@ -298,7 +312,8 @@ fn read_back(net: &mut dyn Net, source: &Value) -> Option<(Value, u32, u32)> {
         let canvas = g.canvas_shared(SCRATCH)?;
         g.canvas_draw(canvas, &[Op::Width(w), Op::Height(h), Op::DrawImage(source.clone(), 0.0, 0.0, w, h)]);
         let read = g.canvas_read(canvas, Ok([0, 0, w as i64, h as i64]))?;
-        return Some((Value::Opaque(format!("handle:image-data#{}", read.id)), read.width, read.height));
+        let image = Value::Opaque(format!("handle:image-data#{}", read.id));
+        return Some(Read { image, width: read.width, height: read.height, pixels: Some(read) });
     }
     let g = net.gfx()?;
     let (texture, w, h) = drawable(g, source)?;
@@ -306,7 +321,7 @@ fn read_back(net: &mut dyn Net, source: &Value) -> Option<(Value, u32, u32)> {
     if let Some(canvas) = g.canvas_shared(SCRATCH) {
         g.canvas_draw(canvas, &[Op::Width(w), Op::Height(h)]);
     }
-    Some((texture, w as u32, h as u32))
+    Some(Read { image: texture, width: w as u32, height: h as u32, pixels: None })
 }
 
 /// The node: everything it keeps is the AI module's.
@@ -315,7 +330,7 @@ pub struct DepthEstimation;
 
 impl DepthEstimation {
     /// The outputs of a frame that got this far: the texture, the map, Loading and the error.
-    fn served(module: &DepthModule, id: &str, depth_error: &str) -> Outputs {
+    fn served(module: &AiModule, id: &str, depth_error: &str) -> Outputs {
         let mut out = Outputs::new();
         out.insert("texture".into(), module.states.get(id).map_or(Value::Null, |s| s.texture.clone()));
         let depth = module.cache.get(id).and_then(|c| c.depth.clone());
@@ -336,7 +351,7 @@ impl DepthEstimation {
 }
 
 /// `pendingOperations.has(id) || getCached(`${id}:loading`, false)`.
-fn loading(module: &DepthModule, id: &str) -> bool {
+fn loading(module: &AiModule, id: &str) -> bool {
     module.pending.contains(id) || module.cache.get(id).and_then(|c| c.loading).unwrap_or(false)
 }
 
@@ -352,7 +367,7 @@ impl Node for DepthEstimation {
         let interval = ctx.control_or("interval", Value::Num(30.0));
         let colorize = ctx.control_or("colorize", Value::Bool(false));
         let (frame, dt) = (ctx.frame_count, ctx.delta_time);
-        let (module, net, clock) = ctx.shared_net::<DepthModule>();
+        let (module, net, clock) = ctx.shared_net::<AiModule>();
         let (Some(net), Some(clock)) = (net, clock) else {
             return Err(NodeError::new("depth-estimation runs with a host"));
         };
@@ -406,7 +421,7 @@ impl Node for DepthEstimation {
         } else {
             None
         };
-        if let Some((image, w, h)) = image {
+        if let Some(Read { image, width: w, height: h, .. }) = image {
             let started = clock.performance_now();
             let started_at = clock.performance_now();
             let c = module.cached(&id);

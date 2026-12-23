@@ -244,6 +244,8 @@
   "not",
   "note-pattern",
   "object-create",
+  "object-detection-live",
+  "object-detection-yolo",
   "object-entries",
   "object-get",
   "object-has",

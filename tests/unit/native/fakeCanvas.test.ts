@@ -89,7 +89,7 @@ describe('fakeCanvas', () => {
   it('throws on what it does not record', () => {
     const { g } = canvas()
     expect(() => g.font).toThrow(/reading font back/)
-    expect(() => (g as unknown as { setLineDash(a: number[]): void }).setLineDash([1])).toThrow(TypeError)
+    expect(() => (g as unknown as { getLineDash(): number[] }).getLineDash()).toThrow(TypeError)
     expect(() => {
       ;(g as unknown as Record<string, unknown>).miterLimit = 4
     }).toThrow(TypeError)
@@ -241,6 +241,17 @@ describe("fakeGfx's canvases", () => {
     mine.g.putImageData(data, 0, 0)
     mine.c.width = 4
     expect(() => out.g.drawImage(mine.c, 0, 0)).toThrow(/drawImage/)
+    // Drawn over (a detector's boxes on its picture), it's a drawn canvas, uploaded as one; a path
+    // or a style set alone leaves the picture as it was.
+    mine.g.putImageData(data, 0, 0)
+    mine.g.beginPath()
+    mine.g.setLineDash([])
+    mine.g.strokeStyle = '#0f0'
+    out.g.drawImage(mine.c, 0, 0)
+    expect(takeOps(out.c)).toEqual([['drawImage', tex, 0, 0]])
+    mine.g.stroke()
+    expect(() => out.g.drawImage(mine.c, 0, 0)).toThrow(/drawImage/)
+    expect(nameOf(r.createTexture(mine.c))).toMatch(/^texture#\/canvas\d+$/)
   })
 })
 

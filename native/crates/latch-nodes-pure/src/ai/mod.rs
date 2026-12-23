@@ -1,11 +1,12 @@
 //! The AI nodes: retrieval over embeddings, EEG Classify, which trains its own small model, Text
-//! to Speech's system voice (the host's), and the Audio Classifier and Pose, whose models are the
-//! host's MediaPipe.
+//! to Speech's system voice (the host's), the Audio Classifier and Pose, whose models are the
+//! host's MediaPipe, and Depth and the live detectors, whose are the host's AI service.
 
 use latch_core::registry::Ported;
 
 pub mod audio_buffer;
 pub mod depth;
+pub mod detect;
 pub mod eeg_classify;
 pub mod mediapipe_audio;
 pub mod mediapipe_face;
@@ -25,4 +26,5 @@ pub const NODES: &[&[Ported]] = &[
     mediapipe_face::NODES,
     mediapipe_hand::NODES,
     depth::NODES,
+    detect::NODES,
 ];

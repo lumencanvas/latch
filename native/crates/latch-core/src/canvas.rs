@@ -97,6 +97,10 @@ pub enum Op {
     /// `arc(x, y, radius, startAngle, endAngle)`.
     Arc(f64, f64, f64, f64, f64),
     Rect(f64, f64, f64, f64),
+    /// `roundRect(x, y, w, h, radius)`, one radius for every corner.
+    RoundRect(f64, f64, f64, f64, f64),
+    /// `setLineDash(segments)`: strokes dashed from now on, or solid again (`[]`).
+    SetLineDash(Vec<f64>),
     Fill,
     Stroke,
     /// `fillText(text, x, y)`.
@@ -113,6 +117,10 @@ pub enum Op {
     /// `putImageData(image, dx, dy)` of pixels the node made: written as they are, at the corner.
     /// Logged as fakeCanvas logs it, by size and the FNV-1a of the bytes.
     PutImageData(std::sync::Arc<ImageData>, f64, f64),
+    /// `putImageData(image, dx, dy)` of a texture read back (the scratch canvas's `getImageData`,
+    /// which holds it): its pixels written as they are. Logged as fakeCanvas logs a readback, by
+    /// the texture's handle.
+    PutTexture(Value, f64, f64),
     /// `scale(x, y)`: what's drawn after, until a `restore`, scaled about the origin (Snapshot's
     /// mirror).
     Scale(f64, f64),
@@ -146,6 +154,8 @@ impl Op {
             Op::LineTo(x, y) => call("lineTo", vec![n(*x), n(*y)]),
             Op::Arc(x, y, r, a0, a1) => call("arc", vec![n(*x), n(*y), n(*r), n(*a0), n(*a1)]),
             Op::Rect(x, y, w, h) => call("rect", vec![n(*x), n(*y), n(*w), n(*h)]),
+            Op::RoundRect(x, y, w, h, r) => call("roundRect", vec![n(*x), n(*y), n(*w), n(*h), n(*r)]),
+            Op::SetLineDash(d) => call("setLineDash", vec![Value::array(d.iter().map(|v| n(*v)).collect())]),
             Op::Fill => call("fill", vec![]),
             Op::Stroke => call("stroke", vec![]),
             Op::FillText(t, x, y) => call("fillText", vec![t.as_str().into(), n(*x), n(*y)]),
@@ -159,6 +169,7 @@ impl Op {
                 m.insert("pixels".into(), Value::from(format!("{:08x}", crate::wav::fnv(&image.rgba))));
                 call("putImageData", vec![Value::object(m), n(*x), n(*y)])
             }
+            Op::PutTexture(t, x, y) => call("putImageData", vec![t.clone(), n(*x), n(*y)]),
             Op::DrawImageCrop(t, s, d) => {
                 call("drawImage", std::iter::once(t.clone()).chain(s.iter().chain(d).map(|v| n(*v))).collect())
             }
@@ -198,6 +209,23 @@ impl Op {
             ("lineTo", 2) => Op::LineTo(num(0)?, num(1)?),
             ("arc", 5) => Op::Arc(num(0)?, num(1)?, num(2)?, num(3)?, num(4)?),
             ("rect", 4) => four().map(|(x, y, w, h)| Op::Rect(x, y, w, h))?,
+            ("roundRect", 5) => Op::RoundRect(num(0)?, num(1)?, num(2)?, num(3)?, num(4)?),
+            ("setLineDash", 1) => match &args[0] {
+                Value::Array(d) => Op::SetLineDash(
+                    d.iter()
+                        .map(|v| match v {
+                            Value::Num(x) => Some(*x),
+                            _ => None,
+                        })
+                        .collect::<Option<Vec<f64>>>()?,
+                ),
+                _ => return None,
+            },
+            // A readback's pixels, logged by the texture they hold (pixels a script made log as an
+            // object and stay raw).
+            ("putImageData", 3) if matches!(args[0], Value::Opaque(_)) => {
+                Op::PutTexture(args[0].clone(), num(1)?, num(2)?)
+            }
             ("fill", 0) => Op::Fill,
             ("stroke", 0) => Op::Stroke,
             ("fillText", 3) => Op::FillText(text()?, num(1)?, num(2)?),

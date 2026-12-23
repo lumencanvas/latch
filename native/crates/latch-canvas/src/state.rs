@@ -43,6 +43,10 @@ pub struct State {
     pub fill: Rgba,
     pub stroke: Rgba,
     pub line_width: f64,
+    pub line_cap: tiny_skia::LineCap,
+    pub line_join: tiny_skia::LineJoin,
+    /// `setLineDash`'s list (an odd one doubled), empty for solid strokes.
+    pub dash: Vec<f64>,
     pub global_alpha: f64,
     pub composite: BlendMode,
     pub shadow_color: Rgba,
@@ -64,6 +68,9 @@ impl Default for State {
             fill: Rgba::BLACK,
             stroke: Rgba::BLACK,
             line_width: 1.0,
+            line_cap: tiny_skia::LineCap::Butt,
+            line_join: tiny_skia::LineJoin::Miter,
+            dash: Vec::new(),
             global_alpha: 1.0,
             composite: BlendMode::SourceOver,
             shadow_color: Rgba::TRANSPARENT,
@@ -104,9 +111,34 @@ impl State {
                     _ => self.smoothing_quality,
                 }
             }
+            Prop::LineCap => {
+                self.line_cap = match to_js_string(v).as_str() {
+                    "butt" => tiny_skia::LineCap::Butt,
+                    "round" => tiny_skia::LineCap::Round,
+                    "square" => tiny_skia::LineCap::Square,
+                    _ => self.line_cap,
+                }
+            }
+            Prop::LineJoin => {
+                self.line_join = match to_js_string(v).as_str() {
+                    "miter" => tiny_skia::LineJoin::Miter,
+                    "round" => tiny_skia::LineJoin::Round,
+                    "bevel" => tiny_skia::LineJoin::Bevel,
+                    _ => self.line_join,
+                }
+            }
             Prop::LineWidth | Prop::GlobalAlpha | Prop::ShadowBlur => {}
-            // Strokes are butt-capped and miter-joined for now (the plan's layer 3).
-            Prop::LineCap | Prop::LineJoin => {}
+        }
+    }
+
+    /// `setLineDash(segments)`: ignored when any isn't finite or is negative; an odd list doubled.
+    pub fn set_line_dash(&mut self, segments: &[f64]) {
+        if segments.iter().any(|v| !v.is_finite() || *v < 0.0) {
+            return;
+        }
+        self.dash = segments.to_vec();
+        if self.dash.len() % 2 == 1 {
+            self.dash.extend_from_slice(segments);
         }
     }
 }

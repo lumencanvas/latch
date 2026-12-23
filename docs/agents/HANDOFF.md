@@ -6,6 +6,52 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-23: YOLO and Detect Objects (Live) native; two recorder traps fixed (branch `rust-rework`)
+
+**State.** 374 of 408 node types native, 102 of 111 shipped flows replay exactly: Inventory of a
+Room, YOLO Live and Say What You See are new. Two flows wait (`native/flows-waiting.json`, Village).
+Next by flows: Live2D +3, then VLA, Text Generation, FFmpeg Probe, Sentiment (+1 each).
+
+**The port** (`latch-nodes-pure/src/ai/detect.rs`, `runLiveDetection` in registry/ai/shared.ts):
+the picture read back every frame and put on the node's canvas, the last boxes over it (eased for
+150 ms from the nearest box of their label), the HUD, and a detection asked when due (interval or
+a held trigger, the live cadence) that lands between frames. YOLO reports its download's progress;
+Detect Objects (Live) asks for its catalog model while it isn't loaded. A texture with nothing
+drawn over it from the first frame (boxes and labels off, as in YOLO Live) is passed on as it is,
+as the recorder's canvas holds it. Depth's module became the shared `AiModule` (one landing a
+frame), with the detectors' part beside it. Host calls: `Net::ai_detect` (`DetectAsk`),
+`ai_detect_answer`, `ai_detect_progress`. The COCO labels and palette come from the app
+(`native/defs/detection.json`, written by nativeDefs.test.ts).
+
+**Canvas.** New ops `RoundRect`, `SetLineDash` and `PutTexture` (a readback put back, logged by its
+texture), parsed from code nodes' logs too. The raster now strokes with the context's caps, joins
+and dashes (tiny-skia's `Path::stroke` ignores a dash; dashed first).
+
+**Fakes.** FakeAi answers `detectYolo` and `detectObjects` with noise boxes (`fakeDetections`, made
+the same way natively), a story's boxes (`aiDetections`), its failure (`aiDetectFail`) or download
+progress (`aiProgress`). fakeCanvas logs `setLineDash`, and a canvas painted after a readback was
+put on it no longer still holds that texture (it did, so a detector's canvas would have uploaded
+as the camera). The flows recorder now has the AI fake too (its answers land as the next frame
+starts, as natively).
+
+**Two recorder traps, both fixed:**
+- Since the Depth commit, `fakeCanvas` imported `bytesHash` from `fakeGfx`. The setup file loads
+  fakeCanvas (through the vector recorder) before a test file registers its mocks, so fakeGfx and
+  the pointer module it imports were the app's own for the run: every story render read a mouse
+  of zeros. Only Corner Pin and Mesh Warp record a mouse; their native replay (correctly) failed
+  in the gates' re-record. The hashes live in `tests/helpers/hashes.ts` now, importing nothing;
+  both re-record as before.
+- The flows recorder never Plays a flow, so a flow's Stop left the AI and OpenCV modules' disposed
+  marks on node ids the next flow reuses (`sn-2`): its detector dropped every answer. Each flow now
+  ends with every lifecycle's `onStart` (only those two modules have one), as a fresh page would.
+
+**Gaps (no story or flow reaches them):** a detector whose texture was passed on (nothing drawn)
+and is then drawn over makes its canvas's texture, where the recorder's goes on uploading into the
+passed-on one (which then names nothing); a canvas texture that later shows the picture alone is
+uploaded natively where the recorder skips it. A `<video>` source puts its read pixels (natively
+the read's bytes), unchecked against the recorder's. Non-string labels colour as the empty label;
+a model answering string corners would concatenate in the app's easing.
+
 ## 2026-12-23: a camera's texture holds its `<video>` in the recorders too; Depth Show and Photo Booth native (branch `rust-rework`)
 
 **State.** 372 of 408 node types native, 99 of 111 shipped flows replay exactly. Two flows wait
@@ -44,7 +90,7 @@ the app; it re-reads a video ~10 times a second, not at each upload). Story came
 `texture` event's `'video'` kind, only Texture to Data uses one) still hold a size, not a
 `<video>`. The 3D `VideoTexture` on the GPU isn't checked against Chrome pixels.
 
-**Next:** YOLO (+3 flows), then Live2D (+3).
+**Next:** YOLO (+3 flows), then Live2D (+3). (YOLO: done, above.)
 
 ## 2026-12-21/22: Depth Estimation, the tongue, and a look at how the work is run (branch `rust-rework`)
 

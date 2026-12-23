@@ -238,6 +238,13 @@ export type NetEvent =
   | { aiLandFrames: number }
   /** The AI service's depth estimates fail with this message from now on, or work (null). */
   | { aiDepthFail: string | null }
+  /** What the AI service's detectors answer from now on (YOLO's and the transformers one's), or
+   *  noise again (null): tests/helpers/fakeAi.ts. */
+  | { aiDetections: Array<{ label: unknown; score?: unknown; box: Record<string, unknown> }> | null }
+  /** The AI service's detections fail with this message from now on, or work (null). */
+  | { aiDetectFail: string | null }
+  /** The YOLO model's download reports this percent to the newest detection's progress callback. */
+  | { aiProgress: number }
   /** The AI service's answers to the last frame landed, this many, and the clock read as they did:
    *  logged by the fake, never scripted. */
   | { aiLanded: number; perfNow: number[] }
@@ -589,6 +596,10 @@ export type NetCall =
   /** The AI service (tests/helpers/fakeAi.ts): a depth estimate, its number, the model, what was
    *  read and its size, and the answer's hash or its error. */
   | ['aiDepth', number, string, string, number, number, string | { error: string }]
+  /** A detection asked (tests/helpers/fakeAi.ts): its number, YOLO's or the transformers one's,
+   *  the model, threshold and IoU (null for the transformers one), the texture read, its size, and
+   *  the boxes answered or the error. */
+  | ['aiDetect', number, 'yolo' | 'objects', string, unknown, unknown, string, number, number, unknown]
   /**
    * `assetStorageManager.getAssetUrl(id)`: the library asked for a file. The answer comes after
    * the frame, as IndexedDB's does, logged before the next (`assetUrl` event).

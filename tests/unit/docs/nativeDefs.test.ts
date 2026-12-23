@@ -23,6 +23,8 @@ import { PICK, PICK_UNIFORMS } from '@/registry/visual/pixel-at/node'
 import { DOWNSAMPLE } from '@/registry/visual/analyze-image/node'
 import { PASS as STREAM_DECK_PASS } from '@/registry/inputs/stream-deck/node'
 import { FACE_CONTOURS, HAND_CONNECTIONS, POSE_CONNECTIONS } from '@/registry/ai/utils/mediapipe-drawing'
+import { DETECTION_PALETTE } from '@/registry/ai/shared'
+import { COCO_LABELS } from '@/services/ai/yolo'
 import { FRAGMENT as CORNER_PIN_FRAGMENT, UNIFORMS as CORNER_PIN_UNIFORMS } from '@/registry/projection/corner-pin/node'
 import { FRAGMENT as MESH_WARP_FRAGMENT, UNIFORMS as MESH_WARP_UNIFORMS } from '@/registry/projection/mesh-warp/node'
 import {
@@ -363,6 +365,13 @@ describe('native node definitions (npm run docs:native)', () => {
       `"face": ${JSON.stringify(Object.entries(FACE_CONTOURS))}`,
     ]
     await expect(`{\n${rows.join(',\n')}\n}\n`).toMatchFileSnapshot(resolve(ROOT, 'native/defs/landmarks.json'))
+  })
+
+  // The live detectors' box colours (`registry/ai/shared.ts`): a COCO class's by its index, any
+  // other label's by its hash, into the palette.
+  it('native/defs/detection.json', async () => {
+    const rows = [`"coco": ${JSON.stringify(COCO_LABELS)}`, `"palette": ${JSON.stringify(DETECTION_PALETTE)}`]
+    await expect(`{\n${rows.join(',\n')}\n}\n`).toMatchFileSnapshot(resolve(ROOT, 'native/defs/detection.json'))
   })
 
   // Each `migrate` a native node runs, over saved data that takes every branch: each case's data

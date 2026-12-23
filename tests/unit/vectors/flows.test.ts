@@ -69,11 +69,13 @@ import { FakeImages, installFakeImage } from '../../helpers/fakeImage'
 import { FakeAudio, landWorkletModules } from '../../helpers/fakeAudio'
 import { FakeThree } from '../../helpers/fakeThree'
 import { response, settle } from '../../helpers/fakeNet'
+import { FakeAi } from '../../helpers/fakeAi'
 import type { FlowFrame, FlowVectorFile, RecordedStep, ScriptStep } from '../../helpers/vectorFormat'
 
 const gfx = vi.hoisted(() => ({ renderer: undefined as unknown }))
 const cvHold = vi.hoisted(() => ({ cv: undefined as unknown }))
 const mpHold = vi.hoisted(() => ({ mp: undefined as unknown }))
+const aiHold = vi.hoisted(() => ({ ai: undefined as unknown }))
 // three.js itself, its WebGLRenderer faked (tests/helpers/fakeThree.ts) as the grid has it: the
 // app's ThreeRenderer runs on real scenes, and each flow numbers its draws from 1, as a native
 // run's host does (its log isn't kept: a flow's outputs are what's compared).
@@ -218,6 +220,26 @@ vi.mock('@/services/ai/MediaPipeService', async (importOriginal) => {
         get: (_t, k) => {
           const mp = mpHold.mp as unknown as Record<string | symbol, unknown>
           const from = k in mp ? mp : service
+          const v = from[k]
+          return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(from) : v
+        },
+      },
+    ),
+  }
+})
+// The AI service: the fake's (tests/helpers/fakeAi.ts) for what it models (no model loaded, the
+// detectors' noise boxes, landing as the next frame starts), the app's for the rest.
+vi.mock('@/services/ai/AIInference', async (importOriginal) => {
+  const real = await importOriginal<Record<string, unknown>>()
+  const service = real.aiInference as Record<string | symbol, unknown>
+  const faked = new Set<string | symbol>(['isModelLoaded', 'getModelInfo', 'estimateDepth', 'detectYolo', 'detectObjects'])
+  return {
+    ...real,
+    aiInference: new Proxy(
+      {},
+      {
+        get: (_t, k) => {
+          const from = faked.has(k) ? (aiHold.ai as Record<string | symbol, unknown>) : service
           const v = from[k]
           return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(from) : v
         },
@@ -436,6 +458,9 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
       (await import('@/registry/audio/bellows-singer/singerManager')).__resetSingersForTest()
     }
 
+    // A fresh AI service: its requests count from 1, as a native run's do.
+    const flowAi = new FakeAi(() => {})
+    aiHold.ai = flowAi
     let clock = 1000
     const spy = vi.spyOn(performance, 'now').mockImplementation(() => clock)
     const dateSpy = vi.spyOn(Date, 'now').mockImplementation(() => Math.floor(DATE_ORIGIN + clock))
@@ -580,6 +605,8 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
         if (flowCv.land()) for (let i = 0; i < 20; i++) await Promise.resolve()
         // The MediaPipe loads due, and what waited on them.
         if (flowMp.land()) for (let i = 0; i < 20; i++) await Promise.resolve()
+        // The AI worker's answers to the last frame, read at this frame's time.
+        if (flowAi.land()) for (let i = 0; i < 20; i++) await Promise.resolve()
         setCameraClock(clock / 1000)
         await engine.executeFrame()
         // LATCH's own worklet modules finish loading after the frame (fakeAudio.ts).
@@ -614,6 +641,10 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
       unwatch()
       unwatchPorts()
       engine.stop()
+      // The next flow runs on a fresh page, as each native replay's engine is new: the marks this
+      // Stop left (the AI and OpenCV modules' disposed nodes, which only Play clears) go with it,
+      // or a node of the same id there would drop every answer it gets.
+      for (const l of collectedLifecycles()) l.onStart?.()
       clearAllOverrides()
       spy.mockRestore()
       getSpy.mockRestore()

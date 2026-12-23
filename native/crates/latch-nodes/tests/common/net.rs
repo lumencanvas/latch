@@ -953,6 +953,12 @@ impl RecordedNet {
                 self.ai.land_frames = n.as_u64().expect("recording: aiLandFrames") as u32;
             } else if let Some(m) = e.get("aiDepthFail") {
                 self.ai.depth_fail = m.as_str().map(str::to_owned);
+            } else if let Some(d) = e.get("aiDetections") {
+                self.ai.detections = (!d.is_null()).then(|| decode(d).expect("recording: aiDetections"));
+            } else if let Some(m) = e.get("aiDetectFail") {
+                self.ai.detect_fail = m.as_str().map(str::to_owned);
+            } else if let Some(p) = e.get("aiProgress") {
+                self.ai.report_progress(p.as_f64().expect("recording: aiProgress"));
             } else if let Some(n) = e.get("aiLanded") {
                 let landed = self.ai.land();
                 if Some(landed as u64) != n.as_u64() {
@@ -1471,6 +1477,24 @@ impl Net for RecordedNet {
 
     fn ai_depth_answer(&mut self, ticket: Ticket) -> Option<Result<latch_core::net::DepthMap, String>> {
         self.ai.answer(ticket)
+    }
+
+    fn ai_detect(&mut self, ask: &latch_core::net::DetectAsk<'_>) -> Ticket {
+        let source = match ask.image {
+            Value::Opaque(h) => h.strip_prefix("handle:").unwrap_or(h).to_owned(),
+            other => panic!("a detection of {other:?}"),
+        };
+        let (ticket, call) = self.ai.detect(ask, &source);
+        self.calls.push(call);
+        ticket
+    }
+
+    fn ai_detect_answer(&mut self, ticket: Ticket) -> Option<Result<Value, String>> {
+        self.ai.detect_answer(ticket)
+    }
+
+    fn ai_detect_progress(&mut self) -> Vec<(Ticket, f64)> {
+        std::mem::take(&mut self.ai.progress)
     }
 
     fn ai_frame_start(&mut self) {

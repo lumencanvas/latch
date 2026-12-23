@@ -17,11 +17,19 @@
  * as each frame begins), as the worker's message does, after the frame that asked, or the n-th
  * frame on after a story's `{ aiLandFrames: n }`.
  *
+ * A detection (`detectYolo`, which downloads its model as it goes, and `detectObjects`, of a
+ * loaded model) answers what a story says (`{ aiDetections }`) or boxes made of noise seeded the
+ * same way (`fakeDetections`), which the native replay makes too, or the error a story gives
+ * (`{ aiDetectFail }`). Each is logged with what was asked and the answer
+ * (`['aiDetect', n, kind, model, threshold, iou, texture, w, h, answer]`, iou null for the
+ * transformers one) and lands as an estimate does. A story's `{ aiProgress: pct }` is the YOLO
+ * model's download reporting to the newest detection's callback, then.
+ *
  * The service lives for the case, as the app's does for the session: Stop and Play don't unload
  * a model.
  */
 import type { NetCall } from './vectorFormat'
-import { bytesHash, readNoise } from './fakeGfx'
+import { bytesHash, readNoise } from './hashes'
 import { TASK_CATALOG } from '@/services/ai/models/transformers/taskCatalog'
 
 const HANDLE = Symbol.for('latch.handle')
@@ -52,12 +60,40 @@ export function fakeDepth(source: string, width: number, height: number, n: numb
   return out
 }
 
+export type FakeDetection = { label: unknown; score?: unknown; box: Record<string, unknown> }
+
+/** The labels noise picks from: COCO's (person twice, so a box finds its last place) and one that isn't. */
+export const NOISE_LABELS = ['person', 'cup', 'person', 'cat', 'bottle', 'not-coco']
+
+/** The fake model's boxes in `source`'s noise: up to three, each a label, a score and a box. */
+export function fakeDetections(source: string, width: number, height: number, n: number): FakeDetection[] {
+  const b = readNoise(`${source}@${width}x${height}#detect${n}`, 32)
+  const out: FakeDetection[] = []
+  for (let i = 0; i < b[0] % 4; i++) {
+    const o = 1 + i * 6
+    const xmin = (b[o + 2] / 255) * width * 0.8
+    const ymin = (b[o + 3] / 255) * height * 0.8
+    out.push({
+      label: NOISE_LABELS[b[o] % NOISE_LABELS.length],
+      score: Math.round((0.3 + (b[o + 1] / 255) * 0.7) * 1e4) / 1e4,
+      box: { xmin, ymin, xmax: xmin + (0.05 + (b[o + 4] / 255) * 0.5) * width, ymax: ymin + (0.05 + (b[o + 5] / 255) * 0.5) * height },
+    })
+  }
+  return out
+}
+
 export class FakeAi {
   private models = new Map<string, ModelState>()
   /** A story's: depth estimates fail with this message from now on (null: they work). */
   depthFail: string | null = null
   /** Requests made in the case. */
   private requests = 0
+  /** A story's: what detections answer from now on (null: noise). */
+  detections: FakeDetection[] | null = null
+  /** A story's: detections fail with this message from now on (null: they work). */
+  detectFail: string | null = null
+  /** The newest YOLO detection's progress callback. */
+  private onProgress: ((percent: number) => void) | null = null
   /** A story's: how many frames on an answer lands (1: before the next). */
   landFrames = 1
   /** Answers waiting to land, in the order asked, each with the frames left. */
@@ -68,6 +104,9 @@ export class FakeAi {
   reset(): void {
     this.models.clear()
     this.depthFail = null
+    this.detections = null
+    this.detectFail = null
+    this.onProgress = null
     this.requests = 0
     this.landFrames = 1
     this.queued = []
@@ -119,6 +158,40 @@ export class FakeAi {
     const data = fakeDepth(source, width, height, n)
     this.log(['aiDepth', n, model, source, width, height, bytesHash(Uint8Array.from(data))])
     return this.later(() => ({ width, height, channels: 1, data }))
+  }
+
+  async detectYolo(image: ImageData, modelUrl: string, threshold = 0.25, iou = 0.45, onProgress?: (percent: number) => void): Promise<FakeDetection[]> {
+    this.onProgress = onProgress ?? null
+    return this.detect(image, 'yolo', modelUrl, threshold, iou)
+  }
+
+  async detectObjects(image: ImageData, threshold = 0.5, modelId?: string): Promise<FakeDetection[]> {
+    const model = modelId || defaultModel('object-detection')
+    if (!this.isModelLoaded('object-detection', model)) throw new Error('fakeAi: a detection of a model not loaded (the service would load it)')
+    return this.detect(image, 'objects', model, threshold, null)
+  }
+
+  /** A story's: the YOLO download's progress, told to the newest detection's callback. */
+  progress(percent: number): void {
+    if (!this.onProgress) throw new Error('story: aiProgress with no YOLO detection asked')
+    this.onProgress(percent)
+  }
+
+  private detect(image: ImageData, kind: 'yolo' | 'objects', model: string, threshold: unknown, iou: unknown): Promise<FakeDetection[]> {
+    const n = ++this.requests
+    const source = imageSource(image)
+    const { width, height } = image
+    if (this.detectFail !== null) {
+      const message = this.detectFail
+      this.log(['aiDetect', n, kind, model, threshold, iou, source, width, height, { error: message }])
+      return this.later(() => {
+        throw new Error(message)
+      })
+    }
+    // A copy each time: the node keeps the array it got, as it keeps the worker's.
+    const answer = this.detections ? (JSON.parse(JSON.stringify(this.detections)) as FakeDetection[]) : fakeDetections(source, width, height, n)
+    this.log(['aiDetect', n, kind, model, threshold, iou, source, width, height, answer])
+    return this.later(() => answer)
   }
 
   /** A promise settled with `answer()` when the next frame begins. */

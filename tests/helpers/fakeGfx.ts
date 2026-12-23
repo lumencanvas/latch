@@ -61,6 +61,9 @@ import { type CanvasOp, copyOf, holdTexture, isFakeCanvas, resetFakeCanvas, take
 import { fakeVideoSize, isFakeVideo } from './fakeCamera'
 import { fakeImageSize, isFakeImage } from './fakeImage'
 import { beginPointerFrame, getPointer, shadertoyMouse } from '@/services/input/pointer'
+import { bytesHash, readNoise, sourceHash } from './hashes'
+
+export { bytesHash, readNoise, sourceHash } from './hashes'
 
 const HANDLE = Symbol.for('latch.handle')
 const DEFAULT_SIZE = 512
@@ -71,26 +74,6 @@ type Material = {
   uniforms: Record<string, { value: unknown }>
   /** An effect material's declared uniforms, `[name, type]` in the order the source declares them. */
   declared?: [string, string][]
-}
-
-/** FNV-1a (32-bit) over the UTF-8 bytes, as 8 hex digits: a shader's source in the log. */
-export function sourceHash(text: string): string {
-  let h = 0x811c9dc5
-  for (const b of new TextEncoder().encode(text)) {
-    h ^= b
-    h = Math.imul(h, 0x01000193) >>> 0
-  }
-  return h.toString(16).padStart(8, '0')
-}
-
-/** `sourceHash` over bytes themselves: FNV-1a, as eight hex digits. */
-export function bytesHash(bytes: Uint8Array): string {
-  let h = 0x811c9dc5
-  for (const b of bytes) {
-    h ^= b
-    h = Math.imul(h, 0x01000193) >>> 0
-  }
-  return h.toString(16).padStart(8, '0')
 }
 
 /**
@@ -104,19 +87,6 @@ function named(name: string, width: number, height: number, renderTarget = true)
   if (renderTarget) Object.defineProperty(t, 'isRenderTargetTexture', { value: true })
   ;(t as unknown as Record<symbol, string>)[HANDLE] = `texture#${name}`
   return t
-}
-
-/** A read's bytes unless a story scripts them: xorshift32 noise, seeded by `sourceHash(seed)`. */
-export function readNoise(seed: string, length: number): Uint8Array {
-  let x = parseInt(sourceHash(seed), 16) || 1
-  const out = new Uint8Array(length)
-  for (let i = 0; i < length; i++) {
-    x = (x ^ (x << 13)) >>> 0
-    x = (x ^ (x >>> 17)) >>> 0
-    x = (x ^ (x << 5)) >>> 0
-    out[i] = x & 0xff
-  }
-  return out
 }
 
 /** A pixel reader as `services/visual/readback` makes one. */

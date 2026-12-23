@@ -89,7 +89,7 @@ vi.mock('@/services/ai/MediaPipeService', async (importOriginal) => {
 vi.mock('@/services/ai/AIInference', async (importOriginal) => {
   const real = await importOriginal<Record<string, unknown>>()
   const service = real.aiInference as Record<string | symbol, unknown>
-  const faked = new Set<string | symbol>(['isModelLoaded', 'getModelInfo', 'estimateDepth'])
+  const faked = new Set<string | symbol>(['isModelLoaded', 'getModelInfo', 'estimateDepth', 'detectYolo', 'detectObjects'])
   return {
     ...real,
     aiInference: new Proxy(

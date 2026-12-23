@@ -1,15 +1,50 @@
 //! The AI service as tests/helpers/fakeAi.ts is: no model loaded unless the recording says
 //! (`aiModel`), each depth estimate the luma of noise made as the fake makes it, logged with the
-//! answer's hash (or the story's error), the answers landing when the recording says
+//! answer's hash (or the story's error), each detection boxes made of noise as the fake makes
+//! them (or the story's boxes, or its error), the answers landing when the recording says
 //! (`aiLanded`, with the clock read as they did), or as each frame starts in a flow.
 
-use latch_core::net::{AiModel, DepthMap, Ticket};
-use latch_value::Value;
+use latch_core::net::{AiModel, DepthMap, DetectAsk, Detector, Ticket};
 use latch_value::number::js_round;
+use latch_value::{Map, Value};
 use std::collections::{HashMap, VecDeque};
 
 /// `getDefaultModel(task)` with nothing picked, for the tasks the ported nodes use.
-const DEFAULTS: &[(&str, &str)] = &[("depth-estimation", "onnx-community/depth-anything-v2-small")];
+const DEFAULTS: &[(&str, &str)] =
+    &[("depth-estimation", "onnx-community/depth-anything-v2-small"), ("object-detection", "Xenova/detr-resnet-50")];
+
+/// fakeAi.ts's `NOISE_LABELS`.
+const NOISE_LABELS: [&str; 6] = ["person", "cup", "person", "cat", "bottle", "not-coco"];
+
+/// fakeAi.ts's `fakeDetections`: up to three boxes read from the noise.
+pub fn fake_detections(source: &str, width: u32, height: u32, n: Ticket) -> Value {
+    let b = super::net::read_noise(&format!("{source}@{width}x{height}#detect{n}"), 32);
+    let (w, h) = (f64::from(width), f64::from(height));
+    let boxes = (0..usize::from(b[0] % 4))
+        .map(|i| {
+            let at = |k: usize| f64::from(b[1 + i * 6 + k]);
+            let xmin = (at(2) / 255.0) * w * 0.8;
+            let ymin = (at(3) / 255.0) * h * 0.8;
+            let mut bx = Map::new();
+            bx.insert("xmin".into(), Value::Num(xmin));
+            bx.insert("ymin".into(), Value::Num(ymin));
+            bx.insert("xmax".into(), Value::Num(xmin + (0.05 + (at(4) / 255.0) * 0.5) * w));
+            bx.insert("ymax".into(), Value::Num(ymin + (0.05 + (at(5) / 255.0) * 0.5) * h));
+            let mut d = Map::new();
+            d.insert("label".into(), Value::from(NOISE_LABELS[usize::from(b[1 + i * 6]) % NOISE_LABELS.len()]));
+            d.insert("score".into(), Value::Num(js_round((0.3 + (at(1) / 255.0) * 0.7) * 1e4) / 1e4));
+            d.insert("box".into(), Value::object(bx));
+            Value::object(d)
+        })
+        .collect();
+    Value::array(boxes)
+}
+
+/// An answer waiting or landed.
+enum Answer {
+    Depth(Result<DepthMap, String>),
+    Detect(Result<Value, String>),
+}
 
 fn key(task: &str, model: &str) -> String {
     let model = if model.is_empty() { DEFAULTS.iter().find(|(t, _)| *t == task).map_or("", |(_, m)| m) } else { model };
@@ -30,11 +65,19 @@ pub struct ReplayAi {
     /// A story's: estimates fail with this.
     pub depth_fail: Option<String>,
     requests: Ticket,
+    /// A story's: what detections answer (`None`: noise).
+    pub detections: Option<Value>,
+    /// A story's: detections fail with this.
+    pub detect_fail: Option<String>,
+    /// The newest YOLO detection, whose callback a story's `aiProgress` reports to.
+    last_yolo: Option<Ticket>,
+    /// The progress reported, not yet taken.
+    pub progress: Vec<(Ticket, f64)>,
     /// A story's: how many frames on an answer lands.
     pub land_frames: u32,
     /// Waiting to land, in order, each with the frames left.
-    queued: Vec<(u32, Ticket, Result<DepthMap, String>)>,
-    landed: HashMap<Ticket, Result<DepthMap, String>>,
+    queued: Vec<(u32, Ticket, Answer)>,
+    landed: HashMap<Ticket, Answer>,
     /// The clock read as answers landed, not yet taken.
     pub perf: VecDeque<f64>,
 }
@@ -44,6 +87,10 @@ impl Default for ReplayAi {
         ReplayAi {
             models: HashMap::new(),
             depth_fail: None,
+            detections: None,
+            detect_fail: None,
+            last_yolo: None,
+            progress: Vec::new(),
             requests: 0,
             land_frames: 1,
             queued: Vec::new(),
@@ -85,7 +132,70 @@ impl ReplayAi {
     }
 
     pub fn answer(&mut self, ticket: Ticket) -> Option<Result<DepthMap, String>> {
-        self.landed.remove(&ticket)
+        match self.landed.remove(&ticket)? {
+            Answer::Depth(a) => Some(a),
+            Answer::Detect(_) => panic!("a detection's answer taken as an estimate's"),
+        }
+    }
+
+    pub fn detect_answer(&mut self, ticket: Ticket) -> Option<Result<Value, String>> {
+        match self.landed.remove(&ticket)? {
+            Answer::Detect(a) => Some(a),
+            Answer::Depth(_) => panic!("an estimate's answer taken as a detection's"),
+        }
+    }
+
+    /// A story's `aiProgress`: told to the newest YOLO detection's callback.
+    pub fn report_progress(&mut self, percent: f64) {
+        let ticket = self.last_yolo.expect("story: aiProgress with no YOLO detection asked");
+        self.progress.push((ticket, percent));
+    }
+
+    /// A detection of `source` asked: its ticket and the call as the fake logs it.
+    pub fn detect(&mut self, ask: &DetectAsk<'_>, source: &str) -> (Ticket, Value) {
+        let kind = match ask.detector {
+            Detector::Yolo => "yolo",
+            Detector::Objects => {
+                assert_eq!(
+                    self.model("object-detection", &latch_value::number::to_js_string(ask.model)),
+                    AiModel::Loaded,
+                    "a detection of a model not loaded (the fake refuses one)"
+                );
+                "objects"
+            }
+        };
+        self.requests += 1;
+        let n = self.requests;
+        if ask.detector == Detector::Yolo {
+            self.last_yolo = Some(n);
+        }
+        let (answer, logged) = match &self.detect_fail {
+            Some(message) => {
+                let mut m = Map::new();
+                m.insert("error".into(), Value::from(message.as_str()));
+                (Err(message.clone()), Value::object(m))
+            }
+            None => {
+                let boxes =
+                    self.detections.clone().unwrap_or_else(|| fake_detections(source, ask.width, ask.height, n));
+                (Ok(boxes.clone()), boxes)
+            }
+        };
+        self.queued.push((self.land_frames.max(1), n, Answer::Detect(answer)));
+        let iou = if ask.detector == Detector::Yolo { ask.iou.clone() } else { Value::Null };
+        let call = Value::array(vec![
+            "aiDetect".into(),
+            Value::Num(n as f64),
+            kind.into(),
+            ask.model.clone(),
+            ask.threshold.clone(),
+            iou,
+            Value::from(source),
+            Value::Num(f64::from(ask.width)),
+            Value::Num(f64::from(ask.height)),
+            logged,
+        ]);
+        (n, call)
     }
 
     /// An estimate of `source` (`texture#…`, `image-data#…`) asked: its ticket and the call as the
@@ -100,7 +210,7 @@ impl ReplayAi {
         let n = self.requests;
         let (answer, logged) = match &self.depth_fail {
             Some(message) => {
-                let mut m = latch_value::Map::new();
+                let mut m = Map::new();
                 m.insert("error".into(), Value::from(message.as_str()));
                 (Err(message.clone()), Value::object(m))
             }
@@ -111,7 +221,7 @@ impl ReplayAi {
                 (Ok(DepthMap { width, height, channels: 1, data }), Value::from(hash))
             }
         };
-        self.queued.push((self.land_frames.max(1), n, answer));
+        self.queued.push((self.land_frames.max(1), n, Answer::Depth(answer)));
         let call = Value::array(vec![
             "aiDepth".into(),
             Value::Num(n as f64),

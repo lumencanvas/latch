@@ -799,6 +799,12 @@ export class FakeNet {
       this.ai.landFrames = e.aiLandFrames
     } else if ('aiDepthFail' in e) {
       this.ai.depthFail = e.aiDepthFail
+    } else if ('aiDetections' in e) {
+      this.ai.detections = e.aiDetections
+    } else if ('aiDetectFail' in e) {
+      this.ai.detectFail = e.aiDetectFail
+    } else if ('aiProgress' in e) {
+      this.ai.progress(e.aiProgress)
     } else if ('aiLanded' in e) {
       throw new Error('story: AI answers are logged by the fake, not scripted')
     } else if ('captureRefuse' in e) {

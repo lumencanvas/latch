@@ -5,7 +5,7 @@
 //! can't be inverted (a factor of 0) Chrome ignores the call.
 
 use latch_value::math::{cos, sin, tan};
-use std::f64::consts::{FRAC_PI_2, TAU};
+use std::f64::consts::{FRAC_PI_2, PI, TAU};
 use tiny_skia::PathBuilder;
 
 #[derive(Default)]
@@ -73,6 +73,31 @@ impl Path {
             self.b.line_to(cx, cy);
         }
         self.b.close();
+    }
+
+    /// `roundRect(x, y, w, h, r)` with one radius, as the HTML standard draws it: a negative side
+    /// reaching the other way, the radius scaled down to fit both sides, the corners' arcs
+    /// clockwise from the top edge, closed, and a new subpath at `(x, y)`. A negative radius
+    /// throws in the browser, which no node gives (they clamp it); here it's ignored.
+    pub fn round_rect(&mut self, x: f64, y: f64, w: f64, h: f64, r: f64, t: Scale) {
+        if !finite(&[x, y, w, h, r]) || r < 0.0 || !invertible(t) {
+            return;
+        }
+        let (x0, w) = if w < 0.0 { (x + w, -w) } else { (x, w) };
+        let (y0, h) = if h < 0.0 { (y + h, -h) } else { (y, h) };
+        let r = if r > 0.0 { r * (w / (2.0 * r)).min(h / (2.0 * r)).min(1.0) } else { 0.0 };
+        let (x1, y1) = (x0 + w, y0 + h);
+        self.move_to(x0 + r, y0, t);
+        self.line_to(x1 - r, y0, t);
+        self.arc(x1 - r, y0 + r, r, -FRAC_PI_2, 0.0, t);
+        self.line_to(x1, y1 - r, t);
+        self.arc(x1 - r, y1 - r, r, 0.0, FRAC_PI_2, t);
+        self.line_to(x0 + r, y1, t);
+        self.arc(x0 + r, y1 - r, r, FRAC_PI_2, PI, t);
+        self.line_to(x0, y0 + r, t);
+        self.arc(x0 + r, y0 + r, r, PI, PI + FRAC_PI_2, t);
+        self.close();
+        self.move_to(x, y, t);
     }
 
     /// `arc(x, y, r, a0, a1)`, clockwise: a line from the subpath's last point to the arc's start,

@@ -56,7 +56,7 @@
 
 import * as THREE from 'three'
 import { isFakeVideo } from './fakeCamera'
-import { bytesHash } from './fakeGfx'
+import { bytesHash } from './hashes'
 import { isFakeImage } from './fakeImage'
 
 export type CanvasOp = [string, ...unknown[]]
@@ -73,6 +73,8 @@ interface Record {
 
 const records = new WeakMap<object, Record>()
 const HOLDS = Symbol('fakeCanvas.holds')
+/** The calls that change a canvas's pixels (a putImageData says itself what the canvas holds). */
+const PAINTS = new Set(['fill', 'stroke', 'fillRect', 'strokeRect', 'clearRect', 'fillText', 'strokeText', 'drawImage'])
 const HANDLE = Symbol.for('latch.handle')
 const DEFAULT_FONT = '10px sans-serif'
 
@@ -483,6 +485,8 @@ class Context2D {
   }
 
   private op(...op: CanvasOp): void {
+    // Painted over, a canvas that held a texture is a drawn one: what was put on it is in its ops.
+    if (PAINTS.has(op[0] as string)) this.record.holds = null
     this.record.ops.push(op)
   }
 
@@ -532,6 +536,7 @@ class Context2D {
   bezierCurveTo(...a: unknown[]): void { this.op('bezierCurveTo', ...a) }
   ellipse(...a: unknown[]): void { this.op('ellipse', ...a) }
   roundRect(...a: unknown[]): void { this.op('roundRect', ...a) }
+  setLineDash(...a: unknown[]): void { this.op('setLineDash', ...a) }
   strokeText(...a: unknown[]): void { this.op('strokeText', ...a) }
 
   createLinearGradient(...a: unknown[]): FakeGradient {

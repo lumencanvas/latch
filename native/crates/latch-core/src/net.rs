@@ -770,6 +770,20 @@ pub trait Net: Send {
     fn ai_depth_answer(&mut self, _ticket: Ticket) -> Option<Result<DepthMap, String>> {
         Some(Err("The AI service isn't in this build".into()))
     }
+    /// A detection asked ([`DetectAsk`]), sent to the worker.
+    fn ai_detect(&mut self, _ask: &DetectAsk<'_>) -> Ticket {
+        0
+    }
+    /// The answer to `ticket` once it has landed (told once): the boxes (`[{label, score, box:
+    /// {xmin, ymin, xmax, ymax}}]`, in the picture's pixels), or the error's message.
+    fn ai_detect_answer(&mut self, _ticket: Ticket) -> Option<Result<Value, String>> {
+        Some(Err("The AI service isn't in this build".into()))
+    }
+    /// What the YOLO downloads reported since it was last asked (`onProgress(percent)`), each with
+    /// the detection it was for, in order.
+    fn ai_detect_progress(&mut self) -> Vec<(Ticket, f64)> {
+        Vec::new()
+    }
     /// A frame starts: the worker's answers that came since the last land now.
     fn ai_frame_start(&mut self) {}
     /// A `performance.now()` the browser read as an answer landed between frames (a node timing
@@ -882,7 +896,6 @@ pub trait Net: Send {
     }
 }
 
-/// Where the OpenCV service's load stands.
 /// Where a model of the AI service stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AiModel {
@@ -901,6 +914,31 @@ pub struct DepthMap {
     pub data: Vec<f64>,
 }
 
+/// Which detector [`Net::ai_detect`] asks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Detector {
+    /// `detectYolo(imageData, modelUrl, threshold, iou, onProgress)`: a raw YOLO ONNX model,
+    /// downloaded on the first call, which reports how far ([`Net::ai_detect_progress`]).
+    Yolo,
+    /// `detectObjects(imageData, threshold, modelId)`: the transformers pipeline of a catalog model
+    /// (the node asks for it while it isn't loaded).
+    Objects,
+}
+
+/// A detection asked of the AI service: what was read (a texture handle, or `image-data#<n>` for a
+/// canvas read) at its size, and the model (YOLO's weights URL, or the catalog model) and the
+/// controls as the node passes them on (`iou` undefined for the transformers one).
+pub struct DetectAsk<'a> {
+    pub detector: Detector,
+    pub image: &'a Value,
+    pub width: u32,
+    pub height: u32,
+    pub model: &'a Value,
+    pub threshold: &'a Value,
+    pub iou: &'a Value,
+}
+
+/// Where the OpenCV service's load stands.
 #[derive(Debug, Clone, PartialEq)]
 pub enum CvStatus {
     /// Not asked to load yet.
