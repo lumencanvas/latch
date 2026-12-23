@@ -11,7 +11,7 @@
   const binary = new Set(['atan2', 'pow'])
   for (const k of Object.keys(math)) {
     const f = math[k]
-    Math[k] = binary.has(k) ? (y, x) => f(+y, +x) : (x) => f(+x)
+    Math[k] = k === 'hypot' ? (...xs) => f(...xs.map((x) => +x)) : binary.has(k) ? (y, x) => f(+y, +x) : (x) => f(+x)
   }
 
   // ── Function ──────────────────────────────────────────────────────────────────────────────

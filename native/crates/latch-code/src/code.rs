@@ -87,15 +87,7 @@ impl Engine {
             host::install(&js)?;
             canvas::install(&js)?;
             three::install(&js)?;
-            let math = Object::new(js.clone())?;
-            macro_rules! unary {
-                ($($f:ident),*) => {$(
-                    math.set(stringify!($f), Function::new(js.clone(), |x: f64| latch_value::math::$f(x))?)?;
-                )*};
-            }
-            unary!(acos, asin, atan, cbrt, cos, cosh, exp, expm1, log, log1p, log2, log10, sin, sinh, tan, tanh);
-            math.set("atan2", Function::new(js.clone(), |y: f64, x: f64| latch_value::math::atan2(y, x))?)?;
-            math.set("pow", Function::new(js.clone(), |x: f64, y: f64| latch_value::number::js_pow(x, y))?)?;
+            let math = math(&js)?;
             let make: Function = js.eval(CODE)?;
             let makers: Object = make.call((math, PREAMBLE))?;
             let run: Function = makers.get::<_, Function>(executor)?.call(())?;
@@ -152,6 +144,31 @@ impl Engine {
     fn timed_out(&self) -> bool {
         self.deadline.lock().is_ok_and(|d| d.is_some_and(|d| Instant::now() >= d))
     }
+}
+
+/// The libm functions node code's `Math` is given (as V8 computes them, on every platform).
+pub(crate) fn math<'js>(js: &Js<'js>) -> rquickjs::Result<Object<'js>> {
+    let math = Object::new(js.clone())?;
+    macro_rules! unary {
+        ($($f:ident),*) => {$(
+            math.set(stringify!($f), Function::new(js.clone(), |x: f64| latch_value::math::$f(x))?)?;
+        )*};
+    }
+    unary!(
+        acos, acosh, asin, asinh, atan, atanh, cbrt, cos, cosh, exp, expm1, log, log1p, log2, log10, sin, sinh,
+        tan, tanh
+    );
+    math.set("atan2", Function::new(js.clone(), |y: f64, x: f64| latch_value::math::atan2(y, x))?)?;
+    math.set("pow", Function::new(js.clone(), |x: f64, y: f64| latch_value::number::js_pow(x, y))?)?;
+    // QuickJS's own is C's hypot, which differs from V8's by platform (Bubble Garden counted a
+    // bubble more on Linux).
+    math.set(
+        "hypot",
+        Function::new(js.clone(), |values: rquickjs::function::Rest<rquickjs::convert::Coerced<f64>>| {
+            latch_value::number::js_hypot(&values.0.iter().map(|v| v.0).collect::<Vec<_>>())
+        })?,
+    )?;
+    Ok(math)
 }
 
 /// Make a node's runtime the first time it runs; an error making it is the node's.
@@ -297,6 +314,19 @@ mod tests {
         assert_eq!(out["m"], Value::Opaque("Map".into()));
         assert_eq!(out["f"], Value::Opaque("Function".into()));
         assert!(matches!(out["neg"], Value::Num(n) if n == 0.0 && n.is_sign_negative()));
+    }
+
+    #[test]
+    fn math_is_v8_s_on_every_platform() {
+        // Math.hypot takes any number of arguments and sums as V8 does (Kahan, scaled by the
+        // largest); QuickJS's own is the platform's C hypot.
+        let out = function(
+            "return [Math.hypot(3, 4), Math.hypot(1, 2, 2), Math.hypot(), Math.hypot('3', [4]), Math.hypot(1, NaN, Infinity), \
+             Math.hypot(0.1, 0.2), Math.acosh(1), Math.asinh(0), Math.atanh(0)]",
+            &[],
+        );
+        let want = [5.0, 3.0, 0.0, 5.0, f64::INFINITY, latch_value::number::js_hypot(&[0.1, 0.2]), 0.0, 0.0, 0.0];
+        assert_eq!(out["result"], Value::array(want.iter().map(|&n| num(n)).collect()));
     }
 
     #[test]
