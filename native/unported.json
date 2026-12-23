@@ -104,19 +104,11 @@
       "waits": "models",
       "why": "runs an in-page model (transformers.js, onnxruntime-web, MediaPipe Tasks or his model packages)"
     },
-    "sentiment-analysis": {
-      "waits": "models",
-      "why": "runs an in-page model (transformers.js, onnxruntime-web, MediaPipe Tasks or his model packages)"
-    },
     "speech-recognition": {
       "waits": "models",
       "why": "runs an in-page model (transformers.js, onnxruntime-web, MediaPipe Tasks or his model packages)"
     },
     "stem-split": {
-      "waits": "models",
-      "why": "runs an in-page model (transformers.js, onnxruntime-web, MediaPipe Tasks or his model packages)"
-    },
-    "text-generation": {
       "waits": "models",
       "why": "runs an in-page model (transformers.js, onnxruntime-web, MediaPipe Tasks or his model packages)"
     },

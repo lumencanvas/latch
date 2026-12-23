@@ -784,6 +784,21 @@ pub trait Net: Send {
     fn ai_detect_progress(&mut self) -> Vec<(Ticket, f64)> {
         Vec::new()
     }
+    /// `sendToWorker({ type: 'infer', task, model, method, args })`: a loaded model's worker
+    /// `method` (`analyzeSentiment`, `generateText`…) run on `args`; `model` '' is the task's
+    /// default (`getDefaultModel(task)`).
+    fn ai_infer(&mut self, _task: &str, _model: &str, _method: &str, _args: &[Value]) -> Ticket {
+        0
+    }
+    /// The answer to `ticket` once it has landed (told once): what the worker answered, or the
+    /// error's message.
+    fn ai_infer_answer(&mut self, _ticket: Ticket) -> Option<Result<Value, String>> {
+        Some(Err("The AI service isn't in this build".into()))
+    }
+    /// `getModelInfo(task, model)?.progress ?? 0`: how far a model's download is, in percent.
+    fn ai_model_progress(&mut self, _task: &str, _model: &str) -> f64 {
+        0.0
+    }
     /// A frame starts: the worker's answers that came since the last land now.
     fn ai_frame_start(&mut self) {}
     /// A `performance.now()` the browser read as an answer landed between frames (a node timing

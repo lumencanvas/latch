@@ -243,6 +243,10 @@ export type NetEvent =
   | { aiDetections: Array<{ label: unknown; score?: unknown; box: Record<string, unknown> }> | null }
   /** The AI service's detections fail with this message from now on, or work (null). */
   | { aiDetectFail: string | null }
+  /** What the AI service's inferences answer from now on (tests/helpers/fakeAi.ts): kept for the requests after it. */
+  | { aiAnswer: unknown }
+  /** The AI service's inferences fail with this message from now on (null: they answer). */
+  | { aiInferFail: string | null }
   /** The YOLO model's download reports this percent to the newest detection's progress callback. */
   | { aiProgress: number }
   /** The AI service's answers to the last frame landed, this many, and the clock read as they did:
@@ -607,6 +611,7 @@ export type NetCall =
    *  the model, threshold and IoU (null for the transformers one), the texture read, its size, and
    *  the boxes answered or the error. */
   | ['aiDetect', number, 'yolo' | 'objects', string, unknown, unknown, string, number, number, unknown]
+  | ['aiInfer', number, string, string, string, unknown[], unknown]
   /** A Live2D view made (tests/helpers/fakeLive2D.ts): its number and size, or the error it threw. */
   | ['l2dView', number, number, number]
   | ['l2dView', number, number, number, { error: string }]

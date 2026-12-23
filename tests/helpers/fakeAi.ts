@@ -25,6 +25,12 @@
  * transformers one) and lands as an estimate does. A story's `{ aiProgress: pct }` is the YOLO
  * model's download reporting to the newest detection's callback, then.
  *
+ * A model's inference by its worker method (`analyzeSentiment`, `generateText`) answers what a
+ * story says (`{ aiAnswer }`, kept for the requests after it) or fails as it says
+ * (`{ aiInferFail }`); a story that asks one without either is wrong. Each is logged with what was
+ * asked and the answer (`['aiInfer', n, task, model, method, args, answer]`) and lands as an
+ * estimate does.
+ *
  * The service lives for the case, as the app's does for the session: Stop and Play don't unload
  * a model.
  */
@@ -92,6 +98,10 @@ export class FakeAi {
   detections: FakeDetection[] | null = null
   /** A story's: detections fail with this message from now on (null: they work). */
   detectFail: string | null = null
+  /** A story's: what inferences answer from now on (undefined: none given). */
+  inferAnswer: unknown = undefined
+  /** A story's: inferences fail with this message from now on (null: they answer). */
+  inferFail: string | null = null
   /** The newest YOLO detection's progress callback. */
   private onProgress: ((percent: number) => void) | null = null
   /** A story's: how many frames on an answer lands (1: before the next). */
@@ -106,6 +116,8 @@ export class FakeAi {
     this.depthFail = null
     this.detections = null
     this.detectFail = null
+    this.inferAnswer = undefined
+    this.inferFail = null
     this.onProgress = null
     this.requests = 0
     this.landFrames = 1
@@ -169,6 +181,33 @@ export class FakeAi {
     const model = modelId || defaultModel('object-detection')
     if (!this.isModelLoaded('object-detection', model)) throw new Error('fakeAi: a detection of a model not loaded (the service would load it)')
     return this.detect(image, 'objects', model, threshold, null)
+  }
+
+  async analyzeSentiment(text: string, modelId?: string): Promise<Array<{ label: string; score: number }>> {
+    return this.infer('sentiment-analysis', modelId, 'analyzeSentiment', [text])
+  }
+
+  async generateText(prompt: string, options?: { maxLength?: number; temperature?: number }, modelId?: string): Promise<string> {
+    return this.infer('text-generation', modelId, 'generateText', [prompt, options])
+  }
+
+  /** `sendToWorker({ type: 'infer', task, model, method, args })` of a loaded model. */
+  private infer<T>(task: string, modelId: string | undefined, method: string, args: unknown[]): Promise<T> {
+    const model = modelId || defaultModel(task)
+    if (!this.isModelLoaded(task, model)) throw new Error(`fakeAi: ${method} of a model not loaded (the service would load it)`)
+    const n = ++this.requests
+    if (this.inferFail !== null) {
+      const message = this.inferFail
+      this.log(['aiInfer', n, task, model, method, args, { error: message }])
+      return this.later(() => {
+        throw new Error(message)
+      })
+    }
+    if (this.inferAnswer === undefined) throw new Error(`story: ${method} asked with no aiAnswer`)
+    // A copy each time: the node keeps what it got, as it keeps the worker's.
+    const answer = JSON.parse(JSON.stringify(this.inferAnswer)) as T
+    this.log(['aiInfer', n, task, model, method, args, answer])
+    return this.later(() => answer)
   }
 
   /** A story's: the YOLO download's progress, told to the newest detection's callback. */

@@ -960,6 +960,10 @@ impl RecordedNet {
                 self.ai.detections = (!d.is_null()).then(|| decode(d).expect("recording: aiDetections"));
             } else if let Some(m) = e.get("aiDetectFail") {
                 self.ai.detect_fail = m.as_str().map(str::to_owned);
+            } else if let Some(a) = e.get("aiAnswer") {
+                self.ai.infer_answer = Some(decode(a).expect("recording: aiAnswer"));
+            } else if let Some(m) = e.get("aiInferFail") {
+                self.ai.infer_fail = m.as_str().map(str::to_owned);
             } else if let Some(p) = e.get("aiProgress") {
                 self.ai.report_progress(p.as_f64().expect("recording: aiProgress"));
             } else if let Some(m) = e.get("l2dModel") {
@@ -1503,6 +1507,16 @@ impl Net for RecordedNet {
         let (ticket, call) = self.ai.detect(ask, &source);
         self.calls.push(call);
         ticket
+    }
+
+    fn ai_infer(&mut self, task: &str, model: &str, method: &str, args: &[Value]) -> Ticket {
+        let (ticket, call) = self.ai.infer(task, model, method, args);
+        self.calls.push(call);
+        ticket
+    }
+
+    fn ai_infer_answer(&mut self, ticket: Ticket) -> Option<Result<Value, String>> {
+        self.ai.infer_answer(ticket)
     }
 
     fn ai_detect_answer(&mut self, ticket: Ticket) -> Option<Result<Value, String>> {

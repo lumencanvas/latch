@@ -120,14 +120,20 @@ struct Depth {
     data: Value,
 }
 
-/// `nodeCache` for a Depth node.
+/// `nodeCache` for an AI node: Depth's, and `runModelInference`'s ([`super::infer`]).
 #[derive(Default)]
-struct Cached {
-    live: LiveCadence,
-    last_frame: Option<f64>,
+pub(super) struct Cached {
+    pub(super) live: LiveCadence,
+    pub(super) last_frame: Option<f64>,
     loading: Option<bool>,
     depth: Option<Arc<Depth>>,
     depth_error: Option<String>,
+    /// `:lastResult`, `:lastError`, `:done`.
+    pub(super) result: Option<Value>,
+    pub(super) error: Option<String>,
+    pub(super) done: bool,
+    /// Sentiment's `:lastText`.
+    pub(super) last_text: Option<String>,
 }
 
 /// `depthEstimateState`: the canvas the map is drawn on and its texture.
@@ -152,15 +158,17 @@ struct Asked {
 #[derive(Default)]
 pub struct AiModule {
     cache: HashMap<String, Cached>,
-    pending: HashSet<String>,
-    disposed: HashSet<String>,
+    pub(super) pending: HashSet<String>,
+    pub(super) disposed: HashSet<String>,
+    /// `runModelInference`'s operations in flight: the node, and its answer's ticket.
+    pub(super) inferring: Vec<(String, Ticket)>,
     states: HashMap<String, DepthState>,
     asked: Vec<Asked>,
     pub(crate) detect: super::detect::DetectModule,
 }
 
 impl AiModule {
-    fn cached(&mut self, id: &str) -> &mut Cached {
+    pub(super) fn cached(&mut self, id: &str) -> &mut Cached {
         self.cache.entry(id.to_owned()).or_default()
     }
 

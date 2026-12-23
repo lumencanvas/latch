@@ -10,8 +10,12 @@ use latch_value::{Map, Value};
 use std::collections::{HashMap, VecDeque};
 
 /// `getDefaultModel(task)` with nothing picked, for the tasks the ported nodes use.
-const DEFAULTS: &[(&str, &str)] =
-    &[("depth-estimation", "onnx-community/depth-anything-v2-small"), ("object-detection", "Xenova/detr-resnet-50")];
+const DEFAULTS: &[(&str, &str)] = &[
+    ("depth-estimation", "onnx-community/depth-anything-v2-small"),
+    ("object-detection", "Xenova/detr-resnet-50"),
+    ("sentiment-analysis", "Xenova/distilbert-base-uncased-finetuned-sst-2-english"),
+    ("text-generation", "Xenova/TinyLlama-1.1B-Chat-v1.0"),
+];
 
 /// fakeAi.ts's `NOISE_LABELS`.
 const NOISE_LABELS: [&str; 6] = ["person", "cup", "person", "cat", "bottle", "not-coco"];
@@ -44,6 +48,7 @@ pub fn fake_detections(source: &str, width: u32, height: u32, n: Ticket) -> Valu
 enum Answer {
     Depth(Result<DepthMap, String>),
     Detect(Result<Value, String>),
+    Infer(Result<Value, String>),
 }
 
 fn key(task: &str, model: &str) -> String {
@@ -69,6 +74,9 @@ pub struct ReplayAi {
     pub detections: Option<Value>,
     /// A story's: detections fail with this.
     pub detect_fail: Option<String>,
+    /// A story's: what inferences answer (`aiAnswer`), and their failure (`aiInferFail`).
+    pub infer_answer: Option<Value>,
+    pub infer_fail: Option<String>,
     /// The newest YOLO detection, whose callback a story's `aiProgress` reports to.
     last_yolo: Option<Ticket>,
     /// The progress reported, not yet taken.
@@ -89,6 +97,8 @@ impl Default for ReplayAi {
             depth_fail: None,
             detections: None,
             detect_fail: None,
+            infer_answer: None,
+            infer_fail: None,
             last_yolo: None,
             progress: Vec::new(),
             requests: 0,
@@ -134,15 +144,52 @@ impl ReplayAi {
     pub fn answer(&mut self, ticket: Ticket) -> Option<Result<DepthMap, String>> {
         match self.landed.remove(&ticket)? {
             Answer::Depth(a) => Some(a),
-            Answer::Detect(_) => panic!("a detection's answer taken as an estimate's"),
+            _ => panic!("another answer taken as an estimate's"),
         }
     }
 
     pub fn detect_answer(&mut self, ticket: Ticket) -> Option<Result<Value, String>> {
         match self.landed.remove(&ticket)? {
             Answer::Detect(a) => Some(a),
-            Answer::Depth(_) => panic!("an estimate's answer taken as a detection's"),
+            _ => panic!("another answer taken as a detection's"),
         }
+    }
+
+    pub fn infer_answer(&mut self, ticket: Ticket) -> Option<Result<Value, String>> {
+        match self.landed.remove(&ticket)? {
+            Answer::Infer(a) => Some(a),
+            _ => panic!("another answer taken as an inference's"),
+        }
+    }
+
+    /// fakeAi.ts's `infer`: a loaded model's worker method, answered as the story says.
+    pub fn infer(&mut self, task: &str, model: &str, method: &str, args: &[Value]) -> (Ticket, Value) {
+        assert_eq!(self.model(task, model), AiModel::Loaded, "{method} of a model not loaded (the fake refuses one)");
+        let resolved = key(task, model)[task.len() + 1..].to_owned();
+        self.requests += 1;
+        let n = self.requests;
+        let (answer, logged) = match &self.infer_fail {
+            Some(message) => {
+                let mut m = Map::new();
+                m.insert("error".into(), Value::from(message.as_str()));
+                (Err(message.clone()), Value::object(m))
+            }
+            None => {
+                let a = self.infer_answer.clone().unwrap_or_else(|| panic!("story: {method} asked with no aiAnswer"));
+                (Ok(a.clone()), a)
+            }
+        };
+        self.queued.push((self.land_frames.max(1), n, Answer::Infer(answer)));
+        let call = Value::array(vec![
+            "aiInfer".into(),
+            Value::Num(n as f64),
+            Value::from(task),
+            Value::Str(resolved),
+            Value::from(method),
+            Value::array(args.to_vec()),
+            logged,
+        ]);
+        (n, call)
     }
 
     /// A story's `aiProgress`: told to the newest YOLO detection's callback.
