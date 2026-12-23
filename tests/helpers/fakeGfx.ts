@@ -57,7 +57,7 @@
  */
 import * as THREE from 'three'
 import type { NetCall, NetEvent } from './vectorFormat'
-import { type CanvasOp, copyOf, holdTexture, isFakeCanvas, resetFakeCanvas, takeOps } from './fakeCanvas'
+import { type CanvasOp, copyOf, drawTexture, holdTexture, isFakeCanvas, resetFakeCanvas, takeOps } from './fakeCanvas'
 import { fakeVideoSize, isFakeVideo } from './fakeCamera'
 import { fakeImageSize, isFakeImage } from './fakeImage'
 import { beginPointerFrame, getPointer, shadertoyMouse } from '@/services/input/pointer'
@@ -468,6 +468,25 @@ export class FakeGfx {
         throw new TypeError("Cannot read properties of undefined (reading 'elements')")
       }
       if (isFakeCanvas(canvas)) holdTexture(canvas, texture)
+    },
+    /**
+     * `blitToCanvas(texture, canvas)` (Record Video's copy of what it records): the canvas sized
+     * to the texture where it isn't already, cleared, and the texture drawn over it, which is
+     * what a native node draws. A lost context, or a texture with a side of 0, draws nothing.
+     */
+    blitToCanvas: (texture: THREE.Texture, target: HTMLCanvasElement): boolean => {
+      if (this.lost || !texture) return false
+      const ctx = target.getContext('2d')
+      if (!ctx) return false
+      const img = (texture as { image?: unknown }).image
+      if (isFakeVideo(img)) throw new Error("fakeGfx: a camera's texture blitted to a canvas isn't recorded")
+      const [w, h] = isFakeImage(img) ? fakeImageSize(img) : [(img as { width?: number } | null)?.width ?? 0, (img as { height?: number } | null)?.height ?? 0]
+      if (!w || !h) return false
+      if (target.width !== w) target.width = w
+      if (target.height !== h) target.height = h
+      ctx.clearRect(0, 0, w, h)
+      drawTexture(target, texture)
+      return true
     },
     /** A texture of pixels made on the CPU, named by its owner; its `dispose()` logged. */
     createDataTexture: (pixels: Uint8Array, width: number, height: number, name?: string): THREE.Texture => {

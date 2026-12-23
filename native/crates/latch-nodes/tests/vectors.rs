@@ -239,6 +239,7 @@ fn replay() {
                     // after the timers due by then.
                     shared.frame_start(&mut net, num(&frame["t"]) * 1000.0);
                     if frame["stopped"] == json!(true) {
+                        net.stop_dates(frame);
                         shared.between_frames(&mut net, num(&frame["t"]) * 1000.0);
                         node.dispose(&mut net);
                         if let Some((c, _)) = companion.as_mut() {

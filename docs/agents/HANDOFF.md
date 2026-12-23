@@ -6,6 +6,52 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-23 (night): FFmpeg, Record Video, Location and Phone Motion native; GIF Maker replays (branch `rust-rework`)
+
+**State.** 396 of 408 node types native, 109 of 111 shipped flows replay exactly (GIF Maker is
+new: Record → Delay → Stop → Convert to GIF → Save and Probe). The two left are the Village flows
+(`native/flows-waiting.json`). 12 nodes left: Record Audio, Video Player, CLASP Video Send and
+Receive, Screen Capture, the emulator, Agent, and five models (SAM, Segment Everything, Stem
+Split, Audio to MIDI, Text to Image), none of which a shipped flow needs.
+
+**Location, Texture Display, Phone Motion** (040958f5, 4884bbe0): Location on `Net::geo_*` (no
+host by default), Texture Display's preview the texture last drawn (at most 30 a second), Phone
+Motion on the page's shared readings (kept across Stop, heard while a node holds the sensors).
+
+**FFmpeg** (dfd6b1e1, e670dc1c): `services/media/ffmpeg.ts` and `registry/ffmpeg/shared.ts` are
+one module (`latch_nodes_pure::ffmpeg`): one job at a time, loaded on first use, reset stale-proof,
+results kept by place across Stop. Values have Blobs; the recorders know a Blob's bytes
+(`fakeBlob.ts`, `$blob`, `{ $blobs }` for a cached list). ffmpeg.wasm is faked (`fakeFfmpeg.ts`),
+the replay mirrors it, and its script is read as an answer lands. Extract Frames writes a zip as
+fflate's stored Zip does, its times read between frames (`ffLanded`'s `dateNow`); Frames to Video
+reads a list or a zip (`latch-net/src/zip.rs`, shared with Live2D) in `Collator::numeric` order.
+
+**Record Video** (`latch_nodes_pure::outputs::{record_video, capture}`), on `Net::record_*`:
+- A take is the host's recorder on the node's canvas (`record_start` with the canvas, its fps and
+  size, the audio, the bit rate; `record_stop`; the file through `record_answer`); a PNG sequence
+  is each frame's `record_png`, zipped as Stop or the stop trigger ends it.
+- The clock is read only where the page reads it: a take's start after the recorder is made (none
+  when it fails or there's nothing to record), file names and zip times as the file lands.
+- Fakes: `fakeRecorder.ts` (MediaRecorder, `captureStream`, `toBlob`'s encoder; `recTypes`,
+  `recFail`, `recLanded`), fakeGfx's `blitToCanvas`, fakeAudio's tracks. 4 stories, 52 frames
+  exact; sabotage of the blit's resize (16 frames) and the zip's times was caught.
+- Two recorder changes every button node shares: a button's action runs inside the watch
+  (`watchActions`), so what it reads is the frame's; and Stop's own `Date.now()` reads are logged
+  (`stopDateNow`) and handed back by the replay (`stop_dates`). The other seven button nodes'
+  recordings came out the same (Conduyt Board's epochs moved) and replay exactly.
+
+**Flows** (`flows.test.ts`, `flows.rs`): the recorder has FFmpeg, the recorder and blob URLs as
+the stories name them (`FakeFiles`); FFmpeg and Record Video settle after they run, as the model
+nodes do; their answers land as a frame begins (`ffmpeg_frame_start`, `record_frame_start`), at
+the frame's `Date.now()`.
+
+**Report to him:** the native hosts aren't built (a bundled FFmpeg; a real recorder, PNG encode
+and output-surface capture); no folder picker natively; no keep-alive source for a take with no
+sound; a non-audio value wired to Audio records the master; PNG frames skipped while one encodes
+aren't reachable in the fake; a deleted node's take lands only when another Record Video runs; a
+file name's 120-unit cut drops a half surrogate pair where the page keeps it; FFmpeg Convert with
+an `Object.prototype` name for a preset differs.
+
 ## 2026-12-23 (later): Speech Recognition and MediaPipe Gesture, Object and Segmentation native (branch `rust-rework`)
 
 **State.** 387 of 408 node types native, 108 of 111 shipped flows replay exactly (Sing It Back is

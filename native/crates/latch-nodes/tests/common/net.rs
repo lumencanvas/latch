@@ -278,6 +278,9 @@ pub struct RecordedNet {
     /// How many of a flow's Store reads have failed by now, oldest first: set before each frame
     /// from the recording (`storeSettled`).
     pub flow_store_settled: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    /// A flow's `Date.now()` as its frame begins (the recorder's clock), as the bits of an f64:
+    /// what answers landing then read.
+    pub flow_date_bits: std::sync::Arc<std::sync::atomic::AtomicU64>,
     /// The frame's recorded renderer calls (tests/helpers/fakeGfx.ts), each with what it answered,
     /// and the renderer's bookkeeping, which the replay keeps as the fake did.
     gfx_expected: VecDeque<J>,
@@ -319,6 +322,8 @@ pub struct RecordedNet {
     live2d: super::live2d::ReplayLive2D,
     /// ffmpeg.wasm (tests/helpers/fakeFfmpeg.ts).
     ffmpeg: super::ffmpeg::ReplayFfmpeg,
+    /// MediaRecorder, canvas capture and `toBlob` (tests/helpers/fakeRecorder.ts).
+    recorder: super::recorder::ReplayRecorder,
 }
 
 /// A canvas as tests/helpers/fakeCanvas.ts keeps one: what was done to it since its last upload, as
@@ -1022,6 +1027,21 @@ impl RecordedNet {
                     ]));
                 }
             } else if self.ffmpeg.script(e) {
+            } else if let Some(n) = e.get("recLanded") {
+                let landed = self.recorder.land();
+                if let Some(reads) = e.get("dateNow").and_then(J::as_array) {
+                    self.recorder.dates.extend(reads.iter().map(|t| t.as_f64().expect("a reading")));
+                }
+                if Some(landed as u64) != n.as_u64() {
+                    self.calls.push(Value::array(vec![
+                        "recLanded".into(),
+                        Value::Num(landed as f64),
+                        "(recorded otherwise)".into(),
+                    ]));
+                }
+            } else if self.recorder.script(e) {
+            } else if e.get("stopDateNow").is_some() {
+                // Read at Stop (`stop_dates`), before the frame's events.
             } else if let Some(n) = e.get("aiLanded") {
                 let landed = self.ai.land();
                 if Some(landed as u64) != n.as_u64() {
@@ -1920,8 +1940,59 @@ impl Net for RecordedNet {
         self.ffmpeg.progress()
     }
 
+    fn ffmpeg_frame_start(&mut self) {
+        // A flow's run scripts nothing: what was asked lands as the next frame starts.
+        if !self.scripted {
+            self.ffmpeg.land();
+        }
+    }
+
     fn ffmpeg_date_between_frames(&mut self) -> f64 {
+        if !self.scripted {
+            return self.flow_date();
+        }
         self.ffmpeg.dates.pop_front().expect("recording: a Date.now() between frames that wasn't read")
+    }
+
+    fn record_start(&mut self, ask: &latch_core::net::RecordAsk<'_>) -> Result<(Ticket, String), String> {
+        if let Some(message) = self.recorder.take_fail() {
+            return Err(message);
+        }
+        let ops = ask.canvas.map(|(c, ..)| self.take_canvas_log(c));
+        Ok(self.recorder.start(&mut self.calls, ask.canvas, ops, ask.audio, ask.video_bits))
+    }
+
+    fn record_stop(&mut self, take: Ticket, now: bool) -> Ticket {
+        let ops = self.recorder.canvas_of(take).map(|c| self.take_canvas_log(c));
+        self.recorder.stop(&mut self.calls, take, ops, now)
+    }
+
+    /// fakeCanvas's `toBlob`: the canvas read as `toDataURL` reads it, now.
+    fn record_png(&mut self, canvas: CanvasId, width: f64, height: f64) -> Ticket {
+        let read = if width == 0.0 || height == 0.0 {
+            None
+        } else {
+            self.canvas_read(canvas, Ok([0, 0, width as i64, height as i64])).map(|r| r.id as u32)
+        };
+        self.recorder.png(read)
+    }
+
+    fn record_answer(&mut self, ticket: Ticket) -> Option<Option<std::sync::Arc<latch_value::Blob>>> {
+        self.recorder.answer(ticket)
+    }
+
+    fn record_frame_start(&mut self) {
+        // A flow's run scripts nothing: what was asked lands as the next frame starts.
+        if !self.scripted {
+            self.recorder.land();
+        }
+    }
+
+    fn record_date_between_frames(&mut self) -> f64 {
+        if !self.scripted {
+            return self.flow_date();
+        }
+        self.recorder.dates.pop_front().expect("recording: a Date.now() between frames that wasn't read")
     }
 
     /// As the fake logs it (`assetUrl`); answered when the recording says. In a flow, as the
@@ -2878,6 +2949,29 @@ fn logged_value(v: &UniformValue) -> Value {
 /// A uniform as the fake logs it: `[name, type, value]`.
 fn logged(u: &Uniform) -> Value {
     Value::array(vec![u.name.as_str().into(), u.ty.into(), logged_value(&u.value)])
+}
+
+impl RecordedNet {
+    fn flow_date(&self) -> f64 {
+        f64::from_bits(self.flow_date_bits.load(std::sync::atomic::Ordering::Relaxed))
+    }
+
+    /// Stop, before the frame: the clock what it set going read (`stopDateNow`), for the
+    /// recorder's takes finishing then.
+    pub fn stop_dates(&mut self, frame: &J) {
+        let before = frame["net"]["before"].as_array().map(Vec::as_slice).unwrap_or_default();
+        for e in before {
+            if let Some(reads) = e.get("stopDateNow").and_then(J::as_array) {
+                self.recorder.dates.extend(reads.iter().map(|t| t.as_f64().expect("a reading")));
+            }
+        }
+    }
+
+    /// What was done to `canvas` since it was last taken (fakeCanvas's `takeOps`).
+    fn take_canvas_log(&mut self, canvas: CanvasId) -> Value {
+        let c = self.canvases.get_mut(&canvas).expect("a canvas made here");
+        Value::array(std::mem::take(&mut c.log))
+    }
 }
 
 fn obj(pairs: Vec<(&str, Value)>) -> Value {

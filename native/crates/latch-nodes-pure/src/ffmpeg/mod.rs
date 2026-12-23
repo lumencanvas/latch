@@ -977,6 +977,10 @@ impl Ffmpeg {
 }
 
 impl Shared for Ffmpeg {
+    fn frame_start(&mut self, net: &mut dyn Net, _now_ms: f64) {
+        net.ffmpeg_frame_start();
+    }
+
     /// Stop: every node's state disposed (the engine stays, and the results kept by place).
     fn dispose_all(&mut self, net: &mut dyn Net) {
         for id in self.states.keys().cloned().collect::<Vec<_>>() {

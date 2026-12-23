@@ -225,6 +225,45 @@ export function takeOps(canvas: HTMLCanvasElement): CanvasOp[] {
   return ops
 }
 
+/**
+ * `texture` drawn over the whole of `canvas` at its size (the renderer's `blitToCanvas`), logged
+ * as a native node draws it: `['drawImage', texture, 0, 0, w, h]`.
+ */
+export function drawTexture(canvas: HTMLCanvasElement, texture: unknown): void {
+  const r = recordOf(canvas)
+  r.ops.push(['drawImage', texture, 0, 0, canvas.width, canvas.height])
+  r.holds = null
+}
+
+/**
+ * Where `toBlob`'s callbacks go (the encoder's task): the recorder's queue, which runs them as a
+ * later frame begins (fakeRecorder.ts). Without one, `toBlob` isn't recorded.
+ */
+let encoder: ((deliver: () => void) => void) | null = null
+export function setCanvasEncoder(queue: ((deliver: () => void) => void) | null): void {
+  encoder = queue
+}
+
+/**
+ * `toBlob(callback, 'image/png')` (Record Video's PNG sequence): read as `toDataURL` reads the
+ * canvas, now, and named as it names the read; the PNG's bytes are `canvas-read-<n>`. The callback
+ * runs as the encoder's task lands. A canvas with a side of 0 gives null, as in a browser.
+ */
+function toBlob(this: HTMLCanvasElement, callback: (b: Blob | null) => void, type?: unknown): void {
+  if (type !== 'image/png') unrecorded(`toBlob as ${String(type)}`)
+  if (!encoder) return unrecorded('toBlob (no encoder installed)')
+  let blob: Blob | null = null
+  if (this.width !== 0 && this.height !== 0) {
+    if (!reader) return unrecorded("a drawn canvas's pixels (no reader installed)")
+    const r = recordOf(this)
+    drawHeld(r, this)
+    const ops = r.ops
+    r.ops = []
+    blob = new Blob([`canvas-read-${reader(ops, [0, 0, this.width, this.height]).n}`], { type: 'image/png' })
+  }
+  encoder(() => callback(blob))
+}
+
 /** Mark `canvas` as holding `texture`'s picture (a readback into it). */
 export function holdTexture(canvas: HTMLCanvasElement, texture: unknown): void {
   recordOf(canvas).holds = texture
@@ -710,6 +749,8 @@ export function installFakeCanvas(read?: CanvasReader, scriptHooks?: ScriptCanva
   const getContext = Object.getOwnPropertyDescriptor(proto, 'getContext')!
   const dataURL = Object.getOwnPropertyDescriptor(proto, 'toDataURL')!
   Object.defineProperty(proto, 'toDataURL', { ...dataURL, value: toDataURL })
+  const blobOf = Object.getOwnPropertyDescriptor(proto, 'toBlob')!
+  Object.defineProperty(proto, 'toBlob', { ...blobOf, value: toBlob })
   const sizes = (['width', 'height'] as const).map((p) => [p, Object.getOwnPropertyDescriptor(proto, p)!] as const)
   Object.defineProperty(proto, 'getContext', {
     ...getContext,
@@ -746,6 +787,8 @@ export function installFakeCanvas(read?: CanvasReader, scriptHooks?: ScriptCanva
     Object.defineProperty(THREE.Texture.prototype, 'needsUpdate', flag)
     Object.defineProperty(proto, 'getContext', getContext)
     Object.defineProperty(proto, 'toDataURL', dataURL)
+    Object.defineProperty(proto, 'toBlob', blobOf)
+    encoder = null
     for (const [p, d] of sizes) Object.defineProperty(proto, p, d)
     Object.setPrototypeOf(FakeImageData.prototype, imageDataBase)
   }

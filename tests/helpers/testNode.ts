@@ -33,12 +33,42 @@ export interface RunNodeOptions {
   companion?: Companion
   /** The node's actions the caller ran just before this frame, recorded with it (VectorFrame.actions). */
   actions?: string[]
+  /**
+   * What those actions read (`watchActions`): recorded ahead of the call's own readings, as a
+   * native node takes its presses first in the frame.
+   */
+  actionReadings?: Readings
   /** The caller stopped and played again just before this frame (VectorFrame.stopped). */
   stopped?: boolean
   /** The node's output ports with a wire (`ctx.connectedOutputs`; VectorFrame.wired). */
   wired?: string[]
   /** The engine's frame hooks run around the call (VectorFrame.hooks). */
   hooks?: boolean
+}
+
+/** Clock readings and `Math.random` draws, in order. */
+export interface Readings {
+  draws: number[]
+  dateNow: number[]
+  perfNow: number[]
+}
+
+/**
+ * Run a node's button action (`fn`) as its frame's recording watches the node: what it reads goes
+ * with the frame (`actionReadings`). What it throws is swallowed, as the node's face shows it.
+ */
+export async function watchActions(fn: () => unknown): Promise<Readings | undefined> {
+  const rec = vectors()
+  if (!rec) {
+    try {
+      await fn()
+    } catch {
+      // Shown on the button (nodeActions.ts), not on the node.
+    }
+    return undefined
+  }
+  const r = await rec.watch(async () => fn())
+  return { draws: r.draws, dateNow: r.dateNow, perfNow: r.perfNow }
 }
 
 /** A node run just before the recorded one in its frame, feeding it: the CONDUYT Board for a pin node. */
@@ -121,7 +151,8 @@ async function runOnce(spec: NodeSpec, opts: RunNodeOptions): Promise<Map<string
   const presses = pendingPresses(nodeId)
   const encodedInputs = rec.encodeInputs(spec.definition.id, nodeId, opts.inputs)
   const r = await rec.watch(() => spec.executor(ctx))
-  const base = { companion: opts.companion, inputs: opts.inputs, encodedInputs, controls: opts.controls, deltaTime, totalTime, frameCount, draws: r.draws, dateNow: r.dateNow, perfNow: r.perfNow, presses, actions: opts.actions, stopped: opts.stopped, wired: opts.wired, hooks: opts.hooks }
+  const pre = opts.actionReadings
+  const base = { companion: opts.companion, inputs: opts.inputs, encodedInputs, controls: opts.controls, deltaTime, totalTime, frameCount, draws: [...(pre?.draws ?? []), ...r.draws], dateNow: [...(pre?.dateNow ?? []), ...r.dateNow], perfNow: [...(pre?.perfNow ?? []), ...r.perfNow], presses, actions: opts.actions, stopped: opts.stopped, wired: opts.wired, hooks: opts.hooks }
   if ('error' in r) {
     rec.record(spec.definition.id, nodeId, { ...base, error: r.error })
     throw r.error

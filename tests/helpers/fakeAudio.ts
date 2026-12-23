@@ -905,7 +905,19 @@ const STREAM = Symbol('latch.stream')
 
 /** A `MediaStream` of the fake's (to `instanceof`): the node whose sound it carries. */
 function fakeStream(node: string): MediaStream {
-  return Object.assign(Object.create(MediaStream.prototype), { [STREAM]: node }) as MediaStream
+  // Its one audio track (a recorder's), naming the stream's node.
+  const track = { kind: 'audio', [STREAM]: node, stop() {} }
+  return Object.assign(Object.create(MediaStream.prototype), {
+    [STREAM]: node,
+    getAudioTracks: () => [track],
+    getVideoTracks: () => [],
+    getTracks: () => [track],
+  }) as MediaStream
+}
+
+/** The node a fake stream's audio track carries, or null for any other track. */
+export function trackNode(track: unknown): string | null {
+  return (track as { [STREAM]?: string } | null)?.[STREAM] ?? null
 }
 
 /**

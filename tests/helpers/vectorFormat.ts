@@ -370,6 +370,19 @@ export type NetEvent =
    * `Date.now()` readings of what they set going (a zip's times), when there were any.
    */
   | { ffLanded: number; dateNow?: number[] }
+  /**
+   * The recorder (tests/helpers/fakeRecorder.ts), each sticky: the types MediaRecorder takes
+   * (Chrome 150's until set), and the next recorder made throwing this `NotSupportedError`.
+   */
+  | { recTypes: string[] }
+  | { recFail: string | null }
+  /**
+   * Logged, not scripted: how many of the recorder's files (a take's, a frame's PNG) landed as the
+   * frame began, and the `Date.now()` readings of what they set going, when there were any.
+   */
+  | { recLanded: number; dateNow?: number[] }
+  /** Logged, not scripted: the `Date.now()` readings of what Stop set going (a take finished), when there were any. */
+  | { stopDateNow: number[] }
   /** A `deviceorientation` event on the window: its angles (null where unknown) and Safari's compass heading. */
   | { deviceOrientation: { alpha: number | null; beta: number | null; gamma: number | null; webkitCompassHeading?: number } }
   /** A `devicemotion` event on the window: each of its readings an `{ x, y, z }` / `{ alpha, beta, gamma }`, or null. */
@@ -545,6 +558,15 @@ export type NetCall =
   | ['ffList', number, string]
   | ['ffRead', number, string]
   | ['ffDelete', number, string]
+  /**
+   * A recorder made (fakeRecorder.ts): the take's number, then the type and video bit rate it was
+   * asked for (null where not), its canvas's frame rate, size and what was drawn on it since it
+   * was last taken (null with no canvas), and its audio tracks' nodes. Then `stop()`, with what
+   * was drawn on the canvas during the take, and whether a button's action stopped it (its file
+   * then comes at once, not as the next frame begins).
+   */
+  | ['recStart', number, { mime: string | null; bps: number | null; video: { fps: number | null; w: number; h: number; ops: unknown[] } | null; audio: string[] }]
+  | ['recStop', number, unknown[] | null, boolean]
   /** `navigator.geolocation.watchPosition(…, options)`: the watch's id, then `enableHighAccuracy`, `maximumAge` and `timeout`. */
   | ['geoWatch', number, boolean, number | null, number | null]
   /** `navigator.geolocation.clearWatch(id)`. */

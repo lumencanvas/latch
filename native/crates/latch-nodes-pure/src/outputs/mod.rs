@@ -4,10 +4,12 @@
 
 use latch_core::registry::Ported;
 
+pub mod capture;
 pub mod dmx;
 pub mod dmx_fixture;
 pub mod dmx_out;
 pub mod file_save;
+pub mod record_video;
 
 /// This category's nodes, file by file.
-pub const NODES: &[&[Ported]] = &[dmx_fixture::NODES, dmx_out::NODES, file_save::NODES];
+pub const NODES: &[&[Ported]] = &[dmx_fixture::NODES, dmx_out::NODES, file_save::NODES, record_video::NODES];

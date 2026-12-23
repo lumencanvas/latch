@@ -8,6 +8,7 @@ pub mod files;
 pub mod live2d;
 pub mod mediapipe;
 pub mod net;
+pub mod recorder;
 
 use latch_value::Value;
 use std::path::PathBuf;

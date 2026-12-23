@@ -59,6 +59,8 @@ fn replay_flows() {
         net.site = Some(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../public"));
         net.flow_scene();
         let store_settled = std::sync::Arc::clone(&net.flow_store_settled);
+        let flow_date = std::sync::Arc::clone(&net.flow_date_bits);
+        let date_origin = rec["dateOrigin"].as_f64().unwrap_or(0.0);
         engine.set_net(Box::new(net));
         if let Some(origin) = rec["dateOrigin"].as_f64() {
             engine.set_clock(Box::new(FlowClock {
@@ -82,6 +84,9 @@ fn replay_flows() {
         engine.set_random(Box::new(SharedDraws(Arc::clone(&draws))));
         for (fi, frame) in frames.iter().enumerate() {
             *draws.lock().unwrap() = RecordedDraws::new(&frame["random"]);
+            // `Date.now()` as the frame begins: what lands then reads it.
+            let at = (date_origin + frame["now"].as_f64().unwrap()).floor();
+            flow_date.store(at.to_bits(), std::sync::atomic::Ordering::Relaxed);
             // Store reads the recorder's (absent) database has failed by this frame.
             if let Some(n) = frame["storeSettled"].as_u64() {
                 store_settled.store(n as usize, std::sync::atomic::Ordering::Relaxed);

@@ -33,6 +33,7 @@ import { FakeLive2D } from './fakeLive2D'
 import { isSampleId, sampleById, sampleUrl } from '@/services/assets/samples'
 import type { PointerState } from '@/services/input/pointer'
 import { FakeFfmpeg } from './fakeFfmpeg'
+import { FakeRecorder } from './fakeRecorder'
 
 /** `initialState()` of services/input/pointer.ts: a pointer never moved. */
 const blankPointer = (): PointerState => ({
@@ -247,6 +248,8 @@ export class FakeNet {
   }
   /** ffmpeg.wasm (tests/helpers/fakeFfmpeg.ts): what `new FFmpeg()` gives while installed. */
   readonly ffmpeg = new FakeFfmpeg((call) => this.calls.push(call))
+  /** MediaRecorder, canvas capture and `toBlob` (tests/helpers/fakeRecorder.ts), once installed. */
+  readonly recorder = new FakeRecorder((call) => this.calls.push(call))
   readonly live2d = new FakeLive2D((call) => this.calls.push(call))
   /** Stream Decks (`@elgato-stream-deck/webhid` while a vector test mocks it in). */
   readonly decks = new FakeDecks((call) => this.calls.push(call))
@@ -502,6 +505,25 @@ export class FakeNet {
         Date.now = now
       }
     }
+    // Recordings stopped and frames encoded in earlier frames: their files land, and what they
+    // set going (a take's file named and saved, a frame added to the zip) is done before this
+    // frame. The clock they read is logged with them, as no node is running.
+    if (this.recorder.waiting) {
+      const now = Date.now
+      const dateNow: number[] = []
+      Date.now = () => {
+        const t = now()
+        dateNow.push(t)
+        return t
+      }
+      try {
+        const recLanded = this.recorder.land()
+        await settle()
+        this.before.push(dateNow.length ? { recLanded, dateNow } : { recLanded })
+      } finally {
+        Date.now = now
+      }
+    }
     // The Live2D models asked for in the last frame, set up: what waited on them is done before this one.
     if (this.live2d.waiting) {
       const l2dLanded = this.live2d.land()
@@ -600,8 +622,8 @@ export class FakeNet {
         this.blobs.set(e.blob[0], new Blob([new Uint8Array(e.blob[2])], { type: e.blob[1] }))
         continue
       }
-      // ffmpeg.wasm's script: facts the replay needs.
-      if (this.ffmpeg.script(e)) {
+      // ffmpeg.wasm's and the recorder's script: facts the replay needs.
+      if (this.ffmpeg.script(e) || this.recorder.script(e)) {
         this.before.push(e)
         continue
       }
@@ -1174,6 +1196,11 @@ export class FakeNet {
     })
   }
 
+  /** An event the runner logs with the frame (the clock Stop read). */
+  note(e: NetEvent): void {
+    this.before.push(e)
+  }
+
   /** The traffic since the last take: the recorder's, once a frame. */
   take(): { before: NetEvent[]; calls: NetCall[] } {
     if (this.unread.size) throw new Error("a file's bytes were taken before they were read")
@@ -1200,6 +1227,7 @@ export class FakeNet {
     this.mp.reset()
     this.ai.reset()
     this.ffmpeg.reset()
+    this.recorder.reset()
     this.blobs.clear()
     this.blobLists.clear()
     this.live2d.reset()

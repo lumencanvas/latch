@@ -71,6 +71,12 @@ import { FakeThree } from '../../helpers/fakeThree'
 import { response, settle } from '../../helpers/fakeNet'
 import { FakeAi } from '../../helpers/fakeAi'
 import { FakeLive2D } from '../../helpers/fakeLive2D'
+import { FakeFfmpeg } from '../../helpers/fakeFfmpeg'
+import { FakeRecorder } from '../../helpers/fakeRecorder'
+import { FakeFiles } from '../../helpers/fakeFiles'
+import { __resetEngineForTest, __setCoreFetchForTest } from '@/services/media/ffmpeg'
+import { __resetFfmpegRunsForTest } from '@/registry/ffmpeg/shared'
+import { setSaveFile } from '@/services/capture/recorder'
 import type { FlowFrame, FlowVectorFile, RecordedStep, ScriptStep } from '../../helpers/vectorFormat'
 import { installBlobBytes } from '../../helpers/fakeBlob'
 
@@ -79,6 +85,13 @@ const cvHold = vi.hoisted(() => ({ cv: undefined as unknown }))
 const mpHold = vi.hoisted(() => ({ mp: undefined as unknown }))
 const aiHold = vi.hoisted(() => ({ ai: undefined as unknown }))
 const l2dHold = vi.hoisted(() => ({ live2d: undefined as unknown as FakeLive2D }))
+// ffmpeg.wasm (tests/helpers/fakeFfmpeg.ts): each flow's own, its log not kept.
+const ffHold = vi.hoisted(() => ({ ff: undefined as unknown as FakeFfmpeg }))
+vi.mock('@ffmpeg/ffmpeg', () => ({
+  FFmpeg: function FFmpeg() {
+    return ffHold.ff.make()
+  },
+}))
 // three.js itself, its WebGLRenderer faked (tests/helpers/fakeThree.ts) as the grid has it: the
 // app's ThreeRenderer runs on real scenes, and each flow numbers its draws from 1, as a native
 // run's host does (its log isn't kept: a flow's outputs are what's compared).
@@ -379,6 +392,12 @@ function flowsToRecord(): Array<{ name: string; source: string; doc: FlowFile; f
  * once, have them by the next frame, as a native run does.
  */
 const MODEL_NODES = new Set(['gltf-loader', 'splat-3d', 'avatar', 'avatar-motion'])
+/**
+ * FFmpeg's and the recorder's nodes: what a run sets going (the core fetched, a file read) gets as
+ * far as it can before the next node runs, as in their stories; the host's answers land as frames
+ * begin.
+ */
+const MEDIA_NODES = new Set(['ffmpeg-probe', 'ffmpeg-convert', 'ffmpeg-trim', 'ffmpeg-extract-frames', 'ffmpeg-frames-to-video', 'record-video'])
 
 /**
  * A file three's loaders fetch: one of the site's (public/), or a 404; a `data:` one (a glTF's
@@ -432,6 +451,16 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
   // Pictures: a flow scripts none, so a load never settles (here and in the replay).
   const images = new FakeImages(() => {})
   installFakeImage(() => images)
+  // Recording (tests/helpers/fakeRecorder.ts): a take's file and a frame's PNG land as the next
+  // frame begins. A download goes nowhere (the replay's host saves nothing either).
+  const flowRec = new FakeRecorder(() => {})
+  flowRec.install()
+  // Blob URLs named as the stories name them (fakeFiles.ts), counted from 1 for each flow as a
+  // native run's host counts them.
+  const flowFiles = new FakeFiles(() => {}, async () => {})
+  setSaveFile(() => {})
+  // FFmpeg's core is the app's to fetch: a URL at once, as the stories have it.
+  beforeAll(() => __setCoreFetchForTest(async () => 'blob:core'))
   it.each(flowsToRecord())('$name', async ({ name, source, doc, frames: frameCount }) => {
     setActivePinia(createPinia())
     const store = useNodesStore()
@@ -483,6 +512,13 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
       (await import('@/registry/audio/bellows-singer/singerManager')).__resetSingersForTest()
     }
 
+    // A fresh page's recorder and FFmpeg: nothing loaded, no runs kept, takes counted from 1.
+    flowRec.reset()
+    flowFiles.reset()
+    flowFiles.install()
+    ffHold.ff = new FakeFfmpeg(() => {})
+    __resetEngineForTest()
+    __resetFfmpegRunsForTest()
     // A fresh AI service: its requests count from 1, as a native run's do.
     const flowAi = new FakeAi(() => {})
     l2dHold.live2d = new FakeLive2D(() => {})
@@ -576,7 +612,7 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
     await prepareNodes(flows.flatMap((f) => f.nodes.map((n) => n.data?.nodeType as string | undefined)))
     try {
       for (const [type, fn] of Object.entries(builtinExecutors)) {
-        engine.registerExecutor(type, AUDIO_NODES.has(type) || MODEL_NODES.has(type) ? async (ctx) => {
+        engine.registerExecutor(type, AUDIO_NODES.has(type) || MODEL_NODES.has(type) || MEDIA_NODES.has(type) ? async (ctx) => {
           const out = await fn(ctx)
           await settle()
           return out
@@ -634,6 +670,16 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
         // The AI worker's answers to the last frame, read at this frame's time.
         if (flowAi.land()) for (let i = 0; i < 20; i++) await Promise.resolve()
         if (l2dHold.live2d.land()) for (let i = 0; i < 20; i++) await Promise.resolve()
+        // ffmpeg.wasm's answers, then the recorder's files: what they set going (a run's next
+        // step, a take named and kept) is done before this frame.
+        if (ffHold.ff.waiting) {
+          ffHold.ff.land()
+          await settle()
+        }
+        if (flowRec.waiting) {
+          flowRec.land()
+          await settle()
+        }
         setCameraClock(clock / 1000)
         await engine.executeFrame()
         // LATCH's own worklet modules finish loading after the frame (fakeAudio.ts).
@@ -665,6 +711,7 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
         JSON.stringify({ format: VECTOR_FORMAT, name, source, doc, dateOrigin: DATE_ORIGIN, timeZone, locale, frames } satisfies FlowVectorFile),
       )
     } finally {
+      flowFiles.reset()
       unwatch()
       unwatchPorts()
       engine.stop()

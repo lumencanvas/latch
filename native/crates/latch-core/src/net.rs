@@ -17,6 +17,7 @@ use std::sync::Arc;
 
 use latch_value::{Map, Value};
 
+use crate::canvas::CanvasId;
 use crate::shared::Shared;
 
 /// The audio a file decodes to (`decodeAudioData`'s `AudioBuffer`): one array a channel, at
@@ -218,9 +219,46 @@ pub trait Net: Send {
     fn ffmpeg_progress(&mut self) -> Vec<f64> {
         Vec::new()
     }
+    /// A frame begins (before any node runs): a host that answers as frames begin lands what's due.
+    fn ffmpeg_frame_start(&mut self) {}
     /// `Date.now()` as what an answer set going reads it, between frames (a zip's times): the
     /// recording's readings in a replay, the wall clock live.
     fn ffmpeg_date_between_frames(&mut self) -> f64 {
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_millis() as f64)
+    }
+
+    // ── Recording (services/capture/recorder.ts, pngSequence.ts; MediaRecorder in the app) ──────
+    //
+    // A take records a canvas the node draws on (Record Video's) and audio streams (each a
+    // `MediaStreamDestination` of the graph, [`Net::audio_new`]); its file comes once it's stopped,
+    // as a later frame begins (as the browser's `stop` event is a task), or at once for a button
+    // that waits for it. A PNG of a canvas (`toBlob`) comes the same way.
+
+    /// `new MediaRecorder(stream, { mimeType, videoBitsPerSecond })`, then `start(1000)`: the take
+    /// and the type it records in (`pickMime`'s: the first of the host's that it takes, or ''
+    /// for its own), or what it threw.
+    fn record_start(&mut self, _ask: &RecordAsk<'_>) -> Result<(Ticket, String), String> {
+        Err(NO_RECORDER.into())
+    }
+    /// `recorder.stop()`: a ticket for the take's file; `now` when a button's action waits for it.
+    fn record_stop(&mut self, take: Ticket, _now: bool) -> Ticket {
+        take
+    }
+    /// `canvas.toBlob(cb, 'image/png')` of a `width` × `height` canvas: a ticket for its PNG.
+    fn record_png(&mut self, _canvas: CanvasId, _width: f64, _height: f64) -> Ticket {
+        0
+    }
+    /// What a ticket gave, once it's here: a take's file (the Blob `record()` makes of its parts,
+    /// typed as the recorder was, else as `video/webm`), or a PNG (`None`: the canvas had a side of
+    /// 0, which `toBlob` answers with null).
+    fn record_answer(&mut self, _ticket: Ticket) -> Option<Option<Arc<latch_value::Blob>>> {
+        None
+    }
+    /// A frame begins (before any node runs): a host that answers as frames begin lands what's due.
+    fn record_frame_start(&mut self) {}
+    /// `Date.now()` as what a file that came set going reads it, between frames (its name, a
+    /// zip's times): the recording's readings in a replay, the wall clock live.
+    fn record_date_between_frames(&mut self) -> f64 {
         std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_millis() as f64)
     }
 
@@ -1733,6 +1771,18 @@ pub trait Connection {
 pub type Listener = u64;
 /// A publish, numbered by the host.
 pub type Ticket = u64;
+
+/// What a take records (`startRecording`): a canvas captured at a frame rate (`captureStream(fps)`),
+/// with its size as the take begins; the audio streams; and the video bit rate asked for. With no
+/// canvas the take is audio only, of the audio types.
+pub struct RecordAsk<'a> {
+    pub canvas: Option<(CanvasId, f64, f64, f64)>,
+    pub audio: &'a [String],
+    pub video_bits: Option<f64>,
+}
+
+/// What a host with no recorder throws (@hackbuild/media's `record()` with no `MediaRecorder`).
+pub const NO_RECORDER: &str = "no MediaRecorder in this browser. recording is off.";
 
 /// How a read of Store's table went ([`Net::store_got`]).
 #[derive(Debug, Clone, PartialEq)]

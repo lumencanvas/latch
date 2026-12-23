@@ -20,7 +20,7 @@
 import { afterAll, beforeAll, describe, it, vi } from 'vitest'
 import { BleAdapter } from '@/services/connections/adapters/BleAdapter'
 import type { NodeSpec } from '@/engine/defineNode'
-import { runNode, freshNodeState, stopNodes } from '../../helpers/testNode'
+import { runNode, freshNodeState, stopNodes, watchActions, type Readings } from '../../helpers/testNode'
 import { collectedLifecycles } from '@/engine/nodeState'
 import { type FakeNet, installFakeNet, settle } from '../../helpers/fakeNet'
 import { landWorkletModules } from '../../helpers/fakeAudio'
@@ -459,6 +459,7 @@ describe.skipIf(!recorder)('network stories', () => {
   installFakeVideo()
   installFakeImage(() => fake.images)
   fake.audio.install()
+  fake.recorder.install()
   output.fake = fake
   beforeAll(() => fake.cv.prepare(), 120_000)
   // FFmpeg's core is the app's to fetch, not a story's: a URL at once (revoked unlogged).
@@ -604,8 +605,22 @@ describe.skipIf(!recorder)('network stories', () => {
             fake.audio.tickClocks()
             if (step.stop) {
               await settle()
-              stopNodes()
-              await settle()
+              // What Stop sets going reads the frame's clock (a take finished and named), logged
+              // as no node is running.
+              const now = Date.now
+              const stopDateNow: number[] = []
+              Date.now = () => {
+                const t = now()
+                stopDateNow.push(t)
+                return t
+              }
+              try {
+                stopNodes()
+                await settle()
+              } finally {
+                Date.now = now
+              }
+              if (stopDateNow.length) fake.note({ stopDateNow })
             }
             await fake.apply(step.net ?? [])
             if (MODEL_NODES.has(id)) await settle()
@@ -615,15 +630,18 @@ describe.skipIf(!recorder)('network stories', () => {
             const button = step.action ?? (spec.actions?.choose ? 'choose' : 'open')
             const pressed = step.choose || step.action !== undefined
             const actions = pressed && spec.actions?.[button] ? [button] : undefined
+            let actionReadings: Readings | undefined
             if (pressed) {
-              // The runner awaits the action, so what it awaits settles at once (a Stream Deck's calls).
+              // The runner awaits the action, so what it awaits settles at once (a Stream Deck's
+              // calls, a take's file). One that fails shows it on its button (nodeActions.ts), not
+              // on the node. What it reads is the frame's.
               fake.decks.acting = true
+              fake.recorder.acting = true
               try {
-                await spec.actions?.[button]?.(nodeId, step.controls ?? {})
-              } catch {
-                // One that fails shows it on its button (nodeActions.ts), not on the node.
+                actionReadings = await watchActions(() => spec.actions?.[button]?.(nodeId, step.controls ?? {}))
               } finally {
                 fake.decks.acting = false
+                fake.recorder.acting = false
               }
             }
             if (step.board && !boardChosen) {
@@ -664,7 +682,7 @@ describe.skipIf(!recorder)('network stories', () => {
             try {
               nodeThrew = true
               if (frameHooks) for (const l of collectedLifecycles()) l.beginFrame?.()
-              await runNode(run, { inputs, controls: step.controls, deltaTime: dt, totalTime: t, frameCount: frame, perfNow, dateNow: step.dateNow, nodeId, actions, stopped: step.stop, wired: step.wired, companion, hooks: frameHooks })
+              await runNode(run, { inputs, controls: step.controls, deltaTime: dt, totalTime: t, frameCount: frame, perfNow, dateNow: step.dateNow, nodeId, actions, actionReadings, stopped: step.stop, wired: step.wired, companion, hooks: frameHooks })
               if (frameHooks) for (const l of collectedLifecycles()) l.endFrame?.()
               nodeThrew = false
             } finally {
