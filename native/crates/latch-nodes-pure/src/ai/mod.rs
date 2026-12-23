@@ -9,6 +9,7 @@ pub mod audio_buffer;
 pub mod depth;
 pub mod detect;
 pub mod eeg_classify;
+pub mod image_models;
 pub mod infer;
 pub mod mediapipe_audio;
 pub mod mediapipe_face;
@@ -31,4 +32,5 @@ pub const NODES: &[&[Ported]] = &[
     depth::NODES,
     detect::NODES,
     text_models::NODES,
+    image_models::NODES,
 ];

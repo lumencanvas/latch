@@ -114,7 +114,7 @@ vi.mock('@/registry/characters/live2d/runtime', () => ({
 vi.mock('@/services/ai/AIInference', async (importOriginal) => {
   const real = await importOriginal<Record<string, unknown>>()
   const service = real.aiInference as Record<string | symbol, unknown>
-  const faked = new Set<string | symbol>(['isModelLoaded', 'getModelInfo', 'estimateDepth', 'detectYolo', 'detectObjects', 'analyzeSentiment', 'generateText'])
+  const faked = new Set<string | symbol>(['isModelLoaded', 'getModelInfo', 'estimateDepth', 'detectYolo', 'detectObjects', 'analyzeSentiment', 'generateText', 'extractFeatures', 'text2text', 'classifyImage'])
   return {
     ...real,
     aiInference: new Proxy(

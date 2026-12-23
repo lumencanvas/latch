@@ -87,6 +87,12 @@ impl LiveCadence {
         false
     }
 
+    /// A press that came before the model was loaded, kept for the first idle frame
+    /// (`imageForInference`'s `_trigQueued`).
+    pub fn queue(&mut self) {
+        self.trig_queued = true;
+    }
+
     /// `liveRunDue(nodeId, frameDue, deltaTime, now)`.
     pub fn due(&mut self, frame_due: bool, delta_time: f64, now: f64) -> bool {
         let prev = self.live_dt.unwrap_or(delta_time);
@@ -160,8 +166,8 @@ pub struct AiModule {
     cache: HashMap<String, Cached>,
     pub(super) pending: HashSet<String>,
     pub(super) disposed: HashSet<String>,
-    /// `runModelInference`'s operations in flight: the node, and its answer's ticket.
-    pub(super) inferring: Vec<(String, Ticket)>,
+    /// `runModelInference`'s operations in flight: the node, its answer's ticket, and which call.
+    pub(super) inferring: Vec<(String, Ticket, super::infer::Via)>,
     states: HashMap<String, DepthState>,
     asked: Vec<Asked>,
     pub(crate) detect: super::detect::DetectModule,

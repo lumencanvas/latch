@@ -1,5 +1,6 @@
-//! The one-shot text models on the AI service (registry/ai/sentiment-analysis,
-//! registry/ai/text-generation): each a worker call through `runModelInference` ([`super::infer`]).
+//! The one-shot text models on the AI service (registry/ai/sentiment-analysis, text-generation,
+//! feature-extraction, text-transformation): each a worker call through `runModelInference`
+//! ([`super::infer`]).
 
 use super::infer::{self, Ask};
 use latch_core::registry::Ported;
@@ -7,8 +8,12 @@ use latch_core::{Ctx, Node, NodeError, Outputs};
 use latch_value::Value;
 use latch_value::number::js_trim;
 
-pub const NODES: &[Ported] =
-    &[Ported::new::<Sentiment>("sentiment-analysis"), Ported::new::<TextGeneration>("text-generation")];
+pub const NODES: &[Ported] = &[
+    Ported::new::<Sentiment>("sentiment-analysis"),
+    Ported::new::<TextGeneration>("text-generation"),
+    Ported::new::<FeatureExtraction>("feature-extraction"),
+    Ported::new::<TextTransformation>("text-transformation"),
+];
 
 /// `x.toLowerCase()` of a value that should be text, or the TypeError calling it throws.
 fn lower(v: &Value, what: &str) -> Result<String, NodeError> {
@@ -54,9 +59,15 @@ impl Node for Sentiment {
         let should_run = !blank && (fired || text_changed);
 
         let mut out = Outputs::new();
-        let ask =
-            Ask { node: &id, model: &model, task: "sentiment-analysis", method: "analyzeSentiment", not_loaded: None };
-        let outcome = infer::run(module, net, &mut out, &ask, should_run, || vec![Value::Str(text.clone())]);
+        let ask = Ask { node: &id, model: &model, task: "sentiment-analysis", not_loaded: None };
+        let outcome = infer::run(
+            module,
+            net,
+            &mut out,
+            &ask,
+            should_run,
+            infer::worker(&ask, "analyzeSentiment", || vec![Value::Str(text.clone())]),
+        );
         if outcome.started {
             module.cached(&id).last_text = Some(text.clone());
         }
@@ -137,13 +148,20 @@ impl Node for TextGeneration {
         let triggered = module.trigger_fired(&id, &trigger);
         let should_run = triggered && !trimmed(&prompt)?.is_empty();
         let mut out = Outputs::new();
-        let ask = Ask { node: &id, model: &model, task: "text-generation", method: "generateText", not_loaded: None };
-        let outcome = infer::run(module, net, &mut out, &ask, should_run, || {
-            let mut options = latch_value::Map::new();
-            options.insert("maxLength".into(), max_tokens);
-            options.insert("temperature".into(), temperature);
-            vec![prompt.clone(), Value::Object(options.into())]
-        });
+        let ask = Ask { node: &id, model: &model, task: "text-generation", not_loaded: None };
+        let outcome = infer::run(
+            module,
+            net,
+            &mut out,
+            &ask,
+            should_run,
+            infer::worker(&ask, "generateText", || {
+                let mut options = latch_value::Map::new();
+                options.insert("maxLength".into(), max_tokens);
+                options.insert("temperature".into(), temperature);
+                vec![prompt.clone(), Value::Object(options.into())]
+            }),
+        );
         // An explicit empty-prompt trigger clears the text; otherwise the latest generation.
         let text = if triggered && trimmed(&prompt)?.is_empty() {
             Value::Str(String::new())
@@ -151,6 +169,115 @@ impl Node for TextGeneration {
             or(&outcome.result.unwrap_or(Value::Undefined), Value::Str(String::new()))
         };
         out.insert("text".into(), text);
+        Ok(out)
+    }
+}
+
+/// `featureExtractionExecutor`: the text's embedding, run as Sentiment runs.
+#[derive(Default)]
+pub struct FeatureExtraction;
+
+impl Node for FeatureExtraction {
+    fn run(&mut self, ctx: &mut Ctx<'_>) -> Result<Outputs, NodeError> {
+        let id = ctx.node_id.to_owned();
+        let text = ctx.str("text", "");
+        let trigger = ctx.input("trigger").clone();
+        let model = infer::model_id(ctx);
+        let (module, net) = infer::module(ctx, "feature-extraction")?;
+
+        let text_changed = text != module.cached(&id).last_text.clone().unwrap_or_default();
+        let fired = module.trigger_fired(&id, &trigger);
+        let blank = js_trim(&text).is_empty();
+        let should_run = !blank && (fired || text_changed);
+
+        let mut out = Outputs::new();
+        let ask = Ask { node: &id, model: &model, task: "feature-extraction", not_loaded: None };
+        let outcome = infer::run(
+            module,
+            net,
+            &mut out,
+            &ask,
+            should_run,
+            infer::worker(&ask, "extractFeatures", || vec![Value::Str(text.clone())]),
+        );
+        if outcome.started {
+            module.cached(&id).last_text = Some(text.clone());
+        }
+        // Empty or blank text clears the embedding; otherwise the latest.
+        let embedding = if blank {
+            Value::array(Vec::new())
+        } else {
+            or(&outcome.result.unwrap_or(Value::Undefined), Value::array(Vec::new()))
+        };
+        let dimensions = match &embedding {
+            Value::Array(a) => Value::Num(a.len() as f64),
+            Value::F32(f) => Value::Num(f.len() as f64),
+            Value::Str(s) => Value::Num(s.encode_utf16().count() as f64),
+            _ => Value::Undefined,
+        };
+        out.insert("embedding".into(), embedding);
+        out.insert("dimensions".into(), dimensions);
+        Ok(out)
+    }
+}
+
+/// `textTransformationExecutor`: summarize, translate or paraphrase on a T5-style model.
+#[derive(Default)]
+pub struct TextTransformation;
+
+/// `asText(v)`: text, a number or a boolean as text; anything else none.
+fn as_text(v: &Value) -> String {
+    match v {
+        Value::Str(s) => s.clone(),
+        Value::Num(n) => latch_value::number::number_to_string(*n),
+        Value::Bool(b) => b.to_string(),
+        _ => String::new(),
+    }
+}
+
+impl Node for TextTransformation {
+    fn run(&mut self, ctx: &mut Ctx<'_>) -> Result<Outputs, NodeError> {
+        let id = ctx.node_id.to_owned();
+        let trigger = ctx.input("trigger").clone();
+        let mut text = as_text(ctx.input("text"));
+        if text.is_empty() {
+            text = as_text(ctx.control("text"));
+        }
+        let task = or(ctx.control("task"), Value::Str("summarize".into()));
+        let max_tokens = or(ctx.control("maxTokens"), Value::Num(100.0));
+        let prompt = match &task {
+            Value::Str(t) if t == "summarize" => format!("summarize: {text}"),
+            Value::Str(t) if t == "translate" => format!("translate English to French: {text}"),
+            Value::Str(t) if t == "paraphrase" => format!("paraphrase: {text}"),
+            _ => text.clone(),
+        };
+        let model = infer::model_id(ctx);
+        let (module, net) = infer::module(ctx, "text-transformation")?;
+
+        // Only on an explicit trigger carrying non-empty text.
+        let triggered = module.trigger_fired(&id, &trigger);
+        let blank = js_trim(&text).is_empty();
+        let should_run = triggered && !blank;
+        let mut out = Outputs::new();
+        let ask = Ask { node: &id, model: &model, task: "text2text-generation", not_loaded: None };
+        let outcome = infer::run(
+            module,
+            net,
+            &mut out,
+            &ask,
+            should_run,
+            infer::worker(&ask, "text2text", || {
+                let mut options = latch_value::Map::new();
+                options.insert("maxLength".into(), max_tokens);
+                vec![Value::Str(prompt.clone()), Value::Object(options.into())]
+            }),
+        );
+        let result = if blank {
+            Value::Str(String::new())
+        } else {
+            or(&outcome.result.unwrap_or(Value::Undefined), Value::Str(String::new()))
+        };
+        out.insert("result".into(), result);
         Ok(out)
     }
 }

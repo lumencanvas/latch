@@ -6,16 +6,22 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
-## 2026-12-23: Sentiment and Text Generate native (branch `rust-rework`)
+## 2026-12-23: Sentiment, Text Generate and four more one-shot models native (branch `rust-rework`)
 
-**State.** 377 of 408 node types native, 106 of 111 shipped flows replay exactly (LLM Poem is new).
+**State.** 381 of 408 node types native, 106 of 111 shipped flows replay exactly (LLM Poem is new).
 Next by flows: VLA, Speech Recognition (with Sentiment it completes Sing It Back), FFmpeg Probe.
+Feature Extraction, Text Transform, Image Classification and Object Detection (the one-shot one)
+came along on the same run (no flow uses them alone). Image Captioning and VLA wait on their AI
+Endpoint path: `askEndpoint` sends a JPEG (`toDataURL('image/jpeg')`, which the recorders' canvas
+doesn't model yet) to the endpoint's `ask`, which the fake connection doesn't have.
 
 `runModelInference` (registry/ai/shared.ts) is native (`latch-nodes-pure/src/ai/infer.rs`) on the
 shared AI module: the model gate (asked for, never loaded), Loading while a run is out, the
 answer or error kept, Done pulsing once, the trigger queued while busy. A run is one host call,
 `Net::ai_infer(task, model, method, args)` with `ai_infer_answer`, the worker's own message shape,
-so the other one-shot models (captioning, classification, translation…) need only their node.
+so the other one-shot models need only their node. A picture goes as `{image, width, height}`
+(its texture, or the read of a video), logged by the texture as the fake logs it; Object Detection
+runs on the existing `ai_detect` (`Via::Detect`), the shared run polling the call it went out on.
 `Net::ai_model_progress` gives the Progress output (0 in the recorders, whose fake has none).
 FakeAi answers `analyzeSentiment` and `generateText` with a story's `aiAnswer` or `aiInferFail`
 (no noise answer: a story that asks without one is wrong). Sabotaging Done's read-once fails 34

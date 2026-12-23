@@ -1510,7 +1510,21 @@ impl Net for RecordedNet {
     }
 
     fn ai_infer(&mut self, task: &str, model: &str, method: &str, args: &[Value]) -> Ticket {
-        let (ticket, call) = self.ai.infer(task, model, method, args);
+        // A picture is logged by the texture it holds (or its read), as the fake logs it.
+        let args: Vec<Value> = args
+            .iter()
+            .map(|a| match a {
+                Value::Object(o) if matches!(o.get("image"), Some(Value::Opaque(_))) => {
+                    let mut o = (**o).clone();
+                    if let Some(Value::Opaque(h)) = o.get("image").cloned() {
+                        o.insert("image".into(), Value::Str(h.strip_prefix("handle:").unwrap_or(&h).to_owned()));
+                    }
+                    Value::Object(o.into())
+                }
+                other => other.clone(),
+            })
+            .collect();
+        let (ticket, call) = self.ai.infer(task, model, method, &args);
         self.calls.push(call);
         ticket
     }

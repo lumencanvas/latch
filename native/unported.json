@@ -32,10 +32,6 @@
       "waits": "emulator",
       "why": "EmulatorJS cores (GPL)"
     },
-    "feature-extraction": {
-      "waits": "models",
-      "why": "runs an in-page model (transformers.js, onnxruntime-web, MediaPipe Tasks or his model packages)"
-    },
     "ffmpeg-convert": {
       "waits": "ffmpeg",
       "why": "ffmpeg.wasm in the app"
@@ -60,10 +56,6 @@
       "waits": "models",
       "why": "runs an in-page model (transformers.js, onnxruntime-web, MediaPipe Tasks or his model packages)"
     },
-    "image-classification": {
-      "waits": "models",
-      "why": "runs an in-page model (transformers.js, onnxruntime-web, MediaPipe Tasks or his model packages)"
-    },
     "location": {
       "waits": "permission",
       "why": "geolocation: CoreLocation natively, which asks for Location"
@@ -77,10 +69,6 @@
       "why": "runs an in-page model (transformers.js, onnxruntime-web, MediaPipe Tasks or his model packages)"
     },
     "mediapipe-segmentation": {
-      "waits": "models",
-      "why": "runs an in-page model (transformers.js, onnxruntime-web, MediaPipe Tasks or his model packages)"
-    },
-    "object-detection": {
       "waits": "models",
       "why": "runs an in-page model (transformers.js, onnxruntime-web, MediaPipe Tasks or his model packages)"
     },
@@ -113,10 +101,6 @@
       "why": "runs an in-page model (transformers.js, onnxruntime-web, MediaPipe Tasks or his model packages)"
     },
     "text-to-image": {
-      "waits": "models",
-      "why": "runs an in-page model (transformers.js, onnxruntime-web, MediaPipe Tasks or his model packages)"
-    },
-    "text-transformation": {
       "waits": "models",
       "why": "runs an in-page model (transformers.js, onnxruntime-web, MediaPipe Tasks or his model packages)"
     },

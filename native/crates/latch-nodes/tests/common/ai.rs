@@ -15,6 +15,9 @@ const DEFAULTS: &[(&str, &str)] = &[
     ("object-detection", "Xenova/detr-resnet-50"),
     ("sentiment-analysis", "Xenova/distilbert-base-uncased-finetuned-sst-2-english"),
     ("text-generation", "Xenova/TinyLlama-1.1B-Chat-v1.0"),
+    ("feature-extraction", "Xenova/all-MiniLM-L6-v2"),
+    ("text2text-generation", "Xenova/flan-t5-small"),
+    ("image-classification", "Xenova/vit-base-patch16-224"),
 ];
 
 /// fakeAi.ts's `NOISE_LABELS`.

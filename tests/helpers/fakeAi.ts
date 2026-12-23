@@ -25,7 +25,8 @@
  * transformers one) and lands as an estimate does. A story's `{ aiProgress: pct }` is the YOLO
  * model's download reporting to the newest detection's callback, then.
  *
- * A model's inference by its worker method (`analyzeSentiment`, `generateText`) answers what a
+ * A model's inference by its worker method (`analyzeSentiment`, `generateText`, `extractFeatures`,
+ * `text2text`, `classifyImage`, whose picture is logged by its texture and size) answers what a
  * story says (`{ aiAnswer }`, kept for the requests after it) or fails as it says
  * (`{ aiInferFail }`); a story that asks one without either is wrong. Each is logged with what was
  * asked and the answer (`['aiInfer', n, task, model, method, args, answer]`) and lands as an
@@ -46,6 +47,11 @@ export type DepthMap = { width: number; height: number; channels: number; data: 
 /** `getDefaultModel(task)` with nothing picked: the catalog's default. */
 export function defaultModel(task: string): string {
   return TASK_CATALOG.find((m) => m.task === task)?.defaultModel ?? ''
+}
+
+/** A read-back picture as an inference logs it: the texture it holds (or its read), and size. */
+function pictureArg(image: ImageData): { image: string; width: number; height: number } {
+  return { image: imageSource(image), width: image.width, height: image.height }
 }
 
 /** The texture a read-back `ImageData` holds (`image-data-<k>-of#texture#<name>`), or its read. */
@@ -189,6 +195,18 @@ export class FakeAi {
 
   async generateText(prompt: string, options?: { maxLength?: number; temperature?: number }, modelId?: string): Promise<string> {
     return this.infer('text-generation', modelId, 'generateText', [prompt, options])
+  }
+
+  async extractFeatures(text: string, modelId?: string): Promise<number[]> {
+    return this.infer('feature-extraction', modelId, 'extractFeatures', [text])
+  }
+
+  async text2text(input: string, options?: { maxLength?: number }, modelId?: string): Promise<string> {
+    return this.infer('text2text-generation', modelId, 'text2text', [input, options])
+  }
+
+  async classifyImage(image: ImageData, topK = 5, modelId?: string): Promise<Array<{ label: string; score: number }>> {
+    return this.infer('image-classification', modelId, 'classifyImage', [pictureArg(image), topK])
   }
 
   /** `sendToWorker({ type: 'infer', task, model, method, args })` of a loaded model. */
