@@ -22,6 +22,7 @@ mod runtime;
 mod table;
 mod text;
 mod vision;
+mod vlm;
 mod whisper;
 mod yolo;
 
@@ -136,6 +137,30 @@ impl Task for vision::ObjectDetector {
     }
 }
 
+impl Task for vlm::Vlm {
+    fn infer(&mut self, method: &str, args: &[Value], image: Option<&Frame>) -> Result<Value, String> {
+        let frame = image.ok_or(NO_PICTURE)?;
+        match method {
+            "captionImage" => self.generate(frame, "Describe this image in one short sentence.", 48).map(Value::Str),
+            // `instruction || 'What action should be taken?'`, and
+            // `Math.max(1, Math.min(512, Math.floor(maxNewTokens || 64)))`.
+            "visionAction" => {
+                let instruction = match args.get(1) {
+                    Some(v) if v.truthy() => latch_value::number::to_js_string(v),
+                    _ => "What action should be taken?".into(),
+                };
+                let max = match args.get(2) {
+                    Some(v) if v.truthy() => latch_value::number::to_number(v).floor(),
+                    _ => 64.0,
+                };
+                let max = latch_value::number::js_max(1.0, latch_value::number::js_min(512.0, max));
+                self.generate(frame, &instruction, max as usize).map(Value::Str)
+            }
+            _ => Err(format!("{method} isn't a vision-language model's")),
+        }
+    }
+}
+
 impl Task for whisper::Whisper {
     fn transcribe(&mut self, audio: &[f32]) -> Result<Value, String> {
         whisper::Whisper::transcribe(self, audio).map(Value::Str)
@@ -200,6 +225,8 @@ fn load_task(task: &str, fetch: &mut hub::Fetch<'_>, dtype: &table::Dtype) -> Re
         "depth-estimation" => Ok(Box::new(depth::Depth::load(fetch, dtype)?)),
         "sentiment-analysis" | "text-classification" => Ok(Box::new(text::Classify::load(fetch, dtype)?)),
         "feature-extraction" => Ok(Box::new(text::Embed::load(fetch, dtype)?)),
+        "vlm" => Ok(Box::new(vlm::Vlm::load(fetch, dtype)?)),
+        "janus" => Err("Janus-Pro isn't in the native AI service yet".into()),
         "image-classification" => Ok(Box::new(vision::ImageClassifier::load(fetch, dtype)?)),
         "object-detection" => Ok(Box::new(vision::ObjectDetector::load(fetch, dtype)?)),
         _ => Err(format!("The native AI service doesn't run {task} models yet")),
@@ -337,9 +364,28 @@ impl Default for AiService {
 
 const NO_PICTURE: &str = "The picture couldn't be read";
 
+/// A task's model slot, as the worker's `cacheKey(task, model)` (modelCache.ts) shares them: a
+/// vision-language model is one slot for every task that asks it (`vlm`, Janus `janus`).
+fn key_of(task: &str, model: &str) -> Key {
+    let model = table::resolve(task, model);
+    let id = model.to_lowercase();
+    let janus = matches!(task, "text-to-image" | "image-text-to-text" | "image-to-text") && id.contains("janus");
+    let vlm = task == "image-text-to-text"
+        || (task == "image-to-text"
+            && ["smolvlm", "lfm2-vl", "qwen3.5", "gemma-4", "janus"].iter().any(|m| id.contains(m)));
+    let slot = if janus {
+        "janus"
+    } else if vlm {
+        "vlm"
+    } else {
+        task
+    };
+    (slot.to_owned(), model)
+}
+
 impl AiHost for AiService {
     fn model(&mut self, task: &str, model: &str) -> AiModel {
-        let key = (task.to_owned(), table::resolve(task, model));
+        let key = key_of(task, model);
         match self.slots.get(&key).map(|s| &s.state) {
             Some(State::Loaded) => AiModel::Loaded,
             Some(State::Loading(_)) => AiModel::Loading,
@@ -349,13 +395,13 @@ impl AiHost for AiService {
 
     fn model_need(&mut self, _node: &str, need: Option<(&str, &str)>) {
         if let (true, Some((task, model))) = (self.load_on_need, need) {
-            let key = (task.to_owned(), table::resolve(task, model));
+            let key = key_of(task, model);
             self.slot(&key);
         }
     }
 
     fn model_progress(&mut self, task: &str, model: &str) -> f64 {
-        let key = (task.to_owned(), table::resolve(task, model));
+        let key = key_of(task, model);
         match self.slots.get(&key).map(|s| &s.state) {
             Some(State::Loading(p)) => *p,
             Some(State::Loaded) => 100.0,
@@ -398,7 +444,7 @@ impl AiHost for AiService {
     }
 
     fn estimate_depth(&mut self, image: Option<&Frame>, model: &str) -> Ticket {
-        let key = ("depth-estimation".to_owned(), table::resolve("depth-estimation", model));
+        let key = key_of("depth-estimation", model);
         let ticket = self.ticket();
         match image {
             Some(frame) => self.send(key, Job::Depth(ticket, frame.clone())),
@@ -451,7 +497,7 @@ impl AiHost for AiService {
             Detector::Objects => {
                 // `detectObjects(image, threshold = 0.5, modelId)`, the worker's `threshold ?? 0.5`.
                 let task = "object-detection";
-                let key = (task.to_owned(), table::resolve(task, &latch_value::number::to_js_string(model)));
+                let key = key_of(task, &latch_value::number::to_js_string(model));
                 self.send(key, Job::Detect { ticket, frame: frame.clone(), threshold: or(threshold, 0.5), iou: 0.0 })
             }
         }
@@ -467,13 +513,13 @@ impl AiHost for AiService {
 
     fn transcribe(&mut self, model: &str, audio: &[f32]) -> Ticket {
         const TASK: &str = "automatic-speech-recognition";
-        let key = (TASK.to_owned(), table::resolve(TASK, model));
+        let key = key_of(TASK, model);
         let ticket = self.ticket();
         self.send(key, Job::Transcribe { ticket, audio: audio.to_vec() })
     }
 
     fn infer(&mut self, task: &str, model: &str, method: &str, args: &[Value], image: Option<&Frame>) -> Ticket {
-        let key = (task.to_owned(), table::resolve(task, model));
+        let key = key_of(task, model);
         let ticket = self.ticket();
         let job = Job::Infer { ticket, method: method.to_owned(), args: args.to_vec(), image: image.cloned() };
         self.send(key, job)
@@ -499,7 +545,7 @@ mod look {
     fn task_at_a_precision() {
         let env = |k: &str| std::env::var(k).unwrap_or_default();
         let (task, dtype) = (env("LATCH_AI_TASK"), table::Dtype::One(env("LATCH_AI_DTYPE")));
-        let model = table::resolve(&task, &env("LATCH_AI_MODEL"));
+        let (slot, model) = key_of(&task, &env("LATCH_AI_MODEL"));
         let frame = std::env::var("LATCH_AI_PICTURE").ok().map(|p| {
             let img = ::image::open(p).unwrap().to_rgba8();
             Frame::new(img.width(), img.height(), img.into_raw()).unwrap()
@@ -507,7 +553,7 @@ mod look {
         let text = Value::Str(env("LATCH_AI_TEXT"));
         let mut report = |_: f64| {};
         let mut fetch = hub::Fetch { model: &model, progress: hub::Progress::default(), report: &mut report };
-        let mut t = load_task(&task, &mut fetch, &dtype).unwrap();
+        let mut t = load_task(&slot, &mut fetch, &dtype).unwrap();
         let answer = match task.as_str() {
             "depth-estimation" => {
                 let map = t.depth(frame.as_ref().unwrap()).unwrap();
@@ -522,6 +568,7 @@ mod look {
             }
             "feature-extraction" => t.infer("extractFeatures", &[text], None).unwrap(),
             "sentiment-analysis" => t.infer("analyzeSentiment", &[text], None).unwrap(),
+            "image-to-text" => t.infer("captionImage", &[Value::Null], frame.as_ref()).unwrap(),
             _ => panic!("no look at {task} yet"),
         };
         println!("{}", latch_value::json::stringify(&answer).unwrap_or_default());

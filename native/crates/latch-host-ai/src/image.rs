@@ -77,11 +77,18 @@ fn numbers(v: &Json) -> Option<Vec<f64>> {
 
 impl ImageProcessor {
     pub fn new(config: &Json) -> Result<ImageProcessor, String> {
+        let processor = ImageProcessor::base(config)?;
+        if NOT_HERE.contains(&processor.class.as_str()) {
+            return Err(format!("The native host doesn't prepare pictures as {} does yet", processor.class));
+        }
+        Ok(processor)
+    }
+
+    /// The base class's `preprocess` with the config's options, for a class whose own `_call`
+    /// starts from it (Idefics3's).
+    pub fn base(config: &Json) -> Result<ImageProcessor, String> {
         let class = config["image_processor_type"].as_str().or_else(|| config["feature_extractor_type"].as_str());
         let class = class.map(|c| c.strip_suffix("Fast").unwrap_or(c)).unwrap_or("ImageProcessor").to_owned();
-        if NOT_HERE.contains(&class.as_str()) {
-            return Err(format!("The native host doesn't prepare pictures as {class} does yet"));
-        }
         let size = if config["size"].is_null() { config["image_size"].clone() } else { config["size"].clone() };
         let size_divisibility = config["size_divisibility"].as_f64().or_else(|| config["size_divisor"].as_f64());
         // `do_pad` pads to `pad_size` (the resize's width and height when it names them) or to a

@@ -91,7 +91,9 @@ impl Random {
 /// The processors `_get_logits_processor` builds, applied in its order to the last position's
 /// logits, given every id so far.
 pub struct Processors {
-    repetition_penalty: Option<f32>,
+    /// A double, as the processor's `this.penalty`: each logit multiplied or divided in doubles
+    /// and stored as a float.
+    repetition_penalty: Option<f64>,
     no_repeat_ngram: usize,
     min_length: Option<usize>,
     min_new_tokens: Option<(usize, usize)>,
@@ -115,7 +117,7 @@ impl Processors {
         }
         let forced_bos = g["forced_bos_token_id"].as_i64();
         Ok(Processors {
-            repetition_penalty: num("repetition_penalty").filter(|p| *p != 1.0).map(|p| p as f32),
+            repetition_penalty: num("repetition_penalty").filter(|p| *p != 1.0),
             no_repeat_ngram: num("no_repeat_ngram_size").filter(|n| *n > 0.0).map_or(0, |n| n as usize),
             min_length: num("min_length").filter(|m| *m > 0.0 && !eos.is_empty()).map(|m| m as usize),
             min_new_tokens: num("min_new_tokens")
@@ -140,7 +142,8 @@ impl Processors {
                 if seen.insert(id)
                     && let Some(l) = at(logits, id)
                 {
-                    *l = if *l < 0.0 { *l * p } else { *l / p };
+                    let x = f64::from(*l);
+                    *l = (if x < 0.0 { x * p } else { x / p }) as f32;
                 }
             }
         }

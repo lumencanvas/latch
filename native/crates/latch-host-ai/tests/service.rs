@@ -135,6 +135,27 @@ fn objects_in_a_picture() {
     println!("in {:?}: {}", started.elapsed(), latch_value::json::stringify(&boxes).unwrap_or_default());
 }
 
+#[test]
+#[ignore]
+fn caption_of_a_picture() {
+    let frame = picture();
+    let mut ai = AiService::new(true);
+    let mut arg = latch_value::Map::new();
+    arg.insert("image".into(), latch_value::Value::Str("picture".into()));
+    let picture = latch_value::Value::Object(arg.into());
+    // LATCH_AI_QUESTION asks as VLA does; without it, a caption.
+    let (task, method, args) = match std::env::var("LATCH_AI_QUESTION") {
+        Ok(q) => ("image-text-to-text", "visionAction", vec![picture, q.into(), latch_value::Value::Num(64.0)]),
+        Err(_) => ("image-to-text", "captionImage", vec![picture]),
+    };
+    for round in ["first", "again"] {
+        let started = Instant::now();
+        let ticket = ai.infer(task, &model(), method, &args, Some(&frame));
+        let answer = wait(&mut ai, Duration::from_secs(900), |ai| ai.infer_answer(ticket)).expect("an answer");
+        println!("{round} in {:?}: {}", started.elapsed(), latch_value::json::stringify(&answer).unwrap_or_default());
+    }
+}
+
 /// The node's default weights (`DEFAULT_YOLO_URL`).
 fn latch_nodes_pure_yolo_url() -> &'static str {
     "https://huggingface.co/onnx-community/yolov10s/resolve/main/onnx/model.onnx"
