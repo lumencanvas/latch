@@ -189,8 +189,13 @@ timestamp), and `Gfx::texture_image` answers what a canvas draws of a texture's 
 In the recorders: the fakes model `texture.image` for `drawImage` (`fakeCanvas.textureImages`):
 a canvas's texture draws as itself, and a render's plain `{ width, height }` throws Chrome's
 TypeError. That is a real bug in the TS node (a shader's output never sends; Video Send is the only
-code that draws `texture.image`): it should read a render back the way `overlayCanvas.drawableOf`
-does, as a PR on main. A story's `intervals: true` fakes `setInterval` too (no other story's
+code that draws `texture.image`), fixed on main by PR #39 (a render read back the way
+`overlayCanvas.drawableOf` does). When main next merges into this branch, the native Send follows
+it: `texture_image` gives way to a readback of a render (and the stories gain a render that
+sends). The fix worktree has no `node_modules` of its own; for targeted tests there, link def's
+(`ln -s ../def/node_modules node_modules`, removed before committing; only the bellows versions
+differ). The full suite needs a real directory (`cp -cR`, an APFS clone): Vite won't serve files
+outside the root through a link. A story's `intervals: true` fakes `setInterval` too (no other story's
 recording changes), and `{ encodeError: true }` makes what's encoded from then land as the
 encoder's error. 3 stories plus the grid, 2249 frames exact; sabotaging the frame-rate gate, the
 interval's reschedule and the error's stop each failed. The encoder gives no `description` with
