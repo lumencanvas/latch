@@ -2226,6 +2226,32 @@ impl DialThrottle {
     }
 }
 
+/// Audio Code's engine (services/audio/audioCode.ts): the user's `process(input, output, params)`
+/// run on each block of 128 inside the audio thread. A live host's audio graph gets one from a
+/// host that has a JavaScript engine (latch-code's QuickJS), through [`AudioScripts`].
+pub trait AudioScript: Send {
+    /// The code compiled, as the processor's `compile` does: the message it posts (`null` as
+    /// `Ok`). Empty code stops it without a message: `None`.
+    fn compile(&mut self, code: &str) -> Option<Result<(), String>>;
+    /// One block: `input` left and right, `output` left and right written (128 each), the
+    /// params' `p1`–`p4`, the context's rate, time and frame. An error stops the code (it is
+    /// posted); the output is then silent.
+    fn process(&mut self, block: AudioBlock<'_>) -> Result<(), String>;
+}
+
+/// What a block of Audio Code is given.
+pub struct AudioBlock<'a> {
+    pub input: [&'a [f32]; 2],
+    pub output: [&'a mut [f32]; 2],
+    pub params: [f32; 4],
+    pub sample_rate: f32,
+    pub time: f64,
+    pub frame: u64,
+}
+
+/// Makes an Audio Code engine for each processor.
+pub type AudioScripts = std::sync::Arc<dyn Fn() -> Box<dyn AudioScript> + Send + Sync>;
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -8,6 +8,7 @@
 //!   every Schedule shares.
 //! - [`llm_json`]: LLM → JSON, on the LLM nodes' engines (`latch_net::chat`), its shape and the
 //!   reading of its replies on the app's own code, in one runtime every such node shares.
+//! - [`audio_code`]: not a node, Audio Code's engine for a live host's audio graph.
 //! - [`ai_endpoint`]: not a node, an AI Endpoint connection's chat for a live host (the app's
 //!   aiEndpointChat.ts and `@hackbuild/chat`), one runtime on its own thread per connection.
 //!
@@ -20,6 +21,7 @@
 //! the browser runs all of this in its own engine.
 
 pub mod ai_endpoint;
+pub mod audio_code;
 pub mod canvas;
 pub mod code;
 mod cron;

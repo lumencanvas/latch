@@ -139,3 +139,12 @@ so the host tracks what feeds each one), the PCM tap (blocks of 4096, silence co
 stop) and the Looper (services/audio/looper.ts line for line, its reports posted back). Loop
 Station records, closes on the bar at 9.6 s and plays it back; its Loudness reads −23 LUFS
 integrated. Audio Code and bellows' voice probe are still silent.
+
+**Step 5, Audio Code (2026-12-23):** `latch_core::net::AudioScript`, implemented by latch-code's
+`audio_code` (the user's `process` in a QuickJS runtime of its own, compiled through the same
+`new Function` wrapper, called bare, state fresh at each compile, output NaN-to-silence and held
+to ±1, errors posted as `{ error }`), given to the live host by `latch run`
+(`with_audio_scripts`), since latch-net can't depend on latch-code. P1–P4 are k-rate, set from the
+main thread. One difference: a block may run 50 ms at most; past it the code stops with an error,
+where Chrome's audio thread would hang. Crushed Strings plays through it (no error; its Loudness
+reads −18.5 LUFS integrated). bellows' voice probe (Singer's) is still silent.

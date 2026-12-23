@@ -396,6 +396,13 @@ impl LiveNet {
     /// The serial port every Serial Port node's chooser picks (the browser asks the user).
     /// What the audio graph plays is written to `path` as a WAV when the run ends, and nothing
     /// plays aloud (`latch run --wav`).
+    /// Audio Code's engine (latch-code's QuickJS), for its processors.
+    #[cfg(feature = "audio")]
+    pub fn with_audio_scripts(mut self, scripts: latch_core::net::AudioScripts) -> LiveNet {
+        self.audio.scripts = Some(scripts);
+        self
+    }
+
     #[cfg(feature = "audio")]
     pub fn with_wav(mut self, path: Option<std::path::PathBuf>) -> LiveNet {
         self.audio.record_to(path);

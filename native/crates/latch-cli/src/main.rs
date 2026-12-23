@@ -404,7 +404,9 @@ fn prepare(
         #[cfg(feature = "hid")]
         let net = net.with_stream_deck(args.stream_deck.clone());
         #[cfg(feature = "audio")]
-        let net = net.with_wav(args.wav.as_ref().map(std::path::PathBuf::from));
+        let net = net
+            .with_wav(args.wav.as_ref().map(std::path::PathBuf::from))
+            .with_audio_scripts(latch_code::audio_code::scripts());
         engine.set_net(Box::new(net));
     } else if let Some(gfx) = gfx {
         engine.set_net(Box::new(latch_core::net::Offline(gfx)));

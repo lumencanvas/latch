@@ -148,7 +148,12 @@ enum Built {
     Effect(Box<Effect>),
     /// A worklet of LATCH's own (an audio tap, a PCM tap, a Looper), what it posts back, and
     /// whether anything feeds it.
-    Worklet { node: web_audio_api::worklet::AudioWorkletNode, posted: Posted, fed: Arc<AtomicBool> },
+    Worklet {
+        node: web_audio_api::worklet::AudioWorkletNode,
+        posted: Posted,
+        fed: Arc<AtomicBool>,
+        params: Option<Params>,
+    },
     /// The speakers.
     Destination,
     /// A source not built yet: nothing comes out.
@@ -510,6 +515,17 @@ enum Processor {
     Pcm { l: Vec<f32>, r: Vec<f32>, on: bool },
     /// services/audio/looper.ts.
     Looper(Box<Looper>),
+    /// services/audio/audioCode.ts: the user's code, P1–P4 (k-rate, set from the main thread).
+    Code { script: Box<dyn latch_core::net::AudioScript>, params: Params, dead: bool },
+}
+
+/// Audio Code's P1–P4, an f32's bits each.
+type Params = Arc<[std::sync::atomic::AtomicU32; 4]>;
+
+fn post_error(posted: &Posted, error: Option<String>) {
+    let mut m = latch_value::Map::new();
+    m.insert("error".into(), error.map_or(Value::Null, Value::Str));
+    posted.lock().unwrap_or_else(|e| e.into_inner()).messages.push(Value::Object(Arc::new(m)));
 }
 
 struct Looper {
@@ -602,7 +618,7 @@ impl web_audio_api::worklet::AudioWorkletProcessor for LatchWorklet {
         inputs: &'b [&'a [&'a [f32]]],
         outputs: &'b mut [&'a mut [&'a mut [f32]]],
         _params: web_audio_api::worklet::AudioParamValues<'b>,
-        _scope: &'b web_audio_api::worklet::AudioWorkletGlobalScope,
+        scope: &'b web_audio_api::worklet::AudioWorkletGlobalScope,
     ) -> bool {
         // Chrome gives a worklet no input channels when nothing is connected to it.
         let input: &[&[f32]] =
@@ -640,6 +656,36 @@ impl web_audio_api::worklet::AudioWorkletProcessor for LatchWorklet {
                             Value::F32(Arc::new(std::mem::take(r))),
                         ]));
                         self.posted.lock().unwrap_or_else(|e| e.into_inner()).messages.push(block);
+                    }
+                }
+            }
+            Processor::Code { script, params, dead } => {
+                if *dead {
+                    return false;
+                }
+                let Some(out) = outputs.first_mut() else { return true };
+                let silent = [0.0f32; 128];
+                let left = il.unwrap_or(&silent);
+                let right = ir.unwrap_or(left);
+                let (mut ol, mut or) = ([0.0f32; 128], [0.0f32; 128]);
+                let p = |i: usize| f32::from_bits(params[i].load(Ordering::Relaxed));
+                let block = latch_core::net::AudioBlock {
+                    input: [left, right],
+                    output: [&mut ol, &mut or],
+                    params: [p(0), p(1), p(2), p(3)],
+                    sample_rate: scope.sample_rate,
+                    time: scope.current_time,
+                    frame: scope.current_frame,
+                };
+                if let Err(e) = script.process(block) {
+                    post_error(&self.posted, Some(e));
+                    ol.fill(0.0);
+                    or.fill(0.0);
+                }
+                for (j, ch) in out.iter_mut().enumerate() {
+                    let src = if j == 0 { &ol } else { &or };
+                    for (o, s) in ch.iter_mut().zip(src) {
+                        *o = *s;
                     }
                 }
             }
@@ -701,6 +747,19 @@ impl web_audio_api::worklet::AudioWorkletProcessor for LatchWorklet {
                     self.posted.lock().unwrap_or_else(|e| e.into_inner()).messages.push(block);
                 }
                 *on = false;
+            }
+            Processor::Code { script, dead, .. } => {
+                if get(m, "dispose").is_some_and(Value::truthy) {
+                    *dead = true;
+                } else {
+                    let code = match get(m, "code") {
+                        Some(Value::Str(c)) => c.as_str(),
+                        _ => "",
+                    };
+                    if let Some(answer) = script.compile(code) {
+                        post_error(&self.posted, answer.err());
+                    }
+                }
             }
             Processor::Looper(lp) => {
                 let report = lp.command(m).then(|| lp.report());
@@ -912,6 +971,8 @@ pub(crate) struct Audio {
     decodes: Vec<Option<Result<latch_core::net::DecodedAudio, String>>>,
     /// What feeds each node (its audio input, not a param), for the worklets that care.
     feeders: HashMap<String, std::collections::HashSet<String>>,
+    /// Audio Code's engine, from the host.
+    pub(crate) scripts: Option<latch_core::net::AudioScripts>,
 }
 
 /// What passes through it kept, left and right interleaved (`--wav`). It sits between the master
@@ -1031,6 +1092,7 @@ impl Audio {
 
     pub(crate) fn new_node(&mut self, kind: &str, arg: &Value) -> String {
         let kernel_lives = self.nodes.values().any(|n| matches!(n, Built::Kernel { .. }));
+        let scripts = self.scripts.clone();
         let Some(ctx) = self.context() else { return String::new() };
         let built = match kind {
             "Gain" | "gain" => {
@@ -1225,28 +1287,32 @@ impl Audio {
                 Built::Effect(Box::new(Effect::new(ctx, wet, Inner::Reverb { convolver, decay, pre_delay })))
             }
             "worklet" => {
-                let processor = match get(arg, "processor") {
-                    Some(Value::Str(p)) if p == "latch-audio-tap" => {
-                        Some(Processor::Tap { l: Vec::with_capacity(1024), r: Vec::with_capacity(1024), on: true })
-                    }
-                    Some(Value::Str(p)) if p == "latch-pcm-tap" => {
-                        Some(Processor::Pcm { l: Vec::with_capacity(4096), r: Vec::with_capacity(4096), on: true })
-                    }
-                    Some(Value::Str(p)) if p == "latch-looper" => {
-                        let max = get(arg, "maxFrames").map_or(1.0, to_number).max(1.0) as usize;
-                        Some(Processor::Looper(Box::new(Looper {
-                            max,
-                            l: vec![0.0; max],
-                            r: vec![0.0; max],
-                            len: 0,
-                            pos: 0,
-                            mode: "empty",
-                            tick: 0,
-                            dead: false,
-                        })))
-                    }
-                    _ => None,
-                };
+                let processor =
+                    match get(arg, "processor") {
+                        Some(Value::Str(p)) if p == "latch-audio-tap" => {
+                            Some(Processor::Tap { l: Vec::with_capacity(1024), r: Vec::with_capacity(1024), on: true })
+                        }
+                        Some(Value::Str(p)) if p == "latch-pcm-tap" => {
+                            Some(Processor::Pcm { l: Vec::with_capacity(4096), r: Vec::with_capacity(4096), on: true })
+                        }
+                        Some(Value::Str(p)) if p == "latch-looper" => {
+                            let max = get(arg, "maxFrames").map_or(1.0, to_number).max(1.0) as usize;
+                            Some(Processor::Looper(Box::new(Looper {
+                                max,
+                                l: vec![0.0; max],
+                                r: vec![0.0; max],
+                                len: 0,
+                                pos: 0,
+                                mode: "empty",
+                                tick: 0,
+                                dead: false,
+                            })))
+                        }
+                        Some(Value::Str(p)) if p == "latch-audio-code" => scripts.as_ref().map(|make| {
+                            Processor::Code { script: make(), params: Arc::new(Default::default()), dead: false }
+                        }),
+                        _ => None,
+                    };
                 match processor {
                     Some(processor) => {
                         let posted = Posted::default();
@@ -1263,8 +1329,12 @@ impl Audio {
                             },
                             ..Default::default()
                         };
+                        let params = match &opts.processor_options {
+                            Some((Processor::Code { params, .. }, ..)) => Some(Arc::clone(params)),
+                            _ => None,
+                        };
                         let node = web_audio_api::worklet::AudioWorkletNode::new::<LatchWorklet>(ctx, opts);
-                        Built::Worklet { node, posted, fed }
+                        Built::Worklet { node, posted, fed, params }
                     }
                     // Processors not built yet (Audio Code, bellows' voice probe): silent.
                     None => Built::Silent(ctx.create_gain()),
@@ -1487,6 +1557,16 @@ impl Audio {
                 }
                 _ => {}
             },
+            (Built::Worklet { params: Some(params), .. }, k) => {
+                let i = match k {
+                    "p1" => 0,
+                    "p2" => 1,
+                    "p3" => 2,
+                    "p4" => 3,
+                    _ => return,
+                };
+                params[i].store((to_number(value) as f32).to_bits(), Ordering::Relaxed);
+            }
             (Built::Effect(e), "wet") => e.set_wet(now, to_number(value)),
             (Built::Effect(e), k) => {
                 let v = to_number(value);
