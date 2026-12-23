@@ -11,7 +11,7 @@
 //! moved on at the start of each LUT FX's frame and between frames, the steps the browser takes
 //! before a frame.
 
-use crate::fx::{UNSUPPORTED, VisualGc, fx_uniform_values, or_512};
+use crate::fx::{UNSUPPORTED, VisualGc, fx_uniform_values};
 use crate::lut::{Lut, builtin_lut, lut_pixels, parse_cube};
 use crate::presets::{self, Preset};
 use latch_core::gfx::{Gfx, Shader, Uniform, UniformValue};
@@ -228,12 +228,10 @@ impl Node for ImageFxLut {
         }
 
         let mut out = Outputs::new();
-        // `resolveEffectSource`: a texture, at `image.width || 512` a side.
-        let source = net
-            .as_deref_mut()
-            .and_then(|n| n.gfx())
-            .and_then(|g| g.texture_size(input))
-            .map(|(w, h)| (input.clone(), or_512(w), or_512(h)));
+        // `resolveEffectSource`: a texture, at `image.width || 512` a side (a camera's drawn on
+        // the node's canvas first).
+        let source =
+            net.as_deref_mut().and_then(|n| n.gfx()).and_then(|g| latch_core::gfx::effect_source(g, &node_id, input));
         let Some((source, sw, sh)) = source else {
             out.insert("texture".into(), Value::Null);
             out.insert("_error".into(), if input.truthy() { UNSUPPORTED.into() } else { Value::Null });

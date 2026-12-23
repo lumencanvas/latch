@@ -32,6 +32,14 @@ fn replay_flows() {
         .collect();
     files.sort();
     assert!(!files.is_empty(), "no flow vectors in {}", flows.display());
+    // `LATCH_FLOWS_ONLY=a,b`: replay just those flows (by name), skipping the check that every
+    // flow-checked type ran.
+    let only: Option<Vec<String>> =
+        std::env::var("LATCH_FLOWS_ONLY").ok().map(|v| v.split(',').map(str::to_owned).collect());
+    if let Some(only) = &only {
+        files.retain(|p| p.file_stem().and_then(|s| s.to_str()).is_some_and(|s| only.iter().any(|o| o == s)));
+        assert!(!files.is_empty(), "LATCH_FLOWS_ONLY matches no flow in {}", flows.display());
+    }
 
     let mut failures = Vec::new();
     // Every node type some recorded flow runs.
@@ -185,6 +193,9 @@ fn replay_flows() {
             failures.len(),
             failures.iter().take(30).cloned().collect::<Vec<_>>().join("\n")
         );
+    }
+    if only.is_some() {
+        return;
     }
     for p in latch_nodes::ported().filter(|p| p.by_flows.is_some()) {
         assert!(types_run.contains(p.id), "no recorded flow runs {}, which only flows check", p.id);

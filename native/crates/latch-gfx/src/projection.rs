@@ -5,7 +5,7 @@
 //! Both are edited by dragging handles on the output (`services/output/handleDrag.ts`), through
 //! the shared output pointer ([`Net::pointer`]): a window host's, or none (never pressed).
 
-use crate::fx::{UNSUPPORTED, VisualGc, or_512};
+use crate::fx::{UNSUPPORTED, VisualGc};
 use crate::presets::{self, Preset};
 use latch_core::gfx::{Shader, Uniform, UniformValue};
 use latch_core::input::PointerState;
@@ -181,10 +181,11 @@ fn uniform(name: &str, ty: &'static str, value: UniformValue) -> Uniform {
     Uniform { name: name.to_owned(), ty, value }
 }
 
-/// `resolveEffectSource`: the source's size (`|| 512` a side), or `None` for no texture.
-fn source(ctx: &mut Ctx<'_>, input: &Value) -> Option<(f64, f64)> {
-    let gfx = ctx.net().and_then(|n| n.gfx())?;
-    gfx.texture_size(input).map(|(w, h)| (or_512(w), or_512(h)))
+/// `resolveEffectSource(id, …)`: the source (a camera's drawn on the node's canvas first) and its
+/// size (`|| 512` a side), or `None` for no texture.
+fn source(ctx: &mut Ctx<'_>, input: &Value) -> Option<(Value, f64, f64)> {
+    let id = ctx.node_id.to_owned();
+    latch_core::gfx::effect_source(ctx.net()?.gfx()?, &id, input)
 }
 
 fn no_source(input: &Value) -> Outputs {
@@ -231,7 +232,7 @@ impl Node for CornerPin {
     fn run(&mut self, ctx: &mut Ctx<'_>) -> Result<Outputs, NodeError> {
         ctx.shared::<VisualGc>();
         let input = ctx.inputs.get("source").cloned().unwrap_or(Value::Undefined);
-        let Some((w, h)) = source(ctx, &input) else { return Ok(no_source(&input)) };
+        let Some((input, w, h)) = source(ctx, &input) else { return Ok(no_source(&input)) };
 
         let mut pts: [Pt; 4] =
             CORNERS.map(|(c, home)| [ctx.num(&format!("{c}X"), home[0]), ctx.num(&format!("{c}Y"), home[1])]);
@@ -389,7 +390,7 @@ impl Node for MeshWarp {
     fn run(&mut self, ctx: &mut Ctx<'_>) -> Result<Outputs, NodeError> {
         ctx.shared::<VisualGc>();
         let input = ctx.inputs.get("source").cloned().unwrap_or(Value::Undefined);
-        let Some((w, h)) = source(ctx, &input) else { return Ok(no_source(&input)) };
+        let Some((input, w, h)) = source(ctx, &input) else { return Ok(no_source(&input)) };
 
         let mut out = Outputs::new();
         let n = size_of(&ctx.str("grid", "3"));

@@ -2674,6 +2674,14 @@ impl Gfx for RecordedNet {
         self.gfx.size(v)
     }
 
+    fn texture_video(&self, v: &Value) -> Option<Value> {
+        self.gfx.video_of(v)
+    }
+
+    fn effect_canvases(&mut self) -> Option<&mut latch_core::gfx::EffectCanvases> {
+        Some(&mut self.gfx.effect_canvases)
+    }
+
     fn canvas_new(&mut self, owner: &str) -> Option<CanvasId> {
         self.canvases_made += 1;
         let id = CanvasId(self.canvases_made);
@@ -2822,9 +2830,10 @@ impl Gfx for RecordedNet {
         let texture = match texture {
             Some(t) => {
                 self.gfx.canvas_resized(t, w, h);
+                self.gfx.video_uploaded(t, camera.video());
                 t.clone()
             }
-            None => self.gfx.video(owner, w, h),
+            None => self.gfx.video(owner, w, h, camera.video()),
         };
         let details =
             obj(vec![("w", Value::Num(w)), ("h", Value::Num(h)), ("video", format!("video#{}", camera.n).into())]);

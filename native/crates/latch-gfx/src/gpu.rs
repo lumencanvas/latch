@@ -1137,6 +1137,14 @@ impl Gfx for Renderer {
         self.targets.size(v)
     }
 
+    fn texture_video(&self, v: &Value) -> Option<Value> {
+        self.targets.video_of(v)
+    }
+
+    fn effect_canvases(&mut self) -> Option<&mut latch_core::gfx::EffectCanvases> {
+        Some(&mut self.targets.effect_canvases)
+    }
+
     fn gc_render_targets(&mut self, owned: &dyn Fn(&str) -> bool) {
         self.targets.gc(owned);
         let gone: Vec<String> = self.three_owners.iter().filter(|o| !owned(o)).cloned().collect();
@@ -1459,9 +1467,10 @@ impl Gfx for Renderer {
         let texture = match texture {
             Some(t) => {
                 self.targets.canvas_resized(t, w, h);
+                self.targets.video_uploaded(t, camera.video());
                 t.clone()
             }
-            None => self.targets.video(owner, w, h),
+            None => self.targets.video(owner, w, h, camera.video()),
         };
         let name = texture_name(&texture)?.to_owned();
         let shown = self.camera_textures.get(&name).filter(|(n, _)| *n == camera.n).map(|&(_, f)| f);
@@ -1660,6 +1669,34 @@ mod tests {
         let gone = latch_core::net::Camera { n: 4, width: 2, height: 2 }.video();
         r.canvas_draw(c, &[Op::Width(2.0), Op::DrawImageAt(gone, 0.0, 0.0)]);
         assert_eq!(r.canvas_read(c, Ok([0, 0, 1, 1])).unwrap().rgba, [0; 4], "no frame: nothing drawn");
+    }
+
+    /// An effect sampling a camera (`resolveEffectSource`): its texture holds the `<video>`, which
+    /// is drawn on the effect key's canvas, and that canvas's texture (unnamed, made once, uploaded
+    /// each frame) shows the newest frame; Stop lets it go.
+    #[test]
+    fn an_effect_samples_a_camera_through_its_canvas() {
+        let Some(mut r) = renderer() else { return };
+        let cam = latch_core::net::Camera { n: 1, width: 2, height: 2 };
+        let t = r.video_texture("w", None, &cam).expect("a texture");
+        assert_eq!(r.texture_video(&t), Some(cam.video()));
+        assert_eq!(r.texture_video(&texture("w/canvas1")), None, "only a camera's holds a video");
+        let top: [u8; 8] = [1, 2, 3, 255, 4, 5, 6, 255];
+        let bottom: [u8; 8] = [7, 8, 9, 255, 10, 11, 12, 255];
+        r.camera_frame(1, 2, 2, &[top, bottom].concat());
+        let (c, w, h) = latch_core::gfx::effect_source(&mut r, "fx", &t).expect("drawn");
+        assert_eq!((texture_name(&c), w, h), (Some("/canvas1"), 2.0, 2.0));
+        assert_eq!(r.read(&c).unwrap(), (2, 2, [bottom, top].concat()), "the frame, rows bottom first");
+        let next = [9, 9, 9, 255].repeat(4);
+        r.camera_frame(1, 2, 2, &next);
+        let (again, _, _) = latch_core::gfx::effect_source(&mut r, "fx", &t).expect("drawn");
+        assert_eq!((again.clone(), r.read(&again).unwrap().2), (c.clone(), next), "one texture, re-uploaded");
+        let other = latch_core::gfx::effect_source(&mut r, "fx::b", &t).expect("drawn").0;
+        assert_eq!(texture_name(&other), Some("/canvas2"), "a canvas per key");
+        latch_core::gfx::effect_canvases_free(&mut r, &|k| latch_core::gfx::effect_key_owner(k) == "fx");
+        assert!(r.read(&c).is_none() && r.read(&other).is_none(), "both of the node's let go");
+        let unknown = texture("nobody/canvas9");
+        assert_eq!(latch_core::gfx::effect_source(&mut r, "fx", &unknown), None, "a texture the renderer hasn't got");
     }
 
     /// LUT FX's table, a texture of pixels, the right way round: through the `lut` preset the

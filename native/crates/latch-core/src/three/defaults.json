@@ -1052,6 +1052,31 @@
   ],
   "version": 1
  },
+ "VideoTexture": {
+  "kind": "VideoTexture",
+  "wrapS": 1001,
+  "wrapT": 1001,
+  "magFilter": 1006,
+  "minFilter": 1006,
+  "format": 1023,
+  "type": 1009,
+  "anisotropy": 1,
+  "rotation": 0,
+  "mapping": 300,
+  "flipY": true,
+  "generateMipmaps": false,
+  "premultiplyAlpha": false,
+  "colorSpace": "",
+  "repeat": [
+   1,
+   1
+  ],
+  "offset": [
+   0,
+   0
+  ],
+  "version": 0
+ },
  "DataTexture": {
   "kind": "DataTexture",
   "size": [

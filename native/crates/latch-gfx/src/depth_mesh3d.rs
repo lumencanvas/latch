@@ -566,6 +566,7 @@ fn frame(ctx: &mut Ctx<'_>, st: &mut State, rig: &DepthMeshRig, id: &str) -> Res
         _ => ctx.num("scatter", 0.0),
     };
     let time = ctx.total_time % 3600.0;
+    let video = crate::three3d::texture_video(ctx, &color);
     {
         let three = ctx.shared::<Three>();
         three.depth_mesh_show(rig, if s.relief { rig.relief } else { rig.points });
@@ -575,8 +576,9 @@ fn frame(ctx: &mut Ctx<'_>, st: &mut State, rig: &DepthMeshRig, id: &str) -> Res
             three.set_scalar_scale(rig.relief, size / st.relief_width);
         }
         // Colour: the picture on the GPU, else the Color control.
-        let tex = map_texture(three, id, "color", &color);
-        st.color_image = tex.map(|_| color.clone());
+        let tex = map_texture(three, id, "color", &color, video.as_ref());
+        // `tex.image` when a `<video>` or a canvas: a camera's video, else the render read back.
+        st.color_image = tex.map(|_| video.clone().unwrap_or_else(|| color.clone()));
         let decode = tex.is_some_and(|t| !three.get(t).is_some_and(|t| t.get("colorSpace").is_str("srgb")));
         three.set_depth_mesh_uniform(rig, "uMap", tex.map_or(Value::Null, handle));
         three.set_depth_mesh_uniform(rig, "uHasMap", Value::Bool(tex.is_some()));

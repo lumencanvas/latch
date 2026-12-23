@@ -3,7 +3,7 @@
 //! (`compileEffectShader`, [`latch_core::gfx::Effects`]), writing its uniforms onto it raw, as the
 //! TypeScript does (`uniforms.u_x.value = …`); the renderer takes them as WebGL would.
 
-use crate::fx::{VisualGc, or_512};
+use crate::fx::VisualGc;
 use latch_core::gfx::{Gfx, Shader};
 use latch_core::registry::Ported;
 use latch_core::{Ctx, Node, NodeError, Outputs};
@@ -31,11 +31,11 @@ pub fn all() -> impl Iterator<Item = (&'static str, &'static str)> {
     SOURCES.iter().map(|(k, c)| (k.as_str(), c.as_str()))
 }
 
-/// `resolveEffectSource(…)`: a texture and its size (`image.width || 512`), or `None` for
-/// anything else (no canvas or video reaches a native node).
-fn source(gfx: Option<&dyn Gfx>, input: &Value) -> Option<(Value, f64, f64)> {
-    let (w, h) = gfx?.texture_size(input)?;
-    Some((input.clone(), or_512(w), or_512(h)))
+/// `resolveEffectSource(key, …)`: a texture and its size (`image.width || 512`), a camera's drawn
+/// on the key's canvas first ([`latch_core::gfx::effect_source`]), or `None` for anything else (no
+/// bare canvas or video reaches a native node).
+fn source(gfx: Option<&mut (dyn Gfx + '_)>, key: &str, input: &Value) -> Option<(Value, f64, f64)> {
+    latch_core::gfx::effect_source(gfx?, key, input)
 }
 
 /// `(ctx.inputs.get(id) as T) ?? (ctx.controls.get(id) as T) ?? fallback`: raw.
@@ -99,7 +99,7 @@ impl Node for Blur {
         ctx.shared::<VisualGc>();
         let (inputs, controls, id) = (ctx.inputs, ctx.controls, ctx.node_id.to_owned());
         let mut gfx = ctx.net().and_then(|n| n.gfx());
-        let src = source(gfx.as_deref(), inputs.get("texture").unwrap_or(&Value::Undefined));
+        let src = source(gfx.as_deref_mut(), &id, inputs.get("texture").unwrap_or(&Value::Undefined));
         let radius = raw(inputs, controls, "radius", 1.0);
         // Number(passes ?? 2), finite or 2, rounded, held to 1..10.
         let raw_passes = to_number(&control_or(controls, "passes", 2.0));
@@ -157,12 +157,9 @@ impl Node for Blend {
         ctx.shared::<VisualGc>();
         let (inputs, controls, id) = (ctx.inputs, ctx.controls, ctx.node_id.to_owned());
         let mut gfx = ctx.net().and_then(|n| n.gfx());
-        let side = |port: &str, gfx: Option<&dyn Gfx>| match inputs.get(port) {
-            Some(v) if v.truthy() => source(gfx, v),
-            _ => None,
-        };
-        let a = side("a", gfx.as_deref());
-        let b = side("b", gfx.as_deref());
+        let wired = |port: &str| inputs.get(port).filter(|v| v.truthy());
+        let a = wired("a").and_then(|v| source(gfx.as_deref_mut(), &id, v));
+        let b = wired("b").and_then(|v| source(gfx.as_deref_mut(), &format!("{id}::b"), v));
         let mix = raw(inputs, controls, "mix", 0.5);
         let mode = lookup(controls, "mode", "normal", BLEND_MODES, 0.0);
         let (a, b) = match (a, b) {
@@ -194,7 +191,7 @@ impl Node for ColorCorrection {
         ctx.shared::<VisualGc>();
         let (inputs, controls, id) = (ctx.inputs, ctx.controls, ctx.node_id.to_owned());
         let mut gfx = ctx.net().and_then(|n| n.gfx());
-        let src = source(gfx.as_deref(), inputs.get("texture").unwrap_or(&Value::Undefined));
+        let src = source(gfx.as_deref_mut(), &id, inputs.get("texture").unwrap_or(&Value::Undefined));
         let brightness = raw(inputs, controls, "brightness", 0.0);
         let contrast = raw(inputs, controls, "contrast", 1.0);
         let saturation = raw(inputs, controls, "saturation", 1.0);
@@ -231,9 +228,9 @@ impl Node for Displacement {
         ctx.shared::<VisualGc>();
         let (inputs, controls, id) = (ctx.inputs, ctx.controls, ctx.node_id.to_owned());
         let mut gfx = ctx.net().and_then(|n| n.gfx());
-        let src = source(gfx.as_deref(), inputs.get("texture").unwrap_or(&Value::Undefined));
+        let src = source(gfx.as_deref_mut(), &id, inputs.get("texture").unwrap_or(&Value::Undefined));
         let map = match inputs.get("displacement") {
-            Some(v) if v.truthy() => source(gfx.as_deref(), v),
+            Some(v) if v.truthy() => source(gfx.as_deref_mut(), &format!("{id}::disp"), v),
             _ => None,
         };
         let strength = raw(inputs, controls, "strength", 0.1);
@@ -262,7 +259,7 @@ impl Node for Transform2d {
         ctx.shared::<VisualGc>();
         let (inputs, controls, id) = (ctx.inputs, ctx.controls, ctx.node_id.to_owned());
         let mut gfx = ctx.net().and_then(|n| n.gfx());
-        let src = source(gfx.as_deref(), inputs.get("texture").unwrap_or(&Value::Undefined));
+        let src = source(gfx.as_deref_mut(), &id, inputs.get("texture").unwrap_or(&Value::Undefined));
         let tx = raw(inputs, controls, "translateX", 0.0);
         let ty = raw(inputs, controls, "translateY", 0.0);
         let rotate = raw(inputs, controls, "rotate", 0.0);

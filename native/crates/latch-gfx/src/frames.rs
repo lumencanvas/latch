@@ -3,7 +3,7 @@
 //! Accumulate mode). `registry/visual/feedback/node.ts`, `registry/visual/frame-delay/node.ts` and
 //! `registry/visual/image-fx-pixel-sort/node.ts`.
 
-use crate::fx::{UNSUPPORTED, VisualGc, fx_uniform_values, or_512};
+use crate::fx::{UNSUPPORTED, VisualGc, fx_uniform_values};
 use crate::presets::{self, Preset};
 use latch_core::gfx::{Gfx, Shader, Uniform, UniformValue};
 use latch_core::net::Net;
@@ -25,10 +25,10 @@ fn sampler(name: &str, texture: Option<Value>) -> Uniform {
     Uniform { name: name.to_owned(), ty: "sampler2D", value: UniformValue::Texture(texture) }
 }
 
-/// `resolveEffectSource(id, renderer, input)` for what reaches a native node (a texture): its size
-/// (`|| 512` a side), or `None`.
-fn source(gfx: Option<&dyn Gfx>, input: &Value) -> Option<(f64, f64)> {
-    gfx.and_then(|g| g.texture_size(input)).map(|(w, h)| (or_512(w), or_512(h)))
+/// `resolveEffectSource(id, renderer, input)` for what reaches a native node (a texture, a camera's
+/// drawn on the node's canvas first): the texture and its size (`|| 512` a side), or `None`.
+fn source(gfx: Option<&mut (dyn Gfx + '_)>, id: &str, input: &Value) -> Option<(Value, f64, f64)> {
+    latch_core::gfx::effect_source(gfx?, id, input)
 }
 
 /// No source: `texture` null, then `extra`, then `_error` (the unsupported message when the input
@@ -102,13 +102,14 @@ impl Node for Feedback {
     fn run(&mut self, ctx: &mut Ctx<'_>) -> Result<Outputs, NodeError> {
         ctx.shared::<VisualGc>();
         let input = ctx.inputs.get("source").cloned().unwrap_or(Value::Undefined);
-        let (w, h) = {
-            let gfx = ctx.net().and_then(|n| n.gfx());
-            let Some(size) = source(gfx.as_deref(), &input) else { return Ok(no_source(&input, &[])) };
+        let id = ctx.node_id.to_owned();
+        let (input, w, h) = {
+            let mut gfx = ctx.net().and_then(|n| n.gfx());
+            let Some(src) = source(gfx.as_deref_mut(), &id, &input) else { return Ok(no_source(&input, &[])) };
             if let Err(e) = compiled(&mut self.shader, gfx, &FEEDBACK) {
                 return Ok(failed(e));
             }
-            size
+            src
         };
         let shader = self.shader.expect("compiled above");
         let trail = self.trail.get_or_insert(Trail { flip: false, prev: None, w: 0.0, h: 0.0 });
@@ -165,15 +166,16 @@ impl Node for FrameDelay {
     fn run(&mut self, ctx: &mut Ctx<'_>) -> Result<Outputs, NodeError> {
         ctx.shared::<VisualGc>();
         let input = ctx.inputs.get("source").cloned().unwrap_or(Value::Undefined);
-        let (sw, sh) = {
-            let gfx = ctx.net().and_then(|n| n.gfx());
-            let Some(size) = source(gfx.as_deref(), &input) else {
+        let id = ctx.node_id.to_owned();
+        let (input, sw, sh) = {
+            let mut gfx = ctx.net().and_then(|n| n.gfx());
+            let Some(src) = source(gfx.as_deref_mut(), &id, &input) else {
                 return Ok(no_source(&input, &[("delay", Value::Num(0.0))]));
             };
             if let Err(e) = compiled(&mut self.shader, gfx, &COPY) {
                 return Ok(failed(e));
             }
-            size
+            src
         };
         let shader = self.shader.expect("compiled above");
 
@@ -246,13 +248,14 @@ impl Node for PixelSort {
     fn run(&mut self, ctx: &mut Ctx<'_>) -> Result<Outputs, NodeError> {
         ctx.shared::<VisualGc>();
         let input = ctx.inputs.get("source").cloned().unwrap_or(Value::Undefined);
-        let (sw, sh) = {
-            let gfx = ctx.net().and_then(|n| n.gfx());
-            let Some(size) = source(gfx.as_deref(), &input) else { return Ok(no_source(&input, &[])) };
+        let id = ctx.node_id.to_owned();
+        let (input, sw, sh) = {
+            let mut gfx = ctx.net().and_then(|n| n.gfx());
+            let Some(src) = source(gfx.as_deref_mut(), &id, &input) else { return Ok(no_source(&input, &[])) };
             if let Err(e) = compiled(&mut self.shader, gfx, &SORT) {
                 return Ok(failed(e));
             }
-            size
+            src
         };
         let shader = self.shader.expect("compiled above");
 

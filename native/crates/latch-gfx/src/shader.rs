@@ -560,16 +560,27 @@ impl Node for ShaderNode {
                 .flatten()
                 .find(|v| !v.is_nullish())
                 .unwrap_or(&d.default);
-            if let Some((ty, value)) = uniform_value(d, value) {
-                uniforms.push(Uniform { name: d.name.clone(), ty, value });
+            match uniform_value(d, value) {
+                Some((ty, UniformValue::Texture(Some(t)))) => {
+                    let key = format!("{node_id}::u_{}", d.name);
+                    if let Some(t) = sampler_source(gfx.as_deref_mut(), &key, &t) {
+                        uniforms.push(Uniform { name: d.name.clone(), ty, value: UniformValue::Texture(Some(t)) });
+                    }
+                }
+                Some((ty, value)) => uniforms.push(Uniform { name: d.name.clone(), ty, value }),
+                None => {}
             }
         }
         // iChannel0-3, unless a detected uniform has the name.
         for i in 0..4 {
             let name = format!("iChannel{i}");
             let input = inputs.get(&name).unwrap_or(&UNDEFINED);
-            if input.truthy() && !uniforms.iter().any(|u| u.name == name) && texture_name(input).is_some() {
-                uniforms.push(Uniform { name, ty: "sampler2D", value: UniformValue::Texture(Some(input.clone())) });
+            if input.truthy()
+                && !uniforms.iter().any(|u| u.name == name)
+                && texture_name(input).is_some()
+                && let Some(t) = sampler_source(gfx.as_deref_mut(), &format!("{node_id}::ch{i}"), input)
+            {
+                uniforms.push(Uniform { name, ty: "sampler2D", value: UniformValue::Texture(Some(t)) });
             }
         }
 
@@ -585,6 +596,17 @@ impl Node for ShaderNode {
             g.free(s);
         }
         *self = ShaderNode::default();
+    }
+}
+
+/// `resolveEffectSource(key, …)` for a sampler's texture: a camera's is drawn on the key's canvas
+/// first (`None` while its video has no picture); any other passes as it is.
+fn sampler_source(gfx: Option<&mut (dyn Gfx + '_)>, key: &str, texture: &Value) -> Option<Value> {
+    match gfx {
+        Some(g) if g.texture_video(texture).is_some() => {
+            latch_core::gfx::effect_source(g, key, texture).map(|(t, _, _)| t)
+        }
+        _ => Some(texture.clone()),
     }
 }
 

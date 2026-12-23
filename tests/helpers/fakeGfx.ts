@@ -219,11 +219,13 @@ export class FakeGfx {
 
   /**
    * A camera frame uploaded: the `<video>` it came from and its size now (three takes the
-   * element's `videoWidth` × `videoHeight`). Three bumps the version, as for a canvas.
+   * element's `videoWidth` × `videoHeight`). The texture holds the `<video>`, as the app's does
+   * (`createTexture`/`updateTexture` set `texture.image = video`), so a node asking whether it's
+   * video-backed is answered as in the app. Three bumps the version, as for a canvas.
    */
   private uploadVideo(texture: THREE.Texture, video: HTMLVideoElement): void {
     const [w, h] = fakeVideoSize(video)
-    ;(texture as { image: unknown }).image = { width: w, height: h }
+    ;(texture as { image: unknown }).image = video
     texture.version++
     const handle = (video as unknown as Record<symbol, string>)[HANDLE]
     this.log(['gfxVideo', texture, { w, h, video: handle }])

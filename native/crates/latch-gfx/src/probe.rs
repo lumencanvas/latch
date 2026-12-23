@@ -42,8 +42,11 @@ impl Probe {
     pub fn texture(&mut self, ctx: &mut Ctx<'_>, w: u32, h: u32, preset: &Preset, values: Vec<Uniform>) -> Probed {
         let input = ctx.inputs.get("source").cloned().unwrap_or(Value::Undefined);
         let key = format!("{}_probe", ctx.node_id);
+        let node_id = ctx.node_id.to_owned();
         let gfx = ctx.net().and_then(|n| n.gfx());
-        let Some(g) = gfx.filter(|g| g.texture_size(&input).is_some()) else {
+        // `resolveEffectSource(ctx.nodeId, …)`: a camera's texture drawn on the node's canvas first.
+        let resolved = gfx.and_then(|g| latch_core::gfx::effect_source(g, &node_id, &input).map(|(t, _, _)| (g, t)));
+        let Some((g, input)) = resolved else {
             let error = input.truthy().then(|| UNSUPPORTED.to_owned());
             return Probed { data: None, has_source: false, error };
         };

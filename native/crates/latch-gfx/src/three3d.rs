@@ -962,18 +962,54 @@ const MAP_SLOTS: [(&str, &str); 4] = [
     ("metalnessMap", "metalnessMap"),
 ];
 
-/// `convertToThreeTexture(input, `${nodeId}_${slot}`, nodeId)` for a texture on a wire: a render's
-/// output is read back into the slot's canvas, and the slot's `CanvasTexture` shows it (made once
-/// per slot, flagged for upload each call). Anything else falsy or not a texture is no map.
+/// `convertToThreeTexture(input, `${nodeId}_${slot}`, nodeId)` for a texture on a wire. A camera's
+/// texture (`video`, the `<video>` it holds) is the slot's `VideoTexture` of the video, made once
+/// (linear filters, RGBA, sRGB) and flagged for upload only when its video changes. Any other
+/// texture (a render's output) is read back into the slot's canvas, and the slot's
+/// `CanvasTexture` shows it (made once per slot, flagged for upload each call). Anything else
+/// falsy or not a texture is no map.
 ///
-/// A camera's texture (the app's `VideoTexture`, sRGB) and a drawn canvas, data or image texture
-/// (the app's own `CanvasTexture` or the texture itself) are taken the same way here: no shipped
-/// flow wires one into a material, and the grid has only renders, so nothing checks them yet.
-pub(crate) fn map_texture(three: &mut Three, node: &str, slot: &'static str, v: &Value) -> Option<u32> {
+/// A drawn canvas, data or image texture (the app's own `CanvasTexture` or the texture itself)
+/// is taken as a render's here: no shipped flow wires one into a material, and the grid has only
+/// renders, so nothing checks them yet.
+pub(crate) fn map_texture(
+    three: &mut Three,
+    node: &str,
+    slot: &'static str,
+    v: &Value,
+    video: Option<&Value>,
+) -> Option<u32> {
     if !v.truthy() || latch_core::gfx::texture_name(v).is_none() {
         return None;
     }
-    let existing = three.node_textures.get(node).and_then(|ts| ts.iter().find(|(s, _)| *s == slot)).map(|(_, t)| *t);
+    let kind = if video.is_some() { "VideoTexture" } else { "CanvasTexture" };
+    let existing = three
+        .node_textures
+        .get(node)
+        .and_then(|ts| ts.iter().find(|(s, t)| *s == slot && three.get(*t).is_some_and(|t| t.kind == kind)))
+        .map(|(_, t)| *t);
+    if let Some(video) = video {
+        let t = existing.unwrap_or_else(|| {
+            let t = three.make("VideoTexture");
+            if let Some(tex) = three.get_mut(t) {
+                tex.set("image", video.clone());
+                tex.set("colorSpace", Value::Str("srgb".into()));
+            }
+            three.node_textures.entry(node.to_owned()).or_default().push((slot, t));
+            t
+        });
+        if let Some(tex) = three.get_mut(t) {
+            if !latch_value::strict_eq(tex.get("image"), video) {
+                tex.set("image", video.clone());
+                let version = to_number(tex.get("version")) + 1.0;
+                tex.set("version", num(version));
+            }
+            // Not three's: which renderer texture the video shows natively (a camera's frames
+            // are uploaded into its texture), for the GPU host to sample. Never described.
+            tex.set("cameraTexture", v.clone());
+        }
+        return Some(t);
+    }
     let t = existing.unwrap_or_else(|| {
         let t = three.make("CanvasTexture");
         three.node_textures.entry(node.to_owned()).or_default().push((slot, t));
@@ -1006,6 +1042,11 @@ impl MaterialParams {
     fn transparent(&self) -> Value {
         Value::Bool(to_number(&self.opacity) < 1.0)
     }
+}
+
+/// The `<video>` a camera's texture `v` holds (its `image`), as the renderer knows it.
+pub(crate) fn texture_video(ctx: &mut Ctx<'_>, v: &Value) -> Option<Value> {
+    ctx.net()?.gfx()?.texture_video(v)
 }
 
 fn map_value(t: Option<u32>) -> Value {
@@ -1115,11 +1156,12 @@ impl Node for Material3d {
             _ => ctx.control_or("emissiveIntensity", num(0.0)),
         };
         let inputs = MAP_SLOTS.map(|(slot, _)| ctx.input(slot).clone());
+        let videos = inputs.clone().map(|v| texture_video(ctx, &v));
 
         let three = ctx.shared::<Three>();
         let mut maps = [None; 4];
         for (i, (slot, _)) in MAP_SLOTS.iter().enumerate() {
-            maps[i] = map_texture(three, &id, slot, &inputs[i]);
+            maps[i] = map_texture(three, &id, slot, &inputs[i], videos[i].as_ref());
         }
         let color = hex_number(&color_hex, "colorHex")?;
         let emissive = hex_number(&emissive_hex, "emissiveHex")?;
@@ -2031,6 +2073,7 @@ impl Node for Heightfield3d {
         let colour = ctx.str("color", "#8fb37a");
         let pos = ["posX", "posY", "posZ"].map(|p| num(ctx.num(p, 0.0)));
         let (height_map, colour_map) = (ctx.input("heightMap").clone(), ctx.input("colorMap").clone());
+        let videos = [texture_video(ctx, &height_map), texture_video(ctx, &colour_map)];
         let three = ctx.shared::<Three>();
 
         // Its own material, `createMaterial({ side: 'double' })`, kept while it is a standard one.
@@ -2086,8 +2129,8 @@ impl Node for Heightfield3d {
             three.geo_keys.insert(id.clone(), key);
         }
 
-        let height_map = map_texture(three, &id, "heightMap", &height_map);
-        let colour_map = map_texture(three, &id, "colorMap", &colour_map);
+        let height_map = map_texture(three, &id, "heightMap", &height_map, videos[0].as_ref());
+        let colour_map = map_texture(three, &id, "colorMap", &colour_map, videos[1].as_ref());
         if let Some(m) = three.get_mut(material) {
             m.set("displacementMap", map_value(height_map));
             m.set("bumpMap", map_value(height_map));

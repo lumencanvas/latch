@@ -59,6 +59,13 @@ const KINDS: Record<string, () => object> = {
   InstancedMesh: () => new THREE.InstancedMesh(undefined, undefined, 0),
   // Material 3D's maps (a texture read back into a canvas).
   CanvasTexture: () => new THREE.CanvasTexture(),
+  // Material 3D's and Depth to 3D's maps of a camera (`convertToThreeTexture` of its `<video>`:
+  // the slot's filters and colour space are the node's, set after).
+  VideoTexture: () => {
+    const t = new THREE.VideoTexture(document.createElement('video'))
+    t.image = null
+    return t
+  },
   // Particles 3D's sprite where no canvas can draw one (its batches' `map` uniform).
   DataTexture: () => new THREE.DataTexture(),
   // 3D Model's maps (a glTF's pictures, as its loader makes them of their bitmaps).

@@ -212,7 +212,8 @@ describe("fakeGfx's canvases", () => {
       ['gfxCanvas', t, { w: 16, h: 4, ops: [['width', 16], ['fill']] }],
       expect.anything(),
     ])
-    expect(() => r.createTexture(canvas().c)).toThrow(/named/)
+    // An unnamed one (Depth Estimation's, an effect's camera canvas) is the renderer's default name, ''.
+    expect(nameOf(r.createTexture(canvas().c))).toBe('texture#/canvas1')
     expect(() => r.createTexture({ width: 1, height: 1 }, 'n2')).toThrow(/overlay canvas/)
   })
 

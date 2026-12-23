@@ -158,12 +158,13 @@ export class FakeCameras {
 
 /**
  * Give happy-dom's `<video>` what a stream playing in one has: `srcObject` (a fake stream makes the
- * element the handle `video#<n>`), a `play()` that resolves, the camera's size and `readyState`.
+ * element the handle `video#<n>`), a `play()` that resolves, the camera's size (and width and
+ * height attributes of 0) and `readyState`.
  * Returns the undo.
  */
 export function installFakeVideo(): () => void {
   const proto = HTMLVideoElement.prototype
-  const keys = ['srcObject', 'play', 'videoWidth', 'videoHeight', 'readyState', 'currentTime'] as const
+  const keys = ['srcObject', 'play', 'videoWidth', 'videoHeight', 'width', 'height', 'readyState', 'currentTime'] as const
   const saved = keys.map((k) => [k, Object.getOwnPropertyDescriptor(proto, k) ?? Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, k)] as const)
   const sources = new WeakMap<HTMLVideoElement, unknown>()
   Object.defineProperty(proto, 'srcObject', {
@@ -186,6 +187,20 @@ export function installFakeVideo(): () => void {
   Object.defineProperty(proto, 'play', { configurable: true, writable: true, value: () => Promise.resolve() })
   Object.defineProperty(proto, 'videoWidth', { configurable: true, get(this: HTMLVideoElement) { return fakeVideoSize(this)[0] } })
   Object.defineProperty(proto, 'videoHeight', { configurable: true, get(this: HTMLVideoElement) { return fakeVideoSize(this)[1] } })
+  // A camera's `<video>` has no width or height attribute, which the properties reflect: 0 (a
+  // node takes its picture's size from videoWidth × videoHeight). Any other keeps happy-dom's own.
+  for (const side of ['width', 'height'] as const) {
+    const own = saved.find(([k]) => k === side)?.[1]
+    Object.defineProperty(proto, side, {
+      configurable: true,
+      get(this: HTMLVideoElement) {
+        return videoStream.has(this) ? 0 : (own?.get?.call(this) as number | undefined)
+      },
+      set(this: HTMLVideoElement, v: number) {
+        own?.set?.call(this, v)
+      },
+    })
+  }
   Object.defineProperty(proto, 'readyState', { configurable: true, get(this: HTMLVideoElement) { return videoStream.has(this) ? 4 : 0 } })
   // A camera's newest frame; any other video (a file playing) keeps happy-dom's own.
   const time = saved.find(([k]) => k === 'currentTime')?.[1]

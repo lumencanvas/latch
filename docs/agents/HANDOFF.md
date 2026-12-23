@@ -6,6 +6,46 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-23: a camera's texture holds its `<video>` in the recorders too; Depth Show and Photo Booth native (branch `rust-rework`)
+
+**State.** 372 of 408 node types native, 99 of 111 shipped flows replay exactly. Two flows wait
+(`native/flows-waiting.json`), both on the Function node's three.js scene (Village).
+
+**What was wrong.** The recorders' camera texture (fakeGfx `uploadVideo`) held a `{width, height}`
+as its `image`; the app's holds the `<video>` (`createTexture`/`updateTexture` set
+`texture.image = video`). Native had been ported to the fake, so wherever the app asks whether a
+texture is video-backed, native answered as the fake did:
+- `resolveEffectSource` (every effect, image FX, LUT, Feedback, Frame Delay, Pixel Sort, Probe,
+  Corner Pin, Mesh Warp, the Shader node's samplers and iChannels): the app draws a camera's
+  `<video>` on a canvas per key (`effectVideoState`, unnamed `createTexture(canvas)`) and samples
+  that, because a video-backed texture samples black in its offscreen renderer. Natively:
+  `latch_core::gfx::effect_source` (the renderer keeps the per-key canvases, `EffectCanvases`;
+  Stop and the visual GC free them).
+- `convertToThreeTexture` (Material 3D, Heightfield 3D, Depth to 3D): a camera's texture becomes
+  the slot's `VideoTexture` of the video (linear, sRGB, uploaded only when the video changes),
+  where natively every texture had become a `CanvasTexture`. `three3d::map_texture` now takes the
+  video; the GPU host samples the camera's own texture for it (`cameraTexture`, never described).
+- Gfx gained `texture_video` (the `<video>` a camera texture holds); `Targets` records it.
+
+Re-recording the 26 webcam flows changed only 4 (flows record outputs, not draw calls): Depth
+Mirror and Ghost Presence (an effect passing its source on now passes `texture#/canvas1`), and two
+whose only change was fresh `Math.random` draws. All four, Depth Show and Depth Photo Booth replay
+with nothing differing (3D within the flows' tolerance). The node replay is all exact. A GPU test
+(`an_effect_samples_a_camera_through_its_canvas`) checks the canvas shows the newest frame.
+
+**Also.** `LATCH_FLOWS_ONLY=a,b` replays just those flows (40 s instead of ~10 min). A fakeCanvas
+test still expected an unnamed canvas texture to throw (changed with Depth); fixed. native/README
+no longer copies the counts (they were 242 and 24); it says how to print them.
+
+**Gaps left (no story reaches them; same picture either way):** overlays (`drawableOf`) and the
+Thermal Printer (`drawInput`, `isLiveSource`) still read a camera's texture back natively where the
+app draws or sizes its `<video>` (the printer's scratch canvas is the print's size for a video in
+the app; it re-reads a video ~10 times a second, not at each upload). Story camera textures (the
+`texture` event's `'video'` kind, only Texture to Data uses one) still hold a size, not a
+`<video>`. The 3D `VideoTexture` on the GPU isn't checked against Chrome pixels.
+
+**Next:** YOLO (+3 flows), then Live2D (+3).
+
 ## 2026-12-21/22: Depth Estimation, the tongue, and a look at how the work is run (branch `rust-rework`)
 
 **State.** 372 of 408 node types native, 97 of 111 shipped flows replay exactly (600 frames each).

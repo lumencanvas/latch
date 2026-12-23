@@ -1,10 +1,13 @@
 # native/: LATCH's Rust core
 
 The Rust rework (`docs/agents/plans/RUST_REWORK_PLAN_2026-12.md`): the parity harness (N0), the
-graph core (subflows, overrides and scenes included) and a headless runner (N1), and 242 of the
+graph core (subflows, overrides and scenes included) and a headless runner (N1), and most of the
 app's node types (`ported.json`): the pure nodes (N2), the network, device and Bluetooth nodes
-(N3), the visual nodes on a wgpu renderer and the 2D overlays (N4), the code nodes in QuickJS,
-the LLM nodes, Scene Morph and EEG Classify. 24 of the 107 shipped flows run entirely natively and match the browser over 600 frames.
+(N3), the visual nodes on a wgpu renderer and the 2D overlays (N4), 3D on three.c, the code nodes
+in QuickJS, the LLM, OpenCV, MediaPipe, avatar and audio nodes. Most shipped flows run entirely
+natively and match the browser over 600 frames. The counts aren't copied here (they drifted):
+`LATCH_COVERAGE=1 npx vitest run tests/unit/vectors/coverage.test.ts --reporter verbose` prints how
+many node types are native, which shipped flows are, and which port completes the most next.
 What's left, and what each remaining flow waits on: `docs/agents/plans/RUST_REMAINING_2026-12-15.md`.
 Nothing in the app uses it yet.
 

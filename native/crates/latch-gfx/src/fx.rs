@@ -112,11 +112,6 @@ pub fn fx_uniform_values(uniforms: &[UniformDefinition], read: impl Fn(&str) -> 
     out
 }
 
-/// `img?.videoWidth || img?.width || 512`.
-pub(crate) fn or_512(x: f64) -> f64 {
-    if x == 0.0 || x.is_nan() { 512.0 } else { x }
-}
-
 /// What a node keeps: its compiled stages by render id (`compiledShaderMaterials`, which Stop
 /// clears).
 #[derive(Default)]
@@ -144,6 +139,15 @@ impl Shared for VisualGc {
     fn gc(&mut self, valid: &dyn Fn(&str) -> bool, net: &mut dyn Net) {
         if let Some(g) = net.gfx() {
             g.gc_render_targets(&|id| render_id_owned(id, valid));
+            // The effects' camera canvases of nodes gone.
+            latch_core::gfx::effect_canvases_free(g, &|key| !valid(latch_core::gfx::effect_key_owner(key)));
+        }
+    }
+
+    /// `disposeAllVisualNodes` (Stop): every effect's camera canvas let go of.
+    fn dispose_all(&mut self, net: &mut dyn Net) {
+        if let Some(g) = net.gfx() {
+            latch_core::gfx::effect_canvases_free(g, &|_| true);
         }
     }
 }
@@ -166,7 +170,8 @@ pub fn run_image_fx(ctx: &mut Ctx<'_>, preset: &Preset, state: &mut FxState, con
     let mut source: Option<(Value, f64, f64)> = None;
     if !preset.generator {
         let input = inputs.get("source").unwrap_or(&UNDEFINED);
-        source = gfx.as_deref().and_then(|g| g.texture_size(input)).map(|(w, h)| (input.clone(), or_512(w), or_512(h)));
+        // `resolveEffectSource(ctx.nodeId, …)`: a camera's texture drawn on the node's canvas first.
+        source = gfx.as_deref_mut().and_then(|g| latch_core::gfx::effect_source(g, node_id, input));
         if source.is_none() {
             out.insert("texture".into(), Value::Null);
             if input.truthy() {

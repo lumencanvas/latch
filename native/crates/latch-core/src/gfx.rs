@@ -181,6 +181,16 @@ pub trait Gfx: Send {
     ) -> Option<Value>;
     /// A texture's size (`image.width`, `image.height`); `None` when `v` isn't a texture.
     fn texture_size(&self, v: &Value) -> Option<(f64, f64)>;
+    /// The `<video>` a camera's texture holds as its `image` (`video#<n>`), as the app's does;
+    /// `None` for any other value.
+    fn texture_video(&self, _v: &Value) -> Option<Value> {
+        None
+    }
+    /// `resolveEffectSource`'s canvases, one per key (`effectVideoState`): a renderer's
+    /// bookkeeping, as its canvases are. `None` from one without 2D canvases.
+    fn effect_canvases(&mut self) -> Option<&mut EffectCanvases> {
+        None
+    }
     /// What output `id` shows this frame (`updateOutputSurface`): a renderer with a window shows
     /// its chosen output there; one without does nothing.
     fn show(&mut self, _id: &str, _texture: Option<&Value>) {}
@@ -377,6 +387,55 @@ pub fn drawable(g: &dyn Gfx, input: &Value) -> Option<(Value, f64, f64)> {
     Some((input.clone(), side(w, 300), side(h, 150)))
 }
 
+/// `effectVideoState`: per key (a node's id, or `${id}::<slot>`), the canvas a camera's `<video>`
+/// is drawn on for an effect to sample, in the order they were made.
+pub type EffectCanvases = indexmap::IndexMap<String, CanvasId>;
+
+/// `effectKeyOwner(key)`: the node an effect key belongs to (`${id}::<slot>` → `id`).
+pub fn effect_key_owner(key: &str) -> &str {
+    key.find("::").map_or(key, |i| &key[..i])
+}
+
+/// `resolveEffectSource(key, renderer, input)` for what reaches a native node. A camera's texture
+/// (its `image` the `<video>`) is drawn on the key's canvas (made the first time, sized to the
+/// video), which is uploaded (`createTexture(canvas)` unnamed, `updateTexture` after) and sampled
+/// in its place: the app draws it because a video-backed texture samples black through its
+/// offscreen renderer. A video with no picture yet (no size) is `None`. Any other texture passes
+/// as it is, at its size (`|| 512` a side); anything else is `None`.
+pub fn effect_source(g: &mut dyn Gfx, key: &str, input: &Value) -> Option<(Value, f64, f64)> {
+    let (w, h) = g.texture_size(input)?;
+    let Some(video) = g.texture_video(input) else {
+        let side = |s: f64| if s == 0.0 || s.is_nan() { 512.0 } else { s };
+        return Some((input.clone(), side(w), side(h)));
+    };
+    // `video.videoWidth || 0`, and `!w || !h || readyState < 2`: a camera's video plays once it
+    // has a stream, so it has a picture once it has a size.
+    if w == 0.0 || h == 0.0 || w.is_nan() || h.is_nan() {
+        return None;
+    }
+    let canvas = match g.effect_canvases()?.get(key).copied() {
+        Some(c) => c,
+        None => {
+            let c = g.canvas_new("")?;
+            g.effect_canvases()?.insert(key.to_owned(), c);
+            c
+        }
+    };
+    g.canvas_draw(canvas, &[Op::Width(w), Op::Height(h), Op::DrawImage(video, 0.0, 0.0, w, h)]);
+    let texture = g.canvas_publish(canvas, w as u32, h as u32)?;
+    Some((texture, w, h))
+}
+
+/// `disposeEffectKey` for each key `gone` says: its canvas and texture freed.
+pub fn effect_canvases_free(g: &mut dyn Gfx, gone: &dyn Fn(&str) -> bool) {
+    let Some(map) = g.effect_canvases() else { return };
+    let freed: Vec<CanvasId> = map.iter().filter(|(k, _)| gone(k)).map(|(_, c)| *c).collect();
+    map.retain(|k, _| !gone(k));
+    for c in freed {
+        g.canvas_free(c);
+    }
+}
+
 /// The name in a texture's handle, if `v` is one.
 pub fn texture_name(v: &Value) -> Option<&str> {
     match v {
@@ -406,6 +465,10 @@ pub struct Targets {
     /// How many camera textures each owner has had (they're kept with the canvases: uploaded
     /// whole, versioned, no render's).
     videos_made: HashMap<String, u64>,
+    /// The `<video>` each camera texture holds (a freed one keeps it, as its `image`).
+    video_of: HashMap<String, Value>,
+    /// `effectVideoState`'s canvases ([`effect_source`]).
+    pub effect_canvases: EffectCanvases,
     /// Textures of pixels not yet freed, and how many each owner has had.
     datas: std::collections::HashSet<String>,
     datas_made: HashMap<String, u64>,
@@ -470,14 +533,27 @@ impl Targets {
     /// A new camera texture for `owner`, at its first upload: `<owner>/video<n>`, as fakeGfx names
     /// them. Uploaded again with [`Targets::canvas_resized`] and freed with
     /// [`Targets::canvas_freed`], as a canvas's.
-    pub fn video(&mut self, owner: &str, w: f64, h: f64) -> Value {
+    pub fn video(&mut self, owner: &str, w: f64, h: f64, video: Value) -> Value {
         let n = self.videos_made.entry(owner.to_owned()).or_insert(0);
         *n += 1;
         let name = format!("{owner}/video{n}");
+        self.video_of.insert(name.clone(), video);
         self.sizes.insert(name.clone(), (w, h));
         self.canvases.insert(name.clone());
         self.versions.insert(name.clone(), 1.0);
         texture(&name)
+    }
+
+    /// A camera texture uploaded from `video` (`updateTexture(texture, video)` sets its `image`).
+    pub fn video_uploaded(&mut self, texture: &Value, video: Value) {
+        if let Some(name) = texture_name(texture) {
+            self.video_of.insert(name.to_owned(), video);
+        }
+    }
+
+    /// The `<video>` camera texture `v` holds.
+    pub fn video_of(&self, v: &Value) -> Option<Value> {
+        self.video_of.get(texture_name(v)?).cloned()
     }
 
     /// A new texture of pixels for `owner`: `<owner>/data<n>`, n counting the owner's, as fakeGfx

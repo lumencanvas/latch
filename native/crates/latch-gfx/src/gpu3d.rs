@@ -1527,7 +1527,12 @@ impl Host {
         {
             return Some(self.dot);
         }
-        let Some(name) = image_name(item.get("image")) else {
+        // A camera's `VideoTexture` holds its `<video>`; the frames are in the camera's texture.
+        let image = match item.get("image") {
+            Value::Opaque(s) if s.starts_with("handle:video#") => item.get("cameraTexture"),
+            image => image,
+        };
+        let Some(name) = image_name(image) else {
             self.say(format!("a {} that isn't a picture from a wire isn't drawn natively yet", item.kind));
             return None;
         };
