@@ -4,6 +4,7 @@
 pub mod ai;
 pub mod decks;
 pub mod files;
+pub mod live2d;
 pub mod mediapipe;
 pub mod net;
 

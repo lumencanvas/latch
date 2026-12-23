@@ -97,6 +97,18 @@ vi.mock('@/services/ai/MediaPipeService', async (importOriginal) => {
     ),
   }
 })
+// Live2D: Cubism Core and the renderer the Framework draws with, the fake's
+// (tests/helpers/fakeLive2D.ts); loaded before the stories, as natively they're there from the start.
+vi.mock('@/registry/characters/live2d/core', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  loadCore: () => Promise.resolve(0x05010000),
+}))
+vi.mock('@/registry/characters/live2d/runtime', () => ({
+  startLive2D: () => Promise.resolve(0x05010000),
+  Live2DView: function Live2DView(width: number, height: number) {
+    return output.fake!.live2d.view(width, height)
+  },
+}))
 // The AI service: the fake's (tests/helpers/fakeAi.ts) for what it models (whether a model is
 // loaded, a depth estimate), the app's for the rest.
 vi.mock('@/services/ai/AIInference', async (importOriginal) => {
@@ -436,6 +448,9 @@ describe.skipIf(!recorder)('network stories', () => {
   fake.audio.install()
   output.fake = fake
   beforeAll(() => fake.cv.prepare(), 120_000)
+  beforeAll(async () => {
+    await (await import('@/registry/characters/live2d/node')).loadLive2D()
+  })
   // Downloads: the fake's, which logs each file.
   setSaveFile((blob, name) => fake.saveFile(blob, name))
   const ids = Object.keys(mods)

@@ -29,6 +29,7 @@ import { FakeBitmaps } from './fakeBitmaps'
 import { FakeCv } from './fakeCv'
 import { FakeMediaPipe } from './fakeMediaPipe'
 import { FakeAi } from './fakeAi'
+import { FakeLive2D } from './fakeLive2D'
 import { isSampleId, sampleById, sampleUrl } from '@/services/assets/samples'
 import type { PointerState } from '@/services/input/pointer'
 
@@ -210,6 +211,7 @@ export class FakeNet {
   readonly mp = new FakeMediaPipe((call) => this.calls.push(call))
   /** The AI service (tests/helpers/fakeAi.ts). */
   readonly ai = new FakeAi((call) => this.calls.push(call))
+  readonly live2d = new FakeLive2D((call) => this.calls.push(call))
   /** Stream Decks (`@elgato-stream-deck/webhid` while a vector test mocks it in). */
   readonly decks = new FakeDecks((call) => this.calls.push(call))
   /** Picked files, the disk and the page's blob URLs. */
@@ -444,6 +446,12 @@ export class FakeNet {
       } finally {
         perf.now = now
       }
+    }
+    // The Live2D models asked for in the last frame, set up: what waited on them is done before this one.
+    if (this.live2d.waiting) {
+      const l2dLanded = this.live2d.land()
+      await settle()
+      this.before.push({ l2dLanded })
     }
     // The bitmaps asked for in the last frame, decoded between frames: each a task of Chrome's, so
     // what it sets going (a glTF's textures, then its model) is done before the next one, and the
@@ -807,6 +815,12 @@ export class FakeNet {
       this.ai.progress(e.aiProgress)
     } else if ('aiLanded' in e) {
       throw new Error('story: AI answers are logged by the fake, not scripted')
+    } else if ('l2dModel' in e) {
+      this.live2d.setModel(...e.l2dModel)
+    } else if ('l2dViewFail' in e) {
+      this.live2d.viewFail = e.l2dViewFail
+    } else if ('l2dLanded' in e) {
+      throw new Error('story: Live2D loads are logged by the fake, not scripted')
     } else if ('captureRefuse' in e) {
       this.audio.captureRefusal = e.captureRefuse
     } else if ('micRefuse' in e) {
@@ -1071,6 +1085,7 @@ export class FakeNet {
     this.cv.reset()
     this.mp.reset()
     this.ai.reset()
+    this.live2d.reset()
     this.pointerState = blankPointer()
     this.pageState = blankPointer()
     this.lastPresses = 0

@@ -70,12 +70,14 @@ import { FakeAudio, landWorkletModules } from '../../helpers/fakeAudio'
 import { FakeThree } from '../../helpers/fakeThree'
 import { response, settle } from '../../helpers/fakeNet'
 import { FakeAi } from '../../helpers/fakeAi'
+import { FakeLive2D } from '../../helpers/fakeLive2D'
 import type { FlowFrame, FlowVectorFile, RecordedStep, ScriptStep } from '../../helpers/vectorFormat'
 
 const gfx = vi.hoisted(() => ({ renderer: undefined as unknown }))
 const cvHold = vi.hoisted(() => ({ cv: undefined as unknown }))
 const mpHold = vi.hoisted(() => ({ mp: undefined as unknown }))
 const aiHold = vi.hoisted(() => ({ ai: undefined as unknown }))
+const l2dHold = vi.hoisted(() => ({ live2d: undefined as unknown as FakeLive2D }))
 // three.js itself, its WebGLRenderer faked (tests/helpers/fakeThree.ts) as the grid has it: the
 // app's ThreeRenderer runs on real scenes, and each flow numbers its draws from 1, as a native
 // run's host does (its log isn't kept: a flow's outputs are what's compared).
@@ -247,6 +249,18 @@ vi.mock('@/services/ai/AIInference', async (importOriginal) => {
     ),
   }
 })
+// Live2D: Cubism Core and the renderer, the fake's (tests/helpers/fakeLive2D.ts), loaded before
+// the flows as natively they're there from the start.
+vi.mock('@/registry/characters/live2d/core', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  loadCore: () => Promise.resolve(0x05010000),
+}))
+vi.mock('@/registry/characters/live2d/runtime', () => ({
+  startLive2D: () => Promise.resolve(0x05010000),
+  Live2DView: function Live2DView(width: number, height: number) {
+    return l2dHold.live2d.view(width, height)
+  },
+}))
 vi.mock('@/services/visual/readback', () => ({
   createAsyncReader: (webgl: { reader(w: number, h: number): unknown }, w: number, h: number) => webgl.reader(w, h),
 }))
@@ -400,6 +414,10 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
   const flowMp = new FakeMediaPipe(() => {})
   mpHold.mp = flowMp
   beforeAll(() => flowCv.prepare(), 120_000)
+  l2dHold.live2d = new FakeLive2D(() => {})
+  beforeAll(async () => {
+    await (await import('@/registry/characters/live2d/node')).loadLive2D()
+  })
   // A 640 × 480 camera, which the native replay's host has too when nothing is scripted.
   let cameras = new FakeCameras(() => {})
   Object.defineProperty(navigator, 'mediaDevices', { get: () => cameras.mediaDevices, configurable: true })
@@ -460,6 +478,7 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
 
     // A fresh AI service: its requests count from 1, as a native run's do.
     const flowAi = new FakeAi(() => {})
+    l2dHold.live2d = new FakeLive2D(() => {})
     aiHold.ai = flowAi
     let clock = 1000
     const spy = vi.spyOn(performance, 'now').mockImplementation(() => clock)
@@ -607,6 +626,7 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
         if (flowMp.land()) for (let i = 0; i < 20; i++) await Promise.resolve()
         // The AI worker's answers to the last frame, read at this frame's time.
         if (flowAi.land()) for (let i = 0; i < 20; i++) await Promise.resolve()
+        if (l2dHold.live2d.land()) for (let i = 0; i < 20; i++) await Promise.resolve()
         setCameraClock(clock / 1000)
         await engine.executeFrame()
         // LATCH's own worklet modules finish loading after the frame (fakeAudio.ts).

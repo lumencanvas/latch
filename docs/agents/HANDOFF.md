@@ -6,6 +6,42 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-23: Live2D's node logic native (branch `rust-rework`)
+
+**State.** 375 of 408 node types native, 105 of 111 shipped flows replay exactly: the three Live2D
+gallery flows are new. Next by flows: VLA, Text Generation, FFmpeg Probe, Sentiment (+1 each).
+The Live2D renderer itself is not native yet (below).
+
+**Where the line is.** As Depth and YOLO fake the AI service, the recorders fake the Live2D view at
+the `./runtime` module (`tests/helpers/fakeLive2D.ts`): a view made (or failing), a model set up
+from the files the node found (logged with its `.model3.json`'s hash, answered as the story says,
+landing as the next frame starts), and what the node asks of it each frame (the parameter values,
+mouth, look, blink, breath, idle, zoom, position; expressions; motions, which answer whether their
+file loaded). Everything on the node's side is ported (`latch-net/src/live2d/`): finding the files
+(a URL beside its `.model3.json`, a zip by URL, the library's zips, a zip read as fflate's
+`unzipSync` with the node's limits and the shallowest `.model3.json`, ties in the locale's order),
+`drive.ts` (the head, face and Natori's arms with the raised-hand hysteresis, Params, expression and
+motion names), the easing, the size and view lifetime, Stop, and the status. Host calls:
+`Net::live2d_view`, `live2d_load`/`live2d_loaded`/`live2d_use`, `live2d_play`, `live2d_expression`,
+`live2d_frame`, `live2d_unload`, `live2d_dispose`; the node's canvas is its own (`canvas_new`),
+published after each frame. Seven stories (125 frames) replay exactly; sabotaging the arm
+hysteresis, the arm parts' not easing, the shallowest model or the view-failure retry each fails
+them.
+
+**What's still to do for Live2D:** the renderer behind those calls, drawing into the node's canvas:
+Ayagami (moc3 + drawing) plus our own motion, expression, pose and physics players, checked against
+the browser's Framework separately (its parameter values a frame, then Chrome's pixels). The three
+gallery flows only reach "Loading…" in the recorder (Natori's GitHub URL never answers there), so
+they check the load's start, not a drawn model.
+
+**Small things found.** A library load Stop interrupts still fetches its file once the library
+answers (the app's promise runs on and only then sees it's stale); natively the asks are kept in
+the shared module so a node rebuilt on Play still makes that fetch. `gen` is reserved in edition
+2024 (renamed `load_no`). Inflate errors from a corrupt deflate stream are reported as
+"unexpected EOF" natively, unchecked against fflate's other messages.
+
+---
+
 ## 2026-12-23: YOLO and Detect Objects (Live) native; two recorder traps fixed (branch `rust-rework`)
 
 **State.** 374 of 408 node types native, 102 of 111 shipped flows replay exactly: Inventory of a

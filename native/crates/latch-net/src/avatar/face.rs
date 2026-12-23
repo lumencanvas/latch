@@ -180,7 +180,7 @@ impl FaceSolver {
 }
 
 /// `ease(cur, goal, smoothing, dt)`.
-fn ease(cur: f64, goal: f64, smoothing: f64, dt: f64) -> f64 {
+pub(crate) fn ease(cur: f64, goal: f64, smoothing: f64, dt: f64) -> f64 {
     let keep = js_pow(js_min(0.99, js_max(0.0, smoothing)), dt * 60.0);
     goal + (cur - goal) * keep
 }
@@ -196,7 +196,7 @@ fn entries(v: &Value) -> Vec<(String, Value)> {
 
 /// `mirrorShapes`: Left and Right swapped in the names, keys in JavaScript's order (a key set
 /// again keeps its place).
-fn mirror_shapes(scores: &[(String, Value)]) -> Vec<(String, Value)> {
+pub(crate) fn mirror_shapes(scores: &[(String, Value)]) -> Vec<(String, Value)> {
     let mut out: Vec<(String, Value)> = Vec::new();
     for (name, v) in scores {
         let swapped = if let Some(base) = name.strip_suffix("Left") {

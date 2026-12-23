@@ -248,6 +248,13 @@ export type NetEvent =
   /** The AI service's answers to the last frame landed, this many, and the clock read as they did:
    *  logged by the fake, never scripted. */
   | { aiLanded: number; perfNow: number[] }
+  /** What loading the Live2D model of this name answers from now on (tests/helpers/fakeLive2D.ts):
+   *  what's in it, or the message it fails with; null for a model with nothing in it. */
+  | { l2dModel: [string, import('./fakeLive2D').FakeLive2DModel | null] }
+  /** Live2D views fail to be made with this message from now on, or are made (null). */
+  | { l2dViewFail: string | null }
+  /** The Live2D loads asked before this frame landed, this many: logged by the fake, never scripted. */
+  | { l2dLanded: number }
   | { camFps: number }
   /** A story's own `<video>` (`{ $video: [w, h] }`) made: its stream's number and size. */
   | { videoMade: [number, number, number] }
@@ -600,6 +607,22 @@ export type NetCall =
    *  the model, threshold and IoU (null for the transformers one), the texture read, its size, and
    *  the boxes answered or the error. */
   | ['aiDetect', number, 'yolo' | 'objects', string, unknown, unknown, string, number, number, unknown]
+  /** A Live2D view made (tests/helpers/fakeLive2D.ts): its number and size, or the error it threw. */
+  | ['l2dView', number, number, number]
+  | ['l2dView', number, number, number, { error: string }]
+  /** A view's load: the view, the load's number, the model's name and its .model3.json's hash. */
+  | ['l2dLoad', number, number, string, string]
+  /** A view's motion played: the group and the one in it (null: any). */
+  | ['l2dPlay', number, string, number | null]
+  /** A view's expression set (null: cleared). */
+  | ['l2dExpression', number, string | null]
+  /** A view moved on and drawn: dt, the parameter values, mouth, where it looks, blink, breath,
+   *  idle, then zoom, x and y. */
+  | ['l2dFrame', number, number, Array<[string, number]>, number, [number, number], boolean, boolean, boolean, number, number, number]
+  /** A view's model let go of (`unload`). */
+  | ['l2dUnload', number]
+  /** A view freed. */
+  | ['l2dDispose', number]
   /**
    * `assetStorageManager.getAssetUrl(id)`: the library asked for a file. The answer comes after
    * the frame, as IndexedDB's does, logged before the next (`assetUrl` event).

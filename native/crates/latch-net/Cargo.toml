@@ -13,6 +13,10 @@ latch-core.workspace = true
 indexmap.workspace = true
 # bellows' MIDI file reader and writer (MIDI File Player and Recorder).
 latch-nodes-pure = { path = "../latch-nodes-pure" }
+# Live2D's zipped models: the shallowest .model3.json, ties in the locale's order (localeCompare).
+latch-intl = { path = "../latch-intl" }
+# Live2D's zipped models: deflate, as fflate's inflateSync.
+miniz_oxide = "0.9"
 # HTTP connections: whether a URL is the connection's own origin (WHATWG URL parsing).
 url = "2"
 # Gaussian Splat's readers (PLY, SPZ, .splat, .ksplat, SOG, RAD): Spark's own, the Rust its wasm

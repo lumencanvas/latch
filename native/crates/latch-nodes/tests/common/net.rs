@@ -18,7 +18,8 @@ use latch_core::net::{
     SerialEvent, SerialIo, SerialPortInfo, Settled, Socket, SocketEvent, Status, StoreRead, Ticket,
 };
 use latch_core::net::{
-    Camera, CameraAsk, CvAnswer, CvStatus, DeckEvent, DeckInfo, DecodedAudio, PickedFile, Picture, PictureLoad,
+    Camera, CameraAsk, CvAnswer, CvStatus, DeckEvent, DeckInfo, DecodedAudio, Live2DDrive, Live2DInfo, ModelFiles,
+    PickedFile, Picture, PictureLoad,
 };
 use latch_core::registry::Parity;
 use latch_core::three::describe::Ids;
@@ -306,6 +307,8 @@ pub struct RecordedNet {
     video_sizes: HashMap<u32, (u32, u32)>,
     /// The AI service (tests/helpers/fakeAi.ts).
     ai: super::ai::ReplayAi,
+    /// The Live2D node's renderer (tests/helpers/fakeLive2D.ts).
+    live2d: super::live2d::ReplayLive2D,
 }
 
 /// A canvas as tests/helpers/fakeCanvas.ts keeps one: what was done to it since its last upload, as
@@ -959,6 +962,19 @@ impl RecordedNet {
                 self.ai.detect_fail = m.as_str().map(str::to_owned);
             } else if let Some(p) = e.get("aiProgress") {
                 self.ai.report_progress(p.as_f64().expect("recording: aiProgress"));
+            } else if let Some(m) = e.get("l2dModel") {
+                self.live2d.set_model(&text(&m[0]), &m[1]);
+            } else if let Some(m) = e.get("l2dViewFail") {
+                self.live2d.view_fail = m.as_str().map(str::to_owned);
+            } else if let Some(n) = e.get("l2dLanded") {
+                let landed = self.live2d.land();
+                if Some(landed as u64) != n.as_u64() {
+                    self.calls.push(Value::array(vec![
+                        "l2dLanded".into(),
+                        Value::Num(landed as f64),
+                        "(recorded otherwise)".into(),
+                    ]));
+                }
             } else if let Some(n) = e.get("aiLanded") {
                 let landed = self.ai.land();
                 if Some(landed as u64) != n.as_u64() {
@@ -1506,6 +1522,49 @@ impl Net for RecordedNet {
 
     fn ai_perf_between_frames(&mut self) -> Option<f64> {
         self.ai.perf.pop_front()
+    }
+
+    fn live2d_view(&mut self, _canvas: Option<CanvasId>, width: u32, height: u32) -> Result<u32, String> {
+        self.live2d.view(width, height, &mut self.calls)
+    }
+
+    fn live2d_load(&mut self, view: u32, files: ModelFiles) -> Ticket {
+        self.live2d.load(view, &files, &mut self.calls)
+    }
+
+    fn live2d_loaded(&mut self, ticket: Ticket) -> Option<Result<Live2DInfo, String>> {
+        self.live2d.loaded(ticket)
+    }
+
+    fn live2d_use(&mut self, view: u32, ticket: Ticket) {
+        self.live2d.use_model(view, ticket);
+    }
+
+    fn live2d_play(&mut self, view: u32, group: &str, index: Option<u32>) -> bool {
+        self.live2d.play(view, group, index, &mut self.calls)
+    }
+
+    fn live2d_expression(&mut self, view: u32, name: Option<&str>) {
+        self.live2d.expression(view, name, &mut self.calls);
+    }
+
+    fn live2d_frame(&mut self, view: u32, dt: f64, drive: &Live2DDrive<'_>) {
+        self.live2d.frame(view, dt, drive, &mut self.calls);
+    }
+
+    fn live2d_unload(&mut self, view: u32) {
+        self.live2d.unload(view, &mut self.calls);
+    }
+
+    fn live2d_dispose(&mut self, view: u32) {
+        self.live2d.dispose(view, &mut self.calls);
+    }
+
+    fn live2d_frame_start(&mut self) {
+        // A flow's run scripts nothing: what was asked lands as the next frame starts.
+        if !self.scripted {
+            self.live2d.land();
+        }
     }
 
     fn mp_frame_start(&mut self) {

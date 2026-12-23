@@ -39,7 +39,7 @@ cargo, and don't touch the vectors.
 - Read first: `docs/agents/HANDOFF.md` (top entries, 2026-12-20),
   `docs/agents/plans/RUST_REMAINING_2026-12-15.md` (counts by category) and
   `docs/agents/plans/RUST_LAST_62_2026-12-19.md` (what each remaining group runs on).
-- 374 of 408 nodes are ported and 102 of 111 flows run natively (2026-12-23); two more have
+- 375 of 408 nodes are ported and 105 of 111 flows run natively (2026-12-23); two more have
   every node ported and wait (`native/flows-waiting.json`) on the Function node's three.js scene
   objects. The coverage test prints the live counts. Everything that
   needs no decision from him is done: OpenCV in pure Rust (`latch-cv`), the avatars on his crates
@@ -59,8 +59,11 @@ browser only; one-maintainer open source is fine; the app stays non-commercial. 
    fake (`fakeMediaPipe.ts`). The C API at 1.3.0 (the browser's release) is built from source in
    CI (`libmediapipe.yml`) and fetched by `native/fetch-runtime.sh`; the live host is next to
    write (HANDOFF, 2026-12-20 night). Gesture, Object and Segmentation complete no flow.
-2. **Depth, YOLO** (4 and 3 flows): `ort` on the same ONNX files.
-3. **Live2D** (3 flows): Ayagami plus our own animation player.
+2. **Depth, YOLO** (4 and 3 flows): their logic is done on a host AI call (`Net::ai_depth`,
+   `ai_detect`); the host side is `ort` on the same ONNX files.
+3. **Live2D** (3 flows): the node's logic is done on host calls (`Net::live2d_*`, HANDOFF
+   2026-12-23); the renderer behind them is next: Ayagami plus our own motion, expression and
+   pose players. Until then a native host answers "Live2D isn't in this build".
 4. The other models, FFmpeg and media, the emulator, then capture, location, motion, XR, Agent,
    Texture Display.
 A model node gets two checks: its logic replayed exactly against a recorder fake's answers, and

@@ -792,6 +792,51 @@ pub trait Net: Send {
         None
     }
 
+    // ── The Live2D node's renderer (registry/characters/live2d/runtime.ts) ─────────────────────
+    //
+    // One view per node: a Cubism model set up from its files and drawn into the node's canvas,
+    // which the node uploads. What the model has (its expressions, motions, parameters) comes back
+    // from its load; what it does with them (motions, physics, the picture) is the renderer's.
+
+    /// `new Live2DView(width, height)`, drawing into `canvas` (the node's, `width` × `height`): the
+    /// view, or the message it threw.
+    fn live2d_view(
+        &mut self,
+        _canvas: Option<crate::canvas::CanvasId>,
+        _width: u32,
+        _height: u32,
+    ) -> Result<u32, String> {
+        Err(NO_LIVE2D.into())
+    }
+    /// `view.load(files)`: the model's files read and set up, answered by [`Net::live2d_loaded`]
+    /// (after the frame at the soonest).
+    fn live2d_load(&mut self, _view: u32, _files: ModelFiles) -> Ticket {
+        0
+    }
+    /// The answer to load `ticket`, once it's there: what the model has, or why it failed (the
+    /// view's model is as it was).
+    fn live2d_loaded(&mut self, _ticket: Ticket) -> Option<Result<Live2DInfo, String>> {
+        Some(Err(NO_LIVE2D.into()))
+    }
+    /// The model load `ticket` set up becomes the view's, the one before let go of: the node still
+    /// wants it (a load it has moved on from is dropped, as the browser's `isCurrent` drops it).
+    fn live2d_use(&mut self, _view: u32, _ticket: Ticket) {}
+    /// `view.play(group, index)`: one of the group's motions (that one, or any that loaded) forced
+    /// over what plays; false when none could be.
+    fn live2d_play(&mut self, _view: u32, _group: &str, _index: Option<u32>) -> bool {
+        false
+    }
+    /// `view.setExpression(name)` (`None` clears it).
+    fn live2d_expression(&mut self, _view: u32, _name: Option<&str>) {}
+    /// `view.frame(dt, drive, place)`: the model moved on by `dt` seconds and drawn.
+    fn live2d_frame(&mut self, _view: u32, _dt: f64, _drive: &Live2DDrive<'_>) {}
+    /// `view.unload()`: its model let go of.
+    fn live2d_unload(&mut self, _view: u32) {}
+    /// `view.dispose()`.
+    fn live2d_dispose(&mut self, _view: u32) {}
+    /// A frame starts: the loads finished since the last land now.
+    fn live2d_frame_start(&mut self) {}
+
     // ── AudioBufferService's capture (services/audio/AudioBufferService.ts) ──────────────────
     //
     // The service listens to an audio node through a context of its own: the node's stream (a
@@ -936,6 +981,55 @@ pub struct DetectAsk<'a> {
     pub model: &'a Value,
     pub threshold: &'a Value,
     pub iou: &'a Value,
+}
+
+/// What a host without the Live2D renderer answers.
+pub const NO_LIVE2D: &str = "Live2D isn't in this build";
+
+/// Where a Live2D model's other files are (`ModelFiles.read`).
+#[derive(Debug, Clone)]
+pub enum ModelSource {
+    /// Beside its `.model3.json` on the web: that URL, the others relative to it.
+    Url(String),
+    /// In a zip of its folder: the `.model3.json`'s folder in it, and the zip's files by name
+    /// (names in a zip are case-sensitive; a model made on Windows may name its files in another
+    /// case, so a lookup falls back to any case).
+    Zip { dir: String, files: Arc<Vec<(String, Vec<u8>)>> },
+}
+
+/// A Live2D model's files (`ModelFiles`): its name (its `.model3.json` without the extension),
+/// the `.model3.json` itself, and where the files it names are.
+#[derive(Debug, Clone)]
+pub struct ModelFiles {
+    pub name: String,
+    pub settings: Vec<u8>,
+    pub source: ModelSource,
+}
+
+/// What a Live2D view found in a model (`Live2DInfo`).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Live2DInfo {
+    pub expressions: Vec<String>,
+    /// The motion groups with any motion that loaded, each with its whole count.
+    pub motions: Vec<(String, u32)>,
+    pub parameters: Vec<String>,
+    /// Files the model names that couldn't be read or used (it shows without them).
+    pub warnings: Vec<String>,
+}
+
+/// What moves a Live2D model in a frame (`Live2DDrive`), and where it's placed (zoom, then x and
+/// y in the frame's units at zoom 1).
+pub struct Live2DDrive<'a> {
+    /// Parameter values to write this frame, by id.
+    pub values: &'a [(String, f64)],
+    pub mouth: f64,
+    pub look: [f64; 2],
+    pub blink: bool,
+    pub breath: bool,
+    pub idle: bool,
+    pub zoom: f64,
+    pub x: f64,
+    pub y: f64,
 }
 
 /// Where the OpenCV service's load stands.

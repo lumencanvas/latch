@@ -16,6 +16,7 @@ pub mod data_url;
 pub mod gamepad;
 pub mod http;
 pub mod http_conn;
+pub mod live2d;
 pub mod midi;
 pub mod model;
 pub mod mqtt;
@@ -66,6 +67,7 @@ pub fn ported() -> impl Iterator<Item = &'static Ported> {
     NODES
         .iter()
         .chain(avatar::NODES)
+        .chain([live2d::NODES].iter())
         .chain(chat::NODES)
         .chain(midi::NODES)
         .chain(conduyt::NODES)
