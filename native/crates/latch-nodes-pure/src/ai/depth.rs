@@ -167,7 +167,7 @@ pub struct AiModule {
     pub(super) pending: HashSet<String>,
     pub(super) disposed: HashSet<String>,
     /// `runModelInference`'s operations in flight: the node, its answer's ticket, and which call.
-    pub(super) inferring: Vec<(String, Ticket, super::infer::Via)>,
+    pub(super) inferring: Vec<super::infer::Running>,
     states: HashMap<String, DepthState>,
     asked: Vec<Asked>,
     pub(crate) detect: super::detect::DetectModule,
@@ -238,6 +238,7 @@ impl Shared for AiModule {
     fn dispose_all(&mut self, net: &mut dyn Net) {
         self.disposed.extend(self.cache.keys().cloned());
         self.disposed.extend(self.pending.iter().cloned());
+        self.abort_asks(net, None);
         for (_, state) in self.states.drain() {
             AiModule::dispose_state(state, net);
         }
@@ -252,6 +253,7 @@ impl Shared for AiModule {
         for id in gone {
             self.cache.remove(&id);
             self.pending.remove(&id);
+            self.abort_asks(net, Some(&id));
             self.disposed.insert(id);
         }
         let dead: Vec<String> = self.states.keys().filter(|id| !valid(id)).cloned().collect();

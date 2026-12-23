@@ -1014,6 +1014,32 @@ export class FakeNet {
     })()
   }
 
+  private chatAsk(id: string, imageUrl: unknown, question: unknown, opts?: { signal?: AbortSignal } & Record<string, unknown>): Promise<string> {
+    const n = this.chats.length
+    const { signal, ...rest } = opts ?? {}
+    this.calls.push(['ask', id, imageUrl, question, rest, n])
+    const c: FakeChat = { steps: [], wake: null, aborted: false }
+    this.chats.push(c)
+    return new Promise<string>((resolve, reject) => {
+      let text = ''
+      const pump = (): void => {
+        for (let step = c.steps.shift(); step; step = c.steps.shift()) {
+          if ('end' in step) return resolve(text)
+          if ('error' in step) return reject(new Error(step.error))
+          if ('text' in step) text += step.text
+        }
+        c.wake = pump
+      }
+      c.wake = pump
+      signal?.addEventListener('abort', () => {
+        this.calls.push(['chatAbort', n])
+        c.aborted = true
+        c.wake = null
+        reject(signal.reason)
+      })
+    })
+  }
+
   private pendingAnswer(n: number) {
     const a = this.answers[n]
     if (!a) throw new Error(`story: no request ${n}`)
@@ -1200,6 +1226,11 @@ export class FakeNet {
         return new Promise((resolve, reject) => this.answers.push({ resolve, reject }))
       },
       stream: (messages: unknown, opts?: { signal?: AbortSignal } & Record<string, unknown>) => this.chatStream(c.id, messages, opts),
+      // An AI Endpoint's `ask` (a picture and a question): a reply numbered with the chats,
+      // answered as one is (`chatText`, then `chatEnd` resolves with the text; `chatFail` rejects);
+      // its abort (Stop, delete, the node's timeout) is logged as a chat's and rejects with the
+      // signal's reason, as fetch does.
+      ask: (imageUrl: unknown, question: unknown, opts?: { signal?: AbortSignal } & Record<string, unknown>) => this.chatAsk(c.id, imageUrl, question, opts),
       publish: (topic: unknown, data: unknown, opts?: { qos?: unknown }) => {
         const n = this.publishes.length
         calls().push(['publish', c.id, topic, data, opts?.qos, n])

@@ -38,11 +38,6 @@ pub fn no_endpoint_message(ctx: &Ctx<'_>) -> &'static str {
 /// Why Chrome's built-in model can't start: no native host has the Prompt API.
 const NO_BUILT_IN: &str = "This browser has no built-in model (Chrome's Prompt API)";
 
-/// Why a picture can't go to the endpoint natively: the app sends it as a JPEG (a canvas's
-/// `toDataURL`), and no native host encodes one yet.
-pub const NO_IMAGE_ENCODER: &str =
-    "Sending a picture to an endpoint isn't available natively yet: this host has no JPEG encoder";
-
 /// `ChatRequest`.
 pub struct ChatRequest {
     pub prompt: String,
@@ -97,14 +92,29 @@ pub fn start_on_engine(ctx: &mut Ctx<'_>, engine: Engine, req: ChatRequest) -> O
     if !found {
         return Some(no_endpoint_message(ctx).into());
     }
-    if !req.image.is_nullish() && is_image(&req.image) {
-        return Some(NO_IMAGE_ENCODER.into());
-    }
     // Found by that id just now, so it is a non-empty string.
     let Value::Str(id) = ctx.read("endpoint") else { unreachable!("an endpoint found by a non-string id") };
     let node = ctx.node_id;
     let (runs, net, _) = ctx.shared_net::<ChatRuns>();
     let net = net.expect("a connection found without a network");
+    if !req.image.is_nullish() && is_image(&req.image) {
+        // The picture as a JPEG, asked about with the prompt: one answer, not a stream.
+        let Some(url) = latch_nodes_pure::ai::infer::picture_url(net, &req.image) else {
+            return Some("Couldn't read the image".into());
+        };
+        runs.begin(node, net);
+        let mut ask = Map::new();
+        ask.insert("maxTokens".into(), Value::Num(req.max_tokens));
+        ask.insert("temperature".into(), opts.get("temperature").cloned().unwrap_or(Value::Undefined));
+        // `system || undefined`, as the LLM sends it (the only node that sends a picture).
+        ask.insert("system".into(), req.system.filter(|s| !s.is_empty()).map_or(Value::Undefined, Value::Str));
+        let reply =
+            net.connection(id).and_then(|c| c.ai_endpoint()).map(|a| a.ask(&url, &req.prompt, &Value::object(ask)));
+        if let Some(reply) = reply {
+            runs.started_ask(node, reply);
+        }
+        return None;
+    }
     runs.begin(node, net);
     let reply = net
         .connection(id)

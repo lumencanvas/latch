@@ -18,6 +18,8 @@ const DEFAULTS: &[(&str, &str)] = &[
     ("feature-extraction", "Xenova/all-MiniLM-L6-v2"),
     ("text2text-generation", "Xenova/flan-t5-small"),
     ("image-classification", "Xenova/vit-base-patch16-224"),
+    ("image-text-to-text", "HuggingFaceTB/SmolVLM-256M-Instruct"),
+    ("image-to-text", "HuggingFaceTB/SmolVLM-256M-Instruct"),
 ];
 
 /// fakeAi.ts's `NOISE_LABELS`.

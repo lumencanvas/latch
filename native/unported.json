@@ -52,10 +52,6 @@
       "waits": "ffmpeg",
       "why": "ffmpeg.wasm in the app"
     },
-    "image-captioning": {
-      "waits": "models",
-      "why": "runs an in-page model (transformers.js, onnxruntime-web, MediaPipe Tasks or his model packages)"
-    },
     "location": {
       "waits": "permission",
       "why": "geolocation: CoreLocation natively, which asks for Location"
@@ -111,10 +107,6 @@
     "video-player": {
       "waits": "ffmpeg",
       "why": "media encode or decode (MediaRecorder, <video>)"
-    },
-    "vla": {
-      "waits": "models",
-      "why": "runs an in-page model (transformers.js, onnxruntime-web, MediaPipe Tasks or his model packages)"
     }
   }
 }

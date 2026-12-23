@@ -25,6 +25,7 @@ pub mod color;
 mod coverage;
 pub mod font;
 mod fonts;
+pub mod jpeg;
 mod named;
 mod path;
 pub mod png;

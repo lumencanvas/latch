@@ -253,20 +253,24 @@ function drawHeld(r: Record, canvas: HTMLCanvasElement): void {
 }
 
 /**
- * `toDataURL('image/png')`, read back as `getImageData` reads the whole canvas. The pixels are the
- * contract, not the encoder's bytes (Chrome's can't be matched), so the URL names the read
- * (`data:image/png;base64,canvas-read-<n>`) and the native replay answers the same; a live native
- * host encodes the pixels. A canvas with a side of 0 is `data:,`, as in a browser.
+ * `toDataURL('image/png')` or `toDataURL('image/jpeg', quality)` (a picture sent to an AI
+ * Endpoint), read back as `getImageData` reads the whole canvas. The pixels are the contract, not
+ * the encoder's bytes (Chrome's can't be matched), so the URL names the read
+ * (`data:image/png;base64,canvas-read-<n>`, `data:image/jpeg;base64,canvas-read-<n>`) and the
+ * native replay answers the same; a live native host encodes the pixels. A canvas with a side of 0
+ * is `data:,`, as in a browser.
  */
-function toDataURL(this: HTMLCanvasElement, type?: unknown): string {
-  if (type !== undefined && type !== 'image/png') unrecorded(`toDataURL as ${String(type)}`)
+function toDataURL(this: HTMLCanvasElement, type?: unknown, quality?: unknown): string {
+  if (type !== undefined && type !== 'image/png' && type !== 'image/jpeg') unrecorded(`toDataURL as ${String(type)}`)
+  if (type === 'image/jpeg' && quality !== 0.85) unrecorded(`a JPEG at quality ${String(quality)}`)
   const r = recordOf(this)
   if (this.width === 0 || this.height === 0) return 'data:,'
   if (!reader) return unrecorded("a drawn canvas's pixels (no reader installed)")
   drawHeld(r, this)
   const ops = r.ops
   r.ops = []
-  return `data:image/png;base64,canvas-read-${reader(ops, [0, 0, this.width, this.height]).n}`
+  const mime = type === 'image/jpeg' ? 'image/jpeg' : 'image/png'
+  return `data:${mime};base64,canvas-read-${reader(ops, [0, 0, this.width, this.height]).n}`
 }
 
 const unrecorded = (what: string): never => {
@@ -698,6 +702,10 @@ export function installFakeCanvas(read?: CanvasReader, scriptHooks?: ScriptCanva
       }
     },
   })
+  // A read's `ImageData` is an `ImageData` (`instanceof`, as the AI nodes check before sending
+  // one on): the global's prototype under the fake's own getters.
+  const imageDataBase = Object.getPrototypeOf(FakeImageData.prototype) as object
+  if (typeof ImageData !== 'undefined') Object.setPrototypeOf(FakeImageData.prototype, ImageData.prototype)
   const proto = HTMLCanvasElement.prototype
   const getContext = Object.getOwnPropertyDescriptor(proto, 'getContext')!
   const dataURL = Object.getOwnPropertyDescriptor(proto, 'toDataURL')!
@@ -739,5 +747,6 @@ export function installFakeCanvas(read?: CanvasReader, scriptHooks?: ScriptCanva
     Object.defineProperty(proto, 'getContext', getContext)
     Object.defineProperty(proto, 'toDataURL', dataURL)
     for (const [p, d] of sizes) Object.defineProperty(proto, p, d)
+    Object.setPrototypeOf(FakeImageData.prototype, imageDataBase)
   }
 }

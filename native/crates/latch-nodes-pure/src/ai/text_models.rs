@@ -50,7 +50,7 @@ impl Node for Sentiment {
         let text = ctx.str("text", "");
         let trigger = ctx.input("trigger").clone();
         let model = infer::model_id(ctx);
-        let (module, net) = infer::module(ctx, "sentiment-analysis")?;
+        let (module, net, now) = infer::module(ctx, "sentiment-analysis")?;
 
         // Run on an explicit trigger or when the (non-empty) text changes.
         let text_changed = text != module.cached(&id).last_text.clone().unwrap_or_default();
@@ -59,13 +59,14 @@ impl Node for Sentiment {
         let should_run = !blank && (fired || text_changed);
 
         let mut out = Outputs::new();
-        let ask = Ask { node: &id, model: &model, task: "sentiment-analysis", not_loaded: None };
+        let ask = Ask { node: &id, model: &model, task: "sentiment-analysis", not_loaded: None, remote: false };
         let outcome = infer::run(
             module,
             net,
             &mut out,
             &ask,
             should_run,
+            now,
             infer::worker(&ask, "analyzeSentiment", || vec![Value::Str(text.clone())]),
         );
         if outcome.started {
@@ -142,19 +143,20 @@ impl Node for TextGeneration {
         let max_tokens = or(ctx.control("maxTokens"), Value::Num(50.0));
         let temperature = or(ctx.control("temperature"), Value::Num(0.7));
         let model = infer::model_id(ctx);
-        let (module, net) = infer::module(ctx, "text-generation")?;
+        let (module, net, now) = infer::module(ctx, "text-generation")?;
 
         // Generate only on an explicit trigger carrying a non-empty prompt.
         let triggered = module.trigger_fired(&id, &trigger);
         let should_run = triggered && !trimmed(&prompt)?.is_empty();
         let mut out = Outputs::new();
-        let ask = Ask { node: &id, model: &model, task: "text-generation", not_loaded: None };
+        let ask = Ask { node: &id, model: &model, task: "text-generation", not_loaded: None, remote: false };
         let outcome = infer::run(
             module,
             net,
             &mut out,
             &ask,
             should_run,
+            now,
             infer::worker(&ask, "generateText", || {
                 let mut options = latch_value::Map::new();
                 options.insert("maxLength".into(), max_tokens);
@@ -183,7 +185,7 @@ impl Node for FeatureExtraction {
         let text = ctx.str("text", "");
         let trigger = ctx.input("trigger").clone();
         let model = infer::model_id(ctx);
-        let (module, net) = infer::module(ctx, "feature-extraction")?;
+        let (module, net, now) = infer::module(ctx, "feature-extraction")?;
 
         let text_changed = text != module.cached(&id).last_text.clone().unwrap_or_default();
         let fired = module.trigger_fired(&id, &trigger);
@@ -191,13 +193,14 @@ impl Node for FeatureExtraction {
         let should_run = !blank && (fired || text_changed);
 
         let mut out = Outputs::new();
-        let ask = Ask { node: &id, model: &model, task: "feature-extraction", not_loaded: None };
+        let ask = Ask { node: &id, model: &model, task: "feature-extraction", not_loaded: None, remote: false };
         let outcome = infer::run(
             module,
             net,
             &mut out,
             &ask,
             should_run,
+            now,
             infer::worker(&ask, "extractFeatures", || vec![Value::Str(text.clone())]),
         );
         if outcome.started {
@@ -252,20 +255,21 @@ impl Node for TextTransformation {
             _ => text.clone(),
         };
         let model = infer::model_id(ctx);
-        let (module, net) = infer::module(ctx, "text-transformation")?;
+        let (module, net, now) = infer::module(ctx, "text-transformation")?;
 
         // Only on an explicit trigger carrying non-empty text.
         let triggered = module.trigger_fired(&id, &trigger);
         let blank = js_trim(&text).is_empty();
         let should_run = triggered && !blank;
         let mut out = Outputs::new();
-        let ask = Ask { node: &id, model: &model, task: "text2text-generation", not_loaded: None };
+        let ask = Ask { node: &id, model: &model, task: "text2text-generation", not_loaded: None, remote: false };
         let outcome = infer::run(
             module,
             net,
             &mut out,
             &ask,
             should_run,
+            now,
             infer::worker(&ask, "text2text", || {
                 let mut options = latch_value::Map::new();
                 options.insert("maxLength".into(), max_tokens);

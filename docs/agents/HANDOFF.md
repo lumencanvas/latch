@@ -6,6 +6,46 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-23: VLA, Image Captioning and pictures to an AI Endpoint native (branch `rust-rework`)
+
+**State.** 383 of 408 node types native, 107 of 111 shipped flows replay exactly (Narrated Camera
+is new, 4800 of 4800 outputs). Next by flows: Speech Recognition (completes Sing It Back), FFmpeg
+Probe; Record Video and FFmpeg Convert complete none alone.
+
+**The endpoint picture path.** `askEndpoint` and the LLM's Image input send the picture as a JPEG
+(`imageDataUrl`: the read drawn at most 1024 px on its longer side, `toDataURL('image/jpeg', 0.85)`)
+to the connection's `ask`. Natively:
+- `AiEndpoint::ask(image_url, question, opts)` is a reply numbered with the chats, read through
+  `Net::chat` and aborted through `Net::chat_abort`, as a stream is.
+- `Gfx::canvas_jpeg_url` makes the URL: the replay names the read
+  (`data:image/jpeg;base64,canvas-read-<n>`); the live renderer encodes it with `jpeg-encoder`
+  (`latch_canvas::jpeg`).
+- On the live host, `latch_net::chat::host::ask` is the adapter's `ask` in Rust (one non-streamed
+  OpenAI-style POST on a thread, the answer trimmed, the key scrubbed from errors), unit-tested
+  against a scripted server. With no chat host, an ask fails as a stream does.
+- `latch_nodes_pure::ai::infer` grew `Via::Ask` (and `Via::Failed`, for "Couldn't read the image"):
+  asks are aborted on Stop and delete, and time out after 120 s on the time since Play. The page's
+  `setTimeout` reads no logged clock, so the timeout can't read `performance.now()` either. It is
+  unreachable in stories.
+- The LLM's `NO_IMAGE_ENCODER` refusal is gone. An ask is one answer: `ChatRuns` keeps it Loading
+  until its end, then Done with the whole text, as `startChat` does with a promise.
+
+**Fakes.**
+- The fake connection's `ask` is a scripted reply (`chatText`, `chatEnd`, `chatFail`); its abort
+  logs `chatAbort`.
+- The fake canvas's `toDataURL('image/jpeg', 0.85)` names its read; any other quality is
+  unrecorded.
+- A read's `FakeImageData` is now an `instanceof ImageData` while the fake canvas is installed, as
+  Chrome's is. Before this, `convertToImageData` refused the read a second time ("Couldn't read the
+  image"). Re-recording every image and AI node after the change replays exactly; only the clock
+  values moved.
+
+**Checks.** VLA 890 frames, Image Captioning 472, and the LLM's new picture story (1766) are all
+exact. Sabotage was caught: no abort on Stop fails VLA by 1 frame; a 2048 px cap fails captioning
+by 1 frame.
+
+---
+
 ## 2026-12-23: Sentiment, Text Generate and four more one-shot models native (branch `rust-rework`)
 
 **State.** 381 of 408 node types native, 106 of 111 shipped flows replay exactly (LLM Poem is new).

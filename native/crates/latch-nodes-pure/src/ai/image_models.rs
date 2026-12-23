@@ -45,12 +45,12 @@ impl Node for ImageClassification {
         let model = infer::model_id(ctx);
         let frame = ctx.frame_count;
         let interval = or(ctx.control("interval"), Value::Num(60.0));
-        let (module, net) = infer::module(ctx, "image-classification")?;
+        let (module, net, now) = infer::module(ctx, "image-classification")?;
 
         let last_frame = module.cached(&id).last_frame.unwrap_or(0.0);
         let fired = module.trigger_fired(&id, &trigger);
         let elapsed = last_frame == 0.0 || last_frame.is_nan() || frame - last_frame >= to_number(&interval);
-        let ask = Ask { node: &id, model: &model, task: "image-classification", not_loaded: None };
+        let ask = Ask { node: &id, model: &model, task: "image-classification", not_loaded: None, remote: false };
         let read = infer::image_for_inference(module, net, &ask, &image, fired || elapsed, fired);
         let should_run = read.is_some();
         let mut out = Outputs::new();
@@ -60,6 +60,7 @@ impl Node for ImageClassification {
             &mut out,
             &ask,
             should_run,
+            now,
             infer::worker(&ask, "classifyImage", || vec![read.as_ref().map_or(Value::Null, infer::image_arg), top_k]),
         );
         if outcome.started {
@@ -92,18 +93,18 @@ impl Node for ObjectDetection {
         let model = infer::model_id(ctx);
         let frame = ctx.frame_count;
         let interval = or(ctx.control("interval"), Value::Num(60.0));
-        let (module, net) = infer::module(ctx, "object-detection")?;
+        let (module, net, now) = infer::module(ctx, "object-detection")?;
 
         let last_frame = module.cached(&id).last_frame.unwrap_or(0.0);
         let fired = module.trigger_fired(&id, &trigger);
         let elapsed = last_frame == 0.0 || last_frame.is_nan() || frame - last_frame >= to_number(&interval);
-        let ask = Ask { node: &id, model: &model, task: "object-detection", not_loaded: None };
+        let ask = Ask { node: &id, model: &model, task: "object-detection", not_loaded: None, remote: false };
         let read = infer::image_for_inference(module, net, &ask, &image, fired || elapsed, fired);
         let should_run = read.is_some();
         let mut out = Outputs::new();
         // `detectObjects(imageData, threshold, model)`: the worker's detector, by its model's name.
         let name = Value::Str(if model.is_empty() { DETECT_MODEL.to_owned() } else { model.clone() });
-        let outcome = infer::run(module, net, &mut out, &ask, should_run, |net| {
+        let outcome = infer::run(module, net, &mut out, &ask, should_run, now, |net| {
             let read = read.as_ref().expect("a run has its picture");
             let ask = DetectAsk {
                 detector: Detector::Objects,

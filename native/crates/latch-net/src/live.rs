@@ -274,6 +274,8 @@ pub struct LiveNet {
     chat_host: Option<Arc<dyn ChatHost>>,
     /// Each reply still coming: its connection.
     replies: Tickets<usize>,
+    /// Each `ask` still out: where its request's thread leaves the answer.
+    asks: HashMap<Ticket, Slot<Result<String, String>>>,
     /// AI Endpoints dialled this frame: their connect settles as the next frame starts, as
     /// `doConnect`'s promise does in a page.
     settling: Vec<usize>,
@@ -328,6 +330,7 @@ impl LiveNet {
             windows: None,
             chat_host: None,
             replies: Tickets::default(),
+            asks: HashMap::new(),
             settling: Vec::new(),
             store_rows: HashMap::new(),
             store_reads: Tickets::default(),
@@ -1011,6 +1014,17 @@ impl Net for LiveNet {
     }
 
     fn chat(&mut self, reply: Ticket) -> Vec<ChatStep> {
+        if let Some(slot) = self.asks.get(&reply) {
+            let Some(answer) = slot.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take() else {
+                return Vec::new();
+            };
+            self.asks.remove(&reply);
+            self.replies.remove(reply);
+            return match answer {
+                Ok(text) => vec![ChatStep::Text(text), ChatStep::End],
+                Err(why) => vec![ChatStep::Failed(why)],
+            };
+        }
         let Some(&i) = self.replies.get(reply) else { return Vec::new() };
         let steps = self.conns[i].chat.as_mut().map(|c| c.take(reply)).unwrap_or_default();
         if steps.iter().any(|s| !matches!(s, ChatStep::Text(_))) {
@@ -1020,6 +1034,11 @@ impl Net for LiveNet {
     }
 
     fn chat_abort(&mut self, reply: Ticket) {
+        // An ask's request runs to its end; what it brings is dropped.
+        if self.asks.remove(&reply).is_some() {
+            self.replies.remove(reply);
+            return;
+        }
         if let Some(i) = self.replies.remove(reply)
             && let Some(c) = self.conns[i].chat.as_mut()
         {
@@ -1506,6 +1525,34 @@ impl AiEndpoint for LiveNet {
             None => Box::new(NoChat::default()),
         });
         chat.stream(reply, messages, opts);
+        reply
+    }
+
+    /// The adapter's `ask`, on a thread of its own (it waits for the whole answer).
+    fn ask(&mut self, image_url: &str, question: &str, opts: &Value) -> Ticket {
+        let i = self.selected;
+        let reply = self.replies.add(i);
+        let LiveConfig::AiEndpoint { config, .. } = &self.conns[i].config else {
+            unreachable!("ai_endpoint() hands out AI Endpoints only")
+        };
+        let slot = Arc::new(Mutex::new(None));
+        self.asks.insert(reply, slot.clone());
+        if self.chat_host.is_none() {
+            // As a stream on a host that gave no chat: it fails, nothing sent.
+            *slot.lock().unwrap_or_else(std::sync::PoisonError::into_inner) =
+                Some(Err(crate::chat::host::NO_CHAT.into()));
+            return reply;
+        }
+        let (config, url, question, opts) = (config.clone(), image_url.to_owned(), question.to_owned(), opts.clone());
+        let spawned = std::thread::Builder::new().name("latch-ai-ask".into()).spawn(move || {
+            let answer = crate::chat::host::ask(&config, &crate::live_chat::UreqPost, &url, &question, &opts);
+            *slot.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(answer);
+        });
+        if spawned.is_err()
+            && let Some(slot) = self.asks.get(&reply)
+        {
+            *slot.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Err("Failed to fetch".into()));
+        }
         reply
     }
 }

@@ -2647,6 +2647,7 @@ dependencies = [
  "flate2",
  "fontdb",
  "harfrust",
+ "jpeg-encoder",
  "latch-core",
  "latch-value",
  "libm",

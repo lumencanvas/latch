@@ -20,6 +20,7 @@ pub mod rag;
 pub mod text_models;
 pub mod text_to_speech;
 pub mod vector_store;
+pub mod vision;
 
 pub const NODES: &[&[Ported]] = &[
     rag::NODES,
@@ -33,4 +34,5 @@ pub const NODES: &[&[Ported]] = &[
     detect::NODES,
     text_models::NODES,
     image_models::NODES,
+    vision::NODES,
 ];

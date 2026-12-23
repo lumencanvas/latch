@@ -285,9 +285,9 @@ no light native route, so its nodes may stay in the browser.
   Endpoint connections from `--connections` with the app's own chat code in QuickJS
   (`latch_code::ai_endpoint`, over `latch_net::live_chat`), replayed against the adapter's
   recorded replies (`_adapters/ai-endpoint.json`) and run end to end against a streaming server
-  (`live_ai_endpoint.rs`). Not done: a picture sent to an endpoint (LLM's Image input; needs a
-  JPEG encoder, as `canvas.toDataURL('image/jpeg')` makes), Image Captioning and Vision-Language
-  on an endpoint (their `ask`), and Character Chat's Remember (its memory is IndexedDB and an
+  (`live_ai_endpoint.rs`). Pictures to an endpoint are done too (2026-12-23): the LLM's Image
+  input, Image Captioning and VLA go as a JPEG (`Gfx::canvas_jpeg_url`, `jpeg-encoder` live) to
+  the connection's `ask`. Not done: Character Chat's Remember (its memory is IndexedDB and an
   embedding model). Character Chat itself is native (2026-12-19 night, on his `character` crate).
 - Agent edits the flow it sits in and asks the person before each change: it belongs to the
   editor, so it is a browser-only candidate (with the others in the browser-only proposal).

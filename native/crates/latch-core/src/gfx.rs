@@ -353,6 +353,11 @@ pub trait Gfx: Send {
     fn canvas_data_url(&mut self, _canvas: CanvasId, _width: u32, _height: u32) -> Option<String> {
         None
     }
+    /// `toDataURL('image/jpeg', quality)` of `canvas`, as [`Gfx::canvas_data_url`] (a recording
+    /// names the read: `data:image/jpeg;base64,canvas-read-<n>`). `None` is `data:,`.
+    fn canvas_jpeg_url(&mut self, _canvas: CanvasId, _width: u32, _height: u32, _quality: f64) -> Option<String> {
+        None
+    }
     /// three's `texture.version` for a texture: how many times it was flagged for upload. A canvas
     /// texture's goes up at each upload (1 at the first); a render target's stays 0.
     fn texture_version(&self, _v: &Value) -> f64 {

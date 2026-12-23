@@ -44,6 +44,9 @@ impl GenState {
 pub struct ChatRuns {
     states: HashMap<String, GenState>,
     runs: HashMap<String, Ticket>,
+    /// Runs that are one answer (an image question, `await out`), not a stream: what came so far,
+    /// shown only at the end.
+    asking: HashMap<String, String>,
 }
 
 impl ChatRuns {
@@ -61,6 +64,7 @@ impl ChatRuns {
         if let Some(old) = self.runs.remove(node) {
             net.chat_abort(old);
         }
+        self.asking.remove(node);
         self.states.insert(node.to_owned(), GenState { status: Status::Loading, text: String::new(), error: None });
     }
 
@@ -69,12 +73,37 @@ impl ChatRuns {
         self.runs.insert(node.to_owned(), reply);
     }
 
+    /// The ask (one answer) the host started for `node`: Loading until it ends.
+    pub fn started_ask(&mut self, node: &str, reply: Ticket) {
+        self.runs.insert(node.to_owned(), reply);
+        self.asking.insert(node.to_owned(), String::new());
+    }
+
     /// The reply loop: each chunk of text appends (Generating, even an empty one); the end is
     /// Done; a failure is Error with its message, the text so far kept.
     fn apply(&mut self, node: &str, net: &mut dyn Net) {
         let Some(&reply) = self.runs.get(node) else { return };
         for step in net.chat(reply) {
             let s = self.states.entry(node.to_owned()).or_insert(IDLE);
+            if let Some(answer) = self.asking.get_mut(node) {
+                match step {
+                    ChatStep::Text(t) => answer.push_str(&t),
+                    ChatStep::End => {
+                        s.text = std::mem::take(answer);
+                        s.status = Status::Done;
+                    }
+                    ChatStep::Failed(e) => {
+                        s.status = Status::Error;
+                        s.error = Some(e);
+                    }
+                }
+                if s.status != Status::Loading {
+                    self.runs.remove(node);
+                    self.asking.remove(node);
+                    return;
+                }
+                continue;
+            }
             match step {
                 ChatStep::Text(t) => {
                     s.text.push_str(&t);
@@ -101,6 +130,7 @@ impl ChatRuns {
         if let Some(reply) = self.runs.remove(node) {
             net.chat_abort(reply);
         }
+        self.asking.remove(node);
         if let Some(s) = self.states.get_mut(node).filter(|s| s.busy()) {
             s.status = Status::Done;
         }

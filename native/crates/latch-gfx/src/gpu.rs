@@ -1457,6 +1457,11 @@ impl Gfx for Renderer {
         Some(latch_canvas::png::data_url(width, height, &read.rgba))
     }
 
+    fn canvas_jpeg_url(&mut self, canvas: CanvasId, width: u32, height: u32, quality: f64) -> Option<String> {
+        let read = self.canvas_read(canvas, Ok([0, 0, i64::from(width), i64::from(height)]))?;
+        Some(latch_canvas::jpeg::data_url(width, height, &read.rgba, quality))
+    }
+
     fn video_texture(
         &mut self,
         owner: &str,

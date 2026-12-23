@@ -1721,6 +1721,10 @@ pub trait AiEndpoint {
     /// ([`Net::chat_abort`] is that). [`Net::chat`] says what arrives. Replies number apart from
     /// everything else.
     fn stream(&mut self, messages: &Value, opts: &Value) -> Ticket;
+    /// `ask(imageUrl, question, opts)`: the endpoint's vision model asked about a picture (a JPEG
+    /// data URL), the options without the abort signal. A reply as [`AiEndpoint::stream`]'s is:
+    /// its text, then its end ([`Net::chat`]), or its failure; [`Net::chat_abort`] aborts it.
+    fn ask(&mut self, image_url: &str, question: &str, opts: &Value) -> Ticket;
 }
 
 /// One step of a reply from an [`AiEndpoint`], as the node sees it.

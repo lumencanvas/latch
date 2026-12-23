@@ -2583,6 +2583,13 @@ impl AiEndpoint for RecordedNet {
         self.log("chat", [messages.clone(), opts.clone(), Value::Num(n as f64)]);
         n as Ticket
     }
+
+    fn ask(&mut self, image_url: &str, question: &str, opts: &Value) -> Ticket {
+        let n = self.chats.len();
+        self.chats.push((Vec::new(), false));
+        self.log("ask", [image_url.into(), question.into(), opts.clone(), Value::Num(n as f64)]);
+        n as Ticket
+    }
 }
 
 impl Connection for RecordedNet {
@@ -2977,6 +2984,11 @@ impl Gfx for RecordedNet {
     fn canvas_data_url(&mut self, canvas: CanvasId, width: u32, height: u32) -> Option<String> {
         let read = self.canvas_read(canvas, Ok([0, 0, i64::from(width), i64::from(height)]))?;
         Some(format!("data:image/png;base64,canvas-read-{}", read.id))
+    }
+
+    fn canvas_jpeg_url(&mut self, canvas: CanvasId, width: u32, height: u32, _quality: f64) -> Option<String> {
+        let read = self.canvas_read(canvas, Ok([0, 0, i64::from(width), i64::from(height)]))?;
+        Some(format!("data:image/jpeg;base64,canvas-read-{}", read.id))
     }
 
     fn texture_version(&self, v: &Value) -> f64 {

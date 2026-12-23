@@ -39,7 +39,7 @@ cargo, and don't touch the vectors.
 - Read first: `docs/agents/HANDOFF.md` (top entries, 2026-12-20),
   `docs/agents/plans/RUST_REMAINING_2026-12-15.md` (counts by category) and
   `docs/agents/plans/RUST_LAST_62_2026-12-19.md` (what each remaining group runs on).
-- 381 of 408 nodes are ported and 106 of 111 flows run natively (2026-12-23); two more have
+- 383 of 408 nodes are ported and 107 of 111 flows run natively (2026-12-23); two more have
   every node ported and wait (`native/flows-waiting.json`) on the Function node's three.js scene
   objects. The coverage test prints the live counts. Everything that
   needs no decision from him is done: OpenCV in pure Rust (`latch-cv`), the avatars on his crates
@@ -64,8 +64,11 @@ browser only; one-maintainer open source is fine; the app stays non-commercial. 
 3. **Live2D** (3 flows): the node's logic is done on host calls (`Net::live2d_*`, HANDOFF
    2026-12-23); the renderer behind them is next: Ayagami plus our own motion, expression and
    pose players. Until then a native host answers "Live2D isn't in this build".
-4. The other models, FFmpeg and media, the emulator, then capture, location, motion, XR, Agent,
-   Texture Display.
+4. The one-shot models' logic is done on `Net::ai_infer` (Sentiment, Text Generation, Feature
+   Extraction, Text Transform, Image Classification, Object Detection, VLA, Image Captioning;
+   HANDOFF 2026-12-23), and so is the AI Endpoint picture path (`AiEndpoint::ask`, a JPEG from
+   `Gfx::canvas_jpeg_url`). Next by flows: Speech Recognition (Sing It Back), FFmpeg Probe.
+5. FFmpeg and media, the emulator, then capture, location, motion, XR, Agent, Texture Display.
 A model node gets two checks: its logic replayed exactly against a recorder fake's answers, and
 the native model against the browser's within a tolerance (a Chrome harness). This Mac is macOS
 12.7: macOS 14+ routes build here but can't run.

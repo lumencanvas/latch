@@ -26,7 +26,7 @@
  * model's download reporting to the newest detection's callback, then.
  *
  * A model's inference by its worker method (`analyzeSentiment`, `generateText`, `extractFeatures`,
- * `text2text`, `classifyImage`, whose picture is logged by its texture and size) answers what a
+ * `text2text`, `classifyImage`, `visionAction`, `captionImage`, whose picture is logged by its texture and size) answers what a
  * story says (`{ aiAnswer }`, kept for the requests after it) or fails as it says
  * (`{ aiInferFail }`); a story that asks one without either is wrong. Each is logged with what was
  * asked and the answer (`['aiInfer', n, task, model, method, args, answer]`) and lands as an
@@ -207,6 +207,14 @@ export class FakeAi {
 
   async classifyImage(image: ImageData, topK = 5, modelId?: string): Promise<Array<{ label: string; score: number }>> {
     return this.infer('image-classification', modelId, 'classifyImage', [pictureArg(image), topK])
+  }
+
+  async visionAction(image: ImageData, instruction: string, options?: { modelId?: string; maxNewTokens?: number }): Promise<string> {
+    return this.infer('image-text-to-text', options?.modelId, 'visionAction', [pictureArg(image), instruction, options?.maxNewTokens ?? 64])
+  }
+
+  async captionImage(image: ImageData, modelId?: string): Promise<string> {
+    return this.infer('image-to-text', modelId, 'captionImage', [pictureArg(image)])
   }
 
   /** `sendToWorker({ type: 'infer', task, model, method, args })` of a loaded model. */

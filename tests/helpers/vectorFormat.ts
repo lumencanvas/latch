@@ -437,6 +437,8 @@ export type NetCall =
   | ['fetch', unknown, unknown, unknown, unknown, number]
   /** An HTTP handle's `request(method, path, headers, body)`; handle requests number apart. */
   | ['request', string, unknown, unknown, unknown, unknown, number]
+  /** An AI Endpoint's `ask(imageUrl, question, opts)` (its signal left out), a reply numbered with the chats. */
+  | ['ask', string, unknown, unknown, unknown, number]
   /** An HTTP handle's `executeTemplate(templateId, params, opts)`. */
   | ['template', string, unknown, unknown, unknown, number]
   /**

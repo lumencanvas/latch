@@ -3,8 +3,8 @@
  * recorded by tests/unit/vectors/net.test.ts for the native replay. Your endpoint streams through
  * an AI Endpoint connection's handle, whose replies the stories script (`chatText`, `chatEnd`,
  * `chatFail`); this GPU and Chrome's built-in model are what a host without them reports (no
- * WebGPU, no Prompt API), as natively. A picture for the endpoint's vision model isn't scripted:
- * natively that waits on an image encoder.
+ * WebGPU, no Prompt API), as natively. A picture for the endpoint's vision model goes as a JPEG
+ * (named by its read) with the prompt, one answer rather than a stream.
  */
 import { defineVectors, type Step } from '../../../../../tests/helpers/vectorScenarios'
 import type { NetEvent } from '../../../../../tests/helpers/vectorFormat'
@@ -19,6 +19,8 @@ const at = (net: NetEvent[] = [], inputs: Record<string, unknown> = {}, controls
 })
 const ai: NetEvent = { conn: 'ai', protocol: 'ai-endpoint', status: 'connected' }
 const text = (n: number, t: string): NetEvent => ({ chatText: n, text: t })
+const cam = { $texture: 'cam' }
+const big = { $texture: 'big' }
 
 export default defineVectors({
   net: [
@@ -90,6 +92,21 @@ export default defineVectors({
       at([text(0, 'way')], { trigger: 0 }, { engine: 'something' }),
       at([{ chatEnd: 0 }], { trigger: 0 }, { engine: 'endpoint' }),
       at([], { trigger: 0 }, { engine: 'endpoint' }),
+    ],
+    // A picture: asked about with the prompt and the system prompt, Loading until the whole
+    // answer comes; a second press aborts the ask in flight; a failure; a big picture is sent at
+    // most 1024 px; Stop with an ask out aborts it.
+    [
+      at([ai, { texture: ['cam', 8, 4] }], { trigger: 1, image: cam }, { system: 'Be brief' }),
+      at([text(0, 'A cat')], { trigger: 0, image: cam }),
+      at([text(0, ' sits'), { chatEnd: 0 }], { trigger: 0, image: cam }),
+      at([], { trigger: 1, image: cam }),
+      at([], { trigger: 0, image: cam }),
+      at([text(1, 'late')], { trigger: 1, image: cam }),
+      at([{ chatFail: 2, error: 'The endpoint answered 400: no vision' }], { trigger: 0, image: cam }),
+      at([{ texture: ['big', 3000, 1500] }], { trigger: 1, image: big }, { maxTokens: 40.5 }),
+      { ...at([], { trigger: 0, image: big }), stop: true },
+      at([], { trigger: 0, image: big }),
     ],
   ],
 })
