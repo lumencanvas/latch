@@ -53,7 +53,6 @@ mod live_speech;
 
 /// This crate's nodes, file by file (the directories of them apart).
 pub const NODES: &[&[Ported]] = &[
-    clasp::NODES,
     frames_to_video::NODES,
     gamepad::NODES,
     http::NODES,
@@ -72,6 +71,7 @@ pub fn ported() -> impl Iterator<Item = &'static Ported> {
         .chain(avatar::NODES)
         .chain([live2d::NODES].iter())
         .chain(chat::NODES)
+        .chain(clasp::NODES)
         .chain(midi::NODES)
         .chain(conduyt::NODES)
         .chain(ble::NODES)

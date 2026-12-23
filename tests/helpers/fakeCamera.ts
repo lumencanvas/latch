@@ -26,6 +26,7 @@
  * `videoSet`), and an empty `src` closes it (`videoClose`).
  */
 import type { NetCall, NetEvent } from './vectorFormat'
+import { capturedCanvas } from './fakeRecorder'
 
 const HANDLE = Symbol.for('latch.handle')
 
@@ -121,6 +122,31 @@ class FakeDisplayStream extends FakeStream {
     if (!this.active) return
     this.active = false
     for (const fn of this.listeners) fn()
+  }
+}
+
+/**
+ * A canvas's stream (`canvas.captureStream(fps)`: CLASP Video Receive's, for a `<video>` of what it
+ * decodes): the handle `canvas-stream#<n>`, numbered with the cameras', its size the canvas's when
+ * captured. Stopping its track logs `['canvasCaptureStop', n]` once.
+ */
+class FakeCanvasStream extends FakeStream {
+  private readonly stopLog: (c: NetCall) => void
+  constructor(n: number, width: number, height: number, log: (c: NetCall) => void) {
+    super(n, width, height, log)
+    ;(this as unknown as { [k: symbol]: string })[HANDLE] = `canvas-stream#${n}`
+    this.stopLog = log
+  }
+  override getTracks(): Array<{ stop(): void }> {
+    return [
+      {
+        stop: () => {
+          if (!this.active) return
+          this.active = false
+          this.stopLog(['canvasCaptureStop', this.n])
+        },
+      },
+    ]
   }
 }
 
@@ -220,6 +246,28 @@ export class FakeCameras {
     this.opened.push(v)
     this.loading.push(v)
     this.elements.set(v, el)
+  }
+
+  /**
+   * A canvas's stream (fakeRecorder's `captureStream`) given to a `<video>`: numbered with the
+   * cameras' and logged then (`canvasCapture`), at the canvas's size then; its tracks' stop logged.
+   */
+  captureCanvas(stream: MediaStream, canvas: HTMLCanvasElement, fps: unknown): FakeStream {
+    const n = ++this.n
+    this.log(['canvasCapture', n, fps, canvas.width, canvas.height])
+    const s = new FakeCanvasStream(n, canvas.width, canvas.height, this.log)
+    // happy-dom's MediaStream has no getTracks(), which a browser's has (a node stops a capture's
+    // tracks through it): its video track, whose stop is logged.
+    const tracks = stream.getVideoTracks()
+    for (const t of tracks) {
+      const stop = t.stop.bind(t)
+      t.stop = () => {
+        stop()
+        s.getTracks()[0].stop()
+      }
+    }
+    if (typeof (stream as { getTracks?: unknown }).getTracks !== 'function') Object.assign(stream, { getTracks: () => [...tracks] })
+    return s
   }
 
   /** A file's `<video>` called or written (`videoCall`, `videoSet`). */
@@ -374,7 +422,12 @@ export function installFakeVideo(): () => void {
     },
     set(this: HTMLVideoElement, v: unknown) {
       sources.set(this, v)
-      const s = typeof v === 'object' && v !== null ? streams.get(v) : undefined
+      let s = typeof v === 'object' && v !== null ? streams.get(v) : undefined
+      const captured = s ? null : capturedCanvas(v)
+      if (captured && active) {
+        s = active.captureCanvas(v as MediaStream, captured.canvas, captured.fps)
+        streams.set(v as object, s)
+      }
       if (s) {
         videoStream.set(this, s)
         ;(this as unknown as { [k: symbol]: string })[HANDLE] = `video#${s.n}`

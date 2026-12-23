@@ -42,6 +42,13 @@ interface CanvasTrack {
   stop(): void
 }
 
+/** The canvas a stream captures (`captureStream` while installed), and the frame rate asked for. */
+export function capturedCanvas(stream: unknown): { canvas: HTMLCanvasElement; fps: number | null } | null {
+  const tracks = (stream as { getVideoTracks?: () => unknown[] } | null)?.getVideoTracks?.() ?? []
+  const t = tracks[0] as Partial<CanvasTrack> | undefined
+  return t?.[CANVAS] ?? null
+}
+
 export class FakeRecorder {
   private takes = 0
   private queued: Array<() => void> = []

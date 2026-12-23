@@ -19,8 +19,8 @@ use latch_core::net::{
     Socket, SocketEvent, Status, StoreRead, Ticket,
 };
 use latch_core::net::{
-    Camera, CameraAsk, CvAnswer, CvStatus, DeckEvent, DeckInfo, DecodedAudio, Live2DDrive, Live2DInfo, ModelFiles,
-    PickedFile, Picture, PictureLoad,
+    Camera, CameraAsk, CodecState, Coded, CvAnswer, CvStatus, DeckEvent, DeckInfo, DecodedAudio, Live2DDrive,
+    Live2DInfo, ModelFiles, PickedFile, Picture, PictureLoad,
 };
 use latch_core::registry::Parity;
 use latch_core::three::describe::Ids;
@@ -118,6 +118,40 @@ fn cv_extra(extra: &[(&'static str, latch_cv::worker::Extra)]) -> Map {
 ///
 /// A lookup selects a connection and hands out the network itself, which answers for the
 /// selected one: the borrow means a node holds one connection at a time.
+/// One of a story's codecs (tests/helpers/fakeCodecs.ts): an encoder or a decoder, its state,
+/// what landed for it, and the size of each frame it was given to encode and hasn't made yet.
+struct FakeCodec {
+    #[allow(dead_code)]
+    encoder: bool,
+    state: CodecState,
+    landed: Vec<Coded>,
+    encoding: VecDeque<(u32, u32)>,
+}
+
+/// Chrome's refusal of a call the codec's state doesn't allow.
+fn codec_invalid(what: &str, state: CodecState) -> String {
+    let state = match state {
+        CodecState::Unconfigured => "unconfigured",
+        CodecState::Configured => "configured",
+        CodecState::Closed => "closed",
+    };
+    format!("InvalidStateError: Cannot call '{what}' on a {state} codec.")
+}
+
+/// A codec's config as fakeCodecs logs it: a description's bytes as numbers.
+fn codec_logged(config: &Value) -> Value {
+    let Value::Object(m) = config else { return config.clone() };
+    let mut out = Map::new();
+    for (k, v) in m.iter() {
+        let v = match v {
+            Value::Bytes(b) => Value::array(b.iter().map(|&x| Value::Num(x.into())).collect()),
+            v => v.clone(),
+        };
+        latch_value::object::set(&mut out, k.clone(), v);
+    }
+    Value::Object(std::sync::Arc::new(out))
+}
+
 #[derive(Default)]
 pub struct RecordedNet {
     cv: ReplayCv,
@@ -289,6 +323,16 @@ pub struct RecordedNet {
     emulator_audio: bool,
     videos: HashMap<u32, latch_core::net::VideoFile>,
     videos_made: u32,
+    /// The story's codecs (tests/helpers/fakeCodecs.ts), numbered from 1; the frames made and
+    /// decoded, counted together as the fake counts them; and the story's say on encoding.
+    codecs: Vec<FakeCodec>,
+    codec_frames: u32,
+    codec_unsupported: bool,
+    encode_queue: f64,
+    /// The frames made (`frameNew`): their size, for what an encoder makes of them.
+    frame_sizes: HashMap<u32, (u32, u32)>,
+    /// The frame's recorded `canvasCapture`s, answered in order.
+    captures_expected: VecDeque<J>,
     /// Whether anything is recorded at all. A flow has nothing: its camera is 640 × 480, and its
     /// Store has no database (each read fails), as the recorder's.
     scripted: bool,
@@ -704,6 +748,7 @@ impl RecordedNet {
         self.cams_expected = calls.iter().filter(|c| c[0] == "camOpen").cloned().collect();
         self.displays_expected = calls.iter().filter(|c| c[0] == "displayOpen").cloned().collect();
         self.videos_expected = calls.iter().filter(|c| c[0] == "videoOpen").cloned().collect();
+        self.captures_expected = calls.iter().filter(|c| c[0] == "canvasCapture").cloned().collect();
         self.scripted = true;
         self.gfx_expected =
             calls.iter().filter(|c| c[0].as_str().is_some_and(|n| n.starts_with("gfx"))).cloned().collect();
@@ -1002,6 +1047,31 @@ impl RecordedNet {
                     f.height = at(3) as u32;
                     f.ready = 4;
                 }
+            } else if let Some(v) = e.get("codecFrame") {
+                let at = |i: usize| v[i].as_f64().expect("a number") as u32;
+                self.codec_frames = self.codec_frames.max(at(1));
+                let frame = Coded::Frame { frame: at(1), width: at(2), height: at(3) };
+                self.codecs[at(0) as usize - 1].landed.push(frame);
+            } else if let Some(n) = e.get("codecError") {
+                let c = &mut self.codecs[index(n) - 1];
+                c.state = CodecState::Closed;
+                c.landed.push(Coded::Error);
+            } else if let Some(v) = e.get("codecChunk") {
+                let c = &mut self.codecs[index(&v[0]) - 1];
+                let (w, h) = c.encoding.pop_front().expect("a frame given to encode");
+                let size = index(&v[3]);
+                let n = index(&v[0]);
+                let mut data: Vec<u8> = (0..size).map(|i| ((i * 7 + n) & 255) as u8).collect();
+                let head = [(w >> 8) as u8, w as u8, (h >> 8) as u8, h as u8];
+                data.iter_mut().zip(head).for_each(|(d, b)| *d = b);
+                let chunk = Coded::Chunk { key: v[1] == "key", timestamp: v[2].as_f64().expect("a timestamp"), data };
+                c.landed.push(chunk);
+            } else if let Some(u) = e.get("codecUnsupported") {
+                self.codec_unsupported = u.as_bool().expect("supported or not");
+            } else if let Some(q) = e.get("encodeQueue") {
+                self.encode_queue = q.as_f64().expect("a queue's length");
+            } else if e.get("encodedSize").is_some() {
+                // Each chunk's length is in what landed (`codecChunk`).
             } else if e.get("videoFailed").is_some() {
                 // It stays as it opened: nothing to show.
             } else if let Some(v) = e.get("videoTick") {
@@ -2769,6 +2839,110 @@ impl Net for RecordedNet {
             }
             self.call("videoSet", [Value::Num(video.into()), what.into(), value.clone()]);
         }
+    }
+
+    fn has_codecs(&mut self) -> bool {
+        true
+    }
+
+    fn codec_new(&mut self, encoder: bool) -> u32 {
+        self.codecs.push(FakeCodec {
+            encoder,
+            state: CodecState::Unconfigured,
+            landed: Vec::new(),
+            encoding: VecDeque::new(),
+        });
+        let n = self.codecs.len() as u32;
+        self.call("codecNew", [Value::Num(n.into()), (if encoder { "encoder" } else { "decoder" }).into()]);
+        n
+    }
+
+    fn codec_configure(&mut self, codec: u32, config: &Value) -> Result<(), String> {
+        self.call("codecConfigure", [Value::Num(codec.into()), codec_logged(config)]);
+        let c = &mut self.codecs[codec as usize - 1];
+        if c.state == CodecState::Closed {
+            return Err(codec_invalid("configure", c.state));
+        }
+        c.state = CodecState::Configured;
+        Ok(())
+    }
+
+    fn codec_decode(&mut self, codec: u32, key: bool, timestamp: f64, data: &[u8]) -> Result<(), String> {
+        let bytes = data.iter().map(|&b| Value::Num(b.into())).collect();
+        let kind = if key { "key" } else { "delta" };
+        self.call("codecDecode", [Value::Num(codec.into()), kind.into(), Value::Num(timestamp), Value::array(bytes)]);
+        let c = &self.codecs[codec as usize - 1];
+        if c.state != CodecState::Configured {
+            return Err(codec_invalid("decode", c.state));
+        }
+        Ok(())
+    }
+
+    fn codec_encode(&mut self, codec: u32, frame: u32, key_frame: bool) -> Result<(), String> {
+        let handle = Value::Opaque(format!("handle:frame#{frame}"));
+        self.call("codecEncode", [Value::Num(codec.into()), handle, Value::Bool(key_frame)]);
+        let size = self.frame_sizes.get(&frame).copied().unwrap_or((0, 0));
+        let c = &mut self.codecs[codec as usize - 1];
+        if c.state != CodecState::Configured {
+            return Err(codec_invalid("encode", c.state));
+        }
+        c.encoding.push_back(size);
+        Ok(())
+    }
+
+    fn codec_reset(&mut self, codec: u32) -> Result<(), String> {
+        self.call("codecReset", [Value::Num(codec.into())]);
+        let c = &mut self.codecs[codec as usize - 1];
+        if c.state == CodecState::Closed {
+            return Err(codec_invalid("reset", c.state));
+        }
+        c.state = CodecState::Unconfigured;
+        c.encoding.clear();
+        Ok(())
+    }
+
+    fn codec_close(&mut self, codec: u32) -> Result<(), String> {
+        self.call("codecClose", [Value::Num(codec.into())]);
+        let c = &mut self.codecs[codec as usize - 1];
+        if c.state == CodecState::Closed {
+            return Err(codec_invalid("close", c.state));
+        }
+        c.state = CodecState::Closed;
+        c.encoding.clear();
+        Ok(())
+    }
+
+    fn codec_state(&mut self, codec: u32) -> CodecState {
+        self.codecs[codec as usize - 1].state
+    }
+
+    fn codec_take(&mut self, codec: u32) -> Vec<Coded> {
+        std::mem::take(&mut self.codecs[codec as usize - 1].landed)
+    }
+
+    fn encoder_supported(&mut self, config: &Value) -> bool {
+        self.call("codecSupported", [codec_logged(config)]);
+        !self.codec_unsupported
+    }
+
+    fn encode_queue(&mut self, _codec: u32) -> f64 {
+        self.encode_queue
+    }
+
+    fn canvas_capture(&mut self, _canvas: CanvasId, fps: f64, width: f64, height: f64) -> Option<u32> {
+        let n = match self.captures_expected.pop_front() {
+            Some(c) => c[1].as_f64().expect("a capture's number") as u32,
+            None => {
+                self.videos_made += 1;
+                1000 + self.videos_made
+            }
+        };
+        self.call("canvasCapture", [Value::Num(n.into()), Value::Num(fps), Value::Num(width), Value::Num(height)]);
+        Some(n)
+    }
+
+    fn canvas_capture_stop(&mut self, video: u32) {
+        self.call("canvasCaptureStop", [Value::Num(video.into())]);
     }
 
     fn display_close(&mut self, display: u32) {

@@ -459,6 +459,7 @@ describe.skipIf(!recorder)('network stories', () => {
   })
   installFakeVideo()
   installFakeImage(() => fake.images)
+  fake.codecs.install()
   fake.audio.install()
   fake.recorder.install()
   output.fake = fake

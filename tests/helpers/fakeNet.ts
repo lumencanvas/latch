@@ -22,6 +22,7 @@ import { FakeGfx } from './fakeGfx'
 import { FakeDecks } from './fakeStreamDeck'
 import { FakeCameras } from './fakeCamera'
 import { FakeEmulators } from './fakeEmulator'
+import { FakeCodecs } from './fakeCodecs'
 import { FakeImages } from './fakeImage'
 import { FakeAudio } from './fakeAudio'
 import { FakeThree } from './fakeThree'
@@ -85,6 +86,22 @@ export interface FakeSocket {
  * import, which in vitest goes through the module runner, a write, an in-thread worker's start).
  * Timers are the story's, fake, so this never runs one.
  */
+/**
+ * The console quiet until the returned undo: vitest stamps each line it writes with `Date.now()`,
+ * which a clocked stretch would log as the page's (a browser's console reads no clock the page
+ * sees), as the recorder quiets it while a node runs.
+ */
+function quiet(): () => void {
+  const kept = (['log', 'info', 'warn', 'error', 'debug'] as const).map((k) => {
+    const f = console[k]
+    console[k] = () => {}
+    return [k, f] as const
+  })
+  return () => {
+    for (const [k, f] of kept) console[k] = f
+  }
+}
+
 export async function settle(): Promise<void> {
   for (let round = 0; round < 3; round++) {
     await vi.dynamicImportSettled()
@@ -260,6 +277,11 @@ export class FakeNet {
   readonly bitmaps = new FakeBitmaps()
   /** The machine's camera (`navigator.mediaDevices` while recording). */
   readonly cameras = new FakeCameras(
+    (call) => this.calls.push(call),
+    (e) => this.before.push(e),
+  )
+  /** WebCodecs (tests/helpers/fakeCodecs.ts): CLASP Video Send's encoder, Receive's decoder. */
+  readonly codecs = new FakeCodecs(
     (call) => this.calls.push(call),
     (e) => this.before.push(e),
   )
@@ -460,6 +482,9 @@ export class FakeNet {
 
   /** Apply a story's events before a frame, then let settled publishes' callbacks run. */
   async apply(events: NetEvent[]): Promise<void> {
+    // What the codecs made since the last frame (decoded frames, encoded chunks): their callbacks
+    // ran before this frame's messages, the clock they read (a key frame asked for) logged.
+    if (this.clocked(() => this.codecs.land())) await this.clockedAsync(settle)
     // The OpenCV worker's answers to the last frame, each a message task of the browser's: what
     // they set going is done before this frame.
     const landed = this.cv.land()
@@ -661,6 +686,7 @@ export class FakeNet {
       }
       if (this.scriptConduyt(e) || this.scriptBluetooth(e) || this.scriptGamepads(e)) continue
       if (this.emulators.script(e)) continue
+      if (this.codecs.script(e)) continue
       if (this.cameras.script(e)) {
         // A camera's frame rate is a fact the replay needs; asks show in their outcomes.
         if ('camFps' in e) this.before.push(e)
@@ -996,10 +1022,12 @@ export class FakeNet {
       this.before.push({ dateNow: t })
       return t
     }
+    const loud = quiet()
     try {
       return fn()
     } finally {
       Date.now = now
+      loud()
     }
   }
 
@@ -1022,11 +1050,13 @@ export class FakeNet {
       this.before.push({ perfNow: t })
       return t
     }
+    const loud = quiet()
     try {
       await fn()
     } finally {
       Date.now = now
       performance.now = perf
+      loud()
     }
   }
 
@@ -1290,6 +1320,7 @@ export class FakeNet {
     this.files.reset()
     this.cameras.reset()
     this.emulators.reset()
+    this.codecs.reset()
     this.images.reset()
     this.audio.reset()
     this.locals.clear()

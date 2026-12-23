@@ -586,6 +586,8 @@ describe.skipIf(!recorder)('vector grid', () => {
   // Location watches the scripted geolocation (none here), not the test DOM's.
   Object.defineProperty(navigator, 'geolocation', { get: fake.geolocation, configurable: true })
   installFakeVideo()
+  // CLASP Video Send's and Receive's codecs.
+  fake.codecs.install()
   // Image Loader's pictures: logged, and never settling (a grid scripts none).
   installFakeImage(() => fake.images)
   // Downloads: the fake's, which logs each file.

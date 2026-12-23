@@ -6,12 +6,12 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
-## 2026-12-23 (night): FFmpeg, Record Video, Record Audio, Screen Capture, Text to Image, the two Segment nodes, Audio to MIDI, Split Stems, Video Player, the Emulator, Location and Phone Motion native; every shipped flow replays (branch `rust-rework`)
+## 2026-12-23 (night): FFmpeg, Record Video, Record Audio, Screen Capture, Text to Image, the two Segment nodes, Audio to MIDI, Split Stems, Video Player, the Emulator, CLASP Video Receive, Location and Phone Motion native; every shipped flow replays (branch `rust-rework`)
 
-**State.** 405 of 408 node types native (Record Audio, Screen Capture, Text to Image, Segment Anything, Segment Everything, Audio to MIDI, Split Stems, Video Player and the Emulator are new, below), and all 111 shipped flows replay exactly (new: GIF Maker,
+**State.** 406 of 408 node types native (Record Audio, Screen Capture, Text to Image, Segment Anything, Segment Everything, Audio to MIDI, Split Stems, Video Player, the Emulator and CLASP Video Receive are new, below), and all 111 shipped flows replay exactly (new: GIF Maker,
 Record → Delay → Stop → Convert to GIF → Save and Probe; Merry Main Street and Cookie Clash, on
-the three.js bridge below). `native/flows-waiting.json` is empty. 3 nodes left: CLASP Video
-Send and Receive and Agent, none of which a shipped flow needs.
+the three.js bridge below). `native/flows-waiting.json` is empty. 2 nodes left: CLASP Video
+Send and Agent, neither of which a shipped flow needs.
 
 **Location, Texture Display, Phone Motion** (040958f5, 4884bbe0): Location on `Net::geo_*` (no
 host by default), Texture Display's preview the texture last drawn (at most 30 a second), Phone
@@ -151,6 +151,29 @@ the native entries do the same. 4 stories plus the grid, 2855 frames exact; sabo
 removal and the texture's remaking at a new size both failed. Its version-2 `migrate` is native
 too, checked on 8 cases in `native/defs/migrations.json`. The CLI test's unported example is now
 Agent.
+
+**CLASP Video Receive** (`latch-net/src/clasp/video.rs`) lives in the CLASP pool beside the
+connections, as `videoReceiveState` does: its presence and stream callbacks run in `Pool::pump`
+as messages arrive, and what its decoder made lands there first (before the sockets' messages,
+after the timers). The chunk assembler (`videoChunker.ts`) is ported whole: 30 frames under way,
+a 2-second prune, SameValueZero keys, base64 data through `atob`'s forgiving decode. The decoder
+is the host's, on new `Net::codec_*` calls (`codec_new`, `configure`, `decode`, `reset`, `close`,
+`state`, `take`; the encoder's `encode`, `encoder_supported`, `encode_queue` and `frame_new` are
+there for Send), and `Net::canvas_capture` plays the canvas as a `<video>`, numbered with the
+cameras. `new EncodedVideoChunk`'s checks (a whole-microsecond timestamp, `key` or `delta`) are
+the node's, as Chrome's constructor throws them. No host has WebCodecs yet (`has_codecs` is
+false by default: the node outputs its "not available" error).
+In the recorders: `tests/helpers/fakeCodecs.ts` is a toy H.264 (a chunk's first four bytes are the
+frame's size; `codecFrame`, `codecChunk`, `codecError` land before the next frame); a canvas
+stream given to a `<video>` is numbered by the camera fake (`canvasCapture`, `canvasCaptureStop`;
+fakeRecorder still makes the stream, and happy-dom's MediaStream gets the `getTracks()` the app
+stops it through). Two fixes there touched other recordings: the codecs' landing is clocked like
+the fake's other landings, and every clocked stretch now quiets the console, since vitest stamps
+each line with `Date.now()` (the recorder already quiets it while a node runs). The 11 recordings
+with readings between frames (the CLASP and MIDI nodes) were recorded again and replay exactly.
+4 stories plus the grid, 1397 frames exact; sabotaging the prune's count, the assembly error's
+peer check and the chunk type check each failed, after two story frames were added to catch the
+first two.
 
 Also: Texture Display's registry entry now says it has no outputs (the full gates' registry test
 failed on it, and cargo stopped there: the gates now run cargo with `--no-fail-fast`). Record

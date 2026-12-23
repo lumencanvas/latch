@@ -39,7 +39,7 @@ cargo, and don't touch the vectors.
 - Read first: `docs/agents/HANDOFF.md` (top entries, 2026-12-20),
   `docs/agents/plans/RUST_REMAINING_2026-12-15.md` (counts by category) and
   `docs/agents/plans/RUST_LAST_62_2026-12-19.md` (what each remaining group runs on).
-- 405 of 408 nodes are ported and all 111 shipped flows run natively (2026-12-23; the Village
+- 406 of 408 nodes are ported and all 111 shipped flows run natively (2026-12-23; the Village
   flows on the Function node's three.js bridge, `latch-code/src/three.rs`). The coverage test
   prints the live counts. Everything that
   needs no decision from him is done: OpenCV in pure Rust (`latch-cv`), the avatars on his crates
@@ -52,6 +52,8 @@ cargo, and don't touch the vectors.
   `npm run dev`) against `tests/pixels3d.rs`. Every 3D gallery flow but Sound City draws whole.
 
 ## What's left: 37 nodes, routes chosen (2026-12-20)
+By 2026-12-23 two are left, CLASP Video Send and Agent (Agent waits on his call); the list below
+is as it stood on the 20th.
 `native/unported.json` names each node's route; a port moves its id to `native/ported.json` (the
 unported test fails until it does). His calls: bundle everything on desktop, fetch on web; nothing
 browser only; one-maintainer open source is fine; the app stays non-commercial. Order, by flows:

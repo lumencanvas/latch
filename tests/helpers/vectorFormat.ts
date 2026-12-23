@@ -267,6 +267,16 @@ export type NetEvent =
   /** The story's node has an emulator (tests/helpers/fakeEmulator.ts) for this system; a game
    *  running or not; what it draws on (its size, or null for nothing); whether it has sound. */
   | { emulator: string }
+  /** WebCodecs (tests/helpers/fakeCodecs.ts): the encoder's config not supported; frames waiting
+   *  to encode; an encoded chunk's length. Logged, as the replay answers them. */
+  | { codecUnsupported: boolean }
+  | { encodeQueue: number }
+  | { encodedSize: number }
+  /** Logged, not scripted: decoder n made frame k (its size); encoder n made a chunk (its type,
+   *  timestamp and length); decoder n failed (and is closed). */
+  | { codecFrame: [number, number, number, number] }
+  | { codecChunk: [number, string, number, number] }
+  | { codecError: number }
   | { emuReady: boolean }
   | { emuCanvas: [number, number] | null }
   | { emuAudio: boolean }
@@ -733,6 +743,21 @@ export type NetCall =
   /** The node's emulator (tests/helpers/fakeEmulator.ts): its component's Load, Stop or Reset; an
    *  input injected (seat, index, value); torn down. */
   | ['emuCall', 'start' | 'stop' | 'reset']
+  /** WebCodecs (tests/helpers/fakeCodecs.ts): codec n made; its config; a chunk to decode (type,
+   *  timestamp, bytes); a frame to encode (and whether as a key frame); reset; closed; a config
+   *  asked about; frame k made from a canvas (its size, what was drawn on it, its timestamp). */
+  | ['codecNew', number, 'decoder' | 'encoder']
+  /** A canvas captured as a stream (tests/helpers/fakeCamera.ts): its number (with the cameras'),
+   *  the frame rate asked for and its size then; the stream's track stopped. */
+  | ['canvasCapture', number, unknown, number, number]
+  | ['canvasCaptureStop', number]
+  | ['codecConfigure', number, Record<string, unknown>]
+  | ['codecDecode', number, string, number, number[]]
+  | ['codecEncode', number, unknown, boolean]
+  | ['codecReset', number]
+  | ['codecClose', number]
+  | ['codecSupported', Record<string, unknown>]
+  | ['frameNew', number, { w: number; h: number; ops: unknown[] }, number]
   | ['emuInput', number, number, number]
   | ['emuTeardown']
   /** A `<video>` given a file (tests/helpers/fakeCamera.ts): its number, the URL and the properties

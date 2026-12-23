@@ -2,7 +2,7 @@
 //! client ([`client`]), and the eight signal nodes of `engine/executors/clasp/` (Connection,
 //! Subscribe, Set, Emit, Get, Stream, Bundle, Gesture) with the connection pool they share
 //! (`connections.ts`): named connections any node can use, connecting with a timeout, reconnecting
-//! with backoff, and the state kept per node. Video send and receive wait for graphics.
+//! with backoff, and the state kept per node; and Video Receive ([`video`]).
 //!
 //! The pool is shared state ([`Pool`]), as the module-level maps are in TypeScript. What the
 //! browser does between frames (timers firing, messages arriving), a node here does at the start
@@ -16,6 +16,7 @@
 
 pub mod client;
 pub mod codec;
+mod video;
 
 use client::{Client, Handshake, Io, Note};
 use codec::Out;
@@ -111,6 +112,9 @@ enum Timer {
 enum Owner {
     Subscribe(String),
     Gesture(String),
+    /// A Video Receive's presence subscription, and its stream's.
+    Presence(String),
+    Stream(String),
 }
 
 /// A get's `.then` handlers: the node, the connection object it asked through, and the client.
@@ -158,6 +162,8 @@ pub struct Pool {
     state: Vec<(String, Kept)>,
     subs: Vec<(String, NodeSub)>,
     gestures: Vec<(String, GestureState)>,
+    /// `videoReceiveState`.
+    receives: Vec<(String, video::Receive)>,
     /// Connects `disconnect()` let go of, still running to their end.
     orphans: Vec<Pending>,
     /// `setTimeout`s: id, when (timer milliseconds), what.
@@ -183,6 +189,7 @@ impl Shared for Pool {
             }
         };
         self.subs.iter().for_each(|(id, _)| add(id));
+        self.receives.iter().for_each(|(id, _)| add(id));
         self.gestures.iter().for_each(|(id, _)| add(id));
         self.state.iter().for_each(|(k, _)| add(k.split(':').next().unwrap_or("")));
         self.conns.iter().for_each(|(_, c)| c.subscribers.iter().for_each(|id| add(id)));
@@ -198,6 +205,10 @@ impl Shared for Pool {
         let subs: Vec<(u64, u32)> = self.subs.iter().map(|(_, s)| (s.client, s.sub)).collect();
         for (client, sub) in subs {
             self.unsubscribe(net, client, sub);
+        }
+        let receives: Vec<String> = self.receives.iter().map(|(id, _)| id.clone()).collect();
+        for id in receives {
+            self.dispose_receive(&id, net);
         }
         let gestures: Vec<String> = self.gestures.iter().map(|(id, _)| id.clone()).collect();
         for id in gestures {
@@ -496,7 +507,7 @@ impl Pool {
             }
             let notes = p.client.feed(io, events);
             let client = p.client.id;
-            self.run_notes(client, notes, io.net, now);
+            self.run_notes(client, notes, io, now);
         }
     }
 
@@ -526,7 +537,7 @@ impl Pool {
     }
 
     /// Run the callbacks a client's notes stand for.
-    fn run_notes(&mut self, client: u64, notes: Vec<Note>, net: &mut dyn Net, now: f64) {
+    fn run_notes(&mut self, client: u64, notes: Vec<Note>, io: &mut Io, now: f64) {
         for n in notes {
             match n {
                 Note::Matched { sub, value, address } => {
@@ -536,6 +547,8 @@ impl Pool {
                             self.inbox(&node).receive(item);
                         }
                         Some(Owner::Gesture(node)) => gesture_heard(&mut self.gestures, &node, &value),
+                        Some(Owner::Presence(node)) => self.presence_heard(&node, &address, value, io),
+                        Some(Owner::Stream(node)) => self.stream_heard(&node, value, io),
                         None => {}
                     }
                 }
@@ -550,7 +563,6 @@ impl Pool {
                         c.client = None;
                         self.schedule_reconnect(i, now);
                     }
-                    let _ = net;
                 }
             }
         }
@@ -594,6 +606,8 @@ impl Pool {
             let (_, due, timer) = self.timers.remove(at);
             self.fire(timer, io, due);
         }
+        // What the decoders made, before the sockets' messages (the browser's order of tasks).
+        self.land_decoded(io);
         for o in 0..self.orphans.len() {
             let events = io.net.socket_events(self.orphans[o].client.socket);
             let _ = self.orphans[o].client.feed(io, events);
@@ -612,7 +626,7 @@ impl Pool {
                 let events = io.net.socket_events(p.client.socket);
                 let notes = p.client.feed(io, events);
                 let client = p.client.id;
-                self.run_notes(client, notes, io.net, now);
+                self.run_notes(client, notes, io, now);
                 let _ = self.settle(i, io.net, now);
             }
             let Some(c) = self.conns.get_mut(i).and_then(|(_, c)| c.client.as_mut()) else { continue };
@@ -622,7 +636,7 @@ impl Pool {
             }
             let notes = c.feed(io, events);
             let client = c.id;
-            self.run_notes(client, notes, io.net, now);
+            self.run_notes(client, notes, io, now);
         }
     }
 
@@ -706,6 +720,7 @@ impl Pool {
         }
         let prefix = format!("{node}:");
         self.state.retain(|(k, _)| !k.starts_with(&prefix));
+        self.dispose_receive(node, net);
         self.dispose_gesture(node, net);
     }
 }
@@ -1157,7 +1172,8 @@ impl Node for ClaspGestureNode {
     }
 }
 
-pub const NODES: &[Ported] = &[
+/// The signal nodes.
+const SIGNALS: &[Ported] = &[
     Ported::new::<ClaspConnectionNode>("clasp-connection"),
     Ported::new::<ClaspSubscribeNode>("clasp-subscribe"),
     Ported::new::<ClaspSetNode>("clasp-set"),
@@ -1167,3 +1183,6 @@ pub const NODES: &[Ported] = &[
     Ported::new::<ClaspBundleNode>("clasp-bundle"),
     Ported::new::<ClaspGestureNode>("clasp-gesture"),
 ];
+
+/// The CLASP nodes, file by file.
+pub const NODES: &[&[Ported]] = &[SIGNALS, video::NODES];

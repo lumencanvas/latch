@@ -23,7 +23,7 @@ pub struct Io<'a> {
 }
 
 impl Io<'_> {
-    fn date_now(&mut self) -> f64 {
+    pub fn date_now(&mut self) -> f64 {
         (self.now)(self.net)
     }
 }
@@ -333,7 +333,7 @@ fn text(v: &Value) -> String {
 }
 
 /// `{ ...v }`.
-fn spread(v: &Value) -> latch_value::Map {
+pub(super) fn spread(v: &Value) -> latch_value::Map {
     let mut map = latch_value::Map::new();
     match v {
         Value::Object(m) => {

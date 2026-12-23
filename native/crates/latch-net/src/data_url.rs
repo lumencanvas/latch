@@ -49,7 +49,7 @@ fn percent_decode(input: &[u8]) -> Vec<u8> {
 
 /// Infra's forgiving-base64 decode: whitespace dropped, padding optional, anything outside the
 /// alphabet (or a length that leaves one digit over) a failure.
-fn forgiving_base64(input: &[u8]) -> Option<Vec<u8>> {
+pub(crate) fn forgiving_base64(input: &[u8]) -> Option<Vec<u8>> {
     let mut data: Vec<u8> = input.iter().copied().filter(|b| !b.is_ascii_whitespace()).collect();
     if data.len().is_multiple_of(4) {
         for _ in 0..2 {

@@ -845,6 +845,70 @@ pub trait Net: Send {
         false
     }
 
+    // ── WebCodecs (CLASP Video Send and Receive) ─────────────────────────────────────────────
+    //
+    // H.264 in and out, as `VideoDecoder` and `VideoEncoder` run it: a codec numbered by the host
+    // (from 1), each call as made (a call its state doesn't allow is an `InvalidStateError`), and
+    // what it makes landing between frames ([`Net::codec_take`]). A reset or close drops what
+    // hadn't landed.
+
+    /// Whether the host has WebCodecs at all (`typeof VideoDecoder !== 'undefined'`).
+    fn has_codecs(&mut self) -> bool {
+        false
+    }
+    /// `new VideoDecoder(...)` or `new VideoEncoder(...)`: its number.
+    fn codec_new(&mut self, _encoder: bool) -> u32 {
+        0
+    }
+    /// `configure(config)`, the config as the node wrote it (a description as bytes).
+    fn codec_configure(&mut self, _codec: u32, _config: &Value) -> Result<(), String> {
+        Err("Cannot call 'configure' on a closed codec.".into())
+    }
+    /// `decode(new EncodedVideoChunk({ type, timestamp, data }))`: `key` a key frame, the
+    /// timestamp in microseconds.
+    fn codec_decode(&mut self, _codec: u32, _key: bool, _timestamp: f64, _data: &[u8]) -> Result<(), String> {
+        Err("Cannot call 'decode' on a closed codec.".into())
+    }
+    /// `encode(frame, { keyFrame })`: a frame [`Net::frame_new`] made.
+    fn codec_encode(&mut self, _codec: u32, _frame: u32, _key_frame: bool) -> Result<(), String> {
+        Err("Cannot call 'encode' on a closed codec.".into())
+    }
+    fn codec_reset(&mut self, _codec: u32) -> Result<(), String> {
+        Err("Cannot call 'reset' on a closed codec.".into())
+    }
+    fn codec_close(&mut self, _codec: u32) -> Result<(), String> {
+        Err("Cannot call 'close' on a closed codec.".into())
+    }
+    fn codec_state(&mut self, _codec: u32) -> CodecState {
+        CodecState::Closed
+    }
+    /// What the codec made since last asked, in order.
+    fn codec_take(&mut self, _codec: u32) -> Vec<Coded> {
+        Vec::new()
+    }
+    /// `VideoEncoder.isConfigSupported(config)`'s `supported`.
+    fn encoder_supported(&mut self, _config: &Value) -> bool {
+        false
+    }
+    /// An encoder's `encodeQueueSize`.
+    fn encode_queue(&mut self, _codec: u32) -> f64 {
+        0.0
+    }
+    /// `new VideoFrame(canvas, { timestamp })`: what's on the canvas now (drawn up to the node's
+    /// last [`crate::gfx::Gfx::canvas_draw`]), its number for [`Net::codec_encode`]. `None`
+    /// without frames.
+    fn frame_new(&mut self, _canvas: CanvasId, _width: f64, _height: f64, _timestamp: f64) -> Option<u32> {
+        None
+    }
+    /// `canvas.captureStream(fps)` played in a `<video>`: its number, counted with the cameras'
+    /// streams (its handle `video#<n>`, [`Camera::video`]), the canvas `width` × `height` then.
+    /// `None` from a host that can't.
+    fn canvas_capture(&mut self, _canvas: CanvasId, _fps: f64, _width: f64, _height: f64) -> Option<u32> {
+        None
+    }
+    /// Its tracks stopped.
+    fn canvas_capture_stop(&mut self, _video: u32) {}
+
     // ── Pictures (`<img>`) ───────────────────────────────────────────────────────────────────
     //
     // A picture loads as an `<img>` does: `src` set, then `load` or `error` between frames. A host
@@ -1472,6 +1536,25 @@ pub struct Emulator {
     /// The system's key (`snes`, `n64`…), as the surface resolved it from the ROM or the picker.
     pub core: String,
     pub ready: bool,
+}
+
+/// A WebCodecs codec's `state`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CodecState {
+    Unconfigured,
+    Configured,
+    Closed,
+}
+
+/// What a codec made ([`Net::codec_take`]).
+#[derive(Debug, Clone, PartialEq)]
+pub enum Coded {
+    /// A decoder's frame: its number (the handle `frame#<n>` draws it) and size.
+    Frame { frame: u32, width: u32, height: u32 },
+    /// An encoder's chunk.
+    Chunk { key: bool, timestamp: f64, data: Vec<u8> },
+    /// The codec failed (an `EncodingError`) and closed itself.
+    Error,
 }
 
 /// What a `<video>` was given before its file ([`Net::video_open`]): `loop`, `playbackRate`,
