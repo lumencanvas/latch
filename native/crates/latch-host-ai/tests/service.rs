@@ -341,7 +341,7 @@ fn speech_of_a_recording() {
     let audio = wav(&std::env::var("LATCH_AI_SPEECH").expect("LATCH_AI_SPEECH names a 16 kHz WAV"));
     let mut ai = AiService::new(true);
     let started = Instant::now();
-    let ticket = ai.transcribe("", &audio);
+    let ticket = ai.transcribe(&model(), &audio);
     let text = wait(&mut ai, Duration::from_secs(600), |ai| ai.infer_answer(ticket)).expect("a transcript");
     println!(
         "{:.1} s of audio in {:?}: {}",

@@ -285,6 +285,23 @@ impl Task for vlm::Vlm {
     }
 }
 
+impl Task for seq2seq::Moonshine {
+    fn transcribe(&mut self, audio: &[f32]) -> Result<Value, String> {
+        seq2seq::Moonshine::transcribe(self, audio).map(Value::Str)
+    }
+}
+
+impl Task for seq2seq::Caption {
+    fn infer(&mut self, method: &str, _args: &[Value], image: Option<&Frame>) -> Result<Value, String> {
+        match method {
+            "captionImage" => self.caption(image.ok_or(NO_PICTURE)?).map(Value::Str),
+            // The worker hands a plain pipeline to `vlmGenerate`, which needs a processor.
+            "visionAction" => Err("This model captions pictures; it doesn't follow instructions".into()),
+            _ => Err(format!("{method} isn't a captioning model's")),
+        }
+    }
+}
+
 impl Task for whisper::Whisper {
     fn transcribe(&mut self, audio: &[f32]) -> Result<Value, String> {
         whisper::Whisper::transcribe(self, audio).map(Value::Str)
@@ -344,7 +361,12 @@ fn load_task(task: &str, fetch: &mut hub::Fetch<'_>, dtype: &table::Dtype) -> Re
             let url = fetch.model;
             Ok(Box::new(yolo::Yolo::new(onnx::Graph::file(&fetch.whole(url)?)?)))
         }
-        "automatic-speech-recognition" => Ok(Box::new(whisper::Whisper::load(fetch, dtype)?)),
+        // The pipeline's `model.config.model_type`.
+        "automatic-speech-recognition" => match fetch.json("config.json")?["model_type"].as_str() {
+            Some("moonshine") => Ok(Box::new(seq2seq::Moonshine::load(fetch, dtype)?)),
+            _ => Ok(Box::new(whisper::Whisper::load(fetch, dtype)?)),
+        },
+        "image-to-text" => Ok(Box::new(seq2seq::Caption::load(fetch, dtype)?)),
         "text-generation" => Ok(Box::new(generate::Generator::load(fetch, dtype)?)),
         "depth-estimation" => Ok(Box::new(depth::Depth::load(fetch, dtype)?)),
         "sentiment-analysis" | "text-classification" => Ok(Box::new(text::Classify::load(fetch, dtype)?)),
