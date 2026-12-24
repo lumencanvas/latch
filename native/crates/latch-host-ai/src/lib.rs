@@ -20,6 +20,7 @@ mod onnx;
 #[allow(dead_code)]
 mod ops_graphs;
 mod runtime;
+mod sam;
 mod seq2seq;
 mod stems;
 mod table;
@@ -74,6 +75,13 @@ enum Job {
         mono: Vec<f32>,
         opts: Value,
     },
+    Segment {
+        ticket: Ticket,
+        frame: Frame,
+        ask: sam::Ask,
+        reuse: bool,
+        key: String,
+    },
     Stems {
         ticket: Ticket,
         left: Vec<f32>,
@@ -92,7 +100,8 @@ impl Job {
             | Job::Transcribe { ticket: t, .. }
             | Job::Vad { ticket: t, .. }
             | Job::Midi { ticket: t, .. }
-            | Job::Stems { ticket: t, .. } => *t,
+            | Job::Stems { ticket: t, .. }
+            | Job::Segment { ticket: t, .. } => *t,
             Job::VadRelease(_) => 0,
         }
     }
@@ -164,6 +173,15 @@ trait Task {
         _report: &mut dyn FnMut(f64),
     ) -> Result<Value, String> {
         Err("This model doesn't split songs".into())
+    }
+    fn segment(&mut self, _frame: &Frame, _ask: &sam::Ask, _reuse: bool, _key: &str) -> Result<Value, String> {
+        Err("This model doesn't segment pictures".into())
+    }
+}
+
+impl Task for sam::Sam {
+    fn segment(&mut self, frame: &Frame, ask: &sam::Ask, reuse: bool, key: &str) -> Result<Value, String> {
+        sam::Sam::segment(self, frame, ask, reuse, key)
     }
 }
 
@@ -342,6 +360,7 @@ fn load_task(task: &str, fetch: &mut hub::Fetch<'_>, dtype: &table::Dtype) -> Re
         "janus" => Err("Janus-Pro isn't in the native AI service yet".into()),
         "image-classification" => Ok(Box::new(vision::ImageClassifier::load(fetch, dtype)?)),
         "object-detection" => Ok(Box::new(vision::ObjectDetector::load(fetch, dtype)?)),
+        "mask-generation" => Ok(Box::new(sam::Sam::load(fetch, dtype)?)),
         _ => Err(format!("The native AI service doesn't run {task} models yet")),
     }
 }
@@ -407,6 +426,9 @@ fn model_thread(key: Key, jobs: Receiver<Job>, notes: Sender<Note>) {
                     let _ = notes.send(Note::Work(ticket, p));
                 };
                 Some(Answer::Value(model.audio_to_midi(&mono, &opts, &mut report)))
+            }
+            Job::Segment { frame, ask, reuse, key, .. } => {
+                Some(Answer::Value(model.segment(&frame, &ask, reuse, &key)))
             }
             Job::Stems { left, right, quality, stopped, .. } => {
                 let mut report = |p: f64| {
@@ -712,6 +734,20 @@ impl AiHost for AiService {
         let ticket = self.ticket();
         let job = Job::Midi { ticket, mono: mono.to_vec(), opts: opts.clone() };
         self.send((MIDI.to_owned(), "basic-pitch".to_owned()), job)
+    }
+
+    fn segment(&mut self, ask: &latch_core::net::SegmentAsk<'_>) -> Ticket {
+        let ticket = self.ticket();
+        let key = key_of("mask-generation", ask.model);
+        let image = ask.image;
+        let frame = Frame { width: image.width, height: image.height, rgba: image.rgba.clone().into() };
+        let what = match &ask.what {
+            latch_core::net::SegmentWhat::Points(p) => sam::Ask::Points(p.to_vec()),
+            &latch_core::net::SegmentWhat::Everything { per_side, min_score, min_area, max_segments } => {
+                sam::Ask::Everything { per_side, min_score, min_area, max_segments }
+            }
+        };
+        self.send(key, Job::Segment { ticket, frame, ask: what, reuse: ask.reuse, key: ask.key.to_owned() })
     }
 
     fn separate_stems(&mut self, left: &[f32], right: &[f32], quality: &str) -> Ticket {

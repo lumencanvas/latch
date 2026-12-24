@@ -270,6 +270,47 @@ fn a_cancelled_split_stops() {
     assert_eq!(answer, "stopped");
 }
 
+/// Bytes as numbers, for a JSON a page can read.
+fn plain(v: &latch_value::Value) -> latch_value::Value {
+    use latch_value::Value;
+    match v {
+        Value::Bytes(b) => Value::array(b.iter().map(|&x| Value::Num(f64::from(x))).collect()),
+        Value::Array(a) => Value::array(a.iter().map(plain).collect()),
+        Value::Object(o) => Value::object(o.iter().map(|(k, v)| (k.clone(), plain(v))).collect()),
+        v => v.clone(),
+    }
+}
+
+#[test]
+#[ignore]
+fn segments_of_a_picture() {
+    use latch_core::net::{SegmentAsk, SegmentWhat};
+    let frame = picture();
+    let image =
+        latch_core::canvas::ImageData { id: 0, width: frame.width, height: frame.height, rgba: frame.rgba.to_vec() };
+    let mut ai = AiService::new(true);
+    let points = [(0.3, 0.55, 1.0)];
+    let asks = [
+        ("points", SegmentWhat::Points(&points), false),
+        (
+            "everything",
+            SegmentWhat::Everything { per_side: 8.0, min_score: 0.8, min_area: 0.002, max_segments: 24.0 },
+            true,
+        ),
+    ];
+    for (name, what, reuse) in asks {
+        let start = Instant::now();
+        let ticket = ai.segment(&SegmentAsk { model: "", image: &image, what, reuse, key: "node" });
+        let answer = wait(&mut ai, Duration::from_secs(600), |ai| ai.infer_answer(ticket)).expect("masks");
+        let get = |k: &str| latch_value::object::get(&answer, k).into_owned();
+        println!("{name}: {:?}×{:?} score {:?}, {:.2?}", get("width"), get("height"), get("score"), start.elapsed());
+        if let Ok(dir) = std::env::var("LATCH_AI_OUT") {
+            let json = latch_value::json::stringify(&plain(&answer)).unwrap();
+            std::fs::write(std::path::Path::new(&dir).join(format!("sam-native-{name}.json")), json).unwrap();
+        }
+    }
+}
+
 /// The node's default weights (`DEFAULT_YOLO_URL`).
 fn latch_nodes_pure_yolo_url() -> &'static str {
     "https://huggingface.co/onnx-community/yolov10s/resolve/main/onnx/model.onnx"

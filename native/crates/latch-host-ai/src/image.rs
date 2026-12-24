@@ -6,8 +6,8 @@
 //!
 //! The class is the config's `image_processor_type ?? feature_extractor_type` (a `Fast` suffix
 //! dropped), the base processor for a name transformers.js doesn't know. Classes that change how
-//! a picture is prepared beyond ConvNeXt's resize, and options this doesn't do yet (padding to a
-//! size, a thumbnail, a margin crop), are refused by name, never skipped.
+//! a picture is prepared beyond ConvNeXt's resize, and options this doesn't do yet (a thumbnail,
+//! a margin crop), are refused by name, never skipped.
 
 use latch_core::host::Frame;
 use serde_json::Value as Json;
@@ -24,7 +24,6 @@ const NOT_HERE: &[&str] = &[
     "Idefics3ImageProcessor",
     "Lfm2VlImageProcessor",
     "GroundingDinoImageProcessor",
-    "SamImageProcessor",
     "VitMatteImageProcessor",
     "VLMImageProcessor",
     "EfficientNetImageProcessor",
@@ -56,15 +55,21 @@ pub struct ImageProcessor {
     ensure_multiple_of: Option<f64>,
     max_size: Option<f64>,
     do_flip_channel_order: bool,
+    /// `do_pad`, and `pad_size` (the resize's width and height when it names them and nothing
+    /// else says how to pad).
+    do_pad: bool,
+    pad_size: Json,
 }
 
-/// What [`ImageProcessor::preprocess`] makes: `pixel_values` `[3, height, width]`, and the sizes
-/// before and after resizing (`[height, width]`).
+/// What [`ImageProcessor::preprocess`] makes: `pixel_values` `[3, height, width]` (padded), and
+/// the sizes before resizing and after it (`original_size`, `reshaped_input_size`: `[height,
+/// width]`).
 pub struct Pixels {
     pub values: Vec<f32>,
     pub height: usize,
     pub width: usize,
     pub original: [usize; 2],
+    pub reshaped: [usize; 2],
 }
 
 fn numbers(v: &Json) -> Option<Vec<f64>> {
@@ -91,17 +96,16 @@ impl ImageProcessor {
         let class = class.map(|c| c.strip_suffix("Fast").unwrap_or(c)).unwrap_or("ImageProcessor").to_owned();
         let size = if config["size"].is_null() { config["image_size"].clone() } else { config["size"].clone() };
         let size_divisibility = config["size_divisibility"].as_f64().or_else(|| config["size_divisor"].as_f64());
-        // `do_pad` pads to `pad_size` (the resize's width and height when it names them) or to a
-        // multiple of `size_divisibility`; with neither, as DETR's, it does nothing.
-        let pads = truthy(&config["pad_size"])
-            || size_divisibility.is_some()
-            || (size["width"].is_number() && size["height"].is_number());
-        for (key, what, applies) in [
-            ("do_pad", "padding", pads),
-            ("do_thumbnail", "a thumbnail", true),
-            ("do_crop_margin", "a margin crop", true),
-        ] {
-            if applies && truthy(&config[key]) {
+        let do_pad = truthy(&config["do_pad"]);
+        let mut pad_size = config["pad_size"].clone();
+        if do_pad && !truthy(&pad_size) && size_divisibility.is_none() && truthy(&size) {
+            let named = |k: &str| !matches!(size.get(k), None | Some(Json::Null));
+            if named("width") && named("height") {
+                pad_size = size.clone();
+            }
+        }
+        for (key, what) in [("do_thumbnail", "a thumbnail"), ("do_crop_margin", "a margin crop")] {
+            if truthy(&config[key]) {
                 return Err(format!(
                     "This model's image processor asks for {what}, which the native host doesn't do yet"
                 ));
@@ -124,6 +128,8 @@ impl ImageProcessor {
             ensure_multiple_of: config["ensure_multiple_of"].as_f64(),
             max_size: config["max_size"].as_f64(),
             do_flip_channel_order: config["do_flip_channel_order"].as_bool().unwrap_or(false),
+            do_pad,
+            pad_size,
         })
     }
 
@@ -207,7 +213,8 @@ impl ImageProcessor {
             rgba = center_crop(rgba, w, h, cw as u32, ch as u32);
             (w, h) = (cw as u32, ch as u32);
         }
-        let (width, height) = (w as usize, h as usize);
+        let (mut width, mut height) = (w as usize, h as usize);
+        let reshaped = [height, width];
         let mut hwc: Vec<f32> = rgba.chunks_exact(4).flat_map(|p| [p[0], p[1], p[2]]).map(f32::from).collect();
         if self.do_rescale {
             for v in &mut hwc {
@@ -231,6 +238,34 @@ impl ImageProcessor {
                 }
             }
         }
+        // Padding after rescaling and normalising: zeros right and below.
+        if self.do_pad {
+            let to = if truthy(&self.pad_size) {
+                Some(match &self.pad_size {
+                    Json::Number(n) => (n.as_f64().unwrap_or(0.0), n.as_f64().unwrap_or(0.0)),
+                    Json::String(s) if s == "square" => {
+                        let side = width.max(height) as f64;
+                        (side, side)
+                    }
+                    p => (p["width"].as_f64().unwrap_or(f64::NAN), p["height"].as_f64().unwrap_or(f64::NAN)),
+                })
+            } else {
+                self.size_divisibility.map(|d| ((width as f64 / d).ceil() * d, (height as f64 / d).ceil() * d))
+            };
+            if let Some((pw, ph)) = to
+                && (pw != width as f64 || ph != height as f64)
+            {
+                if !(pw.is_finite() && ph.is_finite() && pw >= width as f64 && ph >= height as f64) {
+                    return Err(format!("The image processor pads a {width}×{height} picture to {pw}×{ph}"));
+                }
+                let (pw, ph) = (pw as usize, ph as usize);
+                let mut padded = vec![0f32; pw * ph * 3];
+                for (row, line) in hwc.chunks_exact(width * 3).enumerate() {
+                    padded[row * pw * 3..row * pw * 3 + width * 3].copy_from_slice(line);
+                }
+                (hwc, width, height) = (padded, pw, ph);
+            }
+        }
         if self.do_flip_channel_order {
             for px in hwc.chunks_exact_mut(3) {
                 px.swap(0, 2);
@@ -243,7 +278,7 @@ impl ImageProcessor {
                 values[c * plane + i] = px[c];
             }
         }
-        Ok(Pixels { values, height, width, original })
+        Ok(Pixels { values, height, width, original, reshaped })
     }
 }
 
@@ -396,13 +431,28 @@ mod tests {
 
     #[test]
     fn options_not_done_yet_are_refused() {
-        let e = ImageProcessor::new(&serde_json::json!({ "image_processor_type": "SamImageProcessor" })).unwrap_err();
-        assert!(e.contains("SamImageProcessor"), "{e}");
-        // DETR's padding has nothing to pad to; a resize to a width and height does.
-        ImageProcessor::new(&serde_json::json!({ "do_pad": true, "size": { "shortest_edge": 800 } })).unwrap();
-        let e = ImageProcessor::new(&serde_json::json!({ "do_pad": true, "size": { "width": 9, "height": 9 } }))
-            .unwrap_err();
-        assert!(e.contains("padding"), "{e}");
+        let e =
+            ImageProcessor::new(&serde_json::json!({ "image_processor_type": "Swin2SRImageProcessor" })).unwrap_err();
+        assert!(e.contains("Swin2SRImageProcessor"), "{e}");
+        let e = ImageProcessor::new(&serde_json::json!({ "do_thumbnail": true })).unwrap_err();
+        assert!(e.contains("thumbnail"), "{e}");
+    }
+
+    #[test]
+    fn sam_pads_its_resize_below_and_right_with_zeros() {
+        let p = ImageProcessor::new(&serde_json::json!({
+            "image_processor_type": "SamImageProcessor", "do_pad": true, "do_resize": true, "do_rescale": true,
+            "do_normalize": false, "size": { "longest_edge": 4 }, "pad_size": { "width": 4, "height": 4 },
+        }))
+        .unwrap();
+        let frame = Frame { width: 2, height: 1, rgba: vec![255u8; 8].into() };
+        let px = p.preprocess(&frame).unwrap();
+        assert_eq!((px.original, px.reshaped, px.width, px.height), ([1, 2], [2, 4], 4, 4));
+        // The red plane: the top two rows the picture, the rest zeros.
+        assert_eq!(px.values[..16], [[1f32; 8], [0.0; 8]].concat()[..]);
+        // DETR's padding has nothing to pad to; a resize to a width and height pads to it.
+        let detr = ImageProcessor::new(&serde_json::json!({ "do_pad": true, "size": { "shortest_edge": 4 } })).unwrap();
+        assert_eq!(detr.preprocess(&frame).unwrap().width, 8);
     }
 }
 

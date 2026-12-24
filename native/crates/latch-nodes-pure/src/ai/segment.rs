@@ -198,15 +198,36 @@ fn read_pixels(net: &mut dyn Net, source: &Value) -> Option<Arc<ImageData>> {
     }
 }
 
+/// One of the worker's `Uint8Array`s: a live host's bytes, or a recording's numbers.
+enum Bytes<'a> {
+    Raw(&'a [u8]),
+    Numbers(&'a [Value]),
+}
+
+impl<'a> Bytes<'a> {
+    fn of(v: Option<&'a Value>) -> Bytes<'a> {
+        match v {
+            Some(Value::Bytes(b)) => Bytes::Raw(b),
+            Some(Value::Array(a)) => Bytes::Numbers(a),
+            _ => Bytes::Numbers(&[]),
+        }
+    }
+
+    /// `array[i]`, if it's there.
+    fn get(&self, i: usize) -> Option<Value> {
+        match self {
+            Bytes::Raw(b) => b.get(i).map(|&x| Value::Num(f64::from(x))),
+            Bytes::Numbers(a) => a.get(i).cloned(),
+        }
+    }
+}
+
 /// `buildTextures`: the mask white on black, and the picture's pixels where it is set over
 /// Background (`black`, `white`, or `transparent` for none), each put on its canvas and uploaded.
 fn build(net: &mut dyn Net, state: &mut State, seg: &Segmented, background: &Value) {
     let Value::Object(res) = &seg.res else { return };
     let (Some(width), Some(height)) = (side_of(res, "width"), side_of(res, "height")) else { return };
-    let data: &[Value] = match res.get("data") {
-        Some(Value::Array(a)) => a,
-        _ => &[],
-    };
+    let data = Bytes::of(res.get("data"));
     let is = |s: &str| matches!(background, Value::Str(b) if b == s);
     let bg = if is("white") { 255 } else { 0 };
     let opaque_bg = !is("transparent");
@@ -216,7 +237,7 @@ fn build(net: &mut dyn Net, state: &mut State, seg: &Segmented, background: &Val
     let mut mask = vec![0u8; width * height * 4];
     let mut cut = vec![0u8; width * height * 4];
     for i in 0..width * height {
-        let on = data.get(i).is_some_and(|v| to_number(v) > 0.0);
+        let on = data.get(i).is_some_and(|v| to_number(&v) > 0.0);
         let v = if on { 255 } else { 0 };
         mask[i * 4..i * 4 + 3].fill(v);
         mask[i * 4 + 3] = 255;
@@ -471,23 +492,17 @@ fn segment_list(seg: &Segmented) -> Vec<Value> {
 fn build_everything(net: &mut dyn Net, st: &mut Everything, seg: &Segmented, index: f64, opacity: f64) {
     let Value::Object(res) = &seg.res else { return };
     let (Some(width), Some(height)) = (side_of(res, "width"), side_of(res, "height")) else { return };
-    let labels: &[Value] = match res.get("labels") {
-        Some(Value::Array(a)) => a,
-        _ => &[],
-    };
+    let labels = Bytes::of(res.get("labels"));
     let colors: Vec<[f64; 3]> = (0..segments_of(&seg.res).len()).map(segment_color).collect();
     let masks = res.get("masks").filter(|m| m.truthy());
-    let bits: &[Value] = match masks {
-        Some(Value::Array(a)) => match a.get(index as usize) {
-            Some(Value::Array(b)) => b,
-            _ => &[],
-        },
-        _ => &[],
+    let bits = match masks {
+        Some(Value::Array(a)) => Bytes::of(a.get(index as usize)),
+        _ => Bytes::Numbers(&[]),
     };
     let in_mask = |i: usize| match masks {
         // `maskHas(bits, i)`.
-        Some(_) => bits.get(i >> 3).is_some_and(|v| (to_int32(to_number(v)) >> (i & 7)) & 1 == 1),
-        None => labels.get(i).is_some_and(|l| strict_eq(l, &Value::Num(index + 1.0))),
+        Some(_) => bits.get(i >> 3).is_some_and(|v| (to_int32(to_number(&v)) >> (i & 7)) & 1 == 1),
+        None => labels.get(i).is_some_and(|l| strict_eq(&l, &Value::Num(index + 1.0))),
     };
     let image = &seg.image;
     let (iw, ih) = (i64::from(image.width), i64::from(image.height));
@@ -496,7 +511,7 @@ fn build_everything(net: &mut dyn Net, st: &mut Everything, seg: &Segmented, ind
     for i in 0..n {
         let (x, y) = ((i % width) as i64, (i / width) as i64);
         let si = ((ih - 1).min(y * ih / height as i64) * iw + (iw - 1).min(x * iw / width as i64)) * 4;
-        let label = labels.get(i).unwrap_or(&Value::Undefined);
+        let label = &labels.get(i).unwrap_or(Value::Undefined);
         let c = if label.truthy() {
             let k = to_number(label) - 1.0;
             (k.fract() == 0.0 && k >= 0.0).then(|| colors.get(k as usize)).flatten()
