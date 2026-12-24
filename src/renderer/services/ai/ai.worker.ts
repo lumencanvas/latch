@@ -834,7 +834,8 @@ async function runInference(msg: InferenceMessage, pipe: any): Promise<unknown> 
       const canvas = new OffscreenCanvas(reconstructed.width, reconstructed.height)
       const ctx = canvas.getContext('2d')!
       ctx.putImageData(reconstructed, 0, 0)
-      const output = await pipe(canvas, { topk: topK ?? 5 })
+      // transformers.js reads `top_k` (`topk` was ignored, so it always gave five).
+      const output = await pipe(canvas, { top_k: topK ?? 5 })
       result = Array.isArray(output) ? output : [output]
       break
     }
