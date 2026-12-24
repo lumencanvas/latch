@@ -9,19 +9,23 @@
 //! runs on a thread behind a short queue. When it falls behind, pictures are dropped rather than
 //! the flow waiting, as a browser drops them.
 //!
-//! Sound isn't recorded yet. The audio host has no `MediaStreamDestination`, so a take records
-//! its canvas alone, as a browser does when the stream has no audio track.
+//! A take's sound (its `MediaStreamDestination`'s track, [`AudioFeed`]) is encoded beside it by a
+//! second FFmpeg as it plays, Opus for WebM and Ogg, AAC for MP4, into a Matroska part that's
+//! copied into the take's file as it stops. A take of sound alone (Record Audio) is that FFmpeg
+//! alone, writing its type's file. A host without audio gives no feed, and the take is its canvas
+//! alone, as a browser's is when the stream has no audio track.
 
 use latch_core::canvas::CanvasId;
-use latch_core::host::{Frame, RecorderHost};
+use latch_core::host::{AudioFeed, Frame, RecorderHost};
 use latch_core::net::{RecordAsk, Ticket};
 use latch_value::Blob;
 use std::collections::{HashMap, HashSet};
 use std::io::{Read, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Arc;
-use std::sync::mpsc::{Receiver, Sender, SyncSender, TrySendError, channel, sync_channel};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, SyncSender, TrySendError, channel, sync_channel};
 use std::thread::JoinHandle;
 
 /// MediaRecorder's `videoBitsPerSecond` when none is asked for (Chrome's).
@@ -52,9 +56,32 @@ fn recipe(mime: &str) -> Option<Recipe> {
     })
 }
 
+/// How a type's sound is made: its encoder, the arguments, and the container a take of sound
+/// alone is written in.
+struct Sound {
+    encoder: &'static str,
+    args: &'static [&'static str],
+    format: &'static str,
+}
+
+fn sound(mime: &str) -> Option<Sound> {
+    const OPUS: &[&str] = &["-c:a", "libopus", "-b:a", "128k"];
+    const AAC: &[&str] = &["-c:a", "aac", "-b:a", "128k"];
+    Some(match mime.split(';').next().unwrap_or("") {
+        "video/webm" | "audio/webm" => Sound { encoder: "libopus", args: OPUS, format: "webm" },
+        "audio/ogg" => Sound { encoder: "libopus", args: OPUS, format: "ogg" },
+        "video/mp4" | "audio/mp4" => Sound { encoder: "aac", args: AAC, format: "mp4" },
+        _ => return None,
+    })
+}
+
+/// A take's sound being encoded, and how it's told to finish.
+type Sounding = (JoinHandle<Result<PathBuf, String>>, Arc<AtomicBool>);
+
 /// A take being recorded.
 struct Take {
-    canvas: CanvasId,
+    /// The canvas it records; none for sound alone.
+    canvas: Option<CanvasId>,
     size: (u32, u32),
     fps: f64,
     mime: String,
@@ -65,7 +92,10 @@ struct Take {
     /// Pictures written so far, repeats included.
     written: u64,
     feed: Option<SyncSender<(Arc<Vec<u8>>, u64)>>,
-    encoder: Option<JoinHandle<Result<Vec<u8>, String>>>,
+    encoder: Option<JoinHandle<Result<PathBuf, String>>>,
+    sound: Option<Sounding>,
+    /// The container the sound is copied into (the picture's).
+    format: &'static str,
 }
 
 /// The recorder for Record Video and Record Audio (`Net::record_*`).
@@ -136,12 +166,27 @@ fn take_args(r: &Recipe, (w, h): (u32, u32), fps: f64, bits: f64, file: &str) ->
     a
 }
 
-/// A take's encoder: pictures in, each written as often as asked, until the feed closes; then
-/// the file.
-fn encode(args: Vec<String>, file: PathBuf, frames: Receiver<(Arc<Vec<u8>>, u64)>) -> Result<Vec<u8>, String> {
+/// The arguments of a take's sound: stereo f32 at `rate` in, the type's encoding out to `file`
+/// in `format`.
+fn sound_args(s: &Sound, rate: f64, format: &str, file: &str) -> Vec<String> {
+    let mut a: Vec<String> =
+        ["-hide_banner", "-loglevel", "error", "-f", "f32le", "-ar"].iter().map(|s| (*s).to_owned()).collect();
+    a.push(format!("{}", rate.round() as u64));
+    a.extend(["-ac", "2", "-i", "pipe:0"].iter().map(|s| (*s).to_owned()));
+    a.extend(s.args.iter().map(|s| (*s).to_owned()));
+    if format == "mp4" {
+        a.extend(["-movflags".to_owned(), "+faststart".to_owned()]);
+    }
+    a.extend(["-f".to_owned(), format.to_owned(), "-y".to_owned(), file.to_owned()]);
+    a
+}
+
+/// An FFmpeg run with `args`, fed by `feed` on its input until that returns false; then its
+/// file, or why it failed.
+fn run(args: &[String], file: PathBuf, feed: impl FnOnce(&mut dyn Write) -> bool) -> Result<PathBuf, String> {
     let binary = crate::binary()?;
     let mut child = Command::new(binary)
-        .args(&args)
+        .args(args)
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
@@ -156,22 +201,106 @@ fn encode(args: Vec<String>, file: PathBuf, frames: Receiver<(Arc<Vec<u8>>, u64)
         text
     });
     if let Some(mut input) = child.stdin.take() {
-        'feed: while let Ok((rgba, times)) = frames.recv() {
-            for _ in 0..times {
-                if input.write_all(&rgba).is_err() {
-                    break 'feed;
-                }
-            }
-        }
+        feed(&mut input);
     }
     let status = child.wait().map_err(|e| e.to_string())?;
     let log = log.join().unwrap_or_default();
-    let bytes = std::fs::read(&file);
-    let _ = std::fs::remove_file(&file);
-    match bytes {
-        Ok(b) if status.success() => Ok(b),
-        _ => Err(format!("FFmpeg couldn't record ({status}): {}", log.trim())),
+    if status.success() && file.is_file() {
+        Ok(file)
+    } else {
+        let _ = std::fs::remove_file(&file);
+        Err(format!("FFmpeg couldn't record ({status}): {}", log.trim()))
     }
+}
+
+/// A take's encoder: pictures in, each written as often as asked, until the feed closes.
+fn encode(args: Vec<String>, file: PathBuf, frames: Receiver<(Arc<Vec<u8>>, u64)>) -> Result<PathBuf, String> {
+    run(&args, file, |input| {
+        while let Ok((rgba, times)) = frames.recv() {
+            for _ in 0..times {
+                if input.write_all(&rgba).is_err() {
+                    return false;
+                }
+            }
+        }
+        true
+    })
+}
+
+/// A take's sound: the feed's blocks in until the take stops (what's already sent is kept).
+fn pump(args: Vec<String>, file: PathBuf, feed: AudioFeed, stop: Arc<AtomicBool>) -> Result<PathBuf, String> {
+    run(&args, file, |input| {
+        let mut bytes = Vec::new();
+        let mut write = |block: &[f32]| {
+            bytes.clear();
+            bytes.extend(block.iter().flat_map(|x| x.to_le_bytes()));
+            input.write_all(&bytes).is_ok()
+        };
+        loop {
+            match feed.blocks.recv_timeout(std::time::Duration::from_millis(20)) {
+                Ok(block) if !write(&block) => return false,
+                Ok(_) | Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Disconnected) => return true,
+            }
+            if stop.load(Ordering::Relaxed) {
+                while let Ok(block) = feed.blocks.try_recv() {
+                    if !write(&block) {
+                        return false;
+                    }
+                }
+                return true;
+            }
+        }
+    })
+}
+
+/// The picture and its sound in one file of `format`, copied as they are.
+fn mux(picture: &Path, sound: &Path, format: &str) -> Result<PathBuf, String> {
+    let out = picture.with_extension(format!("av.{format}"));
+    let mut args: Vec<String> = ["-hide_banner", "-loglevel", "error", "-i"].iter().map(|s| (*s).to_owned()).collect();
+    args.push(picture.to_string_lossy().into_owned());
+    args.push("-i".to_owned());
+    args.push(sound.to_string_lossy().into_owned());
+    args.extend(["-map", "0:v:0", "-map", "1:a:0", "-c", "copy"].iter().map(|s| (*s).to_owned()));
+    if format == "mp4" {
+        args.extend(["-movflags".to_owned(), "+faststart".to_owned()]);
+    }
+    args.extend(["-f".to_owned(), format.to_owned(), "-y".to_owned(), out.to_string_lossy().into_owned()]);
+    run(&args, out, |_| true)
+}
+
+/// What a take's encoders made: its file (the picture and the sound together), or why not.
+fn finish(
+    picture: Option<Result<PathBuf, String>>,
+    sound: Option<Result<PathBuf, String>>,
+    format: &str,
+) -> Result<Vec<u8>, String> {
+    let made = match (picture, sound) {
+        (Some(Ok(p)), Some(Ok(s))) => {
+            let both = mux(&p, &s, format);
+            let _ = std::fs::remove_file(&p);
+            let _ = std::fs::remove_file(&s);
+            both
+        }
+        // The sound failed: the picture alone, as a browser records a stream whose track ended.
+        (Some(Ok(p)), Some(Err(e))) => {
+            eprintln!("latch: the take's sound: {e}");
+            Ok(p)
+        }
+        (Some(Err(e)), s) => {
+            if let Some(Ok(s)) = s {
+                let _ = std::fs::remove_file(&s);
+            }
+            Err(e)
+        }
+        (Some(p), None) => p,
+        (None, Some(s)) => s,
+        (None, None) => Err("the take recorded nothing".into()),
+    };
+    let file = made?;
+    let bytes = std::fs::read(&file).map_err(|e| e.to_string());
+    let _ = std::fs::remove_file(&file);
+    bytes
 }
 
 /// A picture made `w` × `h` (nearest pixel), for a canvas resized mid-take.
@@ -205,40 +334,82 @@ fn png(frame: &Frame) -> Vec<u8> {
 
 impl RecorderHost for Recorder {
     fn supports(&mut self, mime: &str) -> bool {
-        match recipe(mime) {
-            Some(r) => self.encoders().contains(r.encoder),
+        let encoder =
+            if mime.starts_with("audio/") { sound(mime).map(|s| s.encoder) } else { recipe(mime).map(|r| r.encoder) };
+        match encoder {
+            Some(e) => self.encoders().contains(e),
             None => false,
         }
     }
 
-    fn start(&mut self, mime: &str, ask: &RecordAsk<'_>) -> Result<(Ticket, String), String> {
-        let Some((canvas, fps, w, h)) = ask.canvas else {
-            return Err("recording sound alone isn't supported here yet".into());
-        };
-        let Some(r) = recipe(mime) else {
-            return Err("this FFmpeg has no VP9, VP8 or H.264 encoder to record with".into());
-        };
-        let size = (w.max(1.0) as u32, h.max(1.0) as u32);
-        let fps = if fps.is_finite() && fps > 0.0 { fps.min(240.0) } else { 30.0 };
+    fn start(&mut self, mime: &str, ask: &RecordAsk<'_>, audio: Option<AudioFeed>) -> Result<(Ticket, String), String> {
         let take = self.ticket();
-        let file = std::env::temp_dir().join(format!("latch-take-{}-{take}.{}", std::process::id(), r.format));
-        let args = take_args(&r, size, fps, ask.video_bits.unwrap_or(DEFAULT_BITS), &file.to_string_lossy());
-        let (feed, frames) = sync_channel(QUEUE);
-        let encoder = std::thread::spawn(move || encode(args, file, frames));
-        self.takes.insert(
-            take,
-            Take {
-                canvas,
-                size,
-                fps,
-                mime: mime.to_owned(),
-                start: None,
-                last: f64::NAN,
-                written: 0,
-                feed: Some(feed),
-                encoder: Some(encoder),
-            },
-        );
+        let base = std::env::temp_dir().join(format!("latch-take-{}-{take}", std::process::id()));
+        // The sound into `format` (beside the picture, or the take's own file), if this FFmpeg
+        // can encode it for the type.
+        let sounding = |me: &mut Recorder, feed: AudioFeed, format: &'static str| -> Option<Sounding> {
+            let s = sound(mime)?;
+            if !me.encoders().contains(s.encoder) {
+                eprintln!("latch: this FFmpeg has no {} encoder: the take has no sound", s.encoder);
+                return None;
+            }
+            let file = base.with_extension(if format == "matroska" { "mka" } else { format });
+            let args = sound_args(&s, feed.sample_rate, format, &file.to_string_lossy());
+            let stop = Arc::new(AtomicBool::new(false));
+            let told = Arc::clone(&stop);
+            Some((std::thread::spawn(move || pump(args, file, feed, told)), stop))
+        };
+        let t = match ask.canvas {
+            Some((canvas, fps, w, h)) => {
+                let Some(r) = recipe(mime) else {
+                    return Err("this FFmpeg has no VP9, VP8 or H.264 encoder to record with".into());
+                };
+                let size = (w.max(1.0) as u32, h.max(1.0) as u32);
+                let fps = if fps.is_finite() && fps > 0.0 { fps.min(240.0) } else { 30.0 };
+                let file = base.with_extension(r.format);
+                let args = take_args(&r, size, fps, ask.video_bits.unwrap_or(DEFAULT_BITS), &file.to_string_lossy());
+                let (feed, frames) = sync_channel(QUEUE);
+                let encoder = std::thread::spawn(move || encode(args, file, frames));
+                // Matroska holds Opus and AAC alike, for copying into the take's file.
+                let sound = audio.and_then(|a| sounding(self, a, "matroska"));
+                Take {
+                    canvas: Some(canvas),
+                    size,
+                    fps,
+                    mime: mime.to_owned(),
+                    start: None,
+                    last: f64::NAN,
+                    written: 0,
+                    feed: Some(feed),
+                    encoder: Some(encoder),
+                    sound,
+                    format: r.format,
+                }
+            }
+            None => {
+                let Some(feed) = audio else { return Err("Nothing to record".into()) };
+                let Some(format) = sound(mime).map(|s| s.format) else {
+                    return Err("this FFmpeg has no Opus or AAC encoder to record with".into());
+                };
+                let Some(sound) = sounding(self, feed, format) else {
+                    return Err("this FFmpeg has no Opus or AAC encoder to record with".into());
+                };
+                Take {
+                    canvas: None,
+                    size: (0, 0),
+                    fps: 0.0,
+                    mime: mime.to_owned(),
+                    start: None,
+                    last: f64::NAN,
+                    written: 0,
+                    feed: None,
+                    encoder: None,
+                    sound: Some(sound),
+                    format,
+                }
+            }
+        };
+        self.takes.insert(take, t);
         Ok((take, mime.to_owned()))
     }
 
@@ -246,7 +417,7 @@ impl RecorderHost for Recorder {
         self.takes
             .iter()
             .filter(|(_, t)| t.feed.is_some() && t.last != now_ms)
-            .map(|(&k, t)| (k, t.canvas, t.size.0, t.size.1))
+            .filter_map(|(&k, t)| Some((k, t.canvas?, t.size.0, t.size.1)))
             .collect()
     }
 
@@ -272,9 +443,19 @@ impl RecorderHost for Recorder {
     fn stop(&mut self, take: Ticket, now: bool) -> Ticket {
         let Some(t) = self.takes.get_mut(&take) else { return take };
         t.feed = None;
-        let (Some(encoder), mime) = (t.encoder.take(), t.mime.clone()) else { return take };
+        if let Some((_, stop)) = &t.sound {
+            stop.store(true, Ordering::Relaxed);
+        }
+        let (encoder, sound) = (t.encoder.take(), t.sound.take().map(|(h, _)| h));
+        if encoder.is_none() && sound.is_none() {
+            return take;
+        }
+        let (mime, format) = (t.mime.clone(), t.format);
         let file = move || -> Option<Arc<Blob>> {
-            let bytes = encoder.join().unwrap_or_else(|_| Err("the encoder panicked".into())).unwrap_or_else(|e| {
+            let joined = |h: JoinHandle<Result<PathBuf, String>>| {
+                h.join().unwrap_or_else(|_| Err("the encoder panicked".into()))
+            };
+            let bytes = finish(encoder.map(joined), sound.map(joined), format).unwrap_or_else(|e| {
                 eprintln!("latch: {e}");
                 Vec::new()
             });
@@ -342,6 +523,86 @@ mod tests {
         assert_eq!(resized(&f, (4, 1)), vec![1, 2, 3, 4, 1, 2, 3, 4, 5, 6, 7, 8, 5, 6, 7, 8]);
     }
 
+    #[test]
+    fn sound_is_opus_or_aac_by_type() {
+        let s = sound("audio/ogg;codecs=opus").unwrap();
+        let a = sound_args(&s, 48000.0, s.format, "t.ogg").join(" ");
+        assert_eq!(
+            a,
+            "-hide_banner -loglevel error -f f32le -ar 48000 -ac 2 -i pipe:0 -c:a libopus -b:a 128k -f ogg -y t.ogg"
+        );
+        assert_eq!(sound("video/webm;codecs=vp9,opus").map(|s| (s.encoder, s.format)), Some(("libopus", "webm")));
+        assert_eq!(sound("audio/mp4").map(|s| (s.encoder, s.format)), Some(("aac", "mp4")));
+        assert!(sound_args(&sound("audio/mp4").unwrap(), 44100.0, "mp4", "t.m4a").join(" ").contains("+faststart"));
+    }
+
+    /// A second of a 440 Hz tone, stereo, in blocks of 1024, as the audio host sends it.
+    fn tone(rate: f64) -> AudioFeed {
+        let (send, blocks) = channel();
+        let samples: Vec<f32> = (0..rate as usize)
+            .flat_map(|i| {
+                let v = libm::sin(i as f64 / rate * 440.0 * std::f64::consts::TAU) as f32 * 0.5;
+                [v, v]
+            })
+            .collect();
+        for block in samples.chunks(2048) {
+            send.send(block.to_vec()).unwrap();
+        }
+        AudioFeed { sample_rate: rate, blocks }
+    }
+
+    /// What `ffmpeg -i` says of a file's streams.
+    fn streams(bytes: &[u8], ext: &str) -> String {
+        let file = std::env::temp_dir().join(format!("latch-take-test-{}.{ext}", std::process::id()));
+        std::fs::write(&file, bytes).unwrap();
+        let out = Command::new(crate::binary().unwrap()).args(["-hide_banner", "-i"]).arg(&file).output().unwrap();
+        let _ = std::fs::remove_file(&file);
+        String::from_utf8_lossy(&out.stderr)
+            .lines()
+            .filter(|l| l.contains("Stream #") || l.contains("Duration"))
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    /// Takes with sound on a real FFmpeg (ignored: it needs one, with libvpx and libopus).
+    #[test]
+    #[ignore]
+    fn records_sound_alone_and_with_a_canvas() {
+        let mut r = Recorder::new();
+        // Sound alone, as Record Audio asks.
+        assert!(r.supports("audio/webm;codecs=opus") && r.supports("audio/mp4"));
+        let ask = RecordAsk { canvas: None, audio: &["a1".to_owned()], video_bits: None };
+        assert_eq!(r.start("audio/webm;codecs=opus", &ask, None).err().as_deref(), Some("Nothing to record"));
+        let (take, _) = r.start("audio/webm;codecs=opus", &ask, Some(tone(48000.0))).unwrap();
+        assert!(r.canvases(0.0).is_empty());
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        r.stop(take, true);
+        let file = r.answer(take).unwrap().unwrap();
+        assert_eq!(file.mime, "audio/webm;codecs=opus");
+        let said = streams(&file.bytes, "webm");
+        assert!(said.contains("Audio: opus") && !said.contains("Video:"), "{said}");
+        // A canvas and its sound, in one WebM.
+        let ask =
+            RecordAsk { canvas: Some((CanvasId(1), 30.0, 64.0, 48.0)), audio: &["a1".to_owned()], video_bits: None };
+        let (take, _) = r.start("video/webm;codecs=vp9,opus", &ask, Some(tone(44100.0))).unwrap();
+        for k in 0..60 {
+            let now = f64::from(k) * 1000.0 / 60.0;
+            r.video(take, Frame::new(64, 48, vec![k as u8; 64 * 48 * 4]).unwrap(), now);
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        r.stop(take, true);
+        let said = streams(&r.answer(take).unwrap().unwrap().bytes, "webm");
+        assert!(said.contains("Video: vp9") && said.contains("Audio: opus"), "{said}");
+        // And in an MP4.
+        let (take, _) = r.start("video/mp4", &ask, Some(tone(48000.0))).unwrap();
+        for k in 0..30 {
+            r.video(take, Frame::new(64, 48, vec![k as u8; 64 * 48 * 4]).unwrap(), f64::from(k) * 1000.0 / 30.0);
+        }
+        r.stop(take, true);
+        let said = streams(&r.answer(take).unwrap().unwrap().bytes, "mp4");
+        assert!(said.contains("Video: h264") && said.contains("Audio: aac"), "{said}");
+    }
+
     /// A take on a real FFmpeg (ignored: it needs one, with libvpx).
     #[test]
     #[ignore]
@@ -349,7 +610,7 @@ mod tests {
         let mut r = Recorder::new();
         assert!(r.supports("video/webm;codecs=vp9,opus"));
         let ask = RecordAsk { canvas: Some((CanvasId(1), 30.0, 64.0, 48.0)), audio: &[], video_bits: None };
-        let (take, mime) = r.start("video/webm;codecs=vp9,opus", &ask).unwrap();
+        let (take, mime) = r.start("video/webm;codecs=vp9,opus", &ask, None).unwrap();
         assert_eq!(mime, "video/webm;codecs=vp9,opus");
         // Two seconds at 60 frames a second: 60 pictures at 30.
         for k in 0..120 {

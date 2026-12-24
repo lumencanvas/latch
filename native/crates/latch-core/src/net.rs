@@ -257,10 +257,20 @@ pub trait Net: Send {
     /// and the type it records in (`pickMime`'s: the first of the host's that it takes, or ''
     /// for its own), or what it threw.
     fn record_start(&mut self, ask: &RecordAsk<'_>) -> Result<(Ticket, String), String> {
+        if self.recorder_host().is_none() {
+            return Err(NO_RECORDER.into());
+        }
+        // A MediaRecorder records its stream's first audio track.
+        let audio = ask.audio.first().and_then(|d| self.audio_feed(d));
         let Some(h) = self.recorder_host() else { return Err(NO_RECORDER.into()) };
         let types = if ask.canvas.is_some() { RECORDER_TYPES } else { RECORDER_AUDIO_TYPES };
         let mime = types.iter().find(|t| h.supports(t)).copied().unwrap_or("");
-        h.start(mime, ask)
+        h.start(mime, ask, audio)
+    }
+    /// A `MediaStreamDestination`'s track read from now on, for a take's sound. None from a host
+    /// without audio.
+    fn audio_feed(&mut self, _destination: &str) -> Option<crate::host::AudioFeed> {
+        None
     }
     /// `recorder.stop()`: a ticket for the take's file; `now` when a button's action waits for it.
     fn record_stop(&mut self, take: Ticket, now: bool) -> Ticket {

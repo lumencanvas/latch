@@ -3348,6 +3348,7 @@ dependencies = [
  "latch-cache",
  "latch-core",
  "latch-value",
+ "libm",
  "png",
 ]
 

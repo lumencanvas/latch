@@ -986,6 +986,8 @@ pub(crate) struct Audio {
     /// The service's capture contexts, by number: the worklet listening, and the chunks it heard.
     captures: HashMap<u64, (Option<web_audio_api::worklet::AudioWorkletNode>, Chunks)>,
     captures_made: u64,
+    /// The takes' feeds, each with whether its take has let go of it.
+    feeds: Vec<(web_audio_api::worklet::AudioWorkletNode, Arc<AtomicBool>)>,
 }
 
 /// What a capture heard, in 2048-frame chunks, until taken.
@@ -1025,6 +1027,55 @@ impl web_audio_api::worklet::AudioWorkletProcessor for Chunker {
                 // Nobody took them for a while: keep the last ten seconds or so.
                 let excess = chunks.len().saturating_sub(256);
                 chunks.drain(..excess);
+            }
+        }
+        true
+    }
+}
+
+/// Frames in each of a feed's blocks.
+const FEED_BLOCK: usize = 1024;
+
+/// A take's sound read off the graph ([`Audio::feed`]): its input (two channels), interleaved,
+/// sent in blocks to the recorder. The channel is unbounded, so nothing is lost when the
+/// recorder's thread is late, as the library's own `MediaStreamDestination` (one block deep)
+/// would lose it. It plays nothing.
+struct Feeder {
+    send: std::sync::mpsc::Sender<Vec<f32>>,
+    block: Vec<f32>,
+    gone: Arc<AtomicBool>,
+}
+
+impl web_audio_api::worklet::AudioWorkletProcessor for Feeder {
+    type ProcessorOptions = Option<(std::sync::mpsc::Sender<Vec<f32>>, Arc<AtomicBool>)>;
+
+    fn constructor(opts: Self::ProcessorOptions) -> Self {
+        let (send, gone) = opts.expect("a feed is made with its channel");
+        Feeder { send, block: Vec::with_capacity(FEED_BLOCK * 2), gone }
+    }
+
+    fn process<'a, 'b>(
+        &mut self,
+        inputs: &'b [&'a [&'a [f32]]],
+        _outputs: &'b mut [&'a mut [&'a mut [f32]]],
+        _params: web_audio_api::worklet::AudioParamValues<'b>,
+        _scope: &'b web_audio_api::worklet::AudioWorkletGlobalScope,
+    ) -> bool {
+        if self.gone.load(Ordering::Relaxed) {
+            return false;
+        }
+        let input = inputs.first().copied().unwrap_or(&[]);
+        let (l, r) = (input.first().copied(), input.get(1).or(input.first()).copied());
+        for i in 0..l.map_or(128, <[f32]>::len) {
+            self.block.push(l.map_or(0.0, |c| c[i]));
+            self.block.push(r.map_or(0.0, |c| c[i]));
+        }
+        if self.block.len() >= FEED_BLOCK * 2 {
+            let block = std::mem::replace(&mut self.block, Vec::with_capacity(FEED_BLOCK * 2));
+            if self.send.send(block).is_err() {
+                // The take is over.
+                self.gone.store(true, Ordering::Relaxed);
+                return false;
             }
         }
         true
@@ -1519,6 +1570,42 @@ impl Audio {
         if let Some(old) = worklet.replace(node) {
             old.disconnect();
         }
+    }
+
+    /// A take's sound: what reaches `stream` (a `MediaStreamDestination`) from now on.
+    pub(crate) fn feed(&mut self, stream: &str) -> Option<latch_core::host::AudioFeed> {
+        // The feeds of takes that are over, let go of.
+        self.feeds.retain(|(node, gone)| {
+            let over = gone.load(Ordering::Relaxed);
+            if over {
+                node.disconnect();
+            }
+            !over
+        });
+        let ctx = self.ctx.as_ref()?;
+        let src = self.nodes.get(stream).and_then(Built::output)?;
+        let (send, blocks) = std::sync::mpsc::channel();
+        let gone = Arc::new(AtomicBool::new(false));
+        let opts = web_audio_api::worklet::AudioWorkletNodeOptions {
+            number_of_outputs: 1,
+            output_channel_count: vec![1],
+            processor_options: Some((send, Arc::clone(&gone))),
+            audio_node_options: web_audio_api::node::AudioNodeOptions {
+                channel_count: 2,
+                channel_count_mode: ChannelCountMode::Explicit,
+                channel_interpretation: ChannelInterpretation::Speakers,
+            },
+            ..Default::default()
+        };
+        let node = web_audio_api::worklet::AudioWorkletNode::new::<Feeder>(ctx, opts);
+        // Pulled by the speakers, to which it plays nothing.
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            src.connect(&node);
+            node.connect(&ctx.destination());
+        }));
+        let sample_rate = f64::from(ctx.sample_rate());
+        self.feeds.push((node, gone));
+        Some(latch_core::host::AudioFeed { sample_rate, blocks })
     }
 
     /// What capture `capture` heard since the last call, oldest first.

@@ -1179,6 +1179,11 @@ impl Net for LiveNet {
     }
 
     #[cfg(feature = "audio")]
+    fn audio_feed(&mut self, destination: &str) -> Option<latch_core::host::AudioFeed> {
+        self.audio.feed(destination)
+    }
+
+    #[cfg(feature = "audio")]
     fn audio_connect(&mut self, from: &str, to: &str, output: u32, input: u32) {
         self.audio.connect(from, to, output, input);
     }

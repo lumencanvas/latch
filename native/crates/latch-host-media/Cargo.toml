@@ -14,3 +14,6 @@ latch-value.workspace = true
 latch-cache = { path = "../latch-cache" }
 # `toBlob`'s PNGs.
 png = "0.18"
+
+[dev-dependencies]
+libm = { workspace = true }

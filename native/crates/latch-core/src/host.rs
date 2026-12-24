@@ -232,12 +232,25 @@ pub trait FfmpegHost: Send {
 /// draws on, each made into a file once stopped, and `toBlob` PNGs of a canvas. `Net` reads each
 /// take's canvas as a frame starts ([`RecorderHost::canvases`]) and hands the picture over, so a
 /// host never sees the renderer.
+/// A take's sound ([`Net::audio_feed`](crate::net::Net::audio_feed)): a `MediaStreamDestination`'s
+/// track, as stereo blocks (left and right interleaved) at the audio context's rate, from when it
+/// was asked for until it's dropped.
+pub struct AudioFeed {
+    pub sample_rate: f64,
+    pub blocks: std::sync::mpsc::Receiver<Vec<f32>>,
+}
+
 pub trait RecorderHost: Send {
     /// `MediaRecorder.isTypeSupported(mime)`.
     fn supports(&mut self, mime: &str) -> bool;
     /// `new MediaRecorder(stream, { mimeType, videoBitsPerSecond })`, then `start(1000)`: the
     /// take, and the type it records in (`mime`, or the host's own for ''), or what it threw.
-    fn start(&mut self, mime: &str, ask: &crate::net::RecordAsk<'_>) -> Result<(Ticket, String), String>;
+    fn start(
+        &mut self,
+        mime: &str,
+        ask: &crate::net::RecordAsk<'_>,
+        audio: Option<AudioFeed>,
+    ) -> Result<(Ticket, String), String>;
     /// The live takes that want a picture of the frame starting at `now_ms` (each once a frame):
     /// the take, its canvas and the size it records at.
     fn canvases(&mut self, now_ms: f64) -> Vec<(Ticket, crate::canvas::CanvasId, u32, u32)>;
