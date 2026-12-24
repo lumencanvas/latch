@@ -691,6 +691,15 @@ impl Engine {
         }
     }
 
+    /// A node's button pressed, as a click in the editor presses it (`takePress` sees it in the
+    /// node's next run): what a host with no editor does for a flag such as `--press`. False when
+    /// no node has that id.
+    pub fn press(&mut self, node: &str, button: &str) -> bool {
+        let Some(&i) = self.graph.index.get(node) else { return false };
+        self.graph.slots[i].state.edges.press(button);
+        true
+    }
+
     /// `clearAllOverrides`.
     pub fn clear_all_overrides(&mut self) {
         self.overrides.clear();

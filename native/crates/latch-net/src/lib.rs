@@ -42,12 +42,16 @@ mod live_ble;
 mod live_camera;
 #[cfg(feature = "live")]
 pub mod live_chat;
+#[cfg(any(feature = "camera", feature = "screen"))]
+mod live_frames;
 #[cfg(feature = "gamepad")]
 mod live_gamepad;
 #[cfg(feature = "hid")]
 mod live_hid;
 #[cfg(feature = "live")]
 mod live_midi;
+#[cfg(feature = "screen")]
+mod live_screen;
 #[cfg(feature = "live")]
 mod live_serial;
 #[cfg(feature = "speech")]

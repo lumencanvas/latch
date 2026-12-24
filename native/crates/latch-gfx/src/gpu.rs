@@ -913,7 +913,11 @@ fn flip_rows(rgba: &[u8], w: u32) -> Vec<u8> {
     if w == 0 {
         return Vec::new();
     }
-    rgba.chunks_exact(w as usize * 4).rev().flatten().copied().collect()
+    let mut out = Vec::with_capacity(rgba.len());
+    for row in rgba.chunks_exact(w as usize * 4).rev() {
+        out.extend_from_slice(row);
+    }
+    out
 }
 
 /// What a canvas draws that the renderer holds (a render target, an upload), read back as

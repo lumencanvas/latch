@@ -54,6 +54,12 @@ hidapi = { version = "2.6", default-features = false, features = ["linux-static-
 jpeg-encoder = { version = "0.6", optional = true }
 # Pictures (`<img>`: Image Loader): PNG, JPEG, GIF, WebP and BMP.
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp"], optional = true }
+# The audio graph (`audio`): web-audio-api's context, LATCH's worklets.
+latch-audio = { path = "../latch-audio", optional = true }
+web-audio-api = { version = "1.8", optional = true, default-features = false, features = ["cpal"] }
+# Shared screens (`screen`): ScreenCaptureKit on macOS 13 and later, Windows Graphics Capture or
+# DXGI, PipeWire's portal or X11 on Linux.
+xcap = { version = "0.11", optional = true }
 
 # Cameras (`camera`): AVFoundation on macOS, frames asked for as BGRA (no decoding).
 [target.'cfg(target_os = "macos")'.dependencies]
@@ -65,9 +71,10 @@ objc2-core-media = { version = "0.3", optional = true, default-features = false,
 objc2-core-video = { version = "0.3", optional = true, default-features = false, features = ["std", "CVBase", "CVBuffer", "CVImageBuffer", "CVPixelBuffer", "CVReturn"] }
 block2 = { version = "0.6", optional = true }
 dispatch2 = { version = "0.3", optional = true }
+# Shared screens' frames on macOS 12, where ScreenCaptureKit gives none (`screen`).
+objc2-core-graphics = { version = "0.3", optional = true, default-features = false, features = ["std", "block2", "dispatch2", "objc2-io-surface", "CGDirectDisplay", "CGDisplayStream", "CGError", "CGWindow"] }
+objc2-io-surface = { version = "0.3", optional = true, default-features = false, features = ["std", "libc", "IOSurfaceRef", "IOSurfaceTypes"] }
 # The system voice (`speech`): AVSpeechSynthesizer.
-latch-audio = { path = "../latch-audio", optional = true }
-web-audio-api = { version = "1.8", optional = true, default-features = false, features = ["cpal"] }
 objc2-avf-audio = { version = "0.3", optional = true, default-features = false, features = ["std", "AVSpeechSynthesis"] }
 
 [dev-dependencies]
@@ -94,4 +101,7 @@ speech = ["live", "dep:objc2", "dep:objc2-foundation", "dep:objc2-avf-audio"]
 # The audio graph plays (web-audio-api's context through cpal, docs/agents/plans/AUDIO_HOST_2026-12-23.md):
 # the default output, which asks for no permission.
 audio = ["live", "dep:web-audio-api", "dep:latch-audio"]
+# Shared screens for a host's Screen Capture nodes. Off by default: on Linux xcap needs PipeWire,
+# Wayland and libxcb (their -dev packages) to build. macOS asks for screen recording the first time.
+screen = ["live", "dep:xcap", "dep:objc2", "dep:objc2-foundation", "dep:objc2-core-graphics", "dep:objc2-io-surface", "dep:block2", "dep:dispatch2"]
 camera = ["live", "dep:objc2", "dep:objc2-foundation", "dep:objc2-av-foundation", "dep:objc2-core-foundation", "dep:objc2-core-media", "dep:objc2-core-video", "dep:block2", "dep:dispatch2"]

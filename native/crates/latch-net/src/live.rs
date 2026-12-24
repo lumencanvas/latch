@@ -262,6 +262,8 @@ pub struct LiveNet {
     decks: crate::live_hid::LiveHid,
     #[cfg(feature = "camera")]
     cameras: crate::live_camera::Cameras,
+    #[cfg(feature = "screen")]
+    screens: crate::live_screen::Screens,
     #[cfg(feature = "speech")]
     speech: crate::live_speech::Speech,
     #[cfg(feature = "audio")]
@@ -341,6 +343,8 @@ impl LiveNet {
             decks: crate::live_hid::LiveHid::default(),
             #[cfg(feature = "camera")]
             cameras: crate::live_camera::Cameras::default(),
+            #[cfg(feature = "screen")]
+            screens: crate::live_screen::Screens::default(),
             #[cfg(feature = "speech")]
             speech: crate::live_speech::Speech::default(),
             #[cfg(feature = "audio")]
@@ -465,6 +469,14 @@ impl LiveNet {
 
     /// Every camera a video file instead, looping and muted (`--camera <file>`): a kiosk or a
     /// check with no camera. It needs the video host.
+    /// `--screen`: the screen a share gets (counting from 1, in the system's order), or None for
+    /// the main one.
+    #[cfg(feature = "screen")]
+    pub fn with_screen(mut self, which: Option<usize>) -> LiveNet {
+        self.screens.which = which;
+        self
+    }
+
     pub fn with_camera_file(mut self, file: Option<std::path::PathBuf>) -> LiveNet {
         self.camera_file = file;
         self
@@ -971,6 +983,10 @@ impl Net for LiveNet {
         if let Some(g) = self.gfx.as_mut() {
             self.cameras.fresh(|n, w, h, rgba| g.camera_frame(n, w, h, rgba));
         }
+        #[cfg(feature = "screen")]
+        if let Some(g) = self.gfx.as_mut() {
+            self.screens.fresh(|n, w, h, rgba| g.camera_frame(n, w, h, rgba));
+        }
         // The video files' clocks move on, and their new pictures go the same way.
         if let Some(v) = self.videos.as_mut() {
             let mut gfx = self.gfx.as_mut();
@@ -1375,6 +1391,10 @@ impl Net for LiveNet {
         if let Some((w, h)) = self.cameras.size(n) {
             return Some((f64::from(w), f64::from(h)));
         }
+        #[cfg(feature = "screen")]
+        if let Some((w, h)) = self.screens.size(n) {
+            return Some((f64::from(w), f64::from(h)));
+        }
         None
     }
 
@@ -1385,6 +1405,10 @@ impl Net for LiveNet {
         }
         #[cfg(feature = "camera")]
         if let Some(f) = self.cameras.frame(n) {
+            return Some(f);
+        }
+        #[cfg(feature = "screen")]
+        if let Some(f) = self.screens.frame(n) {
             return Some(f);
         }
         None
@@ -1470,6 +1494,42 @@ impl Net for LiveNet {
         match &mut self.recorder {
             Some(h) => Some(h.as_mut()),
             None => None,
+        }
+    }
+
+    /// The share's first frame goes to the renderer at once, as a camera's does.
+    fn display_open(&mut self) -> Result<latch_core::net::Display, (String, String)> {
+        #[cfg(feature = "screen")]
+        {
+            let stream = self.screens.open(self.streams_made + 1)?;
+            self.streams_made = stream.n;
+            if let Some(g) = self.gfx.as_mut() {
+                self.screens.fresh(|n, w, h, rgba| g.camera_frame(n, w, h, rgba));
+            }
+            // A whole screen, without its sound (capturing the system's sound is not built yet).
+            Ok(latch_core::net::Display { stream, surface: "monitor".into(), audio: false })
+        }
+        #[cfg(not(feature = "screen"))]
+        Err(("Error".into(), "This browser can't share the screen".into()))
+    }
+
+    fn display_ended(&mut self, display: u32) -> bool {
+        #[cfg(feature = "screen")]
+        {
+            self.screens.take_ended(display)
+        }
+        #[cfg(not(feature = "screen"))]
+        {
+            let _ = display;
+            false
+        }
+    }
+
+    fn display_close(&mut self, display: u32) {
+        #[cfg(feature = "screen")]
+        self.screens.close(display);
+        if let Some(g) = self.gfx.as_mut() {
+            g.camera_gone(display);
         }
     }
 

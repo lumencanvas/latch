@@ -201,6 +201,10 @@ impl Surface {
     /// read a canvas.
     pub fn rgba(&self) -> Vec<u8> {
         let Some(p) = &self.pixmap else { return Vec::new() };
+        // Opaque, premultiplied is the same bytes (a camera's or a screen's frame copied whole).
+        if p.data().chunks_exact(4).all(|px| px[3] == 255) {
+            return p.data().to_vec();
+        }
         p.pixels()
             .iter()
             .flat_map(|c| {
@@ -307,7 +311,14 @@ impl Surface {
         if !drawable(x, y, w, h) {
             return;
         }
-        let Some(px) = premultiplied(&img) else { return };
+        if !self.copy_opaque(&img, x, y, w, h) {
+            self.draw_image_sampled(&img, x, y, w, h);
+        }
+    }
+
+    /// `drawImage` through the pipeline: the picture sampled into the rectangle.
+    fn draw_image_sampled(&mut self, img: &Image, x: f64, y: f64, w: f64, h: f64) {
+        let Some(px) = premultiplied(img) else { return };
         // A negative side reaches the other way, without mirroring (the rectangles are normalized).
         let (x, w) = if w < 0.0 { (x + w, -w) } else { (x, w) };
         let (y, h) = if h < 0.0 { (y + h, -h) } else { (y, h) };
@@ -338,6 +349,47 @@ impl Surface {
 }
 
 impl Surface {
+    /// `drawImage` of an opaque picture at its own size on whole pixels, untransformed, at full
+    /// alpha, source-over, with no shadow and no bicubic filter: each pixel it covers becomes its
+    /// own, which the pipeline would give exactly (sampled at the pixels' centres, nothing shows
+    /// through), so the rows are copied. A camera's or a screen's frame copied for an effect each
+    /// frame, or a texture under a Text Overlay, is this draw. False, drawing nothing, otherwise.
+    fn copy_opaque(&mut self, img: &Image, x: f64, y: f64, w: f64, h: f64) -> bool {
+        let st = &self.state;
+        let bicubic = st.smoothing && st.smoothing_quality == crate::state::Smoothing::High;
+        if st.scale != (1.0, 1.0)
+            || st.global_alpha != 1.0
+            || st.composite != BlendMode::SourceOver
+            || (st.shadow_color.a > 0.0 && st.shadow_blur > 0.0)
+            || bicubic
+            || w != f64::from(img.width)
+            || h != f64::from(img.height)
+            || x.fract() != 0.0
+            || y.fract() != 0.0
+            || img.rgba.len() != img.width as usize * img.height as usize * 4
+            || !img.rgba.chunks_exact(4).all(|p| p[3] == 255)
+        {
+            return false;
+        }
+        let Some(canvas) = &mut self.pixmap else { return true };
+        let (cw, ch) = (i64::from(canvas.width()), i64::from(canvas.height()));
+        let (x, y, iw) = (x as i64, y as i64, i64::from(img.width));
+        // The part on the canvas.
+        let (x0, x1) = (x.max(0), (x + iw).min(cw));
+        let (y0, y1) = (y.max(0), (y + i64::from(img.height)).min(ch));
+        if x0 >= x1 || y0 >= y1 {
+            return true;
+        }
+        let data = canvas.data_mut();
+        let row = (x1 - x0) as usize * 4;
+        for cy in y0..y1 {
+            let from = (((cy - y) * iw + (x0 - x)) * 4) as usize;
+            let to = ((cy * cw + x0) * 4) as usize;
+            data[to..to + row].copy_from_slice(&img.rgba[from..from + row]);
+        }
+        true
+    }
+
     /// `drawImage(source, sx, sy, sw, sh, dx, dy, dw, dh)`, as the HTML standard has it: nothing
     /// unless every value is finite and every side non-zero; both rectangles normalized (a negative
     /// side reaches the other way); the source rectangle clipped to the picture, the destination
@@ -564,6 +616,34 @@ mod tests {
     fn at(s: &Surface, x: u32, y: u32) -> [u8; 4] {
         let i = ((y * s.width + x) * 4) as usize;
         s.rgba()[i..i + 4].try_into().unwrap()
+    }
+
+    /// An opaque picture drawn at its own size on whole pixels is copied: the same pixels the
+    /// pipeline gives, wherever it lands (partly off the canvas too), over what was there.
+    #[test]
+    fn an_opaque_picture_at_its_size_is_copied_exactly() {
+        let (w, h) = (37u32, 23u32);
+        let rgba: Vec<u8> = (0..w * h * 4)
+            .map(|i| if i % 4 == 3 { 255 } else { (i.wrapping_mul(2_654_435_761) >> 13) as u8 })
+            .collect();
+        let img = Image { width: w, height: h, rgba };
+        let ground = [Op::Set(Prop::FillStyle, "#3a6".into()), Op::FillRect(0.0, 0.0, 50.0, 30.0)];
+        for (x, y) in [(0.0, 0.0), (5.0, 3.0), (-4.0, -2.0), (20.0, 15.0), (60.0, 0.0)] {
+            let mut fast = draw(50, 30, &ground);
+            assert!(fast.copy_opaque(&img, x, y, f64::from(w), f64::from(h)));
+            let mut slow = draw(50, 30, &ground);
+            slow.draw_image_sampled(&img, x, y, f64::from(w), f64::from(h));
+            assert_eq!(fast.rgba(), slow.rgba(), "at {x}, {y}");
+        }
+        // Not at its size, off whole pixels, see-through, or at half alpha: the pipeline's.
+        let mut s = draw(50, 30, &ground);
+        assert!(!s.copy_opaque(&img, 0.0, 0.0, 40.0, f64::from(h)));
+        assert!(!s.copy_opaque(&img, 0.5, 0.0, f64::from(w), f64::from(h)));
+        let mut clear = img.rgba.clone();
+        clear[3] = 254;
+        assert!(!s.copy_opaque(&Image { width: w, height: h, rgba: clear }, 0.0, 0.0, f64::from(w), f64::from(h)));
+        s.apply(&Op::Set(Prop::GlobalAlpha, Value::Num(0.5)), &mut NoImages, &mut crate::Fonts::none());
+        assert!(!s.copy_opaque(&img, 0.0, 0.0, f64::from(w), f64::from(h)));
     }
 
     /// One texture, a 2 × 1 picture of red then blue.

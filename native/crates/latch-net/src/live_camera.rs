@@ -6,21 +6,10 @@
 //! under). That doesn't block the flow: until access is given, an open fails as a pending prompt
 //! does in the browser's eyes (refused), and the Webcam node asks again after its back-off.
 
+use crate::live_frames::{Shared, Streams};
 use latch_core::net::{Camera, CameraAsk};
-use std::collections::HashMap;
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
-
-/// The newest frame a camera gave: its number (counting from 1), size and pixels.
-#[derive(Default)]
-struct Latest {
-    seq: u64,
-    width: u32,
-    height: u32,
-    rgba: Vec<u8>,
-}
-
-type Shared = Arc<(Mutex<Latest>, Condvar)>;
 
 /// A refusal as `getUserMedia` words it: `[name, message]`.
 type Refusal = (String, String);
@@ -32,19 +21,10 @@ fn refusal(name: &str, message: &str) -> Refusal {
 /// How long an open waits for the first frame (the browser's `play()`), before it's refused.
 const FIRST_FRAME: Duration = Duration::from_secs(5);
 
-/// One open camera: its frames, and the thread that keeps its capture session (dropping it stops
-/// the session).
-struct Open {
-    latest: Shared,
-    /// The newest frame handed to the renderer.
-    handed: u64,
-    _stop: std::sync::mpsc::Sender<()>,
-}
-
 /// The host's open cameras, by the number `Net::camera_open` gave each.
 #[derive(Default)]
 pub struct Cameras {
-    open: HashMap<u32, Open>,
+    streams: Streams,
 }
 
 impl Cameras {
@@ -52,7 +32,7 @@ impl Cameras {
     /// first frame's size, or why not.
     pub fn open(&mut self, ask: &CameraAsk, n: u32) -> Result<Camera, Refusal> {
         let latest: Shared = Arc::default();
-        let (stop, stopped) = std::sync::mpsc::channel();
+        let (stop, stopped) = std::sync::mpsc::channel::<()>();
         let (started, start) = std::sync::mpsc::channel();
         // A device id is a DOMString: Chrome asks for `{ exact: 5 }` as "5", and refuses it.
         let device = match &ask.device {
@@ -67,45 +47,31 @@ impl Cameras {
             .map_err(|_| refusal("NotReadableError", "Could not start video source"))?;
         start.recv().unwrap_or_else(|_| Err(refusal("NotReadableError", "Could not start video source")))?;
         // `play()`: the first frame, which gives the video its size.
-        let (lock, ready) = &*latest;
-        let guard = lock.lock().unwrap_or_else(|e| e.into_inner());
-        let (guard, _) =
-            ready.wait_timeout_while(guard, FIRST_FRAME, |l| l.seq == 0).unwrap_or_else(|e| e.into_inner());
-        if guard.seq == 0 {
+        let Some((width, height)) = crate::live_frames::first(&latest, FIRST_FRAME) else {
             return Err(refusal("NotReadableError", "Could not start video source"));
-        }
-        let (width, height) = (guard.width, guard.height);
-        drop(guard);
-        self.open.insert(n, Open { latest, handed: 0, _stop: stop });
+        };
+        self.streams.insert(n, latest, Arc::default(), Box::new(stop));
         Ok(Camera { n, width, height })
     }
 
     /// The size of camera `n`'s newest frame (`videoWidth`, `videoHeight`), while it's open.
     pub fn size(&self, n: u32) -> Option<(u32, u32)> {
-        let l = self.open.get(&n)?.latest.0.lock().unwrap_or_else(|e| e.into_inner());
-        Some((l.width, l.height))
+        self.streams.size(n)
     }
 
     /// Camera `n`'s newest frame, for a service to look at.
     pub fn frame(&self, n: u32) -> Option<latch_core::host::Frame> {
-        let l = self.open.get(&n)?.latest.0.lock().unwrap_or_else(|e| e.into_inner());
-        latch_core::host::Frame::new(l.width, l.height, l.rgba.as_slice())
+        self.streams.frame(n)
     }
 
     /// The camera's track stopped.
     pub fn close(&mut self, n: u32) {
-        self.open.remove(&n);
+        self.streams.close(n);
     }
 
     /// Each open camera's newest frame not yet handed on: `(camera, width, height, rgba)`.
-    pub fn fresh(&mut self, mut hand: impl FnMut(u32, u32, u32, &[u8])) {
-        for (n, o) in &mut self.open {
-            let l = o.latest.0.lock().unwrap_or_else(|e| e.into_inner());
-            if l.seq != o.handed {
-                o.handed = l.seq;
-                hand(*n, l.width, l.height, &l.rgba);
-            }
-        }
+    pub fn fresh(&mut self, hand: impl FnMut(u32, u32, u32, &[u8])) {
+        self.streams.fresh(hand);
     }
 }
 
@@ -188,13 +154,7 @@ mod backend {
                         rgba.extend_from_slice(&[px[2], px[1], px[0], 255]);
                     }
                 }
-                let (lock, ready) = &**latest;
-                let mut l = lock.lock().unwrap_or_else(|e| e.into_inner());
-                l.seq += 1;
-                l.width = w as u32;
-                l.height = h as u32;
-                l.rgba = rgba;
-                ready.notify_all();
+                crate::live_frames::put(latest, w as u32, h as u32, rgba);
             }
             CVPixelBufferUnlockBaseAddress(pb, CVPixelBufferLockFlags::ReadOnly);
         }

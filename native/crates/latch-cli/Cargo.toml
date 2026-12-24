@@ -21,6 +21,9 @@ hid = ["latch-net/hid"]
 # Webcam nodes open the system's cameras (see latch-net's `camera`; macOS for now). The first
 # open asks for camera access.
 camera = ["latch-net/camera"]
+# Screen Capture nodes share a screen (see latch-net's `screen`): `--screen`. On Linux it needs
+# PipeWire's, Wayland's and libxcb's -dev packages to build; macOS asks for screen recording.
+screen = ["latch-net/screen"]
 # Text to Speech speaks with the system voice (see latch-net's `speech`; macOS for now).
 speech = ["latch-net/speech"]
 # The audio graph plays through the default output (see latch-net's `audio`).

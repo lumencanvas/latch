@@ -6,7 +6,8 @@
 //!                         [--realtime] [--connections <file>] [--serial <port>] [--ble <device>]
 //!                         [--stream-deck <serial|model|any>] [--assets <dir>] [--out <dir>]
 //!                         [--pick <node>=<path>] [--png <dir>] [--wav <file>] [--camera <file>]
-//!                         [--window [node,...]] [--fullscreen]
+//!                         [--screen main|<n>] [--press <node>:<button>] [--window [node,...]]
+//!                         [--fullscreen]
 //! ```
 //!
 //! `run` prints one JSON line per frame: `{"frame":1,"t":0.016…,"outputs":{node:{port:value}}}`,
@@ -70,6 +71,14 @@
 //! `--camera <file>` makes every camera a video file instead, looping and muted, in any build: a
 //! kiosk, or a check with no camera. It implies `--realtime`.
 //!
+//! Screen Capture nodes share a screen in a `latch` built with `--features screen`, given
+//! `--screen`: `main`, or a screen's number from 1 in the system's order. There's no picker, so
+//! each Screen Capture node's Pick screen is pressed at the start. macOS asks for screen recording
+//! the first time, and a share is refused until it's given. It implies `--realtime`.
+//!
+//! `--press <node>:<button>` presses a node's button at the start, as a click in the editor
+//! would (Screen Capture's `pick`, a Trigger's `trigger`). Give it once per press.
+//!
 //! FFmpeg's nodes, Record Video and Video Player run on an `ffmpeg` binary: `runtime/ffmpeg/
 //! <platform>/` (bundled or fetched), else the PATH's. It needs libx264, libvpx and libopus.
 //!
@@ -110,7 +119,8 @@ const USAGE: &str = "usage:
                          [--realtime] [--connections <file>] [--serial <port>] [--ble <device>]
                          [--stream-deck <serial|model|any>] [--assets <dir>] [--out <dir>]
                          [--pick <node>=<path>] [--png <dir>] [--wav <file>] [--camera <file>]
-                         [--window [node,...]] [--fullscreen]";
+                         [--screen main|<n>] [--press <node>:<button>] [--window [node,...]]
+                         [--fullscreen]";
 
 struct RunArgs {
     frames: u64,
@@ -134,6 +144,10 @@ struct RunArgs {
     wav: Option<String>,
     /// `--camera`: a video file every camera plays instead.
     camera: Option<std::path::PathBuf>,
+    /// `--screen`: the screen shared (None: the main one), when given.
+    screen: Option<Option<usize>>,
+    /// `--press`: each node's button pressed at the start.
+    presses: Vec<(String, String)>,
     /// `--window`: the outputs shown (Main Output and Output Window ids; none for the flow's
     /// first Main Output).
     window: Option<Vec<String>>,
@@ -227,6 +241,8 @@ fn parse_run_args(rest: &[String]) -> Result<RunArgs, String> {
         png: None,
         wav: None,
         camera: None,
+        screen: None,
+        presses: Vec::new(),
         window: None,
         fullscreen: false,
     };
@@ -321,6 +337,27 @@ fn parse_run_args(rest: &[String]) -> Result<RunArgs, String> {
                 }
                 out.camera = Some(file);
                 out.realtime = true;
+            }
+            "--screen" => {
+                if !cfg!(feature = "screen") {
+                    return Err("--screen needs a latch built to share screens (cargo build --features screen)".into());
+                }
+                let v = value()?;
+                out.screen = Some(match v.as_str() {
+                    "main" => None,
+                    n => match n.parse::<usize>() {
+                        Ok(n) if n >= 1 => Some(n),
+                        _ => return Err(format!("--screen {n}: main, or a screen's number from 1")),
+                    },
+                });
+                out.realtime = true;
+            }
+            "--press" => {
+                let v = value()?;
+                let Some((node, button)) = v.split_once(':').filter(|(n, b)| !n.is_empty() && !b.is_empty()) else {
+                    return Err(format!("--press {v}: <node>:<button>"));
+                };
+                out.presses.push((node.to_owned(), button.to_owned()));
             }
             "--png" => {
                 if !cfg!(feature = "gpu") {
@@ -461,6 +498,8 @@ fn prepare(
             .with_recorder(Box::new(latch_host_media::record::Recorder::new()))
             .with_videos(Box::new(latch_host_media::video::Videos::new()))
             .with_camera_file(args.camera.clone());
+        #[cfg(feature = "screen")]
+        let net = net.with_screen(args.screen.flatten());
         #[cfg(feature = "gpu")]
         let net = net.with_live2d(Box::new(latch_host_live2d::Live2dService::new()));
         #[cfg(feature = "ble")]
@@ -486,6 +525,17 @@ fn prepare(
         && let Some(bad) = only.iter().find(|id| engine.visible().all(|n| n != id.as_str()))
     {
         return Err(format!("--only: no node {bad} in the flow"));
+    }
+    // With no editor, a share's picker is `--screen`, and every Screen Capture picks at the start.
+    let mut presses = args.presses.clone();
+    if args.screen.is_some() {
+        let screens = engine.nodes().filter(|(_, ty)| *ty == "screen-capture").map(|(id, _)| id.to_owned());
+        presses.extend(screens.map(|id| (id, "pick".to_owned())).collect::<Vec<_>>());
+    }
+    for (node, button) in &presses {
+        if !engine.press(node, button) {
+            return Err(format!("--press: no node {node} in the flow"));
+        }
     }
     let ids: Vec<String> =
         engine.visible().map(str::to_owned).filter(|id| args.only.as_ref().is_none_or(|o| o.contains(id))).collect();
