@@ -1175,6 +1175,16 @@ impl Net for LiveNet {
 
     #[cfg(feature = "audio")]
     fn audio_new(&mut self, kind: &str, arg: &latch_value::Value) -> String {
+        // A video's sound comes from the video host, at the graph's rate.
+        if kind == "MediaElementSource"
+            && let latch_value::Value::Str(handle) = arg
+            && let Some(n) = handle.strip_prefix("video#").and_then(|n| n.parse::<u32>().ok())
+            && self.videos.is_some()
+            && let Some(rate) = self.audio.rate_now()
+            && let Some(sound) = self.videos.as_mut().and_then(|v| v.sound(n, rate))
+        {
+            return self.audio.element_source(sound);
+        }
         self.audio.new_node(kind, arg)
     }
 

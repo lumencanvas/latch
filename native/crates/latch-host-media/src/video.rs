@@ -8,9 +8,13 @@
 //! it starts again if it loops, else it pauses at its length, as the HTML spec has it. A
 //! `play()` after the end starts from the beginning.
 //!
-//! Sound isn't played yet: the audio host has no `MediaElementSource`.
+//! Its sound, once the audio graph asks for it (`createMediaElementSource`, [`VideoHost::sound`]),
+//! is a third FFmpeg decoding the audio track from the same point, at the graph's rate, behind a
+//! short queue. The graph plays it while the video plays, at the element's volume. A seek starts
+//! a new run, whose blocks replace what's queued. A rate other than 1 goes through `atempo`,
+//! which keeps the pitch, as a browser's `preservesPitch` does by default.
 
-use latch_core::host::{Frame, VideoHost, VideoSource};
+use latch_core::host::{Frame, VideoHost, VideoSound, VideoSoundState, VideoSource};
 use latch_core::net::{VideoFile, VideoProps};
 use latch_value::Value;
 use latch_value::number::to_number;
@@ -18,11 +22,15 @@ use std::collections::HashMap;
 use std::io::Read;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
-use std::sync::mpsc::{Receiver, TryRecvError, channel, sync_channel};
+use std::sync::atomic::Ordering;
+use std::sync::mpsc::{Receiver, SyncSender, TryRecvError, channel, sync_channel};
 use std::sync::{Arc, Mutex, PoisonError};
 
 /// Pictures decoded ahead of the one showing.
 const AHEAD: usize = 2;
+/// Frames in each block of sound, and the blocks decoded ahead of the graph (about 170 ms).
+const SOUND_BLOCK: usize = 1024;
+const SOUND_AHEAD: usize = 8;
 
 /// What `ffmpeg -i` says of a video.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -32,6 +40,8 @@ pub struct Meta {
     pub width: u32,
     pub height: u32,
     pub fps: f64,
+    /// It has an audio track.
+    pub sound: bool,
 }
 
 /// The description `ffmpeg -hide_banner -i <file>` writes of its input, read as a `<video>`'s
@@ -40,11 +50,14 @@ pub fn describe(log: &str) -> Option<Meta> {
     let mut duration = f64::NAN;
     let mut video: Option<(u32, u32, f64)> = None;
     let mut turned = false;
+    let mut sound = false;
     for line in log.lines() {
         let l = line.trim();
         if let Some(rest) = l.strip_prefix("Duration: ") {
             let d = rest.split(',').next().unwrap_or("");
             duration = if d == "N/A" { f64::INFINITY } else { crate::ffmpeg::clock(d).unwrap_or(f64::NAN) };
+        } else if l.starts_with("Stream #") && l.contains(": Audio: ") {
+            sound = true;
         } else if l.starts_with("Stream #") && video.is_none() {
             let Some(at) = l.find(": Video: ") else { continue };
             let parts: Vec<&str> = l[at + 9..].split(", ").collect();
@@ -67,7 +80,121 @@ pub fn describe(log: &str) -> Option<Meta> {
     }
     let (w, h, fps) = video?;
     let (width, height) = if turned { (h, w) } else { (w, h) };
-    Some(Meta { duration, width, height, fps: fps.min(240.0) })
+    Some(Meta { duration, width, height, fps: fps.min(240.0), sound })
+}
+
+/// FFmpeg's filter for playing at `speed` with the pitch kept: `atempo`, chained below its
+/// least, 0.5. None at 1.
+pub fn tempo(speed: f64) -> Option<String> {
+    if (speed - 1.0).abs() < 1e-9 {
+        return None;
+    }
+    let mut parts = Vec::new();
+    let mut left = speed;
+    while left < 0.5 {
+        parts.push("atempo=0.5".to_owned());
+        left /= 0.5;
+    }
+    parts.push(format!("atempo={}", left.min(100.0)));
+    Some(parts.join(","))
+}
+
+/// A process killed when it's let go of.
+struct Running(Child);
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+/// Reads until `buf` is full or the input ends: how much it read.
+fn read_full(from: &mut impl Read, buf: &mut [u8]) -> usize {
+    let mut got = 0;
+    while got < buf.len() {
+        match from.read(&mut buf[got..]) {
+            Ok(0) | Err(_) => break,
+            Ok(k) => got += k,
+        }
+    }
+    got
+}
+
+/// A video's sound for the audio graph: the queue the graph reads, what it shares with it, the
+/// graph's rate, and the decoder's current run.
+struct Speaker {
+    send: SyncSender<(u64, Vec<f32>)>,
+    state: Arc<VideoSoundState>,
+    rate: f64,
+    running: Option<Running>,
+}
+
+impl Speaker {
+    /// A new run of the decoder, from `at` at `speed`: the old one stopped, its queued blocks
+    /// left for the graph to drop.
+    fn start(&mut self, input: &Input, at: f64, speed: f64) {
+        self.running = None;
+        let run = self.state.run.fetch_add(1, Ordering::SeqCst) + 1;
+        // Nothing to wait for from a run that gives no sound.
+        let none = |state: &VideoSoundState| state.ready.fetch_max(run, Ordering::SeqCst);
+        // A rate of 0 (or not a number) plays nothing.
+        if !(speed > 0.0 && speed.is_finite()) {
+            none(&self.state);
+            return;
+        }
+        let Ok(binary) = crate::binary() else {
+            none(&self.state);
+            return;
+        };
+        let mut cmd = Command::new(binary);
+        cmd.args(["-nostdin", "-hide_banner", "-loglevel", "error"]);
+        if at > 0.0 {
+            cmd.args(["-ss", &format!("{at:.6}")]);
+        }
+        cmd.args(["-i", &input.arg, "-map", "0:a:0", "-vn"]);
+        if let Some(f) = tempo(speed) {
+            cmd.args(["-af", &f]);
+        }
+        cmd.args(["-f", "f32le", "-ac", "2", "-ar"])
+            .arg(format!("{}", self.rate.round() as u64))
+            .arg("pipe:1")
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null());
+        let mut child = match cmd.spawn() {
+            Ok(c) => c,
+            Err(e) => {
+                eprintln!("latch: video: couldn't start FFmpeg for its sound: {e}");
+                none(&self.state);
+                return;
+            }
+        };
+        let Some(mut out) = child.stdout.take() else {
+            none(&self.state);
+            return;
+        };
+        let send = self.send.clone();
+        let state = Arc::clone(&self.state);
+        std::thread::spawn(move || {
+            let mut bytes = vec![0u8; SOUND_BLOCK * 2 * 4];
+            loop {
+                let got = read_full(&mut out, &mut bytes);
+                let block: Vec<f32> = bytes[..got - got % 4]
+                    .chunks_exact(4)
+                    .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+                    .collect();
+                // Waits while the graph is full: FFmpeg waits with it.
+                let sent = !block.is_empty() && send.send((run, block)).is_ok();
+                // Its first block is queued, or it has none to give: the video needn't wait.
+                state.ready.fetch_max(run, Ordering::SeqCst);
+                if !sent || got < bytes.len() {
+                    return;
+                }
+            }
+        });
+        self.running = Some(Running(child));
+    }
 }
 
 /// Where FFmpeg reads a video from, and the temp file to remove after, if it made one.
@@ -172,6 +299,8 @@ struct Video {
     download: Option<Receiver<Result<PathBuf, String>>>,
     /// Given up on: it can't be decoded.
     failed: bool,
+    /// Its sound, once the audio graph has asked for it.
+    speaker: Option<Speaker>,
 }
 
 impl Video {
@@ -182,6 +311,37 @@ impl Video {
             Ok(d) => self.decoder = Some(d),
             Err(e) => eprintln!("latch: video: {e}"),
         }
+        self.restart_sound(at);
+    }
+
+    /// The sound decoded from `at` again, if it's asked for and there is some.
+    fn restart_sound(&mut self, at: f64) {
+        if let (Some(meta), Some(sp)) = (self.meta, self.speaker.as_mut())
+            && meta.sound
+        {
+            sp.start(&self.input, at, self.props.rate);
+        }
+    }
+
+    /// Waiting for data after a start or a seek: the first picture, and the sound's first block
+    /// if there's sound. The clock doesn't move meanwhile.
+    fn waiting(&self) -> bool {
+        let Some(meta) = self.meta else { return true };
+        let sound_ready = match &self.speaker {
+            Some(sp) if meta.sound => sp.state.ready.load(Ordering::SeqCst) >= sp.state.run.load(Ordering::SeqCst),
+            _ => true,
+        };
+        !(sound_ready && self.decoder.as_ref().is_some_and(|d| d.gave > 0))
+    }
+
+    /// Whether the graph plays the sound now, and how loud.
+    fn sync_sound(&self) {
+        let Some(sp) = &self.speaker else { return };
+        let playing = !self.paused && !self.waiting() && !self.failed && self.download.is_none() && self.meta.is_some();
+        sp.state.playing.store(playing, Ordering::Relaxed);
+        let v = self.props.volume;
+        let level = if self.props.muted || v.is_nan() || v <= 0.0 { 0.0 } else { v.min(1.0) as f32 };
+        sp.state.level.store(level.to_bits(), Ordering::Relaxed);
     }
 
     fn seek(&mut self, to: f64) {
@@ -190,8 +350,14 @@ impl Video {
         self.restart(to);
     }
 
-    /// The frame starting at `now_ms`: the clock moved, pictures taken, the end handled.
+    /// The frame starting at `now_ms`: the clock moved, pictures taken, the end handled, and the
+    /// sound told.
     fn tick(&mut self, now_ms: f64) {
+        self.advance(now_ms);
+        self.sync_sound();
+    }
+
+    fn advance(&mut self, now_ms: f64) {
         if let Some(rx) = &self.probe {
             match rx.try_recv() {
                 Ok(Ok(meta)) => {
@@ -222,7 +388,9 @@ impl Video {
         if self.failed || self.download.is_some() {
             return;
         }
-        if !self.paused {
+        if self.waiting() {
+            self.anchor = None;
+        } else if !self.paused {
             let (since, from) = *self.anchor.get_or_insert((now_ms, self.time));
             self.time = from + (now_ms - since) / 1000.0 * self.props.rate;
         }
@@ -358,6 +526,7 @@ impl VideoHost for Videos {
                 fresh: false,
                 download: None,
                 failed: false,
+                speaker: None,
             },
         );
     }
@@ -382,12 +551,14 @@ impl VideoHost for Videos {
         if at_end {
             v.seek(0.0);
         }
+        v.sync_sound();
     }
 
     fn pause(&mut self, n: u32) {
         if let Some(v) = self.open.get_mut(&n) {
             v.paused = true;
             v.anchor = None;
+            v.sync_sound();
         }
     }
 
@@ -399,8 +570,10 @@ impl VideoHost for Videos {
             "volume" => v.props.volume = to_number(value),
             "playbackRate" => {
                 v.props.rate = to_number(value);
-                // The clock counts on from here at the new rate.
+                // The clock counts on from here at the new rate, and the sound with it.
                 v.anchor = None;
+                let at = v.time;
+                v.restart_sound(at);
             }
             "currentTime" => {
                 let to = to_number(value);
@@ -410,6 +583,7 @@ impl VideoHost for Videos {
             }
             _ => {}
         }
+        v.sync_sound();
     }
 
     fn frame_start(&mut self, now_ms: f64, fresh: &mut dyn FnMut(u32, &Frame)) {
@@ -437,6 +611,17 @@ impl VideoHost for Videos {
         }
         v.shown.clone()
     }
+
+    fn sound(&mut self, n: u32, sample_rate: f64) -> Option<VideoSound> {
+        let v = self.open.get_mut(&n)?;
+        let (send, blocks) = sync_channel(SOUND_AHEAD);
+        let state = Arc::new(VideoSoundState::default());
+        v.speaker = Some(Speaker { send, state: Arc::clone(&state), rate: sample_rate, running: None });
+        let at = v.time;
+        v.restart_sound(at);
+        v.sync_sound();
+        Some(VideoSound { blocks, state })
+    }
 }
 
 #[cfg(test)]
@@ -446,15 +631,85 @@ mod tests {
     #[test]
     fn reads_what_ffmpeg_says_of_a_video() {
         let log = "Input #0, mov,mp4,m4a,3gp,3g2,mj2, from 'in.mp4':\n  Duration: 00:00:05.04, start: 0.000000, bitrate: 512 kb/s\n  Stream #0:0[0x1](und): Video: h264 (High) (avc1 / 0x31637661), yuv420p(progressive), 1280x720 [SAR 1:1 DAR 16:9], 500 kb/s, 29.97 fps, 29.97 tbr, 30k tbn (default)\n  Stream #0:1[0x2](und): Audio: aac (LC) (mp4a / 0x6134706D), 48000 Hz, stereo, fltp, 128 kb/s (default)\nAt least one output file must be specified\n";
-        assert_eq!(describe(log), Some(Meta { duration: 5.04, width: 1280, height: 720, fps: 29.97 }));
+        assert_eq!(describe(log), Some(Meta { duration: 5.04, width: 1280, height: 720, fps: 29.97, sound: true }));
         let turned = log.replace(
             "  Stream #0:1",
             "      Side data:\n        displaymatrix: rotation of -90.00 degrees\n  Stream #0:1",
         );
         assert_eq!(describe(&turned).map(|m| (m.width, m.height)), Some((720, 1280)));
         let live = "  Duration: N/A, start: 0.0\n  Stream #0:0: Video: vp8, yuv420p, 640x480, 25 tbr, 1k tbn\n";
-        assert_eq!(describe(live), Some(Meta { duration: f64::INFINITY, width: 640, height: 480, fps: 25.0 }));
+        assert_eq!(
+            describe(live),
+            Some(Meta { duration: f64::INFINITY, width: 640, height: 480, fps: 25.0, sound: false })
+        );
         assert_eq!(describe("  Stream #0:0: Audio: mp3, 44100 Hz, stereo\n"), None);
+    }
+
+    #[test]
+    fn a_rate_keeps_the_pitch_through_atempo() {
+        assert_eq!(tempo(1.0), None);
+        assert_eq!(tempo(2.0).as_deref(), Some("atempo=2"));
+        assert_eq!(tempo(0.25).as_deref(), Some("atempo=0.5,atempo=0.5"));
+        assert_eq!(tempo(0.3).as_deref(), Some("atempo=0.5,atempo=0.6"));
+    }
+
+    /// A video's sound on a real FFmpeg (ignored: it needs one).
+    #[test]
+    #[ignore]
+    fn its_sound_plays_with_it() {
+        let dir = std::env::temp_dir().join(format!("latch-video-sound-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("clip.mp4");
+        let made = Command::new(crate::binary().unwrap())
+            .args(["-y", "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i"])
+            .arg("testsrc=duration=2:size=64x48:rate=10")
+            .args(["-f", "lavfi", "-i", "sine=frequency=440:duration=2", "-pix_fmt", "yuv420p", "-shortest"])
+            .arg(&file)
+            .status()
+            .unwrap();
+        assert!(made.success());
+        let mut v = Videos::new();
+        let props = VideoProps { looping: false, rate: 1.0, volume: 0.5, muted: false };
+        v.open(3, VideoSource::File(file), &props);
+        let sound = v.sound(3, 48000.0).unwrap();
+        while v.state(3).ready < 4 {
+            v.frame_start(0.0, &mut |_, _| {});
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        // Loaded and paused: decoded ahead, not played.
+        let st = &sound.state;
+        assert!(!st.playing.load(Ordering::Relaxed));
+        assert_eq!(f32::from_bits(st.level.load(Ordering::Relaxed)), 0.5);
+        let (run, block) = sound.blocks.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
+        assert_eq!((run, block.len()), (1, SOUND_BLOCK * 2));
+        assert!(block.iter().any(|x| x.abs() > 0.05), "a tone, not silence");
+        v.play(3);
+        assert!(st.playing.load(Ordering::Relaxed));
+        // A seek is a new run, from there.
+        v.set(3, "currentTime", &Value::Num(1.0));
+        assert_eq!(st.run.load(Ordering::Relaxed), 2);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        let mut runs = Vec::new();
+        let mut frames = 0;
+        while std::time::Instant::now() < deadline {
+            match sound.blocks.recv_timeout(std::time::Duration::from_millis(200)) {
+                Ok((r, b)) => {
+                    runs.push(r);
+                    if r == 2 {
+                        frames += b.len() / 2;
+                    }
+                }
+                Err(_) => break,
+            }
+        }
+        // The rest of the old run's queue, then the new one's second (AAC pads its end a little).
+        assert!(runs.windows(2).all(|w| w[0] <= w[1]), "{runs:?}");
+        assert!((48000..48000 + 2048).contains(&frames), "{frames} frames");
+        v.set(3, "muted", &Value::Bool(true));
+        assert_eq!(f32::from_bits(st.level.load(Ordering::Relaxed)), 0.0);
+        v.pause(3);
+        assert!(!st.playing.load(Ordering::Relaxed));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// A video on a real FFmpeg (ignored: it needs one).

@@ -276,6 +276,28 @@ pub enum VideoSource {
     File(std::path::PathBuf),
 }
 
+/// A video's sound for the audio graph (`createMediaElementSource`, [`VideoHost::sound`]):
+/// stereo blocks (left and right interleaved) at the rate asked for, each from a run of the
+/// decoder. A seek starts a new run. The graph plays the blocks of the latest run while the
+/// video plays, at its level, and holds them while it's paused.
+pub struct VideoSound {
+    pub blocks: std::sync::mpsc::Receiver<(u64, Vec<f32>)>,
+    pub state: Arc<VideoSoundState>,
+}
+
+/// How a video's sound is playing, shared with the audio graph's render thread.
+#[derive(Debug, Default)]
+pub struct VideoSoundState {
+    pub playing: std::sync::atomic::AtomicBool,
+    /// The decoder's latest run: blocks of an earlier one are dropped.
+    pub run: std::sync::atomic::AtomicU64,
+    /// The latest run whose first block is queued (or that has none to give): until then the
+    /// video waits for it, as a `<video>` waits for data before its clock moves.
+    pub ready: std::sync::atomic::AtomicU64,
+    /// The element's volume, 0 when it's muted (an f32's bits).
+    pub level: std::sync::atomic::AtomicU32,
+}
+
 /// Video Player's `<video>`s, numbered by `Net` with its cameras. A video's clock moves with the
 /// frames ([`VideoHost::frame_start`]), whose new pictures `Net` hands to the renderer as a
 /// camera's.
@@ -300,4 +322,7 @@ pub trait VideoHost: Send {
     /// Waits up to `timeout` for video `n`'s first picture (a camera's `play()`, which gives it
     /// its size).
     fn first_picture(&mut self, n: u32, timeout: std::time::Duration) -> Option<Frame>;
+    /// Video `n`'s sound from now on, at `sample_rate`, for the audio graph
+    /// (`createMediaElementSource`). None for a video it doesn't have.
+    fn sound(&mut self, n: u32, sample_rate: f64) -> Option<VideoSound>;
 }

@@ -126,6 +126,8 @@ enum Built {
     /// delay is held to a render quantum, which is what Chrome gives such a cycle (the worklet
     /// reads its own previous block); outside one it delays nothing.
     Kernel { node: web_audio_api::worklet::AudioWorkletNode, inputs: Vec<web_audio_api::node::DelayNode> },
+    /// A video's sound (`MediaElementSource`).
+    Element(web_audio_api::worklet::AudioWorkletNode),
     /// Tone's Filter (one biquad: nothing sets a rolloff) between its input and output Gains.
     Filter { input: GainNode, filter: BiquadFilterNode, output: GainNode },
     /// Tone's PanVol: a StereoPanner into its Volume.
@@ -187,7 +189,7 @@ impl Built {
             Built::Noise { volume, .. } => volume,
             Built::Player(p) => &p.volume,
             Built::Effect(e) => &e.input,
-            Built::Worklet { node, .. } => node,
+            Built::Worklet { node, .. } | Built::Element(node) => node,
             Built::Mic { volume, .. } => volume,
             Built::Wave(_) | Built::Destination => return None,
         })
@@ -1033,6 +1035,73 @@ impl web_audio_api::worklet::AudioWorkletProcessor for Chunker {
     }
 }
 
+/// A video's sound in the graph (`createMediaElementSource`, [`Audio::element_source`]): the
+/// latest run's blocks played while the video plays, at its level; held while it's paused, and
+/// silence while none have come.
+struct ElementSource {
+    sound: latch_core::host::VideoSound,
+    run: u64,
+    queued: std::collections::VecDeque<f32>,
+    ended: bool,
+}
+
+impl web_audio_api::worklet::AudioWorkletProcessor for ElementSource {
+    type ProcessorOptions = Option<latch_core::host::VideoSound>;
+
+    fn constructor(sound: Self::ProcessorOptions) -> Self {
+        let sound = sound.expect("a source is made with its sound");
+        ElementSource { sound, run: 0, queued: std::collections::VecDeque::new(), ended: false }
+    }
+
+    fn process<'a, 'b>(
+        &mut self,
+        _inputs: &'b [&'a [&'a [f32]]],
+        outputs: &'b mut [&'a mut [&'a mut [f32]]],
+        _params: web_audio_api::worklet::AudioParamValues<'b>,
+        _scope: &'b web_audio_api::worklet::AudioWorkletGlobalScope,
+    ) -> bool {
+        let state = &self.sound.state;
+        // A seek: what's queued is from before it.
+        let latest = state.run.load(Ordering::Relaxed);
+        if latest != self.run {
+            self.queued.clear();
+            self.run = latest;
+        }
+        let Some(out) = outputs.first_mut() else { return true };
+        let frames = out.first().map_or(128, |c| c.len());
+        let playing = state.playing.load(Ordering::Relaxed);
+        if playing {
+            while self.queued.len() < frames * 2 && !self.ended {
+                match self.sound.blocks.try_recv() {
+                    Ok((r, b)) if r >= self.run => {
+                        if r > self.run {
+                            self.queued.clear();
+                            self.run = r;
+                        }
+                        self.queued.extend(b);
+                    }
+                    Ok(_) => {}
+                    Err(std::sync::mpsc::TryRecvError::Empty) => break,
+                    // The video's gone.
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => self.ended = true,
+                }
+            }
+        }
+        let level = f32::from_bits(state.level.load(Ordering::Relaxed));
+        for i in 0..frames {
+            let (l, r) = if playing {
+                (self.queued.pop_front().unwrap_or(0.0), self.queued.pop_front().unwrap_or(0.0))
+            } else {
+                (0.0, 0.0)
+            };
+            for (j, ch) in out.iter_mut().enumerate() {
+                ch[i] = if j == 0 { l * level } else { r * level };
+            }
+        }
+        !(self.ended && self.queued.is_empty())
+    }
+}
+
 /// Frames in each of a feed's blocks.
 const FEED_BLOCK: usize = 1024;
 
@@ -1570,6 +1639,28 @@ impl Audio {
         if let Some(old) = worklet.replace(node) {
             old.disconnect();
         }
+    }
+
+    /// The graph's rate, its context made if it isn't yet: what a video's sound is decoded at.
+    pub(crate) fn rate_now(&mut self) -> Option<f64> {
+        self.context().map(|c| f64::from(c.sample_rate()))
+    }
+
+    /// `createMediaElementSource(video)`: a node playing the video's sound.
+    pub(crate) fn element_source(&mut self, sound: latch_core::host::VideoSound) -> String {
+        let Some(ctx) = self.context() else { return String::new() };
+        let opts = web_audio_api::worklet::AudioWorkletNodeOptions {
+            number_of_inputs: 0,
+            number_of_outputs: 1,
+            output_channel_count: vec![2],
+            processor_options: Some(sound),
+            ..Default::default()
+        };
+        let node = web_audio_api::worklet::AudioWorkletNode::new::<ElementSource>(ctx, opts);
+        self.made += 1;
+        let name = format!("a{}", self.made);
+        self.nodes.insert(name.clone(), Built::Element(node));
+        name
     }
 
     /// A take's sound: what reaches `stream` (a `MediaStreamDestination`) from now on.
