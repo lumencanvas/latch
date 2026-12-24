@@ -252,3 +252,34 @@ pub trait RecorderHost: Send {
     /// A frame starts: what finished since the last lands now.
     fn frame_start(&mut self, now_ms: f64);
 }
+
+/// Where a video file is read from ([`VideoHost::open`]): a URL the host can read itself
+/// (HTTP(S)), or the bytes of one `Net` read (a `blob:` or `data:` URL).
+#[derive(Debug, Clone)]
+pub enum VideoSource {
+    Url(String),
+    Bytes(Arc<Vec<u8>>),
+}
+
+/// Video Player's `<video>`s, numbered by `Net` with its cameras. A video's clock moves with the
+/// frames ([`VideoHost::frame_start`]), whose new pictures `Net` hands to the renderer as a
+/// camera's.
+pub trait VideoHost: Send {
+    /// `video.src = …`: video `n` loading, given what was written to it first.
+    fn open(&mut self, n: u32, source: VideoSource, props: &crate::net::VideoProps);
+    /// Its `src` emptied.
+    fn close(&mut self, n: u32);
+    /// How it's playing now.
+    fn state(&mut self, n: u32) -> crate::net::VideoFile;
+    /// `play()`.
+    fn play(&mut self, n: u32);
+    /// `pause()`.
+    fn pause(&mut self, n: u32);
+    /// A property written (see `Net::video_set`).
+    fn set(&mut self, n: u32, what: &str, value: &Value);
+    /// A frame starts at `now_ms`: the clocks move on, and each video with a new picture hands it
+    /// to `fresh`.
+    fn frame_start(&mut self, now_ms: f64, fresh: &mut dyn FnMut(u32, &Frame));
+    /// Video `n`'s picture now, for a service to look at.
+    fn frame(&mut self, n: u32) -> Option<Frame>;
+}

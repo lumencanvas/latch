@@ -45,12 +45,12 @@ struct Open {
 #[derive(Default)]
 pub struct Cameras {
     open: HashMap<u32, Open>,
-    made: u32,
 }
 
 impl Cameras {
-    /// `getUserMedia({ video })`: a camera, at its first frame's size, or why not.
-    pub fn open(&mut self, ask: &CameraAsk) -> Result<Camera, Refusal> {
+    /// `getUserMedia({ video })`: camera `n` (numbered by the host with its other streams), at its
+    /// first frame's size, or why not.
+    pub fn open(&mut self, ask: &CameraAsk, n: u32) -> Result<Camera, Refusal> {
         let latest: Shared = Arc::default();
         let (stop, stopped) = std::sync::mpsc::channel();
         let (started, start) = std::sync::mpsc::channel();
@@ -76,8 +76,6 @@ impl Cameras {
         }
         let (width, height) = (guard.width, guard.height);
         drop(guard);
-        self.made += 1;
-        let n = self.made;
         self.open.insert(n, Open { latest, handed: 0, _stop: stop });
         Ok(Camera { n, width, height })
     }

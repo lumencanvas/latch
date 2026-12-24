@@ -442,7 +442,8 @@ fn prepare(
             // No editor to load a model from: each loads when a node needs it.
             .with_ai(Box::new(latch_host_ai::AiService::new(true)))
             .with_ffmpeg(Box::new(latch_host_media::ffmpeg::FfmpegService::new()))
-            .with_recorder(Box::new(latch_host_media::record::Recorder::new()));
+            .with_recorder(Box::new(latch_host_media::record::Recorder::new()))
+            .with_videos(Box::new(latch_host_media::video::Videos::new()));
         #[cfg(feature = "gpu")]
         let net = net.with_live2d(Box::new(latch_host_live2d::Live2dService::new()));
         #[cfg(feature = "ble")]

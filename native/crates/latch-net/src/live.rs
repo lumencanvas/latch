@@ -283,6 +283,11 @@ pub struct LiveNet {
     ffmpeg: Option<Box<dyn latch_core::host::FfmpegHost>>,
     /// The recorder, if the host gave one (`latch-host-media`).
     recorder: Option<Box<dyn latch_core::host::RecorderHost>>,
+    /// Video Player's files, if the host plays them (`latch-host-media`).
+    videos: Option<Box<dyn latch_core::host::VideoHost>>,
+    /// The `<video>` streams numbered so far: cameras and video files count together, as the
+    /// browser's stream registry counts them.
+    streams_made: u32,
     /// Each reply still coming: its connection.
     replies: Tickets<usize>,
     /// Each `ask` still out: where its request's thread leaves the answer.
@@ -347,6 +352,8 @@ impl LiveNet {
             live2d: None,
             ffmpeg: None,
             recorder: None,
+            videos: None,
+            streams_made: 0,
             replies: Tickets::default(),
             asks: HashMap::new(),
             settling: Vec::new(),
@@ -445,6 +452,24 @@ impl LiveNet {
     pub fn with_recorder(mut self, host: Box<dyn latch_core::host::RecorderHost>) -> LiveNet {
         self.recorder = Some(host);
         self
+    }
+
+    /// What plays Video Player's files.
+    pub fn with_videos(mut self, host: Box<dyn latch_core::host::VideoHost>) -> LiveNet {
+        self.videos = Some(host);
+        self
+    }
+
+    /// Where a `<video>`'s `src` is read from: HTTP(S) by the video host itself (it streams and
+    /// seeks), anything else (`blob:`, `data:`) read here, as the renderer's own loads are.
+    fn video_source(&mut self, url: &str) -> Result<latch_core::host::VideoSource, String> {
+        let page = self.page_url();
+        let resolved = url::Url::parse(url).or_else(|_| url::Url::parse(&page).and_then(|p| p.join(url)));
+        match resolved {
+            Ok(u) if matches!(u.scheme(), "http" | "https") => Ok(latch_core::host::VideoSource::Url(u.to_string())),
+            _ => file_fetch(page, self.assets.blobs())(url)
+                .map(|b| latch_core::host::VideoSource::Bytes(std::sync::Arc::new(b))),
+        }
     }
 
     #[cfg(feature = "audio")]
@@ -916,6 +941,15 @@ impl Net for LiveNet {
         if let Some(g) = self.gfx.as_mut() {
             self.cameras.fresh(|n, w, h, rgba| g.camera_frame(n, w, h, rgba));
         }
+        // The video files' clocks move on, and their new pictures go the same way.
+        if let Some(v) = self.videos.as_mut() {
+            let mut gfx = self.gfx.as_mut();
+            v.frame_start(now_ms, &mut |n, f| {
+                if let Some(g) = gfx.as_mut() {
+                    g.camera_frame(n, f.width, f.height, &f.rgba);
+                }
+            });
+        }
     }
 
     fn midi_supported(&self) -> bool {
@@ -1268,22 +1302,84 @@ impl Net for LiveNet {
     /// The camera's first frame goes to the renderer at once: a node that opens a camera draws
     /// it that frame, as the browser's `<video>` has a picture once `play()` resolves.
     fn camera_open(&mut self, ask: &latch_core::net::CameraAsk) -> Result<latch_core::net::Camera, (String, String)> {
-        let camera = self.cameras.open(ask)?;
+        let camera = self.cameras.open(ask, self.streams_made + 1)?;
+        self.streams_made = camera.n;
         if let Some(g) = self.gfx.as_mut() {
             self.cameras.fresh(|n, w, h, rgba| g.camera_frame(n, w, h, rgba));
         }
         Ok(camera)
     }
 
-    #[cfg(feature = "camera")]
     fn video_size(&mut self, video: &latch_value::Value) -> Option<(f64, f64)> {
-        let (w, h) = self.cameras.size(latch_core::net::video_number(video)?)?;
-        Some((f64::from(w), f64::from(h)))
+        let n = latch_core::net::video_number(video)?;
+        if let Some(s) = self.videos.as_mut().map(|v| v.state(n)).filter(|s| s.ready >= 1) {
+            return Some((f64::from(s.width), f64::from(s.height)));
+        }
+        #[cfg(feature = "camera")]
+        if let Some((w, h)) = self.cameras.size(n) {
+            return Some((f64::from(w), f64::from(h)));
+        }
+        None
     }
 
-    #[cfg(feature = "camera")]
     fn video_frame(&mut self, video: &latch_value::Value) -> Option<latch_core::host::Frame> {
-        self.cameras.frame(latch_core::net::video_number(video)?)
+        let n = latch_core::net::video_number(video)?;
+        if let Some(f) = self.videos.as_mut().and_then(|v| v.frame(n)) {
+            return Some(f);
+        }
+        #[cfg(feature = "camera")]
+        if let Some(f) = self.cameras.frame(n) {
+            return Some(f);
+        }
+        None
+    }
+
+    fn video_time(&mut self, video: &latch_value::Value) -> Option<f64> {
+        let n = latch_core::net::video_number(video)?;
+        self.videos.as_mut().map(|v| v.state(n)).filter(|s| s.ready >= 1).map(|s| s.time)
+    }
+
+    fn video_open(&mut self, url: &str, props: &latch_core::net::VideoProps) -> Option<u32> {
+        self.videos.as_ref()?;
+        self.streams_made += 1;
+        let n = self.streams_made;
+        // A `src` that can't be read is a `<video>` that never loads.
+        match self.video_source(url) {
+            Ok(source) => self.videos.as_mut()?.open(n, source, props),
+            Err(e) => eprintln!("latch: video {url}: {e}"),
+        }
+        Some(n)
+    }
+
+    fn video_close(&mut self, video: u32) {
+        if let Some(v) = self.videos.as_mut() {
+            v.close(video);
+        }
+        if let Some(g) = self.gfx.as_mut() {
+            g.camera_gone(video);
+        }
+    }
+
+    fn video_state(&mut self, video: u32) -> latch_core::net::VideoFile {
+        self.videos.as_mut().map_or(latch_core::net::VideoFile::LOADING, |v| v.state(video))
+    }
+
+    fn video_play(&mut self, video: u32) {
+        if let Some(v) = self.videos.as_mut() {
+            v.play(video);
+        }
+    }
+
+    fn video_pause(&mut self, video: u32) {
+        if let Some(v) = self.videos.as_mut() {
+            v.pause(video);
+        }
+    }
+
+    fn video_set(&mut self, video: u32, what: &str, value: &latch_value::Value) {
+        if let Some(v) = self.videos.as_mut() {
+            v.set(video, what, value);
+        }
     }
 
     fn mediapipe_host(&mut self) -> Option<&mut dyn latch_core::host::MediaPipeHost> {

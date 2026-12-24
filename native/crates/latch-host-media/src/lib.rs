@@ -5,12 +5,14 @@
 //!   its files and each run a process.
 //! - [`record`]: MediaRecorder for Record Video (services/capture/recorder.ts), a take an FFmpeg
 //!   encoding the canvas's pictures; and `toBlob`'s PNGs.
+//! - [`video`]: Video Player's `<video>`, an FFmpeg decoding from where it plays.
 //!
 //! The binary is the desktop's bundled one, or one `native/fetch-runtime.sh` fetched
 //! (`runtime/ffmpeg/<platform>/`), else the first `ffmpeg` on the PATH ([`binary`]).
 
 pub mod ffmpeg;
 pub mod record;
+pub mod video;
 
 use std::path::PathBuf;
 
