@@ -21,6 +21,7 @@ mod onnx;
 mod ops_graphs;
 mod runtime;
 mod seq2seq;
+mod stems;
 mod table;
 mod text;
 mod vad;
@@ -35,6 +36,8 @@ use latch_core::host::{AiHost, Frame};
 use latch_core::net::{AiModel, DepthMap, Detector, Ticket};
 use latch_value::Value;
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
 /// A loaded model's place: its task and id.
@@ -71,6 +74,13 @@ enum Job {
         mono: Vec<f32>,
         opts: Value,
     },
+    Stems {
+        ticket: Ticket,
+        left: Vec<f32>,
+        right: Vec<f32>,
+        quality: String,
+        stopped: Arc<AtomicBool>,
+    },
 }
 
 impl Job {
@@ -81,7 +91,8 @@ impl Job {
             | Job::Detect { ticket: t, .. }
             | Job::Transcribe { ticket: t, .. }
             | Job::Vad { ticket: t, .. }
-            | Job::Midi { ticket: t, .. } => *t,
+            | Job::Midi { ticket: t, .. }
+            | Job::Stems { ticket: t, .. } => *t,
             Job::VadRelease(_) => 0,
         }
     }
@@ -143,6 +154,29 @@ trait Task {
     fn vad_release(&mut self, _key: &str) {}
     fn audio_to_midi(&mut self, _mono: &[f32], _opts: &Value, _report: &mut dyn FnMut(f64)) -> Result<Value, String> {
         Err("This model doesn't hear notes".into())
+    }
+    fn separate_stems(
+        &mut self,
+        _left: &[f32],
+        _right: &[f32],
+        _quality: &str,
+        _stopped: &AtomicBool,
+        _report: &mut dyn FnMut(f64),
+    ) -> Result<Value, String> {
+        Err("This model doesn't split songs".into())
+    }
+}
+
+impl Task for stems::Stems {
+    fn separate_stems(
+        &mut self,
+        left: &[f32],
+        right: &[f32],
+        quality: &str,
+        stopped: &AtomicBool,
+        report: &mut dyn FnMut(f64),
+    ) -> Result<Value, String> {
+        self.split(left, right, quality, stopped, report)
     }
 }
 
@@ -300,6 +334,10 @@ fn load_task(task: &str, fetch: &mut hub::Fetch<'_>, dtype: &table::Dtype) -> Re
         "vlm" => Ok(Box::new(vlm::Vlm::load(fetch, dtype)?)),
         VAD => Ok(Box::new(vad::Vad::new(onnx::Graph::file(&fetch.pinned(vad::URL, vad::SHA256)?)?))),
         MIDI => Ok(Box::new(notes::AudioToMidi::new(onnx::Graph::file(&fetch.pinned(notes::URL, notes::SHA256)?)?))),
+        STEMS => {
+            let (url, sha) = stems::pin(fetch.model.strip_prefix("htdemucs-").unwrap_or_default());
+            Ok(Box::new(stems::Stems::new(onnx::Graph::file(&fetch.pinned(&url, sha)?)?)?))
+        }
         "text2text-generation" => Ok(Box::new(seq2seq::Text2Text::load(fetch, dtype)?)),
         "janus" => Err("Janus-Pro isn't in the native AI service yet".into()),
         "image-classification" => Ok(Box::new(vision::ImageClassifier::load(fetch, dtype)?)),
@@ -314,12 +352,14 @@ const YOLO: &str = "yolo";
 const VAD: &str = "vad";
 /// Basic Pitch's (`audioToMidi`).
 const MIDI: &str = "audio-to-midi";
+/// htdemucs' (`separateStems`), one a quality.
+const STEMS: &str = "stems";
 
 /// A model's thread: it loads the model, walking its CPU rungs, then answers its jobs in order.
 fn model_thread(key: Key, jobs: Receiver<Job>, notes: Sender<Note>) {
     let (task, id) = (&key.0, &key.1);
     let mut entry = table::model(id);
-    if [YOLO, VAD, MIDI].contains(&task.as_str()) {
+    if [YOLO, VAD, MIDI, STEMS].contains(&task.as_str()) {
         // One file at its URL: no precisions to walk.
         entry.cpu.truncate(1);
     }
@@ -368,6 +408,12 @@ fn model_thread(key: Key, jobs: Receiver<Job>, notes: Sender<Note>) {
                 };
                 Some(Answer::Value(model.audio_to_midi(&mono, &opts, &mut report)))
             }
+            Job::Stems { left, right, quality, stopped, .. } => {
+                let mut report = |p: f64| {
+                    let _ = notes.send(Note::Work(ticket, p));
+                };
+                Some(Answer::Value(model.separate_stems(&left, &right, &quality, &stopped, &mut report)))
+            }
         }));
         let answer = match run {
             Ok(Some(answer)) => answer,
@@ -398,13 +444,15 @@ pub struct AiService {
     next: Ticket,
     load_on_need: bool,
     said: HashSet<Key>,
-    /// The detection that started each YOLO load, which its download reports to (the browser's
-    /// `onProgress` is the first call's: later calls wait on the same load).
-    yolo_first: HashMap<Key, Ticket>,
+    /// The call that started each YOLO or htdemucs load, which its download reports to (the
+    /// browser's `onProgress` is the first call's: later calls wait on the same load).
+    load_first: HashMap<Key, Ticket>,
     /// YOLO's download reports since last asked, each with its detection.
     yolo_progress: Vec<(Ticket, f64)>,
     /// Each job's newest progress since last asked.
     work: HashMap<Ticket, f64>,
+    /// The separations that can be cancelled, by ticket.
+    stops: HashMap<Ticket, Arc<AtomicBool>>,
 }
 
 impl AiService {
@@ -418,9 +466,10 @@ impl AiService {
             next: 0,
             load_on_need,
             said: HashSet::new(),
-            yolo_first: HashMap::new(),
+            load_first: HashMap::new(),
             yolo_progress: Vec::new(),
             work: HashMap::new(),
+            stops: HashMap::new(),
         }
     }
 
@@ -523,9 +572,15 @@ impl AiHost for AiService {
                     if let Some(Slot { state: State::Loading(at), .. }) = self.slots.get_mut(&key) {
                         if key.0 == YOLO
                             && *at != p
-                            && let Some(&t) = self.yolo_first.get(&key)
+                            && let Some(&t) = self.load_first.get(&key)
                         {
                             self.yolo_progress.push((t, p));
+                        }
+                        // The worker's `progress: Math.round(f * 50)` while htdemucs downloads.
+                        if key.0 == STEMS
+                            && let Some(&t) = self.load_first.get(&key)
+                        {
+                            self.work.insert(t, latch_value::number::js_round(p / 2.0));
                         }
                         *at = p;
                     }
@@ -600,7 +655,7 @@ impl AiHost for AiService {
                     self.slots.remove(&key);
                 }
                 if !self.slots.contains_key(&key) {
-                    self.yolo_first.insert(key.clone(), ticket);
+                    self.load_first.insert(key.clone(), ticket);
                 }
                 self.send(key, job)
             }
@@ -659,9 +714,34 @@ impl AiHost for AiService {
         self.send((MIDI.to_owned(), "basic-pitch".to_owned()), job)
     }
 
+    fn separate_stems(&mut self, left: &[f32], right: &[f32], quality: &str) -> Ticket {
+        let ticket = self.ticket();
+        let key = (STEMS.to_owned(), stems::model_of(quality).to_owned());
+        // A failed load isn't kept: the next separation loads again (`stemSessions.delete`).
+        if matches!(self.slots.get(&key), Some(Slot { state: State::Failed(_), .. })) {
+            self.slots.remove(&key);
+        }
+        if !self.slots.contains_key(&key) {
+            self.load_first.insert(key.clone(), ticket);
+        }
+        let stopped = Arc::new(AtomicBool::new(false));
+        self.stops.insert(ticket, stopped.clone());
+        let job =
+            Job::Stems { ticket, left: left.to_vec(), right: right.to_vec(), quality: quality.to_owned(), stopped };
+        self.send(key, job)
+    }
+
+    fn infer_cancel(&mut self, ticket: Ticket) {
+        if let Some(stopped) = self.stops.get(&ticket) {
+            stopped.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+
     fn infer_answer(&mut self, ticket: Ticket) -> Option<Result<Value, String>> {
+        let answer = self.landed.remove(&ticket)?;
         self.work.remove(&ticket);
-        match self.landed.remove(&ticket)? {
+        self.stops.remove(&ticket);
+        match answer {
             Answer::Value(r) => Some(r),
             Answer::Depth(_) => Some(Err("The worker answered a depth map".into())),
         }

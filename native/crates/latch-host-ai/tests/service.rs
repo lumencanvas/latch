@@ -222,6 +222,54 @@ fn notes_of_a_recording() {
     }
 }
 
+#[test]
+#[ignore]
+fn stems_of_a_recording() {
+    let path = std::env::var("LATCH_AI_SONG").expect("LATCH_AI_SONG names a 44.1 kHz stereo WAV");
+    let bytes = std::fs::read(&path).unwrap();
+    let pcm: Vec<f32> =
+        bytes[44..].chunks_exact(2).map(|b| f32::from(i16::from_le_bytes([b[0], b[1]])) / 32768.0).collect();
+    let left: Vec<f32> = pcm.iter().step_by(2).copied().collect();
+    let right: Vec<f32> = pcm.iter().skip(1).step_by(2).copied().collect();
+    let quality = std::env::var("LATCH_AI_QUALITY").unwrap_or_else(|_| "fast".into());
+    let mut ai = AiService::new(true);
+    let start = Instant::now();
+    let ticket = ai.separate_stems(&left, &right, &quality);
+    let mut seen = Vec::new();
+    let answer = wait(&mut ai, Duration::from_secs(1800), |ai| {
+        seen.extend(ai.infer_progress(ticket));
+        ai.infer_answer(ticket)
+    })
+    .expect("stems");
+    let latch_value::Value::Array(stems) = &answer else { panic!("not an array") };
+    let mut raw = Vec::new();
+    for stem in stems.iter() {
+        let latch_value::Value::Array(ch) = stem else { panic!("a stem isn't an array") };
+        for c in ch.iter() {
+            let latch_value::Value::F32(x) = c else { panic!("a channel isn't samples") };
+            let rms = (x.iter().map(|v| f64::from(*v) * f64::from(*v)).sum::<f64>() / x.len().max(1) as f64).sqrt();
+            print!("{rms:.4} ");
+            raw.extend(x.iter().flat_map(|v| v.to_le_bytes()));
+        }
+    }
+    seen.dedup();
+    println!("rms by stem and channel; progress {seen:?}, {:.2?}", start.elapsed());
+    if let Ok(dir) = std::env::var("LATCH_AI_OUT") {
+        std::fs::write(std::path::Path::new(&dir).join(format!("stems-native-{quality}.f32")), raw).unwrap();
+    }
+}
+
+#[test]
+#[ignore]
+fn a_cancelled_split_stops() {
+    let mut ai = AiService::new(true);
+    let song = vec![0.1f32; 44100 * 30];
+    let ticket = ai.separate_stems(&song, &song, "fast");
+    ai.infer_cancel(ticket);
+    let answer = wait(&mut ai, Duration::from_secs(600), |ai| ai.infer_answer(ticket)).unwrap_err();
+    assert_eq!(answer, "stopped");
+}
+
 /// The node's default weights (`DEFAULT_YOLO_URL`).
 fn latch_nodes_pure_yolo_url() -> &'static str {
     "https://huggingface.co/onnx-community/yolov10s/resolve/main/onnx/model.onnx"
