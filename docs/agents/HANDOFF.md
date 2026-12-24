@@ -6,6 +6,44 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-23 (later still): the AI service runs every CPU task, each compared with Chrome (branch `rust-rework`)
+
+Every task the browser runs on its CPU rung now runs in `latch-host-ai`, and each was set beside
+Chrome's own worker on the same input (`aiInference.setUseWebGPU(false)`, PNGs not JPEGs; method
+and numbers in docs/agents/plans/HOSTS_2026-12-23.md §4). Commits 3b8b6ca2 to 283d643d.
+
+- **Exact or within float noise at fp32**: depth (99.998% of pixels exact), embeddings (max
+  1.4e-7), SmolVLM's caption word for word, T5's German, Whisper's and Moonshine's transcripts,
+  TrOCR's text, Silero VAD (2.3e-6 a frame), Audio to MIDI (same notes and drum hits, the .mid
+  byte for byte), Split Stems (about 100 dB SNR against Chrome's WebGPU run), SlimSAM (a point's
+  mask 28 pixels of 720 000 off, all on its edge; Segment Everything the same 7 segments).
+- **q8 and q4 drift** between ONNX Runtime and ORT-web (last-bit kernels flip the dynamic
+  quantisation): labels and boxes agree, scores by about 1e-3, SmolVLM's q4 answer parts after a
+  dozen words. fp32 matches, so the difference is the runtimes', not the port's.
+- **New tasks**: Feature Extraction; Image Classification; Object Detection (DETR, YOLOS,
+  RT-DETR, D-FINE) and Detect Objects (Live); captions and VLA on SmolVLM (Idefics3's tiling and
+  prompt), captions on TrOCR; Text to Text (T5); Silero VAD streams; Audio to MIDI (@hackbuild/notes
+  ported, drums and tempo on his `hackbuild-audio-dsp` crate at the 0.1.2 wasm's commit);
+  Split Stems (htdemucs, cancellable between segments); Segment Anything and Segment Everything
+  (SlimSAM, the embedding kept per node); Moonshine.
+- **Fixes on the way**: the repetition penalty now multiplies in f64 as JS does; a model thread
+  that panics answers its job with the panic instead of leaving the node waiting; jobs report
+  their own progress (`infer_progress`) and it clears only once the answer is taken; the image
+  processor pads; `latch-cache` checks pinned downloads' SHA-256 (`fetch_pinned`); Segment's
+  nodes read a live host's bytes as well as a recording's numbers.
+- **Main**: PR #40 passes Image Classification's Top K as `top_k` (the worker sent `topk`, which
+  transformers.js ignores, so every classification gave 5). He merges.
+- **Not on the CPU in the browser**, so not native yet: Janus (Text to Image), LFM2-VL, Qwen 3.5
+  and Gemma 4 run on WebGPU only.
+
+**Open, in the plan's order**: Live2D; the FFmpeg sidecar (Record Video, Video Player,
+`--camera <file>`); screen capture and location; the emulator; Agent; hardware-bound last. Also a
+Chrome comparison for MediaPipe, a live `latch run` of the AI flows with the camera, the
+segmentation mask forward, the Electron check of the custom-node examples, and offering the
+custom-node changes to main as a PR.
+
+---
+
 ## 2026-12-23 (later): hosts begin (MediaPipe, the microphone, the AI service), custom nodes in JavaScript, TypeScript or Rust (branch `rust-rework`)
 
 He asked for a deep audit, a plan to make the hosts real (every prompt approved), and custom nodes
