@@ -440,7 +440,9 @@ fn prepare(
             .with_chat(Some(std::sync::Arc::new(latch_code::ai_endpoint::QuickJsChat)))
             .with_mediapipe(Box::new(latch_host_mediapipe::MediaPipe::new()))
             // No editor to load a model from: each loads when a node needs it.
-            .with_ai(Box::new(latch_host_ai::AiService::new(true)));
+            .with_ai(Box::new(latch_host_ai::AiService::new(true)))
+            .with_ffmpeg(Box::new(latch_host_media::ffmpeg::FfmpegService::new()))
+            .with_recorder(Box::new(latch_host_media::record::Recorder::new()));
         #[cfg(feature = "gpu")]
         let net = net.with_live2d(Box::new(latch_host_live2d::Live2dService::new()));
         #[cfg(feature = "ble")]

@@ -3219,6 +3219,7 @@ dependencies = [
  "latch-gfx",
  "latch-host-ai",
  "latch-host-live2d",
+ "latch-host-media",
  "latch-host-mediapipe",
  "latch-net",
  "latch-nodes",
@@ -3338,6 +3339,16 @@ dependencies = [
  "ureq",
  "url",
  "wgpu",
+]
+
+[[package]]
+name = "latch-host-media"
+version = "0.0.0"
+dependencies = [
+ "latch-cache",
+ "latch-core",
+ "latch-value",
+ "png",
 ]
 
 [[package]]

@@ -2175,7 +2175,7 @@ impl Net for RecordedNet {
         self.recorder.answer(ticket)
     }
 
-    fn record_frame_start(&mut self) {
+    fn record_frame_start(&mut self, _now_ms: f64) {
         // A flow's run scripts nothing: what was asked lands as the next frame starts.
         if !self.scripted {
             self.recorder.land();

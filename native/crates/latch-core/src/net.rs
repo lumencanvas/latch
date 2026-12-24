@@ -184,43 +184,58 @@ pub trait Net: Send {
     // Instances numbered by the host from 1, each with its own files. One call waits on an
     // instance at a time, a load or a run, answered by [`Net::ffmpeg_answer`].
 
+    /// The FFmpeg service, where the host has one: the `ffmpeg_*` calls below go to it.
+    fn ffmpeg_host(&mut self) -> Option<&mut dyn crate::host::FfmpegHost> {
+        None
+    }
     /// `new FFmpeg()`, its log and progress heard, then `load()`: the instance.
     fn ffmpeg_load(&mut self) -> u32 {
-        0
+        self.ffmpeg_host().map_or(0, |h| h.load())
     }
     /// `ff.terminate()`: what it was still answering fails (`called FFmpeg.terminate()`).
-    fn ffmpeg_terminate(&mut self, _ff: u32) {}
+    fn ffmpeg_terminate(&mut self, ff: u32) {
+        if let Some(h) = self.ffmpeg_host() {
+            h.terminate(ff);
+        }
+    }
     /// `ff.writeFile(name, data)`.
-    fn ffmpeg_write(&mut self, _ff: u32, _name: &str, _data: &[u8]) -> Result<(), String> {
-        Err(NO_FFMPEG.into())
+    fn ffmpeg_write(&mut self, ff: u32, name: &str, data: &[u8]) -> Result<(), String> {
+        self.ffmpeg_host().map_or_else(|| Err(NO_FFMPEG.into()), |h| h.write(ff, name, data))
     }
     /// `ff.exec(args)`, answered by [`Net::ffmpeg_answer`].
-    fn ffmpeg_exec(&mut self, _ff: u32, _args: &[String]) -> Result<(), String> {
-        Err(NO_FFMPEG.into())
+    fn ffmpeg_exec(&mut self, ff: u32, args: &[String]) -> Result<(), String> {
+        self.ffmpeg_host().map_or_else(|| Err(NO_FFMPEG.into()), |h| h.exec(ff, args))
     }
     /// `ff.listDir(path)`: each entry's name and whether it is a directory.
-    fn ffmpeg_list(&mut self, _ff: u32, _path: &str) -> Result<Vec<(String, bool)>, String> {
-        Err(NO_FFMPEG.into())
+    fn ffmpeg_list(&mut self, ff: u32, path: &str) -> Result<Vec<(String, bool)>, String> {
+        self.ffmpeg_host().map_or_else(|| Err(NO_FFMPEG.into()), |h| h.list(ff, path))
     }
     /// `ff.readFile(name)`.
-    fn ffmpeg_read(&mut self, _ff: u32, _name: &str) -> Result<Vec<u8>, String> {
-        Err(NO_FFMPEG.into())
+    fn ffmpeg_read(&mut self, ff: u32, name: &str) -> Result<Vec<u8>, String> {
+        self.ffmpeg_host().map_or_else(|| Err(NO_FFMPEG.into()), |h| h.read(ff, name))
     }
     /// `ff.deleteFile(name)`.
-    fn ffmpeg_delete(&mut self, _ff: u32, _name: &str) -> Result<(), String> {
-        Err(NO_FFMPEG.into())
+    fn ffmpeg_delete(&mut self, ff: u32, name: &str) -> Result<(), String> {
+        self.ffmpeg_host().map_or_else(|| Err(NO_FFMPEG.into()), |h| h.delete(ff, name))
     }
     /// What the instance's load or run came to, once it has: a load `Ok(None)`, a run its exit
     /// code and the log lines it wrote, a failure its message.
-    fn ffmpeg_answer(&mut self, _ff: u32) -> Option<FfmpegAnswer> {
-        Some(Err(NO_FFMPEG.into()))
+    fn ffmpeg_answer(&mut self, ff: u32) -> Option<FfmpegAnswer> {
+        match self.ffmpeg_host() {
+            Some(h) => h.answer(ff),
+            None => Some(Err(NO_FFMPEG.into())),
+        }
     }
     /// The progress the instances reported since the last call (`progress` events), in order.
     fn ffmpeg_progress(&mut self) -> Vec<f64> {
-        Vec::new()
+        self.ffmpeg_host().map_or_else(Vec::new, |h| h.progress())
     }
     /// A frame begins (before any node runs): a host that answers as frames begin lands what's due.
-    fn ffmpeg_frame_start(&mut self) {}
+    fn ffmpeg_frame_start(&mut self) {
+        if let Some(h) = self.ffmpeg_host() {
+            h.frame_start();
+        }
+    }
     /// `Date.now()` as what an answer set going reads it, between frames (a zip's times): the
     /// recording's readings in a replay, the wall clock live.
     fn ffmpeg_date_between_frames(&mut self) -> f64 {
@@ -234,28 +249,59 @@ pub trait Net: Send {
     // as a later frame begins (as the browser's `stop` event is a task), or at once for a button
     // that waits for it. A PNG of a canvas (`toBlob`) comes the same way.
 
+    /// The recorder, where the host has one: the `record_*` calls below go to it.
+    fn recorder_host(&mut self) -> Option<&mut dyn crate::host::RecorderHost> {
+        None
+    }
     /// `new MediaRecorder(stream, { mimeType, videoBitsPerSecond })`, then `start(1000)`: the take
     /// and the type it records in (`pickMime`'s: the first of the host's that it takes, or ''
     /// for its own), or what it threw.
-    fn record_start(&mut self, _ask: &RecordAsk<'_>) -> Result<(Ticket, String), String> {
-        Err(NO_RECORDER.into())
+    fn record_start(&mut self, ask: &RecordAsk<'_>) -> Result<(Ticket, String), String> {
+        let Some(h) = self.recorder_host() else { return Err(NO_RECORDER.into()) };
+        let types = if ask.canvas.is_some() { RECORDER_TYPES } else { RECORDER_AUDIO_TYPES };
+        let mime = types.iter().find(|t| h.supports(t)).copied().unwrap_or("");
+        h.start(mime, ask)
     }
     /// `recorder.stop()`: a ticket for the take's file; `now` when a button's action waits for it.
-    fn record_stop(&mut self, take: Ticket, _now: bool) -> Ticket {
-        take
+    fn record_stop(&mut self, take: Ticket, now: bool) -> Ticket {
+        self.recorder_host().map_or(take, |h| h.stop(take, now))
     }
     /// `canvas.toBlob(cb, 'image/png')` of a `width` × `height` canvas: a ticket for its PNG.
-    fn record_png(&mut self, _canvas: CanvasId, _width: f64, _height: f64) -> Ticket {
-        0
+    fn record_png(&mut self, canvas: CanvasId, width: f64, height: f64) -> Ticket {
+        if self.recorder_host().is_none() {
+            return 0;
+        }
+        let (w, h) = (width as u32, height as u32);
+        let picture = (w > 0 && h > 0).then(|| {
+            let read = self.gfx().and_then(|g| g.canvas_read(canvas, Ok([0, 0, i64::from(w), i64::from(h)])));
+            // A renderer that can't read gives a blank canvas, as the read does.
+            read.and_then(|r| crate::host::Frame::new(r.width, r.height, r.rgba))
+                .or_else(|| crate::host::Frame::new(w, h, vec![0; w as usize * h as usize * 4]))
+        });
+        self.recorder_host().map_or(0, |r| r.png(picture.flatten()))
     }
     /// What a ticket gave, once it's here: a take's file (the Blob `record()` makes of its parts,
     /// typed as the recorder was, else as `video/webm`), or a PNG (`None`: the canvas had a side of
     /// 0, which `toBlob` answers with null).
-    fn record_answer(&mut self, _ticket: Ticket) -> Option<Option<Arc<latch_value::Blob>>> {
-        None
+    fn record_answer(&mut self, ticket: Ticket) -> Option<Option<Arc<latch_value::Blob>>> {
+        self.recorder_host().and_then(|h| h.answer(ticket))
     }
-    /// A frame begins (before any node runs): a host that answers as frames begin lands what's due.
-    fn record_frame_start(&mut self) {}
+    /// A frame begins at `now_ms` (before any node runs): each take gets its canvas as the last
+    /// frame left it, and what's due lands. Safe to call more than once a frame.
+    fn record_frame_start(&mut self, now_ms: f64) {
+        let Some(h) = self.recorder_host() else { return };
+        for (take, canvas, w, h) in h.canvases(now_ms) {
+            let read = self.gfx().and_then(|g| g.canvas_read(canvas, Ok([0, 0, i64::from(w), i64::from(h)])));
+            if let Some(frame) = read.and_then(|r| crate::host::Frame::new(r.width, r.height, r.rgba))
+                && let Some(r) = self.recorder_host()
+            {
+                r.video(take, frame, now_ms);
+            }
+        }
+        if let Some(h) = self.recorder_host() {
+            h.frame_start(now_ms);
+        }
+    }
     /// `Date.now()` as what a file that came set going reads it, between frames (its name, a
     /// zip's times): the recording's readings in a replay, the wall clock live.
     fn record_date_between_frames(&mut self) -> f64 {
@@ -2164,6 +2210,18 @@ pub struct RecordAsk<'a> {
     pub audio: &'a [String],
     pub video_bits: Option<f64>,
 }
+
+/// @hackbuild/media's `RECORDER_TYPES`: what a video take asks for, best first.
+pub const RECORDER_TYPES: &[&str] = &[
+    "video/webm;codecs=vp9,opus",
+    "video/webm;codecs=vp8,opus",
+    "video/webm",
+    "video/mp4;codecs=avc1,mp4a",
+    "video/mp4",
+];
+/// recorder.ts's `AUDIO_TYPES`: what a take of sound alone asks for, best first.
+pub const RECORDER_AUDIO_TYPES: &[&str] =
+    &["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/mp4", "audio/webm"];
 
 /// What a host with no recorder throws (@hackbuild/media's `record()` with no `MediaRecorder`).
 pub const NO_RECORDER: &str = "no MediaRecorder in this browser. recording is off.";

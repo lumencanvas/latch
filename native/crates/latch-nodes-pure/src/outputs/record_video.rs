@@ -245,8 +245,8 @@ fn zip_of(png: &Png, net: &mut dyn Net, now: Now<'_>, zone: &TimeZone) -> Arc<Bl
 }
 
 impl Shared for Recorders {
-    fn frame_start(&mut self, net: &mut dyn Net, _now_ms: f64) {
-        net.record_frame_start();
+    fn frame_start(&mut self, net: &mut dyn Net, now_ms: f64) {
+        net.record_frame_start(now_ms);
     }
 
     /// Stop: every take finishes and is saved (with Auto-download off it would be lost with the

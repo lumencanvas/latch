@@ -9,8 +9,8 @@
 //! [`Frame`]s, never as the host's handles.
 
 use crate::net::{
-    AiModel, AudioCategory, DepthMap, Detector, FaceResult, GestureResult, HandResult, Live2DDrive, Live2DInfo,
-    ModelFiles, MpDetection, PoseResult, SegmentAsk, Ticket,
+    AiModel, AudioCategory, DepthMap, Detector, FaceResult, FfmpegAnswer, GestureResult, HandResult, Live2DDrive,
+    Live2DInfo, ModelFiles, MpDetection, PoseResult, SegmentAsk, Ticket,
 };
 use latch_value::Value;
 use std::sync::Arc;
@@ -197,4 +197,58 @@ pub trait Live2dHost: Send {
     fn dispose(&mut self, view: u32);
     /// A frame starts: the loads finished since the last land now.
     fn frame_start(&mut self);
+}
+
+/// FFmpeg as services/media/ffmpeg.ts drives ffmpeg.wasm: instances numbered from 1, each with
+/// its own files, one load or run waited on at a time. The browser runs FFmpeg's command line
+/// compiled to wasm; a native host runs the same command line as a process, so a node's
+/// arguments, files and log read the same.
+pub trait FfmpegHost: Send {
+    /// `new FFmpeg()`, then `load()`: the instance, its load answered by [`FfmpegHost::answer`].
+    fn load(&mut self) -> u32;
+    /// `ff.terminate()`: what it was answering fails with `called FFmpeg.terminate()`, and its
+    /// files go.
+    fn terminate(&mut self, ff: u32);
+    /// `ff.writeFile(name, data)`.
+    fn write(&mut self, ff: u32, name: &str, data: &[u8]) -> Result<(), String>;
+    /// `ff.exec(args)`, answered by [`FfmpegHost::answer`].
+    fn exec(&mut self, ff: u32, args: &[String]) -> Result<(), String>;
+    /// `ff.listDir(path)`: each entry's name and whether it is a directory.
+    fn list(&mut self, ff: u32, path: &str) -> Result<Vec<(String, bool)>, String>;
+    /// `ff.readFile(name)`.
+    fn read(&mut self, ff: u32, name: &str) -> Result<Vec<u8>, String>;
+    /// `ff.deleteFile(name)`.
+    fn delete(&mut self, ff: u32, name: &str) -> Result<(), String>;
+    /// What the instance's load or run came to, once it has, told once (see
+    /// [`crate::net::FfmpegAnswer`]).
+    fn answer(&mut self, ff: u32) -> Option<FfmpegAnswer>;
+    /// The progress reported since the last call, in order.
+    fn progress(&mut self) -> Vec<f64>;
+    /// A frame starts: what finished since the last lands now.
+    fn frame_start(&mut self);
+}
+
+/// Recording as services/capture/recorder.ts does it with MediaRecorder: takes of a canvas a node
+/// draws on, each made into a file once stopped, and `toBlob` PNGs of a canvas. `Net` reads each
+/// take's canvas as a frame starts ([`RecorderHost::canvases`]) and hands the picture over, so a
+/// host never sees the renderer.
+pub trait RecorderHost: Send {
+    /// `MediaRecorder.isTypeSupported(mime)`.
+    fn supports(&mut self, mime: &str) -> bool;
+    /// `new MediaRecorder(stream, { mimeType, videoBitsPerSecond })`, then `start(1000)`: the
+    /// take, and the type it records in (`mime`, or the host's own for ''), or what it threw.
+    fn start(&mut self, mime: &str, ask: &crate::net::RecordAsk<'_>) -> Result<(Ticket, String), String>;
+    /// The live takes that want a picture of the frame starting at `now_ms` (each once a frame):
+    /// the take, its canvas and the size it records at.
+    fn canvases(&mut self, now_ms: f64) -> Vec<(Ticket, crate::canvas::CanvasId, u32, u32)>;
+    /// A take's canvas, as it stood when the frame starting at `now_ms` began.
+    fn video(&mut self, take: Ticket, frame: Frame, now_ms: f64);
+    /// `recorder.stop()`: a ticket for the take's file, there at once when `now`.
+    fn stop(&mut self, take: Ticket, now: bool) -> Ticket;
+    /// `canvas.toBlob(cb, 'image/png')` of a canvas read (`None`: it had a side of 0): a ticket.
+    fn png(&mut self, picture: Option<Frame>) -> Ticket;
+    /// What a ticket gave, once it's here, told once.
+    fn answer(&mut self, ticket: Ticket) -> Option<Option<Arc<latch_value::Blob>>>;
+    /// A frame starts: what finished since the last lands now.
+    fn frame_start(&mut self, now_ms: f64);
 }

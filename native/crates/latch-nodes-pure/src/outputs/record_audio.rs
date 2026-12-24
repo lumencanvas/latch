@@ -367,7 +367,7 @@ impl Pcm {
 impl Shared for Takes {
     fn frame_start(&mut self, net: &mut dyn Net, now_ms: f64) {
         self.now_ms = now_ms;
-        net.record_frame_start();
+        net.record_frame_start(now_ms);
     }
 
     /// What lands between frames for a live host (in a replay, only before a Stop).

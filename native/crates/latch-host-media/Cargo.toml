@@ -1,0 +1,16 @@
+[package]
+name = "latch-host-media"
+description = "Media for a native host: FFmpeg's command line as ffmpeg.wasm runs it, recording, video files"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+latch-core.workspace = true
+latch-value.workspace = true
+# Where a bundled or fetched FFmpeg is (`runtime/ffmpeg/<platform>/`).
+latch-cache = { path = "../latch-cache" }
+# `toBlob`'s PNGs.
+png = "0.18"

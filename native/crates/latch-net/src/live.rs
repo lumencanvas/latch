@@ -279,6 +279,10 @@ pub struct LiveNet {
     /// The AI service, if the host gave one (`latch-host-ai`).
     ai: Option<Box<dyn latch_core::host::AiHost>>,
     live2d: Option<Box<dyn latch_core::host::Live2dHost>>,
+    /// FFmpeg, if the host gave it (`latch-host-media`).
+    ffmpeg: Option<Box<dyn latch_core::host::FfmpegHost>>,
+    /// The recorder, if the host gave one (`latch-host-media`).
+    recorder: Option<Box<dyn latch_core::host::RecorderHost>>,
     /// Each reply still coming: its connection.
     replies: Tickets<usize>,
     /// Each `ask` still out: where its request's thread leaves the answer.
@@ -341,6 +345,8 @@ impl LiveNet {
             mediapipe: None,
             ai: None,
             live2d: None,
+            ffmpeg: None,
+            recorder: None,
             replies: Tickets::default(),
             asks: HashMap::new(),
             settling: Vec::new(),
@@ -426,6 +432,18 @@ impl LiveNet {
     /// The renderer Live2D characters are drawn by.
     pub fn with_live2d(mut self, host: Box<dyn latch_core::host::Live2dHost>) -> LiveNet {
         self.live2d = Some(host);
+        self
+    }
+
+    /// The FFmpeg the FFmpeg nodes run.
+    pub fn with_ffmpeg(mut self, host: Box<dyn latch_core::host::FfmpegHost>) -> LiveNet {
+        self.ffmpeg = Some(host);
+        self
+    }
+
+    /// The recorder Record Video records with.
+    pub fn with_recorder(mut self, host: Box<dyn latch_core::host::RecorderHost>) -> LiveNet {
+        self.recorder = Some(host);
         self
     }
 
@@ -1284,6 +1302,20 @@ impl Net for LiveNet {
 
     fn live2d_host(&mut self) -> Option<&mut dyn latch_core::host::Live2dHost> {
         match &mut self.live2d {
+            Some(h) => Some(h.as_mut()),
+            None => None,
+        }
+    }
+
+    fn ffmpeg_host(&mut self) -> Option<&mut dyn latch_core::host::FfmpegHost> {
+        match &mut self.ffmpeg {
+            Some(h) => Some(h.as_mut()),
+            None => None,
+        }
+    }
+
+    fn recorder_host(&mut self) -> Option<&mut dyn latch_core::host::RecorderHost> {
+        match &mut self.recorder {
             Some(h) => Some(h.as_mut()),
             None => None,
         }
