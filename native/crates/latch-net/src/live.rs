@@ -278,6 +278,7 @@ pub struct LiveNet {
     mediapipe: Option<Box<dyn latch_core::host::MediaPipeHost>>,
     /// The AI service, if the host gave one (`latch-host-ai`).
     ai: Option<Box<dyn latch_core::host::AiHost>>,
+    live2d: Option<Box<dyn latch_core::host::Live2dHost>>,
     /// Each reply still coming: its connection.
     replies: Tickets<usize>,
     /// Each `ask` still out: where its request's thread leaves the answer.
@@ -339,6 +340,7 @@ impl LiveNet {
             chat_host: None,
             mediapipe: None,
             ai: None,
+            live2d: None,
             replies: Tickets::default(),
             asks: HashMap::new(),
             settling: Vec::new(),
@@ -418,6 +420,12 @@ impl LiveNet {
 
     pub fn with_mediapipe(mut self, host: Box<dyn latch_core::host::MediaPipeHost>) -> LiveNet {
         self.mediapipe = Some(host);
+        self
+    }
+
+    /// The renderer Live2D characters are drawn by.
+    pub fn with_live2d(mut self, host: Box<dyn latch_core::host::Live2dHost>) -> LiveNet {
+        self.live2d = Some(host);
         self
     }
 
@@ -1269,6 +1277,13 @@ impl Net for LiveNet {
 
     fn ai_host(&mut self) -> Option<&mut dyn latch_core::host::AiHost> {
         match &mut self.ai {
+            Some(h) => Some(h.as_mut()),
+            None => None,
+        }
+    }
+
+    fn live2d_host(&mut self) -> Option<&mut dyn latch_core::host::Live2dHost> {
+        match &mut self.live2d {
             Some(h) => Some(h.as_mut()),
             None => None,
         }

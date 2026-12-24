@@ -441,6 +441,8 @@ fn prepare(
             .with_mediapipe(Box::new(latch_host_mediapipe::MediaPipe::new()))
             // No editor to load a model from: each loads when a node needs it.
             .with_ai(Box::new(latch_host_ai::AiService::new(true)));
+        #[cfg(feature = "gpu")]
+        let net = net.with_live2d(Box::new(latch_host_live2d::Live2dService::new()));
         #[cfg(feature = "ble")]
         let net = net.with_ble(args.ble.clone());
         #[cfg(feature = "hid")]

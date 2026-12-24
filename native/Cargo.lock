@@ -3218,6 +3218,7 @@ dependencies = [
  "latch-defs",
  "latch-gfx",
  "latch-host-ai",
+ "latch-host-live2d",
  "latch-host-mediapipe",
  "latch-net",
  "latch-nodes",
@@ -3322,6 +3323,21 @@ dependencies = [
  "ort",
  "serde_json",
  "tokenizers",
+]
+
+[[package]]
+name = "latch-host-live2d"
+version = "0.0.0"
+dependencies = [
+ "image",
+ "latch-core",
+ "latch-value",
+ "mocari",
+ "pollster",
+ "serde_json",
+ "ureq",
+ "url",
+ "wgpu",
 ]
 
 [[package]]
@@ -3833,6 +3849,18 @@ dependencies = [
  "libc",
  "wasi",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "mocari"
+version = "0.4.3"
+dependencies = [
+ "image",
+ "png",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "wgpu",
 ]
 
 [[package]]

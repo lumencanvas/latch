@@ -1155,44 +1155,79 @@ pub trait Net: Send {
     // which the node uploads. What the model has (its expressions, motions, parameters) comes back
     // from its load; what it does with them (motions, physics, the picture) is the renderer's.
 
+    /// The Live2D renderer, if this host has one: the methods below forward to it.
+    fn live2d_host(&mut self) -> Option<&mut dyn crate::host::Live2dHost> {
+        None
+    }
     /// `new Live2DView(width, height)`, drawing into `canvas` (the node's, `width` × `height`): the
     /// view, or the message it threw.
-    fn live2d_view(
-        &mut self,
-        _canvas: Option<crate::canvas::CanvasId>,
-        _width: u32,
-        _height: u32,
-    ) -> Result<u32, String> {
-        Err(NO_LIVE2D.into())
+    fn live2d_view(&mut self, canvas: Option<crate::canvas::CanvasId>, width: u32, height: u32) -> Result<u32, String> {
+        match self.live2d_host() {
+            Some(h) => h.view(canvas, width, height),
+            None => Err(NO_LIVE2D.into()),
+        }
     }
     /// `view.load(files)`: the model's files read and set up, answered by [`Net::live2d_loaded`]
     /// (after the frame at the soonest).
-    fn live2d_load(&mut self, _view: u32, _files: ModelFiles) -> Ticket {
-        0
+    fn live2d_load(&mut self, view: u32, files: ModelFiles) -> Ticket {
+        self.live2d_host().map_or(0, |h| h.load(view, files))
     }
     /// The answer to load `ticket`, once it's there: what the model has, or why it failed (the
     /// view's model is as it was).
-    fn live2d_loaded(&mut self, _ticket: Ticket) -> Option<Result<Live2DInfo, String>> {
-        Some(Err(NO_LIVE2D.into()))
+    fn live2d_loaded(&mut self, ticket: Ticket) -> Option<Result<Live2DInfo, String>> {
+        match self.live2d_host() {
+            Some(h) => h.loaded(ticket),
+            None => Some(Err(NO_LIVE2D.into())),
+        }
     }
     /// The model load `ticket` set up becomes the view's, the one before let go of: the node still
     /// wants it (a load it has moved on from is dropped, as the browser's `isCurrent` drops it).
-    fn live2d_use(&mut self, _view: u32, _ticket: Ticket) {}
+    fn live2d_use(&mut self, view: u32, ticket: Ticket) {
+        if let Some(h) = self.live2d_host() {
+            h.use_load(view, ticket);
+        }
+    }
     /// `view.play(group, index)`: one of the group's motions (that one, or any that loaded) forced
     /// over what plays; false when none could be.
-    fn live2d_play(&mut self, _view: u32, _group: &str, _index: Option<u32>) -> bool {
-        false
+    fn live2d_play(&mut self, view: u32, group: &str, index: Option<u32>) -> bool {
+        self.live2d_host().is_some_and(|h| h.play(view, group, index))
     }
     /// `view.setExpression(name)` (`None` clears it).
-    fn live2d_expression(&mut self, _view: u32, _name: Option<&str>) {}
-    /// `view.frame(dt, drive, place)`: the model moved on by `dt` seconds and drawn.
-    fn live2d_frame(&mut self, _view: u32, _dt: f64, _drive: &Live2DDrive<'_>) {}
+    fn live2d_expression(&mut self, view: u32, name: Option<&str>) {
+        if let Some(h) = self.live2d_host() {
+            h.expression(view, name);
+        }
+    }
+    /// `view.frame(dt, drive, place)`: the model moved on by `dt` seconds and drawn into the
+    /// view's canvas.
+    fn live2d_frame(&mut self, view: u32, dt: f64, drive: &Live2DDrive<'_>) {
+        let Some((canvas, frame)) = self.live2d_host().and_then(|h| h.frame(view, dt, drive)) else {
+            return;
+        };
+        if let Some(g) = self.gfx() {
+            let image =
+                crate::canvas::ImageData { id: 0, width: frame.width, height: frame.height, rgba: frame.rgba.to_vec() };
+            g.canvas_draw(canvas, &[crate::canvas::Op::PutImageData(Arc::new(image), 0.0, 0.0)]);
+        }
+    }
     /// `view.unload()`: its model let go of.
-    fn live2d_unload(&mut self, _view: u32) {}
+    fn live2d_unload(&mut self, view: u32) {
+        if let Some(h) = self.live2d_host() {
+            h.unload(view);
+        }
+    }
     /// `view.dispose()`.
-    fn live2d_dispose(&mut self, _view: u32) {}
+    fn live2d_dispose(&mut self, view: u32) {
+        if let Some(h) = self.live2d_host() {
+            h.dispose(view);
+        }
+    }
     /// A frame starts: the loads finished since the last land now.
-    fn live2d_frame_start(&mut self) {}
+    fn live2d_frame_start(&mut self) {
+        if let Some(h) = self.live2d_host() {
+            h.frame_start();
+        }
+    }
 
     // ── AudioBufferService's capture (services/audio/AudioBufferService.ts) ──────────────────
     //

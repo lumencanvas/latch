@@ -2,6 +2,8 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
+# Vendored as released, linted and formatted by its own author (third_party/mocari/LATCH.md).
+exclude = ["third_party/mocari"]
 
 [workspace.package]
 version = "0.0.0"
@@ -146,4 +148,9 @@ overflow-checks = false
 # Motion Ink's Farneback doubled the flows test's time. Optimizing never reorders or fuses float
 # ops in Rust, so the results stay bit for bit.
 [profile.dev.package.latch-cv]
+opt-level = 2
+# tiny-skia rasterizes every 2D canvas (latch-canvas). Unoptimized, one 1280×720 drawImage took
+# most of a second, so a flow that puts a texture through Text Overlay crawled. The pixels are
+# the same either way, for the reason given above.
+[profile.dev.package.tiny-skia]
 opt-level = 2

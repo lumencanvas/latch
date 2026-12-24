@@ -9,8 +9,8 @@
 //! [`Frame`]s, never as the host's handles.
 
 use crate::net::{
-    AiModel, AudioCategory, DepthMap, Detector, FaceResult, GestureResult, HandResult, MpDetection, PoseResult,
-    SegmentAsk, Ticket,
+    AiModel, AudioCategory, DepthMap, Detector, FaceResult, GestureResult, HandResult, Live2DDrive, Live2DInfo,
+    ModelFiles, MpDetection, PoseResult, SegmentAsk, Ticket,
 };
 use latch_value::Value;
 use std::sync::Arc;
@@ -165,4 +165,36 @@ pub trait AiHost: Send {
         0
     }
     fn vad_release(&mut self, _key: &str) {}
+}
+
+/// What a host without Live2D answers.
+pub const NO_LIVE2D: &str = crate::net::NO_LIVE2D;
+
+/// The Live2D node's renderer (registry/characters/live2d/runtime.ts): views, each a model drawn
+/// at its size. A load answers after the frame it's asked in at the soonest, and becomes the
+/// view's model only when the node still wants it ([`Live2dHost::use_load`]). A frame is the
+/// view's picture, transparent where nothing is drawn, which `Net` puts into the node's canvas
+/// (the host only hands the canvas back).
+pub trait Live2dHost: Send {
+    /// `new Live2DView(width, height)` drawing into `canvas`: the view, or the message it threw.
+    fn view(&mut self, canvas: Option<crate::canvas::CanvasId>, width: u32, height: u32) -> Result<u32, String>;
+    /// `view.load(files)`.
+    fn load(&mut self, view: u32, files: ModelFiles) -> Ticket;
+    /// The answer to load `ticket` once it has landed: what the model has, or why it failed.
+    fn loaded(&mut self, ticket: Ticket) -> Option<Result<Live2DInfo, String>>;
+    /// The model load `ticket` set up becomes the view's (the one before let go of).
+    fn use_load(&mut self, view: u32, ticket: Ticket);
+    /// `view.play(group, index)`.
+    fn play(&mut self, view: u32, group: &str, index: Option<u32>) -> bool;
+    /// `view.setExpression(name)`.
+    fn expression(&mut self, view: u32, name: Option<&str>);
+    /// `view.frame(dt, drive, place)`: the model moved on by `dt` seconds and drawn, rows top
+    /// first, with the canvas it's for; `None` for a view that doesn't exist or has no canvas.
+    fn frame(&mut self, view: u32, dt: f64, drive: &Live2DDrive<'_>) -> Option<(crate::canvas::CanvasId, Frame)>;
+    /// `view.unload()`.
+    fn unload(&mut self, view: u32);
+    /// `view.dispose()`.
+    fn dispose(&mut self, view: u32);
+    /// A frame starts: the loads finished since the last land now.
+    fn frame_start(&mut self);
 }

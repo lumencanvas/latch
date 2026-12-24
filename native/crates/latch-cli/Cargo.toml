@@ -26,7 +26,7 @@ speech = ["latch-net/speech"]
 # The audio graph plays through the default output (see latch-net's `audio`).
 audio = ["latch-net/audio"]
 # Visual nodes draw on the GPU (latch-gfx's `gpu`: wgpu), and `--png` writes what they drew.
-gpu = ["dep:latch-gfx", "latch-gfx/gpu", "dep:latch-canvas"]
+gpu = ["dep:latch-gfx", "latch-gfx/gpu", "dep:latch-canvas", "dep:latch-host-live2d", "latch-host-live2d/gpu"]
 # `--window`: a Main Output in a window (winit), drawn on the GPU.
 window = ["gpu", "dep:winit"]
 
@@ -43,6 +43,8 @@ latch-code = { path = "../latch-code" }
 latch-host-mediapipe = { path = "../latch-host-mediapipe" }
 # The AI service (the AI nodes' models), on ONNX Runtime opened at run time.
 latch-host-ai = { path = "../latch-host-ai" }
+# The Live2D node's renderer, drawn on the GPU (the `gpu` feature).
+latch-host-live2d = { path = "../latch-host-live2d", optional = true }
 # Custom nodes (`--nodes`): the app's custom-nodes packages, in JavaScript, TypeScript or wasm.
 latch-custom = { path = "../latch-custom" }
 serde_json.workspace = true
