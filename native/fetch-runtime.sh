@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # The libraries a native host loads at run time, into native/runtime/ (git-ignored):
 #
-#   native/fetch-runtime.sh               both
+#   native/fetch-runtime.sh               all of them
 #   native/fetch-runtime.sh mediapipe     libmediapipe only
 #   native/fetch-runtime.sh onnxruntime   ONNX Runtime only
+#   native/fetch-runtime.sh ffmpeg        FFmpeg only
 #
 # libmediapipe: MediaPipe's C task API (vision: face, hand, pose, gesture, holistic, object,
 # segmenters, image classifier and embedder; audio: classifier and embedder), built from source
@@ -21,6 +22,14 @@
 # goes to macos12/, pointed at a small library (crates/latch-host-ai/compat/macos12.c, built
 # here with the system's clang) that adds the two pieces of libc++ the release calls and macOS 12
 # lacks; latch-host-ai loads that copy only on such a macOS.
+#
+# FFmpeg (latch-host-media: FFmpeg's nodes, Record Video and Audio, Video Player): for Linux and
+# Windows, BtbN's static GPL build of FFmpeg 8.1.3 (with libx264, libvpx, libopus), the builds
+# FFmpeg's download page lists, from a month's last autobuild, which BtbN keeps for two years (this
+# one until about 2028-11), pinned with the sha256 GitHub publishes. For a Mac with Apple Silicon,
+# native/build-ffmpeg.sh's build from a run of .github/workflows/ffmpeg.yml (an artifact, as
+# libmediapipe's). To runtime/ffmpeg/<platform>/ with its licence. Without it, latch-host-media
+# uses the PATH's ffmpeg.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -124,9 +133,86 @@ fetch_onnxruntime() {
   echo "fetch-runtime: $dest ($ORT)"
 }
 
+FFMPEG_TAG=autobuild-2026-11-30-12-45
+FFMPEG_BUILD=ffmpeg-n8.1.3-1018-g945159fc5b
+# The macOS build's run of ffmpeg.yml, and the sums its Build step printed.
+FFMPEG_MAC_RUN=
+FFMPEG_MAC_SUMS=
+
+fetch_ffmpeg() {
+  local asset sum platform exe=ffmpeg
+  case "$(uname -s)-$(uname -m)" in
+    Darwin-arm64)
+      fetch_ffmpeg_mac
+      return ;;
+    Linux-x86_64)
+      asset=$FFMPEG_BUILD-linux64-gpl-8.1.tar.xz platform=linux-x86_64
+      sum=3bd3f0fbc19de29dc1ab395ca8539cd4f202d6a95be6a7ff7a8e2ddb966f92da ;;
+    Linux-aarch64 | Linux-arm64)
+      asset=$FFMPEG_BUILD-linuxarm64-gpl-8.1.tar.xz platform=linux-arm64
+      sum=ecc3b94e08441bbb1d1ed4e1d27c6000d8f8e7069a74661db639b8228fce6fdd ;;
+    MINGW*-x86_64 | MSYS*-x86_64 | CYGWIN*-x86_64)
+      asset=$FFMPEG_BUILD-win64-gpl-8.1.zip platform=windows-x86_64 exe=ffmpeg.exe
+      sum=69f58130894c67902d03a475cc3faec8ed621118f803b32a954d430035762264 ;;
+    MINGW*-aarch64 | MSYS*-aarch64 | MINGW*-arm64)
+      asset=$FFMPEG_BUILD-winarm64-gpl-8.1.zip platform=windows-arm64 exe=ffmpeg.exe
+      sum=2c33782b84f6f6693a6a850a0905cfe570cc49016514c72c4c20b71ae52bfdd8 ;;
+    *)
+      echo "fetch-runtime: no FFmpeg build for $(uname -s) $(uname -m) here: put ffmpeg on the PATH" >&2
+      return 1 ;;
+  esac
+  local dest=runtime/ffmpeg/$platform tmp
+  tmp=$(mktemp -d)
+  echo "fetch-runtime: $asset"
+  curl -fsSL -o "$tmp/$asset" "https://github.com/BtbN/FFmpeg-Builds/releases/download/$FFMPEG_TAG/$asset"
+  local got
+  got=$(sha256 "$tmp/$asset")
+  if [ "$got" != "$sum" ]; then
+    echo "fetch-runtime: $asset is $got, not the pinned $sum" >&2
+    rm -rf "$tmp"
+    return 1
+  fi
+  local root
+  case "$asset" in
+    *.zip) unzip -q "$tmp/$asset" -d "$tmp"; root=$tmp/${asset%.zip} ;;
+    *) tar xJf "$tmp/$asset" -C "$tmp"; root=$tmp/${asset%.tar.xz} ;;
+  esac
+  rm -rf "$dest"
+  mkdir -p "$dest"
+  cp "$root/bin/$exe" "$dest/"
+  cp "$root/LICENSE.txt" "$dest/LICENSE"
+  echo "$FFMPEG_BUILD ($FFMPEG_TAG)" > "$dest/VERSION"
+  rm -rf "$tmp"
+  echo "fetch-runtime: $dest ($FFMPEG_BUILD)"
+}
+
+fetch_ffmpeg_mac() {
+  if [ -z "$FFMPEG_MAC_RUN" ]; then
+    echo "fetch-runtime: no FFmpeg build for macOS pinned yet: run native/build-ffmpeg.sh, or brew install ffmpeg" >&2
+    return 1
+  fi
+  local dest=runtime/ffmpeg/macos-arm64 tmp
+  tmp=$(mktemp -d)
+  echo "fetch-runtime: ffmpeg-macos-arm64 from run $FFMPEG_MAC_RUN"
+  gh run download "$FFMPEG_MAC_RUN" -R lumencanvas/latch -n ffmpeg-macos-arm64 -D "$tmp"
+  echo "$FFMPEG_MAC_SUMS" | while read -r sum file; do
+    if [ "$(sha256 "$tmp/$file")" != "$sum" ]; then
+      echo "fetch-runtime: $file isn't the pinned $sum" >&2
+      exit 1
+    fi
+  done
+  chmod 755 "$tmp/ffmpeg"
+  rm -rf "$dest"
+  mkdir -p "$(dirname "$dest")"
+  mv "$tmp" "$dest"
+  chmod 755 "$dest"
+  echo "fetch-runtime: $dest ($(head -1 "$dest/VERSION"))"
+}
+
 case "$WHAT" in
   mediapipe) fetch_mediapipe ;;
   onnxruntime) fetch_onnxruntime ;;
-  all) fetch_mediapipe; fetch_onnxruntime ;;
-  *) echo "fetch-runtime: mediapipe, onnxruntime or all, not $WHAT" >&2; exit 1 ;;
+  ffmpeg) fetch_ffmpeg ;;
+  all) fetch_mediapipe; fetch_onnxruntime; fetch_ffmpeg ;;
+  *) echo "fetch-runtime: mediapipe, onnxruntime, ffmpeg or all, not $WHAT" >&2; exit 1 ;;
 esac
