@@ -6,6 +6,58 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-24: FFmpeg, recording, video and its sound run natively (branch `rust-rework`)
+
+FFmpeg's nodes, Record Video, Record Audio and Video Player run in `latch run` through
+`latch-host-media`, on an `ffmpeg` binary: `runtime/ffmpeg/<platform>/` (`fetch-runtime.sh
+ffmpeg`), else the PATH's. Design and checks are in docs/agents/plans/HOSTS_2026-12-23.md §3.6.
+Commits 88ddf4c4 to ec9718c2.
+
+- **FFmpeg's nodes** run a real `ffmpeg` with the same arguments the nodes give ffmpeg.wasm, in
+  a folder of their own, with the log, progress and exit code reported as ffmpeg.wasm reports
+  them. GIF Maker works end to end: record, convert, probe, save.
+- **Record Video**: the canvas's pictures are piped as raw RGBA to an FFmpeg at a constant
+  frame rate, by the frame clock. When the encoder falls behind, pictures are dropped instead
+  of the flow waiting, as a browser drops them. The output is VP9, VP8 or H.264, by the
+  browser's own type ladder.
+- **Sound in takes**: `Net::audio_feed` taps a `MediaStreamDestination` with a worklet that
+  sends 1024-frame blocks down an unbounded channel. web-audio-api's own destination holds one
+  block, so the render thread's bursts would overrun it. A second FFmpeg encodes the sound as
+  the take runs (Opus or AAC, in a Matroska part), and the part is copied into the take's file
+  at stop. Record Audio is that second FFmpeg alone. Frames counted against the wall clock: none
+  lost.
+- **Video Player**: `ffmpeg -i` describes the file (`readyState` 1), and a decoder runs from
+  `-ss` to raw RGBA behind a two-picture queue. The frame clock moves `currentTime`. A seek
+  restarts the decoder; the end loops, or pauses at the length. Videos and cameras share one
+  numbering, as the browser's stream registry does. A server FFmpeg can't seek in is
+  downloaded once through `latch-cache`.
+- **Its sound**: the graph's `MediaElementSource` plays a third FFmpeg's audio track, behind
+  about 170 ms of queue, while the video plays, at the element's level. Other rates go through
+  `atempo`. As a `<video>` waits for data, the clock doesn't move after a start or a seek until
+  the first picture and the first sound are there. A 3 s toned clip put 3.000 s of tone on the
+  master.
+- **`latch run --camera <file>`**: every camera becomes that video, looping and muted, in any
+  build. MediaPipe Face found MediaPipe's test portrait in 297 of 300 live frames, smile 0.94
+  (MediaPipe's own test of the still gives 0.95).
+- **A pinned FFmpeg per platform**: BtbN's static GPL 8.1.3 for Linux and Windows, from a
+  month's last autobuild, which BtbN keeps for two years, pinned to GitHub's sha256. For Apple
+  Silicon, which FFmpeg's download page lists no build for, `native/build-ffmpeg.sh` builds
+  one from pinned sources for macOS 12, linking only the system (26 MB). The ffmpeg workflow
+  runs it; its run and sums still need pinning in `fetch-runtime.sh` after the first push.
+- **Video Send** follows main's #39 natively (ec9718c2): a render target's texture is read back
+  through `gfx::drawable`, so a shader's output is sent.
+- **Save File** wrote `{}` for a Blob (a recording, FFmpeg's output); it writes the bytes now.
+- **main**: #39 (Video Send) and #40 (Top K) are merged, and merged into this branch. #41 fixes
+  Phone Motion ignoring a shake in the page's first 400 ms, which is what failed #40's CI. The
+  native port already started at -Infinity.
+
+**Open**: pin the macOS FFmpeg run; macOS on Intel; drift correction between the frame clock
+and the audio clock over long videos; then screen capture and location (xcap 0.11 uses
+ScreenCaptureKit's SCStream, whose screenshot half needs macOS 14, so try its recorder on 12.7
+first), the emulator, Agent, and the hardware-bound items last.
+
+---
+
 ## 2026-12-23 (evening): Live2D draws natively, on Mocari (branch `rust-rework`)
 
 The Live2D node runs in `latch run` (built with `gpu`) through `latch-host-live2d`. Design and
