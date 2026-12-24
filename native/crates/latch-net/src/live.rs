@@ -264,6 +264,7 @@ pub struct LiveNet {
     cameras: crate::live_camera::Cameras,
     #[cfg(feature = "screen")]
     screens: crate::live_screen::Screens,
+    geo: crate::live_geo::Geo,
     #[cfg(feature = "speech")]
     speech: crate::live_speech::Speech,
     #[cfg(feature = "audio")]
@@ -345,6 +346,7 @@ impl LiveNet {
             cameras: crate::live_camera::Cameras::default(),
             #[cfg(feature = "screen")]
             screens: crate::live_screen::Screens::default(),
+            geo: crate::live_geo::Geo::default(),
             #[cfg(feature = "speech")]
             speech: crate::live_speech::Speech::default(),
             #[cfg(feature = "audio")]
@@ -474,6 +476,12 @@ impl LiveNet {
     #[cfg(feature = "screen")]
     pub fn with_screen(mut self, which: Option<usize>) -> LiveNet {
         self.screens.which = which;
+        self
+    }
+
+    /// `--position`: every position watch's fix.
+    pub fn with_position(mut self, fix: Option<latch_core::net::GeoFix>) -> LiveNet {
+        self.geo.position = fix;
         self
     }
 
@@ -1495,6 +1503,18 @@ impl Net for LiveNet {
             Some(h) => Some(h.as_mut()),
             None => None,
         }
+    }
+
+    fn geo_watch(&mut self, precise: bool, maximum_age: f64, timeout: f64) -> Option<u32> {
+        self.geo.watch(precise, maximum_age, timeout)
+    }
+
+    fn geo_clear(&mut self, watch: u32) {
+        self.geo.clear(watch);
+    }
+
+    fn geo_events(&mut self, watch: u32) -> Vec<latch_core::net::GeoEvent> {
+        self.geo.events(watch)
     }
 
     /// The share's first frame goes to the renderer at once, as a camera's does.

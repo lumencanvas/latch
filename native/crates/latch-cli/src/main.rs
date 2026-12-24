@@ -6,8 +6,8 @@
 //!                         [--realtime] [--connections <file>] [--serial <port>] [--ble <device>]
 //!                         [--stream-deck <serial|model|any>] [--assets <dir>] [--out <dir>]
 //!                         [--pick <node>=<path>] [--png <dir>] [--wav <file>] [--camera <file>]
-//!                         [--screen main|<n>] [--press <node>:<button>] [--window [node,...]]
-//!                         [--fullscreen]
+//!                         [--screen main|<n>] [--press <node>:<button>] [--position <lat>,<lon>]
+//!                         [--window [node,...]] [--fullscreen]
 //! ```
 //!
 //! `run` prints one JSON line per frame: `{"frame":1,"t":0.016…,"outputs":{node:{port:value}}}`,
@@ -76,6 +76,11 @@
 //! each Screen Capture node's Pick screen is pressed at the start. macOS asks for screen recording
 //! the first time, and a share is refused until it's given. It implies `--realtime`.
 //!
+//! Location nodes hear the system's fixes in a `latch` built with `--features location` (macOS:
+//! for a `latch` inside an app bundle, which asks once; run bare from a terminal, macOS refuses
+//! it). `--position <lat>,<lon>[,<accuracy m>]` gives every watch that fix instead, in any build.
+//! It implies `--realtime`.
+//!
 //! `--press <node>:<button>` presses a node's button at the start, as a click in the editor
 //! would (Screen Capture's `pick`, a Trigger's `trigger`). Give it once per press.
 //!
@@ -119,8 +124,8 @@ const USAGE: &str = "usage:
                          [--realtime] [--connections <file>] [--serial <port>] [--ble <device>]
                          [--stream-deck <serial|model|any>] [--assets <dir>] [--out <dir>]
                          [--pick <node>=<path>] [--png <dir>] [--wav <file>] [--camera <file>]
-                         [--screen main|<n>] [--press <node>:<button>] [--window [node,...]]
-                         [--fullscreen]";
+                         [--screen main|<n>] [--press <node>:<button>] [--position <lat>,<lon>]
+                         [--window [node,...]] [--fullscreen]";
 
 struct RunArgs {
     frames: u64,
@@ -146,6 +151,8 @@ struct RunArgs {
     camera: Option<std::path::PathBuf>,
     /// `--screen`: the screen shared (None: the main one), when given.
     screen: Option<Option<usize>>,
+    /// `--position`: every position watch's fix.
+    position: Option<latch_core::net::GeoFix>,
     /// `--press`: each node's button pressed at the start.
     presses: Vec<(String, String)>,
     /// `--window`: the outputs shown (Main Output and Output Window ids; none for the flow's
@@ -242,6 +249,7 @@ fn parse_run_args(rest: &[String]) -> Result<RunArgs, String> {
         wav: None,
         camera: None,
         screen: None,
+        position: None,
         presses: Vec::new(),
         window: None,
         fullscreen: false,
@@ -350,6 +358,14 @@ fn parse_run_args(rest: &[String]) -> Result<RunArgs, String> {
                         _ => return Err(format!("--screen {n}: main, or a screen's number from 1")),
                     },
                 });
+                out.realtime = true;
+            }
+            "--position" => {
+                let v = value()?;
+                let Some(fix) = latch_net::live_geo::parse_position(v) else {
+                    return Err(format!("--position {v}: <latitude>,<longitude>[,<accuracy in metres>]"));
+                };
+                out.position = Some(fix);
                 out.realtime = true;
             }
             "--press" => {
@@ -497,7 +513,8 @@ fn prepare(
             .with_ffmpeg(Box::new(latch_host_media::ffmpeg::FfmpegService::new()))
             .with_recorder(Box::new(latch_host_media::record::Recorder::new()))
             .with_videos(Box::new(latch_host_media::video::Videos::new()))
-            .with_camera_file(args.camera.clone());
+            .with_camera_file(args.camera.clone())
+            .with_position(args.position.clone());
         #[cfg(feature = "screen")]
         let net = net.with_screen(args.screen.flatten());
         #[cfg(feature = "gpu")]

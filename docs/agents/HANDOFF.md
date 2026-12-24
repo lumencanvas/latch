@@ -58,9 +58,13 @@ Commits 88ddf4c4 to ec9718c2.
   removing three CPU copies every camera or screen frame paid (an opaque full-size drawImage is
   copied, an opaque canvas read as it is, rows flipped whole): this also helps Webcam effects and
   Text Overlay.
+- **Location**: `--features location` (CoreLocation) and `--position <lat>,<lon>[,<m>]` (any
+  build). macOS gives a fix only to an app: run bare from a terminal it's refused with no prompt,
+  even with an embedded Info.plist. `native/bundle-macos.sh` makes "LATCH Runner.app" for that
+  (located in 2.1 s, 64 m). Windows and Linux have only `--position` so far.
 
 **Open**: macOS FFmpeg on Intel; drift correction between the frame clock
-and the audio clock over long videos; then location, the screen's sound, xcap checked on macOS 13+, Windows and Linux, the emulator, Agent, and the hardware-bound items last.
+and the audio clock over long videos; then the screen's sound, xcap checked on macOS 13+, Windows and Linux, location on Windows and Linux, the emulator, Agent, and the hardware-bound items last.
 
 ---
 

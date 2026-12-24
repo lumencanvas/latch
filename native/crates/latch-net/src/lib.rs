@@ -46,6 +46,8 @@ pub mod live_chat;
 mod live_frames;
 #[cfg(feature = "gamepad")]
 mod live_gamepad;
+#[cfg(feature = "live")]
+pub mod live_geo;
 #[cfg(feature = "hid")]
 mod live_hid;
 #[cfg(feature = "live")]

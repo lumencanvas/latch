@@ -24,6 +24,9 @@ camera = ["latch-net/camera"]
 # Screen Capture nodes share a screen (see latch-net's `screen`): `--screen`. On Linux it needs
 # PipeWire's, Wayland's and libxcb's -dev packages to build; macOS asks for screen recording.
 screen = ["latch-net/screen"]
+# Location nodes hear the system's fixes (see latch-net's `location`; macOS, for a latch inside an
+# app bundle). `--position` gives a fixed one in any build.
+location = ["latch-net/location"]
 # Text to Speech speaks with the system voice (see latch-net's `speech`; macOS for now).
 speech = ["latch-net/speech"]
 # The audio graph plays through the default output (see latch-net's `audio`).

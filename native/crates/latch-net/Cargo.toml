@@ -74,6 +74,8 @@ dispatch2 = { version = "0.3", optional = true }
 # Shared screens' frames on macOS 12, where ScreenCaptureKit gives none (`screen`).
 objc2-core-graphics = { version = "0.3", optional = true, default-features = false, features = ["std", "block2", "dispatch2", "objc2-io-surface", "CGDirectDisplay", "CGDisplayStream", "CGError", "CGWindow"] }
 objc2-io-surface = { version = "0.3", optional = true, default-features = false, features = ["std", "libc", "IOSurfaceRef", "IOSurfaceTypes"] }
+# Where the computer is (`location`): CoreLocation.
+objc2-core-location = { version = "0.3", optional = true, default-features = false, features = ["std", "CLLocation", "CLLocationManager", "CLLocationManagerDelegate", "CLError"] }
 # The system voice (`speech`): AVSpeechSynthesizer.
 objc2-avf-audio = { version = "0.3", optional = true, default-features = false, features = ["std", "AVSpeechSynthesis"] }
 
@@ -104,4 +106,8 @@ audio = ["live", "dep:web-audio-api", "dep:latch-audio"]
 # Shared screens for a host's Screen Capture nodes. Off by default: on Linux xcap needs PipeWire,
 # Wayland and libxcb (their -dev packages) to build. macOS asks for screen recording the first time.
 screen = ["live", "dep:xcap", "dep:objc2", "dep:objc2-foundation", "dep:objc2-core-graphics", "dep:objc2-io-surface", "dep:block2", "dep:dispatch2"]
+# Location nodes' fixes from the system (CoreLocation; elsewhere `--position` only). macOS gives
+# them to an app: `latch` inside an app bundle (the desktop app's), not run bare from a terminal,
+# which macOS answers as refused.
+location = ["live", "dep:objc2", "dep:objc2-foundation", "dep:objc2-core-location"]
 camera = ["live", "dep:objc2", "dep:objc2-foundation", "dep:objc2-av-foundation", "dep:objc2-core-foundation", "dep:objc2-core-media", "dep:objc2-core-video", "dep:block2", "dep:dispatch2"]
