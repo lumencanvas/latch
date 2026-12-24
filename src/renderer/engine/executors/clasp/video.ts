@@ -15,6 +15,7 @@ import {
   type AssembledFrame,
 } from '@/services/clasp/videoChunker'
 import { getThreeShaderRenderer } from '../visual'
+import { drawableOf } from '@/registry/visual/overlayCanvas'
 import { type ClaspConnection, getConnection, getOrConnectConnection } from './connections'
 
 // ============================================================================
@@ -436,6 +437,8 @@ interface VideoSendNodeState {
   seqGenerator: (() => number) | null
   captureCanvas: HTMLCanvasElement | null
   captureCtx: CanvasRenderingContext2D | null
+  /** Where a texture with no picture of its own (a render target's) is read back to. */
+  scratch: HTMLCanvasElement | null
   broadcasting: boolean
   connectionId: string
   room: string
@@ -501,6 +504,7 @@ export const claspVideoSendExecutor: NodeExecutorFn = async (ctx: ExecutionConte
       seqGenerator: null,
       captureCanvas: null,
       captureCtx: null,
+      scratch: null,
       broadcasting: false,
       connectionId: '',
       room: '',
@@ -705,13 +709,14 @@ export const claspVideoSendExecutor: NodeExecutorFn = async (ctx: ExecutionConte
           // Draw video scaled to encoder dimensions
           state.captureCtx!.drawImage(videoInput, 0, 0, preset.width, preset.height)
           hasContent = true
-        } else if (textureInput && textureInput.image) {
-          // Draw texture image scaled to encoder dimensions
-          state.captureCtx!.drawImage(
-            textureInput.image as CanvasImageSource,
-            0, 0, preset.width, preset.height
-          )
-          hasContent = true
+        } else if (textureInput) {
+          // A texture's own image when it's a picture (a canvas, video or image texture); a
+          // render target's (a shader's output) is only its size, so it's read back instead.
+          const src = drawableOf(textureInput, state)
+          if (src) {
+            state.captureCtx!.drawImage(src, 0, 0, preset.width, preset.height)
+            hasContent = true
+          }
         }
 
         if (hasContent) {
@@ -772,6 +777,7 @@ function stopVideoSend(nodeId: string, _connection?: ClaspConnection): void {
   state.codecDescription = null
   state.captureCanvas = null
   state.captureCtx = null
+  state.scratch = null
 }
 
 

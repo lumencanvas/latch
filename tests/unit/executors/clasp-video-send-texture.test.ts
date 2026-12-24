@@ -1,0 +1,131 @@
+/**
+ * CLASP Video Send drew a texture input's `image` straight onto its capture canvas. A render
+ * target's image (any shader's or effect's output) is only `{ width, height, depth }`, which
+ * Chrome's drawImage refuses with a TypeError: the error was caught and logged, and nothing was
+ * ever sent. It now reads such a texture back, as the overlay nodes do (`overlayCanvas.drawableOf`).
+ */
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import * as THREE from 'three'
+
+const h = vi.hoisted(() => ({ clients: [] as Array<{ connected: boolean }> }))
+
+vi.mock('@clasp-to/core', () => {
+  class ClaspBuilder {
+    constructor(public url: string) {}
+    name() { return this }
+    reconnect() { return this }
+    token() { return this }
+    async connect() {
+      const c = {
+        connected: true,
+        session: 's',
+        close: () => { c.connected = false },
+        onDisconnect: () => {},
+        onError: () => {},
+        on: () => () => {},
+        set: () => {},
+        stream: () => {},
+      }
+      h.clients.push(c)
+      return c
+    }
+  }
+  return { ClaspBuilder, Clasp: class {} }
+})
+vi.mock('@/stores/connections', () => ({ useConnectionsStore: () => ({ connections: [] }) }))
+vi.mock('@/registry/ai/shared', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  // The GPU readback: a render's pixels.
+  convertToImageData: vi.fn(() => ({ width: 4, height: 2, data: new Uint8ClampedArray(4 * 2 * 4) })),
+}))
+
+import { collectedLifecycles } from '@/engine/nodeState'
+import { convertToImageData } from '@/registry/ai/shared'
+import connectionNode from '@/registry/clasp/clasp-connection/node'
+import videoSendNode from '@/registry/clasp/clasp-video-send/node'
+import type { ExecutionContext } from '@/engine/ExecutionEngine'
+
+const stop = () => { for (const l of collectedLifecycles()) if (l.label === 'clasp') l.disposeAll() }
+const context = (nodeId: string, inputs: Map<string, unknown>, controls: Map<string, unknown>) => ({
+  nodeId,
+  inputs,
+  controls,
+  definition: { controls: [] } as unknown as ExecutionContext['definition'],
+  deltaTime: 0,
+  totalTime: 0,
+  frameCount: 0,
+} as ExecutionContext)
+
+/** What was drawn on any 2D canvas; like Chrome's, drawImage takes only a picture. */
+const drawn: unknown[] = []
+const encoded: unknown[] = []
+
+beforeEach(() => {
+  stop()
+  h.clients.length = 0
+  drawn.length = 0
+  encoded.length = 0
+  vi.mocked(convertToImageData).mockClear()
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+    drawImage(src: unknown) {
+      if (!(src instanceof HTMLCanvasElement || src instanceof HTMLVideoElement || src instanceof HTMLImageElement)) {
+        throw new TypeError("Failed to execute 'drawImage' on 'CanvasRenderingContext2D': The provided value is not of type '(CanvasImageSource)'.")
+      }
+      drawn.push(src)
+    },
+    putImageData() {},
+  } as unknown as RenderingContext)
+  vi.stubGlobal('VideoFrame', class { close() {} })
+  vi.stubGlobal('VideoEncoder', class {
+    state = 'unconfigured'
+    encodeQueueSize = 0
+    configure() { this.state = 'configured' }
+    close() { this.state = 'closed' }
+    encode(frame: unknown) { encoded.push(frame) }
+    static async isConfigSupported() { return { supported: true } }
+  })
+})
+
+afterEach(() => {
+  stop()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
+describe('CLASP Video Send and a texture input', () => {
+  it("sends a render target's texture, read back, since its image is no picture", async () => {
+    await connectionNode.executor!(context('conn', new Map(), new Map<string, unknown>([['connectionId', 'c1'], ['url', 'ws://x']])))
+    const render = Object.create(THREE.Texture.prototype) as THREE.Texture
+    Object.defineProperty(render, 'image', { value: { width: 4, height: 2, depth: 1 } })
+
+    const out = await videoSendNode.executor!(context(
+      'send',
+      new Map<string, unknown>([['texture', render]]),
+      new Map<string, unknown>([['connectionId', 'c1'], ['autoStart', true]]),
+    ))
+
+    expect(out.get('broadcasting')).toBe(true)
+    expect(convertToImageData).toHaveBeenCalledWith(render)
+    expect(drawn).toHaveLength(1)
+    expect(drawn[0]).toBeInstanceOf(HTMLCanvasElement)
+    expect(encoded).toHaveLength(1)
+  })
+
+  it("draws a canvas texture's own canvas, with no readback", async () => {
+    await connectionNode.executor!(context('conn', new Map(), new Map<string, unknown>([['connectionId', 'c1'], ['url', 'ws://x']])))
+    const canvas = document.createElement('canvas')
+    canvas.width = 8
+    canvas.height = 6
+    const texture = new THREE.CanvasTexture(canvas)
+
+    await videoSendNode.executor!(context(
+      'send',
+      new Map<string, unknown>([['texture', texture]]),
+      new Map<string, unknown>([['connectionId', 'c1'], ['autoStart', true]]),
+    ))
+
+    expect(convertToImageData).not.toHaveBeenCalled()
+    expect(drawn).toEqual([canvas])
+    expect(encoded).toHaveLength(1)
+  })
+})
