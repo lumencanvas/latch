@@ -1050,8 +1050,8 @@ impl Pool {
         let source = if video_ready(net, &inputs.video) {
             Some(inputs.video.clone())
         } else if inputs.texture.truthy() {
-            // `texture.image`, or (a render's, or no texture) `drawImage`'s TypeError: nothing sent.
-            net.gfx().and_then(|g| g.texture_image(&inputs.texture))
+            // `drawableOf`: a texture's own picture, or a render target's read back.
+            net.gfx().and_then(|g| latch_core::gfx::drawable(g, &inputs.texture)).map(|(t, _, _)| t)
         } else {
             None
         };
