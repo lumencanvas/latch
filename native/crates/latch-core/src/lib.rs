@@ -73,6 +73,24 @@ pub trait Node: Send {
     fn release_overrides(&mut self) -> Vec<(String, String)> {
         Vec::new()
     }
+    /// The host runs this node itself (the browser app's TypeScript executors): the engine hands
+    /// its call out instead of running it ([`engine::Engine::resume`]) and takes back what it gave
+    /// ([`engine::Engine::give`]).
+    fn foreign(&self) -> bool {
+        false
+    }
+}
+
+/// A node the host runs (see [`Node::foreign`]): a registry gives one for each type the host keeps.
+pub struct Foreign;
+
+impl Node for Foreign {
+    fn run(&mut self, _ctx: &mut Ctx<'_>) -> Result<Outputs, NodeError> {
+        Ok(Outputs::new())
+    }
+    fn foreign(&self) -> bool {
+        true
+    }
 }
 
 /// What a runner gives every node it runs, besides the node's own inputs, controls and state:

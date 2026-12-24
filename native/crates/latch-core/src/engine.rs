@@ -23,7 +23,7 @@ use crate::net::{Net, NoNet};
 use crate::registry::Executors;
 use crate::shared::SharedState;
 use crate::store::{Store, patch};
-use crate::{Clock, Ctx, Env, Node, Outputs, RandomSource, Request, Rng, SystemClock};
+use crate::{Clock, Ctx, Env, Node, NodeError, Outputs, RandomSource, Request, Rng, SystemClock};
 use latch_value::{Map, Value};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
@@ -79,6 +79,59 @@ pub struct Engine {
     pending_commits: Vec<(usize, Vec<String>)>,
     /// Those writes, for the host to keep in its flow (see [`Engine::take_data_updates`]).
     data_updates: Vec<DataUpdate>,
+    /// The frame under way between [`Engine::begin_frame`] and [`Engine::end_frame`].
+    cursor: Option<Cursor>,
+    /// What nodes did that a host running some nodes itself must see: see [`Engine::keep_journal`].
+    journal: Option<Journal>,
+}
+
+/// A foreign node's turn (see [`crate::Node::foreign`]): what its executor gets, as
+/// `createExecutionContext` takes it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Call {
+    pub node: String,
+    pub ty: String,
+    /// Read from its wires and coerced to its ports' types, as for any node.
+    pub inputs: Map,
+    /// Its controls with its overrides laid on top.
+    pub controls: Map,
+    pub overrides: Option<Map>,
+    pub delta_time: f64,
+    pub total_time: f64,
+    pub frame_count: f64,
+    /// Its output ports with a wire (`connectedOutputs`).
+    pub wired: Vec<String>,
+}
+
+/// Where a frame is in its run order (`run_all`'s loop, kept between calls so the frame can stop
+/// at a foreign node and go on when its result comes).
+struct Cursor {
+    k: usize,
+    /// After a rebuild: the ids of the frame's order still to run.
+    left: Option<VecDeque<String>>,
+    /// The data copies and hosts have in the rebuilt graph, theirs again as the frame ends.
+    restore: Vec<(String, Map, Map, String)>,
+    delta: f64,
+    total: f64,
+    /// The foreign node whose result is awaited.
+    pending: Option<usize>,
+    /// Every node of the frame has run.
+    done: bool,
+}
+
+/// What the engine's own nodes did that a host must mirror where it keeps the same state: the
+/// overrides they set and cleared, and the errors they threw (the runtime store lists those).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Journal {
+    pub overrides: Vec<OverrideChange>,
+    /// (node, message) for each executor that threw (`err.message`, maybe empty).
+    pub thrown: Vec<(String, String)>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum OverrideChange {
+    Set { node: String, control: String, value: Value },
+    Clear { node: String, control: String },
 }
 
 /// A write to a node's saved data (its special outputs, `handleSpecialOutputs`; a scene a node
@@ -156,6 +209,8 @@ impl Engine {
             rebuild: false,
             pending_commits: Vec::new(),
             data_updates: Vec::new(),
+            cursor: None,
+            journal: None,
         };
         engine.report_loops();
         Ok(engine)
@@ -327,7 +382,7 @@ impl Engine {
         }
         drop(valid);
         for (node, control) in released {
-            self.clear_override(&node, Some(&control));
+            self.release(&node, &control);
         }
         self.graph = next;
         self.store = store;
@@ -358,8 +413,9 @@ impl Engine {
         }
         self.dormant.clear();
         for (node, control) in released {
-            self.clear_override(&node, Some(&control));
+            self.release(&node, &control);
         }
+        self.cursor = None;
     }
 
     /// A live host waiting for the next frame (or, after Stop, for [`Engine::busy`] work to end),
@@ -379,6 +435,19 @@ impl Engine {
     /// One frame at clock reading `now_ms` (`executeFrame`): delta from the last frame, clamped;
     /// every node in run order.
     pub fn frame(&mut self, now_ms: f64) {
+        self.begin_frame(now_ms);
+        // A host that gives no results runs no foreign node (a registry's foreign nodes, made for
+        // one that does, have no outputs here, as a type with no executor has none).
+        while self.resume().is_some() {
+            self.skip();
+        }
+        self.end_frame();
+    }
+
+    /// [`Engine::frame`] for a host that runs some nodes itself: the frame's start. Then
+    /// [`Engine::resume`] until it returns none, giving each foreign node's result as it comes
+    /// ([`Engine::give`]), and [`Engine::end_frame`].
+    pub fn begin_frame(&mut self, now_ms: f64) {
         let raw = if self.last_frame_ms > 0.0 { (now_ms - self.last_frame_ms) / 1000.0 } else { 1.0 / 60.0 };
         let delta = if raw > MAX_FRAME_DELTA { MAX_FRAME_DELTA } else { raw };
         self.last_frame_ms = now_ms;
@@ -388,11 +457,118 @@ impl Engine {
         let total = (now_ms - self.start_ms) / 1000.0;
         self.shared.frame_start(self.net.as_mut(), now_ms - self.start_ms);
         self.shared.begin_frame();
-        self.run_all(delta, total);
+        self.cursor = Some(Cursor { k: 0, left: None, restore: Vec::new(), delta, total, pending: None, done: false });
+    }
+
+    /// The frame's nodes in run order up to the next foreign one, whose call it returns (the
+    /// engine waits for its result); none once every node has run, or with no frame begun.
+    pub fn resume(&mut self) -> Option<Call> {
+        let mut c = self.cursor.take()?;
+        if c.done || c.pending.is_some() {
+            self.cursor = Some(c);
+            return None;
+        }
+        loop {
+            let Some(i) = self.next_in_order(&mut c) else {
+                self.restore_held(&mut c);
+                c.done = true;
+                self.cursor = Some(c);
+                return None;
+            };
+            if self.graph.slots[i].state.node.as_ref().is_some_and(|n| n.foreign()) {
+                let call = self.call_for(i, c.delta, c.total);
+                c.pending = Some(i);
+                self.cursor = Some(c);
+                return Some(call);
+            }
+            self.run_node(i, c.delta, c.total);
+            self.after_node(&mut c);
+        }
+    }
+
+    /// The foreign node [`Engine::resume`] handed out returned (or threw): taken as a native
+    /// node's result is (its outputs, soft error and badge, its special outputs' writes).
+    pub fn give(&mut self, result: Result<Outputs, NodeError>) {
+        let Some(mut c) = self.cursor.take() else { return };
+        if let Some(i) = c.pending.take() {
+            self.finish(i, result, Vec::new());
+            self.after_node(&mut c);
+        }
+        self.cursor = Some(c);
+    }
+
+    /// The foreign node handed out isn't run: no outputs, as for a type with no executor.
+    fn skip(&mut self) {
+        if let Some(c) = self.cursor.as_mut() {
+            c.pending = None;
+        }
+    }
+
+    /// The frame's end: what `executeFrame` does after its loop. A frame stopped short (a host
+    /// leaving it before [`Engine::resume`] returned none) ends with its nodes left unrun.
+    pub fn end_frame(&mut self) {
+        let Some(mut c) = self.cursor.take() else { return };
+        if !c.done {
+            self.restore_held(&mut c);
+        }
         self.shared.end_frame();
         self.fold_subflow_instances();
         self.apply_data_updates();
         self.after_frame();
+    }
+
+    /// A frame is under way (begun and not ended).
+    pub fn in_frame(&self) -> bool {
+        self.cursor.is_some()
+    }
+
+    /// A deferred foreign node's result, landing after the frame that set it going (`.then` of
+    /// its promise): taken as [`Engine::give`] takes one, its writes applied at once. False when
+    /// no node has that id now.
+    pub fn late(&mut self, id: &str, result: Result<Outputs, NodeError>) -> bool {
+        let Some(i) = self.graph.slot(id) else { return false };
+        self.finish(i, result, Vec::new());
+        if self.cursor.is_none() {
+            self.apply_data_updates();
+        }
+        true
+    }
+
+    /// Keep a [`Journal`] of what the engine's own nodes do that a host keeping the same state
+    /// must mirror (see [`Engine::take_journal`]).
+    pub fn keep_journal(&mut self) {
+        self.journal.get_or_insert_with(Journal::default);
+    }
+
+    /// The journal since last asked (empty unless kept).
+    pub fn take_journal(&mut self) -> Journal {
+        self.journal.as_mut().map(std::mem::take).unwrap_or_default()
+    }
+
+    /// What a foreign node's executor gets, as [`Engine::run_node`] would build its context.
+    fn call_for(&self, i: usize, delta: f64, total: f64) -> Call {
+        let inputs = self.graph.read_inputs(i);
+        let s = &self.graph.slots[i];
+        let overrides = self.overrides.get(s.id.as_str()).cloned();
+        let mut controls = s.controls.clone();
+        if let Some(o) = &overrides {
+            for (key, value) in o {
+                if !is_blank_number(s.def, key, value) {
+                    controls.insert(key.clone(), value.clone());
+                }
+            }
+        }
+        Call {
+            node: s.id.clone(),
+            ty: s.ty.clone(),
+            inputs,
+            controls,
+            overrides,
+            delta_time: delta,
+            total_time: total,
+            frame_count: self.frame_count,
+            wired: self.graph.wired_out[i].clone(),
+        }
     }
 
     /// [`Node::after_frame`] on every node, in run order, then the shared modules': what lands
@@ -407,65 +583,67 @@ impl Engine {
         self.shared.after_frame(self.net.as_mut());
     }
 
-    /// Every node in run order (`executeFrame`'s loop). A write that changes what a Subflow or
-    /// Replicator node expands to rebuilds the graph as soon as the writing node returns: the
-    /// editor's watcher runs before the frame's next node. The frame goes on through the order it
-    /// started with, skipping nodes gone; each copy and host left keeps the data it started the
-    /// frame with (the browser runs the frame's snapshot of its node objects), read through the
-    /// new graph's wires. Their new data is theirs as the frame ends.
-    fn run_all(&mut self, delta: f64, total: f64) {
-        let mut k = 0;
-        // After a rebuild: the ids of the frame's order still to run.
-        let mut left: Option<VecDeque<String>> = None;
-        // The data copies and hosts have in the rebuilt graph, theirs again as the frame ends.
-        let mut restore: Vec<(String, Map, Map, String)> = Vec::new();
+    /// The next node of the frame's run order (`executeFrame`'s loop). A write that changes what a
+    /// Subflow or Replicator node expands to rebuilds the graph as soon as the writing node returns
+    /// (see [`Engine::after_node`]): the editor's watcher runs before the frame's next node. The
+    /// frame goes on through the order it started with, skipping nodes gone.
+    fn next_in_order(&self, c: &mut Cursor) -> Option<usize> {
         loop {
-            let i = match left.as_mut() {
-                None => match self.graph.order.get(k) {
-                    Some(&i) => {
-                        k += 1;
-                        i
-                    }
-                    None => break,
-                },
-                Some(q) => match q.pop_front() {
-                    Some(id) => match self.graph.slot(&id) {
-                        Some(i) => i,
-                        None => continue,
-                    },
-                    None => break,
-                },
-            };
-            self.run_node(i, delta, total);
-            if std::mem::take(&mut self.rebuild) {
-                let rest = left
-                    .take()
-                    .unwrap_or_else(|| self.graph.order[k..].iter().map(|&j| self.graph.slots[j].id.clone()).collect());
-                let held: Vec<(String, Map, Map, String)> = rest
-                    .iter()
-                    .filter_map(|id| {
-                        let s = &self.graph.slots[self.graph.slot(id)?];
-                        (s.origin.is_some() || is_host(&s.ty))
-                            .then(|| (id.clone(), s.controls.clone(), s.saved.clone(), s.label.clone()))
-                    })
-                    .collect();
-                self.rebuild_from_store();
-                restore.clear();
-                for (id, controls, saved, label) in held {
-                    if let Some(j) = self.graph.slot(&id) {
-                        let s = &mut self.graph.slots[j];
-                        let new = (
-                            std::mem::replace(&mut s.controls, controls),
-                            std::mem::replace(&mut s.saved, saved),
-                            std::mem::replace(&mut s.label, label),
-                        );
-                        restore.push((id, new.0, new.1, new.2));
+            match c.left.as_mut() {
+                None => {
+                    let i = *self.graph.order.get(c.k)?;
+                    c.k += 1;
+                    return Some(i);
+                }
+                Some(q) => {
+                    let id = q.pop_front()?;
+                    if let Some(i) = self.graph.slot(&id) {
+                        return Some(i);
                     }
                 }
-                left = Some(rest);
             }
         }
-        for (id, controls, saved, label) in restore {
+    }
+
+    /// After each node: a write that changed a Subflow or Replicator node rebuilds the graph now.
+    /// Each copy and host left keeps the data it started the frame with (the browser runs the
+    /// frame's snapshot of its node objects), read through the new graph's wires; their new data
+    /// is theirs as the frame ends ([`Engine::restore_held`]).
+    fn after_node(&mut self, c: &mut Cursor) {
+        if !std::mem::take(&mut self.rebuild) {
+            return;
+        }
+        let rest = c
+            .left
+            .take()
+            .unwrap_or_else(|| self.graph.order[c.k..].iter().map(|&j| self.graph.slots[j].id.clone()).collect());
+        let held: Vec<(String, Map, Map, String)> = rest
+            .iter()
+            .filter_map(|id| {
+                let s = &self.graph.slots[self.graph.slot(id)?];
+                (s.origin.is_some() || is_host(&s.ty))
+                    .then(|| (id.clone(), s.controls.clone(), s.saved.clone(), s.label.clone()))
+            })
+            .collect();
+        self.rebuild_from_store();
+        c.restore.clear();
+        for (id, controls, saved, label) in held {
+            if let Some(j) = self.graph.slot(&id) {
+                let s = &mut self.graph.slots[j];
+                let new = (
+                    std::mem::replace(&mut s.controls, controls),
+                    std::mem::replace(&mut s.saved, saved),
+                    std::mem::replace(&mut s.label, label),
+                );
+                c.restore.push((id, new.0, new.1, new.2));
+            }
+        }
+        c.left = Some(rest);
+    }
+
+    /// The frame's held copies and hosts take their new data back.
+    fn restore_held(&mut self, c: &mut Cursor) {
+        for (id, controls, saved, label) in std::mem::take(&mut c.restore) {
             if let Some(j) = self.graph.slot(&id) {
                 let s = &mut self.graph.slots[j];
                 (s.controls, s.saved, s.label) = (controls, saved, label);
@@ -627,6 +805,12 @@ impl Engine {
             .wired(&self.graph.wired_out[i]);
         let result = node.as_mut().expect("checked above").run(&mut ctx);
         let requests = ctx.take_requests();
+        self.finish(i, result, requests);
+    }
+
+    /// A node's result taken: its outputs, soft error and badge, then what it asked of overrides
+    /// and data, then what its special outputs write.
+    fn finish(&mut self, i: usize, result: Result<Outputs, NodeError>, requests: Vec<Request>) {
         let mut special = None;
         let error = match result {
             Ok(out) => {
@@ -637,11 +821,16 @@ impl Engine {
                     (_, Some(Value::Str(e))) if !e.is_empty() => Some(e.clone()),
                     _ => None,
                 };
-                state.outputs = Some(out);
+                self.graph.slots[i].state.outputs = Some(out);
                 soft
             }
             // `err.message || 'error'` for the event; the node's last error keeps the message.
-            Err(e) => Some(e.0),
+            Err(e) => {
+                if let Some(j) = self.journal.as_mut() {
+                    j.thrown.push((self.graph.slots[i].id.clone(), e.0.clone()));
+                }
+                Some(e.0)
+            }
         };
         let event = error.as_deref().map(|e| if e.is_empty() { "error" } else { e });
         let event = event.map(str::to_owned);
@@ -651,8 +840,17 @@ impl Engine {
         // for the frame's end), then what its special outputs write (`handleSpecialOutputs`).
         for r in requests {
             match r {
-                Request::SetOverride { node, control, value } => self.set_override(&node, &control, value),
-                Request::ClearOverride { node, control } => self.clear_override(&node, Some(&control)),
+                Request::SetOverride { node, control, value } => {
+                    if let Some(j) = self.journal.as_mut() {
+                        j.overrides.push(OverrideChange::Set {
+                            node: node.clone(),
+                            control: control.clone(),
+                            value: value.clone(),
+                        });
+                    }
+                    self.set_override(&node, &control, value)
+                }
+                Request::ClearOverride { node, control } => self.release(&node, &control),
                 Request::Commit(keys) => self.pending_commits.push((i, keys)),
                 Request::WriteData { node, data } => self.write_data(None, &node, data),
             }
@@ -666,6 +864,14 @@ impl Engine {
                 }
             }
         }
+    }
+
+    /// An override the engine's own node clears (asked, or let go of as it's disposed).
+    fn release(&mut self, node: &str, control: &str) {
+        if let Some(j) = self.journal.as_mut() {
+            j.overrides.push(OverrideChange::Clear { node: node.to_owned(), control: control.to_owned() });
+        }
+        self.clear_override(node, Some(control));
     }
 
     /// `setOverride`: held by id whether or not a node by that id runs now; it applies when one
