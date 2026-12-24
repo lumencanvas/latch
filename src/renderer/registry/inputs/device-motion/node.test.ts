@@ -36,6 +36,16 @@ describe('device-motion (Phone Motion)', () => {
     vi.restoreAllMocks()
   })
 
+  it('fires Shake in the first 400 ms of the page too', async () => {
+    // performance.now() counts from the page's start: a shake that soon is still the first one.
+    vi.spyOn(performance, 'now').mockReturnValue(100)
+    await runFrames(spec, [{}], 'm6')
+    fire('devicemotion', { acceleration: { x: 20, y: 0, z: 0 } })
+    const [a] = await runFrames(spec, [{}], 'm6')
+    expect(a.get('shake')).toBe(1)
+    vi.restoreAllMocks()
+  })
+
   it('does not count a reading left over from before the node started as a shake', async () => {
     await runFrames(spec, [{}], 'm5')
     fire('devicemotion', { acceleration: { x: 20, y: 0, z: 0 } })
