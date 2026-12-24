@@ -149,8 +149,8 @@ overflow-checks = false
 # ops in Rust, so the results stay bit for bit.
 [profile.dev.package.latch-cv]
 opt-level = 2
-# tiny-skia rasterizes every 2D canvas (latch-canvas). Unoptimized, one 1280×720 drawImage took
-# most of a second, so a flow that puts a texture through Text Overlay crawled. The pixels are
-# the same either way, for the reason given above.
+# tiny-skia rasterizes every 2D canvas (latch-canvas). Unoptimized, it was about half of a debug
+# frame's time when Text Overlay drew a 1280×720 texture. The pixels are the same either way,
+# for the reason given above.
 [profile.dev.package.tiny-skia]
 opt-level = 2

@@ -6,6 +6,51 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-23 (evening): Live2D draws natively, on Mocari (branch `rust-rework`)
+
+The Live2D node runs in `latch run` (built with `gpu`) through `latch-host-live2d`. Design and
+numbers are in docs/agents/plans/HOSTS_2026-12-23.md §3.5; Mocari's vendoring record is in
+native/third_party/mocari/LATCH.md. Commit d8941dd0.
+
+- **The licence rules out a port.** The browser runs Live2D's Cubism Core (closed) and Web
+  Framework, and the Live2D Open Software License forbids porting the Framework (§5.1) or
+  using a derivative of it with competing software (§5.7). So the host runs **Mocari** 0.4.3
+  (MIT, pure Rust: moc3, deformers, motions, expressions, physics, pose, a wgpu renderer). It
+  is vendored and bumped to wgpu 31.
+- **Ayagami is parked.** Ayagami 0.2.1's core is closer to Core: 6e-6 against Mocari's 2.7e-3
+  in model units, measured on Natori over eight parameter sets. The node's pictures aren't
+  deterministic, though (random blinks and idles, the frame's dt), and Mocari's error doesn't
+  show at the tolerance pictures are compared by. The adapter and its test are kept outside git
+  as evidence. Ayagami takes no PRs, so its opacity-clamp finding would go upstream as an issue
+  at most.
+- **The frame follows `runtime.ts`'s order**, built from Mocari's pieces with LATCH's own blink,
+  breath, look follower and parameter save/load. Mocari's `ModelAnimator` resets parameters, puts
+  lip sync before physics and eases the look exponentially, so it isn't used. Motions don't
+  loop, because the browser ignores `Loop: true` (measured in Chrome).
+- **Matching Chrome's picture**: two patches to Mocari, premultiplied textures (Skia's rounding)
+  and a mip chain sampled linearly. On Natori (three drives, 512²), the mean channel difference
+  went from 1.1 to 0.06 in 255, and pixels more than 8 off from 4.5% to 0.2%. The rest is edge
+  antialiasing: Chrome's canvas has MSAA and this one doesn't. The check is the ignored
+  `tests/picture.rs`.
+- **Live**: all three gallery flows load Natori from GitHub (about 3.7 s) and report "Natori: 8
+  motions, 11 expressions". In release, talks and face-puppet hold 60 fps. hears-you gets 26 fps
+  because of its **Text Overlay**: native canvases rasterise on the CPU, so drawing a 1280×720
+  texture into one reads it back and redraws it, about 18 ms a frame. The browser's Text Overlay
+  does the same draw on an accelerated canvas. Any flow with a Text Overlay over a texture pays
+  this. A fast path in latch-canvas for a full-canvas drawImage is the follow-up.
+- **Tooling**: Mocari has a `rustfmt.toml` that turns formatting off, because `cargo fmt --all`
+  formats path dependencies even when they're excluded from the workspace. tiny-skia is
+  optimised in the dev profile (pixels unchanged).
+
+**Open, in the plan's order**: the FFmpeg sidecar (Record Video, Video Player,
+`--camera <file>`); screen capture and location; the emulator; Agent; hardware-bound last. Also
+the Text Overlay fast path, MSAA for Live2D if a picture ever needs it, a Chrome comparison for
+MediaPipe, a live `latch run` of the AI flows with the camera, the segmentation mask forward,
+the Electron check of the custom-node examples, and offering the custom-node changes to main as
+a PR.
+
+---
+
 ## 2026-12-23 (later still): the AI service runs every CPU task, each compared with Chrome (branch `rust-rework`)
 
 Every task the browser runs on its CPU rung now runs in `latch-host-ai`, and each was set beside
