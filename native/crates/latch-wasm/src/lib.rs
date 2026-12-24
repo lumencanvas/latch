@@ -1,0 +1,349 @@
+//! LATCH's engine in the browser app (docs/agents/plans/BROWSER_CORE_2026-12-24.md).
+//!
+//! `latch-core`'s engine on WebAssembly with the nodes that need no host ([`nodes`]); every other
+//! node type is the page's own (its TypeScript executor), handed out to it as a [`Call`] and its
+//! outputs taken back. The page (`src/renderer/engine/hybrid/`) drives each frame:
+//!
+//! ```text
+//! core.begin(now)
+//! while ((call = core.resume())) core.give(await run(call), error)
+//! core.end()
+//! ```
+
+pub mod bridge;
+pub mod nodes;
+
+use bridge::{map_from_js, map_to_js, to_js, to_value};
+use js_sys::{Array, Object, Reflect};
+use latch_core::engine::{Call, Engine, OverrideChange};
+use latch_core::flow::Flow;
+use latch_core::registry::{Executors, Migrate, Registry};
+use latch_core::{Clock, Foreign, Node, NodeError, Outputs, RandomSource, TimeZone};
+use std::collections::HashSet;
+use std::sync::{Arc, Mutex};
+use wasm_bindgen::prelude::*;
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(js_namespace = performance, js_name = now)]
+    fn performance_now() -> f64;
+}
+
+/// The page's clock: `Date.now()`, `new Date()` and `performance.now()` read when a node reads
+/// them (a test's mocks included), in the page's time zone and locale.
+struct PageClock {
+    zone: TimeZone,
+    locale: String,
+}
+
+impl Clock for PageClock {
+    fn date_now(&mut self) -> f64 {
+        js_sys::Date::now()
+    }
+    fn new_date(&mut self) -> f64 {
+        js_sys::Date::new_0().get_time()
+    }
+    fn performance_now(&mut self) -> f64 {
+        performance_now()
+    }
+    fn time_zone(&self) -> &TimeZone {
+        &self.zone
+    }
+    fn locale(&self) -> &str {
+        &self.locale
+    }
+}
+
+/// `Math.random()`, drawn in run order with the page's own nodes.
+struct PageRandom;
+
+impl RandomSource for PageRandom {
+    fn next_f64(&mut self) -> f64 {
+        js_sys::Math::random()
+    }
+}
+
+/// The browser's nodes, and a foreign one for each type the page runs (a set it adds to as custom
+/// nodes load).
+struct Make {
+    native: Registry,
+    foreign: Arc<Mutex<HashSet<String>>>,
+}
+
+impl Executors for Make {
+    fn create(&self, ty: &str) -> Option<Box<dyn Node>> {
+        if self.foreign.lock().is_ok_and(|f| f.contains(ty)) {
+            return Some(Box::new(Foreign));
+        }
+        self.native.create(ty)
+    }
+    fn migrate(&self, ty: &str) -> Option<Migrate> {
+        self.native.migrate(ty)
+    }
+}
+
+fn error(e: impl std::fmt::Display) -> JsError {
+    JsError::new(&e.to_string())
+}
+
+fn set(o: &Object, k: &str, v: &JsValue) {
+    let _ = Reflect::set(o, &JsValue::from_str(k), v);
+}
+
+fn call_to_js(c: &Call) -> JsValue {
+    let o = Object::new();
+    set(&o, "node", &JsValue::from_str(&c.node));
+    set(&o, "type", &JsValue::from_str(&c.ty));
+    set(&o, "inputs", &map_to_js(&c.inputs));
+    set(&o, "controls", &map_to_js(&c.controls));
+    set(&o, "overrides", &c.overrides.as_ref().map_or(JsValue::UNDEFINED, |m| map_to_js(m).into()));
+    set(&o, "deltaTime", &c.delta_time.into());
+    set(&o, "totalTime", &c.total_time.into());
+    set(&o, "frameCount", &c.frame_count.into());
+    set(&o, "wired", &c.wired.iter().map(|w| JsValue::from_str(w)).collect::<Array>());
+    o.into()
+}
+
+fn result(outputs: &JsValue, error: Option<String>) -> Result<Outputs, NodeError> {
+    match error {
+        Some(e) => Err(NodeError(e)),
+        None => Ok(map_from_js(outputs)),
+    }
+}
+
+/// The engine, as the page holds it.
+#[wasm_bindgen]
+pub struct Core {
+    engine: Option<Engine>,
+    foreign: Arc<Mutex<HashSet<String>>>,
+    zone: Option<String>,
+    locale: String,
+}
+
+#[wasm_bindgen]
+impl Core {
+    /// `zone` and `locale`: the page's (`Intl.DateTimeFormat().resolvedOptions()`), for `Date`'s
+    /// local time and `Intl`'s default.
+    #[wasm_bindgen(constructor)]
+    pub fn new(zone: Option<String>, locale: Option<String>) -> Core {
+        Core { engine: None, foreign: Arc::default(), zone, locale: locale.unwrap_or_else(|| "en-US".into()) }
+    }
+
+    /// The node types the engine runs itself here.
+    pub fn types() -> Vec<String> {
+        nodes::native().map(|p| p.id.to_owned()).collect()
+    }
+
+    /// The page runs these types (its executors): each a foreign node from the next edit on.
+    #[wasm_bindgen(js_name = addForeign)]
+    pub fn add_foreign(&mut self, types: Vec<String>) {
+        if let Ok(mut f) = self.foreign.lock() {
+            f.extend(types);
+        }
+    }
+
+    /// The page no longer runs this type.
+    #[wasm_bindgen(js_name = removeForeign)]
+    pub fn remove_foreign(&mut self, ty: &str) {
+        if let Ok(mut f) = self.foreign.lock() {
+            f.remove(ty);
+        }
+    }
+
+    /// A definition the engine doesn't know (a custom node's, as the app has it): its controls'
+    /// defaults and its ports' types, for assembling its controls and coercing its inputs.
+    pub fn define(&mut self, definition: &str) -> Result<(), JsError> {
+        let j: serde_json::Value = serde_json::from_str(definition).map_err(error)?;
+        let def = latch_defs::from_app(&j).map_err(error)?;
+        if latch_defs::get(&def.id).is_none() {
+            latch_defs::add(def).map_err(error)?;
+        }
+        Ok(())
+    }
+
+    /// A flow file (`latch-flow` v2, as the app saves it): its active flow runs, its subflows in
+    /// its Subflow and Replicator nodes, all as the page's store holds them. The first load makes
+    /// the engine; later ones are edits (`updateGraph`), each node's state kept by id.
+    pub fn load(&mut self, file: &str) -> Result<(), JsError> {
+        let doc = Flow::parse_text(file).map_err(error)?;
+        let (flow, subflows) = Flow::from_file(&doc).map_err(error)?;
+        // The page's store is the editor's: its flows are in step already (`replace_graph`).
+        match self.engine.as_mut() {
+            Some(e) => e.replace_graph(&flow, &subflows).map_err(error),
+            None => {
+                let make = Make { native: nodes::registry(), foreign: self.foreign.clone() };
+                let mut e = Engine::with_subflows(&flow, &subflows, make).map_err(error)?;
+                let zone = self.zone.as_deref().and_then(TimeZone::named).unwrap_or_else(TimeZone::utc);
+                e.set_clock(Box::new(PageClock { zone, locale: self.locale.clone() }));
+                e.set_random(Box::new(PageRandom));
+                e.keep_journal();
+                e.replace_graph(&flow, &subflows).map_err(error)?;
+                self.engine = Some(e);
+                Ok(())
+            }
+        }
+    }
+
+    fn engine(&mut self) -> Result<&mut Engine, JsError> {
+        self.engine.as_mut().ok_or_else(|| JsError::new("no flow loaded"))
+    }
+
+    pub fn start(&mut self, now: f64) -> Result<(), JsError> {
+        self.engine()?.start(now);
+        Ok(())
+    }
+
+    pub fn stop(&mut self) {
+        if let Some(e) = self.engine.as_mut() {
+            e.stop();
+        }
+        bridge::reset();
+    }
+
+    pub fn begin(&mut self, now: f64) -> Result<(), JsError> {
+        self.engine()?.begin_frame(now);
+        Ok(())
+    }
+
+    /// The next foreign node's call (`{ node, type, inputs, controls, overrides, deltaTime,
+    /// totalTime, frameCount, wired }`), or null at the frame's end.
+    pub fn resume(&mut self) -> JsValue {
+        match self.engine.as_mut().and_then(Engine::resume) {
+            Some(c) => call_to_js(&c),
+            None => JsValue::NULL,
+        }
+    }
+
+    /// What the call [`Core::resume`] gave returned (a `Map` of outputs), or the message it threw.
+    pub fn give(&mut self, outputs: JsValue, error: Option<String>) {
+        if let Some(e) = self.engine.as_mut() {
+            e.give(result(&outputs, error));
+        }
+    }
+
+    /// The call [`Core::resume`] gave isn't run (no executor, or a deferred one in flight): its
+    /// outputs and badge stay as they were.
+    pub fn skip(&mut self) {
+        if let Some(e) = self.engine.as_mut() {
+            e.skip();
+        }
+    }
+
+    /// A deferred node's result, landing between frames.
+    pub fn late(&mut self, node: &str, outputs: JsValue, error: Option<String>) -> bool {
+        self.engine.as_mut().is_some_and(|e| e.late(node, result(&outputs, error)))
+    }
+
+    pub fn end(&mut self) {
+        if let Some(e) = self.engine.as_mut() {
+            e.end_frame();
+        }
+        bridge::end_frame();
+    }
+
+    #[wasm_bindgen(js_name = inFrame)]
+    pub fn in_frame(&self) -> bool {
+        self.engine.as_ref().is_some_and(Engine::in_frame)
+    }
+
+    /// A node's outputs (`getNodeOutputs`), a `Map`; undefined for none.
+    pub fn outputs(&self, node: &str) -> JsValue {
+        self.engine.as_ref().and_then(|e| e.outputs(node)).map_or(JsValue::UNDEFINED, |o| map_to_js(o).into())
+    }
+
+    /// A node's badge (`lastError`).
+    pub fn error(&self, node: &str) -> Option<String> {
+        self.engine.as_ref().and_then(|e| e.last_error(node)).map(str::to_owned)
+    }
+
+    /// Every node that runs, then each visible subflow instance.
+    pub fn visible(&self) -> Vec<String> {
+        self.engine.as_ref().map(|e| e.visible().map(str::to_owned).collect()).unwrap_or_default()
+    }
+
+    /// Nodes on a wiring loop.
+    #[wasm_bindgen(js_name = onALoop)]
+    pub fn on_a_loop(&self) -> Vec<String> {
+        self.engine.as_ref().map(|e| e.on_a_loop().into_iter().map(str::to_owned).collect()).unwrap_or_default()
+    }
+
+    /// The writes to node data since last asked (`[{ flow, node, data }]`, `flow` null for the
+    /// running flow's own nodes), for the flows store.
+    #[wasm_bindgen(js_name = takeUpdates)]
+    pub fn take_updates(&mut self) -> Array {
+        let Some(e) = self.engine.as_mut() else { return Array::new() };
+        e.take_data_updates()
+            .into_iter()
+            .map(|u| {
+                let o = Object::new();
+                set(&o, "flow", &u.flow.map_or(JsValue::NULL, |f| JsValue::from_str(&f)));
+                set(&o, "node", &JsValue::from_str(&u.node));
+                set(&o, "data", &bridge::map_to_object(&u.data));
+                JsValue::from(o)
+            })
+            .collect()
+    }
+
+    /// What the engine's nodes did since last asked that the page mirrors: `{ overrides: [{ node,
+    /// control, value? , clear }], thrown: [[node, message]] }`.
+    #[wasm_bindgen(js_name = takeJournal)]
+    pub fn take_journal(&mut self) -> JsValue {
+        let Some(e) = self.engine.as_mut() else { return JsValue::NULL };
+        let j = e.take_journal();
+        let o = Object::new();
+        let overrides: Array = j
+            .overrides
+            .iter()
+            .map(|c| {
+                let x = Object::new();
+                match c {
+                    OverrideChange::Set { node, control, value } => {
+                        set(&x, "node", &JsValue::from_str(node));
+                        set(&x, "control", &JsValue::from_str(control));
+                        set(&x, "value", &to_js(value));
+                        set(&x, "clear", &false.into());
+                    }
+                    OverrideChange::Clear { node, control } => {
+                        set(&x, "node", &JsValue::from_str(node));
+                        set(&x, "control", &JsValue::from_str(control));
+                        set(&x, "clear", &true.into());
+                    }
+                }
+                JsValue::from(x)
+            })
+            .collect();
+        let thrown: Array = j
+            .thrown
+            .iter()
+            .map(|(n, m)| JsValue::from(Array::of2(&JsValue::from_str(n), &JsValue::from_str(m))))
+            .collect();
+        set(&o, "overrides", &overrides);
+        set(&o, "thrown", &thrown);
+        o.into()
+    }
+
+    #[wasm_bindgen(js_name = setOverride)]
+    pub fn set_override(&mut self, node: &str, control: &str, value: JsValue) {
+        if let Some(e) = self.engine.as_mut() {
+            e.set_override(node, control, to_value(&value));
+        }
+    }
+
+    #[wasm_bindgen(js_name = clearOverrides)]
+    pub fn clear_overrides(&mut self) {
+        if let Some(e) = self.engine.as_mut() {
+            e.clear_all_overrides();
+        }
+    }
+
+    /// A node's button pressed (`takePress`).
+    pub fn press(&mut self, node: &str, button: &str) -> bool {
+        self.engine.as_mut().is_some_and(|e| e.press(node, button))
+    }
+
+    /// How many values and handles the bridge keeps (tests).
+    pub fn kept() -> Vec<u32> {
+        let (v, h) = bridge::kept();
+        vec![v as u32, h as u32]
+    }
+}

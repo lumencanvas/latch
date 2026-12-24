@@ -294,6 +294,13 @@ impl Engine {
         self.install(store)
     }
 
+    /// [`Engine::update_graph`] for a host whose own store is the editor's (the browser app): the
+    /// flows are taken as given, the editor's sync not run again (it ran there, when it had to).
+    pub fn replace_graph(&mut self, flow: &Flow, subflows: &[Flow]) -> Result<(), LoadError> {
+        let store = self.store.given(flow, subflows, &*self.make);
+        self.install(store)
+    }
+
     /// [`Engine::update_graph`] for an edit of the running flow alone: the subflows stay as the
     /// engine holds them (with the writes to their nodes), as the editor's store keeps them, and
     /// the editor's sync runs only if the edit changes what it depends on (a Subflow or
@@ -498,7 +505,7 @@ impl Engine {
     }
 
     /// The foreign node handed out isn't run: no outputs, as for a type with no executor.
-    fn skip(&mut self) {
+    pub fn skip(&mut self) {
         if let Some(c) = self.cursor.as_mut() {
             c.pending = None;
         }
@@ -707,7 +714,7 @@ impl Engine {
             let mut data = Map::new();
             for k in keys {
                 if let Some(v) = self.overrides.get(&id).and_then(|o| o.get(&k)).cloned() {
-                    self.clear_override(&id, Some(&k));
+                    self.release(&id, &k);
                     data.insert(k, v);
                 }
             }
@@ -866,7 +873,8 @@ impl Engine {
         }
     }
 
-    /// An override the engine's own node clears (asked, or let go of as it's disposed).
+    /// An override the engine's own node clears (asked, let go of as it's disposed, or committed
+    /// into its data).
     fn release(&mut self, node: &str, control: &str) {
         if let Some(j) = self.journal.as_mut() {
             j.overrides.push(OverrideChange::Clear { node: node.to_owned(), control: control.to_owned() });

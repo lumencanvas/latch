@@ -59,6 +59,17 @@ impl Store {
         store
     }
 
+    /// Every flow replaced by the editor's store as it holds them now, taken as they are: a host
+    /// that is the editor (the browser app) migrated and synced them itself, the sync running
+    /// only when what it depends on changed, so running it again here could change them.
+    pub fn given(&self, flow: &Flow, subflows: &[Flow], make: &dyn Executors) -> Store {
+        Store {
+            flow: crate::graph::migrated(flow, make),
+            subflows: subflows.iter().map(|f| crate::graph::migrated(f, make)).collect(),
+            stash: self.stash.clone(),
+        }
+    }
+
     /// The running flow edited, the subflows kept as they are: the sync runs when the edit
     /// changes what it depends on (a Subflow or Replicator node added, or given another
     /// subflow), as App.vue's watcher runs it.

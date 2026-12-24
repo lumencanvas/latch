@@ -3668,6 +3668,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "latch-wasm"
+version = "0.0.0"
+dependencies = [
+ "js-sys",
+ "latch-core",
+ "latch-defs",
+ "latch-nodes-pure",
+ "latch-value",
+ "serde_json",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "lazy_static"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
