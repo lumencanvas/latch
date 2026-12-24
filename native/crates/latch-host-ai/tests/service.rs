@@ -179,6 +179,49 @@ fn voice_in_a_recording() {
     }
 }
 
+#[test]
+#[ignore]
+fn notes_of_a_recording() {
+    let audio = wav(&std::env::var("LATCH_AI_MUSIC").expect("LATCH_AI_MUSIC names a 22.05 kHz WAV"));
+    let mut ai = AiService::new(true);
+    let mut opts = latch_value::Map::new();
+    let env = |k: &str, d: &str| std::env::var(k).unwrap_or_else(|_| d.into());
+    opts.insert("detail".into(), latch_value::Value::from(env("LATCH_AI_DETAIL", "normal").as_str()));
+    opts.insert("melody".into(), latch_value::Value::Bool(true));
+    opts.insert("drums".into(), latch_value::Value::Bool(true));
+    opts.insert("tempo".into(), latch_value::Value::Num(env("LATCH_AI_TEMPO", "0").parse().unwrap()));
+    let start = Instant::now();
+    let ticket = ai.audio_to_midi(&audio, &latch_value::Value::object(opts));
+    let mut seen = Vec::new();
+    let answer = wait(&mut ai, Duration::from_secs(600), |ai| {
+        seen.extend(ai.infer_progress(ticket));
+        ai.infer_answer(ticket)
+    })
+    .expect("notes");
+    let count = |k: &str| match latch_value::object::get(&answer, k).as_ref() {
+        latch_value::Value::Array(a) => a.len(),
+        _ => 0,
+    };
+    println!(
+        "{} notes, {} drum hits, bpm {:?}, progress {seen:?}, {:.2?}",
+        count("notes"),
+        count("drums"),
+        latch_value::object::get(&answer, "bpm"),
+        start.elapsed()
+    );
+    if let Ok(dir) = std::env::var("LATCH_AI_OUT") {
+        // The .mid as numbers, as a recording keeps it.
+        let latch_value::Value::Object(o) = &answer else { panic!("not an object") };
+        let mut o = (**o).clone();
+        if let Some(latch_value::Value::Bytes(b)) = o.get("midi") {
+            let bytes = b.iter().map(|&x| latch_value::Value::Num(f64::from(x))).collect();
+            o.insert("midi".into(), latch_value::Value::array(bytes));
+        }
+        let json = latch_value::json::stringify(&latch_value::Value::object(o)).unwrap();
+        std::fs::write(std::path::Path::new(&dir).join("midi-native.json"), json).unwrap();
+    }
+}
+
 /// The node's default weights (`DEFAULT_YOLO_URL`).
 fn latch_nodes_pure_yolo_url() -> &'static str {
     "https://huggingface.co/onnx-community/yolov10s/resolve/main/onnx/model.onnx"

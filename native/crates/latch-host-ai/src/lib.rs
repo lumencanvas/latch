@@ -14,6 +14,7 @@ mod depth;
 mod generate;
 mod hub;
 mod image;
+mod notes;
 mod onnx;
 // Every op transformers.js has, those no task here uses yet with the rest.
 #[allow(dead_code)]
@@ -65,6 +66,11 @@ enum Job {
     },
     /// A stream's state dropped; nothing answers.
     VadRelease(String),
+    Midi {
+        ticket: Ticket,
+        mono: Vec<f32>,
+        opts: Value,
+    },
 }
 
 impl Job {
@@ -74,7 +80,8 @@ impl Job {
             | Job::Infer { ticket: t, .. }
             | Job::Detect { ticket: t, .. }
             | Job::Transcribe { ticket: t, .. }
-            | Job::Vad { ticket: t, .. } => *t,
+            | Job::Vad { ticket: t, .. }
+            | Job::Midi { ticket: t, .. } => *t,
             Job::VadRelease(_) => 0,
         }
     }
@@ -90,9 +97,7 @@ impl Answer {
     fn failed(job: &Job, e: String) -> Answer {
         match job {
             Job::Depth(..) => Answer::Depth(Err(e)),
-            Job::Infer { .. } | Job::Detect { .. } | Job::Transcribe { .. } | Job::Vad { .. } | Job::VadRelease(_) => {
-                Answer::Value(Err(e))
-            }
+            _ => Answer::Value(Err(e)),
         }
     }
 }
@@ -103,6 +108,8 @@ enum Note {
     Loaded(Key),
     Failed(Key, String),
     Answer(Ticket, Answer),
+    /// A job's own progress (`onProgress(percent)`).
+    Work(Ticket, f64),
 }
 
 enum State {
@@ -134,6 +141,15 @@ trait Task {
         Err("This model doesn't detect voices".into())
     }
     fn vad_release(&mut self, _key: &str) {}
+    fn audio_to_midi(&mut self, _mono: &[f32], _opts: &Value, _report: &mut dyn FnMut(f64)) -> Result<Value, String> {
+        Err("This model doesn't hear notes".into())
+    }
+}
+
+impl Task for notes::AudioToMidi {
+    fn audio_to_midi(&mut self, mono: &[f32], opts: &Value, report: &mut dyn FnMut(f64)) -> Result<Value, String> {
+        self.convert(mono, opts, report)
+    }
 }
 
 impl Task for vad::Vad {
@@ -283,6 +299,7 @@ fn load_task(task: &str, fetch: &mut hub::Fetch<'_>, dtype: &table::Dtype) -> Re
         "feature-extraction" => Ok(Box::new(text::Embed::load(fetch, dtype)?)),
         "vlm" => Ok(Box::new(vlm::Vlm::load(fetch, dtype)?)),
         VAD => Ok(Box::new(vad::Vad::new(onnx::Graph::file(&fetch.pinned(vad::URL, vad::SHA256)?)?))),
+        MIDI => Ok(Box::new(notes::AudioToMidi::new(onnx::Graph::file(&fetch.pinned(notes::URL, notes::SHA256)?)?))),
         "text2text-generation" => Ok(Box::new(seq2seq::Text2Text::load(fetch, dtype)?)),
         "janus" => Err("Janus-Pro isn't in the native AI service yet".into()),
         "image-classification" => Ok(Box::new(vision::ImageClassifier::load(fetch, dtype)?)),
@@ -295,12 +312,14 @@ fn load_task(task: &str, fetch: &mut hub::Fetch<'_>, dtype: &table::Dtype) -> Re
 const YOLO: &str = "yolo";
 /// The slot of Silero VAD (`vadProbs`), the worker's task name for it.
 const VAD: &str = "vad";
+/// Basic Pitch's (`audioToMidi`).
+const MIDI: &str = "audio-to-midi";
 
 /// A model's thread: it loads the model, walking its CPU rungs, then answers its jobs in order.
 fn model_thread(key: Key, jobs: Receiver<Job>, notes: Sender<Note>) {
     let (task, id) = (&key.0, &key.1);
     let mut entry = table::model(id);
-    if task == YOLO || task == VAD {
+    if [YOLO, VAD, MIDI].contains(&task.as_str()) {
         // One file at its URL: no precisions to walk.
         entry.cpu.truncate(1);
     }
@@ -330,19 +349,37 @@ fn model_thread(key: Key, jobs: Receiver<Job>, notes: Sender<Note>) {
     };
     let _ = notes.send(Note::Loaded(key.clone()));
     for job in jobs {
-        let (ticket, answer) = match job {
-            Job::Depth(t, frame) => (t, Answer::Depth(model.depth(&frame))),
-            Job::Infer { ticket, method, args, image } => {
-                (ticket, Answer::Value(model.infer(&method, &args, image.as_ref())))
-            }
-            Job::Detect { ticket, frame, threshold, iou } => {
-                (ticket, Answer::Value(model.detect(&frame, threshold, iou)))
-            }
-            Job::Transcribe { ticket, audio } => (ticket, Answer::Value(model.transcribe(&audio))),
-            Job::Vad { ticket, key, frames } => (ticket, Answer::Value(model.vad_probs(&key, &frames))),
+        let ticket = job.ticket();
+        let failed = Answer::failed(&job, String::new());
+        // A model's bug answers its job with what went wrong, not with silence.
+        let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match job {
+            Job::Depth(_, frame) => Some(Answer::Depth(model.depth(&frame))),
+            Job::Infer { method, args, image, .. } => Some(Answer::Value(model.infer(&method, &args, image.as_ref()))),
+            Job::Detect { frame, threshold, iou, .. } => Some(Answer::Value(model.detect(&frame, threshold, iou))),
+            Job::Transcribe { audio, .. } => Some(Answer::Value(model.transcribe(&audio))),
+            Job::Vad { key, frames, .. } => Some(Answer::Value(model.vad_probs(&key, &frames))),
             Job::VadRelease(key) => {
                 model.vad_release(&key);
-                continue;
+                None
+            }
+            Job::Midi { mono, opts, .. } => {
+                let mut report = |p: f64| {
+                    let _ = notes.send(Note::Work(ticket, p));
+                };
+                Some(Answer::Value(model.audio_to_midi(&mono, &opts, &mut report)))
+            }
+        }));
+        let answer = match run {
+            Ok(Some(answer)) => answer,
+            Ok(None) => continue,
+            Err(e) => {
+                let why =
+                    e.downcast_ref::<&str>().map(|s| s.to_string()).or_else(|| e.downcast_ref::<String>().cloned());
+                let why = format!("{id} failed: {}", why.unwrap_or_else(|| "it panicked".into()));
+                match failed {
+                    Answer::Depth(_) => Answer::Depth(Err(why)),
+                    Answer::Value(_) => Answer::Value(Err(why)),
+                }
             }
         };
         if notes.send(Note::Answer(ticket, answer)).is_err() {
@@ -366,6 +403,8 @@ pub struct AiService {
     yolo_first: HashMap<Key, Ticket>,
     /// YOLO's download reports since last asked, each with its detection.
     yolo_progress: Vec<(Ticket, f64)>,
+    /// Each job's newest progress since last asked.
+    work: HashMap<Ticket, f64>,
 }
 
 impl AiService {
@@ -381,6 +420,7 @@ impl AiService {
             said: HashSet::new(),
             yolo_first: HashMap::new(),
             yolo_progress: Vec::new(),
+            work: HashMap::new(),
         }
     }
 
@@ -506,6 +546,9 @@ impl AiHost for AiService {
                 Note::Answer(ticket, answer) => {
                     self.landed.insert(ticket, answer);
                 }
+                Note::Work(ticket, p) => {
+                    self.work.insert(ticket, p);
+                }
             }
         }
     }
@@ -606,7 +649,18 @@ impl AiHost for AiService {
         self.send(key, job)
     }
 
+    fn infer_progress(&mut self, ticket: Ticket) -> Option<f64> {
+        self.work.remove(&ticket)
+    }
+
+    fn audio_to_midi(&mut self, mono: &[f32], opts: &Value) -> Ticket {
+        let ticket = self.ticket();
+        let job = Job::Midi { ticket, mono: mono.to_vec(), opts: opts.clone() };
+        self.send((MIDI.to_owned(), "basic-pitch".to_owned()), job)
+    }
+
     fn infer_answer(&mut self, ticket: Ticket) -> Option<Result<Value, String>> {
+        self.work.remove(&ticket);
         match self.landed.remove(&ticket)? {
             Answer::Value(r) => Some(r),
             Answer::Depth(_) => Some(Err("The worker answered a depth map".into())),

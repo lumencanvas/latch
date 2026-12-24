@@ -14,6 +14,7 @@ latch-cache = { path = "../latch-cache" }
 # Image processors resize as the browser's transformers.js does: through a canvas's drawImage.
 latch-canvas = { path = "../latch-canvas" }
 serde_json.workspace = true
+hackbuild-audio-dsp.workspace = true
 libloading = "0.8"
 # ONNX Runtime, the browser's own engine, opened at run time (`load-dynamic`): the desktop bundles
 # 1.26.0 and `native/fetch-runtime.sh` fetches it. API 26 is that release's.
