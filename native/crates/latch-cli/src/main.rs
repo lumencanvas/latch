@@ -84,6 +84,12 @@
 //! `--press <node>:<button>` presses a node's button at the start, as a click in the editor
 //! would (Screen Capture's `pick`, a Trigger's `trigger`). Give it once per press.
 //!
+//! Emulator nodes run their games natively, each in a helper process (this binary as
+//! `latch __retro`), on the libretro core EmulatorJS would pick, from `runtime/retro/<platform>/`
+//! (`native/fetch-runtime.sh retro`). The ROM is the node's library asset (`--assets`), loaded when
+//! its Start fires; `--pick <node>=<rom>` plays that file instead, loaded at once. Software cores
+//! only so far: N64 has none.
+//!
 //! FFmpeg's nodes, Record Video and Video Player run on an `ffmpeg` binary: `runtime/ffmpeg/
 //! <platform>/` (bundled or fetched), else the PATH's. It needs libx264, libvpx and libopus.
 //!
@@ -162,6 +168,14 @@ struct RunArgs {
 }
 
 fn main() -> ExitCode {
+    // The emulator's helper process: one game, its pictures and sound on stdout (latch-host-retro).
+    let raw: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
+    if let [cmd, core, rom] = raw.as_slice()
+        && cmd == "__retro"
+    {
+        let code = latch_host_retro::helper::main(std::path::Path::new(core), std::path::Path::new(rom));
+        return ExitCode::from(u8::try_from(code).unwrap_or(1));
+    }
     let args: Vec<String> = std::env::args().skip(1).collect();
     match run_cli(&args) {
         Ok(code) => code,
@@ -470,6 +484,12 @@ fn check(flow: &Flow, subflows: &[Flow]) -> ExitCode {
 }
 
 /// A flow ready to run: its engine (the clock not started) and the nodes whose outputs print.
+/// The emulator's helper: this binary again (`latch __retro <core> <rom>`).
+fn retro_helper() -> latch_host_retro::HelperCommand {
+    let program = std::env::current_exe().unwrap_or_else(|_| "latch".into());
+    latch_host_retro::HelperCommand { program, args: vec!["__retro".into()] }
+}
+
 pub(crate) struct Prepared {
     engine: Engine,
     ids: Vec<String>,
@@ -513,6 +533,7 @@ fn prepare(
             .with_ffmpeg(Box::new(latch_host_media::ffmpeg::FfmpegService::new()))
             .with_recorder(Box::new(latch_host_media::record::Recorder::new()))
             .with_videos(Box::new(latch_host_media::video::Videos::new()))
+            .with_emulators(Box::new(latch_host_retro::Retro::new(retro_helper())))
             .with_camera_file(args.camera.clone())
             .with_position(args.position.clone());
         #[cfg(feature = "screen")]
@@ -527,6 +548,8 @@ fn prepare(
         let net = net
             .with_wav(args.wav.as_ref().map(std::path::PathBuf::from))
             .with_audio_scripts(latch_code::audio_code::scripts());
+        let mut net = net;
+        net.register_emulators(flow.nodes.iter().filter(|n| n.ty == "emulator").map(|n| (n.id.as_str(), &n.controls)));
         engine.set_net(Box::new(net));
     } else if let Some(gfx) = gfx {
         engine.set_net(Box::new(latch_core::net::Offline(gfx)));

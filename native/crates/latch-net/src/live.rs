@@ -265,6 +265,9 @@ pub struct LiveNet {
     #[cfg(feature = "screen")]
     screens: crate::live_screen::Screens,
     geo: crate::live_geo::Geo,
+    /// The Emulator nodes' surfaces, and each one's stream number (its picture's `video#<n>`).
+    emulators: Option<Box<dyn latch_core::host::EmulatorHost>>,
+    emulator_streams: HashMap<String, u32>,
     #[cfg(feature = "speech")]
     speech: crate::live_speech::Speech,
     #[cfg(feature = "audio")]
@@ -347,6 +350,8 @@ impl LiveNet {
             #[cfg(feature = "screen")]
             screens: crate::live_screen::Screens::default(),
             geo: crate::live_geo::Geo::default(),
+            emulators: None,
+            emulator_streams: HashMap::new(),
             #[cfg(feature = "speech")]
             speech: crate::live_speech::Speech::default(),
             #[cfg(feature = "audio")]
@@ -477,6 +482,39 @@ impl LiveNet {
     pub fn with_screen(mut self, which: Option<usize>) -> LiveNet {
         self.screens.which = which;
         self
+    }
+
+    pub fn with_emulators(mut self, host: Box<dyn latch_core::host::EmulatorHost>) -> LiveNet {
+        self.emulators = Some(host);
+        self
+    }
+
+    /// Each Emulator node's surface, from its saved controls, as its component mounts in the
+    /// app: the ROM its picker holds (an asset of the library), its system and volume. A node
+    /// given `--pick <node>=<rom>` plays that file, loaded at once as if Load were clicked.
+    pub fn register_emulators<'a>(&mut self, nodes: impl IntoIterator<Item = (&'a str, &'a latch_value::Map)>) {
+        let Some(host) = self.emulators.as_mut() else { return };
+        for (id, controls) in nodes {
+            let text = |k: &str| match controls.get(k) {
+                Some(latch_value::Value::Str(s)) => Some(s.clone()),
+                _ => None,
+            };
+            let picked = self.picks.get(id).cloned();
+            let file = picked.clone().or_else(|| text("rom").and_then(|a| self.assets.file(&a)));
+            let rom = file.and_then(|f| {
+                let name = f.file_name()?.to_string_lossy().into_owned();
+                Some((name, std::sync::Arc::new(std::fs::read(&f).ok()?)))
+            });
+            let volume = match controls.get("volume") {
+                Some(latch_value::Value::Num(v)) => *v,
+                _ => 0.5,
+            };
+            let core = text("core").unwrap_or_else(|| "auto".into());
+            host.register(id, latch_core::host::EmulatorSurface { core, rom, volume });
+            if picked.is_some() {
+                host.call(id, "start");
+            }
+        }
     }
 
     /// `--position`: every position watch's fix.
@@ -1209,6 +1247,16 @@ impl Net for LiveNet {
         {
             return self.audio.element_source(sound);
         }
+        // An emulator's sound comes from its game.
+        if kind == "MediaStreamSource"
+            && let latch_value::Value::Str(handle) = arg
+            && let Some(n) = handle.strip_prefix("emulator#").and_then(|n| n.parse::<u32>().ok())
+            && let Some(node) = self.emulator_streams.iter().find(|(_, m)| **m == n).map(|(k, _)| k.clone())
+            && let Some(rate) = self.audio.rate_now()
+            && let Some(sound) = self.emulators.as_mut().and_then(|h| h.sound(&node, rate))
+        {
+            return self.audio.element_source(sound);
+        }
         self.audio.new_node(kind, arg)
     }
 
@@ -1502,6 +1550,62 @@ impl Net for LiveNet {
         match &mut self.recorder {
             Some(h) => Some(h.as_mut()),
             None => None,
+        }
+    }
+
+    fn emulator(&mut self, node: &str) -> Option<latch_core::net::Emulator> {
+        self.emulators.as_mut()?.state(node)
+    }
+
+    fn emulator_call(&mut self, node: &str, what: &str) {
+        if let Some(h) = self.emulators.as_mut() {
+            h.call(node, what);
+        }
+    }
+
+    fn emulator_input(&mut self, node: &str, seat: u32, index: u32, value: f64) {
+        if let Some(h) = self.emulators.as_mut() {
+            h.input(node, seat, index, value);
+        }
+    }
+
+    /// The game's picture is a stream numbered with the cameras, its newest frame handed to the
+    /// renderer as a camera's, drawn from its `video#<n>`.
+    fn emulator_canvas(&mut self, node: &str) -> Option<(latch_value::Value, f64, f64)> {
+        let h = self.emulators.as_mut()?;
+        let n = match self.emulator_streams.get(node) {
+            Some(&n) => n,
+            None => {
+                self.streams_made += 1;
+                self.emulator_streams.insert(node.to_owned(), self.streams_made);
+                self.streams_made
+            }
+        };
+        if let (Some(f), Some(g)) = (h.picture(node), self.gfx.as_mut()) {
+            g.camera_frame(n, f.width, f.height, &f.rgba);
+        }
+        let (w, h) = h.size(node);
+        (w > 0 && h > 0).then(|| {
+            let video = latch_core::net::Camera { n, width: w, height: h }.video();
+            (video, f64::from(w), f64::from(h))
+        })
+    }
+
+    fn emulator_audio(&mut self, node: &str) -> Option<String> {
+        if !cfg!(feature = "audio") {
+            return None;
+        }
+        self.emulator_streams.get(node).map(|n| format!("emulator#{n}"))
+    }
+
+    fn emulator_teardown(&mut self, node: &str, remove: bool) {
+        if let Some(h) = self.emulators.as_mut() {
+            h.teardown(node, remove);
+        }
+        if let Some(n) = self.emulator_streams.remove(node)
+            && let Some(g) = self.gfx.as_mut()
+        {
+            g.camera_gone(n);
         }
     }
 

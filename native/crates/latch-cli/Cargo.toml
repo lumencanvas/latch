@@ -51,6 +51,8 @@ latch-host-mediapipe = { path = "../latch-host-mediapipe" }
 latch-host-ai = { path = "../latch-host-ai" }
 # FFmpeg's command line for the FFmpeg nodes, recording and video files.
 latch-host-media = { path = "../latch-host-media" }
+# The Emulator node's libretro frontend; `latch __retro` is its helper process.
+latch-host-retro = { path = "../latch-host-retro" }
 # The Live2D node's renderer, drawn on the GPU (the `gpu` feature).
 latch-host-live2d = { path = "../latch-host-live2d", optional = true }
 # Custom nodes (`--nodes`): the app's custom-nodes packages, in JavaScript, TypeScript or wasm.

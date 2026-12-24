@@ -326,3 +326,37 @@ pub trait VideoHost: Send {
     /// (`createMediaElementSource`). None for a video it doesn't have.
     fn sound(&mut self, n: u32, sample_rate: f64) -> Option<VideoSound>;
 }
+
+/// What an Emulator node's surface plays, from the node's saved controls: the system's key
+/// (`nes`, `snes`… as `coreMap.ts` has them, `auto` resolved by the ROM's name) and the ROM.
+#[derive(Debug, Clone)]
+pub struct EmulatorSurface {
+    pub core: String,
+    /// The ROM's name (its extension picks the system for `auto`) and bytes; None before one is
+    /// picked, as the surface's "Pick a ROM first".
+    pub rom: Option<(String, Arc<Vec<u8>>)>,
+    pub volume: f64,
+}
+
+/// Emulator nodes' surfaces (in the app, the node's component with its EmulatorJS loader). Natively
+/// a libretro frontend. A surface is registered by its node's id, as the component registers on
+/// mount; the calls mirror `Net`'s `emulator_*`.
+pub trait EmulatorHost: Send {
+    /// The surface for `node`, made or replaced (its ROM or system changed).
+    fn register(&mut self, node: &str, surface: EmulatorSurface);
+    /// Its system's key and whether a game runs (`loader.isReady()`). None if not registered.
+    fn state(&mut self, node: &str) -> Option<crate::net::Emulator>;
+    /// The surface's Load (`"start"`), Stop or Reset.
+    fn call(&mut self, node: &str, what: &str);
+    /// `simulateInput(seat, index, value)`: EmulatorJS's indices, the RetroPad's (0–15 buttons,
+    /// 16–23 the sticks' half-axes at up to `0x7fff`).
+    fn input(&mut self, node: &str, seat: u32, index: u32, value: f64);
+    /// The game's newest picture, when one came since the last call.
+    fn picture(&mut self, node: &str) -> Option<Frame>;
+    /// The size of its last picture (0 × 0 before one).
+    fn size(&mut self, node: &str) -> (u32, u32);
+    /// Its sound from now on, at `sample_rate`, for the audio graph, once a game runs.
+    fn sound(&mut self, node: &str, sample_rate: f64) -> Option<VideoSound>;
+    /// The game torn down; with `remove`, the surface too.
+    fn teardown(&mut self, node: &str, remove: bool);
+}

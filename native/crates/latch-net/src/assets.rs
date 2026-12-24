@@ -77,6 +77,11 @@ impl Assets {
         Some(url)
     }
 
+    /// The folder's file for asset `id` (`<id>.<ext>`), if it has one.
+    pub fn file(&self, id: &str) -> Option<PathBuf> {
+        self.dir.as_deref().and_then(|d| find(d, id))
+    }
+
     /// The `blob:` URLs this library hands out, for fetches off the host's thread.
     pub fn blobs(&self) -> Blobs {
         self.files.clone()

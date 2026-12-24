@@ -3352,6 +3352,7 @@ dependencies = [
  "latch-host-live2d",
  "latch-host-media",
  "latch-host-mediapipe",
+ "latch-host-retro",
  "latch-net",
  "latch-nodes",
  "latch-value",
@@ -3492,6 +3493,15 @@ dependencies = [
  "latch-core",
  "libloading 0.8.9",
  "serde_json",
+]
+
+[[package]]
+name = "latch-host-retro"
+version = "0.0.0"
+dependencies = [
+ "latch-cache",
+ "latch-core",
+ "libloading 0.8.9",
 ]
 
 [[package]]
