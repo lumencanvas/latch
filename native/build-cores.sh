@@ -85,8 +85,8 @@ done <<< "$CORES"
 # Only the system's libraries (and on macOS, its minimum version).
 for lib in "$OUT"/*_libretro."$EXT"; do
   if [ "$EXT" = dylib ]; then
-    # Past the file's name, a dylib's first entry is its own install name.
-    if otool -L "$lib" | tail -n +2 | awk '{print $1}' | grep -vxF "$(basename "$lib")" |
+    # Not counting the library's own install name (a bare name, or mGBA's @rpath/ one).
+    if otool -L "$lib" | tail -n +2 | awk '{print $1}' | grep -vxF "$(otool -D "$lib" | tail -n +2)" |
         grep -vE '^(/usr/lib/|/System/Library/)' | grep -q .; then
       echo "build-cores: $lib links outside the system:" >&2; otool -L "$lib" >&2; exit 1
     fi
