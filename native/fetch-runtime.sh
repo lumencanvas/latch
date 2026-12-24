@@ -135,9 +135,13 @@ fetch_onnxruntime() {
 
 FFMPEG_TAG=autobuild-2026-11-30-12-45
 FFMPEG_BUILD=ffmpeg-n8.1.3-1018-g945159fc5b
-# The macOS build's run of ffmpeg.yml, and the sums its Build step printed.
-FFMPEG_MAC_RUN=
-FFMPEG_MAC_SUMS=
+# The macOS build's run of ffmpeg.yml (its artifact is kept 90 days, to 2027-03-23: run the
+# workflow again and pin the new run before then), and the sums its Build step printed.
+FFMPEG_MAC_RUN=51503823344
+FFMPEG_MAC_SUMS="1d43de38ef0feeea9c805f53d68b5417baea0c66f5f5be3f6a41c69c43eb4643 ffmpeg
+8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643 LICENSE
+94c0bfac771f1ebfd127af30631049721487de7c81d60a87be7a9a356fab513c NOTICES
+33cb724eb7ce33543c1334a4037b83d8a3847fc9a02b0cd044dc8dc29935483b VERSION"
 
 fetch_ffmpeg() {
   local asset sum platform exe=ffmpeg

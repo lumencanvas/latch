@@ -43,7 +43,7 @@ Commits 88ddf4c4 to ec9718c2.
   month's last autobuild, which BtbN keeps for two years, pinned to GitHub's sha256. For Apple
   Silicon, which FFmpeg's download page lists no build for, `native/build-ffmpeg.sh` builds
   one from pinned sources for macOS 12, linking only the system (26 MB). The ffmpeg workflow
-  runs it; its run and sums still need pinning in `fetch-runtime.sh` after the first push.
+  runs it; CI's run is pinned in `fetch-runtime.sh` (its artifact lasts to 2027-03-23).
 - **Video Send** follows main's #39 natively (ec9718c2): a render target's texture is read back
   through `gfx::drawable`, so a shader's output is sent.
 - **Save File** wrote `{}` for a Blob (a recording, FFmpeg's output); it writes the bytes now.
@@ -51,10 +51,16 @@ Commits 88ddf4c4 to ec9718c2.
   Phone Motion ignoring a shake in the page's first 400 ms, which is what failed #40's CI. The
   native port already started at -Infinity.
 
-**Open**: pin the macOS FFmpeg run; macOS on Intel; drift correction between the frame clock
-and the audio clock over long videos; then screen capture and location (xcap 0.11 uses
-ScreenCaptureKit's SCStream, whose screenshot half needs macOS 14, so try its recorder on 12.7
-first), the emulator, Agent, and the hardware-bound items last.
+- **Screen capture** (e31d51a6): `latch run --screen main|<n>` with latch-net's `screen`
+  feature shares a screen, pressing each Screen Capture's Pick (`--press <node>:<button>` presses
+  any button). xcap on macOS 13+, Windows and Linux. On macOS 12, ScreenCaptureKit never delivers a
+  frame, from Swift as well, so `CGDisplayStream` is used. 2880 × 1800 at 48 fps in release, after
+  removing three CPU copies every camera or screen frame paid (an opaque full-size drawImage is
+  copied, an opaque canvas read as it is, rows flipped whole): this also helps Webcam effects and
+  Text Overlay.
+
+**Open**: macOS FFmpeg on Intel; drift correction between the frame clock
+and the audio clock over long videos; then location, the screen's sound, xcap checked on macOS 13+, Windows and Linux, the emulator, Agent, and the hardware-bound items last.
 
 ---
 
