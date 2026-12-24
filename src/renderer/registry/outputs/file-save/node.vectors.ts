@@ -35,7 +35,7 @@ export default defineVectors({
     // and blank is the default. Choose file… downloads at once and names the file; Data is kept
     // across Stop, so a Save with nothing wired saves the last, under the name and as the format
     // the node has now.
-    story({ inputs: { data: 'hello' } }, [
+    story({ inputs: { data: 'hello' }, net: [{ blob: ['gif', 'image/gif', [71, 73, 70, 56, 57, 97]] }] }, [
       {},
       save(),
       low,
@@ -52,6 +52,12 @@ export default defineVectors({
       { ...save('str'), controls: { format: 'json', fileName: '   ' } },
       low,
       { ...save(new Uint8Array([7])), controls: { format: 'text' } },
+      low,
+      // A file (a recording, FFmpeg's output) is saved as it is. (As JSON it's `{}` in Chrome,
+      // but happy-dom's Blob has `type` of its own, so that case isn't recorded.)
+      { ...save({ $blob: 'gif' }), controls: { format: 'auto' } },
+      low,
+      { ...save(), controls: { format: 'text' } },
       low,
       { inputs: { data: 'chosen' }, controls: { fileName: '  pick.txt ', format: 'auto' }, choose: true },
       save(),

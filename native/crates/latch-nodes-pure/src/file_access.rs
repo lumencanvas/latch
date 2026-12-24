@@ -149,6 +149,8 @@ pub fn to_bytes(data: &Value, format: Format) -> Vec<u8> {
     };
     match (format, data) {
         (Format::Json, _) => pretty(data),
+        // `if (data instanceof Blob) return data`: a file (a recording, FFmpeg's output) as it is.
+        (_, Value::Blob(b)) => b.bytes.clone(),
         (Format::Auto, Value::Bytes(b)) => b.to_vec(),
         (Format::Auto, Value::F32(f)) => f.iter().flat_map(|x| x.to_le_bytes()).collect(),
         (_, Value::Str(s)) => s.clone().into_bytes(),
@@ -187,6 +189,14 @@ pub fn shared_bytes(bytes: Vec<u8>) -> Arc<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_blob_is_saved_as_it_is_unless_saved_as_json() {
+        let gif = Value::blob("image/gif", b"GIF89a".to_vec());
+        assert_eq!(to_bytes(&gif, Format::Auto), b"GIF89a");
+        assert_eq!(to_bytes(&gif, Format::Text), b"GIF89a");
+        assert_eq!(to_bytes(&gif, Format::Json), b"{}");
+    }
 
     #[test]
     fn extensions_as_the_app_parses_them() {
