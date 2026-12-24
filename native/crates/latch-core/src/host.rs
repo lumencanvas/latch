@@ -254,11 +254,13 @@ pub trait RecorderHost: Send {
 }
 
 /// Where a video file is read from ([`VideoHost::open`]): a URL the host can read itself
-/// (HTTP(S)), or the bytes of one `Net` read (a `blob:` or `data:` URL).
+/// (HTTP(S)), the bytes of one `Net` read (a `blob:` or `data:` URL), or a file on disk (a
+/// camera played from a file).
 #[derive(Debug, Clone)]
 pub enum VideoSource {
     Url(String),
     Bytes(Arc<Vec<u8>>),
+    File(std::path::PathBuf),
 }
 
 /// Video Player's `<video>`s, numbered by `Net` with its cameras. A video's clock moves with the
@@ -282,4 +284,7 @@ pub trait VideoHost: Send {
     fn frame_start(&mut self, now_ms: f64, fresh: &mut dyn FnMut(u32, &Frame));
     /// Video `n`'s picture now, for a service to look at.
     fn frame(&mut self, n: u32) -> Option<Frame>;
+    /// Waits up to `timeout` for video `n`'s first picture (a camera's `play()`, which gives it
+    /// its size).
+    fn first_picture(&mut self, n: u32, timeout: std::time::Duration) -> Option<Frame>;
 }

@@ -288,6 +288,8 @@ pub struct LiveNet {
     /// The `<video>` streams numbered so far: cameras and video files count together, as the
     /// browser's stream registry counts them.
     streams_made: u32,
+    /// `--camera <file>`: what every camera shows.
+    camera_file: Option<std::path::PathBuf>,
     /// Each reply still coming: its connection.
     replies: Tickets<usize>,
     /// Each `ask` still out: where its request's thread leaves the answer.
@@ -354,6 +356,7 @@ impl LiveNet {
             recorder: None,
             videos: None,
             streams_made: 0,
+            camera_file: None,
             replies: Tickets::default(),
             asks: HashMap::new(),
             settling: Vec::new(),
@@ -458,6 +461,33 @@ impl LiveNet {
     pub fn with_videos(mut self, host: Box<dyn latch_core::host::VideoHost>) -> LiveNet {
         self.videos = Some(host);
         self
+    }
+
+    /// Every camera a video file instead, looping and muted (`--camera <file>`): a kiosk or a
+    /// check with no camera. It needs the video host.
+    pub fn with_camera_file(mut self, file: Option<std::path::PathBuf>) -> LiveNet {
+        self.camera_file = file;
+        self
+    }
+
+    /// A camera from `--camera`'s file: a video that plays from its first picture, which gives
+    /// the camera its size, as a camera's first frame does.
+    fn file_camera(&mut self, file: std::path::PathBuf) -> Result<latch_core::net::Camera, (String, String)> {
+        let unreadable = || ("NotReadableError".to_owned(), "Could not start video source".to_owned());
+        let v = self.videos.as_mut().ok_or_else(unreadable)?;
+        let n = self.streams_made + 1;
+        let props = latch_core::net::VideoProps { looping: true, rate: 1.0, volume: 0.0, muted: true };
+        v.open(n, latch_core::host::VideoSource::File(file), &props);
+        let Some(first) = v.first_picture(n, std::time::Duration::from_secs(10)) else {
+            v.close(n);
+            return Err(unreadable());
+        };
+        v.play(n);
+        self.streams_made = n;
+        if let Some(g) = self.gfx.as_mut() {
+            g.camera_frame(n, first.width, first.height, &first.rgba);
+        }
+        Ok(latch_core::net::Camera { n, width: first.width, height: first.height })
     }
 
     /// Where a `<video>`'s `src` is read from: HTTP(S) by the video host itself (it streams and
@@ -1298,16 +1328,27 @@ impl Net for LiveNet {
         self.lingering = work;
     }
 
-    #[cfg(feature = "camera")]
     /// The camera's first frame goes to the renderer at once: a node that opens a camera draws
-    /// it that frame, as the browser's `<video>` has a picture once `play()` resolves.
+    /// it that frame, as the browser's `<video>` has a picture once `play()` resolves. With
+    /// `--camera <file>`, every camera is that file, looping.
     fn camera_open(&mut self, ask: &latch_core::net::CameraAsk) -> Result<latch_core::net::Camera, (String, String)> {
-        let camera = self.cameras.open(ask, self.streams_made + 1)?;
-        self.streams_made = camera.n;
-        if let Some(g) = self.gfx.as_mut() {
-            self.cameras.fresh(|n, w, h, rgba| g.camera_frame(n, w, h, rgba));
+        if let Some(file) = self.camera_file.clone() {
+            return self.file_camera(file);
         }
-        Ok(camera)
+        #[cfg(feature = "camera")]
+        {
+            let camera = self.cameras.open(ask, self.streams_made + 1)?;
+            self.streams_made = camera.n;
+            if let Some(g) = self.gfx.as_mut() {
+                self.cameras.fresh(|n, w, h, rgba| g.camera_frame(n, w, h, rgba));
+            }
+            Ok(camera)
+        }
+        #[cfg(not(feature = "camera"))]
+        {
+            let _ = ask;
+            Err(("NotFoundError".into(), "Requested device not found".into()))
+        }
     }
 
     fn video_size(&mut self, video: &latch_value::Value) -> Option<(f64, f64)> {
@@ -1417,9 +1458,13 @@ impl Net for LiveNet {
         }
     }
 
-    #[cfg(feature = "camera")]
     fn camera_close(&mut self, camera: u32) {
+        #[cfg(feature = "camera")]
         self.cameras.close(camera);
+        // A camera from a file is a video.
+        if let Some(v) = self.videos.as_mut() {
+            v.close(camera);
+        }
         if let Some(g) = self.gfx.as_mut() {
             g.camera_gone(camera);
         }

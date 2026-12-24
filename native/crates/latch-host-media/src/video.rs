@@ -292,6 +292,7 @@ pub struct Videos {
 }
 
 impl Videos {
+    /// Videos as a browser plays them: each frame shows the newest picture decoded.
     pub fn new() -> Videos {
         Videos::default()
     }
@@ -301,6 +302,7 @@ impl Videos {
 fn input(n: u32, source: VideoSource) -> Result<Input, String> {
     match source {
         VideoSource::Url(url) => Ok(Input { arg: url, temp: None }),
+        VideoSource::File(path) => Ok(Input { arg: path.to_string_lossy().into_owned(), temp: None }),
         VideoSource::Bytes(bytes) => {
             let path = std::env::temp_dir().join(format!("latch-video-{}-{n}", std::process::id()));
             std::fs::write(&path, bytes.as_slice()).map_err(|e| format!("couldn't keep the video: {e}"))?;
@@ -423,6 +425,17 @@ impl VideoHost for Videos {
 
     fn frame(&mut self, n: u32) -> Option<Frame> {
         self.open.get(&n)?.shown.clone()
+    }
+
+    fn first_picture(&mut self, n: u32, timeout: std::time::Duration) -> Option<Frame> {
+        let until = std::time::Instant::now() + timeout;
+        let v = self.open.get_mut(&n)?;
+        while v.shown.is_none() && !v.failed && std::time::Instant::now() < until {
+            // Paused, so the clock doesn't matter.
+            v.tick(0.0);
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        v.shown.clone()
     }
 }
 

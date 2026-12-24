@@ -5,7 +5,7 @@
 //! latch run <flow.latch> [--frames N] [--fps F] [--seed N] [--only id,id] [--allow-missing]
 //!                         [--realtime] [--connections <file>] [--serial <port>] [--ble <device>]
 //!                         [--stream-deck <serial|model|any>] [--assets <dir>] [--out <dir>]
-//!                         [--pick <node>=<path>] [--png <dir>] [--wav <file>]
+//!                         [--pick <node>=<path>] [--png <dir>] [--wav <file>] [--camera <file>]
 //!                         [--window [node,...]] [--fullscreen]
 //! ```
 //!
@@ -67,6 +67,11 @@
 //! Webcam nodes open the system's cameras in a `latch` built with `--features camera` (macOS
 //! only so far; the first open asks for camera access, and is refused until it's given). Without
 //! it they find none and say "Webcam access denied". Opening one waits for its first frame.
+//! `--camera <file>` makes every camera a video file instead, looping and muted, in any build: a
+//! kiosk, or a check with no camera. It implies `--realtime`.
+//!
+//! FFmpeg's nodes, Record Video and Video Player run on an `ffmpeg` binary: `runtime/ffmpeg/
+//! <platform>/` (bundled or fetched), else the PATH's. It needs libx264, libvpx and libopus.
 //!
 //! A `latch` built with `--features gpu` draws visual nodes on the GPU (Metal, Vulkan, GL or
 //! DX12), frame by frame or on the wall clock; without it they draw nothing, as after a lost
@@ -104,7 +109,7 @@ const USAGE: &str = "usage:
   latch run <flow.latch> [--nodes <dir>] [--frames N] [--fps F] [--seed N] [--only id,id] [--allow-missing]
                          [--realtime] [--connections <file>] [--serial <port>] [--ble <device>]
                          [--stream-deck <serial|model|any>] [--assets <dir>] [--out <dir>]
-                         [--pick <node>=<path>] [--png <dir>] [--wav <file>]
+                         [--pick <node>=<path>] [--png <dir>] [--wav <file>] [--camera <file>]
                          [--window [node,...]] [--fullscreen]";
 
 struct RunArgs {
@@ -127,6 +132,8 @@ struct RunArgs {
     png: Option<String>,
     /// `--wav`: what the master played, written as the run ends.
     wav: Option<String>,
+    /// `--camera`: a video file every camera plays instead.
+    camera: Option<std::path::PathBuf>,
     /// `--window`: the outputs shown (Main Output and Output Window ids; none for the flow's
     /// first Main Output).
     window: Option<Vec<String>>,
@@ -219,6 +226,7 @@ fn parse_run_args(rest: &[String]) -> Result<RunArgs, String> {
         picks: Vec::new(),
         png: None,
         wav: None,
+        camera: None,
         window: None,
         fullscreen: false,
     };
@@ -304,6 +312,14 @@ fn parse_run_args(rest: &[String]) -> Result<RunArgs, String> {
                     return Err("--wav needs a latch built to play audio (cargo build --features audio)".into());
                 }
                 out.wav = Some(value()?.clone());
+                out.realtime = true;
+            }
+            "--camera" => {
+                let file = std::path::PathBuf::from(value()?);
+                if !file.is_file() {
+                    return Err(format!("--camera {}: no such file", file.display()));
+                }
+                out.camera = Some(file);
                 out.realtime = true;
             }
             "--png" => {
@@ -443,7 +459,8 @@ fn prepare(
             .with_ai(Box::new(latch_host_ai::AiService::new(true)))
             .with_ffmpeg(Box::new(latch_host_media::ffmpeg::FfmpegService::new()))
             .with_recorder(Box::new(latch_host_media::record::Recorder::new()))
-            .with_videos(Box::new(latch_host_media::video::Videos::new()));
+            .with_videos(Box::new(latch_host_media::video::Videos::new()))
+            .with_camera_file(args.camera.clone());
         #[cfg(feature = "gpu")]
         let net = net.with_live2d(Box::new(latch_host_live2d::Live2dService::new()));
         #[cfg(feature = "ble")]
