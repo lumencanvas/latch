@@ -1,0 +1,47 @@
+name: cores
+
+# The libretro cores for the native Emulator host: native/build-cores.sh, each core pinned to a
+# commit, for macOS on Apple Silicon (12 and later), Linux x86_64 and Linux arm64 (a Raspberry Pi
+# kiosk). native/fetch-runtime.sh takes the artifacts from a run.
+#
+# Runs when this file or the script changes, or by hand.
+
+on:
+  push:
+    branches: [rust-rework]
+    paths: [.github/workflows/cores.yml, native/build-cores.sh]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.key }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - key: macos-arm64
+            os: macos-15
+          - key: linux-x86_64
+            os: ubuntu-22.04
+          - key: linux-arm64
+            os: ubuntu-22.04-arm
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: native/build-cores.sh
+          sparse-checkout-cone-mode: false
+      - name: Build
+        env:
+          MACOSX_DEPLOYMENT_TARGET: '12.0'
+        run: native/build-cores.sh "$RUNNER_TEMP/cores-work" retro-${{ matrix.key }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: retro-${{ matrix.key }}
+          path: retro-${{ matrix.key }}
+          retention-days: 90
+          if-no-files-found: error

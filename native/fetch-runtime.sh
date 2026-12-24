@@ -5,6 +5,7 @@
 #   native/fetch-runtime.sh mediapipe     libmediapipe only
 #   native/fetch-runtime.sh onnxruntime   ONNX Runtime only
 #   native/fetch-runtime.sh ffmpeg        FFmpeg only
+#   native/fetch-runtime.sh retro         the emulator's libretro cores only
 #
 # libmediapipe: MediaPipe's C task API (vision: face, hand, pose, gesture, holistic, object,
 # segmenters, image classifier and embedder; audio: classifier and embedder), built from source
@@ -30,6 +31,10 @@
 # native/build-ffmpeg.sh's build from a run of .github/workflows/ffmpeg.yml (an artifact, as
 # libmediapipe's). To runtime/ffmpeg/<platform>/ with its licence. Without it, latch-host-media
 # uses the PATH's ffmpeg.
+#
+# The emulator's libretro cores (latch-host-retro): native/build-cores.sh's builds from a run of
+# .github/workflows/cores.yml, for macOS arm64, Linux x86_64 and Linux arm64, each file pinned by
+# its sum. To runtime/retro/<platform>/.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -213,10 +218,50 @@ fetch_ffmpeg_mac() {
   echo "fetch-runtime: $dest ($(head -1 "$dest/VERSION"))"
 }
 
+# The cores' run of cores.yml (its artifacts are kept 90 days), and each platform's sums.
+RETRO_RUN=
+RETRO_SUMS_macos_arm64=
+RETRO_SUMS_linux_x86_64=
+RETRO_SUMS_linux_arm64=
+
+fetch_retro() {
+  local platform
+  case "$(uname -s)-$(uname -m)" in
+    Darwin-arm64) platform=macos-arm64 ;;
+    Linux-x86_64) platform=linux-x86_64 ;;
+    Linux-aarch64 | Linux-arm64) platform=linux-arm64 ;;
+    *)
+      echo "fetch-runtime: no libretro cores built for $(uname -s) $(uname -m) yet: native/build-cores.sh builds them" >&2
+      return 1 ;;
+  esac
+  local var="RETRO_SUMS_${platform//-/_}"
+  local sums="${!var}"
+  if [ -z "$RETRO_RUN" ] || [ -z "$sums" ]; then
+    echo "fetch-runtime: no libretro cores pinned for $platform yet: native/build-cores.sh builds them" >&2
+    return 1
+  fi
+  local dest=runtime/retro/$platform tmp
+  tmp=$(mktemp -d)
+  echo "fetch-runtime: retro-$platform from run $RETRO_RUN"
+  gh run download "$RETRO_RUN" -R lumencanvas/latch -n "retro-$platform" -D "$tmp"
+  echo "$sums" | while read -r sum file; do
+    if [ "$(sha256 "$tmp/$file")" != "$sum" ]; then
+      echo "fetch-runtime: $file isn't the pinned $sum" >&2
+      exit 1
+    fi
+  done
+  rm -rf "$dest"
+  mkdir -p "$(dirname "$dest")"
+  mv "$tmp" "$dest"
+  chmod 755 "$dest"
+  echo "fetch-runtime: $dest ($(wc -l < "$dest/VERSION" | tr -d ' ') cores)"
+}
+
 case "$WHAT" in
   mediapipe) fetch_mediapipe ;;
   onnxruntime) fetch_onnxruntime ;;
   ffmpeg) fetch_ffmpeg ;;
-  all) fetch_mediapipe; fetch_onnxruntime; fetch_ffmpeg ;;
-  *) echo "fetch-runtime: mediapipe, onnxruntime, ffmpeg or all, not $WHAT" >&2; exit 1 ;;
+  retro) fetch_retro ;;
+  all) fetch_mediapipe; fetch_onnxruntime; fetch_ffmpeg; fetch_retro ;;
+  *) echo "fetch-runtime: mediapipe, onnxruntime, ffmpeg, retro or all, not $WHAT" >&2; exit 1 ;;
 esac

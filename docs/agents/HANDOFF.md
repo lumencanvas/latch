@@ -62,9 +62,17 @@ Commits 88ddf4c4 to ec9718c2.
   build). macOS gives a fix only to an app: run bare from a terminal it's refused with no prompt,
   even with an embedded Info.plist. `native/bundle-macos.sh` makes "LATCH Runner.app" for that
   (located in 2.1 s, 64 m). Windows and Linux have only `--position` so far.
+- **The emulator** (32e2a693): `latch-host-retro`, a libretro frontend written on libretro.h's
+  ABI, each game in a helper process (`latch __retro`, the same binary) so a crashing core can't
+  take the flow down. The picture is a camera-like stream, and the sound plays through the graph.
+  The ROM is the node's library asset, or `--pick <node>=<rom>` (loaded at once). The core is
+  EmulatorJS's default for the system. Checked with a NES ROM assembled in the test (red, green
+  on A, 440 Hz) on fceumm built from its pinned commit, through the host test and live through
+  `latch run`. `native/build-cores.sh` and the cores workflow build the nine cores for macOS
+  arm64 and Linux x86_64/arm64; `fetch-runtime.sh retro` takes them once a run is pinned.
 
 **Open**: macOS FFmpeg on Intel; drift correction between the frame clock
-and the audio clock over long videos; then the screen's sound, xcap checked on macOS 13+, Windows and Linux, location on Windows and Linux, the emulator, Agent, and the hardware-bound items last.
+and the audio clock over long videos; then the screen's sound, xcap checked on macOS 13+, Windows and Linux, location on Windows and Linux, the emulator's cores pinned (and Windows's), Agent, and the hardware-bound items last.
 
 ---
 
