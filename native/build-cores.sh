@@ -25,7 +25,7 @@ genesis_plus_gx|libretro/Genesis-Plus-GX|51348f65738b0c75f4b8b4488fbc67645e3769a
 smsplus|libretro/smsplus-gx|ebb3fe198834b655162aed6a58cba270ff3de508|.|Makefile.libretro|docs/license
 pcsx_rearmed|libretro/pcsx_rearmed|e18c57469424764a191275868fa292da5899cb42|.|Makefile.libretro|COPYING
 mednafen_pce|libretro/beetle-pce-libretro|974fe085a9842be2069afc95beaf469a90e9ae44|.|Makefile|COPYING
-stella2014|libretro/stella2014-libretro|7d1361e407e63f29e52892655069e5fb4096e691|.|Makefile|stella/License.txt
+stella2014|libretro/stella2014-libretro|7d1361e407e63f29e52892655069e5fb4096e691|.|Makefile|stella/license.txt
 "
 
 case "$(uname -s)" in
@@ -70,7 +70,10 @@ while IFS='|' read -r core repo commit dir makefile licence; do
       { tail -30 "$WORK/$core.log" >&2; exit 1; }
     lib=$(find "$src/build" -name "${core}_libretro.$EXT" | head -1)
   else
-    make -C "$src/$dir" -f "$makefile" -j"$JOBS" > "$WORK/$core.log" 2>&1 || { tail -30 "$WORK/$core.log" >&2; exit 1; }
+    # Beetle PCE's zlib 1.2.11 turns fdopen into NULL on a Mac, which newer SDKs' stdio.h declares.
+    cflags=
+    [ "$core" = mednafen_pce ] && [ "$EXT" = dylib ] && cflags=-Dfdopen=fdopen
+    CFLAGS="$cflags" make -C "$src/$dir" -f "$makefile" -j"$JOBS" > "$WORK/$core.log" 2>&1 || { tail -30 "$WORK/$core.log" >&2; exit 1; }
     lib="$src/$dir/${core}_libretro.$EXT"
   fi
   [ -n "$lib" ] && [ -f "$lib" ] || { echo "build-cores: $core made no ${core}_libretro.$EXT" >&2; exit 1; }
