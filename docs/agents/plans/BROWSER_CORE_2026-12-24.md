@@ -9,10 +9,11 @@ The browser app runs `latch-core`'s engine compiled to WebAssembly (`latch-wasm`
 owns the frame: run order, subflow expansion, wires and coercion, controls and overrides,
 triggers, error badges and events, special outputs, live edits. Each node runs on one side:
 
-- **In Rust**: nodes whose Rust executor needs no host service. That's about 150: math, logic,
-  string, timing, messaging (Send and Receive together, the only users of the bus), subflows,
-  code's counter, template, toggle and value delay, data but Store, and the input nodes that are
-  only controls (Constant, Keyboard, Knob, Slider, Textbox, XY Pad).
+- **In Rust**: nodes whose Rust executor needs no host service. That's 140
+  (`latch-wasm/src/nodes.rs`, `Core.types()`): math, logic, string, timing, messaging (Send and
+  Receive together, the only users of the bus), subflows, code's counter, template, toggle and
+  value delay, data but Store, and the input nodes that are only controls (Constant, Keyboard,
+  Knob, Slider, Textbox, XY Pad, Trigger, Clock).
 - **In TypeScript**: everything else, unchanged: WebGL and three.js, Tone.js and bellows,
   MediaPipe, Transformers.js, devices, the debug views, and every custom node. A browser has these
   services and the Rust build doesn't; its WebGL textures can't pass between renderers anyway
@@ -54,15 +55,44 @@ holds the frame exactly as it does in `ExecutionEngine`.
 
 ## 3. How it's checked
 
-- `latch-core`'s tests: a flow with a node made foreign and run by the test gives what it gives
-  run natively, with every engine path (rebuilds mid-frame, special outputs, errors).
-- The whole-flow recordings (`tests/unit/vectors/flows.test.ts`) run again with
-  `LATCH_ENGINE=hybrid`: every node's outputs and badge, every frame, must equal the TypeScript
-  engine's recording of the same flow. A node that behaves differently in Rust in the browser
-  (a host it reaches for) fails there and moves to TypeScript.
-- The app in Chrome (Claude in Chrome): a gallery flow with the core chosen.
+Status 2026-12-24: built, and every check below passes.
 
-## 4. Not in this step
+- `latch-nodes/tests/foreign.rs`: every native flow with math, logic and string made foreign and
+  run by the test's host gives, frame for frame, what it gives run natively (20+ flows, 1000+
+  foreign calls).
+- The whole-flow recordings (`tests/unit/vectors/flows.test.ts`) run again with
+  `LATCH_ENGINE=hybrid` (`npm run build:core` first, the recordings made by a run without it):
+  every node's outputs and badge, every frame, equal the TypeScript engine's recording of the same
+  flow, the recording's random draws handed out again. All 145 pass (the native flows and every
+  ported gallery flow). Numbers may drift by 1e-12 (relative, with an absolute floor), as the
+  native replay allows downstream of `libm`'s math: the core's `sin` is `libm`'s, not V8's.
+- `tests/unit/engine/hybrid-engine.test.ts`: a page node between Rust ones, the same object back
+  through Rust nodes, overrides both ways, a Rust node's button press, throws and soft errors, a
+  deferred node's late result, a custom node's defaults, and no core (the TypeScript engine).
+- The app in Chrome (Claude in Chrome), `?engine=rust`: Rule 110 Garden runs at 60 fps (its
+  L-system, cellular rhythm and metronome in Rust, bellows and the spectrum in TypeScript); an
+  octave edit mid-run reaches the sound (Monitor 293.66 → 587.33 Hz); Stop and Play again work.
+
+What the runs found, fixed:
+
+- The core's own nodes released overrides (a Scene Morph deleted) that the page hadn't been told
+  of when it pushed its overrides back: the journal is mirrored before every push, and a commit's
+  clear is journaled too.
+- The core re-ran the editor's subflow sync on every document it was given; the page's store
+  runs it only when its ports change. The core takes the page's flows as given
+  (`Engine::replace_graph`).
+
+Not in CI yet: building the core takes wasm-pack (about 2 minutes) and the comparison needs the
+recordings, so it would add a job to every push (Actions minutes, his call).
+
+## 4. Using it
+
+`npm run build:core`, then open the app with `?engine=rust`, or set
+`localStorage['latch.engine'] = 'rust'` (the console says `Running on the Rust core`). Without the
+build, or if the core fails to load, the app runs the TypeScript engine. A run started before the
+core loads stays on TypeScript until Stop.
+
+## 5. Not in this step
 
 The GPU nodes in Rust in the browser (wgpu on WebGPU would be a fourth renderer; textures can't
 pass), QuickJS nodes (the browser runs JavaScript itself), and the editor running without the

@@ -3,12 +3,14 @@ import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import App from './App.vue'
 import router from './router'
+import { useRustCoreIfAsked } from './engine/hybrid'
 
 // Styles
 import './assets/styles/base.css'
 import './assets/styles/components.css'
 
 export function bootApp(): void {
+  useRustCoreIfAsked()
   const app = createApp(App)
   app.use(createPinia())
   app.use(router)

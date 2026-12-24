@@ -1,0 +1,195 @@
+/**
+ * The browser app on the Rust core (engine/hybrid): the core runs its own node types and hands
+ * every other one to the page's executor, mid-frame. Needs the core built (`npm run build:core`);
+ * the whole-flow comparison is tests/unit/vectors/flows.test.ts with LATCH_ENGINE=hybrid.
+ */
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import fs from 'node:fs'
+import path from 'node:path'
+import { setActivePinia, createPinia } from 'pinia'
+import type { Node, Edge } from '@vue-flow/core'
+import type { ExecutionContext } from '@/engine/ExecutionEngine'
+import { HybridEngine, loadCore } from '@/engine/hybrid'
+import { useNodesStore, type NodeDefinition } from '@/stores/nodes'
+import { useRuntimeStore } from '@/stores/runtime'
+import { allNodes } from '@/registry'
+import { clearAllOverrides, getOverrides, setOverride } from '@/engine/overrides'
+import { press } from '@/engine/nodePresses'
+
+const WASM = path.resolve('src/renderer/engine/hybrid/pkg/core_bg.wasm')
+
+let n = 0
+const node = (id: string, nodeType: string, data: Record<string, unknown> = {}): Node =>
+  ({ id, type: 'custom', position: { x: 0, y: 0 }, data: { nodeType, ...data } }) as unknown as Node
+const edge = (source: string, sourceHandle: string, target: string, targetHandle: string): Edge =>
+  ({ id: `e${++n}`, source, sourceHandle, target, targetHandle }) as unknown as Edge
+const def = (id: string, inputs: NodeDefinition['inputs'], outputs: NodeDefinition['outputs'], controls: NodeDefinition['controls'] = []): NodeDefinition =>
+  ({ id, name: id, version: '1.0.0', category: 'custom', description: '', icon: 'circle', platforms: ['web'], inputs, outputs, controls }) as NodeDefinition
+
+class Texture {}
+
+describe.skipIf(!fs.existsSync(WASM))('the Rust core with the page\'s nodes', () => {
+  let engine: HybridEngine
+
+  beforeEach(async () => {
+    setActivePinia(createPinia())
+    const store = useNodesStore()
+    for (const d of allNodes) store.register(d)
+    engine = new HybridEngine(() => loadCore(fs.readFileSync(WASM)))
+    expect(await engine.ready).toBe(true)
+  })
+
+  afterEach(() => {
+    engine.stop()
+    engine.dispose()
+    clearAllOverrides()
+  })
+
+  it('runs a page node between two of its own, in run order, every frame', async () => {
+    useNodesStore().register(def('custom:double', [{ id: 'x', type: 'number', label: 'X' }], [{ id: 'y', type: 'number', label: 'Y' }]))
+    const seen: unknown[] = []
+    engine.registerExecutor('custom:double', (ctx: ExecutionContext) => {
+      seen.push([ctx.inputs.get('x'), ctx.frameCount, [...(ctx.connectedOutputs ?? [])]])
+      return new Map([['y', (ctx.inputs.get('x') as number) * 2]])
+    })
+    engine.updateGraph(
+      [node('a', 'constant', { value: 3 }), node('d', 'custom:double'), node('m', 'multiply')],
+      [edge('a', 'value', 'd', 'x'), edge('d', 'y', 'm', 'a'), edge('a', 'value', 'm', 'b')],
+    )
+    expect(engine.usingCore).toBe(true)
+    expect(engine.nativeTypes.has('multiply')).toBe(true)
+    await engine.executeFrame()
+    await engine.executeFrame()
+    expect(seen).toEqual([[3, 1, ['y']], [3, 2, ['y']]])
+    expect(engine.getOutputValue('m', 'result')).toBe(18)
+    expect(engine.getOutputValue('d', 'y')).toBe(6)
+    expect(useRuntimeStore().nodeMetrics.get('m')?.outputValues).toEqual({ result: 18 })
+  })
+
+  it('gives a page node what another gave, the same object, through its own nodes', async () => {
+    const store = useNodesStore()
+    store.register(def('custom:make', [], [{ id: 'tex', type: 'any', label: 'T' }, { id: 'list', type: 'any', label: 'L' }]))
+    store.register(def('custom:take', [{ id: 'tex', type: 'any', label: 'T' }, { id: 'list', type: 'any', label: 'L' }], []))
+    const tex = new Texture()
+    const list = [1, { two: 2 }]
+    const got: unknown[] = []
+    engine.registerExecutor('custom:make', () => new Map<string, unknown>([['tex', tex], ['list', list]]))
+    engine.registerExecutor('custom:take', (ctx: ExecutionContext) => {
+      got.push(ctx.inputs.get('tex'), ctx.inputs.get('list'))
+      return new Map()
+    })
+    // Coalesce (Rust) passes each on.
+    engine.updateGraph(
+      [node('mk', 'custom:make'), node('c1', 'coalesce'), node('c2', 'coalesce'), node('tk', 'custom:take')],
+      [edge('mk', 'tex', 'c1', 'a'), edge('mk', 'list', 'c2', 'a'), edge('c1', 'result', 'tk', 'tex'), edge('c2', 'result', 'tk', 'list')],
+    )
+    for (let i = 0; i < 3; i++) await engine.executeFrame()
+    expect(got).toHaveLength(6)
+    for (let i = 0; i < 6; i += 2) {
+      expect(got[i]).toBe(tex)
+      expect(got[i + 1]).toBe(list)
+    }
+    expect(engine.getOutputValue('c1', 'result')).toBe(tex)
+  })
+
+  it('takes the page\'s overrides, and gives the page its own nodes\' button presses', async () => {
+    engine.updateGraph([node('a', 'constant', { value: 1 }), node('tl', 'timeline')], [])
+    await engine.executeFrame()
+    expect(engine.getOutputValue('a', 'value')).toBe(1)
+    setOverride('a', 'value', 7)
+    await engine.executeFrame()
+    expect(engine.getOutputValue('a', 'value')).toBe(7)
+    clearAllOverrides()
+    await engine.executeFrame()
+    expect(engine.getOutputValue('a', 'value')).toBe(1)
+    // Timeline's Stop and Restart buttons (Rust): pressed on the page, taken by the core's node.
+    press('tl', 'stop')
+    await engine.executeFrame()
+    expect(engine.getOutputValue('tl', 'playing')).toBe(false)
+    press('tl', 'restart')
+    await engine.executeFrame()
+    expect(engine.getOutputValue('tl', 'playing')).toBe(true)
+  })
+
+  it('mirrors what its own nodes do to overrides (Scene Morph) and drops them with the node', async () => {
+    // A page node sets an override on a Rust node; the Rust node sees it the same frame.
+    useNodesStore().register(def('custom:knob', [], []))
+    engine.registerExecutor('custom:knob', () => {
+      setOverride('a', 'value', 42)
+      return new Map()
+    })
+    engine.updateGraph([node('k', 'custom:knob'), node('a', 'constant', { value: 1 })], [])
+    await engine.executeFrame()
+    expect(engine.getOutputValue('a', 'value')).toBe(42)
+    expect(getOverrides('a')?.get('value')).toBe(42)
+  })
+
+  it('shows a page node\'s throw and soft error as the TypeScript engine does', async () => {
+    const store = useNodesStore()
+    store.register(def('custom:boom', [], [{ id: 'v', type: 'number', label: 'V' }]))
+    store.register(def('custom:soft', [], [{ id: 'error', type: 'string', label: 'E' }]))
+    engine.registerExecutor('custom:boom', () => {
+      throw new Error('no luck')
+    })
+    engine.registerExecutor('custom:soft', () => new Map([['error', 'not loaded']]))
+    engine.updateGraph([node('b', 'custom:boom'), node('s', 'custom:soft'), node('j', 'json-parse', { path: '' }), node('t', 'constant')], [])
+    await engine.executeFrame()
+    const runtime = useRuntimeStore()
+    expect(runtime.nodeMetrics.get('b')?.lastError).toBe('no luck')
+    expect(runtime.errors.some((e) => e.nodeId === 'b' && e.message === 'no luck')).toBe(true)
+    expect(runtime.nodeMetrics.get('s')?.lastError).toBe('not loaded')
+    expect(runtime.nodeMetrics.get('t')?.lastError ?? null).toBeNull()
+  })
+
+  it('serves a deferred page node\'s last outputs until its result lands, then passes it on', async () => {
+    const store = useNodesStore()
+    store.register(def('custom:slow', [], [{ id: 'v', type: 'number', label: 'V' }]))
+    store.register(def('custom:rec', [{ id: 'v', type: 'any', label: 'V' }], []))
+    let resolve: (m: Map<string, unknown>) => void = () => {}
+    let calls = 0
+    engine.registerExecutor('custom:slow', () => {
+      calls++
+      return new Promise<Map<string, unknown>>((r) => { resolve = r })
+    }, { deferred: true })
+    const seen: unknown[] = []
+    engine.registerExecutor('custom:rec', (ctx: ExecutionContext) => {
+      seen.push(ctx.inputs.get('v'))
+      return new Map()
+    })
+    // Through Coalesce (Rust): the core has the late result too.
+    engine.updateGraph([node('sl', 'custom:slow'), node('c', 'coalesce'), node('r', 'custom:rec')], [edge('sl', 'v', 'c', 'a'), edge('c', 'result', 'r', 'v')])
+    await engine.executeFrame()
+    await engine.executeFrame()
+    expect(calls).toBe(1)
+    resolve(new Map([['v', 5]]))
+    for (let i = 0; i < 4; i++) await Promise.resolve()
+    expect(engine.getOutputValue('sl', 'v')).toBe(5)
+    await engine.executeFrame()
+    // Coalesce of nothing is null, as in TypeScript.
+    expect(seen).toEqual([null, null, 5])
+    expect(calls).toBe(2)
+  })
+
+  it('gives a custom node its definition\'s defaults', async () => {
+    useNodesStore().register(def('custom:tuned', [], [{ id: 'v', type: 'number', label: 'V' }], [{ id: 'gain', type: 'number', label: 'Gain', default: 3 }]))
+    const gains: unknown[] = []
+    engine.registerExecutor('custom:tuned', (ctx: ExecutionContext) => {
+      gains.push(ctx.controls.get('gain'))
+      return new Map([['v', 1]])
+    })
+    engine.updateGraph([node('t', 'custom:tuned'), node('u', 'custom:tuned', { gain: 9 })], [])
+    await engine.executeFrame()
+    expect(gains).toEqual([3, 9])
+  })
+
+  it('is the TypeScript engine while there is no core', async () => {
+    const plain = new HybridEngine(async () => null)
+    expect(await plain.ready).toBe(false)
+    plain.updateGraph([node('a', 'constant', { value: 4 })], [])
+    plain.registerExecutor('constant', (ctx: ExecutionContext) => new Map([['value', ctx.controls.get('value')]]))
+    await plain.executeFrame()
+    expect(plain.usingCore).toBe(false)
+    expect(plain.getOutputValue('a', 'value')).toBe(4)
+    vi.restoreAllMocks()
+  })
+})

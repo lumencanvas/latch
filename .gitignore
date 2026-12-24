@@ -59,3 +59,5 @@ native/runtime/
 
 # cargo-mutants runs
 native/mutants.out*/
+# The Rust core built for the browser app (npm run build:core)
+src/renderer/engine/hybrid/pkg/

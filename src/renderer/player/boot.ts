@@ -45,12 +45,14 @@ export async function bootPlayer(): Promise<void> {
     showProblem(e instanceof PayloadError ? e.message : 'This link could not be read.')
     return
   }
-  const [{ createApp }, { createPinia }, { default: PlayerApp }] = await Promise.all([
+  const [{ createApp }, { createPinia }, { default: PlayerApp }, { useRustCoreIfAsked }] = await Promise.all([
     import('vue'),
     import('pinia'),
     import('./PlayerApp.vue'),
+    import('@/engine/hybrid'),
     import('../assets/styles/base.css'),
     import('../assets/styles/components.css'),
   ])
+  useRustCoreIfAsked()
   createApp(PlayerApp, { json }).use(createPinia()).mount('#app')
 }

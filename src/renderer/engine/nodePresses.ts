@@ -24,3 +24,10 @@ export function takePress(nodeId: string, name: string): boolean {
   s.delete(name)
   return true
 }
+
+/** The nodes with a press waiting (the browser's Rust core takes its own nodes' presses). */
+export function pressedNodes(): string[] {
+  const out: string[] = []
+  for (const [id, s] of presses.entries()) if (s.size) out.push(id)
+  return out
+}

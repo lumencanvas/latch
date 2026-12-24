@@ -40,6 +40,7 @@ import '@/registry/components'
 import { allNodes } from '@/registry'
 import { nodeSpecs } from '@/registry/nodeRegistry'
 import { ExecutionEngine } from '@/engine/ExecutionEngine'
+import { HybridEngine, loadCore } from '@/engine/hybrid'
 import { builtinExecutors } from '@/engine/executors'
 import { collectedLifecycles } from '@/engine/nodeState'
 import { useNodesStore } from '@/stores/nodes'
@@ -307,6 +308,55 @@ vi.mock('@/services/flowOfNode', async (importOriginal) => {
 })
 
 const dir = process.env.LATCH_VECTORS
+/**
+ * LATCH_ENGINE=hybrid: run each flow on the browser's Rust core (engine/hybrid, `npm run
+ * build:core` first) with the page's nodes beside it, and compare every frame with the TypeScript
+ * engine's recording in `_flows/<name>.json` (made by a run without it), its random draws replayed.
+ */
+const hybrid = process.env.LATCH_ENGINE === 'hybrid'
+/**
+ * The Rust core's math is the `libm` crate's, not V8's: a sine can land a few ulps away, and what
+ * it reaches shows the drift. The native replay allows it downstream of those nodes (DRIFT,
+ * latch-nodes tests/common); here it's allowed anywhere, in numbers and in numbers in text, and
+ * near zero as an absolute DRIFT.
+ */
+const DRIFT = 1e-12
+const NUMBER_IN_TEXT = /-?\d+(?:\.\d+)?(?:e[+-]?\d+)?/gi
+function closeNumbers(a: number, b: number): boolean {
+  if (Object.is(a, b)) return true
+  if (a === 0 || b === 0 || !Number.isFinite(a) || !Number.isFinite(b)) return false
+  // Relative, with a floor: a quaternion's near-zero part carries its neighbours' absolute drift.
+  return Math.abs(a - b) <= DRIFT * Math.max(Math.abs(a), Math.abs(b), 1)
+}
+/** Where two recorded values first differ: a path and both values, short. */
+function firstDiff(a: unknown, b: unknown, at = ''): string | null {
+  if (sameWithin(a, b)) return null
+  if (a && b && typeof a === 'object' && typeof b === 'object') {
+    const keys = [...new Set([...Object.keys(a), ...Object.keys(b)])]
+    for (const k of keys) {
+      const d = firstDiff((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k], `${at}.${k}`)
+      if (d) return d
+    }
+    return `${at}: key order ${JSON.stringify(Object.keys(a)).slice(0, 120)} → ${JSON.stringify(Object.keys(b)).slice(0, 120)}`
+  }
+  return `${at}: ${JSON.stringify(a)?.slice(0, 160)} → ${JSON.stringify(b)?.slice(0, 160)}`
+}
+/** Equal as the recording has it, numbers within DRIFT. */
+function sameWithin(a: unknown, b: unknown): boolean {
+  if (typeof a === 'number' && typeof b === 'number') return closeNumbers(a, b)
+  if (typeof a === 'string' && typeof b === 'string') {
+    if (a === b) return true
+    const [na, nb] = [a.match(NUMBER_IN_TEXT) ?? [], b.match(NUMBER_IN_TEXT) ?? []]
+    return na.length === nb.length && a.replace(NUMBER_IN_TEXT, '#') === b.replace(NUMBER_IN_TEXT, '#') && na.every((x, i) => closeNumbers(Number(x), Number(nb[i])))
+  }
+  if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((x, i) => sameWithin(x, b[i]))
+  if (a && b && typeof a === 'object' && typeof b === 'object' && !Array.isArray(a) && !Array.isArray(b)) {
+    const [ka, kb] = [Object.keys(a), Object.keys(b)]
+    return ka.length === kb.length && ka.every((k, i) => k === kb[i] && sameWithin((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]))
+  }
+  return a === b
+}
+const CORE_WASM = path.resolve('src/renderer/engine/hybrid/pkg/core_bg.wasm')
 const recorder = (globalThis as { __latchVectors?: { wants(id: string): boolean } }).__latchVectors
 
 const FRAMES = 120
@@ -462,6 +512,10 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
   // FFmpeg's core is the app's to fetch: a URL at once, as the stories have it.
   beforeAll(() => __setCoreFetchForTest(async () => 'blob:core'))
   it.each(flowsToRecord())('$name', async ({ name, source, doc, frames: frameCount }) => {
+    const recordedFile = path.join(dir!, '_flows', `${name}.json`)
+    if (hybrid && !fs.existsSync(recordedFile)) return
+    const recording = hybrid ? (JSON.parse(fs.readFileSync(recordedFile, 'utf8')) as FlowVectorFile) : null
+    const mismatches: string[] = []
     setActivePinia(createPinia())
     const store = useNodesStore()
     for (const d of allNodes) store.register(d)
@@ -530,9 +584,12 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
     // the same numbers. three.js's uuid draws aren't a node's (vectorRecorder.ts).
     const random = Math.random
     let draws: number[] = []
+    /** The recording's draws for this frame, handed out again (LATCH_ENGINE=hybrid). */
+    let replayDraws: number[] = []
     const randomSpy = vi.spyOn(Math, 'random').mockImplementation(() => {
-      const d = random()
-      if (!host.quiet && !fromThreeUuid(8)) draws.push(d)
+      if (host.quiet || fromThreeUuid(8)) return random()
+      const d = replayDraws.shift() ?? random()
+      draws.push(d)
       return d
     })
     // A restart step calls start(), which would schedule the requestAnimationFrame loop.
@@ -567,7 +624,8 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
       )
       return p
     }) as unknown as typeof db.store.get)
-    const engine = new ExecutionEngine()
+    const engine = hybrid ? new HybridEngine(() => loadCore(fs.readFileSync(CORE_WASM))) : new ExecutionEngine()
+    if (engine instanceof HybridEngine && !(await engine.ready)) throw new Error('the Rust core is not built: npm run build:core')
     engine.setSubflowResolver(resolve)
     const runtime = useRuntimeStore()
     const flowsStore = useFlowsStore()
@@ -625,6 +683,7 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
       for (let f = 0; f < frameCount; f++) {
         clock += STEPS[f % STEPS.length]
         draws = []
+        replayDraws = [...(recording?.frames[f]?.random ?? [])]
         const script = applyScript(doc.testScript, f, {
           restart: () => {
             engine.stop()
@@ -692,6 +751,19 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
           const e = runtime.getNodeMetrics(id)?.lastError
           if (e != null) errors[id] = e
         }
+        if (recording) {
+          const want = recording.frames[f]
+          for (const id of recorded) {
+            if (mismatches.length >= 8) break
+            const got = JSON.stringify(outputs[id])
+            const was = JSON.stringify(want?.outputs[id] ?? null)
+            const diff = got === was ? null : firstDiff(JSON.parse(was), JSON.parse(got ?? 'null'))
+            if (diff) mismatches.push(`frame ${f} ${id} (${flow.nodes.find((n) => n.id === id)?.data?.nodeType ?? 'inner'}) ${diff}`)
+            else if (!sameWithin(want?.errors?.[id] ?? null, errors[id] ?? null)) mismatches.push(`frame ${f} ${id}: error ${want?.errors?.[id]} → ${errors[id]}`)
+          }
+          if (draws.length !== (want?.random?.length ?? 0)) mismatches.push(`frame ${f}: ${want?.random?.length ?? 0} draws → ${draws.length}`)
+          continue
+        }
         frames.push({
           now: clock,
           outputs,
@@ -701,6 +773,10 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
           ...(settled !== storeSettledRecorded ? { storeSettled: settled } : {}),
         })
         storeSettledRecorded = settled
+      }
+      if (recording) {
+        if (mismatches.length) throw new Error(`${name} on the Rust core differs from its recording:\n${mismatches.join('\n')}`)
+        return
       }
       const out = path.join(dir!, '_flows')
       fs.mkdirSync(out, { recursive: true })
@@ -715,6 +791,7 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
       unwatch()
       unwatchPorts()
       engine.stop()
+      if (engine instanceof HybridEngine) engine.dispose()
       // The next flow runs on a fresh page, as each native replay's engine is new: the marks this
       // Stop left (the AI and OpenCV modules' disposed nodes, which only Play clears) go with it,
       // or a node of the same id there would drop every answer it gets.

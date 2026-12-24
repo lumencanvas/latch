@@ -6,6 +6,38 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-24: The Rust core runs in the browser app, TypeScript nodes beside it (branch `rust-rework`)
+
+He asked for the Rust core in the browser app too, with TypeScript nodes (built-in, custom, a
+mix) still working. Plan, checks and what they found: docs/agents/plans/BROWSER_CORE_2026-12-24.md.
+
+- **`latch-core`**: the frame can stop at a *foreign* node (a type the host runs) and wait for
+  its result: `begin_frame`, `resume` (the next foreign node's `Call`), `give`/`skip`,
+  `end_frame`, `late` (a deferred result). A journal tells the host what the engine's own nodes
+  did to overrides and what they threw. `frame()` runs the same steps straight through, so
+  native runs are unchanged (vectors, flows and the new `foreign` test all pass).
+  `Engine::replace_graph` takes an editor's flows as given (its store already synced them).
+- **`latch-wasm`** (wasm-bindgen, 2.2 MB release): the engine with 140 node types that need no host
+  (math, logic, string, timing, messaging, subflows, data but Store, the control-only inputs),
+  the page's clock, time zone, locale and `Math.random`, and a value bridge. Plain data converts;
+  anything else crosses as `handle:js#<n>` and comes back as the same object, and a value a TS
+  node gives comes back to a TS node `===` itself. `npm run build:core` builds it into
+  `src/renderer/engine/hybrid/pkg/` (gitignored).
+- **`HybridEngine`** (`src/renderer/engine/hybrid/`) extends `ExecutionEngine`: the core drives
+  the frame and calls back for each TS node, which runs through the same `callExecutor` the TS
+  engine uses (`executeNode` was split for this; behaviour unchanged, 185 engine tests pass).
+  Outputs, badges, the errors log, overrides and node data are mirrored where the editor reads
+  them. Opt-in: `?engine=rust` or `localStorage['latch.engine'] = 'rust'`; without the build it's
+  the TS engine.
+- **Checked**: all 145 whole-flow recordings run on the hybrid engine and match the TS engine's
+  frame for frame (`LATCH_ENGINE=hybrid`, drift ≤ 1e-12 from `libm`'s sine); a unit test of the
+  bridge and the mirroring; Rule 110 Garden in Chrome at 60 fps, a live edit reaching the sound.
+- **Open**: CI for it (wasm-pack plus the recordings would be a job per push; his call on
+  minutes); making it the default; the rest of the Rust nodes (GPU, audio, AI) stay TypeScript in
+  the browser, by design.
+
+---
+
 ## 2026-12-24: FFmpeg, recording, video and its sound run natively (branch `rust-rework`)
 
 FFmpeg's nodes, Record Video, Record Audio and Video Player run in `latch run` through
