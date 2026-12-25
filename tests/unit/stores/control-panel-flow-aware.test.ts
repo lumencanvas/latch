@@ -109,7 +109,9 @@ describe('two flows holding the same node id', () => {
     flows.setActiveFlow(B.id)
     cp.exposeControl(n, 'value', 'In B')
     flows.setActiveFlow(A.id)
-    expect(usePresetsStore().saveScene('A scene')!.values).toEqual({})
+    // A's Slider is a tile, so a scene holds its value; B's exposed entry for the same id isn't A's.
+    expect(usePresetsStore().sceneControls()).toEqual([{ nodeId: n, controlId: 'value' }])
+    expect(usePresetsStore().saveScene('A scene')!.values).toEqual({ [n]: { value: 0.25 } })
   })
 
   it('saved entries carry no flow id (the flow they are saved in says it)', () => {
