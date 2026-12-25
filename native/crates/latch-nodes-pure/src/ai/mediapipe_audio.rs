@@ -172,7 +172,7 @@ const MUSIC_CATEGORIES: &[&str] = &[
     "music for children",
     "new-age music",
     "vocal music",
-    "a]capella",
+    "a capella",
     "music of africa",
     "afrobeat",
     "christian music",
@@ -288,6 +288,9 @@ pub struct AiModule {
     /// Classifications not answered yet. They aren't the cache's: one asked before a Stop lands
     /// after it.
     asked: Vec<Asked>,
+    /// `disposedNodes`: nodes stopped or deleted, whose answers still landing are dropped (until
+    /// Play clears it).
+    disposed: HashSet<String>,
 }
 
 impl AiModule {
@@ -344,6 +347,12 @@ impl AiModule {
                 continue;
             };
             let id = asked.node;
+            // `isNodeDisposed`: stopped while the model loaded or classified, the cache was
+            // cleared; keep it that way (the pending operation still ends).
+            if self.disposed.contains(&id) {
+                self.pending.remove(&id);
+                continue;
+            }
             match answer {
                 Ok(Some(all)) if !all.is_empty() => {
                     self.errors.remove(&id);
@@ -401,8 +410,23 @@ impl Shared for AiModule {
         self.settle(net);
     }
 
-    /// `disposeAllAINodes`: every capture let go of, the cache and pending operations cleared.
+    /// `resetAINodeDisposal`: the nodes work again after Play.
+    fn on_start(&mut self) {
+        self.disposed.clear();
+    }
+
+    /// `disposeAllAINodes`: every node that kept something marked disposed, every capture let go
+    /// of, the cache and pending operations cleared.
     fn dispose_all(&mut self, net: &mut dyn Net) {
+        let node = |key: &String| key.split(':').next().unwrap_or(key).to_owned();
+        let marked: Vec<String> = (self.values.keys().map(node))
+            .chain(self.summaries.keys().cloned())
+            .chain(self.errors.keys().cloned())
+            .chain(self.failed.keys().cloned())
+            .chain(self.pending.iter().cloned())
+            .chain(self.classifiers.iter().map(|(id, _)| id.clone()))
+            .collect();
+        self.disposed.extend(marked);
         for (_, state) in &mut self.classifiers {
             state.service.disconnect(net);
         }
@@ -417,6 +441,19 @@ impl Shared for AiModule {
     /// `gcAIState`: what removed nodes kept. A cache key's node is the key up to its first colon.
     fn gc(&mut self, valid: &dyn Fn(&str) -> bool, net: &mut dyn Net) {
         let keyed = |id: &String| valid(id.split(':').next().unwrap_or(id));
+        // `gcAIState` marks what a removed node kept in the cache, its pending operation and its
+        // capture.
+        let node = |key: &String| key.split(':').next().unwrap_or(key).to_owned();
+        let gone: Vec<String> = (self.values.keys().map(node))
+            .chain(self.summaries.keys().cloned())
+            .chain(self.errors.keys().cloned())
+            .chain(self.failed.keys().cloned())
+            .chain(self.pending.iter().cloned())
+            .chain(self.classifiers.iter().map(|(id, _)| id.clone()))
+            .filter(|id| !valid(id))
+            .collect();
+        self.disposed.extend(gone);
+        self.disposed.retain(|id| !valid(id));
         self.values.retain(|key, _| keyed(key));
         self.summaries.retain(|id, _| keyed(id));
         self.errors.retain(|id, _| keyed(id));
@@ -506,6 +543,97 @@ mod tests {
 
     fn cats(list: &[(&str, f64)]) -> Vec<AudioCategory> {
         list.iter().map(|(n, s)| AudioCategory { name: (*n).into(), score: *s }).collect()
+    }
+
+    /// The audio service's answers, by ticket; nothing else.
+    #[derive(Default)]
+    struct Answers(HashMap<Ticket, Result<Option<Vec<AudioCategory>>, String>>);
+
+    impl Net for Answers {
+        fn connection(&mut self, _: &str) -> Option<&mut dyn latch_core::net::Connection> {
+            None
+        }
+        fn listener_connection(
+            &mut self,
+            _: latch_core::net::Listener,
+        ) -> Option<&mut dyn latch_core::net::Connection> {
+            None
+        }
+        fn take(&mut self, _: latch_core::net::Listener) -> Vec<latch_core::net::Message> {
+            Vec::new()
+        }
+        fn unlisten(&mut self, _: latch_core::net::Listener) {}
+        fn settled(&mut self, _: Ticket) -> Option<latch_core::net::Settled> {
+            None
+        }
+        fn fetch(&mut self, _: latch_core::net::Request) -> Ticket {
+            0
+        }
+        fn fetched(&mut self, _: Ticket) -> Option<latch_core::net::Fetched> {
+            None
+        }
+        fn cancel(&mut self, _: Ticket) {}
+        fn answered(&mut self, _: Ticket) -> Option<Result<Value, String>> {
+            None
+        }
+        fn socket_open(&mut self, _: &str, _: Option<&str>) -> Ticket {
+            0
+        }
+        fn socket_events(&mut self, _: Ticket) -> Vec<latch_core::net::SocketEvent> {
+            Vec::new()
+        }
+        fn socket_send(&mut self, _: Ticket, _: &[u8]) {}
+        fn socket_close(&mut self, _: Ticket) {}
+        fn store_get(&mut self, _: &str) -> Ticket {
+            0
+        }
+        fn store_got(&mut self, _: Ticket) -> Option<latch_core::net::StoreRead> {
+            None
+        }
+        fn store_put(&mut self, _: &str, _: &Value) {}
+        fn store_delete(&mut self, _: &str) {}
+        fn mp_audio_answer(&mut self, ticket: Ticket) -> Option<Result<Option<Vec<AudioCategory>>, String>> {
+            self.0.remove(&ticket)
+        }
+    }
+
+    fn ask(ai: &mut AiModule, node: &str, ticket: Ticket) {
+        ai.pending.insert(node.into());
+        ai.asked.push(Asked { node: node.into(), ticket, max_results: Value::Num(3.0), threshold: Value::Num(0.3) });
+    }
+
+    /// The browser's Stop and Play are apart: what lands between them is dropped, as
+    /// `isNodeDisposed` drops it (a recording can't show this; its Stop and Play are one step).
+    #[test]
+    fn an_answer_landing_between_stop_and_play_is_dropped() {
+        let (mut ai, mut net) = (AiModule::default(), Answers::default());
+        ask(&mut ai, "ac", 1);
+        ask(&mut ai, "other", 2);
+        ai.dispose_all(&mut net);
+        net.0.insert(1, Ok(Some(cats(&[("Music", 0.9)]))));
+        net.0.insert(2, Err("Failed to fetch".into()));
+        ai.settle(&mut net);
+        assert!(ai.summaries.is_empty() && ai.errors.is_empty() && ai.pending.is_empty());
+        // After Play the node's answers count again.
+        ai.on_start();
+        ask(&mut ai, "ac", 3);
+        net.0.insert(3, Ok(Some(cats(&[("Music", 0.9)]))));
+        ai.settle(&mut net);
+        assert!(ai.summaries["ac"].is_music);
+        // A deleted node's answer is dropped too; the others' aren't.
+        ask(&mut ai, "ac", 4);
+        ask(&mut ai, "kept", 5);
+        ai.gc(&|id| id == "kept", &mut net);
+        net.0.insert(4, Err("late".into()));
+        net.0.insert(5, Err("Failed to fetch".into()));
+        ai.settle(&mut net);
+        assert_eq!(ai.errors.keys().collect::<Vec<_>>(), ["kept"]);
+    }
+
+    #[test]
+    fn a_capella_is_music() {
+        let s = summarize(&cats(&[("A capella", 0.9)]), &Value::Num(3.0), &Value::Num(0.3));
+        assert!(s.is_music && !s.is_speech);
     }
 
     #[test]
