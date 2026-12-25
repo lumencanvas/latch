@@ -27,7 +27,7 @@ const INIT: [&str; 4] = ["auth as developer", "accept", "audio stop", "motors st
 const PACE_MS: f64 = 32.0;
 const PULSE_MS: f64 = 180.0;
 const SLEEP_MS: f64 = 30.0;
-const NOT_PAIRED: &str = "Buzz not paired — open \"Add Bluetooth Device\" and connect it";
+const NOT_PAIRED: &str = "The Buzz isn't paired — press Pair device… (or open \"Add Bluetooth Device\") and choose it";
 const NO_DEVICE: &str = "No device — click \"Pair device…\" to connect a Buzz";
 
 // ── Protocol ────────────────────────────────────────────────────────────────────────────────────

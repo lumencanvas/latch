@@ -33,7 +33,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 const CHUNK: usize = 100;
 /// Longest a cat printer may hold a print paused before it's given up on.
 const MAX_PAUSE_MS: f64 = 16_000.0;
-const NOT_PAIRED: &str = "Printer not paired — open \"Add Bluetooth Device\" and connect it";
+const NOT_PAIRED: &str =
+    "The printer isn't paired — press Pair device… (or open \"Add Bluetooth Device\") and choose it";
 const NO_DEVICE: &str = "No device — click \"Pair device…\" to connect a printer";
 const UNSUPPORTED: &str = "Web Bluetooth needs Chrome/Edge or the desktop app";
 

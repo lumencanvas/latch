@@ -30,7 +30,8 @@ const FS: f64 = 256.0;
 const RING: usize = 768;
 const CLENCH_WARMUP: u32 = 256;
 const BANDS_INTERVAL_MS: f64 = 200.0;
-const NOT_PAIRED: &str = "Muse not paired — open \"Add Bluetooth Device\" and connect the headband";
+const NOT_PAIRED: &str =
+    "The Muse headband isn't paired — press Pair device… (or open \"Add Bluetooth Device\") and choose it";
 const NO_DEVICE: &str = "No device — click \"Pair device…\" to connect a Muse";
 const UNSUPPORTED: &str = "Web Bluetooth needs Chrome/Edge or the desktop app";
 
