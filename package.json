@@ -35,7 +35,7 @@
     "test:soak": "SOAK_MINUTES=60 NODE_OPTIONS=--expose-gc vitest run tests/unit/soak"
   },
   "dependencies": {
-    "@clasp-to/core": "^4.3.2",
+    "@clasp-to/core": "^4.4.0",
     "@dimforge/rapier3d-compat": "0.21.0",
     "@elgato-stream-deck/webhid": "^7.9.0",
     "@ffmpeg/ffmpeg": "^0.12.15",
