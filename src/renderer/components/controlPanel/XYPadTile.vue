@@ -6,7 +6,14 @@
  */
 import { ref, watch, onMounted, onUnmounted } from 'vue'
 
-const props = defineProps<{ label: string; x: number; y: number; editMode: boolean }>()
+const props = defineProps<{
+  label: string
+  x: number
+  y: number
+  editMode: boolean
+  /** The node and controls X and Y write: right-clicking a readout maps that axis to MIDI or a key. */
+  bind?: { node: string; x: string; y: string }
+}>()
 const emit = defineEmits<{ update: [value: { x: number; y: number }] }>()
 
 const drag = ref<{ pointerId: number; el: HTMLElement } | null>(null)
@@ -29,7 +36,7 @@ function setFromPointer(el: HTMLElement, e: PointerEvent) {
 }
 
 function startDrag(e: PointerEvent) {
-  if (props.editMode) return
+  if (props.editMode || e.button > 0) return // a right-click opens the mapping menu
   const el = e.currentTarget as HTMLElement
   e.preventDefault()
   drag.value = { pointerId: e.pointerId, el }
@@ -84,8 +91,16 @@ onUnmounted(() => {
     />
   </div>
   <div class="xy-values">
-    <span>X: {{ x.toFixed(2) }}</span>
-    <span>Y: {{ y.toFixed(2) }}</span>
+    <span
+      :data-bind-node="bind?.node"
+      :data-bind-control="bind?.x"
+      :title="bind ? 'Right-click to map X to MIDI or a key' : undefined"
+    >X: {{ x.toFixed(2) }}</span>
+    <span
+      :data-bind-node="bind?.node"
+      :data-bind-control="bind?.y"
+      :title="bind ? 'Right-click to map Y to MIDI or a key' : undefined"
+    >Y: {{ y.toFixed(2) }}</span>
   </div>
 </template>
 
