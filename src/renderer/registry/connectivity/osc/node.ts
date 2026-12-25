@@ -1,7 +1,7 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
-import { getCached, setCached, oscConnections, oscState, encodeOSCMessage, decodeOSCMessage } from '../shared'
+import { getCached, setCached, oscConnections, oscState, encodeOSCMessage, decodeOSCPacket } from '../shared'
 import { DELIVER_CONTROL, INBOX_OUTPUTS, deliver, newInbox, receive, type Deliver, type Inbox } from '@/engine/inbox'
 
 const definition: NodeDefinition = {
@@ -98,9 +98,12 @@ const executor: NodeExecutorFn = async (ctx: ExecutionContext) => {
       }
 
       ws.onmessage = (event) => {
-        const data = new Uint8Array(event.data)
-        const message = decodeOSCMessage(data)
-        if (message) receive(box, { address: message.address, args: message.args })
+        // OSC is binary: a text frame isn't a message (it used to become an empty array, which
+        // hung the decoder).
+        if (typeof event.data === 'string') return
+        for (const message of decodeOSCPacket(new Uint8Array(event.data))) {
+          receive(box, { address: message.address, args: message.args })
+        }
       }
 
       ws.onerror = () => {
@@ -131,9 +134,11 @@ const executor: NodeExecutorFn = async (ctx: ExecutionContext) => {
 
   // Send OSC message — SEND-ON-CHANGE (there's no trigger port, so gating on a value change is
   // the correct guard; sending every frame flooded the socket ~60×/s). OSC receivers hold the
-  // last value, so re-sending an unchanged value is redundant. A disconnected input re-arms it.
-  if (sendValue === undefined || sendValue === null) oscState.delete(sendKey)
-  if (ws && ws.readyState === WebSocket.OPEN && sendValue !== undefined) {
+  // last value, so re-sending an unchanged value is redundant. Nothing to send (no wire, or null)
+  // re-arms it; null used to re-arm and send an empty message, so it went out every frame.
+  if (sendValue === undefined || sendValue === null) {
+    oscState.delete(sendKey)
+  } else if (ws && ws.readyState === WebSocket.OPEN) {
     const args = Array.isArray(sendValue) ? sendValue : [sendValue]
     const serialized = JSON.stringify([address, args])
     if (oscState.get(sendKey) !== serialized) {
