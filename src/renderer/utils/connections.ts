@@ -16,14 +16,15 @@ const compatibilityMatrix: Record<DataType, DataType[]> = {
   // Trigger is event-based, only connects to trigger or any
   trigger: ['trigger', 'any'],
 
-  // Number can coerce to string, boolean
-  number: ['number', 'string', 'boolean', 'any'],
+  // Number can coerce to string, boolean. Number, string and boolean are data too (any JSON
+  // value is; a data port takes them as they are): OSC's Send, MQTT's and WebSocket's take them.
+  number: ['number', 'string', 'boolean', 'data', 'any'],
 
   // String is fairly universal
-  string: ['string', 'any'],
+  string: ['string', 'data', 'any'],
 
   // Boolean can coerce to number (0/1), string
-  boolean: ['boolean', 'number', 'string', 'any'],
+  boolean: ['boolean', 'number', 'string', 'data', 'any'],
 
   // Media types are strict
   audio: ['audio', 'any'],
@@ -109,6 +110,18 @@ export function getPortType(
 /**
  * Validate a connection between two nodes
  */
+/**
+ * Whether `connection` is a wire already in the flow. Vue Flow checks every edge it's given
+ * against the canvas's `isValidConnection`, saved ones included, and drops what fails without a
+ * word; `v-model:edges` then writes the drop back into the flow, so the next save loses it. A
+ * wire that's already there came from a file, an older version or an agent, and the engine runs
+ * it: only a new one (a drag, which has no id yet) is the user's to refuse.
+ */
+export function isWireInFlow(connection: Connection, edges: ReadonlyArray<{ id: string }>): boolean {
+  const id = (connection as Connection & { id?: unknown }).id
+  return typeof id === 'string' && edges.some((e) => e.id === id)
+}
+
 export function validateConnection(
   connection: Connection,
   getDefinition: (nodeType: string) => NodeDefinition | undefined,

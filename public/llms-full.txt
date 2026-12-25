@@ -88,9 +88,9 @@ Rules:
 | Output type | Also connects to (besides the same type) |
 |---|---|
 | `trigger` | `any` |
-| `number` | `string`, `boolean`, `any` |
-| `string` | `any` |
-| `boolean` | `number`, `string`, `any` |
+| `number` | `string`, `boolean`, `data`, `any` |
+| `string` | `data`, `any` |
+| `boolean` | `number`, `string`, `data`, `any` |
 | `audio` | `any` |
 | `video` | `any` |
 | `texture` | `any` |
