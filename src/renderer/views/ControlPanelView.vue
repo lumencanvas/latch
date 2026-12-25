@@ -26,6 +26,7 @@ import SynthTile from '@/components/controlPanel/SynthTile.vue'
 import { emptyControllerState, type ControllerState } from '@/services/input/controllerState'
 import { useRouter } from 'vue-router'
 import { showOutputFullscreen } from '@/services/output/fullscreen'
+import { clearAfterAFrame } from '@/services/input/notePulse'
 import { safeDynamicControls } from '@/services/security/flowTrust'
 import { useTileLayout } from '@/composables/useTileLayout'
 import { usePerformMode } from '@/composables/usePerformMode'
@@ -307,10 +308,7 @@ function handleKeyboardNoteOn(nodeId: string, note: number, velocity: number) {
     gate: true,
     noteOn: true,
   })
-  // Reset noteOn trigger after brief delay
-  setTimeout(() => {
-    flowsStore.updateNodeData(nodeId, { noteOn: false })
-  }, 50)
+  clearAfterAFrame(nodeId, () => flowsStore.updateNodeData(nodeId, { noteOn: false }))
 }
 
 function handleKeyboardNoteOff(nodeId: string, note: number) {
