@@ -265,7 +265,7 @@ export class BleAdapter extends BaseAdapter {
     if (bluetooth && !('getDevices' in bluetooth) && !isElectron()) {
       return `${what} needs choosing again after a reload: press Pair device… (Chrome remembers it with chrome://flags/#enable-web-bluetooth-new-permissions-backend on)`
     }
-    return `${what} not paired — press Pair device… (or open "Add Bluetooth Device") and choose it`
+    return `${what} isn't paired — press Pair device… (or open "Add Bluetooth Device") and choose it`
   }
 
   /**

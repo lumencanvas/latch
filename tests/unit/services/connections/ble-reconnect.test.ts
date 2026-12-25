@@ -45,7 +45,7 @@ describe('a device paired before, not found now', () => {
 
   it('says only to pair it where the browser could have found it', () => {
     withBluetooth({ requestDevice: vi.fn(), getDevices: vi.fn(async () => []) })
-    expect(BleAdapter.notPairedMessage('The Buzz')).toBe('The Buzz not paired — press Pair device… (or open "Add Bluetooth Device") and choose it')
+    expect(BleAdapter.notPairedMessage('The Buzz')).toBe("The Buzz isn't paired — press Pair device… (or open \"Add Bluetooth Device\") and choose it")
   })
 })
 
