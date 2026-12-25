@@ -9,7 +9,9 @@ natively and match the browser over 600 frames. The counts aren't copied here (t
 `LATCH_COVERAGE=1 npx vitest run tests/unit/vectors/coverage.test.ts --reporter verbose` prints how
 many node types are native, which shipped flows are, and which port completes the most next.
 What's left, and what each remaining flow waits on: `docs/agents/plans/RUST_REMAINING_2026-12-15.md`.
-Nothing in the app uses it yet.
+The browser app runs it too, compiled to WebAssembly (`npm run build:core`, `src/renderer/engine/hybrid/`):
+the node types the wasm build has run in Rust, the rest in TypeScript beside them; `?engine=ts`
+turns it off. The desktop app doesn't ship it yet.
 
 ## How the two sides stay one behaviour
 

@@ -29,7 +29,7 @@ from `docs/` on 2026-11-29 with its layout unchanged, so links between these fil
 
 ## Governing specs & plans (current)
 
-- [plans/NEXT_STEPS_2026-12-03.md](plans/NEXT_STEPS_2026-12-03.md) — **the work order now** (W1–W6) and [plans/REFACTOR_PLAN_2026-12.md](plans/REFACTOR_PLAN_2026-12.md) — breaking up the large files with parity.
+- [AUDIT_2026-12-25.md](AUDIT_2026-12-25.md) — **where things stand**: the two engines, parity, structure, docs, what's left and the open decisions. The Rust work's plan is [plans/RUST_REWORK_PLAN_2026-12.md](plans/RUST_REWORK_PLAN_2026-12.md); [HANDOFF.md](HANDOFF.md) has the latest sessions. (The 12-03 work order, [plans/NEXT_STEPS_2026-12-03.md](plans/NEXT_STEPS_2026-12-03.md), predates the Rust work.)
 - [plans/ROADMAP_2026-12.md](plans/ROADMAP_2026-12.md) — **the plan of record**: order, releases and
   the maintainer's decisions (§6). Its §2 status tables were last true on 2026-12-01; for current status
   read [plans/STATUS_2026-12-03.md](plans/STATUS_2026-12-03.md) (every plan and parity, checked against the code).
