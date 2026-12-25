@@ -34,8 +34,16 @@ docs/agents/plans/BROWSER_CORE_2026-12-24.md §2–§3.
   the noise of a loaded Mac; flows of TypeScript nodes run the same; the subflow budget (≈5,000
   nodes a frame in Rust) 190 → 27 ms a frame. `updateGraph` with no change costs what it costs
   on TypeScript (0.2–0.9 ms) once each definition's JSON is cached.
-- **Open**: PRs #34–#38 are still his to merge or close; the Chrome pass, then the default; GPU,
-  audio and AI nodes stay TypeScript in the browser by design.
+- **Chrome** (`?engine=rust`, after the fixes): Rule 110 Garden through a drag and a BPM edit
+  mid-run, Frutiger Aero at the TS engine's 59 fps with the bridge steady (15 handles), A Day
+  Goes By at 60 fps, no errors. Merry Main Street waits on the camera (not granted).
+- **CI** on 7177d9dc: every job green, the new Browser Core (wasm) job and the Audio host step
+  included, on their first Linux run. Build Electron (mac-arm64) was cancelled with no steps,
+  twice on main and once here: GitHub's macOS arm64 capacity ("not acquired by Runner"), fixed
+  by re-running the job.
+- **Open**: PRs #34–#38 are still his to merge or close; the camera, mic and device flows in
+  Chrome with permissions given, then the default; GPU, audio and AI nodes stay TypeScript in
+  the browser by design.
 
 ---
 

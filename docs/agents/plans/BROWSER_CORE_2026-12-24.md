@@ -90,6 +90,13 @@ Status 2026-12-24: built, and every check below passes.
 - The app in Chrome (Claude in Chrome), `?engine=rust`: Rule 110 Garden runs at 60 fps (its
   L-system, cellular rhythm and metronome in Rust, bellows and the spectrum in TypeScript); an
   octave edit mid-run reaches the sound (Monitor 293.66 → 587.33 Hz); Stop and Play again work.
+- Again after the audit's fixes (2026-12-24, later): Rule 110 Garden at 59–61 fps through a drag
+  and a BPM edit mid-run (the metronome's bars speed up to match); Frutiger Aero (shaders, blur,
+  blend, 3D and text crossing the core as texture handles, subflows, bellows) at a 59 fps mean
+  on both engines in the same view, the bridge steady at 65 kept values and 15 handles over 300
+  frames; A Day Goes By at 60 fps, no badges, nothing in the console but Vue Flow's old
+  `selectionKeyCode` prop warning (both engines). Merry Main Street waits on the camera on both
+  engines (not granted in the check).
 
 What the runs found, fixed:
 
@@ -139,8 +146,9 @@ core loads stays on TypeScript until Stop.
 
 It stays opt-in for now (decided 2026-12-24, his call delegated): the recordings cover what flows
 compute, not everything the editor does while one runs (presses on every kind of node, the
-control panel, output windows, XR), and only a few flows have been run in Chrome. The default can
-flip once a pass over the gallery in Chrome shows nothing different. The deploys don't build the
+control panel, output windows, XR), and four flows have been run in Chrome. The default can flip
+once a pass over the rest of the gallery (the camera, mic and device flows with their permissions
+given) shows nothing different. The deploys don't build the
 core (no wasm-pack on Netlify), so they're the TypeScript engine either way.
 
 ## 5. Not in this step
