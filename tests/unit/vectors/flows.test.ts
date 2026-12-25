@@ -513,7 +513,8 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
   beforeAll(() => __setCoreFetchForTest(async () => 'blob:core'))
   it.each(flowsToRecord())('$name', async ({ name, source, doc, frames: frameCount }) => {
     const recordedFile = path.join(dir!, '_flows', `${name}.json`)
-    if (hybrid && !fs.existsSync(recordedFile)) return
+    // Every flow the TypeScript run records is replayed: a missing recording is a gap, not a pass.
+    if (hybrid && !fs.existsSync(recordedFile)) throw new Error(`${name}: no recording at ${recordedFile} (record with LATCH_VECTORS)`)
     const recording = hybrid ? (JSON.parse(fs.readFileSync(recordedFile, 'utf8')) as FlowVectorFile) : null
     const mismatches: string[] = []
     setActivePinia(createPinia())
@@ -776,6 +777,9 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
       }
       if (recording) {
         if (mismatches.length) throw new Error(`${name} on the Rust core differs from its recording:\n${mismatches.join('\n')}`)
+        // A core that gave up mid-run hands the flow back to the TypeScript engine, which would
+        // then pass by matching itself.
+        if (engine instanceof HybridEngine && !engine.usingCore) throw new Error(`${name}: the Rust core gave up during the run`)
         return
       }
       const out = path.join(dir!, '_flows')

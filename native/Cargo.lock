@@ -912,14 +912,25 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
 
 [[package]]
-name = "clasp-core"
-version = "4.5.0"
+name = "clasp-bus"
+version = "5.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3619f9f89890efc582428f3155c50d1e444719ae4f931266963377036317e2a1"
+checksum = "a69c21b6a5c7351abdb9d9e7d6ca2005a95405a362cc78dbcf25e63ad9a5e673"
+dependencies = [
+ "async-trait",
+ "bytes",
+ "clasp-core",
+ "thiserror 1.0.69",
+]
+
+[[package]]
+name = "clasp-core"
+version = "5.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bdbeeb58a62250608d47e8bd39002a216048b681697233b6f8bbafe9468ceca8"
 dependencies = [
  "bytes",
  "glob-match",
- "regex-lite",
  "rmp-serde",
  "serde",
  "serde_json",
@@ -928,15 +939,27 @@ dependencies = [
 ]
 
 [[package]]
-name = "clasp-router"
-version = "4.5.0"
+name = "clasp-presence"
+version = "5.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "584c9da66b7dfa40f58ef0667c1f5b6f36bbc5a40af37c3db3e9f5b8313b0379"
+checksum = "12da1f5ae91e34f8ed8f098089dd5cf358fa1addb75e8e8fdd18a92423df3080"
+dependencies = [
+ "async-trait",
+ "thiserror 1.0.69",
+]
+
+[[package]]
+name = "clasp-router"
+version = "5.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "50b1eeee5e37695992602f41237995447109ca54f0bea79916a0366f0ba12047"
 dependencies = [
  "anyhow",
  "async-trait",
  "bytes",
+ "clasp-bus",
  "clasp-core",
+ "clasp-presence",
  "clasp-transport",
  "dashmap 5.5.3",
  "futures",
@@ -950,11 +973,10 @@ dependencies = [
 
 [[package]]
 name = "clasp-transport"
-version = "4.5.0"
+version = "5.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7def581c44b483e8da83fa8ee03c321c29de7484e9a872cce093ab6d1b397965"
+checksum = "f36c338fdd5996352487b997a1dea8681b37f83f3418da36bc578c3242b5463d"
 dependencies = [
- "anyhow",
  "async-trait",
  "bytes",
  "clasp-core",
@@ -1069,6 +1091,12 @@ dependencies = [
  "toml 0.8.23",
  "yaml-rust2",
 ]
+
+[[package]]
+name = "const-oid"
+version = "0.10.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "be95d4a884358a21a199689323c29e9256b4a1b315e22f183d155422041d3a9a"
 
 [[package]]
 name = "const-random"
@@ -1579,6 +1607,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f1dd6dbb5841937940781866fa1281a1ff7bd3bf827091440879f9994983d5c2"
 dependencies = [
  "block-buffer 0.12.3",
+ "const-oid",
  "crypto-common 0.2.2",
 ]
 
@@ -5497,6 +5526,7 @@ version = "0.11.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0e750cca55fe4f0439a15d0bb529da9651e79993e8e72c61a899a36d462befbe"
 dependencies = [
+ "aws-lc-rs",
  "bytes",
  "fastbloom",
  "getrandom 0.4.4",
@@ -5507,7 +5537,6 @@ dependencies = [
  "rustc-hash 2.1.4",
  "rustls",
  "rustls-pki-types",
- "rustls-platform-verifier",
  "slab",
  "thiserror 2.0.21",
  "tinyvec",
@@ -6163,7 +6192,6 @@ dependencies = [
  "aws-lc-rs",
  "log",
  "once_cell",
- "ring",
  "rustls-pki-types",
  "rustls-webpki 0.103.17",
  "subtle",
@@ -6200,33 +6228,6 @@ dependencies = [
  "web-time",
  "zeroize",
 ]
-
-[[package]]
-name = "rustls-platform-verifier"
-version = "0.7.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1167586491e2b18b8bfbb293e8180ec17c201c4f076d7cb3070ca964e7598f98"
-dependencies = [
- "core-foundation 0.10.1",
- "core-foundation-sys",
- "jni",
- "log",
- "once_cell",
- "rustls",
- "rustls-native-certs",
- "rustls-platform-verifier-android",
- "rustls-webpki 0.103.17",
- "security-framework",
- "security-framework-sys",
- "webpki-root-certs",
- "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "rustls-platform-verifier-android"
-version = "0.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "eec689c0bc40ff2458a5977b6619cb718087084a18e02a131c599b62d05e1a5f"
 
 [[package]]
 name = "rustls-webpki"
@@ -7873,16 +7874,16 @@ dependencies = [
 
 [[package]]
 name = "tokio-tungstenite"
-version = "0.21.0"
+version = "0.30.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c83b561d025642014097b66e6c1bb422783339e0909e4429cde4749d1990bc38"
+checksum = "17a073bfed563fa236697a068031408a93cd9522e08abf9933ead3e73411bd71"
 dependencies = [
  "futures-util",
  "log",
  "native-tls",
  "tokio",
  "tokio-native-tls",
- "tungstenite 0.21.0",
+ "tungstenite 0.30.0",
 ]
 
 [[package]]
@@ -8123,7 +8124,6 @@ dependencies = [
  "http 1.6.0",
  "httparse",
  "log",
- "native-tls",
  "rand 0.8.8",
  "sha1 0.10.7",
  "thiserror 1.0.69",
@@ -8149,6 +8149,23 @@ dependencies = [
  "sha1 0.10.7",
  "thiserror 2.0.21",
  "utf-8",
+]
+
+[[package]]
+name = "tungstenite"
+version = "0.30.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e48ac77174b19c110a50ab2128b24215ac9cb40e0e12e093fb602d175c569d22"
+dependencies = [
+ "bytes",
+ "data-encoding",
+ "http 1.6.0",
+ "httparse",
+ "log",
+ "native-tls",
+ "rand 0.10.5",
+ "sha1 0.11.0",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -8751,15 +8768,6 @@ dependencies = [
  "phf_codegen",
  "string_cache",
  "string_cache_codegen",
-]
-
-[[package]]
-name = "webpki-root-certs"
-version = "1.0.12"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "293198dcebfb821155b5092ab94b5a82ff180eddd7241df3bd6e66a4ffd1a585"
-dependencies = [
- "rustls-pki-types",
 ]
 
 [[package]]

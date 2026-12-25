@@ -137,13 +137,19 @@ fn out(m: &Value) -> latch_net::clasp::codec::Out {
     let has = |k: &str| matches!(m, Value::Object(o) if o.contains_key(k));
     match get("type") {
         Value::Str(t) => match t.as_str() {
-            "HELLO" => Out::Hello { name: get("name"), token: get("token") },
+            "HELLO" => Out::Hello { name: get("name"), token: get("token"), features: get("features") },
             "SUBSCRIBE" => {
                 Out::Subscribe { id: latch_value::number::to_number(&get("id")) as u32, pattern: get("pattern") }
             }
             "UNSUBSCRIBE" => Out::Unsubscribe { id: latch_value::number::to_number(&get("id")) as u32 },
             "SET" => Out::Set { address: get("address"), value: get("value") },
-            "GET" => Out::Get { address: get("address") },
+            "GET" => Out::Get {
+                address: get("address"),
+                correlation: match get("correlationId") {
+                    Value::Num(n) => Some(n as u32),
+                    _ => None,
+                },
+            },
             "PUBLISH" if get("signal") == Value::Str("stream".into()) => {
                 Out::Stream { address: get("address"), value: get("value"), timestamp: get("timestamp") }
             }

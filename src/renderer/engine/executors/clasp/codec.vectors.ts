@@ -16,7 +16,9 @@ import { encodeMessage, encodeMessageBinary, encodeFrame } from '@clasp-to/core'
 type Msg = Record<string, unknown>
 export interface EncodeCase { message: Msg; qos: number }
 
-const hello = (name: unknown, token?: unknown): Msg => ({ type: 'HELLO', version: 1, name, features: ['param', 'event', 'stream'], token })
+// The client's features, then the two its `sendHello` adds (4.4.0): ERROR 201 for a GET miss, no ACK per SET.
+const hello = (name: unknown, token?: unknown, features = ['param', 'event', 'stream', 'notfound', 'noack']): Msg =>
+  ({ type: 'HELLO', version: 1, name, features, token })
 const set = (address: unknown, value: unknown): Msg => ({ type: 'SET', address, value, ttl: undefined, absolute: undefined })
 const event = (address: unknown, payload: unknown, timestamp: unknown): Msg => ({ type: 'PUBLISH', address, signal: 'event', payload: payload ?? null, timestamp })
 const stream = (address: unknown, value: unknown, timestamp: unknown): Msg => ({ type: 'PUBLISH', address, signal: 'stream', value, timestamp })
@@ -34,6 +36,8 @@ export const encodes: EncodeCase[] = [
   { message: hello('latch', ''), qos: 0 },
   { message: hello('latch', 'tok-123'), qos: 0 },
   { message: hello('é名'), qos: 0 },
+  { message: hello('latch', undefined, ['param', 'event', 'stream']), qos: 0 },
+  { message: hello('latch', undefined, ['timeline', 'gesture', 'noack', 'bogus']), qos: 0 },
   { message: { type: 'SUBSCRIBE', id: 1, pattern: '/**', options: undefined }, qos: 0 },
   { message: { type: 'SUBSCRIBE', id: 4294967295, pattern: '/a/*/c', options: undefined }, qos: 0 },
   { message: { type: 'UNSUBSCRIBE', id: 7 }, qos: 0 },
@@ -41,6 +45,9 @@ export const encodes: EncodeCase[] = [
   { message: set('/é/€', 1), qos: 1 },
   { message: set('', 'empty address'), qos: 1 },
   { message: { type: 'GET', address: '/param' }, qos: 0 },
+  // A GET to a router that echoes ids (its WELCOME lists `getid`).
+  { message: { type: 'GET', address: '/param', correlationId: 7 }, qos: 0 },
+  { message: { type: 'GET', address: '/param', correlationId: 4294967295 }, qos: 0 },
   ...values.map((v) => ({ message: event('/event', v, 1_800_000_000_000_000), qos: 1 })),
   { message: event('/event', undefined, 1_800_000_000_000_000), qos: 1 },
   { message: event('/event', 1, 1_800_000_000_000_000.5), qos: 1 },
@@ -174,6 +181,15 @@ export const decodes: number[][] = [
   frame({ type: 'SET', address: '/x', value: [1, 'b', { c: true }], ttl: 5, absolute: true }),
   snapshot,
   frame({ type: 'SNAPSHOT', params: [] }),
+  // Ids on a GET and the SNAPSHOT that answers it; a WELCOME offering an event log and GET ids.
+  frame({ type: 'SNAPSHOT', params: [{ address: '/a', value: 1, revision: 3 }], correlationId: 12 }),
+  frame({ type: 'GET', address: '/g', correlationId: 3 }),
+  raw([34, ...str('/g'), 0]),
+  raw([34, ...str('/g'), 1, 0, 0]),
+  frame({ type: 'WELCOME', version: 1, session: 's', name: 'r', features: ['param', 'resume', 'getid'], time: 5 }),
+  frame({ type: 'HELLO', version: 1, name: 'peer', features: ['param', 'noack', 'notfound'] }),
+  frame({ type: 'LOGGED', seq: 42, publish: { type: 'PUBLISH', address: '/l', signal: 'event', payload: { n: 1 } } }),
+  frame({ type: 'LOGGED', seq: 2 ** 53 + 2, publish: { type: 'PUBLISH', address: '/l', signal: 'stream', value: 0.5 } }),
   frame({ type: 'PUBLISH', address: '/e', signal: 'event', payload: { hit: 1 }, timestamp: 1_800_000_000_000_000 }),
   frame({ type: 'PUBLISH', address: '/s', signal: 'stream', value: 0.25 }),
   frame({ type: 'PUBLISH', address: '/s', signal: 'stream', samples: [0.5, -1, 3] }),

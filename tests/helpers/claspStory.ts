@@ -18,11 +18,21 @@ type Msg = Record<string, unknown>
 /** A frame from the relay on socket `n`. */
 export const frame = (n: number, m: Msg): NetEvent => ({ sockMessage: n, bytes: Array.from(encodeMessage(m as never, { qos: 0 })) })
 
-export const welcome = (n: number, session = 'sess-1', time = RELAY_TIME): NetEvent =>
-  frame(n, { type: 'WELCOME', version: 1, session, name: 'relay', features: ['param', 'event', 'stream'], time })
+export const welcome = (n: number, session = 'sess-1', time = RELAY_TIME, features = ['param', 'event', 'stream']): NetEvent =>
+  frame(n, { type: 'WELCOME', version: 1, session, name: 'relay', features, time })
 
 /** Socket n's handshake goes through when it's made. */
 export const accept = (n: number, session?: string): NetEvent => ({ when: n, then: [{ sockOpen: n }, welcome(n, session)] })
+/** Socket n's handshake goes through, from a router that echoes GET ids (CLASP 5.0's). */
+export const acceptCorrelated = (n: number): NetEvent => ({
+  when: n,
+  then: [{ sockOpen: n }, welcome(n, 'sess-1', RELAY_TIME, ['param', 'event', 'stream', 'resume', 'getid'])],
+})
+/** Socket n opens and the relay refuses its token (ERROR 300, or 302 when it has expired), then closes it. */
+export const refuseToken = (n: number, code = 300, message = 'Invalid token'): NetEvent => ({
+  when: n,
+  then: [{ sockOpen: n }, error(n, code, message), { sockClose: n }],
+})
 /** Socket n fails when it's made. */
 export const refuse = (n: number): NetEvent => ({ when: n, then: [{ sockError: n }, { sockClose: n }] })
 /** Socket n opens but closes before a WELCOME. */
@@ -35,8 +45,18 @@ export const publish = (n: number, address: string, value: unknown, signal = 'ev
   frame(n, { type: 'PUBLISH', address, signal, ...(signal === 'event' ? { payload: value } : { value }) })
 export const gesture = (n: number, address: string, payload: unknown, phase: string, id: number): NetEvent =>
   frame(n, { type: 'PUBLISH', address, signal: 'gesture', payload, phase, id })
-export const snapshot = (n: number, params: Array<[string, unknown]>): NetEvent =>
-  frame(n, { type: 'SNAPSHOT', params: params.map(([address, value], i) => ({ address, value, revision: i + 1 })) })
+export const snapshot = (n: number, params: Array<[string, unknown]>, correlationId?: number): NetEvent =>
+  frame(n, {
+    type: 'SNAPSHOT',
+    params: params.map(([address, value], i) => ({ address, value, revision: i + 1 })),
+    ...(correlationId === undefined ? {} : { correlationId }),
+  })
+/** An ERROR from the relay: 201 is "no value at that address" (with the address, or a GET's id). */
+export const error = (n: number, code: number, message: string, extra: { address?: string; correlationId?: number } = {}): NetEvent =>
+  frame(n, { type: 'ERROR', code, message, ...extra })
+/** An event from the router's log (what a resumable subscription is sent), sequence `seq`. */
+export const logged = (n: number, seq: number, address: string, payload: unknown): NetEvent =>
+  frame(n, { type: 'LOGGED', seq, publish: { type: 'PUBLISH', address, signal: 'event', payload } })
 export const ping = (n: number): NetEvent => frame(n, { type: 'PING' })
 
 /** A managed CLASP connection in the connections panel. */

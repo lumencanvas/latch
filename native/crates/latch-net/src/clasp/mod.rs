@@ -94,10 +94,9 @@ enum Timer {
     Reconnect {
         conn: u64,
     },
-    /// A get's five seconds: the client, the address it asked for, which get.
+    /// A get's five seconds: the client it asked, which get.
     GetTimeout {
         client: u64,
-        address: Value,
         get: u64,
     },
     /// A connect's own ten seconds (for one no frame waits on).
@@ -253,6 +252,12 @@ fn either(ctx: &Ctx, id: &str, fallback: Value) -> Value {
 fn control(ctx: &Ctx, id: &str, fallback: Value) -> Value {
     let c = ctx.control(id);
     if !c.is_nullish() { c.clone() } else { fallback }
+}
+
+/// `isTokenRefused(message)`: the relay refused the connection's token (ERROR 300 or 302), which
+/// `connect()` rejects with as `CLASP error <code>: <message>`.
+pub(crate) fn token_refused(message: &str) -> bool {
+    message.starts_with("CLASP error 300:") || message.starts_with("CLASP error 302:")
 }
 
 /// `setTimeout`'s delay: a number, `NaN` and below zero as zero, whole milliseconds.
@@ -446,16 +451,20 @@ impl Pool {
         }
     }
 
-    /// The catch in `doConnect`.
+    /// The catch in `doConnect`: a token the relay refused isn't tried again (it would be refused
+    /// every time); anything else is, with the backoff.
     fn connect_failed(&mut self, i: usize, epoch: u64, message: String, now: f64) {
         let c = &mut self.conns[i].1;
         if c.epoch != epoch {
             return;
         }
+        let refused = token_refused(&message);
         c.status = Status::Error;
         c.error = Value::Str(message);
         c.client = None;
-        self.schedule_reconnect(i, now);
+        if !refused {
+            self.schedule_reconnect(i, now);
+        }
     }
 
     /// A pending connect ended: settle it as `doConnect` does after its `await`.
@@ -567,7 +576,7 @@ impl Pool {
                         None => {}
                     }
                 }
-                Note::Got { get, value } => self.get_settled(get, Ok(value)),
+                Note::Got { get, result } => self.get_settled(get, result),
                 Note::Closed => {
                     // `onDisconnect`, registered once the connect succeeded.
                     if let Some(i) =
@@ -672,9 +681,9 @@ impl Pool {
                 }
                 let _ = self.start_connect(i, io.net, now);
             }
-            Timer::GetTimeout { client, address, get } => {
+            Timer::GetTimeout { client, get } => {
                 if let Some(c) = self.client_mut(client) {
-                    c.forget_get(&address);
+                    c.forget_get(get);
                 }
                 self.get_settled(get, Err("Timeout".into()));
             }
@@ -1036,10 +1045,18 @@ impl Node for ClaspGetNode {
                 pool.next_get += 1;
                 let get = pool.next_get;
                 let (conn_key, client_id) = (pool.conns[i].1.key, client(pool, i).id);
-                pool.timer(now + GET_TIMEOUT, Timer::GetTimeout { client: client_id, address: address.clone(), get });
                 pool.gets.push((get, GetWait { node: node.clone(), conn: conn_key, client: client_id }));
-                if let Err(e) = client(pool, i).get(io, address, get) {
-                    pool.deferred.push((get, Err(e)));
+                match client(pool, i).get(io, address, get) {
+                    // Sent: its five seconds start.
+                    Ok(None) => {
+                        pool.timer(now + GET_TIMEOUT, Timer::GetTimeout { client: client_id, get });
+                    }
+                    Ok(Some(v)) => pool.deferred.push((get, Ok(v))),
+                    // The promise rejected, but its timer was set first and still runs out.
+                    Err(e) => {
+                        pool.timer(now + GET_TIMEOUT, Timer::GetTimeout { client: client_id, get });
+                        pool.deferred.push((get, Err(e)));
+                    }
                 }
             }
             let or_null = |v: Value| if v.is_nullish() { Value::Null } else { v };

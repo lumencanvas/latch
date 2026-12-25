@@ -1,4 +1,4 @@
-//! The CLASP wire codec as `@clasp-to/core` 4.3.2 has it (`dist/index.js`: `encodeMessage`,
+//! The CLASP wire codec as `@clasp-to/core` 4.4.0 has it (`dist/index.js`: `encodeMessage`,
 //! `decode`), byte for byte, with its edges:
 //!
 //! - The encoder writes into a buffer sized from an estimate (`estimateMessageSize`: strings
@@ -27,9 +27,11 @@ pub const MAGIC: u8 = 83;
 /// `String(x)`). `None` is a key the message doesn't have.
 #[derive(Clone, Debug)]
 pub enum Out {
+    /// `features`: the names the HELLO lists (an array of strings).
     Hello {
         name: Value,
         token: Value,
+        features: Value,
     },
     Subscribe {
         id: u32,
@@ -42,8 +44,10 @@ pub enum Out {
         address: Value,
         value: Value,
     },
+    /// `correlationId`: sent only to a router whose WELCOME listed `getid`.
     Get {
         address: Value,
+        correlation: Option<u32>,
     },
     /// `signal: "event"`; `payload` and `timestamp` keys present or not.
     Event {
@@ -224,7 +228,7 @@ fn estimate(m: &Out) -> usize {
     match m {
         Out::Subscribe { pattern, .. } => size += address(pattern),
         Out::Set { address: a, value } => size += address(a) + value_size(value),
-        Out::Get { address: a } => size += address(a),
+        Out::Get { address: a, .. } => size += address(a),
         Out::Event { address: a, payload, .. } => size += address(a) + payload.as_ref().map_or(0, value_size),
         Out::Stream { address: a, value, .. } => size += address(a) + value_size(value),
         Out::Hello { .. } | Out::Unsubscribe { .. } | Out::Bundle { .. } | Out::Pong => {}
@@ -292,10 +296,10 @@ fn string_to_bigint(s: &str) -> Option<u64> {
 
 fn payload(w: &mut Writer, m: &Out) -> Result<(), String> {
     match m {
-        Out::Hello { name, token } => {
+        Out::Hello { name, token, features } => {
             w.u8(1)?;
             w.u8(1)?;
-            w.u8(0x80 | 0x40 | 0x20)?;
+            w.u8(feature_bits(features, HELLO_FEATURES))?;
             w.str(name)?;
             if token.truthy() { w.str(token) } else { w.u16(0) }
         }
@@ -316,9 +320,15 @@ fn payload(w: &mut Writer, m: &Out) -> Result<(), String> {
             w.str(address)?;
             value_data(w, value)
         }
-        Out::Get { address } => {
+        Out::Get { address, correlation } => {
             w.u8(34)?;
-            w.str(address)
+            w.str(address)?;
+            // `encodeCorrelation`: `[flags = 1][id:u32]` only when there is an id.
+            if let Some(id) = correlation {
+                w.u8(1)?;
+                w.u32(*id)?;
+            }
+            Ok(())
         }
         Out::Event { address, payload, timestamp } => {
             publish(w, 1, address, None, payload.as_ref(), timestamp.as_ref())
@@ -574,13 +584,80 @@ fn phase_name(code: u8) -> &'static str {
     }
 }
 
-fn features(flags: u8) -> Value {
-    let names = [(128, "param"), (64, "event"), (32, "stream"), (16, "gesture"), (8, "timeline")];
-    Value::Array(Arc::new(names.iter().filter(|(b, _)| flags & b != 0).map(|(_, n)| s(n)).collect()))
+/// `feature-bits.ts`: the signals, then what a HELLO asks for or a WELCOME offers.
+const HELLO_FEATURES: &[(&str, u8)] =
+    &[("param", 128), ("event", 64), ("stream", 32), ("gesture", 16), ("timeline", 8), ("noack", 2), ("notfound", 1)];
+const WELCOME_FEATURES: &[(&str, u8)] =
+    &[("param", 128), ("event", 64), ("stream", 32), ("gesture", 16), ("timeline", 8), ("resume", 2), ("getid", 1)];
+
+/// `featureBits(features, table)`: `features.includes(name)` for each.
+fn feature_bits(features: &Value, table: &[(&str, u8)]) -> u8 {
+    let has =
+        |name: &str| matches!(features, Value::Array(f) if f.iter().any(|x| matches!(x, Value::Str(s) if s == name)));
+    table.iter().filter(|(name, _)| has(name)).fold(0, |bits, (_, bit)| bits | bit)
+}
+
+/// `featureNames(bits, table)`, in the table's order.
+fn features(flags: u8, table: &[(&str, u8)]) -> Value {
+    Value::Array(Arc::new(table.iter().filter(|(_, b)| flags & b != 0).map(|(n, _)| s(n)).collect()))
+}
+
+/// `withCorrelation(message, view, offset)`: past the end, nothing; else a flags byte and, with
+/// bit 0, the id (a read past the view throws, as `getUint32` does).
+fn correlation(r: &mut Reader) -> Result<Option<Value>, String> {
+    if r.start + r.at >= r.end {
+        return Ok(None);
+    }
+    if r.u8()? & 1 == 0 {
+        return Ok(None);
+    }
+    Ok(Some(num(r.u32()?)))
+}
+
+/// `{ ...message, correlationId }` when there is one.
+fn with_correlation(mut pairs: Vec<(&str, Value)>, id: Option<Value>) -> Value {
+    if let Some(id) = id {
+        pairs.push(("correlationId", id));
+    }
+    obj(pairs)
 }
 
 fn u64_num(n: u64) -> Value {
     Value::Num(n as f64)
+}
+
+/// `decodePublish`: a PUBLISH after its type byte, as PUBLISH and LOGGED carry it.
+fn publish_body(r: &mut Reader) -> Result<Value, String> {
+    let flags = r.u8()?;
+    let address = r.str()?;
+    let indicator = r.u8()?;
+    let (mut value, mut samples) = (Value::Undefined, Value::Undefined);
+    if indicator == 1 {
+        let vt = r.u8()?;
+        value = r.value(vt)?;
+    } else if indicator == 2 {
+        let count = r.u16()?;
+        let mut out = Vec::new();
+        for _ in 0..count {
+            out.push(num(r.f64()?));
+        }
+        samples = Value::Array(Arc::new(out));
+    }
+    let timestamp = if flags & 16 != 0 { u64_num(r.u64()?) } else { Value::Undefined };
+    let id = if flags & 8 != 0 { num(r.u32()?) } else { Value::Undefined };
+    let rate = if r.start + r.at + 4 <= r.end { num(r.u32()?) } else { Value::Undefined };
+    Ok(obj(vec![
+        ("type", s("PUBLISH")),
+        ("address", Value::Str(address)),
+        ("signal", s(signal_name((flags >> 5) & 7))),
+        ("value", value),
+        ("payload", Value::Undefined),
+        ("samples", samples),
+        ("rate", rate),
+        ("id", id),
+        ("phase", s(phase_name(flags & 7))),
+        ("timestamp", timestamp),
+    ]))
 }
 
 /// `decodeV3Binary` over `r`'s view.
@@ -596,7 +673,7 @@ fn message(r: &mut Reader) -> Result<Value, String> {
                 ("type", s("HELLO")),
                 ("version", num(version)),
                 ("name", Value::Str(name)),
-                ("features", features(f)),
+                ("features", features(f, HELLO_FEATURES)),
                 ("token", if token.is_empty() { Value::Undefined } else { Value::Str(token) }),
             ])
         }
@@ -612,7 +689,7 @@ fn message(r: &mut Reader) -> Result<Value, String> {
                 ("version", num(version)),
                 ("session", Value::Str(session)),
                 ("name", Value::Str(name)),
-                ("features", features(f)),
+                ("features", features(f, WELCOME_FEATURES)),
                 ("time", u64_num(time)),
                 ("token", if token.is_empty() { Value::Undefined } else { Value::Str(token) }),
             ])
@@ -704,37 +781,11 @@ fn message(r: &mut Reader) -> Result<Value, String> {
             ])
         }
         17 => obj(vec![("type", s("UNSUBSCRIBE")), ("id", num(r.u32()?))]),
-        32 => {
-            let flags = r.u8()?;
-            let address = r.str()?;
-            let indicator = r.u8()?;
-            let (mut value, mut samples) = (Value::Undefined, Value::Undefined);
-            if indicator == 1 {
-                let vt = r.u8()?;
-                value = r.value(vt)?;
-            } else if indicator == 2 {
-                let count = r.u16()?;
-                let mut out = Vec::new();
-                for _ in 0..count {
-                    out.push(num(r.f64()?));
-                }
-                samples = Value::Array(Arc::new(out));
-            }
-            let timestamp = if flags & 16 != 0 { u64_num(r.u64()?) } else { Value::Undefined };
-            let id = if flags & 8 != 0 { num(r.u32()?) } else { Value::Undefined };
-            let rate = if r.start + r.at + 4 <= r.end { num(r.u32()?) } else { Value::Undefined };
-            obj(vec![
-                ("type", s("PUBLISH")),
-                ("address", Value::Str(address)),
-                ("signal", s(signal_name((flags >> 5) & 7))),
-                ("value", value),
-                ("payload", Value::Undefined),
-                ("samples", samples),
-                ("rate", rate),
-                ("id", id),
-                ("phase", s(phase_name(flags & 7))),
-                ("timestamp", timestamp),
-            ])
+        32 => publish_body(r)?,
+        // `LOGGED` (0x25): a PUBLISH with its place in the router's log.
+        37 => {
+            let seq = u64_num(r.u64()?);
+            obj(vec![("type", s("LOGGED")), ("seq", seq), ("publish", publish_body(r)?)])
         }
         33 => {
             let flags = r.u8()?;
@@ -765,7 +816,10 @@ fn message(r: &mut Reader) -> Result<Value, String> {
                 ("absolute", absolute),
             ])
         }
-        34 => obj(vec![("type", s("GET")), ("address", Value::Str(r.str()?))]),
+        34 => {
+            let address = Value::Str(r.str()?);
+            with_correlation(vec![("type", s("GET")), ("address", address)], correlation(r)?)
+        }
         35 => {
             let count = r.u16()?;
             let mut params = Vec::new();
@@ -785,7 +839,7 @@ fn message(r: &mut Reader) -> Result<Value, String> {
                     ("timestamp", timestamp),
                 ]));
             }
-            obj(vec![("type", s("SNAPSHOT")), ("params", Value::Array(Arc::new(params)))])
+            with_correlation(vec![("type", s("SNAPSHOT")), ("params", Value::Array(Arc::new(params)))], correlation(r)?)
         }
         48 => {
             let flags = r.u8()?;
