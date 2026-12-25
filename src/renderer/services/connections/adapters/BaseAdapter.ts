@@ -532,14 +532,18 @@ export abstract class BaseAdapter implements ConnectionAdapter {
     this.messageListeners.clear()
     this.errorListeners.clear()
 
-    // Disconnect if connected
+    // Disconnect if connected, then reset the machine once that has finished: 'disconnecting'
+    // takes no RESET (sent at once, it was refused with an "Invalid transition" warning on every Stop).
     if (
       this.stateMachine.isConnected() ||
       this.stateMachine.state === 'connecting'
     ) {
-      this.disconnect().catch(() => {
-        // Ignore disconnect errors during disposal
-      })
+      this.disconnect()
+        .catch(() => {
+          // Ignore disconnect errors during disposal
+        })
+        .finally(() => this.stateMachine.send({ type: 'RESET' }))
+      return
     }
 
     // Reset state machine

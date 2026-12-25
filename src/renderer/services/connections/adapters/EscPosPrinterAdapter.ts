@@ -123,7 +123,7 @@ export class EscPosPrinterAdapter extends BleAdapter {
     const device = await BleAdapter.getDeviceById(this.printerConfig.deviceId)
     if (this._disposed) return
     if (!device) {
-      throw new Error('Printer not paired — open "Add Bluetooth Device" and connect it')
+      throw new Error(BleAdapter.notPairedMessage('The printer'))
     }
     this.deviceName = device.name ?? ''
     this.setDevice(device)
