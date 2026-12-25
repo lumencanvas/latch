@@ -10,10 +10,11 @@
  * Uses @mediapipe/tasks-vision for all tasks.
  */
 
-import { pinnedBlobUrl } from '@/services/security/pinnedFetch'
+import { fetchPinned, pinnedBlobUrl } from '@/services/security/pinnedFetch'
 import {
   MEDIAPIPE_AUDIO,
   MEDIAPIPE_AUDIO_VERSION,
+  MEDIAPIPE_MODEL_FILES,
   MEDIAPIPE_VISION,
   MEDIAPIPE_VISION_VERSION,
   pinOf,
@@ -357,6 +358,12 @@ async function pinnedFileset(rt: RuntimeFiles, prefix: 'vision' | 'audio'): Prom
   return { wasmLoaderPath, wasmBinaryPath }
 }
 
+/** A model's bytes, checked against its pin (`MEDIAPIPE_MODEL_FILES`) before MediaPipe gets them. */
+function pinnedModel(path: string): Promise<Uint8Array<ArrayBuffer>> {
+  const rt = MEDIAPIPE_MODEL_FILES
+  return fetchPinned(pinOf(rt, path), { cache: rt.cache, what: `MediaPipe's model ${path.slice(path.lastIndexOf('/') + 1)}` })
+}
+
 class MediaPipeServiceImpl {
   private filesetResolver: Awaited<ReturnType<FilesetResolver['forVisionTasks']>> | null = null
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -379,7 +386,6 @@ class MediaPipeServiceImpl {
 
   // MediaPipe's WASM comes from jsDelivr at the installed JS package's release (`@latest` served a
   // newer WASM to the bundled 0.10.x JS glue: the two must match), pinned by SHA-256 (runtimePins).
-  private readonly MODEL_BASE = 'https://storage.googleapis.com/mediapipe-models'
 
   // =========================================================================
   // Timestamp Management
@@ -433,7 +439,7 @@ class MediaPipeServiceImpl {
 
       this.handLandmarker = await HandLandmarker.createFromOptions(this.filesetResolver!, {
         baseOptions: {
-          modelAssetPath: `${this.MODEL_BASE}/hand_landmarker/hand_landmarker/float16/latest/hand_landmarker.task`,
+          modelAssetBuffer: await pinnedModel('hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task'),
           delegate: 'GPU',
         },
         runningMode: 'VIDEO',
@@ -455,7 +461,7 @@ class MediaPipeServiceImpl {
 
       this.faceLandmarker = await FaceLandmarker.createFromOptions(this.filesetResolver!, {
         baseOptions: {
-          modelAssetPath: `${this.MODEL_BASE}/face_landmarker/face_landmarker/float16/latest/face_landmarker.task`,
+          modelAssetBuffer: await pinnedModel('face_landmarker/face_landmarker/float16/1/face_landmarker.task'),
           delegate: 'GPU',
         },
         runningMode: 'VIDEO',
@@ -479,7 +485,7 @@ class MediaPipeServiceImpl {
 
       this.poseLandmarker = await PoseLandmarker.createFromOptions(this.filesetResolver!, {
         baseOptions: {
-          modelAssetPath: `${this.MODEL_BASE}/pose_landmarker/pose_landmarker_lite/float16/latest/pose_landmarker_lite.task`,
+          modelAssetBuffer: await pinnedModel('pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task'),
           delegate: 'GPU',
         },
         runningMode: 'VIDEO',
@@ -502,7 +508,7 @@ class MediaPipeServiceImpl {
 
       this.objectDetector = await ObjectDetector.createFromOptions(this.filesetResolver!, {
         baseOptions: {
-          modelAssetPath: `${this.MODEL_BASE}/object_detector/efficientdet_lite0/int8/latest/efficientdet_lite0.tflite`,
+          modelAssetBuffer: await pinnedModel('object_detector/efficientdet_lite0/int8/1/efficientdet_lite0.tflite'),
           delegate: 'GPU',
         },
         runningMode: 'VIDEO',
@@ -525,7 +531,7 @@ class MediaPipeServiceImpl {
 
       this.imageSegmenter = await ImageSegmenter.createFromOptions(this.filesetResolver!, {
         baseOptions: {
-          modelAssetPath: `${this.MODEL_BASE}/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite`,
+          modelAssetBuffer: await pinnedModel('image_segmenter/selfie_segmenter/float16/1/selfie_segmenter.tflite'),
           delegate: 'GPU',
         },
         runningMode: 'VIDEO',
@@ -548,7 +554,7 @@ class MediaPipeServiceImpl {
 
       this.gestureRecognizer = await GestureRecognizer.createFromOptions(this.filesetResolver!, {
         baseOptions: {
-          modelAssetPath: `${this.MODEL_BASE}/gesture_recognizer/gesture_recognizer/float16/latest/gesture_recognizer.task`,
+          modelAssetBuffer: await pinnedModel('gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task'),
           delegate: 'GPU',
         },
         runningMode: 'VIDEO',
@@ -573,7 +579,7 @@ class MediaPipeServiceImpl {
 
       this.audioClassifier = await AudioClassifier.createFromOptions(this.audioFilesetResolver, {
         baseOptions: {
-          modelAssetPath: `${this.MODEL_BASE}/audio_classifier/yamnet/float32/latest/yamnet.tflite`,
+          modelAssetBuffer: await pinnedModel('audio_classifier/yamnet/float32/1/yamnet.tflite'),
         },
         // Every class's score (YAMNet has 521): each Audio Classifier node keeps its own top few
         // (its Max Results and Min Score), and its Scores output reads any class by name.
