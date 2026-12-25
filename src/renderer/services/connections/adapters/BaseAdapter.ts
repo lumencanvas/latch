@@ -394,7 +394,7 @@ export abstract class BaseAdapter implements ConnectionAdapter {
       } catch (error) {
         const errorMsg = error instanceof Error ? error.message : String(error)
         console.error(`[${this.protocol}] Reconnect failed:`, errorMsg)
-        this.scheduleReconnect()
+        if (this.shouldRetry(errorMsg)) this.scheduleReconnect()
       }
     }, delay)
   }
@@ -430,6 +430,7 @@ export abstract class BaseAdapter implements ConnectionAdapter {
         return // Success
       } catch (error) {
         lastError = error instanceof Error ? error : new Error(String(error))
+        if (!this.shouldRetry(lastError.message)) break
 
         if (attempt < maxRetries) {
           // Calculate exponential backoff delay with jitter
@@ -489,6 +490,14 @@ export abstract class BaseAdapter implements ConnectionAdapter {
 
     // Schedule reconnection if configured
     this.scheduleReconnect()
+  }
+
+  /**
+   * Whether a failed connect is worth trying again. A subclass says no to an answer that would
+   * come back the same every time (CLASP: a token the relay refused).
+   */
+  protected shouldRetry(_error: string): boolean {
+    return true
   }
 
   // =========================================================================
