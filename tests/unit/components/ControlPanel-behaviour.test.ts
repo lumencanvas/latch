@@ -137,6 +137,33 @@ describe('editing the layout', () => {
   })
 })
 
+describe('the live output while playing', () => {
+  it('is shown in a tile\'s corner only when the tile has one, never under an exposed control', async () => {
+    const nodes = useNodesStore()
+    nodes.register({ ...def('lfo', 'LFO') })
+    nodes.register({ ...def('noise', 'Noise'), controls: [{ id: 'seed', type: 'number', label: 'Seed', default: 0 }] } as unknown as NodeDefinition)
+    const lfo = flows.addNode('lfo', { x: 0, y: 0 })!
+    const trig = flows.addNode('trigger', { x: 0, y: 0 })!
+    const noise = flows.addNode('noise', { x: 0, y: 0 })!
+    useControlPanelStore().exposeControl(noise.id, 'seed', 'Seed')
+    const runtime = useRuntimeStore()
+    runtime.status = 'running'
+    runtime.updateNodeMetrics(lfo.id, { outputValues: { value: 0.25 } })
+    runtime.updateNodeMetrics(trig.id, { outputValues: {} })
+    runtime.updateNodeMetrics(noise.id, { outputValues: { value: 0.75 } })
+    await open()
+    const live = (cls: string) => w!.find(`.control-item.${cls} .live-value`)
+    expect(live('tile-lfo').text()).toBe('0.250')
+    // A trigger has no single output value: no empty chip.
+    expect(live('tile-trigger').exists()).toBe(false)
+    // The Noise node's output isn't the exposed Seed's value.
+    expect(live('tile-exposed-control').exists()).toBe(false)
+    // Editing the layout hides it.
+    await button('Edit Layout').trigger('click')
+    expect(live('tile-lfo').exists()).toBe(false)
+  })
+})
+
 describe('the hand-built tiles', () => {
   it('fader: drag up raises the value (150px is the full range); arrows step it; not in edit mode', async () => {
     const s = flows.addNode('slider', { x: 0, y: 0 }, { value: 0.2 })!
