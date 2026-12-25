@@ -69,6 +69,44 @@ describe('presets store', () => {
     expect(findScene(0)?.id).toBe(a.id)
   })
 
+  it('a scene saves the Control Panel\'s own tiles too: a fader, an XY pad, a Synth; not a trigger or a Knob\'s range', () => {
+    const nodes = useNodesStore()
+    const reg = (id: string, controls: unknown[]) =>
+      nodes.register({ ...def, id, name: id, controls } as unknown as NodeDefinition)
+    reg('slider', [{ id: 'value', type: 'slider', label: 'Value', default: 0.5 }])
+    reg('knob', [{ id: 'value', type: 'slider', label: 'Value', default: 0.5 }, { id: 'min', type: 'number', label: 'Min', default: 0 }, { id: 'max', type: 'number', label: 'Max', default: 1 }])
+    reg('xy-pad', [{ id: 'normalizedX', type: 'number', label: 'X', default: 0.5 }, { id: 'normalizedY', type: 'number', label: 'Y', default: 0.5 }])
+    reg('trigger', [{ id: 'value', type: 'toggle', label: 'Value', default: false }])
+    reg('synth', [{ id: 'instrument', type: 'select', label: 'Instrument', default: 'sine' }, { id: 'cutoff', type: 'number', label: 'Cutoff', default: 2000 }])
+    const slider = flows.addNode('slider', { x: 0, y: 0 }, { value: 0.2 })!.id
+    const knob = flows.addNode('knob', { x: 0, y: 0 }, { value: 0.3, min: 0, max: 10 })!.id
+    const xy = flows.addNode('xy-pad', { x: 0, y: 0 }, { normalizedX: 0.1, normalizedY: 0.9 })!.id
+    const trig = flows.addNode('trigger', { x: 0, y: 0 }, { value: false })!.id
+    const synth = flows.addNode('synth', { x: 0, y: 0 }, { instrument: 'moog', cutoff: 400 })!.id
+
+    const a = presets.saveScene('A')!
+    expect(a.values[slider]).toEqual({ value: 0.2 })
+    expect(a.values[knob]).toEqual({ value: 0.3 })
+    expect(a.values[xy]).toEqual({ normalizedX: 0.1, normalizedY: 0.9 })
+    expect(a.values[synth]).toEqual({ instrument: 'moog', cutoff: 400 })
+    expect(a.values[trig]).toBeUndefined()
+    expect(a.values[nodeId]).toBeUndefined() // not a tile, not exposed
+
+    flows.updateNodeData(slider, { value: 1 })
+    flows.updateNodeData(xy, { normalizedX: 0.7 })
+    flows.updateNodeData(knob, { max: 5 })
+    expect(presets.recallScene(a.id)).toBe(true)
+    const d = (id: string) => flows.activeFlow!.nodes.find((n) => n.id === id)!.data
+    expect([d(slider).value, d(xy).normalizedX, d(knob).max]).toEqual([0.2, 0.1, 5])
+  })
+
+  it('the panel can save a scene with only tiles, no exposed controls', () => {
+    expect(presets.sceneControls()).toEqual([])
+    useNodesStore().register({ ...def, id: 'slider', name: 'Slider', controls: [{ id: 'value', type: 'slider', label: 'Value', default: 0.5 }] } as unknown as NodeDefinition)
+    const s = flows.addNode('slider', { x: 0, y: 0 })!.id
+    expect(presets.sceneControls()).toEqual([{ nodeId: s, controlId: 'value' }])
+  })
+
   it('a Subflow node’s parameters: presets per subflow, and in scenes and morphs', () => {
     useNodesStore().register({ ...def, id: 'subflow', controls: [{ id: 'subflowId', type: 'select', label: 'Subflow', default: '', props: { optionsFrom: 'subflows' } }] } as unknown as NodeDefinition)
     // Parameter ids are nanoids, which can start with `_`.
