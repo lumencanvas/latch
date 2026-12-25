@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, onUnmounted, watch, inject } from 'vue'
 import { useUIStore } from '@/stores/ui'
-import { useControlPanelStore, type ControlLayout } from '@/stores/controlPanel'
+import { useControlPanelStore, type ControlLayout, type ExposedControl } from '@/stores/controlPanel'
 import { needsReflow, reflow, exposedControlSize, type LayoutItem } from '@/utils/controlPanelLayout'
 import { CONTROL_TILE_TYPES, MONITOR_TILE_TYPES } from '@/utils/controlPanelTiles'
 import ControlRenderer from '@/components/controls/ControlRenderer.vue'
@@ -12,7 +12,7 @@ import type { Node } from '@vue-flow/core'
 import { useFlowsStore } from '@/stores/flows'
 import { useNodesStore } from '@/stores/nodes'
 import { useRuntimeStore } from '@/stores/runtime'
-import { Sliders, Settings, GripVertical, LayoutGrid } from '@lucide/vue'
+import { Sliders, Settings, GripVertical, LayoutGrid, X } from '@lucide/vue'
 import RotaryKnob from '@/components/controls/RotaryKnob.vue'
 import EnvelopeEditor from '@/components/controls/EnvelopeEditor.vue'
 import EQEditor from '@/components/controls/EQEditor.vue'
@@ -23,6 +23,7 @@ import FaderTile from '@/components/controlPanel/FaderTile.vue'
 import XYPadTile from '@/components/controlPanel/XYPadTile.vue'
 import TriggerTile from '@/components/controlPanel/TriggerTile.vue'
 import SynthTile from '@/components/controlPanel/SynthTile.vue'
+import PanelAddMenu, { type AddMenuNode } from '@/components/controlPanel/PanelAddMenu.vue'
 import { emptyControllerState, type ControllerState } from '@/services/input/controllerState'
 import { useRouter } from 'vue-router'
 import { showOutputFullscreen } from '@/services/output/fullscreen'
@@ -114,6 +115,8 @@ interface TileSource {
   accentColor: string
   /** Set for a single control exposed from the Properties panel. */
   control?: ControlDefinition
+  /** That control's entry (its own label). */
+  exposed?: ExposedControl
   /** Set when the node declares `performance` (E4): its tile renders from the definition. */
   definition?: NodeDefinition
 }
@@ -169,18 +172,26 @@ const tileSources = computed<TileSource[]>(() => {
       label: `${nodeLabel} · ${exposed.label || control.label}`,
       accentColor: accentColors['exposed-control'],
       control,
+      exposed,
     })
   }
   return out
 })
 
-const layoutItems = computed<LayoutItem[]>(() => tileSources.value.map(t => ({
+// Tiles hidden from the panel (Edit Layout's ×): kept with their place, left off the grid.
+const hiddenKeys = computed(() => {
+  const flow = flowsStore.activeFlow
+  return new Set(flow ? controlPanel.tilesIn(flow.id).filter(l => l.hidden).map(l => l.nodeId) : [])
+})
+const visibleSources = computed(() => tileSources.value.filter(t => !hiddenKeys.value.has(t.key)))
+
+const layoutItems = computed<LayoutItem[]>(() => visibleSources.value.map(t => ({
   key: t.key,
   nodeType: t.nodeType,
   size: t.control ? exposedControlSize(t.control.type) : t.definition?.performance?.size,
 })))
 
-const tileKeys = computed(() => new Set(tileSources.value.map(t => t.key)))
+const tileKeys = computed(() => new Set(visibleSources.value.map(t => t.key)))
 
 // Create layouts for new tiles OUTSIDE of any computed (the old code mutated
 // the store + wrote localStorage from inside the `controlNodes` getter), packed
@@ -211,7 +222,7 @@ const { editMode, dragging, resizing, toggleEditMode, startDrag, startResize, on
   useTileLayout({ cellSize, GRID_COLS, displayLayouts, isReflowed, tileKeys, liveAnnounce })
 
 // Rendered tiles = sources joined with their (display) layout.
-const controlNodes = computed(() => tileSources.value.flatMap(t => {
+const controlNodes = computed(() => visibleSources.value.flatMap(t => {
   const layout = displayLayouts.value.get(t.key)
   return layout ? [{ ...t, layout }] : []
 }))
@@ -284,6 +295,60 @@ function updateNodeLabel(nodeId: string, label: string) {
   const trimmed = label.trim()
   if (trimmed) flowsStore.updateNodeData(nodeId, { label: trimmed })
 }
+
+// Editing the panel from the panel: hide a tile (an exposed control is taken off), show it again,
+// put any node's control on the panel, rename an exposed control.
+function hideTile(t: { key: string; label: string; node: Node; control?: ControlDefinition }) {
+  const flowId = flowsStore.activeFlow?.id
+  if (!flowId) return
+  if (t.control) {
+    controlPanel.unexposeControl(t.node.id, t.control.id, flowId)
+    liveAnnounce.value = `${t.label} taken off the panel. Add puts it back.`
+  } else {
+    controlPanel.setTileHidden(t.key, true, { flowId })
+    liveAnnounce.value = `${t.label} hidden. Add shows it again.`
+  }
+}
+
+function showTile(key: string) {
+  const flowId = flowsStore.activeFlow?.id
+  if (!flowId) return
+  controlPanel.setTileHidden(key, false, { flowId, gridCols: GRID_COLS.value, visible: tileKeys.value })
+  liveAnnounce.value = `${tileSources.value.find(t => t.key === key)?.label ?? 'Tile'} shown.`
+}
+
+function exposeFromPanel(nodeId: string, controlId: string, label: string) {
+  const flowId = flowsStore.activeFlow?.id
+  if (!flowId) return
+  controlPanel.exposeControl(nodeId, controlId, label, { flowId })
+  liveAnnounce.value = `${label} added to the panel.`
+}
+
+function renameExposed(exposed: ExposedControl, control: ControlDefinition, label: string) {
+  const trimmed = label.trim()
+  controlPanel.updateExposedControl(exposed.id, { label: trimmed || control.label }, flowsStore.activeFlow?.id)
+}
+
+const hiddenTiles = computed(() =>
+  tileSources.value.filter(t => hiddenKeys.value.has(t.key)).map(t => ({ key: t.key, label: t.label })))
+
+// The Add menu's controls: every node's, but a code editor (never a tile).
+const addMenuNodes = computed<AddMenuNode[]>(() => {
+  const flow = flowsStore.activeFlow
+  if (!flow || !editMode.value) return []
+  const exposed = new Set(controlPanel.exposedIn(flow.id).map(e => `${e.nodeId}:${e.controlId}`))
+  return flow.nodes.flatMap((node) => {
+    const nodeType = node.data?.nodeType as string
+    const definition = nodesStore.getDefinition(nodeType)
+    const dyn = safeDynamicControls<ControlDefinition>(nodeType, node.data?._dynamicControls)
+    const seen = new Set<string>()
+    const controls = [...(definition?.controls ?? []), ...dyn]
+      .filter(c => c.type !== 'code' && !seen.has(c.id) && !!seen.add(c.id))
+      .map(c => ({ id: c.id, label: c.label || c.id, exposed: exposed.has(`${node.id}:${c.id}`) }))
+    if (!controls.length) return []
+    return [{ nodeId: node.id, label: (node.data?.label as string) || definition?.name || nodeType, controls }]
+  })
+})
 
 // View switching. (Setting the view mode alone didn't navigate: the views are routes.)
 const router = props.player ? null : useRouter()
@@ -417,6 +482,13 @@ onUnmounted(() => {
           class="reflow-note"
           title="This layout was made on a wider screen"
         >Re-packed for this screen</span>
+        <PanelAddMenu
+          v-if="editMode"
+          :hidden="hiddenTiles"
+          :nodes="addMenuNodes"
+          @show="showTile"
+          @expose="exposeFromPanel"
+        />
         <button
           v-if="editMode || isReflowed"
           class="auto-layout-btn"
@@ -486,7 +558,7 @@ onUnmounted(() => {
           <!-- Control Items - Cardless floating controls. The node type is a `tile-` class: as a bare
                class it matched the widgets' own (.xy-pad, .exposed-control) and they styled the tile. -->
           <div
-            v-for="{ key, node, nodeType, label, layout, accentColor, control, definition } in controlNodes"
+            v-for="{ key, node, nodeType, label, layout, accentColor, control, exposed, definition } in controlNodes"
             :key="key"
             class="control-item"
             :class="[`tile-${nodeType}`, {
@@ -516,6 +588,17 @@ onUnmounted(() => {
               <GripVertical :size="20" />
               <span class="edit-hint">Drag to move</span>
             </div>
+            <button
+              v-if="editMode"
+              type="button"
+              class="tile-hide"
+              :aria-label="control ? `Take ${label} off the panel` : `Hide ${label}`"
+              :title="control ? 'Take off the panel (Add puts it back)' : 'Hide (Add shows it again)'"
+              @pointerdown.stop
+              @click="hideTile({ key, label, node, control })"
+            >
+              <X :size="12" />
+            </button>
 
             <!-- Label -->
             <div
@@ -529,6 +612,16 @@ onUnmounted(() => {
                 :value="label"
                 :aria-label="`Rename ${label}`"
                 @change="updateNodeLabel(node.id, ($event.target as HTMLInputElement).value)"
+                @pointerdown.stop
+              >
+              <input
+                v-else-if="editMode && control && exposed"
+                type="text"
+                class="label-input"
+                :value="exposed.label || control.label"
+                :placeholder="control.label"
+                :aria-label="`Rename ${label}`"
+                @change="renameExposed(exposed, control, ($event.target as HTMLInputElement).value)"
                 @pointerdown.stop
               >
               <span
@@ -832,8 +925,11 @@ onUnmounted(() => {
             :size="48"
             class="empty-icon"
           />
-          <h2>No Controls in Flow</h2>
-          <template v-if="!player">
+          <h2>{{ hiddenTiles.length ? 'Every tile is hidden' : 'No Controls in Flow' }}</h2>
+          <p v-if="hiddenTiles.length && !player">
+            Edit Layout, then Add, shows them again.
+          </p>
+          <template v-else-if="!player">
             <p>Control and monitor nodes appear here automatically. Add any of these in the editor:</p>
             <ul>
               <li>Slider, Knob, Trigger, XY Pad, LFO</li>
@@ -1061,7 +1157,7 @@ onUnmounted(() => {
 /* A phone: the layout buttons are icons (their names stay for screen readers), so the bar is the
    scenes and one short row. */
 @media (max-width: 520px) {
-  .cp-toolbar .btn-text {
+  .cp-toolbar :deep(.btn-text) {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -1071,11 +1167,12 @@ onUnmounted(() => {
   }
 
   .cp-toolbar .edit-mode-btn,
-  .cp-toolbar .auto-layout-btn {
+  .cp-toolbar .auto-layout-btn,
+  .cp-toolbar :deep(.add-btn) {
     padding: 6px 8px;
   }
 
-  .cp-toolbar .edit-mode-btn.active .btn-text {
+  .cp-toolbar .edit-mode-btn.active :deep(.btn-text) {
     position: static;
     width: auto;
     height: auto;
@@ -1359,6 +1456,36 @@ onUnmounted(() => {
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
   border: 0;
+}
+
+/* Edit Layout's × (hide a tile, or take an exposed control off) */
+.tile-hide {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  z-index: 21;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  color: #ccc;
+  background: #1f1f1f;
+  border: 1px solid #444;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.tile-hide:hover {
+  color: #fff;
+  background: #7f1d1d;
+  border-color: #ef4444;
+}
+
+.tile-hide:focus-visible {
+  outline: 2px solid #3b82f6;
+  outline-offset: 1px;
 }
 
 /* Resize Handle */

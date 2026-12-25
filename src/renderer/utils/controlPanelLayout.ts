@@ -17,6 +17,8 @@ export interface ControlLayout {
   w: number // Width in grid units
   h: number // Height in grid units
   manuallyPlaced?: boolean // True if user has dragged this control
+  /** Kept off the panel (Edit Layout's × and Add menu); it keeps its place for when it's shown. */
+  hidden?: boolean
 }
 
 export interface GridRect { x: number; y: number; w: number; h: number }
