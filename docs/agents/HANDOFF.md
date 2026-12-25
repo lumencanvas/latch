@@ -6,6 +6,35 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-25: Audit; the Control Panel looked into and five of its bugs fixed (branch `rust-rework`)
+
+He asked for an audit, the handoff, and how to improve the Control Panel's UI/UX and operation.
+Plan and findings: docs/agents/plans/CONTROL_PANEL_UX_2026-12-25.md.
+
+- **Audit.** CI on 152e4d87 failed in the native replay: #44 had changed the TypeScript BLE
+  nodes' not-paired message and the Rust Muse, Buzz and printer still said the old one. The
+  message also read "The printer not paired": now "isn't paired" (pushed to #44), and the Rust
+  nodes match (re-recorded `net.test.ts`, replayed `muse-eeg`, `neosensory-buzz`,
+  `thermal-printer`). #43–#45 green on main.
+- **Control Panel, fixed on main as PRs (his to merge) and cherry-picked here:**
+  - #46: the XY Pad tile wrote `x`/`y`, the node reads `normalizedX`/`normalizedY` (it never
+    moved the node, since January); the Synth tile's Cutoff/Resonance wrote keys the node
+    doesn't have, and it listed 6 of 18 sounds. `SynthTile.vue` reads all of it from the node.
+  - #47: widgets fit under their labels (Keyboard, Envelope, EQ, Wavetable labels were 0 px);
+    the live value sits in the corner (Play used to move every tile).
+  - #48 (on #46): right-click maps the panel's own tiles to MIDI or a key; a right-click no
+    longer presses or drags a tile.
+  - #49: knobs turn with a finger (`RotaryKnob` was mouse-only).
+  - #50: scenes save the tiles, not only exposed controls (`utils/controlPanelTiles.ts`). His
+    call: it changes what a scene does.
+- **Checked in Chrome on the core:** one flow with every tile type; XY drives the node, Moog
+  Bass shows its filter knobs, the mapping menu opens on a fader, a scene holds every tile and
+  recall moves the XY Pad back. All five branches merge cleanly together and with #45.
+- **Proposed, for his decision (plan §2):** play the panel from a phone over the CLASP relay;
+  hide/add/rename tiles from the panel; one slim bar instead of three; pages, or delete the
+  store's unused groups and actions; tiles declared by their nodes (E4); scrub numbers; a mapped
+  badge; Keyboard `noteOn` at low fps; the grid filling a phone's width.
+
 ## 2026-12-24 (night): The gallery on both engines; the core is the default (branch `rust-rework`)
 
 He tested the local server: a recursion error opening Merry Main Street, the printer paired but
