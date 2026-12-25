@@ -106,7 +106,6 @@ interface TileSource {
   node: Node
   nodeType: string
   label: string
-  isMonitor: boolean
   accentColor: string
   /** Set for a single control exposed from the Properties panel. */
   control?: ControlDefinition
@@ -143,7 +142,6 @@ const tileSources = computed<TileSource[]>(() => {
       node,
       nodeType,
       label: (node.data?.label as string) || definition?.name || nodeType,
-      isMonitor: monitorNodeTypes.includes(nodeType),
       accentColor: accentColors[nodeType] || '#00d4aa',
       definition: performance ? definition : undefined,
     })
@@ -164,7 +162,6 @@ const tileSources = computed<TileSource[]>(() => {
       node,
       nodeType: 'exposed-control',
       label: `${nodeLabel} · ${exposed.label || control.label}`,
-      isMonitor: false,
       accentColor: accentColors['exposed-control'],
       control,
     })
@@ -214,6 +211,19 @@ const controlNodes = computed(() => tileSources.value.flatMap(t => {
   return layout ? [{ ...t, layout }] : []
 }))
 
+// The room a tile's widget has: the tile less its 16px gap and 8px padding, and less the label row
+// (14px and a 4px margin). Widgets drawn bigger than this squeezed the label to nothing (Keyboard,
+// Envelope, EQ) or spilled out of the tile. `extraW`/`extraH`: what the widget adds around its
+// drawing (a border, a row of fields or a legend).
+const LABEL_ROW = 18
+const WAVETABLE_EXTRA = 28 // its preset row
+function boxW(layout: ControlLayout, extraW = 0): number {
+  return Math.max(40, layout.w * CELL_SIZE - 32 - extraW)
+}
+function boxH(layout: ControlLayout, extraH = 0): number {
+  return Math.max(24, layout.h * CELL_SIZE - 32 - LABEL_ROW - extraH)
+}
+
 // Calculate grid height based on content
 const gridHeight = computed(() => {
   if (controlNodes.value.length === 0) return 400
@@ -242,6 +252,14 @@ function getLiveValue(nodeId: string): string {
   if (typeof value === 'number') return value.toFixed(3)
   if (typeof value === 'boolean') return value ? '1' : '0'
   return String(value)
+}
+
+// Tiles that show their output in a corner while playing. Not the slider and monitors (their widget
+// is the value), nor a single exposed control or a declared tile: there the node's output isn't the
+// control's value (an exposed Seed showed the Noise node's output).
+const OWN_VALUE_TILES = new Set(['slider', 'monitor', 'oscilloscope', 'main-output'])
+function showsLiveValue(nodeType: string, control?: ControlDefinition, definition?: NodeDefinition): boolean {
+  return !control && !definition && !OWN_VALUE_TILES.has(nodeType)
 }
 
 // Get monitor display value
@@ -449,7 +467,7 @@ onUnmounted(() => {
           <!-- Control Items - Cardless floating controls. The node type is a `tile-` class: as a bare
                class it matched the widgets' own (.xy-pad, .exposed-control) and they styled the tile. -->
           <div
-            v-for="{ key, node, nodeType, label, layout, isMonitor, accentColor, control, definition } in controlNodes"
+            v-for="{ key, node, nodeType, label, layout, accentColor, control, definition } in controlNodes"
             :key="key"
             class="control-item"
             :class="[`tile-${nodeType}`, {
@@ -642,8 +660,8 @@ onUnmounted(() => {
                     release: (getControlValue(node.id, 'release', 0.3) as number),
                   }"
                   :accent-color="accentColor"
-                  :width="Math.max(120, layout.w * CELL_SIZE - 32)"
-                  :height="Math.max(60, layout.h * CELL_SIZE - 64)"
+                  :width="boxW(layout)"
+                  :height="boxH(layout, 22)"
                   @update:model-value="(val) => {
                     updateControlValue(node.id, 'attack', val.attack)
                     updateControlValue(node.id, 'decay', val.decay)
@@ -664,8 +682,8 @@ onUnmounted(() => {
                     ]
                   }"
                   :accent-color="accentColor"
-                  :width="Math.max(160, layout.w * CELL_SIZE - 32)"
-                  :height="Math.max(80, layout.h * CELL_SIZE - 48)"
+                  :width="boxW(layout)"
+                  :height="boxH(layout, 16)"
                   @update:model-value="(val) => {
                     updateControlValue(node.id, 'freq1', val.bands[0].frequency)
                     updateControlValue(node.id, 'gain1', val.bands[0].gain)
@@ -690,8 +708,8 @@ onUnmounted(() => {
                     preset: (getControlValue(node.id, 'preset', 'sine') as 'sine' | 'square' | 'sawtooth' | 'triangle' | 'custom'),
                   }"
                   :accent-color="accentColor"
-                  :width="Math.max(120, layout.w * CELL_SIZE - 32)"
-                  :height="Math.max(60, layout.h * CELL_SIZE - 48)"
+                  :width="boxW(layout)"
+                  :height="boxH(layout, WAVETABLE_EXTRA)"
                   @update:model-value="(val) => {
                     updateControlValue(node.id, 'waveform', val.samples)
                     updateControlValue(node.id, 'preset', val.preset)
@@ -711,8 +729,8 @@ onUnmounted(() => {
                 <canvas
                   :ref="(el) => registerScopeCanvas(node.id, el as HTMLCanvasElement)"
                   class="scope-canvas"
-                  :width="Math.max(100, layout.w * CELL_SIZE - 32)"
-                  :height="Math.max(60, layout.h * CELL_SIZE - 48)"
+                  :width="boxW(layout, 2)"
+                  :height="boxH(layout, 2)"
                 />
               </template>
 
@@ -721,8 +739,8 @@ onUnmounted(() => {
                 <canvas
                   :ref="(el) => registerOutputCanvas(node.id, el as HTMLCanvasElement)"
                   class="output-canvas"
-                  :width="Math.max(160, layout.w * CELL_SIZE - 32)"
-                  :height="Math.max(100, layout.h * CELL_SIZE - 48)"
+                  :width="boxW(layout, 4)"
+                  :height="boxH(layout, 4)"
                 />
               </template>
 
@@ -734,8 +752,8 @@ onUnmounted(() => {
                   :octave-shift="getControlValue(node.id, 'octaveShift', 0) as number"
                   :include-black-keys="getControlValue(node.id, 'includeBlackKeys', true) as boolean"
                   :velocity-sensitive="getControlValue(node.id, 'velocitySensitive', true) as boolean"
-                  :width="Math.max(200, layout.w * CELL_SIZE - 32)"
-                  :height="Math.max(80, layout.h * CELL_SIZE - 48)"
+                  :width="boxW(layout, 12)"
+                  :height="boxH(layout)"
                   dark-mode
                   @note-on="(note, vel) => handleKeyboardNoteOn(node.id, note, vel)"
                   @note-off="(note) => handleKeyboardNoteOff(node.id, note)"
@@ -844,10 +862,12 @@ onUnmounted(() => {
               </template>
             </div>
 
-            <!-- Live value indicator -->
+            <!-- Live output, in the label row's corner: in the flow it pushed every tile's widget up
+                 on Play, and it showed as an empty chip on tiles with no single output value. -->
             <div
-              v-if="isRunning && !isMonitor && nodeType !== 'slider'"
+              v-if="isRunning && !editMode && showsLiveValue(nodeType, control, definition) && getLiveValue(node.id) !== ''"
               class="live-value"
+              :title="`Output: ${getLiveValue(node.id)}`"
             >
               {{ getLiveValue(node.id) }}
             </div>
@@ -1192,6 +1212,7 @@ onUnmounted(() => {
 
 /* Control Label */
 .control-label {
+  flex-shrink: 0; /* a tall widget used to squeeze it to nothing */
   font-family: var(--font-mono, 'SF Mono', Monaco, monospace);
   font-size: 9px;
   font-weight: 500;
@@ -1223,6 +1244,7 @@ onUnmounted(() => {
 /* Control Widget */
 .control-widget {
   flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1308,14 +1330,22 @@ onUnmounted(() => {
 
 /* Live value indicator */
 .live-value {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-family: var(--font-mono, 'SF Mono', Monaco, monospace);
-  font-size: 10px;
+  font-size: 9px;
+  line-height: 14px;
   color: var(--accent-color, #3b82f6);
-  background: rgba(59, 130, 246, 0.1);
-  padding: 2px 6px;
+  background: rgba(10, 10, 10, 0.85);
+  padding: 0 4px;
   border-radius: 2px;
-  margin-top: 4px;
-  z-index: 1;
+  z-index: 2;
+  pointer-events: none;
 }
 
 /* Touch: pointer drags must not scroll/zoom the page (the fader and XY pad say so themselves). */
