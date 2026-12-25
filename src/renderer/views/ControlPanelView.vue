@@ -58,13 +58,16 @@ function stopPlayback() {
 }
 
 // Grid configuration - responsive
-const CELL_SIZE = 60
+const MIN_CELL = 60
 const containerRef = ref<HTMLElement | null>(null)
 const containerWidth = ref(1200)
 
 // Columns follow the container width. Min 4 (not 6): 6 × 60px = 360px is wider
 // than a phone's content box, which forced a horizontal scroll.
-const GRID_COLS = computed(() => Math.max(4, Math.floor(containerWidth.value / CELL_SIZE)))
+const GRID_COLS = computed(() => Math.max(4, Math.floor(containerWidth.value / MIN_CELL)))
+// The cells stretch to fill the width (at least 60 px): a 374 px phone panel is 6 cells of 62 px,
+// not 6 of 60 and an empty strip. Layouts are in cells, so only the sizes change.
+const cellSize = computed(() => Math.max(MIN_CELL, containerWidth.value / GRID_COLS.value))
 
 // Control node types that should auto-appear: hand-built tiles below (utils/controlPanelTiles, which
 // scenes read too). A node can instead declare `performance` on its definition (E4): it then appears
@@ -205,7 +208,7 @@ const displayLayouts = computed(() => {
 
 // Editing the layout: edit mode, drag, resize, keyboard.
 const { editMode, dragging, resizing, toggleEditMode, startDrag, startResize, onTileKeydown, getControlPosition, getControlSize } =
-  useTileLayout({ cellSize: CELL_SIZE, GRID_COLS, displayLayouts, isReflowed, tileKeys, liveAnnounce })
+  useTileLayout({ cellSize, GRID_COLS, displayLayouts, isReflowed, tileKeys, liveAnnounce })
 
 // Rendered tiles = sources joined with their (display) layout.
 const controlNodes = computed(() => tileSources.value.flatMap(t => {
@@ -220,17 +223,17 @@ const controlNodes = computed(() => tileSources.value.flatMap(t => {
 const LABEL_ROW = 18
 const WAVETABLE_EXTRA = 28 // its preset row
 function boxW(layout: ControlLayout, extraW = 0): number {
-  return Math.max(40, layout.w * CELL_SIZE - 32 - extraW)
+  return Math.max(40, layout.w * cellSize.value - 32 - extraW)
 }
 function boxH(layout: ControlLayout, extraH = 0): number {
-  return Math.max(24, layout.h * CELL_SIZE - 32 - LABEL_ROW - extraH)
+  return Math.max(24, layout.h * cellSize.value - 32 - LABEL_ROW - extraH)
 }
 
 // Calculate grid height based on content
 const gridHeight = computed(() => {
   if (controlNodes.value.length === 0) return 400
   const maxY = Math.max(...controlNodes.value.map(c => c.layout.y + getControlSize(c.key, c.layout).h))
-  return Math.max(400, (maxY + 2) * CELL_SIZE)
+  return Math.max(400, (maxY + 2) * cellSize.value)
 })
 
 // Get control value
@@ -292,6 +295,8 @@ function goToEditor() {
 
 // Perform mode (2.2): the output large beside the panel, fullscreen.
 const { performId, performHintHidden } = usePerformMode({ player: () => player.value, goToEditor })
+/** The app's header is above the panel (not in the player, kiosk or perform mode). */
+const hasAppHeader = computed(() => !player.value && !performId.value)
 
 const isRunning = computed(() => runtimeStore.isRunning)
 
@@ -390,22 +395,28 @@ onUnmounted(() => {
       </button>
     </div>
 
-    <!-- Header -->
+    <!-- In the app, one bar: the app header above it has the flow's name, Play/Stop and the Editor
+         tab, so the panel doesn't repeat them. The player (no app header) keeps a title and a footer;
+         perform mode shows neither header. -->
     <header
-      v-if="!performId"
-      class="control-panel-header"
+      v-if="hasAppHeader"
+      class="cp-toolbar"
     >
-      <div class="header-left">
-        <h1>{{ flowsStore.activeFlow?.name ?? 'Control Panel' }}</h1>
+      <span
+        v-if="isRunning"
+        class="running-indicator"
+        :title="`Running at ${runtimeStore.fps} frames a second`"
+      >LIVE <span class="live-fps">{{ runtimeStore.fps }} fps</span></span>
+      <ScenesBar
+        class="cp-scenes"
+        :player="false"
+      />
+      <div class="header-right">
         <span
-          v-if="isRunning"
-          class="running-indicator"
-        >LIVE</span>
-      </div>
-      <div
-        v-if="!player"
-        class="header-right"
-      >
+          v-if="isReflowed"
+          class="reflow-note"
+          title="This layout was made on a wider screen"
+        >Re-packed for this screen</span>
         <button
           v-if="editMode || isReflowed"
           class="auto-layout-btn"
@@ -413,7 +424,7 @@ onUnmounted(() => {
           @click="autoLayoutAll"
         >
           <LayoutGrid :size="16" />
-          Auto Layout
+          <span class="btn-text">Auto Layout</span>
         </button>
         <button
           class="edit-mode-btn"
@@ -423,14 +434,20 @@ onUnmounted(() => {
           @click="toggleEditMode"
         >
           <Settings :size="16" />
-          {{ editMode ? 'Done' : 'Edit Layout' }}
+          <span class="btn-text">{{ editMode ? 'Done' : 'Edit Layout' }}</span>
         </button>
-        <button
-          class="back-btn"
-          @click="goToEditor"
-        >
-          Back to Editor
-        </button>
+      </div>
+    </header>
+    <header
+      v-else-if="!performId"
+      class="control-panel-header"
+    >
+      <div class="header-left">
+        <h1>{{ flowsStore.activeFlow?.name ?? 'Control Panel' }}</h1>
+        <span
+          v-if="isRunning"
+          class="running-indicator"
+        >LIVE</span>
       </div>
     </header>
 
@@ -441,7 +458,7 @@ onUnmounted(() => {
     >
       <!-- Scenes (2.3): save, recall and morph the exposed controls -->
       <ScenesBar
-        v-if="!player || flowsStore.activeFlow?.scenes?.length"
+        v-if="!hasAppHeader && (!player || flowsStore.activeFlow?.scenes?.length)"
         :player="player"
       />
       <!-- Grid Area -->
@@ -454,7 +471,7 @@ onUnmounted(() => {
           class="control-grid"
           :style="{
             '--grid-cols': GRID_COLS,
-            '--cell-size': CELL_SIZE + 'px',
+            '--cell-size': cellSize + 'px',
             minHeight: gridHeight + 'px'
           }"
         >
@@ -478,10 +495,10 @@ onUnmounted(() => {
               'edit-mode-item': editMode
             }]"
             :style="{
-              left: (getControlPosition(key, layout).x * CELL_SIZE) + 'px',
-              top: (getControlPosition(key, layout).y * CELL_SIZE) + 'px',
-              width: (getControlSize(key, layout).w * CELL_SIZE - 16) + 'px',
-              height: (getControlSize(key, layout).h * CELL_SIZE - 16) + 'px',
+              left: (getControlPosition(key, layout).x * cellSize) + 'px',
+              top: (getControlPosition(key, layout).y * cellSize) + 'px',
+              width: (getControlSize(key, layout).w * cellSize - 16) + 'px',
+              height: (getControlSize(key, layout).h * cellSize - 16) + 'px',
               '--accent-color': accentColor,
             }"
             role="group"
@@ -836,7 +853,7 @@ onUnmounted(() => {
 
       <!-- Footer (not in kiosk mode: a visitor can't stop the piece) -->
       <footer
-        v-if="!uiStore.kiosk"
+        v-if="!uiStore.kiosk && !hasAppHeader"
         class="control-panel-footer"
       >
         <div class="playback-controls">
@@ -999,6 +1016,71 @@ onUnmounted(() => {
 .header-right {
   display: flex;
   gap: 8px;
+}
+
+/* The app's one bar: LIVE, the scenes, the layout buttons; it wraps on a phone. */
+.cp-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 6px 12px;
+  background: #111;
+  border-bottom: 1px solid #222;
+  flex-shrink: 0;
+}
+
+.cp-toolbar .cp-scenes {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+  border-bottom: none;
+}
+
+.cp-toolbar .header-right {
+  margin-left: auto;
+  align-items: center;
+}
+
+.live-fps {
+  font-weight: 400;
+  opacity: 0.75;
+}
+
+.cp-toolbar .reflow-note {
+  font-family: var(--font-mono, 'SF Mono', Monaco, monospace);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.cp-toolbar .edit-mode-btn,
+.cp-toolbar .auto-layout-btn {
+  white-space: nowrap;
+}
+
+/* A phone: the layout buttons are icons (their names stay for screen readers), so the bar is the
+   scenes and one short row. */
+@media (max-width: 520px) {
+  .cp-toolbar .btn-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .cp-toolbar .edit-mode-btn,
+  .cp-toolbar .auto-layout-btn {
+    padding: 6px 8px;
+  }
+
+  .cp-toolbar .edit-mode-btn.active .btn-text {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+  }
 }
 
 .edit-mode-btn,
@@ -1400,7 +1482,7 @@ onUnmounted(() => {
   }
 
   .edit-mode-btn,
-  .back-btn {
+  .auto-layout-btn {
     font-size: 10px;
     padding: 4px 8px;
   }
