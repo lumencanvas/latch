@@ -222,6 +222,33 @@ export class BleAdapter extends BaseAdapter {
   }
 
   /**
+   * Longest a GATT connect may take. On macOS one to a device that has gone quiet (a printer just
+   * disconnected by Stop, asleep, out of range) can stay pending, which would hold its node in
+   * 'connecting', where nothing tries again.
+   */
+  static connectTimeoutMs = 20_000
+
+  /**
+   * `gatt.connect()`, given up after `ms`: `disconnect()` aborts the pending connect (the spec has it
+   * reject with AbortError), and the error lets the node's own retry take over.
+   */
+  static async connectWithin(gatt: BluetoothRemoteGATTServer, ms: number): Promise<BluetoothRemoteGATTServer> {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const late = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        // The reason first: the abort rejects the connect at once.
+        reject(new Error(`No answer from the device in ${Math.round(ms / 1000)} s: is it on and near? Trying again`))
+        try { gatt.disconnect() } catch { /* nothing to abort */ }
+      }, ms)
+    })
+    try {
+      return await Promise.race([gatt.connect(), late])
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
+  /**
    * Why a device paired before can't be found now, and what to do. In Chrome a page keeps its
    * Bluetooth grants across a reload only through `getDevices()`, which is still behind
    * chrome://flags/#enable-web-bluetooth-new-permissions-backend; without it every reload (not a
@@ -355,7 +382,7 @@ export class BleAdapter extends BaseAdapter {
     // acquire/release would silently no-op — leaking the just-opened radio (a lone node deleted while
     // connecting). We register the hold against the captured id regardless.
     const deviceId = this.device.id
-    this.server = await this.device.gatt.connect()
+    this.server = await BleAdapter.connectWithin(this.device.gatt, BleAdapter.connectTimeoutMs)
 
     // Register as a holder of this device's shared GATT link. Idempotent per adapter (a reconnect
     // re-enters doConnect but a holder already counted stays counted). Done BEFORE the _disposed
