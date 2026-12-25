@@ -124,22 +124,25 @@ export const usePresetsStore = defineStore('presets', {
 
     /**
      * The controls a scene of the active flow saves: those its Control Panel tiles set (a Slider's
-     * value, an XY Pad's X and Y…) and the exposed ones. Scenes used to save only the exposed
+     * value, an XY Pad's X and Y…; not a hidden tile's) and the exposed ones. Scenes used to save only the exposed
      * controls, so recalling one left the panel's own faders and pads where they were.
      */
     sceneControls(): Array<{ nodeId: string; controlId: string }> {
       const flow = useFlowsStore().activeFlow
       if (!flow) return []
       const nodes = useNodesStore()
+      const panel = useControlPanelStore()
+      // A tile hidden from the panel isn't the panel's to set.
+      const hidden = new Set(panel.tilesIn(flow.id).filter((l) => l.hidden).map((l) => l.nodeId))
       const out: Array<{ nodeId: string; controlId: string }> = []
       for (const n of flow.nodes) {
         const type = n.data?.nodeType as string
         const def = nodes.getDefinition(type)
-        if (!hasPanelTile(type, def)) continue
+        if (!hasPanelTile(type, def) || hidden.has(n.id)) continue
         for (const controlId of tileControls(type, def)) out.push({ nodeId: n.id, controlId })
       }
       const ids = new Set(flow.nodes.map((n) => n.id))
-      for (const e of useControlPanelStore().exposedIn(flow.id)) if (ids.has(e.nodeId)) out.push(e)
+      for (const e of panel.exposedIn(flow.id)) if (ids.has(e.nodeId)) out.push(e)
       return out
     },
 
