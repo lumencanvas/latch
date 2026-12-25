@@ -5,8 +5,10 @@ its own; the files it names hold the detail.
 
 ---
 
-ultrathink Continue the LATCH Rust rework on branch `rust-rework` (draft PR #33) in the worktree
-`/Users/obsidian/Projects/lumencanvas/latch-worktrees/def`. Never merge it; nothing goes to main.
+ultrathink Continue the LATCH Rust rework on branch `rust-rework` (draft PR #33) in the main checkout
+`/Users/obsidian/Projects/lumencanvas/latch` (no standing worktrees since 2026-12-25: for a PR on
+main, add a temporary worktree from `origin/main` and remove it after the push). Never merge it;
+nothing goes to main.
 Make the right calls yourself, and keep going as far as you can, most shipped flows first.
 
 ## Standing rules
