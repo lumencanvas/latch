@@ -76,7 +76,7 @@ export class NeosensoryBuzzAdapter extends BleAdapter {
     const device = await BleAdapter.getDeviceById(this.buzzConfig.deviceId)
     if (this._disposed) return
     if (!device) {
-      throw new Error('Buzz not paired — open "Add Bluetooth Device" and connect it')
+      throw new Error(BleAdapter.notPairedMessage('The Buzz'))
     }
     this.setDevice(device)
     await super.doConnect() // GATT connect (no serviceUUID → no auto-discover)

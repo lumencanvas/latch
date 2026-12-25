@@ -148,7 +148,7 @@ export class MuseAdapter extends BleAdapter {
     const device = await BleAdapter.getDeviceById(this.museConfig.deviceId)
     if (this._disposed) return // recreated/deleted mid-connect: bail before touching GATT
     if (!device) {
-      throw new Error('Muse not paired — open "Add Bluetooth Device" and connect the headband')
+      throw new Error(BleAdapter.notPairedMessage('The Muse headband'))
     }
     this.setDevice(device) // idempotent; base doConnect then skips its own scan
     await super.doConnect() // gatt.connect + discoverServices(0xfe8d) → characteristics map

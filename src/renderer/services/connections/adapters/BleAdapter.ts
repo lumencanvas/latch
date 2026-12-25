@@ -12,6 +12,7 @@
 import { BaseAdapter } from './BaseAdapter'
 import type { BleConnectionConfig, ConnectionTypeDefinition, SendOptions } from '../types'
 import { normalizeUuid } from '@/services/ble/defineDeviceProfile'
+import { isElectron } from '@/utils/platform'
 
 // ============================================================================
 // Types
@@ -218,6 +219,20 @@ export class BleAdapter extends BaseAdapter {
     const found = devices.find((d) => d.id === id) ?? null
     if (found) BleAdapter.grantedDevices.set(id, found)
     return found
+  }
+
+  /**
+   * Why a device paired before can't be found now, and what to do. In Chrome a page keeps its
+   * Bluetooth grants across a reload only through `getDevices()`, which is still behind
+   * chrome://flags/#enable-web-bluetooth-new-permissions-backend; without it every reload (not a
+   * Stop and Play: the page keeps the devices it was given) needs the device chosen again.
+   */
+  static notPairedMessage(what: string): string {
+    const bluetooth = typeof navigator !== 'undefined' ? (navigator as Navigator & { bluetooth?: Bluetooth }).bluetooth : undefined
+    if (bluetooth && !('getDevices' in bluetooth) && !isElectron()) {
+      return `${what} needs choosing again after a reload: press Pair device… (Chrome remembers it with chrome://flags/#enable-web-bluetooth-new-permissions-backend on)`
+    }
+    return `${what} not paired — press Pair device… (or open "Add Bluetooth Device") and choose it`
   }
 
   /**
