@@ -23,6 +23,7 @@ import { useFlowsStore, type FlowState } from '@/stores/flows'
 import type { NodeDefinition } from '@/stores/nodes'
 import type { Core, CoreCall, CoreJournal, CoreModule } from './core'
 import { loadCore } from './core'
+import { coreTypeCount, engineInUse } from './status'
 
 /** Said once a page: which engine runs. */
 let announced = false
@@ -67,7 +68,12 @@ export class HybridEngine extends ExecutionEngine {
         if (!mod) return false
         this.mod = mod
         this.native = new Set(mod.Core.types())
-        if (this.graph && !this.runtimeStore.isRunning && !this.runtimeStore.isPaused) this.attach()
+        coreTypeCount.value = this.native.size
+        // A run started meanwhile stays on the TypeScript engine until Stop; the next is on the core.
+        if (!this.runtimeStore.isRunning && !this.runtimeStore.isPaused) {
+          engineInUse.value = 'rust'
+          if (this.graph) this.attach()
+        }
         return true
       },
       (e) => {
@@ -81,6 +87,7 @@ export class HybridEngine extends ExecutionEngine {
   dispose(): void {
     this.core?.free()
     this.core = null
+    engineInUse.value = 'ts'
   }
 
   /** Whether frames run in the Rust core now. */
@@ -104,6 +111,7 @@ export class HybridEngine extends ExecutionEngine {
     this.loaded = null
     this.syncedOverrides = -1
     this.loadDoc(this.docFor(this.graph.nodes, this.graph.edges))
+    if (this.core) engineInUse.value = 'rust'
     if (this.core && !announced) {
       announced = true
       console.info(`[LATCH] Running on the Rust core: ${this.native.size} node types in Rust, the rest in TypeScript.`)
@@ -120,6 +128,7 @@ export class HybridEngine extends ExecutionEngine {
     console.error('[LATCH] The Rust core failed; running on the TypeScript engine.', e)
     const core = this.core
     this.core = null
+    engineInUse.value = 'ts'
     this.loaded = null
     this.pendingDoc = null
     if (e instanceof WebAssembly.RuntimeError) this.mod = null

@@ -10,7 +10,8 @@ import { setActivePinia, createPinia } from 'pinia'
 import type { Node, Edge } from '@vue-flow/core'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
 import { builtinExecutors } from '@/engine/executors'
-import { HybridEngine, loadCore } from '@/engine/hybrid'
+import { HybridEngine, loadCore, rustCoreChosen } from '@/engine/hybrid'
+import { coreTypeCount, engineInUse } from '@/engine/hybrid/status'
 import type { CoreModule } from '@/engine/hybrid/core'
 import { useNodesStore, type NodeDefinition } from '@/stores/nodes'
 import { useRuntimeStore } from '@/stores/runtime'
@@ -39,6 +40,8 @@ describe.skipIf(!fs.existsSync(WASM))('the Rust core with the page\'s nodes', ()
     for (const d of allNodes) store.register(d)
     engine = new HybridEngine(() => loadCore(fs.readFileSync(WASM)))
     expect(await engine.ready).toBe(true)
+    // The status bar says the core runs the next frames from when it has loaded.
+    expect(engineInUse.value).toBe('rust')
   })
 
   afterEach(() => {
@@ -250,6 +253,9 @@ describe.skipIf(!fs.existsSync(WASM))('the Rust core with the page\'s nodes', ()
     engine.updateGraph([node('a', 'constant', { value: 4 }), node('m', 'multiply')], [edge('a', 'value', 'm', 'a'), edge('a', 'value', 'm', 'b')])
     await engine.executeFrame()
     expect(engine.getOutputValue('m', 'result')).toBe(16)
+    // The status bar says which engine runs.
+    expect(engineInUse.value).toBe('rust')
+    expect(coreTypeCount.value).toBe(engine.nativeTypes.size)
     // As a panic leaves it: a trap, then every call refused.
     const core = (engine as unknown as { core: { begin(): void } }).core
     core.begin = () => {
@@ -259,6 +265,7 @@ describe.skipIf(!fs.existsSync(WASM))('the Rust core with the page\'s nodes', ()
     try {
       await engine.executeFrame()
       expect(engine.usingCore).toBe(false)
+      expect(engineInUse.value).toBe('ts')
       expect(error).toHaveBeenCalledWith(expect.stringContaining('running on the TypeScript engine'), expect.any(WebAssembly.RuntimeError))
       await engine.executeFrame()
       expect(engine.getOutputValue('m', 'result')).toBe(16)
@@ -271,13 +278,35 @@ describe.skipIf(!fs.existsSync(WASM))('the Rust core with the page\'s nodes', ()
   })
 
   it('is the TypeScript engine while there is no core', async () => {
+    engine.dispose()
     const plain = new HybridEngine(async () => null)
     expect(await plain.ready).toBe(false)
+    expect(engineInUse.value).toBe('ts')
     plain.updateGraph([node('a', 'constant', { value: 4 })], [])
     plain.registerExecutor('constant', (ctx: ExecutionContext) => new Map([['value', ctx.controls.get('value')]]))
     await plain.executeFrame()
     expect(plain.usingCore).toBe(false)
     expect(plain.getOutputValue('a', 'value')).toBe(4)
     vi.restoreAllMocks()
+  })
+})
+
+describe('the engine a page asks for', () => {
+  afterEach(() => {
+    localStorage.clear()
+    history.replaceState(null, '', '/')
+  })
+
+  it('is the Rust core unless the TypeScript engine was chosen, and keeps the choice', () => {
+    expect(rustCoreChosen()).toBe(true)
+    history.replaceState(null, '', '/?engine=ts')
+    expect(rustCoreChosen()).toBe(false)
+    // The Control Panel's address, and a reload of it, have no query.
+    history.replaceState(null, '', '/controls')
+    expect(rustCoreChosen()).toBe(false)
+    history.replaceState(null, '', '/?engine=rust')
+    expect(rustCoreChosen()).toBe(true)
+    history.replaceState(null, '', '/controls')
+    expect(rustCoreChosen()).toBe(true)
   })
 })

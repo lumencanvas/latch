@@ -6,6 +6,7 @@ import { useFlowsStore } from '@/stores/flows'
 import { useUIStore } from '@/stores/ui'
 import { audioManager } from '@/services/audio/AudioManager'
 import { usePersistence, useSaveStatus } from '@/composables/usePersistence'
+import { coreTypeCount, engineInUse } from '@/engine/hybrid/status'
 
 const runtimeStore = useRuntimeStore()
 const flowsStore = useFlowsStore()
@@ -62,6 +63,15 @@ function toggleRunInBackground() {
   const flow = flowsStore.activeFlow
   if (flow) flowsStore.setRunInBackground(flow.id, !runInBackground.value)
 }
+
+// Which engine runs the frames: the Rust core (its node types; the rest in TypeScript) or the
+// TypeScript engine (?engine=ts, or no core built).
+const engineLabel = computed(() => (engineInUse.value === 'rust' ? 'Rust core' : 'TypeScript'))
+const engineTitle = computed(() =>
+  engineInUse.value === 'rust'
+    ? `${coreTypeCount.value} node types run in Rust, the rest in TypeScript. ?engine=ts runs it all in TypeScript.`
+    : 'Running on the TypeScript engine. ?engine=rust runs on the Rust core.',
+)
 
 const nodeCount = computed(() => flowsStore.activeNodes.length)
 const edgeCount = computed(() => flowsStore.activeEdges.length)
@@ -144,8 +154,11 @@ const isElectron = computed(() => {
         <span class="status-value">{{ zoomPercent }}%</span> zoom
       </span>
 
-      <span class="status-platform">
-        {{ isElectron ? 'Electron' : 'Web' }}
+      <span
+        class="status-platform"
+        :title="engineTitle"
+      >
+        {{ isElectron ? 'Electron' : 'Web' }} · {{ engineLabel }}
       </span>
     </div>
   </footer>

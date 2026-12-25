@@ -84,12 +84,17 @@ export async function loadCore(wasm?: BufferSource): Promise<CoreModule | null> 
   return mod
 }
 
-/** Whether this page asked for the Rust core: `?engine=rust`, or `latch.engine` set to `rust`. */
-export function rustCoreAsked(): boolean {
+/**
+ * Whether this page runs on the Rust core: yes, unless the TypeScript engine was chosen.
+ * `?engine=ts` or `?engine=rust` chooses, and the choice is kept (`latch.engine`), so a page
+ * opened or reloaded without the query (the Control Panel's address has none) keeps it.
+ */
+export function rustCoreChosen(): boolean {
   try {
-    if (new URLSearchParams(globalThis.location?.search ?? '').get('engine') === 'rust') return true
-    return globalThis.localStorage?.getItem('latch.engine') === 'rust'
+    const asked = new URLSearchParams(globalThis.location?.search ?? '').get('engine')
+    if (asked === 'rust' || asked === 'ts') globalThis.localStorage?.setItem('latch.engine', asked)
+    return (asked ?? globalThis.localStorage?.getItem('latch.engine')) !== 'ts'
   } catch {
-    return false
+    return true
   }
 }

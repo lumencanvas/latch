@@ -54,8 +54,9 @@ holds the frame exactly as it does in `ExecutionEngine`.
    subflow bookkeeping, and replaces the frame: the core drives it, calling back for each foreign
    node. After each crossing the core's data writes go to the flows store and the overrides
    module is kept in step both ways; after the frame each node's outputs and badge go to the
-   runtime store, as `executeNode` puts them there. `getExecutionEngine()` makes one when the core
-   is chosen and loaded (`?engine=rust` or the setting), else the TypeScript engine as today.
+   runtime store, as `executeNode` puts them there. `getExecutionEngine()` makes one unless the
+   TypeScript engine was chosen (`?engine=ts`, kept), and it runs the TypeScript engine itself
+   while there is no core.
 4. **Custom nodes** register as they do now (`registerExecutor`): their types are foreign. Their
    definitions go to the core too (`latch_defs::replace`), so it assembles their controls and
    coerces their inputs as `ExecutionEngine` does; an edited definition goes again and the next
@@ -139,17 +140,16 @@ standard runners cost no minutes.
 
 ## 4. Using it
 
-`npm run build:core`, then open the app with `?engine=rust`, or set
-`localStorage['latch.engine'] = 'rust'` (the console says `Running on the Rust core`). Without the
-build, or if the core fails to load, the app runs the TypeScript engine. A run started before the
-core loads stays on TypeScript until Stop.
+`npm run build:core`, then open the app: on rust-rework it runs on the Rust core (the console says
+`Running on the Rust core`, the status bar `Web · Rust core`). `?engine=ts` chooses the TypeScript
+engine and `?engine=rust` the core; the choice is kept in `localStorage['latch.engine']`, so the
+Control Panel's address (which has no query) and a reload keep it. Without the build, or if the
+core fails to load, the app runs the TypeScript engine and the status bar says `TypeScript`. A run
+started before the core loads stays on TypeScript until Stop.
 
-It stays opt-in for now (decided 2026-12-24, his call delegated): the recordings cover what flows
-compute, not everything the editor does while one runs (presses on every kind of node, the
-control panel, output windows, XR), and four flows have been run in Chrome. The default can flip
-once a pass over the rest of the gallery (the camera, mic and device flows with their permissions
-given) shows nothing different. The deploys don't build the
-core (no wasm-pack on Netlify), so they're the TypeScript engine either way.
+The default flipped to the core on 2026-12-24 (later), after the gallery pass in §3 found nothing
+different from the TypeScript engine. The deploys don't build the core (no wasm-pack on Netlify),
+so they're the TypeScript engine either way, and main never had the core.
 
 ## 5. Not in this step
 
