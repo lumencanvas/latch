@@ -24,6 +24,51 @@ Also on `rust-rework` only: the BLE not-paired message from #44 read "The printe
 it's "isn't paired" now (pushed to #44), and the Rust Muse, Buzz and printer nodes say the same
 (CI's native replay failed on the difference).
 
+## 1b. Built after he said go on (same day)
+
+#46–#50 were merged (with #34–#38, #43–#45). Then, in my order:
+
+| PR | Item (§2) | What |
+|---|---|---|
+| #51 | 3 + 9 | One bar in the app (LIVE with fps, scenes, layout buttons; icons on a phone); the panel's title, Back to Editor and footer gone (the app header has them; the player and perform mode keep theirs). Cells stretch to fill the width (≥ 60 px). At 390 px the tiles start at 141 px, not ~260. |
+| #52 (on #51) | 2 | Edit Layout: × hides a tile (`hidden` on its layout entry; an exposed control is un-exposed), Add shows hidden tiles and puts any node's control on the panel, exposed controls renamed on their tile. Scenes skip hidden tiles. |
+| #53 | 8 | Note On (Keyboard node and tile) held until a whole frame has seen it (`services/input/notePulse.ts`). |
+
+Still open from §2: 1 (phone remote: see §2b on CLASP 5.0), 4 (pages, or delete the store's dead
+code), 5 (tiles declared by nodes), 6 (scrub numbers), 7 (mapped badge).
+
+## 2b. CLASP 5.0 (released 2026-12-24) and LATCH
+
+He asked to look at CLASP's main. 5.0 ships the Rust crates and relay at 5.0 and `@clasp-to/core`
+4.4.0; LATCH has `@clasp-to/core` ^4.3.2 and `clasp-router` 4.5 (latch-cli). The wire stays 4.5's
+except E2E (LATCH doesn't use `@clasp-to/crypto`).
+
+- **Nothing breaks today** when relay.clasp.to moves to 5.0: 4.3.x clients were checked against it.
+  What a 5.0 relay does differently for LATCH flows: `/a/**` no longer matches `/a` itself (CLASP
+  Subscribe's default `/**` is fine; a user pattern like `/lights/**` misses `/lights`), a bundle
+  with `at` is held until then by the relay's clock (CLASP Bundle passes `at` as given), `maxRate`
+  is honoured, 1000 ops/s per session.
+- **`@clasp-to/core` 4.4.0** is worth taking: a GET ends with its own reply (and a missing address
+  fails at once, not after 5 s), a subscription callback gets each value once per connection (4.3
+  called it twice for snapshot values), a refused token (ERROR 300/302) rejects `connect()`,
+  timelines carry keyframes. LATCH's calls all still work (positional `gesture()` is kept).
+  **But on `rust-rework` it isn't a drop-in:** `latch-net`'s CLASP client is a byte-exact port of
+  4.3.2 (recorded socket traffic), and 4.4.0 changes the HELLO (feature list, `noack`), GET
+  correlation ids and the callback count. Port those to `latch-net/src/clasp/client.rs` in the same
+  change, then re-record the CLASP vectors.
+- **A refused token loops today:** LATCH reconnects on its own (`reconnect(false)`) and would retry a
+  refused token every 30 s forever. With 4.4.0's `CLASP error 300` rejection, stop retrying and say
+  "the relay refused the token" (connections.ts and ClaspAdapter's BaseAdapter loop), natively too.
+- **`clasp-router` 5.0** for latch-cli needs Rust 1.89 (toolchain is 1.95; bump `rust-version` from
+  1.88) and the API changes in CLASP's upgrade guide (`Router::shared_state`, `serve_all`,
+  `health_router`…).
+- **For the phone remote (§2 item 1):** 5.0's relay has what it needs: scopes per token (a phone
+  could get `write` on just the panel's addresses), guest ids chosen by the relay with a
+  `guest_secret`, tokens that expire, `--allow-anonymous-mqtt` aside. A design: the laptop asks the
+  relay for a short-lived token scoped to `/latch/<flow>/panel/**`, puts it in the QR code, and the
+  phone page writes only there; the laptop maps those addresses onto the tiles (the same list
+  scenes use). Needs his call on which relay (public relay.clasp.to, or one the desktop app runs).
+
 ## 2. What to build next, ranked
 
 Each is a proposal; sizes are rough (S a day or less, M a few days, L a week or more).

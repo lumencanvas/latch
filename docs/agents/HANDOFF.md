@@ -6,6 +6,34 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-25 (later): PRs merged, one checkout, the Control Panel continued (branch `rust-rework`)
+
+He said merge the waiting PRs that make sense, drop the worktrees, carry on with the Control Panel,
+and look at CLASP's main.
+
+- **Merged into main** (squashed as main's history is, `Title (#N)` + the commit body): #34–#38 and
+  #43–#50, after the 13 branches merged together passed typecheck, lint and 5,759 tests; #48 was
+  replayed onto main after #46 squashed. Their branches are deleted (and #39–#42's).
+- **main merged into rust-rework** (2fd78d03). #37 and #38 were new here. #38's Audio Classifier
+  fixes are ported: `'a]capella'` → `'a capella'` and answers landing between Stop and Play
+  dropped (`disposed`, as `disposedNodes`). A recording can't show the second (the recorder's Stop
+  and Play are one step), so a unit test in `mediapipe_audio.rs` drives the module.
+- **One checkout:** rust-rework is checked out in `/Users/obsidian/Projects/lumencanvas/latch`; the
+  def, fix, ai, http and pose-people worktrees are removed (all their work was pushed or merged;
+  def's vectors, runtimes, pixels, the browser core's pkg and node_modules moved over; submodules
+  cloned at the same commits). LATCH's folders went from ~7.6 GB to 3.5 GB. A PR on main is made
+  in a temporary worktree from `origin/main`, removed after the push. The dev server runs from the
+  checkout on 5197.
+- **Control Panel, built** (on rust-rework, and as PRs on main): #51 one bar + stretching cells,
+  #52 (stacked on #51) hide/Add/rename tiles from the panel, #53 Note On held until a frame has seen
+  it. Checked in Chrome: the bar at desktop and 390 px, hide → Add → show, adding the LFO's
+  Waveform. Plan updated: docs/agents/plans/CONTROL_PANEL_UX_2026-12-25.md §1b.
+- **CLASP 5.0** (plan §2b): nothing breaks for LATCH today; `@clasp-to/core` 4.4.0 is worth taking
+  but on this branch needs the Rust CLASP client ported along (HELLO features, GET ids, callbacks
+  once per connection); a refused token should stop LATCH's reconnect loop; `clasp-router` 5.0
+  for latch-cli; the relay's scoped tokens fit the phone remote.
+- **Next:** the 4.4.0 move with its Rust port; the phone remote once he picks a relay; §2 items 4–7.
+
 ## 2026-12-25: Audit; the Control Panel looked into and five of its bugs fixed (branch `rust-rework`)
 
 He asked for an audit, the handoff, and how to improve the Control Panel's UI/UX and operation.
