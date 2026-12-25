@@ -6,6 +6,39 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-24 (later): The browser core audited, in CI; his open calls made (branch `rust-rework`)
+
+He asked for an audit and for me to make the open calls. Details in
+docs/agents/plans/BROWSER_CORE_2026-12-24.md §2–§3.
+
+- **Fixed in the browser core** (each with a test in `hybrid-engine.test.ts`):
+  - The value bridge kept handles 3600 frames and Rust-made values 120 by time alone: a TS node
+    making a fresh object every frame (Texture to Data's continuous `ImageData`, 8 MB a frame at
+    1080p) would have had the page hold a minute of them. Now a handle stays while a value the
+    engine holds has it (`Engine::held_values`: outputs, overrides), then 2 frames.
+  - An edited custom node's definition never reached the core (`latch_defs::add` refuses an id it
+    has): `latch_defs::replace`, sent again when it changes.
+  - A drag during a run rebuilt the core's graph on every pointer move: the core's document has no
+    positions, and an equal one isn't loaded.
+  - A core error or panic would have ended the animation loop (the frame driver doesn't catch a
+    rejected frame): now it says so and the TypeScript engine runs on (a panic's message is
+    logged first).
+- **CI**: a `browser-core` job (the core built with wasm-pack 0.13.1, wasm32 clippy, every
+  recorded flow and the unit test on it), and the `audio` feature linted and tested in the native
+  job. The repo is public, so standard runners cost no minutes.
+- **His calls, made**: PRs #41 and #42 merged into main (and main into rust-rework); CI gets both
+  jobs; `cargo clean` after each push and when free disk is under 20 GB, not after every commit;
+  the Rust core stays opt-in (`?engine=rust`) until a Chrome pass over the gallery (the recordings
+  cover what flows compute, not every editor interaction).
+- **Speed** (the flows harness, `executeFrame` only): all 145 flows ×1.03 on the hybrid, within
+  the noise of a loaded Mac; flows of TypeScript nodes run the same; the subflow budget (≈5,000
+  nodes a frame in Rust) 190 → 27 ms a frame. `updateGraph` with no change costs what it costs
+  on TypeScript (0.2–0.9 ms) once each definition's JSON is cached.
+- **Open**: PRs #34–#38 are still his to merge or close; the Chrome pass, then the default; GPU,
+  audio and AI nodes stay TypeScript in the browser by design.
+
+---
+
 ## 2026-12-24: The Rust core runs in the browser app, TypeScript nodes beside it (branch `rust-rework`)
 
 He asked for the Rust core in the browser app too, with TypeScript nodes (built-in, custom, a

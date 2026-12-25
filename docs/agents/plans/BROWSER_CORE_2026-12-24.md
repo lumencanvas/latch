@@ -42,6 +42,13 @@ holds the frame exactly as it does in `ExecutionEngine`.
    object a TypeScript node gives comes back to a TypeScript node as the same object (identity,
    `===`), and an unchanged Rust value as the same JavaScript object frame after frame, as a
    Constant's list stays `===` itself.
+
+   What the bridge keeps for that is let go after 2 frames unused. Every node's outputs cross to
+   the page each frame (the editor shows them), so nothing on a wire is unused that long. A handle
+   is kept while any value the engine holds has it (`Engine::held_values`: outputs, overrides),
+   then 2 frames more. The one case that loses: a page object made fresh each frame, held only in
+   a Rust node's state for longer (a Value Delay of `ImageData`s) comes back undefined; the same
+   object each frame (a texture, a canvas, an audio node) is held by its source's outputs.
 3. **`HybridEngine`** (`src/renderer/engine/hybrid/`), a subclass of `ExecutionEngine`. It keeps
    the frame driver, the executor registry, deferred nodes, the node-state lifecycles and the
    subflow bookkeeping, and replaces the frame: the core drives it, calling back for each foreign
@@ -50,8 +57,17 @@ holds the frame exactly as it does in `ExecutionEngine`.
    runtime store, as `executeNode` puts them there. `getExecutionEngine()` makes one when the core
    is chosen and loaded (`?engine=rust` or the setting), else the TypeScript engine as today.
 4. **Custom nodes** register as they do now (`registerExecutor`): their types are foreign. Their
-   definitions go to the core too (`latch_defs::add`), so it assembles their controls and coerces
-   their inputs as `ExecutionEngine` does.
+   definitions go to the core too (`latch_defs::replace`), so it assembles their controls and
+   coerces their inputs as `ExecutionEngine` does; an edited definition goes again and the next
+   load builds from it. A built-in type keeps the core's own definition.
+5. **Edits** reach the core as a document of the running flow and its subflows, without node
+   positions (the core reads only labels from the layout here), and one equal to the last loaded
+   isn't loaded: a drag or a selection, which the graph's deep watch reports on every pointer
+   move, costs a serialisation, not a rebuild.
+6. **Failure**: an error the core returns (a flow it can't load) or a trap (a panic, logged to the
+   console with its message first) and the page runs on the TypeScript engine from that frame on,
+   saying so. The Rust nodes' state starts fresh there. After a trap no new core is made from that
+   module; after an error, the next edit while stopped tries again.
 
 ## 3. How it's checked
 
@@ -68,7 +84,9 @@ Status 2026-12-24: built, and every check below passes.
   native replay allows downstream of `libm`'s math: the core's `sin` is `libm`'s, not V8's.
 - `tests/unit/engine/hybrid-engine.test.ts`: a page node between Rust ones, the same object back
   through Rust nodes, overrides both ways, a Rust node's button press, throws and soft errors, a
-  deferred node's late result, a custom node's defaults, and no core (the TypeScript engine).
+  deferred node's late result, a custom node's defaults and an edited definition, an edit loaded
+  and a drag not, a fresh object every frame let go while one on a wire stays, a trap falling back
+  to TypeScript, and no core (the TypeScript engine).
 - The app in Chrome (Claude in Chrome), `?engine=rust`: Rule 110 Garden runs at 60 fps (its
   L-system, cellular rhythm and metronome in Rust, bellows and the spectrum in TypeScript); an
   octave edit mid-run reaches the sound (Monitor 293.66 → 587.33 Hz); Stop and Play again work.
@@ -82,8 +100,35 @@ What the runs found, fixed:
   runs it only when its ports change. The core takes the page's flows as given
   (`Engine::replace_graph`).
 
-Not in CI yet: building the core takes wasm-pack (about 2 minutes) and the comparison needs the
-recordings, so it would add a job to every push (Actions minutes, his call).
+The audit after the first build found (fixed, each with a test above):
+
+- Handles were kept 3600 frames by time alone, and Rust-made values 120: a TypeScript node making
+  a fresh object every frame (Texture to Data's continuous `ImageData`, 8 MB a frame at 1080p)
+  would have had the page hold a minute of them. Now by what the engine holds, then 2 frames.
+- An edited custom node's definition was never sent again (`latch_defs::add` refuses an id it
+  has), so new ports or defaults didn't reach the core until a reload of the page.
+- Every pointer move of a drag during a run rebuilt the core's graph.
+- A core error or panic would have stopped the run: the frame driver doesn't catch a rejected
+  frame, so the animation loop ends there.
+
+Speed (2026-12-24, the flows test's harness, its fakes included, timing only `executeFrame` and
+`updateGraph`; this Mac under other sessions' load, so one flow's frame time moves ±30% between
+runs):
+
+- All 145 recorded flows: 672 s of frames on the TypeScript engine, 689 s on the hybrid (×1.03,
+  within the noise). Flows that are mostly TypeScript nodes (WebGL, audio, MediaPipe) run the
+  same: Frutiger Aero 61 → 43–44 ms a frame, Merry Main Street 72–105 → 73–103, Cookie Clash
+  60–61 → 62–78.
+- Flows the core runs itself are much faster: the subflow budget (about 5,000 expanded nodes a
+  frame) 190 → 27 ms a frame, its edge and copies variants 49–56 → 22–25 ms.
+- `updateGraph` with nothing changed (a drag): 0.2–0.9 ms for 30–85-node flows, as on the
+  TypeScript engine (0.1–1.0), once each definition's JSON is kept (it was 1.7–3.6 ms
+  serialising them all on every call); 36 ms for the subflow budget (43 on TypeScript).
+
+CI (`browser-core` in ci.yml, from 2026-12-24): after the unit tests record the flows, the core is
+built as `npm run build:core` builds it (wasm-pack 0.13.1, pinned, from its release), linted for
+wasm32, and every recorded flow and the unit test run on it. lumencanvas/latch is public, so
+standard runners cost no minutes.
 
 ## 4. Using it
 
@@ -91,6 +136,12 @@ recordings, so it would add a job to every push (Actions minutes, his call).
 `localStorage['latch.engine'] = 'rust'` (the console says `Running on the Rust core`). Without the
 build, or if the core fails to load, the app runs the TypeScript engine. A run started before the
 core loads stays on TypeScript until Stop.
+
+It stays opt-in for now (decided 2026-12-24, his call delegated): the recordings cover what flows
+compute, not everything the editor does while one runs (presses on every kind of node, the
+control panel, output windows, XR), and only a few flows have been run in Chrome. The default can
+flip once a pass over the gallery in Chrome shows nothing different. The deploys don't build the
+core (no wasm-pack on Netlify), so they're the TypeScript engine either way.
 
 ## 5. Not in this step
 
