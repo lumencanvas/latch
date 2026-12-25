@@ -42,4 +42,8 @@ describe('Audio Classifier outputs', () => {
     expect(summarizeAudio(all, 5, 0.3)).toMatchObject({ isSpeech: true, isMusic: true })
     expect(summarizeAudio(all, 1, 0.3)).toMatchObject({ isSpeech: true, isMusic: false })
   })
+
+  it('YAMNet\'s A capella is music (its list entry had a typo, so it never matched)', () => {
+    expect(summarizeAudio([{ categoryName: 'A capella', score: 0.8 }], 1, 0.3).isMusic).toBe(true)
+  })
 })

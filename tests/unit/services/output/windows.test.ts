@@ -17,7 +17,12 @@ function fakePopup() {
   const canvas = doc.createElement('canvas')
   canvas.id = 'output'
   const drawn: unknown[][] = []
-  ;(canvas as unknown as { getContext: () => unknown }).getContext = () => ({ drawImage: (...a: unknown[]) => drawn.push(a), fillRect: () => {}, set fillStyle(_v: string) {}, set imageSmoothingQuality(_v: string) {} })
+  const ops: string[] = []
+  ;(canvas as unknown as { getContext: () => unknown }).getContext = () => ({
+    drawImage: (...a: unknown[]) => { drawn.push(a); ops.push('draw') },
+    clearRect: () => ops.push('clear'),
+    fillRect: () => {}, set fillStyle(_v: string) {}, set imageSmoothingQuality(_v: string) {},
+  })
   doc.body.appendChild(canvas)
   const hint = doc.createElement('p')
   hint.id = 'hint'
@@ -30,7 +35,7 @@ function fakePopup() {
     setTimeout: (fn: () => void, ms: number) => setTimeout(fn, ms), clearTimeout: (t: number) => clearTimeout(t),
     addEventListener: vi.fn(), removeEventListener: vi.fn(),
   }
-  return { win, canvas, drawn, runFrame: () => frames.shift()?.() }
+  return { win, canvas, drawn, ops, runFrame: () => frames.shift()?.() }
 }
 const until = async (ok: () => boolean) => {
   for (let i = 0; i < 50 && !ok(); i++) await new Promise((r) => setTimeout(r, 10))
@@ -62,6 +67,8 @@ describe('output windows', () => {
     // A 16:9 output in a square window: the canvas is the output's shape.
     expect([popup.canvas.style.width, popup.canvas.style.height]).toEqual(['1000px', '563px'])
     expect(popup.drawn).toHaveLength(1)
+    // Cleared first: drawImage composites, so a transparent part of the frame would keep the last.
+    expect(popup.ops).toEqual(['clear', 'draw'])
     expect(h.ticks).toBe(1)
     popup.runFrame()
     expect(popup.drawn).toHaveLength(1) // nothing changed: no redraw

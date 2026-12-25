@@ -48,6 +48,8 @@ export function showOutputFullscreen(id: string): void {
     const ctx = canvas.getContext('2d')
     if (!ctx) return
     if (has) {
+      // drawImage composites: without the clear, a transparent part of the frame keeps the last one.
+      ctx.clearRect(0, 0, canvas.width, canvas.height)
       ctx.imageSmoothingQuality = 'high'
       ctx.drawImage(surface!.canvas, 0, 0, canvas.width, canvas.height)
     } else {
