@@ -43,6 +43,10 @@ He asked to look at CLASP's main. 5.0 ships the Rust crates and relay at 5.0 and
 4.4.0; LATCH has `@clasp-to/core` ^4.3.2 and `clasp-router` 4.5 (latch-cli). The wire stays 4.5's
 except E2E (LATCH doesn't use `@clasp-to/crypto`).
 
+**Done 2026-12-25** (29e3386e, d8979ea0; PR #54 on main): LATCH is on 4.4.0, the Rust client is
+ported to it, a refused token stops the retries, and latch-cli tests against `clasp-router` 5.0.
+The items below are what that work answered.
+
 - **Nothing breaks today** when relay.clasp.to moves to 5.0: 4.3.x clients were checked against it.
   What a 5.0 relay does differently for LATCH flows: `/a/**` no longer matches `/a` itself (CLASP
   Subscribe's default `/**` is fine; a user pattern like `/lights/**` misses `/lights`), a bundle
@@ -67,7 +71,7 @@ except E2E (LATCH doesn't use `@clasp-to/crypto`).
   `guest_secret`, tokens that expire, `--allow-anonymous-mqtt` aside. A design: the laptop asks the
   relay for a short-lived token scoped to `/latch/<flow>/panel/**`, puts it in the QR code, and the
   phone page writes only there; the laptop maps those addresses onto the tiles (the same list
-  scenes use). Needs his call on which relay (public relay.clasp.to, or one the desktop app runs).
+  scenes use). **He chose the public relay, relay.clasp.to (2026-12-25, roadmap decision 57).**
 
 ## 2. What to build next, ranked
 

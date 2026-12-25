@@ -28,8 +28,16 @@ docs, a docs site), and say what's left.
 - **Gotchas:** `LATCH_REPLAY_ONLY` takes exact node names (a prefix replays nothing and passes);
   the inbox's one-frame pulse means a story needs an empty frame between deliveries; the
   codec cases build HELLO as the client does, so its feature list moved with 4.4.0.
-- **Next:** his call on Mocari (the research said not to vendor it), the docs site, the phone
-  remote's relay; then the audit's §8 list.
+- **His decisions (later the same evening):** keep Mocari; the phone remote on relay.clasp.to; the
+  docs site at latch.design/docs (roadmap 56–58).
+- **The plan now:** plans/RUST_CORE_EVERYWHERE_2026-12-25.md, the Rust core as the one runner with
+  TypeScript nodes kept. Measured: Rust runs nodes 15–20× faster than the TS executors, but both
+  engines spend most of a frame copying every output into the editor's store, so per frame the core
+  is only 2–3× ahead; a TS node mid-frame costs a full round trip. The `Net`/`Gfx` hosts mirror the
+  browser calls, so the browser host forwards to the existing services (textures stay the page's),
+  and every node crate but latch-audio and latch-code already builds for wasm32.
+- **Next:** phase 0 of that plan: build the core in Netlify and the release builds, the editor
+  reading outputs on demand, no await for a synchronous page node, a committed benchmark.
 
 ## 2026-12-25 (later): PRs merged, one checkout, the Control Panel continued (branch `rust-rework`)
 
