@@ -446,3 +446,59 @@ describe('the Synth tile', () => {
     expect(data(s.id).volume).toBe(6)
   })
 })
+
+describe('mapping the panel\'s own tiles to MIDI or a key', () => {
+  it('a right-click on the fader, knob, trigger, an XY readout or a Synth knob opens the mapping menu', async () => {
+    const nodes = useNodesStore()
+    const withControls = (id: string, name: string, controls: unknown[]) =>
+      nodes.register({ ...def(id, name), controls } as unknown as NodeDefinition)
+    withControls('slider', 'Slider', [{ id: 'value', type: 'slider', label: 'Value', default: 0.5 }])
+    withControls('knob', 'Knob', [{ id: 'value', type: 'slider', label: 'Value', default: 0.5 }])
+    withControls('trigger', 'Trigger', [{ id: 'value', type: 'toggle', label: 'Value', default: false }])
+    withControls('xy-pad', 'XY Pad', [
+      { id: 'normalizedX', type: 'number', label: 'X', default: 0.5 },
+      { id: 'normalizedY', type: 'number', label: 'Y', default: 0.5 },
+    ])
+    const synth = (await import('@/registry/audio/synth/node')).default
+    nodes.register(synth.definition)
+    const ids = {
+      slider: flows.addNode('slider', { x: 0, y: 0 })!.id,
+      knob: flows.addNode('knob', { x: 0, y: 0 })!.id,
+      trigger: flows.addNode('trigger', { x: 0, y: 0 })!.id,
+      xy: flows.addNode('xy-pad', { x: 0, y: 0 })!.id,
+      synth: flows.addNode('synth', { x: 0, y: 0 }, { instrument: 'moog' })!.id,
+    }
+    const ControlBindMenu = (await import('@/components/controls/ControlBindMenu.vue')).default
+    const menu = mount(ControlBindMenu, { attachTo: document.body })
+    await open()
+    const targets: Array<[string, Element]> = [
+      ['slider value', w!.get(`[data-bind-node="${ids.slider}"][data-bind-control="value"] .fader-track`).element],
+      ['knob value', w!.get(`[data-bind-node="${ids.knob}"][data-bind-control="value"]`).element],
+      ['trigger value', w!.get('.trigger-btn').element],
+      ['XY X', w!.get(`[data-bind-node="${ids.xy}"][data-bind-control="normalizedX"]`).element],
+      ['Synth cutoff', w!.get(`[data-bind-node="${ids.synth}"][data-bind-control="cutoff"]`).element],
+    ]
+    for (const [what, el] of targets) {
+      el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }))
+      await flushPromises()
+      expect(menu.find('.bind-menu').exists(), what).toBe(true)
+      await menu.get('.bind-menu').trigger('keydown', { key: 'Escape' })
+      expect(menu.find('.bind-menu').exists(), `${what}: closed`).toBe(false)
+    }
+    menu.unmount()
+  })
+
+  it('a right-click doesn\'t press the trigger or move the fader or XY pad', async () => {
+    const s = flows.addNode('slider', { x: 0, y: 0 }, { value: 0.5 })!
+    const t = flows.addNode('trigger', { x: 0, y: 0 }, { value: false })!
+    const p = flows.addNode('xy-pad', { x: 0, y: 0 }, { normalizedX: 0.5, normalizedY: 0.5 })!
+    await open()
+    w!.get('.fader-track').element.dispatchEvent(pointer('pointerdown', { button: 2, clientY: 100 }))
+    window.dispatchEvent(pointer('pointermove', { button: 2, clientY: 25 }))
+    w!.get('.trigger-btn').element.dispatchEvent(pointer('pointerdown', { button: 2 }))
+    const pad = w!.get('.control-widget .xy-pad').element
+    vi.spyOn(pad, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 100, height: 100, right: 100, bottom: 100, x: 0, y: 0, toJSON() {} } as DOMRect)
+    pad.dispatchEvent(pointer('pointerdown', { button: 2, clientX: 10, clientY: 10 }))
+    expect([data(s.id).value, data(t.id).value, data(p.id).normalizedX]).toEqual([0.5, false, 0.5])
+  })
+})
