@@ -1,4 +1,5 @@
 import { watch, onMounted, onUnmounted } from 'vue'
+import type { Node, Edge } from '@vue-flow/core'
 import { useFlowsStore } from '@/stores/flows'
 import { useRuntimeStore } from '@/stores/runtime'
 import { getExecutionEngine } from '@/engine/ExecutionEngine'
@@ -7,6 +8,21 @@ import { deferredNodeIds } from '@/registry/nodeRegistry'
 import { collectedLifecycles } from '@/engine/nodeState'
 import { audioManager } from '@/services/audio/AudioManager'
 import { hostsSubflow } from '@/engine/expandGraph'
+
+/**
+ * What of a graph the engine runs, for the watch that hands edits to it: each node's id, type and
+ * data, each wire's ends. Not the rest of the objects: Vue Flow writes onto the store's own nodes
+ * and edges as it draws them (an edge's sourceX/Y and targetX/Y, a node's dimensions), so a deep
+ * watch over them ran again for each edge drawn, and past a hundred in one render Vue stopped it
+ * ("Maximum recursive updates exceeded in component <App>": Merry Main Street, opened while a flow
+ * played). It also handed every drag to the engine.
+ */
+export function whatRuns(nodes: readonly Node[] | undefined, edges: readonly Edge[] | undefined): unknown[] {
+  return [
+    nodes?.map((n) => [n.id, n.type, n.data]),
+    edges?.map((e) => [e.id, e.source, e.sourceHandle, e.target, e.targetHandle]),
+  ]
+}
 
 /**
  * Composable for integrating the execution engine with the editor
@@ -110,7 +126,7 @@ export function useExecutionEngine() {
         seen.add(id)
         const sub = flowsStore.getFlowById(id)
         if (!sub) continue
-        out.push(sub.nodes, sub.edges, sub.subflowInputs, sub.subflowOutputs)
+        out.push(whatRuns(sub.nodes, sub.edges), sub.subflowInputs, sub.subflowOutputs)
         visit(sub.nodes)
       }
     }
@@ -120,7 +136,7 @@ export function useExecutionEngine() {
 
   // Watch for flow changes (and changes inside the subflows it runs) and sync to engine
   watch(
-    () => [flowsStore.activeFlow?.nodes, flowsStore.activeFlow?.edges, ...referencedSubflows()],
+    () => [whatRuns(flowsStore.activeFlow?.nodes, flowsStore.activeFlow?.edges), ...referencedSubflows()],
     () => {
       if (runtimeStore.isRunning || runtimeStore.isPaused) {
         syncGraph()
