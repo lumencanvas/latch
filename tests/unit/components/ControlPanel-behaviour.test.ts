@@ -176,8 +176,8 @@ describe('the hand-built tiles', () => {
   })
 
   it('two XY pads held at once: each follows only the finger that pressed it', async () => {
-    const a = flows.addNode('xy-pad', { x: 0, y: 0 }, { x: 0.5, y: 0.5 })!
-    const b = flows.addNode('xy-pad', { x: 0, y: 0 }, { x: 0.5, y: 0.5 })!
+    const a = flows.addNode('xy-pad', { x: 0, y: 0 }, { normalizedX: 0.5, normalizedY: 0.5 })!
+    const b = flows.addNode('xy-pad', { x: 0, y: 0 }, { normalizedX: 0.5, normalizedY: 0.5 })!
     await open()
     const rect = { left: 0, top: 0, width: 100, height: 100, right: 100, bottom: 100, x: 0, y: 0, toJSON() {} } as DOMRect
     const [pa, pb] = w!.findAll('.control-widget .xy-pad').map((t) => t.element)
@@ -186,9 +186,9 @@ describe('the hand-built tiles', () => {
     pa.dispatchEvent(pointer('pointerdown', { pointerId: 1, clientX: 50, clientY: 50 }))
     pb.dispatchEvent(pointer('pointerdown', { pointerId: 2, clientX: 50, clientY: 50 }))
     window.dispatchEvent(pointer('pointermove', { pointerId: 2, clientX: 90, clientY: 10 }))
-    expect([data(a.id).x, data(b.id).x]).toEqual([0.5, 0.9])
+    expect([data(a.id).normalizedX, data(b.id).normalizedX]).toEqual([0.5, 0.9])
     window.dispatchEvent(pointer('pointermove', { pointerId: 1, clientX: 10, clientY: 90 }))
-    expect([data(a.id).x, data(b.id).x]).toEqual([0.1, 0.9])
+    expect([data(a.id).normalizedX, data(b.id).normalizedX]).toEqual([0.1, 0.9])
     window.dispatchEvent(pointer('pointerup', { pointerId: 1 }))
     window.dispatchEvent(pointer('pointerup', { pointerId: 2 }))
   })
@@ -204,7 +204,7 @@ describe('the hand-built tiles', () => {
 
   it('a fader or XY pad held when Edit Layout turns on lets go (another finger taps the button)', async () => {
     const s = flows.addNode('slider', { x: 0, y: 0 }, { value: 0.2 })!
-    const xy = flows.addNode('xy-pad', { x: 0, y: 0 }, { x: 0.5, y: 0.5 })!
+    const xy = flows.addNode('xy-pad', { x: 0, y: 0 }, { normalizedX: 0.5, normalizedY: 0.5 })!
     await open()
     const rect = { left: 0, top: 0, width: 100, height: 100, right: 100, bottom: 100, x: 0, y: 0, toJSON() {} } as DOMRect
     const pad = w!.get('.control-widget .xy-pad').element
@@ -217,27 +217,27 @@ describe('the hand-built tiles', () => {
     window.dispatchEvent(pointer('pointermove', { pointerId: 1, clientY: 25 }))
     window.dispatchEvent(pointer('pointermove', { pointerId: 2, clientX: 90, clientY: 10 }))
     expect(data(s.id).value).toBe(0.2)
-    expect([data(xy.id).x, data(xy.id).y]).toEqual([0.5, 0.5])
+    expect([data(xy.id).normalizedX, data(xy.id).normalizedY]).toEqual([0.5, 0.5])
   })
 
-  it('XY pad: press and drag set x/y from the point; arrows nudge', async () => {
-    const p = flows.addNode('xy-pad', { x: 0, y: 0 }, { x: 0.5, y: 0.5 })!
+  it('XY pad: press and drag set the node\'s normalizedX and normalizedY from the point; arrows nudge', async () => {
+    const p = flows.addNode('xy-pad', { x: 0, y: 0 }, { normalizedX: 0.5, normalizedY: 0.5 })!
     await open()
     const pad = w!.get('.control-widget .xy-pad') // the tile itself has the class `xy-pad` too
     vi.spyOn(pad.element, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 100, height: 100, right: 100, bottom: 100, x: 0, y: 0, toJSON() {} } as DOMRect)
     pad.element.dispatchEvent(pointer('pointerdown', { clientX: 25, clientY: 25 }))
-    expect([data(p.id).x, data(p.id).y]).toEqual([0.25, 0.75])
+    expect([data(p.id).normalizedX, data(p.id).normalizedY]).toEqual([0.25, 0.75])
     window.dispatchEvent(pointer('pointermove', { clientX: 50, clientY: 90 }))
-    expect(data(p.id).x).toBe(0.5)
-    expect(data(p.id).y).toBeCloseTo(0.1)
+    expect(data(p.id).normalizedX).toBe(0.5)
+    expect(data(p.id).normalizedY).toBeCloseTo(0.1)
     window.dispatchEvent(pointer('pointerup', {}))
     window.dispatchEvent(pointer('pointermove', { clientX: 0, clientY: 0 }))
-    expect(data(p.id).x).toBe(0.5)
+    expect(data(p.id).normalizedX).toBe(0.5)
     await pad.trigger('keydown', { key: 'ArrowRight' })
-    expect(data(p.id).x).toBe(0.51)
-    expect(data(p.id).y).toBeCloseTo(0.1) // nudged from where the drag left it
+    expect(data(p.id).normalizedX).toBe(0.51)
+    expect(data(p.id).normalizedY).toBeCloseTo(0.1) // nudged from where the drag left it
     await pad.trigger('keydown', { key: 'ArrowUp', shiftKey: true })
-    expect(data(p.id).y).toBe(0.2)
+    expect(data(p.id).normalizedY).toBe(0.2)
   })
 
   it('trigger: held while pressed, from the pointer or Space; a key repeat does nothing more', async () => {
@@ -380,5 +380,42 @@ describe('kiosk mode (a flow with no Main Output fills the screen with its panel
     expect(labels).not.toContain('Edit Layout')
     expect(labels).not.toContain('Back to Editor')
     expect(w!.find('.control-panel-footer').exists()).toBe(false)
+  })
+})
+
+describe('the Synth tile', () => {
+  beforeEach(async () => {
+    const synth = (await import('@/registry/audio/synth/node')).default
+    useNodesStore().register(synth.definition)
+  })
+
+  it('offers every sound the node has, and its knobs set the controls the node reads', async () => {
+    const { SYNTH_SOUNDS } = await import('@/registry/audio/synth/node')
+    const s = flows.addNode('synth', { x: 0, y: 0 }, { instrument: 'moog' })!
+    await open()
+    const options = w!.findAll('.synth-instrument option').map((o) => o.attributes('value'))
+    expect(options).toEqual(SYNTH_SOUNDS.map((x) => x.value))
+    // Moog Bass shows ADSR, then the filter: Cutoff and Resonance write cutoff/resonance (the old
+    // tile wrote filterCutoff/filterResonance, which the node never read).
+    const knobs = w!.findAll('.synth-knobs [role="slider"]')
+    expect(knobs.map((k) => k.attributes('aria-label'))).toEqual(['VOL', 'ATK', 'DEC', 'SUS', 'REL', 'CUT', 'RES', 'ENV'])
+    await knobs[5].trigger('keydown', { key: 'End' })
+    await knobs[6].trigger('keydown', { key: 'Home' })
+    expect(data(s.id)).toMatchObject({ cutoff: 20000, resonance: 0.1 })
+    expect(data(s.id)).not.toHaveProperty('filterCutoff')
+    expect(data(s.id)).not.toHaveProperty('filterResonance')
+  })
+
+  it('shows the knobs of the sound chosen, with the node\'s ranges', async () => {
+    const s = flows.addNode('synth', { x: 0, y: 0 }, { instrument: 'sine' })!
+    await open()
+    await w!.get('.synth-instrument select').setValue('guitar')
+    expect(data(s.id).instrument).toBe('guitar')
+    const labels = w!.findAll('.synth-knobs [role="slider"]').map((k) => k.attributes('aria-label'))
+    expect(labels[0]).toBe('VOL')
+    expect(labels.length).toBeGreaterThan(1) // a modelled instrument's dials
+    // Volume goes to the node's +6 dB, not the old tile's 0.
+    await w!.findAll('.synth-knobs [role="slider"]')[0].trigger('keydown', { key: 'End' })
+    expect(data(s.id).volume).toBe(6)
   })
 })
