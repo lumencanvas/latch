@@ -153,7 +153,8 @@ describe('physics-body (Physics Body)', () => {
     }
     expect(await rolling(0)).toBeGreaterThan(2)
     expect(await rolling(4)).toBeLessThan(0.5)
-  })
+    // About 500 steps of the world: past the default 5 s on a busy machine running every file.
+  }, 20_000)
 
   it('Push adds Push X/Y/Z m/s whatever the mass', async () => {
     worldControls = { gravityY: 0, floor: false }
