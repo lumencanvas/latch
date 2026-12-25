@@ -121,6 +121,14 @@ jobs:
         working-directory: native
         run: cargo test --locked -- --nocapture
 
+      # The audio graph's host (latch-net's `audio`: web-audio-api through cpal, on ALSA here),
+      # off in the workspace's build. Its tests need no sound card.
+      - name: Audio host
+        working-directory: native
+        run: |
+          cargo clippy --locked -p latch-net -p latch-cli --features latch-net/audio,latch-cli/audio --all-targets -- -D warnings
+          cargo test --locked -p latch-net --features audio --lib live_audio
+
       # three.c, QuickJS and the webgpu.h they draw on (latch-three's gpu feature), built and
       # linked on Linux (libthree.a calls back into Rust, which GNU ld resolves in order). The
       # render test needs a GPU adapter, so it skips here.
@@ -185,6 +193,67 @@ jobs:
           path: native/target/release/latch
           retention-days: 7
           if-no-files-found: error
+
+  # The browser app on the Rust core (docs/agents/plans/BROWSER_CORE_2026-12-24.md): the core built
+  # for the page as `npm run build:core` builds it, then each flow the test job recorded run on it,
+  # the page's TypeScript nodes beside the core's, and compared with the recording frame by frame.
+  browser-core:
+    name: Browser Core (wasm)
+    runs-on: ubuntu-latest
+    needs: [test]
+    steps:
+      # latch-voice reads bellows-voice's dictionary (native/third_party, a submodule).
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          submodules: true
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Download vectors
+        uses: actions/download-artifact@v8
+        with:
+          name: vectors
+          path: native/vectors
+
+      - name: Cache cargo
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            native/target
+          key: cargo-${{ runner.os }}-wasm-${{ hashFiles('native/Cargo.lock', 'native/rust-toolchain.toml') }}
+
+      # rustup reads native/rust-toolchain.toml; the page's target goes on that toolchain. wasm-pack
+      # at the version the build was made with, from its release (it fetches its wasm-bindgen).
+      - name: Rust for the page
+        working-directory: native
+        run: |
+          rustup target add wasm32-unknown-unknown
+          curl -sSfL https://github.com/wasm-bindgen/wasm-pack/releases/download/v0.13.1/wasm-pack-v0.13.1-x86_64-unknown-linux-musl.tar.gz | tar xz -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/wasm-pack-v0.13.1-x86_64-unknown-linux-musl" >> "$GITHUB_PATH"
+
+      - name: Clippy (wasm32)
+        working-directory: native
+        run: cargo clippy --locked -p latch-wasm --target wasm32-unknown-unknown -- -D warnings
+
+      - name: Build the core
+        run: npm run build:core
+
+      - name: Run the flows on it
+        run: npx vitest run tests/unit/vectors/flows.test.ts tests/unit/engine/hybrid-engine.test.ts
+        env:
+          LATCH_ENGINE: hybrid
+          LATCH_VECTORS: ${{ github.workspace }}/native/vectors
 
   build-web:
     name: Build Web
