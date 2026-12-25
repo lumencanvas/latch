@@ -21,6 +21,7 @@ import GamepadDisplay from '@/components/controls/GamepadDisplay.vue'
 import FaderTile from '@/components/controlPanel/FaderTile.vue'
 import XYPadTile from '@/components/controlPanel/XYPadTile.vue'
 import TriggerTile from '@/components/controlPanel/TriggerTile.vue'
+import SynthTile from '@/components/controlPanel/SynthTile.vue'
 import { emptyControllerState, type ControllerState } from '@/services/input/controllerState'
 import { useRouter } from 'vue-router'
 import { showOutputFullscreen } from '@/services/output/fullscreen'
@@ -586,12 +587,13 @@ onUnmounted(() => {
 
               <!-- XY Pad -->
               <template v-else-if="nodeType === 'xy-pad'">
+                <!-- The node reads normalizedX/normalizedY (the tile wrote x/y, which nothing read). -->
                 <XYPadTile
                   :label="label"
-                  :x="(getControlValue(node.id, 'x', 0.5) as number)"
-                  :y="(getControlValue(node.id, 'y', 0.5) as number)"
+                  :x="(getControlValue(node.id, 'normalizedX', 0.5) as number)"
+                  :y="(getControlValue(node.id, 'normalizedY', 0.5) as number)"
                   :edit-mode="editMode"
-                  @update="flowsStore.updateNodeData(node.id, $event)"
+                  @update="(v: { x: number; y: number }) => flowsStore.updateNodeData(node.id, { normalizedX: v.x, normalizedY: v.y })"
                 />
               </template>
 
@@ -742,105 +744,13 @@ onUnmounted(() => {
                 />
               </template>
 
-              <!-- Synth -->
+              <!-- Synth: its sounds, knobs and ranges come from the node -->
               <template v-else-if="nodeType === 'synth'">
-                <div class="synth-control">
-                  <!-- Instrument selector -->
-                  <div class="synth-instrument">
-                    <select
-                      :value="getControlValue(node.id, 'instrument', 'sine')"
-                      @change="updateControlValue(node.id, 'instrument', ($event.target as HTMLSelectElement).value)"
-                    >
-                      <option value="sine">
-                        Sine
-                      </option>
-                      <option value="moog">
-                        Moog Bass
-                      </option>
-                      <option value="piano">
-                        Piano
-                      </option>
-                      <option value="organ">
-                        Organ
-                      </option>
-                      <option value="pluck">
-                        Pluck
-                      </option>
-                      <option value="pad">
-                        Pad
-                      </option>
-                    </select>
-                  </div>
-                  <!-- Knobs grid -->
-                  <div class="synth-knobs">
-                    <RotaryKnob
-                      :model-value="getControlValue(node.id, 'volume', -6) as number"
-                      :min="-60"
-                      :max="0"
-                      label="VOL"
-                      size="small"
-                      accent-color="#f59e0b"
-                      @update:model-value="v => updateControlValue(node.id, 'volume', v)"
-                    />
-                    <RotaryKnob
-                      :model-value="getControlValue(node.id, 'attack', 0.01) as number"
-                      :min="0.001"
-                      :max="2"
-                      label="ATK"
-                      size="small"
-                      accent-color="#f59e0b"
-                      @update:model-value="v => updateControlValue(node.id, 'attack', v)"
-                    />
-                    <RotaryKnob
-                      :model-value="getControlValue(node.id, 'decay', 0.1) as number"
-                      :min="0.001"
-                      :max="2"
-                      label="DEC"
-                      size="small"
-                      accent-color="#f59e0b"
-                      @update:model-value="v => updateControlValue(node.id, 'decay', v)"
-                    />
-                    <RotaryKnob
-                      :model-value="getControlValue(node.id, 'sustain', 0.7) as number"
-                      :min="0"
-                      :max="1"
-                      label="SUS"
-                      size="small"
-                      accent-color="#f59e0b"
-                      @update:model-value="v => updateControlValue(node.id, 'sustain', v)"
-                    />
-                    <RotaryKnob
-                      :model-value="getControlValue(node.id, 'release', 0.3) as number"
-                      :min="0.001"
-                      :max="5"
-                      label="REL"
-                      size="small"
-                      accent-color="#f59e0b"
-                      @update:model-value="v => updateControlValue(node.id, 'release', v)"
-                    />
-                    <!-- Moog filter controls -->
-                    <template v-if="getControlValue(node.id, 'instrument', 'sine') === 'moog'">
-                      <RotaryKnob
-                        :model-value="getControlValue(node.id, 'filterCutoff', 2000) as number"
-                        :min="20"
-                        :max="20000"
-                        label="CUT"
-                        size="small"
-                        accent-color="#ec4899"
-                        @update:model-value="v => updateControlValue(node.id, 'filterCutoff', v)"
-                      />
-                      <RotaryKnob
-                        :model-value="getControlValue(node.id, 'filterResonance', 1) as number"
-                        :min="0.1"
-                        :max="20"
-                        label="RES"
-                        size="small"
-                        accent-color="#ec4899"
-                        @update:model-value="v => updateControlValue(node.id, 'filterResonance', v)"
-                      />
-                    </template>
-                  </div>
-                </div>
+                <SynthTile
+                  :data="node.data ?? {}"
+                  :controls="nodesStore.getDefinition('synth')?.controls ?? []"
+                  @update="(id: string, v: unknown) => updateControlValue(node.id, id, v)"
+                />
               </template>
             </div>
 
@@ -1236,42 +1146,6 @@ onUnmounted(() => {
   display: flex;
   gap: 16px;
   flex-wrap: wrap;
-  justify-content: center;
-}
-
-/* Synth Control */
-.synth-control {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  width: 100%;
-}
-
-.synth-instrument {
-  display: flex;
-  justify-content: center;
-}
-
-.synth-instrument select {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  padding: 4px 8px;
-  background: #1a1a1a;
-  color: #f59e0b;
-  border: 1px solid #333;
-  border-radius: 4px;
-  cursor: pointer;
-}
-
-.synth-instrument select:focus {
-  outline: none;
-  border-color: #f59e0b;
-}
-
-.synth-knobs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
   justify-content: center;
 }
 
