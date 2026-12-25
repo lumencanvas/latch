@@ -98,6 +98,37 @@ Status 2026-12-24: built, and every check below passes.
   frames; A Day Goes By at 60 fps, no badges, nothing in the console but Vue Flow's old
   `selectionKeyCode` prop warning (both engines). Merry Main Street waits on the camera on both
   engines (not granted in the check).
+- The gallery pass (2026-12-24, later): every example that needs no AI model (96 of 107), on the
+  core and on the TypeScript engine, in the Claude Chrome profile. The page's camera is a canvas
+  stream and its mic an oscillator (`getUserMedia`, `enumerateDevices` and the permission query
+  replaced in the page), so the camera and mic flows run without a prompt. Each: open as new,
+  Play, 3.5 s, then 500 ms counted (frames, fps), each node's outputs and badge, the run's errors
+  and the console. Both engines: the same outputs, badges, errors and console on all 96, at
+  59–62 fps. The only badges are what has no device here (printer, Muse, MQTT, DMX, the CONDUYT
+  board). What differed was sampling (an Interval's output is there only on its tick's frame),
+  load (two fps gaps while a test run shared the Mac) and GitHub's raw host answering 503 for a
+  minute (Live2D's sample model; again on the core, all three Live2D examples load).
+- Two of the 11 model examples on the core: YOLO Object Detector (detections out at 60 fps) and
+  Depth Mirror (Depth Anything v2 small, loaded through the app's prompt; depth maps out).
+- The printer, with a fake cat printer in the page (its GATT service, characteristics and writes,
+  put where pairing leaves a device): Snap and Print and the Thermal Photo Booth print the same
+  16 KB on both engines, from the canvas button, a scripted press and the Control Panel tile.
+- The engine stays awake through `keepAwake` in these runs: with the Claude window behind others
+  Chrome stops the animation frames, which showed as examples running 0 frames.
+
+What the gallery pass found, fixed (on main too, PRs #43–#45, as they're not the core's):
+
+- Opening a big flow (Merry Main Street, 134 wires) while another played threw "Maximum
+  recursive updates exceeded in component <App>": the watch handing edits to the engine was deep
+  over the store's nodes and edges, which Vue Flow writes each wire's ends onto as it draws them.
+  It watches what runs now (`whatRuns`); a drag doesn't reach the engine either.
+- A tap on the Control Panel's Trigger tile (a trackpad's down and up a few ms apart) set the
+  value on and off inside one frame, so the trigger never fired and Take a photo printed nothing.
+  The tile holds a press on 100 ms, as the node's own button does.
+- After a reload Chrome forgets the Bluetooth devices the page was given unless
+  chrome://flags/#enable-web-bluetooth-new-permissions-backend is on (`getDevices()`); the nodes
+  say so now. A GATT connect that never answers is given up after 20 s, so the node tries again,
+  and Stop no longer warns "Invalid transition: disconnecting + RESET".
 
 What the runs found, fixed:
 

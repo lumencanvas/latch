@@ -6,6 +6,38 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-24 (night): The gallery on both engines; the core is the default (branch `rust-rework`)
+
+He tested the local server: a recursion error opening Merry Main Street, the printer paired but
+not printing, devices needing pairing again after a reload, and no telling which engine ran
+(Controls drops `?engine=rust`). Details in docs/agents/plans/BROWSER_CORE_2026-12-24.md §3–§4.
+
+- **Gallery pass** in Chrome, all 96 examples without a model, on the core and on TypeScript, the
+  camera and mic faked in the page: the same outputs, badges, errors and console on both. So the
+  core is now the default here; `?engine=ts` or `?engine=rust` chooses and is kept
+  (`latch.engine`), and the status bar says `Web · Rust core` or `Web · TypeScript`.
+- **Fixed, on main as PRs (his to merge) and cherry-picked here:**
+  - #43, the recursion: the engine's graph watch was deep over objects Vue Flow writes edge ends
+    onto while drawing. It watches what runs (`whatRuns`).
+  - #44, Bluetooth: the nodes say a reload lost the device and that
+    chrome://flags/#enable-web-bluetooth-new-permissions-backend keeps it (Chrome 150 still has
+    `getDevices()` behind it); Stop's "Invalid transition: disconnecting + RESET"; a GATT connect
+    that never answers is given up after 20 s so the node retries.
+  - #45, printing: a tap on the Control Panel's Trigger tile set the value on and off inside one
+    frame, so nothing fired. The tile holds a press 100 ms, as the node's button does.
+- **The printer** with a fake cat printer in the page: both engines print the same bytes from
+  Snap and Print and the Photo Booth. Not checked on his printer: whether the tile was what he
+  pressed, and whether his connect hung (the timeout's case).
+- **Testing notes:** his Chrome profile isn't the Claude extension's (his camera grant, flows and
+  pairing aren't there); a hidden Claude window stops animation frames (`keepAwake` in tests);
+  after HMR the app's modules carry `?t=`, so a console `import()` of the same path gets another
+  copy (import the URL from `performance.getEntriesByType('resource')`); delete test flows from
+  storage too (`flowStorage.delete`), or each reload brings them back.
+- **Models on the core:** YOLO Object Detector (29 MB) and Depth Mirror (Depth Anything v2 small,
+  27 MB, through the app's "needs a model" prompt) run, with detections and depth maps out.
+- **Open:** the other 9 model examples (an LLM's hundreds of MB among them); output windows and XR
+  on the core aren't checked in Chrome (their nodes are TypeScript on both engines).
+
 ## 2026-12-24 (later): The browser core audited, in CI; his open calls made (branch `rust-rework`)
 
 He asked for an audit and for me to make the open calls. Details in
