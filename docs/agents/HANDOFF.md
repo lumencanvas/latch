@@ -6,6 +6,31 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-25 (evening): CLASP 4.4.0 in both engines, and an audit (branch `rust-rework`)
+
+He asked to move to the latest CLASP, audit the whole repo (bloat, how the two engines are kept
+apart, whether the browser runs everything in Rust, how parity is kept, separation of concerns,
+docs, a docs site), and say what's left.
+
+- **`@clasp-to/core` 4.4.0** (29e3386e; PR on main): GETs end on their own reply, a GET miss fails
+  at once, snapshots don't repeat a value, patterns match as the 5.0 router does, a refused token
+  rejects `connect()`. LATCH no longer retries a refused token (pool and connections panel), and
+  the tips say so. Needs Node 22.
+- **The Rust client follows it** (d8979ea0): latch-net's client and codec ported from 4.4.0's
+  `dist` (HELLO features, WELCOME's resume/getid, GET ids on one counter with subscriptions,
+  ERROR 201, the snapshot skip, LOGGED, pattern.ts, the builder closing a failed connect). New
+  stories record each; all ten CLASP nodes replay exactly; `latch run` passes against a real
+  `clasp-router` 5.0 (rust-version 1.89 now).
+- **Parity gaps closed:** the hybrid flow test failed open on a missing recording or a core that
+  gave up; `native/browser-types.json` now lists the 140 types the browser runs in Rust, tested.
+- **Audit:** docs/agents/AUDIT_2026-12-25.md. Stale lines fixed in native/README.md (it said
+  nothing used the core), ARCHITECTURE.md's header, CONTRIBUTING's Node version.
+- **Gotchas:** `LATCH_REPLAY_ONLY` takes exact node names (a prefix replays nothing and passes);
+  the inbox's one-frame pulse means a story needs an empty frame between deliveries; the
+  codec cases build HELLO as the client does, so its feature list moved with 4.4.0.
+- **Next:** his call on Mocari (the research said not to vendor it), the docs site, the phone
+  remote's relay; then the audit's §8 list.
+
 ## 2026-12-25 (later): PRs merged, one checkout, the Control Panel continued (branch `rust-rework`)
 
 He said merge the waiting PRs that make sense, drop the worktrees, carry on with the Control Panel,

@@ -78,6 +78,8 @@ that loads it, which the grid, the net stories and the flows recorder await befo
 node, so no recording depends on when the library lands.
 
 Only nodes listed in `ported.json` are recorded. A test asserts the list equals the Rust registry.
+`browser-types.json` lists the ones the browser runs in Rust (the wasm build's `Core.types()`), and
+a test in `latch-wasm` keeps it true: `LATCH_WRITE_BROWSER_TYPES=1 cargo test -p latch-wasm` rewrites it.
 The record files' shapes are typed in `tests/helpers/vectorFormat.ts`.
 
 Where the app leans on the browser itself and happy-dom isn't the browser, the truth is recorded in
