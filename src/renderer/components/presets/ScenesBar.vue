@@ -1,29 +1,23 @@
 <script setup lang="ts">
 /**
- * Scenes in the Control Panel (node parity plan, 2.3): save the exposed controls as a named scene,
- * recall one with a click, and morph between two with a slider. The morph shows its values live
- * through the override layer (E12) and writes the flow once, when the slider is let go.
+ * Scenes in the Control Panel (node parity plan, 2.3): save what the panel sets (its tiles' controls
+ * and the exposed ones, `presets.sceneControls`) as a named scene, recall one with a click, and
+ * morph between two with a slider. The morph shows its values live through the override layer
+ * (E12) and writes the flow once, when the slider is let go.
  */
 import { computed, nextTick, ref, watch } from 'vue'
 import { X } from '@lucide/vue'
 import { usePresetsStore } from '@/stores/presets'
-import { useControlPanelStore } from '@/stores/controlPanel'
-import { useFlowsStore } from '@/stores/flows'
 
 /** `player`: in the standalone player scenes are recalled and morphed, not made, renamed or deleted. */
 defineProps<{ player?: boolean }>()
 
 const presets = usePresetsStore()
-const controlPanel = useControlPanelStore()
-const flows = useFlowsStore()
 
 const scenes = computed(() => presets.scenes())
-const hasExposed = computed(() => {
-  const flow = flows.activeFlow
-  if (!flow) return false
-  const ids = new Set(flow.nodes.map((n) => n.id))
-  return controlPanel.exposedIn(flow.id).some((e) => ids.has(e.nodeId))
-})
+// Something a scene can save: a tile's control or an exposed one (a panel of only faders and pads
+// used to say "Expose controls first").
+const hasExposed = computed(() => presets.sceneControls().length > 0)
 const name = ref('')
 const message = ref('')
 const a = ref('')

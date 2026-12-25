@@ -1,6 +1,7 @@
 /**
  * Node presets and scenes (node parity plan, 2.3), kept in the active flow (saved with it and in
- * its file). Presets are per node type; scenes snapshot the Control Panel's exposed controls. A
+ * its file). Presets are per node type; scenes snapshot what the Control Panel sets: its tiles'
+ * controls and the exposed ones (`sceneControls`). A
  * morph between two scenes writes through the runtime override layer (E12) while it moves and
  * commits to the flow once, on release.
  */
@@ -14,6 +15,7 @@ import { captureScene, isPresettable, morphScenes, presetKey, presetPatch, prese
 import { connectScenes } from '@/services/scenes'
 import { effectiveControls } from '@/utils/effectiveControls'
 import { hostsSubflow } from '@/engine/expandGraph'
+import { hasPanelTile, tileControls } from '@/utils/controlPanelTiles'
 import type { NodeDefinition } from './nodes'
 
 /**
@@ -120,14 +122,34 @@ export const usePresetsStore = defineStore('presets', {
       return useFlowsStore().activeFlow?.scenes ?? []
     },
 
-    /** Snapshot the exposed controls of the active flow as a scene. */
+    /**
+     * The controls a scene of the active flow saves: those its Control Panel tiles set (a Slider's
+     * value, an XY Pad's X and Y…) and the exposed ones. Scenes used to save only the exposed
+     * controls, so recalling one left the panel's own faders and pads where they were.
+     */
+    sceneControls(): Array<{ nodeId: string; controlId: string }> {
+      const flow = useFlowsStore().activeFlow
+      if (!flow) return []
+      const nodes = useNodesStore()
+      const out: Array<{ nodeId: string; controlId: string }> = []
+      for (const n of flow.nodes) {
+        const type = n.data?.nodeType as string
+        const def = nodes.getDefinition(type)
+        if (!hasPanelTile(type, def)) continue
+        for (const controlId of tileControls(type, def)) out.push({ nodeId: n.id, controlId })
+      }
+      const ids = new Set(flow.nodes.map((n) => n.id))
+      for (const e of useControlPanelStore().exposedIn(flow.id)) if (ids.has(e.nodeId)) out.push(e)
+      return out
+    },
+
+    /** Snapshot what the active flow's Control Panel sets (`sceneControls`) as a scene. */
     saveScene(name: string): Scene | null {
       const flow = useFlowsStore().activeFlow
       const clean = name.trim()
       if (!flow || !clean) return null
       const byId = new Map(flow.nodes.map((n) => [n.id, n]))
-      const exposed = useControlPanelStore().exposedIn(flow.id).filter((e) => byId.has(e.nodeId))
-      const values = captureScene(exposed, (nodeId, controlId) => {
+      const values = captureScene(this.sceneControls(), (nodeId, controlId) => {
         const data = byId.get(nodeId)?.data as Record<string, unknown> | undefined
         const t = presetTarget(data)
         const control = t?.def.controls.find((c) => c.id === controlId)

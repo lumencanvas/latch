@@ -3,6 +3,7 @@ import { computed, ref, onMounted, onUnmounted, watch, inject } from 'vue'
 import { useUIStore } from '@/stores/ui'
 import { useControlPanelStore, type ControlLayout } from '@/stores/controlPanel'
 import { needsReflow, reflow, exposedControlSize, type LayoutItem } from '@/utils/controlPanelLayout'
+import { CONTROL_TILE_TYPES, MONITOR_TILE_TYPES } from '@/utils/controlPanelTiles'
 import ControlRenderer from '@/components/controls/ControlRenderer.vue'
 import type { ControlDefinition, NodeDefinition } from '@/stores/nodes'
 import NodeView from '@/components/controls/NodeView.vue'
@@ -65,11 +66,11 @@ const containerWidth = ref(1200)
 // than a phone's content box, which forced a horizontal scroll.
 const GRID_COLS = computed(() => Math.max(4, Math.floor(containerWidth.value / CELL_SIZE)))
 
-// Control node types that should auto-appear
-// Hand-built tiles below. A node can instead declare `performance` on its definition (E4): it then
-// appears automatically and renders with NodeView or generically, and leaves this list.
-const controlNodeTypes = ['slider', 'knob', 'trigger', 'xy-pad', 'lfo', 'envelope-visual', 'parametric-eq', 'wavetable', 'keyboard', 'synth', 'gamepad-visual']
-const monitorNodeTypes = ['monitor', 'oscilloscope', 'main-output']
+// Control node types that should auto-appear: hand-built tiles below (utils/controlPanelTiles, which
+// scenes read too). A node can instead declare `performance` on its definition (E4): it then appears
+// automatically and renders with NodeView or generically, and leaves this list.
+const controlNodeTypes = CONTROL_TILE_TYPES
+const monitorNodeTypes = MONITOR_TILE_TYPES
 
 // Screen-reader announcements for keyboard tile moves.
 const liveAnnounce = ref('')
