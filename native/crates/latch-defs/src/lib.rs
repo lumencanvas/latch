@@ -104,6 +104,22 @@ pub fn add(def: NodeDef) -> Result<(), String> {
     Ok(())
 }
 
+/// A definition added at run time, or put in the place of an earlier addition of its id (a custom
+/// node edited in the app): found by [`get`] from now on. The earlier one stays valid for what
+/// still holds it (a graph built from it, until it's built again). A built-in node's id is refused.
+pub fn replace(def: NodeDef) -> Result<(), String> {
+    if all().iter().any(|d| d.id == def.id) {
+        return Err(format!("\"{}\" is a built-in node's id", def.id));
+    }
+    let mut extra = EXTRA.write().unwrap_or_else(|e| e.into_inner());
+    let def: &'static NodeDef = Box::leak(Box::new(def));
+    match extra.iter().position(|d| d.id == def.id) {
+        Some(i) => extra[i] = def,
+        None => extra.push(def),
+    }
+    Ok(())
+}
+
 /// A definition as the app writes one (`NodeDefinition`: a custom node's `definition.json`),
 /// read as `npm run docs:native` reads the built-in ones: each control's `props.min`, `max` and
 /// `step`, a select's option values, a password field; the data version is `dataVersion` (a
@@ -252,6 +268,24 @@ mod tests {
         assert_eq!(get("my-double").map(|d| d.name.as_str()), Some("Double"));
         let lfo = from_app(&serde_json::json!({"id": "lfo", "name": "Mine"})).unwrap();
         assert!(add(lfo).is_err(), "a built-in's id stays the built-in's");
+        assert_eq!(get("lfo").map(|d| d.name.as_str()), Some("LFO"));
+    }
+
+    #[test]
+    fn an_edited_custom_definition_takes_the_place_of_the_earlier_one() {
+        let def = |name: &str, out: &str| {
+            from_app(&serde_json::json!({"id": "my-edited", "name": name, "outputs": [{"id": out, "type": "number"}]}))
+                .unwrap()
+        };
+        replace(def("First", "a")).unwrap();
+        let first = get("my-edited").unwrap();
+        replace(def("Second", "b")).unwrap();
+        let second = get("my-edited").unwrap();
+        assert_eq!((second.name.as_str(), second.outputs[0].id.as_str()), ("Second", "b"));
+        // What was built from the first still reads it.
+        assert_eq!(first.outputs[0].id, "a");
+        assert!(add(def("Third", "c")).is_err(), "add still refuses an id it has");
+        assert!(replace(from_app(&serde_json::json!({"id": "lfo", "name": "Mine"})).unwrap()).is_err());
         assert_eq!(get("lfo").map(|d| d.name.as_str()), Some("LFO"));
     }
 

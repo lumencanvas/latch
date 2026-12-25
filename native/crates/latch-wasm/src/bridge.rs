@@ -13,21 +13,24 @@
 //!   Constant's list stays `===` itself, frame after frame);
 //! - the same object given twice in a frame is the same value to Rust (`same_ref`).
 //!
-//! What's kept for that is let go once unused: a Rust value's object after [`KEEP`] frames, what
-//! a page's object became after [`KEEP_JS`] (a node that holds it longer, a Value Delay, gives back
-//! an equal copy), a handle after [`KEEP_HANDLE`] (an object only a Rust node's state holds that
-//! long, unseen, comes back undefined).
+//! What's kept for that is let go once unused for [`KEEP`] frames. Every node's outputs cross to
+//! the page each frame (the editor shows them), so a value still on a wire is never unused for
+//! long; one only a node's state holds (a Value Delay's) comes back as an equal copy.
+//!
+//! A handle is kept while a value the engine holds has it (an output, an override: see
+//! `Engine::held_values`), then [`KEEP`] frames more. A page object only a Rust node's state holds
+//! past that (a Value Delay of a stream of fresh `ImageData`s) comes back undefined. The same
+//! object frame after frame (a texture, a canvas, an audio node) keeps its handle. Kept by time
+//! alone, a node making a new 8 MB `ImageData` every frame would have the page hold a minute of them.
 
 use js_sys::{Array, Float32Array, Object, Reflect, Uint8Array, WeakMap};
 use latch_value::{Map, Value};
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use wasm_bindgen::{JsCast, JsValue};
 
-pub const KEEP: u64 = 120;
-pub const KEEP_JS: u64 = 2;
-pub const KEEP_HANDLE: u64 = 3600;
+pub const KEEP: u64 = 2;
 const HANDLE: &str = "handle:js#";
 
 struct Kept {
@@ -35,8 +38,6 @@ struct Kept {
     value: Value,
     js: JsValue,
     seen: u64,
-    /// Made from the page's object (converted again each frame: a node may change it in place).
-    from_js: bool,
 }
 
 struct Bridge {
@@ -73,14 +74,45 @@ fn key(v: &Value) -> Option<usize> {
     }
 }
 
-/// A frame ended: what nothing used for a while is let go.
-pub fn end_frame() {
+/// A frame ended: the handles in what the engine holds (`held`) are in use; what nothing used for
+/// [`KEEP`] frames is let go.
+pub fn end_frame<'a>(held: impl Iterator<Item = &'a Value>) {
     BRIDGE.with_borrow_mut(|b| {
         b.frame += 1;
         let now = b.frame;
-        b.kept.retain(|_, k| now - k.seen <= if k.from_js { KEEP_JS } else { KEEP });
-        b.handles.retain(|_, (_, seen)| now - *seen <= KEEP_HANDLE);
+        if !b.handles.is_empty() {
+            // A value passed down a wire is the same `Arc` at each node: looked through once.
+            let mut seen = HashSet::new();
+            for v in held {
+                mark_held(v, &mut b.handles, now, &mut seen);
+            }
+        }
+        b.kept.retain(|_, k| now - k.seen <= KEEP);
+        b.handles.retain(|_, (_, seen)| now - *seen <= KEEP);
     });
+}
+
+fn mark_held(v: &Value, handles: &mut HashMap<u32, (JsValue, u64)>, now: u64, looked: &mut HashSet<usize>) {
+    match v {
+        Value::Opaque(s) => {
+            if let Some(h) =
+                s.strip_prefix(HANDLE).and_then(|n| n.parse::<u32>().ok()).and_then(|n| handles.get_mut(&n))
+            {
+                h.1 = now;
+            }
+        }
+        Value::Array(a) if looked.insert(key(v).unwrap_or_default()) => {
+            for x in a.iter() {
+                mark_held(x, handles, now, looked);
+            }
+        }
+        Value::Object(o) if looked.insert(key(v).unwrap_or_default()) => {
+            for x in o.values() {
+                mark_held(x, handles, now, looked);
+            }
+        }
+        _ => {}
+    }
 }
 
 /// Everything kept let go (Stop).
@@ -192,7 +224,7 @@ fn to_value_in(js: &JsValue, open: &mut Vec<JsValue>) -> Value {
             if open.is_empty() {
                 b.made.set(obj, &JsValue::from(k as f64));
             }
-            b.kept.insert(k, Kept { value: value.clone(), js: js.clone(), seen: frame, from_js: true });
+            b.kept.insert(k, Kept { value: value.clone(), js: js.clone(), seen: frame });
         });
     }
     value
@@ -235,7 +267,7 @@ pub fn to_js(v: &Value) -> JsValue {
                 if let Some(o) = js.dyn_ref::<Object>() {
                     b.made.set(o, &JsValue::from(k as f64));
                 }
-                b.kept.insert(k, Kept { value: v.clone(), js: js.clone(), seen: frame, from_js: false });
+                b.kept.insert(k, Kept { value: v.clone(), js: js.clone(), seen: frame });
             });
             js
         }

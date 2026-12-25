@@ -27,6 +27,16 @@ use wasm_bindgen::prelude::*;
 extern "C" {
     #[wasm_bindgen(js_namespace = performance, js_name = now)]
     fn performance_now() -> f64;
+    #[wasm_bindgen(js_namespace = console, js_name = error)]
+    fn console_error(message: &str);
+}
+
+/// A panic's message in the console: the trap that follows says only "unreachable".
+fn log_panics() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        std::panic::set_hook(Box::new(|info| console_error(&format!("[LATCH] The Rust core panicked: {info}"))))
+    });
 }
 
 /// The page's clock: `Date.now()`, `new Date()` and `performance.now()` read when a node reads
@@ -126,6 +136,7 @@ impl Core {
     /// local time and `Intl`'s default.
     #[wasm_bindgen(constructor)]
     pub fn new(zone: Option<String>, locale: Option<String>) -> Core {
+        log_panics();
         Core { engine: None, foreign: Arc::default(), zone, locale: locale.unwrap_or_else(|| "en-US".into()) }
     }
 
@@ -150,15 +161,16 @@ impl Core {
         }
     }
 
-    /// A definition the engine doesn't know (a custom node's, as the app has it): its controls'
-    /// defaults and its ports' types, for assembling its controls and coercing its inputs.
+    /// A custom node's definition, as the app has it: its controls' defaults and its ports' types,
+    /// for assembling its controls and coercing its inputs. An edited one takes the earlier one's
+    /// place from the next load; a built-in type keeps its own.
     pub fn define(&mut self, definition: &str) -> Result<(), JsError> {
         let j: serde_json::Value = serde_json::from_str(definition).map_err(error)?;
         let def = latch_defs::from_app(&j).map_err(error)?;
-        if latch_defs::get(&def.id).is_none() {
-            latch_defs::add(def).map_err(error)?;
+        if latch_defs::all().iter().any(|d| d.id == def.id) {
+            return Ok(());
         }
-        Ok(())
+        latch_defs::replace(def).map_err(error)
     }
 
     /// A flow file (`latch-flow` v2, as the app saves it): its active flow runs, its subflows in
@@ -238,7 +250,7 @@ impl Core {
         if let Some(e) = self.engine.as_mut() {
             e.end_frame();
         }
-        bridge::end_frame();
+        bridge::end_frame(self.engine.iter().flat_map(Engine::held_values));
     }
 
     #[wasm_bindgen(js_name = inFrame)]

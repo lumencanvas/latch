@@ -9,7 +9,9 @@ import path from 'node:path'
 import { setActivePinia, createPinia } from 'pinia'
 import type { Node, Edge } from '@vue-flow/core'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
+import { builtinExecutors } from '@/engine/executors'
 import { HybridEngine, loadCore } from '@/engine/hybrid'
+import type { CoreModule } from '@/engine/hybrid/core'
 import { useNodesStore, type NodeDefinition } from '@/stores/nodes'
 import { useRuntimeStore } from '@/stores/runtime'
 import { allNodes } from '@/registry'
@@ -180,6 +182,92 @@ describe.skipIf(!fs.existsSync(WASM))('the Rust core with the page\'s nodes', ()
     engine.updateGraph([node('t', 'custom:tuned'), node('u', 'custom:tuned', { gain: 9 })], [])
     await engine.executeFrame()
     expect(gains).toEqual([3, 9])
+  })
+
+  it('takes an edited custom definition from the next edit on', async () => {
+    const store = useNodesStore()
+    const tuned = (gain: number) => def('custom:edited', [], [{ id: 'v', type: 'number', label: 'V' }], [{ id: 'gain', type: 'number', label: 'Gain', default: gain }])
+    store.register(tuned(3))
+    const gains: unknown[] = []
+    engine.registerExecutor('custom:edited', (ctx: ExecutionContext) => {
+      gains.push(ctx.controls.get('gain'))
+      return new Map([['v', 1]])
+    })
+    const nodes = [node('t', 'custom:edited')]
+    engine.updateGraph(nodes, [])
+    await engine.executeFrame()
+    store.register(tuned(5))
+    engine.updateGraph(nodes, [])
+    await engine.executeFrame()
+    expect(gains).toEqual([3, 5])
+  })
+
+  it('loads an edit, not a drag', async () => {
+    const mod = (await loadCore(fs.readFileSync(WASM))) as CoreModule
+    const load = vi.spyOn(mod.Core.prototype as unknown as { load(file: string): void }, 'load')
+    try {
+      const a = node('a', 'constant', { value: 1 })
+      engine.updateGraph([a], [])
+      const loads = load.mock.calls.length
+      engine.updateGraph([{ ...a, position: { x: 40, y: 90 } } as Node], [])
+      expect(load.mock.calls.length).toBe(loads)
+      engine.updateGraph([node('a', 'constant', { value: 2 })], [])
+      expect(load.mock.calls.length).toBe(loads + 1)
+      await engine.executeFrame()
+      expect(engine.getOutputValue('a', 'value')).toBe(2)
+    } finally {
+      load.mockRestore()
+    }
+  })
+
+  it('lets go of a page object nothing it holds has, and keeps one still on a wire', async () => {
+    const mod = (await loadCore(fs.readFileSync(WASM))) as CoreModule
+    const store = useNodesStore()
+    store.register(def('custom:fresh', [], [{ id: 'img', type: 'any', label: 'I' }, { id: 'tex', type: 'any', label: 'T' }]))
+    store.register(def('custom:look', [{ id: 'tex', type: 'any', label: 'T' }], []))
+    const tex = new Texture()
+    // A new object every frame (an ImageData read back each frame), and the same one.
+    engine.registerExecutor('custom:fresh', () => new Map<string, unknown>([['img', new Texture()], ['tex', tex]]))
+    const got: unknown[] = []
+    engine.registerExecutor('custom:look', (ctx: ExecutionContext) => {
+      got.push(ctx.inputs.get('tex'))
+      return new Map()
+    })
+    engine.updateGraph(
+      [node('f', 'custom:fresh'), node('c', 'coalesce'), node('c2', 'coalesce'), node('l', 'custom:look')],
+      [edge('f', 'img', 'c', 'a'), edge('f', 'tex', 'c2', 'a'), edge('c2', 'result', 'l', 'tex')],
+    )
+    for (let i = 0; i < 200; i++) await engine.executeFrame()
+    const [, handles] = mod.Core.kept()
+    expect(handles).toBeLessThanOrEqual(5)
+    expect(got).toHaveLength(200)
+    expect(got.every((t) => t === tex)).toBe(true)
+    expect(engine.getOutputValue('c', 'result')).toBeInstanceOf(Texture)
+  })
+
+  it('runs on the TypeScript engine from the frame the core fails', async () => {
+    for (const [type, fn] of Object.entries(builtinExecutors)) engine.registerExecutor(type, fn)
+    engine.updateGraph([node('a', 'constant', { value: 4 }), node('m', 'multiply')], [edge('a', 'value', 'm', 'a'), edge('a', 'value', 'm', 'b')])
+    await engine.executeFrame()
+    expect(engine.getOutputValue('m', 'result')).toBe(16)
+    // As a panic leaves it: a trap, then every call refused.
+    const core = (engine as unknown as { core: { begin(): void } }).core
+    core.begin = () => {
+      throw new WebAssembly.RuntimeError('unreachable')
+    }
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      await engine.executeFrame()
+      expect(engine.usingCore).toBe(false)
+      expect(error).toHaveBeenCalledWith(expect.stringContaining('running on the TypeScript engine'), expect.any(WebAssembly.RuntimeError))
+      await engine.executeFrame()
+      expect(engine.getOutputValue('m', 'result')).toBe(16)
+      // No new core from that module, even stopped.
+      engine.updateGraph([node('a', 'constant', { value: 5 })], [])
+      expect(engine.usingCore).toBe(false)
+    } finally {
+      error.mockRestore()
+    }
   })
 
   it('is the TypeScript engine while there is no core', async () => {

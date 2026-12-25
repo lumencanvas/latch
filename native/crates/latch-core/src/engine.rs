@@ -934,6 +934,20 @@ impl Engine {
         }
     }
 
+    /// Every value the engine holds where a host can find it again: each node's outputs (a removed
+    /// node's until Stop or Play), each visible subflow instance's, and the overrides. A host that
+    /// gives nodes values only it can hold (the browser's `handle:js#<n>`) keeps those still here.
+    pub fn held_values(&self) -> impl Iterator<Item = &Value> {
+        let g = &self.graph;
+        g.slots
+            .iter()
+            .filter_map(|s| s.state.outputs.as_ref())
+            .chain(g.instances.iter().filter_map(|s| s.outputs.as_ref()))
+            .chain(self.stale.values())
+            .chain(self.overrides.values())
+            .flat_map(|m| m.values())
+    }
+
     /// A node's error badge (the runtime store's `lastError`); for a visible subflow instance, the
     /// first error inside it.
     pub fn last_error(&self, id: &str) -> Option<&str> {

@@ -8,7 +8,8 @@
  *
  * What the editor reads stays where it was: outputs (`getNodeOutputs`), the runtime store's
  * metrics and badges, the errors log, overrides, node data. After each frame the core's are
- * mirrored there. Until the core is loaded, or with none built, this is the TypeScript engine.
+ * mirrored there. Until the core is loaded, or with none built, this is the TypeScript engine;
+ * if the core fails (a flow it can't load, a panic), it says so and the TypeScript engine runs on.
  */
 import type { Node, Edge } from '@vue-flow/core'
 import { ExecutionEngine, clampDelta, errorInfo } from '../ExecutionEngine'
@@ -31,15 +32,26 @@ const RUNNING = '__latch_running'
 
 type Ran = { kind: 'ran'; outputs: Map<string, unknown>; ms: number } | { kind: 'threw'; message: string } | { kind: 'skip' } | { kind: 'stale' }
 
+/** What a frame's page nodes did, for mirroring once it ends. */
+interface FrameRun {
+  /** The page's nodes that ran: their outputs as their executors gave them. */
+  ran: Map<string, { outputs: Map<string, unknown>; ms: number }>
+  skipped: Set<string>
+  thrown: Array<[string, string]>
+}
+
 export class HybridEngine extends ExecutionEngine {
   private mod: CoreModule | null = null
   private core: Core | null = null
   /** The types the core runs itself. */
   private native: ReadonlySet<string> = new Set()
   private foreign = new Set<string>()
-  private defined = new Set<string>()
+  /** Each custom definition the core has, as given (an edited one goes again). */
+  private defined = new Map<string, string>()
   /** The last graph given (`updateGraph`), for the core's first load. */
   private graph: { nodes: Node[]; edges: Edge[] } | null = null
+  /** The document the core last loaded: an edit that changes nothing it runs (a drag) isn't loaded. */
+  private loaded: string | null = null
   /** An edit that came while a frame was under way: loaded as it ends. */
   private pendingDoc: string | null = null
   private loopNodes: ReadonlySet<string> = new Set()
@@ -86,12 +98,38 @@ export class HybridEngine extends ExecutionEngine {
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
     const locale = new Intl.NumberFormat().resolvedOptions().locale
     this.core = new this.mod.Core(zone, locale)
+    // A new core knows none of the page's types yet.
+    this.foreign = new Set()
+    this.defined = new Map()
+    this.loaded = null
     this.syncedOverrides = -1
-    if (!announced) {
+    this.loadDoc(this.docFor(this.graph.nodes, this.graph.edges))
+    if (this.core && !announced) {
       announced = true
       console.info(`[LATCH] Running on the Rust core: ${this.native.size} node types in Rust, the rest in TypeScript.`)
     }
-    this.loadDoc(this.docFor(this.graph.nodes, this.graph.edges))
+  }
+
+  /**
+   * The core failed: say so, and run on the TypeScript engine from here (its nodes' state starts
+   * fresh there). After a trap (a panic) the module's memory is as the panic left it, so no new
+   * core is made from it; after an error it returned (a flow it can't load), the next edit while
+   * stopped tries again.
+   */
+  private abandon(e: unknown): void {
+    console.error('[LATCH] The Rust core failed; running on the TypeScript engine.', e)
+    const core = this.core
+    this.core = null
+    this.loaded = null
+    this.pendingDoc = null
+    if (e instanceof WebAssembly.RuntimeError) this.mod = null
+    else {
+      try {
+        core?.free()
+      } catch {
+        // Gone with the module.
+      }
+    }
   }
 
   override updateGraph(visibleNodes: Node[], visibleEdges: Edge[]): void {
@@ -107,7 +145,11 @@ export class HybridEngine extends ExecutionEngine {
     else this.loadDoc(doc)
   }
 
-  /** The graph as a `.latch` file: the running flow, then each subflow it runs (nested ones too). */
+  /**
+   * The graph as a `.latch` file: the running flow, then each subflow it runs (nested ones too).
+   * Without where nodes sit: the core reads only their labels from the layout here (positions
+   * order new subflow ports, which the page's store does itself), so a drag reads as no change.
+   */
   private docFor(nodes: Node[], edges: Edge[]): string {
     const getDef = (t: string) => this.nodesStore.getDefinition(t)
     // The running flow's own settings (its scenes, which Scene Morph reads; its control panel) with
@@ -131,6 +173,14 @@ export class HybridEngine extends ExecutionEngine {
     }
     visit(nodes)
     const docs = [main, ...subs]
+    for (const d of docs) {
+      for (const l of Object.values(d.layout?.nodes ?? {})) {
+        l.x = 0
+        l.y = 0
+        delete l.w
+        delete l.h
+      }
+    }
     this.prepareTypes(docs.flatMap((d) => d.flow.nodes.map((n) => n.type)))
     const file = subs.length
       ? { format: fileFormat.FORMAT, formatVersion: fileFormat.FORMAT_VERSION, activeFlowId: RUNNING, exportedFlows: docs }
@@ -138,36 +188,46 @@ export class HybridEngine extends ExecutionEngine {
     return JSON.stringify(file)
   }
 
-  /** Every type the core doesn't run is the page's; a custom node's definition goes to the core. */
+  /**
+   * Every type the core doesn't run is the page's. Its definition goes to the core (a built-in's
+   * the core has already and keeps), again when it changed (a custom node edited, or one whose
+   * definition registered after its nodes loaded): the next load then builds from it.
+   */
   private prepareTypes(types: string[]): void {
     const core = this.core
     if (!core) return
     const fresh: string[] = []
     for (const t of new Set(types)) {
-      if (this.native.has(t) || this.foreign.has(t)) continue
-      this.foreign.add(t)
-      fresh.push(t)
+      if (this.native.has(t)) continue
+      if (!this.foreign.has(t)) {
+        this.foreign.add(t)
+        fresh.push(t)
+      }
       const def = this.nodesStore.getDefinition(t)
-      if (def && !this.defined.has(t)) {
-        this.defined.add(t)
-        try {
-          core.define(JSON.stringify(definitionForCore(def)))
-        } catch (e) {
-          console.warn(`[LATCH] The Rust core can't take ${t}'s definition:`, e)
-        }
+      const given = def ? coreDefinition(def) : undefined
+      if (!given || this.defined.get(t) === given) continue
+      this.defined.set(t, given)
+      try {
+        core.define(given)
+        this.loaded = null
+      } catch (e) {
+        console.warn(`[LATCH] The Rust core can't take ${t}'s definition:`, e)
       }
     }
     if (fresh.length) core.addForeign(fresh)
   }
 
   private loadDoc(doc: string): void {
+    const core = this.core
+    if (!core || doc === this.loaded) return
     try {
-      this.core!.load(doc)
-      this.loopNodes = new Set(this.core!.onALoop())
+      core.load(doc)
+      this.loaded = doc
+      this.loopNodes = new Set(core.onALoop())
       // A removed node let go of the overrides it set: the page's go with them.
-      this.applyJournal(this.core!.takeJournal())
+      this.applyJournal(core.takeJournal())
     } catch (e) {
-      console.error('[LATCH] The Rust core could not load the flow:', e)
+      this.abandon(e)
     }
   }
 
@@ -175,20 +235,31 @@ export class HybridEngine extends ExecutionEngine {
     if (this.runtimeStore.isRunning) return
     if (!this.core && this.mod && !this.runtimeStore.isPaused) this.attach()
     super.start()
-    this.core?.start(this.startTime)
+    if (!this.core) return
+    // Stop let go of the page's objects the core held: its overrides go again with the first frame.
+    this.syncedOverrides = -1
+    try {
+      this.core.start(this.startTime)
+    } catch (e) {
+      this.abandon(e)
+    }
   }
 
   override stop(): void {
     super.stop()
     const core = this.core
     if (!core) return
-    core.stop()
-    if (this.pendingDoc) {
-      this.loadDoc(this.pendingDoc)
+    try {
+      core.stop()
+      const doc = this.pendingDoc
       this.pendingDoc = null
+      if (doc) this.loadDoc(doc)
+      if (!this.core) return
+      this.applyJournal(core.takeJournal())
+      this.applyUpdates(core)
+    } catch (e) {
+      this.abandon(e)
     }
-    this.applyJournal(core.takeJournal())
-    this.applyUpdates(core)
   }
 
   override async executeFrame(gen = this.runGeneration): Promise<void> {
@@ -199,40 +270,56 @@ export class HybridEngine extends ExecutionEngine {
     this.lastFrameTime = now
     this.frameCount++
     for (const l of this.lifecycles) l.beginFrame?.()
-    /** The page's nodes that ran this frame: their outputs as their executors gave them. */
-    const ran = new Map<string, { outputs: Map<string, unknown>; ms: number }>()
-    const skipped = new Set<string>()
-    const thrown: Array<[string, string]> = []
-    thrown.push(...this.syncOverrides(core))
+    const frame: FrameRun = { ran: new Map(), skipped: new Set(), thrown: [] }
+    let ended: boolean
+    try {
+      ended = await this.runOnCore(core, now, gen, frame)
+    } catch (e) {
+      // The page's executors' throws are caught where they run: this is the core's.
+      this.abandon(e)
+      ended = gen === this.runGeneration
+    }
+    // Stopped (or restarted) while a node ran: the frame is over (stop() ended the core's).
+    if (!ended) return
+    for (const l of this.lifecycles) l.endFrame?.()
+    if (this.core === core) {
+      try {
+        frame.thrown.push(...this.applyJournal(core.takeJournal(), false))
+        this.mirror(core, frame)
+        this.applyUpdates(core)
+      } catch (e) {
+        this.abandon(e)
+      }
+    }
+    this.runtimeStore.updateFps(deltaTime)
+  }
+
+  /** The frame on the core, the page's nodes run as it hands them out; false if it went stale. */
+  private async runOnCore(core: Core, now: number, gen: number, frame: FrameRun): Promise<boolean> {
+    frame.thrown.push(...this.syncOverrides(core))
     this.pushPresses(core)
     core.begin(now)
     for (let call = core.resume(); call; call = core.resume()) {
       const r = await this.runCall(call, gen)
-      // Stopped (or restarted) while it ran: the frame is over (stop() ended the core's).
-      if (r.kind === 'stale' || gen !== this.runGeneration) return
+      if (r.kind === 'stale' || gen !== this.runGeneration) return false
       if (r.kind === 'skip') {
-        skipped.add(call.node)
+        frame.skipped.add(call.node)
         core.skip()
       } else if (r.kind === 'threw') {
         core.give(undefined, r.message)
       } else {
         this.nodeOutputs.set(call.node, r.outputs)
-        ran.set(call.node, r)
+        frame.ran.set(call.node, r)
         core.give(r.outputs)
       }
       // What it and the core's nodes before it did to overrides, before the next node reads them.
-      thrown.push(...this.syncOverrides(core))
+      frame.thrown.push(...this.syncOverrides(core))
     }
     core.end()
-    if (this.pendingDoc) {
-      this.loadDoc(this.pendingDoc)
-      this.pendingDoc = null
-    }
-    for (const l of this.lifecycles) l.endFrame?.()
-    thrown.push(...this.applyJournal(core.takeJournal(), false))
-    this.mirror(core, ran, skipped, thrown)
-    this.applyUpdates(core)
-    this.runtimeStore.updateFps(deltaTime)
+    const doc = this.pendingDoc
+    this.pendingDoc = null
+    if (doc) this.loadDoc(doc)
+    return true
   }
 
   /** A node the core handed out, run by its executor. */
@@ -262,7 +349,7 @@ export class HybridEngine extends ExecutionEngine {
   }
 
   /** The frame's outputs and badges where the editor reads them. */
-  private mirror(core: Core, ran: Map<string, { outputs: Map<string, unknown>; ms: number }>, skipped: Set<string>, thrown: Array<[string, string]>): void {
+  private mirror(core: Core, { ran, skipped, thrown }: FrameRun): void {
     const threw = new Set<string>()
     for (const [id, message] of thrown) {
       threw.add(id)
@@ -344,11 +431,15 @@ export class HybridEngine extends ExecutionEngine {
     if (!core) return super.applyDeferredResult(id, outputs)
     if (!this.acceptAsyncResults || !this.nodeById.has(id)) return
     this.nodeOutputs.set(id, outputs)
-    core.late(id, outputs)
     this.runtimeStore.updateNodeMetrics(id, { lastExecutionTime: 0, outputValues: Object.fromEntries(outputs) })
-    if (!core.inFrame()) {
-      this.applyJournal(core.takeJournal())
-      this.applyUpdates(core)
+    try {
+      core.late(id, outputs)
+      if (!core.inFrame()) {
+        this.applyJournal(core.takeJournal())
+        this.applyUpdates(core)
+      }
+    } catch (e) {
+      this.abandon(e)
     }
   }
 
@@ -356,9 +447,24 @@ export class HybridEngine extends ExecutionEngine {
     const core = this.core
     if (!core) return super.handleDeferredError(id, err)
     if (!this.acceptAsyncResults || !this.nodeById.has(id)) return
-    core.late(id, undefined, err instanceof Error ? err.message : String(err))
-    if (!core.inFrame()) this.applyJournal(core.takeJournal())
+    try {
+      core.late(id, undefined, err instanceof Error ? err.message : String(err))
+      if (!core.inFrame()) this.applyJournal(core.takeJournal())
+    } catch (e) {
+      this.abandon(e)
+    }
   }
+}
+
+/** Each definition as the core takes it, once per definition (an edited one is a new object). */
+const asGiven = new WeakMap<NodeDefinition, string>()
+function coreDefinition(def: NodeDefinition): string {
+  let given = asGiven.get(def)
+  if (given === undefined) {
+    given = JSON.stringify(definitionForCore(def))
+    asGiven.set(def, given)
+  }
+  return given
 }
 
 /** A node definition as `latch_defs::from_app` reads it. */
