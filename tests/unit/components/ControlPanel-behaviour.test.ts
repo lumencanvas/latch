@@ -397,6 +397,52 @@ describe('perform mode in the editor', () => {
   })
 })
 
+describe("the panel's bar", () => {
+  it('in the app, one bar holds LIVE, the scenes and the layout buttons; nothing the app header has', async () => {
+    flows.addNode('slider', { x: 0, y: 0 }, { value: 0.5 })
+    const runtime = useRuntimeStore()
+    runtime.status = 'running'
+    runtime.fps = 58
+    await open()
+    const bar = w!.get('.cp-toolbar')
+    expect(bar.get('.running-indicator').text()).toBe('LIVE 58 fps')
+    expect(bar.find('.scenes-bar').exists()).toBe(true)
+    expect(w!.findAll('.scenes-bar')).toHaveLength(1)
+    expect(bar.text()).toContain('Edit Layout')
+    // the flow's name, Play/Stop and the way to the editor are the app header's
+    expect(w!.find('h1').exists()).toBe(false)
+    expect(w!.text()).not.toContain('Back to Editor')
+    expect(w!.find('.control-panel-footer').exists()).toBe(false)
+  })
+
+  it('in perform mode (no app header) the footer keeps Play/Stop and the scenes sit over the tiles', async () => {
+    const o = flows.addNode('main-output', { x: 0, y: 0 })!
+    useUIStore().startPerform(o.id)
+    await open()
+    expect(w!.find('.cp-toolbar').exists()).toBe(false)
+    expect(w!.find('.cp-body .scenes-bar').exists()).toBe(true)
+    expect(w!.get('.control-panel-footer').text()).toContain('PLAY')
+  })
+
+  it('the cells stretch to fill the width: a 374 px phone panel is 6 cells of 62⅓ px', async () => {
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(private cb: (e: { contentRect: { width: number } }[]) => void) {}
+      observe() { this.cb([{ contentRect: { width: 374 } }]) }
+      disconnect() {}
+    })
+    try {
+      const s = flows.addNode('slider', { x: 0, y: 0 }, { value: 0.5 })!
+      await open()
+      await flushPromises()
+      const tile = w!.get<HTMLElement>(`.control-item[data-key="${s.id}"], .control-item`).element
+      expect(parseFloat(tile.style.width)).toBeCloseTo(2 * 374 / 6 - 16, 3)
+      expect(w!.get<HTMLElement>('.control-grid').element.style.getPropertyValue('--grid-cols')).toBe('6')
+    } finally {
+      vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+    }
+  })
+})
+
 describe('kiosk mode (a flow with no Main Output fills the screen with its panel)', () => {
   it('controls work, but not layout editing, Play/Stop or the way to the editor', async () => {
     flows.addNode('slider', { x: 0, y: 0 }, { value: 0.5 })
