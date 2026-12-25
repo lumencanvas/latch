@@ -1,7 +1,8 @@
 /**
  * Pairing again, and Stop: what a Bluetooth node says when the device it was paired with can't be
  * found (in Chrome without getDevices(), after every reload), and a Stop that disposes a connected
- * adapter without the state machine refusing its reset ("Invalid transition: disconnecting + RESET").
+ * adapter without the state machine refusing its reset ("Invalid transition: disconnecting + RESET"),
+ * and a connect that never answers.
  */
 import { describe, it, expect, vi, afterEach } from 'vitest'
 
@@ -64,5 +65,30 @@ describe('Stop with a device connected', () => {
     expect(warn.mock.calls.flat().join(' ')).not.toMatch(/Invalid transition/)
     expect(server.disconnect).toHaveBeenCalledTimes(1)
     expect((adapter as unknown as { stateMachine: { state: string } }).stateMachine.state).toBe('idle')
+  })
+})
+
+describe('a connect the device never answers', () => {
+  it('is given up, aborted and an error, so the node tries again', async () => {
+    const timeout = BleAdapter.connectTimeoutMs
+    BleAdapter.connectTimeoutMs = 30
+    try {
+      let abort: (e: Error) => void = () => {}
+      // As Chrome has it: disconnect() rejects the pending connect.
+      const gatt = {
+        connected: false,
+        connect: vi.fn(() => new Promise((_, reject) => { abort = reject })),
+        disconnect: vi.fn(() => abort(new DOMException('Connection aborted', 'AbortError'))),
+      }
+      const device = { id: 'd2', name: 'GB01', gatt, addEventListener: vi.fn(), removeEventListener: vi.fn() } as unknown as BluetoothDevice
+      const adapter = new BleAdapter('b', { id: 'b', name: 'BLE', protocol: 'ble', autoConnect: false, autoReconnect: false, reconnectDelay: 1000, maxReconnectAttempts: 0, serviceUUID: '' })
+      adapter.setDevice(device)
+      await expect(adapter.connect()).rejects.toThrow(/No answer from the device/)
+      expect(gatt.disconnect).toHaveBeenCalledTimes(1)
+      expect(adapter.canConnect()).toBe(true)
+      adapter.dispose()
+    } finally {
+      BleAdapter.connectTimeoutMs = timeout
+    }
   })
 })
