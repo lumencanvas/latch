@@ -243,21 +243,40 @@ describe('the hand-built tiles', () => {
   it('trigger: held while pressed, from the pointer or Space; a key repeat does nothing more', async () => {
     const t = flows.addNode('trigger', { x: 0, y: 0 }, { value: false })!
     await open()
-    const btn = w!.get('.trigger-btn')
-    await btn.trigger('pointerdown')
-    expect(data(t.id).value).toBe(true)
-    await btn.trigger('pointerup')
-    expect(data(t.id).value).toBe(false)
-    await btn.trigger('keydown', { key: ' ' })
-    expect(data(t.id).value).toBe(true)
-    await btn.trigger('keyup', { key: ' ' })
-    expect(data(t.id).value).toBe(false)
-    await btn.trigger('keydown', { key: 'Enter', repeat: true })
-    expect(data(t.id).value).toBe(false)
-    // Pressed and released from a script, with no render in between: released, not stuck on.
-    btn.element.dispatchEvent(pointer('pointerdown', {}))
-    btn.element.dispatchEvent(pointer('pointerup', {}))
-    expect(data(t.id).value).toBe(false)
+    vi.useFakeTimers()
+    try {
+      const btn = w!.get('.trigger-btn')
+      await btn.trigger('pointerdown')
+      expect(data(t.id).value).toBe(true)
+      vi.advanceTimersByTime(150)
+      await btn.trigger('pointerup')
+      expect(data(t.id).value).toBe(false)
+      await btn.trigger('keydown', { key: ' ' })
+      expect(data(t.id).value).toBe(true)
+      vi.advanceTimersByTime(150)
+      await btn.trigger('keyup', { key: ' ' })
+      expect(data(t.id).value).toBe(false)
+      await btn.trigger('keydown', { key: 'Enter', repeat: true })
+      expect(data(t.id).value).toBe(false)
+      // A tap (a trackpad's down and up a few ms apart, inside one frame): on for 100 ms, so a
+      // frame sees it, then released, not stuck on; leaving the tile meanwhile doesn't cut it short.
+      btn.element.dispatchEvent(pointer('pointerdown', {}))
+      btn.element.dispatchEvent(pointer('pointerup', {}))
+      btn.element.dispatchEvent(pointer('pointerleave', {}))
+      expect(data(t.id).value).toBe(true)
+      vi.advanceTimersByTime(99)
+      expect(data(t.id).value).toBe(true)
+      vi.advanceTimersByTime(1)
+      expect(data(t.id).value).toBe(false)
+      // Tapped as the panel closes: let go with it.
+      btn.element.dispatchEvent(pointer('pointerdown', {}))
+      btn.element.dispatchEvent(pointer('pointerup', {}))
+      w!.unmount()
+      w = null
+      expect(data(t.id).value).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 
