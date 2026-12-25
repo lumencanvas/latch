@@ -109,6 +109,13 @@ export const colocatedNodeIds: readonly string[] = Object.keys(specsById)
 /** Co-located node definitions (parallels the legacy `allNodes`). */
 export const colocatedDefinitions = Object.values(specsById).map((s) => s.definition)
 
+/** Ids of the nodes whose spec sets `deferred`: the engine fire-and-latches their executors. */
+export const deferredNodeIds: ReadonlySet<string> = new Set(
+  Object.values(specsById)
+    .filter((s) => s.deferred)
+    .map((s) => s.definition.id)
+)
+
 /** id → executor, for the engine to register (parallels `builtinExecutors`). */
 export const colocatedExecutors: Readonly<Record<string, NodeSpec['executor']>> = Object.fromEntries(
   Object.values(specsById).map((s) => [s.definition.id, s.executor])

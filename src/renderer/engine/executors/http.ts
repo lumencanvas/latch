@@ -13,11 +13,17 @@ import { defineNodeState } from '../nodeState'
 import { isHigh } from '../trigger'
 import type { HttpHandle } from '@/services/connections/ConnectionHandle'
 
-// Cache for HTTP request state. Compound `nodeId:…` keys (node ids never contain
-// ':'), so keyToNodeId splits on it; defineNodeState auto-registers the gc/dispose
-// path with the engine's generic lifecycle loop. The cache holds response data,
-// not handles, so there is no per-entry teardown.
-const httpCache = defineNodeState<unknown>({ label: 'http-cache', keyToNodeId: (k) => k.split(':')[0] })
+// Per-node HTTP state, under compound `nodeId:…` keys (node ids never contain ':'), so
+// keyToNodeId splits on it; defineNodeState registers gc/dispose with the engine's lifecycle
+// loop. Entries are the latched outputs, the trigger's last level, and the request in flight
+// (`:request`, its AbortController), which dispose aborts: Stop or deleting the node cancels it.
+const httpCache = defineNodeState<unknown>({
+  label: 'http-cache',
+  keyToNodeId: (k) => k.split(':')[0],
+  dispose: (state) => {
+    if (state instanceof AbortController) state.abort()
+  },
+})
 
 /**
  * Set cached value
@@ -36,10 +42,48 @@ function getCached<T>(key: string, defaultValue: T): T {
   return defaultValue
 }
 
+/** What a request ends with: what the node shows until the next one. */
+interface Settled {
+  response: unknown
+  status: number
+  error: string | null
+}
+
+/** The node's latched outputs: its last settled request, and whether one is in flight. */
+function latched(nodeId: string): Map<string, unknown> {
+  return new Map<string, unknown>([
+    ['response', getCached(`${nodeId}:response`, null)],
+    ['status', getCached(`${nodeId}:status`, 0)],
+    ['error', getCached(`${nodeId}:error`, null)],
+    ['loading', getCached(`${nodeId}:loading`, false)],
+  ])
+}
+
 /**
- * HTTP Request Node Executor
+ * Start a request in the background (fire-and-latch, as gltf-loader loads): the flow keeps
+ * running while it is in flight, and the node shows its last result with Loading on. The result
+ * is latched when it settles, unless the request was cancelled meanwhile (Stop, the node deleted,
+ * a restart): then its state is gone, or belongs to a newer request, and the result is dropped.
  */
-export const httpExecutor: NodeExecutorFn = async (ctx: ExecutionContext) => {
+function begin(nodeId: string, run: (signal: AbortSignal) => Promise<Settled>): void {
+  const request = new AbortController()
+  setCached(`${nodeId}:request`, request)
+  setCached(`${nodeId}:loading`, true)
+  void run(request.signal).then((settled) => {
+    if (httpCache.get(`${nodeId}:request`) !== request) return
+    httpCache.delete(`${nodeId}:request`)
+    setCached(`${nodeId}:response`, settled.response)
+    setCached(`${nodeId}:status`, settled.status)
+    setCached(`${nodeId}:error`, settled.error)
+    setCached(`${nodeId}:loading`, false)
+  })
+}
+
+/**
+ * HTTP Request Node Executor. Never waits for the network: a request runs in the background and
+ * its result shows on a later frame (see `begin`).
+ */
+export const httpExecutor: NodeExecutorFn = (ctx: ExecutionContext) => {
   // Get connection and template from inputs or controls
   const connectionId = (ctx.inputs.get('connectionId') as string) ?? (ctx.controls.get('connectionId') as string) ?? ''
   const templateId = (ctx.inputs.get('templateId') as string) ?? (ctx.controls.get('templateId') as string) ?? ''
@@ -53,8 +97,6 @@ export const httpExecutor: NodeExecutorFn = async (ctx: ExecutionContext) => {
   const trigger = ctx.inputs.get('trigger')
   const timeout = (ctx.controls.get('timeout') as number) ?? 30000
 
-  const outputs = new Map<string, unknown>()
-
   // Fire on the RISING edge of `trigger` only, and never while a request for this
   // node is already in flight (the `:loading` flag). Without this, holding `trigger`
   // high fired a fresh fetch every frame and the responses interleaved.
@@ -66,13 +108,7 @@ export const httpExecutor: NodeExecutorFn = async (ctx: ExecutionContext) => {
   const inFlight = getCached<boolean>(`${ctx.nodeId}:loading`, false)
   const shouldFetch = isTriggered && !lastTrigger && !inFlight
 
-  if (!shouldFetch) {
-    outputs.set('response', getCached(`${ctx.nodeId}:response`, null))
-    outputs.set('status', getCached(`${ctx.nodeId}:status`, 0))
-    outputs.set('error', getCached(`${ctx.nodeId}:error`, null))
-    outputs.set('loading', getCached(`${ctx.nodeId}:loading`, false))
-    return outputs
-  }
+  if (!shouldFetch) return latched(ctx.nodeId)
 
   // Determine the mode
   const hasConnection = !!connectionId
@@ -81,8 +117,11 @@ export const httpExecutor: NodeExecutorFn = async (ctx: ExecutionContext) => {
 
   // Mode 3: Direct URL mode (no connection, backwards compatible)
   if (!hasConnection && hasDirectUrl) {
-    return await executeDirectRequest(ctx.nodeId, url, method, headers, body, timeout)
+    begin(ctx.nodeId, (signal) => directRequest(url, method, headers, body, timeout, signal))
+    return latched(ctx.nodeId)
   }
+
+  const outputs = new Map<string, unknown>()
 
   // Need a connection for modes 1 and 2
   if (!hasConnection) {
@@ -105,82 +144,60 @@ export const httpExecutor: NodeExecutorFn = async (ctx: ExecutionContext) => {
     return outputs
   }
 
-  setCached(`${ctx.nodeId}:loading`, true)
-
-  try {
-    let response: unknown
-
-    if (hasTemplate) {
-      // Mode 1: Template mode
-      response = await conn.executeTemplate(
-        templateId,
-        params,
-        Object.keys(headers).length > 0 || body !== undefined
-          ? { headers: Object.keys(headers).length > 0 ? headers : undefined, body }
-          : undefined
-      )
-    } else {
-      // Mode 2: Inline mode with connection
-      const path = url || '/'
-      response = await conn.request({
-        method: method as 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
-        path,
-        headers,
-        body,
-      })
+  begin(ctx.nodeId, async () => {
+    try {
+      let response: unknown
+      if (hasTemplate) {
+        // Mode 1: Template mode
+        response = await conn.executeTemplate(
+          templateId,
+          params,
+          Object.keys(headers).length > 0 || body !== undefined
+            ? { headers: Object.keys(headers).length > 0 ? headers : undefined, body }
+            : undefined
+        )
+      } else {
+        // Mode 2: Inline mode with connection
+        const path = url || '/'
+        response = await conn.request({
+          method: method as 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+          path,
+          headers,
+          body,
+        })
+      }
+      return { response, status: 200, error: null }
+    } catch (e) {
+      const errorMsg = e instanceof Error ? e.message : String(e)
+      // Try to extract status code from error message
+      const statusMatch = errorMsg.match(/HTTP (\d+)/)
+      return { response: null, status: statusMatch ? parseInt(statusMatch[1], 10) : 0, error: errorMsg }
     }
-
-    setCached(`${ctx.nodeId}:response`, response)
-    setCached(`${ctx.nodeId}:status`, 200)
-    setCached(`${ctx.nodeId}:error`, null)
-    setCached(`${ctx.nodeId}:loading`, false)
-
-    outputs.set('response', response)
-    outputs.set('status', 200)
-    outputs.set('error', null)
-    outputs.set('loading', false)
-  } catch (e) {
-    const errorMsg = e instanceof Error ? e.message : String(e)
-
-    // Try to extract status code from error message
-    let status = 0
-    const statusMatch = errorMsg.match(/HTTP (\d+)/)
-    if (statusMatch) {
-      status = parseInt(statusMatch[1], 10)
-    }
-
-    setCached(`${ctx.nodeId}:response`, null)
-    setCached(`${ctx.nodeId}:status`, status)
-    setCached(`${ctx.nodeId}:error`, errorMsg)
-    setCached(`${ctx.nodeId}:loading`, false)
-
-    outputs.set('response', null)
-    outputs.set('status', status)
-    outputs.set('error', errorMsg)
-    outputs.set('loading', false)
-  }
-
-  return outputs
+  })
+  return latched(ctx.nodeId)
 }
 
 /**
- * Execute a direct HTTP request without a connection (backwards compatible)
+ * A direct HTTP request without a connection (backwards compatible), aborted by `signal` or after
+ * `timeout` ms.
  */
-async function executeDirectRequest(
-  nodeId: string,
+async function directRequest(
   url: string,
   method: string,
   headers: Record<string, string>,
   body: unknown,
-  timeout: number = 30000
-): Promise<Map<string, unknown>> {
-  const outputs = new Map<string, unknown>()
-
-  setCached(`${nodeId}:loading`, true)
-
-  // Create AbortController for timeout support
+  timeout: number,
+  signal: AbortSignal
+): Promise<Settled> {
+  // The timeout aborts through the same signal a cancel does; only a timeout reports itself.
+  let timedOut = false
   const controller = new AbortController()
-  const timeoutId = setTimeout(() => controller.abort(), timeout)
+  const cancel = () => controller.abort()
+  signal.addEventListener('abort', cancel)
+  const timeoutId = setTimeout(() => {
+    timedOut = true
+    controller.abort()
+  }, timeout)
 
   try {
     const fetchOptions: RequestInit = {
@@ -208,21 +225,13 @@ async function executeDirectRequest(
       data = await response.text()
     }
 
-    setCached(`${nodeId}:response`, data)
-    setCached(`${nodeId}:status`, response.status)
-    setCached(`${nodeId}:error`, response.ok ? null : `HTTP ${response.status}`)
-    setCached(`${nodeId}:loading`, false)
-
-    outputs.set('response', data)
-    outputs.set('status', response.status)
-    outputs.set('error', response.ok ? null : `HTTP ${response.status}`)
-    outputs.set('loading', false)
+    return { response: data, status: response.status, error: response.ok ? null : `HTTP ${response.status}` }
   } catch (e) {
     clearTimeout(timeoutId)
 
     let errorMsg: string
     if (e instanceof Error) {
-      if (e.name === 'AbortError') {
+      if (e.name === 'AbortError' && timedOut) {
         errorMsg = `Request timeout after ${timeout}ms`
       } else {
         errorMsg = e.message
@@ -231,18 +240,10 @@ async function executeDirectRequest(
       errorMsg = String(e)
     }
 
-    setCached(`${nodeId}:response`, null)
-    setCached(`${nodeId}:status`, 0)
-    setCached(`${nodeId}:error`, errorMsg)
-    setCached(`${nodeId}:loading`, false)
-
-    outputs.set('response', null)
-    outputs.set('status', 0)
-    outputs.set('error', errorMsg)
-    outputs.set('loading', false)
+    return { response: null, status: 0, error: errorMsg }
+  } finally {
+    signal.removeEventListener('abort', cancel)
   }
-
-  return outputs
 }
 
 /**
