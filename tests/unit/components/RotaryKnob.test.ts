@@ -69,3 +69,40 @@ describe('RotaryKnob accessibility', () => {
     expect(w.emitted('update:modelValue')).toBeUndefined()
   })
 })
+
+describe('RotaryKnob drag', () => {
+  const pointer = (type: string, init: PointerEventInit) => new PointerEvent(type, { bubbles: true, button: 0, ...init })
+
+  it('a finger (a touch pointer) turns it: up raises the value, 150px is the full range', async () => {
+    const w = mountKnob()
+    const el = knobOf(w).element
+    el.dispatchEvent(pointer('pointerdown', { pointerId: 7, pointerType: 'touch', clientY: 200 }))
+    el.dispatchEvent(pointer('pointermove', { pointerId: 7, pointerType: 'touch', clientY: 170 }))
+    expect(lastEmit(w)).toBeCloseTo(0.7)
+    el.dispatchEvent(pointer('pointerup', { pointerId: 7, pointerType: 'touch' }))
+    el.dispatchEvent(pointer('pointermove', { pointerId: 7, pointerType: 'touch', clientY: 0 }))
+    expect(lastEmit(w)).toBeCloseTo(0.7) // let go: no more turning
+  })
+
+  it('follows only the pointer that pressed it, and a right-click doesn\'t turn it', async () => {
+    const w = mountKnob()
+    const el = knobOf(w).element
+    el.dispatchEvent(pointer('pointerdown', { pointerId: 1, button: 2, clientY: 200 }))
+    el.dispatchEvent(pointer('pointermove', { pointerId: 1, clientY: 100 }))
+    expect(w.emitted('update:modelValue')).toBeUndefined()
+    el.dispatchEvent(pointer('pointerdown', { pointerId: 2, clientY: 200 }))
+    el.dispatchEvent(pointer('pointermove', { pointerId: 3, clientY: 0 }))
+    expect(w.emitted('update:modelValue')).toBeUndefined()
+    el.dispatchEvent(pointer('pointermove', { pointerId: 2, clientY: 185 }))
+    expect(lastEmit(w)).toBeCloseTo(0.6)
+  })
+
+  it('a touch on it doesn\'t reach a canvas node behind it (which would drag the node)', () => {
+    const w = mount({ components: { RotaryKnob }, template: '<div class="node"><RotaryKnob :model-value="0.5" /></div>' }, { attachTo: document.body })
+    let reached = false
+    w.get('.node').element.addEventListener('touchstart', () => { reached = true })
+    w.get('[role="slider"]').element.dispatchEvent(new Event('touchstart', { bubbles: true }))
+    expect(reached).toBe(false)
+    w.unmount()
+  })
+})

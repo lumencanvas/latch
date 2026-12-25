@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 
 const props = withDefaults(defineProps<{
   modelValue: number
@@ -126,19 +126,24 @@ function draw() {
   ctx.fill()
 }
 
-// Mouse handlers
-function onMouseDown(e: MouseEvent) {
+// Pointer handlers (mouse, pen and touch). It was mouse-only, so a finger couldn't turn a knob on a
+// phone or tablet (a touch drag sends no mouse events). The knob keeps the pointer that pressed it
+// (pointer capture), so two fingers turn two knobs at once.
+let dragPointer: number | null = null
+
+function onPointerDown(e: PointerEvent) {
+  // A right-click opens the menu that maps the knob to MIDI or a key: the knob mustn't follow it.
+  if (e.button > 0) return
+  dragPointer = e.pointerId
+  ;(e.currentTarget as Element | null)?.setPointerCapture?.(e.pointerId)
   isDragging.value = true
   dragStartY.value = e.clientY
   dragStartValue.value = props.modelValue
-
-  window.addEventListener('mousemove', onMouseMove)
-  window.addEventListener('mouseup', onMouseUp)
   e.preventDefault()
 }
 
-function onMouseMove(e: MouseEvent) {
-  if (!isDragging.value) return
+function onPointerMove(e: PointerEvent) {
+  if (!isDragging.value || e.pointerId !== dragPointer) return
 
   const deltaY = dragStartY.value - e.clientY
   const sensitivity = (props.max - props.min) / 150 // 150px for full range
@@ -153,10 +158,10 @@ function onMouseMove(e: MouseEvent) {
   emit('update:modelValue', newValue)
 }
 
-function onMouseUp() {
+function onPointerUp(e: PointerEvent) {
+  if (e.pointerId !== dragPointer) return
+  dragPointer = null
   isDragging.value = false
-  window.removeEventListener('mousemove', onMouseMove)
-  window.removeEventListener('mouseup', onMouseUp)
 }
 
 // Wheel handler
@@ -210,12 +215,6 @@ onMounted(() => {
 })
 
 // Clean up window event listeners if component unmounts while dragging
-onUnmounted(() => {
-  if (isDragging.value) {
-    window.removeEventListener('mousemove', onMouseMove)
-    window.removeEventListener('mouseup', onMouseUp)
-  }
-})
 </script>
 
 <template>
@@ -227,6 +226,8 @@ onUnmounted(() => {
       v-if="label"
       class="knob-label"
     >{{ label }}</span>
+    <!-- @touchstart.stop: on a canvas node a finger turning the knob would also drag the node (the
+         nodes stop mousedown around their knobs; a finger sends touchstart). -->
     <canvas
       ref="canvas"
       class="knob-canvas"
@@ -238,7 +239,12 @@ onUnmounted(() => {
       :aria-valuemax="max"
       :aria-valuenow="modelValue"
       :aria-valuetext="valueFormat(modelValue)"
-      @mousedown="onMouseDown"
+      @pointerdown="onPointerDown"
+      @pointermove="onPointerMove"
+      @pointerup="onPointerUp"
+      @pointercancel="onPointerUp"
+      @lostpointercapture="onPointerUp"
+      @touchstart.stop
       @wheel="onWheel"
       @dblclick="onDoubleClick"
       @keydown="onKeydown"
