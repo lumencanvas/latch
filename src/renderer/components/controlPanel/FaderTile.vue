@@ -24,7 +24,9 @@ function update(v: number) {
 }
 
 function startDrag(e: PointerEvent) {
-  if (props.editMode) return // Don't interact with controls in edit mode
+  // Not in edit mode, and not a right-click: that opens the menu to map the fader to MIDI or a key,
+  // and the fader would follow the pointer to it.
+  if (props.editMode || e.button > 0) return
   e.preventDefault()
   e.stopPropagation()
   drag.value = { pointerId: e.pointerId, startY: e.clientY, startValue: current }

@@ -554,7 +554,10 @@ onUnmounted(() => {
 
               <!-- Slider as Fader -->
               <template v-else-if="nodeType === 'slider'">
+                <!-- data-bind-*: right-click maps the tile's control to MIDI or a key (ControlBindMenu) -->
                 <FaderTile
+                  :data-bind-node="node.id"
+                  data-bind-control="value"
                   :label="label"
                   :value="(getControlValue(node.id, 'value', 0.5) as number)"
                   :edit-mode="editMode"
@@ -565,6 +568,8 @@ onUnmounted(() => {
               <!-- Knob node - uses RotaryKnob -->
               <template v-else-if="nodeType === 'knob'">
                 <RotaryKnob
+                  :data-bind-node="node.id"
+                  data-bind-control="value"
                   :model-value="(getControlValue(node.id, 'value', 0.5) as number)"
                   :min="(getControlValue(node.id, 'min', 0) as number)"
                   :max="(getControlValue(node.id, 'max', 1) as number)"
@@ -578,6 +583,8 @@ onUnmounted(() => {
               <!-- Trigger -->
               <template v-else-if="nodeType === 'trigger'">
                 <TriggerTile
+                  :data-bind-node="node.id"
+                  data-bind-control="value"
                   :label="label"
                   :value="getControlValue(node.id, 'value', false)"
                   :edit-mode="editMode"
@@ -593,6 +600,7 @@ onUnmounted(() => {
                   :x="(getControlValue(node.id, 'normalizedX', 0.5) as number)"
                   :y="(getControlValue(node.id, 'normalizedY', 0.5) as number)"
                   :edit-mode="editMode"
+                  :bind="{ node: node.id, x: 'normalizedX', y: 'normalizedY' }"
                   @update="(v: { x: number; y: number }) => flowsStore.updateNodeData(node.id, { normalizedX: v.x, normalizedY: v.y })"
                 />
               </template>
@@ -611,6 +619,8 @@ onUnmounted(() => {
               <template v-else-if="nodeType === 'lfo'">
                 <div class="lfo-controls">
                   <RotaryKnob
+                    :data-bind-node="node.id"
+                    data-bind-control="frequency"
                     :model-value="(getControlValue(node.id, 'frequency', 1) as number)"
                     :min="0.01"
                     :max="10"
@@ -622,6 +632,8 @@ onUnmounted(() => {
                     @update:model-value="updateControlValue(node.id, 'frequency', $event)"
                   />
                   <RotaryKnob
+                    :data-bind-node="node.id"
+                    data-bind-control="amplitude"
                     :model-value="(getControlValue(node.id, 'amplitude', 1) as number)"
                     :min="0"
                     :max="2"
@@ -747,6 +759,7 @@ onUnmounted(() => {
               <!-- Synth: its sounds, knobs and ranges come from the node -->
               <template v-else-if="nodeType === 'synth'">
                 <SynthTile
+                  :node-id="node.id"
                   :data="node.data ?? {}"
                   :controls="nodesStore.getDefinition('synth')?.controls ?? []"
                   @update="(id: string, v: unknown) => updateControlValue(node.id, id, v)"

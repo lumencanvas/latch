@@ -12,6 +12,8 @@ import { SYNTH_SOUNDS } from '@/registry/audio/synth/node'
 import type { ControlDefinition } from '@/stores/nodes'
 
 const props = defineProps<{
+  /** The Synth node: each knob and the menu can be mapped to MIDI or a key (right-click). */
+  nodeId: string
   /** The node's data (its control values). */
   data: Record<string, unknown>
   /** The Synth definition's controls: ranges and defaults. */
@@ -61,7 +63,11 @@ const knobs = computed(() => {
 
 <template>
   <div class="synth-control">
-    <div class="synth-instrument">
+    <div
+      class="synth-instrument"
+      :data-bind-node="nodeId"
+      data-bind-control="instrument"
+    >
       <select
         :value="instrument"
         aria-label="Instrument"
@@ -80,6 +86,8 @@ const knobs = computed(() => {
       <RotaryKnob
         v-for="k in knobs"
         :key="k.id"
+        :data-bind-node="nodeId"
+        :data-bind-control="k.id"
         :title="k.title"
         :model-value="k.value"
         :min="k.min"

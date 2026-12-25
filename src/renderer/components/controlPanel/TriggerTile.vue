@@ -79,7 +79,7 @@ function onKey(e: KeyboardEvent, on: boolean) {
     :class="{ active: value }"
     :aria-label="`${label} (hold)`"
     :aria-pressed="!!value"
-    @pointerdown="set(true)"
+    @pointerdown="$event.button === 0 && set(true)"
     @pointerup="set(false)"
     @pointerleave="set(false)"
     @pointercancel="set(false)"
