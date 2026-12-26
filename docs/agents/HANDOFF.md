@@ -27,7 +27,16 @@ mixing still works. The plan is revised to that (roadmap 59, 60).
   - A removed node still answers `getNodeOutputs` with its last values until Stop.
   - The whole hybrid flow replay takes several minutes ("Inventory of a Room" alone 31 s); use
     Node 24 (CI's). Node 22.18 twice died in it with a V8 "unreachable code" deoptimizer fault.
-- **Next:** 1a, the `PageHost` skeleton and the plumbing types.
+- **The browser host has begun** (`page_net.rs`, `pageHost.ts`): Key Input, Mouse & Touch, Phone
+  Motion and Location run in Rust in the browser, compared with the TypeScript nodes on the same
+  events (`page-host.test.ts`). 144 types now. HTML Select was tried and put back: its parser added
+  0.7 MB for what the browser has.
+- **A bug of the frame fix, caught:** the bridge dropped a page's object after two frames without
+  crossing, and outputs no longer cross every frame. What the engine holds now counts as in use.
+- **Checked:** every recorded flow on the core matches frame for frame; in Chrome, live values, values kept after
+  Stop, and a type switched to TypeScript and back.
+- **Next:** Store (needs a write when the page hides, and a deleted flow's values forgotten in the
+  core's cache too), File Open, XR Input, then fetch and files (the rest of 1a).
 
 ## 2026-12-25 (evening): CLASP 4.4.0 in both engines, and an audit (branch `rust-rework`)
 

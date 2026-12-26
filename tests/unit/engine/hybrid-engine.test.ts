@@ -277,6 +277,25 @@ describe.skipIf(!fs.existsSync(WASM))('the Rust core with the page\'s nodes', ()
     }
   })
 
+  it('keeps a page node\'s list itself while it waits on a wire of the core\'s, unread', async () => {
+    const store = useNodesStore()
+    store.register(def('custom:once', [], [{ id: 'list', type: 'array', label: 'L' }, { id: 'go', type: 'boolean', label: 'G' }]))
+    store.register(def('custom:see', [{ id: 'v', type: 'any', label: 'V' }], []))
+    const list = [1, 2, 3]
+    const seen: unknown[] = []
+    let frame = 0
+    // Given for one frame, held by the gate, and only wired on to a page node long after.
+    engine.registerExecutor('custom:once', () => new Map<string, unknown>([['list', ++frame === 1 ? list : [9]], ['go', frame === 1]]))
+    engine.registerExecutor('custom:see', (ctx: ExecutionContext) => { seen.push(ctx.inputs.get('v')); return new Map() })
+    const nodes = [node('o', 'custom:once'), node('g', 'gate', { whenClosed: 'hold' }), node('s', 'custom:see')]
+    const into = [edge('o', 'list', 'g', 'value'), edge('o', 'go', 'g', 'gate')]
+    engine.updateGraph(nodes, into)
+    for (let i = 0; i < 10; i++) await engine.executeFrame()
+    engine.updateGraph(nodes, [...into, edge('g', useNodesStore().getDefinition('gate')!.outputs[0].id, 's', 'v')])
+    await engine.executeFrame()
+    expect(seen.at(-1)).toBe(list)
+  })
+
   it('runs a type in TypeScript that it has in Rust, when asked, from the next Play', async () => {
     let calls = 0
     engine.registerExecutor('add', (ctx: ExecutionContext) => {

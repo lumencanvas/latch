@@ -13,9 +13,9 @@
 //!   Constant's list stays `===` itself, frame after frame);
 //! - the same object given twice in a frame is the same value to Rust (`same_ref`).
 //!
-//! What's kept for that is let go once unused for [`KEEP`] frames. Every node's outputs cross to
-//! the page each frame (the editor shows them), so a value still on a wire is never unused for
-//! long; one only a node's state holds (a Value Delay's) comes back as an equal copy.
+//! What's kept for that is let go once unused for [`KEEP`] frames. A value the engine holds (on a
+//! wire, an override: `Engine::held_values`) is in use whether or not it crossed; one only a node's
+//! state holds (a Value Delay's) comes back as an equal copy.
 //!
 //! A handle is kept while a value the engine holds has it (an output, an override: see
 //! `Engine::held_values`), then [`KEEP`] frames more. A page object only a Rust node's state holds
@@ -74,17 +74,22 @@ fn key(v: &Value) -> Option<usize> {
     }
 }
 
-/// A frame ended: the handles in what the engine holds (`held`) are in use; what nothing used for
+/// A frame ended: what the engine holds (`held`), and the handles in it, are in use; what nothing used for
 /// [`KEEP`] frames is let go.
 pub fn end_frame<'a>(held: impl Iterator<Item = &'a Value>) {
     BRIDGE.with_borrow_mut(|b| {
         b.frame += 1;
         let now = b.frame;
-        if !b.handles.is_empty() {
+        if !b.handles.is_empty() || !b.kept.is_empty() {
             // A value passed down a wire is the same `Arc` at each node: looked through once.
             let mut seen = HashSet::new();
             for v in held {
-                mark_held(v, &mut b.handles, now, &mut seen);
+                if let Some(k) = key(v).and_then(|k| b.kept.get_mut(&k)) {
+                    k.seen = now;
+                }
+                if !b.handles.is_empty() {
+                    mark_held(v, &mut b.handles, now, &mut seen);
+                }
             }
         }
         b.kept.retain(|_, k| now - k.seen <= KEEP);

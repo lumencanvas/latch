@@ -4,6 +4,8 @@
  * engine, and `loadCore()` answers null.
  */
 
+import type { PageHost } from './pageHost'
+
 /** A node the page runs, as the core hands it out: what its executor's context is made of. */
 export interface CoreCall {
   node: string
@@ -62,7 +64,7 @@ export interface Core {
 
 export interface CoreModule {
   Core: {
-    new (zone?: string, locale?: string): Core
+    new (zone: string | undefined, locale: string | undefined, host: PageHost): Core
     /** The node types the core runs itself. */
     types(): string[]
     kept(): Uint32Array

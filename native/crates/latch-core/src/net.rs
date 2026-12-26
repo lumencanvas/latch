@@ -819,6 +819,11 @@ pub trait Net: Send {
     fn motion_events(&mut self) -> Vec<MotionEvent> {
         Vec::new()
     }
+    /// `getMotionPermission()` (services/input/motion.ts): `unknown`, `granted`, `denied`, or
+    /// `not-needed` where nothing asks (everything but an iPhone's or iPad's browser).
+    fn motion_permission(&mut self) -> String {
+        "not-needed".into()
+    }
 
     /// `navigator.geolocation.watchPosition(…, { enableHighAccuracy, maximumAge, timeout })`: the
     /// watch's id, or None where there is no geolocation (a host without location services).

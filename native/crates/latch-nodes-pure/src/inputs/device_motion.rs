@@ -90,7 +90,7 @@ impl Node for DeviceMotion {
         let id = ctx.node_id.to_owned();
         let threshold = ctx.num("shakeThreshold", 15.0);
         let now = ctx.performance_now();
-        let events = ctx.net().map(|n| n.motion_events()).unwrap_or_default();
+        let (events, permission) = ctx.net().map(|n| (n.motion_events(), n.motion_permission())).unwrap_or_default();
         let motion = ctx.shared::<Motion>();
         motion.hear(events);
         // Start from the readings seen so far: one left over from an earlier run isn't a new shake.
@@ -109,8 +109,12 @@ impl Node for DeviceMotion {
         if shake {
             *last_shake = now;
         }
-        // A desktop host asks no permission (`getMotionPermission()` is 'not-needed').
-        let status = if m.events > 0 { "listening" } else { "waiting for motion (no sensor on this device?)" };
+        let status = match permission.as_str() {
+            "denied" => "not allowed (allow it in the browser settings)",
+            "unknown" => "tap Allow motion",
+            _ if m.events > 0 => "listening",
+            _ => "waiting for motion (no sensor on this device?)",
+        };
         let mut out = Outputs::new();
         out.insert("tiltX".into(), Value::Num(m.tilt_x));
         out.insert("tiltY".into(), Value::Num(m.tilt_y));

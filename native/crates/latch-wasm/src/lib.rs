@@ -12,6 +12,7 @@
 
 pub mod bridge;
 pub mod nodes;
+pub mod page_net;
 
 use bridge::{map_from_js, map_to_js, to_js, to_value};
 use js_sys::{Array, Object, Reflect};
@@ -19,6 +20,7 @@ use latch_core::engine::{Call, Engine, OverrideChange};
 use latch_core::flow::Flow;
 use latch_core::registry::{Executors, Migrate, Registry};
 use latch_core::{Clock, Foreign, Node, NodeError, Outputs, RandomSource, TimeZone};
+use page_net::{PageHost, PageNet};
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 use wasm_bindgen::prelude::*;
@@ -128,16 +130,24 @@ pub struct Core {
     foreign: Arc<Mutex<HashSet<String>>>,
     zone: Option<String>,
     locale: String,
+    /// The page's services, until the first load hands them to the engine.
+    host: Option<PageNet>,
 }
 
 #[wasm_bindgen]
 impl Core {
     /// `zone` and `locale`: the page's (`Intl.DateTimeFormat().resolvedOptions()`), for `Date`'s
-    /// local time and `Intl`'s default.
+    /// local time and `Intl`'s default. `host`: the page's services for the nodes ([`page_net`]).
     #[wasm_bindgen(constructor)]
-    pub fn new(zone: Option<String>, locale: Option<String>) -> Core {
+    pub fn new(zone: Option<String>, locale: Option<String>, host: PageHost) -> Core {
         log_panics();
-        Core { engine: None, foreign: Arc::default(), zone, locale: locale.unwrap_or_else(|| "en-US".into()) }
+        Core {
+            engine: None,
+            foreign: Arc::default(),
+            zone,
+            locale: locale.unwrap_or_else(|| "en-US".into()),
+            host: Some(PageNet::new(host)),
+        }
     }
 
     /// The node types the engine runs itself here.
@@ -188,6 +198,9 @@ impl Core {
                 let zone = self.zone.as_deref().and_then(TimeZone::named).unwrap_or_else(TimeZone::utc);
                 e.set_clock(Box::new(PageClock { zone, locale: self.locale.clone() }));
                 e.set_random(Box::new(PageRandom));
+                if let Some(host) = self.host.take() {
+                    e.set_net(Box::new(host));
+                }
                 e.keep_journal();
                 e.replace_graph(&flow, &subflows).map_err(error)?;
                 self.engine = Some(e);
@@ -273,7 +286,9 @@ impl Core {
     pub fn errors(&self) -> Array {
         let Some(e) = self.engine.as_ref() else { return Array::new() };
         e.visible()
-            .filter_map(|id| e.last_error(id).map(|m| JsValue::from(Array::of2(&JsValue::from_str(id), &JsValue::from_str(m)))))
+            .filter_map(|id| {
+                e.last_error(id).map(|m| JsValue::from(Array::of2(&JsValue::from_str(id), &JsValue::from_str(m))))
+            })
             .collect()
     }
 

@@ -1,6 +1,6 @@
-//! Which nodes run in Rust in the browser: those whose executor needs no host service (a browser
-//! has its services on the TypeScript side: WebGL, Web Audio, MediaPipe, devices). The app runs
-//! every other type itself, as a foreign node.
+//! Which nodes run in Rust in the browser: those whose executor needs no host service, and those
+//! whose calls the page answers ([`crate::page_net`]). The app runs every other type itself, as a
+//! foreign node.
 //!
 //! Whole categories of `latch-nodes-pure` whose nodes compute from their inputs, controls, clock
 //! and trigger edges alone, less the few that reach a host. Send and Receive are the message
@@ -22,9 +22,9 @@ const CATEGORIES: &[&[&[Ported]]] = &[
     pure::inputs::NODES,
 ];
 
-/// In those categories but on the host: Store (the browser's IndexedDB), and the inputs that read
-/// the page (pointer, keys, motion, position, files, XR).
-const ON_THE_HOST: &[&str] = &["store", "pointer", "key-input", "device-motion", "location", "file-open", "xr-input"];
+/// In those categories but on a service the page doesn't give the core yet: Store (the browser's
+/// IndexedDB), files, XR.
+const ON_THE_HOST: &[&str] = &["store", "file-open", "xr-input"];
 
 pub fn native() -> impl Iterator<Item = &'static Ported> {
     CATEGORIES.iter().flat_map(|c| c.iter()).flat_map(|f| f.iter()).filter(|p| !ON_THE_HOST.contains(&p.id))

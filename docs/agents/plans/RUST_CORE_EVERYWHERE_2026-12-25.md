@@ -12,7 +12,8 @@ and neither the web deploy nor the desktop app ships the core.
 - Rust with hosts runs everything by default, Rust and TypeScript nodes still mix, and node UI
   stays Vue.
 
-**Progress:** phase 0 is built (see its section for the numbers). Next is 1a.
+**Progress:** phase 0 is built (see its section for the numbers). Phase 1 has begun: `PageHost`
+exists and Key Input, Mouse & Touch, Phone Motion and Location run on it (144 of 408 types).
 
 His decisions earlier today: **keep Mocari** (native Live2D stays on the vendored copy); **the phone
 remote uses the public relay** (relay.clasp.to); **the docs site lives at latch.design/docs**.
@@ -161,6 +162,15 @@ For each group:
 - replay its node vectors and the flow recordings through the browser host against the test
   fakes; they must match exactly;
 - check the gallery flows that use it in Chrome.
+
+**Started 2026-12-25:** `latch-wasm/src/page_net.rs` is `Net` over one page object,
+`engine/hybrid/pageHost.ts`. `tests/unit/engine/page-host.test.ts` runs a node on both engines with
+the same browser events and compares every frame: a new host call gets a case there.
+
+**A rule found on the way: a node whose Rust carries its own copy of something the browser has
+stays on the page, or asks the page for it.** HTML Select brought an HTML parser: 0.7 MB on a
+2.2 MB core, to do what `DOMParser` does. The same goes for Format Number and Array Sort (ICU, where
+the page has `Intl`), and Schedule, XML and YAML (QuickJS): give each a host call instead.
 
 | Step | Group | Types | Host work | Size |
 |---|---|---|---|---|

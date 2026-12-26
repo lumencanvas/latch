@@ -24,6 +24,7 @@ import { useFlowsStore, type FlowState } from '@/stores/flows'
 import type { NodeDefinition } from '@/stores/nodes'
 import type { Core, CoreCall, CoreJournal, CoreModule } from './core'
 import { loadCore } from './core'
+import { PageHost } from './pageHost'
 import { coreTypes, engineInUse } from './status'
 import { typesInTypeScript } from './placement'
 
@@ -46,6 +47,8 @@ interface FrameRun {
 export class HybridEngine extends ExecutionEngine {
   private mod: CoreModule | null = null
   private core: Core | null = null
+  /** The page's services, for the core's nodes. */
+  private readonly host = new PageHost()
   /** The types the core runs itself: all it has, less those chosen to run in TypeScript. */
   private native: ReadonlySet<string> = new Set()
   /** The choice `native` was made with. */
@@ -102,6 +105,7 @@ export class HybridEngine extends ExecutionEngine {
     this.inCore = new Set()
     this.readOutputs.clear()
     this.badges.clear()
+    this.host.stop()
     this.loaded = null
     this.pendingDoc = null
     engineInUse.value = 'ts'
@@ -172,7 +176,7 @@ export class HybridEngine extends ExecutionEngine {
     const placed = typesInTypeScript.value
     this.placed = placed
     this.native = new Set([...coreTypes.value].filter((t) => !placed.has(t)))
-    this.core = new this.mod.Core(zone, locale)
+    this.core = new this.mod.Core(zone, locale, this.host)
     // A new core knows none of the page's types yet.
     this.foreign = new Set()
     this.defined = new Map()
@@ -342,6 +346,7 @@ export class HybridEngine extends ExecutionEngine {
       this.runtimeStore.nodeMetrics.dropSource(true)
       this.adopted = false
       core.stop()
+      this.host.stop()
       this.readOutputs.clear()
       const doc = this.pendingDoc
       this.pendingDoc = null
@@ -390,6 +395,7 @@ export class HybridEngine extends ExecutionEngine {
   private async runOnCore(core: Core, now: number, gen: number, frame: FrameRun): Promise<boolean> {
     frame.thrown.push(...this.syncOverrides(core))
     this.pushPresses(core)
+    this.host.frame()
     core.begin(now)
     for (let call = core.resume(); call; call = core.resume()) {
       // A page node that answers at once isn't awaited: a turn of the microtask queue for each was
