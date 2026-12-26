@@ -34,6 +34,9 @@ let announced = false
 /** With `awaitAnswers`: turns of the microtask queue a frame gives its nodes' answers. */
 const MAX_WAITS = 200
 
+/** After Stop, how long its cleanup is given at most (a board that no longer answers). */
+const WIND_DOWN_MS = 5000
+
 /** The running flow's id in the document the core loads (a subflow's id is its own). */
 const RUNNING = '__latch_running'
 
@@ -54,7 +57,7 @@ export class HybridEngine extends ExecutionEngine {
   private mod: CoreModule | null = null
   private core: Core | null = null
   /** The page's services, for the Rust nodes. */
-  readonly host = new PageHost((flow) => this.flowInApp(flow))
+  readonly host = new PageHost((flow) => this.flowInApp(flow), () => this.betweenFrames())
   /** Which flow the core's running one is. */
   private runningFlow: string | null = null
   /** The types the core runs itself: all it has, less those chosen to run in TypeScript. */
@@ -83,6 +86,7 @@ export class HybridEngine extends ExecutionEngine {
   private syncedOverrides = -1
   /** Resolves once the core has loaded (true), or with none to load (false). */
   readonly ready: Promise<boolean>
+  private windingDown: ReturnType<typeof setInterval> | undefined
 
   /**
    * `awaitAnswers`: a Rust node waiting on the page (a camera's prompt) holds the frame until it is
@@ -130,6 +134,26 @@ export class HybridEngine extends ExecutionEngine {
   /** What the page answered since the last frame lands now, not as the next one begins (a replay). */
   settle(): void {
     this.core?.settle()
+  }
+
+  /** The core handles what came since its frame now (a board's reply), not a frame later. */
+  private betweenFrames(): void {
+    if (!this.core) return
+    try {
+      this.core.betweenFrames(performance.now())
+    } catch (e) {
+      this.abandon(e)
+    }
+  }
+
+  /** After Stop, until the cleanup it set going ends (a board's last commands, then its port). */
+  private windDown(): void {
+    clearInterval(this.windingDown)
+    const until = performance.now() + WIND_DOWN_MS
+    this.windingDown = setInterval(() => {
+      if (this.core?.busy() && !this.runtimeStore.isRunning && performance.now() < until) this.betweenFrames()
+      else clearInterval(this.windingDown)
+    }, 10)
   }
 
   /** Let the core go (a test's engine; the app's lives as long as the page). */
@@ -380,6 +404,7 @@ export class HybridEngine extends ExecutionEngine {
       this.adopted = false
       core.stop()
       this.host.stop()
+      if (core.busy()) this.windDown()
       this.readOutputs.clear()
       const doc = this.pendingDoc
       this.pendingDoc = null

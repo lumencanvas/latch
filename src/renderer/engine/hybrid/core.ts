@@ -52,6 +52,10 @@ export interface Core {
   late(node: string, outputs: Map<string, unknown> | undefined, error?: string): boolean
   end(): void
   inFrame(): boolean
+  /** What came between frames is handled now; nothing happens mid-frame. */
+  betweenFrames(now: number): void
+  /** Work Stop set going still runs. */
+  busy(): boolean
   outputs(node: string): Map<string, unknown> | undefined
   output(node: string, port: string): unknown
   /** Every node with an error on its badge, and what it says. */

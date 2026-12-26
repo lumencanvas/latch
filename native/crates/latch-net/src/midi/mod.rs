@@ -310,7 +310,7 @@ impl Access {
         }
         // Listening first, so the answer can't come before it does.
         if self.sub.is_none() {
-            self.sub = Some(net.midi_subscribe().0);
+            self.sub = Some(net.midi_subscribe(None).0);
         }
         net.midi_request();
         self.state = AccessState::Pending;
@@ -385,7 +385,7 @@ pub struct Listener {
 impl Listener {
     pub fn new(io: &mut Io<'_>, device: &str) -> Listener {
         let wait = io.access.get(io.net, io.clock);
-        let (sub, ports) = io.net.midi_subscribe();
+        let (sub, ports) = io.net.midi_subscribe(Some(device));
         Listener {
             sub,
             device: device.into(),
@@ -493,7 +493,7 @@ pub struct Sender {
 impl Sender {
     pub fn new(io: &mut Io<'_>, device: &str) -> Sender {
         let wait = io.access.get(io.net, io.clock);
-        let (sub, ports) = io.net.midi_subscribe();
+        let (sub, ports) = io.net.midi_subscribe(None);
         Sender {
             sub,
             device: device.into(),

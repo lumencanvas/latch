@@ -1083,7 +1083,7 @@ impl Net for LiveNet {
         self.midi.request();
     }
 
-    fn midi_subscribe(&mut self) -> (Ticket, Vec<latch_core::net::MidiPort>) {
+    fn midi_subscribe(&mut self, _device: Option<&str>) -> (Ticket, Vec<latch_core::net::MidiPort>) {
         self.midi.subscribe()
     }
 
@@ -1103,8 +1103,8 @@ impl Net for LiveNet {
         true
     }
 
-    fn serial_open(&mut self, baud: &Value) -> Result<Ticket, String> {
-        self.serial.open(latch_value::number::to_number(baud))
+    fn serial_open(&mut self, baud: &Value) -> latch_core::net::SerialOpen {
+        latch_core::net::SerialOpen::Done(self.serial.open(latch_value::number::to_number(baud)))
     }
 
     fn serial_request(&mut self) -> Result<u64, String> {
@@ -1114,32 +1114,32 @@ impl Net for LiveNet {
         }
     }
 
-    fn serial_open_port(&mut self, _port: u64, baud: &Value) -> Result<Ticket, String> {
-        self.serial.open(latch_value::number::to_number(baud))
+    fn serial_open_port(&mut self, _port: u64, baud: &Value) -> latch_core::net::SerialOpen {
+        self.serial_open(baud)
     }
 
     fn serial_read(&mut self, port: Ticket) -> Vec<latch_core::net::SerialEvent> {
         self.serial.read(port)
     }
 
-    fn serial_write(&mut self, port: Ticket, bytes: &[u8]) -> Result<(), String> {
-        self.serial.write(port, bytes)
+    fn serial_write(&mut self, port: Ticket, bytes: &[u8]) -> latch_core::net::SerialIo {
+        latch_core::net::SerialIo::Done(self.serial.write(port, bytes))
     }
 
     fn serial_close(&mut self, port: Ticket) {
         self.serial.close(port);
     }
 
-    fn serial_ports(&mut self) -> Vec<latch_core::net::SerialPortInfo> {
-        self.serial.listed()
+    fn serial_ports(&mut self) -> latch_core::net::SerialList {
+        latch_core::net::SerialList::Done(self.serial.listed())
     }
 
     fn serial_port_usb(&self, port: u64) -> Option<(u16, u16)> {
         self.serial.usb(port)
     }
 
-    fn serial_port_open(&mut self, port: u64, options: &Value) -> Result<(), String> {
-        self.serial.open_held(port, options)
+    fn serial_port_open(&mut self, port: u64, options: &Value) -> latch_core::net::SerialIo {
+        latch_core::net::SerialIo::Done(self.serial.open_held(port, options))
     }
 
     fn serial_port_has_signals(&self, port: u64) -> bool {
@@ -1158,9 +1158,9 @@ impl Net for LiveNet {
         latch_core::net::SerialIo::Done(self.serial.flush_held(port))
     }
 
-    fn serial_port_close(&mut self, port: u64) -> Result<(), String> {
+    fn serial_port_close(&mut self, port: u64) -> latch_core::net::SerialIo {
         self.serial.close_held(port);
-        Ok(())
+        latch_core::net::SerialIo::Done(Ok(()))
     }
 
     /// `--serial` answers the chooser: a node that asks only on a click asks at once.

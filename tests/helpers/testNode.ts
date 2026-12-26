@@ -133,6 +133,14 @@ export interface CoreHook {
   fresh(): void
 }
 export const onCore = (spec: NodeSpec): NodeSpec => (globalThis as { __latchCore?: CoreHook }).__latchCore?.on(spec) ?? spec
+/** What the core's nodes set going with the page, followed to its end: each answer may ask the next. */
+export const landCore = async (settle: () => Promise<unknown>): Promise<void> => {
+  if (!(globalThis as { __latchCore?: CoreHook }).__latchCore) return
+  for (let i = 0; i < 8; i++) {
+    await settle()
+    settleCore()
+  }
+}
 export const settleCore = (): void => (globalThis as { __latchCore?: CoreHook }).__latchCore?.settle()
 
 /**

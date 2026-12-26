@@ -15,8 +15,8 @@ use latch_core::input::{KeyEvent, PointerFrame, PointerState, shadertoy_mouse};
 use latch_core::net::{
     AiEndpoint, AudioCategory, BleDevice, BleEvent, BleValue, BleWrite, ChatStep, Connection, DomError, FaceResult,
     Fetched, Gamepad, GeoEvent, GeoFix, GestureResult, HandResult, Http, Listener, Message, MidiEvent, MidiPort,
-    MotionEvent, MpDetection, Mqtt, Net, PoseResult, Reply, Request, SerialEvent, SerialIo, SerialPortInfo, Settled,
-    Socket, SocketEvent, Status, StoreRead, Ticket,
+    MotionEvent, MpDetection, Mqtt, Net, PoseResult, Reply, Request, SerialEvent, SerialIo, SerialList, SerialOpen,
+    SerialPortInfo, Settled, Socket, SocketEvent, Status, StoreRead, Ticket,
 };
 use latch_core::net::{
     Camera, CameraAsk, CodecState, Coded, CvAnswer, CvStatus, DeckEvent, DeckInfo, DecodedAudio, Live2DDrive,
@@ -2335,7 +2335,7 @@ impl Net for RecordedNet {
         self.calls.push(Value::array(vec![Value::Str("midiAccess".into())]));
     }
 
-    fn midi_subscribe(&mut self) -> (Ticket, Vec<MidiPort>) {
+    fn midi_subscribe(&mut self, _device: Option<&str>) -> (Ticket, Vec<MidiPort>) {
         self.midi_subs.push(Some(Vec::new()));
         ((self.midi_subs.len() - 1) as Ticket, self.midi_ports.clone())
     }
@@ -3106,9 +3106,11 @@ impl Net for RecordedNet {
         self.geo_watches.get_mut(&watch).map(std::mem::take).unwrap_or_default()
     }
 
-    fn serial_open(&mut self, baud: &Value) -> Result<Ticket, String> {
-        let port = self.serial_request()?;
-        self.serial_open_port(port, baud)
+    fn serial_open(&mut self, baud: &Value) -> SerialOpen {
+        match self.serial_request() {
+            Ok(port) => self.serial_open_port(port, baud),
+            Err(message) => SerialOpen::Done(Err(message)),
+        }
     }
 
     fn serial_request(&mut self) -> Result<u64, String> {
@@ -3120,31 +3122,31 @@ impl Net for RecordedNet {
         }
     }
 
-    fn serial_open_port(&mut self, _port: u64, baud: &Value) -> Result<Ticket, String> {
+    fn serial_open_port(&mut self, _port: u64, baud: &Value) -> SerialOpen {
         self.call("serialOpen", [baud.clone()]);
         if let Some(message) = &self.serial_open_fail {
-            return Err(message.clone());
+            return SerialOpen::Done(Err(message.clone()));
         }
         // What the fake sent before this open was for it: a CONDUYT board reopens between
         // frames, after the frame's events are played here.
         self.serial_opens += 1;
-        Ok(self.serial_opens)
+        SerialOpen::Done(Ok(self.serial_opens))
     }
 
     fn serial_read(&mut self, port: Ticket) -> Vec<SerialEvent> {
         if port == self.serial_opens { std::mem::take(&mut self.serial_heard) } else { Vec::new() }
     }
 
-    fn serial_write(&mut self, _port: Ticket, bytes: &[u8]) -> Result<(), String> {
+    fn serial_write(&mut self, _port: Ticket, bytes: &[u8]) -> SerialIo {
         self.call("serialWrite", [Value::array(bytes.iter().map(|b| Value::Num(f64::from(*b))).collect())]);
-        self.serial_write_fail.clone().map_or(Ok(()), Err)
+        SerialIo::Done(self.serial_write_fail.clone().map_or(Ok(()), Err))
     }
 
     fn serial_close(&mut self, _port: Ticket) {
         self.call("serialClose", []);
     }
 
-    fn serial_ports(&mut self) -> Vec<SerialPortInfo> {
+    fn serial_ports(&mut self) -> SerialList {
         let list: Vec<Value> = self
             .serial_listed
             .iter()
@@ -3158,28 +3160,26 @@ impl Net for RecordedNet {
             })
             .collect();
         self.call("serialPorts", [Value::array(list)]);
-        self.serial_listed
-            .iter()
-            .map(|&n| SerialPortInfo { port: n, usb: self.listed(n).usb_ids(), open: self.listed(n).open })
-            .collect()
+        let info = |&n: &u64| SerialPortInfo { port: n, usb: self.listed(n).usb_ids(), open: self.listed(n).open };
+        SerialList::Done(self.serial_listed.iter().map(info).collect())
     }
 
     fn serial_port_usb(&self, port: u64) -> Option<(u16, u16)> {
         self.listed(port).usb_ids()
     }
 
-    fn serial_port_open(&mut self, port: u64, options: &Value) -> Result<(), String> {
+    fn serial_port_open(&mut self, port: u64, options: &Value) -> SerialIo {
         self.call("serialPortOpen", [Value::Num(port as f64), options.clone()]);
         let fail = self.serial_open_fails.get(&port).or(self.serial_open_fail.as_ref()).cloned();
         let p = self.listed_mut(port);
         if p.open {
-            return Err("Failed to execute 'open' on 'SerialPort': The port is already open.".into());
+            return SerialIo::Done(Err("Failed to execute 'open' on 'SerialPort': The port is already open.".into()));
         }
         if let Some(message) = fail {
-            return Err(message);
+            return SerialIo::Done(Err(message));
         }
         p.open = true;
-        Ok(())
+        SerialIo::Done(Ok(()))
     }
 
     fn serial_port_has_signals(&self, port: u64) -> bool {
@@ -3232,10 +3232,10 @@ impl Net for RecordedNet {
         self.serial_io.get(io as usize).cloned().flatten()
     }
 
-    fn serial_port_close(&mut self, port: u64) -> Result<(), String> {
+    fn serial_port_close(&mut self, port: u64) -> SerialIo {
         self.call("serialPortClose", [Value::Num(port as f64)]);
         self.listed_mut(port).open = false;
-        Ok(())
+        SerialIo::Done(Ok(()))
     }
 
     fn kiosk(&self) -> bool {

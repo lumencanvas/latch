@@ -16,10 +16,10 @@
 //! the shared [`Dmx`], as the TypeScript's module maps do, so Stop's blackout and close outlive
 //! the node.
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 
 use indexmap::IndexMap;
-use latch_core::net::{Net, SerialIo, Ticket};
+use latch_core::net::{Net, SerialIo, SerialList, SerialPortInfo, Ticket};
 use latch_core::registry::Ported;
 use latch_core::shared::Shared;
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
@@ -36,8 +36,6 @@ const KIOSK_LOOK_MS: f64 = 3000.0;
 const WRITE_TIMEOUT_MS: f64 = 1000.0;
 /// Open DMX's frame takes ~23 ms on the wire; faster, the next break would cut the last bytes.
 const OPEN_DMX_MAX_RATE: f64 = 30.0;
-/// How long the line is held in break: DMX's is 88 µs at least, 1 s at most.
-const BREAK: std::time::Duration = std::time::Duration::from_micros(200);
 
 const NO_SERIAL: &str = "This browser has no Web Serial: use Chrome or Edge, or the desktop app";
 const CHOOSE: &str = "Choose the interface (Choose interface…)";
@@ -71,14 +69,6 @@ fn timed_out(now: f64, since: f64) -> bool {
     ((now - since) * 1e6).round() / 1e6 >= WRITE_TIMEOUT_MS
 }
 
-/// Hold the line in break for at least [`BREAK`]: a spin on the real clock, as the browser's.
-fn hold_break() {
-    let until = std::time::Instant::now() + BREAK;
-    while std::time::Instant::now() < until {
-        std::hint::spin_loop();
-    }
-}
-
 /// One frame on the wire (`writeFrame`): Open DMX makes its own break first (the Pro widgets
 /// make theirs).
 fn write_frame(net: &mut dyn Net, port: u64, kind: Interface, universe: &[u8; CHANNELS]) -> SerialIo {
@@ -86,13 +76,7 @@ fn write_frame(net: &mut dyn Net, port: u64, kind: Interface, universe: &[u8; CH
         if !net.serial_port_has_signals(port) {
             return SerialIo::Done(Err(NO_BREAK.into()));
         }
-        if let Err(e) = net.serial_port_break(port, true) {
-            return SerialIo::Done(Err(e));
-        }
-        hold_break();
-        if let Err(e) = net.serial_port_break(port, false) {
-            return SerialIo::Done(Err(e));
-        }
+        return net.serial_port_write_after_break(port, &frame_for(kind, universe));
     }
     net.serial_port_write(port, &frame_for(kind, universe))
 }
@@ -146,7 +130,7 @@ enum Job {
     /// takes over a second), the port closed.
     Shut { kind: Interface, step: ShutStep },
     /// `open`'s, for `node`'s state of Play `play`.
-    Open { node: String, play: u64 },
+    Open { node: String, play: u64, step: OpenStep },
 }
 
 enum ShutStep {
@@ -159,6 +143,15 @@ enum ShutStep {
         then_flush: bool,
     },
     Close,
+    Closing(Ticket),
+}
+
+enum OpenStep {
+    Open,
+    /// The port still opening, where the host answers later.
+    Opening(Ticket),
+    /// It didn't open: the ports being listed, in case it was plugged back in as a new one.
+    Listing(Ticket),
 }
 
 /// Every DMX Out of an engine: the port each node chose (`chosen`, kept across Stop and Play for
@@ -166,6 +159,10 @@ enum ShutStep {
 #[derive(Default)]
 pub struct Dmx {
     chosen: IndexMap<String, u64>,
+    /// What the page's Choose button last chose for each node ([`Net::serial_chosen`]).
+    page_chose: HashMap<String, u64>,
+    /// Kiosk mode: nodes whose saved USB ids wait on the ports being listed.
+    adopting: Vec<(String, String, Ticket)>,
     /// Nodes deleted since a choose last looked (`resourceAlive` false): their ports are still
     /// taken until then, as the TypeScript prunes `chosen` only when choosing.
     gone: HashSet<String>,
@@ -205,6 +202,12 @@ impl Dmx {
             st.busy = None;
             if let Err(e) = end {
                 failed.push((id.clone(), port, e));
+            }
+        }
+        for (node, want, list) in std::mem::take(&mut self.adopting) {
+            match net.serial_ports_listed(list) {
+                Some(ports) => self.adopt_from(&ports, &node, &want),
+                None => self.adopting.push((node, want, list)),
             }
         }
         let at = self.perf_at(timer_now);
@@ -277,8 +280,17 @@ impl Dmx {
                         }
                         None => return false,
                     },
-                    ShutStep::Close => {
-                        let _ = net.serial_port_close(port);
+                    ShutStep::Close => match net.serial_port_close(port) {
+                        SerialIo::Done(_) => {
+                            self.pop(port);
+                            return true;
+                        }
+                        SerialIo::Pending(io) => ShutStep::Closing(io),
+                    },
+                    ShutStep::Closing(io) => {
+                        if net.serial_port_settled(*io).is_none() {
+                            return false;
+                        }
                         self.pop(port);
                         return true;
                     }
@@ -286,47 +298,102 @@ impl Dmx {
                 *step = next;
                 false
             }
-            Job::Open { node, play } => {
+            Job::Open { node, play, step } => {
                 let (node, play) = (node.clone(), *play);
-                match net.serial_port_open(port, &serial_options()) {
-                    Ok(()) => {
-                        // Stopped, or another port chosen, while it opened: let it go again.
-                        let chosen = self.chosen.get(&node) == Some(&port);
-                        match self.nodes.get_mut(&node).filter(|st| st.play == play) {
-                            Some(st) if chosen => {
-                                st.port = Some(port);
-                                st.error = None;
-                                st.last = f64::NEG_INFINITY;
-                            }
-                            _ => {
-                                let _ = net.serial_port_close(port);
-                            }
+                match step {
+                    OpenStep::Open => match net.serial_port_open(port, &serial_options()) {
+                        SerialIo::Done(opened) => self.opened(net, port, &node, play, opened, perf),
+                        SerialIo::Pending(io) => {
+                            *step = OpenStep::Opening(io);
+                            false
                         }
-                    }
-                    Err(e) => {
-                        let at = perf();
-                        if let Some(st) = self.nodes.get_mut(&node).filter(|st| st.play == play) {
-                            st.error = Some(format!("Couldn't open the interface: {e}"));
-                            st.retry_at = at + RETRY_MS;
-                        }
-                        // The same interface unplugged and plugged back in may be a new port
-                        // (asked straight from the open's catch, before a port let go of in the
-                        // same frame closes).
-                        if self.chosen.get(&node) == Some(&port)
-                            && let Some(again) = replugged(net, port)
-                        {
-                            self.chosen.insert(node.clone(), again);
-                        }
-                    }
+                    },
+                    OpenStep::Opening(io) => match net.serial_port_settled(*io) {
+                        Some(opened) => self.opened(net, port, &node, play, opened, perf),
+                        None => return false,
+                    },
+                    OpenStep::Listing(list) => match net.serial_ports_listed(*list) {
+                        Some(ports) => self.not_opened(net, port, &node, play, ports),
+                        None => return false,
+                    },
                 }
-                if let Some(st) = self.nodes.get_mut(&node).filter(|st| st.play == play) {
-                    st.opening = false;
-                }
-                true
             }
         };
         if done {
             self.pop(port);
+        }
+        true
+    }
+
+    /// The port opened for `node`, or didn't: whether its job is done.
+    fn opened(
+        &mut self,
+        net: &mut dyn Net,
+        port: u64,
+        node: &str,
+        play: u64,
+        opened: Result<(), String>,
+        perf: &mut dyn FnMut() -> f64,
+    ) -> bool {
+        let chosen = self.chosen.get(node) == Some(&port);
+        let st = self.nodes.get_mut(node).filter(|st| st.play == play);
+        match (opened, st) {
+            (Ok(()), Some(st)) if chosen => {
+                st.port = Some(port);
+                st.error = None;
+                st.last = f64::NEG_INFINITY;
+                st.opening = false;
+                true
+            }
+            // Stopped, or another port chosen, while it opened: let it go again.
+            (Ok(()), st) => {
+                if let Some(st) = st {
+                    st.opening = false;
+                }
+                match net.serial_port_close(port) {
+                    SerialIo::Done(_) => true,
+                    SerialIo::Pending(io) => {
+                        if let Some(job) = self.queues.get_mut(&port).and_then(VecDeque::front_mut) {
+                            *job = Job::Shut { kind: Interface::EnttecPro, step: ShutStep::Closing(io) };
+                        }
+                        false
+                    }
+                }
+            }
+            (Err(e), st) => {
+                let at = perf();
+                if let Some(st) = st {
+                    st.error = Some(format!("Couldn't open the interface: {e}"));
+                    st.retry_at = at + RETRY_MS;
+                }
+                // The same interface unplugged and plugged back in may be a new port (asked
+                // straight from the open's catch, before a port let go of in the same frame
+                // closes).
+                if !chosen || net.serial_port_usb(port).is_none() {
+                    return self.not_opened(net, port, node, play, Vec::new());
+                }
+                match net.serial_ports() {
+                    SerialList::Done(ports) => self.not_opened(net, port, node, play, ports),
+                    SerialList::Pending(list) => {
+                        if let Some(Job::Open { step, .. }) = self.queues.get_mut(&port).and_then(VecDeque::front_mut) {
+                            *step = OpenStep::Listing(list);
+                        }
+                        false
+                    }
+                }
+            }
+        }
+    }
+
+    /// It didn't open, with the ports there are now: the node may try again. Done.
+    fn not_opened(&mut self, net: &mut dyn Net, port: u64, node: &str, play: u64, ports: Vec<SerialPortInfo>) -> bool {
+        if let Some(again) = replugged(net, port, ports)
+            && self.chosen.get(node) == Some(&port)
+        {
+            self.chosen.insert(node.to_owned(), again);
+        }
+        if let Some(st) = self.nodes.get_mut(node).filter(|st| st.play == play) {
+            st.opening = false;
         }
         true
     }
@@ -340,15 +407,23 @@ impl Dmx {
     /// `adoptInKiosk`: the allowed port with the USB ids saved when it was chosen, never one
     /// another node uses or one already open, never a guess between two.
     fn adopt(&mut self, net: &mut dyn Net, node: &str, saved: &Value) {
-        let ports = net.serial_ports();
+        // Listed whatever was saved, as the TypeScript does.
+        let list = net.serial_ports();
         let want = match saved {
             Value::Str(s) if is_usb_text(s) => s,
             _ => return,
         };
+        match list {
+            SerialList::Done(ports) => self.adopt_from(&ports, node, want),
+            SerialList::Pending(list) => self.adopting.push((node.to_owned(), want.clone(), list)),
+        }
+    }
+
+    fn adopt_from(&mut self, ports: &[SerialPortInfo], node: &str, want: &str) {
         let taken: HashSet<u64> = self.chosen.values().copied().collect();
         let matching: Vec<u64> = ports
             .iter()
-            .filter(|p| !taken.contains(&p.port) && !p.open && p.usb.map(usb_text).as_ref() == Some(want))
+            .filter(|p| !taken.contains(&p.port) && !p.open && p.usb.map(usb_text).as_deref() == Some(want))
             .map(|p| p.port)
             .collect();
         if let [port] = matching[..]
@@ -372,11 +447,10 @@ impl Dmx {
     }
 }
 
-/// `replugged`: the only other port the page may use with the same USB ids.
-fn replugged(net: &mut dyn Net, port: u64) -> Option<u64> {
+/// `replugged`: the only other port of `ports` with the USB ids `port` has.
+fn replugged(net: &mut dyn Net, port: u64, ports: Vec<SerialPortInfo>) -> Option<u64> {
     let usb = net.serial_port_usb(port)?;
-    let same: Vec<u64> =
-        net.serial_ports().into_iter().filter(|q| q.port != port && q.usb == Some(usb)).map(|q| q.port).collect();
+    let same: Vec<u64> = ports.into_iter().filter(|q| q.port != port && q.usb == Some(usb)).map(|q| q.port).collect();
     if let [again] = same[..] { Some(again) } else { None }
 }
 
@@ -404,6 +478,13 @@ impl Shared for Dmx {
         self.gone.extend(self.chosen.keys().filter(|k| !valid(k)).cloned());
         let at = self.perf_at(self.timer_now);
         self.settle(net, self.timer_now, &mut || at);
+    }
+
+    /// Ports that opened, closed or were listed since the frame.
+    fn after_frame(&mut self, net: &mut dyn Net) {
+        if !self.queues.is_empty() || !self.adopting.is_empty() {
+            self.pump(net, self.timer_now);
+        }
     }
 
     fn between_frames(&mut self, net: &mut dyn Net, now_ms: f64) {
@@ -466,6 +547,12 @@ impl Node for DmxOut {
         dmx.perf_offset = now - timer_now;
         dmx.gone.remove(&node);
         dmx.pump(net, timer_now);
+        // The page's Choose button, which saves the USB ids itself.
+        if let Some(port) = net.serial_chosen(&node)
+            && dmx.page_chose.insert(node.clone(), port) != Some(port)
+        {
+            dmx.chosen.insert(node.clone(), port);
+        }
 
         let save = if pressed || (net.serial_chosen_up_front() && !dmx.chosen.contains_key(&node)) {
             dmx.choose(net, &node)
@@ -505,7 +592,7 @@ impl Node for DmxOut {
         }
         if let Some(port) = open {
             let play = st.play;
-            queues.entry(port).or_default().push_back(Job::Open { node: node.clone(), play });
+            queues.entry(port).or_default().push_back(Job::Open { node: node.clone(), play, step: OpenStep::Open });
         }
 
         let mut wrote = None;

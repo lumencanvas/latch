@@ -13,12 +13,15 @@ import { CvHost } from './cv'
 import { FetchHost } from './fetch'
 import { FilesHost } from './files'
 import { GfxHost } from './gfx'
+import { HeldPorts } from './heldPorts'
 import { InputHost } from './input'
 import { kindOf } from './kinds'
 import { MediaPipeHost } from './mediapipe'
 import { OutputsHost } from './outputs'
 import { PageItself } from './page'
 import { PicturesHost } from './pictures'
+import { MidiHost } from './midi'
+import { SerialHost } from './serial'
 import { SocketsHost } from './sockets'
 import { SpeechHost } from './speech'
 import { StoreHost } from './store'
@@ -30,6 +33,9 @@ export class PageHost {
   readonly gfx = new GfxHost()
   readonly chat = new ChatHost()
   readonly connections = new ConnectionsHost(this.chat)
+  readonly midi = new MidiHost()
+  readonly heldPorts = new HeldPorts()
+  readonly serial: SerialHost
   readonly sockets = new SocketsHost()
   readonly fetch = new FetchHost()
   readonly files = new FilesHost()
@@ -47,8 +53,12 @@ export class PageHost {
   /** For what crosses between page nodes and the core's (the engine's own, not a call's). */
   readonly canvases = new CanvasTextures()
 
-  /** `flowInApp`: the app's id for a flow of the core's (null: the app has none). */
-  constructor(flowInApp: (flow: string) => string | null) {
+  /**
+   * `flowInApp`: the app's id for a flow of the core's (null: the app has none). `arrived`: something
+   * came between frames that the core should have now.
+   */
+  constructor(flowInApp: (flow: string) => string | null, arrived: () => void = () => {}) {
+    this.serial = new SerialHost(arrived, this.heldPorts)
     this.store = new StoreHost(flowInApp)
   }
 

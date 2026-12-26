@@ -19,7 +19,7 @@ import { CHANNELS, INTERFACES, SERIAL_OPTIONS, address, frameFor, isInterface, u
  * reload it's chosen again, so a flow opened from elsewhere never drives someone's lights by itself.
  */
 
-type Port = WebSerialPort & { setSignals?(signals: { break?: boolean }): Promise<void> }
+export type Port = WebSerialPort & { setSignals?(signals: { break?: boolean }): Promise<void> }
 
 /** The port each node chose this session (resourceKey → port), kept across Stop and Play. */
 const chosen = new Map<string, Port>()
@@ -37,6 +37,12 @@ function onPort<T>(port: Port, job: () => Promise<T>): Promise<T> {
     if (queues.get(port) === tail) queues.delete(port)
   })
   return run
+}
+
+/** The port the node's Choose interface… button chose, for the Rust core's DMX Out. */
+export function chosenPort(nodeId: string): Port | undefined {
+  const key = resourceKey(nodeId)
+  return key ? chosen.get(key) : undefined
 }
 
 const RETRY_MS = 2000
@@ -79,7 +85,7 @@ const clock = performance.now.bind(performance)
  * Hold the line in break for at least `us` microseconds. A spin, not a timer: a hidden page runs
  * timers about once a second, and DMX's break is 88 µs at least, 1 s at most.
  */
-function holdBreak(us = 200): void {
+export function holdBreak(us = 200): void {
   const until = clock() + us / 1000
   while (clock() < until) {
     /* spin */

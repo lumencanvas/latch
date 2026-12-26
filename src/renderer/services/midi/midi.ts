@@ -108,17 +108,23 @@ export function midiSupported(): boolean {
 
 /** The page's MIDIAccess, asked for once (the browser may show its permission prompt then). */
 export function getMidiAccess(): Promise<Access> {
-  if (access) return access
-  if (!midiSupported()) return Promise.reject(new Error('Web MIDI is not available in this browser (Safari has none): use Chrome, Edge, Firefox or the desktop app'))
-  if (performance.now() - failedAt < RETRY_MS) return Promise.reject(new Error('MIDI access was refused'))
-  access = request().then((a) => {
+  if (!access && !midiSupported()) return Promise.reject(new Error('Web MIDI is not available in this browser (Safari has none): use Chrome, Edge, Firefox or the desktop app'))
+  if (!access && performance.now() - failedAt < RETRY_MS) return Promise.reject(new Error('MIDI access was refused'))
+  return requestMidiAccess().catch((e: unknown) => {
+    failedAt = performance.now()
+    const name = (e as Error)?.name
+    throw new Error(name === 'SecurityError' || name === 'NotAllowedError' ? 'MIDI access was not allowed: allow MIDI for this site in the browser settings' : `MIDI isn't available: ${(e as Error)?.message ?? e}`)
+  })
+}
+
+/** The same MIDIAccess, asked for now if there is none; the browser's own error when it's refused. */
+export function requestMidiAccess(): Promise<Access> {
+  access ??= request().then((a) => {
     for (const fn of [...accessListeners]) fn()
     return a
   }, (e: unknown) => {
     access = null
-    failedAt = performance.now()
-    const name = (e as Error)?.name
-    throw new Error(name === 'SecurityError' || name === 'NotAllowedError' ? 'MIDI access was not allowed: allow MIDI for this site in the browser settings' : `MIDI isn't available: ${(e as Error)?.message ?? e}`)
+    throw e
   })
   return access
 }

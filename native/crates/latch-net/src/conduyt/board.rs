@@ -4,7 +4,7 @@
 use super::wire::{self, Hello, Receiver, cmd, evt};
 use super::*;
 use indexmap::IndexMap;
-use latch_core::net::{Net, SerialEvent, Ticket};
+use latch_core::net::{Net, SerialEvent, SerialIo, SerialOpen, Ticket};
 use latch_core::shared::Shared;
 use latch_value::Value;
 use latch_value::number::{js_max, js_min, js_round, number_to_string};
@@ -206,6 +206,8 @@ enum Conn {
     AfterClose(u64),
     /// About to open.
     Start,
+    /// The port opening, where the host answers later.
+    Opening(Ticket),
     /// HELLO sent with this sequence number, and its outcome once in.
     Hello(u8, Option<Result<Vec<u8>, JsErr>>),
     /// Settled: connected (the device is in `device`), or failed.
@@ -254,6 +256,8 @@ pub struct Board {
     hello: Option<Hello>,
     conn: Conn,
     device: Option<Device>,
+    /// Writes still going, each with its command's sequence number.
+    writing: Vec<(u8, Ticket)>,
     jobs: VecDeque<Job>,
     running: Option<Running>,
     pub closed: bool,
@@ -300,6 +304,7 @@ impl Board {
             analog_pins: Vec::new(),
             hello: None,
             conn: after.map_or(Conn::Start, Conn::AfterClose),
+            writing: Vec::new(),
             device: None,
             jobs: VecDeque::new(),
             running: None,
@@ -682,7 +687,11 @@ impl Board {
         if let Some(d) = self.device.as_mut() {
             d.pending.insert(seq, timer);
         }
-        net.serial_write(ticket, &wire::frame(ty, seq, payload)).map_err(JsErr::Plain)?;
+        match net.serial_write(ticket, &wire::frame(ty, seq, payload)) {
+            SerialIo::Done(Err(e)) => return Err(JsErr::Plain(e)),
+            SerialIo::Done(Ok(())) => {}
+            SerialIo::Pending(io) => self.writing.push((seq, io)),
+        }
         Ok(seq)
     }
 
@@ -768,10 +777,43 @@ impl Board {
     /// Run whatever can run now; true if anything did.
     /// One pass at what can run now; true if anything did.
     fn step(&mut self, net: &mut dyn Net, nodes: &mut Nodes, others_closed: &dyn Fn(u64) -> bool) -> bool {
+        self.step_writes(net);
         let a = self.step_conn(net, others_closed);
         let b = self.step_jobs(net, nodes);
         let c = self.step_close(net, nodes);
         a || b || c
+    }
+
+    /// Writes that ended: one that failed fails its command.
+    fn step_writes(&mut self, net: &mut dyn Net) {
+        for (seq, io) in std::mem::take(&mut self.writing) {
+            match net.serial_written(io, false) {
+                Some(Ok(())) => {}
+                Some(Err(e)) => self.settled(seq, Err(JsErr::Plain(e))),
+                None => self.writing.push((seq, io)),
+            }
+        }
+    }
+
+    /// The port opened, or didn't: the board is asked who it is.
+    fn port_opened(&mut self, net: &mut dyn Net, opened: Result<Ticket, String>) {
+        self.conn = Conn::Done;
+        let ticket = match opened {
+            Err(m) => return self.fail_connect(net, m),
+            Ok(ticket) => ticket,
+        };
+        self.device = Some(Device {
+            ticket,
+            seq: 0,
+            pending: HashMap::new(),
+            rx: Receiver::default(),
+            connected: true,
+            reading: true,
+        });
+        match self.write(net, cmd::HELLO, &[]) {
+            Ok(seq) => self.conn = Conn::Hello(seq, None),
+            Err(e) => self.fail_connect(net, describe(&e)),
+        }
     }
 
     fn step_conn(&mut self, net: &mut dyn Net, others_closed: &dyn Fn(u64) -> bool) -> bool {
@@ -789,22 +831,14 @@ impl Board {
                     return true;
                 }
                 match net.serial_open_port(self.port, &self.baud) {
-                    Err(m) => self.fail_connect(net, m),
-                    Ok(ticket) => {
-                        self.device = Some(Device {
-                            ticket,
-                            seq: 0,
-                            pending: HashMap::new(),
-                            rx: Receiver::default(),
-                            connected: true,
-                            reading: true,
-                        });
-                        match self.write(net, cmd::HELLO, &[]) {
-                            Ok(seq) => self.conn = Conn::Hello(seq, None),
-                            Err(e) => self.fail_connect(net, describe(&e)),
-                        }
-                    }
+                    SerialOpen::Done(opened) => self.port_opened(net, opened),
+                    SerialOpen::Pending(ticket) => self.conn = Conn::Opening(ticket),
                 }
+                true
+            }
+            Conn::Opening(ticket) => {
+                let Some(opened) = net.serial_opened(*ticket, false) else { return false };
+                self.port_opened(net, opened);
                 true
             }
             Conn::Hello(_, outcome @ Some(_)) => {
@@ -1136,6 +1170,13 @@ impl Shared for Conduyt {
     fn between_frames(&mut self, net: &mut dyn Net, now_ms: f64) {
         if !self.boards.is_empty() {
             self.run_due(net, now_ms);
+        }
+    }
+
+    /// Ports that opened and writes that ended since the frame.
+    fn after_frame(&mut self, net: &mut dyn Net) {
+        if !self.boards.is_empty() {
+            self.settle(net, self.now);
         }
     }
 

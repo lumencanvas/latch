@@ -20,7 +20,7 @@
 import { afterAll, beforeAll, describe, it, vi } from 'vitest'
 import { BleAdapter } from '@/services/connections/adapters/BleAdapter'
 import type { NodeSpec } from '@/engine/defineNode'
-import { runNode, freshNodeState, onCore, recordedLanding, settleCore, stopNodes, watchActions, type Readings } from '../../helpers/testNode'
+import { runNode, freshNodeState, landCore, onCore, recordedLanding, settleCore, stopNodes, watchActions, type Readings } from '../../helpers/testNode'
 import { collectedLifecycles } from '@/engine/nodeState'
 import { type FakeNet, installFakeNet, settle } from '../../helpers/fakeNet'
 import { landWorkletModules } from '../../helpers/fakeAudio'
@@ -381,6 +381,7 @@ function settled(spec: NodeSpec): NodeSpec {
       // LATCH's own worklet modules load after the frame (an audio tap's, a Looper's).
       await landWorkletModules()
       settleCore()
+      await landCore(settle)
       await settle()
       return out
     },

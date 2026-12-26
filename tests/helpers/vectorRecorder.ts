@@ -80,6 +80,9 @@ function isPhysicsWorld(v: object): boolean {
 
 export function encodeValue(v: unknown, depth = 0): unknown {
   if (v === undefined) return { $undef: true }
+  // The Rust core's own object, named as it crosses to the page.
+  const own = typeof v === 'string' ? /^handle:(conduyt-board)#\d+$/.exec(v) : null
+  if (own) return { $handle: own[1] }
   if (typeof v === 'string') return wellFormed(v)
   if (v === null || typeof v === 'boolean') return v
   if (typeof v === 'number') {

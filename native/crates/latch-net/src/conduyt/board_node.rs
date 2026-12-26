@@ -1,8 +1,9 @@
 //! `conduyt-board`: src/renderer/registry/conduyt/conduyt-board/node.ts
 //!
-//! The browser's port comes from the node's Choose board… button, pressed before Play; here the
-//! node asks the host for one at its first frame ([`latch_core::net::Net::serial_request`]), and
-//! keeps it for the session as `ports` does.
+//! The browser's port comes from the node's Choose board… button, which the page runs and keeps
+//! ([`latch_core::net::Net::serial_chosen`]). A native host has no button: the node asks for a port
+//! at its first frame ([`latch_core::net::Net::serial_request`]), and keeps it for the session as
+//! `ports` does.
 
 use super::{Conduyt, ReadMode, Status, to_colors};
 use latch_core::registry::Ported;
@@ -14,6 +15,8 @@ use latch_value::number::{js_max, js_min, js_round, js_trim, to_number};
 pub struct BoardNode {
     board: Option<u64>,
     baud: f64,
+    /// The port it opened.
+    port: u64,
     errored_at: f64,
 }
 
@@ -45,8 +48,10 @@ impl Node for BoardNode {
             return Ok(outputs(None, &in_mode, false));
         };
         c.pump(net, now, frame);
-        // Choose board…, before the first frame.
-        if !c.ports.contains_key(&node_id) {
+        if net.has_choose_buttons() {
+            c.ports.insert(node_id.clone(), net.serial_chosen(&node_id));
+        } else if !c.ports.contains_key(&node_id) {
+            // Choose board…, before the first frame.
             let port = if net.serial_supported() { net.serial_request().ok() } else { None };
             c.ports.insert(node_id.clone(), port);
         }
@@ -62,7 +67,7 @@ impl Node for BoardNode {
             }
         };
         if let Some(id) = self.board
-            && self.baud != baud
+            && (self.baud != baud || port.is_some_and(|p| p != self.port))
         {
             close(c, id, clock);
             self.board = None;
@@ -83,6 +88,7 @@ impl Node for BoardNode {
             && let Some(port) = port
         {
             self.baud = baud;
+            self.port = port;
             self.board = Some(c.open(&node_id, port, Value::Num(baud), now));
         }
 

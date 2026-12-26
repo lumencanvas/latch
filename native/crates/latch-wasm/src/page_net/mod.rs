@@ -18,12 +18,15 @@ mod cv;
 mod fetch;
 mod files;
 mod gfx;
+mod held_ports;
 mod input;
 mod js;
 mod mediapipe;
+mod midi;
 mod outputs;
 mod page;
 mod pictures;
+mod serial;
 mod sockets;
 mod speech;
 mod store;
@@ -39,6 +42,7 @@ use cv::CvHost;
 use fetch::FetchHost;
 use files::FilesHost;
 use gfx::{GfxHost, PageGfx};
+use held_ports::HeldPorts;
 use input::InputHost;
 use latch_core::canvas::ImageData;
 use latch_core::gfx::Gfx;
@@ -46,14 +50,17 @@ use latch_core::input::{KeyEvent, PointerState};
 use latch_core::net::{
     AiModel, AudioCategory, Camera, CameraAsk, ChatStep, Connection, CvAnswer, CvStatus, DecodedAudio, DepthMap,
     DetectAsk, FaceResult, Fetched, Gamepad, GeoEvent, GestureResult, GpuLlm, HandResult, KokoroAsk, KokoroNow,
-    Listener, Message, MotionEvent, MpDetection, Net, PickedFolder, PictureLoad, PoseResult, Request, SegmentAsk,
-    Settled, SharedStore, SocketEvent, SpeechEvent, SpeechOptions, Ticket, VideoFile, VideoProps,
+    Listener, Message, MidiEvent, MidiPort, MotionEvent, MpDetection, Net, PickedFolder, PictureLoad, PoseResult,
+    Request, SegmentAsk, SerialEvent, SerialIo, SerialList, SerialOpen, SerialPortInfo, Settled, SharedStore,
+    SocketEvent, SpeechEvent, SpeechOptions, Ticket, VideoFile, VideoProps,
 };
 use latch_value::Value;
 use mediapipe::MediaPipeHost;
+use midi::MidiHost;
 use outputs::OutputsHost;
 use page::PageItself;
 use pictures::PicturesHost;
+use serial::SerialHost;
 use sockets::SocketsHost;
 use speech::SpeechHost;
 use store::{PageStore, StoreHost};
@@ -75,6 +82,12 @@ extern "C" {
     fn chat(this: &PageHost) -> ChatHost;
     #[wasm_bindgen(method, getter)]
     fn connections(this: &PageHost) -> ConnectionsHost;
+    #[wasm_bindgen(method, getter)]
+    fn midi(this: &PageHost) -> MidiHost;
+    #[wasm_bindgen(method, getter, js_name = heldPorts)]
+    fn held_ports(this: &PageHost) -> HeldPorts;
+    #[wasm_bindgen(method, getter)]
+    fn serial(this: &PageHost) -> SerialHost;
     #[wasm_bindgen(method, getter)]
     fn sockets(this: &PageHost) -> SocketsHost;
     #[wasm_bindgen(method, getter)]
@@ -112,6 +125,9 @@ pub struct PageNet {
     gfx: PageGfx,
     chat: ChatHost,
     connections: PageConnections,
+    midi: MidiHost,
+    held_ports: HeldPorts,
+    serial: SerialHost,
     sockets: SocketsHost,
     fetch: FetchHost,
     files: FilesHost,
@@ -147,6 +163,9 @@ impl PageNet {
             gfx: PageGfx::new(host.gfx()),
             chat: host.chat(),
             connections: PageConnections::new(host.connections()),
+            midi: host.midi(),
+            held_ports: host.held_ports(),
+            serial: host.serial(),
             sockets: host.sockets(),
             fetch: host.fetch(),
             files: host.files(),
@@ -589,6 +608,104 @@ impl Net for PageNet {
     }
     fn ai_date_between_frames(&mut self) -> f64 {
         self.ai.taken_on().unwrap_or_else(js_sys::Date::now)
+    }
+
+    // MIDI.
+    fn midi_supported(&self) -> bool {
+        self.midi.supported()
+    }
+    fn midi_request(&mut self) {
+        self.midi.request();
+    }
+    fn midi_subscribe(&mut self, device: Option<&str>) -> (Ticket, Vec<MidiPort>) {
+        self.midi.subscribe(device)
+    }
+    fn midi_events(&mut self, sub: Ticket) -> Vec<MidiEvent> {
+        self.midi.events(sub)
+    }
+    fn midi_unsubscribe(&mut self, sub: Ticket) {
+        self.midi.unsubscribe(sub);
+    }
+    fn midi_send(&mut self, id: &str, bytes: &[u8], at: Option<f64>) {
+        self.midi.send(id, bytes, at);
+    }
+    fn midi_clear(&mut self, id: &str) -> bool {
+        self.midi.clear(id)
+    }
+
+    // Serial ports.
+    fn serial_supported(&self) -> bool {
+        self.serial.supported()
+    }
+    fn serial_open(&mut self, baud: &Value) -> SerialOpen {
+        SerialOpen::Pending(self.serial.open(latch_value::number::to_number(baud)))
+    }
+    fn has_choose_buttons(&self) -> bool {
+        true
+    }
+    fn serial_chosen(&mut self, node: &str) -> Option<u64> {
+        self.serial.chosen(node)
+    }
+    fn serial_open_port(&mut self, port: u64, baud: &Value) -> SerialOpen {
+        SerialOpen::Pending(self.serial.open_chosen(port, latch_value::number::to_number(baud)))
+    }
+    fn serial_opened(&mut self, open: Ticket, awaited: bool) -> Option<Result<Ticket, String>> {
+        let opened = self.serial.opened(open);
+        if awaited { self.awaited(opened) } else { opened }
+    }
+    fn serial_open_drop(&mut self, open: Ticket) {
+        self.serial.drop_open(open);
+    }
+    fn serial_read(&mut self, port: Ticket) -> Vec<SerialEvent> {
+        self.serial.read(port)
+    }
+    fn serial_write(&mut self, port: Ticket, bytes: &[u8]) -> SerialIo {
+        SerialIo::Pending(self.serial.write(port, bytes))
+    }
+    fn serial_written(&mut self, io: Ticket, awaited: bool) -> Option<Result<(), String>> {
+        let written = self.serial.written(io);
+        if awaited { self.awaited(written) } else { written }
+    }
+    fn serial_close(&mut self, port: Ticket) {
+        self.serial.close(port);
+    }
+
+    // Serial ports held across Stop and Play.
+    fn serial_ports(&mut self) -> SerialList {
+        SerialList::Pending(self.held_ports.list())
+    }
+    fn serial_ports_listed(&mut self, list: Ticket) -> Option<Vec<SerialPortInfo>> {
+        self.held_ports.listed(list)
+    }
+    fn serial_port_usb(&self, port: u64) -> Option<(u16, u16)> {
+        self.held_ports.usb(port)
+    }
+    fn serial_port_open(&mut self, port: u64, options: &Value) -> SerialIo {
+        self.held_ports.open(port, options)
+    }
+    fn serial_port_has_signals(&self, port: u64) -> bool {
+        self.held_ports.has_signals(port)
+    }
+    fn serial_port_write_after_break(&mut self, port: u64, bytes: &[u8]) -> SerialIo {
+        self.held_ports.write(port, bytes, true)
+    }
+    fn serial_port_write(&mut self, port: u64, bytes: &[u8]) -> SerialIo {
+        self.held_ports.write(port, bytes, false)
+    }
+    fn serial_port_flush(&mut self, port: u64) -> SerialIo {
+        self.held_ports.flush(port)
+    }
+    fn serial_port_abort(&mut self, port: u64) {
+        self.held_ports.abort(port);
+    }
+    fn serial_port_settled(&mut self, io: Ticket) -> Option<Result<(), String>> {
+        self.held_ports.ended(io)
+    }
+    fn serial_port_close(&mut self, port: u64) -> SerialIo {
+        self.held_ports.close(port)
+    }
+    fn kiosk(&self) -> bool {
+        self.held_ports.kiosk()
     }
 
     // Connections, replies from language models, and sockets.

@@ -460,8 +460,9 @@ pub trait Net: Send {
     /// [`MidiEvent::Refused`] to every subscriber.
     fn midi_request(&mut self) {}
     /// A new subscriber: its number, and the ports now (inputs then outputs, each in the order
-    /// first plugged in).
-    fn midi_subscribe(&mut self) -> (Ticket, Vec<MidiPort>) {
+    /// first plugged in). `device`: the input whose messages it listens to (`""`: every input's);
+    /// `None` hears of the ports alone, so its host needn't open an input for it.
+    fn midi_subscribe(&mut self, _device: Option<&str>) -> (Ticket, Vec<MidiPort>) {
         (0, Vec::new())
     }
     /// What happened since `sub` last asked, in order.
@@ -622,10 +623,17 @@ pub trait Net: Send {
     }
     /// `requestPort()` then `port.open({ baudRate })`, `baud` as the node holds it: the port, or
     /// the message of the error either threw (the chooser cancelled: "No port selected by the
-    /// user.").
-    fn serial_open(&mut self, _baud: &Value) -> Result<Ticket, String> {
-        Err("Web Serial API not supported".into())
+    /// user."), or that the person is still choosing.
+    fn serial_open(&mut self, _baud: &Value) -> SerialOpen {
+        SerialOpen::Done(Err("Web Serial API not supported".into()))
     }
+    /// How a [`SerialOpen::Pending`] open ended, once it has. `awaited`: the node's TypeScript
+    /// executor awaits it within its frame ([`Net::waiting`]).
+    fn serial_opened(&mut self, _open: Ticket, _awaited: bool) -> Option<Result<Ticket, String>> {
+        None
+    }
+    /// Its node left before it opened: a port chosen after all is closed.
+    fn serial_open_drop(&mut self, _open: Ticket) {}
     /// `requestPort()` alone, for a port chosen once and opened many times (a CONDUYT board): the
     /// port chosen, or the message of the chooser's error.
     fn serial_request(&mut self) -> Result<u64, String> {
@@ -633,16 +641,30 @@ pub trait Net: Send {
     }
     /// `port.open({ baudRate })` on a port [`Net::serial_request`] gave: the open port, read and
     /// written as [`Net::serial_open`]'s, or the message of the error the open threw.
-    fn serial_open_port(&mut self, _port: u64, _baud: &Value) -> Result<Ticket, String> {
-        Err("Web Serial API not supported".into())
+    fn serial_open_port(&mut self, _port: u64, _baud: &Value) -> SerialOpen {
+        SerialOpen::Done(Err("Web Serial API not supported".into()))
+    }
+    /// Whether nodes' Choose buttons run in the page, which keeps what was chosen
+    /// ([`Net::serial_chosen`]). Elsewhere a node asks for its port itself.
+    fn has_choose_buttons(&self) -> bool {
+        false
+    }
+    /// The port chosen for `node` with its Choose button, as things stand now.
+    fn serial_chosen(&mut self, _node: &str) -> Option<u64> {
+        None
     }
     /// What the port's read loop got since the last call, in order.
     fn serial_read(&mut self, _port: Ticket) -> Vec<SerialEvent> {
         Vec::new()
     }
-    /// A writer's `write(bytes)`: the message of its error, if it threw.
-    fn serial_write(&mut self, _port: Ticket, _bytes: &[u8]) -> Result<(), String> {
-        Err("not open".into())
+    /// A writer's `write(bytes)`.
+    fn serial_write(&mut self, _port: Ticket, _bytes: &[u8]) -> SerialIo {
+        SerialIo::Done(Err("not open".into()))
+    }
+    /// How a [`SerialIo::Pending`] [`Net::serial_write`] ended, once it has; `awaited` as in
+    /// [`Net::serial_opened`].
+    fn serial_written(&mut self, _io: Ticket, _awaited: bool) -> Option<Result<(), String>> {
+        None
     }
     /// Let go of the port (its reader cancelled, then closed).
     fn serial_close(&mut self, _port: Ticket) {}
@@ -654,17 +676,21 @@ pub trait Net: Send {
     // id [`Net::serial_request`] or [`Net::serial_ports`] gave.
 
     /// `getPorts()`: the ports the page may use without asking, in order.
-    fn serial_ports(&mut self) -> Vec<SerialPortInfo> {
-        Vec::new()
+    fn serial_ports(&mut self) -> SerialList {
+        SerialList::Done(Vec::new())
+    }
+    /// The list a [`SerialList::Pending`] asked for, once it has come.
+    fn serial_ports_listed(&mut self, _list: Ticket) -> Option<Vec<SerialPortInfo>> {
+        None
     }
     /// `getInfo()`: the port's USB vendor and product ids, if it's a USB port.
     fn serial_port_usb(&self, _port: u64) -> Option<(u16, u16)> {
         None
     }
     /// `port.open(options)` with the options as the node holds them, then its writable's writer
-    /// taken: the message of the error the open threw, if it did.
-    fn serial_port_open(&mut self, _port: u64, _options: &Value) -> Result<(), String> {
-        Err("Web Serial API not supported".into())
+    /// taken.
+    fn serial_port_open(&mut self, _port: u64, _options: &Value) -> SerialIo {
+        SerialIo::Done(Err("Web Serial API not supported".into()))
     }
     /// Whether the port has `setSignals` (a serial break needs it).
     fn serial_port_has_signals(&self, _port: u64) -> bool {
@@ -673,6 +699,21 @@ pub trait Net: Send {
     /// `port.setSignals({ break })`: the message of its error, if it threw.
     fn serial_port_break(&mut self, _port: u64, _on: bool) -> Result<(), String> {
         Err("not open".into())
+    }
+    /// The line held in break for at least [`SERIAL_BREAK`], then the writer's `write(bytes)`.
+    fn serial_port_write_after_break(&mut self, port: u64, bytes: &[u8]) -> SerialIo {
+        if let Err(e) = self.serial_port_break(port, true) {
+            return SerialIo::Done(Err(e));
+        }
+        // A spin on the real clock: a sleep could last far longer.
+        let until = std::time::Instant::now() + SERIAL_BREAK;
+        while std::time::Instant::now() < until {
+            std::hint::spin_loop();
+        }
+        match self.serial_port_break(port, false) {
+            Err(e) => SerialIo::Done(Err(e)),
+            Ok(()) => self.serial_port_write(port, bytes),
+        }
     }
     /// The writer's `write(bytes)`.
     fn serial_port_write(&mut self, _port: u64, _bytes: &[u8]) -> SerialIo {
@@ -685,13 +726,13 @@ pub trait Net: Send {
     /// The writer's `abort()`: what it hadn't sent is dropped, each write or flush still going
     /// failing.
     fn serial_port_abort(&mut self, _port: u64) {}
-    /// How a [`SerialIo::Pending`] write or flush ended, once it has.
+    /// How a [`SerialIo::Pending`] open, write, flush or close ended, once it has.
     fn serial_port_settled(&mut self, _io: Ticket) -> Option<Result<(), String>> {
         None
     }
-    /// The writer's lock released, then `port.close()`: the message of its error, if it threw.
-    fn serial_port_close(&mut self, _port: u64) -> Result<(), String> {
-        Ok(())
+    /// The writer's lock released, then `port.close()`.
+    fn serial_port_close(&mut self, _port: u64) -> SerialIo {
+        SerialIo::Done(Ok(()))
     }
     /// Kiosk mode (`isKioskRunning()`): the desktop app running an installation, which may open
     /// a device remembered from an earlier chooser without a click.
@@ -2188,7 +2229,26 @@ pub struct SerialPortInfo {
     pub open: bool,
 }
 
-/// How a serial write or flush went when asked: done (the message of its error, if it failed),
+/// How long [`Net::serial_port_write_after_break`] holds the line: DMX's break is 88 µs at least,
+/// 1 s at most.
+pub const SERIAL_BREAK: std::time::Duration = std::time::Duration::from_micros(200);
+
+/// The ports the page may use ([`Net::serial_ports`]), or that they are still being listed.
+#[derive(Debug, Clone, PartialEq)]
+pub enum SerialList {
+    Done(Vec<SerialPortInfo>),
+    Pending(Ticket),
+}
+
+/// A port asked for ([`Net::serial_open`]): open or refused, or still being chosen (a browser's
+/// chooser), its end then from [`Net::serial_opened`].
+#[derive(Debug, Clone, PartialEq)]
+pub enum SerialOpen {
+    Done(Result<Ticket, String>),
+    Pending(Ticket),
+}
+
+/// How work on a serial port went when asked: done (the message of its error, if it failed),
 /// or still going (a stuck interface), its end then from [`Net::serial_port_settled`].
 #[derive(Debug, Clone, PartialEq)]
 pub enum SerialIo {

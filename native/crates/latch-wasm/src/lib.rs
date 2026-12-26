@@ -230,6 +230,21 @@ impl Core {
         bridge::reset();
     }
 
+    /// Something came for the nodes between frames (a board's reply), or [`Core::busy`] work goes
+    /// on after Stop: it is handled now, at `now`, not a frame later.
+    #[wasm_bindgen(js_name = betweenFrames)]
+    pub fn between_frames(&mut self, now: f64) {
+        if let Some(e) = self.engine.as_mut().filter(|e| !e.in_frame()) {
+            e.between_frames(now);
+        }
+    }
+
+    /// Whether work Stop set going still runs ([`Engine::busy`]): a board's cleanup, before its
+    /// port closes.
+    pub fn busy(&self) -> bool {
+        self.engine.as_ref().is_some_and(Engine::busy)
+    }
+
     /// A frame begins; what the page answered since the last one lands first.
     pub fn begin(&mut self, now: f64) -> Result<(), JsError> {
         self.settle();

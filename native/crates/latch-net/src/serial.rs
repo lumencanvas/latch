@@ -10,8 +10,8 @@
 //! can hold; it is kept as U+FFFD, what the browser makes of it on the way out (one unit either
 //! way, so later cuts agree).
 
-use latch_core::inbox::{Deliver, Inbox};
-use latch_core::net::{Net, SerialEvent, Ticket};
+use latch_core::inbox::{Deliver, Delivery, Inbox};
+use latch_core::net::{Net, SerialEvent, SerialIo, SerialOpen, Ticket};
 use latch_core::registry::Ported;
 use latch_core::{Ctx, Node, NodeError, Outputs};
 use latch_value::number::{parse_float, to_js_string};
@@ -89,6 +89,12 @@ pub struct Serial {
     port: Option<Ticket>,
     /// One attempt per Connect: a refused or failed open isn't retried until Connect goes off.
     failed: bool,
+    /// The port being chosen, then the write still going, where the host answers later.
+    opening: Option<Ticket>,
+    writing: Option<Ticket>,
+    /// What this frame (its number) delivered while one of those was, for a host that runs the
+    /// node again within the frame.
+    delivered: Option<(f64, Delivery<String>)>,
     decoder: Utf8Stream,
     data: Option<String>,
     partial: String,
@@ -103,6 +109,25 @@ pub struct Serial {
 }
 
 impl Serial {
+    fn opened(&mut self, opened: Result<Ticket, String>) {
+        self.connected = Some(opened.is_ok());
+        match opened {
+            Ok(port) => {
+                self.port = Some(port);
+                self.error = Some(Value::Null);
+                self.last_send = None;
+            }
+            Err(message) => {
+                self.error = Some(Value::Str(message));
+                self.failed = true;
+            }
+        }
+    }
+
+    fn wrote(&mut self, wrote: Result<(), String>) {
+        self.error = Some(wrote.map_or_else(|m| Value::Str(format!("Write failed: {m}")), |()| Value::Null));
+    }
+
     /// The read loop's work for what arrived.
     fn heard(&mut self, net: &mut dyn Net) {
         let Some(port) = self.port else { return };
@@ -150,6 +175,7 @@ impl Node for Serial {
         let connect = ctx.control("connect").truthy();
         let send = ctx.inputs.get("send").cloned().unwrap_or(Value::Undefined);
         let deliver = Deliver::from_control(ctx.control("deliver"));
+        let frame = ctx.frame_count;
         let mut out = Outputs::new();
         let Some(net) = ctx.net().filter(|n| n.serial_supported()) else {
             out.insert("data".into(), Value::Null);
@@ -162,20 +188,15 @@ impl Node for Serial {
         if !connect {
             self.failed = false;
         }
-        if connect && self.port.is_none() && !self.failed {
+        if connect && self.port.is_none() && self.opening.is_none() && !self.failed {
             match net.serial_open(&baud) {
-                Ok(port) => {
-                    self.port = Some(port);
-                    self.connected = Some(true);
-                    self.error = Some(Value::Null);
-                    self.last_send = None;
-                }
-                Err(message) => {
-                    self.error = Some(Value::Str(message));
-                    self.connected = Some(false);
-                    self.failed = true;
-                }
+                SerialOpen::Done(opened) => self.opened(opened),
+                SerialOpen::Pending(ticket) => self.opening = Some(ticket),
             }
+        }
+        if let Some(opened) = self.opening.and_then(|t| net.serial_opened(t, true)) {
+            self.opening = None;
+            self.opened(opened);
         }
         if !connect && let Some(port) = self.port.take() {
             net.serial_close(port);
@@ -193,13 +214,23 @@ impl Node for Serial {
         {
             self.last_send = Some(send.clone());
             match net.serial_write(port, to_js_string(&send).as_bytes()) {
-                Ok(()) => self.error = Some(Value::Null),
-                Err(message) => self.error = Some(Value::Str(format!("Write failed: {message}"))),
+                SerialIo::Done(wrote) => self.wrote(wrote),
+                SerialIo::Pending(ticket) => self.writing = Some(ticket),
             }
+        }
+        if let Some(wrote) = self.writing.and_then(|t| net.serial_written(t, true)) {
+            self.writing = None;
+            self.wrote(wrote);
         }
 
         out.insert("data".into(), Value::Str(self.data.clone().unwrap_or_default()));
-        let got = self.inbox.deliver(deliver);
+        let got = match self.delivered.take() {
+            Some((at, got)) if at == frame => got,
+            _ => self.inbox.deliver(deliver),
+        };
+        if self.opening.is_some() || self.writing.is_some() {
+            self.delivered = Some((frame, got.clone()));
+        }
         if got.received
             && let Some(item) = got.item
         {
@@ -220,6 +251,9 @@ impl Node for Serial {
     }
 
     fn dispose(&mut self, net: &mut dyn Net) {
+        if let Some(ticket) = self.opening.take() {
+            net.serial_open_drop(ticket);
+        }
         if let Some(port) = self.port.take() {
             net.serial_close(port);
         }
