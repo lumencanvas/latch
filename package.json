@@ -14,7 +14,7 @@
     "dev:electron": "install-electron && electron-vite dev",
     "build": "vue-tsc --noEmit && vite build",
     "bench": "vitest run --config vitest.bench.config.ts --disable-console-intercept",
-    "build:core": "wasm-pack build native/crates/latch-wasm --target web --release --out-dir ../../../src/renderer/engine/hybrid/pkg --out-name core",
+    "build:core": "cd native && wasm-pack build crates/latch-wasm --target web --release --out-dir ../../../src/renderer/engine/hybrid/pkg --out-name core",
     "build:web": "vue-tsc --noEmit && vite build",
     "build:electron": "electron-vite build",
     "preview": "vite preview",
