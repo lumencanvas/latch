@@ -7,6 +7,8 @@ import { audioManager } from '@/services/audio/AudioManager'
 import { connectAudio, disconnectAudio } from '@/services/audio/native'
 import { registerVoiceOutput } from '@/services/audio/voiceMouths'
 import type { ArticulatorFrame } from 'bellows-voice'
+import { playedByCore } from '@/services/audio/workstation/playedByCore'
+import type { WorkstationConfig } from '@/services/audio/workstation/workstationManager'
 import { Tickets } from './tickets'
 import { nativeContext, Worklets } from './worklets'
 
@@ -230,6 +232,11 @@ export class AudioHost {
 
   takeMic(ticket: number): { failed?: string } | undefined {
     return this.mics.take(ticket)
+  }
+
+  /** What Workstation `node` plays now, for its Export WAV button. */
+  workstationPlays(node: string, config: WorkstationConfig): void {
+    playedByCore.set(node, config)
   }
 
   /** Stop: the core's nodes have let go of theirs. */

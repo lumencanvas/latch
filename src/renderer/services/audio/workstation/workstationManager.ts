@@ -5,6 +5,7 @@ import {
   releaseDirectPorts, releaseKernelIfIdle, routeChannel, sharedDelayBus, sharedReverbBus, tuneDelayBus,
 } from '@/registry/audio/bellows-instrument/bellowsManager'
 import { paramDefault } from '@/registry/audio/bellows-instrument/engineParams'
+import { playedByCore } from './playedByCore'
 import { compose, KEYS, styleOf, type ComposeOptions, type Part, type Piece } from './composer'
 import { audibleTracks, diatonicShift, euclidHat, euclidNotes, keepsNote, macrosFor, roleInfo, voicesFor, type Track } from './tracks'
 
@@ -85,7 +86,9 @@ export function bumpSeed(nodeId: string): void {
 export function seedBumpOf(nodeId: string): number {
   return seedBumps.get(nodeId) ?? 0
 }
-registerKernelClient('bellows-workstation', () => [...recs.values()].filter((r) => r.unsub).length)
+/** The nodes whose band was made for an export alone (the core plays the live one). */
+const exportBands = new Set<string>()
+registerKernelClient('bellows-workstation', () => [...recs.values()].filter((r) => r.unsub).length + exportBands.size)
 
 const newRec = (): Rec => ({
   gen: -1, b: null, booting: false, error: null, sounds: '', voices: new Map(), unsub: null, pieceKey: '', piece: null,
@@ -296,6 +299,8 @@ function tick(rec: Rec, t: number): void {
   }
 }
 
+interface Exported { wav: Blob; seconds: number; song: string }
+
 /** The longest export, seconds. */
 export const MAX_EXPORT_SECONDS = 15 * 60
 /** Seconds after the last bar so reverb and releases ring out. */
@@ -311,8 +316,26 @@ export function pieceSeconds(piece: Pick<Piece, 'bars' | 'bpm'>): number {
  * (bellows `render`: the same setup and clock, so it is what the live band plays), as a WAV.
  * Only bellows' own sound is in it: effects the Audio output feeds in LATCH are not.
  */
-export async function exportWorkstation(nodeId: string, bitDepth: 16 | 24 = 24): Promise<{ wav: Blob; seconds: number; song: string }> {
-  const rec = recs.get(nodeId)
+export async function exportWorkstation(nodeId: string, bitDepth: 16 | 24 = 24): Promise<Exported> {
+  const live = recs.get(nodeId)
+  const cfg = playedByCore.get(nodeId)
+  if (live || !cfg) return exportBand(nodeId, live, bitDepth)
+  if (exportBands.has(nodeId)) throw new Error('Already exporting')
+  exportBands.add(nodeId)
+  const rec: Rec = { ...newRec(), cfg }
+  try {
+    rec.b = await acquireBellows()
+    rec.gen = kernelGeneration()
+    await buildInstruments(rec, rec.b, cfg)
+    return await exportBand(nodeId, rec, bitDepth)
+  } finally {
+    disposeInstruments(rec, 0)
+    exportBands.delete(nodeId)
+    releaseKernelIfIdle()
+  }
+}
+
+async function exportBand(nodeId: string, rec: Rec | undefined, bitDepth: 16 | 24): Promise<Exported> {
   const b = rec?.b
   if (!rec || !b || !rec.cfg || !rec.voices.size) throw new Error('Press Play first: the band loads when it starts')
   if (rec.render) throw new Error('Already exporting')

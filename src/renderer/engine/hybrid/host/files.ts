@@ -1,9 +1,12 @@
 /** The asset library, downloads and `blob:` URLs, for the Rust nodes. */
+import { pickedFolder } from '@/services/files/pickedFolders'
 import { assetStorageManager } from '@/services/assets'
 import { saveFile } from '@/services/capture/recorder'
 import { Tickets } from './tickets'
 
 export class FilesHost {
+  readonly pickedFolder = pickedFolder
+
   /** In an object, since a file the library doesn't have is an answer too. */
   private readonly urls = new Tickets<{ url: string | null }>()
   private readonly added = new Tickets<{ id: string } | { failed: string }>()

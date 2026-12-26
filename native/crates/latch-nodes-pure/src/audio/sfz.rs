@@ -7,8 +7,8 @@
 //! Instruments are kept by source across Stop, the last four (a load let go of meanwhile comes
 //! back when it lands). A bank is sent to a kernel once (`sfz-<key>`).
 //!
-//! A folder picked with the node's button is the browser's (its files kept for the session); a
-//! native host has no folder picker yet, so only URLs load here, as a browser does before a pick.
+//! A folder picked with the node's button is kept by the host, and its files are read from there
+//! ([`Net::folder_file`]). A native host has no folder picker yet, so only URLs load there.
 
 use super::bellows::Manager;
 use super::{Audio, audio_value, velocity};
@@ -24,6 +24,8 @@ use std::sync::Arc;
 
 /// `MAX_CACHED`.
 const MAX_CACHED: usize = 4;
+/// What a picked folder's source starts with.
+const FOLDER: &str = "folder:";
 
 /// `fetch(url)`: no options.
 fn fetch(url: &str) -> Request {
@@ -68,6 +70,8 @@ enum Stage {
 struct Load {
     id: String,
     source: String,
+    /// The `.sfz` in the folder `source`; empty for a URL.
+    file: String,
     stage: Stage,
     regions: Vec<Region>,
     build: BankBuild,
@@ -118,6 +122,21 @@ fn mono(audio: DecodedAudio) -> Arc<Vec<f32>> {
         }
     }
     Arc::new(data)
+}
+
+/// `joinPath(base, path)`: "a/b.sfz" and "../s/x.wav" give "s/x.wav".
+fn join_path(base: &str, path: &str) -> String {
+    let mut parts: Vec<&str> = base.split('/').collect();
+    parts.pop();
+    let path = path.replace('\\', "/");
+    for seg in path.split('/') {
+        match seg {
+            ".." => drop(parts.pop()),
+            "" | "." => {}
+            _ => parts.push(seg),
+        }
+    }
+    parts.join("/")
 }
 
 /// `new URL(path, new URL(source, location.href)).toString()`.
@@ -215,6 +234,13 @@ impl Sfzs {
     fn next_sample(net: &mut dyn Net, load: &mut Load) -> Option<Result<(), String>> {
         let Some(path) = load.build.step(&load.regions) else { return Some(Ok(())) };
         let path = path.to_owned();
+        if load.source.starts_with(FOLDER) {
+            let Some(ticket) = net.folder_file(&load.source, &join_path(&load.file, &path)) else {
+                return Some(Err(format!("missing sample {path}")));
+            };
+            load.stage = Stage::Sample { ticket, path };
+            return None;
+        }
         match sample_url(net, &load.source, &path) {
             Ok(url) => {
                 load.stage = Stage::Sample { ticket: net.fetch(fetch(&url)), path };
@@ -232,8 +258,11 @@ impl Sfzs {
             if !matches!(load.stage, Stage::Start) {
                 continue;
             }
-            if load.source.starts_with("folder:") {
-                failed.push(load.id.clone());
+            if load.source.starts_with(FOLDER) {
+                match net.folder_file(&load.source, &load.file) {
+                    Some(ticket) => load.stage = Stage::Text(ticket),
+                    None => failed.push(load.id.clone()),
+                }
                 continue;
             }
             load.stage = Stage::Text(net.fetch(fetch(&load.source)));
@@ -256,6 +285,7 @@ impl Sfzs {
         self.loads.push(Load {
             id,
             source: source.to_owned(),
+            file: file.to_owned(),
             stage: Stage::Start,
             regions: Vec::new(),
             build: BankBuild::default(),
@@ -438,9 +468,7 @@ impl Node for SfzInstrument {
     fn run(&mut self, ctx: &mut Ctx<'_>) -> Result<Outputs, NodeError> {
         let wired = ctx.output_wired("audio");
         let url = js_trim(&ctx.str("url", "")).to_owned();
-        // No folder is ever picked here (see the module's doc).
-        let source = url.clone();
-        let file = if url.is_empty() { js_trim(&ctx.str("file", "")).to_owned() } else { String::new() };
+        let typed = js_trim(&ctx.str("file", "")).to_owned();
         let clamp = |v: f64, lo: f64, hi: f64| js_max(lo, js_min(hi, v));
         let (gain, pan) = (clamp(ctx.num("gain", 0.8), 0.0, 2.0), clamp(ctx.num("pan", 0.0), -1.0, 1.0));
         let notes: Vec<f64> = match ctx.input("notes") {
@@ -454,6 +482,13 @@ impl Node for SfzInstrument {
         let (id, now) = (ctx.node_id.to_owned(), ctx.total_time);
         let (audio, net, _) = ctx.shared_net::<Audio>();
         let Some(net) = net else { return Err(NodeError::new("sfz-instrument: no host to fetch through")) };
+        let (source, file) = if url.is_empty() {
+            let (source, first) =
+                net.folder_picked(&id).map_or_else(Default::default, |f| (f.source, f.sfz.into_iter().next()));
+            (source, if typed.is_empty() { first.unwrap_or_default() } else { typed })
+        } else {
+            (url, String::new())
+        };
         let (m, sfz) = (&mut audio.bellows, &mut audio.sfzs);
         m.fire_timers(net, now);
         sfz.pump(net);
@@ -489,3 +524,15 @@ impl Node for SfzInstrument {
 
 /// A note's frequency comes from `Math.pow`, which V8 takes from the platform: a few ulps.
 pub const NODES: &[Ported] = &[Ported::new::<SfzInstrument>("sfz-instrument").parity(Parity::Ulps(4))];
+
+#[cfg(test)]
+mod tests {
+    use super::join_path;
+
+    #[test]
+    fn a_sample_is_found_beside_its_sfz() {
+        assert_eq!(join_path("piano/Piano.sfz", "samples/c4.wav"), "piano/samples/c4.wav");
+        assert_eq!(join_path("a/b/x.sfz", "../s\\y.wav"), "a/s/y.wav");
+        assert_eq!(join_path("kit.sfz", "./c4.wav"), "c4.wav");
+    }
+}

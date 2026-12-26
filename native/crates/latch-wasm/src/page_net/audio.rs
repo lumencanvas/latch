@@ -40,6 +40,8 @@ extern "C" {
     fn js_heard_time(this: &AudioHost) -> f64;
     #[wasm_bindgen(method, js_name = voiceMouth)]
     fn js_voice_mouth(this: &AudioHost, audio: &JsValue, frame: &JsValue);
+    #[wasm_bindgen(method, js_name = workstationPlays)]
+    fn js_workstation_plays(this: &AudioHost, node: &str, config: &JsValue);
     #[wasm_bindgen(method, js_name = sampleRate)]
     fn js_sample_rate(this: &AudioHost) -> f64;
     #[wasm_bindgen(method, js_name = decode)]
@@ -225,6 +227,10 @@ impl PageAudio {
         if let Some(audio) = Self::made(audio) {
             self.host.js_voice_mouth(&audio, &to_js(frame));
         }
+    }
+
+    pub fn workstation_plays(&self, node: &str, config: &Value) {
+        self.host.js_workstation_plays(node, &to_js(config));
     }
 
     pub fn sample_rate(&self) -> f64 {

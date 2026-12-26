@@ -1,8 +1,8 @@
 //! The asset library, downloads and `blob:` URLs (`host/files.ts`).
 
-use super::js::{get, text};
+use super::js::{get, items, text};
 use js_sys::Uint8Array;
-use latch_core::net::Ticket;
+use latch_core::net::{PickedFolder, Ticket};
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
@@ -17,6 +17,8 @@ extern "C" {
     fn js_asset_add(this: &FilesHost, name: &str, mime: &str, bytes: Uint8Array) -> f64;
     #[wasm_bindgen(method, js_name = takeAdded)]
     fn js_take_added(this: &FilesHost, ticket: f64) -> JsValue;
+    #[wasm_bindgen(method, js_name = pickedFolder)]
+    fn js_picked_folder(this: &FilesHost, node: &str) -> JsValue;
     #[wasm_bindgen(method, js_name = save)]
     fn js_save(this: &FilesHost, name: &str, bytes: Uint8Array);
     #[wasm_bindgen(method, js_name = objectUrl)]
@@ -42,6 +44,14 @@ impl FilesHost {
     pub fn asset_added(&self, ticket: Ticket) -> Option<Result<String, String>> {
         let answer = self.js_take_added(ticket as f64);
         answer.is_object().then(|| get(&answer, "failed").as_string().map_or_else(|| Ok(text(&answer, "id")), Err))
+    }
+
+    pub fn folder_picked(&self, node: &str) -> Option<PickedFolder> {
+        let folder = self.js_picked_folder(node);
+        folder.is_object().then(|| PickedFolder {
+            source: text(&folder, "source"),
+            sfz: items(&get(&folder, "sfz")).filter_map(|p| p.as_string()).collect(),
+        })
     }
 
     pub fn save(&self, name: &str, bytes: &[u8]) {

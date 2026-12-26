@@ -8,6 +8,7 @@
  */
 import * as Tone from 'tone'
 import { AUDIO_CODE_WORKLET } from '@/services/audio/audioCode'
+import { kernelWasmUrl, kernelWorkletUrl, voiceWorkletUrl } from '@/services/audio/bellowsFiles'
 import { audioManager } from '@/services/audio/AudioManager'
 import { LOOPER_WORKLET } from '@/services/audio/looper'
 import { nativeContextOf } from '@/services/audio/native'
@@ -42,7 +43,7 @@ export function nativeContext(): AudioContext {
 /** bellows' DSP, compiled; undefined where it can't be (its worklet then plays its own JavaScript). */
 async function kernelWasm(): Promise<WebAssembly.Module | undefined> {
   try {
-    const { default: wasm } = (await import('bellowsjs/bellows.wasm?url')) as { default: string | WebAssembly.Module }
+    const wasm = await kernelWasmUrl()
     return typeof wasm === 'string' ? await WebAssembly.compileStreaming(fetch(wasm)) : wasm
   } catch (e) {
     console.warn('[bellows] its WebAssembly would not load, so it plays in JavaScript:', e)
@@ -80,10 +81,10 @@ export class Worklets {
     await audioManager.initialize()
     const { audioWorklet } = nativeContext()
     if (name === KERNEL) {
-      const [worklet, wasm] = await Promise.all([import('bellowsjs/worklet.js?url'), kernelWasm()])
-      await audioWorklet.addModule(worklet.default)
+      const [url, wasm] = await Promise.all([kernelWorkletUrl(), kernelWasm()])
+      await audioWorklet.addModule(url)
       this.wasm = wasm
-    } else if (name === VOICE) await audioWorklet.addModule((await import('bellows-voice/worklet.js?url')).default)
+    } else if (name === VOICE) await audioWorklet.addModule(await voiceWorkletUrl())
     else throw new Error(`no worklet ${name}`)
   }
 

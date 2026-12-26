@@ -69,7 +69,9 @@ const refused = (c) => Array.isArray(c) && c[0] === 'gfxCanvasRead' && typeof c[
  */
 function player(c) {
   if (!Array.isArray(c) || c[0] !== 'audioNew' || c[2] !== 'Player') return c
-  const { url: _url, autostart: _autostart, ...options } = c[3]
+  const options = { ...c[3] }
+  delete options.url
+  delete options.autostart
   return ['audioNew', c[1], 'Player', options]
 }
 /**

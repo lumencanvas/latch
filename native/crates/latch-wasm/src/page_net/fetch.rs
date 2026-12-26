@@ -13,6 +13,8 @@ extern "C" {
 
     #[wasm_bindgen(method)]
     fn send(this: &FetchHost, url: &str, init: &Object, timeout: &JsValue) -> f64;
+    #[wasm_bindgen(method, js_name = sendFolderFile)]
+    fn send_folder_file(this: &FetchHost, source: &str, path: &str) -> f64;
     #[wasm_bindgen(method, js_name = take)]
     fn js_take(this: &FetchHost, ticket: f64) -> JsValue;
     #[wasm_bindgen(method, js_name = cancel)]
@@ -34,6 +36,11 @@ impl FetchHost {
             set("body", &Value::from(body.as_str()));
         }
         self.send(&request.url, &init, &to_js(&request.timeout)) as Ticket
+    }
+
+    pub fn folder_file(&self, source: &str, path: &str) -> Option<Ticket> {
+        let ticket = self.send_folder_file(source, path);
+        (ticket > 0.0).then_some(ticket as Ticket)
     }
 
     pub fn fetched(&self, ticket: Ticket) -> Option<Fetched> {

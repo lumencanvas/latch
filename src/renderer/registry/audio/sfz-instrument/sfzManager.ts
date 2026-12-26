@@ -8,6 +8,7 @@
  * Lifecycle: channels and their ports are freed on node delete (gc) and Stop (disposeAll); parsed
  * instruments stay cached by source across Play/Stop, capped to the last few.
  */
+import { __resetFoldersForTest, folderFile } from '@/services/files/pickedFolders'
 import type { Bellows, Instrument } from 'bellowsjs'
 import * as Tone from 'tone'
 import { defineLifecycle } from '@/engine/nodeState'
@@ -21,21 +22,6 @@ import {
   releaseKernelIfIdle,
   routeChannel,
 } from '@/registry/audio/bellows-instrument/bellowsManager'
-
-/** The folder each node picked (this session only): its source id and the .sfz files in it. */
-const picked = new Map<string, { source: string; sfz: string[] }>()
-
-export function setPickedFolder(nodeId: string, folder: { source: string; sfz: string[] }): void {
-  picked.set(nodeId, folder)
-}
-
-export function pickedFolder(nodeId: string): { source: string; sfz: string[] } | undefined {
-  return picked.get(nodeId)
-}
-
-/** A picked folder: its files by relative path (forward slashes, no leading folder name). */
-const folders = new Map<string, Map<string, File>>()
-let folderSeq = 0
 
 interface Loaded {
   zones: unknown
@@ -65,19 +51,6 @@ registerKernelClient('sfz-instrument', () => recs.size)
 
 const errText = (e: unknown) => String((e as { message?: string })?.message ?? e)
 
-/** Keep a picked folder's files for this session; returns its source id (`folder:N`). */
-export function addFolder(files: Iterable<File & { webkitRelativePath?: string }>): { source: string; sfz: string[] } {
-  const map = new Map<string, File>()
-  for (const f of files) {
-    const rel = (f.webkitRelativePath || f.name).replace(/\\/g, '/')
-    // Drop the picked folder's own name, so paths match what the .sfz refers to.
-    map.set(rel.includes('/') ? rel.slice(rel.indexOf('/') + 1) : rel, f)
-  }
-  const source = `folder:${++folderSeq}`
-  folders.set(source, map)
-  return { source, sfz: [...map.keys()].filter((p) => p.toLowerCase().endsWith('.sfz')).sort() }
-}
-
 /** Resolve `path` against `base` ("a/b.sfz" + "../s/x.wav" → "s/x.wav"). */
 export function joinPath(base: string, path: string): string {
   const parts = base.split('/').slice(0, -1)
@@ -105,12 +78,11 @@ async function load(source: string, file: string): Promise<Loaded> {
   let text: string
   let readSample: (path: string) => Promise<ArrayBuffer>
   if (source.startsWith('folder:')) {
-    const files = folders.get(source)
-    const entry = files?.get(file)
-    if (!files || !entry) throw new Error('That folder is gone: pick it again')
+    const entry = folderFile(source, file)
+    if (!entry) throw new Error('That folder is gone: pick it again')
     text = await entry.text()
     readSample = async (p) => {
-      const f = files.get(joinPath(file, p))
+      const f = folderFile(source, joinPath(file, p))
       if (!f) throw new Error(`missing sample ${p}`)
       return f.arrayBuffer()
     }
@@ -273,10 +245,6 @@ defineLifecycle({
   label: 'sfz-instrument',
   gc: (valid) => {
     let removed = false
-    for (const id of [...picked.keys()]) if (!valid.has(id)) picked.delete(id)
-    // Forget the files of folders no node uses any more.
-    const inUse = new Set([...picked.values()].map((f) => f.source))
-    for (const source of [...folders.keys()]) if (!inUse.has(source)) folders.delete(source)
     for (const [id, rec] of [...recs]) {
       if (valid.has(id)) continue
       retire(rec)
@@ -301,10 +269,8 @@ defineLifecycle({
 export function __resetSfzForTest(): void {
   recs.clear()
   cache.clear()
-  picked.clear()
-  folders.clear()
   seq = 0
-  folderSeq = 0
+  __resetFoldersForTest()
   registered = new Set()
   registeredGen = -1
 }

@@ -28,7 +28,7 @@ use tracks::{
 };
 
 /// `WorkstationConfig`.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Config {
     pub seed: String,
     pub opts: Options,
@@ -36,6 +36,23 @@ pub struct Config {
     pub energy: f64,
     pub tracks: Vec<Track>,
     pub level: f64,
+}
+
+impl Config {
+    fn to_value(&self) -> Value {
+        Value::object(Map::from_iter([
+            ("seed".to_owned(), Value::Str(self.seed.clone())),
+            ("style".to_owned(), Value::Str(self.opts.style.clone())),
+            ("key".to_owned(), Value::Str(self.opts.key.clone())),
+            ("scale".to_owned(), Value::Str(self.opts.scale.clone())),
+            ("bpm".to_owned(), Value::Num(self.opts.bpm)),
+            ("playing".to_owned(), Value::Bool(self.playing)),
+            ("energy".to_owned(), Value::Num(self.energy)),
+            ("tracks".to_owned(), Value::array(self.tracks.iter().map(track_value).collect())),
+            ("level".to_owned(), Value::Num(self.level)),
+            ("reverb".to_owned(), Value::Num(0.3)),
+        ]))
+    }
 }
 
 /// `Hit`: a note scheduled to sound at `t` (its velocity, which no output shows, left out).
@@ -290,6 +307,9 @@ impl Workstations {
         }
         let key = piece_key(&cfg);
         let playing = cfg.playing;
+        if rec.cfg.as_ref() != Some(&cfg) {
+            net.workstation_plays(id, &cfg.to_value());
+        }
         rec.cfg = Some(cfg);
         let cfg = rec.cfg.as_ref().expect("just set");
         if rec.piece_key.as_ref() != Some(&key) {

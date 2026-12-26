@@ -22,6 +22,7 @@
  * and the whole kernel is disposed on engine stop (the repo's recurring leak class).
  */
 
+import { kernelWasmUrl, kernelWorkletUrl, voiceWorkletUrl } from '@/services/audio/bellowsFiles'
 import { audioManager, Tone } from '@/services/audio/AudioManager'
 import { connectAudio, nativeContextOf, nativeNodeOf } from '@/services/audio/native'
 import { defineLifecycle } from '@/engine/nodeState'
@@ -159,11 +160,11 @@ async function getBellows(): Promise<Bellows> {
     // finds the module beside its bundle by itself; naming it as an asset here makes every build
     // emit it, whatever the bundler does with a dependency's `new URL(…, import.meta.url)`. Where
     // it can't load, bellows plays the TypeScript kernel and says so (`b.kernelErrors`).
-    const [mod, wasm] = await Promise.all([import('bellowsjs'), import('bellowsjs/bellows.wasm?url')])
+    const [mod, wasm, workletUrl] = await Promise.all([import('bellowsjs'), kernelWasmUrl(), kernelWorkletUrl()])
     if (gen !== kernelGen) throw new StaleKernelError()
     // We pass Tone's context, so bellows' dispose() leaves it open (closeContextOnDispose
     // defaults false for a caller-supplied context).
-    const b = await mod.Bellows.boot({ context: nativeCtx, outputs: DIRECT_PORTS, inputs: DIRECT_PORTS, wasm: wasm.default })
+    const b = await mod.Bellows.boot({ context: nativeCtx, outputs: DIRECT_PORTS, inputs: DIRECT_PORTS, wasm, workletUrl })
     if (gen !== kernelGen) {
       try { b.dispose() } catch { /* ignore */ }
       throw new StaleKernelError()
@@ -760,16 +761,15 @@ export interface VoicePluginHandle {
  * Load the bellows-voice plugin (the articulatory singing/speaking engine) into the shared
  * kernel — once per kernel generation, and only when a voice node actually runs, so a flow
  * that never sings never fetches its ~160 KB worklet. `b.use()` adds the plugin's script to
- * the AudioWorklet via `addModule(blob:)` (same-origin, so COEP credentialless is fine — the
- * kernel itself loads the same way).
+ * the AudioWorklet (from the app's own files, as the kernel's).
  */
 export function loadVoicePlugin(): Promise<VoicePluginHandle> {
   if (voicePluginPromise && voicePluginGen === kernelGen) return voicePluginPromise
   const gen = kernelGen
   voicePluginGen = gen
   const p = (async () => {
-    const [b, mod] = await Promise.all([getBellows(), import('bellows-voice')])
-    await b.use(mod.voice)
+    const [b, mod, workletUrl] = await Promise.all([getBellows(), import('bellows-voice'), voiceWorkletUrl()])
+    await b.use({ ...mod.voice, workletUrl })
     if (gen !== kernelGen) throw new StaleKernelError()
     return { b, mod, gen }
   })()

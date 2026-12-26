@@ -1,7 +1,8 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
-import { addFolder, configureSfz, pickedFolder, setPickedFolder, sfzError, sfzGate, sfzLoadState, sfzRoute, sfzTrigger } from './sfzManager'
+import { addFolder, pickedFolder, setPickedFolder } from '@/services/files/pickedFolders'
+import { configureSfz, sfzError, sfzGate, sfzLoadState, sfzRoute, sfzTrigger } from './sfzManager'
 
 const definition: NodeDefinition = {
   id: 'sfz-instrument',

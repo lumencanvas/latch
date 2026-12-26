@@ -1,4 +1,5 @@
 /** `fetch` for the Rust nodes: a request sent as the node built it, its answer read whole. */
+import { folderFile } from '@/services/files/pickedFolders'
 import { Tickets } from './tickets'
 
 /** A response, a failure's message, or the node's timeout. */
@@ -13,6 +14,12 @@ export class FetchHost {
     const ticket = this.answers.start(this.answer(() => fetch(url, { ...init, signal: controller.signal }), controller, timeout))
     this.live.set(ticket, controller)
     return ticket
+  }
+
+  /** A file of a folder the person picked, answered as a request for it would be; 0 if it has none there. */
+  sendFolderFile(source: string, path: string): number {
+    const file = folderFile(source, path)
+    return file ? this.answers.start(this.answer(async () => new Response(file), new AbortController(), undefined)) : 0
   }
 
   private async answer(ask: () => Promise<Response>, controller: AbortController, timeout: unknown): Promise<Fetched> {

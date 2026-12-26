@@ -40,8 +40,8 @@ use latch_core::input::{KeyEvent, PointerState};
 use latch_core::net::{
     AiModel, AudioCategory, Camera, CameraAsk, Connection, CvAnswer, CvStatus, DecodedAudio, DepthMap, DetectAsk,
     FaceResult, Fetched, Gamepad, GeoEvent, GestureResult, HandResult, Listener, Message, MotionEvent, MpDetection,
-    Net, PictureLoad, PoseResult, Request, SegmentAsk, Settled, SharedStore, SocketEvent, Ticket, VideoFile,
-    VideoProps,
+    Net, PickedFolder, PictureLoad, PoseResult, Request, SegmentAsk, Settled, SharedStore, SocketEvent, Ticket,
+    VideoFile, VideoProps,
 };
 use latch_value::Value;
 use mediapipe::MediaPipeHost;
@@ -202,6 +202,9 @@ impl Net for PageNet {
     fn voice_mouth(&mut self, audio: &str, frame: &Value) {
         self.audio.voice_mouth(audio, frame);
     }
+    fn workstation_plays(&mut self, node: &str, config: &Value) {
+        self.audio.workstation_plays(node, config);
+    }
     fn audio_sample_rate(&mut self) -> f64 {
         self.audio.sample_rate()
     }
@@ -294,6 +297,12 @@ impl Net for PageNet {
     // Fetches.
     fn fetch(&mut self, request: Request) -> Ticket {
         self.fetch.fetch(&request)
+    }
+    fn folder_picked(&mut self, node: &str) -> Option<PickedFolder> {
+        self.files.folder_picked(node)
+    }
+    fn folder_file(&mut self, source: &str, path: &str) -> Option<Ticket> {
+        self.fetch.folder_file(source, path)
     }
     fn fetched(&mut self, ticket: Ticket) -> Option<Fetched> {
         self.fetch.fetched(ticket)

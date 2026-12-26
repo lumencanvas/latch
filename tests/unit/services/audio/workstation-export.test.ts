@@ -27,6 +27,7 @@ vi.mock('@/registry/audio/bellows-instrument/bellowsManager', () => ({
 }))
 
 import { configureWorkstation, exportWorkstation, readWorkstation, pieceSeconds, __resetWorkstationsForTest, type WorkstationConfig } from '@/services/audio/workstation/workstationManager'
+import { playedByCore } from '@/services/audio/workstation/playedByCore'
 import { compose } from '@/services/audio/workstation/composer'
 import { defaultTracks } from '@/services/audio/workstation/tracks'
 
@@ -96,6 +97,17 @@ describe('workstation export', () => {
     const before = h.voices.length
     await exportWorkstation('w')
     expect(h.voices.length).toBeGreaterThan(before)
+  })
+
+  it('renders the band the Rust core plays, on voices made for the export and freed after it', async () => {
+    playedByCore.set('core', cfg(true))
+    const { seconds } = await exportWorkstation('core')
+    expect(seconds).toBeCloseTo(pieceSeconds(compose('export', cfg(true), 0)) + 3, 5)
+    expect(h.notes.length).toBeGreaterThan(0)
+    expect(h.notes.every((n) => n.rendering)).toBe(true)
+    expect(h.cbs.size).toBe(0)
+    expect(readWorkstation('core', 0)).toBeNull()
+    playedByCore.delete('core')
   })
 
   it('asks for Play before the band has loaded', async () => {

@@ -157,6 +157,16 @@ pub trait Net: Send {
     fn file_open(&mut self, _node: &str, _extensions: &[String]) -> Result<Option<PickedFile>, String> {
         Ok(None)
     }
+    /// The folder picked with `node`'s button, kept by the host while it runs. None on a host with
+    /// no folder picker.
+    fn folder_picked(&mut self, _node: &str) -> Option<PickedFolder> {
+        None
+    }
+    /// The file at `path` in a picked folder, answered by [`Net::fetched`] as a request would be.
+    /// None if the folder is gone or has no such file.
+    fn folder_file(&mut self, _source: &str, _path: &str) -> Option<Ticket> {
+        None
+    }
     /// The file picked as `name` read again through its handle (`handle.getFile()`): Reload.
     fn file_read(&mut self, _node: &str, _name: &str) -> Result<PickedFile, String> {
         Err(FILE_GONE.into())
@@ -481,6 +491,9 @@ pub trait Net: Send {
     /// The mouth behind a bellows voice's output `audio` (an `ArticulatorFrame`), for a Lip Sync
     /// that runs outside the core.
     fn voice_mouth(&mut self, _audio: &str, _frame: &Value) {}
+    /// What Workstation `node` plays (its `WorkstationConfig`), told as it changes: a page's
+    /// Export WAV button renders it.
+    fn workstation_plays(&mut self, _node: &str, _config: &Value) {}
     /// The audio context's sample rate, Hz.
     fn audio_sample_rate(&mut self) -> f64 {
         48000.0
@@ -2402,6 +2415,14 @@ pub const NO_FFMPEG: &str = "FFmpeg isn't available here";
 /// Why [`Net::asset_add`] fails on a host with no library.
 /// Chrome's words for a picked file that is gone (a `NotFoundError`).
 pub const FILE_GONE: &str = "A requested file or directory could not be found at the time an operation was processed.";
+
+/// A folder picked with a node's button ([`Net::folder_picked`]).
+pub struct PickedFolder {
+    /// Its id while the host keeps it: `folder:N`.
+    pub source: String,
+    /// The `.sfz` files in it, by path, sorted.
+    pub sfz: Vec<String>,
+}
 
 /// A picked file as read (`fileOpen`, `getFile()`).
 #[derive(Clone, Debug, PartialEq)]
