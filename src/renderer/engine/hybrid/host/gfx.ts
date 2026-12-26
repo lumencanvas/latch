@@ -42,6 +42,8 @@ export class GfxHost {
   private readonly named = new Map<string, number>()
   private readonly readers = new Map<number, AsyncReader>()
   private made = 0
+  /** What {@link textureData} draws on, until Stop. */
+  private scratch: HTMLCanvasElement | null = null
 
   setTime(time: number): void {
     getThreeShaderRenderer().setTime(time)
@@ -144,6 +146,15 @@ export class GfxHost {
   /** Its picture, drawn at its own size and read. */
   texturePixels(texture: unknown): ImageData | null {
     return convertToImageData(texture)
+  }
+
+  /** Its picture drawn at this size, whatever its own. */
+  textureData(texture: THREE.Texture, width: number, height: number): ImageData {
+    const canvas = (this.scratch ??= document.createElement('canvas'))
+    canvas.width = width
+    canvas.height = height
+    getThreeShaderRenderer().renderToCanvas(texture, canvas)
+    return canvas.getContext('2d')!.getImageData(0, 0, width, height)
   }
 
   dataTexture(owner: string, width: number, height: number, rgba: Uint8Array): THREE.Texture {
@@ -256,5 +267,9 @@ export class GfxHost {
   canvasUrl(canvas: number, type: string, quality?: number): string | null {
     const c = this.canvases.get(canvas)?.canvas
     return c && 'toDataURL' in c ? c.toDataURL(type, quality) : null
+  }
+
+  stop(): void {
+    this.scratch = null
   }
 }

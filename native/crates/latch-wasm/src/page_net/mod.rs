@@ -10,6 +10,8 @@
 //! answer in the frames after.
 
 mod ai;
+mod audio;
+mod capture;
 mod cv;
 mod fetch;
 mod files;
@@ -25,6 +27,8 @@ mod video;
 
 use crate::bridge::{self, to_js};
 use ai::AiHost;
+use audio::{AudioHost, PageAudio};
+use capture::CaptureHost;
 use cv::CvHost;
 use fetch::FetchHost;
 use files::FilesHost;
@@ -34,9 +38,10 @@ use latch_core::canvas::ImageData;
 use latch_core::gfx::Gfx;
 use latch_core::input::{KeyEvent, PointerState};
 use latch_core::net::{
-    AiModel, AudioCategory, Camera, CameraAsk, Connection, CvAnswer, CvStatus, DepthMap, DetectAsk, FaceResult,
-    Fetched, Gamepad, GeoEvent, GestureResult, HandResult, Listener, Message, MotionEvent, MpDetection, Net,
-    PictureLoad, PoseResult, Request, SegmentAsk, Settled, SharedStore, SocketEvent, Ticket, VideoFile, VideoProps,
+    AiModel, AudioCategory, Camera, CameraAsk, Connection, CvAnswer, CvStatus, DecodedAudio, DepthMap, DetectAsk,
+    FaceResult, Fetched, Gamepad, GeoEvent, GestureResult, HandResult, Listener, Message, MotionEvent, MpDetection,
+    Net, PictureLoad, PoseResult, Request, SegmentAsk, Settled, SharedStore, SocketEvent, Ticket, VideoFile,
+    VideoProps,
 };
 use latch_value::Value;
 use mediapipe::MediaPipeHost;
@@ -73,6 +78,10 @@ extern "C" {
     #[wasm_bindgen(method, getter)]
     fn ai(this: &PageHost) -> AiHost;
     #[wasm_bindgen(method, getter)]
+    fn audio(this: &PageHost) -> AudioHost;
+    #[wasm_bindgen(method, getter)]
+    fn capture(this: &PageHost) -> CaptureHost;
+    #[wasm_bindgen(method, getter)]
     fn outputs(this: &PageHost) -> OutputsHost;
     #[wasm_bindgen(method, getter)]
     fn page(this: &PageHost) -> PageItself;
@@ -92,6 +101,8 @@ pub struct PageNet {
     cv: CvHost,
     mediapipe: MediaPipeHost,
     ai: AiHost,
+    audio: PageAudio,
+    capture: CaptureHost,
     outputs: OutputsHost,
     page: PageItself,
     /// A node asked the person for something this frame and has no answer yet ([`Net::waiting`]).
@@ -119,6 +130,8 @@ impl PageNet {
             cv: host.cv(),
             mediapipe: host.mediapipe(),
             ai: host.ai(),
+            audio: PageAudio::new(host.audio()),
+            capture: host.capture(),
             outputs: host.outputs(),
             page: host.page(),
             waiting: false,
@@ -141,6 +154,99 @@ fn image_data(js: &JsValue) -> ImageData {
 impl Net for PageNet {
     fn waiting(&mut self) -> bool {
         std::mem::take(&mut self.waiting)
+    }
+    fn fault(&mut self) -> Option<String> {
+        self.audio.fault()
+    }
+
+    // Sound.
+    fn audio_module(&mut self, processor: &str) -> Result<bool, String> {
+        self.audio.module(processor)
+    }
+    fn audio_new(&mut self, kind: &str, arg: &Value) -> String {
+        self.audio.create(kind, arg)
+    }
+    fn audio_connect(&mut self, from: &str, to: &str, output: u32, input: u32) {
+        self.audio.connect(from, to, output, input);
+    }
+    fn audio_disconnect(&mut self, from: &str, to: Option<&str>) {
+        self.audio.disconnect(from, to);
+    }
+    fn audio_set(&mut self, node: &str, what: &str, value: &Value) {
+        self.audio.set(node, what, value);
+    }
+    fn audio_call(&mut self, node: &str, method: &str) {
+        self.audio.call(node, method, &[]);
+    }
+    fn audio_call_with(&mut self, node: &str, method: &str, args: &[Value]) {
+        self.audio.call(node, method, args);
+    }
+    fn audio_dispose(&mut self, node: &str) {
+        self.audio.dispose(node);
+    }
+    fn kernel_post(&mut self, msg: &Value) {
+        self.audio.kernel_post(msg);
+    }
+    fn audio_decode(&mut self, bytes: &[u8], rate: f64) -> Ticket {
+        self.audio.decode(bytes, rate)
+    }
+    fn audio_decoded(&mut self, ticket: Ticket) -> Option<Result<DecodedAudio, String>> {
+        self.audio.decoded(ticket)
+    }
+    fn audio_time(&mut self) -> f64 {
+        self.audio.time()
+    }
+    fn audio_heard_time(&mut self) -> f64 {
+        self.audio.heard_time()
+    }
+    fn voice_mouth(&mut self, audio: &str, frame: &Value) {
+        self.audio.voice_mouth(audio, frame);
+    }
+    fn audio_sample_rate(&mut self) -> f64 {
+        self.audio.sample_rate()
+    }
+    fn audio_read(&mut self, node: &str, n: usize) -> Vec<f64> {
+        self.audio.read(node, n)
+    }
+    fn audio_read_bytes(&mut self, node: &str, n: usize) -> Vec<f64> {
+        self.audio.read_bytes(node, n)
+    }
+    fn audio_blocks(&mut self, node: &str) -> Vec<(Vec<f32>, Vec<f32>)> {
+        self.audio.blocks(node)
+    }
+    fn audio_post(&mut self, node: &str, msg: &Value) {
+        self.audio.post(node, msg);
+    }
+    fn audio_received(&mut self, node: &str) -> Vec<Value> {
+        self.audio.received(node)
+    }
+    fn mic_live(&mut self) -> bool {
+        self.audio.mic_live()
+    }
+    fn mic_request(&mut self) -> Ticket {
+        self.audio.mic_request()
+    }
+    fn mic_opened(&mut self, ticket: Ticket) -> Option<Result<(), String>> {
+        let answer = self.audio.mic_opened(ticket);
+        self.awaited(answer)
+    }
+    fn mic_source(&mut self) -> Option<String> {
+        self.audio.mic_source()
+    }
+    fn capture_new(&mut self) -> Result<(Ticket, f64), String> {
+        self.capture.create()
+    }
+    fn capture_source(&mut self, capture: Ticket, stream: &str) {
+        self.capture.source(capture, stream);
+    }
+    fn capture_chunks(&mut self, capture: Ticket) -> Vec<Vec<f32>> {
+        self.capture.blocks(capture)
+    }
+    fn capture_close(&mut self, capture: Ticket) {
+        self.capture.close(capture);
+    }
+    fn audio_has_stream(&mut self, node: &str) -> bool {
+        self.capture.has_stream(node)
     }
 
     // Input.
@@ -187,10 +293,7 @@ impl Net for PageNet {
 
     // Fetches.
     fn fetch(&mut self, request: Request) -> Ticket {
-        self.fetch.fetch(&request, false)
-    }
-    fn fetch_file(&mut self, request: Request) -> Ticket {
-        self.fetch.fetch(&request, true)
+        self.fetch.fetch(&request)
     }
     fn fetched(&mut self, ticket: Ticket) -> Option<Fetched> {
         self.fetch.fetched(ticket)
@@ -205,6 +308,13 @@ impl Net for PageNet {
     }
     fn asset_answer(&mut self, ticket: Ticket) -> Option<Option<String>> {
         self.files.asset_answer(ticket)
+    }
+    fn asset_add(&mut self, name: &str, mime: &str, bytes: &[u8]) -> Ticket {
+        self.files.asset_add(name, mime, bytes)
+    }
+    fn asset_added(&mut self, ticket: Ticket) -> Option<Result<String, String>> {
+        let answer = self.files.asset_added(ticket);
+        self.awaited(answer)
     }
     fn save_file(&mut self, name: &str, bytes: &[u8]) {
         self.files.save(name, bytes);
@@ -416,7 +526,7 @@ impl Net for PageNet {
         js_sys::Date::now()
     }
     fn ai_date_between_frames(&mut self) -> f64 {
-        js_sys::Date::now()
+        self.ai.taken_on().unwrap_or_else(js_sys::Date::now)
     }
 
     // Connections and sockets: no node of the browser's asks for one yet.

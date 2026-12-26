@@ -63,7 +63,22 @@ const short = (v) => {
  * the browser's message), so the core never makes it.
  */
 const refused = (c) => Array.isArray(c) && c[0] === 'gfxCanvasRead' && typeof c[3] === 'string' && c[3].startsWith('Failed to execute')
-const callsOf = (frame) => (frame.net?.calls ?? []).filter((c) => !refused(c))
+/**
+ * A Tone player as the core makes it: without its file and its Autoplay, which its node fetches,
+ * decodes and starts itself.
+ */
+function player(c) {
+  if (!Array.isArray(c) || c[0] !== 'audioNew' || c[2] !== 'Player') return c
+  const { url: _url, autostart: _autostart, ...options } = c[3]
+  return ['audioNew', c[1], 'Player', options]
+}
+/**
+ * A canvas a module keeps is made once a page, so the recording has it sized in its first story
+ * only; the core makes one each run. The sizing is left out where only the core has it.
+ */
+const sized = (c) => Array.isArray(c) && c[0] === 'gfxCanvasRead' && c[2]?.[0]?.[0] === 'width' && c[2][1]?.[0] === 'height'
+const keptCanvas = (then, now) => now.map((c, i) => (sized(c) && then[i]?.[0] === 'gfxCanvasRead' && !sized(then[i]) ? [c[0], c[1], c[2].slice(2), c[3]] : c))
+const callsOf = (frame) => (frame.net?.calls ?? []).filter((c) => !refused(c)).map(player)
 
 let bad = 0
 const good = []
@@ -91,7 +106,8 @@ for (const node of fs.readdirSync(dir).sort()) {
           const d = differ(frame[k], got[k], k, parity[node])
           if (d) wrong.push(`${c.test} #${i} frame ${f}: ${d[0]}: recorded ${short(d[1])}, the core ${short(d[2])}`)
         }
-        const d = differ(callsOf(frame), callsOf(got), 'calls', parity[node])
+        const calls = callsOf(frame)
+        const d = differ(calls, keptCanvas(calls, callsOf(got)), 'calls', parity[node])
         if (d) wrong.push(`${c.test} #${i} frame ${f}: ${d[0]}: recorded ${short(d[1])}, the core ${short(d[2])}`)
       }
     })

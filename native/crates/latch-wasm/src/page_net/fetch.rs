@@ -12,7 +12,7 @@ extern "C" {
     pub type FetchHost;
 
     #[wasm_bindgen(method)]
-    fn send(this: &FetchHost, url: &str, init: &Object, timeout: &JsValue, file: bool) -> f64;
+    fn send(this: &FetchHost, url: &str, init: &Object, timeout: &JsValue) -> f64;
     #[wasm_bindgen(method, js_name = take)]
     fn js_take(this: &FetchHost, ticket: f64) -> JsValue;
     #[wasm_bindgen(method, js_name = cancel)]
@@ -20,8 +20,8 @@ extern "C" {
 }
 
 impl FetchHost {
-    /// `file`: one of three's loaders asks. What the node left out stays out of `init`.
-    pub fn fetch(&self, request: &Request, file: bool) -> Ticket {
+    /// What the node left out stays out of `init`.
+    pub fn fetch(&self, request: &Request) -> Ticket {
         let init = Object::new();
         let set = |k: &str, v: &Value| {
             if !matches!(v, Value::Undefined) {
@@ -33,7 +33,7 @@ impl FetchHost {
         if let Some(body) = &request.body {
             set("body", &Value::from(body.as_str()));
         }
-        self.send(&request.url, &init, &to_js(&request.timeout), file) as Ticket
+        self.send(&request.url, &init, &to_js(&request.timeout)) as Ticket
     }
 
     pub fn fetched(&self, ticket: Ticket) -> Option<Fetched> {

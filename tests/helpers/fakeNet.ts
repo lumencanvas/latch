@@ -251,6 +251,8 @@ export class FakeNet {
   readonly mp = new FakeMediaPipe((call) => this.calls.push(call))
   /** The AI service (tests/helpers/fakeAi.ts). */
   readonly ai = new FakeAi((call) => this.calls.push(call))
+  /** Compared with an earlier recording: what the answers landing before the next frame read there. */
+  landing: { perfNow: number[]; dateNow?: number[] } | undefined
   /** A story's Blobs, by name (`blob` events), for `{ $blob: name }` inputs. */
   private readonly blobs = new Map<string, Blob>()
   /** `{ $blobs: names }`: one list of the story's Blobs, the same array every frame. */
@@ -510,12 +512,12 @@ export class FakeNet {
       const perfNow: number[] = []
       const dateNow: number[] = []
       perf.now = () => {
-        const t = now.call(perf)
+        const t = this.landing?.perfNow[perfNow.length] ?? now.call(perf)
         perfNow.push(t)
         return t
       }
       Date.now = () => {
-        const t = date()
+        const t = this.landing?.dateNow?.[dateNow.length] ?? date()
         dateNow.push(t)
         return t
       }

@@ -42,6 +42,8 @@ export interface Core {
   start(now: number): void
   stop(): void
   begin(now: number): void
+  /** What the page answered since the last frame lands now, not as the next one begins. */
+  settle(): void
   /** Stop a frame at a node of the core's that waits on the page (a camera's prompt), to run it again. */
   waitForAnswers(on: boolean): void
   resume(): CoreCall | 'waiting' | null

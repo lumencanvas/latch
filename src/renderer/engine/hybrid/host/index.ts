@@ -4,7 +4,9 @@
  * Rust module of the same name on the other side.
  */
 import { AiHost } from './ai'
+import { AudioHost } from './audio'
 import { CanvasTextures } from './canvases'
+import { CaptureHost } from './capture'
 import { CvHost } from './cv'
 import { FetchHost } from './fetch'
 import { FilesHost } from './files'
@@ -29,6 +31,8 @@ export class PageHost {
   readonly cv = new CvHost()
   readonly mediapipe = new MediaPipeHost()
   readonly ai = new AiHost()
+  readonly audio = new AudioHost()
+  readonly capture = new CaptureHost()
   readonly outputs = new OutputsHost()
   readonly page = new PageItself()
   readonly kindOf = kindOf
@@ -49,6 +53,8 @@ export class PageHost {
   /** Stop: every listener goes (the core's nodes have let go of what they held by now). */
   stop(): void {
     this.input.stop()
+    this.gfx.stop()
+    this.audio.stop()
     this.canvases.stop()
   }
 }

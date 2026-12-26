@@ -664,6 +664,9 @@ struct Frame {
     region: Option<(f64, f64)>,
 }
 
+/// PCM capture's worklet (services/capture/pcmCapture.ts).
+pub(crate) const PCM_PROCESSOR: &str = "latch-pcm-tap";
+
 /// A recording to start after the frame (`startPcmCapture`, its module loaded).
 struct CaptureStart {
     id: String,
@@ -899,8 +902,20 @@ impl Players {
     /// After the frame: the captures asked for started (their worklet made), then the decoded
     /// files loaded into their players.
     pub(super) fn after_frame(&mut self, nodes: &mut IndexMap<String, String>, net: &mut dyn Net) {
-        for start in std::mem::take(&mut self.starts) {
-            self.start_capture(net, start);
+        if !self.starts.is_empty() {
+            match net.audio_module(PCM_PROCESSOR) {
+                Ok(true) => {
+                    for start in std::mem::take(&mut self.starts) {
+                        self.start_capture(net, start);
+                    }
+                }
+                Ok(false) => {}
+                Err(_) => {
+                    for start in std::mem::take(&mut self.starts) {
+                        self.capture_failed(&start);
+                    }
+                }
+            }
         }
         let clock = net.audio_time();
         let mut i = 0;
@@ -938,22 +953,27 @@ impl Players {
         self.prune();
     }
 
+    /// `startPcmCapture` rejected: said on the node, if it's still the recording it asked for.
+    fn capture_failed(&mut self, start: &CaptureStart) {
+        if let Some(s) = self.samplers.get_mut(&start.id).filter(|s| s.serial == start.sampler)
+            && s.record_token == start.token
+        {
+            s.recording = false;
+            s.status = Some("can't record: audio hasn't started".into());
+        }
+    }
+
     /// `startPcmCapture(source)`: the tap and a silent sink to pull it, the source into it.
     fn start_capture(&mut self, net: &mut dyn Net, start: CaptureStart) {
         let mut opts = Map::new();
-        opts.insert("processor".into(), Value::Str("latch-pcm-tap".into()));
+        opts.insert("processor".into(), Value::Str(PCM_PROCESSOR.into()));
         let tap = net.audio_new("worklet", &Value::Object(Arc::new(opts)));
         let sink = net.audio_new("Gain", &Value::Num(0.0));
         net.audio_connect(&sink, "destination", 0, 0);
         let rate = net.audio_sample_rate();
         // `Tone.connect(source, tap)` throws for what isn't an audio node: the capture rejects.
         let Some(source) = super::audio_node(&start.source).map(str::to_owned) else {
-            if let Some(s) = self.samplers.get_mut(&start.id).filter(|s| s.serial == start.sampler)
-                && s.record_token == start.token
-            {
-                s.recording = false;
-                s.status = Some("can't record: audio hasn't started".into());
-            }
+            self.capture_failed(&start);
             return;
         };
         net.audio_connect(&source, &tap, 0, 0);
@@ -1241,6 +1261,8 @@ impl Node for AudioPlayer {
                         source: record_from,
                     };
                     players.starts.push(start);
+                    // Its worklet's loading starts here.
+                    let _ = net.audio_module(PCM_PROCESSOR);
                 }
             } else if sampler.recording {
                 sampler.recording = false;

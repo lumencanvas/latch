@@ -94,6 +94,8 @@ pub struct AudioCode {
     voice: Option<Voice>,
     /// Asked for this frame: made after it (`createAudioCode`'s promise lands then).
     asked: bool,
+    /// Why there's no voice (`s.error`).
+    failed: Option<String>,
     sent: Option<String>,
 }
 
@@ -105,9 +107,14 @@ impl Node for AudioCode {
         // asked for here, made after the frame, and used from the next.
         let ready = self.voice.is_some();
         if !ready {
-            // `performance.now() >= retryAt` (0: the host never fails).
+            // `performance.now() >= retryAt`, a time the host keeps.
             ctx.performance_now();
-            self.asked = ctx.net().is_some();
+            if let Some(net) = ctx.net() {
+                self.asked = true;
+                if let Err(e) = net.audio_module(PROCESSOR) {
+                    self.failed = Some(e);
+                }
+            }
         }
         let mut out = None;
         if ready {
@@ -130,14 +137,16 @@ impl Node for AudioCode {
                 out = Some((audio_value(Some(v.output.clone())), v.error.clone()));
             }
         }
-        let (audio, error) = out.unwrap_or((Value::Null, None));
+        let (audio, error) = out.unwrap_or_else(|| (Value::Null, self.failed.clone()));
         let error = if disabled { CODE_DISABLED_MESSAGE.to_owned() } else { error.unwrap_or_default() };
         Ok(outputs([("audio", audio), ("error", Value::Str(error))]))
     }
 
     /// `createAudioCode()` landing.
     fn after_frame(&mut self, net: &mut dyn Net) {
-        if std::mem::take(&mut self.asked) {
+        if self.asked && net.audio_module(PROCESSOR) == Ok(true) {
+            self.asked = false;
+            self.failed = None;
             self.voice = Some(Voice::new(net));
         }
     }

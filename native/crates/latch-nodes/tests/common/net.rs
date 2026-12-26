@@ -200,6 +200,7 @@ pub struct RecordedNet {
     mic: Option<String>,
     mic_started: bool,
     mic_refusal: Option<String>,
+    mic_answer: Option<Result<(), String>>,
     /// Every connection the case declared, dropped ones too (their handles still reach them).
     conns: Vec<Conn>,
     /// Each id's connection now.
@@ -221,6 +222,8 @@ pub struct RecordedNet {
     decodes: Vec<Option<Result<DecodedAudio, String>>>,
     /// Why the library refuses new files (`assetRefuse`), if it does.
     asset_refusal: Option<String>,
+    /// How each file added went, until it's asked for.
+    assets_added: Vec<Option<Result<String, String>>>,
     /// Picture loads by ticket (from 1): waiting, ended as the recording says (`imageLoad`,
     /// `imageFail`, before a frame), or told to the node (or dropped by it), after which what the
     /// recording says of it is dropped, as an `<img>`'s late event reaches nothing. An empty URL
@@ -2091,12 +2094,14 @@ impl Net for RecordedNet {
     }
 
     /// As the fake logs it, with the bytes; added at once, or refused as the recording says.
-    fn asset_add(&mut self, name: &str, mime: &str, bytes: &[u8]) -> Result<String, String> {
+    fn asset_add(&mut self, name: &str, mime: &str, bytes: &[u8]) -> Ticket {
         self.calls.push(Value::array(vec!["assetAdd".into(), name.into(), mime.into(), byte_array(bytes)]));
-        match &self.asset_refusal {
-            Some(m) => Err(m.clone()),
-            None => Ok("asset_added".into()),
-        }
+        self.assets_added.push(Some(self.asset_refusal.clone().map_or(Ok("asset_added".into()), Err)));
+        (self.assets_added.len() - 1) as Ticket
+    }
+
+    fn asset_added(&mut self, ticket: Ticket) -> Option<Result<String, String>> {
+        self.assets_added.get_mut(ticket as usize)?.take()
     }
 
     /// As the fake logs it, with the bytes.
@@ -2452,7 +2457,7 @@ impl Net for RecordedNet {
     }
 
     /// fakeAudio.ts's `requestMicrophoneAccess`.
-    fn mic_request(&mut self) -> Result<String, String> {
+    fn mic_request(&mut self) -> Ticket {
         if let Some(old) = self.mic.take() {
             self.call("micClose", [old.as_str().into()]);
         }
@@ -2461,15 +2466,20 @@ impl Net for RecordedNet {
         self.mic_started = false;
         let refusal = self.mic_refusal.clone();
         self.call("micOpen", [mic.as_str().into(), refusal.clone().map_or(Value::Null, Value::from)]);
-        match refusal {
+        self.mic_answer = Some(match refusal {
             Some(name) => Err(name),
             None => {
                 self.mic_started = true;
                 // Tone's UserMedia keeps the stream it opened (`_stream`).
-                self.streams.insert(mic.clone());
-                Ok(mic)
+                self.streams.insert(mic);
+                Ok(())
             }
-        }
+        });
+        0
+    }
+
+    fn mic_opened(&mut self, _ticket: Ticket) -> Option<Result<(), String>> {
+        self.mic_answer.take()
     }
 
     fn mic_source(&mut self) -> Option<String> {

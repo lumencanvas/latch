@@ -21,7 +21,7 @@ use latch_core::{Ctx, Node, NodeError, Outputs, TimeZone};
 use latch_value::{Blob, Map, Value};
 
 use super::capture::{NO_OUTPUTS, audio_stream_of, extension_for, file_name_for, release_audio, typed_bool, typed_str};
-use crate::audio::audio_node;
+use crate::audio::{audio_node, player::PCM_PROCESSOR};
 
 pub const NODES: &[Ported] = &[Ported::new::<RecordAudio>("record-audio").faked_tests("they mock the recorder")];
 
@@ -218,6 +218,8 @@ impl Takes {
             let started_at = if source.is_some() { clock.performance_now() } else { 0.0 };
             let life = s.life;
             self.starting.push(Starting { node: id.to_owned(), life, source, started_at });
+            // Its worklet's loading starts here.
+            let _ = net.audio_module(PCM_PROCESSOR);
             return Ok(());
         }
         let Some(audio) = audio_stream_of(net, node).map_err(NodeError::new)? else {
@@ -380,9 +382,25 @@ impl Shared for Takes {
     /// tap and a silent sink to pull it, then what it taps into it, which a value that isn't audio
     /// fails. A take whose node's state is gone by then is stopped at once.
     fn after_frame(&mut self, net: &mut dyn Net) {
+        if self.starting.is_empty() {
+            return;
+        }
+        match net.audio_module(PCM_PROCESSOR) {
+            Ok(true) => {}
+            Ok(false) => return,
+            Err(e) => {
+                for start in std::mem::take(&mut self.starting) {
+                    if let Some(s) = self.states.get_mut(&start.node).filter(|s| s.life == start.life) {
+                        s.starting = false;
+                        s.status = format!("can't record: {e}");
+                    }
+                }
+                return;
+            }
+        }
         for start in std::mem::take(&mut self.starting) {
             let mut opts = Map::new();
-            opts.insert("processor".into(), Value::Str("latch-pcm-tap".into()));
+            opts.insert("processor".into(), Value::Str(PCM_PROCESSOR.into()));
             let tap = net.audio_new("worklet", &Value::Object(Arc::new(opts)));
             let sink = net.audio_new("Gain", &Value::Num(0.0));
             net.audio_connect(&sink, "destination", 0, 0);

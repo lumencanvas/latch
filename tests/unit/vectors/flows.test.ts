@@ -626,7 +626,11 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
       return p
     }) as unknown as typeof db.store.get)
     const engine = hybrid ? new HybridEngine(() => loadCore(fs.readFileSync(CORE_WASM)), { awaitAnswers: true }) : new ExecutionEngine()
-    if (engine instanceof HybridEngine && !(await engine.ready)) throw new Error('the Rust core is not built: npm run build:core')
+    if (engine instanceof HybridEngine) {
+      if (!(await engine.ready)) throw new Error('the Rust core is not built: npm run build:core')
+      // The recordings have bellows' worklets loaded as the first node that plays asks for them.
+      for (const m of ['bellows-kernel', 'bellows-voice']) await engine.host.audio.worklets.load(m)
+    }
     engine.setSubflowResolver(resolve)
     const runtime = useRuntimeStore()
     const flowsStore = useFlowsStore()
@@ -744,6 +748,14 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
         await engine.executeFrame()
         // LATCH's own worklet modules finish loading after the frame (fakeAudio.ts).
         await landWorkletModules()
+        if (engine instanceof HybridEngine) {
+          // What the page loads for the core's nodes lands with the frame: a file, then its decoding.
+          for (let i = 0; i < 3; i++) {
+            await settle()
+            await landWorkletModules()
+            engine.settle()
+          }
+        }
         const outputs: FlowFrame['outputs'] = {}
         const errors: Record<string, string> = {}
         for (const id of recorded) {

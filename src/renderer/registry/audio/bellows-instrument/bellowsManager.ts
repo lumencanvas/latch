@@ -23,6 +23,7 @@
  */
 
 import { audioManager, Tone } from '@/services/audio/AudioManager'
+import { connectAudio, nativeContextOf, nativeNodeOf } from '@/services/audio/native'
 import { defineLifecycle } from '@/engine/nodeState'
 import type { Bellows, Instrument, BusHandle, InstrumentPreset, FxInput } from 'bellowsjs'
 import {
@@ -134,27 +135,6 @@ const voices = new Map<string, NodeVoice>()
  * kernel is torn down on GC only when NO client still has live work on it.
  */
 const kernelClients = new Map<string, () => number>()
-
-/** Recover the native BaseAudioContext that Tone's standardized-audio-context wraps. */
-function nativeContextOf(rawContext: unknown): AudioContext | null {
-  if (rawContext instanceof BaseAudioContext) return rawContext as AudioContext
-  const w = rawContext as { _nativeContext?: unknown; _nativeAudioContext?: unknown }
-  const cand = w?._nativeContext ?? w?._nativeAudioContext
-  return cand instanceof BaseAudioContext ? (cand as AudioContext) : null
-}
-
-/** Native AudioNode behind a Tone node (standardized-audio-context wrapped). */
-function nativeNodeOf(input: unknown): AudioNode | null {
-  if (input instanceof AudioNode) return input
-  const w = input as { _nativeAudioNode?: unknown; input?: unknown }
-  if (w?._nativeAudioNode instanceof AudioNode) return w._nativeAudioNode
-  const inner = w?.input
-  // Tone.Gain's `.input` IS the native GainNode (no _nativeAudioNode wrapper).
-  if (inner instanceof AudioNode) return inner
-  const innerWrapped = inner as { _nativeAudioNode?: unknown } | undefined
-  if (innerWrapped?._nativeAudioNode instanceof AudioNode) return innerWrapped._nativeAudioNode
-  return null
-}
 
 /**
  * Boot the shared kernel on LATCH's native AudioContext and route its output into
@@ -591,18 +571,6 @@ function freeSlot(used: Map<string, DirectPort>, max: number): number {
   return 0
 }
 
-/** Connect a native node into a Tone node (or the reverse), falling back to native connect. */
-function bridge(from: unknown, to: unknown): void {
-  try {
-    Tone.connect(from as AudioNode, to as AudioNode)
-  } catch {
-    const f = nativeNodeOf(from)
-    const t = nativeNodeOf(to)
-    if (f && t) f.connect(t)
-    else throw new Error('bellows: could not bridge audio between LATCH and the kernel')
-  }
-}
-
 function disposePort(p: DirectPort): void {
   try { p.keepAlive?.dispose() } catch { /* ignore */ }
   try { p.tone.dispose() } catch { /* ignore */ }
@@ -622,7 +590,7 @@ function acquireOutputPort(nodeId: string, b: Bellows): DirectPort | null {
   if (!k) return null
   const tone = new Tone.Gain(1)
   try {
-    bridge(b.outputNode(k), tone)
+    connectAudio(b.outputNode(k), tone)
   } catch (e) {
     try { tone.dispose() } catch { /* ignore */ }
     console.warn('[bellows] direct output unavailable:', e)
@@ -682,7 +650,7 @@ export function acquireInputPort(nodeId: string, b: Bellows): DirectPort | null 
   if (!k) return null
   const tone = new Tone.Gain(1)
   try {
-    bridge(tone, b.inputNode(k))
+    connectAudio(tone, b.inputNode(k))
   } catch (e) {
     try { tone.dispose() } catch { /* ignore */ }
     console.warn('[bellows] direct input unavailable:', e)

@@ -20,7 +20,7 @@
 import { afterAll, beforeAll, describe, it, vi } from 'vitest'
 import { BleAdapter } from '@/services/connections/adapters/BleAdapter'
 import type { NodeSpec } from '@/engine/defineNode'
-import { runNode, freshNodeState, onCore, stopNodes, watchActions, type Readings } from '../../helpers/testNode'
+import { runNode, freshNodeState, onCore, recordedLanding, settleCore, stopNodes, watchActions, type Readings } from '../../helpers/testNode'
 import { collectedLifecycles } from '@/engine/nodeState'
 import { type FakeNet, installFakeNet, settle } from '../../helpers/fakeNet'
 import { landWorkletModules } from '../../helpers/fakeAudio'
@@ -380,6 +380,7 @@ function settled(spec: NodeSpec): NodeSpec {
       const out = await spec.executor(ctx)
       // LATCH's own worklet modules load after the frame (an audio tap's, a Looper's).
       await landWorkletModules()
+      settleCore()
       await settle()
       return out
     },
@@ -642,6 +643,7 @@ describe.skipIf(!recorder)('network stories', () => {
               }
               if (stopDateNow.length) fake.note({ stopDateNow })
             }
+            fake.landing = recordedLanding(id, nodeId)
             await fake.apply(step.net ?? [])
             if (MODEL_NODES.has(id)) await settle()
             // The node's Choose button (Open file… on File Open), or the button a step names

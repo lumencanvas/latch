@@ -50,6 +50,8 @@ extern "C" {
     fn is_render_target(this: &GfxHost, texture: &JsValue) -> bool;
     #[wasm_bindgen(method, js_name = texturePixels)]
     fn texture_pixels(this: &GfxHost, texture: &JsValue) -> JsValue;
+    #[wasm_bindgen(method, js_name = textureData)]
+    fn texture_data(this: &GfxHost, texture: &JsValue, w: f64, h: f64) -> JsValue;
     #[wasm_bindgen(method, js_name = dataTexture)]
     fn data_texture(this: &GfxHost, owner: &str, w: u32, h: u32, rgba: Uint8Array) -> JsValue;
     #[wasm_bindgen(method)]
@@ -296,6 +298,10 @@ impl Gfx for PageGfx {
     fn texture_pixels(&mut self, texture: &Value, _w: u32, _h: u32) -> Option<ImageData> {
         let image = self.host.texture_pixels(&to_js(texture));
         image.is_object().then(|| super::image_data(&image))
+    }
+
+    fn texture_data(&mut self, texture: &Value, width: f64, height: f64) -> Option<Value> {
+        Some(to_value(&self.host.texture_data(&to_js(texture), width, height)))
     }
 
     fn canvas_data_url(&mut self, canvas: CanvasId, _width: u32, _height: u32) -> Option<String> {

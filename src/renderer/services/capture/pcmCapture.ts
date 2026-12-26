@@ -6,7 +6,7 @@
  * loads its own (same-origin, so cross-origin isolation is fine).
  */
 import * as Tone from 'tone'
-import { loadWorkletModule } from '@/services/audio/worklets'
+import { loadWorklet, makeWorklet, type LatchWorklet } from '@/services/audio/worklets'
 import { audioManager } from '@/services/audio/AudioManager'
 
 /** The longest WAV take kept in memory (stereo 48 kHz float is ~23 MB a minute). */
@@ -34,8 +34,11 @@ class LatchPcmTap extends AudioWorkletProcessor {
 registerProcessor('${PROCESSOR}', LatchPcmTap)
 `
 
-function loadModule(ctx: Tone.BaseContext): Promise<void> {
-  return loadWorkletModule(ctx, PROCESSOR, WORKLET_SOURCE)
+/** The capture's worklet: a node that posts every frame it hears. */
+export const PCM_WORKLET: LatchWorklet = {
+  processor: PROCESSOR,
+  source: WORKLET_SOURCE,
+  options: { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], channelCount: 2, channelCountMode: 'explicit' },
 }
 
 export interface PcmCapture {
@@ -54,8 +57,8 @@ export interface PcmCapture {
 export async function startPcmCapture(node?: Tone.ToneAudioNode | null): Promise<PcmCapture> {
   const source = node ?? audioManager.getMasterOutput()
   const ctx = Tone.getContext()
-  await loadModule(ctx)
-  const tap = ctx.createAudioWorkletNode(PROCESSOR, { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], channelCount: 2, channelCountMode: 'explicit' })
+  await loadWorklet(ctx, PCM_WORKLET)
+  const tap = makeWorklet(ctx, PCM_WORKLET)
   // The tap must be pulled by the graph to run: through a silent gain to the speakers.
   const sink = new Tone.Gain(0).toDestination()
   Tone.connect(source, tap)

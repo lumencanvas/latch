@@ -24,6 +24,8 @@ extern "C" {
     fn js_take(this: &AiHost, ticket: f64) -> JsValue;
     #[wasm_bindgen(method, js_name = takenLanded)]
     pub fn taken_landed(this: &AiHost) -> Option<f64>;
+    #[wasm_bindgen(method, js_name = takenOn)]
+    pub fn taken_on(this: &AiHost) -> Option<f64>;
     #[wasm_bindgen(method, js_name = takeReport)]
     fn js_take_report(this: &AiHost, ticket: f64) -> Option<f64>;
     #[wasm_bindgen(method, js_name = takeDetecting)]

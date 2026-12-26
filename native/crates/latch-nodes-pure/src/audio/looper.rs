@@ -184,6 +184,8 @@ pub struct LooperNode {
     looper: Option<Looper>,
     /// Asked for this frame, holding this many seconds: made after it (`createLooper`'s promise).
     asked: Option<f64>,
+    /// Why there's no looper (`s.error`).
+    error: Option<String>,
     bars: BarClock,
     /// Triggers that arrived while the worklet was starting (applied in order once it's ready).
     queued: Vec<Trigger>,
@@ -195,11 +197,14 @@ impl Node for LooperNode {
         // asked for here, made after the frame, and used from the next.
         let ready = self.looper.is_some();
         if !ready {
-            // `performance.now() >= retryAt` (0: the host never fails).
+            // `performance.now() >= retryAt`, a time the host keeps.
             ctx.performance_now();
             let max_seconds = js_max(1.0, js_min(300.0, ctx.num("maxSeconds", 60.0)));
-            if ctx.net().is_some() {
+            if let Some(net) = ctx.net() {
                 self.asked = Some(max_seconds);
+                if let Err(e) = net.audio_module(PROCESSOR) {
+                    self.error = Some(e);
+                }
             }
         }
         // Bars are measured on the engine's clock, the one the Metronome counts with.
@@ -253,13 +258,14 @@ impl Node for LooperNode {
             ("state", Value::Str(state)),
             ("length", Value::Num(length)),
             ("position", Value::Num(position)),
-            ("_error", Value::Null),
+            ("_error", self.error.clone().map_or(Value::Null, Value::Str)),
         ]))
     }
 
     /// `createLooper(maxSeconds)` landing.
     fn after_frame(&mut self, net: &mut dyn Net) {
-        if let Some(max_seconds) = self.asked.take() {
+        if let Some(max_seconds) = self.asked.take_if(|_| net.audio_module(PROCESSOR) == Ok(true)) {
+            self.error = None;
             self.looper = Some(Looper::new(net, max_seconds));
         }
     }

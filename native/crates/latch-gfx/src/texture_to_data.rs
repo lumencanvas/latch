@@ -128,7 +128,11 @@ impl Node for TextureToData {
             captures.0
         };
         let data = if image_data {
-            Value::Opaque(format!("handle:image-data-{k}-of#texture#{name}"))
+            let (w, h) = (to_number(&width), to_number(&height));
+            ctx.net()
+                .and_then(|n| n.gfx())
+                .and_then(|g| g.texture_data(&texture, w, h))
+                .unwrap_or_else(|| Value::Opaque(format!("handle:image-data-{k}-of#texture#{name}")))
         } else {
             // `toDataURL`: the texture drawn over the canvas, as `renderToCanvas` scales it.
             let (cw, ch) = (f64::from(canvas.width()), f64::from(canvas.height()));

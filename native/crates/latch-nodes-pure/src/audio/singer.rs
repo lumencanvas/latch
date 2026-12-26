@@ -6,9 +6,10 @@
 //!
 //! The app loads bellows-voice's plugin, and the pronouncing dictionary, through promises that
 //! land after the frame; here they land as the node that asked returns, after the kernel's boot
-//! ([`Singers::land`]). The probe is made and stopped as the app makes it, but what it hears isn't
-//! read (the recorder's probe is posted no frames either), so a mouth output reads 0.
+//! ([`Singers::land`]). The probe's frames are [`super::articulators`]'; the recorder's probe posts none, so
+//! the recorded mouth outputs are at rest.
 
+use super::articulators::{Frame, Frames};
 use super::bellows::Manager;
 use super::melody::{Pitch, SingNote, SyllableShape, improvise_melody, loop_notes_to_fit};
 use crate::bellows::notes::parse_note;
@@ -39,6 +40,8 @@ const PROBE_SLOTS: u32 = 8;
 const PROBE_VERSION: f64 = 1.0;
 /// `PROBE_PROCESSOR`.
 const PROBE_PROCESSOR: &str = "bellows-voice-probe";
+/// The plugin: the voice's engine for the kernel, and the probe.
+const PLUGIN: &str = "bellows-voice";
 /// `STOP_RELEASE_SECONDS`: a stopped line's channel is cut almost at once.
 const STOP_RELEASE_SECONDS: f64 = 0.05;
 /// `RETIRE_RELEASE_SECONDS`: a retired singer (a voice swap, its node deleted) rings out first.
@@ -239,6 +242,7 @@ struct Probe {
     node: String,
     analyser: String,
     slot: u32,
+    frames: Frames,
 }
 
 /// `SingerRec`.
@@ -261,6 +265,7 @@ struct Rec {
     line_end: f64,
     was_busy: bool,
     ipa: String,
+    frame: Option<Frame>,
 }
 
 /// `dict`, `dictLoading`: the pronouncing dictionary's import (it never fails here).
@@ -272,8 +277,11 @@ enum Dict {
     Loaded,
 }
 
-/// `SingerReadout` (no frame: the probe's aren't read).
+/// `SingerReadout`.
+#[derive(Default)]
 pub struct SingerReadout {
+    /// The mouth as it's heard; the last one once the probe is gone.
+    pub frame: Option<Frame>,
     pub busy: bool,
     pub done: bool,
     pub ipa: String,
@@ -634,7 +642,7 @@ impl Singers {
         net.audio_connect(&node, "destination", 0, 0);
         let rec = &mut self.recs[id];
         Self::param(m, net, rec.singer.as_mut().expect("checked"), "probe", f64::from(slot));
-        rec.probe = Some(Probe { node, analyser, slot });
+        rec.probe = Some(Probe { node, analyser, slot, frames: Frames::default() });
         rec.probe_error = None;
     }
 
@@ -816,6 +824,7 @@ impl Singers {
                     line_end: 0.0,
                     was_busy: false,
                     ipa: String::new(),
+                    frame: None,
                 },
             );
             self.count(m);
@@ -864,13 +873,16 @@ impl Singers {
     pub fn read(&mut self, m: &Manager, net: &mut dyn Net, id: &str) -> SingerReadout {
         let live = self.current_handle(m).is_some();
         let Some(rec) = self.recs.get_mut(id) else {
-            return SingerReadout { busy: false, done: false, ipa: String::new() };
+            return SingerReadout::default();
         };
         let now = if live { net.audio_time() } else { 0.0 };
         let busy = rec.line_end > 0.0 && now < rec.line_end;
         let done = rec.was_busy && !busy;
         rec.was_busy = busy;
-        SingerReadout { busy, done, ipa: rec.ipa.clone() }
+        if let Some(p) = rec.probe.as_mut() {
+            rec.frame = p.frames.heard(net, &p.node).or(rec.frame);
+        }
+        SingerReadout { frame: rec.frame, busy, done, ipa: rec.ipa.clone() }
     }
 
     /// The node's singer's channel (`rec?.singer?.instrument`), for `routeSinger`.
@@ -881,7 +893,7 @@ impl Singers {
     /// What landed as the node returns: the plugin each record asked for (`kickLoad`'s then,
     /// in the order asked), then the dictionary's import (`ensureDictionary`'s finally).
     pub fn land(&mut self, m: &mut Manager, net: &mut dyn Net) {
-        if m.has_kernel() {
+        if m.has_kernel() && self.recs.values().any(|r| r.loading) && net.audio_module(PLUGIN) == Ok(true) {
             let loading: Vec<String> = self.recs.iter().filter(|(_, r)| r.loading).map(|(k, _)| k.clone()).collect();
             for id in loading {
                 let rec = &mut self.recs[&id];

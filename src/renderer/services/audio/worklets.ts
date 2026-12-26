@@ -4,7 +4,14 @@
  * and ignores every later URL, so only the first of our worklets would ever register (the rest
  * then fail with NotSupportedError). Loaded once per audio context and processor name.
  */
-import type * as Tone from 'tone'
+import * as Tone from 'tone'
+
+/** One of LATCH's own worklets: its processor's name, its module's source, and how its node is made. */
+export interface LatchWorklet {
+  readonly processor: string
+  readonly source: string
+  readonly options: AudioWorkletNodeOptions
+}
 
 const loaded = new WeakMap<object, Map<string, Promise<void>>>()
 
@@ -17,7 +24,7 @@ export function isAudioSource(v: unknown): v is Tone.ToneAudioNode {
   return typeof v === 'object' && v !== null && typeof (v as { connect?: unknown }).connect === 'function'
 }
 
-export function loadWorkletModule(ctx: Tone.BaseContext, name: string, source: string): Promise<void> {
+export function loadWorklet(ctx: Tone.BaseContext, { processor: name, source }: LatchWorklet): Promise<void> {
   const raw = ctx.rawContext as unknown as { audioWorklet?: { addModule(url: string): Promise<void> } }
   if (!raw.audioWorklet) return Promise.reject(new Error('AudioWorklet is not available here'))
   let byName = loaded.get(raw)
@@ -29,4 +36,14 @@ export function loadWorkletModule(ctx: Tone.BaseContext, name: string, source: s
   byName.set(name, p)
   p.catch(() => byName!.delete(name)) // let a later call try again
   return p
+}
+
+/** Why a worklet couldn't be loaded or made, for the person: most often nothing has started the audio yet. */
+export function audioFailure(e: unknown): string {
+  return /AudioWorklet|addModule|context/i.test(String(e)) || Tone.getContext().state !== 'running' ? "audio hasn't started: play something first" : String((e as Error)?.message ?? e)
+}
+
+/** The worklet's node, once its module is loaded. */
+export function makeWorklet(ctx: Tone.BaseContext, worklet: LatchWorklet, processorOptions?: Record<string, unknown>): AudioWorkletNode {
+  return ctx.createAudioWorkletNode(worklet.processor, processorOptions ? { ...worklet.options, processorOptions } : worklet.options)
 }

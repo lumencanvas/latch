@@ -17,7 +17,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { NodeSpec } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { runNode, freshNodeState, onCore, type RunNodeOptions } from '../../helpers/testNode'
+import { runNode, freshNodeState, onCore, settleCore, type RunNodeOptions } from '../../helpers/testNode'
 import { type FakeNet, installFakeNet, settle } from '../../helpers/fakeNet'
 import { landWorkletModules } from '../../helpers/fakeAudio'
 import { clearAllOverrides } from '@/engine/overrides'
@@ -610,6 +610,7 @@ describe.skipIf(!recorder)('vector grid', () => {
     const spec = WORKLET_NODES.has(id) || MODEL_NODES.has(id) ? { ...loaded, executor: async (ctx: Parameters<typeof loaded.executor>[0]) => {
       const out = await loaded.executor(ctx)
       if (WORKLET_NODES.has(id)) await landWorkletModules()
+      settleCore()
       await settle()
       return out
     } } : loaded

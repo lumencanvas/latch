@@ -21,5 +21,7 @@ export function kindOf(v: unknown): string {
   if (is('ImageBitmap', v)) return 'bitmap'
   if (is('VideoFrame', v)) return 'frame'
   if (is('BluetoothDevice', v)) return 'ble-device'
+  // Tone's nodes, the browser's and their wrappers have no class in common: what connects is a sound.
+  if (['connect', 'disconnect'].every((m) => typeof (v as Record<string, unknown>)[m] === 'function')) return 'audio'
   return 'js'
 }

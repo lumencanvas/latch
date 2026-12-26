@@ -1,6 +1,6 @@
 //! The asset library, downloads and `blob:` URLs (`host/files.ts`).
 
-use super::js::get;
+use super::js::{get, text};
 use js_sys::Uint8Array;
 use latch_core::net::Ticket;
 use wasm_bindgen::prelude::*;
@@ -13,6 +13,10 @@ extern "C" {
     fn js_asset_ask(this: &FilesHost, id: &str) -> f64;
     #[wasm_bindgen(method, js_name = assetTake)]
     fn js_asset_take(this: &FilesHost, ticket: f64) -> JsValue;
+    #[wasm_bindgen(method, js_name = assetAdd)]
+    fn js_asset_add(this: &FilesHost, name: &str, mime: &str, bytes: Uint8Array) -> f64;
+    #[wasm_bindgen(method, js_name = takeAdded)]
+    fn js_take_added(this: &FilesHost, ticket: f64) -> JsValue;
     #[wasm_bindgen(method, js_name = save)]
     fn js_save(this: &FilesHost, name: &str, bytes: Uint8Array);
     #[wasm_bindgen(method, js_name = objectUrl)]
@@ -29,6 +33,15 @@ impl FilesHost {
     pub fn asset_answer(&self, ticket: Ticket) -> Option<Option<String>> {
         let answer = self.js_asset_take(ticket as f64);
         answer.is_object().then(|| get(&answer, "url").as_string())
+    }
+
+    pub fn asset_add(&self, name: &str, mime: &str, bytes: &[u8]) -> Ticket {
+        self.js_asset_add(name, mime, Uint8Array::from(bytes)) as Ticket
+    }
+
+    pub fn asset_added(&self, ticket: Ticket) -> Option<Result<String, String>> {
+        let answer = self.js_take_added(ticket as f64);
+        answer.is_object().then(|| get(&answer, "failed").as_string().map_or_else(|| Ok(text(&answer, "id")), Err))
     }
 
     pub fn save(&self, name: &str, bytes: &[u8]) {

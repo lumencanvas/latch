@@ -11,7 +11,7 @@
 
 use super::song::Take;
 use super::{Listener, Message, io};
-use latch_core::net::{NO_LIBRARY, Net};
+use latch_core::net::{NO_LIBRARY, Net, Ticket};
 use latch_core::registry::Ported;
 use latch_core::{Ctx, Node, NodeError, Outputs};
 use latch_nodes_pure::files::file_name_for;
@@ -63,6 +63,13 @@ struct Written {
     settings: Settings,
 }
 
+/// A take on its way into the library: its name, and what else was done with it.
+struct Adding {
+    ticket: Ticket,
+    name: String,
+    done: Vec<&'static str>,
+}
+
 /// `isHigh`.
 fn is_high(v: Option<&Value>) -> bool {
     matches!(v, Some(Value::Bool(true))) || matches!(v, Some(Value::Num(n)) if *n > 0.0)
@@ -76,6 +83,7 @@ pub struct MidiFileRecorder {
     take: Option<Take>,
     /// The take Stop ended this frame, written after it.
     written: Option<Written>,
+    adding: Vec<Adding>,
     last_name: String,
     done_next: bool,
     status: String,
@@ -97,6 +105,7 @@ impl Default for MidiFileRecorder {
             listener: None,
             take: None,
             written: None,
+            adding: Vec::new(),
             last_name: String::new(),
             done_next: false,
             status: "ready".into(),
@@ -144,13 +153,9 @@ impl MidiFileRecorder {
 
     /// `finish` after its `await`: downloaded, added to the library, or kept for Save.
     fn hand_over(&mut self, w: Written, mut net: Option<&mut dyn Net>) {
-        self.done_next = true;
         let bytes = match w.file {
             Ok(b) => b,
-            Err(e) => {
-                self.status = format!("failed: {e}");
-                return;
-            }
+            Err(e) => return self.failed(&e),
         };
         self.last_name = w.name.clone();
         let mut done = Vec::new();
@@ -161,26 +166,48 @@ impl MidiFileRecorder {
             done.push("saved");
         }
         if w.settings.to_assets {
-            let added = match net {
-                Some(n) => n.asset_add(&w.name, "audio/midi", &bytes),
-                None => Err(NO_LIBRARY.into()),
-            };
-            if let Err(e) = added {
-                self.status = format!("failed: {e}");
-                return;
-            }
-            done.push("added to assets");
+            let Some(n) = net else { return self.failed(NO_LIBRARY) };
+            let ticket = n.asset_add(&w.name, "audio/midi", &bytes);
+            self.adding.push(Adding { ticket, name: w.name, done });
+            return self.land_added(n);
         }
+        self.finished(&w.name, &done);
+    }
+
+    /// The takes the library has now, or wouldn't have.
+    fn land_added(&mut self, net: &mut dyn Net) {
+        for mut a in std::mem::take(&mut self.adding) {
+            match net.asset_added(a.ticket) {
+                None => self.adding.push(a),
+                Some(Ok(_)) => {
+                    a.done.push("added to assets");
+                    self.finished(&a.name, &a.done);
+                }
+                Some(Err(e)) => self.failed(&e),
+            }
+        }
+    }
+
+    fn finished(&mut self, name: &str, done: &[&str]) {
         self.status = if done.is_empty() {
-            format!("recorded {}: press Save", w.name)
+            format!("recorded {name}: press Save")
         } else {
-            format!("{}: {}", w.name, done.join(", "))
+            format!("{name}: {}", done.join(", "))
         };
+        self.done_next = true;
+    }
+
+    fn failed(&mut self, message: &str) {
+        self.status = format!("failed: {message}");
+        self.done_next = true;
     }
 }
 
 impl Node for MidiFileRecorder {
     fn run(&mut self, ctx: &mut Ctx<'_>) -> Result<Outputs, NodeError> {
+        if let Some(net) = ctx.net() {
+            self.land_added(net);
+        }
         // The take Stop ended last frame, written since.
         if let Some(w) = self.written.take() {
             self.hand_over(w, ctx.net());

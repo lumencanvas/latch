@@ -46,6 +46,9 @@ export interface RunNodeOptions {
   hooks?: boolean
 }
 
+/** What the AI answers landing before `nodeId`'s next frame read in the recording being compared with. */
+export const recordedLanding = (type: string, nodeId: string) => vectors()?.landing(type, nodeId)
+
 /** Clock readings and `Math.random` draws, in order. */
 export interface Readings {
   draws: number[]
@@ -88,6 +91,8 @@ interface VectorRecorderHook {
   watch<T>(fn: () => T | Promise<T>, given?: Readings): Promise<({ value: T } | { error: unknown }) & Readings>
   /** What this frame read in the recording being compared with, past `skip`. */
   recorded(nodeType: string, nodeId: string, skip?: Readings): Readings | undefined
+  /** What the AI answers that landed before it read of the clocks. */
+  landing(nodeType: string, nodeId: string): { perfNow: number[]; dateNow?: number[] } | undefined
   /** The inputs written before the call, when one is a three.js object (the node may change it). */
   encodeInputs(nodeType: string, nodeId: string, inputs: Record<string, unknown> | undefined): EncodedInputsHook | undefined
   record(nodeType: string, nodeId: string, run: {

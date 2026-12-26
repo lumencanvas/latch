@@ -148,13 +148,13 @@ fn mark_held(v: &Value, handles: &mut HashMap<u32, Named>, now: u64, looked: &mu
     }
 }
 
-/// Everything kept let go (Stop).
+/// Everything kept let go (Stop). A handle a node still has after it (a recording finishing) names
+/// its object for as long as the page has it.
 pub fn reset() {
     BRIDGE.with_borrow_mut(|b| {
         b.kept.clear();
         b.made = WeakMap::new();
-        b.handles.clear();
-        b.numbered = WeakMap::new();
+        b.handles.values_mut().for_each(|h| h.held = None);
     });
 }
 

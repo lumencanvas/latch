@@ -8,8 +8,8 @@ import { aiInference as ai } from '@/services/ai/AIInference'
 import { clearModelNeed, reportModelNeed } from '@/services/ai/modelNeeds'
 import { Tickets } from './tickets'
 
-/** What a run came to, and when it landed (`performance.now()`): between frames. */
-type Answer = ({ value: unknown } | { failed: string }) & { landed: number }
+/** What a run came to, and when it landed (`performance.now()` and `Date.now()`): between frames. */
+type Answer = ({ value: unknown } | { failed: string }) & { landed: number; on: number }
 type Report = (percent: number) => void
 /** The worker's `method` with the arguments the Rust nodes give it, for a model ('': the task's own). */
 type Method = (args: unknown[], model: string | undefined, report: Report) => Promise<unknown>
@@ -52,16 +52,16 @@ export class AiHost {
   private detecting: Array<[ticket: number, percent: number]> = []
   private readonly aborts = new Map<number, AbortController>()
   /** When the answer last taken landed. */
-  private landed: number | undefined
+  private landed: { landed: number; on: number } | undefined
 
   private run(work: (report: Report) => Promise<unknown>, onReport = (ticket: number, percent: number): void => void this.reports.set(ticket, percent)): number {
     let ticket = 0
     const answer = (async (): Promise<Answer> => {
       try {
         const value = plain(await work((percent) => onReport(ticket, percent)))
-        return { value, landed: performance.now() }
+        return { value, landed: performance.now(), on: Date.now() }
       } catch (e) {
-        return { failed: e instanceof Error ? e.message : String(e), landed: performance.now() }
+        return { failed: e instanceof Error ? e.message : String(e), landed: performance.now(), on: Date.now() }
       } finally {
         this.reports.delete(ticket)
         this.aborts.delete(ticket)
@@ -73,13 +73,18 @@ export class AiHost {
 
   take(ticket: number): Answer | undefined {
     const answer = this.answers.take(ticket)
-    if (answer) this.landed = answer.landed
+    if (answer) this.landed = answer
     return answer
   }
 
   /** When the answer just taken landed: a node times its run by it, not by the frame it looks in. */
   takenLanded(): number | undefined {
-    return this.landed
+    return this.landed?.landed
+  }
+
+  /** The same moment by the calendar (a file named by it). */
+  takenOn(): number | undefined {
+    return this.landed?.on
   }
 
   takeReport(ticket: number): number | undefined {

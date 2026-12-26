@@ -8,11 +8,9 @@ export class FetchHost {
   private readonly answers = new Tickets<Fetched>()
   private readonly live = new Map<number, AbortController>()
 
-  /** `file`: one of three's loaders asks (FileLoader), which makes a `Request` of it. */
-  send(url: string, init: RequestInit, timeout: unknown, file: boolean): number {
+  send(url: string, init: RequestInit, timeout: unknown): number {
     const controller = new AbortController()
-    const given = { ...init, signal: controller.signal }
-    const ticket = this.answers.start(this.answer(() => (file ? fetch(new Request(url, given)) : fetch(url, given)), controller, timeout))
+    const ticket = this.answers.start(this.answer(() => fetch(url, { ...init, signal: controller.signal }), controller, timeout))
     this.live.set(ticket, controller)
     return ticket
   }

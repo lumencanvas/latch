@@ -122,9 +122,14 @@ pub trait Net: Send {
         Some(None)
     }
     /// `assetStorageManager.uploadAsset(file)`: a new file in the library, named `name`, of type
-    /// `mime`. Its id, or the message it failed with. A host with no library has nowhere to put it.
-    fn asset_add(&mut self, _name: &str, _mime: &str, _bytes: &[u8]) -> Result<String, String> {
-        Err(NO_LIBRARY.into())
+    /// `mime`, put there in the background; [`Net::asset_added`] says how it went.
+    fn asset_add(&mut self, _name: &str, _mime: &str, _bytes: &[u8]) -> Ticket {
+        0
+    }
+    /// What adding file `ticket` came to, once: its id, or the message it failed with. A host with
+    /// no library has nowhere to put it.
+    fn asset_added(&mut self, _ticket: Ticket) -> Option<Result<String, String>> {
+        Some(Err(NO_LIBRARY.into()))
     }
 
     // ── Downloads (services/capture/recorder.ts `saveFile`) ─────────────────────────────────────
@@ -382,6 +387,12 @@ pub trait Net: Send {
         false
     }
 
+    /// What a call of the host's threw since this was last asked, where the TypeScript executor
+    /// making the same call would have thrown it: the node that ran then fails with it.
+    fn fault(&mut self) -> Option<String> {
+        None
+    }
+
     /// The engine is about to run the frame at `now_ms`, its `performance.now()` reading: what a
     /// MIDI send's `at` is measured against.
     fn frame(&mut self, _now_ms: f64) {}
@@ -411,6 +422,14 @@ pub trait Net: Send {
     /// `output.send(bytes, at)` on the plugged-in output `id`; `at` on the `performance.now()`
     /// clock.
     fn midi_send(&mut self, _id: &str, _bytes: &[u8], _at: Option<f64>) {}
+    /// Whether a worklet node of `processor`, bellows' `kernel` (`bellows-kernel`) or its voice
+    /// (`bellows-voice`) can be made yet, or why not. Asking loads its module, which a browser does
+    /// off the frame; ask as the node wants it, then again after the frame ([`Node::after_frame`]).
+    ///
+    /// [`Node::after_frame`]: crate::Node::after_frame
+    fn audio_module(&mut self, _processor: &str) -> Result<bool, String> {
+        Ok(true)
+    }
     /// Audio (N6, docs/agents/plans/N6_AUDIO_2026-12-17.md): a node of LATCH's audio graph made,
     /// as tests/helpers/fakeAudio.ts logs it. `kind` is Tone's `Gain` (`arg` its gain) or
     /// `Signal` (its value), the context's `gain` or `analyser`, bellows' `kernel` (`arg` its
@@ -454,6 +473,14 @@ pub trait Net: Send {
     fn audio_time(&mut self) -> f64 {
         0.0
     }
+    /// The time on that clock of the sound coming out of the speakers now (`getOutputTimestamp`):
+    /// a little behind it.
+    fn audio_heard_time(&mut self) -> f64 {
+        self.audio_time()
+    }
+    /// The mouth behind a bellows voice's output `audio` (an `ArticulatorFrame`), for a Lip Sync
+    /// that runs outside the core.
+    fn voice_mouth(&mut self, _audio: &str, _frame: &Value) {}
     /// The audio context's sample rate, Hz.
     fn audio_sample_rate(&mut self) -> f64 {
         48000.0
@@ -504,10 +531,14 @@ pub trait Net: Send {
         false
     }
     /// `audioManager.requestMicrophoneAccess()`: the microphone (re)opened, as a new source node
-    /// (the open one closed first); its name, or the error's name when it can't be (refused, none
-    /// there, no audio).
-    fn mic_request(&mut self) -> Result<String, String> {
-        Err("NotSupportedError".into())
+    /// (the open one closed first). [`Net::mic_opened`] says how it went.
+    fn mic_request(&mut self) -> Ticket {
+        0
+    }
+    /// Request `ticket`'s answer, once it's there: [`Net::mic_source`] is it, or the error's name
+    /// when it can't be (refused, none there, no audio).
+    fn mic_opened(&mut self, _ticket: Ticket) -> Option<Result<(), String>> {
+        Some(Err("NotSupportedError".into()))
     }
     /// `audioManager.microphoneSource`: the microphone's node, started or not (a refused one stays
     /// until the next request).

@@ -230,9 +230,18 @@ impl Core {
         bridge::reset();
     }
 
+    /// A frame begins; what the page answered since the last one lands first.
     pub fn begin(&mut self, now: f64) -> Result<(), JsError> {
+        self.settle();
         self.engine()?.begin_frame(now);
         Ok(())
+    }
+
+    /// What the page answered since the last frame lands now ([`Engine::after_frame`]).
+    pub fn settle(&mut self) {
+        if let Some(e) = self.engine.as_mut() {
+            e.after_frame();
+        }
     }
 
     /// Stop the frame at a node of the core's that is waiting on the page, to run it again

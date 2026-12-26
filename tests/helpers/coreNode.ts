@@ -17,18 +17,21 @@ import path from 'node:path'
 import type { NodeSpec } from '@/engine/defineNode'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
 import type { CoreModule, NodeRequest, NodeRunner } from '@/engine/hybrid/core'
+import type { PageHost } from '@/engine/hybrid/host'
 import type { CoreHook } from './testNode'
 
 const WASM = path.resolve('src/renderer/engine/hybrid/pkg/core_bg.wasm')
 /** Marks a spec whose executor is the core's (a story's wrapper copies it along). */
 const ON_CORE = Symbol('latch.onCore')
+/** What plays on bellows' kernel, which the recordings have up as the first node's run ends. */
+const BELLOWS = /^(bellows-|synth$|poly-voice$|sfz-instrument$)/
 
 export function installCoreNodes(): void {
   const only = process.env.LATCH_CORE_NODES?.split(',').map((s) => s.trim())
   let mod: CoreModule | null = null
   let types: ReadonlySet<string> = new Set()
   let runner: NodeRunner | null = null
-  let host: { frame(): void; stop(): void } | null = null
+  let host: PageHost | null = null
   let hooked = false
   let now = 0
   /** The node that ran last, in the flow it was in: Stop keeps what outlives it there. */
@@ -57,6 +60,9 @@ export function installCoreNodes(): void {
   }
 
   function stop(): void {
+    // A story stops at its next frame's time: what is due by then fires first.
+    now = Math.max(now, (host?.audio.time() ?? 0) * 1000)
+    runner?.frameStart(now)
     runner?.stop(now, last?.flow, last?.node)
     host?.stop()
   }
@@ -70,6 +76,7 @@ export function installCoreNodes(): void {
 
   async function run(type: string, ctx: ExecutionContext): Promise<Map<string, unknown>> {
     const core = await start()
+    if (host && BELLOWS.test(type)) for (const m of ['bellows-kernel', 'bellows-voice']) if (host.audio.worklets.ready(m) !== true) await host.audio.worklets.load(m)
     const [{ pendingPresses, takePress }, { flowOfNode }, errors] = await Promise.all([
       import('@/engine/nodePresses'),
       import('@/services/flowOfNode'),
@@ -128,6 +135,7 @@ export function installCoreNodes(): void {
     fresh: () => {
       runner?.free()
       runner = host = null
+      now = 0
     },
   }
   ;(globalThis as { __latchCore?: CoreHook }).__latchCore = hook

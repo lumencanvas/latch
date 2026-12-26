@@ -45,6 +45,8 @@ struct Settings {
 struct Work {
     job: Job,
     settings: Settings,
+    /// The .mid being added to the library: the last step.
+    adding: Option<Ticket>,
 }
 
 /// `A2MState`.
@@ -87,12 +89,23 @@ impl State {
         self.error.clear();
         self.progress = 0.0;
         self.status = "Reading the recording".into();
-        self.work = Some(Work { job: Job::start(net, source, RATE), settings });
+        self.work = Some(Work { job: Job::start(net, source, RATE), settings, adding: None });
     }
 
-    /// The work as far as its answers go; the worker's answer only at the run (`zone`).
+    /// The work as far as its answers go; the worker's and the library's only at the run (`zone`).
     fn pump(&mut self, net: &mut dyn Net, zone: Option<&TimeZone>) {
         let Some(mut work) = self.work.take() else { return };
+        if let Some(t) = work.adding {
+            match zone.and_then(|_| net.asset_added(t)) {
+                None => self.work = Some(work),
+                Some(Ok(id)) => {
+                    self.file = id;
+                    self.finish(net, &work.settings);
+                }
+                Some(Err(m)) => self.failed(&m),
+            }
+            return;
+        }
         let Some(ended) = work.job.pump(net, zone.is_some()) else {
             self.work = Some(work);
             return;
@@ -109,13 +122,24 @@ impl State {
             },
             Ended::Answered(answer) => {
                 let zone = zone.expect("taken only at the run");
-                answer.and_then(|a| self.write(net, &a, &work.settings, zone))
+                answer.and_then(|a| self.write(net, &a, &work.settings, zone)).map(|adding| {
+                    if adding.is_some() {
+                        self.work = Some(Work { adding, ..work });
+                    }
+                })
             }
         };
         if let Err(m) = result {
-            self.error = format!("Couldn't convert it: {m}");
-            self.status.clear();
+            self.failed(&m);
+        } else if self.work.is_some() {
+            // A library that has it already says so now.
+            self.pump(net, zone);
         }
+    }
+
+    fn failed(&mut self, message: &str) {
+        self.error = format!("Couldn't convert it: {message}");
+        self.status.clear();
     }
 
     /// The rest of `decodeMono` (each channel's share added in turn, as the app's `Float32Array`
@@ -143,23 +167,39 @@ impl State {
         Ok(t)
     }
 
-    /// `convert` after the worker's answer: the notes out, the .mid named, added and/or saved.
-    fn write(&mut self, net: &mut dyn Net, answer: &Value, c: &Settings, zone: &TimeZone) -> Result<(), String> {
+    /// `convert` after the worker's answer: the notes out, the .mid named, then added to the
+    /// library (the ticket to wait for) or finished with.
+    fn write(
+        &mut self,
+        net: &mut dyn Net,
+        answer: &Value,
+        c: &Settings,
+        zone: &TimeZone,
+    ) -> Result<Option<Ticket>, String> {
         self.notes = Value::array(items(field(answer, "notes"))?);
         self.drums = Value::array(items(field(answer, "drums"))?);
         self.bpm = js_round(to_number(field(answer, "bpm").unwrap_or(&Value::Undefined)) * 10.0) / 10.0;
         let template = if c.name.is_empty() { "audio-to-midi" } else { &c.name };
         let name = file_name_for(template, "mid", net.ai_date_between_frames(), zone);
         let bytes = midi_bytes(field(answer, "midi"))?;
-        self.last = Some((name.clone(), bytes.clone()));
-        let mut did = Vec::new();
         self.file.clear();
+        let adding = c.to_assets.then(|| net.asset_add(&name, "audio/midi", &bytes));
+        self.last = Some((name, bytes));
+        if adding.is_none() {
+            self.finish(net, c);
+        }
+        Ok(adding)
+    }
+
+    /// The rest of `convert`: the .mid downloaded, and what came of it said.
+    fn finish(&mut self, net: &mut dyn Net, c: &Settings) {
+        let Some((name, bytes)) = &self.last else { return };
+        let mut did = Vec::new();
         if c.to_assets {
-            self.file = net.asset_add(&name, "audio/midi", &bytes)?;
             did.push("added to your files");
         }
         if c.auto_download {
-            net.save_file(&name, &bytes);
+            net.save_file(name, bytes);
             did.push("saved");
         }
         let count = |v: &Value, what: &str| match v {
@@ -180,7 +220,6 @@ impl State {
         self.status = format!("{found} at {} BPM{then}", number_to_string(self.bpm));
         self.progress = 1.0;
         self.done = true;
-        Ok(())
     }
 }
 
@@ -243,7 +282,7 @@ pub struct Conversions {
 impl Conversions {
     /// The state's dispose (`job++`, the .mid let go of): its work goes on unowned.
     fn forget(&mut self, st: State) {
-        self.orphans.extend(st.work);
+        self.orphans.extend(st.work.filter(|w| w.adding.is_none()));
     }
 
     fn pump_orphans(&mut self, net: &mut dyn Net) {

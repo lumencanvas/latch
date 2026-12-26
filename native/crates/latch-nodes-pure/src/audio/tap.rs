@@ -98,37 +98,49 @@ pub(super) fn rewire(net: &mut dyn Net, current: &mut Option<String>, value: &Va
 struct Slot<A> {
     made: Option<(Tap, A)>,
     asked: Option<fn(f64) -> A>,
+    /// Why there's no tap (`slot.error`).
+    error: Option<String>,
 }
 
 impl<A> Default for Slot<A> {
     fn default() -> Self {
-        Slot { made: None, asked: None }
+        Slot { made: None, asked: None, error: None }
     }
 }
 
 impl<A> Slot<A> {
     /// `ensureTapped(slot, make)` before the tap is made: its retry check reads
-    /// `performance.now()` (against a retry time of 0, the host never failing), and the tap is
-    /// asked for (none without audio).
+    /// `performance.now()` (against a retry time the host keeps), and the tap is asked for (none
+    /// without audio).
     fn start(&mut self, ctx: &mut Ctx<'_>, make: fn(f64) -> A) {
         ctx.performance_now();
-        if ctx.net().is_some() {
+        if let Some(net) = ctx.net() {
             self.asked = Some(make);
+            if let Err(e) = net.audio_module(PROCESSOR) {
+                self.error = Some(e);
+            }
         }
     }
 
-    /// After the frame: the tap asked for, and its analyser, made.
+    /// After the frame: the tap asked for, and its analyser, made once its worklet is loaded.
     fn land(&mut self, net: &mut dyn Net) {
-        if let Some(make) = self.asked.take() {
+        if let Some(make) = self.asked.take_if(|_| net.audio_module(PROCESSOR) == Ok(true)) {
+            self.error = None;
             let tap = Tap::new(net);
             let a = make(tap.sample_rate);
             self.made = Some((tap, a));
         }
     }
 
+    /// The node's `_error`.
+    fn error(&self) -> Value {
+        self.error.clone().map_or(Value::Null, Value::Str)
+    }
+
     /// `disposeTapSlot`.
     fn dispose(&mut self, net: &mut dyn Net) {
         self.asked = None;
+        self.error = None;
         if let Some((tap, _)) = self.made.take() {
             tap.dispose(net);
         }
@@ -165,7 +177,7 @@ impl Node for LoudnessNode {
             ("shortTerm", Value::Num(short_term)),
             ("integrated", Value::Num(integrated)),
             ("truePeak", Value::Num(true_peak)),
-            ("_error", Value::Null),
+            ("_error", self.0.error()),
         ]))
     }
 
@@ -209,7 +221,7 @@ impl Node for KeyDetect {
             ("scale", Value::Str(scale.into())),
             ("confidence", Value::Num(confidence)),
             ("keyNumber", Value::Num(number)),
-            ("_error", Value::Null),
+            ("_error", self.0.error()),
         ]))
     }
 
@@ -257,7 +269,7 @@ impl Node for AudioFeatures {
             ("onset", Value::Num(if onset { TRIGGER } else { 0.0 })),
             ("onsetStrength", strength),
             ("mfcc", mfcc),
-            ("_error", Value::Null),
+            ("_error", self.0.error()),
         ]))
     }
 

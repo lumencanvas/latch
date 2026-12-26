@@ -28,6 +28,8 @@ const RETIRE_RELEASE_SECONDS: f64 = 2.0;
 const PARAM_RAMP_SECONDS: f64 = 0.03;
 /// `MAX_PENDING_NOTES`.
 const MAX_PENDING_NOTES: usize = 16;
+/// The kernel's worklet.
+const KERNEL: &str = "bellows-kernel";
 /// `DIRECT_PORTS`: direct outputs and inputs asked of the kernel.
 const DIRECT_PORTS: u32 = 16;
 /// `SILENT_OUTPUT`: an unwired channel plays here, connected to nothing.
@@ -214,7 +216,7 @@ impl Manager {
         let kernel = net.audio_new(
             "kernel",
             &obj([
-                ("processor", Value::from("bellows-kernel")),
+                ("processor", Value::from(KERNEL)),
                 ("numberOfInputs", num(DIRECT_PORTS)),
                 ("numberOfOutputs", num(1 + DIRECT_PORTS)),
                 ("outputs", num(DIRECT_PORTS)),
@@ -478,11 +480,13 @@ impl Manager {
         self.waiting.push(waiter);
     }
 
-    /// The boot asked for this frame lands: the kernel is up, and what waited on it goes on.
+    /// The boot asked for lands, this frame or once its worklet is loaded: the kernel is up, and
+    /// what waited on it goes on.
     pub fn land_boot(&mut self, net: &mut dyn Net) {
-        if !std::mem::take(&mut self.boot_asked) {
+        if !self.boot_asked || (self.instance.is_none() && net.audio_module(KERNEL) != Ok(true)) {
             return;
         }
+        self.boot_asked = false;
         if self.instance.is_none() {
             self.boot(net);
         }

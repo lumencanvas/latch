@@ -53,8 +53,8 @@ interface FrameRun {
 export class HybridEngine extends ExecutionEngine {
   private mod: CoreModule | null = null
   private core: Core | null = null
-  /** The page's services, for the core's nodes. */
-  private readonly host = new PageHost((flow) => this.flowInApp(flow))
+  /** The page's services, for the Rust nodes. */
+  readonly host = new PageHost((flow) => this.flowInApp(flow))
   /** Which flow the core's running one is. */
   private runningFlow: string | null = null
   /** The types the core runs itself: all it has, less those chosen to run in TypeScript. */
@@ -125,6 +125,11 @@ export class HybridEngine extends ExecutionEngine {
     this.loaded = null
     this.pendingDoc = null
     engineInUse.value = 'ts'
+  }
+
+  /** What the page answered since the last frame lands now, not as the next one begins (a replay). */
+  settle(): void {
+    this.core?.settle()
   }
 
   /** Let the core go (a test's engine; the app's lives as long as the page). */

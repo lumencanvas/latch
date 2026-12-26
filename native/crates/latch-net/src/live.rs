@@ -262,6 +262,8 @@ pub struct LiveNet {
     decks: crate::live_hid::LiveHid,
     #[cfg(feature = "camera")]
     cameras: crate::live_camera::Cameras,
+    /// How the last microphone request went, until it's asked for.
+    mic_answer: Option<Result<(), String>>,
     #[cfg(feature = "screen")]
     screens: crate::live_screen::Screens,
     geo: crate::live_geo::Geo,
@@ -317,6 +319,7 @@ pub struct LiveNet {
     picks: HashMap<String, std::path::PathBuf>,
     /// Each library ask, answered as asked and taken by the next poll.
     asset_answers: Tickets<Option<String>>,
+    assets_added: Tickets<Result<String, String>>,
     /// Cameras opened, until their node takes them.
     cameras_opened: Tickets<Result<latch_core::net::Camera, (String, String)>>,
     /// Each picture loading: its number, and its pixels or failure, filed when decoded.
@@ -349,6 +352,7 @@ impl LiveNet {
             decks: crate::live_hid::LiveHid::default(),
             #[cfg(feature = "camera")]
             cameras: crate::live_camera::Cameras::default(),
+            mic_answer: None,
             #[cfg(feature = "screen")]
             screens: crate::live_screen::Screens::default(),
             geo: crate::live_geo::Geo::default(),
@@ -379,6 +383,7 @@ impl LiveNet {
             downloads: crate::assets::Downloads::default(),
             picks: HashMap::new(),
             asset_answers: Tickets::default(),
+            assets_added: Tickets::default(),
             cameras_opened: Tickets::default(),
             pictures: Tickets::default(),
             pictures_made: 0,
@@ -1360,8 +1365,13 @@ impl Net for LiveNet {
     }
 
     #[cfg(feature = "audio")]
-    fn mic_request(&mut self) -> Result<String, String> {
-        self.audio.mic_request()
+    fn mic_request(&mut self) -> Ticket {
+        self.mic_answer = Some(self.audio.mic_request().map(drop));
+        0
+    }
+
+    fn mic_opened(&mut self, _ticket: Ticket) -> Option<Result<(), String>> {
+        self.mic_answer.take()
     }
 
     #[cfg(feature = "audio")]
@@ -1700,8 +1710,13 @@ impl Net for LiveNet {
     }
 
     /// Into the folder, at once.
-    fn asset_add(&mut self, name: &str, _mime: &str, bytes: &[u8]) -> Result<String, String> {
-        self.assets.add(name, bytes)
+    fn asset_add(&mut self, name: &str, _mime: &str, bytes: &[u8]) -> Ticket {
+        let added = self.assets.add(name, bytes);
+        self.assets_added.add(added)
+    }
+
+    fn asset_added(&mut self, ticket: Ticket) -> Option<Result<String, String>> {
+        self.assets_added.remove(ticket)
     }
 
     fn save_file(&mut self, name: &str, bytes: &[u8]) {

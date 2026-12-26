@@ -7,6 +7,7 @@
 
 pub mod analysis;
 pub mod analyzer;
+mod articulators;
 pub mod audio_code;
 pub mod bellows;
 pub mod clock;
@@ -34,7 +35,7 @@ pub mod worker_job;
 pub mod workstation;
 
 use indexmap::IndexMap;
-use latch_core::net::Net;
+use latch_core::net::{Net, Ticket};
 use latch_core::registry::{Parity, Ported};
 use latch_core::shared::Shared;
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
@@ -100,6 +101,8 @@ pub struct Audio {
     /// Audio Input's `micFailedAt`, the page's: when a microphone request was last refused (ms
     /// since 1970). Stop leaves it.
     mic_failed_at: f64,
+    /// A microphone request not answered yet, whichever node made it.
+    mic_asked: Option<Ticket>,
     /// The Audio Players' `playerState` (disposed after `audioNodes`, before the SVF filters) and
     /// `samplerState` (its own hooks, after the audio graph's and before bellows').
     players: player::Players,
@@ -549,8 +552,7 @@ fn run_line_voice(
         singers.perform_line(m, net, &id, line);
     }
     let read = singers.read(m, net, &id);
-    let ch = singers.channel(&id);
-    let out = m.route_channel(net, &id, ch, wired);
+    let out = route_singer(m, singers, net, &id, wired, &read);
     m.land_boot(net);
     singers.land(m, net);
     Ok(voice_outputs(Some(read), audio_value(out)))
@@ -611,8 +613,7 @@ impl Node for BellowsBeatbox {
         if !pattern.is_empty() && (trigger || (read.done && looping)) {
             singers.perform_line(m, net, &id, line);
         }
-        let ch = singers.channel(&id);
-        let out = m.route_channel(net, &id, ch, wired);
+        let out = route_singer(m, singers, net, &id, wired, &read);
         m.land_boot(net);
         singers.land(m, net);
         Ok(beat_outputs(Some(read), audio_value(out)))
@@ -753,8 +754,7 @@ impl Node for BellowsVocalKeys {
         }
         let read = singers.read(m, net, &id);
         let held = singers.held(&id);
-        let ch = singers.channel(&id);
-        let out = m.route_channel(net, &id, ch, wired);
+        let out = route_singer(m, singers, net, &id, wired, &read);
         m.land_boot(net);
         singers.land(m, net);
         Ok(key_outputs(Some(read), held, &self.last_syllable, self.index, audio_value(out)))
@@ -774,26 +774,44 @@ fn key_outputs(read: Option<singer::SingerReadout>, held: bool, syllable: &str, 
     out
 }
 
-/// `writeVoiceOutputs(out, readSinger(id))`, then the audio: the mouth's outputs at rest, as
-/// nothing the probe hears is read.
+/// `writeVoiceOutputs(out, readSinger(id))`, then the audio: the mouth's outputs at rest until its
+/// probe has heard it.
 fn voice_outputs(read: Option<singer::SingerReadout>, audio: Value) -> Outputs {
-    let read = read.unwrap_or(singer::SingerReadout { busy: false, done: false, ipa: String::new() });
+    let read = read.unwrap_or_default();
+    let level = |name: &str, full: f64| Value::Num(read.frame.map_or(0.0, |f| f.level(name, full)));
+    let position = |name: &str| Value::Num(read.frame.map_or(0.0, |f| f.position(name)));
     outputs([
-        ("jaw", Value::Num(0.0)),
-        ("mouthOpen", Value::Num(0.0)),
-        ("lipRound", Value::Num(0.0)),
-        ("lipWidth", Value::Num(0.0)),
-        ("nasal", Value::Num(0.0)),
-        ("voicing", Value::Num(0.0)),
-        ("tongueX", Value::Num(0.0)),
-        ("tongueY", Value::Num(0.0)),
-        ("phoneme", Value::from("")),
-        ("sounding", Value::Bool(false)),
+        ("jaw", level("jaw", 2.6)),
+        ("mouthOpen", level("lipAperture", 2.0)),
+        ("lipRound", level("lipProtrusion", 1.4)),
+        ("lipWidth", level("lipWidth", 1.0)),
+        ("nasal", level("velum", 1.2)),
+        ("voicing", level("glottal", 1.0)),
+        ("tongueX", position("tongueBodyX")),
+        ("tongueY", position("tongueBodyY")),
+        ("phoneme", Value::Str(read.frame.map_or_else(String::new, |f| f.phoneme()))),
+        ("sounding", Value::Bool(read.busy && read.frame.is_some_and(|f| f.sounding()))),
         ("ipa", Value::Str(read.ipa)),
         ("busy", Value::Bool(read.busy)),
         ("done", Value::Num(if read.done { 1.0 } else { 0.0 })),
         ("audio", audio),
     ])
+}
+
+/// `routeSinger`: the voice's channel down the wire or to the silent output, with its mouth.
+fn route_singer(
+    m: &mut bellows::Manager,
+    singers: &singer::Singers,
+    net: &mut dyn Net,
+    id: &str,
+    wired: bool,
+    read: &singer::SingerReadout,
+) -> Option<String> {
+    let out = m.route_channel(net, id, singers.channel(id), wired);
+    if let (Some(out), Some(frame)) = (&out, read.frame) {
+        net.voice_mouth(out, &frame.to_value());
+    }
+    out
 }
 
 /// A voice node's frame: its config pushed, its notes played (`play`), and its channel routed

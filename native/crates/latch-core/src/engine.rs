@@ -620,8 +620,9 @@ impl Engine {
     }
 
     /// [`Node::after_frame`] on every node, in run order, then the shared modules': what lands
-    /// after `executeFrame`.
-    fn after_frame(&mut self) {
+    /// after `executeFrame`. A host whose answers come between frames has it run again as the next
+    /// begins.
+    pub fn after_frame(&mut self) {
         let order = self.graph.order.clone();
         for i in order {
             if let Some(node) = self.graph.slots[i].state.node.as_mut() {
@@ -629,6 +630,8 @@ impl Engine {
             }
         }
         self.shared.after_frame(self.net.as_mut());
+        // No node's run to fail with it.
+        self.net.fault();
     }
 
     /// The next node of the frame's run order (`executeFrame`'s loop). A write that changes what a
@@ -853,6 +856,8 @@ impl Engine {
             .wired(&self.graph.wired_out[i]);
         let result = node.as_mut().expect("checked above").run(&mut ctx);
         let requests = ctx.take_requests();
+        let fault = self.net.fault();
+        let result = result.and_then(|out| fault.map_or(Ok(out), |e| Err(NodeError::new(e))));
         self.finish(i, result, requests);
     }
 

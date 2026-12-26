@@ -47,68 +47,7 @@ const ON_THE_PAGE: &[&[&str]] = &[
         "transform-3d",
     ],
     // ai
-    &[
-        "image-captioning",
-        "llm",
-        "mediapipe-audio",
-        "speech-recognition",
-        "text-to-speech",
-        "vla",
-    ],
-    // audio
-    &[
-        "audio-analyzer",
-        "audio-bitcrusher",
-        "audio-code",
-        "audio-compressor",
-        "audio-delay",
-        "audio-distortion",
-        "audio-duck",
-        "audio-features",
-        "audio-noise",
-        "audio-output",
-        "audio-player",
-        "audio-to-midi",
-        "beat-detect",
-        "bellows-beatbox",
-        "bellows-delay",
-        "bellows-dynamics",
-        "bellows-eq",
-        "bellows-filter",
-        "bellows-granular",
-        "bellows-instrument",
-        "bellows-modulation",
-        "bellows-mouth-voice",
-        "bellows-reverb",
-        "bellows-saturator",
-        "bellows-singer",
-        "bellows-soundfont",
-        "bellows-speak",
-        "bellows-spectral",
-        "bellows-vocal-keys",
-        "bellows-workstation",
-        "envelope",
-        "envelope-visual",
-        "filter",
-        "gain",
-        "key-detect",
-        "looper",
-        "loudness",
-        "mixer",
-        "mouth-calibrate",
-        "note-pattern",
-        "oscillator",
-        "panner-3d",
-        "parametric-eq",
-        "pitch-detect",
-        "poly-voice",
-        "reverb",
-        "sfz-instrument",
-        "stem-split",
-        "svf-filter",
-        "synth",
-        "wavetable",
-    ],
+    &["image-captioning", "llm", "text-to-speech", "vla"],
     // characters (what drives an avatar reads the Avatar node's own, so they move together)
     &[
         "avatar",
@@ -170,20 +109,14 @@ const ON_THE_PAGE: &[&[&str]] = &[
         "thermal-printer",
         "websocket",
     ],
-    // data
-    &["texture-to-data"],
-    // debug
-    &["equalizer", "oscilloscope"],
     // emulation
     &["emulator"],
     // ffmpeg
     &["ffmpeg-convert", "ffmpeg-extract-frames", "ffmpeg-frames-to-video", "ffmpeg-probe", "ffmpeg-trim"],
     // inputs
-    &["audio-input", "file-open", "screen-capture", "stream-deck", "xr-input"],
+    &["file-open", "screen-capture", "stream-deck", "xr-input"],
     // outputs
     &["dmx-out", "file-save", "record-audio", "record-video"],
-    // visual
-    &["video-player"],
 ];
 
 /// Every ported node in this build.

@@ -34,8 +34,15 @@ impl Node for AudioInput {
         if !live {
             // `micFailedAt`, the page's: a request refused within the last 3 s isn't made again.
             let failed_at = ctx.shared::<Audio>().mic_failed_at;
-            let throttled = ctx.date_now() - failed_at < MIC_RETRY_MS;
-            let granted = !throttled && ctx.shared_net::<Audio>().1.is_some_and(|net| net.mic_request().is_ok());
+            let throttled = ctx.shared::<Audio>().mic_asked.is_none() && ctx.date_now() - failed_at < MIC_RETRY_MS;
+            let mut granted = false;
+            if !throttled && let (state, Some(net), _) = ctx.shared_net::<Audio>() {
+                let ticket = *state.mic_asked.get_or_insert_with(|| net.mic_request());
+                // The person is still being asked.
+                let Some(answer) = net.mic_opened(ticket) else { return Ok(silent(false)) };
+                state.mic_asked = None;
+                granted = answer.is_ok();
+            }
             if !granted {
                 let live = ctx.shared_net::<Audio>().1.is_some_and(|net| net.mic_live());
                 if !live && ctx.date_now() - failed_at >= MIC_RETRY_MS {

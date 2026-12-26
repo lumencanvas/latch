@@ -225,6 +225,9 @@ export interface Readings {
   perfNow: number[]
 }
 
+/** What the AI answers that landed between two frames read of the clocks. */
+type Landing = Extract<NetEvent, { aiLanded: number }>
+
 export interface VectorRecorder {
   wants(nodeType: string): boolean
   /**
@@ -238,6 +241,8 @@ export interface VectorRecorder {
    * must put out the same.
    */
   recorded(nodeType: string, nodeId: string, skip?: Readings): Readings | undefined
+  /** And what the AI answers that landed before that frame read. */
+  landing(nodeType: string, nodeId: string): Landing | undefined
   /**
    * A frame's inputs written before the call, when one holds a three.js object: the node it goes
    * to can change it (transform-3d moves it), and the frame must hold it as it arrived. Other
@@ -283,6 +288,14 @@ export function installVectorRecorder(dir: string): void {
     return cases
   }
 
+  /** The frame about to run, as the earlier recording has it. */
+  const earlierFrame = (type: string, nodeId: string) => {
+    const entry = open.get(nodeId)
+    const cases = byType.get(type) ?? []
+    const [c, f] = entry?.type === type ? [cases.indexOf(entry.c), entry.c.frames.length] : [cases.length, 0]
+    return earlierCases(type)[c]?.frames[f]
+  }
+
   /** The open case for `nodeId`, or a new one if there is none or another type had it. */
   const caseFor = (type: string, nodeId: string) => {
     const state = expect.getState()
@@ -308,16 +321,16 @@ export function installVectorRecorder(dir: string): void {
   const recorder: VectorRecorder = {
     wants,
     recorded(type, nodeId, skip) {
-      if (!like) return undefined
-      const entry = open.get(nodeId)
-      const cases = byType.get(type) ?? []
-      const [c, f] = entry?.type === type ? [cases.indexOf(entry.c), entry.c.frames.length] : [cases.length, 0]
-      const frame = earlierCases(type)[c]?.frames[f]
+      const frame = like ? earlierFrame(type, nodeId) : undefined
       return frame && {
         draws: (frame.random ?? []).slice(skip?.draws.length ?? 0),
         dateNow: (frame.dateNow ?? []).slice(skip?.dateNow.length ?? 0),
         perfNow: (frame.perfNow ?? []).slice(skip?.perfNow.length ?? 0),
       }
+    },
+    landing(type, nodeId) {
+      if (!like) return undefined
+      return earlierFrame(type, nodeId)?.net?.before?.find((e): e is Landing => 'aiLanded' in e)
     },
     async watch(fn, given) {
       const readings: Readings = { draws: [], dateNow: [], perfNow: [] }

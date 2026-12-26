@@ -322,6 +322,11 @@ pub trait Gfx: Send {
     fn texture_pixels(&mut self, _texture: &Value, _width: u32, _height: u32) -> Option<ImageData> {
         None
     }
+    /// `texture` drawn at `width` × `height`, as an `ImageData` of its own (Texture to Data's
+    /// output). `None` from a renderer whose nodes name one by the texture it's of.
+    fn texture_data(&mut self, _texture: &Value, _width: f64, _height: f64) -> Option<Value> {
+        None
+    }
     /// `createDataTexture(pixels, w, h, owner)`: a texture of RGBA8 pixels made on the CPU (LUT
     /// FX's table), top row first, sampled linearly with no mipmaps: its value, or `None` from a
     /// renderer that has none.

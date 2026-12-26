@@ -163,8 +163,12 @@ impl NodeRunner {
             .wired(&wired);
         let got = held.node.run(&mut ctx);
         let requests: Array = ctx.take_requests().iter().map(|r| request_to_js(r, &id)).collect();
+        let fault = self.net.fault();
         held.values = inputs.into_iter().chain(controls).map(|(_, v)| v).collect();
         let outputs = got.map_err(|e| JsError::new(&e.0))?;
+        if let Some(e) = fault {
+            return Err(JsError::new(&e));
+        }
         let o = Object::new();
         set(&o, "outputs", &map_to_js(&outputs));
         set(&o, "requests", &requests);
@@ -179,6 +183,8 @@ impl NodeRunner {
             h.node.after_frame(&mut self.net);
         }
         self.shared.after_frame(&mut self.net);
+        // No node's run to fail with it.
+        self.net.fault();
     }
 
     /// A frame begins `now` ms into the run, before any node: the page's objects nothing holds any
