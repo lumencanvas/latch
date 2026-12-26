@@ -1,16 +1,19 @@
 /**
- * The browser app on the Rust core (docs/agents/plans/BROWSER_CORE_2026-12-24.md), unless the
- * TypeScript engine was chosen with `?engine=ts` (kept in `localStorage['latch.engine']`).
+ * The Rust core as one of the app's engines (docs/agents/plans/BROWSER_CORE_2026-12-24.md), and
+ * the default; `?engine=ts` chooses the TypeScript engine (`engine/engines.ts`).
  */
-import { setEngineFactory } from '../ExecutionEngine'
+import { chosenEngine, installEngine, registerEngine } from '../engines'
 import { HybridEngine } from './HybridEngine'
-import { rustCoreChosen } from './core'
 
 export { HybridEngine } from './HybridEngine'
-export { loadCore, rustCoreChosen } from './core'
-export { engineInUse, coreTypeCount } from './status'
+export { loadCore } from './core'
+export { engineInUse, coreTypes } from './status'
+export { runInTypeScript, typesInTypeScript } from './placement'
 
-/** Make the app's engine the hybrid one unless this page chose the TypeScript engine. Call before anything runs. */
-export function useChosenEngine(): void {
-  if (rustCoreChosen()) setEngineFactory(() => new HybridEngine())
-}
+registerEngine({ id: 'rust', name: 'Rust core', create: () => new HybridEngine() })
+
+/** Whether this page runs on the Rust core: yes, unless another engine was chosen. */
+export const rustCoreChosen = (): boolean => chosenEngine('rust') === 'rust'
+
+/** Make the app's engine the one this page chose. Call before anything runs. */
+export const useChosenEngine = (): void => installEngine('rust')

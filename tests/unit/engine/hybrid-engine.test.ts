@@ -10,8 +10,8 @@ import { setActivePinia, createPinia } from 'pinia'
 import type { Node, Edge } from '@vue-flow/core'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
 import { builtinExecutors } from '@/engine/executors'
-import { HybridEngine, loadCore, rustCoreChosen } from '@/engine/hybrid'
-import { coreTypeCount, engineInUse } from '@/engine/hybrid/status'
+import { HybridEngine, loadCore, runInTypeScript, rustCoreChosen } from '@/engine/hybrid'
+import { coreTypes, engineInUse } from '@/engine/hybrid/status'
 import type { CoreModule } from '@/engine/hybrid/core'
 import { useNodesStore, type NodeDefinition } from '@/stores/nodes'
 import { useRuntimeStore } from '@/stores/runtime'
@@ -255,7 +255,7 @@ describe.skipIf(!fs.existsSync(WASM))('the Rust core with the page\'s nodes', ()
     expect(engine.getOutputValue('m', 'result')).toBe(16)
     // The status bar says which engine runs.
     expect(engineInUse.value).toBe('rust')
-    expect(coreTypeCount.value).toBe(engine.nativeTypes.size)
+    expect(coreTypes.value.size).toBe(engine.nativeTypes.size)
     // As a panic leaves it: a trap, then every call refused.
     const core = (engine as unknown as { core: { begin(): void } }).core
     core.begin = () => {
@@ -275,6 +275,33 @@ describe.skipIf(!fs.existsSync(WASM))('the Rust core with the page\'s nodes', ()
     } finally {
       error.mockRestore()
     }
+  })
+
+  it('runs a type in TypeScript that it has in Rust, when asked, from the next Play', async () => {
+    let calls = 0
+    engine.registerExecutor('add', (ctx: ExecutionContext) => {
+      calls++
+      return new Map([['result', ctx.num('a', 0) + ctx.num('b', 0)]])
+    })
+    engine.updateGraph([node('a', 'constant', { value: 3 }), node('p', 'add'), node('m', 'multiply', { b: 2 })], [edge('a', 'value', 'p', 'a'), edge('p', 'result', 'm', 'a'), edge('p', 'result', 'm', 'b')])
+    await engine.executeFrame()
+    expect([calls, engine.getOutputValue('m', 'result')]).toEqual([0, 9])
+    try {
+      runInTypeScript('add', true)
+      engine.start()
+      await engine.executeFrame()
+      expect(calls).toBeGreaterThan(0)
+      expect(engine.usingCore).toBe(true)
+      expect(engine.getOutputValue('m', 'result')).toBe(9)
+      engine.stop()
+      expect(useRuntimeStore().nodeMetrics.get('m')?.outputValues).toEqual({ result: 9 }) // still shown
+    } finally {
+      runInTypeScript('add', false)
+    }
+    const before = calls
+    engine.start()
+    await engine.executeFrame()
+    expect(calls).toBe(before)
   })
 
   it('is the TypeScript engine while there is no core', async () => {

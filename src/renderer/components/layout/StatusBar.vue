@@ -6,7 +6,7 @@ import { useFlowsStore } from '@/stores/flows'
 import { useUIStore } from '@/stores/ui'
 import { audioManager } from '@/services/audio/AudioManager'
 import { usePersistence, useSaveStatus } from '@/composables/usePersistence'
-import { coreTypeCount, engineInUse } from '@/engine/hybrid/status'
+import { coreTypes, engineInUse } from '@/engine/hybrid/status'
 
 const runtimeStore = useRuntimeStore()
 const flowsStore = useFlowsStore()
@@ -69,7 +69,7 @@ function toggleRunInBackground() {
 const engineLabel = computed(() => (engineInUse.value === 'rust' ? 'Rust core' : 'TypeScript'))
 const engineTitle = computed(() =>
   engineInUse.value === 'rust'
-    ? `${coreTypeCount.value} node types run in Rust, the rest in TypeScript. ?engine=ts runs it all in TypeScript.`
+    ? `${coreTypes.value.size} node types run in Rust, the rest in TypeScript. ?engine=ts runs it all in TypeScript.`
     : 'Running on the TypeScript engine. ?engine=rust runs on the Rust core.',
 )
 

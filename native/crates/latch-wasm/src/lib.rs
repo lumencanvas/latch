@@ -263,9 +263,18 @@ impl Core {
         self.engine.as_ref().and_then(|e| e.outputs(node)).map_or(JsValue::UNDEFINED, |o| map_to_js(o).into())
     }
 
-    /// A node's badge (`lastError`).
-    pub fn error(&self, node: &str) -> Option<String> {
-        self.engine.as_ref().and_then(|e| e.last_error(node)).map(str::to_owned)
+    /// One of a node's outputs (`getOutputValue`); undefined for none.
+    pub fn output(&self, node: &str, port: &str) -> JsValue {
+        self.engine.as_ref().and_then(|e| e.outputs(node)).and_then(|o| o.get(port)).map_or(JsValue::UNDEFINED, to_js)
+    }
+
+    /// Every badge there is (`lastError`), `[[node, message]]` in [`Core::visible`]'s order: a
+    /// frame's few errors in one crossing, not one for each node.
+    pub fn errors(&self) -> Array {
+        let Some(e) = self.engine.as_ref() else { return Array::new() };
+        e.visible()
+            .filter_map(|id| e.last_error(id).map(|m| JsValue::from(Array::of2(&JsValue::from_str(id), &JsValue::from_str(m)))))
+            .collect()
     }
 
     /// Every node that runs, then each visible subflow instance.

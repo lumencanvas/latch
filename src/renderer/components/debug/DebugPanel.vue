@@ -118,27 +118,19 @@ const statusLabel = computed(() => {
 
 // Monitor values from runtime store
 const monitorValues = computed(() => {
-  void runtimeStore.nodeMetricsVersion
   const values: Array<{ nodeId: string; name: string; value: unknown; timestamp: number }> = []
 
-  for (const [nodeId, metrics] of runtimeStore.nodeMetrics) {
-    const node = flowsStore.activeNodes.find(n => n.id === nodeId)
-    if (!node) continue
-
-    const nodeType = node.data?.nodeType as string
-    if (nodeType === 'monitor') {
-      const display = metrics.outputValues?.display ?? metrics.outputValues?.value
-      if (display !== undefined && display !== null) {
-        const label = node.data?.label as string | undefined
-        const def = nodesStore.getDefinition(nodeType)
-        values.push({
-          nodeId,
-          name: label || def?.name || 'Monitor',
-          value: display,
-          timestamp: Date.now(),
-        })
-      }
-    }
+  for (const node of flowsStore.activeNodes) {
+    if (node.data?.nodeType !== 'monitor') continue
+    const outputs = runtimeStore.nodeMetrics.get(node.id)?.outputValues
+    const display = outputs?.display ?? outputs?.value
+    if (display === undefined || display === null) continue
+    values.push({
+      nodeId: node.id,
+      name: (node.data?.label as string | undefined) || nodesStore.getDefinition('monitor')?.name || 'Monitor',
+      value: display,
+      timestamp: Date.now(),
+    })
   }
 
   return values

@@ -10,8 +10,35 @@ permissions:
   contents: read
 
 jobs:
+  # The Rust core for the app's page, built once for every platform.
+  browser-core:
+    name: Browser Core (wasm)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      - name: Build the core
+        run: bash scripts/ensure-core.sh
+
+      - name: Upload the core
+        uses: actions/upload-artifact@v7
+        with:
+          name: browser-core
+          path: src/renderer/engine/hybrid/pkg
+          if-no-files-found: error
+          retention-days: 7
+
   build-electron:
     name: Build Electron (${{ matrix.name }})
+    needs: browser-core
     runs-on: ${{ matrix.os }}
     permissions:
       contents: read
@@ -47,6 +74,12 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Download the Rust core
+        uses: actions/download-artifact@v8
+        with:
+          name: browser-core
+          path: src/renderer/engine/hybrid/pkg
 
       # Import the Developer ID Application certificate into a temporary keychain so
       # electron-osx-sign can sign the app. Without this the app is unsigned

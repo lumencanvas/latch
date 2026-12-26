@@ -241,7 +241,7 @@ export class ExecutionEngine {
       const ordered = new Set(this.executionOrder)
       for (const n of nodes) {
         if (ordered.has(n.id)) continue
-        this.runtimeStore.updateNodeMetrics(n.id, { softError: ON_A_LOOP })
+        this.runtimeStore.nodeMetrics.record(n.id, { softError: ON_A_LOOP })
         if (errorChanged(n.id, ON_A_LOOP)) reportNodeError(n.id, ON_A_LOOP, errorInfo(n))
       }
     }
@@ -348,9 +348,9 @@ export class ExecutionEngine {
         typeof softErrorValue === 'string' && softErrorValue !== '' ? softErrorValue : null
 
       // Update runtime metrics
-      this.runtimeStore.updateNodeMetrics(node.id, {
+      this.runtimeStore.nodeMetrics.record(node.id, {
         lastExecutionTime: performance.now() - startTime,
-        outputValues: Object.fromEntries(outputs),
+        outputs,
         softError,
       })
       if (errorChanged(node.id, softError)) reportNodeError(node.id, softError, errorInfo(node))
@@ -382,18 +382,18 @@ export class ExecutionEngine {
 
   /**
    * Call a node's executor once with what it's given: its context (the capability context from
-   * the registry's definition), the deferred path for a fire-and-latch type, the await of a
-   * promise. What it gave is the caller's to keep (`executeNode` records it; the browser's Rust
+   * the registry's definition), the deferred path for a fire-and-latch type. It answers at once
+   * when the executor did, else with a promise. What it gave is the caller's to keep (`executeNode` records it; the browser's Rust
    * core takes it back). Throws what the executor threw.
    */
-  protected async callExecutor(
+  protected callExecutor(
     node: Node,
     nodeType: string,
     definition: NodeDefinition | undefined,
     executor: NodeExecutorFn,
     input: ExecutorInput,
     gen: number,
-  ): Promise<ExecutorOutcome> {
+  ): ExecutorOutcome | Promise<ExecutorOutcome> {
     // Capability context (SECURITY_MODEL step 2) resolved from the AUTHORITATIVE registry
     // definition — never the node's embedded copy — so a community node can't spoof its
     // trust tier or fabricate protocol declarations via its saved flow.
@@ -431,10 +431,8 @@ export class ExecutionEngine {
       return { kind: 'cached', outputs: this.stableCachedOutputs(node.id) }
     }
 
-    // Default path — awaits sync Maps and non-deferred async results (unchanged)
-    const outputs = await result
-    if (gen !== this.runGeneration) return { kind: 'stale', outputs }
-    return { kind: 'ran', outputs }
+    const done = (outputs: Map<string, unknown>): ExecutorOutcome => ({ kind: gen === this.runGeneration ? 'ran' : 'stale', outputs })
+    return result instanceof Promise ? result.then(done) : done(result)
   }
 
   /**
@@ -540,12 +538,12 @@ export class ExecutionEngine {
       }
       this.nodeOutputs.set(instance, outputs)
       const softError = this.firstInnerError(this.instanceMembers.get(instance) ?? [])
-      this.runtimeStore.updateNodeMetrics(instance, { outputValues: Object.fromEntries(outputs), softError })
+      this.runtimeStore.nodeMetrics.record(instance, { outputs, softError })
     }
     // A Replicator shows its own outputs (it runs): only the first error inside its copies is folded.
     for (const [owner, members] of this.instanceMembers) {
       if (this.instanceOutputs.has(owner)) continue
-      this.runtimeStore.updateNodeMetrics(owner, { softError: this.firstInnerError(members) })
+      this.runtimeStore.nodeMetrics.record(owner, { softError: this.firstInnerError(members) })
     }
   }
 
@@ -593,9 +591,9 @@ export class ExecutionEngine {
     if (!this.acceptAsyncResults || !this.nodeById.has(id)) return
     this.nodeOutputs.set(id, outputs)
     this.handleSpecialOutputs(id, outputs)
-    this.runtimeStore.updateNodeMetrics(id, {
+    this.runtimeStore.nodeMetrics.record(id, {
       lastExecutionTime: 0,
-      outputValues: Object.fromEntries(outputs),
+      outputs,
     })
   }
 

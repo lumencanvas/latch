@@ -5,7 +5,16 @@ while a node written in TypeScript still works anywhere, beside Rust ones. Today
 runs 140 of 408 types in Rust (`native/browser-types.json`), `latch run` runs 407 natively,
 and neither the web deploy nor the desktop app ships the core.
 
-His decisions today: **keep Mocari** (native Live2D stays on the vendored copy); **the phone
+**His answers (evening), which revise the first draft:**
+- Everything stays on `rust-rework` until it is all done; merging is considered then, not before.
+- **The TypeScript version of everything is kept**, packaged as an engine that can be dropped in.
+  Nothing is deleted at a flip.
+- Rust with hosts runs everything by default, Rust and TypeScript nodes still mix, and node UI
+  stays Vue.
+
+**Progress:** phase 0 is built (see its section for the numbers). Next is 1a.
+
+His decisions earlier today: **keep Mocari** (native Live2D stays on the vendored copy); **the phone
 remote uses the public relay** (relay.clasp.to); **the docs site lives at latch.design/docs**.
 
 ## 1. The hosts we already have, and what they give the browser
@@ -45,6 +54,8 @@ same builder in TypeScript, onto three.js.
 **Setup:** this MacBook. The engines ran under vitest (Node 24's V8, the same engine as Chrome)
 and `latch run --release`. The flows were synthetic, built only from types the browser runs in
 Rust: one `time` node feeding lanes of trig → map-range → smooth → add.
+
+These are the numbers before phase 0; the ones after it are in §4.
 
 **Per-frame time:**
 
@@ -106,34 +117,39 @@ Rust: one `time` node feeding lanes of trig → map-range → smooth → add.
   - On desktop, `latch run --nodes` runs it in QuickJS (`native/examples/custom-nodes`).
   - A Rust custom node is a wasm executor (`latch-node-sdk`), and the two mix in one flow.
   - The cost of a TypeScript node (one round trip a frame) is documented.
-- **One behaviour per node.** Once a node runs on the core everywhere, its Rust is the
-  behaviour. The recordings become checked-in golden files that the Rust tests replay, and the
-  TypeScript executor goes. See §5.
+- **Engines are kits.** `engine/engines.ts` holds them: Rust (default) and TypeScript today,
+  chosen with `?engine=`. The TypeScript kit is the whole TypeScript implementation, in a package
+  of its own (phase 2), and another engine registers the same way.
+- **Two implementations, one behaviour.** The recordings say what a node does; both the Rust and
+  the TypeScript have to match them. See §5.
 
 ## 4. Phases
 
 Sizes are relative: S is a session, M a few, L a week or more of sessions.
 
-### Phase 0: ship it and stop wasting the frame (S–M)
+### Phase 0: ship it and stop wasting the frame — built 2026-12-25
 
-1. **Build the core in the web deploy and the desktop builds.**
-   - Netlify: build the wasm in GitHub Actions and deploy from there, or add rustup and
-     wasm-pack to the Netlify build.
-   - `release.yml`: the same, for Electron.
+1. **The editor reads outputs instead of being sent them** (`stores/nodeMetrics.ts`). An engine's
+   write is a field set; a component wakes only for the field it reads; a core node's outputs stay
+   in the core until something shows them, then are read once a frame. Badges cross in one call.
+2. **A page node that answers at once isn't awaited** on the core.
+3. **`npm run bench`** (`tests/bench/frame.test.ts`). This MacBook, Node 22, median of 7 runs:
 
-   Until this lands nobody runs the core outside `npm run dev`.
-2. **The editor reads outputs instead of being sent them.**
-   - The store holds a version number per node.
-   - The node cards and inspectors on screen ask the engine for their node's outputs, at most
-     once per displayed frame.
-   - On the core, `core.outputs(id)` is already that call; the TypeScript engine has its
-     `nodeOutputs` map.
-   - Expected from the numbers above: a 201-node frame from 1.4 ms to about 0.3 ms on the core,
-     and from 3.7 to 2.7 ms on the TypeScript engine.
-3. **A synchronous TypeScript node skips the `await`.** Today every page call awaits, even an
-   executor that returned plain outputs. Then measure the cost of one crossing again.
-4. **Commit the benchmark** (`npm run bench`: these flows on both engines, and `latch run`), so
-   each phase shows its effect.
+   | Flow | TypeScript | Rust core |
+   |---|---|---|
+   | 21 nodes | 0.14 ms | 0.02 ms |
+   | 201 nodes | 1.28 ms | 0.11 ms |
+   | 201 nodes, 20 of them shown | 1.22 ms | 0.14 ms |
+   | 201 nodes, 1 in 4 run by the page | 1.30 ms | 0.60 ms |
+   | 2,001 nodes | 12.7 ms | 1.03 ms |
+   | 2,001 nodes, 1 in 4 run by the page | 13.0 ms | 5.4 ms |
+
+   Vue's own drawing of the cards isn't in these.
+4. **The builds carry the core.** Netlify builds it (`scripts/ensure-core.sh`); CI and `release.yml`
+   build it once and every web and desktop build takes that file. 2.2 MB, 766 KB compressed.
+   The Netlify and release paths are proven only once they have run.
+5. **Engine kits and mix and match.** `engine/engines.ts`; and the Properties panel's *Runs in*
+   switches a type that has both between Rust and TypeScript, from the next Play.
 
 ### Phase 1: the browser host, group by group (L overall)
 
@@ -160,17 +176,21 @@ For each group:
 Order: 1a and 1b first (cheap, and they make most "math + inputs" flows all-Rust), then 1d
 (the most common heavy nodes), 1c, 1f, 1g, 1e, 1h.
 
-### Phase 2: the flip (M, per category)
+### Phase 2: the TypeScript engine as a package (M)
 
-When a category runs on the core in both places:
-1. its recordings are frozen as golden files;
-2. its TypeScript executors are deleted;
-3. a behaviour change is made in Rust, and the golden files are re-recorded from Rust after a
-   human review of the diff.
+Once phase 1 has given every category its browser host, the TypeScript implementation moves out of
+the app into `packages/engine-ts`:
+1. **What moves:** `ExecutionEngine`'s own run loop and every built-in executor, by the same
+   `<category>/<id>` paths.
+2. **What stays in the app:** each node's `node.ts` with its definition and migration, its Vue UI,
+   the services both engines' hosts call, and the seam a custom TypeScript node runs through.
+3. **How it loads:** as a kit, fetched only when chosen or when a type is set to run in TypeScript,
+   so a page on the core doesn't download it.
+4. **If the core can't load,** the app loads this kit: today's fallback, kept.
 
-The definitions stay TypeScript, the one source of each node's ports and controls, and the
-docs and the editor read them. `ExecutionEngine` shrinks to what runs page nodes: custom nodes
-and the TypeScript fallback, if one is kept (decision 2 below).
+Why after phase 1: until then the page runs 268 types with those executors, so the package could
+not be left out of anything; and a move of 408 files while fixes still come over from main would
+make every merge a conflict.
 
 ### Phase 3: desktop (M)
 
@@ -214,23 +234,12 @@ and the TypeScript fallback, if one is kept (decision 2 below).
 - **During phase 1:** each group's browser host is checked by replaying through the fakes, the
   same recordings from the other side. The hybrid flow test fails on a missing recording or a
   core that gave up (since today), and `browser-types.json` shows every move.
-- **After the flip, per category:** the golden files are the spec. A change that moves them is a
-  diff someone reads; the fakes keep checking the browser host and the native hosts are checked
-  as now (the media nodes by hand against Chrome).
+- **For good, since both are kept:** a node's behaviour changes in both. TypeScript records, Rust
+  replays, and CI fails until they agree, as now. This is the cost of keeping both: every
+  behaviour change is made twice. A node may be Rust-only (or TypeScript-only) and say so in
+  `browser-types.json`; then the kit without it reports the type as missing.
 
 ## 6. Decisions
 
-Taken today: Mocari stays; the phone remote on relay.clasp.to; docs at latch.design/docs.
-
-Needed from him:
-
-1. **The cutover.** The core lives on `rust-rework`, which never merges to main, and main is what
-   ships. "The core everywhere" means `rust-rework` becomes what ships at some point.
-
-   Recommended: after phase 0 and steps 1a–1d, with the gallery checked in Chrome, merge PR #33
-   at his word, make it main, and stop the double fixes.
-2. **The TypeScript engine as a fallback** if wasm can't load. Every browser LATCH supports runs
-   wasm, and keeping the fallback means keeping every TypeScript executor. Recommended: keep it
-   until the flip, then drop it per category with the executors.
-3. **Deleting the TypeScript executors at the flip.** That makes Rust the one behaviour and the
-   golden files the spec. Recommended: yes.
+All taken: Mocari stays; the phone remote on relay.clasp.to; docs at latch.design/docs; all work
+on `rust-rework` until it is done; the TypeScript engine is kept, as a package.

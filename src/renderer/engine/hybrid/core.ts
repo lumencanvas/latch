@@ -47,7 +47,9 @@ export interface Core {
   end(): void
   inFrame(): boolean
   outputs(node: string): Map<string, unknown> | undefined
-  error(node: string): string | undefined
+  output(node: string, port: string): unknown
+  /** Every node with an error on its badge, and what it says. */
+  errors(): Array<[string, string]>
   visible(): string[]
   onALoop(): string[]
   takeUpdates(): CoreUpdate[]
@@ -82,19 +84,4 @@ export async function loadCore(wasm?: BufferSource): Promise<CoreModule | null> 
   const mod = await load()
   await mod.default(wasm ? { module_or_path: wasm } : undefined)
   return mod
-}
-
-/**
- * Whether this page runs on the Rust core: yes, unless the TypeScript engine was chosen.
- * `?engine=ts` or `?engine=rust` chooses, and the choice is kept (`latch.engine`), so a page
- * opened or reloaded without the query (the Control Panel's address has none) keeps it.
- */
-export function rustCoreChosen(): boolean {
-  try {
-    const asked = new URLSearchParams(globalThis.location?.search ?? '').get('engine')
-    if (asked === 'rust' || asked === 'ts') globalThis.localStorage?.setItem('latch.engine', asked)
-    return (asked ?? globalThis.localStorage?.getItem('latch.engine')) !== 'ts'
-  } catch {
-    return true
-  }
 }
