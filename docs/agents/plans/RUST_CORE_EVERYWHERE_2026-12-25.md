@@ -2,8 +2,9 @@
 
 The goal: every LATCH flow runs on the Rust core, in the browser, the desktop app and headless,
 while a node written in TypeScript still works anywhere, beside Rust ones. Today the browser
-runs 140 of 408 types in Rust (`native/browser-types.json`), `latch run` runs 407 natively,
-and neither the web deploy nor the desktop app ships the core.
+runs part of the 408 types in Rust (`native/browser-types.json` is the list; §4 phase 1 says what
+the rest wait for) and `latch run` runs 407 natively. When this was written it was 140, and neither
+the web deploy nor the desktop app shipped the core.
 
 **His answers (evening), which revise the first draft:**
 - Everything stays on `rust-rework` until it is all done; merging is considered then, not before.
@@ -12,8 +13,9 @@ and neither the web deploy nor the desktop app ships the core.
 - Rust with hosts runs everything by default, Rust and TypeScript nodes still mix, and node UI
   stays Vue.
 
-**Progress:** phase 0 is built (see its section for the numbers). Phase 1 has begun: `PageHost`
-exists and Key Input, Mouse & Touch, Phone Motion, Location and Store run on it (145 of 408 types).
+**Progress:** phase 0 is built (see its section for the numbers). Phase 1 is under way: the page's
+host is split by domain, and input, store, graphics, fetch, files, pictures, video, outputs, OpenCV,
+MediaPipe and the AI service are in it.
 
 His decisions earlier today: **keep Mocari** (native Live2D stays on the vendored copy); **the phone
 remote uses the public relay** (relay.clasp.to); **the docs site lives at latch.design/docs**.
@@ -163,9 +165,36 @@ For each group:
   fakes; they must match exactly;
 - check the gallery flows that use it in Chrome.
 
-**Started 2026-12-25:** `latch-wasm/src/page_net.rs` is `Net` over one page object,
-`engine/hybrid/pageHost.ts`. `tests/unit/engine/page-host.test.ts` runs a node on both engines with
-the same browser events and compares every frame: a new host call gets a case there.
+**The host is split by domain.** Each has a Rust module in `native/crates/latch-wasm/src/page_net/`
+and a TypeScript class in `src/renderer/engine/hybrid/host/` with the same file name. `mod.rs` holds
+the one `impl Net`, a line a call. To add a domain:
+
+1. `host/<name>.ts`: a class that calls the service the TypeScript node calls. A promise becomes a
+   ticket (`host/tickets.ts`), its answer an object (`{ failed }` for an error).
+2. A field in `host/index.ts`.
+3. `page_net/<name>.rs`: the `extern "C"` type and the conversions.
+4. In `mod.rs`: the getter, the field, and `Net`'s methods passed on.
+
+**What crosses.** Plain data is copied; a page object (a texture, a `<video>`, pixels) crosses as a
+handle, `handle:<kind>#<n>`, and is held while the engine or a host uses it. A page node's `<canvas>`
+output is given to Rust nodes as a texture and back to page nodes as the canvas
+(`host/canvases.ts`): the 3D scene has a WebGL context of its own.
+
+**Checking a type before it moves** (out of `ON_THE_PAGE` in `latch-wasm/src/nodes.rs`):
+
+1. Its stories and grid on the core, compared with the TypeScript recordings:
+   `LATCH_ENGINE=core LATCH_CORE_NODES=<types> LATCH_VECTORS_NODES=<types> LATCH_VECTORS_LIKE=$PWD/native/vectors LATCH_VECTORS=<out> npx vitest run tests/unit/vectors/net.test.ts tests/unit/vectors/grid.test.ts`,
+   then `node scripts/compare-vectors.mjs <out>`.
+2. That every host call its Rust makes is answered. A story can match only because a missing host
+   answers as the fake does by default (XR Input's).
+3. The recorded flows (`LATCH_ENGINE=hybrid`, `flows.test.ts`). **This one is needed**: the stories
+   run a node alone, so they can't see two nodes sharing state (the avatar's drivers broke with the
+   Avatar still on the page) or what a page node hands a Rust one (Render 3D's canvas).
+4. `LATCH_WRITE_BROWSER_TYPES=1 cargo test -p latch-wasm` rewrites `browser-types.json`.
+
+**A camera's prompt or a model's load** is awaited by a TypeScript node inside its frame, which holds
+up the whole flow. A Rust node looks again in the next frame and the flow runs on. The recordings
+have the first, so the replay asks for it (`Engine::wait_for_answers`).
 
 **A rule found on the way: a node whose Rust carries its own copy of something the browser has
 stays on the page, or asks the page for it.** HTML Select brought an HTML parser: 0.7 MB on a
@@ -183,8 +212,23 @@ the page has `Intl`), and Schedule, XML and YAML (QuickJS): give each a host cal
 | 1g | AI, MediaPipe, OpenCV, FFmpeg, recorder, Live2D, emulator | ~45 | Forward to the existing workers and services; frames go as video/canvas handles, not pixels | M |
 | 1h | Code: Function, Expression, Audio Code | ~5 | The page runs the code with its own JavaScript, as the TypeScript nodes do now. QuickJS stays native-only | S |
 
-Order: 1a and 1b first (cheap, and they make most "math + inputs" flows all-Rust), then 1d
-(the most common heavy nodes), 1c, 1f, 1g, 1e, 1h.
+**What the types still on the page wait for:**
+
+| Waits for | Types |
+|---|---|
+| The audio host (Tone, bellows, the mic, decoding, capture) | the audio category, Audio Input, Equalizer, Oscilloscope, Lip Sync, Video Player, Audio Classifier, Speech Recognition, Record Audio and Video |
+| Connections and sockets | CLASP, MQTT, HTTP, WebSocket, OSC, Character Chat, LLM, the nodes that can ask an AI endpoint |
+| Devices | BLE, MIDI, serial, CONDUYT, Stream Deck, DMX Out, Thermal Printer |
+| Its own host | FFmpeg, Emulator, Live2D, picked files (File Open and Save), Screen Capture |
+| The three.js builder | 3D, XR Input, Avatar and what drives it, Look At |
+| A call to what the browser has built in | CSV, XML, YAML, HTML Select, Format Number, Array Sort, Schedule, Expression, Function |
+
+**Size of the core** as groups were linked (raw / brotli, budget 4 MB compressed): the pure nodes
+5.9 / 1.6 MB, with latch-net 10.0 / 2.7, with latch-gfx 11.0 / 3.0, with physics 13.0 / 3.6.
+Physics is Rapier, which lets the app's JavaScript copy go when 3D moves.
+
+Order: audio next (the most types, and nine in other categories wait on it), then
+connections and devices, the single hosts, the built-ins, and 3D last.
 
 ### Phase 2: the TypeScript engine as a package (M)
 

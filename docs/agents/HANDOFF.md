@@ -6,6 +6,39 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-25 (late night): the browser's host, domain by domain (branch `rust-rework`)
+
+He asked for an audit, the handoff, then as much of phase 1 as possible, with the concerns kept
+apart. `native/browser-types.json` lists what runs in Rust in the browser: **239 of 408 types**, from
+145 at the start of the session.
+
+- **What moved:** fetch and picked files, pictures, the camera, every shader and image node that was
+  waiting on them, the output windows, OpenCV, MediaPipe's vision tasks, and the AI service's models
+  (depth, detection, segmentation, text, embeddings, Text to Image).
+- **The host is split by domain**: `page_net/<name>.rs` and `engine/hybrid/host/<name>.ts`, one pair
+  a domain, `mod.rs` only passing calls on. The plan's phase 1 says how to add one and how to check
+  a type before it moves.
+- **Check a type with the stories and with the recorded flows.** The stories run a node alone, and
+  the flows found three things they couldn't:
+  - *A page node's `<canvas>`* (Render 3D's) reached Rust nodes as nothing, in the app too.
+    `host/canvases.ts` gives it to them as a texture and hands page nodes the canvas back. Don't fix
+    this in `fakeThree`: Render 3D's output really isn't a `THREE.Texture`.
+  - *Nodes that share state with a page node* stay on the page with it: the avatar's drivers and
+    Reach wait for the Avatar.
+  - *Awaits inside a frame.* A TypeScript node awaits the camera's prompt or a model's load and holds
+    the frame; a Rust node looks again next frame, so the flow doesn't stall. Replays pass
+    `awaitAnswers: true` to compare the two; the app doesn't.
+- **A story can match for the wrong reason:** a host that isn't there answers as the fake does by
+  default. List the host calls a type makes before moving it (XR Input stays on the page for this).
+- **A mistake to learn from:** a scripted edit deleted the native host's video methods from
+  `latch-net/src/live.rs`, and it still compiled, because `Net`'s methods have defaults. Read
+  `git diff --stat` after a scripted edit.
+- **Checked:** all 145 recorded flows, frame for frame, on the 225 types before the AI ones; the
+  stories and grid of each type that moved.
+- **Next:** audio (one host for about 60 types: the calls mirror Tone and Web Audio), then
+  connections, CLASP, MIDI, serial, Bluetooth and CONDUYT, then the single hosts, the browser
+  built-ins (CSV, XML, YAML, Expression and the rest need host calls), and 3D last.
+
 ## 2026-12-25 (night): phase 0, the frame (branch `rust-rework`)
 
 His answers to the plan's three questions: everything stays on this branch until it's done; the
