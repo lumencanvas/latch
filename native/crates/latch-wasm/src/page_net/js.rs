@@ -1,0 +1,44 @@
+//! Reading what the page's host answers with: plain objects and arrays of numbers and strings.
+
+use js_sys::{Array, Reflect};
+use wasm_bindgen::JsValue;
+
+pub fn get(o: &JsValue, k: &str) -> JsValue {
+    Reflect::get(o, &JsValue::from_str(k)).unwrap_or(JsValue::UNDEFINED)
+}
+
+/// A number, or 0.
+pub fn num(o: &JsValue, k: &str) -> f64 {
+    get(o, k).as_f64().unwrap_or(0.0)
+}
+
+pub fn text(o: &JsValue, k: &str) -> String {
+    get(o, k).as_string().unwrap_or_default()
+}
+
+pub fn on(o: &JsValue, k: &str) -> bool {
+    get(o, k).as_bool().unwrap_or(false)
+}
+
+/// An array's items; none for anything else.
+pub fn items(v: &JsValue) -> std::vec::IntoIter<JsValue> {
+    if Array::is_array(v) { Array::from(v).to_vec().into_iter() } else { Vec::new().into_iter() }
+}
+
+pub fn numbers(v: &JsValue) -> Vec<f64> {
+    items(v).map(|n| n.as_f64().unwrap_or(0.0)).collect()
+}
+
+/// `[a, b]`.
+pub fn pair(v: &JsValue) -> Option<(f64, f64)> {
+    let mut n = items(v).filter_map(|n| n.as_f64());
+    Some((n.next()?, n.next()?))
+}
+
+/// What a call that threw said.
+pub fn message(e: &JsValue) -> String {
+    match get(e, "message").as_string() {
+        Some(m) => m,
+        None => e.as_string().unwrap_or_else(|| format!("{e:?}")),
+    }
+}

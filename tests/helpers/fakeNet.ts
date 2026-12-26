@@ -12,6 +12,7 @@
  */
 import { readFileSync } from 'node:fs'
 import { workersIdle } from './fakeWorker'
+import { settleCore } from './testNode'
 import { vi } from 'vitest'
 import type { GamepadScript, NetCall, NetEvent } from './vectorFormat'
 import { FakeAccess, FakePort } from './fakeMidi'
@@ -107,6 +108,7 @@ export async function settle(): Promise<void> {
     await vi.dynamicImportSettled()
     await workersIdle()
     for (let i = 0; i < 10; i++) await new Promise((r) => setImmediate(r))
+    settleCore()
   }
 }
 

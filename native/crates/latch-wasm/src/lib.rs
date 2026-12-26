@@ -13,6 +13,7 @@
 pub mod bridge;
 pub mod nodes;
 pub mod page_net;
+pub mod runner;
 
 use bridge::{map_from_js, map_to_js, to_js, to_value};
 use js_sys::{Array, Object, Reflect};
@@ -63,6 +64,14 @@ impl Clock for PageClock {
     }
     fn locale(&self) -> &str {
         &self.locale
+    }
+}
+
+/// The page's clock in its own time zone and locale, as `Intl` names them (UTC and `en-US` for none).
+fn page_clock(zone: Option<&str>, locale: Option<String>) -> PageClock {
+    PageClock {
+        zone: zone.and_then(TimeZone::named).unwrap_or_else(TimeZone::utc),
+        locale: locale.unwrap_or_else(|| "en-US".into()),
     }
 }
 
@@ -129,7 +138,7 @@ pub struct Core {
     engine: Option<Engine>,
     foreign: Arc<Mutex<HashSet<String>>>,
     zone: Option<String>,
-    locale: String,
+    locale: Option<String>,
     /// The page's services, until the first load hands them to the engine.
     host: Option<PageNet>,
 }
@@ -141,13 +150,7 @@ impl Core {
     #[wasm_bindgen(constructor)]
     pub fn new(zone: Option<String>, locale: Option<String>, host: PageHost) -> Core {
         log_panics();
-        Core {
-            engine: None,
-            foreign: Arc::default(),
-            zone,
-            locale: locale.unwrap_or_else(|| "en-US".into()),
-            host: Some(PageNet::new(host)),
-        }
+        Core { engine: None, foreign: Arc::default(), zone, locale, host: Some(PageNet::new(&host)) }
     }
 
     /// The node types the engine runs itself here.
@@ -195,8 +198,7 @@ impl Core {
             None => {
                 let make = Make { native: nodes::registry(), foreign: self.foreign.clone() };
                 let mut e = Engine::with_subflows(&flow, &subflows, make).map_err(error)?;
-                let zone = self.zone.as_deref().and_then(TimeZone::named).unwrap_or_else(TimeZone::utc);
-                e.set_clock(Box::new(PageClock { zone, locale: self.locale.clone() }));
+                e.set_clock(Box::new(page_clock(self.zone.as_deref(), self.locale.clone())));
                 e.set_random(Box::new(PageRandom));
                 if let Some(host) = self.host.take() {
                     e.set_net(Box::new(host));

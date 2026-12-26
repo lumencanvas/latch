@@ -85,7 +85,9 @@ export interface Companion {
 type EncodedInputsHook = { inputs: Record<string, unknown> } | { opaque: string }
 interface VectorRecorderHook {
   wants(nodeType: string): boolean
-  watch<T>(fn: () => T | Promise<T>): Promise<({ value: T } | { error: unknown }) & { draws: number[]; dateNow: number[]; perfNow: number[] }>
+  watch<T>(fn: () => T | Promise<T>, given?: Readings): Promise<({ value: T } | { error: unknown }) & Readings>
+  /** What this frame read in the recording being compared with, past `skip`. */
+  recorded(nodeType: string, nodeId: string, skip?: Readings): Readings | undefined
   /** The inputs written before the call, when one is a three.js object (the node may change it). */
   encodeInputs(nodeType: string, nodeId: string, inputs: Record<string, unknown> | undefined): EncodedInputsHook | undefined
   record(nodeType: string, nodeId: string, run: {
@@ -112,6 +114,21 @@ const vectors = (): VectorRecorderHook | undefined =>
   (globalThis as { __latchVectors?: VectorRecorderHook }).__latchVectors
 
 /**
+ * The Rust nodes in place of the TypeScript executors (tests/helpers/coreNode.ts), present only
+ * when tests run with `LATCH_ENGINE=core`.
+ */
+export interface CoreHook {
+  /** Loads the core (tests/setup.ts, before a file's tests). */
+  load(): Promise<void>
+  /** `spec` with the core's executor, if the core has the node; else `spec`. */
+  on(spec: NodeSpec): NodeSpec
+  /** What the core's nodes do with the answers that have come. */
+  settle(): void
+}
+export const onCore = (spec: NodeSpec): NodeSpec => (globalThis as { __latchCore?: CoreHook }).__latchCore?.on(spec) ?? spec
+export const settleCore = (): void => (globalThis as { __latchCore?: CoreHook }).__latchCore?.settle()
+
+/**
  * Run `spec.executor` once and return its output Map. Handles sync and async executors. With
  * `perfNow` or `dateNow`, `performance.now()` or `Date.now()` reads that during the call.
  */
@@ -126,7 +143,8 @@ export async function runNode(spec: NodeSpec, opts: RunNodeOptions = {}): Promis
   }
 }
 
-async function runOnce(spec: NodeSpec, opts: RunNodeOptions): Promise<Map<string, unknown>> {
+async function runOnce(given: NodeSpec, opts: RunNodeOptions): Promise<Map<string, unknown>> {
+  const spec = onCore(given)
   const nodeId = opts.nodeId ?? 'test-node'
   const deltaTime = opts.deltaTime ?? 1 / 60
   const totalTime = opts.totalTime ?? 0
@@ -150,8 +168,8 @@ async function runOnce(spec: NodeSpec, opts: RunNodeOptions): Promise<Map<string
   // frame with the button presses waiting for it (an input the frame doesn't carry).
   const presses = pendingPresses(nodeId)
   const encodedInputs = rec.encodeInputs(spec.definition.id, nodeId, opts.inputs)
-  const r = await rec.watch(() => spec.executor(ctx))
   const pre = opts.actionReadings
+  const r = await rec.watch(() => spec.executor(ctx), rec.recorded(spec.definition.id, nodeId, pre))
   const base = { companion: opts.companion, inputs: opts.inputs, encodedInputs, controls: opts.controls, deltaTime, totalTime, frameCount, draws: [...(pre?.draws ?? []), ...r.draws], dateNow: [...(pre?.dateNow ?? []), ...r.dateNow], perfNow: [...(pre?.perfNow ?? []), ...r.perfNow], presses, actions: opts.actions, stopped: opts.stopped, wired: opts.wired, hooks: opts.hooks }
   if ('error' in r) {
     rec.record(spec.definition.id, nodeId, { ...base, error: r.error })

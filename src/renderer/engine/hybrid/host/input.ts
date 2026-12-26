@@ -1,12 +1,11 @@
 /**
- * The page as the Rust nodes' host: what `latch-wasm/src/page_net.rs` calls, each answered by the
- * service the TypeScript node of the same kind calls. A browser event becomes an entry in a list
- * the core's node takes when it runs, where a TypeScript node's listener would have kept it.
+ * The pointer, keys, motion sensors, location and game controllers, for the Rust nodes. A browser
+ * event becomes an entry in a list the core's node takes when it runs, where a TypeScript node's
+ * listener would have kept it.
  *
  * Listeners are added when a node first asks for their events, and removed when none has asked for
  * a while (it was deleted) or at Stop.
  */
-import { clearStored, readStored, reloadStored, writeStored } from '@/services/data/store'
 import { getMotionPermission, type MotionPermission } from '@/services/input/motion'
 import { acquirePagePointer, getPagePointer, getPointer, type PointerState } from '@/services/input/pointer'
 
@@ -16,9 +15,6 @@ type MotionHeard =
   | { type: 'orientation'; alpha: number | null; beta: number | null; gamma: number | null; compass: number | null }
   | { type: 'motion'; acceleration: Three | null; gravity: Three | null; rotation: Three | null }
 type Fix = { latitude: number; longitude: number; accuracy: number; altitude: number | null; speed: number | null }
-
-/** What a Store of a flow the app doesn't have reads: nothing, and never ready. */
-const NOWHERE = { value: undefined, exists: false, loaded: false, version: 0 } as const
 
 /** Frames a feed goes unread before its listeners go. */
 const UNREAD_FRAMES = 120
@@ -63,7 +59,7 @@ function listen(target: Window, on: Record<string, (e: never) => void>): () => v
   return () => { for (const [type, fn] of Object.entries(on)) target.removeEventListener(type, fn as EventListener) }
 }
 
-export class PageHost {
+export class InputHost {
   private readonly keys = new Feed<KeyHeard>((hear) => listen(window, {
     keydown: (e: KeyboardEvent) => { if (!isField(e.target)) hear(['down', e.key]) },
     keyup: (e: KeyboardEvent) => hear(['up', e.key]),
@@ -79,9 +75,6 @@ export class PageHost {
       hear({ type: 'motion', acceleration: xyz(e.acceleration), gravity: xyz(e.accelerationIncludingGravity), rotation: r && [r.alpha, r.beta, r.gamma] })
     },
   }))
-
-  /** `flowInApp`: the app's id for a flow of the core's (null: the app has none). */
-  constructor(private readonly flowInApp: (flow: string) => string | null) {}
 
   private readonly pageHolds: Array<() => void> = []
   private readonly watches = new Map<number, Array<Fix | number>>()
@@ -142,30 +135,10 @@ export class PageHost {
     return this.watches.get(watch)?.splice(0) ?? []
   }
 
-  // Store's values stay in the page's cache, which TypeScript Store nodes read too. A scope is '*'
-  // (all flows) or a flow of the core's.
-
-  private scope(scope: string): string | null {
-    return scope === '*' ? scope : this.flowInApp(scope)
-  }
-
-  storeRead(scope: string, key: string): ReturnType<typeof readStored> {
-    const s = this.scope(scope)
-    return s === null ? NOWHERE : readStored(s, key)
-  }
-
-  storeWrite(scope: string, key: string, value: unknown): string | undefined {
-    const s = this.scope(scope)
-    return s === null ? undefined : (writeStored(s, key, value) ?? undefined)
-  }
-
-  storeClear(scope: string, key: string): void {
-    const s = this.scope(scope)
-    if (s !== null) clearStored(s, key)
-  }
-
-  storeReload(scope: string, key: string): void {
-    const s = this.scope(scope)
-    if (s !== null) reloadStored(s, key)
+  /** The controllers, as `navigator.getGamepads()` lists them (null for an empty slot). */
+  gamepads(): Array<{ id: string; connected: boolean; buttons: number[]; axes: number[] } | null> {
+    return [...(navigator.getGamepads?.() ?? [])].map(
+      (p) => p && { id: p.id, connected: p.connected, buttons: p.buttons.map((b) => b.value), axes: [...p.axes] },
+    )
   }
 }

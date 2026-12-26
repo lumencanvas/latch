@@ -3,13 +3,22 @@
  * Mocks browser APIs that don't exist in happy-dom
  */
 
-import { vi } from 'vitest'
+import { beforeAll, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
+import { installCoreNodes } from './helpers/coreNode'
+import type { CoreHook } from './helpers/testNode'
 import { installVectorRecorder } from './helpers/vectorRecorder'
 
 // N0 of the Rust rework: with LATCH_VECTORS=<dir>, runNode/runFrames record replay vectors for
 // the nodes in native/ported.json (tests/helpers/vectorRecorder.ts). Off otherwise.
 if (process.env.LATCH_VECTORS) installVectorRecorder(process.env.LATCH_VECTORS)
+
+// With LATCH_ENGINE=core, runNode/runFrames run the Rust nodes behind the page's host
+// (tests/helpers/coreNode.ts), for comparing with what the TypeScript ones recorded.
+if (process.env.LATCH_ENGINE === 'core') {
+  installCoreNodes()
+  beforeAll(() => (globalThis as { __latchCore?: CoreHook }).__latchCore?.load())
+}
 
 // EEG Classify loads the biosignal wasm core from a URL, which under Node would be a fetch to a
 // server that isn't there: read the package's file instead, the same bytes.

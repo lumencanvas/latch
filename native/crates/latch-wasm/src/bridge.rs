@@ -3,8 +3,10 @@
 //! Plain data converts: `undefined`, `null`, booleans, numbers, strings, arrays, plain objects
 //! (their prototype `Object.prototype` or none), `Uint8Array` and `Float32Array`. Anything else
 //! (a texture, an audio node, a class instance, a function, a `Map`, a `Blob`) crosses as a
-//! handle, `handle:js#<n>`, the form native hosts give their own (a texture is
-//! `handle:texture#<name>`), and comes back as the same object.
+//! handle, `handle:<kind>#<n>`, the form native hosts give their own (`handle:texture#…`,
+//! `handle:video#3`), and comes back as the same object. The page says what kind it is
+//! (`host/kinds.ts`; `js` for one the nodes have no name for), and all kinds count together, so
+//! `n` alone names one.
 //!
 //! Identity, as JavaScript has it:
 //! - an array or object a TypeScript node gives comes back to a TypeScript node as that object (a
@@ -17,13 +19,13 @@
 //! wire, an override: `Engine::held_values`) is in use whether or not it crossed; one only a node's
 //! state holds (a Value Delay's) comes back as an equal copy.
 //!
-//! A handle is kept while a value the engine holds has it (an output, an override: see
-//! `Engine::held_values`), then [`KEEP`] frames more. A page object only a Rust node's state holds
-//! past that (a Value Delay of a stream of fresh `ImageData`s) comes back undefined. The same
-//! object frame after frame (a texture, a canvas, an audio node) keeps its handle. Kept by time
-//! alone, a node making a new 8 MB `ImageData` every frame would have the page hold a minute of them.
+//! A handle's object is held while a value the engine holds has it (an output, an override: see
+//! `Engine::held_values`), then [`KEEP`] frames more. After that it is only known: a node whose
+//! state alone has the handle (a Frame Delay's, a Snapshot's) still gets the object for as long as
+//! the page keeps it, and one nothing else has is collected. Held by time alone, a node making a
+//! new 8 MB `ImageData` every frame would have the page hold a minute of them.
 
-use js_sys::{Array, Float32Array, Object, Reflect, Uint8Array, WeakMap};
+use js_sys::{Array, Float32Array, Function, Object, Reflect, Uint8Array, WeakMap, WeakRef};
 use latch_value::{Map, Value};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -31,7 +33,8 @@ use std::sync::Arc;
 use wasm_bindgen::{JsCast, JsValue};
 
 pub const KEEP: u64 = 2;
-const HANDLE: &str = "handle:js#";
+/// Frames between looks for handles whose object is gone.
+const SWEEP: u64 = 600;
 
 struct Kept {
     /// Holds the `Arc` the key points at, so the address stays this value's.
@@ -40,13 +43,30 @@ struct Kept {
     seen: u64,
 }
 
+/// A page object by its number.
+struct Named {
+    handle: String,
+    /// The object while it's in use; `known` after, for as long as something of the page's has it.
+    held: Option<JsValue>,
+    known: WeakRef,
+    seen: u64,
+}
+
+impl Named {
+    fn object(&self) -> JsValue {
+        self.held.clone().unwrap_or_else(|| self.known.deref().map_or(JsValue::UNDEFINED, JsValue::from))
+    }
+}
+
 struct Bridge {
     frame: u64,
     /// By the `Arc` an array, object or byte array is held in: its JavaScript object.
     kept: HashMap<usize, Kept>,
     /// A JavaScript object converted this frame → the key of what it became.
     made: WeakMap,
-    handles: HashMap<u32, (JsValue, u64)>,
+    handles: HashMap<u32, Named>,
+    /// The page's word for an object's kind (`kindOf`).
+    kinds: Option<Function>,
     /// An object given a handle → its number.
     numbered: WeakMap,
     next: u32,
@@ -58,6 +78,7 @@ thread_local! {
         kept: HashMap::new(),
         made: WeakMap::new(),
         handles: HashMap::new(),
+        kinds: None,
         numbered: WeakMap::new(),
         next: 0,
     });
@@ -93,17 +114,24 @@ pub fn end_frame<'a>(held: impl Iterator<Item = &'a Value>) {
             }
         }
         b.kept.retain(|_, k| now - k.seen <= KEEP);
-        b.handles.retain(|_, (_, seen)| now - *seen <= KEEP);
+        let sweep = now % SWEEP == 0;
+        b.handles.retain(|_, h| {
+            if h.held.is_some() && now - h.seen > KEEP {
+                h.held = None;
+            }
+            h.held.is_some() || !sweep || h.known.deref().is_some()
+        });
     });
 }
 
-fn mark_held(v: &Value, handles: &mut HashMap<u32, (JsValue, u64)>, now: u64, looked: &mut HashSet<usize>) {
+fn mark_held(v: &Value, handles: &mut HashMap<u32, Named>, now: u64, looked: &mut HashSet<usize>) {
     match v {
         Value::Opaque(s) => {
-            if let Some(h) =
-                s.strip_prefix(HANDLE).and_then(|n| n.parse::<u32>().ok()).and_then(|n| handles.get_mut(&n))
-            {
-                h.1 = now;
+            if let Some(h) = numbered(s).and_then(|n| handles.get_mut(&n)).filter(|h| h.handle == *s) {
+                h.seen = now;
+                if h.held.is_none() {
+                    h.held = h.known.deref().map(JsValue::from);
+                }
             }
         }
         Value::Array(a) if looked.insert(key(v).unwrap_or_default()) => {
@@ -132,25 +160,64 @@ pub fn reset() {
 
 /// How many values and handles are kept (tests).
 pub fn kept() -> (usize, usize) {
-    BRIDGE.with_borrow(|b| (b.kept.len(), b.handles.len()))
+    BRIDGE.with_borrow(|b| (b.kept.len(), b.handles.values().filter(|h| h.held.is_some()).count()))
+}
+
+/// How the page tells an object's kind (`host/kinds.ts`), for the handles made from here on.
+pub fn set_kinds(kinds: Function) {
+    BRIDGE.with_borrow_mut(|b| b.kinds = Some(kinds));
+}
+
+/// A handle's number; `None` for one of another form (`handle:image-data-1-of#texture#a`).
+fn numbered(handle: &str) -> Option<u32> {
+    handle.rsplit_once('#')?.1.parse().ok()
+}
+
+/// The page object's number, naming it `handle:<kind>#<n>` if it has none: for a call that answers
+/// an object by number (a camera's `<video>`).
+pub fn number(js: &JsValue, kind: &str) -> u32 {
+    BRIDGE.with_borrow_mut(|b| {
+        let seen = b.frame;
+        let object = js.dyn_ref::<Object>();
+        if let Some(n) = object.and_then(|o| b.numbered.get(o).as_f64()).map(|n| n as u32)
+            && let Some(h) = b.handles.get_mut(&n)
+        {
+            h.seen = seen;
+            h.held.get_or_insert_with(|| js.clone());
+            return n;
+        }
+        b.next += 1;
+        let n = b.next;
+        // A symbol, the one page value that is neither data nor an object: never handed over.
+        let Some(o) = object else { return n };
+        b.numbered.set(o, &JsValue::from(n));
+        let handle = format!("handle:{kind}#{n}");
+        b.handles.insert(n, Named { handle, held: Some(js.clone()), known: WeakRef::new(o), seen });
+        n
+    })
 }
 
 fn handle(js: &JsValue) -> Value {
+    let known = BRIDGE.with_borrow(|b| {
+        let n = b.numbered.get(js.dyn_ref::<Object>()?).as_f64()? as u32;
+        Some(b.handles.get(&n)?.handle.clone())
+    });
+    // Asked outside the borrow: it is the page's code.
+    let kinds = if known.is_none() { BRIDGE.with_borrow(|b| b.kinds.clone()) } else { None };
+    let kind = kinds.and_then(|k| k.call1(&JsValue::UNDEFINED, js).ok()?.as_string());
+    let kind = kind.as_deref().unwrap_or("js");
+    let n = number(js, kind);
+    Value::Opaque(known.unwrap_or_else(|| format!("handle:{kind}#{n}")))
+}
+
+/// The page object a handle names; undefined when it's gone, or no page object's.
+fn object(handle: &str) -> Option<JsValue> {
+    let n = numbered(handle)?;
     BRIDGE.with_borrow_mut(|b| {
         let frame = b.frame;
-        let n = match js.dyn_ref::<Object>().and_then(|o| b.numbered.get(o).as_f64()) {
-            Some(n) if b.handles.contains_key(&(n as u32)) => n as u32,
-            _ => {
-                b.next += 1;
-                let n = b.next;
-                if let Some(o) = js.dyn_ref::<Object>() {
-                    b.numbered.set(o, &JsValue::from(n));
-                }
-                n
-            }
-        };
-        b.handles.insert(n, (js.clone(), frame));
-        Value::Opaque(format!("{HANDLE}{n}"))
+        let h = b.handles.get_mut(&n).filter(|h| h.handle == handle)?;
+        h.seen = frame;
+        Some(h.object())
     })
 }
 
@@ -243,17 +310,8 @@ pub fn to_js(v: &Value) -> JsValue {
         Value::Bool(b) => JsValue::from(*b),
         Value::Num(n) => JsValue::from(*n),
         Value::Str(s) => JsValue::from_str(s),
-        Value::Opaque(s) => match s.strip_prefix(HANDLE).and_then(|n| n.parse::<u32>().ok()) {
-            Some(n) => BRIDGE.with_borrow_mut(|b| {
-                let frame = b.frame;
-                b.handles.get_mut(&n).map_or(JsValue::UNDEFINED, |(js, seen)| {
-                    *seen = frame;
-                    js.clone()
-                })
-            }),
-            // A native handle or a constructor's name: nothing a page holds.
-            None => JsValue::from_str(s),
-        },
+        // Else a native handle or a constructor's name: nothing a page holds.
+        Value::Opaque(s) => object(s).unwrap_or_else(|| JsValue::from_str(s)),
         _ => {
             let k = key(v).expect("an Arc value");
             let known = BRIDGE.with_borrow_mut(|b| {

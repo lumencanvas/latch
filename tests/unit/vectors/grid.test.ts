@@ -17,7 +17,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { NodeSpec } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { runNode, freshNodeState, type RunNodeOptions } from '../../helpers/testNode'
+import { runNode, freshNodeState, onCore, type RunNodeOptions } from '../../helpers/testNode'
 import { type FakeNet, installFakeNet, settle } from '../../helpers/fakeNet'
 import { landWorkletModules } from '../../helpers/fakeAudio'
 import { clearAllOverrides } from '@/engine/overrides'
@@ -604,7 +604,7 @@ describe.skipIf(!recorder)('vector grid', () => {
     .filter(({ id }) => recorder?.wants(id))
 
   it.each(ids)('$id', async ({ file, id }) => {
-    const loaded = (await mods[file]()).default
+    const loaded = onCore((await mods[file]()).default)
     // A node on a worklet of LATCH's own makes it after its first call: settled within the frame,
     // as the native port makes it then.
     const spec = WORKLET_NODES.has(id) || MODEL_NODES.has(id) ? { ...loaded, executor: async (ctx: Parameters<typeof loaded.executor>[0]) => {

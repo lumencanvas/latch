@@ -4,7 +4,7 @@
  * engine, and `loadCore()` answers null.
  */
 
-import type { PageHost } from './pageHost'
+import type { PageHost } from './host'
 
 /** A node the page runs, as the core hands it out: what its executor's context is made of. */
 export interface CoreCall {
@@ -62,6 +62,39 @@ export interface Core {
   free(): void
 }
 
+/** What a node run alone asks of whoever runs it (`latch_core::Request`). */
+export type NodeRequest =
+  | { what: 'override'; node: string; control: string; value: unknown }
+  | { what: 'clear'; node: string; control: string }
+  | { what: 'commit'; node: string; controls: string[] }
+  | { what: 'data'; node: string; data: Record<string, unknown> }
+
+/** A call for a node run alone: a frame's, and what an engine would have kept for it. */
+export interface NodeCall extends CoreCall {
+  /** Its buttons pressed since its last frame. */
+  presses?: string[]
+  /** The id of the flow it's in. */
+  flow?: string
+  /** `engine/errorEvents.ts` as Catch Errors reads it. */
+  errors?: {
+    runStart: number
+    recent: Array<{ seq: number; nodeId: string; node: string; type: string; message: string | null }>
+    current: Array<[string, { message: string; node: string; type: string }]>
+  }
+}
+
+/** Rust nodes one at a time, for a caller that is its own engine (latch-wasm/src/runner.rs). */
+export interface NodeRunner {
+  /** Throws the node's own message. */
+  run(call: NodeCall): { outputs: Map<string, unknown>; requests: NodeRequest[] }
+  settle(): void
+  frameStart(now: number): void
+  beginFrame(): void
+  endFrame(): void
+  stop(now: number, flow?: string, node?: string): void
+  free(): void
+}
+
 export interface CoreModule {
   Core: {
     new (zone: string | undefined, locale: string | undefined, host: PageHost): Core
@@ -69,6 +102,7 @@ export interface CoreModule {
     types(): string[]
     kept(): Uint32Array
   }
+  NodeRunner: { new (zone: string | undefined, locale: string | undefined, host: PageHost): NodeRunner }
 }
 
 type Built = CoreModule & { default: (input?: { module_or_path: unknown }) => Promise<unknown> }

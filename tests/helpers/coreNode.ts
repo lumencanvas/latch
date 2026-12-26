@@ -1,0 +1,118 @@
+/**
+ * The Rust nodes behind the page's host, in place of the TypeScript executors, for the node tests
+ * and stories (docs/agents/plans/RUST_CORE_EVERYWHERE_2026-12-25.md §5). With `LATCH_ENGINE=core`,
+ * `runNode` runs each node the browser's core has on its Rust executor: the same frames, on the
+ * same fakes of the page's services, so what it records can be compared with what the TypeScript
+ * executor recorded (`node scripts/compare-vectors.mjs`):
+ *
+ *   npm run build:core
+ *   LATCH_ENGINE=core LATCH_VECTORS_LIKE=native/vectors LATCH_VECTORS=<dir> \
+ *     npx vitest run tests/unit/vectors/net.test.ts tests/unit/vectors/grid.test.ts
+ *
+ * `LATCH_CORE_NODES=a,b` runs just those types on the core, among them ones the app still runs in
+ * TypeScript there (the rest stay on TypeScript here).
+ */
+import fs from 'node:fs'
+import path from 'node:path'
+import type { NodeSpec } from '@/engine/defineNode'
+import type { ExecutionContext } from '@/engine/ExecutionEngine'
+import type { CoreModule, NodeRequest, NodeRunner } from '@/engine/hybrid/core'
+import type { CoreHook } from './testNode'
+
+const WASM = path.resolve('src/renderer/engine/hybrid/pkg/core_bg.wasm')
+/** Marks a spec whose executor is the core's (a story's wrapper copies it along). */
+const ON_CORE = Symbol('latch.onCore')
+
+export function installCoreNodes(): void {
+  const only = process.env.LATCH_CORE_NODES?.split(',').map((s) => s.trim())
+  let mod: CoreModule | null = null
+  let types: ReadonlySet<string> = new Set()
+  let runner: NodeRunner | null = null
+  let host: { frame(): void; stop(): void } | null = null
+  let now = 0
+  /** The node that ran last, in the flow it was in: Stop keeps what outlives it there. */
+  let last: { node: string; flow: string } | null = null
+
+  // Everything of the app's is imported here, at the first run, not as the setup file loads: a
+  // module loaded then would be the real one, whatever the test mocks.
+  async function start(): Promise<NodeRunner> {
+    if (runner) return runner
+    const [{ PageHost }, { defineLifecycle }] = await Promise.all([import('@/engine/hybrid/host'), import('@/engine/nodeState')])
+    if (!mod) throw new Error('the core is not loaded')
+    const page = new PageHost((flow) => flow)
+    host = page
+    const { timeZone } = Intl.DateTimeFormat().resolvedOptions()
+    const made = new mod.NodeRunner(timeZone, new Intl.NumberFormat().resolvedOptions().locale, page)
+    runner = made
+    defineLifecycle({
+      label: 'core-nodes',
+      disposeAll: () => {
+        made.stop(now, last?.flow, last?.node)
+        host?.stop()
+      },
+      beginFrame: () => made.beginFrame(),
+      endFrame: () => made.endFrame(),
+    })
+    return made
+  }
+
+  async function ask(r: NodeRequest): Promise<void> {
+    const { setOverride, clearOverride } = await import('@/engine/overrides')
+    if (r.what === 'override') setOverride(r.node, r.control, r.value)
+    else if (r.what === 'clear') clearOverride(r.node, r.control)
+    // A commit or a data write needs the flows store, which a node run alone doesn't have.
+  }
+
+  async function run(type: string, ctx: ExecutionContext): Promise<Map<string, unknown>> {
+    const core = await start()
+    const [{ pendingPresses, takePress }, { flowOfNode }, errors] = await Promise.all([
+      import('@/engine/nodePresses'),
+      import('@/services/flowOfNode'),
+      import('@/engine/errorEvents'),
+    ])
+    now = (ctx.totalTime ?? 0) * 1000
+    host?.frame()
+    core.frameStart(now)
+    const presses = pendingPresses(ctx.nodeId)
+    for (const p of presses) takePress(ctx.nodeId, p)
+    const flow = flowOfNode(ctx.nodeId) ?? undefined
+    last = flow === undefined ? null : { node: ctx.nodeId, flow }
+    const { outputs, requests } = core.run({
+      node: ctx.nodeId,
+      type,
+      inputs: ctx.inputs,
+      controls: ctx.controls,
+      overrides: ctx.overrides as Map<string, unknown> | undefined,
+      deltaTime: ctx.deltaTime,
+      totalTime: ctx.totalTime,
+      frameCount: ctx.frameCount,
+      wired: [...(ctx.connectedOutputs ?? [])],
+      presses,
+      flow,
+      errors: {
+        runStart: errors.errorRunStartSeq(),
+        recent: errors.errorEventsSince(0).map(({ seq, nodeId, node, type: t, message }) => ({ seq, nodeId, node, type: t, message })),
+        current: [...errors.currentNodeErrors()],
+      },
+    })
+    for (const r of requests) await ask(r)
+    core.settle()
+    return outputs
+  }
+
+  const hook: CoreHook = {
+    async load() {
+      const { loadCore } = await import('@/engine/hybrid/core')
+      mod = await loadCore(fs.readFileSync(WASM))
+      if (!mod) throw new Error('LATCH_ENGINE=core needs the core built: npm run build:core')
+      types = new Set(only ?? mod.Core.types())
+    },
+    on(spec: NodeSpec): NodeSpec {
+      const type = spec.definition.id
+      if (ON_CORE in spec || !types.has(type)) return spec
+      return { ...spec, executor: (ctx: ExecutionContext) => run(type, ctx), [ON_CORE]: true } as NodeSpec
+    },
+    settle: () => runner?.settle(),
+  }
+  ;(globalThis as { __latchCore?: CoreHook }).__latchCore = hook
+}

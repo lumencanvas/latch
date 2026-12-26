@@ -1,0 +1,25 @@
+/**
+ * What kind of page object a value is, for the Rust nodes: an object that isn't plain data crosses
+ * to them as a handle, `handle:<kind>#<n>` (latch-wasm/src/bridge.rs), and a node tells a texture
+ * from a video by its kind, where a TypeScript node asks `instanceof`.
+ */
+import * as THREE from 'three'
+
+const is = (name: string, v: object): boolean => {
+  const c = (globalThis as Record<string, unknown>)[name]
+  return typeof c === 'function' && v instanceof (c as new () => object)
+}
+
+export function kindOf(v: unknown): string {
+  if (typeof v !== 'object' || v === null) return 'js'
+  if (v instanceof THREE.Texture) return 'texture'
+  if (is('HTMLVideoElement', v)) return 'video'
+  if (is('ImageData', v)) return 'image-data'
+  if (is('HTMLImageElement', v)) return 'image'
+  if (is('HTMLCanvasElement', v)) return 'canvas'
+  if (is('OffscreenCanvas', v)) return 'offscreen'
+  if (is('ImageBitmap', v)) return 'bitmap'
+  if (is('VideoFrame', v)) return 'frame'
+  if (is('BluetoothDevice', v)) return 'ble-device'
+  return 'js'
+}

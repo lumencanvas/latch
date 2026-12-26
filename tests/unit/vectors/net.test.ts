@@ -20,7 +20,7 @@
 import { afterAll, beforeAll, describe, it, vi } from 'vitest'
 import { BleAdapter } from '@/services/connections/adapters/BleAdapter'
 import type { NodeSpec } from '@/engine/defineNode'
-import { runNode, freshNodeState, stopNodes, watchActions, type Readings } from '../../helpers/testNode'
+import { runNode, freshNodeState, onCore, stopNodes, watchActions, type Readings } from '../../helpers/testNode'
 import { collectedLifecycles } from '@/engine/nodeState'
 import { type FakeNet, installFakeNet, settle } from '../../helpers/fakeNet'
 import { landWorkletModules } from '../../helpers/fakeAudio'
@@ -427,7 +427,7 @@ function withBoard(spec: NodeSpec, boardId: string, controls: Record<string, unk
     ...spec,
     executor: async (ctx) => {
       const b = createExecutionContext({ nodeId: boardId, inputs: new Map(), controls: new Map(Object.entries(controls)), definition: boardSpec.definition, deltaTime: step.dt, totalTime: step.t, frameCount: step.frame })
-      const out = (await boardSpec.executor(b)) as Map<string, unknown>
+      const out = (await onCore(boardSpec).executor(b)) as Map<string, unknown>
       // Recorded as an input (a handle, or null), so the replay knows what reached the node.
       step.inputs.board = out.get('device')
       ctx.inputs.set('board', out.get('device'))
@@ -497,7 +497,7 @@ describe.skipIf(!recorder)('network stories', () => {
     // A browser's, which happy-dom lacks: a 3D node given a story's texture tests `instanceof
     // WebGLTexture` before the canvas it reads the texture into (as the grid stubs it).
     vi.stubGlobal('WebGLTexture', class WebGLTexture {})
-    const spec = (await mods[file]()).default
+    const spec = onCore((await mods[file]()).default)
     const stories = VECTORS[id].net ?? []
     // The nodes the stories run first (`before`), by type.
     const befores = new Map<string, NodeSpec>()
@@ -506,7 +506,7 @@ describe.skipIf(!recorder)('network stories', () => {
       if (other && !befores.has(other)) {
         const at = Object.keys(mods).find((f) => f.split('/').at(-2) === other)
         if (!at) throw new Error(`${id}: no node ${other} to run before it`)
-        befores.set(other, (await mods[at]()).default)
+        befores.set(other, onCore((await mods[at]()).default))
       }
     }
     // Whether the last story put its node in a flow of its own (`{ flow }`), to take it out.

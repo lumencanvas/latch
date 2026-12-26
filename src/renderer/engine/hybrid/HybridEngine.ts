@@ -24,7 +24,7 @@ import { useFlowsStore, type FlowState } from '@/stores/flows'
 import type { NodeDefinition } from '@/stores/nodes'
 import type { Core, CoreCall, CoreJournal, CoreModule } from './core'
 import { loadCore } from './core'
-import { PageHost } from './pageHost'
+import { PageHost } from './host'
 import { coreTypes, engineInUse } from './status'
 import { typesInTypeScript } from './placement'
 

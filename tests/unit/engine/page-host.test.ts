@@ -1,5 +1,5 @@
 /**
- * The page as the Rust nodes' host (engine/hybrid/pageHost.ts): each node here runs on both
+ * The page as the Rust nodes' host (engine/hybrid/host/): each node here runs on both
  * engines, given the same window events, and must give the same outputs frame by frame. Needs the
  * core built (`npm run build:core`).
  */

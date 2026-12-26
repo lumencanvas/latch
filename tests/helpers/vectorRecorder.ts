@@ -227,8 +227,17 @@ export interface Readings {
 
 export interface VectorRecorder {
   wants(nodeType: string): boolean
-  /** Run `fn`, noting what Math.random and the clocks gave it. */
-  watch<T>(fn: () => T | Promise<T>): Promise<({ value: T } | { error: unknown }) & Readings>
+  /**
+   * Run `fn`, noting what Math.random and the clocks gave it. `given`: what they give it, in
+   * order, while there is any (`recorded`).
+   */
+  watch<T>(fn: () => T | Promise<T>, given?: Readings): Promise<({ value: T } | { error: unknown }) & Readings>
+  /**
+   * Comparing with an earlier recording (`LATCH_VECTORS_LIKE=<dir>`): what the frame about to run
+   * read there, past the first `skip` of each. A node given the same draws and clocks as then
+   * must put out the same.
+   */
+  recorded(nodeType: string, nodeId: string, skip?: Readings): Readings | undefined
   /**
    * A frame's inputs written before the call, when one holds a three.js object: the node it goes
    * to can change it (transform-3d moves it), and the frame must hold it as it arrived. Other
@@ -261,6 +270,19 @@ export function installVectorRecorder(dir: string): void {
   let testFile = ''
   let skipped = false
 
+  const like = process.env.LATCH_VECTORS_LIKE
+  const earlier = new Map<string, Case[]>()
+  const earlierCases = (type: string): Case[] => {
+    let cases = earlier.get(type)
+    if (!cases) {
+      const source = path.relative(process.cwd(), expect.getState().testPath ?? 'unknown')
+      const file = path.join(like ?? '', type, `${source.replace(/[\\/]/g, '__')}.json`)
+      cases = fs.existsSync(file) ? (JSON.parse(fs.readFileSync(file, 'utf8')) as NodeVectorFile).cases : []
+      earlier.set(type, cases)
+    }
+    return cases
+  }
+
   /** The open case for `nodeId`, or a new one if there is none or another type had it. */
   const caseFor = (type: string, nodeId: string) => {
     const state = expect.getState()
@@ -285,21 +307,34 @@ export function installVectorRecorder(dir: string): void {
 
   const recorder: VectorRecorder = {
     wants,
-    async watch(fn) {
+    recorded(type, nodeId, skip) {
+      if (!like) return undefined
+      const entry = open.get(nodeId)
+      const cases = byType.get(type) ?? []
+      const [c, f] = entry?.type === type ? [cases.indexOf(entry.c), entry.c.frames.length] : [cases.length, 0]
+      const frame = earlierCases(type)[c]?.frames[f]
+      return frame && {
+        draws: (frame.random ?? []).slice(skip?.draws.length ?? 0),
+        dateNow: (frame.dateNow ?? []).slice(skip?.dateNow.length ?? 0),
+        perfNow: (frame.perfNow ?? []).slice(skip?.perfNow.length ?? 0),
+      }
+    },
+    async watch(fn, given) {
       const readings: Readings = { draws: [], dateNow: [], perfNow: [] }
       const random = Math.random
       const dateNow = Date.now
       const perf = globalThis.performance
       const perfNow = perf?.now
       Math.random = () => {
-        const d = random()
         // three.js draws four for each object's uuid (generateUUID), which a native 3D node,
         // building no three.js objects, doesn't: not the node's draws.
-        if (!fromThreeUuid()) readings.draws.push(d)
+        if (fromThreeUuid()) return random()
+        const d = given?.draws[readings.draws.length] ?? random()
+        readings.draws.push(d)
         return d
       }
       Date.now = () => {
-        const t = dateNow()
+        const t = given?.dateNow[readings.dateNow.length] ?? dateNow()
         readings.dateNow.push(t)
         return t
       }
@@ -327,8 +362,9 @@ export function installVectorRecorder(dir: string): void {
       }
       if (perf && perfNow) {
         perf.now = () => {
-          const t = perfNow.call(perf)
-          if (!eventStamp()) readings.perfNow.push(t)
+          if (eventStamp()) return perfNow.call(perf)
+          const t = given?.perfNow[readings.perfNow.length] ?? perfNow.call(perf)
+          readings.perfNow.push(t)
           return t
         }
       }
