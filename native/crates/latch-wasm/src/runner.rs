@@ -187,6 +187,12 @@ impl NodeRunner {
         self.net.fault();
     }
 
+    /// Something came for the nodes between frames ([`crate::Core::between_frames`]).
+    #[wasm_bindgen(js_name = betweenFrames)]
+    pub fn between_frames(&mut self, now: f64) {
+        self.shared.between_frames(&mut self.net, now);
+    }
+
     /// A frame begins `now` ms into the run, before any node: the page's objects nothing holds any
     /// more are let go, and what is due by then fires.
     #[wasm_bindgen(js_name = frameStart)]

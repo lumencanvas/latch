@@ -16,6 +16,8 @@ export class SerialHost {
   private readonly open_ = new Map<number, { connection: Connection; events: SerialEvent[] }>()
   private readonly opens = new Tickets<Opened>((o) => { if ('port' in o) this.close(o.port) })
   private readonly writes = new Tickets<Written>()
+  /** Ports still closing: the browser refuses to open one until it has. */
+  private readonly closing = new Map<WebSerialPort, Promise<void>>()
   private made = 0
 
   /** `heard`: a port spoke, so what waits on its answer needn't wait for the next frame. */
@@ -64,7 +66,12 @@ export class SerialHost {
   close(port: number): void {
     const open = this.open_.get(port)
     this.open_.delete(port)
-    if (open) closeSerialConnection(open.connection)
+    if (!open) return
+    const { port: which } = open.connection
+    const closing = closeSerialConnection(open.connection).then(() => {
+      if (this.closing.get(which) === closing) this.closing.delete(which)
+    })
+    this.closing.set(which, closing)
   }
 
   private opening(chosen: Promise<WebSerialPort>, baudRate: number): number {
@@ -73,6 +80,7 @@ export class SerialHost {
 
   private async connect(chosen: Promise<WebSerialPort>, baudRate: number): Promise<number> {
     const port = await chosen
+    await this.closing.get(port)
     await port.open({ baudRate })
     const connection: Connection = { port, reader: port.readable?.getReader() ?? null }
     const events: SerialEvent[] = []

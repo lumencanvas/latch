@@ -20,7 +20,7 @@
 import { afterAll, beforeAll, describe, it, vi } from 'vitest'
 import { BleAdapter } from '@/services/connections/adapters/BleAdapter'
 import type { NodeSpec } from '@/engine/defineNode'
-import { runNode, freshNodeState, landCore, onCore, recordedLanding, settleCore, stopNodes, watchActions, type Readings } from '../../helpers/testNode'
+import { runNode, freshNodeState, betweenCoreFrames, landCore, onCore, recordedLanding, settleCore, stopNodes, watchActions, type Readings } from '../../helpers/testNode'
 import { collectedLifecycles } from '@/engine/nodeState'
 import { type FakeNet, installFakeNet, settle } from '../../helpers/fakeNet'
 import { landWorkletModules } from '../../helpers/fakeAudio'
@@ -645,6 +645,7 @@ describe.skipIf(!recorder)('network stories', () => {
               if (stopDateNow.length) fake.note({ stopDateNow })
             }
             fake.landing = recordedLanding(id, nodeId)
+            if (conduyt) await betweenCoreFrames(settle, t * 1000)
             await fake.apply(step.net ?? [])
             if (MODEL_NODES.has(id)) await settle()
             // The node's Choose button (Open file… on File Open), or the button a step names

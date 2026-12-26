@@ -599,7 +599,10 @@ export class FakeNet {
         e.name = name
         ask.reject(e)
       }
-      for (let i = 0; i < 10; i++) await this.clockedAsync(() => Promise.resolve())
+      // One stretch, not a window per step: how many steps on a refusal is noted is the page's own business.
+      await this.clockedAsync(async () => {
+        for (let i = 0; i < 10; i++) await Promise.resolve()
+      })
     }
     // Asset lookups from the last frame too: IndexedDB answers after the frame.
     for (const ask of this.assetAsks.splice(0)) {

@@ -617,6 +617,9 @@ impl Net for PageNet {
     fn midi_request(&mut self) {
         self.midi.request();
     }
+    fn perf_between_frames(&mut self) -> Option<f64> {
+        self.midi.refused_at()
+    }
     fn midi_subscribe(&mut self, device: Option<&str>) -> (Ticket, Vec<MidiPort>) {
         self.midi.subscribe(device)
     }

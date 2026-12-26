@@ -610,7 +610,8 @@ pub trait Net: Send {
         false
     }
     /// A `performance.now()` the browser read between frames (MIDI access refused, noting when):
-    /// the recording's readings, in order. A live host has none (the node reads its clock).
+    /// the recording's readings, in order, or the page's own. A native host has none (the node
+    /// reads its clock).
     fn perf_between_frames(&mut self) -> Option<f64> {
         None
     }

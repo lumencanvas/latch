@@ -100,6 +100,7 @@ export interface NodeRunner {
   run(call: NodeCall): { outputs: Map<string, unknown>; requests: NodeRequest[]; waiting: boolean }
   settle(): void
   frameStart(now: number): void
+  betweenFrames(now: number): void
   beginFrame(): void
   endFrame(): void
   stop(now: number, flow?: string, node?: string): void

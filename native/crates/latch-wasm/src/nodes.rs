@@ -72,37 +72,8 @@ const ON_THE_PAGE: &[&[&str]] = &[
         "clasp-video-receive",
         "clasp-video-send",
     ],
-    // conduyt
-    &[
-        "conduyt-analog-in",
-        "conduyt-board",
-        "conduyt-datastream",
-        "conduyt-dht",
-        "conduyt-digital-in",
-        "conduyt-digital-out",
-        "conduyt-encoder",
-        "conduyt-neopixel",
-        "conduyt-oled",
-        "conduyt-pwm-out",
-        "conduyt-servo",
-        "conduyt-stepper",
-    ],
     // connectivity
-    &[
-        "ble",
-        "ble-characteristic",
-        "ble-device",
-        "ble-scanner",
-        "midi-clock",
-        "midi-file-player",
-        "midi-file-recorder",
-        "midi-input",
-        "midi-output",
-        "muse-eeg",
-        "neosensory-buzz",
-        "serial",
-        "thermal-printer",
-    ],
+    &["ble", "ble-characteristic", "ble-device", "ble-scanner", "muse-eeg", "neosensory-buzz", "thermal-printer"],
     // emulation
     &["emulator"],
     // ffmpeg
@@ -110,7 +81,7 @@ const ON_THE_PAGE: &[&[&str]] = &[
     // inputs
     &["file-open", "screen-capture", "stream-deck", "xr-input"],
     // outputs
-    &["dmx-out", "file-save", "record-audio", "record-video"],
+    &["file-save", "record-audio", "record-video"],
 ];
 
 /// Every ported node in this build.

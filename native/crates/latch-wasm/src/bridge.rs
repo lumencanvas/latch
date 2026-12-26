@@ -70,6 +70,8 @@ struct Bridge {
     /// An object given a handle → its number.
     numbered: WeakMap,
     next: u32,
+    /// Handles of the core's own (a CONDUYT board) the page was given, which it holds as text.
+    own: HashSet<String>,
 }
 
 thread_local! {
@@ -81,6 +83,7 @@ thread_local! {
         kinds: None,
         numbered: WeakMap::new(),
         next: 0,
+        own: HashSet::new(),
     });
 }
 
@@ -245,7 +248,9 @@ fn to_value_in(js: &JsValue, open: &mut Vec<JsValue>) -> Value {
         return Value::Num(n);
     }
     if let Some(s) = js.as_string() {
-        return Value::Str(s);
+        // One of the core's own handles, back through a page node.
+        let own = s.starts_with("handle:") && BRIDGE.with_borrow(|b| b.own.contains(&s));
+        return if own { Value::Opaque(s) } else { Value::Str(s) };
     }
     let Some(obj) = js.dyn_ref::<Object>() else { return handle(js) };
     if js.is_function() {
@@ -311,7 +316,14 @@ pub fn to_js(v: &Value) -> JsValue {
         Value::Num(n) => JsValue::from(*n),
         Value::Str(s) => JsValue::from_str(s),
         // Else a native handle or a constructor's name: nothing a page holds.
-        Value::Opaque(s) => object(s).unwrap_or_else(|| JsValue::from_str(s)),
+        Value::Opaque(s) => object(s).unwrap_or_else(|| {
+            BRIDGE.with_borrow_mut(|b| {
+                if !b.own.contains(s) {
+                    b.own.insert(s.clone());
+                }
+            });
+            JsValue::from_str(s)
+        }),
         _ => {
             let k = key(v).expect("an Arc value");
             let known = BRIDGE.with_borrow_mut(|b| {

@@ -30,6 +30,8 @@ export class MidiHost {
   /** Tells a port unplugged and plugged in again (a new MIDIPort) from the one before. */
   private readonly serials = new WeakMap<MIDIPort, number>()
   private serialled = 0
+  /** When access was last refused (`performance.now()`): it isn't asked for again at once. */
+  refusedAt: number | undefined
 
   supported(): boolean {
     return midiSupported()
@@ -40,7 +42,10 @@ export class MidiHost {
     requestMidiAccess().then((access) => {
       this.adopt(access)
       this.tell({ ready: true })
-    }, (e: Error) => this.tell({ refused: e.name, message: e.message }))
+    }, (e: Error) => {
+      this.refusedAt = performance.now()
+      this.tell({ refused: e.name, message: e.message })
+    })
   }
 
   subscribe(device: string | null): number {

@@ -480,9 +480,10 @@ impl Shared for Dmx {
         self.settle(net, self.timer_now, &mut || at);
     }
 
-    /// Ports that opened, closed or were listed since the frame.
+    /// Ports that opened, closed or were listed since the frame, and writes that ended.
     fn after_frame(&mut self, net: &mut dyn Net) {
-        if !self.queues.is_empty() || !self.adopting.is_empty() {
+        let writing = self.nodes.values().any(|st| st.busy.is_some());
+        if writing || !self.queues.is_empty() || !self.adopting.is_empty() {
             self.pump(net, self.timer_now);
         }
     }

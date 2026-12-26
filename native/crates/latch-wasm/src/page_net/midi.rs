@@ -13,6 +13,8 @@ extern "C" {
     pub fn supported(this: &MidiHost) -> bool;
     #[wasm_bindgen(method)]
     pub fn request(this: &MidiHost);
+    #[wasm_bindgen(method, getter, js_name = refusedAt)]
+    pub fn refused_at(this: &MidiHost) -> Option<f64>;
     #[wasm_bindgen(method, js_name = subscribe)]
     fn js_subscribe(this: &MidiHost, device: JsValue) -> f64;
     #[wasm_bindgen(method, js_name = ports)]

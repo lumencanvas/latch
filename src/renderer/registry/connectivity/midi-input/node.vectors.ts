@@ -7,8 +7,8 @@ const pads: NetEvent = { midiPlug: 'p', name: 'Pads', kind: 'input' }
 const midi = (port: string, ...bytes: number[]): NetEvent => ({ midiIn: port, bytes })
 
 /** Frames on the scripted MIDI: each one's events before it, on these controls. */
-const story = (controls: Record<string, unknown>, frames: Array<NetEvent[] | { net: NetEvent[]; controls: Record<string, unknown> }>): Step[] =>
-  frames.map((f) => (Array.isArray(f) ? { inputs: {}, controls, net: f } : { inputs: {}, controls: { ...controls, ...f.controls }, net: f.net }))
+const story = (controls: Record<string, unknown>, frames: Array<NetEvent[] | { net: NetEvent[]; controls?: Record<string, unknown>; perfNow?: number }>): Step[] =>
+  frames.map((f) => (Array.isArray(f) ? { inputs: {}, controls, net: f } : { inputs: {}, controls: { ...controls, ...f.controls }, net: f.net, ...(f.perfNow === undefined ? {} : { perfNow: f.perfNow }) }))
 
 export default defineVectors({
   net: [
@@ -40,10 +40,10 @@ export default defineVectors({
     ]),
     // Access refused; asking again soon after is refused at once.
     story({ device: '' }, [
-      [{ midiRefuse: 'NotAllowedError' }, keys],
-      [],
-      { net: [], controls: { device: 'Keys' } },
-      { net: [], controls: { device: 'Keys' } },
+      { net: [{ midiRefuse: 'NotAllowedError' }, keys], perfNow: 1000 },
+      { net: [], perfNow: 1100 },
+      { net: [], controls: { device: 'Keys' }, perfNow: 1200 },
+      { net: [], controls: { device: 'Keys' }, perfNow: 1300 },
     ]),
     story({ device: '' }, [[{ midiRefuse: 'AbortError' }], [], []]),
   ],
