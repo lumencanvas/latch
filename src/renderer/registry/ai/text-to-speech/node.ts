@@ -4,8 +4,7 @@ import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
 import { textToSpeechService } from '@/services/ai/TextToSpeechService'
 import { KOKORO_NOTICE, KOKORO_VOICES, agreeToKokoro, kokoroAgreed } from '@/services/ai/kokoro'
 import { isNodeDisposed, hasTriggerValue, ttsState, type TTSState } from '../shared'
-import { setParam } from '@/registry/audio/shared'
-import { kokoroFor, kokoroStates } from './kokoroVoice'
+import { kokoroStates, playKokoro } from './kokoroVoice'
 import { press, takePress } from '@/engine/nodePresses'
 
 const definition: NodeDefinition = {
@@ -132,31 +131,15 @@ export const textToSpeechExecutor: NodeExecutorFn = (ctx: ExecutionContext) => {
       outputs.set('_error', 'Kokoro needs your OK first: press Allow Kokoro… on the node')
       return outputs
     }
-    const ks = kokoroFor(ctx.nodeId, (ctx.controls.get('kokoroVoice') as string) || 'af_heart', rate)
-    setParam(ks.out.gain, volume) // only on a change: each write reschedules the param (D5)
-    if (stopped) {
-      ks.speaker.stop()
-      ks.said++ // its say() resolves now: not an end
-    }
-    if (shouldSpeak && !stopped) {
-      ks.speaker.stop()
-      ks.error = ''
-      ks.spoken = 0
-      ks.spokenText = text
-      const said = ++ks.said
-      // Resolves when it has played (or was stopped): the end, when no report of it came (a last
-      // piece with nothing to speak, such as an emoji or an action).
-      ks.speaker.say(text).then(() => {
-        if (ks.said === said) ks.spoken = text.length
-      }, (e) => {
-        ks.error = `Kokoro: ${e instanceof Error ? e.message : String(e)}`
-      })
-    }
-    outputs.set('speaking', ks.speaker.speaking)
-    outputs.set('level', ks.speaker.level())
-    outputs.set('status', ks.error || ks.status)
-    outputs.set('spoken', ks.spoken)
-    outputs.set('_error', ks.error || null)
+    const now = playKokoro(ctx.nodeId, {
+      voice: (ctx.controls.get('kokoroVoice') as string) || 'af_heart',
+      rate,
+      volume,
+      stop: stopped,
+      say: shouldSpeak && !stopped ? text : null,
+    })
+    for (const port of ['speaking', 'level', 'status', 'spoken'] as const) outputs.set(port, now[port])
+    outputs.set('_error', now.error || null)
     return outputs
   }
 

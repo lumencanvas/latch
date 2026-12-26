@@ -1,11 +1,12 @@
-//! The WebLLM service (services/ai/WebLLMService.ts) as a host without WebGPU has it, which every
-//! native host is: a generation loads, then finds no WebGPU. A TypeScript singleton, so its
-//! per-node states are shared, and starting one node's generation settles another's still
-//! loading.
+//! The WebLLM service (services/ai/WebLLMService.ts). A page has it ([`Net::gpu_llm`]); a native
+//! host has not, and is as a browser without WebGPU: a generation loads, then finds none. A
+//! TypeScript singleton, so its per-node states are shared, and starting one node's generation
+//! settles another's still loading.
 
 use super::runs::{GenState, IDLE, Status};
 use latch_core::net::Net;
 use latch_core::shared::Shared;
+use latch_value::Value;
 use std::collections::HashMap;
 
 /// What the service says when there is no WebGPU.
@@ -25,6 +26,30 @@ pub struct WebLlm {
 }
 
 impl WebLlm {
+    /// The host's own service started on `node`'s `request`, else [`WebLlm::start`].
+    pub fn start_on(&mut self, node: &str, net: Option<&mut dyn Net>, request: &Value) -> GenState {
+        if let Some(net) = net
+            && net.gpu_llm_start(node, request)
+        {
+            return self.state_on(node, Some(net));
+        }
+        self.start(node)
+    }
+
+    /// `node`'s state on the host's own service, else [`WebLlm::state`].
+    pub fn state_on(&mut self, node: &str, net: Option<&mut dyn Net>) -> GenState {
+        let Some(now) = net.and_then(|n| n.gpu_llm(node)) else { return self.state(node) };
+        let status = match now.status.as_str() {
+            "unsupported" => Status::Unsupported,
+            "loading" => Status::Loading,
+            "generating" => Status::Generating,
+            "done" => Status::Done,
+            "error" => Status::Error,
+            _ => Status::Idle,
+        };
+        GenState { status, text: now.text, error: now.error }
+    }
+
     /// `getState(nodeId)`, read by an executor after any that started a generation: their checks
     /// have come back. The executor that starts one reads what [`WebLlm::start`] returns instead.
     pub fn state(&mut self, node: &str) -> GenState {

@@ -1,14 +1,14 @@
 //! LLM (registry/ai/llm/node.ts, its executor in engine/executors/webllm.ts): streams a reply into
-//! Text on its engine. Natively that is your endpoint; this GPU loads and finds no WebGPU, and
-//! Chrome's built-in model is unsupported.
+//! Text on its engine. A page has all three; natively only your endpoint answers: this GPU loads and
+//! finds no WebGPU, and Chrome's built-in model is unsupported.
 
 use super::engines::{ChatRequest, Engine, engine_of, engine_state, start_on_engine};
 use super::runs::Status;
 use super::webllm::WebLlm;
 use latch_core::registry::Ported;
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
-use latch_value::Value;
 use latch_value::number::{to_js_string, to_number};
+use latch_value::{Map, Value};
 
 /// `String(ctx.inputs.get(id) ?? ctx.controls.get(id) ?? '')`.
 fn text(ctx: &Ctx<'_>, id: &str) -> String {
@@ -52,8 +52,23 @@ impl Node for Llm {
                 };
                 self.start_error = Some(start_on_engine(ctx, engine, req).unwrap_or_default());
             } else if !prompt.is_empty() {
+                let mut request = Map::new();
+                request.insert(
+                    "model".into(),
+                    Value::Str(
+                        Some(ctx.control("model")).filter(|m| m.truthy()).map_or_else(String::new, to_js_string),
+                    ),
+                );
+                request.insert("prompt".into(), Value::Str(prompt));
+                if !system.is_empty() {
+                    request.insert("system".into(), Value::Str(system));
+                }
+                let max_tokens = to_number(&ctx.control_or("maxTokens", Value::Num(512.0))).floor();
+                request.insert("maxTokens".into(), Value::Num(max_tokens));
+                request.insert("temperature".into(), ctx.control_or("temperature", Value::Num(0.7)));
                 let node = ctx.node_id;
-                started = Some(ctx.shared::<WebLlm>().start(node));
+                let (service, net, _) = ctx.shared_net::<WebLlm>();
+                started = Some(service.start_on(node, net, &Value::object(request)));
             }
         }
         self.pressed = pressed;
@@ -61,7 +76,8 @@ impl Node for Llm {
         let state = match engine {
             Engine::Gpu => started.unwrap_or_else(|| {
                 let node = ctx.node_id;
-                ctx.shared::<WebLlm>().state(node)
+                let (service, net, _) = ctx.shared_net::<WebLlm>();
+                service.state_on(node, net)
             }),
             _ => engine_state(ctx, engine),
         };

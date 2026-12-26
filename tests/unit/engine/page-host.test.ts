@@ -80,7 +80,34 @@ const at = (latitude: number, more = {}) => () => fix({ coords: { latitude, long
 
 const withGeolocation = (value: unknown) => vi.stubGlobal('navigator', Object.create(navigator, { geolocation: { value } }))
 
+/** The browser's voice: what the node said, and that utterance's events when a step sends them. */
+const said: Array<Record<string, unknown>> = []
+const utter = (event: string, fields = {}) => () => { (said.at(-1)?.[event] as ((e: unknown) => void) | null)?.(fields) }
+const withVoice = () => {
+  said.length = 0
+  vi.stubGlobal('SpeechSynthesisUtterance', class { constructor(readonly text: string) {} })
+  vi.stubGlobal('speechSynthesis', {
+    speak: (u: Record<string, unknown>) => said.push(u),
+    cancel: () => {},
+    getVoices: () => [{ name: 'Samantha' }, { name: 'Daniel' }],
+    addEventListener: () => {},
+  })
+}
+const later = (ms: number) => () => { clock += ms }
+
 const cases: Record<string, Case> = {
+  'Text to Speech': {
+    type: 'text-to-speech',
+    data: { text: 'Hello there, friend', autoSpeak: true, voice: 'daniel', rate: 1.2 },
+    before: withVoice,
+    steps: [utter('onstart'), utter('onboundary', { name: 'word', charIndex: 6 }), utter('onboundary', { name: 'sentence', charIndex: 12 }), null, utter('onend'), null],
+  },
+  'Text to Speech from a voice that reports no words': {
+    type: 'text-to-speech',
+    data: { text: 'Hello there, friend', autoSpeak: true },
+    before: withVoice,
+    steps: [utter('onstart'), later(400), later(400), later(300), utter('onerror'), null],
+  },
   'Key Input': {
     type: 'key-input',
     data: { smoothing: 0.5 },

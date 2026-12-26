@@ -12,6 +12,8 @@
 mod ai;
 mod audio;
 mod capture;
+mod chat;
+mod connections;
 mod cv;
 mod fetch;
 mod files;
@@ -22,6 +24,8 @@ mod mediapipe;
 mod outputs;
 mod page;
 mod pictures;
+mod sockets;
+mod speech;
 mod store;
 mod video;
 
@@ -29,6 +33,8 @@ use crate::bridge::{self, to_js};
 use ai::AiHost;
 use audio::{AudioHost, PageAudio};
 use capture::CaptureHost;
+use chat::ChatHost;
+use connections::{ConnectionsHost, PageConnections};
 use cv::CvHost;
 use fetch::FetchHost;
 use files::FilesHost;
@@ -38,16 +44,18 @@ use latch_core::canvas::ImageData;
 use latch_core::gfx::Gfx;
 use latch_core::input::{KeyEvent, PointerState};
 use latch_core::net::{
-    AiModel, AudioCategory, Camera, CameraAsk, Connection, CvAnswer, CvStatus, DecodedAudio, DepthMap, DetectAsk,
-    FaceResult, Fetched, Gamepad, GeoEvent, GestureResult, HandResult, Listener, Message, MotionEvent, MpDetection,
-    Net, PickedFolder, PictureLoad, PoseResult, Request, SegmentAsk, Settled, SharedStore, SocketEvent, Ticket,
-    VideoFile, VideoProps,
+    AiModel, AudioCategory, Camera, CameraAsk, ChatStep, Connection, CvAnswer, CvStatus, DecodedAudio, DepthMap,
+    DetectAsk, FaceResult, Fetched, Gamepad, GeoEvent, GestureResult, GpuLlm, HandResult, KokoroAsk, KokoroNow,
+    Listener, Message, MotionEvent, MpDetection, Net, PickedFolder, PictureLoad, PoseResult, Request, SegmentAsk,
+    Settled, SharedStore, SocketEvent, SpeechEvent, SpeechOptions, Ticket, VideoFile, VideoProps,
 };
 use latch_value::Value;
 use mediapipe::MediaPipeHost;
 use outputs::OutputsHost;
 use page::PageItself;
 use pictures::PicturesHost;
+use sockets::SocketsHost;
+use speech::SpeechHost;
 use store::{PageStore, StoreHost};
 use video::VideoHost;
 use wasm_bindgen::prelude::*;
@@ -63,6 +71,12 @@ extern "C" {
     fn store(this: &PageHost) -> StoreHost;
     #[wasm_bindgen(method, getter)]
     fn gfx(this: &PageHost) -> GfxHost;
+    #[wasm_bindgen(method, getter)]
+    fn chat(this: &PageHost) -> ChatHost;
+    #[wasm_bindgen(method, getter)]
+    fn connections(this: &PageHost) -> ConnectionsHost;
+    #[wasm_bindgen(method, getter)]
+    fn sockets(this: &PageHost) -> SocketsHost;
     #[wasm_bindgen(method, getter)]
     fn fetch(this: &PageHost) -> FetchHost;
     #[wasm_bindgen(method, getter)]
@@ -82,6 +96,8 @@ extern "C" {
     #[wasm_bindgen(method, getter)]
     fn capture(this: &PageHost) -> CaptureHost;
     #[wasm_bindgen(method, getter)]
+    fn speech(this: &PageHost) -> SpeechHost;
+    #[wasm_bindgen(method, getter)]
     fn outputs(this: &PageHost) -> OutputsHost;
     #[wasm_bindgen(method, getter)]
     fn page(this: &PageHost) -> PageItself;
@@ -94,6 +110,9 @@ pub struct PageNet {
     input: InputHost,
     store: PageStore,
     gfx: PageGfx,
+    chat: ChatHost,
+    connections: PageConnections,
+    sockets: SocketsHost,
     fetch: FetchHost,
     files: FilesHost,
     pictures: PicturesHost,
@@ -103,10 +122,13 @@ pub struct PageNet {
     ai: AiHost,
     audio: PageAudio,
     capture: CaptureHost,
+    speech: SpeechHost,
     outputs: OutputsHost,
     page: PageItself,
     /// A node asked the person for something this frame and has no answer yet ([`Net::waiting`]).
     waiting: bool,
+    /// What a call threw, where the call itself can't say so ([`Net::fault`]).
+    fault: Option<String>,
 }
 
 // `Net` is `Send` for hosts with threads. A page's wasm has one: this build is without shared
@@ -123,6 +145,9 @@ impl PageNet {
             input: host.input(),
             store: PageStore::new(host.store()),
             gfx: PageGfx::new(host.gfx()),
+            chat: host.chat(),
+            connections: PageConnections::new(host.connections()),
+            sockets: host.sockets(),
             fetch: host.fetch(),
             files: host.files(),
             pictures: host.pictures(),
@@ -132,9 +157,11 @@ impl PageNet {
             ai: host.ai(),
             audio: PageAudio::new(host.audio()),
             capture: host.capture(),
+            speech: host.speech(),
             outputs: host.outputs(),
             page: host.page(),
             waiting: false,
+            fault: None,
         }
     }
 
@@ -156,7 +183,33 @@ impl Net for PageNet {
         std::mem::take(&mut self.waiting)
     }
     fn fault(&mut self) -> Option<String> {
-        self.audio.fault()
+        self.audio.fault().or_else(|| self.fault.take())
+    }
+
+    // Voices.
+    fn speech_supported(&mut self) -> bool {
+        self.speech.supported()
+    }
+    fn speech_speak(&mut self, text: &str, opts: &SpeechOptions) -> Option<u64> {
+        self.speech.speak(text, opts).unwrap_or_else(|e| {
+            self.fault = Some(e);
+            None
+        })
+    }
+    fn speech_cancel(&mut self) {
+        self.speech.cancel();
+    }
+    fn speech_events(&mut self, id: u64) -> Vec<SpeechEvent> {
+        self.speech.events(id)
+    }
+    fn kokoro_agreed(&mut self) -> bool {
+        self.speech.kokoro_agreed()
+    }
+    fn kokoro(&mut self, node: &str, ask: &KokoroAsk<'_>) -> Option<KokoroNow> {
+        self.speech.kokoro(node, ask).map_err(|e| self.fault = Some(e)).ok()
+    }
+    fn kokoro_drop(&mut self, node: &str) {
+        self.speech.kokoro_drop(node);
     }
 
     // Sound.
@@ -538,29 +591,59 @@ impl Net for PageNet {
         self.ai.taken_on().unwrap_or_else(js_sys::Date::now)
     }
 
-    // Connections and sockets: no node of the browser's asks for one yet.
-    fn connection(&mut self, _id: &str) -> Option<&mut dyn Connection> {
-        None
+    // Connections, replies from language models, and sockets.
+    fn connection(&mut self, id: &str) -> Option<&mut dyn Connection> {
+        self.connections.find(id)
     }
-    fn listener_connection(&mut self, _listener: Listener) -> Option<&mut dyn Connection> {
-        None
+    fn listener_connection(&mut self, listener: Listener) -> Option<&mut dyn Connection> {
+        self.connections.listener_on(listener)
     }
-    fn take(&mut self, _listener: Listener) -> Vec<Message> {
-        Vec::new()
+    fn take(&mut self, listener: Listener) -> Vec<Message> {
+        self.connections.received(listener)
     }
-    fn unlisten(&mut self, _listener: Listener) {}
-    fn settled(&mut self, _ticket: Ticket) -> Option<Settled> {
-        None
+    fn unlisten(&mut self, listener: Listener) {
+        self.connections.unlisten(listener);
     }
-    fn answered(&mut self, _ticket: Ticket) -> Option<Result<Value, String>> {
-        None
+    fn settled(&mut self, ticket: Ticket) -> Option<Settled> {
+        self.connections.settled(ticket)
     }
-    fn socket_open(&mut self, _url: &str, _protocol: Option<&str>) -> Ticket {
-        0
+    fn answered(&mut self, ticket: Ticket) -> Option<Result<Value, String>> {
+        self.connections.answered(ticket)
     }
-    fn socket_events(&mut self, _socket: Ticket) -> Vec<SocketEvent> {
-        Vec::new()
+    fn chat(&mut self, reply: Ticket) -> Vec<ChatStep> {
+        self.chat.steps(reply)
     }
-    fn socket_send(&mut self, _socket: Ticket, _bytes: &[u8]) {}
-    fn socket_close(&mut self, _socket: Ticket) {}
+    fn chat_abort(&mut self, reply: Ticket) {
+        self.chat.abort(reply);
+    }
+    fn has_built_in_model(&mut self) -> bool {
+        self.chat.has_built_in()
+    }
+    fn built_in_stream(&mut self, messages: &Value, opts: &Value) -> Ticket {
+        self.chat.built_in(messages, opts)
+    }
+    fn gpu_llm_start(&mut self, node: &str, request: &Value) -> bool {
+        self.chat.gpu_start(node, request);
+        true
+    }
+    fn gpu_llm(&mut self, node: &str) -> Option<GpuLlm> {
+        Some(self.chat.gpu(node))
+    }
+    fn socket_open(&mut self, url: &str, protocol: Option<&str>) -> Ticket {
+        self.sockets.open(url, protocol).unwrap_or_else(|e| {
+            self.fault = Some(e);
+            0
+        })
+    }
+    fn socket_events(&mut self, socket: Ticket) -> Vec<SocketEvent> {
+        self.sockets.events(socket)
+    }
+    fn socket_send(&mut self, socket: Ticket, bytes: &[u8]) {
+        if let Err(e) = self.sockets.send(socket, bytes) {
+            self.fault = Some(e);
+        }
+    }
+    fn socket_close(&mut self, socket: Ticket) {
+        self.sockets.close(socket);
+    }
 }

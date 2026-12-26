@@ -46,8 +46,6 @@ const ON_THE_PAGE: &[&[&str]] = &[
         "torus-3d",
         "transform-3d",
     ],
-    // ai
-    &["image-captioning", "llm", "text-to-speech", "vla"],
     // characters (what drives an avatar reads the Avatar node's own, so they move together)
     &[
         "avatar",
@@ -95,19 +93,15 @@ const ON_THE_PAGE: &[&[&str]] = &[
         "ble-characteristic",
         "ble-device",
         "ble-scanner",
-        "http-request",
         "midi-clock",
         "midi-file-player",
         "midi-file-recorder",
         "midi-input",
         "midi-output",
-        "mqtt",
         "muse-eeg",
         "neosensory-buzz",
-        "osc",
         "serial",
         "thermal-printer",
-        "websocket",
     ],
     // emulation
     &["emulator"],

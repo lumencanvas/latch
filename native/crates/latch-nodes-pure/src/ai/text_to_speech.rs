@@ -1,9 +1,9 @@
 //! `text-to-speech` (registry/ai/text-to-speech/node.ts): speaks text with the system voice, or
 //! with Kokoro once agreed to. The voice is the host's ([`Net::speech_speak`]); a host with none
-//! says so, as a browser without `speechSynthesis` does (the recorder has none). No native host
-//! loads Kokoro yet, so Kokoro reads as not agreed to.
+//! says so, as a browser without `speechSynthesis` does (the recorder has none). Kokoro is the
+//! host's too ([`Net::kokoro`]); no native host loads it yet, so there it reads as not agreed to.
 
-use latch_core::net::{Net, SpeechEvent, SpeechOptions};
+use latch_core::net::{KokoroAsk, Net, SpeechEvent, SpeechOptions};
 use latch_core::registry::Ported;
 use latch_core::{Ctx, Node, NodeError, Outputs};
 use latch_value::number::{js_trim, to_js_string, to_number};
@@ -34,6 +34,8 @@ pub struct TextToSpeech {
     spoken_text: String,
     boundaries: bool,
     started_at: Option<f64>,
+    /// Its Kokoro voice was made, and not let go of since.
+    on_kokoro: bool,
 }
 
 impl TextToSpeech {
@@ -107,12 +109,36 @@ impl Node for TextToSpeech {
                 out.insert("_error".into(), Value::from("Kokoro needs your OK first: press Allow Kokoro… on the node"));
                 return Ok(out);
             }
-            // A host that agrees to Kokoro must also speak it; none does yet.
-            out.insert("speaking".into(), Value::Bool(false));
-            out.insert("_error".into(), Value::from("Kokoro isn't available natively yet"));
+            let voice = ctx.control("kokoroVoice");
+            let voice = if voice.truthy() { to_js_string(voice) } else { "af_heart".to_owned() };
+            let id = ctx.node_id.to_owned();
+            let ask = KokoroAsk {
+                voice: &voice,
+                rate: to_number(&rate),
+                volume: to_number(&volume),
+                stop: stopped,
+                say: (should_speak && !stopped).then_some(text.as_str()),
+            };
+            let Some(now) = ctx.net().and_then(|n| n.kokoro(&id, &ask)) else {
+                out.insert("speaking".into(), Value::Bool(false));
+                out.insert("_error".into(), Value::from("Kokoro isn't available natively yet"));
+                return Ok(out);
+            };
+            self.on_kokoro = true;
+            out.insert("speaking".into(), Value::Bool(now.speaking));
+            out.insert("level".into(), Value::Num(now.level));
+            out.insert("status".into(), Value::Str(now.status));
+            out.insert("spoken".into(), Value::Num(now.spoken));
+            out.insert("_error".into(), now.error.map_or(Value::Null, Value::Str));
             return Ok(out);
         }
 
+        if std::mem::take(&mut self.on_kokoro) {
+            let id = ctx.node_id.to_owned();
+            if let Some(net) = ctx.net() {
+                net.kokoro_drop(&id);
+            }
+        }
         let supported = ctx.net().is_some_and(|n| n.speech_supported());
         let Some(net) = ctx.net().filter(|_| supported) else {
             out.insert("speaking".into(), Value::Bool(false));

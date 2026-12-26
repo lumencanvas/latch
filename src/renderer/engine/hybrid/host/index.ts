@@ -7,6 +7,8 @@ import { AiHost } from './ai'
 import { AudioHost } from './audio'
 import { CanvasTextures } from './canvases'
 import { CaptureHost } from './capture'
+import { ChatHost } from './chat'
+import { ConnectionsHost } from './connections'
 import { CvHost } from './cv'
 import { FetchHost } from './fetch'
 import { FilesHost } from './files'
@@ -17,6 +19,8 @@ import { MediaPipeHost } from './mediapipe'
 import { OutputsHost } from './outputs'
 import { PageItself } from './page'
 import { PicturesHost } from './pictures'
+import { SocketsHost } from './sockets'
+import { SpeechHost } from './speech'
 import { StoreHost } from './store'
 import { VideoHost } from './video'
 
@@ -24,6 +28,9 @@ export class PageHost {
   readonly input = new InputHost()
   readonly store: StoreHost
   readonly gfx = new GfxHost()
+  readonly chat = new ChatHost()
+  readonly connections = new ConnectionsHost(this.chat)
+  readonly sockets = new SocketsHost()
   readonly fetch = new FetchHost()
   readonly files = new FilesHost()
   readonly pictures = new PicturesHost()
@@ -33,6 +40,7 @@ export class PageHost {
   readonly ai = new AiHost()
   readonly audio = new AudioHost()
   readonly capture = new CaptureHost()
+  readonly speech = new SpeechHost()
   readonly outputs = new OutputsHost()
   readonly page = new PageItself()
   readonly kindOf = kindOf

@@ -54,6 +54,27 @@ pub struct SpeechOptions {
     pub voice: String,
 }
 
+/// What a node asks of its Kokoro voice in a frame ([`Net::kokoro`]).
+pub struct KokoroAsk<'a> {
+    pub voice: &'a str,
+    pub rate: f64,
+    pub volume: f64,
+    /// Be silent now.
+    pub stop: bool,
+    /// Say this, cutting off what's being said.
+    pub say: Option<&'a str>,
+}
+
+/// How a node's Kokoro voice is going.
+pub struct KokoroNow {
+    pub speaking: bool,
+    pub level: f64,
+    pub status: String,
+    /// How many characters of the text have been said.
+    pub spoken: f64,
+    pub error: Option<String>,
+}
+
 /// What an utterance reports, as its `onstart`, `onboundary` (words only), `onend` and
 /// `onerror` do.
 #[derive(Clone, Debug, PartialEq)]
@@ -367,6 +388,25 @@ pub trait Net: Send {
     /// more comes from it.
     fn chat_abort(&mut self, _reply: Ticket) {}
 
+    /// Whether the browser has a language model of its own (Chrome's Prompt API).
+    fn has_built_in_model(&mut self) -> bool {
+        false
+    }
+    /// A reply from that model, as an [`AiEndpoint::stream`]'s is.
+    fn built_in_stream(&mut self, _messages: &Value, _opts: &Value) -> Ticket {
+        0
+    }
+    /// `node`'s generation started on this GPU (WebLLM's `startGeneration`; an empty `model` is
+    /// its first). False from a host without the service.
+    fn gpu_llm_start(&mut self, _node: &str, _request: &Value) -> bool {
+        false
+    }
+    /// How `node`'s generation on this GPU is going (`getState`). `None` from a host without the
+    /// service.
+    fn gpu_llm(&mut self, _node: &str) -> Option<GpuLlm> {
+        None
+    }
+
     /// `new WebSocket(url, protocol)` (binary as bytes), a socket the node owns rather than a
     /// connection's: the node checked the URL. `protocol`: the subprotocol it asks for, if any
     /// (CLASP's `"clasp"`). Numbered apart from everything else.
@@ -527,6 +567,12 @@ pub trait Net: Send {
     fn kokoro_agreed(&mut self) -> bool {
         false
     }
+    /// `node`'s frame of Kokoro (`playKokoro`). `None` from a host that doesn't have it.
+    fn kokoro(&mut self, _node: &str, _ask: &KokoroAsk<'_>) -> Option<KokoroNow> {
+        None
+    }
+    /// `node` speaks with the system voice now: its Kokoro voice goes.
+    fn kokoro_drop(&mut self, _node: &str) {}
     /// What an audio tap (a `worklet` node) captured since last asked, in order: blocks of 1024
     /// frames, left and right, each from while something fed it. None without audio.
     fn audio_blocks(&mut self, _node: &str) -> Vec<(Vec<f32>, Vec<f32>)> {
@@ -2489,6 +2535,15 @@ pub trait AiEndpoint {
     /// data URL), the options without the abort signal. A reply as [`AiEndpoint::stream`]'s is:
     /// its text, then its end ([`Net::chat`]), or its failure; [`Net::chat_abort`] aborts it.
     fn ask(&mut self, image_url: &str, question: &str, opts: &Value) -> Ticket;
+}
+
+/// A generation on this GPU ([`Net::gpu_llm`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct GpuLlm {
+    /// `GenStatus`: `idle`, `unsupported`, `loading`, `generating`, `done` or `error`.
+    pub status: String,
+    pub text: String,
+    pub error: Option<String>,
 }
 
 /// One step of a reply from an [`AiEndpoint`], as the node sees it.

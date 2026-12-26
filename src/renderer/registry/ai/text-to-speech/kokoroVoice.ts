@@ -8,6 +8,7 @@ import * as Tone from 'tone'
 import { createSpeaker, kokoroEngine, type AudioContextLike, type Speaker } from '@hackbuild/speak'
 import { defineNodeState } from '@/engine/nodeState'
 import { kokoroModule } from '@/services/ai/kokoro'
+import { setParam } from '@/registry/audio/shared'
 import { audioManager } from '@/services/audio/AudioManager'
 
 export interface KokoroState {
@@ -61,7 +62,7 @@ export const kokoroStates = defineNodeState<KokoroState>({
   },
 })
 
-export function kokoroFor(nodeId: string, voice: string, rate: number): KokoroState {
+function kokoroFor(nodeId: string, voice: string, rate: number): KokoroState {
   const had = kokoroStates.get(nodeId)
   if (had) {
     had.voice.voice = voice
@@ -89,4 +90,50 @@ export function kokoroFor(nodeId: string, voice: string, rate: number): KokoroSt
   })
   kokoroStates.set(nodeId, st)
   return st
+}
+
+/** What a node asks of its voice in a frame. */
+export interface KokoroAsk {
+  voice: string
+  rate: number
+  volume: number
+  /** Be silent now. */
+  stop: boolean
+  /** Say this, cutting off what's being said (null: nothing new). */
+  say: string | null
+}
+
+export interface KokoroNow {
+  speaking: boolean
+  level: number
+  status: string
+  /** How many characters of the text have been said. */
+  spoken: number
+  error: string
+}
+
+/** A node's frame of Kokoro, from either engine: its settings, what it says or stops, how it's going. */
+export function playKokoro(nodeId: string, ask: KokoroAsk): KokoroNow {
+  const ks = kokoroFor(nodeId, ask.voice, ask.rate)
+  setParam(ks.out.gain, ask.volume) // only on a change: each write reschedules the param (D5)
+  if (ask.stop) {
+    ks.speaker.stop()
+    ks.said++ // its say() resolves now: not an end
+  }
+  if (ask.say !== null) {
+    const text = ask.say
+    ks.speaker.stop()
+    ks.error = ''
+    ks.spoken = 0
+    ks.spokenText = text
+    const said = ++ks.said
+    // Resolves when it has played (or was stopped): the end, when no report of it came (a last
+    // piece with nothing to speak, such as an emoji or an action).
+    ks.speaker.say(text).then(() => {
+      if (ks.said === said) ks.spoken = text.length
+    }, (e) => {
+      ks.error = `Kokoro: ${e instanceof Error ? e.message : String(e)}`
+    })
+  }
+  return { speaking: ks.speaker.speaking, level: ks.speaker.level(), status: ks.error || ks.status, spoken: ks.spoken, error: ks.error }
 }

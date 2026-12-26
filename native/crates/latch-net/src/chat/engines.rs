@@ -1,6 +1,6 @@
 //! engine/executors/chatEngines.ts: the LLM nodes' engines besides WebLLM. **Your endpoint** is an
 //! AI Endpoint connection (a server such as Ollama or llama-server, or a hosted API), whose host
-//! holds the key; **Chrome's built-in model** (the Prompt API) is one no native host has.
+//! holds the key; **Chrome's built-in model** (the Prompt API) is the page's: no native host has one.
 
 use super::runs::{ChatRuns, GenState, Status};
 use latch_core::Ctx;
@@ -35,7 +35,7 @@ pub fn no_endpoint_message(ctx: &Ctx<'_>) -> &'static str {
     }
 }
 
-/// Why Chrome's built-in model can't start: no native host has the Prompt API.
+/// Why Chrome's built-in model can't start.
 const NO_BUILT_IN: &str = "This browser has no built-in model (Chrome's Prompt API)";
 
 /// `ChatRequest`.
@@ -86,7 +86,16 @@ pub fn start_on_engine(ctx: &mut Ctx<'_>, engine: Engine, req: ChatRequest) -> O
     }
 
     if engine == Engine::Chrome {
-        return Some(NO_BUILT_IN.into());
+        if !ctx.net().is_some_and(|n| n.has_built_in_model()) {
+            return Some(NO_BUILT_IN.into());
+        }
+        let node = ctx.node_id;
+        let (runs, net, _) = ctx.shared_net::<ChatRuns>();
+        let net = net.expect("a built-in model without a host");
+        runs.begin(node, net);
+        let reply = net.built_in_stream(&Value::array(messages), &Value::object(opts));
+        runs.started(node, reply);
+        return None;
     }
     let found = ctx.connection_from("endpoint", Some("ai-endpoint")).is_some_and(|c| c.ai_endpoint().is_some());
     if !found {
@@ -127,12 +136,12 @@ pub fn start_on_engine(ctx: &mut Ctx<'_>, engine: Engine, req: ChatRequest) -> O
 }
 
 /// `engineState(ctx, engine)`: the node's reply state on a non-WebLLM engine. Chrome's, never
-/// started, is unsupported.
+/// started, is unsupported where the browser has none.
 pub fn engine_state(ctx: &mut Ctx<'_>, engine: Engine) -> GenState {
     let node = ctx.node_id;
     let (runs, net, _) = ctx.shared_net::<ChatRuns>();
     let mut s = runs.state(node, net);
-    if engine == Engine::Chrome && s.status == Status::Idle {
+    if engine == Engine::Chrome && s.status == Status::Idle && !ctx.net().is_some_and(|n| n.has_built_in_model()) {
         s.status = Status::Unsupported;
     }
     s
