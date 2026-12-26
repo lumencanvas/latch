@@ -14,8 +14,24 @@ import { collectedLifecycles } from '@/engine/nodeState'
 import { HybridEngine, loadCore } from '@/engine/hybrid'
 import { resetMotion } from '@/services/input/motion'
 import { resetPointer } from '@/services/input/pointer'
+import { __resetStoreForTest, forgetFlowValues, writeStored } from '@/services/data/store'
+import { __setFlowsForTest } from '@/services/flowOfNode'
+import { useFlowsStore } from '@/stores/flows'
 import { useNodesStore } from '@/stores/nodes'
 import { allNodes } from '@/registry'
+
+const table = vi.hoisted(() => new Map<string, { id: string; value: unknown }>())
+vi.mock('@/services/database', async (original) => ({
+  ...(await original<object>()),
+  db: {
+    store: {
+      get: async (id: string) => table.get(id),
+      put: async (row: { id: string; value: unknown }) => { table.set(row.id, row) },
+      delete: async (id: string) => { table.delete(id) },
+      where: () => ({ equals: (scope: string) => ({ delete: async () => { for (const id of [...table.keys()]) if (id.startsWith(`${scope}\u001f`)) table.delete(id) } }) }),
+    },
+  },
+}))
 
 const WASM = path.resolve('src/renderer/engine/hybrid/pkg/core_bg.wasm')
 type Step = (() => void) | null
@@ -140,5 +156,106 @@ describe.skipIf(!fs.existsSync(WASM))('the page as the Rust nodes’ host', () =
     vi.spyOn(window, 'removeEventListener').mockImplementation(((t: string, ...r: [never]) => { count(-1)(t); remove(t, ...r) }) as never)
     for (const name of ['Key Input', 'Mouse & Touch, whole window', 'Phone Motion']) await run('rust', cases[name])
     for (const t of ['keydown', 'keyup', 'blur', 'pointerdown', 'pointermove', 'wheel', 'devicemotion', 'deviceorientation']) expect(live.get(t), t).toBe(0)
+  })
+
+  describe('Store', () => {
+    const settle = async () => { for (let i = 0; i < 4; i++) await new Promise((r) => setTimeout(r, 0)) }
+    const kept = (flow: string, key: string) => table.get(`${flow}\u001f${key}`)?.value
+
+    beforeEach(() => {
+      table.clear()
+      __resetStoreForTest()
+      setActivePinia(createPinia())
+      __setFlowsForTest(useFlowsStore() as never)
+    })
+    afterEach(() => { __setFlowsForTest(null) })
+
+    /** The active flow with `nodes` run by one engine; `frame()` runs one and gives the outputs. */
+    async function engineOn(kind: 'ts' | 'rust', nodes: Array<{ id: string; type?: string; data?: Record<string, unknown> }>, edges: Edge[] = []) {
+      const defs = useNodesStore()
+      for (const d of allNodes) defs.register(d)
+      const flows = useFlowsStore()
+      const flow = flows.createFlow('Scores')
+      const list = nodes.map((n) => ({ id: n.id, type: 'custom', position: { x: 0, y: 0 }, data: { nodeType: n.type ?? 'store', ...n.data } })) as unknown as Node[]
+      flows.getFlowById(flow.id)!.nodes = list
+      flows.setActiveFlow(flow.id)
+      const engine = kind === 'ts' ? new ExecutionEngine() : new HybridEngine(() => loadCore(fs.readFileSync(WASM)))
+      if (engine instanceof HybridEngine) await engine.ready
+      for (const [t, fn] of Object.entries(builtinExecutors)) engine.registerExecutor(t, fn)
+      engine.registerLifecycles(collectedLifecycles())
+      engine.updateGraph(list, edges)
+      clock = 1000
+      return {
+        engine, flow, flows,
+        async frame(set: Record<string, Record<string, unknown>> = {}) {
+          for (const n of list) Object.assign(n.data, set[n.id])
+          if (Object.keys(set).length) engine.updateGraph([...list], edges)
+          clock += frameMs
+          await engine.executeFrame()
+          await settle()
+          return Object.fromEntries(list.map((n) => [n.id, Object.fromEntries(engine.getNodeOutputs(n.id) ?? [])]))
+        },
+        end() { engine.stop(); if (engine instanceof HybridEngine) engine.dispose() },
+      }
+    }
+
+    const wired = [{ id: 'c', type: 'constant', data: { value: 1 } }, { id: 's', data: { key: 'score' } }, { id: 't', data: { key: 'score' } }]
+    const wire = [{ id: 'e', source: 'c', sourceHandle: 'value', target: 's', targetHandle: 'value' }] as unknown as Edge[]
+
+    it('remembers, shares and saves what the TypeScript node does, frame by frame', async () => {
+      const both: unknown[] = []
+      for (const kind of ['ts', 'rust'] as const) {
+        table.clear()
+        __resetStoreForTest()
+        setActivePinia(createPinia())
+        __setFlowsForTest(useFlowsStore() as never)
+        const r = await engineOn(kind, wired, wire)
+        table.set(`${r.flow.id}\u001fscore`, { id: '', value: 7 })
+        const seen = [await r.frame(), await r.frame(), await r.frame(), await r.frame({ c: { value: 9 } }), await r.frame()]
+        r.end()
+        await settle()
+        // Not the first frame: the TypeScript engine waits between nodes, where this table already answers.
+        both.push({ seen: seen.slice(1), saved: kept(r.flow.id, 'score') })
+        expect(seen[1].t).toMatchObject({ value: 7, ready: true })
+        expect(seen[4].t).toMatchObject({ value: 9, exists: true })
+        expect(kept(r.flow.id, 'score')).toBe(9)
+      }
+      expect(both[1]).toEqual(both[0])
+    })
+
+    it('keeps "This flow" values under the flow’s own id, apart from another flow’s', async () => {
+      const a = await engineOn('rust', wired, wire)
+      await a.frame(); await a.frame(); await a.frame({ c: { value: 5 } })
+      a.end()
+      await settle()
+      const b = await engineOn('rust', [{ id: 's', data: { key: 'score' } }])
+      await b.frame()
+      expect((await b.frame()).s).toMatchObject({ ready: true, exists: false })
+      b.end()
+      expect([...table.keys()]).toEqual([`${a.flow.id}\u001fscore`])
+    })
+
+    it('shares one value between a Store in Rust and one in TypeScript', async () => {
+      writeStored('*', 'k', [1, 2])
+      const r = await engineOn('rust', [{ id: 's', data: { key: 'k', scope: 'all' } }])
+      const first = (await r.frame()).s.value
+      expect(first).toEqual([1, 2])
+      // The same list next frame, not a copy of it.
+      expect((await r.frame()).s.value).toBe(first)
+      writeStored('*', 'k', 'elsewhere')
+      expect((await r.frame()).s).toMatchObject({ value: 'elsewhere', changed: 1 })
+      r.end()
+    })
+
+    it('writes nothing for a flow deleted while it runs', async () => {
+      const r = await engineOn('rust', wired, wire)
+      await r.frame(); await r.frame()
+      r.flows.deleteFlow(r.flow.id)
+      await forgetFlowValues(r.flow.id)
+      await r.frame({ c: { value: 3 } })
+      r.end()
+      await settle()
+      expect(kept(r.flow.id, 'score')).toBeUndefined()
+    })
   })
 })

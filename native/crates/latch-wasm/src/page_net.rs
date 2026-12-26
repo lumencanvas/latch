@@ -4,12 +4,15 @@
 //! `Net`'s defaults (a host without that service), so a node moves into [`crate::nodes`] only
 //! with its calls here.
 
+use crate::bridge;
 use js_sys::{Array, Reflect};
 use latch_core::input::{KeyEvent, PointerState};
 use latch_core::net::{
-    Connection, Fetched, GeoEvent, GeoFix, Listener, Message, MotionEvent, Net, Request, Settled, SocketEvent, Ticket,
+    Connection, Fetched, GeoEvent, GeoFix, Listener, Message, MotionEvent, Net, Request, Settled, SharedStore,
+    SocketEvent, StoreEntry, Ticket,
 };
 use latch_value::Value;
+use std::collections::HashMap;
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
@@ -33,10 +36,26 @@ extern "C" {
     fn geo_clear(this: &PageHost, watch: u32);
     #[wasm_bindgen(method, js_name = geoEvents)]
     fn geo_events(this: &PageHost, watch: u32) -> Array;
+    #[wasm_bindgen(method, js_name = storeRead)]
+    fn store_read(this: &PageHost, scope: &str, key: &str) -> JsValue;
+    #[wasm_bindgen(method, js_name = storeWrite)]
+    fn store_write(this: &PageHost, scope: &str, key: &str, value: &JsValue) -> Option<String>;
+    #[wasm_bindgen(method, js_name = storeClear)]
+    fn store_clear(this: &PageHost, scope: &str, key: &str);
+    #[wasm_bindgen(method, js_name = storeReload)]
+    fn store_reload(this: &PageHost, scope: &str, key: &str);
 }
 
 /// The page, held as the engine's [`Net`].
-pub struct PageNet(PageHost);
+pub struct PageNet {
+    host: PageHost,
+    /// Store's lists and objects as last given, by name: the page's, and the engine's of it. The
+    /// same one next frame is then the same value down a wire, and isn't copied again.
+    stored: HashMap<(String, String), (JsValue, Value)>,
+}
+
+/// Names whose value is kept in both forms; past this they start over.
+const MAX_STORED: usize = 500;
 
 // `Net` is `Send` for hosts with threads. A page's wasm has one: this build is without shared
 // memory, so a worker can't have this one's objects.
@@ -47,7 +66,7 @@ unsafe impl Send for PageNet {}
 
 impl PageNet {
     pub fn new(host: PageHost) -> PageNet {
-        PageNet(host)
+        PageNet { host, stored: HashMap::new() }
     }
 }
 
@@ -103,22 +122,84 @@ fn pointer_state(p: &JsValue) -> PointerState {
     }
 }
 
+/// Does it hold something of the page's by handle (a Blob)? Handles are let go when unused.
+fn holds_handle(v: &Value) -> bool {
+    match v {
+        Value::Opaque(_) => true,
+        Value::Array(a) => a.iter().any(holds_handle),
+        Value::Object(o) => o.values().any(holds_handle),
+        _ => false,
+    }
+}
+
+impl PageNet {
+    fn keep(&mut self, scope: &str, key: &str, js: &JsValue, value: &Value) {
+        if !js.is_object() || holds_handle(value) {
+            return;
+        }
+        if self.stored.len() >= MAX_STORED {
+            self.stored.clear();
+        }
+        self.stored.insert((scope.to_owned(), key.to_owned()), (js.clone(), value.clone()));
+    }
+}
+
+impl SharedStore for PageNet {
+    fn read(&mut self, scope: &str, key: &str) -> StoreEntry {
+        let e = self.host.store_read(scope, key);
+        let js = get(&e, "value");
+        let known = js
+            .is_object()
+            .then(|| self.stored.get(&(scope.to_owned(), key.to_owned())))
+            .flatten()
+            .filter(|(was, _)| *was == js)
+            .map(|(_, v)| v.clone());
+        let value = known.unwrap_or_else(|| {
+            let v = bridge::to_value(&js);
+            self.keep(scope, key, &js, &v);
+            v
+        });
+        StoreEntry { value, exists: on(&e, "exists"), loaded: on(&e, "loaded"), version: num(&e, "version") }
+    }
+
+    fn write(&mut self, scope: &str, key: &str, value: &Value) -> Option<String> {
+        let js = bridge::to_js(value);
+        let refused = self.host.store_write(scope, key, &js);
+        if refused.is_none() {
+            self.keep(scope, key, &js, value);
+        }
+        refused
+    }
+
+    fn clear(&mut self, scope: &str, key: &str) {
+        self.host.store_clear(scope, key);
+    }
+
+    fn reload(&mut self, scope: &str, key: &str) {
+        self.host.store_reload(scope, key);
+    }
+}
+
 impl Net for PageNet {
+    fn store_shared(&mut self) -> Option<&mut dyn SharedStore> {
+        Some(self)
+    }
+
     fn pointer(&mut self) -> PointerState {
-        pointer_state(&self.0.pointer(false))
+        pointer_state(&self.host.pointer(false))
     }
 
     fn page_pointer(&mut self) -> PointerState {
-        pointer_state(&self.0.pointer(true))
+        pointer_state(&self.host.pointer(true))
     }
 
     fn hold_page_pointer(&mut self, hold: bool) {
-        self.0.hold_page_pointer(hold);
+        self.host.hold_page_pointer(hold);
     }
 
     /// `[what, key]` each.
     fn key_events(&mut self) -> Vec<KeyEvent> {
-        self.0
+        self.host
             .key_events()
             .iter()
             .map(|e| {
@@ -134,7 +215,7 @@ impl Net for PageNet {
     }
 
     fn motion_events(&mut self) -> Vec<MotionEvent> {
-        self.0
+        self.host
             .motion_events()
             .iter()
             .map(|e| {
@@ -158,20 +239,20 @@ impl Net for PageNet {
     }
 
     fn motion_permission(&mut self) -> String {
-        self.0.motion_permission()
+        self.host.motion_permission()
     }
 
     fn geo_watch(&mut self, precise: bool, maximum_age: f64, timeout: f64) -> Option<u32> {
-        self.0.geo_watch(precise, maximum_age, timeout)
+        self.host.geo_watch(precise, maximum_age, timeout)
     }
 
     fn geo_clear(&mut self, watch: u32) {
-        self.0.geo_clear(watch);
+        self.host.geo_clear(watch);
     }
 
     /// A fix as its readings, an error as its code.
     fn geo_events(&mut self, watch: u32) -> Vec<GeoEvent> {
-        self.0
+        self.host
             .geo_events(watch)
             .iter()
             .map(|e| match e.as_f64() {

@@ -35,8 +35,14 @@ mixing still works. The plan is revised to that (roadmap 59, 60).
   crossing, and outputs no longer cross every frame. What the engine holds now counts as in use.
 - **Checked:** every recorded flow on the core matches frame for frame; in Chrome, live values, values kept after
   Stop, and a type switched to TypeScript and back.
-- **Next:** Store (needs a write when the page hides, and a deleted flow's values forgotten in the
-  core's cache too), File Open, XR Input, then fetch and files (the rest of 1a).
+- **Store runs in Rust in the browser too** (145 types). The page's cache stays the only one
+  (`Net::store_shared`), so Rust and TypeScript Stores with one name share a value, and the save when
+  the page hides and a deleted flow's forgetting work as before. The core calls the running flow
+  `__latch_running`: anything a host keeps per flow must go through `HybridEngine.flowInApp`.
+- **Netlify builds the core** (wasm-pack must run inside `native/`, where the Rust version is
+  pinned). The preview was played in Chrome: on the core, 60 fps, key and pointer values right. Press Play with a real
+  click there: a scripted one has no user gesture, and Play waits for the audio to start.
+- **Next:** File Open and XR Input, then fetch and files (the rest of 1a).
 
 ## 2026-12-25 (evening): CLASP 4.4.0 in both engines, and an audit (branch `rust-rework`)
 

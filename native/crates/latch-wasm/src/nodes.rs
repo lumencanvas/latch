@@ -22,9 +22,8 @@ const CATEGORIES: &[&[&[Ported]]] = &[
     pure::inputs::NODES,
 ];
 
-/// In those categories but on a service the page doesn't give the core yet: Store (the browser's
-/// IndexedDB), files, XR.
-const ON_THE_HOST: &[&str] = &["store", "file-open", "xr-input"];
+/// In those categories but on a service the page doesn't give the core yet: files, XR.
+const ON_THE_HOST: &[&str] = &["file-open", "xr-input"];
 
 pub fn native() -> impl Iterator<Item = &'static Ported> {
     CATEGORIES.iter().flat_map(|c| c.iter()).flat_map(|f| f.iter()).filter(|p| !ON_THE_HOST.contains(&p.id))

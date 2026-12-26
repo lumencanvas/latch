@@ -6,6 +6,7 @@
  * Listeners are added when a node first asks for their events, and removed when none has asked for
  * a while (it was deleted) or at Stop.
  */
+import { clearStored, readStored, reloadStored, writeStored } from '@/services/data/store'
 import { getMotionPermission, type MotionPermission } from '@/services/input/motion'
 import { acquirePagePointer, getPagePointer, getPointer, type PointerState } from '@/services/input/pointer'
 
@@ -15,6 +16,9 @@ type MotionHeard =
   | { type: 'orientation'; alpha: number | null; beta: number | null; gamma: number | null; compass: number | null }
   | { type: 'motion'; acceleration: Three | null; gravity: Three | null; rotation: Three | null }
 type Fix = { latitude: number; longitude: number; accuracy: number; altitude: number | null; speed: number | null }
+
+/** What a Store of a flow the app doesn't have reads: nothing, and never ready. */
+const NOWHERE = { value: undefined, exists: false, loaded: false, version: 0 } as const
 
 /** Frames a feed goes unread before its listeners go. */
 const UNREAD_FRAMES = 120
@@ -76,6 +80,9 @@ export class PageHost {
     },
   }))
 
+  /** `flowInApp`: the app's id for a flow of the core's (null: the app has none). */
+  constructor(private readonly flowInApp: (flow: string) => string | null) {}
+
   private readonly pageHolds: Array<() => void> = []
   private readonly watches = new Map<number, Array<Fix | number>>()
 
@@ -133,5 +140,32 @@ export class PageHost {
 
   geoEvents(watch: number): Array<Fix | number> {
     return this.watches.get(watch)?.splice(0) ?? []
+  }
+
+  // Store's values stay in the page's cache, which TypeScript Store nodes read too. A scope is '*'
+  // (all flows) or a flow of the core's.
+
+  private scope(scope: string): string | null {
+    return scope === '*' ? scope : this.flowInApp(scope)
+  }
+
+  storeRead(scope: string, key: string): ReturnType<typeof readStored> {
+    const s = this.scope(scope)
+    return s === null ? NOWHERE : readStored(s, key)
+  }
+
+  storeWrite(scope: string, key: string, value: unknown): string | undefined {
+    const s = this.scope(scope)
+    return s === null ? undefined : (writeStored(s, key, value) ?? undefined)
+  }
+
+  storeClear(scope: string, key: string): void {
+    const s = this.scope(scope)
+    if (s !== null) clearStored(s, key)
+  }
+
+  storeReload(scope: string, key: string): void {
+    const s = this.scope(scope)
+    if (s !== null) reloadStored(s, key)
   }
 }

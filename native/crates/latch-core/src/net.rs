@@ -337,6 +337,12 @@ pub trait Net: Send {
     fn store_put(&mut self, _id: &str, _value: &Value) {}
     /// `db.store.delete(id)`, sent now.
     fn store_delete(&mut self, _id: &str) {}
+    /// The host's own cache of Store's values, where it has one that others write too (a page's,
+    /// shared with TypeScript Store nodes). Store then keeps none and never calls the four above:
+    /// the host holds writes back and saves them.
+    fn store_shared(&mut self) -> Option<&mut dyn SharedStore> {
+        None
+    }
     /// What reply `reply` from an [`AiEndpoint`] brought since the node last asked, in order: its
     /// text, then its end or failure, said once.
     fn chat(&mut self, _reply: Ticket) -> Vec<ChatStep> {
@@ -2240,6 +2246,28 @@ pub const RECORDER_AUDIO_TYPES: &[&str] =
 
 /// What a host with no recorder throws (@hackbuild/media's `record()` with no `MediaRecorder`).
 pub const NO_RECORDER: &str = "no MediaRecorder in this browser. recording is off.";
+
+/// An entry of Store's cache: the value under a name.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StoreEntry {
+    pub value: Value,
+    pub exists: bool,
+    pub loaded: bool,
+    /// Bumped on every change, so nodes can fire Changed.
+    pub version: f64,
+}
+
+/// A host's cache of Store's values ([`Net::store_shared`]), as services/data/store.ts has it.
+pub trait SharedStore {
+    /// `readStored(scope, key)`, as it stands now (a first read starts it loading).
+    fn read(&mut self, scope: &str, key: &str) -> StoreEntry;
+    /// `writeStored(scope, key, value)`: the reason when it can't be kept.
+    fn write(&mut self, scope: &str, key: &str, value: &Value) -> Option<String>;
+    /// `clearStored(scope, key)`.
+    fn clear(&mut self, scope: &str, key: &str);
+    /// `reloadStored(scope, key)`.
+    fn reload(&mut self, scope: &str, key: &str);
+}
 
 /// How a read of Store's table went ([`Net::store_got`]).
 #[derive(Debug, Clone, PartialEq)]

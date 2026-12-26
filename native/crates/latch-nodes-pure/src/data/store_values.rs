@@ -9,10 +9,13 @@
 //! The write timer runs on the timer clock (the frame's total time), checked as a Store runs and
 //! while a live host waits between frames, as the page's fires on its own.
 //!
+//! A host with a cache of its own ([`Net::store_shared`]: the browser's page, whose TypeScript
+//! Store nodes read it too) is asked each time instead, and nothing is kept here.
+//!
 //! Not ported: `forgetFlowValues`, which the app runs when a flow is deleted, an editor action.
 
 use indexmap::IndexMap;
-use latch_core::net::{Net, StoreRead, Ticket};
+use latch_core::net::{Net, StoreEntry as Entry, StoreRead, Ticket};
 use latch_core::shared::Shared;
 use latch_value::Value;
 
@@ -28,16 +31,6 @@ pub const CANT_STORE: &str = "can't store this kind of value (only text, numbers
 /// `idOf(scope, key)`: a separator no flow id or name holds.
 pub fn id_of(scope: &str, key: &str) -> String {
     format!("{scope}\u{1f}{key}")
-}
-
-/// An `Entry`: the value under a name as the cache holds it.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Entry {
-    pub value: Value,
-    pub exists: bool,
-    pub loaded: bool,
-    /// Bumped on every change, so nodes can fire Changed.
-    pub version: f64,
 }
 
 /// A cached entry and which one it is: an entry dropped and made again is another, as each is
@@ -159,14 +152,20 @@ impl StoreValues {
         (serial, entry)
     }
 
-    /// The entry under `id` now, if it is still entry `serial` (a write may have dropped and made
+    /// The entry under a name now, if it is still entry `serial` (a write may have dropped and made
     /// it again).
-    pub fn now(&self, id: &str, serial: u64) -> Option<&Entry> {
-        self.cache.get(id).filter(|c| c.serial == serial).map(|c| &c.entry)
+    pub fn now(&self, net: &mut dyn Net, scope: &str, key: &str, serial: u64) -> Option<Entry> {
+        if let Some(s) = net.store_shared() {
+            return Some(s.read(scope, key));
+        }
+        self.cache.get(&id_of(scope, key)).filter(|c| c.serial == serial).map(|c| c.entry.clone())
     }
 
     /// `readStored(scope, key)`: its serial and the entry.
     pub fn read(&mut self, net: &mut dyn Net, scope: &str, key: &str) -> (u64, Entry) {
+        if let Some(s) = net.store_shared() {
+            return (0, s.read(scope, key));
+        }
         self.entry(net, &id_of(scope, key))
     }
 
@@ -186,6 +185,9 @@ impl StoreValues {
         value: &Value,
         timer_now: f64,
     ) -> Option<String> {
+        if let Some(s) = net.store_shared() {
+            return s.write(scope, key, value);
+        }
         if !storable(value, 0) {
             return Some(CANT_STORE.into());
         }
@@ -203,6 +205,9 @@ impl StoreValues {
 
     /// `clearStored(scope, key)`.
     pub fn clear(&mut self, net: &mut dyn Net, scope: &str, key: &str, timer_now: f64) {
+        if let Some(s) = net.store_shared() {
+            return s.clear(scope, key);
+        }
         let id = id_of(scope, key);
         let (serial, _) = self.entry(net, &id);
         self.change(&id, serial, |e| {
@@ -216,6 +221,9 @@ impl StoreValues {
 
     /// `reloadStored(scope, key)`: read again, unless it isn't cached or a write is waiting.
     pub fn reload(&mut self, net: &mut dyn Net, scope: &str, key: &str) {
+        if let Some(s) = net.store_shared() {
+            return s.reload(scope, key);
+        }
         let id = id_of(scope, key);
         if self.pending.contains_key(&id) {
             return;
@@ -343,7 +351,7 @@ mod tests {
         let (serial, _) = v.read(&mut t, "*", "a"); // a new entry, read again
         t.answers.insert(0, StoreRead::Row(Value::from("old")));
         v.pump(&mut t, 0.0);
-        let now = v.now(&id_of("*", "a"), serial).unwrap();
+        let now = v.now(&mut t, "*", "a", serial).unwrap();
         assert_eq!((&now.value, now.exists, now.loaded), (&Value::Undefined, false, false));
     }
 

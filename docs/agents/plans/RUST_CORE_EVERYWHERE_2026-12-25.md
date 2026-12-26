@@ -13,7 +13,7 @@ and neither the web deploy nor the desktop app ships the core.
   stays Vue.
 
 **Progress:** phase 0 is built (see its section for the numbers). Phase 1 has begun: `PageHost`
-exists and Key Input, Mouse & Touch, Phone Motion and Location run on it (144 of 408 types).
+exists and Key Input, Mouse & Touch, Phone Motion, Location and Store run on it (145 of 408 types).
 
 His decisions earlier today: **keep Mocari** (native Live2D stays on the vendored copy); **the phone
 remote uses the public relay** (relay.clasp.to); **the docs site lives at latch.design/docs**.

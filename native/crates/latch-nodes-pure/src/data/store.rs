@@ -4,7 +4,7 @@
 //! Store nodes with the same name and scope share it.
 
 use super::sequence::Seen;
-use super::store_values::{StoreValues, id_of};
+use super::store_values::StoreValues;
 use latch_core::net::NoNet;
 use latch_core::registry::Ported;
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
@@ -90,8 +90,8 @@ impl Node for Store {
         if wants_write {
             self.error = values.write(net, &scope, &key, &value, timer_now);
             // The node holds the cache's entry itself, so it sees its own write.
-            if let Some(now) = values.now(&id_of(&scope, &key), serial) {
-                entry = now.clone();
+            if let Some(now) = values.now(net, &scope, &key, serial) {
+                entry = now;
             }
         }
         let changed = entry.loaded && entry.version != self.version && self.version != -1.0;

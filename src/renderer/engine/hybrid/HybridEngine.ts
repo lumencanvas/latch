@@ -34,6 +34,9 @@ let announced = false
 /** The running flow's id in the document the core loads (a subflow's id is its own). */
 const RUNNING = '__latch_running'
 
+/** A graph as the core loads it, and which of the app's flows it is (none: a graph given alone). */
+interface RunningDoc { flowId: string | null; text: string }
+
 type Ran = { kind: 'ran'; outputs: Map<string, unknown>; ms: number } | { kind: 'threw'; message: string } | { kind: 'skip' } | { kind: 'stale' }
 
 /** What a frame's page nodes did, for mirroring once it ends. */
@@ -48,7 +51,9 @@ export class HybridEngine extends ExecutionEngine {
   private mod: CoreModule | null = null
   private core: Core | null = null
   /** The page's services, for the core's nodes. */
-  private readonly host = new PageHost()
+  private readonly host = new PageHost((flow) => this.flowInApp(flow))
+  /** Which flow the core's running one is. */
+  private runningFlow: string | null = null
   /** The types the core runs itself: all it has, less those chosen to run in TypeScript. */
   private native: ReadonlySet<string> = new Set()
   /** The choice `native` was made with. */
@@ -61,7 +66,7 @@ export class HybridEngine extends ExecutionEngine {
   /** The document the core last loaded: an edit that changes nothing it runs (a drag) isn't loaded. */
   private loaded: string | null = null
   /** An edit that came while a frame was under way: loaded as it ends. */
-  private pendingDoc: string | null = null
+  private pendingDoc: RunningDoc | null = null
   private loopNodes: ReadonlySet<string> = new Set()
   /** The nodes the core runs in the loaded graph (its subflow instances too): read from it. */
   private inCore: ReadonlySet<string> = new Set()
@@ -228,7 +233,7 @@ export class HybridEngine extends ExecutionEngine {
    * Without where nodes sit: the core reads only their labels from the layout here (positions
    * order new subflow ports, which the page's store does itself), so a drag reads as no change.
    */
-  private docFor(nodes: Node[], edges: Edge[]): string {
+  private docFor(nodes: Node[], edges: Edge[]): RunningDoc {
     const getDef = (t: string) => this.nodesStore.getDefinition(t)
     // The running flow's own settings (its scenes, which Scene Morph reads; its control panel) with
     // the graph as given.
@@ -263,7 +268,16 @@ export class HybridEngine extends ExecutionEngine {
     const file = subs.length
       ? { format: fileFormat.FORMAT, formatVersion: fileFormat.FORMAT_VERSION, activeFlowId: RUNNING, exportedFlows: docs }
       : main
-    return JSON.stringify(file)
+    return { flowId: active?.id ?? null, text: JSON.stringify(file) }
+  }
+
+  /**
+   * The app's id for a flow of the core's, or null when the app has none (deleted since): what is
+   * kept for a flow is kept under that.
+   */
+  private flowInApp(flow: string): string | null {
+    const id = flow === RUNNING ? this.runningFlow : flow
+    return id !== null && useFlowsStore().getFlowById(id) ? id : null
   }
 
   /**
@@ -301,9 +315,11 @@ export class HybridEngine extends ExecutionEngine {
     return typeof type === 'string' && !this.native.has(type)
   }
 
-  private loadDoc(doc: string): void {
+  private loadDoc({ flowId, text: doc }: RunningDoc): void {
     const core = this.core
-    if (!core || doc === this.loaded) return
+    if (!core) return
+    this.runningFlow = flowId
+    if (doc === this.loaded) return
     try {
       core.load(doc)
       this.loaded = doc
