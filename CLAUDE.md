@@ -41,6 +41,9 @@ LumenCanvas protocol).
 - `docs/agents/` — material for coding agents and the maintainer, not users: `HANDOFF.md` (the
   running session log, newest first), `plans/` (the plan of record is `ROADMAP_2026-12.md`),
   audits, `handoff/`, `strategy/`, `archive/`. Put new plans, audits and session notes here.
+- `native/` (branch `rust-rework`) — the Rust port of the engine and the pure nodes, checked
+  against vectors the TypeScript tests record. `native/README.md` says how it works; the plan is
+  `docs/agents/plans/RUST_REWORK_PLAN_2026-12.md`.
 
 ## Dev commands
 
@@ -63,6 +66,9 @@ npm run docs:llm     # regenerate docs/LLM_REFERENCE.md + public/llms*.txt
 - Changing what a node saves (renaming or removing a control, changing a value's meaning or a
   default): bump the spec's `version` and add `migrate(data, from)` in its `node.ts`. Both load
   paths (file import, IndexedDB restore) run it; see `services/nodeMigrations.ts`.
+- Changing what a ported node does (`native/ported.json` lists them) changes its vectors, and
+  CI's Native Replay fails until the Rust executor matches. Re-record with
+  `LATCH_VECTORS=$PWD/native/vectors npm run test:unit`, then `cd native && cargo test`.
 - Run `npm run typecheck` before declaring work done. Pre-existing `.vue` module
   resolution warnings are expected; don't chase them.
 - Never assume — read the actual implementation or verify with research before

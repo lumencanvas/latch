@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, onUnmounted, watch, inject } from 'vue'
 import { useUIStore } from '@/stores/ui'
-import { useControlPanelStore, type ControlLayout } from '@/stores/controlPanel'
+import { useControlPanelStore, type ControlLayout, type ExposedControl } from '@/stores/controlPanel'
 import { needsReflow, reflow, exposedControlSize, type LayoutItem } from '@/utils/controlPanelLayout'
 import { CONTROL_TILE_TYPES, MONITOR_TILE_TYPES } from '@/utils/controlPanelTiles'
 import ControlRenderer from '@/components/controls/ControlRenderer.vue'
@@ -12,7 +12,7 @@ import type { Node } from '@vue-flow/core'
 import { useFlowsStore } from '@/stores/flows'
 import { useNodesStore } from '@/stores/nodes'
 import { useRuntimeStore } from '@/stores/runtime'
-import { Sliders, Settings, GripVertical, LayoutGrid } from '@lucide/vue'
+import { Sliders, Settings, GripVertical, LayoutGrid, X } from '@lucide/vue'
 import RotaryKnob from '@/components/controls/RotaryKnob.vue'
 import EnvelopeEditor from '@/components/controls/EnvelopeEditor.vue'
 import EQEditor from '@/components/controls/EQEditor.vue'
@@ -23,9 +23,11 @@ import FaderTile from '@/components/controlPanel/FaderTile.vue'
 import XYPadTile from '@/components/controlPanel/XYPadTile.vue'
 import TriggerTile from '@/components/controlPanel/TriggerTile.vue'
 import SynthTile from '@/components/controlPanel/SynthTile.vue'
+import PanelAddMenu, { type AddMenuNode } from '@/components/controlPanel/PanelAddMenu.vue'
 import { emptyControllerState, type ControllerState } from '@/services/input/controllerState'
 import { useRouter } from 'vue-router'
 import { showOutputFullscreen } from '@/services/output/fullscreen'
+import { clearAfterAFrame } from '@/services/input/notePulse'
 import { safeDynamicControls } from '@/services/security/flowTrust'
 import { useTileLayout } from '@/composables/useTileLayout'
 import { usePerformMode } from '@/composables/usePerformMode'
@@ -58,13 +60,16 @@ function stopPlayback() {
 }
 
 // Grid configuration - responsive
-const CELL_SIZE = 60
+const MIN_CELL = 60
 const containerRef = ref<HTMLElement | null>(null)
 const containerWidth = ref(1200)
 
 // Columns follow the container width. Min 4 (not 6): 6 × 60px = 360px is wider
 // than a phone's content box, which forced a horizontal scroll.
-const GRID_COLS = computed(() => Math.max(4, Math.floor(containerWidth.value / CELL_SIZE)))
+const GRID_COLS = computed(() => Math.max(4, Math.floor(containerWidth.value / MIN_CELL)))
+// The cells stretch to fill the width (at least 60 px): a 374 px phone panel is 6 cells of 62 px,
+// not 6 of 60 and an empty strip. Layouts are in cells, so only the sizes change.
+const cellSize = computed(() => Math.max(MIN_CELL, containerWidth.value / GRID_COLS.value))
 
 // Control node types that should auto-appear: hand-built tiles below (utils/controlPanelTiles, which
 // scenes read too). A node can instead declare `performance` on its definition (E4): it then appears
@@ -111,6 +116,8 @@ interface TileSource {
   accentColor: string
   /** Set for a single control exposed from the Properties panel. */
   control?: ControlDefinition
+  /** That control's entry (its own label). */
+  exposed?: ExposedControl
   /** Set when the node declares `performance` (E4): its tile renders from the definition. */
   definition?: NodeDefinition
 }
@@ -166,18 +173,26 @@ const tileSources = computed<TileSource[]>(() => {
       label: `${nodeLabel} · ${exposed.label || control.label}`,
       accentColor: accentColors['exposed-control'],
       control,
+      exposed,
     })
   }
   return out
 })
 
-const layoutItems = computed<LayoutItem[]>(() => tileSources.value.map(t => ({
+// Tiles hidden from the panel (Edit Layout's ×): kept with their place, left off the grid.
+const hiddenKeys = computed(() => {
+  const flow = flowsStore.activeFlow
+  return new Set(flow ? controlPanel.tilesIn(flow.id).filter(l => l.hidden).map(l => l.nodeId) : [])
+})
+const visibleSources = computed(() => tileSources.value.filter(t => !hiddenKeys.value.has(t.key)))
+
+const layoutItems = computed<LayoutItem[]>(() => visibleSources.value.map(t => ({
   key: t.key,
   nodeType: t.nodeType,
   size: t.control ? exposedControlSize(t.control.type) : t.definition?.performance?.size,
 })))
 
-const tileKeys = computed(() => new Set(tileSources.value.map(t => t.key)))
+const tileKeys = computed(() => new Set(visibleSources.value.map(t => t.key)))
 
 // Create layouts for new tiles OUTSIDE of any computed (the old code mutated
 // the store + wrote localStorage from inside the `controlNodes` getter), packed
@@ -205,10 +220,10 @@ const displayLayouts = computed(() => {
 
 // Editing the layout: edit mode, drag, resize, keyboard.
 const { editMode, dragging, resizing, toggleEditMode, startDrag, startResize, onTileKeydown, getControlPosition, getControlSize } =
-  useTileLayout({ cellSize: CELL_SIZE, GRID_COLS, displayLayouts, isReflowed, tileKeys, liveAnnounce })
+  useTileLayout({ cellSize, GRID_COLS, displayLayouts, isReflowed, tileKeys, liveAnnounce })
 
 // Rendered tiles = sources joined with their (display) layout.
-const controlNodes = computed(() => tileSources.value.flatMap(t => {
+const controlNodes = computed(() => visibleSources.value.flatMap(t => {
   const layout = displayLayouts.value.get(t.key)
   return layout ? [{ ...t, layout }] : []
 }))
@@ -220,17 +235,17 @@ const controlNodes = computed(() => tileSources.value.flatMap(t => {
 const LABEL_ROW = 18
 const WAVETABLE_EXTRA = 28 // its preset row
 function boxW(layout: ControlLayout, extraW = 0): number {
-  return Math.max(40, layout.w * CELL_SIZE - 32 - extraW)
+  return Math.max(40, layout.w * cellSize.value - 32 - extraW)
 }
 function boxH(layout: ControlLayout, extraH = 0): number {
-  return Math.max(24, layout.h * CELL_SIZE - 32 - LABEL_ROW - extraH)
+  return Math.max(24, layout.h * cellSize.value - 32 - LABEL_ROW - extraH)
 }
 
 // Calculate grid height based on content
 const gridHeight = computed(() => {
   if (controlNodes.value.length === 0) return 400
   const maxY = Math.max(...controlNodes.value.map(c => c.layout.y + getControlSize(c.key, c.layout).h))
-  return Math.max(400, (maxY + 2) * CELL_SIZE)
+  return Math.max(400, (maxY + 2) * cellSize.value)
 })
 
 // Get control value
@@ -282,6 +297,60 @@ function updateNodeLabel(nodeId: string, label: string) {
   if (trimmed) flowsStore.updateNodeData(nodeId, { label: trimmed })
 }
 
+// Editing the panel from the panel: hide a tile (an exposed control is taken off), show it again,
+// put any node's control on the panel, rename an exposed control.
+function hideTile(t: { key: string; label: string; node: Node; control?: ControlDefinition }) {
+  const flowId = flowsStore.activeFlow?.id
+  if (!flowId) return
+  if (t.control) {
+    controlPanel.unexposeControl(t.node.id, t.control.id, flowId)
+    liveAnnounce.value = `${t.label} taken off the panel. Add puts it back.`
+  } else {
+    controlPanel.setTileHidden(t.key, true, { flowId })
+    liveAnnounce.value = `${t.label} hidden. Add shows it again.`
+  }
+}
+
+function showTile(key: string) {
+  const flowId = flowsStore.activeFlow?.id
+  if (!flowId) return
+  controlPanel.setTileHidden(key, false, { flowId, gridCols: GRID_COLS.value, visible: tileKeys.value })
+  liveAnnounce.value = `${tileSources.value.find(t => t.key === key)?.label ?? 'Tile'} shown.`
+}
+
+function exposeFromPanel(nodeId: string, controlId: string, label: string) {
+  const flowId = flowsStore.activeFlow?.id
+  if (!flowId) return
+  controlPanel.exposeControl(nodeId, controlId, label, { flowId })
+  liveAnnounce.value = `${label} added to the panel.`
+}
+
+function renameExposed(exposed: ExposedControl, control: ControlDefinition, label: string) {
+  const trimmed = label.trim()
+  controlPanel.updateExposedControl(exposed.id, { label: trimmed || control.label }, flowsStore.activeFlow?.id)
+}
+
+const hiddenTiles = computed(() =>
+  tileSources.value.filter(t => hiddenKeys.value.has(t.key)).map(t => ({ key: t.key, label: t.label })))
+
+// The Add menu's controls: every node's, but a code editor (never a tile).
+const addMenuNodes = computed<AddMenuNode[]>(() => {
+  const flow = flowsStore.activeFlow
+  if (!flow || !editMode.value) return []
+  const exposed = new Set(controlPanel.exposedIn(flow.id).map(e => `${e.nodeId}:${e.controlId}`))
+  return flow.nodes.flatMap((node) => {
+    const nodeType = node.data?.nodeType as string
+    const definition = nodesStore.getDefinition(nodeType)
+    const dyn = safeDynamicControls<ControlDefinition>(nodeType, node.data?._dynamicControls)
+    const seen = new Set<string>()
+    const controls = [...(definition?.controls ?? []), ...dyn]
+      .filter(c => c.type !== 'code' && !seen.has(c.id) && !!seen.add(c.id))
+      .map(c => ({ id: c.id, label: c.label || c.id, exposed: exposed.has(`${node.id}:${c.id}`) }))
+    if (!controls.length) return []
+    return [{ nodeId: node.id, label: (node.data?.label as string) || definition?.name || nodeType, controls }]
+  })
+})
+
 // View switching. (Setting the view mode alone didn't navigate: the views are routes.)
 const router = props.player ? null : useRouter()
 function goToEditor() {
@@ -292,6 +361,8 @@ function goToEditor() {
 
 // Perform mode (2.2): the output large beside the panel, fullscreen.
 const { performId, performHintHidden } = usePerformMode({ player: () => player.value, goToEditor })
+/** The app's header is above the panel (not in the player, kiosk or perform mode). */
+const hasAppHeader = computed(() => !player.value && !performId.value)
 
 const isRunning = computed(() => runtimeStore.isRunning)
 
@@ -307,10 +378,7 @@ function handleKeyboardNoteOn(nodeId: string, note: number, velocity: number) {
     gate: true,
     noteOn: true,
   })
-  // Reset noteOn trigger after brief delay
-  setTimeout(() => {
-    flowsStore.updateNodeData(nodeId, { noteOn: false })
-  }, 50)
+  clearAfterAFrame(nodeId, () => flowsStore.updateNodeData(nodeId, { noteOn: false }))
 }
 
 function handleKeyboardNoteOff(nodeId: string, note: number) {
@@ -390,22 +458,35 @@ onUnmounted(() => {
       </button>
     </div>
 
-    <!-- Header -->
+    <!-- In the app, one bar: the app header above it has the flow's name, Play/Stop and the Editor
+         tab, so the panel doesn't repeat them. The player (no app header) keeps a title and a footer;
+         perform mode shows neither header. -->
     <header
-      v-if="!performId"
-      class="control-panel-header"
+      v-if="hasAppHeader"
+      class="cp-toolbar"
     >
-      <div class="header-left">
-        <h1>{{ flowsStore.activeFlow?.name ?? 'Control Panel' }}</h1>
+      <span
+        v-if="isRunning"
+        class="running-indicator"
+        :title="`Running at ${runtimeStore.fps} frames a second`"
+      >LIVE <span class="live-fps">{{ runtimeStore.fps }} fps</span></span>
+      <ScenesBar
+        class="cp-scenes"
+        :player="false"
+      />
+      <div class="header-right">
         <span
-          v-if="isRunning"
-          class="running-indicator"
-        >LIVE</span>
-      </div>
-      <div
-        v-if="!player"
-        class="header-right"
-      >
+          v-if="isReflowed"
+          class="reflow-note"
+          title="This layout was made on a wider screen"
+        >Re-packed for this screen</span>
+        <PanelAddMenu
+          v-if="editMode"
+          :hidden="hiddenTiles"
+          :nodes="addMenuNodes"
+          @show="showTile"
+          @expose="exposeFromPanel"
+        />
         <button
           v-if="editMode || isReflowed"
           class="auto-layout-btn"
@@ -413,7 +494,7 @@ onUnmounted(() => {
           @click="autoLayoutAll"
         >
           <LayoutGrid :size="16" />
-          Auto Layout
+          <span class="btn-text">Auto Layout</span>
         </button>
         <button
           class="edit-mode-btn"
@@ -423,14 +504,20 @@ onUnmounted(() => {
           @click="toggleEditMode"
         >
           <Settings :size="16" />
-          {{ editMode ? 'Done' : 'Edit Layout' }}
+          <span class="btn-text">{{ editMode ? 'Done' : 'Edit Layout' }}</span>
         </button>
-        <button
-          class="back-btn"
-          @click="goToEditor"
-        >
-          Back to Editor
-        </button>
+      </div>
+    </header>
+    <header
+      v-else-if="!performId"
+      class="control-panel-header"
+    >
+      <div class="header-left">
+        <h1>{{ flowsStore.activeFlow?.name ?? 'Control Panel' }}</h1>
+        <span
+          v-if="isRunning"
+          class="running-indicator"
+        >LIVE</span>
       </div>
     </header>
 
@@ -441,7 +528,7 @@ onUnmounted(() => {
     >
       <!-- Scenes (2.3): save, recall and morph the exposed controls -->
       <ScenesBar
-        v-if="!player || flowsStore.activeFlow?.scenes?.length"
+        v-if="!hasAppHeader && (!player || flowsStore.activeFlow?.scenes?.length)"
         :player="player"
       />
       <!-- Grid Area -->
@@ -454,7 +541,7 @@ onUnmounted(() => {
           class="control-grid"
           :style="{
             '--grid-cols': GRID_COLS,
-            '--cell-size': CELL_SIZE + 'px',
+            '--cell-size': cellSize + 'px',
             minHeight: gridHeight + 'px'
           }"
         >
@@ -469,7 +556,7 @@ onUnmounted(() => {
           <!-- Control Items - Cardless floating controls. The node type is a `tile-` class: as a bare
                class it matched the widgets' own (.xy-pad, .exposed-control) and they styled the tile. -->
           <div
-            v-for="{ key, node, nodeType, label, layout, accentColor, control, definition } in controlNodes"
+            v-for="{ key, node, nodeType, label, layout, accentColor, control, exposed, definition } in controlNodes"
             :key="key"
             class="control-item"
             :class="[`tile-${nodeType}`, {
@@ -478,10 +565,10 @@ onUnmounted(() => {
               'edit-mode-item': editMode
             }]"
             :style="{
-              left: (getControlPosition(key, layout).x * CELL_SIZE) + 'px',
-              top: (getControlPosition(key, layout).y * CELL_SIZE) + 'px',
-              width: (getControlSize(key, layout).w * CELL_SIZE - 16) + 'px',
-              height: (getControlSize(key, layout).h * CELL_SIZE - 16) + 'px',
+              left: (getControlPosition(key, layout).x * cellSize) + 'px',
+              top: (getControlPosition(key, layout).y * cellSize) + 'px',
+              width: (getControlSize(key, layout).w * cellSize - 16) + 'px',
+              height: (getControlSize(key, layout).h * cellSize - 16) + 'px',
               '--accent-color': accentColor,
             }"
             role="group"
@@ -499,6 +586,17 @@ onUnmounted(() => {
               <GripVertical :size="20" />
               <span class="edit-hint">Drag to move</span>
             </div>
+            <button
+              v-if="editMode"
+              type="button"
+              class="tile-hide"
+              :aria-label="control ? `Take ${label} off the panel` : `Hide ${label}`"
+              :title="control ? 'Take off the panel (Add puts it back)' : 'Hide (Add shows it again)'"
+              @pointerdown.stop
+              @click="hideTile({ key, label, node, control })"
+            >
+              <X :size="12" />
+            </button>
 
             <!-- Label -->
             <div
@@ -512,6 +610,16 @@ onUnmounted(() => {
                 :value="label"
                 :aria-label="`Rename ${label}`"
                 @change="updateNodeLabel(node.id, ($event.target as HTMLInputElement).value)"
+                @pointerdown.stop
+              >
+              <input
+                v-else-if="editMode && control && exposed"
+                type="text"
+                class="label-input"
+                :value="exposed.label || control.label"
+                :placeholder="control.label"
+                :aria-label="`Rename ${label}`"
+                @change="renameExposed(exposed, control, ($event.target as HTMLInputElement).value)"
                 @pointerdown.stop
               >
               <span
@@ -815,8 +923,11 @@ onUnmounted(() => {
             :size="48"
             class="empty-icon"
           />
-          <h2>No Controls in Flow</h2>
-          <template v-if="!player">
+          <h2>{{ hiddenTiles.length ? 'Every tile is hidden' : 'No Controls in Flow' }}</h2>
+          <p v-if="hiddenTiles.length && !player">
+            Edit Layout, then Add, shows them again.
+          </p>
+          <template v-else-if="!player">
             <p>Control and monitor nodes appear here automatically. Add any of these in the editor:</p>
             <ul>
               <li>Slider, Knob, Trigger, XY Pad, LFO</li>
@@ -836,7 +947,7 @@ onUnmounted(() => {
 
       <!-- Footer (not in kiosk mode: a visitor can't stop the piece) -->
       <footer
-        v-if="!uiStore.kiosk"
+        v-if="!uiStore.kiosk && !hasAppHeader"
         class="control-panel-footer"
       >
         <div class="playback-controls">
@@ -999,6 +1110,72 @@ onUnmounted(() => {
 .header-right {
   display: flex;
   gap: 8px;
+}
+
+/* The app's one bar: LIVE, the scenes, the layout buttons; it wraps on a phone. */
+.cp-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 6px 12px;
+  background: #111;
+  border-bottom: 1px solid #222;
+  flex-shrink: 0;
+}
+
+.cp-toolbar .cp-scenes {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+  border-bottom: none;
+}
+
+.cp-toolbar .header-right {
+  margin-left: auto;
+  align-items: center;
+}
+
+.live-fps {
+  font-weight: 400;
+  opacity: 0.75;
+}
+
+.cp-toolbar .reflow-note {
+  font-family: var(--font-mono, 'SF Mono', Monaco, monospace);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.cp-toolbar .edit-mode-btn,
+.cp-toolbar .auto-layout-btn {
+  white-space: nowrap;
+}
+
+/* A phone: the layout buttons are icons (their names stay for screen readers), so the bar is the
+   scenes and one short row. */
+@media (max-width: 520px) {
+  .cp-toolbar :deep(.btn-text) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .cp-toolbar .edit-mode-btn,
+  .cp-toolbar .auto-layout-btn,
+  .cp-toolbar :deep(.add-btn) {
+    padding: 6px 8px;
+  }
+
+  .cp-toolbar .edit-mode-btn.active :deep(.btn-text) {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+  }
 }
 
 .edit-mode-btn,
@@ -1279,6 +1456,36 @@ onUnmounted(() => {
   border: 0;
 }
 
+/* Edit Layout's × (hide a tile, or take an exposed control off) */
+.tile-hide {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  z-index: 21;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  color: #ccc;
+  background: #1f1f1f;
+  border: 1px solid #444;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.tile-hide:hover {
+  color: #fff;
+  background: #7f1d1d;
+  border-color: #ef4444;
+}
+
+.tile-hide:focus-visible {
+  outline: 2px solid #3b82f6;
+  outline-offset: 1px;
+}
+
 /* Resize Handle */
 .resize-handle {
   position: absolute;
@@ -1400,7 +1607,7 @@ onUnmounted(() => {
   }
 
   .edit-mode-btn,
-  .back-btn {
+  .auto-layout-btn {
     font-size: 10px;
     padding: 4px 8px;
   }

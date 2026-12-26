@@ -5,6 +5,11 @@ import { __setMidiAccessForTest } from '@/services/midi/midi'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
 import { FakeAccess, FakePort, settle } from '../../../../../tests/helpers/fakeMidi'
 
+// Its Web MIDI / Web Serial is a mock of its own, not the scripted network: the stories in
+// node.vectors.ts are what the native replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
+
+
 let access: FakeAccess
 let daw: FakePort
 let drum: FakePort

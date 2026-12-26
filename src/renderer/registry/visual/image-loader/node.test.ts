@@ -5,6 +5,10 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
+// Its `Image` and renderer are stand-ins of its own, not the recorders' fakes: the stories in
+// node.vectors.ts are what the native replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
+
 const h = vi.hoisted(() => ({
   urls: new Map<string, string>(),
   textures: [] as Array<{ from: unknown; dispose: ReturnType<typeof vi.fn> }>,
@@ -172,5 +176,36 @@ describe('Image Loader from the library', () => {
     resetNodeState()
     expect(h.textures[0].dispose).toHaveBeenCalledTimes(1)
     expect(FakeImage.made[0].onload).toBe(null)
+  })
+
+  it('makes no texture for a picture that arrives after Stop (nothing would free it)', async () => {
+    await frame({ url: 'a.png' })
+    resetNodeState()
+    FakeImage.made[0].load()
+    expect(h.textures).toHaveLength(0)
+    // Played again: the URL loads anew, and only that load makes a texture.
+    await frame({ url: 'a.png' })
+    expect(FakeImage.made).toHaveLength(2)
+    FakeImage.made[1].load()
+    expect(h.textures).toHaveLength(1)
+  })
+
+  it('an asset arriving after Stop loads nothing, and leaves the next run its own pending load', async () => {
+    h.urls.set('pic', 'blob:pic')
+    let answer!: (url: string | null) => void
+    getUrl.mockImplementationOnce(() => new Promise((r) => (answer = r)))
+    await frame({ assetId: 'pic' })
+    resetNodeState()
+    await frame({ assetId: 'pic' })
+    expect(getUrl).toHaveBeenCalledTimes(2)
+    answer('blob:pic')
+    await flush()
+    // Only the second run's load made a picture; the first one's answer was dropped.
+    expect(FakeImage.made).toHaveLength(1)
+    await frame({ assetId: 'pic' })
+    expect(getUrl).toHaveBeenCalledTimes(2) // its load is still the pending one: not asked again
+    FakeImage.made[0].load()
+    await flush()
+    expect(h.textures).toHaveLength(1)
   })
 })

@@ -1,5 +1,8 @@
+import { vi } from 'vitest'
 import { createExecutionContext, type ExecutionContext } from '@/engine/ExecutionEngine'
+import { getOverrides } from '@/engine/overrides'
 import { collectedLifecycles } from '@/engine/nodeState'
+import { pendingPresses } from '@/engine/nodePresses'
 import type { NodeSpec } from '@/engine/defineNode'
 
 /**
@@ -22,20 +25,140 @@ export interface RunNodeOptions {
   deltaTime?: number
   totalTime?: number
   frameCount?: number
+  /** What `performance.now()` reads during the call; unset, the real clock. */
+  perfNow?: number
+  /** What `Date.now()` reads during the call (ms since 1970); unset, the real clock. */
+  dateNow?: number
+  /** A node the executor runs first, recorded with the frame (see VectorFrame.companion). */
+  companion?: Companion
+  /** The node's actions the caller ran just before this frame, recorded with it (VectorFrame.actions). */
+  actions?: string[]
+  /**
+   * What those actions read (`watchActions`): recorded ahead of the call's own readings, as a
+   * native node takes its presses first in the frame.
+   */
+  actionReadings?: Readings
+  /** The caller stopped and played again just before this frame (VectorFrame.stopped). */
+  stopped?: boolean
+  /** The node's output ports with a wire (`ctx.connectedOutputs`; VectorFrame.wired). */
+  wired?: string[]
+  /** The engine's frame hooks run around the call (VectorFrame.hooks). */
+  hooks?: boolean
 }
 
-/** Run `spec.executor` once and return its output Map. Handles sync and async executors. */
+/** Clock readings and `Math.random` draws, in order. */
+export interface Readings {
+  draws: number[]
+  dateNow: number[]
+  perfNow: number[]
+}
+
+/**
+ * Run a node's button action (`fn`) as its frame's recording watches the node: what it reads goes
+ * with the frame (`actionReadings`). What it throws is swallowed, as the node's face shows it.
+ */
+export async function watchActions(fn: () => unknown): Promise<Readings | undefined> {
+  const rec = vectors()
+  if (!rec) {
+    try {
+      await fn()
+    } catch {
+      // Shown on the button (nodeActions.ts), not on the node.
+    }
+    return undefined
+  }
+  const r = await rec.watch(async () => fn())
+  return { draws: r.draws, dateNow: r.dateNow, perfNow: r.perfNow }
+}
+
+/** A node run just before the recorded one in its frame, feeding it: the CONDUYT Board for a pin node. */
+export interface Companion {
+  node: string
+  id: string
+  controls: Record<string, unknown>
+}
+
+/**
+ * The vector recorder (tests/helpers/vectorRecorder.ts), present only when tests run with
+ * `LATCH_VECTORS=<dir>`. Typed here so this file needs no Node imports (it's type-checked with src).
+ */
+type EncodedInputsHook = { inputs: Record<string, unknown> } | { opaque: string }
+interface VectorRecorderHook {
+  wants(nodeType: string): boolean
+  watch<T>(fn: () => T | Promise<T>): Promise<({ value: T } | { error: unknown }) & { draws: number[]; dateNow: number[]; perfNow: number[] }>
+  /** The inputs written before the call, when one is a three.js object (the node may change it). */
+  encodeInputs(nodeType: string, nodeId: string, inputs: Record<string, unknown> | undefined): EncodedInputsHook | undefined
+  record(nodeType: string, nodeId: string, run: {
+    inputs?: Record<string, unknown>
+    encodedInputs?: EncodedInputsHook
+    controls?: Record<string, unknown>
+    deltaTime: number
+    totalTime: number
+    frameCount: number
+    outputs?: Map<string, unknown>
+    error?: unknown
+    draws?: number[]
+    dateNow?: number[]
+    perfNow?: number[]
+    presses?: string[]
+    actions?: string[]
+    stopped?: boolean
+    wired?: string[]
+    hooks?: boolean
+  }): void
+  reset(): void
+}
+const vectors = (): VectorRecorderHook | undefined =>
+  (globalThis as { __latchVectors?: VectorRecorderHook }).__latchVectors
+
+/**
+ * Run `spec.executor` once and return its output Map. Handles sync and async executors. With
+ * `perfNow` or `dateNow`, `performance.now()` or `Date.now()` reads that during the call.
+ */
 export async function runNode(spec: NodeSpec, opts: RunNodeOptions = {}): Promise<Map<string, unknown>> {
+  const perf = opts.perfNow === undefined ? undefined : vi.spyOn(performance, 'now').mockReturnValue(opts.perfNow)
+  const date = opts.dateNow === undefined ? undefined : vi.spyOn(Date, 'now').mockReturnValue(opts.dateNow)
+  try {
+    return await runOnce(spec, opts)
+  } finally {
+    perf?.mockRestore()
+    date?.mockRestore()
+  }
+}
+
+async function runOnce(spec: NodeSpec, opts: RunNodeOptions): Promise<Map<string, unknown>> {
+  const nodeId = opts.nodeId ?? 'test-node'
+  const deltaTime = opts.deltaTime ?? 1 / 60
+  const totalTime = opts.totalTime ?? 0
+  const frameCount = opts.frameCount ?? 0
   const ctx: ExecutionContext = createExecutionContext({
-    nodeId: opts.nodeId ?? 'test-node',
+    nodeId,
     inputs: new Map(Object.entries(opts.inputs ?? {})),
     controls: new Map(Object.entries(opts.controls ?? {})),
+    // The node's runtime overrides (a handle it's dragging), read before its controls as the
+    // engine hands them over.
+    overrides: getOverrides(nodeId),
     definition: spec.definition,
-    deltaTime: opts.deltaTime ?? 1 / 60,
-    totalTime: opts.totalTime ?? 0,
-    frameCount: opts.frameCount ?? 0,
+    deltaTime,
+    totalTime,
+    frameCount,
+    ...(opts.wired ? { connectedOutputs: new Set(opts.wired) } : {}),
   })
-  return (await spec.executor(ctx)) as Map<string, unknown>
+  const rec = vectors()
+  if (!rec?.wants(spec.definition.id)) return (await spec.executor(ctx)) as Map<string, unknown>
+  // Recording: the same call, watched for clock readings and Math.random draws, then written as a
+  // frame with the button presses waiting for it (an input the frame doesn't carry).
+  const presses = pendingPresses(nodeId)
+  const encodedInputs = rec.encodeInputs(spec.definition.id, nodeId, opts.inputs)
+  const r = await rec.watch(() => spec.executor(ctx))
+  const pre = opts.actionReadings
+  const base = { companion: opts.companion, inputs: opts.inputs, encodedInputs, controls: opts.controls, deltaTime, totalTime, frameCount, draws: [...(pre?.draws ?? []), ...r.draws], dateNow: [...(pre?.dateNow ?? []), ...r.dateNow], perfNow: [...(pre?.perfNow ?? []), ...r.perfNow], presses, actions: opts.actions, stopped: opts.stopped, wired: opts.wired, hooks: opts.hooks }
+  if ('error' in r) {
+    rec.record(spec.definition.id, nodeId, { ...base, error: r.error })
+    throw r.error
+  }
+  rec.record(spec.definition.id, nodeId, { ...base, outputs: r.value as Map<string, unknown> })
+  return r.value as Map<string, unknown>
 }
 
 /**
@@ -58,4 +181,27 @@ export async function runFrames(
  */
 export function resetNodeState(): void {
   for (const l of collectedLifecycles()) l.disposeAll()
+  vectors()?.reset()
+}
+
+/**
+ * Stop, then every node gone (each lifecycle's `gc` with none left): what a fresh page has. Stop
+ * alone keeps what a deleted node would lose (a chat reply's state, kept after Stop as in the
+ * app). The vector harnesses use this between cases, which reuse node ids from one node type to
+ * the next, so no case starts on what another left: the native replay starts each on fresh state.
+ */
+export function freshNodeState(): void {
+  stopNodes()
+  vectors()?.reset()
+}
+
+/**
+ * Stop, then Play: every node's state disposed, as the Stop button does, then the engine's start
+ * hooks (`onStart`: what Stop flagged disposed, so a late answer is dropped, works again). A
+ * recording goes on in its case.
+ */
+export function stopNodes(): void {
+  for (const l of collectedLifecycles()) l.disposeAll()
+  for (const l of collectedLifecycles()) l.gc(new Set())
+  for (const l of collectedLifecycles()) l.onStart?.()
 }

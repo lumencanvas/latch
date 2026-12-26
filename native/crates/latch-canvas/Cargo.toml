@@ -1,0 +1,35 @@
+[package]
+name = "latch-canvas"
+description = "The 2D canvas's pixels on the CPU: the ops a node makes, drawn on tiny-skia as Chrome draws them, and CSS colours as Chrome reads them"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+latch-value.workspace = true
+# The ops a node makes on its canvas (`latch_core::canvas`), which a surface draws.
+latch-core.workspace = true
+# The same erf on every platform (shadows' blur kernels).
+libm.workspace = true
+# CSS Syntax Level 3's tokenizer (Servo's, as latch-html uses it): escapes, comments, blocks that
+# close at the end of input. The colour grammar on top is Chrome's, in `color`.
+cssparser = "0.38"
+# Skia's CPU rasterizer, ported to Rust: premultiplied 8-bit pixels, as Chrome's canvas keeps them.
+tiny-skia = { version = "0.11", default-features = false, features = ["std", "simd"] }
+# `toDataURL('image/jpeg', quality)`: a picture sent to an AI Endpoint.
+jpeg-encoder = "0.6"
+
+# Text (E.4): the system's fonts (fontdb), the shaper (harfrust: HarfBuzz, Chrome's shaper,
+# ported; its read-fonts reads the faces' tables and outlines), and the bidi algorithm.
+fontdb = { version = "0.23", default-features = false, features = ["std", "fs", "fontconfig"] }
+harfrust = "0.16"
+unicode-bidi = "0.3"
+
+# PNGs (`png`): what `toDataURL` gives, and the files `latch run --png` writes. The tests read the
+# PNGs Chrome's pictures are recorded in with it too (tests/pixels.rs).
+flate2 = "1.1"
+
+[dev-dependencies]
+serde_json.workspace = true

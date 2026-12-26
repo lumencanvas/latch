@@ -1,0 +1,12 @@
+[submodule "native/third_party/bellowsjs"]
+	path = native/third_party/bellowsjs
+	url = https://github.com/virgilvox/bellowsjs
+[submodule "native/third_party/three.c"]
+	path = native/third_party/three.c
+	url = https://github.com/virgilvox/three.c
+[submodule "native/third_party/quickjs"]
+	path = native/third_party/quickjs
+	url = https://github.com/quickjs-ng/quickjs
+[submodule "native/third_party/bellows-voice"]
+	path = native/third_party/bellows-voice
+	url = https://github.com/virgilvox/bellows-voice

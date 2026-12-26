@@ -1,0 +1,12 @@
+[package]
+name = "latch-cache"
+description = "What a native host fetches once and keeps (model files), and where its run-time libraries are"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+sha2 = "0.10"
+ureq = "3"

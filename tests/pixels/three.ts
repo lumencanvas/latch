@@ -1,0 +1,746 @@
+/**
+ * The browser half of the 3D pixel check (docs/agents/plans/N9_3D_2026-12-18.md §2): reference
+ * scenes drawn by the app's own `ThreeRenderer` (the classic WebGLRenderer: MSAA, PCF shadows, sRGB
+ * out) through `renderToCanvas`, as Render 3D draws by default, built from the objects and settings
+ * the 3D nodes use (`createMaterial`, `createDirectionalLight`, Scene 3D's lights). Not part of the
+ * app or of `vitest`: it needs a real GPU.
+ *
+ * 1. `node tests/pixels/receiver.mjs native/pixels/three` (port 5298; writes what the page posts)
+ * 2. `npm run dev`, open the app, and in its console:
+ *    `(await import('/tests/pixels/three.ts')).run()` (`run(undefined, ['glow'])` for some cases)
+ * 3. `cd native && LATCH_PIXELS3D=$PWD/pixels/three cargo test -p latch-gfx --features gpu --test pixels3d`
+ *
+ * Each case `<name>` gets `<name>.rgba` (the texture Render 3D hands on: RGBA8, rows bottom first) and
+ * `<name>.json`: `{ size, toneMapping, exposure, scene, camera, env, fx }`, the scene and the camera as
+ * the vector files describe them (tests/helpers/threeDescribe.ts, numbers tagged as `encodeValue`
+ * tags them), after the draw set the camera's aspect, and Environment 3D's controls when the case
+ * lights the scene with one (applied as the node applies them: the app's `EnvironmentState`). A
+ * native host loads them into its store, applies the environment through its own, and draws them
+ * (through its post effects when `fx`, Render 3D's controls for them, is set);
+ * `tests/pixels3d.rs` in latch-gfx compares.
+ */
+import * as THREE from 'three'
+import { getThreeRenderer } from '@/services/visual/ThreeRenderer'
+import { EnvironmentState, readEnv } from '@/services/visual/environment'
+import { PostFx, readPostFx } from '@/services/visual/postfx'
+import { ThreeIds, describeThree } from '../helpers/threeDescribe'
+
+const WIDTH = 320
+const HEIGHT = 240
+
+/** A number as `encodeValue` writes it; anything else as it is. */
+function enc(v: unknown): unknown {
+  if (v === undefined) return { $undef: true }
+  if (typeof v !== 'number') return v
+  if (Number.isNaN(v)) return { $num: 'NaN' }
+  if (v === Infinity) return { $num: 'Infinity' }
+  if (v === -Infinity) return { $num: '-Infinity' }
+  if (Object.is(v, -0)) return { $num: '-0' }
+  return v
+}
+
+interface Case {
+  scene: THREE.Scene
+  camera: THREE.Camera
+  toneMapping?: THREE.ToneMapping
+  exposure?: number
+  /** Environment 3D's controls, applied to the scene before the draw. */
+  env?: Record<string, unknown>
+  /** Render 3D's controls for its post effects: the draw goes through the app's `PostFx`. */
+  fx?: Record<string, unknown>
+  /** The scene's standard material glows in each copy's colour (Instances 3D's shader patch), which
+   * the native store marks `instanceGlow`. */
+  glow?: boolean
+  /** A picture on a wire that the scene's `CanvasTexture`s show (as `convertToThreeTexture` makes one from a
+   * render read back into a canvas): written as `<name>.picture.rgba`, rows bottom first, and described as the
+   * renderer's texture `px-<name>`, which the native check uploads before drawing. */
+  picture?: HTMLCanvasElement
+  /** Drawn a few times first, with pauses, for a scene that settles over draws (Spark's sort). */
+  settle?: boolean
+  /** An HDRI Environment 3D loads (its `hdriUrl` this file as a `data:` URL): written as
+   * `<name>.hdr`, which the native check's fetch answers with. */
+  hdr?: Uint8Array
+}
+
+/** A Radiance file (flat RGBE, not run-length coded): `w` × `h`, each texel's linear colour from
+ * `at(u, v)`, rows top first as the format keeps them (v = 1 at the top). */
+function rgbeFile(w: number, h: number, at: (u: number, v: number) => [number, number, number]): Uint8Array {
+  const head = new TextEncoder().encode(`#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y ${h} +X ${w}\n`)
+  const out = new Uint8Array(head.length + w * h * 4)
+  out.set(head)
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const c = at((x + 0.5) / w, 1 - (y + 0.5) / h)
+      const m = Math.max(...c)
+      const o = head.length + (y * w + x) * 4
+      if (m < 1e-32) continue
+      const e = Math.floor(Math.log2(m)) + 1
+      const f = 256 / 2 ** e
+      out.set([...c.map((v) => Math.min(255, Math.floor(v * f))), e + 128], o)
+    }
+  }
+  return out
+}
+
+const r = () => getThreeRenderer()
+
+/** A Scene 3D's scene: its background, and its two lights when nothing wired lights it. */
+function scene3d(background: string | null, lit: boolean): THREE.Scene {
+  const scene = new THREE.Scene()
+  if (background !== null) scene.background = new THREE.Color(background)
+  const ambient = new THREE.AmbientLight(0xffffff, 0.6)
+  const directional = new THREE.DirectionalLight(0xffffff, 0.8)
+  directional.position.set(5, 10, 7)
+  ambient.visible = directional.visible = !lit
+  scene.add(ambient, directional)
+  return scene
+}
+
+function camera(at: [number, number, number], look: [number, number, number] = [0, 0, 0], fov = 50) {
+  const c = new THREE.PerspectiveCamera(fov, 1, 0.1, 1000)
+  c.position.set(...at)
+  c.lookAt(...look)
+  return c
+}
+
+/** A primitive's mesh as the 3D primitives make it: shadows both ways. */
+function mesh(g: THREE.BufferGeometry, m: THREE.Material, at: [number, number, number] = [0, 0, 0]) {
+  const o = new THREE.Mesh(g, m)
+  o.position.set(...at)
+  o.castShadow = o.receiveShadow = true
+  return o
+}
+
+type Mat = Parameters<ReturnType<typeof r>['createMaterial']>[0]
+const material = (o: Mat) => r().createMaterial(o)
+
+/** three.quarks, loaded by `run` for the particle case. */
+let Q: typeof import('three.quarks') | null = null
+/** Spark, and the galaxy sample read by it, loaded by `run` for the splat case. */
+let SPARK: { lib: typeof import('@sparkjsdev/spark'); galaxy: import('@sparkjsdev/spark').SplatMesh } | null = null
+
+const CASES: Record<string, () => Case> = {
+  // Scene 3D's own lights, a standard box: the plainest flow.
+  'default-lights': () => {
+    const scene = scene3d('#202028', false)
+    scene.add(mesh(new THREE.BoxGeometry(1, 1, 1), material({ type: 'standard', color: 0x4488ff })))
+    return { scene, camera: camera([2, 1.5, 3]) }
+  },
+  // Spinning Torus 3D's look: a physical torus under an ambient and a sun that casts no shadow.
+  torus: () => {
+    const scene = scene3d('#0a0a12', true)
+    const t = mesh(
+      new THREE.TorusGeometry(0.9, 0.32, 32, 160),
+      material({ type: 'physical', color: 0xff4d7d, roughness: 0.25, metalness: 0.6, emissive: 0x3a0a1f })
+    )
+    t.rotation.set(0.4, 0.7, 0)
+    scene.add(t, new THREE.AmbientLight(0xffffff, 0.4))
+    scene.add(r().createDirectionalLight(0xffffff, 1.5, [3, 4, 5], false))
+    return { scene, camera: camera([0, 1, 4]) }
+  },
+  // A sun's shadow (Directional Light 3D's: 1024², ±10, PCF) from a sphere and a box onto a plane.
+  shadows: () => {
+    const scene = scene3d('#101018', true)
+    const floor = mesh(new THREE.PlaneGeometry(8, 8), material({ type: 'standard', color: 0x808080 }))
+    floor.rotation.x = -Math.PI / 2
+    scene.add(floor)
+    scene.add(mesh(new THREE.SphereGeometry(0.6, 32, 16), material({ type: 'standard', color: 0xff6040, roughness: 0.3, metalness: 0.2 }), [0, 0.8, 0]))
+    scene.add(mesh(new THREE.BoxGeometry(0.8, 0.8, 0.8), material({ type: 'standard', color: 0x40c0ff }), [1.4, 0.4, -0.6]))
+    scene.add(new THREE.AmbientLight(0xffffff, 0.3), r().createDirectionalLight(0xffffff, 2, [3, 6, 2], true))
+    return { scene, camera: camera([4, 3, 5], [0, 0.5, 0], 45) }
+  },
+  // A group turned and scaled, its children each another primitive and material, a point light.
+  group: () => {
+    const scene = scene3d('#000000', true)
+    const g = new THREE.Group()
+    g.add(mesh(new THREE.SphereGeometry(0.5, 32, 16), material({ type: 'phong', color: 0xffcc33 }), [-1.2, 0, 0]))
+    g.add(mesh(new THREE.CylinderGeometry(0.3, 0.5, 1, 24, 1), material({ type: 'basic', color: 0x33ff99 }), [0, 0, 0]))
+    const facets = new THREE.MeshStandardMaterial({ color: 0xcc66ff, flatShading: true })
+    g.add(mesh(new THREE.OctahedronGeometry(0.5, 0), facets, [1.2, 0, 0]))
+    g.rotation.set(0.3, -0.5, 0.1)
+    g.scale.set(1.2, 1, 1)
+    const p = new THREE.PointLight(0xffffff, 8)
+    p.position.set(0, 2, 2)
+    scene.add(g, p, new THREE.AmbientLight(0x404060, 0.5))
+    return { scene, camera: camera([0, 1, 4]) }
+  },
+  // ACES at 1.3 (Render 3D's Tone Mapping), over black, which every tone mapping leaves black.
+  aces: () => {
+    const c = CASES.torus()
+    ;(c.scene.background as THREE.Color).set('#000000')
+    return { ...c, toneMapping: THREE.ACESFilmicToneMapping, exposure: 1.3 }
+  },
+  // Environment 3D's room (three's RoomEnvironment through the PMREM), its blurred background, a
+  // mirror-like ball and a rough one.
+  room: () => {
+    const scene = scene3d('#000000', true)
+    scene.add(mesh(new THREE.SphereGeometry(0.6, 48, 24), material({ type: 'standard', color: 0xffffff, metalness: 1, roughness: 0.15 }), [-0.7, 0, 0]))
+    scene.add(mesh(new THREE.SphereGeometry(0.6, 48, 24), material({ type: 'physical', color: 0xd23a3a, metalness: 0.2, roughness: 0.4 }), [0.7, 0, 0]))
+    return { scene, camera: camera([0, 0.3, 3]), env: { source: 'room', background: true, blur: 0.3 } }
+  },
+  // The sky (three's Sky, its clouds too) as light and background, no sun light, under ACES as
+  // Day Goes By draws it.
+  sky: () => {
+    const c = CASES.room()
+    return { ...c, camera: camera([0, 0.2, 3], [0, 0.7, 0]), toneMapping: THREE.ACESFilmicToneMapping, env: { source: 'sky', sunElevation: 12, sunAzimuth: 200, haze: 2, clouds: 0.4, sunLight: false, background: true } }
+  },
+  // Render 3D's effects as Firefly Bokeh sets them: glowing spheres before and behind the focus,
+  // a torus at it, bloom, depth of field and a vignette under ACES.
+  effects: () => {
+    const scene = scene3d('#04060c', true)
+    const glow = material({ type: 'standard', color: 0xffd46b, emissive: 0xffd46b, emissiveIntensity: 2 })
+    for (const [x, y, z] of [[-1.6, 0.8, 1.5], [1.4, -0.6, -2], [0.3, 1.1, -0.5], [-0.8, -0.9, 0.6]] as const) {
+      scene.add(mesh(new THREE.SphereGeometry(0.18, 24, 12), glow, [x, y, z]))
+    }
+    const t = mesh(new THREE.TorusGeometry(1, 0.3, 32, 120), material({ type: 'physical', color: 0x3d8fb0, metalness: 0.5, roughness: 0.35 }))
+    t.rotation.set(0.5, 0.3, 0)
+    scene.add(t, r().createDirectionalLight(0xb4c8ff, 3, [3, 5, 6], false))
+    return {
+      scene,
+      camera: camera([0, 0.3, 4.5]),
+      toneMapping: THREE.ACESFilmicToneMapping,
+      exposure: 1.1,
+      fx: { effects: true, toneMapping: 'aces', exposure: 1.1, bloom: true, bloomStrength: 1.1, bloomRadius: 0.6, bloomThreshold: 0.35, dof: true, focus: 4.5, aperture: 4, maxBlur: 0.02, vignette: true, vignetteAmount: 1.1 },
+    }
+  },
+  // Instances 3D's copies: one white standard material whose glow takes each copy's colour (its
+  // onBeforeCompile, copied from instances-3d/node.ts), Glow 1.6 as `emissive * 0.5`.
+  glow: () => {
+    const scene = scene3d('#05060a', true)
+    const m = material({ color: 0xffffff }) as THREE.MeshStandardMaterial
+    m.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        'vec3 totalEmissiveRadiance = emissive;',
+        '#if defined( USE_COLOR ) || defined( USE_INSTANCING_COLOR )\n  vec3 totalEmissiveRadiance = emissive * vColor.rgb;\n#else\n  vec3 totalEmissiveRadiance = emissive;\n#endif',
+      )
+    }
+    m.customProgramCacheKey = () => 'latch-instance-glow'
+    m.emissive.set(0xffffff)
+    m.emissiveIntensity = 1.6 * 0.5
+    const copies = new THREE.InstancedMesh(new THREE.SphereGeometry(0.3, 24, 12), m, 9)
+    const a = new THREE.Color('#3a7bff'), b = new THREE.Color('#ff3df0'), c = new THREE.Color(), at = new THREE.Object3D()
+    for (let i = 0; i < 9; i++) {
+      at.position.set((i % 3) - 1, Math.floor(i / 3) - 1, 0)
+      at.updateMatrix()
+      copies.setMatrixAt(i, at.matrix)
+      copies.setColorAt(i, c.copy(a).lerp(b, i / 8))
+    }
+    copies.castShadow = copies.receiveShadow = true
+    scene.add(copies, r().createDirectionalLight(0xffffff, 1.5, [2, 3, 4], false), new THREE.AmbientLight(0xffffff, 0.3))
+    return { scene, camera: camera([0, 0, 4]), glow: true }
+  },
+  // No background: the canvas is clear where nothing is drawn; a see-through plane over a box.
+  // Heightfield 3D's wireframe (Neon Hills): a flat grid and a sphere, lit, their triangles' edges drawn as lines; the
+  // sphere without an index, so both of three's wireframe indexes are drawn.
+  wireframe: () => {
+    const scene = scene3d('#0b0618', true)
+    const grid = material({ type: 'standard', color: 0xff4fd8 })
+    grid.side = THREE.DoubleSide
+    grid.wireframe = true
+    const plane = mesh(new THREE.PlaneGeometry(4, 4, 24, 24), grid)
+    plane.rotation.x = -Math.PI / 2
+    const ball = material({ type: 'standard', color: 0x4fd8ff })
+    ball.wireframe = true
+    const sphere = mesh(new THREE.SphereGeometry(0.7, 16, 12).toNonIndexed(), ball)
+    sphere.position.set(0, 0.8, 0)
+    scene.add(plane, sphere, new THREE.AmbientLight(0xffffff, 0.3))
+    scene.add(r().createDirectionalLight(0xffffff, 1.5, [2, 3, 4], false))
+    return { scene, camera: camera([0, 2.2, 4]) }
+  },
+  // A wired texture as a material's map (Material 3D's Color Map): a plane and a box showing a picture whose
+  // corners differ, sampled raw (the app's CanvasTexture has no colour space) and magnified.
+  maps: () => {
+    const picture = document.createElement('canvas')
+    picture.width = 64
+    picture.height = 32
+    const g = picture.getContext('2d')!
+    const fills: [string, number, number][] = [['#e8403a', 0, 0], ['#3ae86b', 32, 0], ['#3a6be8', 0, 16], ['#e8d43a', 32, 16]]
+    for (const [fill, x, y] of fills) {
+      g.fillStyle = fill
+      g.fillRect(x, y, 32, 16)
+    }
+    g.fillStyle = '#ffffff'
+    g.fillRect(4, 4, 10, 4)
+    const map = new THREE.CanvasTexture(picture)
+    const scene = scene3d('#101018', true)
+    const flat = material({ type: 'standard', color: 0xffffff, roughness: 0.8 })
+    ;(flat as THREE.MeshStandardMaterial).map = map
+    const box = material({ type: 'standard', color: 0xffffff, roughness: 0.5 })
+    ;(box as THREE.MeshStandardMaterial).map = map
+    scene.add(mesh(new THREE.PlaneGeometry(2.4, 1.2), flat, [-0.6, 0.3, 0]), mesh(new THREE.BoxGeometry(0.8, 0.8, 0.8), box, [1.1, -0.5, 0.4]))
+    scene.children[scene.children.length - 1].rotation.set(0.5, 0.6, 0)
+    scene.add(new THREE.AmbientLight(0xffffff, 0.6), r().createDirectionalLight(0xffffff, 1.2, [2, 3, 4], false))
+    return { scene, camera: camera([0, 0, 3.2]), picture }
+  },
+  // A glTF's maps as three's loader makes them (a Texture of a decoded picture, `flipY` off, repeating): an sRGB
+  // colour map moved and scaled, one turned by glTF's own matrix (KHR_texture_transform's T * R * S), and a box with
+  // a metal-roughness map, occlusion and an emissive map read through its second UVs.
+  gltfMaps: () => {
+    const picture = document.createElement('canvas')
+    picture.width = 64
+    picture.height = 32
+    const g = picture.getContext('2d')!
+    const fills: [string, number, number][] = [['#e8403a', 0, 0], ['#3ae86b', 32, 0], ['#3a6be8', 0, 16], ['#e8d43a', 32, 16]]
+    for (const [fill, x, y] of fills) {
+      g.fillStyle = fill
+      g.fillRect(x, y, 32, 16)
+    }
+    g.fillStyle = '#ffffff'
+    g.fillRect(4, 4, 10, 4)
+    const texture = (colorSpace: string, channel = 0) => {
+      const t = new THREE.Texture(picture)
+      t.flipY = false
+      t.colorSpace = colorSpace
+      t.wrapS = t.wrapT = THREE.RepeatWrapping
+      t.channel = channel
+      t.needsUpdate = true
+      return t
+    }
+    const moved = texture(THREE.SRGBColorSpace)
+    moved.offset.set(0.25, 0)
+    moved.repeat.set(2, 2)
+    const turned = texture(THREE.SRGBColorSpace)
+    const [rot, k] = [0.4, 1.5]
+    turned.rotation = rot
+    turned.repeat.set(k, k)
+    turned.matrix.set(k * Math.cos(rot), k * Math.sin(rot), 0, -k * Math.sin(rot), k * Math.cos(rot), 0, 0, 0, 1)
+    turned.matrixAutoUpdate = false
+    const data = texture(THREE.NoColorSpace)
+    const scene = scene3d('#101018', true)
+    const left = material({ type: 'standard', color: 0xffffff, roughness: 0.8 }) as THREE.MeshStandardMaterial
+    left.map = moved
+    const right = material({ type: 'standard', color: 0xffffff, roughness: 0.8 }) as THREE.MeshStandardMaterial
+    right.map = turned
+    const lit = material({ type: 'standard', color: 0xffffff, roughness: 1, metalness: 1 }) as THREE.MeshStandardMaterial
+    lit.metalnessMap = lit.roughnessMap = lit.aoMap = data
+    lit.aoMapIntensity = 0.7
+    lit.emissive.setRGB(1, 1, 1)
+    lit.emissiveMap = texture(THREE.SRGBColorSpace, 1)
+    // Arrays, as a glTF's geometry is (not a BoxGeometry, which a native host builds from its parameters).
+    const box = new THREE.BufferGeometry().copy(new THREE.BoxGeometry(0.8, 0.8, 0.8))
+    // The second UVs: the first turned a quarter.
+    const uv = box.getAttribute('uv') as THREE.BufferAttribute
+    const uv1 = new Float32Array(uv.count * 2)
+    for (let i = 0; i < uv.count; i++) uv1.set([1 - uv.getY(i), uv.getX(i)], i * 2)
+    box.setAttribute('uv1', new THREE.BufferAttribute(uv1, 2))
+    scene.add(mesh(new THREE.PlaneGeometry(1.4, 1.4), left, [-0.9, 0.35, 0]), mesh(new THREE.PlaneGeometry(1.4, 1.4), right, [0.75, 0.45, -0.2]))
+    scene.add(mesh(box, lit, [0, -0.75, 0.4]))
+    scene.children[scene.children.length - 1].rotation.set(0.5, 0.6, 0)
+    scene.add(new THREE.AmbientLight(0xffffff, 0.6), r().createDirectionalLight(0xffffff, 1.2, [2, 3, 4], false))
+    return { scene, camera: camera([0, 0, 3.2]), picture }
+  },
+  // A wired map shown far smaller than its size: a fine checker on a floor running into the distance and on a small
+  // card, which WebGL draws from the map's mips (a CanvasTexture's LinearMipmapLinear) and which alias without them.
+  mipmaps: () => {
+    const picture = document.createElement('canvas')
+    picture.width = picture.height = 256
+    const g = picture.getContext('2d')!
+    for (let y = 0; y < 256; y += 4) {
+      for (let x = 0; x < 256; x += 4) {
+        g.fillStyle = (x + y) % 8 === 0 ? '#f2f2f2' : x < 128 ? '#c0392b' : '#1f4e8c'
+        g.fillRect(x, y, 4, 4)
+      }
+    }
+    const map = new THREE.CanvasTexture(picture)
+    const scene = scene3d('#101018', false)
+    const floor = new THREE.MeshBasicMaterial({ map })
+    const card = new THREE.MeshBasicMaterial({ map })
+    const ground = mesh(new THREE.PlaneGeometry(6, 14), floor, [0, -0.8, -5])
+    ground.rotation.x = -Math.PI / 2
+    scene.add(ground, mesh(new THREE.PlaneGeometry(0.5, 0.5), card, [1.1, 0.6, 0]))
+    return { scene, camera: camera([0, 0, 3.2]), picture }
+  },
+  // Heightfield 3D: a grid lifted by a picture's brightness (displacementMap) and lit through it (bumpMap), built
+  // as the node builds it; `heightfield-wire` is Neon Hills' Wireframe.
+  heightfield: () => {
+    const picture = document.createElement('canvas')
+    picture.width = picture.height = 64
+    const g = picture.getContext('2d')!
+    g.fillStyle = '#000000'
+    g.fillRect(0, 0, 64, 64)
+    const hills: [number, number, number][] = [[20, 22, 18], [44, 40, 22], [16, 50, 10]]
+    for (const [x, y, rad] of hills) {
+      const grad = g.createRadialGradient(x, y, 0, x, y, rad)
+      grad.addColorStop(0, '#ffffff')
+      grad.addColorStop(1, 'rgba(255,255,255,0)')
+      g.fillStyle = grad
+      g.fillRect(0, 0, 64, 64)
+    }
+    const map = new THREE.CanvasTexture(picture)
+    const m = material({ type: 'standard', side: 'double' }) as THREE.MeshStandardMaterial
+    m.displacementMap = m.bumpMap = map
+    m.displacementScale = 1.2
+    m.bumpScale = 0.6
+    m.roughness = 0.9
+    m.color.set('#8fb37a')
+    const geometry = new THREE.PlaneGeometry(4, 4, 48, 48)
+    geometry.rotateX(-Math.PI / 2)
+    const scene = scene3d('#101018', true)
+    scene.add(mesh(geometry, m), new THREE.AmbientLight(0xffffff, 0.4))
+    scene.add(r().createDirectionalLight(0xffffff, 1.4, [3, 4, 2], false))
+    return { scene, camera: camera([0, 3, 4.2]), picture }
+  },
+  'heightfield-wire': () => {
+    const c = CASES.heightfield()
+    c.scene.traverse((o) => {
+      const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined
+      if (m?.displacementMap) {
+        m.wireframe = true
+        m.color.set('#ff4fd8')
+      }
+    })
+    return c
+  },
+  // Particles 3D as Spark Fountain sets it (three.quarks 0.18: a cone fountain, additive, its sprite the node's
+  // radial gradient), stepped a second at 60 fps; the batch's particles drawn as they are.
+  particles: () => {
+    const {
+      ApplyForce, BatchedRenderer, Bezier, ColorOverLife, ConeEmitter, ConstantColor, ConstantValue, Gradient,
+      IntervalValue, ParticleSystem, PiecewiseBezier, RenderMode, SizeOverLife, Vector3: QV3, Vector4: QV4,
+    } = Q!
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 64
+    const g = canvas.getContext('2d')!
+    const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32)
+    grad.addColorStop(0, 'rgba(255,255,255,1)')
+    grad.addColorStop(0.4, 'rgba(255,255,255,0.6)')
+    grad.addColorStop(1, 'rgba(255,255,255,0)')
+    g.fillStyle = grad
+    g.fillRect(0, 0, 64, 64)
+    const material = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(canvas), transparent: true, depthWrite: false })
+    material.blending = THREE.AdditiveBlending
+    const scene = scene3d('#07070c', true)
+    const group = new THREE.Group()
+    const batch = new BatchedRenderer()
+    group.add(batch)
+    scene.add(group)
+    const s = new THREE.Color('#fff1b0')
+    const e = new THREE.Color('#ff3b1f')
+    const system = new ParticleSystem({
+      duration: 1,
+      looping: true,
+      shape: new ConeEmitter({ radius: 0.05, angle: (18 * Math.PI) / 180 }),
+      startLife: new IntervalValue(1.6 * 0.6, 1.6),
+      startSpeed: new IntervalValue(4 * 0.7, 4),
+      startSize: new IntervalValue(0.08 * 0.7, 0.08),
+      startColor: new ConstantColor(new QV4(1, 1, 1, 1)),
+      emissionOverTime: new ConstantValue(120),
+      material,
+      renderMode: RenderMode.BillBoard,
+      worldSpace: false,
+    })
+    system.addBehavior(new ColorOverLife(new Gradient([[new QV3(s.r, s.g, s.b), 0], [new QV3(e.r, e.g, e.b), 1]], [[1, 0], [0.8, 0.6], [0, 1]])))
+    system.addBehavior(new SizeOverLife(new PiecewiseBezier([[new Bezier(1, 1, 0.3, 0.3), 0]])))
+    system.addBehavior(new ApplyForce(new QV3(0, -1, 0), new ConstantValue(4)))
+    system.emitter.rotation.x = -Math.PI / 2
+    group.add(system.emitter)
+    batch.addSystem(system)
+    for (let i = 0; i < 60; i++) batch.update(1 / 60)
+    return { scene, camera: camera([0, 1.5, 5], [0, 1.2, 0]) }
+  },
+  // Gaussian Splat as Splat Galaxy sets it: the galaxy sample, turned 25° about x, drawn by Spark's
+  // SparkRenderer (its defaults, as the app makes it); its splats sorted once the draws settle.
+  splats: () => {
+    const { lib, galaxy } = SPARK!
+    const scene = scene3d('#05050a', false)
+    galaxy.rotation.set((25 * Math.PI) / 180, 0.4, 0)
+    scene.add(galaxy)
+    const spark = new lib.SparkRenderer({ renderer: r().getRenderer() })
+    spark.name = 'spark-renderer'
+    scene.add(spark)
+    return { scene, camera: camera([0, 0.4, 2.6], [0, 0, 0]), settle: true }
+  },
+  // Environment 3D's HDRI: a small sky (blue overhead, a warm horizon, a sun many times brighter
+  // than white) as light and background, on a mirror-like ball and a rough one.
+  hdri: () => {
+    const c = CASES.room()
+    const hdr = rgbeFile(64, 32, (u, v) => {
+      const sun = Math.exp(-(((u - 0.3) * 64) ** 2 + ((v - 0.7) * 32) ** 2) / 4) * 40
+      const sky: [number, number, number] = v > 0.5 ? [0.2 + 0.6 * (1 - v), 0.35 + 0.5 * (1 - v), 0.9] : [0.25, 0.2, 0.15]
+      return [sky[0] + sun, sky[1] + sun * 0.9, sky[2] + sun * 0.7]
+    })
+    const url = `data:application/octet-stream;base64,${btoa(String.fromCharCode(...hdr))}`
+    return { ...c, camera: camera([0, 0.3, 3]), env: { source: 'hdri', hdriUrl: url, background: true, blur: 0 }, hdr }
+  },
+  // Points 3D's look: a PointsMaterial with the node's soft dot (its canvas, made as the node makes
+  // it), sized in world units and shrinking with distance, added (Glow) as the node draws it; a
+  // second cloud at a fixed size in pixels, blended normally; and points too small for a pixel,
+  // which WebGL draws a pixel wide.
+  points: () => {
+    const picture = document.createElement('canvas')
+    picture.width = picture.height = 64
+    const g = picture.getContext('2d')!
+    const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32)
+    grad.addColorStop(0, 'rgba(255,255,255,1)')
+    grad.addColorStop(0.4, 'rgba(255,255,255,0.8)')
+    grad.addColorStop(1, 'rgba(255,255,255,0)')
+    g.fillStyle = grad
+    g.fillRect(0, 0, 64, 64)
+    const map = new THREE.CanvasTexture(picture)
+    map.colorSpace = THREE.SRGBColorSpace
+    const scene = scene3d('#05060a', false)
+    const cloud = (xyz: number[], m: THREE.PointsMaterial) => {
+      const geometry = new THREE.BufferGeometry()
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(xyz, 3))
+      const p = new THREE.Points(geometry, m)
+      p.frustumCulled = false
+      scene.add(p)
+      return p
+    }
+    const spiral: number[] = []
+    for (let i = 0; i < 60; i++) {
+      const t = i / 60
+      spiral.push(Math.cos(t * 12) * (0.3 + t), Math.sin(t * 12) * (0.3 + t) * 0.6, 1.2 - t * 3)
+    }
+    cloud(spiral, new THREE.PointsMaterial({ size: 0.12, sizeAttenuation: true, map, transparent: true, depthWrite: false, color: 0x7dd3fc, opacity: 0.8, blending: THREE.AdditiveBlending }))
+    const grid: number[] = []
+    for (let i = 0; i < 25; i++) grid.push((i % 5) * 0.45 - 0.9, Math.floor(i / 5) * 0.3 - 0.6, -0.8)
+    cloud(grid, new THREE.PointsMaterial({ size: 14, sizeAttenuation: false, map, transparent: true, depthWrite: false, color: 0xffb347 }))
+    const dust: number[] = []
+    for (let i = 0; i < 24; i++) dust.push(i * 0.1 - 1.2, 0.9, 0)
+    cloud(dust, new THREE.PointsMaterial({ size: 0.0005, color: 0xffffff }))
+    return { scene, camera: camera([0, 0.4, 3]), picture }
+  },
+  // Depth to 3D's point cloud: the node's own point shader (copied from its node.ts), a wavy sheet
+  // of points coloured by a picture (decoded, as the node sets uDecode for a raw canvas), and a
+  // second sheet in the Color control's colour, scattered and swaying at a moment of its clock.
+  depthPoints: () => {
+    const vertexShader = `
+uniform float uSize;
+uniform float uScale;
+uniform float uScatter;
+uniform float uTime;
+attribute vec2 aUv;
+varying vec2 vUv;
+vec3 hash3(vec2 p) {
+  vec3 q = vec3(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)), dot(p, vec2(419.2, 371.9)));
+  return fract(sin(q) * 43758.5453) * 2.0 - 1.0;
+}
+void main() {
+  vUv = aUv;
+  vec3 p = position;
+  if (uScatter > 0.0) {
+    vec3 r = hash3(aUv * 911.0);
+    float ph = uTime * (0.7 + 0.5 * r.x) + r.y * 6.2832;
+    vec3 sway = vec3(sin(ph + p.y * 3.0), cos(ph * 0.8 + p.x * 3.0), sin(ph * 1.3 + r.z * 6.2832));
+    p += (r * 0.6 + sway * 0.3 + vec3(0.0, 0.3, 0.0)) * uScatter;
+  }
+  vec4 mv = modelViewMatrix * vec4(p, 1.0);
+  gl_PointSize = uSize * (uScale / -mv.z);
+  gl_Position = projectionMatrix * mv;
+}`
+    const fragmentShader = `
+uniform sampler2D uMap;
+uniform bool uHasMap;
+uniform bool uDecode;
+uniform vec3 uColor;
+varying vec2 vUv;
+vec3 srgbToLinear(vec3 c) {
+  return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));
+}
+void main() {
+  vec2 c = gl_PointCoord - 0.5;
+  if (dot(c, c) > 0.25) discard;
+  vec3 col = uColor;
+  if (uHasMap) {
+    col = texture2D(uMap, vUv).rgb;
+    if (uDecode) col = srgbToLinear(col);
+  }
+  gl_FragColor = vec4(col, 1.0);
+  #include <colorspace_fragment>
+}`
+    const picture = document.createElement('canvas')
+    picture.width = picture.height = 32
+    const g = picture.getContext('2d')!
+    const grad = g.createLinearGradient(0, 0, 32, 32)
+    grad.addColorStop(0, '#ff5a36')
+    grad.addColorStop(0.5, '#ffe14d')
+    grad.addColorStop(1, '#3a7bff')
+    g.fillStyle = grad
+    g.fillRect(0, 0, 32, 32)
+    const map = new THREE.CanvasTexture(picture)
+    const scene = scene3d('#07080c', false)
+    const sheet = (x0: number, z: number, uniforms: Record<string, { value: unknown }>) => {
+      const xyz: number[] = []
+      const uv: number[] = []
+      for (let j = 0; j < 24; j++) {
+        for (let i = 0; i < 24; i++) {
+          const u = i / 23
+          const v = j / 23
+          xyz.push(x0 + u * 1.4, v * 1.4 - 0.7, z + Math.sin(u * 6) * 0.15 + v * 0.3)
+          uv.push(u, v)
+        }
+      }
+      const geometry = new THREE.BufferGeometry()
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(xyz, 3))
+      geometry.setAttribute('aUv', new THREE.Float32BufferAttribute(uv, 2))
+      const material = new THREE.ShaderMaterial({ vertexShader, fragmentShader, uniforms })
+      const p = new THREE.Points(geometry, material)
+      const size = new THREE.Vector2()
+      p.onBeforeRender = (renderer) => {
+        renderer.getDrawingBufferSize(size)
+        material.uniforms.uScale.value = size.y / 2
+      }
+      scene.add(p)
+    }
+    const common = () => ({ uScale: { value: 300 }, uMap: { value: null as THREE.Texture | null } })
+    sheet(-1.6, 0, { ...common(), uSize: { value: 0.03 }, uScatter: { value: 0 }, uTime: { value: 0 }, uHasMap: { value: true }, uDecode: { value: true }, uColor: { value: new THREE.Color('#9ad7ff') } })
+    sheet(0.2, -0.4, { ...common(), uSize: { value: 0.025 }, uScatter: { value: 0.35 }, uTime: { value: 1.7 }, uHasMap: { value: false }, uDecode: { value: false }, uColor: { value: new THREE.Color('#9ad7ff') } })
+    ;(scene.children.find((o) => (o as THREE.Points).isPoints) as THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>).material.uniforms.uMap.value = map
+    return { scene, camera: camera([0, 0.2, 3.2]), picture }
+  },
+  clear: () => {
+    const scene = scene3d(null, false)
+    scene.add(mesh(new THREE.BoxGeometry(1, 1, 1), material({ type: 'standard', color: 0xff8844 })))
+    const glass = mesh(new THREE.PlaneGeometry(1.6, 1.6), material({ type: 'standard', color: 0x88ccff, opacity: 0.5, transparent: true }), [0.3, 0, 1])
+    scene.add(glass)
+    return { scene, camera: camera([0.5, 0.8, 3.5]) }
+  },
+}
+
+export async function run(url = 'http://127.0.0.1:5298', only?: string[]): Promise<Record<string, string>> {
+  const put = async (name: string, body: BodyInit) => {
+    const res = await fetch(`${url}/put?name=${encodeURIComponent(name)}`, { method: 'POST', body })
+    if (!res.ok) throw new Error(`receiver: ${name}: ${res.status}`)
+  }
+  const renderer = r()
+  const webgl = renderer.getRenderer()
+  const canvas = document.createElement('canvas')
+  canvas.width = WIDTH
+  canvas.height = HEIGHT
+  const copy = canvas.getContext('2d', { willReadFrequently: true })!
+  const report: Record<string, string> = {}
+  for (const [name, make] of Object.entries(CASES)) {
+    if (only && !only.includes(name)) continue
+    if (name === 'particles') Q ??= await import('three.quarks')
+    if (name === 'splats' && !SPARK) {
+      const lib = await import('@sparkjsdev/spark')
+      const galaxy = new lib.SplatMesh({ url: '/samples/galaxy.spz' })
+      await galaxy.initialized
+      SPARK = { lib, galaxy }
+    }
+    const c = make()
+    if (c.settle) {
+      // Spark sorts in a worker and draws the last finished sort: draw until it has caught up.
+      for (let i = 0; i < 30; i++) {
+        renderer.renderToCanvas(c.scene, c.camera, WIDTH, HEIGHT)
+        await new Promise((res) => setTimeout(res, 50))
+      }
+    }
+    const env = c.env ? new EnvironmentState(webgl) : null
+    if (env) env.apply(c.scene, readEnv((id) => c.env![id]), performance.now())
+    // An HDRI loads in the background: applied again until it has landed and been built.
+    for (let i = 0; env && c.hdr && i < 40; i++) {
+      await new Promise((res) => setTimeout(res, 50))
+      env.apply(c.scene, readEnv((id) => c.env![id]), performance.now())
+    }
+    webgl.toneMapping = c.toneMapping ?? THREE.NoToneMapping
+    webgl.toneMappingExposure = c.exposure ?? 1
+    if (c.fx) {
+      // As Render 3D draws with its effects on.
+      const post = new PostFx(webgl)
+      const s = readPostFx((id) => c.fx![id])
+      renderer.renderToCanvas(c.scene, c.camera, WIDTH, HEIGHT, () => post.render(c.scene, c.camera, WIDTH, HEIGHT, s))
+      post.dispose()
+    } else renderer.renderToCanvas(c.scene, c.camera, WIDTH, HEIGHT)
+    // As Render 3D copies the draw into its own canvas (`clearRect`, `drawImage`), which three
+    // then uploads: the canvas's colours un-premultiplied. Rows bottom first, as a texture holds them.
+    copy.clearRect(0, 0, WIDTH, HEIGHT)
+    copy.drawImage(renderer.getCanvas(), 0, 0)
+    const top = copy.getImageData(0, 0, WIDTH, HEIGHT).data
+    const px = new Uint8Array(WIDTH * HEIGHT * 4)
+    for (let y = 0; y < HEIGHT; y++) px.set(top.subarray((HEIGHT - 1 - y) * WIDTH * 4, (HEIGHT - y) * WIDTH * 4), y * WIDTH * 4)
+    // The SparkRenderer is put in the scene by the draw (the app's hook); a store never holds it.
+    const spark = c.scene.getObjectByName('spark-renderer')
+    if (spark) c.scene.remove(spark)
+    const ids = new ThreeIds()
+    const scene = describeThree(c.scene, ids, enc)
+    // A splat object's splats, kept whole as the native store keeps them (`buffers.splats`).
+    const splatData: number[][] = []
+    c.scene.traverse((o) => {
+      const m = o as THREE.Object3D & { forEachSplat?: (f: (i: number, c: THREE.Vector3, s: THREE.Vector3, q: THREE.Quaternion, a: number, col: THREE.Color) => void) => void; numSplats?: number }
+      if (typeof m.numSplats !== 'number' || !m.forEachSplat) return
+      const out: number[] = []
+      m.forEachSplat((_i, ce, sc, q, a, col) => out.push(ce.x, ce.y, ce.z, sc.x, sc.y, sc.z, q.x, q.y, q.z, q.w, col.r, col.g, col.b, a))
+      splatData.push(out)
+    })
+    // A native host draws the copies, so their matrices and colours are written out whole (the
+    // vector files hash long arrays): the scene's instanced meshes in order, as the walk meets them.
+    const copies: THREE.InstancedMesh[] = []
+    const plain: THREE.BufferGeometry[] = []
+    const batches: THREE.InstancedBufferGeometry[] = []
+    c.scene.traverse((o) => {
+      if ((o as THREE.InstancedMesh).isInstancedMesh) copies.push(o as THREE.InstancedMesh)
+      const g = (o as THREE.Mesh).geometry as (THREE.BufferGeometry & { parameters?: unknown }) | undefined
+      if ((o as THREE.Mesh).isMesh && g && (g as THREE.InstancedBufferGeometry).isInstancedBufferGeometry) batches.push(g as THREE.InstancedBufferGeometry)
+      else if (((o as THREE.Mesh).isMesh || (o as THREE.Points).isPoints) && g && !g.parameters) plain.push(g)
+    })
+    const whole = (x: unknown): void => {
+      if (Array.isArray(x)) x.forEach(whole)
+      else if (x && typeof x === 'object') {
+        const o = x as Record<string, unknown>
+        if (c.picture && o.kind === 'CanvasTexture') o.image = { $handle: `texture#px-${name}` }
+        // A Texture of the picture stands for a glTF's decoded bitmap.
+        if (c.picture && o.kind === 'Texture') o.image = { $handle: 'bitmap#1' }
+        if (o.splats && typeof o.splats === 'object' && !Array.isArray(o.splats)) o.buffers = { splats: splatData.shift(), shDegree: 0 }
+        if ('instanceMatrix' in o) {
+          const m = copies.shift()!
+          o.instanceMatrix = Array.from(m.instanceMatrix.array)
+          if (m.instanceColor) o.instanceColor = Array.from(m.instanceColor.array)
+        }
+        if (o.kind === 'InstancedBufferGeometry') {
+          // A quarks batch's instance buffer, kept whole as the native store keeps it.
+          const g = batches.shift()!
+          o.buffers = { instance: Array.from((g.getAttribute('offset') as THREE.InterleavedBufferAttribute).data.array as Float32Array) }
+          return
+        }
+        if (o.attributes && typeof o.attributes === 'object' && o.kind === 'BufferGeometry') {
+          // A geometry made of its arrays (no parameters to build it from), written whole.
+          const g = plain.shift()!
+          const attrs = o.attributes as Record<string, { array: unknown }>
+          for (const [k, a] of Object.entries(g.attributes)) if (attrs[k]) attrs[k].array = Array.from((a as THREE.BufferAttribute).array)
+          if (g.index) o.index = Array.from(g.index.array)
+          return
+        }
+        Object.values(o).forEach(whole)
+      }
+    }
+    whole(scene)
+    // Instances 3D's mark on its material, as the native store keeps it.
+    if (c.glow) {
+      const mark = (x: unknown): void => {
+        if (Array.isArray(x)) x.forEach(mark)
+        else if (x && typeof x === 'object') {
+          const o = x as Record<string, unknown>
+          if (o.kind === 'MeshStandardMaterial') o.instanceGlow = true
+          Object.values(o).forEach(mark)
+        }
+      }
+      mark(scene)
+    }
+    const json = {
+      size: [WIDTH, HEIGHT],
+      toneMapping: webgl.toneMapping,
+      exposure: webgl.toneMappingExposure,
+      scene,
+      camera: describeThree(c.camera, ids, enc),
+      env: c.env ?? null,
+      fx: c.fx ?? null,
+      picture: c.picture ? [c.picture.width, c.picture.height] : null,
+    }
+    if (c.picture) {
+      const p = c.picture
+      const rows = p.getContext('2d')!.getImageData(0, 0, p.width, p.height).data
+      const up = new Uint8Array(rows.length)
+      for (let y = 0; y < p.height; y++) up.set(rows.subarray((p.height - 1 - y) * p.width * 4, (p.height - y) * p.width * 4), y * p.width * 4)
+      await put(`${name}.picture.rgba`, up)
+    }
+    if (c.hdr) await put(`${name}.hdr`, c.hdr)
+    await put(`${name}.rgba`, px)
+    await put(`${name}.json`, JSON.stringify(json))
+    report[name] = env ? `ok (${env.status})` : 'ok'
+  }
+  webgl.toneMapping = THREE.NoToneMapping
+  webgl.toneMappingExposure = 1
+  return report
+}

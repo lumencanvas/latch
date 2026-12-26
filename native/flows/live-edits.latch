@@ -1,0 +1,856 @@
+{
+ "format": "latch-flow",
+ "formatVersion": 2,
+ "flow": {
+  "id": "live-edits",
+  "name": "Live edits",
+  "kind": "main",
+  "description": "The graph edited while it runs (updateGraph): a control changed, nodes removed and added, one id given another type, a removed id coming back (onto a loop, showing its old outputs), a loop made and unmade, a trigger held high across edits; overrides and state kept by node id.",
+  "nodes": [
+   {
+    "id": "m",
+    "type": "metronome",
+    "version": 1,
+    "controls": {
+     "bpm": 900
+    }
+   },
+   {
+    "id": "c",
+    "type": "counter",
+    "version": 1,
+    "controls": {
+     "max": 1000
+    }
+   },
+   {
+    "id": "r",
+    "type": "ramp",
+    "version": 1,
+    "controls": {
+     "duration": 0.5,
+     "autoStart": true
+    }
+   },
+   {
+    "id": "s",
+    "type": "smooth",
+    "version": 1,
+    "controls": {
+     "factor": 0.3
+    }
+   },
+   {
+    "id": "l",
+    "type": "lfo",
+    "version": 1,
+    "controls": {}
+   },
+   {
+    "id": "h",
+    "type": "constant",
+    "version": 1,
+    "controls": {
+     "value": true
+    }
+   },
+   {
+    "id": "c2",
+    "type": "counter",
+    "version": 1,
+    "controls": {}
+   },
+   {
+    "id": "f",
+    "type": "time",
+    "version": 1,
+    "controls": {}
+   }
+  ],
+  "edges": [
+   {
+    "id": "e0",
+    "from": "m:beat",
+    "to": "c:increment"
+   },
+   {
+    "id": "e1",
+    "from": "r:value",
+    "to": "s:value"
+   },
+   {
+    "id": "e6",
+    "from": "h:value",
+    "to": "c2:increment"
+   }
+  ]
+ },
+ "layout": {
+  "nodes": {}
+ },
+ "testScript": [
+  {
+   "frame": 20,
+   "set": [
+    "c",
+    "step",
+    2
+   ]
+  },
+  {
+   "frame": 25,
+   "set": [
+    "s",
+    "factor",
+    0.9
+   ]
+  },
+  {
+   "frame": 30,
+   "graph": {
+    "nodes": [
+     {
+      "id": "m",
+      "type": "metronome",
+      "version": 1,
+      "controls": {
+       "bpm": 900
+      }
+     },
+     {
+      "id": "c",
+      "type": "counter",
+      "version": 1,
+      "controls": {
+       "max": 500
+      }
+     },
+     {
+      "id": "r",
+      "type": "ramp",
+      "version": 1,
+      "controls": {
+       "duration": 0.5,
+       "autoStart": true
+      }
+     },
+     {
+      "id": "s",
+      "type": "smooth",
+      "version": 1,
+      "controls": {
+       "factor": 0.3
+      }
+     },
+     {
+      "id": "l",
+      "type": "lfo",
+      "version": 1,
+      "controls": {}
+     },
+     {
+      "id": "h",
+      "type": "constant",
+      "version": 1,
+      "controls": {
+       "value": true
+      }
+     },
+     {
+      "id": "c2",
+      "type": "counter",
+      "version": 1,
+      "controls": {}
+     },
+     {
+      "id": "f",
+      "type": "time",
+      "version": 1,
+      "controls": {}
+     }
+    ],
+    "edges": [
+     {
+      "id": "e0",
+      "from": "m:beat",
+      "to": "c:increment"
+     },
+     {
+      "id": "e1",
+      "from": "r:value",
+      "to": "s:value"
+     },
+     {
+      "id": "e6",
+      "from": "h:value",
+      "to": "c2:increment"
+     }
+    ]
+   }
+  },
+  {
+   "frame": 45,
+   "graph": {
+    "nodes": [
+     {
+      "id": "m",
+      "type": "metronome",
+      "version": 1,
+      "controls": {
+       "bpm": 900
+      }
+     },
+     {
+      "id": "c",
+      "type": "counter",
+      "version": 1,
+      "controls": {
+       "max": 500
+      }
+     },
+     {
+      "id": "r",
+      "type": "ramp",
+      "version": 1,
+      "controls": {
+       "duration": 0.5,
+       "autoStart": true
+      }
+     },
+     {
+      "id": "l",
+      "type": "lfo",
+      "version": 1,
+      "controls": {}
+     },
+     {
+      "id": "h",
+      "type": "constant",
+      "version": 1,
+      "controls": {
+       "value": true
+      }
+     },
+     {
+      "id": "c2",
+      "type": "counter",
+      "version": 1,
+      "controls": {}
+     },
+     {
+      "id": "f",
+      "type": "time",
+      "version": 1,
+      "controls": {}
+     },
+     {
+      "id": "x",
+      "type": "multiply",
+      "version": 1,
+      "controls": {}
+     }
+    ],
+    "edges": [
+     {
+      "id": "e0",
+      "from": "m:beat",
+      "to": "c:increment"
+     },
+     {
+      "id": "e6",
+      "from": "h:value",
+      "to": "c2:increment"
+     },
+     {
+      "id": "e2",
+      "from": "c:count",
+      "to": "x:a"
+     }
+    ]
+   }
+  },
+  {
+   "frame": 60,
+   "graph": {
+    "nodes": [
+     {
+      "id": "m",
+      "type": "metronome",
+      "version": 1,
+      "controls": {
+       "bpm": 900
+      }
+     },
+     {
+      "id": "c",
+      "type": "counter",
+      "version": 1,
+      "controls": {
+       "max": 500
+      }
+     },
+     {
+      "id": "r",
+      "type": "timer",
+      "version": 1,
+      "controls": {}
+     },
+     {
+      "id": "l",
+      "type": "lfo",
+      "version": 1,
+      "controls": {}
+     },
+     {
+      "id": "h",
+      "type": "constant",
+      "version": 1,
+      "controls": {
+       "value": true
+      }
+     },
+     {
+      "id": "c2",
+      "type": "counter",
+      "version": 1,
+      "controls": {}
+     },
+     {
+      "id": "f",
+      "type": "time",
+      "version": 1,
+      "controls": {}
+     },
+     {
+      "id": "x",
+      "type": "multiply",
+      "version": 1,
+      "controls": {}
+     }
+    ],
+    "edges": [
+     {
+      "id": "e0",
+      "from": "m:beat",
+      "to": "c:increment"
+     },
+     {
+      "id": "e6",
+      "from": "h:value",
+      "to": "c2:increment"
+     },
+     {
+      "id": "e2",
+      "from": "c:count",
+      "to": "x:a"
+     }
+    ]
+   }
+  },
+  {
+   "frame": 75,
+   "graph": {
+    "nodes": [
+     {
+      "id": "m",
+      "type": "metronome",
+      "version": 1,
+      "controls": {
+       "bpm": 900
+      }
+     },
+     {
+      "id": "c",
+      "type": "counter",
+      "version": 1,
+      "controls": {
+       "max": 500
+      }
+     },
+     {
+      "id": "r",
+      "type": "timer",
+      "version": 1,
+      "controls": {}
+     },
+     {
+      "id": "l",
+      "type": "lfo",
+      "version": 1,
+      "controls": {}
+     },
+     {
+      "id": "h",
+      "type": "constant",
+      "version": 1,
+      "controls": {
+       "value": true
+      }
+     },
+     {
+      "id": "c2",
+      "type": "counter",
+      "version": 1,
+      "controls": {}
+     },
+     {
+      "id": "f",
+      "type": "time",
+      "version": 1,
+      "controls": {}
+     },
+     {
+      "id": "x",
+      "type": "multiply",
+      "version": 1,
+      "controls": {}
+     },
+     {
+      "id": "s",
+      "type": "smooth",
+      "version": 1,
+      "controls": {
+       "factor": 0.3
+      }
+     }
+    ],
+    "edges": [
+     {
+      "id": "e0",
+      "from": "m:beat",
+      "to": "c:increment"
+     },
+     {
+      "id": "e6",
+      "from": "h:value",
+      "to": "c2:increment"
+     },
+     {
+      "id": "e2",
+      "from": "c:count",
+      "to": "x:a"
+     },
+     {
+      "id": "e3",
+      "from": "l:value",
+      "to": "s:value"
+     }
+    ]
+   }
+  },
+  {
+   "frame": 85,
+   "graph": {
+    "nodes": [
+     {
+      "id": "m",
+      "type": "metronome",
+      "version": 1,
+      "controls": {
+       "bpm": 900
+      }
+     },
+     {
+      "id": "c",
+      "type": "counter",
+      "version": 1,
+      "controls": {
+       "max": 500
+      }
+     },
+     {
+      "id": "r",
+      "type": "timer",
+      "version": 1,
+      "controls": {}
+     },
+     {
+      "id": "l",
+      "type": "lfo",
+      "version": 1,
+      "controls": {}
+     },
+     {
+      "id": "h",
+      "type": "constant",
+      "version": 1,
+      "controls": {
+       "value": true
+      }
+     },
+     {
+      "id": "c2",
+      "type": "counter",
+      "version": 1,
+      "controls": {}
+     },
+     {
+      "id": "f",
+      "type": "time",
+      "version": 1,
+      "controls": {}
+     },
+     {
+      "id": "x",
+      "type": "multiply",
+      "version": 1,
+      "controls": {}
+     },
+     {
+      "id": "s",
+      "type": "smooth",
+      "version": 1,
+      "controls": {
+       "factor": 0.3
+      }
+     },
+     {
+      "id": "a",
+      "type": "add",
+      "version": 1,
+      "controls": {
+       "b": 1
+      }
+     }
+    ],
+    "edges": [
+     {
+      "id": "e0",
+      "from": "m:beat",
+      "to": "c:increment"
+     },
+     {
+      "id": "e6",
+      "from": "h:value",
+      "to": "c2:increment"
+     },
+     {
+      "id": "e2",
+      "from": "c:count",
+      "to": "x:a"
+     },
+     {
+      "id": "e3",
+      "from": "l:value",
+      "to": "s:value"
+     },
+     {
+      "id": "e4",
+      "from": "x:result",
+      "to": "a:a"
+     },
+     {
+      "id": "e5",
+      "from": "a:result",
+      "to": "x:b"
+     }
+    ]
+   }
+  },
+  {
+   "frame": 92,
+   "graph": {
+    "nodes": [
+     {
+      "id": "m",
+      "type": "metronome",
+      "version": 1,
+      "controls": {
+       "bpm": 900
+      }
+     },
+     {
+      "id": "c",
+      "type": "counter",
+      "version": 1,
+      "controls": {
+       "max": 500
+      }
+     },
+     {
+      "id": "r",
+      "type": "timer",
+      "version": 1,
+      "controls": {}
+     },
+     {
+      "id": "l",
+      "type": "lfo",
+      "version": 1,
+      "controls": {}
+     },
+     {
+      "id": "h",
+      "type": "constant",
+      "version": 1,
+      "controls": {
+       "value": true
+      }
+     },
+     {
+      "id": "c2",
+      "type": "counter",
+      "version": 1,
+      "controls": {}
+     },
+     {
+      "id": "f",
+      "type": "time",
+      "version": 1,
+      "controls": {}
+     },
+     {
+      "id": "s",
+      "type": "smooth",
+      "version": 1,
+      "controls": {
+       "factor": 0.3
+      }
+     },
+     {
+      "id": "a",
+      "type": "add",
+      "version": 1,
+      "controls": {
+       "b": 1
+      }
+     }
+    ],
+    "edges": [
+     {
+      "id": "e0",
+      "from": "m:beat",
+      "to": "c:increment"
+     },
+     {
+      "id": "e6",
+      "from": "h:value",
+      "to": "c2:increment"
+     },
+     {
+      "id": "e3",
+      "from": "l:value",
+      "to": "s:value"
+     }
+    ]
+   }
+  },
+  {
+   "frame": 96,
+   "graph": {
+    "nodes": [
+     {
+      "id": "m",
+      "type": "metronome",
+      "version": 1,
+      "controls": {
+       "bpm": 900
+      }
+     },
+     {
+      "id": "c",
+      "type": "counter",
+      "version": 1,
+      "controls": {
+       "max": 500
+      }
+     },
+     {
+      "id": "r",
+      "type": "timer",
+      "version": 1,
+      "controls": {}
+     },
+     {
+      "id": "l",
+      "type": "lfo",
+      "version": 1,
+      "controls": {}
+     },
+     {
+      "id": "h",
+      "type": "constant",
+      "version": 1,
+      "controls": {
+       "value": true
+      }
+     },
+     {
+      "id": "c2",
+      "type": "counter",
+      "version": 1,
+      "controls": {}
+     },
+     {
+      "id": "f",
+      "type": "time",
+      "version": 1,
+      "controls": {}
+     },
+     {
+      "id": "s",
+      "type": "smooth",
+      "version": 1,
+      "controls": {
+       "factor": 0.3
+      }
+     },
+     {
+      "id": "a",
+      "type": "add",
+      "version": 1,
+      "controls": {
+       "b": 1
+      }
+     },
+     {
+      "id": "x",
+      "type": "multiply",
+      "version": 1,
+      "controls": {}
+     }
+    ],
+    "edges": [
+     {
+      "id": "e0",
+      "from": "m:beat",
+      "to": "c:increment"
+     },
+     {
+      "id": "e6",
+      "from": "h:value",
+      "to": "c2:increment"
+     },
+     {
+      "id": "e3",
+      "from": "l:value",
+      "to": "s:value"
+     },
+     {
+      "id": "e2",
+      "from": "c:count",
+      "to": "x:a"
+     },
+     {
+      "id": "e4",
+      "from": "x:result",
+      "to": "a:a"
+     },
+     {
+      "id": "e5",
+      "from": "a:result",
+      "to": "x:b"
+     }
+    ]
+   }
+  },
+  {
+   "frame": 100,
+   "graph": {
+    "nodes": [
+     {
+      "id": "m",
+      "type": "metronome",
+      "version": 1,
+      "controls": {
+       "bpm": 900
+      }
+     },
+     {
+      "id": "c",
+      "type": "counter",
+      "version": 1,
+      "controls": {
+       "max": 500
+      }
+     },
+     {
+      "id": "r",
+      "type": "timer",
+      "version": 1,
+      "controls": {}
+     },
+     {
+      "id": "l",
+      "type": "lfo",
+      "version": 1,
+      "controls": {}
+     },
+     {
+      "id": "h",
+      "type": "constant",
+      "version": 1,
+      "controls": {
+       "value": true
+      }
+     },
+     {
+      "id": "c2",
+      "type": "counter",
+      "version": 1,
+      "controls": {}
+     },
+     {
+      "id": "f",
+      "type": "time",
+      "version": 1,
+      "controls": {}
+     },
+     {
+      "id": "s",
+      "type": "smooth",
+      "version": 1,
+      "controls": {
+       "factor": 0.3
+      }
+     },
+     {
+      "id": "a",
+      "type": "add",
+      "version": 1,
+      "controls": {
+       "b": 1
+      }
+     },
+     {
+      "id": "x",
+      "type": "multiply",
+      "version": 1,
+      "controls": {}
+     }
+    ],
+    "edges": [
+     {
+      "id": "e0",
+      "from": "m:beat",
+      "to": "c:increment"
+     },
+     {
+      "id": "e6",
+      "from": "h:value",
+      "to": "c2:increment"
+     },
+     {
+      "id": "e3",
+      "from": "l:value",
+      "to": "s:value"
+     },
+     {
+      "id": "e2",
+      "from": "c:count",
+      "to": "x:a"
+     },
+     {
+      "id": "e4",
+      "from": "x:result",
+      "to": "a:a"
+     }
+    ]
+   }
+  },
+  {
+   "frame": 110,
+   "restart": true
+  }
+ ]
+}

@@ -56,7 +56,8 @@ const definition: NodeDefinition = {
 }
 
 const executor = (ctx: ExecutionContext) => {
-  // Start from the readings seen so far: one left over from an earlier run isn't a new shake.
+  // Start from the readings seen so far: one left over from an earlier run isn't a new shake. No
+  // shake yet: the first counts however soon it comes (from 0, one in the page's first 400 ms didn't).
   const s = motionNodeState.getOrCreate(ctx.nodeId, () => ({ release: acquireMotion(), lastShake: -Infinity, events: getMotion().events }))
   const m = getMotion()
   const magnitude = Math.hypot(m.accelX, m.accelY, m.accelZ)

@@ -25,6 +25,9 @@ import { __setFlowsForTest } from '@/services/flowOfNode'
 import { collectedLifecycles } from '@/engine/nodeState'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
 
+// Its own library and probe mocks: the vectors come from node.vectors.ts, on the scripted decks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
+
 const flush = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0)) }
 
 const flows = { activeFlowId: 'A', flows: [{ id: 'A', nodes: ['d0', 'd1', 'd2', 'd3', 'd4', 'd5'].map((id) => ({ id })) }] }

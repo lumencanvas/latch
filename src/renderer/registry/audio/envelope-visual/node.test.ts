@@ -14,6 +14,10 @@ import spec from './node'
 import envelope from '../envelope/node'
 import { runNode } from '../../../../../tests/helpers/testNode'
 
+// It mocks the shared executor, so its runs aren't the node's: the vector stories' (on
+// tests/helpers/fakeAudio.ts) are what the native replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
+
 const ids = (list: Array<{ id: string }> | undefined) => (list ?? []).map((p) => p.id)
 
 describe('envelope-visual (Envelope Visual)', () => {

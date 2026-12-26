@@ -1,4 +1,3 @@
-import type * as Tone from 'tone'
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
@@ -47,7 +46,7 @@ const executor = (ctx: ExecutionContext) => {
   const slot = keyState.getOrCreate(ctx.nodeId, newTapSlot)
   const ready = ensureTapped(slot, async (rate) => new (await import('@/services/audio/analysis')).KeyDetector(rate))
   if (ready) {
-    ready.tap.setSource((ctx.inputs.get('audio') as Tone.ToneAudioNode | null | undefined) ?? null)
+    ready.tap.setSource(ctx.inputs.get('audio'))
     if (ctx.trig('reset')) ready.analyzer.reset()
     const frames = ready.tap.drain((l, r) => ready.analyzer.push(l, r))
     ready.analyzer.update(frames / ready.tap.sampleRate, Math.max(1, Math.min(120, ctx.num('window', 10))))

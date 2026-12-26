@@ -2,6 +2,8 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import spec from './node'
 import { encodeOSCMessage, decodeOSCMessage, decodeOSCPacket, disposeConnectivityNode } from '../shared'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
+import { installFakeNet } from '../../../../../tests/helpers/fakeNet'
+import type { NetEvent } from '../../../../../tests/helpers/vectorFormat'
 
 /** A string as OSC pads it. */
 const str = (s: string) => {
@@ -103,65 +105,48 @@ describe('encoding OSC', () => {
   })
 })
 
-class FakeWS {
-  static OPEN = 1
-  static instances: FakeWS[] = []
-  readyState = 0
-  binaryType = ''
-  sent: number[][] = []
-  onopen: (() => void) | null = null
-  onmessage: ((e: { data: unknown }) => void) | null = null
-  onerror: unknown = null
-  onclose: unknown = null
-  constructor(public url: string) {
-    FakeWS.instances.push(this)
-  }
-  send(data: Uint8Array) {
-    this.sent.push(Array.from(data))
-  }
-  close() {}
-  open() {
-    this.readyState = 1
-    this.onopen?.()
-  }
-}
-
+// The node's own socket on the shared scripted network (tests/helpers/fakeNet.ts), so these runs
+// record with their traffic and the native port replays them too.
+const fake = installFakeNet()
 const controls = { host: 'h', port: 1, address: '/x', connect: true }
-const frame = async (inputs: Record<string, unknown> = {}, more: Record<string, unknown> = {}) =>
-  (await runFrames(spec, [{ inputs, controls: { ...controls, ...more } }], 'osc')).at(-1)!
+const frame = async (net: NetEvent[] = [], inputs: Record<string, unknown> = {}, more: Record<string, unknown> = {}) => {
+  await fake.apply(net)
+  return (await runFrames(spec, [{ inputs, controls: { ...controls, ...more } }], 'osc')).at(-1)!
+}
+const sends = () => fake.history().filter((c) => c[0] === 'socketSend')
 
 describe('the OSC node', () => {
   beforeEach(() => {
     resetNodeState()
     disposeConnectivityNode('osc')
-    FakeWS.instances = []
-    vi.stubGlobal('WebSocket', FakeWS)
+    fake.reset()
+    vi.stubGlobal('WebSocket', fake.WebSocket)
   })
   afterEach(() => {
     disposeConnectivityNode('osc')
+    fake.reset()
     vi.unstubAllGlobals()
   })
 
   it('skips text frames, and reads binary ones', async () => {
     await frame()
-    const ws = FakeWS.instances[0]
-    ws.open()
-    ws.onmessage!({ data: 'hello' })
-    ws.onmessage!({ data: '8' })
+    await frame([{ sockOpen: 0 }])
+    // Text can't be scripted (recordings keep bytes): handed to the socket's handler directly.
+    const text = fake.openedSocket(0)!.onmessage as unknown as (e: { data: unknown }) => void
+    text({ data: 'hello' })
+    text({ data: '8' })
     expect((await frame()).get('received')).toBe(false)
-    ws.onmessage!({ data: encodeOSCMessage('/v', [3]).buffer })
-    const out = await frame()
+    const out = await frame([{ sockMessage: 0, bytes: Array.from(encodeOSCMessage('/v', [3])) }])
     expect([out.get('received'), out.get('address'), out.get('value')]).toEqual([true, '/v', 3])
   })
 
   it('gives each message of a bundle', async () => {
-    await frame({}, { deliver: 'every' })
-    const ws = FakeWS.instances[0]
-    ws.open()
-    ws.onmessage!({ data: bundle(encodeOSCMessage('/a', [1]), encodeOSCMessage('/b', [2])).buffer })
+    await frame([], {}, { deliver: 'every' })
+    const packet = bundle(encodeOSCMessage('/a', [1]), encodeOSCMessage('/b', [2]))
     const seen: unknown[] = []
     for (let f = 0; f < 4; f++) {
-      const out = await frame({}, { deliver: 'every' })
+      const net: NetEvent[] = f === 0 ? [{ sockOpen: 0 }, { sockMessage: 0, bytes: Array.from(packet) }] : []
+      const out = await frame(net, {}, { deliver: 'every' })
       if (out.get('received')) seen.push(out.get('address'))
     }
     expect(seen).toEqual(['/a', '/b'])
@@ -169,14 +154,13 @@ describe('the OSC node', () => {
 
   it("doesn't send null (it went out every frame), and a value after it goes out", async () => {
     await frame()
-    const ws = FakeWS.instances[0]
-    ws.open()
-    await frame({ send: 1 })
-    await frame({ send: 1 })
-    expect(ws.sent).toHaveLength(1)
-    for (let f = 0; f < 5; f++) await frame({ send: null })
-    expect(ws.sent).toHaveLength(1)
-    await frame({ send: 1 })
-    expect(ws.sent).toHaveLength(2)
+    await frame([{ sockOpen: 0 }])
+    await frame([], { send: 1 })
+    await frame([], { send: 1 })
+    expect(sends()).toHaveLength(1)
+    for (let f = 0; f < 5; f++) await frame([], { send: null })
+    expect(sends()).toHaveLength(1)
+    await frame([], { send: 1 })
+    expect(sends()).toHaveLength(2)
   })
 })

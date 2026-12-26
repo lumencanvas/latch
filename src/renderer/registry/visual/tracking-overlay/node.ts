@@ -175,7 +175,7 @@ function drawSet(g: CanvasRenderingContext2D, set: Pt[], idx: number, W: number,
 
 const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   const out = new Map<string, unknown>()
-  const st = overlayState.getOrCreate(ctx.nodeId, () => ({ surface: createSurface() }))
+  const st = overlayState.getOrCreate(ctx.nodeId, () => ({ surface: createSurface(ctx.nodeId) }))
   const src = drawableOf(ctx.inputs.get('source'), st.surface)
   const surface = st.surface
   if (src) {

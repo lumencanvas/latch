@@ -11,6 +11,11 @@ import { rapier, STEP, type PhysicsWorld } from '../physics'
 const R = () => rapier.get()!
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
 
+// The world and its bodies run here as separate nodes, each recorded as its own case, and a
+// body's case alone has no world to replay against: native/flows/physics-*.latch run them together
+// through the engine, and the grid's are what the native replay checks node by node.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
+
 beforeAll(async () => {
   await rapier.load()
 }, 30_000)

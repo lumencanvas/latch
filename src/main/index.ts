@@ -2,6 +2,7 @@ import { app, BrowserWindow, dialog, shell } from 'electron'
 import { join, resolve, sep } from 'path'
 import { readdir, readFile, stat, writeFile, unlink, mkdir } from 'fs/promises'
 import { watch, type FSWatcher, existsSync } from 'fs'
+import { stripTypeScriptTypes } from 'node:module'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import { APP_ENTRY_URL, handleAppScheme, registerAppScheme } from './protocol'
 import {
@@ -250,17 +251,23 @@ handleTrusted('customNodes:readDefinition', async (_, packageName: string) => {
   }
 })
 
-// Read a node's executor.js
+// Read a node's executor: executor.js, executor.ts (its types stripped as Node strips them), or
+// executor.wasm (its bytes, for the renderer to compile). A package has one; the native host
+// (native/crates/latch-custom) reads them the same way.
+const EXECUTORS = ['executor.js', 'executor.ts', 'executor.wasm'] as const
 handleTrusted('customNodes:readExecutor', async (_, packageName: string) => {
   const pkgDir = containedPath(customNodesDir(), packageName)
   if (!pkgDir) return { success: false, error: 'Invalid package name' }
-  const execPath = join(pkgDir, 'executor.js')
-
+  const present = EXECUTORS.filter((f) => existsSync(join(pkgDir, f)))
+  if (present.length === 0) return { success: false, error: `no executor: add one of ${EXECUTORS.join(', ')}` }
+  if (present.length > 1) return { success: false, error: `more than one executor (${present.join(', ')}): keep one` }
+  const file = present[0]
   try {
-    const code = await readFile(execPath, 'utf-8')
-    return { success: true, code }
+    if (file === 'executor.wasm') return { success: true, wasm: new Uint8Array(await readFile(join(pkgDir, file))) }
+    const source = await readFile(join(pkgDir, file), 'utf-8')
+    return { success: true, code: file === 'executor.ts' ? stripTypeScriptTypes(source) : source }
   } catch (error) {
-    return { success: false, error: String(error) }
+    return { success: false, error: `${file}: ${error instanceof Error ? error.message : String(error)}` }
   }
 })
 

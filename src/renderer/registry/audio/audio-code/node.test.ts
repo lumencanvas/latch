@@ -14,6 +14,10 @@ vi.mock('@/services/audio/audioCode', () => ({
 }))
 vi.mock('./AudioCodeNode.vue', () => ({ default: {} }))
 
+// Its engine (services/audio/audioCode.ts) is a mock of its own, not the scripted network's audio: the stories in
+// node.vectors.ts are what the native replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
+
 import spec, { AUDIO_CODE_STARTER } from './node'
 import { CODE_DISABLED_MESSAGE } from '@/engine/executors/code'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'

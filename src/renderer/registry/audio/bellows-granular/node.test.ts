@@ -37,6 +37,10 @@ import {
 } from '@/registry/audio/bellows-instrument/bellowsManager'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
 
+// It mocks bellows and the library, so its runs aren't the app's: the stories' are what the native
+// replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
+
 function makeInst(engineId: string) {
   return {
     engineId,

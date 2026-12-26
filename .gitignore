@@ -49,3 +49,15 @@ coverage/
 # Custom nodes (user data)
 custom-nodes/*
 !custom-nodes/.gitkeep
+
+# Native (Rust) workspace: build output and the replay vectors the tests write
+native/target/
+native/vectors/
+native/pixels/
+# Runtime files a native host loads (MediaPipe's library, models): fetched by native/fetch-runtime.sh
+native/runtime/
+
+# cargo-mutants runs
+native/mutants.out*/
+# The Rust core built for the browser app (npm run build:core)
+src/renderer/engine/hybrid/pkg/

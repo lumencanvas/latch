@@ -1,0 +1,203 @@
+//! Render 3D's draws natively against the app's (docs/agents/plans/N9_3D_2026-12-18.md §2): each
+//! reference scene `tests/pixels/three.ts` drew in Chrome with the app's own `ThreeRenderer`,
+//! loaded from its description into a store as a replay loads one, drawn by [`Renderer`]'s
+//! three.c host as Render 3D draws to its canvas, and compared channel by channel with the
+//! texture the app's Render 3D handed on. `LATCH_PIXELS3D` names the directory the page's
+//! receiver wrote. Needs a GPU; skipped (said so) without `LATCH_PIXELS3D`.
+//!
+//! three.c draws r187's node renderer's programs and the app the classic WebGLRenderer's, so a
+//! case is held to what those two differ by (§2): within 1 a channel wherever they agree, and a
+//! measured share of pixels past that where they don't. Measured 2026-12-19 (Apple M-series,
+//! Metal): the edges, where Chrome's and Metal's 4x MSAA cover a pixel differently (0.4 to 0.8%
+//! of the frame past 1, mean difference 0.07 to 0.24 levels), PCF shadow edges, and translucent
+//! surfaces: the node renderer blends in linear light before its output pass encodes sRGB, the
+//! classic one blends the encoded colours (`clear`'s box behind a half-transparent plane, 9% of
+//! the frame, up to 19 levels on a channel). Native follows the node renderer there.
+//! Environment 3D's sky: native draws it into an equirect that three.c's PMREM resamples, where
+//! the app renders the cube's faces directly (3% of the frame past 1, 0.7% past 8).
+//! `LATCH_PIXELS3D_OUT` writes native's pictures; `LATCH_PIXELS3D_CASE` runs one case.
+
+#![cfg(feature = "gpu")]
+
+use latch_core::gfx::{Gfx, PostEffects, ThreeDraw};
+use latch_core::three::Three;
+use latch_core::three::describe::Ids;
+use latch_core::three::environment::EnvSettings;
+use latch_gfx::gpu::Renderer;
+use latch_value::Value;
+use std::path::PathBuf;
+
+/// A case's limits: the share of pixels (in thousandths) allowed past 1 and past 8 levels in any
+/// channel.
+struct Held {
+    past1: f64,
+    past8: f64,
+}
+
+/// Each a little above what was measured (in the module's doc).
+const CASES: &[(&str, Held)] = &[
+    ("default-lights", Held { past1: 5.0, past8: 4.0 }),
+    ("torus", Held { past1: 8.5, past8: 6.0 }),
+    ("shadows", Held { past1: 10.0, past8: 6.5 }),
+    ("group", Held { past1: 9.5, past8: 6.5 }),
+    ("aces", Held { past1: 9.0, past8: 6.0 }),
+    ("room", Held { past1: 9.0, past8: 3.5 }),
+    ("sky", Held { past1: 38.0, past8: 8.0 }),
+    ("effects", Held { past1: 14.0, past8: 0.5 }),
+    ("glow", Held { past1: 12.5, past8: 10.5 }),
+    // Every line where Chrome's is, at its colour (159 at its centre in both), but WebGL's lines (ANGLE) and wgpu's
+    // (Metal) cover a multisampled pixel differently (85/159/85 across a line against 116/140/84), and the grid is
+    // mostly line edges.
+    // Inside, every texel as Chrome samples it; the plane's edges lie on pixel boundaries, where the two MSAAs split
+    // a pixel differently (all of it past 8 is the plane's and the box's outlines).
+    ("maps", Held { past1: 22.5, past8: 15.5 }),
+    // Lifted as the app lifts it (the latch-three `heightfield` extension: r187's displacement and bump code), the
+    // differences on the outline. As a wireframe (`heightwire`, no bump: r187 leaves it out of a wireframe, WebGL
+    // doesn't), each row's brightest line pixel as Chrome's, the rest the lines' coverage as in `wireframe`.
+    ("heightfield", Held { past1: 9.5, past8: 7.5 }),
+    ("heightfield-wire", Held { past1: 225.0, past8: 200.0 }),
+    // Spark Fountain's sparks (three.quarks' SpriteBatch): the same particles in the same places;
+    // additive sprites blend in linear light here and encoded in WebGL (N9 §2), so each is a
+    // little brighter and its soft edge a little wider.
+    // Splat Galaxy's galaxy (Spark's splat shaders as the `splat` extension): every splat where
+    // Chrome's is, in its order; the faint ones sum brighter, as translucent surfaces blend in
+    // linear light here and encoded in WebGL (N9 §2), so a quarter of the pixels differ, mean 9.
+    // Environment 3D's HDRI (a small RGBE sky with a bright sun, read by the HDRLoader port):
+    // light and background match; the differences are the spheres' outlines.
+    ("hdri", Held { past1: 10.0, past8: 4.5 }),
+    // Points 3D's look (PointsMaterial, its dot; attenuated and added, fixed and blended, under a
+    // pixel): every point where and as large as Chrome's; translucent edges brighter (N9 §2).
+    // The dot is an sRGB CanvasTexture, mipmapped and its levels averaged in linear light, and read
+    // through an sRGB view, as WebGL 2 does (76.45‰ / 71.93‰; 73.46‰ / 63.63‰ with no mips and no
+    // decode, the blend difference dominating).
+    ("points", Held { past1: 80.0, past8: 75.0 }),
+    // Depth to 3D's point cloud (its node's point shader): the picture-coloured sheet as Chrome's;
+    // the scattered one differs, because its hash (fract(sin(x) * 43758.5453) at x near 10^5)
+    // follows the GPU's sin, which Chrome's GPU gets wrong by up to 0.025 there (measured), so its
+    // scatter is that GPU's own and no emulation reproduces it.
+    // A fine checker shown small (a floor into the distance, a small card): drawn from the map's
+    // mips as WebGL's are (182.85‰ past 1 without them).
+    ("mipmaps", Held { past1: 7.0, past8: 6.5 }),
+    // A glTF's maps (3D Model's textures: a decoded bitmap, `flipY` off): an sRGB map moved and
+    // scaled, one turned by glTF's matrix, metal-roughness, occlusion and an emissive map on the
+    // second UVs, as Chrome's (426.95‰ past 8 before sRGB maps were read through sRGB views).
+    ("gltfMaps", Held { past1: 13.0, past8: 11.0 }),
+    ("depthPoints", Held { past1: 18.0, past8: 17.0 }),
+    ("splats", Held { past1: 320.0, past8: 260.0 }),
+    ("particles", Held { past1: 17.5, past8: 16.5 }),
+    ("wireframe", Held { past1: 260.0, past8: 225.0 }),
+    ("clear", Held { past1: 120.0, past8: 100.0 }),
+];
+
+/// Render 3D's effects as `readPostFx` reads the case's controls (`fx`), numbers as given.
+fn post_effects(json: &serde_json::Value) -> Option<PostEffects> {
+    let fx = json.get("fx").filter(|f| f.is_object())?;
+    let on = |k: &str| fx[k].as_bool() == Some(true);
+    let n = |k: &str| fx[k].as_f64().unwrap();
+    let (w, h) = (json["size"][0].as_f64().unwrap(), json["size"][1].as_f64().unwrap());
+    Some(PostEffects {
+        size: [Value::Num(w), Value::Num(h)],
+        ao: None,
+        dof: on("dof").then(|| [n("focus"), n("aperture") / 1000.0, n("maxBlur"), w / h]),
+        bloom: on("bloom").then(|| [n("bloomStrength"), n("bloomRadius"), n("bloomThreshold")]),
+        vignette: on("vignette").then(|| n("vignetteAmount")),
+    })
+}
+
+fn tagged(j: &serde_json::Value) -> Value {
+    latch_value::tagged::decode(j).expect("a tagged value")
+}
+
+#[test]
+fn render_3d_matches_the_app() {
+    let Some(dir) = std::env::var_os("LATCH_PIXELS3D").map(PathBuf::from) else {
+        eprintln!("LATCH_PIXELS3D unset: the 3D pixel check skipped (tests/pixels/three.ts writes it)");
+        return;
+    };
+    let mut r = Renderer::default();
+    let mut failed = Vec::new();
+    let only = std::env::var("LATCH_PIXELS3D_CASE").ok();
+    for (name, held) in CASES {
+        if only.as_deref().is_some_and(|o| o != *name) {
+            continue;
+        }
+        let json: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(dir.join(format!("{name}.json"))).expect("the case's json")).unwrap();
+        let expected = std::fs::read(dir.join(format!("{name}.rgba"))).expect("the case's pixels");
+        // A picture on a wire the scene's textures show, as the renderer's texture `px-<name>`.
+        if let Some([w, h]) =
+            json["picture"].as_array().map(|s| [s[0].as_u64().unwrap() as u32, s[1].as_u64().unwrap() as u32])
+        {
+            let rgba = std::fs::read(dir.join(format!("{name}.picture.rgba"))).expect("the case's picture");
+            r.upload(&format!("px-{name}"), w, h, &rgba);
+            // And as a glTF's decoded bitmap (`bitmap#1`): rows top first.
+            let row = w as usize * 4;
+            let top: Vec<u8> = rgba.chunks(row).rev().flatten().copied().collect();
+            latch_core::gfx::Gfx::bitmap_pixels(&mut r, 1, w, h, top);
+        }
+        let mut three = Three::default();
+        let mut ids = Ids::default();
+        let scene = three.load(&tagged(&json["scene"]), &mut ids).expect("the scene");
+        let camera = three.load(&tagged(&json["camera"]), &mut ids).expect("the camera");
+        // Environment 3D's controls, applied as the node applies them, through this host.
+        if let Some(env) = json.get("env").filter(|e| e.is_object()) {
+            let get = |id: &str| env.get(id).map_or(Value::Undefined, tagged);
+            let s = EnvSettings::read(get, &Value::Undefined);
+            // An HDRI's file is the case's `<name>.hdr`, whatever its URL.
+            let hdr = std::fs::read(dir.join(format!("{name}.hdr"))).ok();
+            if let Some(bytes) = hdr.clone() {
+                r.set_fetch(std::sync::Arc::new(move |_: &str| Ok(bytes.clone())));
+            }
+            three.environment_apply("px", scene, &s, 0.0, Some(&mut r));
+            // It loads in the background: applied again until it has landed and been built.
+            for _ in 0..200 {
+                if hdr.is_none() || three.environment_apply("px", scene, &s, 0.0, Some(&mut r)).0 != "loading" {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+        }
+        let size = [tagged(&json["size"][0]), tagged(&json["size"][1])];
+        let draw = ThreeDraw {
+            three: &three,
+            scene,
+            camera,
+            target: None,
+            size,
+            tone_mapping: json["toneMapping"].as_f64().unwrap(),
+            exposure: json["exposure"].as_f64().unwrap(),
+            effects: post_effects(&json),
+            owner: "px",
+        };
+        let Some((texture, _)) = r.three_render(&draw) else {
+            eprintln!("no GPU adapter: the 3D pixel check skipped");
+            return;
+        };
+        let (_, _, got) = r.read(&texture).expect("the draw's pixels");
+        if let Ok(out) = std::env::var("LATCH_PIXELS3D_OUT") {
+            std::fs::write(PathBuf::from(out).join(format!("{name}.rgba")), &got).unwrap();
+        }
+        assert_eq!(got.len(), expected.len(), "{name}: size");
+        let (mut over1, mut over8, mut max, mut sum) = (0usize, 0usize, 0u8, 0u64);
+        for (a, b) in got.chunks(4).zip(expected.chunks(4)) {
+            let d = (0..4).map(|c| a[c].abs_diff(b[c])).max().unwrap();
+            over1 += usize::from(d > 1);
+            over8 += usize::from(d > 8);
+            max = max.max(d);
+            sum += u64::from(d);
+        }
+        let n = (got.len() / 4) as f64;
+        let (p1, p8) = (over1 as f64 * 1000.0 / n, over8 as f64 * 1000.0 / n);
+        eprintln!(
+            "{name:16} past 1: {over1:6} ({p1:6.2}‰)  past 8: {over8:6} ({p8:6.2}‰)  max {max:3}  mean {:.3}",
+            sum as f64 / n
+        );
+        if p1 > held.past1 || p8 > held.past8 {
+            failed.push(format!(
+                "{name}: {p1:.2}‰ past 1 (held to {}), {p8:.2}‰ past 8 (held to {})",
+                held.past1, held.past8
+            ));
+        }
+    }
+    assert!(failed.is_empty(), "{}", failed.join("\n"));
+}

@@ -7,6 +7,10 @@ import { setSaveFile } from '@/services/capture/recorder'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
 import { FakeAccess, FakePort, settle } from '../../../../../tests/helpers/fakeMidi'
 
+// Its fetch, Web MIDI and library are mocks of its own, not the scripted network: the stories in
+// node.vectors.ts are what the native replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
+
 vi.mock('@/services/assets', () => ({ assetStorageManager: { uploadAsset: vi.fn(async (f: File) => ({ id: 'a1', name: f.name })) } }))
 import { assetStorageManager } from '@/services/assets'
 

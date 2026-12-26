@@ -79,8 +79,7 @@ const isWireNode = computed(() => {
 })
 
 // The node's current runtime error (cleared when it next executes successfully).
-// Drives the red border + header badge. `getNodeMetrics` is reactive via the
-// store's nodeMetricsVersion counter.
+// Drives the red border + header badge. Wakes only when this node's error changes.
 const nodeError = computed<string | null>(
   () => runtimeStore.getNodeMetrics(props.id)?.lastError ?? null,
 )

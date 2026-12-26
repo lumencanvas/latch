@@ -1,0 +1,762 @@
+{
+ "format": "latch-flow",
+ "formatVersion": 2,
+ "flow": {
+  "id": "physics-shapes",
+  "name": "Physics: shapes and controls",
+  "kind": "main",
+  "description": "Physics World and Body (latch-physics): every shape (box, ball, hull, a mesh that falls as a hull, a fixed mesh, a flat hull Rapier can't make, nothing to fit), fixed, kinematic and falling bodies, pushes, resets, a group's meshes, and the world's gravity, speed (slow, paused, fast) and floor changed as it runs.",
+  "nodes": [
+   {
+    "id": "w",
+    "type": "physics-world",
+    "version": 1,
+    "controls": {}
+   },
+   {
+    "id": "m",
+    "type": "metronome",
+    "version": 1,
+    "controls": {
+     "bpm": 240
+    }
+   },
+   {
+    "id": "l",
+    "type": "lfo",
+    "version": 1,
+    "controls": {
+     "frequency": 0.5,
+     "amplitude": 2
+    }
+   },
+   {
+    "id": "sc",
+    "type": "scene-3d",
+    "version": 1,
+    "controls": {}
+   },
+   {
+    "id": "o1",
+    "type": "box-3d",
+    "version": 1,
+    "controls": {
+     "width": 0.8,
+     "height": 0.8,
+     "depth": 0.8
+    }
+   },
+   {
+    "id": "t1",
+    "type": "transform-3d",
+    "version": 1,
+    "controls": {
+     "posX": 1.4,
+     "posY": 4,
+     "rotX": 25,
+     "rotZ": 40
+    }
+   },
+   {
+    "id": "b1",
+    "type": "physics-body",
+    "version": 1,
+    "controls": {
+     "bounce": 0.2
+    }
+   },
+   {
+    "id": "o2",
+    "type": "sphere-3d",
+    "version": 1,
+    "controls": {
+     "radius": 0.4
+    }
+   },
+   {
+    "id": "t2",
+    "type": "transform-3d",
+    "version": 1,
+    "controls": {
+     "posX": -1.6,
+     "posY": 6
+    }
+   },
+   {
+    "id": "b2",
+    "type": "physics-body",
+    "version": 1,
+    "controls": {
+     "shape": "ball",
+     "bounce": 0.4,
+     "spinDrag": 3,
+     "pushX": 1,
+     "pushY": 4
+    }
+   },
+   {
+    "id": "o3",
+    "type": "cylinder-3d",
+    "version": 1,
+    "controls": {
+     "radiusTop": 0.3,
+     "radiusBottom": 0.5,
+     "height": 1
+    }
+   },
+   {
+    "id": "t3",
+    "type": "transform-3d",
+    "version": 1,
+    "controls": {
+     "posX": 0.2,
+     "posY": 3,
+     "rotZ": 70
+    }
+   },
+   {
+    "id": "b3",
+    "type": "physics-body",
+    "version": 1,
+    "controls": {
+     "shape": "hull",
+     "mass": 2,
+     "friction": 0.9,
+     "drag": 0.3
+    }
+   },
+   {
+    "id": "o4",
+    "type": "torus-3d",
+    "version": 1,
+    "controls": {
+     "radius": 0.5,
+     "tube": 0.15
+    }
+   },
+   {
+    "id": "t4",
+    "type": "transform-3d",
+    "version": 1,
+    "controls": {
+     "posX": -0.4,
+     "posY": 7,
+     "rotX": 60
+    }
+   },
+   {
+    "id": "b4",
+    "type": "physics-body",
+    "version": 1,
+    "controls": {
+     "shape": "mesh",
+     "bounce": 0.6
+    }
+   },
+   {
+    "id": "o5",
+    "type": "box-3d",
+    "version": 1,
+    "controls": {
+     "width": 4,
+     "height": 0.2,
+     "depth": 2
+    }
+   },
+   {
+    "id": "t5",
+    "type": "transform-3d",
+    "version": 1,
+    "controls": {
+     "posX": -1,
+     "posY": 1.6,
+     "rotZ": -18
+    }
+   },
+   {
+    "id": "b5",
+    "type": "physics-body",
+    "version": 1,
+    "controls": {
+     "moves": "fixed",
+     "shape": "mesh"
+    }
+   },
+   {
+    "id": "o6",
+    "type": "box-3d",
+    "version": 1,
+    "controls": {
+     "width": 0.4,
+     "height": 1,
+     "depth": 3
+    }
+   },
+   {
+    "id": "t6",
+    "type": "transform-3d",
+    "version": 1,
+    "controls": {
+     "posY": 0.5
+    }
+   },
+   {
+    "id": "b6",
+    "type": "physics-body",
+    "version": 1,
+    "controls": {
+     "moves": "kinematic"
+    }
+   },
+   {
+    "id": "o7",
+    "type": "sphere-3d",
+    "version": 1,
+    "controls": {
+     "radius": 0.15
+    }
+   },
+   {
+    "id": "t7",
+    "type": "transform-3d",
+    "version": 1,
+    "controls": {
+     "posX": 2.5,
+     "posY": 0.6
+    }
+   },
+   {
+    "id": "b7",
+    "type": "physics-body",
+    "version": 1,
+    "controls": {
+     "shape": "ball",
+     "fast": true,
+     "mass": 0.2,
+     "pushX": -30,
+     "pushY": 0
+    }
+   },
+   {
+    "id": "o8",
+    "type": "plane-3d",
+    "version": 1,
+    "controls": {
+     "width": 3,
+     "height": 3
+    }
+   },
+   {
+    "id": "t8",
+    "type": "transform-3d",
+    "version": 1,
+    "controls": {
+     "posX": 3,
+     "posY": 0.4,
+     "rotX": -90
+    }
+   },
+   {
+    "id": "b8",
+    "type": "physics-body",
+    "version": 1,
+    "controls": {
+     "moves": "fixed",
+     "shape": "hull"
+    }
+   },
+   {
+    "id": "o9",
+    "type": "box-3d",
+    "version": 1,
+    "controls": {
+     "width": 0.5,
+     "height": 0.5,
+     "depth": 0.5
+    }
+   },
+   {
+    "id": "t9",
+    "type": "transform-3d",
+    "version": 1,
+    "controls": {
+     "posX": -3,
+     "posY": 2,
+     "scaleX": 0
+    }
+   },
+   {
+    "id": "b9",
+    "type": "physics-body",
+    "version": 1,
+    "controls": {}
+   },
+   {
+    "id": "ga",
+    "type": "box-3d",
+    "version": 1,
+    "controls": {
+     "width": 0.6,
+     "height": 0.3,
+     "depth": 0.6,
+     "posX": 0.5
+    }
+   },
+   {
+    "id": "gb",
+    "type": "sphere-3d",
+    "version": 1,
+    "controls": {
+     "radius": 0.3,
+     "posY": 0.4
+    }
+   },
+   {
+    "id": "g",
+    "type": "group-3d",
+    "version": 1,
+    "controls": {
+     "posX": -2.5,
+     "posY": 4
+    }
+   },
+   {
+    "id": "bg",
+    "type": "physics-body",
+    "version": 1,
+    "controls": {
+     "shape": "hull",
+     "bounce": 0.5
+    }
+   },
+   {
+    "id": "pl",
+    "type": "point-light-3d",
+    "version": 1,
+    "controls": {
+     "posX": 2,
+     "posY": 5
+    }
+   },
+   {
+    "id": "bl",
+    "type": "physics-body",
+    "version": 1,
+    "controls": {}
+   }
+  ],
+  "edges": [
+   {
+    "id": "e0",
+    "from": "o1:object",
+    "to": "t1:object"
+   },
+   {
+    "id": "e1",
+    "from": "t1:object",
+    "to": "b1:object"
+   },
+   {
+    "id": "e2",
+    "from": "w:world",
+    "to": "b1:world"
+   },
+   {
+    "id": "e3",
+    "from": "o2:object",
+    "to": "t2:object"
+   },
+   {
+    "id": "e4",
+    "from": "t2:object",
+    "to": "b2:object"
+   },
+   {
+    "id": "e5",
+    "from": "w:world",
+    "to": "b2:world"
+   },
+   {
+    "id": "e6",
+    "from": "o3:object",
+    "to": "t3:object"
+   },
+   {
+    "id": "e7",
+    "from": "t3:object",
+    "to": "b3:object"
+   },
+   {
+    "id": "e8",
+    "from": "w:world",
+    "to": "b3:world"
+   },
+   {
+    "id": "e9",
+    "from": "o4:object",
+    "to": "t4:object"
+   },
+   {
+    "id": "e10",
+    "from": "t4:object",
+    "to": "b4:object"
+   },
+   {
+    "id": "e11",
+    "from": "w:world",
+    "to": "b4:world"
+   },
+   {
+    "id": "e12",
+    "from": "o5:object",
+    "to": "t5:object"
+   },
+   {
+    "id": "e13",
+    "from": "t5:object",
+    "to": "b5:object"
+   },
+   {
+    "id": "e14",
+    "from": "w:world",
+    "to": "b5:world"
+   },
+   {
+    "id": "e15",
+    "from": "o6:object",
+    "to": "t6:object"
+   },
+   {
+    "id": "e16",
+    "from": "t6:object",
+    "to": "b6:object"
+   },
+   {
+    "id": "e17",
+    "from": "w:world",
+    "to": "b6:world"
+   },
+   {
+    "id": "e18",
+    "from": "o7:object",
+    "to": "t7:object"
+   },
+   {
+    "id": "e19",
+    "from": "t7:object",
+    "to": "b7:object"
+   },
+   {
+    "id": "e20",
+    "from": "w:world",
+    "to": "b7:world"
+   },
+   {
+    "id": "e21",
+    "from": "o8:object",
+    "to": "t8:object"
+   },
+   {
+    "id": "e22",
+    "from": "t8:object",
+    "to": "b8:object"
+   },
+   {
+    "id": "e23",
+    "from": "w:world",
+    "to": "b8:world"
+   },
+   {
+    "id": "e24",
+    "from": "o9:object",
+    "to": "t9:object"
+   },
+   {
+    "id": "e25",
+    "from": "t9:object",
+    "to": "b9:object"
+   },
+   {
+    "id": "e26",
+    "from": "w:world",
+    "to": "b9:world"
+   },
+   {
+    "id": "e27",
+    "from": "ga:object",
+    "to": "g:objects"
+   },
+   {
+    "id": "e28",
+    "from": "gb:object",
+    "to": "g:objects"
+   },
+   {
+    "id": "e29",
+    "from": "g:object",
+    "to": "bg:object"
+   },
+   {
+    "id": "e30",
+    "from": "w:world",
+    "to": "bg:world"
+   },
+   {
+    "id": "e31",
+    "from": "pl:object",
+    "to": "bl:object"
+   },
+   {
+    "id": "e32",
+    "from": "w:world",
+    "to": "bl:world"
+   },
+   {
+    "id": "e33",
+    "from": "m:beat",
+    "to": "b2:push"
+   },
+   {
+    "id": "e34",
+    "from": "m:beat",
+    "to": "b7:push"
+   },
+   {
+    "id": "e35",
+    "from": "m:bar",
+    "to": "b1:reset"
+   },
+   {
+    "id": "e36",
+    "from": "l:value",
+    "to": "t6:posX"
+   },
+   {
+    "id": "e37",
+    "from": "b1:object",
+    "to": "sc:objects"
+   },
+   {
+    "id": "e38",
+    "from": "b2:object",
+    "to": "sc:objects"
+   },
+   {
+    "id": "e39",
+    "from": "b3:object",
+    "to": "sc:objects"
+   },
+   {
+    "id": "e40",
+    "from": "b4:object",
+    "to": "sc:objects"
+   },
+   {
+    "id": "e41",
+    "from": "b5:object",
+    "to": "sc:objects"
+   },
+   {
+    "id": "e42",
+    "from": "b6:object",
+    "to": "sc:objects"
+   },
+   {
+    "id": "e43",
+    "from": "b7:object",
+    "to": "sc:objects"
+   },
+   {
+    "id": "e44",
+    "from": "b8:object",
+    "to": "sc:objects"
+   },
+   {
+    "id": "e45",
+    "from": "bg:object",
+    "to": "sc:objects"
+   }
+  ]
+ },
+ "layout": {
+  "nodes": {}
+ },
+ "testScript": [
+  {
+   "frame": 20,
+   "set": [
+    "w",
+    "gravityX",
+    1.5
+   ]
+  },
+  {
+   "frame": 30,
+   "set": [
+    "b1",
+    "mass",
+    5
+   ]
+  },
+  {
+   "frame": 35,
+   "set": [
+    "b3",
+    "shape",
+    "ball"
+   ]
+  },
+  {
+   "frame": 40,
+   "set": [
+    "w",
+    "speed",
+    0.25
+   ]
+  },
+  {
+   "frame": 50,
+   "set": [
+    "w",
+    "speed",
+    0
+   ]
+  },
+  {
+   "frame": 55,
+   "set": [
+    "w",
+    "speed",
+    3
+   ]
+  },
+  {
+   "frame": 60,
+   "set": [
+    "w",
+    "floor",
+    false
+   ]
+  },
+  {
+   "frame": 63,
+   "set": [
+    "w",
+    "floor",
+    true
+   ]
+  },
+  {
+   "frame": 66,
+   "set": [
+    "w",
+    "floorY",
+    0.3
+   ]
+  },
+  {
+   "frame": 70,
+   "set": [
+    "b1",
+    "moves",
+    "fixed"
+   ]
+  },
+  {
+   "frame": 75,
+   "set": [
+    "b1",
+    "moves",
+    "kinematic"
+   ]
+  },
+  {
+   "frame": 80,
+   "set": [
+    "b1",
+    "moves",
+    "dynamic"
+   ]
+  },
+  {
+   "frame": 85,
+   "set": [
+    "t3",
+    "scaleX",
+    1.5
+   ]
+  },
+  {
+   "frame": 90,
+   "set": [
+    "b2",
+    "upright",
+    true
+   ]
+  },
+  {
+   "frame": 92,
+   "set": [
+    "b2",
+    "fast",
+    true
+   ]
+  },
+  {
+   "frame": 95,
+   "set": [
+    "w",
+    "gravityY",
+    0
+   ]
+  },
+  {
+   "frame": 100,
+   "set": [
+    "w",
+    "gravityY",
+    -9.81
+   ]
+  },
+  {
+   "frame": 102,
+   "set": [
+    "w",
+    "speed",
+    1
+   ]
+  },
+  {
+   "frame": 105,
+   "set": [
+    "b4",
+    "shape",
+    "box"
+   ]
+  },
+  {
+   "frame": 110,
+   "set": [
+    "t2",
+    "posY",
+    3
+   ]
+  },
+  {
+   "frame": 112,
+   "set": [
+    "b9",
+    "shape",
+    "ball"
+   ]
+  },
+  {
+   "frame": 115,
+   "set": [
+    "b5",
+    "moves",
+    "dynamic"
+   ]
+  }
+ ]
+}

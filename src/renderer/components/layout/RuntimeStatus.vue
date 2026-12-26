@@ -86,9 +86,11 @@ const AI_MODEL_NODES = new Set([
 
 interface LoadingItem { key: string; label: string; detail: string; progress: number | null; nodeIds: string[] }
 
+const now = ref(Date.now())
 const loadingItems = computed<LoadingItem[]>(() => {
   void aiTick.value
-  void runtime.nodeMetricsVersion
+  // Four times a second is enough for a pill, and it looks at every node.
+  void now.value
   const items: LoadingItem[] = []
   for (const [key, info] of aiInference.listModelInfo()) {
     if (info.state !== 'loading') continue
@@ -109,7 +111,7 @@ const loadingItems = computed<LoadingItem[]>(() => {
     for (const n of flows.activeFlow?.nodes ?? []) {
       const type = n.data?.nodeType as string
       if (AI_MODEL_NODES.has(type)) continue
-      const out = runtime.nodeMetrics.get(n.id)?.outputValues as Record<string, unknown> | undefined
+      const out = runtime.nodeMetrics.peek(n.id)
       if (out?.loading !== true) continue
       const p = typeof out.progress === 'number' ? out.progress : null
       items.push({ key: `node:${n.id}`, label: nodeLabel(n.id), detail: 'loading', progress: p !== null && p > 0 && p < 100 ? Math.round(p) : null, nodeIds: [n.id] })
@@ -120,7 +122,6 @@ const loadingItems = computed<LoadingItem[]>(() => {
 
 // Hide blips: only show once something has been loading for a moment.
 const visibleSince = ref(0)
-const now = ref(Date.now())
 let timer: ReturnType<typeof setInterval> | null = null
 onMounted(() => { timer = setInterval(() => { now.value = Date.now() }, 250) })
 onUnmounted(() => { if (timer) clearInterval(timer) })

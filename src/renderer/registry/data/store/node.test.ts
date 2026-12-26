@@ -16,6 +16,9 @@ import spec from './node'
 import { __resetStoreForTest, flushStore, storable } from '@/services/data/store'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
 
+// Its own database and flows mocks: the vectors come from node.vectors.ts, on the scripted table.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
+
 const flush = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0)) }
 
 beforeEach(() => {

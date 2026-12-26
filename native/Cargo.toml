@@ -1,0 +1,156 @@
+# LATCH's native core: docs/agents/plans/RUST_REWORK_PLAN_2026-12.md §3.1.
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+# Vendored as released, linted and formatted by its own author (third_party/mocari/LATCH.md).
+exclude = ["third_party/mocari"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+latch-value = { path = "crates/latch-value" }
+latch-core = { path = "crates/latch-core" }
+latch-voice = { path = "crates/latch-voice" }
+latch-defs = { path = "crates/latch-defs" }
+indexmap = "2.14"
+# Time zones for `Date`'s local time: the IANA database, the system's (or built in on Windows).
+jiff = "1.1"
+ryu-js = "1.0"
+libm = "0.2"
+# ECMAScript regular expressions (syntax, case folding, UTF-16 semantics), as `new RegExp`.
+regress = { version = "0.12", features = ["utf16"] }
+# float_roundtrip: without it serde_json parses floats lossily (up to 3 ulp), which looks like a
+# math difference and isn't (§1.1). preserve_order: JSON objects keep JavaScript's key order.
+serde_json = { version = "1.0", features = ["float_roundtrip", "preserve_order"] }
+# EEG Classify's core: the Rust crate @hackbuild/biosignal 0.1.2 builds its wasm from, at that
+# release's commit, so training and prediction run the same code (MIT, the app's own author).
+hackbuild-biosignal = { git = "https://github.com/hackbuild/hackbuild-browser-ai", rev = "5d9bb1f512c41840d5d1382b1c9c63651f8423ec" }
+# Audio to MIDI's drum, tempo and grid finders: the crate @hackbuild/audio-dsp 0.1.2 builds its wasm
+# from (the same repo and commit), under @hackbuild/notes.
+hackbuild-audio-dsp = { git = "https://github.com/hackbuild/hackbuild-browser-ai", rev = "5d9bb1f512c41840d5d1382b1c9c63651f8423ec" }
+# Depth to 3D's core: the crate @hackbuild/depth-mesh 0.2.1 builds its wasm from (the same repo
+# and commit; its code there is the release's, only comments changed since).
+hackbuild-depth-mesh = { git = "https://github.com/hackbuild/hackbuild-browser-ai", rev = "5d9bb1f512c41840d5d1382b1c9c63651f8423ec" }
+# Character Chat's card reader: the crate @hackbuild/character 0.1.5 builds its wasm from (the same
+# repo and commit; the crate is unchanged since).
+hackbuild-character = { git = "https://github.com/hackbuild/hackbuild-browser-ai", rev = "5d9bb1f512c41840d5d1382b1c9c63651f8423ec" }
+# Alive's random numbers, samplers and springs (`@hackbuild/organic`, which @hackbuild/presence
+# 0.1.7 runs on): his Rust crate, which the TypeScript is written to agree with bit for bit. The
+# functions Alive calls are the same here as in the 0.1.4 the app bundles.
+hackbuild-organic = { git = "https://github.com/hackbuild/hackbuild-motion", rev = "298498192d9583e839f3956ab315fa572fd82417", default-features = false, features = ["std"] }
+# Look At's and Reach's solvers on an avatar (`@hackbuild/ik` 0.1.4): his crate, the one its wasm
+# is built from (unchanged since that release).
+hackbuild-ik = { git = "https://github.com/hackbuild/hackbuild-motion", rev = "298498192d9583e839f3956ab315fa572fd82417", default-features = false, features = ["std"] }
+# Motion's BVH reading and retargeting (`@hackbuild/retarget` 0.3.2, `@hackbuild/rig` 0.1.5): his
+# crates, the ones their wasm is built from.
+hackbuild-retarget = { git = "https://github.com/hackbuild/hackbuild-motion", rev = "298498192d9583e839f3956ab315fa572fd82417", default-features = false, features = ["std"] }
+hackbuild-rig = { git = "https://github.com/hackbuild/hackbuild-motion", rev = "298498192d9583e839f3956ab315fa572fd82417", default-features = false, features = ["std"] }
+
+# The browser runs hackbuild-biosignal as a release wasm, where integer overflow wraps: a debug
+# build must wrap too, not panic where the app goes on (a zero-sample window's covariance).
+# The audio host's engine, its DSP and its decoders (the `audio` feature) optimised in debug builds too: unoptimised,
+# the HRTF database an online context builds takes ~5 s and the render thread can't keep real time.
+# Nothing the replay checks runs on them.
+[profile.dev.package.web-audio-api]
+opt-level = 3
+
+[profile.dev.package.hrtf]
+opt-level = 3
+
+[profile.dev.package.realfft]
+opt-level = 3
+
+[profile.dev.package.rustfft]
+opt-level = 3
+
+[profile.dev.package.fft-convolver]
+opt-level = 3
+
+[profile.dev.package.rubato]
+opt-level = 3
+
+[profile.dev.package.symphonia-core]
+opt-level = 3
+
+[profile.dev.package.symphonia-bundle-mp3]
+opt-level = 3
+
+[profile.dev.package.symphonia-bundle-flac]
+opt-level = 3
+
+[profile.dev.package.symphonia-codec-aac]
+opt-level = 3
+
+[profile.dev.package.symphonia-codec-pcm]
+opt-level = 3
+
+[profile.dev.package.symphonia-codec-vorbis]
+opt-level = 3
+
+[profile.dev.package.symphonia-format-isomp4]
+opt-level = 3
+
+[profile.dev.package.symphonia-format-ogg]
+opt-level = 3
+
+[profile.dev.package.symphonia-format-riff]
+opt-level = 3
+
+[profile.dev.package.hackbuild-biosignal]
+overflow-checks = false
+
+# The same for hackbuild-depth-mesh: a release wasm in the browser, with no checks to stop on.
+[profile.dev.package.hackbuild-depth-mesh]
+debug-assertions = false
+overflow-checks = false
+
+# And hackbuild-character, the card reader.
+[profile.dev.package.hackbuild-character]
+debug-assertions = false
+overflow-checks = false
+
+# And hackbuild-organic, Alive's springs and samplers, hackbuild-ik, -retarget and -rig.
+[profile.dev.package.hackbuild-organic]
+debug-assertions = false
+overflow-checks = false
+
+[profile.dev.package.hackbuild-ik]
+debug-assertions = false
+overflow-checks = false
+
+[profile.dev.package.hackbuild-retarget]
+debug-assertions = false
+overflow-checks = false
+
+[profile.dev.package.hackbuild-rig]
+debug-assertions = false
+overflow-checks = false
+
+# Rapier (latch-physics) as the app's wasm build runs it, a release build: no debug assertions or
+# overflow checks that would stop where the wasm goes on, and optimized (the same numbers either
+# way: Rust never fuses or reorders float operations).
+[profile.dev.package.rapier3d]
+opt-level = 2
+debug-assertions = false
+overflow-checks = false
+
+[profile.dev.package.parry3d]
+opt-level = 2
+debug-assertions = false
+overflow-checks = false
+
+# latch-cv runs OpenCV's float kernels on every camera frame of a flow's replay; unoptimized,
+# Motion Ink's Farneback doubled the flows test's time. Optimizing never reorders or fuses float
+# ops in Rust, so the results stay bit for bit.
+[profile.dev.package.latch-cv]
+opt-level = 2
+# tiny-skia rasterizes every 2D canvas (latch-canvas). Unoptimized, it was about half of a debug
+# frame's time when Text Overlay drew a 1280×720 texture. The pixels are the same either way,
+# for the reason given above.
+[profile.dev.package.tiny-skia]
+opt-level = 2

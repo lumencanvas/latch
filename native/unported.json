@@ -1,0 +1,16 @@
+{
+  "_about": "Every node not in ported.json, what it waits on and why: a tracking list, not the browser-only mark (BROWSER_ONLY_2026-12-16.md §6, which waits on his OK to that list). tests/unit/vectors/unported.test.ts holds ported.json and this to the registry, so a new node must land in one of them.",
+  "waits": {
+    "browser-proposed": "chosen 2026-12-20: native after all (Agent: an approval broker in the engine; Device Motion: AirPods, phone sensor apps, Pi IMUs; Texture Display: a no-op unless a viewer subscribes). See docs/agents/reports/Native routes for browser only nodes.md",
+    "emulator": "chosen 2026-12-20: an out-of-process libretro frontend with the same cores EmulatorJS pins (the app stays non-commercial, so all may be bundled). See docs/agents/reports/Better libraries for native blockers.md",
+    "ffmpeg": "chosen 2026-12-20: an LGPL FFmpeg (vcpkg on macOS) for the FFmpeg nodes; AVPlayer and platform encoders for playback and recording; VP8/VP9 for CLASP video. See docs/agents/reports/Better libraries for native blockers.md",
+    "models": "chosen 2026-12-20: MediaPipe through its C API at the browser's release (1.3.0), the transformers.js models on ort with the same ONNX files; desktop bundles the models, web fetches them. See docs/agents/reports/Better libraries for native blockers.md",
+    "permission": "chosen 2026-12-20: ScreenCaptureKit's picker and CoreLocation from a signed .app (both need macOS 14+ to test; this Mac runs 12.7). See docs/agents/reports/Native routes for browser only nodes.md"
+  },
+  "nodes": {
+    "agent": {
+      "waits": "browser-proposed",
+      "why": "edits the flow it sits in and asks the person before each change: part of the editor"
+    }
+  }
+}

@@ -22,6 +22,10 @@ vi.mock('@/services/database', () => ({ assetStorage: { getById: async (id: stri
 import spec from './node'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
 
+// It mocks the 3D renderer, so its runs aren't the app's: the vector grid's are what the native
+// replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
+
 const settle = () => new Promise((r) => setTimeout(r, 0))
 
 beforeEach(() => {

@@ -1,0 +1,255 @@
+# The Rust core everywhere: the plan (2026-12-25)
+
+The goal: every LATCH flow runs on the Rust core, in the browser, the desktop app and headless,
+while a node written in TypeScript still works anywhere, beside Rust ones. Today the browser
+runs 140 of 408 types in Rust (`native/browser-types.json`), `latch run` runs 407 natively,
+and neither the web deploy nor the desktop app ships the core.
+
+**His answers (evening), which revise the first draft:**
+- Everything stays on `rust-rework` until it is all done; merging is considered then, not before.
+- **The TypeScript version of everything is kept**, packaged as an engine that can be dropped in.
+  Nothing is deleted at a flip.
+- Rust with hosts runs everything by default, Rust and TypeScript nodes still mix, and node UI
+  stays Vue.
+
+**Progress:** phase 0 is built (see its section for the numbers). Phase 1 has begun: `PageHost`
+exists and Key Input, Mouse & Touch, Phone Motion and Location run on it (144 of 408 types).
+
+His decisions earlier today: **keep Mocari** (native Live2D stays on the vendored copy); **the phone
+remote uses the public relay** (relay.clasp.to); **the docs site lives at latch.design/docs**.
+
+## 1. The hosts we already have, and what they give the browser
+
+Every Rust node reaches the outside world through one interface: `Net`
+(`latch-core/src/net.rs`, 140 calls), with `Gfx` (`gfx.rs`), the 2D canvas's ops (`canvas.rs`)
+and seven service hosts (`host.rs`: AI, MediaPipe, Live2D, FFmpeg, recorder, video, emulator).
+That interface was written from what the TypeScript nodes call in the browser, call for call,
+because the recordings captured those calls:
+
+- `fetch`, `getUserMedia`, a BLE characteristic's `writeValue`, `output.send` on a MIDI port;
+- `audio_new("Gain")` and `audio_connect` are Tone's and Web Audio's calls, as `fakeAudio.ts` logs them;
+- `Gfx::compile_shader` and `render` are `ThreeShaderRenderer`'s;
+- the canvas ops are `CanvasRenderingContext2D`'s, as `fakeCanvas.ts` checks them;
+- `ai_infer` is the AI worker's message.
+
+So the browser needs one more implementation of each interface, and most methods are one line:
+call the service the TypeScript node calls. What exists and is reused:
+
+| Part | Reused in the browser? |
+|---|---|
+| The interfaces (`Net`, `Gfx`, the service hosts) | As they are |
+| ~400 node executors in Rust | As they are. Checked today: latch-net, latch-gfx, latch-three, latch-physics, latch-canvas, latch-html, latch-intl and latch-voice all build for wasm32 with their native backends off (those are already features: `live`, `ble`, `gpu`). Only latch-audio (bellows' C++, which the browser has as bellowsjs anyway) and latch-code (QuickJS's C) don't. |
+| The native backends (`LiveNet`: tokio, btleplug, midir; `latch-host-*`: ONNX, MediaPipe C++, FFmpeg, libretro; wgpu, three.c) | No: the browser has its own, in the TypeScript services |
+| The TypeScript services (`ThreeShaderRenderer`, the BLE device manager, connections adapters, the AI and MediaPipe workers, Tone/bellows) | Yes: they become what the browser host calls |
+| The test fakes (`tests/helpers/fake*.ts`) | Yes: they implement the TypeScript side of every call, so a browser host pointed at them must log exactly what the TypeScript node logged. That's the browser host's parity check, for free. |
+
+**This corrects what I said earlier about textures.** A Rust visual node never holds GPU memory;
+it asks the host to render, as a TypeScript node asks `ThreeShaderRenderer`. In the browser it
+asks the same renderer, so textures stay handles in the same WebGL context and nothing is copied.
+The one larger piece is 3D. Rust's 3D nodes build a scene description (`latch-core/src/three`);
+natively `latch-three/src/builder.rs` turns it into three.c objects. The browser host needs the
+same builder in TypeScript, onto three.js.
+
+## 2. Speed and efficiency, measured
+
+**Setup:** this MacBook. The engines ran under vitest (Node 24's V8, the same engine as Chrome)
+and `latch run --release`. The flows were synthetic, built only from types the browser runs in
+Rust: one `time` node feeding lanes of trig → map-range → smooth → add.
+
+These are the numbers before phase 0; the ones after it are in §4.
+
+**Per-frame time:**
+
+| Nodes | TypeScript engine | Rust core in the browser | Same, without the editor's per-node store updates (TS / Rust) | Native `latch run` |
+|---|---|---|---|---|
+| 21 | 0.76 ms | 0.24 ms | 0.32 / 0.10 ms | 0.016 ms |
+| 201 | 3.7–4.5 ms | 1.4–2.1 ms | 2.7 / 0.6 ms | 0.15 ms |
+| 2001 | 79 ms | 71 ms | 32 / 6.6 ms | 1.2 ms |
+
+**Where a 201-node frame's time goes** (profiled):
+
+| Engine | Total | Running the nodes | Copying outputs into the editor's store |
+|---|---|---|---|
+| Rust core in the browser | 1.44 ms | 0.14 ms | 1.26 ms |
+| TypeScript engine | 3.7 ms | about 2.5 ms | 1.1 ms |
+
+**What that means:**
+
+1. **Running nodes, Rust is about 15–20× faster than the TypeScript executors.** In wasm and
+   natively alike (0.14–0.15 ms for 201 nodes).
+2. **Today that shows as only 2–3× per frame**, because both engines spend most of a frame
+   copying every node's outputs into the editor's reactive store, every frame, whether or not
+   anything shows them. At 2,000 nodes that copying is 90% of the core's frame, and it grows
+   faster than the node count. Fixing it (phase 0) helps both engines and lets the core's gain show.
+3. **Mixing costs.** Each TypeScript node in the middle of a core frame is a round trip
+   (hand the inputs out, await the executor, take the outputs back). With one node in four on
+   the page, the core ran no faster than the TypeScript engine. Moving the host-backed nodes in
+   (phase 1) is what makes the core pay off on real flows, most of which have a camera, a shader
+   or a sound in them.
+4. **For a typical 20–50-node flow the engine is 1 ms of a 16.7 ms frame either way.** Such a flow
+   spends its frame in WebGL, Web Audio and model inference, and those stay the browser's own
+   libraries. So in the browser most people won't see more frames per second. The gains are:
+   - big flows: hundreds of nodes, Replicator copies, subflows;
+   - less JavaScript garbage per frame, which should mean fewer stutters (expected, not
+     measured yet);
+   - one implementation instead of two.
+5. **Native:**
+   - the runner uses **13 MB of memory for a 21-node flow and 21 MB for 2,001** (the browser
+     app wasn't measured; it carries Chromium);
+   - it starts a flow in 10–160 ms;
+   - it runs where a browser can't: headless, on a Pi, as a service.
+
+   Its own GPU (wgpu on Metal), ONNX Runtime (Core ML, CUDA) and FFmpeg are where its media
+   speed would come from; those weren't measured against Chrome here.
+6. **Download:** the browser core is 2.2 MB today. Adding the remaining executors adds no
+   renderer (the host uses the page's), so the growth is the executors themselves and ICU data.
+   Measure it in 1a; budget 4 MB compressed, fetched once and cached.
+
+## 3. The end state
+
+- **One runner.**
+  - In the browser and the desktop editor, the Rust core (wasm) runs every built-in node; the
+    page supplies the hosts.
+  - Headless, on a Pi and in an exported standalone, `latch` runs the same core with the native
+    hosts.
+- **TypeScript nodes stay first-class.**
+  - A custom node is still `defineNode` and an executor. In the browser the core calls it
+    mid-frame, as it calls the 268 page types today.
+  - On desktop, `latch run --nodes` runs it in QuickJS (`native/examples/custom-nodes`).
+  - A Rust custom node is a wasm executor (`latch-node-sdk`), and the two mix in one flow.
+  - The cost of a TypeScript node (one round trip a frame) is documented.
+- **Engines are kits.** `engine/engines.ts` holds them: Rust (default) and TypeScript today,
+  chosen with `?engine=`. The TypeScript kit is the whole TypeScript implementation, in a package
+  of its own (phase 2), and another engine registers the same way.
+- **Two implementations, one behaviour.** The recordings say what a node does; both the Rust and
+  the TypeScript have to match them. See §5.
+
+## 4. Phases
+
+Sizes are relative: S is a session, M a few, L a week or more of sessions.
+
+### Phase 0: ship it and stop wasting the frame — built 2026-12-25
+
+1. **The editor reads outputs instead of being sent them** (`stores/nodeMetrics.ts`). An engine's
+   write is a field set; a component wakes only for the field it reads; a core node's outputs stay
+   in the core until something shows them, then are read once a frame. Badges cross in one call.
+2. **A page node that answers at once isn't awaited** on the core.
+3. **`npm run bench`** (`tests/bench/frame.test.ts`). This MacBook, Node 22, median of 7 runs:
+
+   | Flow | TypeScript | Rust core |
+   |---|---|---|
+   | 21 nodes | 0.14 ms | 0.02 ms |
+   | 201 nodes | 1.28 ms | 0.11 ms |
+   | 201 nodes, 20 of them shown | 1.22 ms | 0.14 ms |
+   | 201 nodes, 1 in 4 run by the page | 1.30 ms | 0.60 ms |
+   | 2,001 nodes | 12.7 ms | 1.03 ms |
+   | 2,001 nodes, 1 in 4 run by the page | 13.0 ms | 5.4 ms |
+
+   Vue's own drawing of the cards isn't in these.
+4. **The builds carry the core.** Netlify builds it (`scripts/ensure-core.sh`); CI and `release.yml`
+   build it once and every web and desktop build takes that file. 2.2 MB, 766 KB compressed.
+   The Netlify and release paths are proven only once they have run.
+5. **Engine kits and mix and match.** `engine/engines.ts`; and the Properties panel's *Runs in*
+   switches a type that has both between Rust and TypeScript, from the next Play.
+
+### Phase 1: the browser host, group by group (L overall)
+
+`latch-wasm` gets `PageHost`, implementing `Net`, `Gfx` and the service hosts by calling one JS
+object the HybridEngine passes in. That object calls the app's services.
+
+For each group:
+- add its types to `Core.types()`, and `browser-types.json` moves in review;
+- replay its node vectors and the flow recordings through the browser host against the test
+  fakes; they must match exactly;
+- check the gallery flows that use it in Chrome.
+
+**Started 2026-12-25:** `latch-wasm/src/page_net.rs` is `Net` over one page object,
+`engine/hybrid/pageHost.ts`. `tests/unit/engine/page-host.test.ts` runs a node on both engines with
+the same browser events and compares every frame: a new host call gets a case there.
+
+**A rule found on the way: a node whose Rust carries its own copy of something the browser has
+stays on the page, or asks the page for it.** HTML Select brought an HTML parser: 0.7 MB on a
+2.2 MB core, to do what `DOMParser` does. The same goes for Format Number and Array Sort (ICU, where
+the page has `Intl`), and Schedule, XML and YAML (QuickJS): give each a host call instead.
+
+| Step | Group | Types | Host work | Size |
+|---|---|---|---|---|
+| 1a | Plumbing: fetch, files, assets, IndexedDB store, localStorage, console, timers; the 7 pure types still outside (Array Sort, Format Number, CSV, XML, YAML, HTML Select, Schedule) | ~15 | The `PageHost` skeleton; measure wasm size | M |
+| 1b | Page inputs: pointer, keys, gamepad, motion, location, file open, XR input, camera list | ~12 | Event queues the core drains each frame | S |
+| 1c | Connectivity: connections (MQTT, WebSocket, HTTP), sockets, OSC, MIDI, serial, BLE, Stream Deck, CONDUYT, CLASP | ~45 | Forward to the connections adapters, the BLE device manager, Web MIDI/Serial/HID. **CLASP becomes one client**: Rust's, over the page's WebSocket. Splits latch-net into executors and the `live` backend, which the audit asked for anyway | M–L |
+| 1d | Visual and 2D: shaders, effects, canvas, video, camera, images, output windows | ~60 | `Gfx` → `ThreeShaderRenderer`; canvas ops → a real 2D context; video/camera handles stay the page's | M |
+| 1e | 3D and characters | ~45 | The three.js builder (the TypeScript twin of `latch-three/builder.rs`); physics on the core's Rapier, so the app's Rapier JS can go | L |
+| 1f | Audio | ~52 | Forward the audio graph calls to Tone, Web Audio and bellowsjs, as `fakeAudio.ts` logs them | M |
+| 1g | AI, MediaPipe, OpenCV, FFmpeg, recorder, Live2D, emulator | ~45 | Forward to the existing workers and services; frames go as video/canvas handles, not pixels | M |
+| 1h | Code: Function, Expression, Audio Code | ~5 | The page runs the code with its own JavaScript, as the TypeScript nodes do now. QuickJS stays native-only | S |
+
+Order: 1a and 1b first (cheap, and they make most "math + inputs" flows all-Rust), then 1d
+(the most common heavy nodes), 1c, 1f, 1g, 1e, 1h.
+
+### Phase 2: the TypeScript engine as a package (M)
+
+Once phase 1 has given every category its browser host, the TypeScript implementation moves out of
+the app into `packages/engine-ts`:
+1. **What moves:** `ExecutionEngine`'s own run loop and every built-in executor, by the same
+   `<category>/<id>` paths.
+2. **What stays in the app:** each node's `node.ts` with its definition and migration, its Vue UI,
+   the services both engines' hosts call, and the seam a custom TypeScript node runs through.
+3. **How it loads:** as a kit, fetched only when chosen or when a type is set to run in TypeScript,
+   so a page on the core doesn't download it.
+4. **If the core can't load,** the app loads this kit: today's fallback, kept.
+
+Why after phase 1: until then the page runs 268 types with those executors, so the package could
+not be left out of anything; and a move of 408 files while fixes still come over from main would
+make every merge a conflict.
+
+### Phase 3: desktop (M)
+
+- The Electron editor runs the wasm core, as the web app does: one code path for editing.
+- The app bundles `latch` and its runtimes (decided 12-20). **Play natively** and kiosk mode
+  hand the flow to it, with its window, GPU, ONNX, FFmpeg and Bluetooth.
+- **Export standalone** writes the flow beside a copy of `latch` per OS.
+- A signed app with the camera, microphone and location strings; permanent homes for the
+  MediaPipe, FFmpeg and emulator builds before the CI artifacts expire (2027-03-21).
+
+### Alongside: not blocked by the phases
+
+- **Docs site** at latch.design/docs:
+  - VitePress, built into the Netlify deploy;
+  - *Using LATCH* and *Building on LATCH*;
+  - the node reference generated, with "runs in Rust" badges from `browser-types.json`;
+  - `npm run docs:shots` for screenshots.
+
+  The first pages are getting started, the editor and the Control Panel.
+- **Phone remote** on relay.clasp.to: a scoped token per session, the QR code on the Control
+  Panel. CLASP 4.4/5.0 is in.
+- **Repo diet:**
+  - samples and opencv.js fetched on first use;
+  - three-0.187.0 fetched by hash;
+  - `llms-full.txt` generated;
+  - `docs/agents` archived older than a month.
+- **Structure:**
+  - inject the stores into the engine, and move `NodeDefinition` to `engine/types.ts`;
+  - split the big Vue files;
+  - delete the Control Panel's dead group code;
+  - `knip` for the rest.
+- **Remaining native work:**
+  - the Agent node;
+  - Windows/Linux location and camera;
+  - FFmpeg for Intel Macs;
+  - the hardware checks.
+
+## 5. Parity through the transition
+
+- **Now:** TypeScript records, Rust replays (unchanged).
+- **During phase 1:** each group's browser host is checked by replaying through the fakes, the
+  same recordings from the other side. The hybrid flow test fails on a missing recording or a
+  core that gave up (since today), and `browser-types.json` shows every move.
+- **For good, since both are kept:** a node's behaviour changes in both. TypeScript records, Rust
+  replays, and CI fails until they agree, as now. This is the cost of keeping both: every
+  behaviour change is made twice. A node may be Rust-only (or TypeScript-only) and say so in
+  `browser-types.json`; then the kit without it reports the type as missing.
+
+## 6. Decisions
+
+All taken: Mocari stays; the phone remote on relay.clasp.to; docs at latch.design/docs; all work
+on `rust-rework` until it is done; the TypeScript engine is kept, as a package.

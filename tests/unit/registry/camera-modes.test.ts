@@ -27,6 +27,10 @@ import camera from '@/registry/3d/camera-3d/node'
 import { TRIGGER } from '@/engine/trigger'
 import { resetNodeState } from '../../helpers/testNode'
 
+// It mocks the 3D renderer, so its runs aren't the app's: the vector grid's are what the native
+// replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
+
 const run = (controls: Record<string, unknown>, inputs: Record<string, unknown> = {}, dt = 1 / 60) =>
   camera.executor(makeContext(inputs, controls, { nodeId: 'cam', deltaTime: dt })).get('camera') as THREE.PerspectiveCamera
 const at = (c: THREE.Camera) => c.position.toArray().map((v) => Math.round(v * 100) / 100 || 0)

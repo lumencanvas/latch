@@ -1,0 +1,19 @@
+[package]
+name = "smooth"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+latch-node-sdk = { path = "../../../crates/latch-node-sdk" }
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
+
+# Its own build, not the native workspace's.
+[workspace]

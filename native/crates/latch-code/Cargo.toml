@@ -1,0 +1,21 @@
+[package]
+name = "latch-code"
+description = "LATCH's nodes that run JavaScript in QuickJS: the code nodes (Function, Expression), the data formats (CSV, XML, YAML) on the app's own formats.ts, and Schedule on croner"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+latch-value.workspace = true
+latch-core.workspace = true
+# Sunrise and sunset, for Schedule.
+latch-nodes-pure = { path = "../latch-nodes-pure" }
+# The LLM nodes' engines, for LLM → JSON (no live network: the host brings its own).
+latch-net = { path = "../latch-net" }
+# QuickJS (the quickjs-ng fork), built from C by its -sys crate. Not for wasm32: the browser
+# runs this code in its own engine.
+rquickjs = { version = "0.15", default-features = false, features = ["std", "parallel"] }
+# `new URL(u).host` for an AI Endpoint's chat: the WHATWG parser, as a browser's.
+url = "2.5"

@@ -13,6 +13,10 @@ vi.mock('@/services/visual/ThreeRenderer', async (orig) => ({
 import spec, { blendHue, layoutPositions } from './node'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
 
+// It mocks the 3D renderer, so its runs aren't the app's: the vector grid's are what the native
+// replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
+
 const frame = (controls: Record<string, unknown> = {}, inputs: Record<string, unknown> = {}) =>
   runNode(spec, { nodeId: 'inst', controls, inputs })
 const meshOf = (out: Map<string, unknown>) => out.get('object') as THREE.InstancedMesh
@@ -76,6 +80,15 @@ describe('instances-3d (Instances 3D)', () => {
     near(copy(mesh, 0).p, 1, 2, 3)
     near(copy(mesh, 0).s, 1, 1, 1)
     near(copy(mesh, 1).p, 4, 5, 6)
+  })
+
+  it('a raycast finds the copies where they are now, not where they were first picked', async () => {
+    const ray = new THREE.Raycaster(new THREE.Vector3(5, 0, 10), new THREE.Vector3(0, 0, -1))
+    const mesh = meshOf(await frame({ size: 1 }, { positions: [[0, 0, 0]] }))
+    mesh.updateMatrixWorld()
+    expect(ray.intersectObject(mesh)).toEqual([]) // measures its bounding sphere, at the origin
+    expect(meshOf(await frame({ size: 1 }, { positions: [[5, 0, 0]] }))).toBe(mesh)
+    expect(ray.intersectObject(mesh)[0]?.instanceId).toBe(0)
   })
 
   it('grows its buffer in steps, not every frame; a new shape rebuilds it in the same place', async () => {

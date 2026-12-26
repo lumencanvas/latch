@@ -397,6 +397,154 @@ describe('perform mode in the editor', () => {
   })
 })
 
+describe("the panel's bar", () => {
+  it('in the app, one bar holds LIVE, the scenes and the layout buttons; nothing the app header has', async () => {
+    flows.addNode('slider', { x: 0, y: 0 }, { value: 0.5 })
+    const runtime = useRuntimeStore()
+    runtime.status = 'running'
+    runtime.fps = 58
+    await open()
+    const bar = w!.get('.cp-toolbar')
+    expect(bar.get('.running-indicator').text()).toBe('LIVE 58 fps')
+    expect(bar.find('.scenes-bar').exists()).toBe(true)
+    expect(w!.findAll('.scenes-bar')).toHaveLength(1)
+    expect(bar.text()).toContain('Edit Layout')
+    // the flow's name, Play/Stop and the way to the editor are the app header's
+    expect(w!.find('h1').exists()).toBe(false)
+    expect(w!.text()).not.toContain('Back to Editor')
+    expect(w!.find('.control-panel-footer').exists()).toBe(false)
+  })
+
+  it('in perform mode (no app header) the footer keeps Play/Stop and the scenes sit over the tiles', async () => {
+    const o = flows.addNode('main-output', { x: 0, y: 0 })!
+    useUIStore().startPerform(o.id)
+    await open()
+    expect(w!.find('.cp-toolbar').exists()).toBe(false)
+    expect(w!.find('.cp-body .scenes-bar').exists()).toBe(true)
+    expect(w!.get('.control-panel-footer').text()).toContain('PLAY')
+  })
+
+  it('the cells stretch to fill the width: a 374 px phone panel is 6 cells of 62⅓ px', async () => {
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(private cb: (e: { contentRect: { width: number } }[]) => void) {}
+      observe() { this.cb([{ contentRect: { width: 374 } }]) }
+      disconnect() {}
+    })
+    try {
+      const s = flows.addNode('slider', { x: 0, y: 0 }, { value: 0.5 })!
+      await open()
+      await flushPromises()
+      const tile = w!.get<HTMLElement>(`.control-item[data-key="${s.id}"], .control-item`).element
+      expect(parseFloat(tile.style.width)).toBeCloseTo(2 * 374 / 6 - 16, 3)
+      expect(w!.get<HTMLElement>('.control-grid').element.style.getPropertyValue('--grid-cols')).toBe('6')
+    } finally {
+      vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+    }
+  })
+})
+
+describe('editing the panel from the panel', () => {
+  beforeEach(() => {
+    useNodesStore().register({
+      ...def('noise', 'Noise'),
+      controls: [
+        { id: 'frequency', type: 'number', label: 'Frequency', default: 1 },
+        { id: 'seed', type: 'number', label: 'Seed', default: 0 },
+        { id: 'code', type: 'code', label: 'Code', default: '' },
+      ],
+    } as unknown as NodeDefinition)
+  })
+  const labels = () => w!.findAll('.control-label').map((l) => (l.find('input').exists() ? (l.get('input').element as HTMLInputElement).value : l.text()))
+  const addMenu = async () => {
+    await w!.get('.add-btn').trigger('click')
+    return w!.get('.add-popover')
+  }
+  const item = (text: string) => w!.findAll('.add-item').find((b) => b.text() === text)!
+
+  it('× hides a tile, Add shows it again in its place, and a hidden tile is not placed again as new', async () => {
+    const s = flows.addNode('slider', { x: 0, y: 0 }, { value: 0.5 })!
+    flows.addNode('trigger', { x: 0, y: 0 })
+    await open()
+    const before = { ...layoutOf(s.id) }
+    await button('Edit Layout').trigger('click')
+    await w!.get(`.tile-slider .tile-hide`).trigger('click')
+    expect(w!.find('.tile-slider').exists()).toBe(false)
+    expect(layoutOf(s.id).hidden).toBe(true)
+    // saved with the flow, so it travels with it
+    expect(flows.activeFlow!.controlPanel?.layout.find((l) => l.nodeId === s.id)).toMatchObject({ hidden: true })
+    const menu = await addMenu()
+    expect(menu.text()).toContain('Hidden tiles')
+    await item('Slider').trigger('click')
+    expect(w!.find('.tile-slider').exists()).toBe(true)
+    expect(layoutOf(s.id)).toEqual(expect.objectContaining({ x: before.x, y: before.y, w: before.w, h: before.h }))
+    expect(layoutOf(s.id).hidden).toBeUndefined()
+    expect(useControlPanelStore().tilesIn(flows.activeFlow!.id).filter((l) => l.nodeId === s.id)).toHaveLength(1)
+  })
+
+  it('a tile shown where another now sits goes to the first free cell', async () => {
+    const s = flows.addNode('slider', { x: 0, y: 0 }, { value: 0.5 })!
+    const t = flows.addNode('trigger', { x: 0, y: 0 })!
+    await open()
+    const panel = useControlPanelStore()
+    const flowId = flows.activeFlow!.id
+    panel.setTileHidden(s.id, true, { flowId })
+    panel.updateControlLayout(t.id, { x: layoutOf(s.id).x, y: layoutOf(s.id).y }, true, flowId)
+    panel.setTileHidden(s.id, false, { flowId, gridCols: 20, visible: new Set([t.id]) })
+    const a = layoutOf(s.id), b = layoutOf(t.id)
+    const overlap = a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+    expect(overlap).toBe(false)
+  })
+
+  it("Add puts a node's control on the panel (never a code editor), × takes it off, and it can be renamed", async () => {
+    const n = flows.addNode('noise', { x: 0, y: 0 })!
+    await open()
+    await button('Edit Layout').trigger('click')
+    const menu = await addMenu()
+    expect(menu.findAll('.add-item').map((b) => b.text())).toEqual(['Frequency', 'Seed'])
+    await item('Seed').trigger('click')
+    expect(useControlPanelStore().isControlExposed(n.id, 'seed', flows.activeFlow!.id)).toBe(true)
+    expect(menu.findAll('.add-item').map((b) => b.text())).toEqual(['Frequency']) // stays open, Seed gone
+    const input = w!.get('.tile-exposed-control .label-input')
+    await input.setValue('Pattern')
+    await input.trigger('change')
+    expect(useControlPanelStore().exposedIn(flows.activeFlow!.id)[0].label).toBe('Pattern')
+    expect(labels()).toContain('Pattern')
+    await w!.get('.tile-exposed-control .tile-hide').trigger('click')
+    expect(useControlPanelStore().isControlExposed(n.id, 'seed', flows.activeFlow!.id)).toBe(false)
+    expect(w!.find('.tile-exposed-control').exists()).toBe(false)
+  })
+
+  it('Escape closes the menu and gives the button focus back; the filter narrows it', async () => {
+    flows.addNode('noise', { x: 0, y: 0 })
+    await open()
+    await button('Edit Layout').trigger('click')
+    await addMenu()
+    await w!.get('.add-search').setValue('freq')
+    expect(w!.findAll('.add-item').map((b) => b.text())).toEqual(['Frequency'])
+    await w!.get('.add-popover').trigger('keydown', { key: 'Escape' })
+    expect(w!.find('.add-popover').exists()).toBe(false)
+    expect(document.activeElement).toBe(w!.get('.add-btn').element)
+    // An item added leaves the list and takes the focus with it: Escape still closes the menu.
+    await addMenu()
+    await item('Seed').trigger('click')
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await flushPromises()
+    expect(w!.find('.add-popover').exists()).toBe(false)
+  })
+
+  it('a hidden tile is left out of scenes', async () => {
+    const s = flows.addNode('slider', { x: 0, y: 0 }, { value: 0.5 })!
+    const k = flows.addNode('trigger', { x: 0, y: 0 })!
+    await open()
+    const { usePresetsStore } = await import('@/stores/presets')
+    const ids = () => usePresetsStore().sceneControls().map((c) => c.nodeId)
+    expect(ids()).toContain(s.id)
+    useControlPanelStore().setTileHidden(s.id, true, { flowId: flows.activeFlow!.id })
+    expect(ids()).not.toContain(s.id)
+    expect(k).toBeTruthy()
+  })
+})
+
 describe('kiosk mode (a flow with no Main Output fills the screen with its panel)', () => {
   it('controls work, but not layout editing, Play/Stop or the way to the editor', async () => {
     flows.addNode('slider', { x: 0, y: 0 }, { value: 0.5 })

@@ -45,6 +45,10 @@ import { toColors } from '@/services/hardware/conduyt'
 import { __setFlowsForTest } from '@/services/flowOfNode'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
 
+// conduyt-js is a mock here, not the scripted board: the stories in node.vectors.ts are what the
+// native replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
+
 const flush = async () => { for (let i = 0; i < 12; i++) await new Promise((r) => setTimeout(r, 0)) }
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 

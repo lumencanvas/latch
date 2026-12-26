@@ -1,5 +1,6 @@
 [build]
-  command = "npm run build:web"
+  # The Rust core first (engine/hybrid/pkg isn't committed), then the site.
+  command = "bash scripts/ensure-core.sh && npm run build:web"
   publish = "dist/web"
 
 # Vite 8 needs Node 20.19+ or 22.12+; CI builds on 24.

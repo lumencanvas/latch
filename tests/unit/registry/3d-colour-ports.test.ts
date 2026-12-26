@@ -23,6 +23,10 @@ import pointSpec from '@/registry/3d/point-light-3d/node'
 import materialSpec from '@/registry/3d/material-3d/node'
 import { runNode, resetNodeState } from '../../helpers/testNode'
 
+// It mocks the 3D renderer, so its runs aren't the app's: the vector grid's are what the native
+// replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
+
 afterEach(() => resetNodeState())
 
 describe('wiredColorHex', () => {

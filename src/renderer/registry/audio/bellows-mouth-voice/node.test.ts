@@ -53,6 +53,10 @@ vi.mock('../bellows-singer/singerManager', () => ({
 
 import spec from './node'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
+
+// It mocks the singer manager, so its runs aren't the app's: the stories' are what the native
+// replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
 import { buildCalibration, mouthFeatures } from './mouthFeatures'
 
 let now = 1000

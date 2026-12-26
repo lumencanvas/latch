@@ -1,7 +1,8 @@
 # LATCH — Architecture Deep Dive
 
 **Document Version**: 2.0
-**Last Updated**: 2026-07-12 (post-Phase-6 co-location)
+**Last Updated**: 2026-07-12 (post-Phase-6 co-location). Node counts below are from then; the live
+list is `docs/nodes/README.md`. The Rust core (branch `rust-rework`) is described in `native/README.md`.
 
 > Naming note: the product is **LATCH** (Live Art Tool for Creative Humans). "CLASP" is only the
 > first-party realtime-connectivity protocol (`@clasp-to/core`), one node category — not the app.

@@ -69,6 +69,10 @@ function forgetRun(key: string): void {
   revokeFrames(lastRuns.get(key)?.frames)
   lastRuns.delete(key)
 }
+/** Tests: no results kept from an earlier page. */
+export function __resetFfmpegRunsForTest(): void {
+  for (const k of [...lastRuns.keys()]) forgetRun(k)
+}
 defineLifecycle({ label: 'ffmpeg-results', gc: () => { for (const k of [...lastRuns.keys()]) if (!resourceAlive(k)) forgetRun(k) } })
 
 /**

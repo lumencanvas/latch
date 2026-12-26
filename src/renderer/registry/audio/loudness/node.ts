@@ -1,4 +1,3 @@
-import type * as Tone from 'tone'
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
@@ -45,7 +44,7 @@ const executor = (ctx: ExecutionContext) => {
   const slot = loudnessState.getOrCreate(ctx.nodeId, newTapSlot)
   const ready = ensureTapped(slot, async (rate) => new (await import('@/services/audio/analysis')).Loudness(rate))
   if (ready) {
-    ready.tap.setSource((ctx.inputs.get('audio') as Tone.ToneAudioNode | null | undefined) ?? null)
+    ready.tap.setSource(ctx.inputs.get('audio'))
     if (ctx.trig('reset')) ready.analyzer.reset()
     ready.tap.drain((l, r) => ready.analyzer.push(l, r))
   }

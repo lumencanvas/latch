@@ -70,7 +70,7 @@ export function fillText(t: string, v: unknown, v2: unknown, decimals: number): 
 }
 
 const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
-  const st = textState.getOrCreate(ctx.nodeId, () => ({ surface: createSurface() }))
+  const st = textState.getOrCreate(ctx.nodeId, () => ({ surface: createSurface(ctx.nodeId) }))
   const surface = st.surface
   const src = drawableOf(ctx.inputs.get('source'), surface)
   if (src) { const { w, h } = sizeOf(src); fitSurface(surface, w, h) }

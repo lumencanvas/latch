@@ -127,6 +127,12 @@ export class BleAdapter extends BaseAdapter {
    *  (which re-enters doConnect) doesn't double-count. */
   private gattRefId: string | null = null
 
+  /** Tests: a fresh page (no devices granted, no links held). */
+  static resetForTest(): void {
+    BleAdapter.grantedDevices.clear()
+    BleAdapter.gattRefs.clear()
+  }
+
   constructor(
     connectionId: string,
     private bleConfig: BleConnectionConfig

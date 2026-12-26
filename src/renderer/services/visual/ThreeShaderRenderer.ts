@@ -957,10 +957,12 @@ export class ThreeShaderRenderer {
   }
 
   /**
-   * Create a Three.js Texture from an image, video, or canvas
+   * Create a Three.js Texture from an image, video, or canvas. `name` is three's `texture.name`:
+   * what made it (an overlay's node), which the native port's texture handles are named by.
    */
-  createTexture(source: HTMLImageElement | HTMLVideoElement | HTMLCanvasElement): THREE.Texture {
+  createTexture(source: HTMLImageElement | HTMLVideoElement | HTMLCanvasElement, name = ''): THREE.Texture {
     const texture = new THREE.Texture(source)
+    texture.name = name
     texture.minFilter = THREE.LinearFilter
     texture.magFilter = THREE.LinearFilter
     texture.wrapS = THREE.ClampToEdgeWrapping
@@ -969,6 +971,20 @@ export class ThreeShaderRenderer {
     const [w, h] = sourceDimensions(source)
     texture.userData.__uploadW = w
     texture.userData.__uploadH = h
+    return texture
+  }
+
+  /**
+   * A texture of RGBA8 pixels made on the CPU (LUT FX's table), sampled linearly with no mipmaps.
+   * `name` is what made it, as for `createTexture`.
+   */
+  createDataTexture(pixels: Uint8Array, width: number, height: number, name = ''): THREE.DataTexture {
+    const texture = new THREE.DataTexture(pixels, width, height, THREE.RGBAFormat)
+    texture.name = name
+    texture.magFilter = THREE.LinearFilter
+    texture.minFilter = THREE.LinearFilter
+    texture.generateMipmaps = false
+    texture.needsUpdate = true
     return texture
   }
 

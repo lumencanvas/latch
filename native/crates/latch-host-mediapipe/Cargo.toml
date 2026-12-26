@@ -1,0 +1,18 @@
+[package]
+name = "latch-host-mediapipe"
+description = "MediaPipe for a native host: the Tasks C API at the browser's release, loaded at run time"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+latch-core.workspace = true
+latch-cache = { path = "../latch-cache" }
+libloading = "0.8"
+
+[dev-dependencies]
+# The pictures tests/pictures.rs reads.
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+serde_json.workspace = true

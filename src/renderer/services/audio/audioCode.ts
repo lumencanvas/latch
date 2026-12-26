@@ -10,7 +10,7 @@
  * NaN becomes silence, so a mistake can't blast the speakers.
  */
 import * as Tone from 'tone'
-import { loadWorkletModule } from '@/services/audio/worklets'
+import { isAudioSource, loadWorkletModule } from '@/services/audio/worklets'
 
 export const AUDIO_CODE_PARAMS = ['p1', 'p2', 'p3', 'p4'] as const
 
@@ -83,7 +83,8 @@ export interface AudioCodeVoice {
   error(): string | null
   /** Compile new code (empty stops it). */
   setCode(code: string): void
-  setInput(node: Tone.ToneAudioNode | null): void
+  /** Feed in a node's audio input as it stands: an audio node, or nothing (null unplugs). */
+  setInput(value: unknown): void
   setParam(name: (typeof AUDIO_CODE_PARAMS)[number], value: number): void
   dispose(): void
 }
@@ -100,7 +101,8 @@ export async function createAudioCode(): Promise<AudioCodeVoice> {
     error = e.data.error
   }
   let input: Tone.ToneAudioNode | null = null
-  const setInput = (next: Tone.ToneAudioNode | null) => {
+  const setInput = (value: unknown) => {
+    const next = isAudioSource(value) ? value : null
     if (next === input) return
     if (input) {
       try {

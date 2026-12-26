@@ -1,0 +1,665 @@
+//! `latch`: run a LATCH flow headless.
+//!
+//! ```text
+//! latch check <flow.latch>                     what would run, what can't, and why
+//! latch run <flow.latch> [--frames N] [--fps F] [--seed N] [--only id,id] [--allow-missing]
+//!                         [--realtime] [--connections <file>] [--serial <port>] [--ble <device>]
+//!                         [--stream-deck <serial|model|any>] [--assets <dir>] [--out <dir>]
+//!                         [--pick <node>=<path>] [--png <dir>] [--wav <file>] [--camera <file>]
+//!                         [--screen main|<n>] [--press <node>:<button>] [--position <lat>,<lon>]
+//!                         [--window [node,...]] [--fullscreen]
+//! ```
+//!
+//! `run` prints one JSON line per frame: `{"frame":1,"t":0.016…,"outputs":{node:{port:value}}}`,
+//! values written as `JSON.stringify` would write them, plus `"errors":{node:message}` for nodes
+//! that threw that frame. The clock is simulated (frame k runs at k/fps seconds) and random nodes
+//! draw from a generator seeded with `--seed` (0 by default), so a run is reproducible. Only
+//! natively ported nodes run; `--allow-missing` runs a flow anyway, with the
+//! other nodes producing nothing (as a node with no executor does in the app).
+//!
+//! `--realtime` runs frames at `--fps` on the wall clock instead (`--frames 0`: until stopped),
+//! on the real network: HTTP Request fetches its direct URLs, OSC dials its own WebSocket bridge.
+//! `--connections` gives the flow its connections, as the app's connections panel does: a JSON
+//! list of connection configs in the app's shape (`services/connections/types.ts`), as the app
+//! exports them. MQTT, HTTP and WebSocket connections run so far. It implies `--realtime`.
+//!
+//! `--serial` is the port a Serial Port node opens (`/dev/ttyUSB0`, `COM3`): in the app the
+//! browser asks which; here every Serial Port node gets this one. DMX Out takes it as its
+//! interface at its first frame, as if Choose interface… had been clicked (it sends Stop's
+//! blackout as the run ends). It implies `--realtime`. MIDI nodes find their ports by the name
+//! they saved, as in the app.
+//!
+//! `--ble` is the Bluetooth device the app's chooser would be asked for, by its name, id or
+//! address: the radio scans from the start, every chooser picks it once seen (if the node's
+//! filters would show it), and it counts as paired, so a node bound to its id finds it. Ids are
+//! the system's (printed when the device is first seen), not the browser's. It implies
+//! `--realtime`, and needs a `latch` built with `--features ble`.
+//!
+//! `--stream-deck` is the Stream Deck the app's chooser would be asked for: its serial number,
+//! its model (`Stream Deck MK.2`), or `any`. A Stream Deck node without a deck takes it at its
+//! first frame, as if Choose had been clicked, and looks again every few seconds while none is
+//! plugged in. It implies `--realtime`, and needs a `latch` built with `--features hid`.
+//!
+//! `--assets` is the asset library: a folder of `<id>.<ext>` files, the desktop app's own layout
+//! (`~/Library/Application Support/LATCH/assets` on a Mac), so a flow made there runs as it is.
+//! A node's library asset is that file (Image Loader's picture, LUT FX's `.cube`); without the
+//! flag, or the file, the library doesn't have it, as a browser that lacks it. It implies
+//! `--realtime`. On the wall clock, pictures load from `data:` and `http(s):` URLs with or
+//! without it; frame by frame the flow stays offline, and nothing loads. A node adding a file to
+//! the library (MIDI File Recorder's Add to Assets) writes it into the folder as `<id>.<ext>`.
+//!
+//! `--out` is where downloads go: a file a node would download (MIDI File Recorder's takes) is
+//! written there under the name the app gives it, made unique as Chrome makes it (`take (1).mid`).
+//! Without it nothing is written, and the run says so. It implies `--realtime`.
+//!
+//! `--pick <node>=<path>` is the file a node's picker picks, as if clicked at its first frame: File
+//! Open reads it (Open file…), Save File writes it in place (Choose file…; the file may be new, in
+//! a folder that is there). Only files named this way are read or written: a flow can't name one.
+//! Give it once per node. A Save File without one downloads each Save (`--out`), as a browser
+//! that can't save in place does. It implies `--realtime`.
+//!
+//! In a `latch` built with `--features audio`, the audio graph plays through the default output on
+//! the wall clock. `--wav <file>` plays it to no device and writes what the master played, a
+//! 32-bit float stereo WAV, as the run ends. It implies `--realtime`.
+//!
+//! On the wall clock, Gamepad nodes read the system's controllers in a `latch` built with
+//! `--features gamepad` (frame by frame, or without it, they see none).
+//!
+//! Webcam nodes open the system's cameras in a `latch` built with `--features camera` (macOS
+//! only so far; the first open asks for camera access, and is refused until it's given). Without
+//! it they find none and say "Webcam access denied". Opening one waits for its first frame.
+//! `--camera <file>` makes every camera a video file instead, looping and muted, in any build: a
+//! kiosk, or a check with no camera. It implies `--realtime`.
+//!
+//! Screen Capture nodes share a screen in a `latch` built with `--features screen`, given
+//! `--screen`: `main`, or a screen's number from 1 in the system's order. There's no picker, so
+//! each Screen Capture node's Pick screen is pressed at the start. macOS asks for screen recording
+//! the first time, and a share is refused until it's given. It implies `--realtime`.
+//!
+//! Location nodes hear the system's fixes in a `latch` built with `--features location` (macOS:
+//! for a `latch` inside an app bundle, which asks once; run bare from a terminal, macOS refuses
+//! it). `--position <lat>,<lon>[,<accuracy m>]` gives every watch that fix instead, in any build.
+//! It implies `--realtime`.
+//!
+//! `--press <node>:<button>` presses a node's button at the start, as a click in the editor
+//! would (Screen Capture's `pick`, a Trigger's `trigger`). Give it once per press.
+//!
+//! Emulator nodes run their games natively, each in a helper process (this binary as
+//! `latch __retro`), on the libretro core EmulatorJS would pick, from `runtime/retro/<platform>/`
+//! (`native/fetch-runtime.sh retro`). The ROM is the node's library asset (`--assets`), loaded when
+//! its Start fires; `--pick <node>=<rom>` plays that file instead, loaded at once. Software cores
+//! only so far: N64 has none.
+//!
+//! FFmpeg's nodes, Record Video and Video Player run on an `ffmpeg` binary: `runtime/ffmpeg/
+//! <platform>/` (bundled or fetched), else the PATH's. It needs libx264, libvpx and libopus.
+//!
+//! A `latch` built with `--features gpu` draws visual nodes on the GPU (Metal, Vulkan, GL or
+//! DX12), frame by frame or on the wall clock; without it they draw nothing, as after a lost
+//! context. A texture prints as nothing in the JSON lines. `--png <dir>` writes every texture
+//! output of the last frame as `<dir>/<node>.<port>.png`.
+//!
+//! `--window` (a `latch` built with `--features window`) shows outputs in windows, on the wall
+//! clock, each letterboxed to its shape as the app's output window shows it: the nodes named
+//! (`--window a,b`, or the flag again), else the flow's first Main Output. A Main Output's window
+//! is the editor's page with its fullscreen view: its keys reach Key Input, `--fullscreen` fills
+//! its screen and Escape leaves that. Naming an Output Window is clicking its Open button: its
+//! window opens as its controls say (another screen, fullscreen), and closing it closes only it;
+//! one opened in a window toggles fullscreen with F or a double-click. A second Main Output named
+//! pops out, as its Pop out button does. Closing the first Main Output's window, or the last
+//! window, stops the flow; `--frames N` stops it after N frames (0, the default with a window,
+//! runs until closed). `window.rs` lists how this differs from the app.
+//!
+//! TLS trusts the system's certificates, or `SSL_CERT_FILE`'s (a private CA).
+
+use latch_core::Rng;
+use latch_core::engine::Engine;
+use latch_core::flow::Flow;
+use latch_net::live;
+use latch_value::{Map, Value, json};
+use std::process::ExitCode;
+
+#[cfg(feature = "gpu")]
+mod png;
+#[cfg(feature = "window")]
+mod window;
+use std::time::{Duration, Instant};
+
+const USAGE: &str = "usage:
+  latch check <flow.latch> [--nodes <dir>]
+  latch run <flow.latch> [--nodes <dir>] [--frames N] [--fps F] [--seed N] [--only id,id] [--allow-missing]
+                         [--realtime] [--connections <file>] [--serial <port>] [--ble <device>]
+                         [--stream-deck <serial|model|any>] [--assets <dir>] [--out <dir>]
+                         [--pick <node>=<path>] [--png <dir>] [--wav <file>] [--camera <file>]
+                         [--screen main|<n>] [--press <node>:<button>] [--position <lat>,<lon>]
+                         [--window [node,...]] [--fullscreen]";
+
+struct RunArgs {
+    frames: u64,
+    fps: f64,
+    seed: u64,
+    only: Option<Vec<String>>,
+    allow_missing: bool,
+    realtime: bool,
+    connections: Option<String>,
+    serial: Option<String>,
+    ble: Option<String>,
+    stream_deck: Option<String>,
+    /// `--assets`: the asset library's folder.
+    assets: Option<String>,
+    /// `--out`: the downloads folder.
+    out: Option<String>,
+    /// `--pick`: each node's picked file.
+    picks: Vec<(String, std::path::PathBuf)>,
+    png: Option<String>,
+    /// `--wav`: what the master played, written as the run ends.
+    wav: Option<String>,
+    /// `--camera`: a video file every camera plays instead.
+    camera: Option<std::path::PathBuf>,
+    /// `--screen`: the screen shared (None: the main one), when given.
+    screen: Option<Option<usize>>,
+    /// `--position`: every position watch's fix.
+    position: Option<latch_core::net::GeoFix>,
+    /// `--press`: each node's button pressed at the start.
+    presses: Vec<(String, String)>,
+    /// `--window`: the outputs shown (Main Output and Output Window ids; none for the flow's
+    /// first Main Output).
+    window: Option<Vec<String>>,
+    fullscreen: bool,
+}
+
+fn main() -> ExitCode {
+    // The emulator's helper process: one game, its pictures and sound on stdout (latch-host-retro).
+    let raw: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
+    if let [cmd, core, rom] = raw.as_slice()
+        && cmd == "__retro"
+    {
+        let code = latch_host_retro::helper::main(std::path::Path::new(core), std::path::Path::new(rom));
+        return ExitCode::from(u8::try_from(code).unwrap_or(1));
+    }
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    match run_cli(&args) {
+        Ok(code) => code,
+        Err(msg) => {
+            eprintln!("latch: {msg}");
+            ExitCode::from(2)
+        }
+    }
+}
+
+fn run_cli(args: &[String]) -> Result<ExitCode, String> {
+    let (Some(cmd), Some(path)) = (args.first(), args.get(1)) else {
+        return Err(USAGE.into());
+    };
+    // Custom nodes first: the flow reads their ports as it loads.
+    let rest = load_custom_nodes(&args[2..])?;
+    let (flow, subflows) = load(path)?;
+    match cmd.as_str() {
+        "check" => Ok(check(&flow, &subflows)),
+        "run" => run(&flow, &subflows, &parse_run_args(&rest)?),
+        _ => Err(USAGE.into()),
+    }
+}
+
+/// The custom nodes `--nodes <dir>` loaded (each folder in it a package, as the app's
+/// custom-nodes folder), for every registry [`registry`] makes.
+static CUSTOM: std::sync::OnceLock<Vec<latch_custom::Package>> = std::sync::OnceLock::new();
+
+/// Every `--nodes <dir>` loaded and defined; the other arguments, as given. A package that
+/// doesn't load is said and skipped, as the app does.
+fn load_custom_nodes(args: &[String]) -> Result<Vec<String>, String> {
+    let (mut rest, mut packages) = (Vec::new(), Vec::new());
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        if a != "--nodes" {
+            rest.push(a.clone());
+            continue;
+        }
+        let dir = it.next().ok_or("--nodes needs a folder")?;
+        let loaded = latch_custom::load(std::path::Path::new(dir))?;
+        for (name, e) in &loaded.errors {
+            eprintln!("latch: custom node {dir}/{name} not loaded: {e}");
+        }
+        for p in loaded.packages {
+            p.define().map_err(|e| format!("--nodes {dir}/{}: {e}", p.name))?;
+            packages.push(p);
+        }
+    }
+    let _ = CUSTOM.set(packages);
+    Ok(rest)
+}
+
+/// The native nodes and the custom ones.
+fn registry() -> latch_core::registry::Registry {
+    let mut r = latch_nodes::registry();
+    for p in CUSTOM.get().into_iter().flatten() {
+        p.add_to(&mut r);
+    }
+    r
+}
+
+/// The flow to run and the subflows saved with it.
+fn load(path: &str) -> Result<(Flow, Vec<Flow>), String> {
+    let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
+    let doc = Flow::parse_text(&text).map_err(|e| format!("{path}: {e}"))?;
+    Flow::from_file(&doc).map_err(|e| format!("{path}: {e}"))
+}
+
+fn parse_run_args(rest: &[String]) -> Result<RunArgs, String> {
+    let mut out = RunArgs {
+        frames: 60,
+        fps: 60.0,
+        seed: 0,
+        only: None,
+        allow_missing: false,
+        realtime: false,
+        connections: None,
+        serial: None,
+        ble: None,
+        stream_deck: None,
+        assets: None,
+        out: None,
+        picks: Vec::new(),
+        png: None,
+        wav: None,
+        camera: None,
+        screen: None,
+        position: None,
+        presses: Vec::new(),
+        window: None,
+        fullscreen: false,
+    };
+    let mut frames_given = false;
+    let mut it = rest.iter();
+    while let Some(flag) = it.next() {
+        let mut value = || it.next().ok_or_else(|| format!("{flag} needs a value"));
+        match flag.as_str() {
+            "--frames" => {
+                out.frames = value()?.parse().map_err(|_| "--frames takes a whole number")?;
+                frames_given = true;
+            }
+            "--fps" => {
+                out.fps = value()?.parse().map_err(|_| "--fps takes a number")?;
+                if !(out.fps.is_finite() && out.fps > 0.0) {
+                    return Err("--fps must be above 0".into());
+                }
+            }
+            "--seed" => out.seed = value()?.parse().map_err(|_| "--seed takes a whole number")?,
+            "--only" => out.only = Some(value()?.split(',').map(str::to_owned).collect()),
+            "--allow-missing" => out.allow_missing = true,
+            "--realtime" => out.realtime = true,
+            "--connections" => {
+                out.connections = Some(value()?.clone());
+                out.realtime = true;
+            }
+            "--serial" => {
+                out.serial = Some(value()?.clone());
+                out.realtime = true;
+            }
+            "--ble" => {
+                if !cfg!(feature = "ble") {
+                    return Err("--ble needs a latch built with Bluetooth (cargo build --features ble)".into());
+                }
+                out.ble = Some(value()?.clone());
+                out.realtime = true;
+            }
+            "--stream-deck" => {
+                if !cfg!(feature = "hid") {
+                    return Err("--stream-deck needs a latch built with USB HID (cargo build --features hid)".into());
+                }
+                out.stream_deck = Some(value()?.clone());
+                out.realtime = true;
+            }
+            "--assets" => {
+                let dir = value()?.clone();
+                if !std::path::Path::new(&dir).is_dir() {
+                    return Err(format!("--assets {dir}: not a folder"));
+                }
+                out.assets = Some(dir);
+                out.realtime = true;
+            }
+            "--out" => {
+                let dir = value()?.clone();
+                if !std::path::Path::new(&dir).is_dir() {
+                    return Err(format!("--out {dir}: not a folder"));
+                }
+                out.out = Some(dir);
+                out.realtime = true;
+            }
+            "--pick" => {
+                let v = value()?.clone();
+                let (node, path) = v
+                    .split_once('=')
+                    .filter(|(n, p)| !n.is_empty() && !p.is_empty())
+                    .ok_or_else(|| format!("--pick {v}: give it as <node>=<path>"))?;
+                let path = std::path::PathBuf::from(path);
+                if path.is_dir() {
+                    return Err(format!("--pick {v}: a folder, not a file"));
+                }
+                let dir = path.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(std::path::Path::new("."));
+                if !dir.is_dir() {
+                    return Err(format!("--pick {v}: {}: not a folder", dir.display()));
+                }
+                if out.picks.iter().any(|(n, _)| n == node) {
+                    return Err(format!("--pick {v}: {node} already has a file"));
+                }
+                out.picks.push((node.to_owned(), path));
+                out.realtime = true;
+            }
+            "--wav" => {
+                if !cfg!(feature = "audio") {
+                    return Err("--wav needs a latch built to play audio (cargo build --features audio)".into());
+                }
+                out.wav = Some(value()?.clone());
+                out.realtime = true;
+            }
+            "--camera" => {
+                let file = std::path::PathBuf::from(value()?);
+                if !file.is_file() {
+                    return Err(format!("--camera {}: no such file", file.display()));
+                }
+                out.camera = Some(file);
+                out.realtime = true;
+            }
+            "--screen" => {
+                if !cfg!(feature = "screen") {
+                    return Err("--screen needs a latch built to share screens (cargo build --features screen)".into());
+                }
+                let v = value()?;
+                out.screen = Some(match v.as_str() {
+                    "main" => None,
+                    n => match n.parse::<usize>() {
+                        Ok(n) if n >= 1 => Some(n),
+                        _ => return Err(format!("--screen {n}: main, or a screen's number from 1")),
+                    },
+                });
+                out.realtime = true;
+            }
+            "--position" => {
+                let v = value()?;
+                let Some(fix) = latch_net::live_geo::parse_position(v) else {
+                    return Err(format!("--position {v}: <latitude>,<longitude>[,<accuracy in metres>]"));
+                };
+                out.position = Some(fix);
+                out.realtime = true;
+            }
+            "--press" => {
+                let v = value()?;
+                let Some((node, button)) = v.split_once(':').filter(|(n, b)| !n.is_empty() && !b.is_empty()) else {
+                    return Err(format!("--press {v}: <node>:<button>"));
+                };
+                out.presses.push((node.to_owned(), button.to_owned()));
+            }
+            "--png" => {
+                if !cfg!(feature = "gpu") {
+                    return Err("--png needs a latch built to draw (cargo build --features gpu)".into());
+                }
+                out.png = Some(value()?.clone());
+            }
+            "--window" | "--fullscreen" => {
+                if !cfg!(feature = "window") {
+                    return Err(format!("{flag} needs a latch built with a window (cargo build --features window)"));
+                }
+                // Optional node ids after --window, comma-separated; the flag again adds more.
+                let shown = out.window.get_or_insert_with(Vec::new);
+                if flag == "--window" {
+                    if let Some(ids) = it.clone().next().filter(|v| !v.starts_with("--")).cloned() {
+                        it.next();
+                        for id in ids.split(',').map(str::trim).filter(|id| !id.is_empty()) {
+                            if !shown.iter().any(|s| s == id) {
+                                shown.push(id.to_owned());
+                            }
+                        }
+                    }
+                } else {
+                    out.fullscreen = true;
+                }
+                out.realtime = true;
+            }
+            other => return Err(format!("unknown option {other}\n{USAGE}")),
+        }
+    }
+    // A window runs until it's closed.
+    if out.window.is_some() && !frames_given {
+        out.frames = 0;
+    }
+    if out.frames == 0 && !out.realtime {
+        return Err("--frames 0 (until stopped) needs --realtime".into());
+    }
+    Ok(out)
+}
+
+/// Every texture among `ids`' outputs, as `<dir>/<node>.<port>.png`.
+#[cfg(feature = "gpu")]
+fn write_pngs(engine: &mut Engine, ids: &[String], dir: &str) -> Result<(), String> {
+    let safe = |s: &str| {
+        s.chars().map(|c| if c.is_ascii_alphanumeric() || "-_".contains(c) { c } else { '_' }).collect::<String>()
+    };
+    std::fs::create_dir_all(dir).map_err(|e| format!("{dir}: {e}"))?;
+    for id in ids {
+        let Some(outputs) = engine.outputs(id).cloned() else { continue };
+        for (port, v) in outputs.iter() {
+            if latch_core::gfx::texture_name(v).is_none() {
+                continue;
+            }
+            let Some(px) = engine.net().gfx().and_then(|g| g.pixels(v)) else { continue };
+            let path = std::path::Path::new(dir).join(format!("{}.{}.png", safe(id), safe(port)));
+            std::fs::write(&path, png::encode(&px)).map_err(|e| format!("{}: {e}", path.display()))?;
+            eprintln!("latch: wrote {} ({}×{})", path.display(), px.width, px.height);
+        }
+    }
+    Ok(())
+}
+
+fn check(flow: &Flow, subflows: &[Flow]) -> ExitCode {
+    println!("{} ({}): {} nodes, {} wires", flow.name, flow.id, flow.nodes.len(), flow.edges.len());
+    for s in subflows {
+        println!("  subflow {} ({}): {} nodes, {} wires", s.name, s.id, s.nodes.len(), s.edges.len());
+    }
+    if !flow.dropped_edges.is_empty() {
+        println!("  dropped wires (an end names no node): {}", flow.dropped_edges.join(", "));
+    }
+    let unknown: Vec<&str> = flow.node_types().into_iter().filter(|t| latch_defs::get(t).is_none()).collect();
+    if !unknown.is_empty() {
+        println!("  unknown node types: {}", unknown.join(", "));
+    }
+    let engine = match Engine::with_subflows(flow, subflows, registry()) {
+        Ok(e) => e,
+        Err(e) => {
+            println!("  can't run: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let missing = engine.missing_executors();
+    let looped = engine.on_a_loop();
+    if !looped.is_empty() {
+        println!("  never run (on a wiring loop, or after one): {}", looped.join(", "));
+    }
+    if missing.is_empty() {
+        println!("  every node type runs natively");
+        ExitCode::SUCCESS
+    } else {
+        println!("  not ported yet: {}", missing.join(", "));
+        ExitCode::FAILURE
+    }
+}
+
+/// A flow ready to run: its engine (the clock not started) and the nodes whose outputs print.
+/// The emulator's helper: this binary again (`latch __retro <core> <rom>`).
+fn retro_helper() -> latch_host_retro::HelperCommand {
+    let program = std::env::current_exe().unwrap_or_else(|_| "latch".into());
+    latch_host_retro::HelperCommand { program, args: vec!["__retro".into()] }
+}
+
+pub(crate) struct Prepared {
+    engine: Engine,
+    ids: Vec<String>,
+}
+
+fn prepare(
+    flow: &Flow,
+    subflows: &[Flow],
+    args: &RunArgs,
+    gfx: Option<Box<dyn latch_core::gfx::Gfx>>,
+    windows: Option<latch_core::window_host::SharedWindowHost>,
+) -> Result<Prepared, String> {
+    let mut engine = Engine::with_subflows(flow, subflows, registry())?;
+    engine.set_random(Box::new(Rng::new(args.seed)));
+    // On the wall clock the flow talks to the real network (direct URLs need no connections file);
+    // frame by frame it stays offline, so a run is the same every time.
+    if args.realtime {
+        let mut configs = Vec::new();
+        if let Some(path) = &args.connections {
+            let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
+            let skipped;
+            (configs, skipped) = live::read_connections(&text).map_err(|e| format!("{path}: {e}"))?;
+            if !skipped.is_empty() {
+                eprintln!(
+                    "latch: only MQTT, HTTP, WebSocket, CLASP and AI Endpoint connections run natively so far; skipped {}",
+                    skipped.join(", ")
+                );
+            }
+        }
+        let net = live::LiveNet::new(configs)
+            .with_serial(args.serial.clone())
+            .with_assets(args.assets.as_ref().map(std::path::PathBuf::from))
+            .with_out(args.out.as_ref().map(std::path::PathBuf::from))
+            .with_picks(args.picks.clone())
+            .with_gfx(gfx)
+            .with_windows(windows)
+            .with_chat(Some(std::sync::Arc::new(latch_code::ai_endpoint::QuickJsChat)))
+            .with_mediapipe(Box::new(latch_host_mediapipe::MediaPipe::new()))
+            // No editor to load a model from: each loads when a node needs it.
+            .with_ai(Box::new(latch_host_ai::AiService::new(true)))
+            .with_ffmpeg(Box::new(latch_host_media::ffmpeg::FfmpegService::new()))
+            .with_recorder(Box::new(latch_host_media::record::Recorder::new()))
+            .with_videos(Box::new(latch_host_media::video::Videos::new()))
+            .with_emulators(Box::new(latch_host_retro::Retro::new(retro_helper())))
+            .with_camera_file(args.camera.clone())
+            .with_position(args.position.clone());
+        #[cfg(feature = "screen")]
+        let net = net.with_screen(args.screen.flatten());
+        #[cfg(feature = "gpu")]
+        let net = net.with_live2d(Box::new(latch_host_live2d::Live2dService::new()));
+        #[cfg(feature = "ble")]
+        let net = net.with_ble(args.ble.clone());
+        #[cfg(feature = "hid")]
+        let net = net.with_stream_deck(args.stream_deck.clone());
+        #[cfg(feature = "audio")]
+        let net = net
+            .with_wav(args.wav.as_ref().map(std::path::PathBuf::from))
+            .with_audio_scripts(latch_code::audio_code::scripts());
+        let mut net = net;
+        net.register_emulators(flow.nodes.iter().filter(|n| n.ty == "emulator").map(|n| (n.id.as_str(), &n.controls)));
+        engine.set_net(Box::new(net));
+    } else if let Some(gfx) = gfx {
+        engine.set_net(Box::new(latch_core::net::Offline(gfx)));
+    }
+    let missing = engine.missing_executors();
+    if !missing.is_empty() && !args.allow_missing {
+        return Err(format!(
+            "these node types aren't ported yet: {} (--allow-missing runs the rest)",
+            missing.join(", ")
+        ));
+    }
+    if let Some(only) = &args.only
+        && let Some(bad) = only.iter().find(|id| engine.visible().all(|n| n != id.as_str()))
+    {
+        return Err(format!("--only: no node {bad} in the flow"));
+    }
+    // With no editor, a share's picker is `--screen`, and every Screen Capture picks at the start.
+    let mut presses = args.presses.clone();
+    if args.screen.is_some() {
+        let screens = engine.nodes().filter(|(_, ty)| *ty == "screen-capture").map(|(id, _)| id.to_owned());
+        presses.extend(screens.map(|id| (id, "pick".to_owned())).collect::<Vec<_>>());
+    }
+    for (node, button) in &presses {
+        if !engine.press(node, button) {
+            return Err(format!("--press: no node {node} in the flow"));
+        }
+    }
+    let ids: Vec<String> =
+        engine.visible().map(str::to_owned).filter(|id| args.only.as_ref().is_none_or(|o| o.contains(id))).collect();
+    Ok(Prepared { engine, ids })
+}
+
+/// Frame `k` at `now_ms`, and its JSON line; false when the reader went away (`| head`).
+fn step(p: &mut Prepared, k: u64, now_ms: f64, out: &mut impl std::io::Write) -> bool {
+    let engine = &mut p.engine;
+    engine.frame(now_ms);
+    let mut outputs = Map::new();
+    let mut errors = Map::new();
+    for id in &p.ids {
+        if let Some(o) = engine.outputs(id) {
+            outputs.insert(id.clone(), Value::object(o.clone()));
+        }
+        if let Some(e) = engine.last_error(id) {
+            errors.insert(id.clone(), Value::from(e));
+        }
+    }
+    let mut line = Map::new();
+    line.insert("frame".into(), Value::Num(k as f64));
+    line.insert("t".into(), Value::Num(now_ms / 1000.0));
+    line.insert("outputs".into(), Value::object(outputs));
+    if !errors.is_empty() {
+        line.insert("errors".into(), Value::object(errors));
+    }
+    let text = json::stringify(&Value::object(line)).expect("an object always stringifies");
+    writeln!(out, "{text}").is_ok()
+}
+
+/// After the last frame: the PNGs, then Stop, and on the wall clock a few seconds for hardware
+/// to finish its cleanup.
+fn finish(p: &mut Prepared, args: &RunArgs, began: Instant) -> Result<(), String> {
+    // Before Stop, which frees the render targets.
+    #[cfg(feature = "gpu")]
+    if let Some(dir) = &args.png {
+        write_pngs(&mut p.engine, &p.ids, dir)?;
+    }
+    // Stop, as the editor's Stop button: hardware gets its cleanup (a stepper stopped, a strip
+    // switched off) before the ports close.
+    p.engine.stop();
+    if args.realtime {
+        let until = Instant::now() + Duration::from_secs(3);
+        while p.engine.busy() && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(1));
+            p.engine.between_frames(began.elapsed().as_secs_f64() * 1000.0);
+        }
+    }
+    Ok(())
+}
+
+fn run(flow: &Flow, subflows: &[Flow], args: &RunArgs) -> Result<ExitCode, String> {
+    #[cfg(feature = "window")]
+    if args.window.is_some() {
+        return window::run(flow, subflows, args);
+    }
+    // The GPU opens when a node first compiles a shader.
+    #[cfg(feature = "gpu")]
+    let gfx: Option<Box<dyn latch_core::gfx::Gfx>> = Some(Box::new(latch_gfx::gpu::Renderer::default()));
+    #[cfg(not(feature = "gpu"))]
+    let gfx: Option<Box<dyn latch_core::gfx::Gfx>> = None;
+    let mut p = prepare(flow, subflows, args, gfx, None)?;
+    let mut stdout = std::io::stdout().lock();
+    p.engine.start(0.0);
+    let began = Instant::now();
+    let period = Duration::from_secs_f64(1.0 / args.fps);
+    for k in (1..).take_while(|&k| args.frames == 0 || k <= args.frames) {
+        let now_ms = if args.realtime {
+            // Until the frame is due, hand what arrives to the flow (a board's replies), as the
+            // browser does between frames.
+            let due = began + period.mul_f64(k as f64);
+            while let Some(wait) = due.checked_duration_since(Instant::now()) {
+                std::thread::sleep(wait.min(Duration::from_millis(1)));
+                p.engine.between_frames(began.elapsed().as_secs_f64() * 1000.0);
+            }
+            began.elapsed().as_secs_f64() * 1000.0
+        } else {
+            k as f64 * 1000.0 / args.fps
+        };
+        if !step(&mut p, k, now_ms, &mut stdout) {
+            break;
+        }
+    }
+    finish(&mut p, args, began)?;
+    Ok(ExitCode::SUCCESS)
+}

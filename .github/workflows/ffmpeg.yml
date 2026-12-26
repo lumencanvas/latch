@@ -1,0 +1,42 @@
+name: ffmpeg
+
+# FFmpeg for the native host on a Mac with Apple Silicon: native/build-ffmpeg.sh, one static
+# `ffmpeg` (libx264, libvpx, libopus) for macOS 12 and later, each source pinned to its commit.
+# Linux and Windows take BtbN's builds instead (native/fetch-runtime.sh); FFmpeg's download page
+# lists none for Apple Silicon.
+#
+# Runs when this file or the script changes, or by hand. The artifact holds the binary, its
+# licences and SHA-256 sums; native/fetch-runtime.sh takes it from a run.
+
+on:
+  push:
+    branches: [rust-rework]
+    paths: [.github/workflows/ffmpeg.yml, native/build-ffmpeg.sh]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: macOS arm64
+    runs-on: macos-15
+    timeout-minutes: 90
+    concurrency:
+      group: ffmpeg-macos-arm64
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: native/build-ffmpeg.sh
+          sparse-checkout-cone-mode: false
+      - name: Build
+        env:
+          MACOS_MIN: '12.0'
+        run: native/build-ffmpeg.sh "$RUNNER_TEMP/ffmpeg-work" ffmpeg-macos-arm64
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ffmpeg-macos-arm64
+          path: ffmpeg-macos-arm64
+          retention-days: 90
+          if-no-files-found: error

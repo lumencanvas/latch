@@ -4,6 +4,10 @@ import { decodeDatastream } from '@/services/hardware/conduyt'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
 import { fakeBoard } from '../../../../../tests/helpers/fakeConduytBoard'
 
+// The Board here is a stand-in (fakeConduytBoard), not the scripted board: the stories in
+// node.vectors.ts are what the native replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
+
 beforeEach(() => resetNodeState())
 
 const temp = { name: 'temp', type: 7, unit: 'C', writable: false, index: 0 }

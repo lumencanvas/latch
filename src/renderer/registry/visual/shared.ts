@@ -884,10 +884,12 @@ export const textureToDataExecutor: NodeExecutorFn = (ctx: ExecutionContext) => 
 
   const renderer = getThreeShaderRenderer()
 
-  // Get canvas dimensions from texture or use default (image is `{}` in @types/three 0.184)
-  const image = texture.image as { width?: number; height?: number } | undefined
-  const width = image?.width || 512
-  const height = image?.height || 512
+  // Get canvas dimensions from texture or use default (image is `{}` in @types/three 0.184). A
+  // camera's texture holds its <video>, whose width and height (the element's attributes) are 0:
+  // its picture's size is videoWidth × videoHeight, as Snapshot reads it.
+  const image = texture.image as { width?: number; height?: number; videoWidth?: number; videoHeight?: number } | undefined
+  const width = image?.width || image?.videoWidth || 512
+  const height = image?.height || image?.videoHeight || 512
 
   // Create or reuse temp canvas
   if (!textureToDataCanvas) {
@@ -1030,11 +1032,20 @@ export async function initWebcamSnapshot(
       video: {
         width: { ideal: res.width },
         height: { ideal: res.height },
-        deviceId: deviceId ? { exact: deviceId } : undefined,
+        // 'default' is the select's own "Default Camera", not a device: Chrome refuses it as an
+        // exact video deviceId (OverconstrainedError), as Webcam knows (WebcamCapture.start).
+        deviceId: deviceId && deviceId !== 'default' ? { exact: deviceId } : undefined,
       },
     }
 
-    state.stream = await navigator.mediaDevices.getUserMedia(constraints)
+    const stream = await navigator.mediaDevices.getUserMedia(constraints)
+    // Stopped or deleted while the camera was asked for (a permission prompt can take a while):
+    // nothing holds this state any more, so the camera would stay on. Let it go.
+    if (webcamSnapshotState.get(nodeId) !== state) {
+      stream.getTracks().forEach((track) => track.stop())
+      return
+    }
+    state.stream = stream
     state.video!.srcObject = state.stream
     state.video!.muted = true
     state.video!.playsInline = true
@@ -1163,7 +1174,7 @@ export const snapshotExecutor: NodeExecutorFn = (ctx: ExecutionContext) => {
       if (state.texture) {
         renderer.updateTexture(state.texture, state.canvas)
       } else {
-        state.texture = renderer.createTexture(state.canvas)
+        state.texture = renderer.createTexture(state.canvas, ctx.nodeId)
       }
 
       capturedThisFrame = true

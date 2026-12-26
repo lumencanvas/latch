@@ -1,0 +1,121 @@
+{
+  "format": "latch-flow",
+  "formatVersion": 2,
+  "flow": {
+    "id": "native-look-at",
+    "name": "Native: look at",
+    "kind": "main",
+    "description": "Look At through the engine, whose beginFrame moves the pose layers' frame on (the grid's direct calls don't): a box turned halfway toward a swaying point every frame, without the turn piling up; a second Look At adding to the same box on top of the first (one shared record per bone); and a box Transform 3D poses afresh each frame, the fresh pose turned rather than last frame's turn taken back.",
+    "nodes": [
+      {
+        "id": "box",
+        "type": "box-3d",
+        "version": 1,
+        "controls": {
+          "posX": 0.5
+        }
+      },
+      {
+        "id": "sway",
+        "type": "lfo",
+        "version": 1,
+        "controls": {
+          "frequency": 0.7,
+          "amplitude": 3,
+          "offset": 0
+        }
+      },
+      {
+        "id": "half",
+        "type": "look-at",
+        "version": 1,
+        "controls": {
+          "x": 0,
+          "y": 2,
+          "z": 3,
+          "amount": 0.5
+        }
+      },
+      {
+        "id": "more",
+        "type": "look-at",
+        "version": 1,
+        "controls": {
+          "x": -2,
+          "y": 0,
+          "z": -1,
+          "amount": 0.3
+        }
+      },
+      {
+        "id": "box2",
+        "type": "box-3d",
+        "version": 1,
+        "controls": {
+          "posX": -1
+        }
+      },
+      {
+        "id": "spin",
+        "type": "lfo",
+        "version": 1,
+        "controls": {
+          "frequency": 0.4,
+          "amplitude": 90,
+          "offset": 0
+        }
+      },
+      {
+        "id": "tf",
+        "type": "transform-3d",
+        "version": 1,
+        "controls": {
+          "posX": -1
+        }
+      },
+      {
+        "id": "posed",
+        "type": "look-at",
+        "version": 1,
+        "controls": {
+          "x": 1,
+          "y": 1,
+          "z": 2,
+          "amount": 0.6
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e0",
+        "from": "box:object",
+        "to": "half:object"
+      },
+      {
+        "id": "e1",
+        "from": "sway:value",
+        "to": "half:x"
+      },
+      {
+        "id": "e2",
+        "from": "half:object",
+        "to": "more:object"
+      },
+      {
+        "id": "e3",
+        "from": "box2:object",
+        "to": "tf:object"
+      },
+      {
+        "id": "e4",
+        "from": "spin:value",
+        "to": "tf:rotY"
+      },
+      {
+        "id": "e5",
+        "from": "tf:object",
+        "to": "posed:object"
+      }
+    ]
+  }
+}

@@ -1,5 +1,8 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 
+// Mocks its window and surface services: the vector grid records from node.vectors.ts instead.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
+
 const h = vi.hoisted(() => ({
   opens: [] as Array<[string, unknown]>, result: 'opened' as string, screens: null as unknown, surfaces: [] as unknown[],
 }))

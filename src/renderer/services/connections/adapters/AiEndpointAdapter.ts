@@ -12,26 +12,12 @@
 import { BaseAdapter } from './BaseAdapter'
 import type { BaseConnectionConfig, ConnectionTypeDefinition } from '../types'
 import type { ChatEngine, ChatEvent, ChatMessage, ChatResult, StreamOptions } from '@hackbuild/chat'
+import { OLLAMA, chatEngine, scrub, streamReply, type AiEndpointChatConfig } from './aiEndpointChat'
 
-const OLLAMA = 'http://localhost:11434/v1'
+export { anthropicBase, scrub } from './aiEndpointChat'
 
-export interface AiEndpointConfig extends BaseConnectionConfig {
+export interface AiEndpointConfig extends BaseConnectionConfig, AiEndpointChatConfig {
   protocol: 'ai-endpoint'
-  api: 'openai' | 'anthropic'
-  /** Up to and including /v1, e.g. http://localhost:11434/v1 (Ollama). */
-  baseUrl: string
-  apiKey?: string
-  model: string
-}
-
-/** Anthropic's library adds /v1/messages itself: a URL typed "up to and including /v1" loses it. */
-export function anthropicBase(url: string): string {
-  return url.replace(/\/+$/, '').replace(/\/v1$/, '')
-}
-
-/** Removes the key from text that might echo a request (a proxy's error page). */
-export function scrub(text: string, key: string | undefined): string {
-  return key ? text.split(key).join('••••') : text
 }
 
 export class AiEndpointAdapterImpl extends BaseAdapter {
@@ -73,30 +59,18 @@ export class AiEndpointAdapterImpl extends BaseAdapter {
     return this.cfg.model
   }
 
+  /** The engine, made once per config (aiEndpointChat.ts); a failed one is made again next time. */
   private chat(): Promise<ChatEngine> {
     if (!this.engine) {
-      const { api, baseUrl, apiKey, model } = this.cfg
-      this.engine = import('@hackbuild/chat/remote').then((r) =>
-        api === 'anthropic'
-          ? // The form's default URL is Ollama's: for Anthropic, left as is, the library's own default applies.
-            r.anthropicMessages({ model, apiKey, ...(baseUrl && baseUrl !== OLLAMA ? { base: anthropicBase(baseUrl) } : {}) })
-          : r.openaiCompatible({ base: baseUrl, model, apiKey }),
-      )
+      this.engine = chatEngine(this.cfg)
       this.engine.catch(() => { this.engine = null })
     }
     return this.engine
   }
 
   /** Streams a reply; errors come back without the key in them. */
-  async *stream(messages: readonly ChatMessage[], opts?: StreamOptions): AsyncGenerator<ChatEvent, ChatResult> {
-    try {
-      const engine = await this.chat()
-      return yield* engine.stream(messages, opts)
-    } catch (e) {
-      // The original is not attached as `cause`: its message (and a proxy's echo) may hold the key.
-      // eslint-disable-next-line preserve-caught-error
-      throw new Error(scrub(e instanceof Error ? e.message : String(e), this.cfg.apiKey))
-    }
+  stream(messages: readonly ChatMessage[], opts?: StreamOptions): AsyncGenerator<ChatEvent, ChatResult> {
+    return streamReply(() => this.chat(), () => this.cfg.apiKey, messages, opts)
   }
 
   /**

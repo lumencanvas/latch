@@ -296,3 +296,15 @@ defineLifecycle({
     registeredGen = -1
   },
 })
+
+/** Tests: a fresh page (nodes, instruments, picked folders, the banks sent). */
+export function __resetSfzForTest(): void {
+  recs.clear()
+  cache.clear()
+  picked.clear()
+  folders.clear()
+  seq = 0
+  folderSeq = 0
+  registered = new Set()
+  registeredGen = -1
+}

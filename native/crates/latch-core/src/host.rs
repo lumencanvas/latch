@@ -1,0 +1,362 @@
+//! The services a host gives the nodes beyond its connections and devices: one trait per browser
+//! service (docs/agents/plans/HOSTS_2026-12-23.md §2.1).
+//!
+//! The nodes keep calling [`Net`](crate::net::Net), whose methods mirror the browser services
+//! they called, so the replay's fake and the vectors don't change. A host that has a service
+//! hands it out through the `Net` accessor for it (`Net::mediapipe_host`), and `Net`'s own methods
+//! for that service forward to it. Each service is written in a crate of its own
+//! (`latch-host-*`), which depends on this crate and `latch-value` only: pictures reach it as
+//! [`Frame`]s, never as the host's handles.
+
+use crate::net::{
+    AiModel, AudioCategory, DepthMap, Detector, FaceResult, FfmpegAnswer, GestureResult, HandResult, Live2DDrive,
+    Live2DInfo, ModelFiles, MpDetection, PoseResult, SegmentAsk, Ticket,
+};
+use latch_value::Value;
+use std::sync::Arc;
+
+/// A picture handed to a service: RGBA, 8 bits a channel, rows top first, no padding.
+#[derive(Clone, PartialEq)]
+pub struct Frame {
+    pub width: u32,
+    pub height: u32,
+    pub rgba: Arc<[u8]>,
+}
+
+impl std::fmt::Debug for Frame {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Frame({}×{})", self.width, self.height)
+    }
+}
+
+impl Frame {
+    /// A frame of `width × height` from its RGBA bytes, `None` if they aren't that many.
+    pub fn new(width: u32, height: u32, rgba: impl Into<Arc<[u8]>>) -> Option<Frame> {
+        let rgba = rgba.into();
+        (rgba.len() == width as usize * height as usize * 4).then_some(Frame { width, height, rgba })
+    }
+}
+
+/// What a host without MediaPipe answers.
+pub const NO_MEDIAPIPE: &str = "MediaPipe isn't in this build";
+
+/// The MediaPipe service (services/ai/MediaPipeService.ts) on a picture rather than a `<video>`:
+/// each task loads on first use, once a session; times are the video's, in milliseconds, and the
+/// service keeps them rising (`checkTimestampReset`). The defaults are a host without MediaPipe.
+pub trait MediaPipeHost: Send {
+    /// `isLoading(kind)`.
+    fn loading(&mut self, _kind: &str) -> bool {
+        false
+    }
+    /// `classifyAudio(samples, rate)`, answered through [`MediaPipeHost::audio_answer`].
+    fn classify_audio(&mut self, _samples: &[f32], _rate: f64) -> Ticket {
+        0
+    }
+    /// The answer to `ticket` once it has one, told once (as `Net::mp_audio_answer`).
+    fn audio_answer(&mut self, _ticket: Ticket) -> Option<Result<Option<Vec<AudioCategory>>, String>> {
+        Some(Err(NO_MEDIAPIPE.into()))
+    }
+    /// A frame starts: loads and answers that finished since land now.
+    fn frame_start(&mut self) {}
+    /// `detectPose`: up to `max_people` bodies.
+    fn detect_pose(
+        &mut self,
+        _frame: &Frame,
+        _timestamp_ms: f64,
+        _max_people: u32,
+    ) -> Result<Option<PoseResult>, String> {
+        Err(NO_MEDIAPIPE.into())
+    }
+    /// `detectFace`: one face, its blendshapes and its matrix.
+    fn detect_face(&mut self, _frame: &Frame, _timestamp_ms: f64) -> Result<Option<FaceResult>, String> {
+        Err(NO_MEDIAPIPE.into())
+    }
+    /// `detectHands`: two hands.
+    fn detect_hands(&mut self, _frame: &Frame, _timestamp_ms: f64) -> Result<Option<HandResult>, String> {
+        Err(NO_MEDIAPIPE.into())
+    }
+    /// `recognizeGestures`: two hands and their canned gestures.
+    fn recognize_gestures(&mut self, _frame: &Frame, _timestamp_ms: f64) -> Result<Option<GestureResult>, String> {
+        Err(NO_MEDIAPIPE.into())
+    }
+    /// `detectObjects`: at most 10, each at least 0.5 sure.
+    fn detect_objects(&mut self, _frame: &Frame, _timestamp_ms: f64) -> Result<Option<Vec<MpDetection>>, String> {
+        Err(NO_MEDIAPIPE.into())
+    }
+    /// `segmentImage`: the selfie segmenter's category mask, white where a person is.
+    fn segment(&mut self, _frame: &Frame, _timestamp_ms: f64) -> Result<Option<Frame>, String> {
+        Err(NO_MEDIAPIPE.into())
+    }
+}
+
+/// What a host without the AI service answers.
+pub const NO_AI: &str = "The AI service isn't in this build";
+
+/// The AI service (services/ai/AIInference.ts and its worker): models load once a session, runs
+/// happen off the frame and land when a frame starts ([`AiHost::frame_start`]), each told once.
+/// `model` '' is the task's default. Pictures arrive read ([`Frame`]); `None` where the node's
+/// picture couldn't be read. The defaults are a host without the service, answering as `Net`'s
+/// own defaults do.
+pub trait AiHost: Send {
+    /// Where `task`'s `model` stands.
+    fn model(&mut self, _task: &str, _model: &str) -> AiModel {
+        AiModel::Absent
+    }
+    /// What `node` needs loaded (`Some((task, model))`), or that it needs nothing now.
+    fn model_need(&mut self, _node: &str, _need: Option<(&str, &str)>) {}
+    /// How far `model`'s download is, in percent.
+    fn model_progress(&mut self, _task: &str, _model: &str) -> f64 {
+        0.0
+    }
+    /// A frame starts: loads and runs that finished since land now.
+    fn frame_start(&mut self) {}
+    /// `estimateDepth(image, model)`.
+    fn estimate_depth(&mut self, _image: Option<&Frame>, _model: &str) -> Ticket {
+        0
+    }
+    fn depth_answer(&mut self, _ticket: Ticket) -> Option<Result<DepthMap, String>> {
+        Some(Err(NO_AI.into()))
+    }
+    /// `detectYolo` or `detectObjects` on `image` (`model`, `threshold`, `iou` as the node gave them).
+    fn detect(
+        &mut self,
+        _detector: Detector,
+        _image: Option<&Frame>,
+        _model: &Value,
+        _threshold: &Value,
+        _iou: &Value,
+    ) -> Ticket {
+        0
+    }
+    fn detect_answer(&mut self, _ticket: Ticket) -> Option<Result<Value, String>> {
+        Some(Err(NO_AI.into()))
+    }
+    /// What the YOLO downloads reported since last asked, each with its detection.
+    fn detect_progress(&mut self) -> Vec<(Ticket, f64)> {
+        Vec::new()
+    }
+    /// A loaded model's worker `method` on `args`; `image` the picture an `{ image, width, height }`
+    /// argument names, read.
+    fn infer(&mut self, _task: &str, _model: &str, _method: &str, _args: &[Value], _image: Option<&Frame>) -> Ticket {
+        0
+    }
+    /// The answer to an `infer`, `segment`, `transcribe`, `vad_probs`, `audio_to_midi` or
+    /// `separate_stems` ticket.
+    fn infer_answer(&mut self, _ticket: Ticket) -> Option<Result<Value, String>> {
+        Some(Err(NO_AI.into()))
+    }
+    fn infer_progress(&mut self, _ticket: Ticket) -> Option<f64> {
+        None
+    }
+    fn infer_cancel(&mut self, _ticket: Ticket) {}
+    fn segment(&mut self, _ask: &SegmentAsk<'_>) -> Ticket {
+        0
+    }
+    fn transcribe(&mut self, _model: &str, _audio: &[f32]) -> Ticket {
+        0
+    }
+    fn audio_to_midi(&mut self, _mono: &[f32], _opts: &Value) -> Ticket {
+        0
+    }
+    fn separate_stems(&mut self, _left: &[f32], _right: &[f32], _quality: &str) -> Ticket {
+        0
+    }
+    fn vad_probs(&mut self, _key: &str, _frames: &[f32]) -> Ticket {
+        0
+    }
+    fn vad_release(&mut self, _key: &str) {}
+}
+
+/// What a host without Live2D answers.
+pub const NO_LIVE2D: &str = crate::net::NO_LIVE2D;
+
+/// The Live2D node's renderer (registry/characters/live2d/runtime.ts): views, each a model drawn
+/// at its size. A load answers after the frame it's asked in at the soonest, and becomes the
+/// view's model only when the node still wants it ([`Live2dHost::use_load`]). A frame is the
+/// view's picture, transparent where nothing is drawn, which `Net` puts into the node's canvas
+/// (the host only hands the canvas back).
+pub trait Live2dHost: Send {
+    /// `new Live2DView(width, height)` drawing into `canvas`: the view, or the message it threw.
+    fn view(&mut self, canvas: Option<crate::canvas::CanvasId>, width: u32, height: u32) -> Result<u32, String>;
+    /// `view.load(files)`.
+    fn load(&mut self, view: u32, files: ModelFiles) -> Ticket;
+    /// The answer to load `ticket` once it has landed: what the model has, or why it failed.
+    fn loaded(&mut self, ticket: Ticket) -> Option<Result<Live2DInfo, String>>;
+    /// The model load `ticket` set up becomes the view's (the one before let go of).
+    fn use_load(&mut self, view: u32, ticket: Ticket);
+    /// `view.play(group, index)`.
+    fn play(&mut self, view: u32, group: &str, index: Option<u32>) -> bool;
+    /// `view.setExpression(name)`.
+    fn expression(&mut self, view: u32, name: Option<&str>);
+    /// `view.frame(dt, drive, place)`: the model moved on by `dt` seconds and drawn, rows top
+    /// first, with the canvas it's for; `None` for a view that doesn't exist or has no canvas.
+    fn frame(&mut self, view: u32, dt: f64, drive: &Live2DDrive<'_>) -> Option<(crate::canvas::CanvasId, Frame)>;
+    /// `view.unload()`.
+    fn unload(&mut self, view: u32);
+    /// `view.dispose()`.
+    fn dispose(&mut self, view: u32);
+    /// A frame starts: the loads finished since the last land now.
+    fn frame_start(&mut self);
+}
+
+/// FFmpeg as services/media/ffmpeg.ts drives ffmpeg.wasm: instances numbered from 1, each with
+/// its own files, one load or run waited on at a time. The browser runs FFmpeg's command line
+/// compiled to wasm; a native host runs the same command line as a process, so a node's
+/// arguments, files and log read the same.
+pub trait FfmpegHost: Send {
+    /// `new FFmpeg()`, then `load()`: the instance, its load answered by [`FfmpegHost::answer`].
+    fn load(&mut self) -> u32;
+    /// `ff.terminate()`: what it was answering fails with `called FFmpeg.terminate()`, and its
+    /// files go.
+    fn terminate(&mut self, ff: u32);
+    /// `ff.writeFile(name, data)`.
+    fn write(&mut self, ff: u32, name: &str, data: &[u8]) -> Result<(), String>;
+    /// `ff.exec(args)`, answered by [`FfmpegHost::answer`].
+    fn exec(&mut self, ff: u32, args: &[String]) -> Result<(), String>;
+    /// `ff.listDir(path)`: each entry's name and whether it is a directory.
+    fn list(&mut self, ff: u32, path: &str) -> Result<Vec<(String, bool)>, String>;
+    /// `ff.readFile(name)`.
+    fn read(&mut self, ff: u32, name: &str) -> Result<Vec<u8>, String>;
+    /// `ff.deleteFile(name)`.
+    fn delete(&mut self, ff: u32, name: &str) -> Result<(), String>;
+    /// What the instance's load or run came to, once it has, told once (see
+    /// [`crate::net::FfmpegAnswer`]).
+    fn answer(&mut self, ff: u32) -> Option<FfmpegAnswer>;
+    /// The progress reported since the last call, in order.
+    fn progress(&mut self) -> Vec<f64>;
+    /// A frame starts: what finished since the last lands now.
+    fn frame_start(&mut self);
+}
+
+/// Recording as services/capture/recorder.ts does it with MediaRecorder: takes of a canvas a node
+/// draws on, each made into a file once stopped, and `toBlob` PNGs of a canvas. `Net` reads each
+/// take's canvas as a frame starts ([`RecorderHost::canvases`]) and hands the picture over, so a
+/// host never sees the renderer.
+/// A take's sound ([`Net::audio_feed`](crate::net::Net::audio_feed)): a `MediaStreamDestination`'s
+/// track, as stereo blocks (left and right interleaved) at the audio context's rate, from when it
+/// was asked for until it's dropped.
+pub struct AudioFeed {
+    pub sample_rate: f64,
+    pub blocks: std::sync::mpsc::Receiver<Vec<f32>>,
+}
+
+pub trait RecorderHost: Send {
+    /// `MediaRecorder.isTypeSupported(mime)`.
+    fn supports(&mut self, mime: &str) -> bool;
+    /// `new MediaRecorder(stream, { mimeType, videoBitsPerSecond })`, then `start(1000)`: the
+    /// take, and the type it records in (`mime`, or the host's own for ''), or what it threw.
+    fn start(
+        &mut self,
+        mime: &str,
+        ask: &crate::net::RecordAsk<'_>,
+        audio: Option<AudioFeed>,
+    ) -> Result<(Ticket, String), String>;
+    /// The live takes that want a picture of the frame starting at `now_ms` (each once a frame):
+    /// the take, its canvas and the size it records at.
+    fn canvases(&mut self, now_ms: f64) -> Vec<(Ticket, crate::canvas::CanvasId, u32, u32)>;
+    /// A take's canvas, as it stood when the frame starting at `now_ms` began.
+    fn video(&mut self, take: Ticket, frame: Frame, now_ms: f64);
+    /// `recorder.stop()`: a ticket for the take's file, there at once when `now`.
+    fn stop(&mut self, take: Ticket, now: bool) -> Ticket;
+    /// `canvas.toBlob(cb, 'image/png')` of a canvas read (`None`: it had a side of 0): a ticket.
+    fn png(&mut self, picture: Option<Frame>) -> Ticket;
+    /// What a ticket gave, once it's here, told once.
+    fn answer(&mut self, ticket: Ticket) -> Option<Option<Arc<latch_value::Blob>>>;
+    /// A frame starts: what finished since the last lands now.
+    fn frame_start(&mut self, now_ms: f64);
+}
+
+/// Where a video file is read from ([`VideoHost::open`]): a URL the host can read itself
+/// (HTTP(S)), the bytes of one `Net` read (a `blob:` or `data:` URL), or a file on disk (a
+/// camera played from a file).
+#[derive(Debug, Clone)]
+pub enum VideoSource {
+    Url(String),
+    Bytes(Arc<Vec<u8>>),
+    File(std::path::PathBuf),
+}
+
+/// A video's sound for the audio graph (`createMediaElementSource`, [`VideoHost::sound`]):
+/// stereo blocks (left and right interleaved) at the rate asked for, each from a run of the
+/// decoder. A seek starts a new run. The graph plays the blocks of the latest run while the
+/// video plays, at its level, and holds them while it's paused.
+pub struct VideoSound {
+    pub blocks: std::sync::mpsc::Receiver<(u64, Vec<f32>)>,
+    pub state: Arc<VideoSoundState>,
+}
+
+/// How a video's sound is playing, shared with the audio graph's render thread.
+#[derive(Debug, Default)]
+pub struct VideoSoundState {
+    pub playing: std::sync::atomic::AtomicBool,
+    /// The decoder's latest run: blocks of an earlier one are dropped.
+    pub run: std::sync::atomic::AtomicU64,
+    /// The latest run whose first block is queued (or that has none to give): until then the
+    /// video waits for it, as a `<video>` waits for data before its clock moves.
+    pub ready: std::sync::atomic::AtomicU64,
+    /// The element's volume, 0 when it's muted (an f32's bits).
+    pub level: std::sync::atomic::AtomicU32,
+}
+
+/// Video Player's `<video>`s, numbered by `Net` with its cameras. A video's clock moves with the
+/// frames ([`VideoHost::frame_start`]), whose new pictures `Net` hands to the renderer as a
+/// camera's.
+pub trait VideoHost: Send {
+    /// `video.src = …`: video `n` loading, given what was written to it first.
+    fn open(&mut self, n: u32, source: VideoSource, props: &crate::net::VideoProps);
+    /// Its `src` emptied.
+    fn close(&mut self, n: u32);
+    /// How it's playing now.
+    fn state(&mut self, n: u32) -> crate::net::VideoFile;
+    /// `play()`.
+    fn play(&mut self, n: u32);
+    /// `pause()`.
+    fn pause(&mut self, n: u32);
+    /// A property written (see `Net::video_set`).
+    fn set(&mut self, n: u32, what: &str, value: &Value);
+    /// A frame starts at `now_ms`: the clocks move on, and each video with a new picture hands it
+    /// to `fresh`.
+    fn frame_start(&mut self, now_ms: f64, fresh: &mut dyn FnMut(u32, &Frame));
+    /// Video `n`'s picture now, for a service to look at.
+    fn frame(&mut self, n: u32) -> Option<Frame>;
+    /// Waits up to `timeout` for video `n`'s first picture (a camera's `play()`, which gives it
+    /// its size).
+    fn first_picture(&mut self, n: u32, timeout: std::time::Duration) -> Option<Frame>;
+    /// Video `n`'s sound from now on, at `sample_rate`, for the audio graph
+    /// (`createMediaElementSource`). None for a video it doesn't have.
+    fn sound(&mut self, n: u32, sample_rate: f64) -> Option<VideoSound>;
+}
+
+/// What an Emulator node's surface plays, from the node's saved controls: the system's key
+/// (`nes`, `snes`… as `coreMap.ts` has them, `auto` resolved by the ROM's name) and the ROM.
+#[derive(Debug, Clone)]
+pub struct EmulatorSurface {
+    pub core: String,
+    /// The ROM's name (its extension picks the system for `auto`) and bytes; None before one is
+    /// picked, as the surface's "Pick a ROM first".
+    pub rom: Option<(String, Arc<Vec<u8>>)>,
+    pub volume: f64,
+}
+
+/// Emulator nodes' surfaces (in the app, the node's component with its EmulatorJS loader). Natively
+/// a libretro frontend. A surface is registered by its node's id, as the component registers on
+/// mount; the calls mirror `Net`'s `emulator_*`.
+pub trait EmulatorHost: Send {
+    /// The surface for `node`, made or replaced (its ROM or system changed).
+    fn register(&mut self, node: &str, surface: EmulatorSurface);
+    /// Its system's key and whether a game runs (`loader.isReady()`). None if not registered.
+    fn state(&mut self, node: &str) -> Option<crate::net::Emulator>;
+    /// The surface's Load (`"start"`), Stop or Reset.
+    fn call(&mut self, node: &str, what: &str);
+    /// `simulateInput(seat, index, value)`: EmulatorJS's indices, the RetroPad's (0–15 buttons,
+    /// 16–23 the sticks' half-axes at up to `0x7fff`).
+    fn input(&mut self, node: &str, seat: u32, index: u32, value: f64);
+    /// The game's newest picture, when one came since the last call.
+    fn picture(&mut self, node: &str) -> Option<Frame>;
+    /// The size of its last picture (0 × 0 before one).
+    fn size(&mut self, node: &str) -> (u32, u32);
+    /// Its sound from now on, at `sample_rate`, for the audio graph, once a game runs.
+    fn sound(&mut self, node: &str, sample_rate: f64) -> Option<VideoSound>;
+    /// The game torn down; with `remove`, the surface too.
+    fn teardown(&mut self, node: &str, remove: bool);
+}

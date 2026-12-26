@@ -8,6 +8,8 @@ import { useFlowsStore } from '@/stores/flows'
 import { useGraphEdits } from '@/composables/useGraphEdits'
 import { useNodesStore, categoryMeta, type NodeDefinition, type WhenSchema, type ControlDefinition } from '@/stores/nodes'
 import { useConnectionsStore } from '@/stores/connections'
+import { coreTypes, engineInUse } from '@/engine/hybrid/status'
+import { runInTypeScript, typesInTypeScript } from '@/engine/hybrid/placement'
 import { useRuntimeStore } from '@/stores/runtime'
 import TexturePreview from '@/components/preview/TexturePreview.vue'
 import ConnectionSelect from '@/components/connections/ConnectionSelect.vue'
@@ -746,6 +748,35 @@ function shouldShowControl(control: { when?: WhenSchema; props?: Record<string, 
               </div>
             </div>
           </div>
+
+          <!-- Which language runs it, for a node that has both -->
+          <div
+            v-if="nodeDefinition && engineInUse === 'rust' && coreTypes.has(nodeDefinition.id)"
+            class="inputs-section"
+          >
+            <div class="inputs-list">
+              <div class="input-item">
+                <label
+                  class="input-label"
+                  for="runs-in"
+                >Runs in</label>
+                <select
+                  id="runs-in"
+                  class="runs-in"
+                  :value="typesInTypeScript.has(nodeDefinition.id) ? 'ts' : 'rust'"
+                  :title="`Every ${nodeDefinition.name} node, from the next Play. Both give the same outputs.`"
+                  @change="runInTypeScript(nodeDefinition.id, ($event.target as HTMLSelectElement).value === 'ts')"
+                >
+                  <option value="rust">
+                    Rust
+                  </option>
+                  <option value="ts">
+                    TypeScript
+                  </option>
+                </select>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -1206,6 +1237,17 @@ function shouldShowControl(control: { when?: WhenSchema; props?: Record<string, 
   background: var(--color-neutral-100);
   padding: 1px var(--space-2);
   border-radius: 2px;
+}
+
+.runs-in {
+  margin-left: auto;
+  font-family: inherit;
+  font-size: var(--font-size-xs);
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--color-neutral-300);
+  border-radius: var(--radius-xs);
+  padding: 1px 4px;
 }
 
 .input-required {

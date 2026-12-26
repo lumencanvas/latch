@@ -6,6 +6,10 @@ import { runNodeAction } from '@/engine/nodeActions'
 import { isLive } from '../liveObjects'
 import { cloudFrame, cloudUvs, pointColors, readDepth, reliefUvs, sizeText } from './build'
 
+// It mocks the core (holding relief builds back) and the download, so its runs aren't the app's:
+// the vector stories' are what the native replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
+
 const downloads = vi.hoisted(() => [] as Array<{ blob: Blob; name: string }>)
 /** While set, relief builds wait for it: two can then overlap, as slow ones would. */
 const hold = vi.hoisted(() => ({ gate: null as Promise<void> | null }))

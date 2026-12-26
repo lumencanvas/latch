@@ -3,6 +3,10 @@ import spec from './node'
 import { attachPointerSurface, getPagePointer, resetPointer } from '@/services/input/pointer'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
 
+// It drives the real pointer module with DOM events, not the scripted network: the stories in
+// node.vectors.ts are what the native replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
+
 function surface() {
   const el = document.createElement('canvas')
   vi.spyOn(el, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 100, height: 100, right: 100, bottom: 100, x: 0, y: 0, toJSON: () => ({}) } as DOMRect)

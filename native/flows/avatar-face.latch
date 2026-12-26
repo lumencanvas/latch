@@ -1,0 +1,220 @@
+{
+  "format": "latch-flow",
+  "formatVersion": 2,
+  "flow": {
+    "id": "main",
+    "name": "main",
+    "nodes": [
+      {
+        "id": "boxy",
+        "type": "avatar",
+        "version": 1,
+        "controls": {
+          "url": "/samples/avatar-demo.vrm"
+        }
+      },
+      {
+        "id": "face",
+        "type": "avatar-face",
+        "version": 1,
+        "controls": {}
+      },
+      {
+        "id": "shapes",
+        "type": "constant",
+        "version": 1,
+        "controls": {
+          "value": 0
+        }
+      },
+      {
+        "id": "rot",
+        "type": "constant",
+        "version": 1,
+        "controls": {
+          "value": 0
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e0",
+        "from": "boxy:object",
+        "to": "face:object"
+      },
+      {
+        "id": "e1",
+        "from": "shapes:value",
+        "to": "face:blendshapes"
+      },
+      {
+        "id": "e2",
+        "from": "rot:value",
+        "to": "face:headRotation"
+      }
+    ],
+    "description": "Face \u2192 Avatar drives Boxy from constant blendshapes and head turns: a smile and a wink, then a scowl and pucker (a roll that isn't a number), unmirrored, pitch flipped, Perfect Sync and back, half the turn, the face lost (eases back), no smoothing with an array, head off, then no avatar."
+  },
+  "layout": {
+    "nodes": {}
+  },
+  "testScript": [
+    {
+      "frame": 6,
+      "set": [
+        "shapes",
+        "value",
+        {
+          "mouthSmileLeft": 0.8,
+          "mouthSmileRight": 0.7,
+          "cheekSquintLeft": 0.3,
+          "eyeBlinkLeft": 0.9,
+          "jawOpen": 0.35,
+          "browInnerUp": 0.2,
+          "eyeLookUpRight": 0.4
+        }
+      ]
+    },
+    {
+      "frame": 6,
+      "set": [
+        "rot",
+        "value",
+        {
+          "yaw": 18,
+          "pitch": -9,
+          "roll": 4
+        }
+      ]
+    },
+    {
+      "frame": 30,
+      "set": [
+        "shapes",
+        "value",
+        {
+          "browDownLeft": 0.8,
+          "browDownRight": 0.9,
+          "noseSneerLeft": 0.3,
+          "mouthPucker": 0.7,
+          "eyeWideLeft": 0.5,
+          "mouthFunnel": 0.4,
+          "eyeBlinkRight": 1
+        }
+      ]
+    },
+    {
+      "frame": 30,
+      "set": [
+        "rot",
+        "value",
+        {
+          "yaw": -25,
+          "pitch": 12,
+          "roll": "x"
+        }
+      ]
+    },
+    {
+      "frame": 44,
+      "set": [
+        "face",
+        "mirror",
+        false
+      ]
+    },
+    {
+      "frame": 52,
+      "set": [
+        "face",
+        "flipPitch",
+        true
+      ]
+    },
+    {
+      "frame": 58,
+      "set": [
+        "face",
+        "perfectSync",
+        true
+      ]
+    },
+    {
+      "frame": 70,
+      "set": [
+        "face",
+        "perfectSync",
+        false
+      ]
+    },
+    {
+      "frame": 72,
+      "set": [
+        "face",
+        "turn",
+        0.5
+      ]
+    },
+    {
+      "frame": 78,
+      "set": [
+        "shapes",
+        "value",
+        {}
+      ]
+    },
+    {
+      "frame": 78,
+      "set": [
+        "rot",
+        "value",
+        null
+      ]
+    },
+    {
+      "frame": 98,
+      "set": [
+        "face",
+        "smoothing",
+        0
+      ]
+    },
+    {
+      "frame": 99,
+      "set": [
+        "shapes",
+        "value",
+        [
+          0.5,
+          0.2
+        ]
+      ]
+    },
+    {
+      "frame": 99,
+      "set": [
+        "rot",
+        "value",
+        {
+          "yaw": 10
+        }
+      ]
+    },
+    {
+      "frame": 108,
+      "set": [
+        "face",
+        "head",
+        false
+      ]
+    },
+    {
+      "frame": 112,
+      "set": [
+        "boxy",
+        "url",
+        ""
+      ]
+    }
+  ]
+}

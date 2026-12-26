@@ -5,7 +5,7 @@
  * because it all runs in the audio thread. Loaded from a blob, like bellows' worklets.
  */
 import * as Tone from 'tone'
-import { loadWorkletModule } from '@/services/audio/worklets'
+import { isAudioSource, loadWorkletModule } from '@/services/audio/worklets'
 
 export type LooperMode = 'empty' | 'recording' | 'playing' | 'overdubbing' | 'stopped'
 
@@ -87,8 +87,8 @@ export interface Looper {
   /** The loop's sound, as a Tone node. */
   readonly output: Tone.Gain
   status(): LooperStatus
-  /** Feed a sound in (null unplugs). */
-  setInput(node: Tone.ToneAudioNode | null): void
+  /** Feed in a node's audio input as it stands: an audio node, or nothing (null unplugs). */
+  setInput(value: unknown): void
   record(): void
   /** End the first take; `barSeconds` > 0 snaps its length to whole bars. */
   close(barSeconds: number): void
@@ -117,7 +117,8 @@ export async function createLooper(maxSeconds: number): Promise<Looper> {
   }
   let input: Tone.ToneAudioNode | null = null
   const send = (cmd: string, extra: Record<string, unknown> = {}) => node.port.postMessage({ cmd, ...extra })
-  const setInput = (next: Tone.ToneAudioNode | null) => {
+  const setInput = (value: unknown) => {
+    const next = isAudioSource(value) ? value : null
     if (next === input) return
     if (input) {
       try {

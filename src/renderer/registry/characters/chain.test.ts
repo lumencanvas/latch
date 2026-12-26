@@ -12,6 +12,10 @@ import { makeSkeletonAvatar } from '../../../../tests/helpers/avatarSkeleton'
 import { runNode, resetNodeState } from '../../../../tests/helpers/testNode'
 import type { NodeSpec } from '@/engine/defineNode'
 
+// Its runs are on avatars, which aren't native yet (the Avatar node): Look At's plain-object half
+// is checked by the vector grid and native/flows/look-at.latch.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
+
 /**
  * Character nodes chained on one avatar, as a flow wires them (Avatar → Alive → Look At → Reach),
  * run frame by frame the way the engine does (begin-of-frame hooks, then each node in order). Two

@@ -6,8 +6,8 @@ import { probeTexture } from '../probe'
 import { analyzePixels, type ImageStats } from './logic'
 
 /** The source shrunk to 64 × 64, each cell the average of 16 samples in its patch. */
-const SIZE = 64
-const DOWNSAMPLE = `void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+export const SIZE = 64
+export const DOWNSAMPLE = `void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   vec2 cell = 1.0 / iResolution.xy;
   vec2 base = floor(fragCoord) * cell;
   vec4 acc = vec4(0.0);

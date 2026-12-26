@@ -1,0 +1,12 @@
+[package]
+name = "latch-node-sdk"
+description = "Write a LATCH custom node in Rust: build it for wasm32-unknown-unknown as executor.wasm"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# Plain serde_json: what a node's author's crate would depend on too.
+serde_json = "1.0"

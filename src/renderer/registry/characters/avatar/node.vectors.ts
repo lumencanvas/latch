@@ -1,0 +1,50 @@
+/**
+ * This node's own scenarios for the vector grid (see tests/helpers/vectorScenarios.ts): Boxy, the
+ * sample VRM, loaded through the real `@hackbuild/avatar` and three-vrm, then posed and animated
+ * frame by frame (its spring bones, expressions and normalized skeleton applied at each frame's
+ * end): an expression from the control, then wired (an empty wire meaning neutral), its amount
+ * clamped, a change putting the last one back to 0; parts hidden by name and id; a URL that fails;
+ * another source while one loads.
+ */
+import { defineVectors, type Step } from '../../../../../tests/helpers/vectorScenarios'
+
+const BOXY = '/samples/avatar-demo.vrm'
+
+/** Frames at `t`, `t + dt`, … with the same inputs and controls. */
+const run = (t: number, dt: number, n: number, step: Omit<Step, 't'>): Step[] =>
+  Array.from({ length: n }, (_, i) => ({ t: t + i * dt, dt, ...step }) as Step)
+
+export default defineVectors({
+  // The libraries and the rig's wasm, loaded (a running flow has them after its first Avatar).
+  frameHooks: true,
+  prepare: async () => {
+    const [core] = await Promise.all([import('@hackbuild/avatar'), import('@hackbuild/avatar/three'), import('@hackbuild/avatar/vrm')])
+    await core.load()
+  },
+  net: [
+    [
+      { t: 1, inputs: {}, controls: { url: BOXY } },
+      { t: 1.05, inputs: {}, controls: { url: BOXY }, net: [{ respond: 0, status: 200, file: 'public/samples/avatar-demo.vrm' }] },
+      ...run(1.1, 1 / 60, 3, { inputs: {}, controls: { url: BOXY } }),
+      ...run(1.2, 1 / 30, 3, { inputs: {}, controls: { url: BOXY, expression: 'happy', amount: 0.5 } }),
+      ...run(1.3, 0.05, 2, { inputs: { expression: 'aa', amount: 2 }, controls: { url: BOXY, expression: 'happy' } }),
+      ...run(1.4, 1 / 60, 2, { inputs: { expression: '', amount: -1 }, controls: { url: BOXY, expression: 'blink' } }),
+      ...run(1.5, 1 / 60, 2, { inputs: {}, controls: { url: BOXY, expression: 'blinkLeft', amount: '0.3', hide: 'hat' } }),
+      ...run(1.6, 1 / 60, 2, { inputs: {}, controls: { url: BOXY, expression: 'nope', hide: ' Antenna , HAT,' } }),
+      ...run(1.7, 0.2, 2, { inputs: {}, controls: { url: BOXY, hide: '' } }),
+    ],
+    [
+      // A URL that fails, then Boxy wired over the control; another source while it loads.
+      { t: 1, inputs: {}, controls: { url: 'https://models.test/gone.vrm' } },
+      { t: 1.1, inputs: {}, controls: { url: 'https://models.test/gone.vrm' }, net: [{ respond: 0, status: 404, body: 'Not found' }] },
+      { t: 1.2, inputs: {}, controls: { url: 'https://models.test/gone.vrm' } },
+      { t: 1.3, inputs: { url: BOXY }, controls: { url: 'https://models.test/gone.vrm' } },
+      { t: 1.4, inputs: { url: 'https://models.test/other.vrm' }, controls: {} },
+      { t: 1.5, inputs: { url: 'https://models.test/other.vrm' }, controls: {}, net: [{ respond: 1, status: 200, file: 'public/samples/avatar-demo.vrm' }] },
+      { t: 1.6, inputs: { url: 'https://models.test/other.vrm' }, controls: {}, net: [{ respond: 2, status: 200, file: 'public/samples/avatar-demo.vrm' }] },
+      ...run(1.7, 1 / 60, 3, { inputs: { url: 'https://models.test/other.vrm' }, controls: {} }),
+      { t: 1.8, inputs: { url: 'https://models.test/other.vrm' }, controls: {}, stop: true },
+      ...run(1.9, 1 / 60, 2, { inputs: { url: 'https://models.test/other.vrm' }, controls: {} }),
+    ],
+  ],
+})

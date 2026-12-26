@@ -1,0 +1,20 @@
+[package]
+name = "latch-wasm"
+description = "LATCH's engine in the browser app: latch-core on WebAssembly, the app's TypeScript nodes beside its own"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+latch-core.workspace = true
+latch-value.workspace = true
+latch-defs.workspace = true
+latch-nodes-pure = { path = "../latch-nodes-pure" }
+serde_json.workspace = true
+wasm-bindgen = "0.2"
+js-sys = "0.3"

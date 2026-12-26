@@ -1,15 +1,9 @@
 import { defineStore } from 'pinia'
+import { createNodeMetrics, type NodeMetrics, type NodeMetricsMap, type NodeMetricsUpdate } from './nodeMetrics'
+
+export type { NodeMetrics } from './nodeMetrics'
 
 export type RuntimeStatus = 'stopped' | 'running' | 'paused'
-
-export interface NodeMetrics {
-  nodeId: string
-  executionTime: number
-  lastExecuted: Date | null
-  errorCount: number
-  lastError: string | null
-  outputValues?: Record<string, unknown>
-}
 
 export interface RuntimeError {
   id: string
@@ -25,9 +19,7 @@ interface RuntimeState {
   targetFps: number
   frameCount: number
   startTime: Date | null
-  nodeMetrics: Map<string, NodeMetrics>
-  // Version counter to trigger reactivity when Map is mutated
-  nodeMetricsVersion: number
+  nodeMetrics: NodeMetricsMap
   errors: RuntimeError[]
   maxErrors: number
 }
@@ -39,8 +31,7 @@ export const useRuntimeStore = defineStore('runtime', {
     targetFps: 60,
     frameCount: 0,
     startTime: null,
-    nodeMetrics: new Map(),
-    nodeMetricsVersion: 0,
+    nodeMetrics: createNodeMetrics(),
     errors: [],
     maxErrors: 100,
   }),
@@ -60,8 +51,6 @@ export const useRuntimeStore = defineStore('runtime', {
     recentErrors: (state) => state.errors.slice(-10),
 
     getNodeMetrics: (state) => (nodeId: string): NodeMetrics | undefined => {
-      // The map is reactive per key, so a reader wakes for its own node only. Reading
-      // nodeMetricsVersion here woke every node for every node, each frame.
       return state.nodeMetrics.get(nodeId)
     },
   },
@@ -113,23 +102,14 @@ export const useRuntimeStore = defineStore('runtime', {
       this.frameCount++
     },
 
-    updateNodeMetrics(nodeId: string, data: { lastExecutionTime?: number; outputValues?: Record<string, unknown>; softError?: string | null }) {
-      const existing = this.nodeMetrics.get(nodeId)
-      this.nodeMetrics.set(nodeId, {
-        nodeId,
-        executionTime: data.lastExecutionTime ?? existing?.executionTime ?? 0,
-        lastExecuted: new Date(),
-        errorCount: existing?.errorCount ?? 0,
-        // A successful execution clears any stale thrown-error so the per-node
-        // badge reflects live state. An executor MAY instead report a soft error
-        // via an `error`/`_error` output (e.g. "Model not loaded") — that surfaces
-        // on the badge without inflating errorCount or the errors[] history, since
-        // it's a steady-state status rather than a crash. Absence clears it.
-        lastError: data.softError ?? null,
-        outputValues: data.outputValues ?? existing?.outputValues,
-      })
-      // Trigger reactivity by incrementing version
-      this.nodeMetricsVersion++
+    /**
+     * What a node just did. A successful execution clears any stale thrown error, so the badge is
+     * the node's state now. An executor MAY instead report a soft error via an `error`/`_error`
+     * output ("Model not loaded"): that shows on the badge without counting in errorCount or
+     * errors[], since it's a steady state rather than a crash. Its absence clears the badge.
+     */
+    updateNodeMetrics(nodeId: string, data: NodeMetricsUpdate) {
+      this.nodeMetrics.record(nodeId, data)
     },
 
     updateFps(deltaTime: number) {
@@ -186,20 +166,7 @@ export const useRuntimeStore = defineStore('runtime', {
      * (which drives the per-node error badge); does not touch the errors[] log.
      */
     setNodeError(nodeId: string, message: string) {
-      const metrics = this.nodeMetrics.get(nodeId)
-      if (metrics) {
-        metrics.errorCount++
-        metrics.lastError = message
-      } else {
-        this.nodeMetrics.set(nodeId, {
-          nodeId,
-          executionTime: 0,
-          lastExecuted: null,
-          errorCount: 1,
-          lastError: message,
-        })
-      }
-      this.nodeMetricsVersion++
+      this.nodeMetrics.threw(nodeId, message)
     },
 
     clearErrors() {
@@ -208,23 +175,13 @@ export const useRuntimeStore = defineStore('runtime', {
 
     clearNodeMetrics() {
       this.nodeMetrics.clear()
-      this.nodeMetricsVersion++
     },
 
     /**
      * Garbage collect metrics for nodes that no longer exist
      */
     gcNodeMetrics(validNodeIds: Set<string>) {
-      let changed = false
-      for (const nodeId of this.nodeMetrics.keys()) {
-        if (!validNodeIds.has(nodeId)) {
-          this.nodeMetrics.delete(nodeId)
-          changed = true
-        }
-      }
-      if (changed) {
-        this.nodeMetricsVersion++
-      }
+      this.nodeMetrics.gc(validNodeIds)
     },
 
     reset() {
