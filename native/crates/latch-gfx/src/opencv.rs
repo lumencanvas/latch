@@ -10,7 +10,7 @@
 use std::marker::PhantomData;
 
 use latch_core::gfx::texture_name;
-use latch_core::net::{CvAnswer, CvStatus, Net, Ticket};
+use latch_core::net::{CvAnswer, CvStatus, Net, Ticket, image_data_number};
 use latch_core::registry::Ported;
 use latch_core::shared::Shared;
 use latch_core::{Ctx, Node, NodeError, Outputs};
@@ -249,6 +249,33 @@ fn fit_dims(w: f64, h: f64) -> (f64, f64) {
     (js_max(1.0, js_round(w * s)), js_max(1.0, js_round(h * s)))
 }
 
+/// What there is to read a source at (`sourceToImageData`).
+enum Source {
+    Size(f64, f64),
+    /// A video with no frame yet.
+    Empty,
+    Unsupported,
+}
+
+/// A texture (`image.width || 512` a side), a `<video>` or a canvas read.
+fn source_size(net: &mut dyn Net, source: &Value) -> Source {
+    let or = |s: f64, fallback: f64| if s == 0.0 || s.is_nan() { fallback } else { s };
+    if let Some((w, h)) = net.video_size(source) {
+        return Source::Size(or(w, 640.0), or(h, 480.0));
+    }
+    if texture_name(source).is_some() {
+        let Some(g) = net.gfx() else { return Source::Unsupported };
+        let (w, h) = g.texture_size(source).unwrap_or((0.0, 0.0));
+        let video = g.texture_video(source);
+        if video.is_some_and(|v| net.video_size(&v).is_some_and(|(w, _)| w == 0.0)) {
+            return Source::Empty;
+        }
+        return Source::Size(or(w, 512.0), or(h, 512.0));
+    }
+    let read = image_data_number(source).and_then(|n| net.gfx()?.image_data(n));
+    read.map_or(Source::Unsupported, |d| Source::Size(d.width.into(), d.height.into()))
+}
+
 impl<K: CvOp> Cv<K> {
     /// `serve(loading)`.
     fn serve(&self, loading: bool) -> Outputs {
@@ -327,20 +354,18 @@ impl<K: CvOp> Node for Cv<K> {
                 return Ok(self.serve(true));
             }
         }
-        // `sourceToImageData`: a texture, read back at `image.width || 512` a side, capped.
-        let size = match texture_name(&source) {
-            Some(_) => net.gfx().map(|g| g.texture_size(&source).unwrap_or((0.0, 0.0))),
-            None => None,
-        };
-        let Some((w, h)) = size else {
-            let mut out = self.serve(false);
-            if source.truthy() {
-                out.insert("_error".into(), Value::from("Unsupported source. Connect a texture or video feed."));
+        let (w, h) = match source_size(net, &source) {
+            Source::Size(w, h) => fit_dims(w, h),
+            // A camera still starting keeps the held picture.
+            Source::Empty => return Ok(self.serve(false)),
+            Source::Unsupported => {
+                let mut out = self.serve(false);
+                if source.truthy() {
+                    out.insert("_error".into(), Value::from("Unsupported source. Connect a texture or video feed."));
+                }
+                return Ok(out);
             }
-            return Ok(out);
         };
-        let side = |s: f64| if s == 0.0 || s.is_nan() { 512.0 } else { s };
-        let (w, h) = fit_dims(side(w), side(h));
         let state = self.state.as_mut().expect("the node's state");
         let since = frame - state.last_frame;
         let due = state.last_frame < 0.0 || since >= to_number(&interval);

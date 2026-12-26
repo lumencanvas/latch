@@ -213,6 +213,8 @@ pub struct RecordedNet {
     answers: Vec<Option<Result<Value, String>>>,
     /// Asset library lookups (`getAssetUrl`), in the order asked: the id, and whether it's still
     /// waiting (`None`), answered (`assetUrl`, before the next frame) or taken by the node.
+    /// How the camera just asked for opened: the node takes it at once.
+    camera_answer: Option<Result<Camera, (String, String)>>,
     asset_asks: Vec<(String, Option<Option<Option<String>>>)>,
     /// `decodeAudioData` calls' answers (decoded as the fake decodes: tests/helpers/fakeDecode.ts),
     /// until taken. Answered when asked: a node looks only after the frame, as the fake answers.
@@ -1537,6 +1539,42 @@ impl RecordedNet {
     }
 }
 
+impl RecordedNet {
+    /// As fakeCamera logs it (`camOpen`): answered as recorded, or, with nothing recorded (a
+    /// flow), by a 640 × 480 camera.
+    fn open_camera(&mut self, ask: &CameraAsk) -> Result<Camera, (String, String)> {
+        let logged = obj(vec![
+            ("w", ask.width.clone()),
+            ("h", ask.height.clone()),
+            ("device", ask.device.clone()),
+            ("exact", Value::Bool(ask.exact)),
+        ]);
+        if !self.scripted {
+            self.cams_made += 1;
+            let n = self.cams_made;
+            let ok = Value::array(vec![Value::Num(n.into()), Value::Num(640.0), Value::Num(480.0)]);
+            self.call("camOpen", [logged, obj(vec![("ok", ok)])]);
+            self.video_sizes.insert(n, (640, 480));
+            return Ok(Camera { n, width: 640, height: 480 });
+        }
+        let Some(c) = self.cams_expected.pop_front() else {
+            self.call("camOpen", [logged, "(not recorded)".into()]);
+            return Err(("NotFoundError".into(), "(not recorded)".into()));
+        };
+        let outcome = decode(&c[2]).expect("a recorded outcome");
+        self.call("camOpen", [logged, outcome.clone()]);
+        match settled(&outcome) {
+            Err(e) => Err((e.name, e.message)),
+            Ok(Value::Array(a)) => {
+                let at = |i: usize| latch_value::number::to_number(&a[i]) as u32;
+                self.video_sizes.insert(at(0), (at(1), at(2)));
+                Ok(Camera { n: at(0), width: at(1), height: at(2) })
+            }
+            Ok(other) => panic!("a recorded stream, got {other:?}"),
+        }
+    }
+}
+
 impl Net for RecordedNet {
     fn cv_status(&mut self) -> CvStatus {
         self.cv.status.clone().unwrap_or(CvStatus::Unloaded)
@@ -2702,38 +2740,13 @@ impl Net for RecordedNet {
             .collect()
     }
 
-    /// As fakeCamera logs it (`camOpen`): answered as recorded, or, with nothing recorded (a
-    /// flow), by a 640 × 480 camera.
-    fn camera_open(&mut self, ask: &CameraAsk) -> Result<Camera, (String, String)> {
-        let logged = obj(vec![
-            ("w", ask.width.clone()),
-            ("h", ask.height.clone()),
-            ("device", ask.device.clone()),
-            ("exact", Value::Bool(ask.exact)),
-        ]);
-        if !self.scripted {
-            self.cams_made += 1;
-            let n = self.cams_made;
-            let ok = Value::array(vec![Value::Num(n.into()), Value::Num(640.0), Value::Num(480.0)]);
-            self.call("camOpen", [logged, obj(vec![("ok", ok)])]);
-            self.video_sizes.insert(n, (640, 480));
-            return Ok(Camera { n, width: 640, height: 480 });
-        }
-        let Some(c) = self.cams_expected.pop_front() else {
-            self.call("camOpen", [logged, "(not recorded)".into()]);
-            return Err(("NotFoundError".into(), "(not recorded)".into()));
-        };
-        let outcome = decode(&c[2]).expect("a recorded outcome");
-        self.call("camOpen", [logged, outcome.clone()]);
-        match settled(&outcome) {
-            Err(e) => Err((e.name, e.message)),
-            Ok(Value::Array(a)) => {
-                let at = |i: usize| latch_value::number::to_number(&a[i]) as u32;
-                self.video_sizes.insert(at(0), (at(1), at(2)));
-                Ok(Camera { n: at(0), width: at(1), height: at(2) })
-            }
-            Ok(other) => panic!("a recorded stream, got {other:?}"),
-        }
+    fn camera_open(&mut self, ask: &CameraAsk) -> Ticket {
+        self.camera_answer = Some(self.open_camera(ask));
+        0
+    }
+
+    fn camera_opened(&mut self, _ticket: Ticket) -> Option<Result<Camera, (String, String)>> {
+        self.camera_answer.take()
     }
 
     /// As fakeCamera logs it (`displayOpen`): answered as recorded; a flow's run shares nothing

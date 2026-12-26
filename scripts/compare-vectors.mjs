@@ -58,6 +58,13 @@ const short = (v) => {
   return s.length > 160 ? `${s.slice(0, 160)}…` : s
 }
 
+/**
+ * A frame's calls. A canvas read the browser refuses is one the node knows is refused (it throws
+ * the browser's message), so the core never makes it.
+ */
+const refused = (c) => Array.isArray(c) && c[0] === 'gfxCanvasRead' && typeof c[3] === 'string' && c[3].startsWith('Failed to execute')
+const callsOf = (frame) => (frame.net?.calls ?? []).filter((c) => !refused(c))
+
 let bad = 0
 const good = []
 for (const node of fs.readdirSync(dir).sort()) {
@@ -84,7 +91,7 @@ for (const node of fs.readdirSync(dir).sort()) {
           const d = differ(frame[k], got[k], k, parity[node])
           if (d) wrong.push(`${c.test} #${i} frame ${f}: ${d[0]}: recorded ${short(d[1])}, the core ${short(d[2])}`)
         }
-        const d = differ(frame.net?.calls ?? [], got.net?.calls ?? [], 'calls', parity[node])
+        const d = differ(callsOf(frame), callsOf(got), 'calls', parity[node])
         if (d) wrong.push(`${c.test} #${i} frame ${f}: ${d[0]}: recorded ${short(d[1])}, the core ${short(d[2])}`)
       }
     })

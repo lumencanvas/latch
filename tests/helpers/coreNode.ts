@@ -29,6 +29,7 @@ export function installCoreNodes(): void {
   let types: ReadonlySet<string> = new Set()
   let runner: NodeRunner | null = null
   let host: { frame(): void; stop(): void } | null = null
+  let hooked = false
   let now = 0
   /** The node that ran last, in the flow it was in: Stop keeps what outlives it there. */
   let last: { node: string; flow: string } | null = null
@@ -42,18 +43,22 @@ export function installCoreNodes(): void {
     const page = new PageHost((flow) => flow)
     host = page
     const { timeZone } = Intl.DateTimeFormat().resolvedOptions()
-    const made = new mod.NodeRunner(timeZone, new Intl.NumberFormat().resolvedOptions().locale, page)
-    runner = made
-    defineLifecycle({
-      label: 'core-nodes',
-      disposeAll: () => {
-        made.stop(now, last?.flow, last?.node)
-        host?.stop()
-      },
-      beginFrame: () => made.beginFrame(),
-      endFrame: () => made.endFrame(),
-    })
-    return made
+    runner = new mod.NodeRunner(timeZone, new Intl.NumberFormat().resolvedOptions().locale, page)
+    if (!hooked) {
+      hooked = true
+      defineLifecycle({
+        label: 'core-nodes',
+        disposeAll: stop,
+        beginFrame: () => runner?.beginFrame(),
+        endFrame: () => runner?.endFrame(),
+      })
+    }
+    return runner
+  }
+
+  function stop(): void {
+    runner?.stop(now, last?.flow, last?.node)
+    host?.stop()
   }
 
   async function ask(r: NodeRequest): Promise<void> {
@@ -77,10 +82,10 @@ export function installCoreNodes(): void {
     for (const p of presses) takePress(ctx.nodeId, p)
     const flow = flowOfNode(ctx.nodeId) ?? undefined
     last = flow === undefined ? null : { node: ctx.nodeId, flow }
-    const { outputs, requests } = core.run({
+    const call = {
       node: ctx.nodeId,
       type,
-      inputs: ctx.inputs,
+      inputs: host?.canvases.toCore(ctx.inputs) ?? ctx.inputs,
       controls: ctx.controls,
       overrides: ctx.overrides as Map<string, unknown> | undefined,
       deltaTime: ctx.deltaTime,
@@ -94,10 +99,17 @@ export function installCoreNodes(): void {
         recent: errors.errorEventsSince(0).map(({ seq, nodeId, node, type: t, message }) => ({ seq, nodeId, node, type: t, message })),
         current: [...errors.currentNodeErrors()],
       },
-    })
-    for (const r of requests) await ask(r)
+    }
+    let got = core.run(call)
+    // What the TypeScript node awaits within its frame (a camera), a Rust one looks for again in
+    // the next: the recording has the frame that got it.
+    for (let i = 0; got.waiting && i < 20; i++) {
+      await new Promise<void>((resolve) => queueMicrotask(resolve))
+      got = core.run({ ...call, presses: [] })
+    }
+    for (const r of got.requests) await ask(r)
     core.settle()
-    return outputs
+    return got.outputs
   }
 
   const hook: CoreHook = {
@@ -113,6 +125,10 @@ export function installCoreNodes(): void {
       return { ...spec, executor: (ctx: ExecutionContext) => run(type, ctx), [ON_CORE]: true } as NodeSpec
     },
     settle: () => runner?.settle(),
+    fresh: () => {
+      runner?.free()
+      runner = host = null
+    },
   }
   ;(globalThis as { __latchCore?: CoreHook }).__latchCore = hook
 }

@@ -5,7 +5,7 @@
 //! the resolution changes.
 
 use latch_core::canvas::{Canvas2d, ImageData, Op};
-use latch_core::net::{Camera, CameraAsk, Net};
+use latch_core::net::{Camera, CameraAsk, Net, Ticket};
 use latch_core::registry::Ported;
 use latch_core::trigger::is_high;
 use latch_core::{Ctx, Node, NodeError, Outputs};
@@ -21,6 +21,8 @@ const DEBOUNCE_MS: f64 = 100.0;
 /// last still, and the request it was made for.
 struct State {
     camera: Option<Camera>,
+    /// The ask still out (the browser's prompt is up).
+    asking: Option<Ticket>,
     canvas: Option<Canvas2d>,
     texture: Option<Value>,
     image: Option<ImageData>,
@@ -31,6 +33,17 @@ struct State {
     resolution: Value,
     initialized: bool,
     failed: bool,
+}
+
+impl State {
+    fn let_go(&mut self, net: &mut dyn Net) {
+        if let Some(c) = self.camera.take() {
+            net.camera_close(c.n);
+        }
+        if let Some(ticket) = self.asking.take() {
+            net.camera_forget(ticket);
+        }
+    }
 }
 
 #[derive(Default)]
@@ -75,6 +88,12 @@ impl WebcamSnapshot {
         {
             return;
         }
+        // Asked already for this device and size: has the person answered?
+        let same = |s: &State| strict_eq(&s.device, &nullish_to_null(device)) && strict_eq(&s.resolution, resolution);
+        if self.state.as_ref().is_some_and(|s| s.asking.is_some() && same(s)) {
+            self.opened(ctx, resolution);
+            return;
+        }
         let needs = match &self.state {
             None => true,
             Some(s) => !s.initialized || !strict_eq(&s.device, device) || !strict_eq(&s.resolution, resolution),
@@ -82,17 +101,16 @@ impl WebcamSnapshot {
         if !needs && self.state.as_ref().is_some_and(|s| s.camera.is_some()) {
             return;
         }
-        // The old stream's tracks stopped.
-        if let Some(c) = self.state.as_mut().and_then(|s| s.camera.take())
-            && let Some(net) = ctx.net()
-        {
-            net.camera_close(c.n);
+        // The old stream's tracks stopped, or the ask for it let go.
+        if let (Some(s), Some(net)) = (self.state.as_mut(), ctx.net()) {
+            s.let_go(net);
         }
         if self.state.is_none() {
             let owner = ctx.node_id.to_owned();
             let canvas = ctx.net().and_then(|n| n.gfx()).and_then(|g| Canvas2d::new(g, &owner));
             self.state = Some(State {
                 camera: None,
+                asking: None,
                 canvas,
                 texture: None,
                 image: None,
@@ -113,29 +131,32 @@ impl WebcamSnapshot {
             device: if chosen { device.clone() } else { Value::Null },
             exact: chosen,
         };
-        let opened = match ctx.net() {
-            Some(net) => net.camera_open(&ask),
-            None => Err(("NotFoundError".into(), "Requested device not found".into())),
-        };
         let s = self.state.as_mut().expect("made above");
         s.device = nullish_to_null(device);
         s.resolution = resolution.clone();
-        match opened {
-            Ok(c) => {
-                s.camera = Some(c);
-                // `videoWidth || res.width`.
-                let side = |v: u32, or: &Value| if v > 0 { f64::from(v) } else { to_number(or) };
-                if let Some(canvas) = s.canvas.as_mut() {
-                    canvas.set_width(side(c.width, &width));
-                    canvas.set_height(side(c.height, &height));
-                }
-                s.initialized = true;
-                s.failed = false;
+        s.initialized = false;
+        s.asking = ctx.net().map(|net| net.camera_open(&ask));
+        s.failed = s.asking.is_none();
+        self.opened(ctx, resolution);
+    }
+
+    /// The camera asked for, once the person has answered.
+    fn opened(&mut self, ctx: &mut Ctx<'_>, resolution: &Value) {
+        let Some(s) = self.state.as_mut() else { return };
+        let (Some(ticket), Some(net)) = (s.asking, ctx.net()) else { return };
+        let Some(opened) = net.camera_opened(ticket) else { return };
+        s.asking = None;
+        s.failed = opened.is_err();
+        if let Ok(c) = opened {
+            s.camera = Some(c);
+            let (width, height) = preset(resolution);
+            // `videoWidth || res.width`.
+            let side = |v: u32, or: &Value| if v > 0 { f64::from(v) } else { to_number(or) };
+            if let Some(canvas) = s.canvas.as_mut() {
+                canvas.set_width(side(c.width, &width));
+                canvas.set_height(side(c.height, &height));
             }
-            Err(_) => {
-                s.initialized = false;
-                s.failed = true;
-            }
+            s.initialized = true;
         }
     }
 }
@@ -167,7 +188,10 @@ impl Node for WebcamSnapshot {
             out.insert("width".into(), Value::Num(0.0));
             out.insert("height".into(), Value::Num(0.0));
             out.insert("captured".into(), Value::Bool(false));
-            out.insert("_error".into(), "Webcam not initialized".into());
+            // While the person is asked, nothing is wrong yet.
+            if s.asking.is_none() {
+                out.insert("_error".into(), "Webcam not initialized".into());
+            }
             return Ok(out);
         };
 
@@ -214,9 +238,7 @@ impl Node for WebcamSnapshot {
     /// `disposeWebcamSnapshotNode`: the stream stopped, the texture freed, the state gone.
     fn dispose(&mut self, net: &mut dyn Net) {
         let Some(mut s) = self.state.take() else { return };
-        if let Some(c) = s.camera.take() {
-            net.camera_close(c.n);
-        }
+        s.let_go(net);
         if let (Some(c), Some(g)) = (s.canvas.take(), net.gfx()) {
             c.free(g);
         }

@@ -6,6 +6,7 @@
 //!
 //! [`Net::mp_detect_hands`]: latch_core::net::Net::mp_detect_hands
 
+use super::mediapipe::look;
 use super::mediapipe_audio::AiModule;
 use super::mediapipe_pose::{landmark_value, landmarks_value};
 use latch_core::net::{HandResult, MpCategory, MpLandmark};
@@ -137,7 +138,7 @@ impl Node for MediapipeHand {
         };
         let looked = match ctx.net() {
             None => Some(Err("MediaPipe isn't in this build".into())),
-            Some(net) => (!net.mp_loading("hand")).then(|| net.mp_detect_hands(&video, total * 1000.0)),
+            Some(net) => look(net, "hand", total * 1000.0, |n, t| n.mp_detect_hands(&video, t)),
         };
         let Some(looked) = looked else {
             return Ok(outputs(holding(ctx.shared::<AiModule>()), false, true));

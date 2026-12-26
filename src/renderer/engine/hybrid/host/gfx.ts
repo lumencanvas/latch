@@ -141,6 +141,11 @@ export class GfxHost {
     return texture instanceof THREE.Texture && texture.isRenderTargetTexture === true
   }
 
+  /** Its picture, drawn at its own size and read. */
+  texturePixels(texture: unknown): ImageData | null {
+    return convertToImageData(texture)
+  }
+
   dataTexture(owner: string, width: number, height: number, rgba: Uint8Array): THREE.Texture {
     return getThreeShaderRenderer().createDataTexture(rgba, width, height, owner)
   }

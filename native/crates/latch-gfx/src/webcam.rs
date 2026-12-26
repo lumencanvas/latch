@@ -3,7 +3,7 @@
 //! asks for it, the last to stop, be deleted or be switched off lets it go. A failed ask isn't
 //! retried for three seconds unless the device asked for changes.
 
-use latch_core::net::{Camera, CameraAsk, Net};
+use latch_core::net::{Camera, CameraAsk, Net, Ticket};
 use latch_core::registry::Ported;
 use latch_core::shared::Shared;
 use latch_core::{Ctx, Node, NodeError, Outputs};
@@ -20,13 +20,18 @@ const START_RETRY_MS: f64 = 3000.0;
 #[derive(Default)]
 pub struct Cameras {
     capture: Option<Camera>,
+    /// The ask still out (the browser's prompt is up), and the device it was for.
+    asking: Option<(Ticket, Value)>,
     in_use: BTreeSet<String>,
     failure: Option<(Value, f64)>,
 }
 
 impl Cameras {
-    /// `webcamCapture.stop()`: the stream's track stopped.
+    /// `webcamCapture.stop()`: the stream's track stopped, or the ask for one let go.
     fn stop(&mut self, net: &mut dyn Net) {
+        if let Some((ticket, _)) = self.asking.take() {
+            net.camera_forget(ticket);
+        }
         if let Some(c) = self.capture.take() {
             net.camera_close(c.n);
         }
@@ -101,33 +106,40 @@ impl Node for Webcam {
         ctx.shared::<Cameras>().in_use.insert(id.clone());
 
         if ctx.shared::<Cameras>().capture.is_none() {
-            let asked = match &device {
-                Value::Undefined | Value::Null => Value::from(""),
-                d => d.clone(),
-            };
-            let now = ctx.date_now();
-            if let Some((d, at)) = &ctx.shared::<Cameras>().failure
-                && strict_eq(d, &asked)
-                && now - at < START_RETRY_MS
-            {
-                return Ok(nothing(Some("Webcam access denied")));
+            if ctx.shared::<Cameras>().asking.is_none() {
+                let asked = match &device {
+                    Value::Undefined | Value::Null => Value::from(""),
+                    d => d.clone(),
+                };
+                let now = ctx.date_now();
+                if let Some((d, at)) = &ctx.shared::<Cameras>().failure
+                    && strict_eq(d, &asked)
+                    && now - at < START_RETRY_MS
+                {
+                    return Ok(nothing(Some("Webcam access denied")));
+                }
+                // `start(deviceId)`: 640 × 480 asked for, and the device unless it's the default.
+                let chosen = device.truthy() && !strict_eq(&device, &Value::from("default"));
+                let ask = CameraAsk {
+                    width: Value::Num(640.0),
+                    height: Value::Num(480.0),
+                    device: if chosen { device.clone() } else { Value::Null },
+                    exact: false,
+                };
+                let (cams, net, _) = ctx.shared_net::<Cameras>();
+                cams.asking = net.map(|n| (n.camera_open(&ask), asked));
             }
-            // `start(deviceId)`: 640 × 480 asked for, and the device unless it's the default.
-            let chosen = device.truthy() && !strict_eq(&device, &Value::from("default"));
-            let ask = CameraAsk {
-                width: Value::Num(640.0),
-                height: Value::Num(480.0),
-                device: if chosen { device.clone() } else { Value::Null },
-                exact: false,
+            let (cams, net, _) = ctx.shared_net::<Cameras>();
+            let (Some(net), Some((ticket, asked))) = (net, cams.asking.clone()) else {
+                return Ok(nothing(Some("Webcam access denied")));
             };
-            let opened = match ctx.net() {
-                Some(net) => net.camera_open(&ask),
-                None => Err(("NotFoundError".into(), "Requested device not found".into())),
-            };
+            // Nothing to show while the person is asked.
+            let Some(opened) = net.camera_opened(ticket) else { return Ok(nothing(None)) };
+            cams.asking = None;
             match opened {
                 // (`startFailure = null` here too in TypeScript, but nothing can be held off while
                 // the camera runs, and letting it go clears the back-off anyway.)
-                Ok(c) => ctx.shared::<Cameras>().capture = Some(c),
+                Ok(c) => cams.capture = Some(c),
                 Err(_) => {
                     let at = ctx.date_now();
                     ctx.shared::<Cameras>().failure = Some((asked, at));

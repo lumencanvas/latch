@@ -111,11 +111,14 @@ fn picture_of(answer: &Value) -> Result<ImageData, String> {
         _ => None,
     };
     let (Some(width), Some(height)) = (size("width"), size("height")) else { return Err(unreadable()) };
-    let Some(Value::Array(data)) = o.get("data") else { return Err(unreadable()) };
-    if data.len() != (width * height * 4) as usize {
+    let rgba: Vec<u8> = match o.get("data") {
+        Some(Value::Array(data)) => data.iter().map(|v| clamped(to_number(v))).collect(),
+        Some(Value::Bytes(data)) => data.to_vec(),
+        _ => return Err(unreadable()),
+    };
+    if rgba.len() != (width * height * 4) as usize {
         return Err(unreadable());
     }
-    let rgba = data.iter().map(|v| clamped(to_number(v))).collect();
     Ok(ImageData { id: 0, width, height, rgba })
 }
 

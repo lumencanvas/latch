@@ -6,6 +6,7 @@
 //!
 //! [`Net::mp_segment`]: latch_core::net::Net::mp_segment
 
+use super::mediapipe::look;
 use super::mediapipe_audio::AiModule;
 use latch_core::registry::Ported;
 use latch_core::{Ctx, Node, NodeError, Outputs};
@@ -37,7 +38,7 @@ impl Node for MediapipeSegmentation {
         }
         let looked = match ctx.net() {
             None => Some(Err("MediaPipe isn't in this build".into())),
-            Some(net) => (!net.mp_loading("segmentation")).then(|| net.mp_segment(&video, total * 1000.0)),
+            Some(net) => look(net, "segmentation", total * 1000.0, |n, t| n.mp_segment(&video, t)),
         };
         let ai = ctx.shared::<AiModule>();
         let Some(looked) = looked else {

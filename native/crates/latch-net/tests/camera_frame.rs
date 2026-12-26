@@ -12,7 +12,8 @@ use latch_value::Value;
 fn the_frame_a_service_sees() {
     let mut net = latch_net::live::LiveNet::new(Vec::new());
     let ask = CameraAsk { width: Value::Num(640.0), height: Value::Num(480.0), device: Value::Null, exact: false };
-    let camera = net.camera_open(&ask).expect("a camera");
+    let ticket = net.camera_open(&ask);
+    let camera = net.camera_opened(ticket).expect("opened at once").expect("a camera");
     // A camera's first frames are often dark while it adjusts.
     std::thread::sleep(std::time::Duration::from_secs(2));
     let frame = net.video_frame(&camera.video()).expect("a frame for the camera's <video>");

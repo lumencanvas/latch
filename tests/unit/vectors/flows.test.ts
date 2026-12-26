@@ -625,7 +625,7 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
       )
       return p
     }) as unknown as typeof db.store.get)
-    const engine = hybrid ? new HybridEngine(() => loadCore(fs.readFileSync(CORE_WASM))) : new ExecutionEngine()
+    const engine = hybrid ? new HybridEngine(() => loadCore(fs.readFileSync(CORE_WASM)), { awaitAnswers: true }) : new ExecutionEngine()
     if (engine instanceof HybridEngine && !(await engine.ready)) throw new Error('the Rust core is not built: npm run build:core')
     engine.setSubflowResolver(resolve)
     const runtime = useRuntimeStore()

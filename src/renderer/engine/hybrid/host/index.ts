@@ -3,16 +3,37 @@
  * the service the TypeScript node of the same kind calls. One class here for each domain, with the
  * Rust module of the same name on the other side.
  */
+import { AiHost } from './ai'
+import { CanvasTextures } from './canvases'
+import { CvHost } from './cv'
+import { FetchHost } from './fetch'
+import { FilesHost } from './files'
 import { GfxHost } from './gfx'
 import { InputHost } from './input'
 import { kindOf } from './kinds'
+import { MediaPipeHost } from './mediapipe'
+import { OutputsHost } from './outputs'
+import { PageItself } from './page'
+import { PicturesHost } from './pictures'
 import { StoreHost } from './store'
+import { VideoHost } from './video'
 
 export class PageHost {
   readonly input = new InputHost()
   readonly store: StoreHost
   readonly gfx = new GfxHost()
+  readonly fetch = new FetchHost()
+  readonly files = new FilesHost()
+  readonly pictures = new PicturesHost()
+  readonly video = new VideoHost()
+  readonly cv = new CvHost()
+  readonly mediapipe = new MediaPipeHost()
+  readonly ai = new AiHost()
+  readonly outputs = new OutputsHost()
+  readonly page = new PageItself()
   readonly kindOf = kindOf
+  /** For what crosses between page nodes and the core's (the engine's own, not a call's). */
+  readonly canvases = new CanvasTextures()
 
   /** `flowInApp`: the app's id for a flow of the core's (null: the app has none). */
   constructor(flowInApp: (flow: string) => string | null) {
@@ -22,10 +43,12 @@ export class PageHost {
   /** A frame begins. */
   frame(): void {
     this.input.frame()
+    this.canvases.frame()
   }
 
   /** Stop: every listener goes (the core's nodes have let go of what they held by now). */
   stop(): void {
     this.input.stop()
+    this.canvases.stop()
   }
 }

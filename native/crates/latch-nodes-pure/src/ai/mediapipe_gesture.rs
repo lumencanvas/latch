@@ -6,6 +6,7 @@
 //!
 //! [`Net::mp_recognize_gestures`]: latch_core::net::Net::mp_recognize_gestures
 
+use super::mediapipe::look;
 use super::mediapipe_audio::AiModule;
 use super::mediapipe_pose::landmarks_value;
 use latch_core::net::GestureResult;
@@ -60,7 +61,7 @@ impl Node for MediapipeGesture {
 
         let looked = match ctx.net() {
             None => Some(Err("MediaPipe isn't in this build".into())),
-            Some(net) => (!net.mp_loading("gesture")).then(|| net.mp_recognize_gestures(&video, total * 1000.0)),
+            Some(net) => look(net, "gesture", total * 1000.0, |n, t| n.mp_recognize_gestures(&video, t)),
         };
         let ai = ctx.shared::<AiModule>();
         let Some(looked) = looked else {

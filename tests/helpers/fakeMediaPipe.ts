@@ -176,7 +176,7 @@ export class FakeMediaPipe {
   }
 
   /** The service's `checkTimestampReset`: a frame time gone back resets the task. */
-  private checkTimestampReset(kind: Kind, timestamp: number): number {
+  checkTimestampReset(kind: Kind, timestamp: number): number {
     const last = this.lastTimestamp.get(kind) ?? 0
     if (timestamp < last - 100) {
       this.close(kind)
@@ -194,6 +194,20 @@ export class FakeMediaPipe {
     this.lastTimestamp.delete(kind)
   }
 
+  load(kind: Kind, maxPeople = 1): Promise<void> {
+    switch (kind) {
+      case 'pose':
+        if (!this.loaded.has('pose')) this.numPoses = maxPeople
+        return this.loadPoseLandmarker()
+      case 'face': return this.loadFaceLandmarker()
+      case 'hand': return this.loadHandLandmarker()
+      case 'gesture': return this.loadGestureRecognizer()
+      case 'object': return this.loadObjectDetector()
+      case 'segmentation': return this.loadImageSegmenter()
+      case 'audio': return this.loadAudioClassifier()
+    }
+  }
+
   async loadPoseLandmarker(): Promise<void> {
     if (this.loaded.has('pose') || this.loading.has('pose')) return
     this.loading.add('pose')
@@ -206,14 +220,14 @@ export class FakeMediaPipe {
 
   async detectPose(video: HTMLVideoElement, timestamp: number, maxPeople = 1): Promise<{ landmarks: Landmark[][]; worldLandmarks: Landmark[][]; segmentationMasks: [] } | null> {
     const safe = this.checkTimestampReset('pose', timestamp)
-    if (!this.loaded.has('pose')) {
-      this.numPoses = maxPeople
-      await this.loadPoseLandmarker()
-    }
+    if (!this.loaded.has('pose')) await this.load('pose', maxPeople)
+    return this.lookPose(video, safe, maxPeople)
+  }
+
+  lookPose(video: HTMLVideoElement, safe: number, maxPeople: number): { landmarks: Landmark[][]; worldLandmarks: Landmark[][]; segmentationMasks: [] } | null {
     if (this.loaded.has('pose') && this.numPoses !== maxPeople) {
       this.numPoses = maxPeople
       this.log(['mpSetOptions', 'pose', maxPeople])
-      await Promise.resolve()
     }
     // A camera's `<video>` (anything else: MediaPipe throws, and the service answers nothing).
     if (!this.loaded.has('pose') || !isFakeVideo(video) || video.readyState < 2) return null
@@ -238,9 +252,11 @@ export class FakeMediaPipe {
 
   async detectFace(video: HTMLVideoElement, timestamp: number): Promise<{ landmarks: Point[][]; blendshapes: Array<{ categories: FullCategory[]; headIndex: number; headName: string }>; transformationMatrixes: number[][] } | null> {
     const safe = this.checkTimestampReset('face', timestamp)
-    if (!this.loaded.has('face')) {
-      await this.loadFaceLandmarker()
-    }
+    if (!this.loaded.has('face')) await this.loadFaceLandmarker()
+    return this.lookFace(video, safe)
+  }
+
+  lookFace(video: HTMLVideoElement, safe: number): { landmarks: Point[][]; blendshapes: Array<{ categories: FullCategory[]; headIndex: number; headName: string }>; transformationMatrixes: number[][] } | null {
     if (!this.loaded.has('face') || !isFakeVideo(video) || video.readyState < 2) return null
     const n = ++this.requests
     const found = this.bodies.slice(0, 1)
@@ -267,9 +283,11 @@ export class FakeMediaPipe {
 
   async detectHands(video: HTMLVideoElement, timestamp: number): Promise<{ landmarks: Point[][]; worldLandmarks: Point[][]; handedness: FullCategory[] } | null> {
     const safe = this.checkTimestampReset('hand', timestamp)
-    if (!this.loaded.has('hand')) {
-      await this.loadHandLandmarker()
-    }
+    if (!this.loaded.has('hand')) await this.loadHandLandmarker()
+    return this.lookHands(video, safe)
+  }
+
+  lookHands(video: HTMLVideoElement, safe: number): { landmarks: Point[][]; worldLandmarks: Point[][]; handedness: FullCategory[] } | null {
     if (!this.loaded.has('hand') || !isFakeVideo(video) || video.readyState < 2) return null
     const n = ++this.requests
     const found = this.bodies.flatMap((b, i) => [[b, i, 1], [b, i, -1]] as const).slice(0, 2)
@@ -292,9 +310,11 @@ export class FakeMediaPipe {
 
   async recognizeGestures(video: HTMLVideoElement, timestamp: number): Promise<{ gestures: Category[][]; handedness: FullCategory[]; landmarks: Point[][]; worldLandmarks: Point[][] } | null> {
     const safe = this.checkTimestampReset('gesture', timestamp)
-    if (!this.loaded.has('gesture')) {
-      await this.loadGestureRecognizer()
-    }
+    if (!this.loaded.has('gesture')) await this.loadGestureRecognizer()
+    return this.lookGestures(video, safe)
+  }
+
+  lookGestures(video: HTMLVideoElement, safe: number): { gestures: Category[][]; handedness: FullCategory[]; landmarks: Point[][]; worldLandmarks: Point[][] } | null {
     if (!this.loaded.has('gesture') || !isFakeVideo(video) || video.readyState < 2) return null
     const n = ++this.requests
     const found = this.bodies.flatMap((b, i) => [[b, i, 1], [b, i, -1]] as const).slice(0, 2)
@@ -318,9 +338,11 @@ export class FakeMediaPipe {
 
   async detectObjects(video: HTMLVideoElement, timestamp: number): Promise<{ detections: Detection[] } | null> {
     const safe = this.checkTimestampReset('object', timestamp)
-    if (!this.loaded.has('object')) {
-      await this.loadObjectDetector()
-    }
+    if (!this.loaded.has('object')) await this.loadObjectDetector()
+    return this.lookObjects(video, safe)
+  }
+
+  lookObjects(video: HTMLVideoElement, safe: number): { detections: Detection[] } | null {
     if (!this.loaded.has('object') || !isFakeVideo(video) || video.readyState < 2) return null
     const n = ++this.requests
     const handle = (video as unknown as { [k: symbol]: string })[Symbol.for('latch.handle')]
@@ -341,9 +363,11 @@ export class FakeMediaPipe {
 
   async segmentImage(video: HTMLVideoElement, timestamp: number): Promise<{ categoryMask: ImageData; confidenceMasks: []; width: number; height: number } | null> {
     const safe = this.checkTimestampReset('segmentation', timestamp)
-    if (!this.loaded.has('segmentation')) {
-      await this.loadImageSegmenter()
-    }
+    if (!this.loaded.has('segmentation')) await this.loadImageSegmenter()
+    return this.lookSegments(video, safe)
+  }
+
+  lookSegments(video: HTMLVideoElement, safe: number): { categoryMask: ImageData; confidenceMasks: []; width: number; height: number } | null {
     if (!this.loaded.has('segmentation') || !isFakeVideo(video) || video.readyState < 2) return null
     const n = ++this.requests
     const handle = (video as unknown as { [k: symbol]: string })[Symbol.for('latch.handle')]

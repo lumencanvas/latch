@@ -157,7 +157,7 @@ function imageDataToCanvas(id: ImageData): HTMLCanvasElement | null {
 }
 
 /** Normalize a texture/video/canvas/ImageData source to ImageData, capped to CV_MAX_DIM. */
-function sourceToImageData(source: unknown): ImageData | null {
+export function sourceToImageData(source: unknown): ImageData | null {
   if (!source) return null
 
   // THREE.Texture renders straight into a capped-size scratch (renderToCanvas

@@ -12,6 +12,7 @@ pub mod eeg_classify;
 pub mod image_models;
 pub mod infer;
 pub mod listen;
+pub mod mediapipe;
 pub mod mediapipe_audio;
 pub mod mediapipe_face;
 pub mod mediapipe_gesture;

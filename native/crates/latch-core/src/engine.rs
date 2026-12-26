@@ -83,6 +83,18 @@ pub struct Engine {
     cursor: Option<Cursor>,
     /// What nodes did that a host running some nodes itself must see: see [`Engine::keep_journal`].
     journal: Option<Journal>,
+    /// A node still waiting on the host is handed back: see [`Engine::wait_for_answers`].
+    patient: bool,
+}
+
+/// Why the frame stopped ([`Engine::resume`]).
+#[derive(Debug, Clone, PartialEq)]
+pub enum Turn {
+    /// At a foreign node: the frame goes on once its result is given.
+    Foreign(Box<Call>),
+    /// At a node of the engine's own whose host has no answer yet ([`Engine::wait_for_answers`]):
+    /// the next [`Engine::resume`] runs it again, [`Engine::skip`] leaves it as it is.
+    Waiting,
 }
 
 /// A foreign node's turn (see [`crate::Node::foreign`]): what its executor gets, as
@@ -115,6 +127,8 @@ struct Cursor {
     total: f64,
     /// The foreign node whose result is awaited.
     pending: Option<usize>,
+    /// The node to run again: it was waiting on the host.
+    again: Option<usize>,
     /// Every node of the frame has run.
     done: bool,
 }
@@ -211,6 +225,7 @@ impl Engine {
             data_updates: Vec::new(),
             cursor: None,
             journal: None,
+            patient: false,
         };
         engine.report_loops();
         Ok(engine)
@@ -464,19 +479,36 @@ impl Engine {
         let total = (now_ms - self.start_ms) / 1000.0;
         self.shared.frame_start(self.net.as_mut(), now_ms - self.start_ms);
         self.shared.begin_frame();
-        self.cursor = Some(Cursor { k: 0, left: None, restore: Vec::new(), delta, total, pending: None, done: false });
+        self.cursor = Some(Cursor {
+            k: 0,
+            left: None,
+            restore: Vec::new(),
+            delta,
+            total,
+            pending: None,
+            again: None,
+            done: false,
+        });
+    }
+
+    /// Run frames as the TypeScript engine does, which awaits each node: one still waiting on the
+    /// host ([`crate::net::Net::waiting`]) stops the frame ([`Turn::Waiting`]) for the caller to let
+    /// the answer come. Off, the frame goes on and the node looks again in the next, so a camera's
+    /// prompt doesn't hold up the flow.
+    pub fn wait_for_answers(&mut self, on: bool) {
+        self.patient = on;
     }
 
     /// The frame's nodes in run order up to the next foreign one, whose call it returns (the
     /// engine waits for its result); none once every node has run, or with no frame begun.
-    pub fn resume(&mut self) -> Option<Call> {
+    pub fn resume(&mut self) -> Option<Turn> {
         let mut c = self.cursor.take()?;
         if c.done || c.pending.is_some() {
             self.cursor = Some(c);
             return None;
         }
         loop {
-            let Some(i) = self.next_in_order(&mut c) else {
+            let Some(i) = c.again.take().or_else(|| self.next_in_order(&mut c)) else {
                 self.restore_held(&mut c);
                 c.done = true;
                 self.cursor = Some(c);
@@ -486,9 +518,14 @@ impl Engine {
                 let call = self.call_for(i, c.delta, c.total);
                 c.pending = Some(i);
                 self.cursor = Some(c);
-                return Some(call);
+                return Some(Turn::Foreign(Box::new(call)));
             }
             self.run_node(i, c.delta, c.total);
+            if self.patient && self.net.waiting() {
+                c.again = Some(i);
+                self.cursor = Some(c);
+                return Some(Turn::Waiting);
+            }
             self.after_node(&mut c);
         }
     }
@@ -504,11 +541,15 @@ impl Engine {
         self.cursor = Some(c);
     }
 
-    /// The foreign node handed out isn't run: no outputs, as for a type with no executor.
+    /// The foreign node handed out isn't run: no outputs, as for a type with no executor. A node
+    /// that was waiting stays as its last run left it.
     pub fn skip(&mut self) {
-        if let Some(c) = self.cursor.as_mut() {
-            c.pending = None;
+        let Some(mut c) = self.cursor.take() else { return };
+        c.pending = None;
+        if c.again.take().is_some() {
+            self.after_node(&mut c);
         }
+        self.cursor = Some(c);
     }
 
     /// The frame's end: what `executeFrame` does after its loop. A frame stopped short (a host

@@ -31,6 +31,9 @@ import { typesInTypeScript } from './placement'
 /** Said once a page: which engine runs. */
 let announced = false
 
+/** With `awaitAnswers`: turns of the microtask queue a frame gives its nodes' answers. */
+const MAX_WAITS = 200
+
 /** The running flow's id in the document the core loads (a subflow's id is its own). */
 const RUNNING = '__latch_running'
 
@@ -81,7 +84,15 @@ export class HybridEngine extends ExecutionEngine {
   /** Resolves once the core has loaded (true), or with none to load (false). */
   readonly ready: Promise<boolean>
 
-  constructor(load: () => Promise<CoreModule | null> = () => loadCore()) {
+  /**
+   * `awaitAnswers`: a Rust node waiting on the page (a camera's prompt) holds the frame until it is
+   * answered, as a TypeScript node does; how the recorded flows are compared. Off, the flow runs on
+   * and the node looks again in the next frame.
+   */
+  constructor(
+    load: () => Promise<CoreModule | null> = () => loadCore(),
+    private readonly options: { awaitAnswers?: boolean } = {},
+  ) {
     super()
     this.ready = load().then(
       (mod) => {
@@ -182,6 +193,7 @@ export class HybridEngine extends ExecutionEngine {
     this.placed = placed
     this.native = new Set([...coreTypes.value].filter((t) => !placed.has(t)))
     this.core = new this.mod.Core(zone, locale, this.host)
+    if (this.options.awaitAnswers) this.core.waitForAnswers(true)
     // A new core knows none of the page's types yet.
     this.foreign = new Set()
     this.defined = new Map()
@@ -413,7 +425,14 @@ export class HybridEngine extends ExecutionEngine {
     this.pushPresses(core)
     this.host.frame()
     core.begin(now)
+    let waits = 0
     for (let call = core.resume(); call; call = core.resume()) {
+      if (call === 'waiting') {
+        if (++waits > MAX_WAITS) core.skip()
+        else await Promise.resolve()
+        if (gen !== this.runGeneration) return false
+        continue
+      }
       // A page node that answers at once isn't awaited: a turn of the microtask queue for each was
       // much of what a TypeScript node cost here.
       const running = this.runCall(call, gen)
@@ -427,7 +446,7 @@ export class HybridEngine extends ExecutionEngine {
       } else {
         this.nodeOutputs.set(call.node, r.outputs)
         frame.ran.set(call.node, r)
-        core.give(r.outputs)
+        core.give(this.host.canvases.toCore(r.outputs))
       }
       // What it and the core's nodes before it did to overrides, before the next node reads them.
       frame.thrown.push(...this.syncOverrides(core))
@@ -457,7 +476,7 @@ export class HybridEngine extends ExecutionEngine {
     }
     try {
       const outcome = this.callExecutor(node, call.type, definition, executor, {
-        inputs: call.inputs,
+        inputs: this.host.canvases.toPage(call.inputs),
         controls: call.controls,
         deltaTime: call.deltaTime,
         totalTime: call.totalTime,
@@ -581,7 +600,7 @@ export class HybridEngine extends ExecutionEngine {
     this.nodeOutputs.set(id, outputs)
     this.runtimeStore.nodeMetrics.record(id, { lastExecutionTime: 0, outputs })
     try {
-      core.late(id, outputs)
+      core.late(id, this.host.canvases.toCore(outputs))
       if (!core.inFrame()) {
         this.applyJournal(core.takeJournal())
         this.applyUpdates(core)

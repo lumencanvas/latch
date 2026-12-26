@@ -9,23 +9,42 @@
 //! ([`crate::bridge`]); a call that answers one in time gives its ticket, and the node asks for the
 //! answer in the frames after.
 
+mod ai;
+mod cv;
+mod fetch;
+mod files;
 mod gfx;
 mod input;
 mod js;
+mod mediapipe;
+mod outputs;
+mod page;
+mod pictures;
 mod store;
+mod video;
 
-use crate::bridge;
+use crate::bridge::{self, to_js};
+use ai::AiHost;
+use cv::CvHost;
+use fetch::FetchHost;
+use files::FilesHost;
 use gfx::{GfxHost, PageGfx};
 use input::InputHost;
 use latch_core::canvas::ImageData;
 use latch_core::gfx::Gfx;
 use latch_core::input::{KeyEvent, PointerState};
 use latch_core::net::{
-    Connection, Fetched, Gamepad, GeoEvent, Listener, Message, MotionEvent, Net, Request, Settled, SharedStore,
-    SocketEvent, Ticket,
+    AiModel, AudioCategory, Camera, CameraAsk, Connection, CvAnswer, CvStatus, DepthMap, DetectAsk, FaceResult,
+    Fetched, Gamepad, GeoEvent, GestureResult, HandResult, Listener, Message, MotionEvent, MpDetection, Net,
+    PictureLoad, PoseResult, Request, SegmentAsk, Settled, SharedStore, SocketEvent, Ticket, VideoFile, VideoProps,
 };
 use latch_value::Value;
+use mediapipe::MediaPipeHost;
+use outputs::OutputsHost;
+use page::PageItself;
+use pictures::PicturesHost;
 use store::{PageStore, StoreHost};
+use video::VideoHost;
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
@@ -39,6 +58,24 @@ extern "C" {
     fn store(this: &PageHost) -> StoreHost;
     #[wasm_bindgen(method, getter)]
     fn gfx(this: &PageHost) -> GfxHost;
+    #[wasm_bindgen(method, getter)]
+    fn fetch(this: &PageHost) -> FetchHost;
+    #[wasm_bindgen(method, getter)]
+    fn files(this: &PageHost) -> FilesHost;
+    #[wasm_bindgen(method, getter)]
+    fn pictures(this: &PageHost) -> PicturesHost;
+    #[wasm_bindgen(method, getter)]
+    fn video(this: &PageHost) -> VideoHost;
+    #[wasm_bindgen(method, getter)]
+    fn cv(this: &PageHost) -> CvHost;
+    #[wasm_bindgen(method, getter)]
+    fn mediapipe(this: &PageHost) -> MediaPipeHost;
+    #[wasm_bindgen(method, getter)]
+    fn ai(this: &PageHost) -> AiHost;
+    #[wasm_bindgen(method, getter)]
+    fn outputs(this: &PageHost) -> OutputsHost;
+    #[wasm_bindgen(method, getter)]
+    fn page(this: &PageHost) -> PageItself;
     #[wasm_bindgen(method, getter, js_name = kindOf)]
     fn kind_of(this: &PageHost) -> js_sys::Function;
 }
@@ -48,6 +85,17 @@ pub struct PageNet {
     input: InputHost,
     store: PageStore,
     gfx: PageGfx,
+    fetch: FetchHost,
+    files: FilesHost,
+    pictures: PicturesHost,
+    video: VideoHost,
+    cv: CvHost,
+    mediapipe: MediaPipeHost,
+    ai: AiHost,
+    outputs: OutputsHost,
+    page: PageItself,
+    /// A node asked the person for something this frame and has no answer yet ([`Net::waiting`]).
+    waiting: bool,
 }
 
 // `Net` is `Send` for hosts with threads. A page's wasm has one: this build is without shared
@@ -60,7 +108,26 @@ unsafe impl Send for PageNet {}
 impl PageNet {
     pub fn new(host: &PageHost) -> PageNet {
         bridge::set_kinds(host.kind_of());
-        PageNet { input: host.input(), store: PageStore::new(host.store()), gfx: PageGfx::new(host.gfx()) }
+        PageNet {
+            input: host.input(),
+            store: PageStore::new(host.store()),
+            gfx: PageGfx::new(host.gfx()),
+            fetch: host.fetch(),
+            files: host.files(),
+            pictures: host.pictures(),
+            video: host.video(),
+            cv: host.cv(),
+            mediapipe: host.mediapipe(),
+            ai: host.ai(),
+            outputs: host.outputs(),
+            page: host.page(),
+            waiting: false,
+        }
+    }
+
+    fn awaited<T>(&mut self, answer: Option<T>) -> Option<T> {
+        self.waiting |= answer.is_none();
+        answer
     }
 }
 
@@ -72,6 +139,10 @@ fn image_data(js: &JsValue) -> ImageData {
 }
 
 impl Net for PageNet {
+    fn waiting(&mut self) -> bool {
+        std::mem::take(&mut self.waiting)
+    }
+
     // Input.
     fn pointer(&mut self) -> PointerState {
         self.input.pointer(false)
@@ -114,7 +185,241 @@ impl Net for PageNet {
         Some(&mut self.gfx)
     }
 
-    // Connections, fetches and sockets: no node of the browser's asks for one yet.
+    // Fetches.
+    fn fetch(&mut self, request: Request) -> Ticket {
+        self.fetch.fetch(&request, false)
+    }
+    fn fetch_file(&mut self, request: Request) -> Ticket {
+        self.fetch.fetch(&request, true)
+    }
+    fn fetched(&mut self, ticket: Ticket) -> Option<Fetched> {
+        self.fetch.fetched(ticket)
+    }
+    fn cancel(&mut self, ticket: Ticket) {
+        self.fetch.cancel(ticket);
+    }
+
+    // Files.
+    fn asset_ask(&mut self, id: &str) -> Ticket {
+        self.files.asset_ask(id)
+    }
+    fn asset_answer(&mut self, ticket: Ticket) -> Option<Option<String>> {
+        self.files.asset_answer(ticket)
+    }
+    fn save_file(&mut self, name: &str, bytes: &[u8]) {
+        self.files.save(name, bytes);
+    }
+    fn object_url(&mut self, blob: &Value) -> String {
+        self.files.object_url(&to_js(blob))
+    }
+    fn object_url_revoke(&mut self, url: &str) {
+        self.files.object_url_revoke(url);
+    }
+
+    // Pictures.
+    fn image_load(&mut self, url: &str, cross_origin: Option<&str>) -> Ticket {
+        self.pictures.load(url, cross_origin)
+    }
+    fn image_loaded(&mut self, ticket: Ticket) -> Option<PictureLoad> {
+        self.pictures.loaded(ticket)
+    }
+    fn image_cancel(&mut self, ticket: Ticket) {
+        self.pictures.cancel(ticket);
+    }
+
+    // Cameras and video files.
+    fn camera_open(&mut self, ask: &CameraAsk) -> Ticket {
+        self.video.camera_open(ask)
+    }
+    fn camera_opened(&mut self, ticket: Ticket) -> Option<Result<Camera, (String, String)>> {
+        let answer = self.video.camera_opened(ticket);
+        self.awaited(answer)
+    }
+    fn camera_forget(&mut self, ticket: Ticket) {
+        self.video.camera_forget(ticket);
+    }
+    fn camera_close(&mut self, camera: u32) {
+        self.video.close(camera);
+    }
+    fn video_open(&mut self, url: &str, props: &VideoProps) -> Option<u32> {
+        Some(self.video.file_open(url, props))
+    }
+    fn video_close(&mut self, video: u32) {
+        self.video.file_close(video);
+    }
+    fn video_state(&mut self, video: u32) -> VideoFile {
+        self.video.file_state(video)
+    }
+    fn video_play(&mut self, video: u32) {
+        self.video.file_play(video);
+    }
+    fn video_pause(&mut self, video: u32) {
+        self.video.file_pause(video);
+    }
+    fn video_set(&mut self, video: u32, what: &str, value: &Value) {
+        self.video.file_set(video, what, value);
+    }
+    fn video_time(&mut self, video: &Value) -> Option<f64> {
+        video::time(video)
+    }
+    fn video_size(&mut self, video: &Value) -> Option<(f64, f64)> {
+        video::size(video)
+    }
+
+    // OpenCV. An answer is there as soon as the page has it: nothing to land at a frame's start.
+    fn cv_status(&mut self) -> CvStatus {
+        self.cv.status()
+    }
+    fn cv_load(&mut self) {
+        self.cv.load();
+    }
+    fn cv_process(&mut self, node: &str, op: &str, params: &Value, source: &Value, _w: u32, _h: u32) -> Ticket {
+        self.cv.process(node, op, params, source)
+    }
+    fn cv_answer(&mut self, ticket: Ticket) -> Option<Result<CvAnswer, String>> {
+        self.cv.answer(ticket)
+    }
+    fn cv_dispose(&mut self, node: &str) {
+        self.cv.dispose(node);
+    }
+    fn cv_dispose_all(&mut self) {
+        self.cv.dispose_all();
+    }
+
+    // MediaPipe.
+    fn mp_loading(&mut self, task: &str) -> bool {
+        self.mediapipe.loading(task)
+    }
+    fn mp_ready(&mut self, task: &str, at_ms: f64, people: u32) -> Result<bool, String> {
+        let ready = self.mediapipe.ready(task, at_ms, people);
+        self.waiting |= ready == Ok(false);
+        ready
+    }
+    fn mp_detect_pose(&mut self, video: &Value, at_ms: f64, people: u32) -> Result<Option<PoseResult>, String> {
+        Ok(self.mediapipe.pose(video, at_ms, people))
+    }
+    fn mp_detect_face(&mut self, video: &Value, at_ms: f64) -> Result<Option<FaceResult>, String> {
+        Ok(self.mediapipe.face(video, at_ms))
+    }
+    fn mp_detect_hands(&mut self, video: &Value, at_ms: f64) -> Result<Option<HandResult>, String> {
+        Ok(self.mediapipe.hands(video, at_ms))
+    }
+    fn mp_recognize_gestures(&mut self, video: &Value, at_ms: f64) -> Result<Option<GestureResult>, String> {
+        Ok(self.mediapipe.gestures(video, at_ms))
+    }
+    fn mp_detect_objects(&mut self, video: &Value, at_ms: f64) -> Result<Option<Vec<MpDetection>>, String> {
+        Ok(self.mediapipe.objects(video, at_ms))
+    }
+    fn mp_segment(&mut self, video: &Value, at_ms: f64) -> Result<Option<Value>, String> {
+        Ok(self.mediapipe.segments(video, at_ms))
+    }
+    fn mp_classify_audio(&mut self, samples: &[f32], rate: f64) -> Ticket {
+        self.mediapipe.classify(samples, rate)
+    }
+    fn mp_audio_answer(&mut self, ticket: Ticket) -> Option<Result<Option<Vec<AudioCategory>>, String>> {
+        self.mediapipe.classified(ticket)
+    }
+
+    // The AI service.
+    fn ai_model(&mut self, task: &str, model: &str) -> AiModel {
+        self.ai.model(task, model)
+    }
+    fn ai_model_need(&mut self, node: &str, need: Option<(&str, &str)>) {
+        self.ai.model_need(node, need);
+    }
+    fn ai_model_progress(&mut self, task: &str, model: &str) -> f64 {
+        self.ai.model_progress(task, model)
+    }
+    fn ai_estimate_depth(&mut self, image: &Value, _w: u32, _h: u32, model: &str) -> Ticket {
+        self.ai.depth(image, model)
+    }
+    fn ai_depth_answer(&mut self, ticket: Ticket) -> Option<Result<DepthMap, String>> {
+        self.ai.depth_answer(ticket)
+    }
+    fn ai_detect(&mut self, ask: &DetectAsk<'_>) -> Ticket {
+        self.ai.detect(ask)
+    }
+    fn ai_detect_answer(&mut self, ticket: Ticket) -> Option<Result<Value, String>> {
+        self.ai.answer(ticket)
+    }
+    fn ai_detect_progress(&mut self) -> Vec<(Ticket, f64)> {
+        self.ai.detecting()
+    }
+    fn ai_infer(&mut self, _task: &str, model: &str, method: &str, args: &[Value]) -> Ticket {
+        self.ai.infer(method, args, model)
+    }
+    fn ai_segment(&mut self, ask: &SegmentAsk<'_>) -> Ticket {
+        self.ai.segment(ask)
+    }
+    fn ai_transcribe(&mut self, model: &str, audio: &[f32]) -> Ticket {
+        self.ai.transcribe(model, audio)
+    }
+    fn ai_audio_to_midi(&mut self, mono: &[f32], options: &Value) -> Ticket {
+        self.ai.audio_to_midi(mono, options)
+    }
+    fn ai_separate_stems(&mut self, left: &[f32], right: &[f32], quality: &str) -> Ticket {
+        self.ai.separate_stems(left, right, quality)
+    }
+    fn ai_infer_answer(&mut self, ticket: Ticket) -> Option<Result<Value, String>> {
+        self.ai.answer(ticket)
+    }
+    fn ai_perf_between_frames(&mut self) -> Option<f64> {
+        self.ai.taken_landed()
+    }
+    fn ai_infer_progress(&mut self, ticket: Ticket) -> Option<f64> {
+        self.ai.report(ticket)
+    }
+    fn ai_infer_cancel(&mut self, ticket: Ticket) {
+        self.ai.cancel(ticket);
+    }
+    fn ai_vad_probs(&mut self, key: &str, frames: &[f32]) -> Ticket {
+        self.ai.vad(key, frames)
+    }
+    fn ai_vad_release(&mut self, key: &str) {
+        self.ai.vad_release(key);
+    }
+
+    // Outputs.
+    fn output_surface(&mut self, id: &str, texture: Option<&Value>) {
+        self.outputs.show(id, &texture.map_or(JsValue::NULL, to_js));
+    }
+    fn free_output_surface(&mut self, id: &str) {
+        self.outputs.free(id);
+    }
+    fn output_window_open(&mut self, id: &str) -> bool {
+        self.outputs.window_open(id)
+    }
+    fn screen_awake(&mut self, hold: bool) {
+        self.outputs.screen_awake(hold);
+    }
+
+    // The page itself.
+    fn page_url(&mut self) -> String {
+        self.page.url()
+    }
+    fn local_get(&self, key: &str) -> Option<String> {
+        self.page.local_get(key)
+    }
+    fn local_set(&mut self, key: &str, value: &str) {
+        self.page.local_set(key, value);
+    }
+    fn console_log(&mut self, line: &str, value: &Value) {
+        self.page.print(line, &to_js(value));
+    }
+
+    // The clock between frames, as the page's own code reads it there (the defaults are the
+    // system's, which wasm has none of).
+    fn ffmpeg_date_between_frames(&mut self) -> f64 {
+        js_sys::Date::now()
+    }
+    fn record_date_between_frames(&mut self) -> f64 {
+        js_sys::Date::now()
+    }
+    fn ai_date_between_frames(&mut self) -> f64 {
+        js_sys::Date::now()
+    }
+
+    // Connections and sockets: no node of the browser's asks for one yet.
     fn connection(&mut self, _id: &str) -> Option<&mut dyn Connection> {
         None
     }
@@ -128,13 +433,6 @@ impl Net for PageNet {
     fn settled(&mut self, _ticket: Ticket) -> Option<Settled> {
         None
     }
-    fn fetch(&mut self, _request: Request) -> Ticket {
-        0
-    }
-    fn fetched(&mut self, _ticket: Ticket) -> Option<Fetched> {
-        None
-    }
-    fn cancel(&mut self, _ticket: Ticket) {}
     fn answered(&mut self, _ticket: Ticket) -> Option<Result<Value, String>> {
         None
     }

@@ -6,6 +6,7 @@
 //!
 //! [`Net::mp_detect_face`]: latch_core::net::Net::mp_detect_face
 
+use super::mediapipe::look;
 use super::mediapipe_audio::AiModule;
 use super::mediapipe_pose::landmarks_value;
 use latch_core::net::{FaceResult, MpLandmark};
@@ -124,12 +125,10 @@ impl Node for MediapipeFace {
 
         let looked = match ctx.net() {
             None => Err("MediaPipe isn't in this build".into()),
-            Some(net) => {
-                if net.mp_loading("face") {
-                    return Ok(outputs(Shown::none(), false, true));
-                }
-                net.mp_detect_face(&video, total * 1000.0)
-            }
+            Some(net) => match look(net, "face", total * 1000.0, |n, t| n.mp_detect_face(&video, t)) {
+                Some(looked) => looked,
+                None => return Ok(outputs(Shown::none(), false, true)),
+            },
         };
         let ai = ctx.shared::<AiModule>();
         let result: FaceResult = match looked {

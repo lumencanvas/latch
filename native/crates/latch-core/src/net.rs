@@ -376,6 +376,12 @@ pub trait Net: Send {
     /// `ws.close()` with its handlers removed first: nothing more is reported.
     fn socket_close(&mut self, socket: Ticket);
 
+    /// Whether a node, since this was last asked, looked for an answer that isn't here yet and that
+    /// its TypeScript executor awaits within its frame (a camera's prompt, a model's load).
+    fn waiting(&mut self) -> bool {
+        false
+    }
+
     /// The engine is about to run the frame at `now_ms`, its `performance.now()` reading: what a
     /// MIDI send's `at` is measured against.
     fn frame(&mut self, _now_ms: f64) {}
@@ -843,11 +849,18 @@ pub trait Net: Send {
         Vec::new()
     }
 
-    /// `navigator.mediaDevices.getUserMedia({ video })`: a camera stream, or how asking failed
-    /// (`[name, message]`, a `DOMException`'s). None without a camera host.
-    fn camera_open(&mut self, _ask: &CameraAsk) -> Result<Camera, (String, String)> {
-        Err(("NotFoundError".into(), "Requested device not found".into()))
+    /// `navigator.mediaDevices.getUserMedia({ video })`, asked now; [`Net::camera_opened`] says how
+    /// it went, in this frame or once the person has answered the browser's prompt.
+    fn camera_open(&mut self, _ask: &CameraAsk) -> Ticket {
+        0
     }
+    /// The camera stream ask `ticket` came to, once, or how asking failed (`[name, message]`, a
+    /// `DOMException`'s). `None` while it's being asked for. A host without cameras has none.
+    fn camera_opened(&mut self, _ticket: Ticket) -> Option<Result<Camera, (String, String)>> {
+        Some(Err(("NotFoundError".into(), "Requested device not found".into())))
+    }
+    /// Ask `ticket` no longer wanted (its node stopped): a stream that still comes is stopped.
+    fn camera_forget(&mut self, _ticket: Ticket) {}
     /// A camera stream's track stopped (`track.stop()`).
     fn camera_close(&mut self, _camera: u32) {}
 
@@ -1338,6 +1351,13 @@ pub trait Net: Send {
     /// `isLoading(kind)`: task `kind` (`"audio"`, `"pose"`, `"face"`, `"hand"`) is loading.
     fn mp_loading(&mut self, kind: &str) -> bool {
         self.mediapipe_host().is_some_and(|h| h.loading(kind))
+    }
+    /// Whether vision task `kind` can look at a frame of `timestamp_ms` now, its load begun if it
+    /// isn't loaded (a pose landmarker's, to look for `max_people`): `false` while it loads, an
+    /// error if the load failed (told once; asked again, it loads again). A host that loads within
+    /// the look, as the native one does, is always ready.
+    fn mp_ready(&mut self, _kind: &str, _timestamp_ms: f64, _max_people: u32) -> Result<bool, String> {
+        Ok(true)
     }
     /// `classifyAudio(samples, rate)`: the audio classifier asked (and loaded first, if it isn't).
     fn mp_classify_audio(&mut self, samples: &[f32], rate: f64) -> Ticket {

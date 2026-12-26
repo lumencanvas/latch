@@ -6,6 +6,7 @@
 //!
 //! [`Net::mp_detect_objects`]: latch_core::net::Net::mp_detect_objects
 
+use super::mediapipe::look;
 use super::mediapipe_audio::AiModule;
 use latch_core::net::{MpCategory, MpDetection};
 use latch_core::registry::Ported;
@@ -90,7 +91,7 @@ impl Node for MediapipeObject {
 
         let looked = match ctx.net() {
             None => Some(Err("MediaPipe isn't in this build".into())),
-            Some(net) => (!net.mp_loading("object")).then(|| net.mp_detect_objects(&video, total * 1000.0)),
+            Some(net) => look(net, "object", total * 1000.0, |n, t| n.mp_detect_objects(&video, t)),
         };
         let ai = ctx.shared::<AiModule>();
         let Some(looked) = looked else {

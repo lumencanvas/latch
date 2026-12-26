@@ -129,7 +129,8 @@ impl NodeRunner {
     /// Run a node once. `call`: a [`crate::Core::resume`] call (`node`, `type`, `inputs`,
     /// `controls`, `overrides`, `deltaTime`, `totalTime`, `frameCount`, `wired`), with `presses`
     /// (its buttons), `flow` (the id of the flow it's in) and `errors` (what Catch Errors reads).
-    /// Returns `{ outputs, requests }`; throws the node's own message.
+    /// Returns `{ outputs, requests, waiting }`; throws the node's own message. `waiting`: it asked
+    /// for something its TypeScript executor awaits in the same frame, and has no answer yet.
     pub fn run(&mut self, call: &JsValue) -> Result<JsValue, JsError> {
         let (id, ty) = (text(call, "node"), text(call, "type"));
         let at = (ty.clone(), id.clone());
@@ -167,6 +168,7 @@ impl NodeRunner {
         let o = Object::new();
         set(&o, "outputs", &map_to_js(&outputs));
         set(&o, "requests", &requests);
+        set(&o, "waiting", &self.net.waiting().into());
         held.values.extend(outputs.into_iter().map(|(_, v)| v));
         Ok(o.into())
     }

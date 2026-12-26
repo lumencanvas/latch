@@ -209,10 +209,18 @@ impl Node for MediapipePose {
             && since >= 0.0
             && (since < js_max(1.0 / GROUP_RATE, 2.0 * state.cost.unwrap_or(0.0))
                 || net.video_time(&video) == state.video_time);
+        let people = most as u32;
+        let ready = if wait { Ok(true) } else { net.mp_ready("pose", total * 1000.0, people) };
+        if ready == Ok(false) {
+            return Ok(outputs(none(), 0.0, Shown::nobody(none()), false, true));
+        }
         let clock = clock.expect("the engine gives a clock");
         let began = clock.performance_now();
-        let looked =
-            if wait { Ok(state.last.clone()) } else { net.mp_detect_pose(&video, total * 1000.0, most as u32) };
+        let looked = match ready {
+            Err(why) => Err(why),
+            Ok(_) if wait => Ok(state.last.clone()),
+            Ok(_) => net.mp_detect_pose(&video, total * 1000.0, people),
+        };
         let result = match looked {
             Ok(result) => result,
             Err(message) => return Ok(failed(ctx.shared::<AiModule>(), &id, &message)),

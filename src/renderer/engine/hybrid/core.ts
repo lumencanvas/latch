@@ -42,7 +42,9 @@ export interface Core {
   start(now: number): void
   stop(): void
   begin(now: number): void
-  resume(): CoreCall | null
+  /** Stop a frame at a node of the core's that waits on the page (a camera's prompt), to run it again. */
+  waitForAnswers(on: boolean): void
+  resume(): CoreCall | 'waiting' | null
   give(outputs: Map<string, unknown> | undefined, error?: string): void
   skip(): void
   late(node: string, outputs: Map<string, unknown> | undefined, error?: string): boolean
@@ -85,8 +87,11 @@ export interface NodeCall extends CoreCall {
 
 /** Rust nodes one at a time, for a caller that is its own engine (latch-wasm/src/runner.rs). */
 export interface NodeRunner {
-  /** Throws the node's own message. */
-  run(call: NodeCall): { outputs: Map<string, unknown>; requests: NodeRequest[] }
+  /**
+   * Throws the node's own message. `waiting`: it asked for something its TypeScript executor awaits
+   * within the frame (a camera), and has no answer yet.
+   */
+  run(call: NodeCall): { outputs: Map<string, unknown>; requests: NodeRequest[]; waiting: boolean }
   settle(): void
   frameStart(now: number): void
   beginFrame(): void

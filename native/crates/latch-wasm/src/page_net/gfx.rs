@@ -48,6 +48,8 @@ extern "C" {
     fn texture_version(this: &GfxHost, texture: &JsValue) -> f64;
     #[wasm_bindgen(method, js_name = isRenderTarget)]
     fn is_render_target(this: &GfxHost, texture: &JsValue) -> bool;
+    #[wasm_bindgen(method, js_name = texturePixels)]
+    fn texture_pixels(this: &GfxHost, texture: &JsValue) -> JsValue;
     #[wasm_bindgen(method, js_name = dataTexture)]
     fn data_texture(this: &GfxHost, owner: &str, w: u32, h: u32, rgba: Uint8Array) -> JsValue;
     #[wasm_bindgen(method)]
@@ -283,6 +285,16 @@ impl Gfx for PageGfx {
     fn canvas_read(&mut self, canvas: CanvasId, rect: Result<[i64; 4], &str>) -> Option<ImageData> {
         let [x, y, w, h] = rect.ok()?.map(|n| n as f64);
         let image = self.host.canvas_read(canvas.0 as f64, x, y, w, h);
+        image.is_object().then(|| super::image_data(&image))
+    }
+
+    fn image_data(&mut self, id: u64) -> Option<ImageData> {
+        let image = to_js(&Value::Opaque(format!("handle:image-data#{id}")));
+        image.is_object().then(|| super::image_data(&image))
+    }
+
+    fn texture_pixels(&mut self, texture: &Value, _w: u32, _h: u32) -> Option<ImageData> {
+        let image = self.host.texture_pixels(&to_js(texture));
         image.is_object().then(|| super::image_data(&image))
     }
 

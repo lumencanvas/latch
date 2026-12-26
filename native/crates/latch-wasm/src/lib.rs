@@ -17,7 +17,7 @@ pub mod runner;
 
 use bridge::{map_from_js, map_to_js, to_js, to_value};
 use js_sys::{Array, Object, Reflect};
-use latch_core::engine::{Call, Engine, OverrideChange};
+use latch_core::engine::{Call, Engine, OverrideChange, Turn};
 use latch_core::flow::Flow;
 use latch_core::registry::{Executors, Migrate, Registry};
 use latch_core::{Clock, Foreign, Node, NodeError, Outputs, RandomSource, TimeZone};
@@ -141,6 +141,8 @@ pub struct Core {
     locale: Option<String>,
     /// The page's services, until the first load hands them to the engine.
     host: Option<PageNet>,
+    /// See [`Core::wait_for_answers`].
+    patient: bool,
 }
 
 #[wasm_bindgen]
@@ -150,7 +152,7 @@ impl Core {
     #[wasm_bindgen(constructor)]
     pub fn new(zone: Option<String>, locale: Option<String>, host: PageHost) -> Core {
         log_panics();
-        Core { engine: None, foreign: Arc::default(), zone, locale, host: Some(PageNet::new(&host)) }
+        Core { engine: None, foreign: Arc::default(), zone, locale, host: Some(PageNet::new(&host)), patient: false }
     }
 
     /// The node types the engine runs itself here.
@@ -204,6 +206,7 @@ impl Core {
                     e.set_net(Box::new(host));
                 }
                 e.keep_journal();
+                e.wait_for_answers(self.patient);
                 e.replace_graph(&flow, &subflows).map_err(error)?;
                 self.engine = Some(e);
                 Ok(())
@@ -232,11 +235,23 @@ impl Core {
         Ok(())
     }
 
+    /// Stop the frame at a node of the core's that is waiting on the page, to run it again
+    /// ([`Engine::wait_for_answers`]).
+    #[wasm_bindgen(js_name = waitForAnswers)]
+    pub fn wait_for_answers(&mut self, on: bool) {
+        self.patient = on;
+        if let Some(e) = self.engine.as_mut() {
+            e.wait_for_answers(on);
+        }
+    }
+
     /// The next foreign node's call (`{ node, type, inputs, controls, overrides, deltaTime,
-    /// totalTime, frameCount, wired }`), or null at the frame's end.
+    /// totalTime, frameCount, wired }`), `"waiting"` at a node of the core's to run again (see
+    /// [`Core::wait_for_answers`]), or null at the frame's end.
     pub fn resume(&mut self) -> JsValue {
         match self.engine.as_mut().and_then(Engine::resume) {
-            Some(c) => call_to_js(&c),
+            Some(Turn::Foreign(c)) => call_to_js(&c),
+            Some(Turn::Waiting) => JsValue::from_str("waiting"),
             None => JsValue::NULL,
         }
     }

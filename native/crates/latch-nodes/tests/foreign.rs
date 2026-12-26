@@ -5,7 +5,7 @@
 //! must be the same, frame by frame: the engine's paths (special outputs, subflows, rebuilds in
 //! the middle of a frame, errors) are the same whichever side runs a node.
 
-use latch_core::engine::{Call, Engine};
+use latch_core::engine::{Call, Engine, Turn};
 use latch_core::errors::ErrorEvents;
 use latch_core::flow::Flow;
 use latch_core::net::NoNet;
@@ -110,7 +110,8 @@ fn a_host_running_some_nodes_gets_what_the_engine_gets() {
             let now = 1000.0 + f as f64 * 16.0 + if f % 7 == 3 { 9.5 } else { 0.0 };
             native.frame(now);
             hosted.begin_frame(now);
-            while let Some(call) = hosted.resume() {
+            while let Some(turn) = hosted.resume() {
+                let Turn::Foreign(call) = turn else { panic!("nothing here waits") };
                 let result = host.run(&call);
                 hosted.give(result);
             }

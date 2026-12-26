@@ -124,6 +124,8 @@ export interface CoreHook {
   on(spec: NodeSpec): NodeSpec
   /** What the core's nodes do with the answers that have come. */
   settle(): void
+  /** After a Stop: what the nodes share starts again, as a page's modules do when it's loaded. */
+  fresh(): void
 }
 export const onCore = (spec: NodeSpec): NodeSpec => (globalThis as { __latchCore?: CoreHook }).__latchCore?.on(spec) ?? spec
 export const settleCore = (): void => (globalThis as { __latchCore?: CoreHook }).__latchCore?.settle()
@@ -210,6 +212,7 @@ export function resetNodeState(): void {
  */
 export function freshNodeState(): void {
   stopNodes()
+  ;(globalThis as { __latchCore?: CoreHook }).__latchCore?.fresh()
   vectors()?.reset()
 }
 

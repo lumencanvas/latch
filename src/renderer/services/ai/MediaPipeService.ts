@@ -101,6 +101,9 @@ export interface GestureResult {
   worldLandmarks: Point3D[][]
 }
 
+/** A task that looks at a video. */
+export type VisionTask = 'hand' | 'face' | 'pose' | 'object' | 'segmentation' | 'gesture'
+
 export interface AudioClassificationResult {
   categories: Array<{ categoryName: string; score: number }>
   timestampMs: number
@@ -396,13 +399,13 @@ class MediaPipeServiceImpl {
    * MediaPipe requires monotonically increasing timestamps.
    * Returns the timestamp to use (always monotonically increasing).
    */
-  private checkTimestampReset(taskType: string, timestamp: number): number {
+  checkTimestampReset(taskType: VisionTask, timestamp: number): number {
     const lastTs = this.lastTimestamp.get(taskType) ?? 0
 
     // If timestamp went backwards significantly, reset the landmarker
     // We use a threshold to avoid resetting on minor jitter
     if (timestamp < lastTs - 100) {
-      this.dispose(taskType as 'hand' | 'face' | 'pose' | 'object')
+      this.dispose(taskType)
       this.lastTimestamp.set(taskType, timestamp)
       return timestamp
     }
@@ -592,24 +595,42 @@ class MediaPipeServiceImpl {
     }
   }
 
+  /** Load `task` if it isn't, a pose landmarker to look for `maxPeople`. */
+  load(task: VisionTask, maxPeople = 1): Promise<void> {
+    switch (task) {
+      case 'hand': return this.loadHandLandmarker()
+      case 'face': return this.loadFaceLandmarker()
+      case 'object': return this.loadObjectDetector()
+      case 'segmentation': return this.loadImageSegmenter()
+      case 'gesture': return this.loadGestureRecognizer()
+      case 'pose':
+        if (!this.poseLandmarker) this.numPoses = maxPeople
+        return this.loadPoseLandmarker()
+    }
+  }
+
   // =========================================================================
   // Detection Methods
+  //
+  // Each `detect…` loads its task on first use, then looks; the `look…` it ends with is the look
+  // alone, at once, at a time `checkTimestampReset` gave, for a caller that can't wait (the Rust
+  // nodes' host). A look is null with nothing loaded or no frame to see.
   // =========================================================================
 
   async detectHands(video: HTMLVideoElement, timestamp: number): Promise<HandResult | null> {
     // Check for timestamp reset (playback restart)
-    const safeTimestamp = this.checkTimestampReset('hand', timestamp)
+    const at = this.checkTimestampReset('hand', timestamp)
+    if (!this.handLandmarker) await this.loadHandLandmarker()
+    return this.lookHands(video, at)
+  }
 
-    if (!this.handLandmarker) {
-      await this.loadHandLandmarker()
-    }
-
+  lookHands(video: HTMLVideoElement, at: number): HandResult | null {
     if (!this.handLandmarker || video.readyState < 2) {
       return null
     }
 
     try {
-      const result = this.handLandmarker.detectForVideo(video, safeTimestamp)
+      const result = this.handLandmarker.detectForVideo(video, at)
 
       return {
         landmarks: result.landmarks,
@@ -624,18 +645,18 @@ class MediaPipeServiceImpl {
 
   async detectFace(video: HTMLVideoElement, timestamp: number): Promise<FaceResult | null> {
     // Check for timestamp reset (playback restart)
-    const safeTimestamp = this.checkTimestampReset('face', timestamp)
+    const at = this.checkTimestampReset('face', timestamp)
+    if (!this.faceLandmarker) await this.loadFaceLandmarker()
+    return this.lookFace(video, at)
+  }
 
-    if (!this.faceLandmarker) {
-      await this.loadFaceLandmarker()
-    }
-
+  lookFace(video: HTMLVideoElement, at: number): FaceResult | null {
     if (!this.faceLandmarker || video.readyState < 2) {
       return null
     }
 
     try {
-      const result = this.faceLandmarker.detectForVideo(video, safeTimestamp)
+      const result = this.faceLandmarker.detectForVideo(video, at)
 
       return {
         landmarks: result.faceLandmarks,
@@ -650,23 +671,26 @@ class MediaPipeServiceImpl {
 
   async detectPose(video: HTMLVideoElement, timestamp: number, maxPeople = 1): Promise<PoseResult | null> {
     // Check for timestamp reset (playback restart)
-    const safeTimestamp = this.checkTimestampReset('pose', timestamp)
+    const at = this.checkTimestampReset('pose', timestamp)
+    if (!this.poseLandmarker) await this.load('pose', maxPeople)
+    if (this.poseLandmarker && this.numPoses !== maxPeople) await this.lookFor(maxPeople)
+    return this.lookPose(video, at, maxPeople)
+  }
 
-    if (!this.poseLandmarker) {
-      this.numPoses = maxPeople
-      await this.loadPoseLandmarker()
-    }
-    if (this.poseLandmarker && this.numPoses !== maxPeople) {
-      this.numPoses = maxPeople
-      await this.poseLandmarker.setOptions({ numPoses: maxPeople })
-    }
+  private lookFor(people: number): Promise<void> | undefined {
+    this.numPoses = people
+    return this.poseLandmarker?.setOptions({ numPoses: people })
+  }
 
+  lookPose(video: HTMLVideoElement, at: number, maxPeople: number): PoseResult | null {
+    // With no model to fetch, MediaPipe applies this before it returns.
+    if (this.poseLandmarker && this.numPoses !== maxPeople) void this.lookFor(maxPeople)
     if (!this.poseLandmarker || video.readyState < 2) {
       return null
     }
 
     try {
-      const result = this.poseLandmarker.detectForVideo(video, safeTimestamp)
+      const result = this.poseLandmarker.detectForVideo(video, at)
 
       return {
         landmarks: result.landmarks,
@@ -681,18 +705,18 @@ class MediaPipeServiceImpl {
 
   async detectObjects(video: HTMLVideoElement, timestamp: number): Promise<ObjectDetectionResult | null> {
     // Check for timestamp reset (playback restart)
-    const safeTimestamp = this.checkTimestampReset('object', timestamp)
+    const at = this.checkTimestampReset('object', timestamp)
+    if (!this.objectDetector) await this.loadObjectDetector()
+    return this.lookObjects(video, at)
+  }
 
-    if (!this.objectDetector) {
-      await this.loadObjectDetector()
-    }
-
+  lookObjects(video: HTMLVideoElement, at: number): ObjectDetectionResult | null {
     if (!this.objectDetector || video.readyState < 2) {
       return null
     }
 
     try {
-      const result = this.objectDetector.detectForVideo(video, safeTimestamp)
+      const result = this.objectDetector.detectForVideo(video, at)
 
       return {
         detections: result.detections.map((d: { boundingBox?: Detection['boundingBox']; categories: Detection['categories'] }) => ({
@@ -708,18 +732,18 @@ class MediaPipeServiceImpl {
 
   async segmentImage(video: HTMLVideoElement, timestamp: number): Promise<SegmentationResult | null> {
     // Check for timestamp reset (playback restart)
-    const safeTimestamp = this.checkTimestampReset('segmentation', timestamp)
+    const at = this.checkTimestampReset('segmentation', timestamp)
+    if (!this.imageSegmenter) await this.loadImageSegmenter()
+    return this.lookSegments(video, at)
+  }
 
-    if (!this.imageSegmenter) {
-      await this.loadImageSegmenter()
-    }
-
+  lookSegments(video: HTMLVideoElement, at: number): SegmentationResult | null {
     if (!this.imageSegmenter || video.readyState < 2) {
       return null
     }
 
     try {
-      const result = this.imageSegmenter.segmentForVideo(video, safeTimestamp)
+      const result = this.imageSegmenter.segmentForVideo(video, at)
 
       // Convert MPImage to ImageData
       // MPImage can be converted via canvas or by accessing raw data
@@ -773,18 +797,18 @@ class MediaPipeServiceImpl {
 
   async recognizeGestures(video: HTMLVideoElement, timestamp: number): Promise<GestureResult | null> {
     // Check for timestamp reset (playback restart)
-    const safeTimestamp = this.checkTimestampReset('gesture', timestamp)
+    const at = this.checkTimestampReset('gesture', timestamp)
+    if (!this.gestureRecognizer) await this.loadGestureRecognizer()
+    return this.lookGestures(video, at)
+  }
 
-    if (!this.gestureRecognizer) {
-      await this.loadGestureRecognizer()
-    }
-
+  lookGestures(video: HTMLVideoElement, at: number): GestureResult | null {
     if (!this.gestureRecognizer || video.readyState < 2) {
       return null
     }
 
     try {
-      const result = this.gestureRecognizer.recognizeForVideo(video, safeTimestamp)
+      const result = this.gestureRecognizer.recognizeForVideo(video, at)
 
       return {
         gestures: result.gestures.map((g: Array<{ categoryName: string; score: number }>) =>
