@@ -27,8 +27,5 @@ export function initializeNodeRegistry() {
   console.log(`[Registry] Registered ${allNodes.length} nodes`)
 }
 
-// Re-export types
-export * from './types'
-
 // Re-export node types component mapping
 export { nodeTypes } from './components'

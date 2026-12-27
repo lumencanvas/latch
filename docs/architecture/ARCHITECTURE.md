@@ -29,10 +29,9 @@ src/renderer/
 │   ├── <category>/<id>/node.ts   # defineNode({ definition, actions, migrate, … }); a new node's executor too
 │   ├── <category>/<id>/XNode.vue  # optional bespoke SFC (component escape hatch)
 │   ├── nodeRegistry.ts   # import.meta.glob('./**/node.ts', { eager, import:'default' }) → the registry
-│   ├── allNodes.ts       # legacy category barrels (now all empty) ++ colocatedDefinitions
+│   ├── allNodes.ts       # their definitions; tells the store of the drop-in categories
 │   ├── components.ts      # derives Vue Flow nodeTypes + CUSTOM_NODE_TYPE_IDS from `component`
-│   ├── nodeTypeIds.ts     # leaf that breaks the flows→components→registry cycle (see below)
-│   └── types.ts
+│   └── nodeTypeIds.ts     # leaf that breaks the flows→components→registry cycle (see below)
 ├── engine/              # What runs a flow
 │   ├── ExecutionEngine.ts # the per-frame rAF graph executor (topo sort, coercion, lifecycle drain)
 │   ├── app.ts             # what an engine is handed of the app around it
@@ -86,8 +85,8 @@ const modules = import.meta.glob<NodeDeclaration>('./**/node.ts', { eager: true,
 export const nodeSpecs, colocatedNodeIds, colocatedDefinitions
 ```
 
-- **`allNodes.ts`** merges the (now-empty) legacy category barrels with `colocatedDefinitions`
-  (dedup: co-located wins) → the flat definition list the palette/stores read.
+- **`allNodes.ts`** is their definitions, the list the palette and stores read. It also adds the drop-in
+  categories (`registry/<cat>/category.ts`) to the store's.
 - **`engine/tsNodes.ts`** (`provideBuiltins`) registers the executors that are in a `node.ts`, and tells
   the engine where the rest are: `packages/engine-ts`, a chunk of its own, imported the first time a
   graph needs one of its nodes. The frame waits for it. If it can't be fetched, those nodes say so and
@@ -96,7 +95,7 @@ export const nodeSpecs, colocatedNodeIds, colocatedDefinitions
   set from the definitions that carry a `component`.
 
 See [NODE_SPEC.md](./NODE_SPEC.md) for the `defineNode` / `NodeDefinition` contract and the guard
-tests (count-equality, import-hygiene, integrity, public-exports, custom-node-components).
+tests (registry, import-hygiene, integrity, public-exports, custom-node-components).
 
 ### The `nodeTypeIds` cycle-breaker
 

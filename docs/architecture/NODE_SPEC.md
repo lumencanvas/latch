@@ -137,14 +137,10 @@ interface PortDefinition {
   feedback?: boolean             // its wire reads last frame's value and may close a loop (below)
 }
 
-type DataType =
-  | 'trigger' | 'number' | 'string' | 'boolean'
-  | 'audio' | 'video' | 'texture' | 'data' | 'array' | 'any'
-  // 3D types
-  | 'scene3d' | 'object3d' | 'geometry3d' | 'material3d' | 'camera3d' | 'light3d' | 'transform3d'
 ```
 
-Connection legality is decided by the type matrix in `src/renderer/utils/connections.ts`.
+[Port types](../nodes/node-types.md) lists the types and what goes into what. The rules are the matrix in
+`src/renderer/utils/connections.ts`.
 
 **Loops.** The engine runs nodes in wiring order and runs no node on a cycle, nor any after one
 (it only warns). A loop works only through a `feedback` input: its wire doesn't count for the
@@ -345,7 +341,7 @@ plus a populated `model` select.
 **Adding a built-in node** = drop one folder `registry/<cat>/<id>/node.ts` (+ an optional `.vue` if
 using `component`). Nothing else. CI guard tests enforce the invariants:
 
-- `nodeRegistry.test.ts` — count-equality (`colocatedNodeIds.length === allNodes.length`), no dup ids, default-export present.
+- `nodeRegistry.test.ts` — every `node.ts` is in the registry, each id once.
 - `node-import-hygiene.test.ts` — no `node.ts` may value-import a store/registry/ExecutionEngine-value (would close the eager-glob load-time cycle; use `import type` or a lazy dynamic import).
 - `registry-integrity.test.ts` — the historically dual-id `counter`/`sample-hold` are each served by the executor whose outputs match their def.
 - `custom-node-components.test.ts` — `nodeTypes`/`CUSTOM_NODE_TYPE_IDS` derive correctly from `component`.

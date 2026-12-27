@@ -575,36 +575,9 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 
 ---
 
-## Architecture Reference
+## More
 
-For detailed information about the node system architecture, see:
-
-- **[Node Type Definitions](./node-types.md)** - TypeScript interfaces, data types, and registration system
-- **[Contributing Nodes](./contributing.md)** - Guide for creating new nodes
-- **[Controllers & Emulation](./emulation.md)** - How the gamepad, controller-state and emulator nodes fit together
-
----
-
-## Data Types
-
-Nodes communicate through typed ports. See [node-types.md](./node-types.md) for complete type definitions.
-
-| Type | Color | Description |
-|------|-------|-------------|
-| `trigger` | Amber | One-shot event signals |
-| `number` | Teal | Numeric values |
-| `string` | Purple | Text values |
-| `boolean` | Red | True/false values |
-| `audio` | Green | Audio signal (Web Audio API) |
-| `video` | Blue | Video element |
-| `texture` | Pink | WebGL texture |
-| `data` | Gray | Arbitrary data objects |
-| `array` | Cyan | Array of values |
-| `any` | White | Any type (polymorphic) |
-| `scene3d` | Blue | Three.js scene |
-| `object3d` | Light Blue | Three.js object |
-| `geometry3d` | Lighter Blue | Three.js geometry |
-| `material3d` | Pale Blue | Three.js material |
-| `camera3d` | Dark Blue | Three.js camera |
-| `light3d` | Yellow | Three.js light |
-| `transform3d` | Cyan | 3D transform data |
+- [Port types and controls](./node-types.md): what each colour of wire carries, and what goes into what
+- [Controllers & Emulation](./emulation.md): how the gamepad, controller and emulator nodes fit together
+- [Your own nodes](../guide/custom-nodes.md): write one for the desktop app
+- [Write a node](./contributing.md): add one to LATCH

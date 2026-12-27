@@ -526,7 +526,7 @@ A handful of invariants keep the eager-discovery model safe. CI enforces them â€
   `node-import-hygiene.test.ts`.
 - **Ids are opaque.** Never `.split()` a node id; never rename one.
 - **Every node needs a default export** (`defineNode(...)` or `defineNodes([...])`);
-  ids must be unique. Guarded by `nodeRegistry.test.ts` (count-equality + dup-id).
+  ids must be unique. The registry throws as it loads if two are the same.
 - **Don't block the frame.** Mark heavy async work `deferred`; offload to a worker.
 - **Don't leak.** Give `defineNodeState` a `dispose` for Tone/sockets/workers.
 - **Don't hand-edit a central registry list** â€” there isn't one; the glob discovers

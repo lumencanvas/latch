@@ -36,3 +36,11 @@ describe('docs links', () => {
     expect(broken).toEqual([])
   })
 })
+
+/** Code that breaks across two lines can leave one starting with `<id>`, which Markdown reads as HTML. */
+it('no line starts with a tag that is not HTML', () => {
+  const HTML = /^(p|a|img|br|hr|div|span|details|summary|picture|source|video|table|tr|td|th|sub|sup|kbd|h[1-6]|ul|ol|li|b|i|em|strong|code|pre)$/i
+  const found = files.flatMap((file) => [...read(resolve(ROOT, file)).matchAll(/^ {0,3}<\/?([a-z][\w-]*)/gim)]
+    .filter(([, tag]) => !HTML.test(tag)).map(([line]) => `${file}: ${line.trim()}`))
+  expect(found).toEqual([])
+})
