@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import { useAssetsStore } from '@/stores/assets'
+import { useFlowsStore } from '@/stores/flows'
 import { flushPromises, mount } from '@vue/test-utils'
 import AssetBrowser from '@/components/assets/AssetBrowser.vue'
 
@@ -10,6 +11,7 @@ vi.mock('@/services/database', () => ({
 vi.mock('@/services/assets/AssetStorage', () => ({
   assetStorageManager: {
     getThumbnailUrl: async () => null,
+    deleteAsset: async () => {},
     uploadAsset: async (file: File) => {
       if (file.name === 'huge.mov') throw new Error('The quota has been exceeded.')
       const now = new Date()
@@ -48,5 +50,28 @@ describe('asset browser errors', () => {
 
     await w.find('button[aria-label="Dismiss"]').trigger('click')
     expect(w.find('[role="alert"]').exists()).toBe(false)
+  })
+
+  it('asks before one is deleted, and says how many nodes use it', async () => {
+    const store = useAssetsStore()
+    const flows = useFlowsStore()
+    flows.createFlow('Mine')
+    flows.addNode('image', { x: 0, y: 0 }, { assetId: 'ok.png' })
+    flows.addNode('sampler', { x: 0, y: 0 }, { tracks: [{ asset: 'ok.png' }] })
+    const w = mount(AssetBrowser, { attachTo: document.body })
+    await w.find('.drop-zone').trigger('drop', { dataTransfer: { files: [new File(['2'], 'ok.png')] } })
+    await flushPromises()
+    const press = async (name: string) => {
+      [...document.querySelectorAll('button')].filter((b) => (b.getAttribute('aria-label') ?? b.textContent!.trim()) === name).at(-1)!.click()
+      await flushPromises()
+    }
+    await press('Delete asset ok.png')
+    expect(document.querySelector('[role="alertdialog"]')!.textContent).toContain('2 nodes use it')
+    await press('Cancel')
+    expect(store.assets).toHaveLength(1)
+    await press('Delete asset ok.png')
+    await press('Delete')
+    expect(store.assets).toHaveLength(0)
+    w.unmount()
   })
 })

@@ -11,6 +11,7 @@ import { AI_MODELS, aiInference, type AIState } from '@/services/ai/AIInference'
 import { getAiEnv } from '@/services/ai/modelRecords'
 import { MEDIAPIPE_MODELS, capabilityOf, type Capability } from '@/services/ai/modelInventory'
 import { useServiceState } from '@/composables/useServiceState'
+import ConfirmDialog from '@/components/modals/ConfirmDialog.vue'
 import ChatModels from './ChatModels.vue'
 import DownloadedModels from './DownloadedModels.vue'
 import ModelSwitch from './ModelSwitch.vue'
@@ -55,7 +56,9 @@ function setSetting(change: () => void): void {
 }
 
 const clearing = ref(false)
+const askingToClear = ref(false)
 async function clearCache(): Promise<void> {
+  askingToClear.value = false
   clearing.value = true
   try {
     await aiInference.clearModelCache()
@@ -97,8 +100,8 @@ function size(bytes: number): string {
       <button
         class="btn clear-cache"
         :disabled="clearing"
-        title="Clear downloaded model cache"
-        @click="clearCache"
+        title="Delete every downloaded model"
+        @click="askingToClear = true"
       >
         <Loader
           v-if="clearing"
@@ -121,6 +124,16 @@ function size(bytes: number): string {
       <span>{{ size(library.room.available) }} free for models</span>
     </div>
   </div>
+
+  <ConfirmDialog
+    :open="askingToClear"
+    title="Delete every downloaded model?"
+    :layer="1"
+    @cancel="askingToClear = false"
+    @confirm="clearCache"
+  >
+    The ones that are loaded stop. Each downloads again when it's next used.
+  </ConfirmDialog>
 
   <!-- What it does, and whether flows use it or it's downloaded -->
   <div

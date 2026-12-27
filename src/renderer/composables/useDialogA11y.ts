@@ -1,14 +1,12 @@
 import { nextTick, watch, type Ref } from 'vue'
 
 /**
- * Accessibility plumbing shared by every modal dialog: focus move-in on open,
- * focus restore to the opener on close, a Tab focus-trap, and Escape-to-close.
+ * A modal dialog's keyboard: focus move-in on open, focus restore to the opener on close, a Tab
+ * focus-trap, and Escape-to-close.
  *
- * A dialog that looks like the others is a `DialogFrame` (components/modals), which uses this. One
- * with a look of its own (the connection manager, the node explorer) uses it directly. The host is
- * responsible for the ARIA attributes (`role="dialog"`, `aria-modal`,
- * `aria-labelledby`); this owns the keyboard/focus behaviour that those roles
- * promise (WCAG 2.4.3 focus order, 2.1.2 no keyboard trap, 2.1.1 keyboard).
+ * Dialogs get it from `DialogFrame` (components/modals), which has the ARIA attributes
+ * (`role="dialog"`, `aria-modal`, `aria-labelledby`); this owns the keyboard/focus behaviour that
+ * those roles promise (WCAG 2.4.3 focus order, 2.1.2 no keyboard trap, 2.1.1 keyboard).
  *
  * Bind the returned `onKeydown` to the dialog's OVERLAY element (`@keydown`),
  * and pass a template ref to the dialog CONTAINER as `container`. Because focus

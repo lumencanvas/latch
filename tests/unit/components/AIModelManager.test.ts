@@ -69,6 +69,19 @@ describe('AIModelManagerModal', () => {
   })
   afterEach(() => { w.unmount(); vi.restoreAllMocks(); document.body.innerHTML = '' })
 
+  it('asks before every download is deleted', async () => {
+    const clear = vi.spyOn(aiInference, 'clearModelCache').mockResolvedValue()
+    button('Clear Cache').click()
+    await flushPromises()
+    const question = document.querySelector('[role="alertdialog"]')!
+    expect(question.textContent).toContain('every downloaded model')
+    expect(clear).not.toHaveBeenCalled()
+    button('Delete', question).click()
+    await flushPromises()
+    expect(clear).toHaveBeenCalledOnce()
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull()
+  })
+
   it('has every kind of model, and filters them', async () => {
     expect(names()).toEqual([CHAT, ...AI_MODELS.map((m) => m.name), 'MediaPipe tracking'])
     button('Audio').click()
@@ -104,7 +117,7 @@ describe('AIModelManagerModal', () => {
     models.set(key, { state: 'ready', progress: 100, device: 'webgpu', precision: 'q4', fallbacks: [] } as unknown as ModelInfo); aiChanged()
     await flushPromises()
     expect(c().textContent).toContain('Running on the GPU (WebGPU), q4.')
-    expect(document.querySelector('.model-count')!.textContent).toBe('1 loaded')
+    expect(document.querySelector('.count')!.textContent).toBe('1 loaded')
     button('Unload', c()).click()
     expect(unload).toHaveBeenCalledWith(t.task, t.defaultModel)
   })
@@ -147,7 +160,7 @@ describe('AIModelManagerModal', () => {
     expect(card(CHAT).querySelector('.progress-text')!.textContent).toBe('26%')
     chat = { loaded: [first.id, second.id], states: {} }; chatChanged()
     await flushPromises()
-    expect(document.querySelector('.model-count')!.textContent).toBe('2 loaded')
+    expect(document.querySelector('.count')!.textContent).toBe('2 loaded')
     expect(all('.loaded-chip', card(CHAT)).map((c) => c.textContent!.trim())).toEqual([first.name, second.name])
     all('.loaded-chip button', card(CHAT))[1].click()
     expect(unload).toHaveBeenLastCalledWith(second.id)

@@ -11,7 +11,7 @@ import { storeToRefs } from 'pinia'
 import { Plus, Plug, Unplug } from '@lucide/vue'
 import { useConnectionsStore } from '@/stores/connections'
 import { useFlowsStore } from '@/stores/flows'
-import { connectionUses } from '@/utils/connectionUses'
+import { nodeUses } from '@/utils/nodeUses'
 import ConnectionList from './ConnectionList.vue'
 import ConnectionStatusBadge from './ConnectionStatusBadge.vue'
 import type { ConnectionStatus } from '@/services/connections/types'
@@ -27,7 +27,7 @@ const { connections, statuses } = storeToRefs(connectionsStore)
 
 const selectedConnectionId = ref<string | null>(null)
 
-const uses = computed(() => (selectedConnectionId.value ? connectionUses(flowsStore.flows.flatMap((f) => f.nodes), selectedConnectionId.value) : 0))
+const uses = computed(() => (selectedConnectionId.value ? nodeUses(flowsStore.flows.flatMap((f) => f.nodes), selectedConnectionId.value) : 0))
 
 // Get overall connection stats
 const stats = computed(() => {

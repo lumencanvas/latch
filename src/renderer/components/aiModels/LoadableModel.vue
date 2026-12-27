@@ -38,6 +38,9 @@ withDefaults(defineProps<{
 
 const emit = defineEmits<{ select: [id: string]; load: []; unload: [] }>()
 defineSlots<{ description(): unknown; default(): unknown }>()
+
+/** ai-env writes it all in small letters. */
+const inUnits = (text: string) => text.replace(/\b(mb|gb)\b/g, (u) => u.toUpperCase()).replace(/\bwebgpu\b/g, 'WebGPU').replace(/\bwasm\b/g, 'WASM')
 </script>
 
 <template>
@@ -87,7 +90,7 @@ defineSlots<{ description(): unknown; default(): unknown }>()
       class="model-fit"
       :class="{ 'is-bad': !fit.ok }"
     >
-      <strong>{{ fit.fit }}</strong> · {{ fit.reason }}
+      <strong>{{ fit.fit }}</strong> · {{ inUnits(fit.reason) }}
     </div>
 
     <div

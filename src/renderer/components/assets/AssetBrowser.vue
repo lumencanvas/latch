@@ -3,13 +3,16 @@ import { ref, computed, onMounted } from 'vue'
 import { Search, Upload, Image, Video, Music, Layers, FileBox, Sparkles, Plus } from '@lucide/vue'
 import { SAMPLES, formatBytes, type Sample } from '@/services/assets/samples'
 import { useAssetsStore, type AssetFilter } from '@/stores/assets'
+import { useFlowsStore } from '@/stores/flows'
+import { nodeUses, usesText } from '@/utils/nodeUses'
+import ConfirmDialog from '@/components/modals/ConfirmDialog.vue'
 import AssetCard from './AssetCard.vue'
 import type { Asset } from '@/services/database'
 
 const assetsStore = useAssetsStore()
+const flows = useFlowsStore()
 
 const isDragging = ref(false)
-const fileInput = ref<HTMLInputElement | null>(null)
 
 const filterTabs: { id: AssetFilter; label: string; icon: typeof Layers }[] = [
   { id: 'all', label: 'All', icon: Layers },
@@ -54,10 +57,6 @@ async function onDrop(e: DragEvent) {
   }
 }
 
-function openFilePicker() {
-  fileInput.value?.click()
-}
-
 async function onFileSelect(e: Event) {
   const input = e.target as HTMLInputElement
   if (input.files && input.files.length > 0) {
@@ -66,10 +65,12 @@ async function onFileSelect(e: Event) {
   }
 }
 
-async function onDeleteAsset(id: string) {
-  if (confirm('Delete this asset?')) {
-    await assetsStore.deleteAsset(id)
-  }
+const deleting = ref<Asset | null>(null)
+const uses = computed(() => (deleting.value ? nodeUses(flows.flows.flatMap((f) => f.nodes), deleting.value.id) : 0))
+async function confirmDelete() {
+  const id = deleting.value?.id
+  deleting.value = null
+  if (id) await assetsStore.deleteAsset(id)
 }
 
 function onSelectAsset(id: string) {
@@ -120,25 +121,23 @@ function formatSize(bytes: number): string {
     </div>
 
     <!-- Drop zone / Upload -->
-    <div
+    <label
       class="drop-zone"
       :class="{ dragging: isDragging }"
       @dragover="onDragOver"
       @dragleave="onDragLeave"
       @drop="onDrop"
-      @click="openFilePicker"
     >
       <Upload :size="20" />
       <span>Drop files or click to upload</span>
       <input
-        ref="fileInput"
         type="file"
         multiple
         accept="image/*,video/*,audio/*,.vrm,.glb,.gltf,.fbx,.obj,.usdz,.ply,.spz,.splat,.ksplat,.sog,.bvh,.vmd,.vrma,.cube,.mid,.midi,.sf2,.nes,.fds,.sfc,.smc,.swc,.fig,.n64,.z64,.v64,.gb,.sgb,.gbc,.gba,.md,.gen,.smd,.sms,.gg,.pce,.a26,.bin,.iso,.cue,.pbp,.chd,.zip"
-        class="file-input"
+        class="sr-only"
         @change="onFileSelect"
       >
-    </div>
+    </label>
 
     <!-- Why an upload or a delete didn't happen (the store keeps the reason) -->
     <p
@@ -186,7 +185,7 @@ function formatSize(bytes: number): string {
           v-for="asset in assetsStore.filteredAssets"
           :key="asset.id"
           :asset="asset"
-          @delete="onDeleteAsset"
+          @delete="deleting = asset"
           @select="onSelectAsset"
           @dragstart="onAssetDragStart"
         />
@@ -234,6 +233,15 @@ function formatSize(bytes: number): string {
       <span>&middot;</span>
       <span>{{ formatSize(assetsStore.totalSize) }}</span>
     </div>
+
+    <ConfirmDialog
+      :open="!!deleting"
+      :title="`Delete “${deleting?.name}”?`"
+      @cancel="deleting = null"
+      @confirm="confirmDelete"
+    >
+      {{ usesText(uses) }}
+    </ConfirmDialog>
   </div>
 </template>
 
@@ -429,6 +437,7 @@ function formatSize(bytes: number): string {
   margin: var(--space-3);
   padding: var(--space-3);
   text-align: center;
+  position: relative; /* for its hidden input */
   border: 2px dashed var(--color-neutral-300);
   border-radius: var(--radius-sm);
   background: var(--color-neutral-50);
@@ -445,8 +454,9 @@ function formatSize(bytes: number): string {
   color: var(--color-primary-600);
 }
 
-.file-input {
-  display: none;
+.drop-zone:focus-within {
+  outline: 2px solid var(--color-primary-500);
+  outline-offset: 2px;
 }
 
 .browser-error {

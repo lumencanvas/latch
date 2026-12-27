@@ -5,7 +5,7 @@ import { CircleAlert, CircleCheck, Loader2, Play, Plug, Trash2 } from '@lucide/v
 import { useConnectionForm } from '@/composables/useConnectionForm'
 import { useConnectionsStore } from '@/stores/connections'
 import { useFlowsStore } from '@/stores/flows'
-import { connectionUses } from '@/utils/connectionUses'
+import { nodeUses, usesText } from '@/utils/nodeUses'
 import ConfirmDialog from '@/components/modals/ConfirmDialog.vue'
 import DialogFrame from '@/components/modals/DialogFrame.vue'
 import UnsavedDialog from '@/components/modals/UnsavedDialog.vue'
@@ -40,7 +40,7 @@ function pickType(id: string): void {
 }
 
 const deleting = ref(false)
-const uses = computed(() => connectionUses(flows.flows.flatMap((f) => f.nodes), form.id))
+const uses = computed(() => nodeUses(flows.flows.flatMap((f) => f.nodes), form.id))
 function remove(): void {
   deleting.value = false
   store.removeConnection(form.id)
@@ -92,7 +92,7 @@ function remove(): void {
       @cancel="deleting = false"
       @confirm="remove"
     >
-      {{ uses ? `${uses === 1 ? 'One node uses' : `${uses} nodes use`} it, and will need another.` : 'No node uses it.' }}
+      {{ usesText(uses) }}
     </ConfirmDialog>
     <UnsavedDialog
       :open="!!leaving"
