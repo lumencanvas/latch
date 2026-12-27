@@ -10,6 +10,21 @@
 //!   reached, and nothing else in the process is interposed.
 use std::path::PathBuf;
 
+/// C++ built with the flags above. Windows takes clang-cl (LLVM's, which Visual Studio can install):
+/// its own compiler has no such flags, and none of the clang attributes bellows is written with.
+fn kernel() -> cc::Build {
+    let msvc = std::env::var("CARGO_CFG_TARGET_ENV").is_ok_and(|env| env == "msvc");
+    let mut b = cc::Build::new();
+    b.cpp(true).std("c++17").opt_level(2).warnings(false).define("BELLOWS_REAL", "double");
+    if msvc {
+        b.compiler("clang-cl");
+    }
+    for flag in ["-fno-exceptions", "-fno-rtti", "-fno-builtin-pow", "-ffp-contract=off"] {
+        b.flag(if msvc { format!("/clang:{flag}") } else { flag.to_owned() });
+    }
+    b
+}
+
 fn main() {
     let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("cargo sets it"));
     let packages = manifest.join("../../third_party/bellowsjs/packages");
@@ -23,16 +38,8 @@ fn main() {
     println!("cargo:rerun-if-changed={}", wasm.display());
     println!("cargo:rerun-if-changed={}", embedded.display());
 
-    let mut b = cc::Build::new();
-    b.cpp(true)
-        .std("c++17")
-        .opt_level(2)
-        .flag("-fno-exceptions")
-        .flag("-fno-rtti")
-        .flag("-fno-builtin-pow")
-        .flag("-ffp-contract=off")
-        .define("BELLOWS_REAL", "double")
-        .define("BELLOWS_BOUNDED_HIGH_FREQ", "1")
+    let mut b = kernel();
+    b.define("BELLOWS_BOUNDED_HIGH_FREQ", "1")
         .define("BELLOWS_WT_RUNTIME", "1")
         // Ours first, so `<math.h>` is the renaming one; then bellows-embedded, then the module's.
         .include(manifest.join("include"))
@@ -40,8 +47,7 @@ fn main() {
         .include(&wasm)
         // The module's export and import attributes mean nothing natively.
         .flag_if_supported("-Wno-unknown-attributes")
-        .flag_if_supported("-Wno-attributes")
-        .warnings(false);
+        .flag_if_supported("-Wno-attributes");
     for f in ["abi.cpp", "voices.cpp", "effects.cpp", "kernel.cpp", "banks.cpp"] {
         b.file(wasm.join(f));
     }
@@ -57,20 +63,11 @@ fn main() {
     );
     println!("cargo:rerun-if-changed=cpp/vocal.cpp");
     println!("cargo:rerun-if-changed={}", voice.display());
-    let mut v = cc::Build::new();
-    v.cpp(true)
-        .std("c++17")
-        .opt_level(2)
-        .flag("-fno-exceptions")
-        .flag("-fno-rtti")
-        .flag("-fno-builtin-pow")
-        .flag("-ffp-contract=off")
-        .define("BELLOWS_REAL", "double")
-        .define("BELLOWS_VOICE_MAX_RATE", "192000")
+    let mut v = kernel();
+    v.define("BELLOWS_VOICE_MAX_RATE", "192000")
         .include(manifest.join("include"))
         .include(&embedded)
         .include(&voice)
-        .warnings(false)
         .file(manifest.join("cpp/vocal.cpp"));
     v.compile("bellows_voice");
 }

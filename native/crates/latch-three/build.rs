@@ -39,6 +39,18 @@ const BUILDER_THREE: &[&str] = &["three.webgpu.js", "three.core.js", "three.tsl.
 const EXTENSIONS: &[&str] =
     &["glow.mjs", "heightfield.mjs", "heightwire.mjs", "quarks.mjs", "splat.mjs", "points.mjs", "depthpoints.mjs"];
 
+/// C built without its warnings. Windows takes clang-cl (as latch-audio's does): three.c is written
+/// with clang's vector types and builtins.
+fn c(msvc: bool) -> cc::Build {
+    let mut b = cc::Build::new();
+    // three.c's release flags whatever the profile: a debug test renders the same pictures.
+    b.opt_level(2).warnings(false).flag("-w");
+    if msvc {
+        b.compiler("clang-cl");
+    }
+    b
+}
+
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=include");
@@ -88,8 +100,9 @@ fn main() {
         }
     }
 
-    let mut qjs = cc::Build::new();
-    qjs.opt_level(2).warnings(false).flag("-w").define("_GNU_SOURCE", None).include(&quickjs);
+    let msvc = env::var("CARGO_CFG_TARGET_ENV").is_ok_and(|env| env == "msvc");
+    let mut qjs = c(msvc);
+    qjs.define("_GNU_SOURCE", None).include(&quickjs);
     for q in QUICKJS {
         qjs.file(quickjs.join(format!("{q}.c")));
     }
@@ -110,23 +123,23 @@ fn main() {
     let stubs_c = out.join("gl_stubs.c");
     fs::write(&stubs_c, stubs).unwrap();
 
-    let mut build = cc::Build::new();
+    let mut build = c(msvc);
     build
-        .std("c99")
-        // three.c's release flags whatever the profile: a debug test renders the same pictures.
-        .opt_level(2)
-        .warnings(false)
-        .flag("-w")
         .define("T3_WGPU", None)
         .define("T3_BUILDER", None)
         .include(&quickjs)
         .define("_POSIX_C_SOURCE", "200809L")
         .include(&include)
         .include(three.join("include"))
-        .include(&src)
-        // Dawn's two calls webgpu-headers lacks (the `webgpu` module defines them).
-        .flag("-include")
-        .flag(include.join("latch_three_compat.h").to_str().unwrap());
+        .include(&src);
+    // Dawn's two calls webgpu-headers lacks (the `webgpu` module defines them).
+    let compat = include.join("latch_three_compat.h").display().to_string();
+    if msvc {
+        // The GLES entry points are the aborts here, not a DLL's.
+        build.flag(format!("/FI{compat}")).define("KHRONOS_STATIC", None);
+    } else {
+        build.std("c99").flag("-include").flag(compat);
+    }
     for s in SOURCES {
         build.file(src.join(format!("{s}.c")));
     }

@@ -28,7 +28,8 @@ case "$(uname -s)" in
 esac
 
 if [ "${1:-}" != --no-build ]; then
-  cargo build --locked --release -p latch-cli --features "$FEATURES"
+  # --keep-going: a system it doesn't build on yet says everything that stops it, in one run.
+  cargo build --locked --release --keep-going -p latch-cli --features "$FEATURES"
 fi
 
 rm -rf player
