@@ -4,6 +4,7 @@
  * when the node goes. The nodes hear its keys and light them.
  */
 import { deckFor, preloadStreamDeck, takeEvents, type DeckHandle } from '@/services/hardware/streamDeck'
+import { messageOf } from './messages'
 import { Tickets } from './tickets'
 
 interface DeckInfo {
@@ -15,8 +16,6 @@ interface DeckInfo {
 }
 
 type DeckEvent = { key: number; down: boolean } | { failed: string }
-
-const messageOf = (e: unknown): string => String((e as Error)?.message ?? e)
 
 export class DeckHost {
   private readonly numbers = new WeakMap<DeckHandle, number>()

@@ -61,6 +61,8 @@ extern "C" {
 
     #[wasm_bindgen(method, js_name = canvasElement)]
     fn canvas_element(this: &GfxHost, canvas: f64) -> JsValue;
+    #[wasm_bindgen(method, js_name = canvasReplace)]
+    fn canvas_replace(this: &GfxHost, canvas: f64, element: &JsValue);
     #[wasm_bindgen(method, js_name = canvasNew)]
     fn canvas_new(this: &GfxHost, owner: &str) -> f64;
     #[wasm_bindgen(method, js_name = canvasNewSized)]
@@ -134,6 +136,10 @@ fn call(op: &Op) -> JsValue {
 
 impl PageGfx {
     /// The canvas itself; null once it's freed.
+    pub fn replace(&self, canvas: CanvasId, element: &JsValue) {
+        self.host.canvas_replace(canvas.0 as f64, element);
+    }
+
     pub fn element(&self, canvas: CanvasId) -> JsValue {
         self.host.canvas_element(canvas.0 as f64)
     }

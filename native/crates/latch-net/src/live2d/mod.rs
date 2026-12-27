@@ -172,6 +172,9 @@ impl Rig {
         self.load_no += 1;
         self.loading = true;
         self.error.clear();
+        if let Some(Job { stage: Stage::Load(t, _), .. }) = self.job.take() {
+            net.live2d_forget(t);
+        }
         let stage = if looks_like_url(source) && !source.starts_with("blob:") {
             if names_a_zip(source) {
                 Stage::Zip { ticket: fetch(net, source), url: source.to_owned(), check: true }
@@ -301,6 +304,27 @@ impl Node for Live2d {
         } else {
             String::new()
         };
+        let mut out = latch_core::outputs([
+            ("texture", Value::Null),
+            ("ready", Value::Bool(false)),
+            ("status", Value::Str(String::new())),
+            ("expressions", Value::array(Vec::new())),
+            ("motions", Value::array(Vec::new())),
+            ("parameters", Value::array(Vec::new())),
+        ]);
+        match ctx.net().map_or(Ok(true), |net| net.live2d_ready()) {
+            Ok(true) => {}
+            Ok(false) => {
+                let status = if source.is_empty() { "" } else { "Loading Live2D\u{2026}" };
+                out.insert("status".into(), status.into());
+                return Ok(out);
+            }
+            Err(why) => {
+                out.insert("status".into(), Value::Str(why.clone()));
+                out.insert("_error".into(), Value::Str(why));
+                return Ok(out);
+            }
+        }
         let rig = self.rig.get_or_insert_with(Rig::default);
         let node = ctx.node_id.to_owned();
         let wanted = match &rig.job {
@@ -339,14 +363,6 @@ impl Node for Live2d {
             ctx.shared::<Live2DModule>().asks.extend(asks.into_iter().map(|t| (node.clone(), t)));
         }
 
-        let mut out = latch_core::outputs([
-            ("texture", Value::Null),
-            ("ready", Value::Bool(false)),
-            ("status", Value::Str(String::new())),
-            ("expressions", Value::array(Vec::new())),
-            ("motions", Value::array(Vec::new())),
-            ("parameters", Value::array(Vec::new())),
-        ]);
         let mut expression_note = String::new();
         if rig.view.as_ref().is_some_and(|v| v.model.is_some()) {
             // A tracked face, eased; let go of at once when it's lost.

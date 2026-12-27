@@ -183,6 +183,14 @@ export class GfxHost {
     return this.canvases.get(canvas)?.canvas ?? null
   }
 
+  /** `element` in a canvas's place, for one something else draws on (Live2D, in WebGL). */
+  canvasReplace(canvas: number, element: HTMLCanvasElement): void {
+    const s = this.canvases.get(canvas)
+    if (!s) return
+    s.canvas.width = s.canvas.height = 0
+    s.canvas = element
+  }
+
   private surface(canvas: Canvas2D, owner: string): number {
     const ctx = canvas.getContext('2d') as CanvasRenderingContext2D
     this.canvases.set(++this.made, { canvas, ctx, owner, texture: null, scratch: null })

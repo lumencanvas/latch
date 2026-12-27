@@ -2,7 +2,6 @@ import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
 import { defineNodeState } from '@/engine/nodeState'
-import { lazyModule } from '@/engine/lazyModule'
 import { press } from '@/engine/nodePresses'
 import { assetStorageManager } from '@/services/assets/AssetStorage'
 import { getThreeShaderRenderer } from '@/services/visual/ThreeShaderRenderer'
@@ -21,7 +20,7 @@ import {
 } from './drive'
 import { filesFromUrl, filesFromZip, isZip, type ModelFiles } from './files'
 import type { Live2DView } from './runtime'
-import { loadCore } from './core'
+import { live2dRenderer } from './renderer'
 
 /**
  * Live2D (installations plan, 1.14.0): a Cubism model, the 2D characters VTubers use, drawn into
@@ -30,17 +29,6 @@ import { loadCore } from './core'
  * own: a .zip of the folder Cubism exports, or the URL of its .model3.json. Live2D's Web Framework
  * and Cubism Core load with the first Live2D node (`runtime.ts`).
  */
-
-// Core first: the Framework reads Core's constants as its modules load.
-const runtime = lazyModule('the Live2D renderer', async () => {
-  await loadCore()
-  const m = await import('./runtime')
-  await m.startLive2D()
-  return m
-})
-
-/** Load Cubism Core, the Framework and the renderer (the first Live2D node does it by itself). */
-export const loadLive2D = () => runtime.load()
 
 const looksLikeUrl = (s: string) => /^(https?:|blob:|data:|\/)/.test(s)
 
@@ -420,9 +408,9 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   const url = ctx.str('url', '').trim()
   const source = url || (typeof asset === 'string' ? asset : '')
 
-  const rt = runtime.get()
+  const rt = live2dRenderer.get()
   if (!rt) {
-    const why = runtime.error()
+    const why = live2dRenderer.error()
     out.set('status', why ?? (source ? 'Loading Live2D…' : ''))
     if (why) out.set('_error', why)
     return out

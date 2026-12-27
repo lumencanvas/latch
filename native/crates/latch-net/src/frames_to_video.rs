@@ -2,6 +2,7 @@
 //! of them (Record Video's PNG sequence, Extract Frames' File, in file-name order) or a list (in
 //! list order), on the FFmpeg engine of latch-nodes-pure.
 
+use latch_core::net::Media;
 use latch_core::registry::Ported;
 use latch_core::{Ctx, Node, NodeError, Outputs};
 use latch_nodes_pure::ffmpeg::{Accept, MAX_INPUT_BYTES, Output, Plan, Read, is_source, run};
@@ -58,7 +59,7 @@ fn is_image(name: &str) -> bool {
 }
 
 /// `sequenceFiles(src)` once it's read: the frames, numbered for FFmpeg, all PNG or all JPEG.
-fn sequence_files(read: Read, locale: &str) -> Result<Vec<(String, Vec<u8>)>, String> {
+fn sequence_files(read: Read, locale: &str) -> Result<Vec<(String, Media)>, String> {
     let images = match read {
         Read::List(images) => images,
         Read::One(bytes) => {
@@ -81,16 +82,16 @@ fn sequence_files(read: Read, locale: &str) -> Result<Vec<(String, Vec<u8>)>, St
             if let Some(c) = &collator {
                 entries.sort_by(|(a, _), (b, _)| c.compare(a, b));
             }
-            entries.into_iter().map(|(_, d)| d).collect()
+            entries.into_iter().map(|(_, d)| Media::Bytes(d)).collect()
         }
     };
     let Some(first) = images.first() else { return Err("no PNG or JPEG frames in Source".into()) };
-    let Some(kind) = image_kind(first) else { return Err("the frames must be PNG or JPEG images".into()) };
+    let Some(kind) = image_kind(first.head()) else { return Err("the frames must be PNG or JPEG images".into()) };
     images
         .into_iter()
         .enumerate()
         .map(|(i, data)| {
-            if image_kind(&data) != Some(kind) {
+            if image_kind(data.head()) != Some(kind) {
                 let named = if kind == "png" { "PNG" } else { "JPEG" };
                 return Err(format!("frame {} isn't a {named} like the first: use one format", i + 1));
             }
@@ -116,7 +117,7 @@ impl Node for FramesToVideo {
             ctx,
             number_to_string(fps),
             |_| Plan {
-                args_of: Some(Box::new(move |files: &[(String, Vec<u8>)]| {
+                args_of: Some(Box::new(move |files: &[(String, Media)]| {
                     sequence_args(if files[0].0.ends_with(".jpg") { "jpg" } else { "png" }, fps)
                 })),
                 sequence: Some(sequence_files),

@@ -73,6 +73,11 @@ export function unregisterEmulator(nodeId: string): void {
   }
 }
 
+/** What a node's component registered: how the Rust node drives the same emulator. */
+export function emulatorControls(nodeId: string): EmulatorControls | undefined {
+  return emulators.get(nodeId)?.controls
+}
+
 /**
  * The live loader for a node, if one is registered. The node component uses this
  * to RE-ADOPT a still-running emulator when it remounts after Vue Flow virtualized

@@ -66,19 +66,29 @@ export function filesFromZip(bytes: ArrayBuffer | Uint8Array): ModelFiles {
   if (!settingsPath)
     throw new Error('the zip has no .model3.json (zip the folder Cubism exported for the web)')
   const dir = settingsPath.includes('/') ? settingsPath.slice(0, settingsPath.lastIndexOf('/')) : ''
+  return { name: modelName(settingsPath), settings: copy(entries[settingsPath]), read: readerOf(entries, dir) }
+}
+
+/** Reads the unpacked files of a zip by their paths from `dir`, the `.model3.json`'s folder in it. */
+export function readerOf(entries: Record<string, Uint8Array>, dir: string): ModelFiles['read'] {
   // Names in a zip are case-sensitive; a model made on Windows may name its files in another case.
-  const lower = new Map(names.map((n) => [n.toLowerCase(), n]))
-  return {
-    name: modelName(settingsPath),
-    settings: copy(entries[settingsPath]),
-    read: async (rel) => {
-      const path = joinPath(dir, rel)
-      const found =
-        path === null ? undefined : (entries[path] ?? entries[lower.get(path.toLowerCase()) ?? ''])
-      if (!found) throw new Error(`"${rel}" isn't in the zip`)
-      return copy(found)
-    },
+  const lower = new Map(Object.keys(entries).map((n) => [n.toLowerCase(), n]))
+  return async (rel) => {
+    const path = joinPath(dir, rel)
+    const found =
+      path === null ? undefined : (entries[path] ?? entries[lower.get(path.toLowerCase()) ?? ''])
+    if (!found) throw new Error(`"${rel}" isn't in the zip`)
+    return copy(found)
   }
+}
+
+/** Reads a model's files on the web, relative to the URL of its `.model3.json`. */
+export function readerBeside(url: string, fetchFn: Fetch = (u) => fetch(u)): ModelFiles['read'] {
+  return (rel) =>
+    fetchBytes(
+      new URL(rel, new URL(url, globalThis.location?.href ?? 'https://x.invalid/')).href,
+      fetchFn
+    )
 }
 
 type Fetch = (url: string) => Promise<Response>
@@ -101,15 +111,7 @@ export async function filesFromUrl(
   } catch {
     /* keep the URL */
   }
-  return {
-    name: modelName(decodeURIComponent(path)),
-    settings,
-    read: (rel) =>
-      fetchBytes(
-        new URL(rel, new URL(url, globalThis.location?.href ?? 'https://x.invalid/')).href,
-        fetchFn
-      ),
-  }
+  return { name: modelName(decodeURIComponent(path)), settings, read: readerBeside(url, fetchFn) }
 }
 
 /** Whether bytes are a zip (its local file header). */

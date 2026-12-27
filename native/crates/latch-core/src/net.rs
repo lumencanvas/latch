@@ -240,21 +240,41 @@ pub trait Net: Send {
             h.terminate(ff);
         }
     }
-    /// `ff.writeFile(name, data)`.
-    fn ffmpeg_write(&mut self, ff: u32, name: &str, data: &[u8]) -> Result<(), String> {
+    /// How much of FFmpeg itself has come, 0 to 1, where `ff`'s load downloads it.
+    fn ffmpeg_downloaded(&mut self, _ff: u32) -> f64 {
+        0.0
+    }
+    /// `ff.writeFile(name, data)`. A page's fails with the run it's written for.
+    fn ffmpeg_write(&mut self, ff: u32, name: &str, data: &Media) -> Result<(), String> {
+        let Media::Bytes(data) = data else { return Err(NO_FFMPEG.into()) };
         self.ffmpeg_host().map_or_else(|| Err(NO_FFMPEG.into()), |h| h.write(ff, name, data))
     }
-    /// `ff.exec(args)`, answered by [`Net::ffmpeg_answer`].
-    fn ffmpeg_exec(&mut self, ff: u32, args: &[String]) -> Result<(), String> {
+    /// `ff.exec(args)`, answered by [`Net::ffmpeg_answer`]. `made`: what is read of it after, which
+    /// a page, whose reads take time, has read by the answer.
+    fn ffmpeg_exec(&mut self, ff: u32, args: &[String], _made: &Made) -> Result<(), String> {
         self.ffmpeg_host().map_or_else(|| Err(NO_FFMPEG.into()), |h| h.exec(ff, args))
     }
     /// `ff.listDir(path)`: each entry's name and whether it is a directory.
     fn ffmpeg_list(&mut self, ff: u32, path: &str) -> Result<Vec<(String, bool)>, String> {
         self.ffmpeg_host().map_or_else(|| Err(NO_FFMPEG.into()), |h| h.list(ff, path))
     }
-    /// `ff.readFile(name)`.
-    fn ffmpeg_read(&mut self, ff: u32, name: &str) -> Result<Vec<u8>, String> {
-        self.ffmpeg_host().map_or_else(|| Err(NO_FFMPEG.into()), |h| h.read(ff, name))
+    /// `ff.readFile(name)`, as a Blob of type `mime`.
+    fn ffmpeg_read(&mut self, ff: u32, name: &str, mime: &str) -> Result<Value, String> {
+        self.ffmpeg_host().map_or_else(|| Err(NO_FFMPEG.into()), |h| h.read(ff, name)).map(|b| Value::blob(mime, b))
+    }
+    /// `storedZip(files)` of the frames just read, where the page has their bytes. `None`: they're
+    /// the node's, which zips them.
+    fn ffmpeg_zip(&mut self, _files: &[(String, Value)]) -> Option<Value> {
+        None
+    }
+    /// A job's source, read by the page: a Blob or bytes it has, or what a URL holds. It stays
+    /// there, unless the node reads it itself (`whole`). `None`: no page, and the node reads it.
+    fn media_open(&mut self, _source: &Value, _whole: bool) -> Option<Ticket> {
+        None
+    }
+    /// What that came to, once.
+    fn media_opened(&mut self, _ticket: Ticket) -> Option<Result<Media, String>> {
+        None
     }
     /// `ff.deleteFile(name)`.
     fn ffmpeg_delete(&mut self, ff: u32, name: &str) -> Result<(), String> {
@@ -281,7 +301,7 @@ pub trait Net: Send {
     /// `Date.now()` as what an answer set going reads it, between frames (a zip's times): the
     /// recording's readings in a replay, the wall clock live.
     fn ffmpeg_date_between_frames(&mut self) -> f64 {
-        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_millis() as f64)
+        self.date_between_frames()
     }
 
     // ── Recording (services/capture/recorder.ts, pngSequence.ts; MediaRecorder in the app) ──────
@@ -291,6 +311,16 @@ pub trait Net: Send {
     // as a later frame begins (as the browser's `stop` event is a task), or at once for a button
     // that waits for it. A PNG of a canvas (`toBlob`) comes the same way.
 
+    /// Whether the app is around the flow and holds the recorders' takes ([`Net::deck_held`] says
+    /// why; services/capture/audioTakes.ts and videoTakes.ts). Without it the nodes record with the
+    /// calls below.
+    fn holds_takes(&self) -> bool {
+        false
+    }
+    /// A frame of a recorder node's take, held by the app: what it shows, or what the frame threw.
+    fn take_frame(&mut self, _node: &str, _frame: &TakeFrame<'_>) -> Result<TakeNow, String> {
+        Err(NO_RECORDER.into())
+    }
     /// The recorder, where the host has one: the `record_*` calls below go to it.
     fn recorder_host(&mut self) -> Option<&mut dyn crate::host::RecorderHost> {
         None
@@ -357,7 +387,7 @@ pub trait Net: Send {
     /// `Date.now()` as what a file that came set going reads it, between frames (its name, a
     /// zip's times): the recording's readings in a replay, the wall clock live.
     fn record_date_between_frames(&mut self) -> f64 {
-        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_millis() as f64)
+        self.date_between_frames()
     }
 
     // ── Store's table (services/data/store.ts; IndexedDB's `store` table in the app) ────────────
@@ -1410,6 +1440,13 @@ pub trait Net: Send {
     fn live2d_host(&mut self) -> Option<&mut dyn crate::host::Live2dHost> {
         None
     }
+    /// Whether the renderer is there: a page loads it with the first node that asks. An error: why
+    /// it couldn't be loaded, until a later ask can.
+    fn live2d_ready(&mut self) -> Result<bool, String> {
+        Ok(true)
+    }
+    /// Load `ticket` is no longer wanted (the node loads another model): it sets nothing.
+    fn live2d_forget(&mut self, _ticket: Ticket) {}
     /// `new Live2DView(width, height)`, drawing into `canvas` (the node's, `width` × `height`): the
     /// view, or the message it threw.
     fn live2d_view(&mut self, canvas: Option<crate::canvas::CanvasId>, width: u32, height: u32) -> Result<u32, String> {
@@ -2455,6 +2492,101 @@ pub trait Connection {
 pub type Listener = u64;
 /// A publish, numbered by the host.
 pub type Ticket = u64;
+
+/// A file FFmpeg is given: its bytes, or a Blob that stays the page's, however big.
+#[derive(Clone, Debug)]
+pub enum Media {
+    Bytes(Vec<u8>),
+    Page {
+        blob: Value,
+        size: usize,
+        /// Its first bytes, which tell a picture's format.
+        head: Vec<u8>,
+    },
+}
+
+impl Media {
+    pub fn size(&self) -> usize {
+        match self {
+            Media::Bytes(b) => b.len(),
+            Media::Page { size, .. } => *size,
+        }
+    }
+    /// Its first bytes, four at least where it has them.
+    pub fn head(&self) -> &[u8] {
+        match self {
+            Media::Bytes(b) => b,
+            Media::Page { head, .. } => head,
+        }
+    }
+}
+
+/// What a run of FFmpeg makes that is read after it: a file, every file whose name a JavaScript
+/// regular expression matches, or nothing.
+pub enum Made {
+    Nothing,
+    File(String),
+    Matching(String),
+}
+
+/// A page's file (`host/kinds.ts`): a Blob's type and, for a File, its name's extension; both ''
+/// for bytes of another kind than the nodes'.
+pub fn page_file(v: &Value) -> Option<(&str, &str)> {
+    let Value::Opaque(h) = v else { return None };
+    let kind = h.strip_prefix("handle:")?.split('#').next()?;
+    if kind == "bytes" { Some(("", "")) } else { kind.strip_prefix("blob:")?.split_once(':') }
+}
+
+/// What a recorder node gives its take in a frame ([`Net::take_frame`]).
+pub struct TakeFrame<'a> {
+    /// The Record and Stop triggers.
+    pub record: bool,
+    pub stop: bool,
+    /// Its wired sound; nullish: everything LATCH plays.
+    pub audio: &'a Value,
+    /// Its controls as they're set, which its buttons and Stop read.
+    pub controls: &'a latch_value::Map,
+    /// Record Video's picture; `None` for Record Audio.
+    pub video: Option<TakePicture>,
+}
+
+/// What Record Video records: the canvas its wired texture was copied to (none: the latest
+/// output's), and the controls as the frame reads them, wired ones too.
+pub struct TakePicture {
+    pub canvas: Option<CanvasId>,
+    pub fps: f64,
+    pub format: String,
+    pub sound: bool,
+    /// Megabits a second.
+    pub quality: f64,
+    pub file_name: String,
+    pub auto_download: bool,
+}
+
+/// What a recorder node shows of its take (services/capture/takes.ts).
+pub struct TakeNow {
+    pub recording: bool,
+    pub seconds: f64,
+    /// The last file's name, and the file.
+    pub file: String,
+    pub take: Value,
+    /// A take was finished since the last frame.
+    pub done: bool,
+    pub status: String,
+}
+
+impl TakeNow {
+    /// The outputs both recorders have.
+    pub fn outputs(&self) -> crate::Outputs {
+        let mut out = crate::Outputs::new();
+        out.insert("recording".into(), Value::Bool(self.recording));
+        out.insert("seconds".into(), Value::Num(self.seconds));
+        out.insert("file".into(), Value::from(self.file.as_str()));
+        out.insert("done".into(), Value::Num(if self.done { 1.0 } else { 0.0 }));
+        out.insert("status".into(), Value::from(self.status.as_str()));
+        out
+    }
+}
 
 /// What a take records (`startRecording`): a canvas captured at a frame rate (`captureStream(fps)`),
 /// with its size as the take begins; the audio streams; and the video bit rate asked for. With no

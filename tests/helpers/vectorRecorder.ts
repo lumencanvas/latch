@@ -244,6 +244,11 @@ export interface VectorRecorder {
    * must put out the same.
    */
   recorded(nodeType: string, nodeId: string, skip?: Readings): Readings | undefined
+  /**
+   * And the `Date.now()` that type's next case started from there, stories' starts being multiples
+   * of `apart` (a file named by the date is named the same). Undefined when it read no date.
+   */
+  startedAt(nodeType: string, apart: number): number | undefined
   /** And what the AI answers that landed before that frame read. */
   landing(nodeType: string, nodeId: string): Landing | undefined
   /**
@@ -330,6 +335,12 @@ export function installVectorRecorder(dir: string): void {
         dateNow: (frame.dateNow ?? []).slice(skip?.dateNow.length ?? 0),
         perfNow: (frame.perfNow ?? []).slice(skip?.perfNow.length ?? 0),
       }
+    },
+    startedAt(type, apart) {
+      const frames = (like && earlierCases(type)[byType.get(type)?.length ?? 0]?.frames) || []
+      const dates = frames.flatMap((f) => [...(f.dateNow ?? []), ...(f.net?.before ?? []).flatMap((e) => ('dateNow' in e ? [e.dateNow].flat() : []))])
+      const first = dates.at(0)
+      return first === undefined ? undefined : Math.floor(first / apart) * apart
     },
     landing(type, nodeId) {
       if (!like) return undefined

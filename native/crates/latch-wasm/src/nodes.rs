@@ -55,18 +55,11 @@ const ON_THE_PAGE: &[&[&str]] = &[
         "avatar-presence",
         "character-chat",
         "lip-sync",
-        "live2d",
         "look-at",
         "reach",
     ],
-    // emulation
-    &["emulator"],
-    // ffmpeg
-    &["ffmpeg-convert", "ffmpeg-extract-frames", "ffmpeg-frames-to-video", "ffmpeg-probe", "ffmpeg-trim"],
     // inputs
     &["xr-input"],
-    // outputs
-    &["record-audio", "record-video"],
 ];
 
 /// Every ported node in this build.

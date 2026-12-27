@@ -18,18 +18,22 @@ mod codecs;
 mod connections;
 mod cv;
 mod deck;
+mod emulators;
 mod fetch;
+mod ffmpeg;
 mod file_access;
 mod files;
 mod gfx;
 mod held_ports;
 mod input;
 mod js;
+mod live2d;
 mod mediapipe;
 mod midi;
 mod outputs;
 mod page;
 mod pictures;
+mod recorders;
 mod screen;
 mod serial;
 mod sockets;
@@ -47,7 +51,9 @@ use codecs::CodecsHost;
 use connections::{ConnectionsHost, PageConnections};
 use cv::CvHost;
 use deck::DeckHost;
+use emulators::EmulatorsHost;
 use fetch::FetchHost;
+use ffmpeg::FfmpegHost;
 use file_access::{FileAccessHost, PageFiles};
 use files::FilesHost;
 use gfx::{GfxHost, PageGfx};
@@ -61,17 +67,20 @@ use latch_core::input::{KeyEvent, PointerState};
 use latch_core::net::{
     AiModel, AudioCategory, BleDevice, BleEvent, BleValue, BleWrite, Camera, CameraAsk, ChatStep, CodecState, Coded,
     Connection, CvAnswer, CvStatus, DeckEvent, DeckInfo, DecodedAudio, DepthMap, DetectAsk, Display, DomError,
-    FaceResult, Fetched, Gamepad, GeoEvent, GestureResult, GpuLlm, HandResult, KokoroAsk, KokoroNow, Lingering,
-    Listener, Message, MidiEvent, MidiPort, MotionEvent, MpDetection, Net, PickedFolder, PictureLoad, PoseResult,
-    Reply, Request, SegmentAsk, SerialEvent, SerialIo, SerialList, SerialOpen, SerialPortInfo, Settled, SharedStore,
-    SocketEvent, SpeechEvent, SpeechOptions, Ticket, VideoFile, VideoProps,
+    Emulator, FaceResult, Fetched, FfmpegAnswer, Gamepad, GeoEvent, GestureResult, GpuLlm, HandResult, KokoroAsk,
+    KokoroNow, Lingering, Listener, Live2DDrive, Live2DInfo, Made, Media, Message, MidiEvent, MidiPort, ModelFiles,
+    MotionEvent, MpDetection, Net, PickedFolder, PictureLoad, PoseResult, Reply, Request, SegmentAsk, SerialEvent,
+    SerialIo, SerialList, SerialOpen, SerialPortInfo, Settled, SharedStore, SocketEvent, SpeechEvent, SpeechOptions,
+    TakeFrame, TakeNow, Ticket, VideoFile, VideoProps,
 };
 use latch_value::Value;
+use live2d::Live2dHost;
 use mediapipe::MediaPipeHost;
 use midi::MidiHost;
 use outputs::OutputsHost;
 use page::PageItself;
 use pictures::PicturesHost;
+use recorders::RecordersHost;
 use screen::ScreenHost;
 use serial::SerialHost;
 use sockets::SocketsHost;
@@ -103,6 +112,8 @@ extern "C" {
     fn deck(this: &PageHost) -> DeckHost;
     #[wasm_bindgen(method, getter, js_name = fileAccess)]
     fn file_access(this: &PageHost) -> FileAccessHost;
+    #[wasm_bindgen(method, getter)]
+    fn recorders(this: &PageHost) -> RecordersHost;
     #[wasm_bindgen(method, getter)]
     fn screen(this: &PageHost) -> ScreenHost;
     #[wasm_bindgen(method, getter)]
@@ -137,12 +148,21 @@ extern "C" {
     fn outputs(this: &PageHost) -> OutputsHost;
     #[wasm_bindgen(method, getter)]
     fn page(this: &PageHost) -> PageItself;
+    #[wasm_bindgen(method, getter)]
+    fn ffmpeg(this: &PageHost) -> FfmpegHost;
+    #[wasm_bindgen(method, getter)]
+    fn emulators(this: &PageHost) -> EmulatorsHost;
+    #[wasm_bindgen(method, getter)]
+    fn live2d(this: &PageHost) -> Live2dHost;
     #[wasm_bindgen(method, getter, js_name = kindOf)]
     fn kind_of(this: &PageHost) -> js_sys::Function;
 }
 
 /// The page, held as the engine's [`Net`].
 pub struct PageNet {
+    live2d: Live2dHost,
+    emulators: EmulatorsHost,
+    ffmpeg: FfmpegHost,
     input: InputHost,
     store: PageStore,
     gfx: PageGfx,
@@ -152,6 +172,7 @@ pub struct PageNet {
     codecs: CodecsHost,
     deck: DeckHost,
     file_access: PageFiles,
+    recorders: RecordersHost,
     screen: ScreenHost,
     midi: MidiHost,
     held_ports: HeldPorts,
@@ -195,8 +216,12 @@ impl PageNet {
             connections: PageConnections::new(host.connections()),
             bluetooth: host.bluetooth(),
             codecs: host.codecs(),
+            ffmpeg: host.ffmpeg(),
+            emulators: host.emulators(),
+            live2d: host.live2d(),
             deck: host.deck(),
             file_access: PageFiles(host.file_access()),
+            recorders: host.recorders(),
             screen: host.screen(),
             midi: host.midi(),
             held_ports: host.held_ports(),
@@ -293,6 +318,12 @@ impl Net for PageNet {
             && let Some(n) = s.strip_prefix("display#")
         {
             return self.audio.create(kind, &Value::Opaque(format!("handle:video#{n}")));
+        }
+        // A stream by its handle (an emulator's).
+        if let Value::Str(s) = arg
+            && s.starts_with("handle:")
+        {
+            return self.audio.create(kind, &Value::Opaque(s.clone()));
         }
         self.audio.create(kind, arg)
     }
@@ -921,6 +952,118 @@ impl Net for PageNet {
     }
     fn deck_done(&mut self, ticket: Ticket) -> Option<Result<(), String>> {
         self.deck.done(ticket)
+    }
+
+    // FFmpeg.
+
+    fn ffmpeg_load(&mut self) -> u32 {
+        self.ffmpeg.load()
+    }
+    fn ffmpeg_downloaded(&mut self, ff: u32) -> f64 {
+        self.ffmpeg.downloaded(ff)
+    }
+    fn ffmpeg_terminate(&mut self, ff: u32) {
+        self.ffmpeg.terminate(ff);
+    }
+    fn ffmpeg_write(&mut self, ff: u32, name: &str, data: &Media) -> Result<(), String> {
+        self.ffmpeg.write(ff, name, data);
+        Ok(())
+    }
+    fn ffmpeg_exec(&mut self, ff: u32, args: &[String], made: &Made) -> Result<(), String> {
+        self.ffmpeg.exec(ff, args, made);
+        Ok(())
+    }
+    fn ffmpeg_list(&mut self, ff: u32, _path: &str) -> Result<Vec<(String, bool)>, String> {
+        Ok(self.ffmpeg.list(ff))
+    }
+    fn ffmpeg_read(&mut self, ff: u32, name: &str, mime: &str) -> Result<Value, String> {
+        self.ffmpeg.read(ff, name, mime)
+    }
+    fn ffmpeg_delete(&mut self, ff: u32, name: &str) -> Result<(), String> {
+        self.ffmpeg.delete(ff, name);
+        Ok(())
+    }
+    fn ffmpeg_zip(&mut self, files: &[(String, Value)]) -> Option<Value> {
+        Some(self.ffmpeg.zip(files))
+    }
+    fn ffmpeg_answer(&mut self, ff: u32) -> Option<FfmpegAnswer> {
+        self.ffmpeg.answer(ff)
+    }
+    fn ffmpeg_progress(&mut self) -> Vec<f64> {
+        self.ffmpeg.progress()
+    }
+    fn media_open(&mut self, source: &Value, whole: bool) -> Option<Ticket> {
+        Some(self.ffmpeg.open(source, whole))
+    }
+    fn media_opened(&mut self, ticket: Ticket) -> Option<Result<Media, String>> {
+        self.ffmpeg.opened(ticket)
+    }
+
+    // Emulators. The app tears each down itself, on Stop and with its node (`emulator_teardown`).
+
+    fn emulator(&mut self, node: &str) -> Option<Emulator> {
+        self.emulators.surface(node)
+    }
+    fn emulator_call(&mut self, node: &str, what: &str) {
+        self.emulators.call(node, what);
+    }
+    fn emulator_input(&mut self, node: &str, seat: u32, index: u32, value: f64) {
+        self.emulators.input(node, seat, index, value);
+    }
+    fn emulator_canvas(&mut self, node: &str) -> Option<(Value, f64, f64)> {
+        self.emulators.canvas(node)
+    }
+    fn emulator_audio(&mut self, node: &str) -> Option<String> {
+        self.emulators.audio(node)
+    }
+
+    // Live2D.
+
+    fn live2d_ready(&mut self) -> Result<bool, String> {
+        self.live2d.ready()
+    }
+    fn live2d_view(&mut self, canvas: Option<CanvasId>, width: u32, height: u32) -> Result<u32, String> {
+        let view = self.live2d.view(width, height)?;
+        if let Some(c) = canvas {
+            self.gfx.replace(c, &self.live2d.canvas(view));
+        }
+        Ok(view)
+    }
+    fn live2d_load(&mut self, view: u32, files: ModelFiles) -> Ticket {
+        self.live2d.load(view, &files)
+    }
+    fn live2d_loaded(&mut self, ticket: Ticket) -> Option<Result<Live2DInfo, String>> {
+        self.live2d.loaded(ticket)
+    }
+    fn live2d_forget(&mut self, ticket: Ticket) {
+        self.live2d.forget(ticket);
+    }
+    /// The page's view has the model already: a load no longer wanted never sets one.
+    fn live2d_use(&mut self, _view: u32, _ticket: Ticket) {}
+    fn live2d_play(&mut self, view: u32, group: &str, index: Option<u32>) -> bool {
+        self.live2d.play(view, group, index)
+    }
+    fn live2d_expression(&mut self, view: u32, name: Option<&str>) {
+        self.live2d.expression(view, name);
+    }
+    fn live2d_frame(&mut self, view: u32, dt: f64, drive: &Live2DDrive<'_>) {
+        self.live2d.frame(view, dt, drive);
+    }
+    fn live2d_unload(&mut self, view: u32) {
+        self.live2d.unload(view);
+    }
+    fn live2d_dispose(&mut self, view: u32) {
+        self.live2d.dispose(view);
+    }
+
+    // Recording.
+
+    fn holds_takes(&self) -> bool {
+        true
+    }
+    fn take_frame(&mut self, node: &str, frame: &TakeFrame<'_>) -> Result<TakeNow, String> {
+        let canvas = frame.video.as_ref().and_then(|v| v.canvas).map_or(JsValue::NULL, |c| self.gfx.element(c));
+        self.recorders.frame(node, frame, &canvas)
     }
 
     // Files and a shared screen.

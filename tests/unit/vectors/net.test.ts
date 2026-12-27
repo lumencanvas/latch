@@ -33,6 +33,7 @@ import { __resetHandleClaimForTest } from '@/services/output/handleDrag'
 import { clearAllOverrides } from '@/engine/overrides'
 import { __resetStoreForTest } from '@/services/data/store'
 import { __resetDecksForTest } from '@/services/hardware/streamDeck'
+import type { VectorRecorder } from '../../helpers/vectorRecorder'
 import { setSaveFile } from '@/services/capture/recorder'
 import { __clearSongCacheForTest } from '@/registry/connectivity/midi-file-player/node'
 import { __resetFileAccessForTest } from '@/services/files/fileAccess'
@@ -311,7 +312,7 @@ vi.mock('bellowsjs/bellows.wasm?url', async () => {
 await import('@/stores/bindings')
 await import('@/composables/useFlowHistory')
 
-const recorder = (globalThis as { __latchVectors?: { wants(id: string): boolean } }).__latchVectors
+const recorder = (globalThis as { __latchVectors?: Pick<VectorRecorder, 'wants' | 'startedAt'> }).__latchVectors
 
 const VECTORS: Record<string, NodeVectors> = Object.fromEntries(
   Object.entries(import.meta.glob<{ default: NodeVectors }>('/src/renderer/registry/**/node.vectors.ts', { eager: true })).map(
@@ -476,7 +477,7 @@ describe.skipIf(!recorder)('network stories', () => {
   })
   afterAll(() => restoreBlobs())
   beforeAll(async () => {
-    await (await import('@/registry/characters/live2d/node')).loadLive2D()
+    await (await import('@/registry/characters/live2d/renderer')).loadLive2D()
   })
   // Downloads: the fake's, which logs each file.
   setSaveFile((blob, name) => fake.saveFile(blob, name))
@@ -555,7 +556,7 @@ describe.skipIf(!recorder)('network stories', () => {
       fake.bleOn()
       fake.hidOn()
       BleAdapter.resetForTest()
-      epoch += 10_000_000
+      epoch = recorder?.startedAt(id, 10_000_000) ?? epoch + 10_000_000
       vi.useFakeTimers({ toFake: VECTORS[id].intervals ? ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] : ['setTimeout', 'clearTimeout'] })
       let timersAt: number | undefined
       const files = FILE_NODES.has(id)

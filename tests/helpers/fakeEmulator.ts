@@ -20,6 +20,12 @@ import type { NetCall, NetEvent } from './vectorFormat'
 const HANDLE = Symbol.for('latch.handle')
 const NAME = 'emulator#1'
 
+/** Its sound: an object of a class, as the browser's is. */
+class FakeStream {
+  readonly [HANDLE] = NAME
+  getAudioTracks = (): object[] => [{}]
+}
+
 export class FakeEmulators {
   /** The story's node, which a story's emulator registers for (net.test.ts says which). */
   node = ''
@@ -70,7 +76,7 @@ export class FakeEmulators {
       this.canvas = e.emuCanvas && Object.assign({ width: e.emuCanvas[0], height: e.emuCanvas[1] }, { [HANDLE]: NAME })
       if (this.canvas) drawnAsThemselves.add(this.canvas)
     } else if ('emuAudio' in e) {
-      this.audio = e.emuAudio ? ({ getAudioTracks: () => [{}], [HANDLE]: NAME } as unknown as MediaStream) : null
+      this.audio = e.emuAudio ? (new FakeStream() as unknown as MediaStream) : null
     } else return false
     this.made(e)
     return true

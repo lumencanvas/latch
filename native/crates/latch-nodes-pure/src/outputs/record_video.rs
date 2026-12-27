@@ -3,6 +3,9 @@
 //! ([`Net::record_start`]), or as a PNG sequence zipped as it's taken ([`Net::record_png`], then
 //! FFmpeg's stored zip, [`stored_zip`]).
 //!
+//! In a browser the app holds the takes, its buttons working whether the flow plays or not, and the
+//! node gives it each frame ([`Net::take_frame`]). Alone, the rest of this is the node's:
+//!
 //! A take's file comes as a later frame begins (or at once for the Stop button, which waits for
 //! it), then is named, kept, and saved when Auto-download is on. What the app keeps per node
 //! (`recordVideoState`) is this module's, so a take finishing after its node is gone (Stop, or
@@ -16,7 +19,7 @@ use std::sync::Arc;
 use latch_core::canvas::{CanvasId, Op};
 use latch_core::clock::Clock;
 use latch_core::gfx::effect_source;
-use latch_core::net::{Net, RecordAsk, Ticket};
+use latch_core::net::{Net, RecordAsk, TakeFrame, TakePicture, Ticket};
 use latch_core::registry::Ported;
 use latch_core::shared::Shared;
 use latch_core::{Ctx, Node, NodeError, Outputs, TimeZone};
@@ -111,6 +114,14 @@ struct Wait {
 impl Recorders {
     fn zone(&self) -> TimeZone {
         self.zone.clone().unwrap_or_else(TimeZone::utc)
+    }
+
+    fn state(&mut self, id: &str) -> &mut State {
+        if !self.states.contains_key(id) {
+            let s = self.fresh();
+            self.states.insert(id.to_owned(), s);
+        }
+        self.states.get_mut(id).expect("made")
     }
 
     fn fresh(&mut self) -> State {
@@ -369,6 +380,25 @@ fn blit(g: &mut dyn latch_core::gfx::Gfx, s: &mut State, canvas: CanvasId, textu
     g.canvas_draw(canvas, &ops);
 }
 
+/// The wired texture copied to the node's canvas (as it was last, if it can't be drawn); none
+/// without one.
+fn wired_canvas(net: &mut dyn Net, id: &str, s: &mut State, texture: &Value) -> Option<CanvasId> {
+    if !texture.truthy() {
+        return None;
+    }
+    if let Some(g) = net.gfx()
+        && let Some((tex, ..)) = effect_source(g, id, texture)
+    {
+        if s.canvas.is_none() {
+            s.canvas = g.canvas_new(id);
+        }
+        if let Some(c) = s.canvas {
+            blit(g, s, c, &tex);
+        }
+    }
+    s.canvas
+}
+
 impl Node for RecordVideo {
     fn run(&mut self, ctx: &mut Ctx<'_>) -> Result<Outputs, NodeError> {
         let id = ctx.node_id.to_owned();
@@ -392,17 +422,29 @@ impl Node for RecordVideo {
         let (Some(net), Some(clock)) = (net, clock) else {
             return Err(NodeError::new("record-video runs with a host"));
         };
+        if net.holds_takes() {
+            let video = TakePicture {
+                canvas: wired_canvas(net, &id, module.state(&id), &texture),
+                fps: set.fps,
+                format: (if set.png { "png" } else { "auto" }).into(),
+                sound: set.sound,
+                quality: set.quality,
+                file_name: name,
+                auto_download: auto,
+            };
+            let frame = TakeFrame { record, stop, audio: &audio_in, controls: &controls, video: Some(video) };
+            let take = net.take_frame(&id, &frame).map_err(NodeError::new)?;
+            let mut out = take.outputs();
+            out.insert("take".into(), take.take);
+            return Ok(out);
+        }
         module.zone = Some(clock.time_zone().clone());
         // What landed since: each file's continuation, before anything reads the state.
         module.settle(net);
 
         // The buttons (actions), which run before the frame, on the frame's controls.
         if record_pressed && module.states.get(&id).is_none_or(|s| s.take.is_none()) {
-            if !module.states.contains_key(&id) {
-                let s = module.fresh();
-                module.states.insert(id.clone(), s);
-            }
-            let s = module.states.get_mut(&id).expect("made");
+            let s = module.state(&id);
             let last = s.controls.clone();
             let (l, g) = (last.as_ref(), Some(&controls));
             let set = Settings {
@@ -433,37 +475,18 @@ impl Node for RecordVideo {
             net.save_file(&name, &file.bytes);
         }
 
-        if !module.states.contains_key(&id) {
-            let s = module.fresh();
-            module.states.insert(id.clone(), s);
-        }
-        let s = module.states.get_mut(&id).expect("made");
+        let s = module.state(&id);
         s.controls = Some(controls);
         // `sourceCanvas`: the wired texture copied into the node's canvas, or the latest output
         // (none natively).
-        let canvas = if texture.truthy() {
-            match net.gfx().and_then(|g| effect_source(g, &id, &texture).map(|(t, ..)| t)) {
-                None => s.canvas,
-                Some(tex) => {
-                    let g = net.gfx().expect("had one");
-                    if s.canvas.is_none() {
-                        s.canvas = g.canvas_new(&id);
-                    }
-                    if let Some(c) = s.canvas {
-                        blit(g, s, c, &tex);
-                    }
-                    s.canvas
-                }
-            }
-        } else {
-            None
-        };
+        let canvas = wired_canvas(net, &id, s, &texture);
 
         if record {
             RecordVideo::start(s, &set, canvas, &audio_in, net, &mut *clock);
         }
         let life = s.life;
         let mut stopped: Option<Take> = None;
+        let mut encoding = None;
         if let (Some(take), Some(canvas)) = (s.take.as_mut(), canvas)
             && let Kind::Png(png) = &mut take.kind
         {
@@ -474,7 +497,7 @@ impl Node for RecordVideo {
                     png.frames += 1;
                     let ticket = net.record_png(canvas, s.size.0, s.size.1);
                     png.busy = Some((ticket, format!("frame-{:05}.png", png.frames)));
-                    module.asked.push_back(ticket);
+                    encoding = Some(ticket);
                 }
                 take.next_frame_at = js_max(now, take.next_frame_at) + 1000.0 / js_max(1.0, js_min(60.0, set.fps));
             }
@@ -482,6 +505,7 @@ impl Node for RecordVideo {
                 stopped = s.take.take();
             }
         }
+        module.asked.extend(encoding);
         if let Some(take) = stopped {
             module.finish(
                 &id,

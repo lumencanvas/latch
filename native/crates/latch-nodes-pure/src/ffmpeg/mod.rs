@@ -17,7 +17,7 @@
 
 use indexmap::IndexMap;
 use latch_core::TimeZone;
-use latch_core::net::{Fetched, Net, Request, Ticket};
+use latch_core::net::{Fetched, Made, Media, Net, Request, Ticket, page_file};
 use latch_core::registry::Ported;
 use latch_core::shared::Shared;
 use latch_core::{Ctx, Outputs};
@@ -78,6 +78,11 @@ pub fn ext_of(src: &Value) -> &'static str {
             return e;
         }
     }
+    if let Some((mime, name_ext)) = page_file(src)
+        && let Some(e) = MIME.iter().find(|(_, m)| *m == mime).map(|(e, _)| *e).or_else(|| known(name_ext))
+    {
+        return e;
+    }
     if let Value::Str(s) = src
         && let Some(e) = url_ext(s).as_deref().and_then(known)
     {
@@ -104,7 +109,7 @@ pub fn is_source(v: &Value) -> bool {
     match v {
         Value::Str(s) => !s.is_empty(),
         Value::Blob(_) | Value::Bytes(_) | Value::F32(_) => true,
-        _ => false,
+        _ => page_file(v).is_some(),
     }
 }
 
@@ -123,6 +128,16 @@ pub enum Output {
     File(String),
     Frames(&'static str),
     None,
+}
+
+impl Output {
+    fn made(&self) -> Made {
+        match self {
+            Output::File(name) => Made::File(name.clone()),
+            Output::Frames(ext) => Made::Matching(format!(r"^f\d{{5}}\.{ext}$")),
+            Output::None => Made::Nothing,
+        }
+    }
 }
 
 /// `new RegExp(`^f\\d{5}\\.${format}$`)`: a frame's name.
@@ -161,16 +176,16 @@ impl Plan {
 }
 
 /// A plan's `args(files)`.
-pub type ArgsOf = Box<dyn Fn(&[(String, Vec<u8>)]) -> Vec<String> + Send>;
+pub type ArgsOf = Box<dyn Fn(&[(String, Media)]) -> Vec<String> + Send>;
 
 /// What was read of a sequence's source: each item of a list in turn, or the one source.
 pub enum Read {
-    List(Vec<Vec<u8>>),
+    List(Vec<Media>),
     One(Vec<u8>),
 }
 
 /// A sequence's files, named for FFmpeg, from what was read of it, in the frame clock's locale.
-pub type Assemble = fn(Read, &str) -> Result<Vec<(String, Vec<u8>)>, String>;
+pub type Assemble = fn(Read, &str) -> Result<Vec<(String, Media)>, String>;
 
 /// What a node can run on, and what Run says when it's given something else.
 pub struct Accept {
@@ -207,17 +222,44 @@ struct Load {
 /// or running on an FFmpeg.
 enum Stage {
     Queued,
-    Fetching(Ticket),
+    Reading(Reading),
     /// A sequence's list, read an item at a time: the next item, what was read, and the fetch of
-    /// the item being read, if it's a URL.
+    /// the item being read, if the host reads it.
     Listing {
         at: usize,
-        images: Vec<Vec<u8>>,
+        images: Vec<Media>,
         total: usize,
-        fetching: Option<Ticket>,
+        reading: Option<Reading>,
     },
     Loading(usize),
     Running(u32),
+}
+
+/// A source being read by the host: a URL fetched, or anything by the page (`toBytes`).
+#[derive(Clone, Copy)]
+enum Reading {
+    Fetched(Ticket),
+    Opened(Ticket),
+}
+
+impl Reading {
+    /// `source` asked for, or its bytes when they're here. `whole`: the node reads them itself.
+    fn start(source: &Value, whole: bool, net: &mut dyn Net) -> Result<Reading, Media> {
+        if let Some(t) = net.media_open(source, whole) {
+            return Ok(Reading::Opened(t));
+        }
+        match source {
+            Value::Str(url) => Ok(Reading::Fetched(net.fetch(request(url)))),
+            _ => Err(Media::Bytes(bytes_of(source).unwrap_or_default())),
+        }
+    }
+
+    fn answer(self, net: &mut dyn Net) -> Option<Result<Media, String>> {
+        match self {
+            Reading::Fetched(t) => net.fetched(t).map(|f| fetched_bytes(f).map(Media::Bytes)),
+            Reading::Opened(t) => net.media_opened(t),
+        }
+    }
 }
 
 /// A source's bytes when they're here (`toBytes` of a Blob or bytes); `None` for a URL.
@@ -242,11 +284,11 @@ fn fetched_bytes(f: Fetched) -> Result<Vec<u8>, String> {
 }
 
 /// `toBytes`' limit on what it read.
-fn checked(bytes: Vec<u8>) -> Result<Vec<u8>, String> {
-    if bytes.len() > MAX_INPUT_BYTES {
+fn checked(file: Media) -> Result<Media, String> {
+    if file.size() > MAX_INPUT_BYTES {
         return Err(format!("files over {} MB are too big for FFmpeg here", MAX_INPUT_BYTES / 1024 / 1024));
     }
-    Ok(bytes)
+    Ok(file)
 }
 
 struct Job {
@@ -262,15 +304,16 @@ struct Job {
     cancelled: bool,
     running: bool,
     stage: Stage,
-    files: Vec<(String, Vec<u8>)>,
+    files: Vec<(String, Media)>,
     written: Vec<String>,
 }
 
 /// `JobResult`.
 struct JobResult {
-    data: Option<Vec<u8>>,
-    /// Every frame the job wrote, in name order.
-    files: Option<Vec<(String, Vec<u8>)>>,
+    /// The file it wrote, as a Blob.
+    data: Option<Value>,
+    /// Every frame it wrote, in name order.
+    files: Option<Vec<(String, Value)>>,
     log: Vec<String>,
 }
 
@@ -499,6 +542,11 @@ impl Ffmpeg {
     /// what those led to).
     pub(crate) fn pump(&mut self, net: &mut dyn Net) {
         self.settle(net, false);
+        if self.status.state == EngineState::Downloading
+            && let Some(l) = self.engine
+        {
+            self.status.progress = net.ffmpeg_downloaded(self.loads[l].ff);
+        }
         for p in net.ffmpeg_progress() {
             if let Some(j) = self.on_progress {
                 self.progress_of(j, js_max(0.0, js_min(1.0, p)));
@@ -553,22 +601,22 @@ impl Ffmpeg {
                 // `inputs()`: a sequence's list read an item at a time, or the source's bytes
                 // (`toBytes`, always a fresh copy).
                 if job.plan.sequence.is_some() && matches!(job.source, Value::Array(_)) {
-                    job.stage = Stage::Listing { at: 0, images: Vec::new(), total: 0, fetching: None };
+                    job.stage = Stage::Listing { at: 0, images: Vec::new(), total: 0, reading: None };
                     return true;
                 }
-                match (&job.source, bytes_of(&job.source)) {
-                    (Value::Str(url), _) => job.stage = Stage::Fetching(net.fetch(request(url))),
-                    (_, bytes) => self.read(Ok(bytes.unwrap_or_default()), net),
+                match Reading::start(&job.source, job.plan.sequence.is_some(), net) {
+                    Ok(reading) => job.stage = Stage::Reading(reading),
+                    Err(here) => self.read(Ok(here), net),
                 }
                 true
             }
-            Stage::Fetching(_) if !fetches => false,
-            Stage::Fetching(t) => {
-                let Some(f) = net.fetched(t) else { return false };
-                self.read(fetched_bytes(f), net);
+            Stage::Reading(_) if !fetches => false,
+            Stage::Reading(r) => {
+                let Some(file) = r.answer(net) else { return false };
+                self.read(file, net);
                 true
             }
-            Stage::Listing { fetching: Some(_), .. } if !fetches => false,
+            Stage::Listing { reading: Some(_), .. } if !fetches => false,
             Stage::Listing { .. } => self.list(net),
             Stage::Loading(l) => match self.loads[l].outcome.clone() {
                 None => false,
@@ -594,11 +642,12 @@ impl Ffmpeg {
     }
 
     /// The source read: the plan's input (or the sequence made of it).
-    fn read(&mut self, bytes: Result<Vec<u8>, String>, net: &mut dyn Net) {
+    fn read(&mut self, file: Result<Media, String>, net: &mut dyn Net) {
         let job = self.jobs.front().expect("the first job");
-        let files = bytes.and_then(checked).and_then(|b| match job.plan.sequence {
-            Some(assemble) => assemble(Read::One(b), &self.locale),
-            None => Ok(vec![(job.plan.input.clone(), b)]),
+        let files = file.and_then(checked).and_then(|f| match (job.plan.sequence, f) {
+            // Asked for whole.
+            (Some(assemble), Media::Bytes(b)) => assemble(Read::One(b), &self.locale),
+            (_, f) => Ok(vec![(job.plan.input.clone(), f)]),
         });
         self.inputs_ready(files, net);
     }
@@ -610,7 +659,7 @@ impl Ffmpeg {
         let job = self.jobs.front_mut().expect("the first job");
         let Value::Array(items) = job.source.clone() else { unreachable!("a list's stage") };
         let assemble = job.plan.sequence.expect("a sequence");
-        let Stage::Listing { mut at, mut images, mut total, mut fetching } =
+        let Stage::Listing { mut at, mut images, mut total, mut reading } =
             std::mem::replace(&mut job.stage, Stage::Queued)
         else {
             unreachable!("listing")
@@ -621,27 +670,28 @@ impl Ffmpeg {
             if !is_source(item) {
                 break Err("every item in the list must be an image (a URL or a file)".into());
             }
-            let read = match (item, fetching.take()) {
-                (Value::Str(url), None) => {
-                    let t = net.fetch(request(url));
-                    self.jobs.front_mut().expect("the first job").stage =
-                        Stage::Listing { at, images, total, fetching: Some(t) };
-                    return true;
-                }
-                (_, Some(t)) => match net.fetched(t) {
-                    Some(f) => fetched_bytes(f),
+            let read = match reading.take() {
+                None => match Reading::start(item, false, net) {
+                    Err(here) => Ok(here),
+                    Ok(r) => {
+                        self.jobs.front_mut().expect("the first job").stage =
+                            Stage::Listing { at, images, total, reading: Some(r) };
+                        return true;
+                    }
+                },
+                Some(r) => match r.answer(net) {
+                    Some(file) => file,
                     None => {
                         self.jobs.front_mut().expect("the first job").stage =
-                            Stage::Listing { at, images, total, fetching: Some(t) };
+                            Stage::Listing { at, images, total, reading: Some(r) };
                         return moved;
                     }
                 },
-                (_, None) => Ok(bytes_of(item).unwrap_or_default()),
             };
             match read.and_then(checked) {
                 Err(e) => break Err(e),
                 Ok(b) => {
-                    total += b.len();
+                    total += b.size();
                     if total > MAX_INPUT_BYTES {
                         break Err(TOO_BIG.into());
                     }
@@ -656,7 +706,7 @@ impl Ffmpeg {
     }
 
     /// `await inputs()` came to these files: on to the engine, unless the job was cancelled.
-    fn inputs_ready(&mut self, files: Result<Vec<(String, Vec<u8>)>, String>, net: &mut dyn Net) {
+    fn inputs_ready(&mut self, files: Result<Vec<(String, Media)>, String>, net: &mut dyn Net) {
         let job = self.jobs.front_mut().expect("the first job");
         match files {
             Err(e) => self.finish(Err(e), net),
@@ -686,7 +736,7 @@ impl Ffmpeg {
             Some(of) => of(&job.files),
             None => job.plan.args.clone(),
         };
-        match net.ffmpeg_exec(ff, &args) {
+        match net.ffmpeg_exec(ff, &args, &job.plan.output.made()) {
             Ok(()) => job.stage = Stage::Running(ff),
             Err(e) => {
                 let cancelled = job.cancelled;
@@ -722,9 +772,10 @@ impl Ffmpeg {
             if e.is_empty() { format!("FFmpeg made no output (exit {})", number_to_string(code)) } else { e }
         };
         let job = self.jobs.front_mut().expect("the first job");
+        let mime = job.plan.ext.map_or("", mime_for);
         let result = match &job.plan.output {
             Output::None => Ok(JobResult { data: None, files: None, log: self.log.clone() }),
-            Output::File(name) => match net.ffmpeg_read(ff, name) {
+            Output::File(name) => match net.ffmpeg_read(ff, name, mime) {
                 Ok(d) => {
                     job.written.push(name.clone());
                     Ok(JobResult { data: Some(d), files: None, log: self.log.clone() })
@@ -742,7 +793,7 @@ impl Ffmpeg {
                 job.written.extend(names.iter().cloned());
                 let mut files = Vec::new();
                 for name in names {
-                    let data = net.ffmpeg_read(ff, &name)?;
+                    let data = net.ffmpeg_read(ff, &name, mime)?;
                     files.push((name, data));
                 }
                 if files.is_empty() {
@@ -780,18 +831,19 @@ impl Ffmpeg {
             Ok((r, info)) => {
                 let mut frames = None;
                 let blob = match (r.files, r.data, job.plan.ext) {
-                    (Some(files), _, Some(ext)) => {
-                        let mime = mime_for(ext);
-                        let blobs: Vec<Value> = files.iter().map(|(_, d)| Value::blob(mime, d.clone())).collect();
-                        let urls: Vec<String> = blobs.iter().map(|b| net.object_url(b)).collect();
+                    (Some(files), _, Some(_)) => {
+                        let urls: Vec<String> = files.iter().map(|(_, b)| net.object_url(b)).collect();
                         let list = Value::array(urls.iter().map(|u| Value::from(u.as_str())).collect());
                         let set = FrameSet { urls, list };
                         set_frames(s, set.clone(), job.place.is_some(), net);
                         frames = Some(set);
-                        let mut now = || net.ffmpeg_date_between_frames();
-                        Some(Value::blob("application/zip", stored_zip(&files, &mut now, &self.zone)))
+                        Some(net.ffmpeg_zip(&files).unwrap_or_else(|| {
+                            let bytes: Vec<(&str, &[u8])> = files.iter().map(|(n, b)| (n.as_str(), blob(b))).collect();
+                            let mut now = || net.ffmpeg_date_between_frames();
+                            Value::blob("application/zip", stored_zip(&bytes, &mut now, &self.zone))
+                        }))
                     }
-                    (None, Some(d), Some(ext)) => Some(Value::blob(mime_for(ext), d)),
+                    (None, Some(d), Some(_)) => Some(d),
                     _ => None,
                 };
                 if let Some(b) = &blob {
@@ -981,6 +1033,11 @@ impl Shared for Ffmpeg {
         net.ffmpeg_frame_start();
     }
 
+    /// What arrived is taken up as it comes: a job goes on between frames, as the page's does.
+    fn between_frames(&mut self, net: &mut dyn Net, _now_ms: f64) {
+        self.pump(net);
+    }
+
     /// Stop: every node's state disposed (the engine stays, and the results kept by place).
     fn dispose_all(&mut self, net: &mut dyn Net) {
         for id in self.states.keys().cloned().collect::<Vec<_>>() {
@@ -1042,10 +1099,19 @@ pub fn run(
     Ok(Ran { out, info, frames })
 }
 
+/// A Blob's bytes.
+fn blob(v: &Value) -> &[u8] {
+    if let Value::Blob(b) = v { &b.bytes } else { &[] }
+}
+
 /// `storedZip(files)`: the files as they are (they're PNG or JPEG already), as fflate's `Zip` of
 /// `ZipPassThrough`s writes them: each local header (with a data descriptor after the data), then
 /// the central directory. Each header's time is `Date.now()` as fflate reads it, in local time.
-pub fn stored_zip(files: &[(String, Vec<u8>)], now: &mut dyn FnMut() -> f64, zone: &TimeZone) -> Vec<u8> {
+pub fn stored_zip<N: AsRef<str>, D: AsRef<[u8]>>(
+    files: &[(N, D)],
+    now: &mut dyn FnMut() -> f64,
+    zone: &TimeZone,
+) -> Vec<u8> {
     let u32le = |o: &mut Vec<u8>, v: u32| o.extend_from_slice(&v.to_le_bytes());
     let u16le = |o: &mut Vec<u8>, v: usize| o.extend_from_slice(&(v as u16).to_le_bytes());
     // `fl != filename.length`: a name with more UTF-8 bytes than UTF-16 units isn't ASCII.
@@ -1064,6 +1130,7 @@ pub fn stored_zip(files: &[(String, Vec<u8>)], now: &mut dyn FnMut() -> f64, zon
     let mut out = Vec::new();
     let mut entries = Vec::new();
     for (name, data) in files {
+        let (name, data) = (name.as_ref(), data.as_ref());
         let offset = out.len();
         u32le(&mut out, 0x0403_4B50);
         out.extend_from_slice(&[20, 0, 8, if utf8(name) { 8 } else { 0 }, 0, 0]);

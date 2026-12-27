@@ -4,6 +4,9 @@
 //! `latch-pcm-tap` worklet), its blocks joined and written as bellows' `encodeWav` does
 //! ([`latch_core::wav::encode16`]).
 //!
+//! In a browser the app holds the takes, its buttons working whether the flow plays or not, and the
+//! node gives it each frame ([`Net::take_frame`]). Alone, the rest of this is the node's:
+//!
 //! What the app keeps per node (`recordAudioState`) is this module's, so a take that Stop or a
 //! deletion ends still lands and saves, as the app's does. A compressed file comes as a later frame
 //! begins (at once for the Stop button, which waits for it); a WAV once its tap's last block
@@ -14,7 +17,7 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 
 use latch_core::clock::Clock;
-use latch_core::net::{Net, RecordAsk, Ticket};
+use latch_core::net::{Net, RecordAsk, TakeFrame, Ticket};
 use latch_core::registry::Ported;
 use latch_core::shared::Shared;
 use latch_core::{Ctx, Node, NodeError, Outputs, TimeZone};
@@ -458,6 +461,10 @@ impl Node for RecordAudio {
         let (Some(net), Some(clock)) = (net, clock) else {
             return Err(NodeError::new("record-audio runs with a host"));
         };
+        if net.holds_takes() {
+            let frame = TakeFrame { record, stop, audio: &audio_in, controls: &controls, video: None };
+            return net.take_frame(&id, &frame).map(|t| t.outputs()).map_err(NodeError::new);
+        }
         module.zone = Some(clock.time_zone().clone());
         // What came since the last frame, before anything reads the state.
         module.settle(net, &mut |n: &mut dyn Net| n.record_date_between_frames());

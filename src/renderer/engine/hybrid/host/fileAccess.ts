@@ -3,6 +3,7 @@
  * them, picked with the nodes' buttons whether the flow plays or not.
  */
 import { canSaveInPlace, latestSave, openedFile, preloadFileAccess, reloadFile, rememberSave, saveTarget, saveTo, toBlob, type OpenedFile, type SaveFormat } from '@/services/files/fileAccess'
+import { messageOf } from './messages'
 import { Tickets } from './tickets'
 
 export class FileAccessHost {
@@ -39,7 +40,7 @@ export class FileAccessHost {
       return saveTo(node, toBlob(latest?.data, latest?.format ?? 'auto'), latest?.fileName ?? fileName)
     }
     const before = this.writes.get(node)
-    const wrote = (before ? before.then(write) : write()).then(() => ({}), (e: unknown) => ({ failed: String((e as Error)?.message ?? e) }))
+    const wrote = (before ? before.then(write) : write()).then(() => ({}), (e: unknown) => ({ failed: messageOf(e) }))
     this.writes.set(node, wrote)
     void wrote.then(() => {
       if (this.writes.get(node) === wrote) this.writes.delete(node)

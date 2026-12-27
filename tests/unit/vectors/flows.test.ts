@@ -492,7 +492,7 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
   afterAll(() => restoreBlobs())
   l2dHold.live2d = new FakeLive2D(() => {})
   beforeAll(async () => {
-    await (await import('@/registry/characters/live2d/node')).loadLive2D()
+    await (await import('@/registry/characters/live2d/renderer')).loadLive2D()
   })
   // A 640 × 480 camera, which the native replay's host has too when nothing is scripted.
   let cameras = new FakeCameras(() => {})

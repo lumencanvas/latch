@@ -1,6 +1,6 @@
 //! Reading what the page's host answers with: plain objects and arrays of numbers and strings.
 
-use js_sys::{Array, Reflect};
+use js_sys::{Array, Object, Reflect};
 use wasm_bindgen::JsValue;
 
 pub fn get(o: &JsValue, k: &str) -> JsValue {
@@ -41,4 +41,13 @@ pub fn message(e: &JsValue) -> String {
         Some(m) => m,
         None => e.as_string().unwrap_or_else(|| format!("{e:?}")),
     }
+}
+
+/// A plain object of these fields.
+pub fn object<const N: usize>(fields: [(&str, JsValue); N]) -> JsValue {
+    let o = Object::new();
+    for (k, v) in fields {
+        let _ = Reflect::set(&o, &k.into(), &v);
+    }
+    o.into()
 }

@@ -572,7 +572,7 @@ describe.skipIf(!recorder)('vector grid', () => {
   })
   afterAll(() => restoreBlobs())
   beforeAll(async () => {
-    await (await import('@/registry/characters/live2d/node')).loadLive2D()
+    await (await import('@/registry/characters/live2d/renderer')).loadLive2D()
   })
   fake.audio.install()
   vi.stubGlobal('WebSocket', fake.WebSocket)

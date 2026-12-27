@@ -13,18 +13,22 @@ import { CodecsHost } from './codecs'
 import { ConnectionsHost } from './connections'
 import { CvHost } from './cv'
 import { DeckHost } from './deck'
+import { EmulatorsHost } from './emulators'
 import { FetchHost } from './fetch'
+import { FfmpegHost } from './ffmpeg'
 import { FileAccessHost } from './fileAccess'
 import { FilesHost } from './files'
 import { GfxHost } from './gfx'
 import { HeldPorts } from './heldPorts'
 import { InputHost } from './input'
 import { kindOf } from './kinds'
+import { Live2dHost } from './live2d'
 import { MediaPipeHost } from './mediapipe'
+import { MidiHost } from './midi'
 import { OutputsHost } from './outputs'
 import { PageItself } from './page'
 import { PicturesHost } from './pictures'
-import { MidiHost } from './midi'
+import { RecordersHost } from './recorders'
 import { ScreenHost } from './screen'
 import { SerialHost } from './serial'
 import { SocketsHost } from './sockets'
@@ -42,12 +46,16 @@ export class PageHost {
   readonly bluetooth: BluetoothHost
   readonly midi = new MidiHost()
   readonly deck: DeckHost
+  readonly ffmpeg: FfmpegHost
   readonly heldPorts = new HeldPorts()
   readonly serial: SerialHost
   readonly sockets: SocketsHost
   readonly fetch = new FetchHost()
   readonly files = new FilesHost()
   readonly fileAccess = new FileAccessHost()
+  readonly emulators = new EmulatorsHost()
+  readonly live2d = new Live2dHost()
+  readonly recorders = new RecordersHost()
   readonly screen = new ScreenHost()
   readonly pictures = new PicturesHost()
   readonly video = new VideoHost()
@@ -71,6 +79,7 @@ export class PageHost {
     this.bluetooth = new BluetoothHost(arrived)
     this.codecs = new CodecsHost(arrived)
     this.deck = new DeckHost(arrived)
+    this.ffmpeg = new FfmpegHost(arrived)
     this.sockets = new SocketsHost(arrived)
     this.serial = new SerialHost(arrived, this.heldPorts)
     this.store = new StoreHost(flowInApp)

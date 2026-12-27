@@ -85,6 +85,48 @@ function resetEngine(): void {
   if (status.state !== 'error') status.state = 'idle'
 }
 
+/**
+ * A new FFmpeg, started: its core fetched, with `downloaded` told how far (0–1). `wanted` false on
+ * the way drops it ('cancelled').
+ */
+export async function startFfmpeg({ wanted, downloaded, log, progress }: {
+  wanted: () => boolean
+  downloaded: (fraction: number) => void
+  log: (line: string) => void
+  progress: (fraction: number) => void
+}): Promise<FFmpegLike> {
+  const { FFmpeg } = await import('@ffmpeg/ffmpeg')
+  const coreURL = await fetchCore('ffmpeg-core.js')
+  let wasmURL = ''
+  try {
+    wasmURL = await fetchCore('ffmpeg-core.wasm', (f) => { if (wanted()) downloaded(f) })
+    if (!wanted()) throw new Error('cancelled')
+    const ff = new FFmpeg()
+    ff.on('log', ({ message }) => log(message))
+    ff.on('progress', ({ progress: p }) => progress(Math.max(0, Math.min(1, p))))
+    try {
+      await ff.load({ coreURL, wasmURL })
+    } catch (e) {
+      ff.terminate()
+      if (!wanted()) throw new Error('cancelled', { cause: e })
+      // A copy that won't start is dropped from the cache, so the next try downloads afresh.
+      const cache = await openCache()
+      await cache?.delete(`${CORE_BASE}/ffmpeg-core.js`)
+      await cache?.delete(`${CORE_BASE}/ffmpeg-core.wasm`)
+      throw e
+    }
+    // Dropped while it loaded: this FFmpeg (its worker and ~32 MB of WebAssembly) belongs to nobody.
+    if (!wanted()) {
+      ff.terminate()
+      throw new Error('cancelled')
+    }
+    return ff
+  } finally {
+    URL.revokeObjectURL(coreURL) // the worker has them now, or they aren't needed
+    if (wasmURL) URL.revokeObjectURL(wasmURL)
+  }
+}
+
 /** The engine, loading it on first use. A reset while it loads (Stop, the last node deleted) drops the load. */
 export function loadEngine(): Promise<FFmpegLike> {
   if (engine) return engine
@@ -94,43 +136,20 @@ export function loadEngine(): Promise<FFmpegLike> {
   status.progress = 0
   status.error = null
   const loading: Promise<FFmpegLike> = (async () => {
-    const { FFmpeg } = await import('@ffmpeg/ffmpeg')
-    const coreURL = await fetchCore('ffmpeg-core.js')
-    let wasmURL = ''
-    try {
-      wasmURL = await fetchCore('ffmpeg-core.wasm', (f) => { if (!stale()) status.progress = f })
-      if (stale()) throw new Error('cancelled')
-      const ff = new FFmpeg()
-      ff.on('log', ({ message }) => {
-        log.push(message)
+    const ff = await startFfmpeg({
+      wanted: () => !stale(),
+      downloaded: (f) => { status.progress = f },
+      log: (line) => {
+        log.push(line)
         if (log.length > 400) log = log.slice(-200)
-      })
-      ff.on('progress', ({ progress }) => onProgress?.(Math.max(0, Math.min(1, progress))))
-      try {
-        await ff.load({ coreURL, wasmURL })
-      } catch (e) {
-        ff.terminate()
-        if (stale()) throw new Error('cancelled', { cause: e })
-        // A copy that won't start is dropped from the cache, so the next try downloads afresh.
-        const cache = await openCache()
-        await cache?.delete(`${CORE_BASE}/ffmpeg-core.js`)
-        await cache?.delete(`${CORE_BASE}/ffmpeg-core.wasm`)
-        throw e
-      }
-      // Reset while it loaded: this FFmpeg (its worker and ~32 MB of WebAssembly) belongs to nobody.
-      if (stale()) {
-        ff.terminate()
-        throw new Error('cancelled')
-      }
-      instance = ff
-      status.state = 'ready'
-      status.progress = 1
-      if (users.size === 0) resetEngine() // every FFmpeg node went while it loaded
-      return ff
-    } finally {
-      URL.revokeObjectURL(coreURL) // the worker has them now, or they aren't needed
-      if (wasmURL) URL.revokeObjectURL(wasmURL)
-    }
+      },
+      progress: (p) => onProgress?.(p),
+    })
+    instance = ff
+    status.state = 'ready'
+    status.progress = 1
+    if (users.size === 0) resetEngine() // every FFmpeg node went while it loaded
+    return ff
   })()
   engine = loading
   loading.catch((e) => {

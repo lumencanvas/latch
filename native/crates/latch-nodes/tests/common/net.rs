@@ -2182,11 +2182,12 @@ impl Net for RecordedNet {
         self.ffmpeg.terminate(&mut self.calls, ff);
     }
 
-    fn ffmpeg_write(&mut self, ff: u32, name: &str, data: &[u8]) -> Result<(), String> {
+    fn ffmpeg_write(&mut self, ff: u32, name: &str, data: &latch_core::net::Media) -> Result<(), String> {
+        let latch_core::net::Media::Bytes(data) = data else { unreachable!("no page here") };
         self.ffmpeg.write(&mut self.calls, ff, name, data)
     }
 
-    fn ffmpeg_exec(&mut self, ff: u32, args: &[String]) -> Result<(), String> {
+    fn ffmpeg_exec(&mut self, ff: u32, args: &[String], _made: &latch_core::net::Made) -> Result<(), String> {
         self.ffmpeg.exec(&mut self.calls, ff, args)
     }
 
@@ -2194,8 +2195,8 @@ impl Net for RecordedNet {
         self.ffmpeg.list(&mut self.calls, ff, path)
     }
 
-    fn ffmpeg_read(&mut self, ff: u32, name: &str) -> Result<Vec<u8>, String> {
-        self.ffmpeg.read(&mut self.calls, ff, name)
+    fn ffmpeg_read(&mut self, ff: u32, name: &str, mime: &str) -> Result<Value, String> {
+        self.ffmpeg.read(&mut self.calls, ff, name).map(|b| Value::blob(mime, b))
     }
 
     fn ffmpeg_delete(&mut self, ff: u32, name: &str) -> Result<(), String> {
