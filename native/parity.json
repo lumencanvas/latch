@@ -33,6 +33,8 @@
   "directional-light-3d": { "ulps": 4 },
   "easing": { "ulps": 4 },
   "environment-3d": { "ulps": 4 },
+  "expression": { "ulps": 4 },
+  "function": { "ulps": 4 },
   "group-3d": { "ulps": 4 },
   "heightfield-3d": { "ulps": 4 },
   "instances-3d": { "ulps": 4 },

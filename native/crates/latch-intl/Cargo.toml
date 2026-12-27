@@ -10,6 +10,9 @@ publish.workspace = true
 [dependencies]
 latch-value.workspace = true
 latch-core.workspace = true
+
+# Not for wasm32: a page has an Intl of its own.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 ryu-js.workspace = true
 serde_json.workspace = true
 # ICU4X, Unicode's own ICU in Rust, with its compiled CLDR data. icu_experimental holds the percent

@@ -231,7 +231,9 @@ impl Rig {
                 Some(Fetched::Response { status, .. }) if check && !ok(status) => {
                     Err(format!("{url} answered {}", number_to_string(status)))
                 }
-                Some(Fetched::Response { body, .. }) if check || files::is_zip(&body) => files::from_zip(&body, locale),
+                Some(Fetched::Response { body, .. }) if check || files::is_zip(&body) => {
+                    files::from_zip(&body, net, locale)
+                }
                 Some(Fetched::Response { .. }) => Err(NOT_A_ZIP.to_owned()),
                 Some(Fetched::Failed(m)) => Err(m),
                 Some(Fetched::TimedOut) => Err("The operation was aborted.".into()),

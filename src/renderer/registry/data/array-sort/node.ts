@@ -1,6 +1,7 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
+import { collators } from '@/services/data/intl'
 
 const definition: NodeDefinition = {
   id: 'array-sort',
@@ -41,8 +42,6 @@ const definition: NodeDefinition = {
   },
 }
 
-const plainCollator = new Intl.Collator()
-const naturalCollator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
 
 /** A finite number for a number / numeric string, else null. */
 function toSortNumber(v: unknown): number | null {
@@ -80,7 +79,7 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
       return sign * (x - y)
     }
   } else {
-    const collator = sortType === 'natural' ? naturalCollator : plainCollator
+    const collator = sortType === 'natural' ? collators.natural : collators.plain
     cmp = (a, b) => sign * collator.compare(String(a), String(b))
   }
   const sorted = [...array].sort(cmp)

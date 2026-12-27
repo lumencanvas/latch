@@ -2,6 +2,7 @@ import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
 import { defineNodeState } from '@/engine/nodeState'
+import { press, takePress } from '@/engine/nodePresses'
 import { TRIGGER } from '@/engine/trigger'
 import { ScheduleWake, describeNext, nextTime, parseTimes, type ScheduleDays, type ScheduleSpec } from '@/services/time/schedule'
 
@@ -13,15 +14,9 @@ interface ScheduleState {
   wake: ScheduleWake
 }
 
-/** Fire now presses waiting for the node's next frame. */
-const fireNow = new Set<string>()
-
 export const scheduleState = defineNodeState<ScheduleState>({
   label: 'schedule',
-  dispose: (st, nodeId) => {
-    st.wake.disarm()
-    fireNow.delete(nodeId)
-  },
+  dispose: (st) => st.wake.disarm(),
 })
 
 const DAYS = [
@@ -127,7 +122,7 @@ const executor = (ctx: ExecutionContext) => {
   const now = Date.now()
 
   // Fire first, with the time worked out before: a setting changing in the same frame must not lose it.
-  let fire = fireNow.delete(ctx.nodeId)
+  let fire = takePress(ctx.nodeId, 'fire')
   const due = enabled && st.nextAt !== null && now >= st.nextAt
   if (due) {
     fire = true
@@ -169,7 +164,7 @@ export default defineNode({
     fire: async (nodeId) => {
       const { useRuntimeStore } = await import('@/stores/runtime')
       if (!useRuntimeStore().isRunning) return 'Press Play first: Fire now sends Trigger while the flow plays'
-      fireNow.add(nodeId)
+      press(nodeId, 'fire')
       return 'Fired'
     },
   },

@@ -35,6 +35,7 @@ mod page;
 mod pictures;
 mod recorders;
 mod screen;
+mod scripts;
 mod serial;
 mod sockets;
 mod speech;
@@ -62,7 +63,7 @@ use input::InputHost;
 use latch_core::canvas::CanvasId;
 use latch_core::canvas::ImageData;
 use latch_core::gfx::Gfx;
-use latch_core::host::FileService;
+use latch_core::host::{FileService, ScriptHost};
 use latch_core::input::{KeyEvent, PointerState};
 use latch_core::net::{
     AiModel, AudioCategory, BleDevice, BleEvent, BleValue, BleWrite, Camera, CameraAsk, ChatStep, CodecState, Coded,
@@ -82,6 +83,7 @@ use page::PageItself;
 use pictures::PicturesHost;
 use recorders::RecordersHost;
 use screen::ScreenHost;
+use scripts::{PageScripts, ScriptsHost};
 use serial::SerialHost;
 use sockets::SocketsHost;
 use speech::SpeechHost;
@@ -154,12 +156,15 @@ extern "C" {
     fn emulators(this: &PageHost) -> EmulatorsHost;
     #[wasm_bindgen(method, getter)]
     fn live2d(this: &PageHost) -> Live2dHost;
+    #[wasm_bindgen(method, getter)]
+    fn scripts(this: &PageHost) -> ScriptsHost;
     #[wasm_bindgen(method, getter, js_name = kindOf)]
     fn kind_of(this: &PageHost) -> js_sys::Function;
 }
 
 /// The page, held as the engine's [`Net`].
 pub struct PageNet {
+    scripts: PageScripts,
     live2d: Live2dHost,
     emulators: EmulatorsHost,
     ffmpeg: FfmpegHost,
@@ -219,6 +224,7 @@ impl PageNet {
             ffmpeg: host.ffmpeg(),
             emulators: host.emulators(),
             live2d: host.live2d(),
+            scripts: PageScripts(host.scripts()),
             deck: host.deck(),
             file_access: PageFiles(host.file_access()),
             recorders: host.recorders(),
@@ -1054,6 +1060,18 @@ impl Net for PageNet {
     }
     fn live2d_dispose(&mut self, view: u32) {
         self.live2d.dispose(view);
+    }
+
+    // JavaScript of the page's own, and the page kept running.
+
+    fn script_host(&mut self) -> Option<&mut dyn ScriptHost> {
+        Some(&mut self.scripts)
+    }
+    fn wake_for(&mut self, node: &str, at: Option<f64>, now: f64) {
+        self.page.wake_for(node, at, now);
+    }
+    fn woke(&mut self, node: &str) {
+        self.page.woke(node);
     }
 
     // Recording.

@@ -185,7 +185,7 @@ pub enum Read {
 }
 
 /// A sequence's files, named for FFmpeg, from what was read of it, in the frame clock's locale.
-pub type Assemble = fn(Read, &str) -> Result<Vec<(String, Media)>, String>;
+pub type Assemble = fn(Read, &mut dyn Net, &str) -> Result<Vec<(String, Media)>, String>;
 
 /// What a node can run on, and what Run says when it's given something else.
 pub struct Accept {
@@ -646,7 +646,7 @@ impl Ffmpeg {
         let job = self.jobs.front().expect("the first job");
         let files = file.and_then(checked).and_then(|f| match (job.plan.sequence, f) {
             // Asked for whole.
-            (Some(assemble), Media::Bytes(b)) => assemble(Read::One(b), &self.locale),
+            (Some(assemble), Media::Bytes(b)) => assemble(Read::One(b), net, &self.locale),
             (_, f) => Ok(vec![(job.plan.input.clone(), f)]),
         });
         self.inputs_ready(files, net);
@@ -666,7 +666,7 @@ impl Ffmpeg {
         };
         let mut moved = false;
         let files = loop {
-            let Some(item) = items.get(at) else { break assemble(Read::List(images), &self.locale) };
+            let Some(item) = items.get(at) else { break assemble(Read::List(images), net, &self.locale) };
             if !is_source(item) {
                 break Err("every item in the list must be an image (a URL or a file)".into());
             }

@@ -174,6 +174,16 @@ pub trait Net: Send {
     fn file_service(&mut self) -> Option<&mut dyn crate::host::FileService> {
         None
     }
+    /// The host's own JavaScript engine: a page's.
+    fn script_host(&mut self) -> Option<&mut dyn crate::host::ScriptHost> {
+        None
+    }
+    /// Keep the engine running around `at` (ms since 1970; `None`: no longer), when `node` is due:
+    /// a page that's hidden stops its frames (`ScheduleWake.arm`; `now` is the frame's clock). A
+    /// host whose frames don't stop has nothing to hold.
+    fn wake_for(&mut self, _node: &str, _at: Option<f64>, _now: f64) {}
+    /// What [`Net::wake_for`] was for has happened (`ScheduleWake.fired`).
+    fn woke(&mut self, _node: &str) {}
     /// `latch run --pick` named this node (its id in its flow): its picker answers as if clicked
     /// at its first frame. The browser never does.
     fn file_picked_up_front(&self, _node: &str) -> bool {

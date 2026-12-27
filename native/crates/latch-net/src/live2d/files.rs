@@ -2,8 +2,8 @@
 //! beside its `.model3.json`) or from a zip of its folder (fflate's `unzipSync`, as the app reads
 //! one).
 
-use latch_core::net::{ModelFiles, ModelSource};
-use std::cmp::Ordering;
+use latch_core::host::Collation;
+use latch_core::net::{ModelFiles, ModelSource, Net};
 use std::sync::Arc;
 
 pub const MAX_ZIP_FILES: usize = 2000;
@@ -60,16 +60,14 @@ fn unzip(d: &[u8]) -> Result<Vec<(String, Vec<u8>)>, String> {
 
 /// `filesFromZip(bytes)`: the shallowest `.model3.json` in it (ties in the locale's order), the
 /// other files read from beside it.
-pub fn from_zip(bytes: &[u8], locale: &str) -> Result<ModelFiles, String> {
+pub fn from_zip(bytes: &[u8], net: &mut dyn Net, locale: &str) -> Result<ModelFiles, String> {
     let files = unzip(bytes).map_err(|m| format!("couldn't open the zip ({m})"))?;
-    let collator = latch_intl::resolve("", locale).ok().map(|l| latch_intl::collate::Collator::new(&l, false));
     let depth = |p: &str| p.split('/').count();
-    let mut settings: Vec<&str> =
-        files.iter().map(|(k, _)| k.as_str()).filter(|k| settings_stem(k).is_some()).collect();
-    settings.sort_by(|a, b| {
-        depth(a).cmp(&depth(b)).then_with(|| collator.as_ref().map_or(Ordering::Equal, |c| c.compare(a, b)))
-    });
-    let Some(path) = settings.first().map(|p| (*p).to_owned()) else {
+    let all: Vec<&str> = files.iter().map(|(k, _)| k.as_str()).filter(|k| settings_stem(k).is_some()).collect();
+    let shallowest = all.iter().map(|k| depth(k)).min();
+    let settings: Vec<&str> = all.into_iter().filter(|k| Some(depth(k)) == shallowest).collect();
+    let first = latch_intl::order(Some(net), locale, Collation::Plain, false, &settings).first().copied();
+    let Some(path) = first.map(|i| settings[i].to_owned()) else {
         return Err("the zip has no .model3.json (zip the folder Cubism exported for the web)".into());
     };
     let dir = path.rfind('/').map_or(String::new(), |i| path[..i].to_owned());

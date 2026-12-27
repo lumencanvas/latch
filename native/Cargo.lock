@@ -3701,9 +3701,12 @@ name = "latch-wasm"
 version = "0.0.0"
 dependencies = [
  "js-sys",
+ "latch-code",
  "latch-core",
  "latch-defs",
  "latch-gfx",
+ "latch-html",
+ "latch-intl",
  "latch-net",
  "latch-nodes-pure",
  "latch-physics",

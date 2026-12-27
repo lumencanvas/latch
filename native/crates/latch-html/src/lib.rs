@@ -7,20 +7,25 @@
 //! The truth is Chrome's, not happy-dom's: `native/defs/html-select.json` holds what Chrome
 //! returned for the cases in `tests/chrome/htmlSelectCases.ts` (recorded by
 //! `tests/chrome/htmlSelect.ts`), and `tests/chrome.rs` checks every one. What differs, and why,
-//! is listed there.
+//! is listed there. In a page the browser reads and matches it ([`latch_core::host::ScriptHost`]).
 
+#[cfg(not(target_arch = "wasm32"))]
 pub mod dom;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod select;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod state;
 
 use latch_core::registry::Ported;
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_value::Value;
+#[cfg(not(target_arch = "wasm32"))]
 use latch_value::number::js_trim;
 
 /// `selectHtml(html, selector, attribute)` (`services/data/formats.ts`): each match's trimmed
 /// `textContent`, or its `getAttribute(attribute)` (`''` when missing); for an invalid selector,
 /// the error `selectHtml` gives.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn select_html(html: &str, selector: &str, attribute: &str) -> Result<Vec<String>, String> {
     if js_trim(selector).is_empty() {
         return Ok(Vec::new());
@@ -33,6 +38,17 @@ pub fn select_html(html: &str, selector: &str, attribute: &str) -> Result<Vec<St
         name => page.get_attribute(id, name).unwrap_or("").to_owned(),
     };
     Ok(select::select(&page, &list).into_iter().map(value).collect())
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn select_in(_ctx: &mut Ctx<'_>, html: &str, selector: &str, attribute: &str) -> Result<Vec<String>, String> {
+    select_html(html, selector, attribute)
+}
+
+#[cfg(target_arch = "wasm32")]
+fn select_in(ctx: &mut Ctx<'_>, html: &str, selector: &str, attribute: &str) -> Result<Vec<String>, String> {
+    let scripts = ctx.net().and_then(|n| n.script_host()).ok_or(latch_core::host::NO_SCRIPTS)?;
+    scripts.select_html(html, selector, attribute)
 }
 
 /// `html-select`: the last selection, redone only when the page, selector or attribute changes.
@@ -49,7 +65,7 @@ impl Node for HtmlSelect {
             _ if keys[0].is_empty() => (Value::array(Vec::new()), Value::from("")),
             Some((k, all, error)) if *k == keys => (all.clone(), error.clone()),
             _ => {
-                let (all, error) = match select_html(&keys[0], &keys[1], &keys[2]) {
+                let (all, error) = match select_in(ctx, &keys[0], &keys[1], &keys[2]) {
                     Ok(v) => (Value::array(v.into_iter().map(Value::from).collect()), Value::from("")),
                     Err(e) => (Value::array(Vec::new()), Value::from(e)),
                 };

@@ -12,7 +12,7 @@ use crate::net::{
     AiModel, AudioCategory, DepthMap, Detector, FaceResult, FfmpegAnswer, GestureResult, HandResult, Live2DDrive,
     Live2DInfo, ModelFiles, MpDetection, PoseResult, SegmentAsk, Ticket,
 };
-use latch_value::Value;
+use latch_value::{Map, Value};
 use std::sync::Arc;
 
 /// A picture handed to a service: RGBA, 8 bits a channel, rows top first, no padding.
@@ -123,6 +123,56 @@ pub trait FileService: Send {
     /// How a save ended, once it has.
     fn saved(&mut self, ticket: Ticket) -> Option<Result<(), String>>;
 }
+
+/// How [`ScriptHost::order`] compares text (`Intl.Collator`'s options).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Collation {
+    /// None: `new Intl.Collator()`.
+    Plain,
+    /// `{ numeric: true, sensitivity: 'base' }`: `item2` before `item10`, case and accents ignored.
+    Natural,
+    /// `{ numeric: true }`.
+    Numeric,
+}
+
+/// The JavaScript engine of a host that has one of its own: a page. A node whose work is
+/// JavaScript's (the user's code, the format libraries, croner, an LLM's shape) or a browser
+/// service's (`Intl`, `DOMParser`) asks it, where a native build brings QuickJS (latch-code), ICU4X
+/// (latch-intl) and html5ever (latch-html) along.
+pub trait ScriptHost: Send {
+    /// Whether a format's library (`csv`, `xml`, `yaml`) is loaded (asking starts it), or why it
+    /// couldn't be.
+    fn format_ready(&mut self, kind: &str) -> Result<bool, String>;
+    /// One of `services/data/formats.ts`'s functions, its library given: a `{ value, error }`.
+    fn format(&mut self, name: &str, args: &[Value]) -> Result<Value, String>;
+    /// `cronNext(pattern, new Date(from))`.
+    fn cron_next(&mut self, pattern: &str, from: f64) -> Result<Option<f64>, String>;
+    /// `toSchema(input)`, kept as `node`'s until its next: the schema.
+    fn shape(&mut self, node: &str, input: &Value) -> Result<Value, String>;
+    /// The JSON in a reply (`None` without any), and what in it doesn't fit `node`'s shape.
+    fn read_shaped(&mut self, node: &str, text: &str) -> Result<Option<(Value, Vec<String>)>, String>;
+    /// `node`'s Function code run once: its outputs. `time` is the frame's total time, delta and count.
+    fn function(&mut self, node: &str, code: &str, inputs: &Map, controls: &Map, time: [f64; 3]) -> Map;
+    /// `node`'s Expression run once: its outputs.
+    fn expression(&mut self, node: &str, expression: &str, inputs: &Map, time: [f64; 3]) -> Map;
+    /// `new Intl.NumberFormat(locale, …).format(value)`, or why it couldn't be made. `style`:
+    /// `decimal`, `percent` or `currency`; `locale` '' is the page's.
+    fn format_number(
+        &mut self,
+        value: f64,
+        style: &str,
+        currency: &str,
+        decimals: f64,
+        locale: &str,
+    ) -> Result<String, String>;
+    /// `texts` in order (a stable sort): their indices.
+    fn order(&mut self, texts: &[&str], by: Collation, descending: bool) -> Vec<usize>;
+    /// `selectHtml(html, selector, attribute)`.
+    fn select_html(&mut self, html: &str, selector: &str, attribute: &str) -> Result<Vec<String>, String>;
+}
+
+/// What a host without a JavaScript engine of its own answers, where the build brings none.
+pub const NO_SCRIPTS: &str = "This host runs no JavaScript";
 
 /// What a host without the AI service answers.
 pub const NO_AI: &str = "The AI service isn't in this build";

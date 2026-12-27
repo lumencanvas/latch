@@ -1,13 +1,8 @@
 //! `schedule`: src/renderer/registry/timing/schedule/node.ts, with `parseTimes`, `nextTime` and
 //! `describeNext` from services/time/schedule.ts. Times are local, in the clock's zone
 //! (`ctx.time_zone()`), on `latch_value::date`; sunrise and sunset are `latch_nodes_pure::sun`'s;
-//! cron patterns go through croner in QuickJS ([`crate::cron`]), which is why the node lives here.
-//!
-//! What differs, on purpose:
-//! - **No wake.** The app holds the engine running from shortly before a fire time while the
-//!   page is hidden (`ScheduleWake`), as a hidden page's timers are throttled. The native engine
-//!   isn't, so there is nothing to hold.
-//! - **Fire now** is the editor's button, and there is no editor natively yet.
+//! cron patterns go through croner, in JavaScript, which is why the node lives here. A page is held
+//! running around a fire time ([`Net::wake_for`](latch_core::net::Net::wake_for)).
 
 use std::collections::BTreeSet;
 
@@ -19,7 +14,7 @@ use latch_value::json::stringify;
 use latch_value::number::{is_js_space, js_max, js_min, js_round, js_trim, number_to_string};
 use latch_value::{Map, Value};
 
-use crate::cron;
+use crate::engine::cron;
 
 const TRIGGER: f64 = 1.0;
 /// How far ahead to look for a sunrise or sunset (polar night and day last months).
@@ -290,7 +285,12 @@ impl Node for Schedule {
         let now = ctx.date_now();
 
         // Fire first, with the time worked out before: a setting changing in the same frame must not lose it.
+        let pressed = ctx.take_press("fire");
         let due = enabled && self.next_at.is_some_and(|at| now >= at);
+        let node = ctx.node_id;
+        if due && let Some(net) = ctx.net() {
+            net.woke(node);
+        }
 
         let (spec, error) = read_spec(ctx);
         let key = format!("{enabled}|{}", Spec::json(spec.as_ref()));
@@ -312,6 +312,9 @@ impl Node for Schedule {
                     Err(e) => self.error = e,
                 }
             }
+            if let Some(net) = ctx.net() {
+                net.wake_for(node, self.next_at, now);
+            }
         }
 
         let next = match self.next_at {
@@ -320,7 +323,7 @@ impl Node for Schedule {
             None => "off".into(),
         };
         let mut out = Outputs::new();
-        out.insert("trigger".into(), Value::Num(if due { TRIGGER } else { 0.0 }));
+        out.insert("trigger".into(), Value::Num(if due || pressed { TRIGGER } else { 0.0 }));
         out.insert("next".into(), Value::from(next));
         out.insert("nextIn".into(), Value::Num(self.next_at.map_or(-1.0, |at| js_max(0.0, (at - now) / 1000.0))));
         if !self.error.is_empty() {

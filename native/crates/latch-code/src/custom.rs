@@ -18,8 +18,9 @@ use latch_value::{Map, Value};
 use rquickjs::object::Property;
 use rquickjs::{Array, Context, Function, Object, Runtime};
 
-use crate::code::{MEMORY_LIMIT, TIME_LIMIT, math};
+use crate::code::{MEMORY_LIMIT, TIME_LIMIT};
 use crate::js::{bridge, from_js, message, pairs, to_js};
+use crate::quickjs::code::math;
 
 const CUSTOM: &str = include_str!("custom.js");
 /// Where the runtime keeps the compiled executor. Read-only.

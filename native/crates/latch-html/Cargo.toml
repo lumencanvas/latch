@@ -10,6 +10,9 @@ publish.workspace = true
 [dependencies]
 latch-value.workspace = true
 latch-core.workspace = true
+
+# Not for wasm32: a page has a DOMParser of its own.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 # The HTML standard's parser, as Chrome's DOMParser reads a page.
 html5ever = "0.40"
 # Selectors Level 4, as Servo matches them; cssparser and precomputed-hash are its types.

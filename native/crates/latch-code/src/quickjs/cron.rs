@@ -28,7 +28,7 @@ const MEMORY_LIMIT: usize = 16 << 20;
 /// How long one pattern may take to find its next time.
 pub const TIME_LIMIT: Duration = Duration::from_secs(1);
 
-const BUNDLE: &str = include_str!("cron.js");
+const BUNDLE: &str = include_str!("../cron.js");
 
 /// The cron runtime, or why it couldn't be made.
 static CRON: LazyLock<Mutex<Result<Cron, String>>> = LazyLock::new(|| Mutex::new(Cron::new()));

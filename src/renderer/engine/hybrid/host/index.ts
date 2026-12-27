@@ -30,6 +30,7 @@ import { PageItself } from './page'
 import { PicturesHost } from './pictures'
 import { RecordersHost } from './recorders'
 import { ScreenHost } from './screen'
+import { ScriptsHost } from './scripts'
 import { SerialHost } from './serial'
 import { SocketsHost } from './sockets'
 import { SpeechHost } from './speech'
@@ -57,6 +58,7 @@ export class PageHost {
   readonly live2d = new Live2dHost()
   readonly recorders = new RecordersHost()
   readonly screen = new ScreenHost()
+  readonly scripts = new ScriptsHost()
   readonly pictures = new PicturesHost()
   readonly video = new VideoHost()
   readonly cv = new CvHost()

@@ -2,6 +2,7 @@ import { defineNode } from '@/engine/defineNode'
 import { defineNodeState } from '@/engine/nodeState'
 import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
+import { numberFormat } from '@/services/data/intl'
 
 const definition: NodeDefinition = {
   id: 'format-number',
@@ -53,17 +54,7 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
     const key = `${locale}|${style}|${currency}|${decimals}`
     let fmt = formatterCache.get(ctx.nodeId)
     if (!fmt || fmt.key !== key) {
-      const options: Intl.NumberFormatOptions = {
-        minimumFractionDigits: decimals,
-        maximumFractionDigits: decimals,
-      }
-      if (style === 'percent') {
-        options.style = 'percent'
-      } else if (style === 'currency') {
-        options.style = 'currency'
-        options.currency = currency
-      }
-      fmt = { key, nf: new Intl.NumberFormat(locale || undefined, options) }
+      fmt = { key, nf: numberFormat({ style, currency, decimals, locale }) }
       formatterCache.set(ctx.nodeId, fmt)
     }
     return new Map<string, unknown>([['result', fmt.nf.format(value)]])

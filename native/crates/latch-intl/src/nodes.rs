@@ -1,8 +1,9 @@
 //! The two nodes: `format-number` (src/renderer/registry/data/format-number/node.ts) and
 //! `array-sort` (src/renderer/registry/data/array-sort/node.ts).
 
-use crate::collate::Collator;
+#[cfg(not(target_arch = "wasm32"))]
 use crate::number::{NumberFormat, Style};
+use latch_core::host::Collation;
 use latch_core::registry::Ported;
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_value::Value;
@@ -18,10 +19,10 @@ fn trimmed(ctx: &Ctx<'_>, id: &str, fallback: &str, expression: &str) -> Result<
     }
 }
 
-/// `format-number`: the cached formatter is rebuilt when its key changes, as the app's is.
+/// `format-number`.
 #[derive(Default)]
 pub struct FormatNumber {
-    cached: Option<(String, NumberFormat)>,
+    format: Formatter,
 }
 
 impl Node for FormatNumber {
@@ -33,23 +34,68 @@ impl Node for FormatNumber {
         let decimals = js_max(0.0, js_min(20.0, ctx.num("decimals", 2.0).floor()));
         let locale = trimmed(ctx, "locale", "", "(ctx.controls.get(...) ?? \"\")")?;
         let style = match &style {
-            Value::Str(s) if s == "percent" => Style::Percent,
-            Value::Str(s) if s == "currency" => Style::Currency,
-            _ => Style::Decimal,
+            Value::Str(s) if s == "percent" => "percent",
+            Value::Str(s) if s == "currency" => "currency",
+            _ => "decimal",
         };
-        let key = format!("{locale}|{style:?}|{currency}|{decimals}|{}", ctx.locale());
+        Ok(match self.format.format(ctx, value, style, &currency, decimals, &locale) {
+            Ok(text) => outputs([("result", Value::Str(text))]),
+            Err(why) => outputs([("result", Value::Str(number_to_string(value))), ("_error", Value::Str(why))]),
+        })
+    }
+}
+
+/// `Intl.NumberFormat`, the last one made kept, as the app's node keeps its.
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Default)]
+struct Formatter {
+    cached: Option<(String, NumberFormat)>,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl Formatter {
+    fn format(
+        &mut self,
+        ctx: &Ctx<'_>,
+        value: f64,
+        style: &str,
+        currency: &str,
+        decimals: f64,
+        locale: &str,
+    ) -> Result<String, String> {
+        let key = format!("{locale}|{style}|{currency}|{decimals}|{}", ctx.locale());
         if self.cached.as_ref().is_none_or(|(k, _)| *k != key) {
-            let made = crate::resolve(&locale, ctx.locale())
-                .and_then(|l| NumberFormat::new(&l, style, &currency, decimals as u8));
-            match made {
-                Ok(f) => self.cached = Some((key, f)),
-                Err(why) => {
-                    return Ok(outputs([("result", Value::Str(number_to_string(value))), ("_error", Value::Str(why))]));
-                }
-            }
+            let style = match style {
+                "percent" => Style::Percent,
+                "currency" => Style::Currency,
+                _ => Style::Decimal,
+            };
+            let locale = crate::resolve(locale, ctx.locale())?;
+            self.cached = Some((key, NumberFormat::new(&locale, style, currency, decimals as u8)?));
         }
         let (_, f) = self.cached.as_ref().expect("cached above");
-        Ok(outputs([("result", Value::Str(f.format(value)))]))
+        Ok(f.format(value))
+    }
+}
+
+/// The page's `Intl.NumberFormat`.
+#[cfg(target_arch = "wasm32")]
+#[derive(Default)]
+struct Formatter;
+
+#[cfg(target_arch = "wasm32")]
+impl Formatter {
+    fn format(
+        &mut self,
+        ctx: &mut Ctx<'_>,
+        value: f64,
+        style: &str,
+        currency: &str,
+        decimals: f64,
+        locale: &str,
+    ) -> Result<String, String> {
+        let scripts = ctx.net().and_then(|n| n.script_host()).ok_or(latch_core::host::NO_SCRIPTS)?;
+        scripts.format_number(value, style, currency, decimals, locale)
     }
 }
 
@@ -63,11 +109,9 @@ fn sort_number(v: &Value) -> Option<f64> {
     n.is_finite().then_some(n)
 }
 
-/// `array-sort`. The collators are the module's, made once in the default locale.
+/// `array-sort`.
 #[derive(Default)]
-pub struct ArraySort {
-    collators: Option<(String, Collator, Collator)>,
-}
+pub struct ArraySort;
 
 impl Node for ArraySort {
     fn run(&mut self, ctx: &mut Ctx<'_>) -> Result<Outputs, NodeError> {
@@ -92,17 +136,18 @@ impl Node for ArraySort {
                 (Some(_), None) => -1.0,
             });
         } else {
-            let locale = ctx.locale();
-            if self.collators.as_ref().is_none_or(|(l, ..)| l != locale) {
-                let resolved = crate::resolve("", locale).expect("the default locale resolves");
-                self.collators =
-                    Some((locale.to_owned(), Collator::new(&resolved, false), Collator::new(&resolved, true)));
-            }
-            let (_, plain, natural) = self.collators.as_ref().expect("made above");
-            let collator = if is(&sort_type, "natural") { natural } else { plain };
-            sort_values_by(&mut sorted, |a, b| {
-                sign * collator.compare(&to_js_string(a), &to_js_string(b)) as i8 as f64
-            });
+            let by = if is(&sort_type, "natural") { Collation::Natural } else { Collation::Plain };
+            // `undefined` is never compared, and goes last.
+            let (undefined, compared): (Vec<Value>, Vec<Value>) =
+                sorted.into_iter().partition(|v| matches!(v, Value::Undefined));
+            let texts: Vec<String> = compared.iter().map(to_js_string).collect();
+            let texts: Vec<&str> = texts.iter().map(String::as_str).collect();
+            let locale = ctx.locale().to_owned();
+            sorted = crate::order(ctx.net(), &locale, by, sign < 0.0, &texts)
+                .into_iter()
+                .map(|i| compared[i].clone())
+                .chain(undefined)
+                .collect();
         }
         Ok(outputs([("result", Value::array(sorted))]))
     }

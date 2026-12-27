@@ -1,112 +1,22 @@
 //! The data-format nodes CSV, XML and YAML (`registry/data/{csv,xml,yaml}/node.ts`), on the app's
 //! own parsing code: `services/data/formats.ts` and the libraries it loads (papaparse,
-//! fast-xml-parser, yaml), bundled into `formats.js` and run in QuickJS. A document reads and
+//! fast-xml-parser, yaml), run as JavaScript. A document reads and
 //! writes as it does in the app, the libraries' quirks and error messages included, which no
 //! Rust parser would match (YAML's `yes`, papaparse's typing of `1e3` and `0x10`, which entities
 //! XML decodes). The executors are ported here; only formats.ts runs as JavaScript.
 //!
-//! One runtime serves every format node, made the first time one runs, as the app loads each
-//! library once and shares it.
-//!
-//! What differs, on purpose:
-//! - **No loading frame.** The app loads a format's library the first time a node needs it, and
-//!   the node outputs its defaults until it has (a frame or two). Here the libraries are in the
-//!   binary, ready from the first frame.
-//! - **A memory limit.** The runtime has [`MEMORY_LIMIT`] of heap; a parse that needs more fails
-//!   with QuickJS's out-of-memory message on the error output. Nesting deeper than QuickJS's
-//!   stack (about V8's depth, not exactly) fails with its message, not V8's.
-//! - `console` is silent: yaml warns there about tags it doesn't know.
-//!
-//! The bundle holds the libraries' browser builds, as the app's does: YAML's `!!binary` reads into
-//! bytes through `atob`. (Under Node, where the vector recorder runs, yaml makes a `Buffer`
-//! instead, so the stories leave it out.)
-//!
-//! formats.js is generated, with the libraries' licences at its top: `npm run native:bundles`
-//! rebuilds it from `formats.entry.js` (tests/unit/native/bundles.test.ts, which fails
-//! while the one checked in is out of date).
+//! In QuickJS the libraries are in the binary, ready from the first frame ([`crate::quickjs`]); a
+//! page loads one with the first node that needs it, as the app does, and the node outputs its
+//! defaults until then.
 
-use std::sync::{Arc, LazyLock, Mutex, PoisonError};
+use std::sync::Arc;
 
 use latch_core::registry::Ported;
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_value::number::js_trim;
-use latch_value::{Map, Value, same_value};
-use rquickjs::function::Args;
-use rquickjs::{Array, Context, Function, Object, Promise, Runtime};
+use latch_value::{Value, same_value};
 
-use crate::js::{bridge, from_js, message, runtime, to_js};
-
-/// The runtime's heap, shared by every format node.
-pub const MEMORY_LIMIT: usize = 256 << 20;
-
-const BUNDLE: &str = include_str!("formats.js");
-
-/// The format runtime, or why it couldn't be made.
-static FORMATS: LazyLock<Mutex<Result<Formats, String>>> = LazyLock::new(|| Mutex::new(Formats::new()));
-
-struct Formats {
-    /// `formatLoadError` for each format that has one.
-    load_errors: Map,
-    // The runtime after the context (fields drop in order).
-    context: Context,
-    _runtime: Runtime,
-}
-
-impl Formats {
-    fn new() -> Result<Formats, String> {
-        let (runtime, context) = runtime(MEMORY_LIMIT).map_err(|e| e.to_string())?;
-        let load_errors = context.with(|js| {
-            let made = (|| -> rquickjs::Result<Map> {
-                js.eval::<(), _>(BUNDLE)?;
-                js.globals().get::<_, Promise>("__latchFormatsReady")?.finish::<()>()?;
-                let api: Object = js.globals().get("__latchFormats")?;
-                let mut errors = Map::new();
-                for pair in api.get::<_, Function>("loadErrors")?.call::<_, Array>(())?.iter::<Array>() {
-                    let pair = pair?;
-                    if let Some(e) = pair.get::<Option<String>>(1)? {
-                        errors.insert(pair.get(0)?, Value::Str(e));
-                    }
-                }
-                Ok(errors)
-            })();
-            made.map_err(|e| match e {
-                rquickjs::Error::Exception => message(&js.catch()),
-                e => e.to_string(),
-            })
-        })?;
-        Ok(Formats { load_errors, context, _runtime: runtime })
-    }
-}
-
-/// `formatLoadError(kind)`: why a format's library isn't there (never, with it in the binary,
-/// unless the runtime couldn't be made).
-fn load_error(kind: &str) -> Option<Value> {
-    match &*FORMATS.lock().unwrap_or_else(PoisonError::into_inner) {
-        Ok(f) => f.load_errors.get(kind).cloned(),
-        Err(e) => Some(Value::from(e.as_str())),
-    }
-}
-
-/// Call one of `formats.entry.js`'s functions.
-fn call(name: &str, args: &[Value]) -> Result<Value, NodeError> {
-    let formats = FORMATS.lock().unwrap_or_else(PoisonError::into_inner);
-    let formats = formats.as_ref().map_err(|e| NodeError::new(e.clone()))?;
-    formats.context.with(|js| {
-        let called = (|| -> rquickjs::Result<Value> {
-            let bridge = bridge(&js)?;
-            let f: Function = js.globals().get::<_, Object>("__latchFormats")?.get(name)?;
-            let mut call = Args::new(js.clone(), args.len());
-            for a in args {
-                call.push_arg(to_js(&js, &bridge, a)?)?;
-            }
-            from_js(&bridge, f.call_arg(call)?)
-        })();
-        called.map_err(|e| match e {
-            rquickjs::Error::Exception => NodeError::new(message(&js.catch())),
-            e => NodeError::new(e.to_string()),
-        })
-    })
-}
+use crate::engine::formats::{call, ready};
 
 /// `memo` in formats.ts: the last result, made again only when one of its keys changes
 /// (`Object.is` each: text by value, data by identity). Its keys are kept before the result is
@@ -165,16 +75,15 @@ pub struct CsvNode {
 impl Node for CsvNode {
     fn run(&mut self, ctx: &mut Ctx<'_>) -> Result<Outputs, NodeError> {
         let empty = || Value::array(Vec::new());
-        let loaded = load_error("csv");
-        let failed = loaded.is_some();
+        let ready = ready(ctx, "csv");
         let mut out = outputs([
             ("rows", empty()),
             ("columns", empty()),
             ("count", Value::Num(0.0)),
             ("text", Value::from("")),
-            ("error", loaded.unwrap_or_else(|| Value::from(""))),
+            ("error", Value::from(ready.as_ref().err().map_or("", String::as_str))),
         ]);
-        if failed {
+        if ready != Ok(true) {
             return Ok(out);
         }
         let header = ctx.bool("header", true);
@@ -195,7 +104,7 @@ impl Node for CsvNode {
                     ("typed", Value::Bool(typed)),
                     ("delimiter", Value::from(delimiter.as_str())),
                 ]);
-                call("parseCsv", &[Value::from(text.as_str()), o])
+                call(ctx, "parseCsv", &[Value::from(text.as_str()), o])
             })?;
             let value = field(&r, "value");
             let rows = field(&value, "rows");
@@ -212,7 +121,7 @@ impl Node for CsvNode {
             let keys = vec![data.clone(), Value::Bool(header), Value::from(delimiter.as_str())];
             let w = self.write.get(keys, || {
                 let o = object(&[("header", Value::Bool(header)), ("delimiter", Value::from(delimiter.as_str()))]);
-                call("writeCsv", &[data.clone(), o])
+                call(ctx, "writeCsv", &[data.clone(), o])
             })?;
             out.insert("text".into(), field(&w, "value"));
             if !error.truthy() {
@@ -239,25 +148,25 @@ struct MarkupNode {
 }
 
 impl MarkupNode {
-    fn run(&mut self, ctx: &Ctx<'_>, kind: Markup) -> Result<Outputs, NodeError> {
+    fn run(&mut self, ctx: &mut Ctx<'_>, kind: Markup) -> Result<Outputs, NodeError> {
         let (name, parse, write) = match kind {
             Markup::Xml => ("xml", "parseXml", "writeXml"),
             Markup::Yaml => ("yaml", "parseYaml", "writeYaml"),
         };
-        let loaded = load_error(name);
-        let failed = loaded.is_some();
+        let ready = ready(ctx, name);
         let mut out = outputs([
             ("data", Value::Null),
             ("text", Value::from("")),
-            ("error", loaded.unwrap_or_else(|| Value::from(""))),
+            ("error", Value::from(ready.as_ref().err().map_or("", String::as_str))),
         ]);
-        if failed {
+        if ready != Ok(true) {
             return Ok(out);
         }
         let mut error = Value::from("");
         let text = ctx.str("text", "");
         if !js_trim(&text).is_empty() {
-            let r = self.read.get(vec![Value::from(text.as_str())], || call(parse, &[Value::from(text.as_str())]))?;
+            let r =
+                self.read.get(vec![Value::from(text.as_str())], || call(ctx, parse, &[Value::from(text.as_str())]))?;
             out.insert("data".into(), field(&r, "value"));
             error = error_of(&r);
         }
@@ -267,7 +176,7 @@ impl MarkupNode {
                 Markup::Xml => vec![data, Value::Bool(ctx.bool("pretty", true))],
                 Markup::Yaml => vec![data],
             };
-            let w = self.write.get(args.clone(), || call(write, &args))?;
+            let w = self.write.get(args.clone(), || call(ctx, write, &args))?;
             out.insert("text".into(), field(&w, "value"));
             if !error.truthy() {
                 error = error_of(&w);

@@ -64,7 +64,13 @@ const ON_THE_PAGE: &[&[&str]] = &[
 
 /// Every ported node in this build.
 fn linked() -> impl Iterator<Item = &'static Ported> {
-    latch_nodes_pure::ported().chain(latch_net::ported()).chain(latch_gfx::ported()).chain(latch_physics::ported())
+    latch_nodes_pure::ported()
+        .chain(latch_net::ported())
+        .chain(latch_gfx::ported())
+        .chain(latch_physics::ported())
+        .chain(latch_code::ported())
+        .chain(latch_html::ported())
+        .chain(latch_intl::ported())
 }
 
 /// The nodes the browser's core runs itself.

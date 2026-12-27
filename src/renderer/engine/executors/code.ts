@@ -6,19 +6,13 @@
  * - Expression node (inline math)
  * - Template node (string interpolation)
  *
- * NOTE: user code runs IN-PROCESS (it must operate on live textures/audio, so a
- * Worker isn't viable). SANDBOX_PREAMBLE shadows the dangerous host globals as
- * defense-in-depth — it is NOT an airtight sandbox (the Function-constructor
- * escape remains). The real boundary for UNTRUSTED flows is the import
- * trust-prompt: `flowsStore.importFlowsWithTrustPrompt` (file import) asks the
- * user before any file carrying Function/Expression code is opened, and by default
- * stamps those nodes `_codeDisabled` (services/security/flowTrust.ts) — the guard
- * below then refuses to compile or run them. Do not advertise this as "sandboxed".
+ * The user's code itself runs in userCode.ts.
  */
 
 import type { ExecutionContext, NodeExecutorFn } from '../ExecutionEngine'
 import { defineNodeState } from '../nodeState'
 import { CODE_DISABLED_KEY } from '@/services/security/flowTrust'
+import { runExpression, runFunction } from './userCode'
 
 /** Shown on a code node imported from an untrusted file with its code disabled. */
 export const CODE_DISABLED_MESSAGE =
@@ -30,39 +24,15 @@ function codeDisabled(ctx: ExecutionContext): boolean {
   return ctx.controls.has(CODE_DISABLED_KEY)
 }
 
-// Cache for compiled functions and state. Both use compound keys (`nodeId:fn`,
-// `nodeId:state:…`); node ids never contain ':', so keyToNodeId splits on it so
-// the auto-registered gc keeps entries for live nodes. defineNodeState wires the
-// gc/dispose path into the engine's generic lifecycle loop.
-const codeKeyToNodeId = (k: string) => k.split(':')[0]
-// eslint-disable-next-line @typescript-eslint/no-unsafe-function-type
-const compiledFunctions = defineNodeState<Function>({ label: 'code-fn', keyToNodeId: codeKeyToNodeId })
-const nodeState = defineNodeState<unknown>({ label: 'code-state', keyToNodeId: codeKeyToNodeId })
+// Counter, Toggle and Value Delay's state. Compound keys (`nodeId:…`); node ids never contain ':',
+// so keyToNodeId splits on it.
+const nodeState = defineNodeState<unknown>({ label: 'code-state', keyToNodeId: (k) => k.split(':')[0] })
 
-/**
- * Prepended to user code: shadows host globals so casual/accidental access to the
- * network, storage, DOM and Electron bridge fails. Defense-in-depth only.
- */
-const SANDBOX_PREAMBLE =
-  'const window=undefined,self=undefined,globalThis=undefined,document=undefined,' +
-  'fetch=undefined,XMLHttpRequest=undefined,WebSocket=undefined,EventSource=undefined,' +
-  'localStorage=undefined,sessionStorage=undefined,indexedDB=undefined,caches=undefined,' +
-  'navigator=undefined,location=undefined,history=undefined,parent=undefined,top=undefined,' +
-  'opener=undefined,frames=undefined,electronAPI=undefined,importScripts=undefined,' +
-  'Worker=undefined,SharedWorker=undefined,require=undefined,process=undefined,' +
-  'module=undefined,exports=undefined,global=undefined;'
-
-/**
- * Helper to get cached value
- */
 function getCached<T>(key: string, defaultValue: T): T {
   const val = nodeState.get(key)
   return val !== undefined ? (val as T) : defaultValue
 }
 
-/**
- * Helper to set cached value
- */
 function setCached(key: string, value: unknown): void {
   nodeState.set(key, value)
 }
@@ -101,71 +71,7 @@ export const functionExecutor: NodeExecutorFn = (ctx: ExecutionContext) => {
     }
   })
 
-  // Create execution context for the function
-  const execContext = {
-    inputs,
-    controls,
-    time: ctx.totalTime,
-    deltaTime: ctx.deltaTime,
-    frame: ctx.frameCount,
-    // State management
-    getState: (key: string, defaultValue: unknown = null) =>
-      getCached(`${ctx.nodeId}:state:${key}`, defaultValue),
-    setState: (key: string, value: unknown) =>
-      setCached(`${ctx.nodeId}:state:${key}`, value),
-    // Math helpers
-    Math,
-    // Utility functions
-    lerp: (a: number, b: number, t: number) => a + (b - a) * t,
-    clamp: (v: number, min: number, max: number) => Math.min(max, Math.max(min, v)),
-    map: (v: number, inMin: number, inMax: number, outMin: number, outMax: number) => {
-      const t = (v - inMin) / (inMax - inMin)
-      return outMin + t * (outMax - outMin)
-    },
-  }
-
-  try {
-    // Check if we need to recompile
-    const cacheKey = `${ctx.nodeId}:fn`
-    const codeHash = `${ctx.nodeId}:${code}`
-    let fn = compiledFunctions.get(cacheKey)
-    const lastHash = getCached<string>(`${ctx.nodeId}:hash`, '')
-
-    if (!fn || lastHash !== codeHash) {
-      // Compile the function
-      // The function receives the context and should return an object with outputs
-      fn = new Function('ctx', `${SANDBOX_PREAMBLE}
-        with (ctx) {
-          ${code}
-        }
-      `)
-      compiledFunctions.set(cacheKey, fn)
-      setCached(`${ctx.nodeId}:hash`, codeHash)
-    }
-
-    // Execute
-    const result = fn(execContext)
-
-    // Handle return value
-    if (result !== undefined) {
-      if (typeof result === 'object' && result !== null && !Array.isArray(result)) {
-        // If result is an object, spread it to outputs
-        Object.entries(result).forEach(([key, value]) => {
-          outputs.set(key, value)
-        })
-      } else {
-        outputs.set('result', result)
-      }
-    }
-    outputs.set('error', null)
-  } catch (error) {
-    const errorMsg = error instanceof Error ? error.message : String(error)
-    outputs.set('result', null)
-    outputs.set('error', errorMsg)
-    console.error(`[Function Node ${ctx.nodeId}] Error:`, errorMsg)
-  }
-
-  return outputs
+  return runFunction(ctx.nodeId, code, inputs, controls, ctx)
 }
 
 // ============================================================================
@@ -182,69 +88,7 @@ export const expressionExecutor: NodeExecutorFn = (ctx: ExecutionContext) => {
     return outputs
   }
 
-  // Get inputs
-  const a = (ctx.inputs.get('a') as number) ?? 0
-  const b = (ctx.inputs.get('b') as number) ?? 0
-  const c = (ctx.inputs.get('c') as number) ?? 0
-  const d = (ctx.inputs.get('d') as number) ?? 0
-
-  try {
-    // Create safe evaluation context
-    const evalContext = {
-      a, b, c, d,
-      t: ctx.totalTime,
-      dt: ctx.deltaTime,
-      frame: ctx.frameCount,
-      // Math functions
-      sin: Math.sin,
-      cos: Math.cos,
-      tan: Math.tan,
-      abs: Math.abs,
-      floor: Math.floor,
-      ceil: Math.ceil,
-      round: Math.round,
-      sqrt: Math.sqrt,
-      pow: Math.pow,
-      min: Math.min,
-      max: Math.max,
-      log: Math.log,
-      exp: Math.exp,
-      PI: Math.PI,
-      E: Math.E,
-      // Utility
-      lerp: (x: number, y: number, amt: number) => x + (y - x) * amt,
-      clamp: (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v)),
-      fract: (v: number) => v - Math.floor(v),
-      mod: (a: number, b: number) => ((a % b) + b) % b,
-      step: (edge: number, x: number) => x < edge ? 0 : 1,
-      smoothstep: (e0: number, e1: number, x: number) => {
-        const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)))
-        return t * t * (3 - 2 * t)
-      },
-    }
-
-    // Check cache
-    const cacheKey = `${ctx.nodeId}:expr`
-    const exprHash = `${ctx.nodeId}:${expression}`
-    let fn = compiledFunctions.get(cacheKey)
-    const lastHash = getCached<string>(`${ctx.nodeId}:exprHash`, '')
-
-    if (!fn || lastHash !== exprHash) {
-      fn = new Function('ctx', `${SANDBOX_PREAMBLE} with (ctx) { return (${expression}); }`)
-      compiledFunctions.set(cacheKey, fn)
-      setCached(`${ctx.nodeId}:exprHash`, exprHash)
-    }
-
-    const result = fn(evalContext)
-    outputs.set('result', typeof result === 'number' ? result : 0)
-    outputs.set('error', null)
-  } catch (error) {
-    const errorMsg = error instanceof Error ? error.message : String(error)
-    outputs.set('result', 0)
-    outputs.set('error', errorMsg)
-  }
-
-  return outputs
+  return runExpression(ctx.nodeId, expression, Object.fromEntries(ctx.inputs), ctx)
 }
 
 // ============================================================================

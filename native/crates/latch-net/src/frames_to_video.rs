@@ -2,7 +2,8 @@
 //! of them (Record Video's PNG sequence, Extract Frames' File, in file-name order) or a list (in
 //! list order), on the FFmpeg engine of latch-nodes-pure.
 
-use latch_core::net::Media;
+use latch_core::host::Collation;
+use latch_core::net::{Media, Net};
 use latch_core::registry::Ported;
 use latch_core::{Ctx, Node, NodeError, Outputs};
 use latch_nodes_pure::ffmpeg::{Accept, MAX_INPUT_BYTES, Output, Plan, Read, is_source, run};
@@ -59,7 +60,7 @@ fn is_image(name: &str) -> bool {
 }
 
 /// `sequenceFiles(src)` once it's read: the frames, numbered for FFmpeg, all PNG or all JPEG.
-fn sequence_files(read: Read, locale: &str) -> Result<Vec<(String, Media)>, String> {
+fn sequence_files(read: Read, net: &mut dyn Net, locale: &str) -> Result<Vec<(String, Media)>, String> {
     let images = match read {
         Read::List(images) => images,
         Read::One(bytes) => {
@@ -67,7 +68,7 @@ fn sequence_files(read: Read, locale: &str) -> Result<Vec<(String, Media)>, Stri
                 return Err("Source must be a zip of images (Record Video's PNG sequence) or a list of images".into());
             }
             let mut total = 0.0;
-            let mut entries = crate::zip::unzip_sync(&bytes, &mut |name, size| {
+            let entries = crate::zip::unzip_sync(&bytes, &mut |name, size| {
                 if !is_image(name) || name.split('/').any(|p| p.starts_with('.') || p == "__MACOSX") {
                     return Ok(false);
                 }
@@ -78,11 +79,10 @@ fn sequence_files(read: Read, locale: &str) -> Result<Vec<(String, Media)>, Stri
                 Ok(true)
             })?;
             // `localeCompare(b, undefined, { numeric: true })`, a stable sort as V8's.
-            let collator = latch_intl::resolve("", locale).ok().map(|l| latch_intl::collate::Collator::numeric(&l));
-            if let Some(c) = &collator {
-                entries.sort_by(|(a, _), (b, _)| c.compare(a, b));
-            }
-            entries.into_iter().map(|(_, d)| Media::Bytes(d)).collect()
+            let names: Vec<&str> = entries.iter().map(|(n, _)| n.as_str()).collect();
+            let order = latch_intl::order(Some(net), locale, Collation::Numeric, false, &names);
+            let mut data: Vec<Option<Vec<u8>>> = entries.into_iter().map(|(_, d)| Some(d)).collect();
+            order.into_iter().filter_map(|i| data[i].take()).map(Media::Bytes).collect()
         }
     };
     let Some(first) = images.first() else { return Err("no PNG or JPEG frames in Source".into()) };
