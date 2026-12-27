@@ -13,6 +13,8 @@
   read back at full size, and a node's display wakes for that node only. Merry Main Street, 85
   nodes, went from 8 to 17 frames a second while following two people.
 - **The desktop app is about 70 MB smaller.** It carried a copy of ONNX Runtime that nothing used.
+- **A Knob with its own Min and Max works on the Control Panel.** Turning it there set a value far
+  outside its range; it now turns as it does on the node, and shows what the node gives.
 - **Switching tabs no longer loses wires.** It happened between flows whose wires had the same ids,
   as in files written by a language model (`e1`, `e2`): going back to a flow found its wires gone,
   and the change was saved.
