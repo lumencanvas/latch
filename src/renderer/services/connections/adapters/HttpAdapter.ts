@@ -202,14 +202,21 @@ export class HttpAdapterImpl extends BaseAdapter {
       throw new Error(`Template not found: ${templateId}`)
     }
 
+    // A parameter nothing was given for has the template's own value; a required one must have some.
+    const defaults = new Map<string, unknown>()
+    for (const p of Array.isArray(template.parameters) ? template.parameters : []) {
+      defaults.set(p.name, p.default)
+      if (p.required && (params[p.name] ?? p.default ?? '') === '') throw new Error(`The template needs "${p.name}"`)
+    }
+
     // Resolve path with parameters
-    const resolvedPath = this.resolveTemplate(template.path, params)
+    const resolvedPath = this.resolveTemplate(template.path, params, defaults)
 
     // Resolve headers with parameters
     const resolvedHeaders: Record<string, string> = {}
     if (template.headers) {
       for (const [key, value] of Object.entries(template.headers)) {
-        resolvedHeaders[key] = this.resolveTemplate(value, params)
+        resolvedHeaders[key] = this.resolveTemplate(value, params, defaults)
       }
     }
     if (overrides?.headers) {
@@ -219,7 +226,7 @@ export class HttpAdapterImpl extends BaseAdapter {
     // Resolve body with parameters
     let body: unknown = overrides?.body
     if (body === undefined && template.bodyTemplate) {
-      const resolvedBodyStr = this.resolveTemplate(template.bodyTemplate, params)
+      const resolvedBodyStr = this.resolveTemplate(template.bodyTemplate, params, defaults)
       try {
         body = JSON.parse(resolvedBodyStr)
       } catch {
@@ -238,9 +245,9 @@ export class HttpAdapterImpl extends BaseAdapter {
   /**
    * Resolve {{placeholders}} in a template string
    */
-  private resolveTemplate(template: string, params: Record<string, unknown>): string {
+  private resolveTemplate(template: string, params: Record<string, unknown>, defaults: Map<string, unknown>): string {
     return template.replace(/\{\{(\w+)\}\}/g, (_, key) => {
-      const value = params[key]
+      const value = params[key] ?? defaults.get(key)
       if (value === undefined || value === null) {
         return ''
       }

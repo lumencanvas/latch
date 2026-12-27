@@ -48,9 +48,31 @@ fn param(params: &Value, key: &str) -> Value {
     }
 }
 
-/// `resolveTemplate`: each `{{word}}` replaced by its parameter (`''` for none, JSON for an object,
-/// `String()` otherwise).
-fn resolve(template: &Value, params: &Value) -> Result<String, String> {
+/// A template's own values for its parameters, by name (`parameters[].default`).
+type Defaults = Vec<(String, Value)>;
+
+/// The template's `parameters`: their own values, or what's thrown for a required one with none.
+fn defaults(template: &Value, params: &Value) -> Result<Defaults, String> {
+    let mut found = Defaults::new();
+    let Value::Array(parameters) = object::get(template, "parameters").into_owned() else { return Ok(found) };
+    for p in parameters.iter() {
+        let name = to_js_string(&object::get(p, "name"));
+        let own = object::get(p, "default").into_owned();
+        if object::get(p, "required").truthy() {
+            let given = param(params, &name);
+            let value = if given.is_nullish() { &own } else { &given };
+            if value.is_nullish() || matches!(value, Value::Str(s) if s.is_empty()) {
+                return Err(format!("The template needs \"{name}\""));
+            }
+        }
+        found.push((name, own));
+    }
+    Ok(found)
+}
+
+/// `resolveTemplate`: each `{{word}}` replaced by its parameter, or the template's own value for one
+/// not given (`''` for neither, JSON for an object, `String()` otherwise).
+fn resolve(template: &Value, params: &Value, defaults: &Defaults) -> Result<String, String> {
     let s = replaceable(template, "template")?;
     let b = s.as_bytes();
     let mut out = String::with_capacity(s.len());
@@ -63,7 +85,11 @@ fn resolve(template: &Value, params: &Value) -> Result<String, String> {
             if end > start && b[end..].starts_with(b"}}") {
                 out.push_str(&s[copied..i]);
                 let key = &s[start..end];
-                let value = param(params, key);
+                let mut value = param(params, key);
+                if value.is_nullish() {
+                    // The last of two with one name, as a Map keeps it.
+                    value = defaults.iter().rev().find(|(name, _)| name == key).map_or(value, |(_, own)| own.clone());
+                }
                 match &value {
                     Value::Undefined | Value::Null => {}
                     Value::Object(_) | Value::Array(_) => out.push_str(&json::stringify(&value).unwrap_or_default()),
@@ -195,12 +221,13 @@ pub fn execute_template(
         return Err(format!("Template not found: {}", to_js_string(template_id)));
     };
 
-    let path = resolve(&object::get(template, "path"), &params)?;
+    let defaults = defaults(template, &params)?;
+    let path = resolve(&object::get(template, "path"), &params, &defaults)?;
     let mut headers = Map::new();
     let template_headers = object::get(template, "headers");
     if template_headers.truthy() {
         for (k, v) in own_entries(&template_headers) {
-            let resolved = resolve(&v, &params)?;
+            let resolved = resolve(&v, &params, &defaults)?;
             object::set(&mut headers, k, Value::Str(resolved));
         }
     }
@@ -213,7 +240,7 @@ pub fn execute_template(
     let mut body = object::get(overrides, "body").into_owned();
     let body_template = object::get(template, "bodyTemplate");
     if matches!(body, Value::Undefined) && body_template.truthy() {
-        let text = resolve(&body_template, &params)?;
+        let text = resolve(&body_template, &params, &defaults)?;
         body = json::parse(&text).unwrap_or(Value::Str(text));
     }
     request(config, connected, &object::get(template, "method"), &Value::Str(path), &Value::object(headers), &body)
@@ -245,6 +272,7 @@ mod tests {
 
     #[test]
     fn placeholders_are_words_in_double_braces() {
+        let resolve = |t: &Value, p: &Value| resolve(t, p, &Defaults::new());
         let params = json::parse(r#"{"a":1,"b":"x","o":{"k":[1]},"n":null}"#).unwrap();
         assert_eq!(
             resolve(&s("/{{a}}/{{b}}?q={{o}}&n={{n}}&m={{missing}}"), &params).unwrap(),

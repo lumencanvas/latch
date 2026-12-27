@@ -16,6 +16,15 @@ const templates = [
   { id: 'badPath', name: 'Bad path', method: 'GET', path: 5 },
   { id: 'badHeader', name: 'Bad header', method: 'GET', path: '/', headers: { 'X-N': 3 } },
   { id: 'nullPath', name: 'Null path', method: 'GET', path: null },
+  {
+    id: 'search', name: 'Search', method: 'POST', path: '/search/{{kind}}?limit={{limit}}', headers: { 'X-Lang': '{{lang}}' }, bodyTemplate: '{"q": "{{q}}", "opts": {{opts}}}',
+    parameters: [
+      { name: 'q', type: 'string', required: true }, { name: 'limit', type: 'number', default: '10' }, { name: 'lang', type: 'string', default: 'en', required: true },
+      { name: 'opts', type: 'json', default: { deep: true } }, { name: 'kind', type: 'string', required: false },
+    ],
+  },
+  { id: 'emptyDefault', name: 'Empty default', method: 'GET', path: '/{{a}}', parameters: [{ name: 'a', type: 'string', default: '', required: true }] },
+  { id: 'nullParameters', name: 'Null parameters', method: 'GET', path: '/{{a}}', parameters: null },
 ]
 const api = {
   id: 'api', protocol: 'http', baseUrl: 'https://api.test/v1/', timeout: 5000,
@@ -98,6 +107,20 @@ export const cases: AdapterCase[] = [
   tpl('inherited', {}),
   tpl('inherited', { constructor: 'mine' }),
   tpl('noMethod', {}),
+  // Parameters: the template's own value for one not given, and a required one that has neither.
+  tpl('search', { q: 'cats' }),
+  tpl('search', { q: 'cats', limit: 3, lang: 'fr', opts: [1], kind: 'all' }),
+  tpl('search', { q: 'cats', limit: null, lang: undefined, opts: false }),
+  tpl('search', { q: 'cats', lang: '' }),
+  tpl('search', { limit: 5 }),
+  tpl('search', { q: '' }),
+  tpl('search', { q: 0 }),
+  tpl('search', { q: [] }),
+  tpl('search'),
+  tpl('emptyDefault', {}),
+  tpl('emptyDefault', { a: 'x' }),
+  tpl('nullParameters', {}),
+
   tpl('getUser'),
   tpl('missing', {}),
   tpl(5, {}),
