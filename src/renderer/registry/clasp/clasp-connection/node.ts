@@ -39,6 +39,7 @@ const definition: NodeDefinition = {
       'Give each connection a meaningful ID so other CLASP nodes can find it easily.',
       'Enable Auto Reconnect for long-running installations that need to survive network interruptions.',
       'Use the Token field when connecting to a server that requires authentication.',
+      'If the relay refuses the token (CLASP error 300, or 302 when it has expired), the connection stops trying and shows the error: change the token, or press Connect to try again.',
     ],
     pairsWith: ['clasp-subscribe', 'clasp-set', 'clasp-emit', 'clasp-get', 'clasp-stream'],
   },

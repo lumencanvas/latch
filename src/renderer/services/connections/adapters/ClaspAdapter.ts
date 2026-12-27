@@ -7,6 +7,7 @@
 
 import { Clasp, ClaspBuilder, type Value } from '@clasp-to/core'
 import { BaseAdapter } from './BaseAdapter'
+import { isTokenRefused } from '@/services/clasp/tokenRefused'
 import type {
   ClaspConnectionConfig,
   ClaspAdapter as IClaspAdapter,
@@ -81,6 +82,11 @@ export class ClaspAdapterImpl extends BaseAdapter implements IClaspAdapter {
       this.client = null
       if (!this._disposed) this.handleUnexpectedDisconnect(reason || 'Connection lost')
     })
+  }
+
+  /** A token the relay refused is refused again: stop, and show the error. */
+  protected override shouldRetry(error: string): boolean {
+    return !isTokenRefused(error)
   }
 
   protected async doDisconnect(): Promise<void> {

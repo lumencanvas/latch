@@ -68,6 +68,7 @@ Establishes and manages a named CLASP WebSocket connection that other CLASP node
 - Give each connection a meaningful ID so other CLASP nodes can find it easily.
 - Enable Auto Reconnect for long-running installations that need to survive network interruptions.
 - Use the Token field when connecting to a server that requires authentication.
+- If the relay refuses the token (CLASP error 300, or 302 when it has expired), the connection stops trying and shows the error: change the token, or press Connect to try again.
 
 **Works well with:** [CLASP Subscribe](#clasp-subscribe), [CLASP Set](#clasp-set), [CLASP Emit](#clasp-emit), [CLASP Get](#clasp-get), [CLASP Stream](#clasp-stream)
 
@@ -364,7 +365,7 @@ Subscribe to CLASP address patterns and receive values
 Subscribes to one or more CLASP addresses using glob-style patterns and outputs values as they change. You can filter by signal type and throttle the update rate. The node stays subscribed for as long as the connection is active.
 
 **Tips:**
-- Use wildcard patterns like /lights/** to subscribe to an entire address subtree.
+- Use wildcard patterns like /lights/** to subscribe to everything under /lights (but not /lights itself). * stands for one segment: /param/* matches /param/a but not /param/a/b.
 - Set a Max Rate to throttle high-frequency updates and reduce CPU load.
 - Use the Change Threshold (epsilon) to ignore updates smaller than a given delta.
 - With a wildcard pattern, several addresses can change in one frame: Changes lists them all, and Deliver: Every message gives them one at a time on Value and Address.

@@ -13,7 +13,7 @@ discussions.
 
 ## Getting set up
 
-**Prerequisites:** Node.js 18+ (the project is developed on Node 22) and npm.
+**Prerequisites:** Node.js 22 or later (`@clasp-to/core` 4.4 needs it; CI and Netlify use Node 24) and npm.
 
 ```bash
 git clone https://github.com/lumencanvas/latch.git
@@ -34,7 +34,7 @@ Useful scripts:
 | `npm run test:unit` | Run the unit suite once (Vitest) |
 | `npm test` | Unit tests in watch mode |
 | `npm run test:coverage` | Unit tests with a coverage report |
-| `npm run test:e2e` | Playwright end-to-end tests |
+| `npm run test:e2e` | Playwright end-to-end tests (none are written yet) |
 | `npm run typecheck` | `vue-tsc --noEmit` |
 | `npm run lint` | ESLint (auto-fix) |
 
