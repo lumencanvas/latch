@@ -105,6 +105,9 @@ fetch_onnxruntime() {
     Linux-aarch64 | Linux-arm64)
       asset=onnxruntime-linux-aarch64-$ORT.tgz platform=linux-arm64 lib=libonnxruntime.so.$ORT
       sum=34ff1c2d0f12e2cf3d33a0c5f82e39792e1d581fbd6968fd7c30d173654be01a ;;
+    MINGW*-x86_64 | MSYS*-x86_64 | CYGWIN*-x86_64)
+      asset=onnxruntime-win-x64-$ORT.zip platform=windows-x86_64 lib=onnxruntime.dll
+      sum=6ebe99b5564bf4d029b6e93eac9ff423682b6212eade769e9ca3f685eaf500b4 ;;
     *)
       echo "fetch-runtime: no ONNX Runtime build for $(uname -s) $(uname -m) here" >&2
       return 1 ;;
@@ -120,8 +123,11 @@ fetch_onnxruntime() {
     rm -rf "$tmp"
     return 1
   fi
-  tar xzf "$tmp/$asset" -C "$tmp"
-  local root=$tmp/${asset%.tgz}
+  local root
+  case "$asset" in
+    *.zip) unzip -q "$tmp/$asset" -d "$tmp"; root=$tmp/${asset%.zip} ;;
+    *) tar xzf "$tmp/$asset" -C "$tmp"; root=$tmp/${asset%.tgz} ;;
+  esac
   rm -rf "$dest"
   mkdir -p "$dest"
   cp "$root/lib/$lib" "$root/LICENSE" "$root/ThirdPartyNotices.txt" "$dest/"

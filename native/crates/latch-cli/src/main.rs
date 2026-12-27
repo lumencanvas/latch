@@ -31,8 +31,9 @@
 //! list of connection configs in the app's shape (`services/connections/types.ts`), as the app
 //! exports them. MQTT, HTTP and WebSocket connections run so far. It implies `--realtime`.
 //!
-//! `--serial` is the port a Serial Port node opens (`/dev/ttyUSB0`, `COM3`): in the app the
-//! browser asks which; here every Serial Port node gets this one. DMX Out takes it as its
+//! `--serial` is the port a Serial Port node opens: a path (`/dev/ttyUSB0`, `COM3`), or a USB
+//! interface wherever it's plugged in (`usb:0403:6001`, with `:<serial number>` to tell it from
+//! another). In the app the browser asks which; here every Serial Port node gets this one. DMX Out takes it as its
 //! interface at its first frame, as if Choose interface… had been clicked (it sends Stop's
 //! blackout as the run ends). It implies `--realtime`. MIDI nodes find their ports by the name
 //! they saved, as in the app.

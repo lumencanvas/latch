@@ -2,6 +2,7 @@ import { app, type WebContents } from 'electron'
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { lastPicked } from './devices'
 import { handleTrusted } from './security'
 
 /**
@@ -12,8 +13,9 @@ import { handleTrusted } from './security'
  * - `latch` is a process of its own: a driver that takes it down leaves the editor standing.
  * - They talk over its pipes: what happens comes on its stdout (`events.rs`), `stop` goes in on its
  *   stdin. It ends when this app does, since nobody reads it then.
- * - The page names no path, option or program: the asset library and the custom nodes are this
- *   app's own, and the show is written to the app's folder.
+ * - The page names no path, option, device or program: the asset library and the custom nodes are
+ *   this app's own, the show is written to the app's folder, and the hardware is what the person
+ *   last picked in the chooser this session.
  * - A connection's keys are in the show's `connections.json`: this user alone can read it, and it's
  *   removed when the show ends (or at the next launch, if the app went down first).
  */
@@ -61,7 +63,7 @@ let state: Omit<PlayerState, 'available'> = { flowId: null, fps: null, errors: {
 export function playerPath(packaged: boolean = app.isPackaged, exists: (path: string) => boolean = existsSync): string | null {
   const name = process.platform === 'win32' ? 'latch.exe' : 'latch'
   const path = packaged
-    ? join(process.resourcesPath, 'latch', name)
+    ? join(process.resourcesPath, 'player', name)
     : process.env.LATCH_PLAYER || resolve('native/target/release', name)
   return exists(path) ? path : null
 }
@@ -92,7 +94,7 @@ function writeShow(request: PlayRequest, assets: string, nodes: string): string 
   write('connections.json', request.connections)
   // Folders not made yet (nothing uploaded, no custom node) are left out: `latch` wants the ones named.
   const present = Object.entries({ assets, nodes }).filter(([, path]) => existsSync(path))
-  write('show.json', JSON.stringify(Object.fromEntries(present)))
+  write('show.json', JSON.stringify({ ...Object.fromEntries(present), ...lastPicked() }))
   return folder
 }
 

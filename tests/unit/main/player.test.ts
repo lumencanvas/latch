@@ -16,6 +16,7 @@ vi.mock('electron', () => ({
 }))
 
 import { registerPlayerIpc, playerPath, playerState, type PlayerState } from '../../../src/main/player'
+import { bluetoothPicked, devicePicked, listRemembered, resetDevicesForTest } from '../../../src/main/devices'
 
 const APP = { senderFrame: { url: 'app://latch/index.html', parent: null } }
 const call = (ch: string, ...args: unknown[]) => h.ipc.get(ch)!(APP, ...args) as Promise<PlayerState>
@@ -51,6 +52,7 @@ beforeEach(() => {
   h.userData = join(dir, 'user')
   mkdirSync(join(h.userData, 'assets'), { recursive: true })
   said = []
+  resetDevicesForTest(join(dir, 'devices.json'))
   registerPlayerIpc({
     target: () => ({ isDestroyed: () => false, send: (_: string, s: PlayerState) => said.push(s) }) as never,
     assets: () => join(h.userData, 'assets'),
@@ -81,6 +83,25 @@ describe.skipIf(process.platform === 'win32')('play natively', () => {
     expect(after).toMatchObject({ flowId: null, failed: null })
     expect(log()).toEqual(['start play', 'stop'])
     expect(existsSync(show())).toBe(false)
+  })
+
+  it('gives it the hardware picked last', async () => {
+    fakeLatch(PLAYS)
+    devicePicked({ type: 'serial', id: 'p1', vendorId: 0x2341, productId: 0x43, name: 'Arduino' })
+    devicePicked({ type: 'serial', id: 'p2', vendorId: 0x0403, productId: 0x6001, serialNumber: 'EN1', name: 'DMX' })
+    devicePicked({ type: 'hid', id: 'h1', vendorId: 0x0fd9, productId: 0x80, serialNumber: 'CL1', name: 'Stream Deck' })
+    devicePicked({ type: 'hid', id: 'h2', vendorId: 0x046d, productId: 1, name: 'Some other HID device' })
+    bluetoothPicked('MXW01')
+    await call('player:play', FLOW)
+    expect(JSON.parse(readFileSync(join(show(), 'show.json'), 'utf8'))).toMatchObject({
+      serial: 'usb:0403:6001:EN1', streamDeck: 'CL1', bluetooth: 'MXW01',
+    })
+
+    // The next launch remembers them for kiosk mode, but a flow doesn't get them unasked.
+    resetDevicesForTest(join(dir, 'devices.json'))
+    expect(listRemembered()).toHaveLength(4)
+    await call('player:play', FLOW)
+    expect(JSON.parse(readFileSync(join(show(), 'show.json'), 'utf8'))).not.toHaveProperty('serial')
   })
 
   it("passes on each node's error, and its end", async () => {
@@ -124,6 +145,6 @@ onStop(() => process.exit(0))`)
   it('never takes its program from the environment once packaged', () => {
     process.env.LATCH_PLAYER = '/tmp/other'
     Object.defineProperty(process, 'resourcesPath', { value: '/App/Resources', configurable: true })
-    expect(playerPath(true, () => true)).toBe('/App/Resources/latch/latch')
+    expect(playerPath(true, () => true)).toBe('/App/Resources/player/latch')
   })
 })

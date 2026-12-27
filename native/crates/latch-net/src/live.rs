@@ -597,8 +597,8 @@ impl LiveNet {
         self
     }
 
-    pub fn with_serial(mut self, path: Option<String>) -> LiveNet {
-        self.serial.path = path;
+    pub fn with_serial(mut self, port: Option<String>) -> LiveNet {
+        self.serial.choice = port.map(|p| crate::live_serial::Choice::parse(&p));
         self
     }
 
@@ -1108,7 +1108,7 @@ impl Net for LiveNet {
     }
 
     fn serial_request(&mut self) -> Result<u64, String> {
-        match self.serial.path {
+        match self.serial.choice {
             Some(_) => Ok(0),
             None => Err("No port selected by the user.".into()),
         }
@@ -1165,7 +1165,7 @@ impl Net for LiveNet {
 
     /// `--serial` answers the chooser: a node that asks only on a click asks at once.
     fn serial_chosen_up_front(&self) -> bool {
-        self.serial.path.is_some()
+        self.serial.choice.is_some()
     }
 
     #[cfg(feature = "hid")]

@@ -199,7 +199,7 @@ them (no WebGPU; no Prompt API). Not native: a picture sent to an endpoint (no J
 and Character Chat (its character runtime and assets).
 MIDI In and MIDI Out use the system's MIDI (CoreMIDI, ALSA, WinMM) in a `--realtime` run,
 choosing ports by the name saved in the node, as in the browser; on Linux the build needs
-`libasound2-dev`. A Serial Port node opens the port given by `--serial <path>` (in the app the
+`libasound2-dev`. A Serial Port node opens the port given by `--serial <path | usb:vid:pid>` (in the app the
 browser asks which), and DMX Out takes it as its interface at its first frame, as if Choose
 interface… had been clicked: 8N2 at 250,000 baud, Open DMX's break by the port's break signal,
 and Stop's blackout as the run ends.

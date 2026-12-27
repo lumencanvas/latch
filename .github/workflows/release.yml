@@ -36,9 +36,17 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # `latch` for Play natively, with its libraries, on each platform.
+  player:
+    name: Native Player
+    uses: ./.github/workflows/player.yml
+    permissions:
+      contents: read
+      actions: read
+
   build-electron:
     name: Build Electron (${{ matrix.name }})
-    needs: browser-core
+    needs: [browser-core, player]
     runs-on: ${{ matrix.os }}
     permissions:
       contents: read
@@ -80,6 +88,16 @@ jobs:
         with:
           name: browser-core
           path: src/renderer/engine/hybrid/pkg
+
+      - name: Download the native player
+        uses: actions/download-artifact@v8
+        with:
+          name: player-${{ matrix.name }}
+
+      # To native/player/, which electron-forge copies into the app.
+      - name: Unpack the native player
+        shell: bash
+        run: tar -xzf player.tar.gz -C native && rm player.tar.gz
 
       # Import the Developer ID Application certificate into a temporary keychain so
       # electron-osx-sign can sign the app. Without this the app is unsigned

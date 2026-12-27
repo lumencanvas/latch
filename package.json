@@ -17,6 +17,7 @@
     "build:core": "cd native && wasm-pack build crates/latch-wasm --target web --release --out-dir ../../../src/renderer/engine/hybrid/pkg --out-name core",
     "build:web": "vue-tsc --noEmit && vite build",
     "build:electron": "electron-vite build",
+    "build:player": "bash native/stage-player.sh",
     "preview": "vite preview",
     "test": "vitest",
     "test:unit": "vitest run",

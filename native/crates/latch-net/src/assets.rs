@@ -311,7 +311,9 @@ fn find(dir: &Path, id: &str) -> Option<PathBuf> {
     let mut found: Vec<PathBuf> = std::fs::read_dir(dir)
         .ok()?
         .filter_map(|e| e.ok().map(|e| e.path()))
-        .filter(|p| p.extension().is_some() && p.file_stem().and_then(|s| s.to_str()) == Some(id.as_str()) && p.is_file())
+        .filter(|p| {
+            p.extension().is_some() && p.file_stem().and_then(|s| s.to_str()) == Some(id.as_str()) && p.is_file()
+        })
         .collect();
     found.sort();
     found.into_iter().next()

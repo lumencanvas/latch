@@ -14,6 +14,8 @@ import { handleTrusted, isTrustedRendererUrl } from './security'
  * While the handler is installed it is the only authority (Electron's docs: "If this handler is
  * not defined, the default device permissions as granted through device selection … will be
  * used"), so it also grants what was picked this session.
+ *
+ * Play natively gives `latch` the ones picked last this session (`lastPicked`).
  */
 
 export type DeviceKind = 'serial' | 'hid'
@@ -104,6 +106,7 @@ export function devicePicked(d: PickedDevice): void {
     ...(d.serialNumber ? { serialNumber: d.serialNumber } : {}),
     name: d.name.slice(0, 120),
   }
+  keepLast(entry)
   const list = listRemembered().filter((r) => !(same(entry, r) && r.serialNumber === entry.serialNumber))
   save([entry, ...list].slice(0, MAX_REMEMBERED))
 }
@@ -113,6 +116,31 @@ export function forgetRemembered(index: number): RememberedDevice[] {
   if (!Number.isInteger(index) || index < 0 || index >= list.length) return list
   save(list.filter((_, i) => i !== index))
   return listRemembered()
+}
+
+/** The hardware picked last this session, as a show's settings name it (`show.rs`). */
+export interface LastPicked { serial?: string; streamDeck?: string; bluetooth?: string }
+let last: LastPicked = {}
+
+/** The chooser picked a Bluetooth device: its name, or its id if it gives none. */
+export function bluetoothPicked(nameOrId: string): void {
+  last.bluetooth = nameOrId
+}
+
+const ELGATO = 0x0fd9
+const hex = (n: number) => n.toString(16).padStart(4, '0')
+
+function keepLast(d: RememberedDevice): void {
+  if (d.type === 'serial') last.serial = ['usb', hex(d.vendorId), hex(d.productId), d.serialNumber].filter(Boolean).join(':')
+  else if (d.vendorId === ELGATO) last.streamDeck = d.serialNumber ?? 'any'
+}
+
+/**
+ * What Play natively gives `latch`, which has no chooser to ask with. This session's picks alone,
+ * never a remembered device: a flow someone sends can't use the hardware by itself.
+ */
+export function lastPicked(): LastPicked {
+  return { ...last }
 }
 
 /** Electron's serial ids are decimal strings; HID ids are numbers. */
@@ -148,6 +176,7 @@ export function registerDevicesIpc(): void {
 /** Tests only. */
 export function resetDevicesForTest(path: string): void {
   remembered = null
+  last = {}
   picked.clear()
   file = path
 }

@@ -2,7 +2,7 @@
 //! `serial_*` calls of [`latch_core::net::Net`].
 //!
 //! The browser asks the user to pick a port; a native run is given one (`latch run --serial
-//! <path>`) and every Serial Port node's chooser picks it. A thread per open port reads, as the
+//! <port>`, a path or a USB device) and every Serial Port node's chooser picks it. A thread per open port reads, as the
 //! browser's read loop does, and files what it got for the node's next frame; writes go straight
 //! to the port.
 //!
@@ -28,6 +28,56 @@ const WRITE_WAIT: Duration = Duration::from_millis(100);
 /// How long a held port's flush may wait for what was written to go (`within` in DMX Out).
 const FLUSH_WAIT: Duration = Duration::from_secs(1);
 
+/// The port a run is given.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Choice {
+    Path(String),
+    /// A USB interface, wherever it's plugged in today: `usb:0403:6001`, or
+    /// `usb:0403:6001:A50285BI` to tell it from another like it.
+    Usb {
+        ids: (u16, u16),
+        serial: Option<String>,
+    },
+}
+
+impl Choice {
+    pub fn parse(text: &str) -> Choice {
+        let usb = text.strip_prefix("usb:").and_then(|rest| {
+            let mut parts = rest.splitn(3, ':');
+            let mut id = || u16::from_str_radix(parts.next()?, 16).ok();
+            let ids = (id()?, id()?);
+            Some(Choice::Usb { ids, serial: parts.next().filter(|s| !s.is_empty()).map(str::to_owned) })
+        });
+        usb.unwrap_or_else(|| Choice::Path(text.to_owned()))
+    }
+
+    /// Whether a port the system lists is the one named.
+    fn is(&self, port: &serialport::SerialPortInfo) -> bool {
+        match (self, &port.port_type) {
+            (Choice::Path(path), _) => port.port_name == *path,
+            (Choice::Usb { ids, serial }, serialport::SerialPortType::UsbPort(u)) => {
+                (u.vid, u.pid) == *ids
+                    && (serial.is_none() || u.serial_number == *serial)
+                    // A Mac lists each port twice; its tty.* waits for a carrier.
+                    && !port.port_name.starts_with("/dev/tty.")
+            }
+            _ => false,
+        }
+    }
+
+    /// Where it is now.
+    fn path(&self) -> Result<String, String> {
+        match self {
+            Choice::Path(path) => Ok(path.clone()),
+            Choice::Usb { ids: (vid, pid), .. } => serialport::available_ports()
+                .ok()
+                .and_then(|ports| ports.into_iter().find(|p| self.is(p)))
+                .map(|p| p.port_name)
+                .ok_or_else(|| format!("The interface chosen (USB {vid:04x}:{pid:04x}) isn't plugged in.")),
+        }
+    }
+}
+
 struct Open {
     port: Box<dyn SerialPort>,
     heard: Arc<Mutex<Vec<SerialEvent>>>,
@@ -47,7 +97,7 @@ impl Open {
 #[derive(Default)]
 pub struct LiveSerial {
     /// The port the chooser picks; `None`: the chooser is cancelled.
-    pub path: Option<String>,
+    pub choice: Option<Choice>,
     ports: HashMap<Ticket, Open>,
     next: Ticket,
     /// The port as a node holds it itself (port 0).
@@ -77,12 +127,16 @@ fn open_path(
 }
 
 impl LiveSerial {
+    fn path(&self) -> Result<String, String> {
+        self.choice.as_ref().ok_or("No port selected by the user.")?.path()
+    }
+
     pub fn open(&mut self, baud: f64) -> Result<Ticket, String> {
-        let Some(path) = &self.path else { return Err("No port selected by the user.".into()) };
+        let path = self.path()?;
         if !(baud.is_finite() && baud >= 1.0 && baud <= f64::from(u32::MAX)) {
             return Err(format!("Failed to execute 'open' on 'SerialPort': baudRate {baud} is not allowed."));
         }
-        let port = open_path(path, baud as u32, |b| b.timeout(READ_WAIT))?;
+        let port = open_path(&path, baud as u32, |b| b.timeout(READ_WAIT))?;
         let mut reading = port.try_clone().map_err(|e| e.to_string())?;
         let heard: Arc<Mutex<Vec<SerialEvent>>> = Arc::default();
         let closing: Arc<AtomicBool> = Arc::default();
@@ -138,21 +192,22 @@ impl LiveSerial {
 }
 
 impl LiveSerial {
-    /// `getPorts()`: the chooser's port, once given.
+    /// `getPorts()`: the chooser's port, once given (a USB interface, while it's plugged in).
     pub fn listed(&self) -> Vec<SerialPortInfo> {
         let open = self.held.is_some() || !self.ports.is_empty();
-        self.path.iter().map(|_| SerialPortInfo { port: 0, usb: self.usb(0), open }).collect()
+        self.path().iter().map(|_| SerialPortInfo { port: 0, usb: self.usb(0), open }).collect()
     }
 
     /// The chooser's port's USB ids, as the system lists it.
     pub fn usb(&self, port: u64) -> Option<(u16, u16)> {
-        let path = self.path.as_deref().filter(|_| port == 0)?;
+        let choice = self.choice.as_ref().filter(|_| port == 0)?;
+        if let Choice::Usb { ids, .. } = choice {
+            return Some(*ids);
+        }
         *self.usb.get_or_init(|| {
-            serialport::available_ports().ok()?.into_iter().find(|p| p.port_name == path).and_then(|p| {
-                match p.port_type {
-                    serialport::SerialPortType::UsbPort(u) => Some((u.vid, u.pid)),
-                    _ => None,
-                }
+            serialport::available_ports().ok()?.into_iter().find(|p| choice.is(p)).and_then(|p| match p.port_type {
+                serialport::SerialPortType::UsbPort(u) => Some((u.vid, u.pid)),
+                _ => None,
             })
         })
     }
@@ -160,7 +215,7 @@ impl LiveSerial {
     /// `port.open(options)` for a node that holds the port itself: Web Serial's settings
     /// (`baudRate`, `dataBits` 7 or 8, `stopBits` 1 or 2, `parity`).
     pub fn open_held(&mut self, port: u64, options: &Value) -> Result<(), String> {
-        let path = self.path.clone().filter(|_| port == 0).ok_or("No port selected by the user.")?;
+        let path = if port == 0 { self.path()? } else { return Err("No port selected by the user.".into()) };
         if self.held.is_some() {
             return Err("Failed to execute 'open' on 'SerialPort': The port is already open.".into());
         }
@@ -233,5 +288,40 @@ impl Drop for LiveSerial {
         for (_, p) in self.ports.drain() {
             p.close();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_usb_interface_is_named_by_its_ids() {
+        let usb = |serial: Option<&str>| Choice::Usb { ids: (0x0403, 0x6001), serial: serial.map(str::to_owned) };
+        assert_eq!(Choice::parse("usb:0403:6001"), usb(None));
+        assert_eq!(Choice::parse("usb:0403:6001:A5:02"), usb(Some("A5:02")));
+        for path in ["/dev/ttyUSB0", "COM3", "usb:zz:6001", "usb:0403"] {
+            assert_eq!(Choice::parse(path), Choice::Path(path.into()));
+        }
+    }
+
+    #[test]
+    fn it_is_found_wherever_it_is_plugged_in() {
+        let port = |name: &str, serial: Option<&str>| serialport::SerialPortInfo {
+            port_name: name.into(),
+            port_type: serialport::SerialPortType::UsbPort(serialport::UsbPortInfo {
+                vid: 0x0403,
+                pid: 0x6001,
+                serial_number: serial.map(str::to_owned),
+                manufacturer: None,
+                product: None,
+            }),
+        };
+        let any = Choice::parse("usb:0403:6001");
+        assert!(any.is(&port("/dev/ttyUSB1", None)) && any.is(&port("/dev/cu.usbserial-1", Some("A"))));
+        assert!(!any.is(&port("/dev/tty.usbserial-1", Some("A"))), "a Mac's other name for it waits for a carrier");
+        let one = Choice::parse("usb:0403:6001:A");
+        assert!(one.is(&port("COM3", Some("A"))) && !one.is(&port("COM4", Some("B"))) && !one.is(&port("COM5", None)));
+        assert!(!Choice::parse("usb:2341:0043").is(&port("COM3", None)));
     }
 }

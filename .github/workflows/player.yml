@@ -1,0 +1,86 @@
+name: player
+
+# The native player the desktop app ships (Play natively): native/stage-player.sh on each system,
+# `latch` with its run-time libraries, as one artifact a system (a tarball, which keeps the
+# binaries executable).
+#
+# The release workflow calls it. By itself it runs when it or what it stages changes, not on every
+# push: a build takes ten minutes or more on each system.
+
+on:
+  workflow_call:
+  workflow_dispatch:
+  push:
+    branches: [rust-rework]
+    paths: [.github/workflows/player.yml, native/stage-player.sh, native/fetch-runtime.sh]
+
+permissions:
+  contents: read
+  # native/fetch-runtime.sh takes the libraries built here from their runs' artifacts.
+  actions: read
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: mac-arm64
+            os: macos-15
+          - name: mac-x64
+            os: macos-15-intel
+          - name: win
+            os: windows-latest
+          # Its glibc (2.35) is older than what the app's users have.
+          - name: linux
+            os: ubuntu-22.04
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # bellows' C++ (native/third_party/bellowsjs) is a submodule: latch-audio builds it.
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          submodules: true
+
+      - name: Cache cargo
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            native/target
+          key: player-${{ matrix.name }}-${{ hashFiles('native/Cargo.lock', 'native/rust-toolchain.toml') }}
+
+      # Sound, Bluetooth, USB and controllers, and sharing the screen.
+      - name: Linux headers
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libasound2-dev libdbus-1-dev libudev-dev \
+            libpipewire-0.3-dev libwayland-dev libxcb1-dev libxrandr-dev libegl-dev libgbm-dev libclang-dev
+
+      - name: Build and gather
+        run: native/stage-player.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      # It starts, and plays a flow with no window or device.
+      - name: Try it
+        run: |
+          native/player/latch run native/flows/loops-and-oddities.latch --frames 3 --allow-missing > frames.jsonl
+          test "$(wc -l < frames.jsonl | tr -d ' ')" = 3
+
+      - name: Pack
+        run: tar -czf player.tar.gz -C native player
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: player-${{ matrix.name }}
+          path: player.tar.gz
+          retention-days: 7
+          if-no-files-found: error
