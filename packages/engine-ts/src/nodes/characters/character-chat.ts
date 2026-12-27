@@ -3,8 +3,7 @@ import type { ExecutionContext } from '@/engine/ExecutionEngine'
 import { defineNodeState } from '@/engine/nodeState'
 import { TRIGGER } from '@/engine/trigger'
 import { webLLMService } from '@/services/ai/WebLLMService'
-import { stopChat } from '@/services/ai/chatRuns'
-import { engineOf, engineState, startOnEngine } from '../../executors/chatEngines'
+import { engineOf, engineState, startOnEngine, stopReply } from '../../executors/chatEngines'
 import { assetStorageManager } from '@/services/assets/AssetStorage'
 import { DEFAULT_WEBLLM_MODEL, webllmContextTokens } from '@/registry/ai/llm/node'
 import {
@@ -157,15 +156,10 @@ async function readCapped(res: Response, max: number, tooBig: (n: number) => Err
   return out
 }
 
-const stopRun = (nodeId: string) => {
-  webLLMService.interrupt(nodeId)
-  stopChat(nodeId)
-}
-
 const states = defineNodeState<ChatNodeState>({
   label: 'character-chat',
   dispose: (s, nodeId) => {
-    stopRun(nodeId)
+    stopReply(nodeId)
     if (s.memory) closeMemory(s.memory)
   },
 })
@@ -255,7 +249,7 @@ const executor = (ctx: ExecutionContext) => {
     states.set(ctx.nodeId, st)
   }
   if (source !== st.source) {
-    stopRun(ctx.nodeId)
+    stopReply(ctx.nodeId)
     st.source = source
     st.card = null
     st.gen++
@@ -344,13 +338,13 @@ const executor = (ctx: ExecutionContext) => {
   }
 
   if (ctx.trig('reset')) {
-    stopRun(ctx.nodeId)
+    stopReply(ctx.nodeId)
     restart(st, user)
     done = st.announce
     st.announce = false
   }
   if (ctx.trig('stop')) {
-    stopRun(ctx.nodeId)
+    stopReply(ctx.nodeId)
     st.recallGen++
     st.recalling = false
     st.recallLanded = false
@@ -363,7 +357,7 @@ const executor = (ctx: ExecutionContext) => {
       st.runError = st.loading ? 'The card is still loading' : 'Choose a character card'
     } else if (message) {
       if (st.pending) {
-        stopRun(ctx.nodeId)
+        stopReply(ctx.nodeId)
         settle()
       }
       st.recallGen++

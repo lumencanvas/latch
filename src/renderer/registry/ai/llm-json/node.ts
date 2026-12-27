@@ -1,9 +1,7 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { webLLMService } from '@/services/ai/WebLLMService'
 import { WEBLLM_MODELS, DEFAULT_WEBLLM_MODEL, ENGINE_CONTROL, ENDPOINT_CONTROL } from '../llm/node'
-import { stopChat } from '@/services/ai/chatRuns'
-import { press } from '@/engine/nodePresses'
+import { press, pressWhilePlaying } from '@/engine/nodePresses'
 
 /**
  * LLM → JSON (parity 7.6): a local WebGPU model answers with one JSON object of a given shape, a
@@ -86,9 +84,6 @@ export default defineNode({
   definition,
   actions: {
     generate: (nodeId) => press(nodeId, 'trigger'),
-    stop: (nodeId) => {
-      webLLMService.interrupt(nodeId)
-      stopChat(nodeId)
-    },
+    stop: (nodeId) => pressWhilePlaying(nodeId, 'stop', 'Stopped', 'Nothing to stop'),
   },
 })

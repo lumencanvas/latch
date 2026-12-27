@@ -9,7 +9,7 @@
 use latch_core::net::Net;
 use latch_core::registry::Ported;
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
-use latch_net::chat::engines::{ChatRequest, Engine, engine_of, engine_state, start_on_engine};
+use latch_net::chat::engines::{ChatRequest, Engine, engine_of, engine_state, start_on_engine, stop_reply};
 use latch_net::chat::runs::Status;
 use latch_net::chat::webllm::WebLlm;
 use latch_value::number::js_trim;
@@ -45,6 +45,9 @@ impl Default for LlmJson {
 
 impl Node for LlmJson {
     fn run(&mut self, ctx: &mut Ctx<'_>) -> Result<Outputs, NodeError> {
+        if ctx.take_press("stop") {
+            stop_reply(ctx);
+        }
         let pressed = ctx.input("trigger").truthy();
         let mut started = None;
         if (pressed && !self.pressed) || ctx.take_press("trigger") {

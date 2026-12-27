@@ -6,7 +6,7 @@
 import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
 import { defineNodeState, defineLifecycle } from '@/engine/nodeState'
 import { takePress } from '@/engine/nodePresses'
-import { engineOf, engineState, startOnEngine } from './chatEngines'
+import { engineOf, engineState, startOnEngine, stopReply } from './chatEngines'
 import { gcChats, stopAllChats } from '@/services/ai/chatRuns'
 import { webLLMService } from '@/services/ai/WebLLMService'
 // The default model is the head of the curated order list (a dependency-free leaf) — NOT
@@ -47,6 +47,7 @@ export const llmStartError = defineNodeState<string>({ label: 'llm-start-error' 
 
 export const llmExecutor: NodeExecutorFn = (ctx: ExecutionContext) => {
   const engine = engineOf(ctx)
+  if (takePress(ctx.nodeId, 'stop')) stopReply(ctx.nodeId)
   const pressed = Boolean(ctx.inputs.get('trigger'))
   const prevPressed = llmTriggerPrev.get(ctx.nodeId) ?? false
   // The input's rising edge or the node's Generate button, read once.

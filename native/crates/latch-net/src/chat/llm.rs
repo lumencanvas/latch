@@ -2,7 +2,7 @@
 //! Text on its engine. A page has all three; natively only your endpoint answers: this GPU loads and
 //! finds no WebGPU, and Chrome's built-in model is unsupported.
 
-use super::engines::{ChatRequest, Engine, engine_of, engine_state, start_on_engine};
+use super::engines::{ChatRequest, Engine, engine_of, engine_state, start_on_engine, stop_reply};
 use super::runs::Status;
 use super::webllm::WebLlm;
 use latch_core::registry::Ported;
@@ -32,6 +32,9 @@ pub struct Llm {
 impl Node for Llm {
     fn run(&mut self, ctx: &mut Ctx<'_>) -> Result<Outputs, NodeError> {
         let engine = engine_of(ctx);
+        if ctx.take_press("stop") {
+            stop_reply(ctx);
+        }
         let pressed = ctx.input("trigger").truthy();
         // The input's rising edge or the node's Generate button, read once (the button only
         // when there was no edge).

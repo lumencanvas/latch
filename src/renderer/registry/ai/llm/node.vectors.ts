@@ -108,5 +108,25 @@ export default defineVectors({
       { ...at([], { trigger: 0, image: big }), stop: true },
       at([], { trigger: 0, image: big }),
     ],
+    // Stop: before anything runs; mid-reply (Done, its text so far kept, what comes late goes
+    // nowhere); with a picture's answer out; on this GPU; and with Generate in the same frame, which
+    // starts anew.
+    [
+      { ...at([ai], { trigger: 0 }), action: 'stop' },
+      at([], { trigger: 1 }),
+      at([text(0, 'Half a')], { trigger: 0 }),
+      { ...at([]), action: 'stop' },
+      at([text(0, ' haiku')]),
+      { ...at([]), action: 'stop' },
+      at([{ texture: ['cam', 8, 4] }], { trigger: 1, image: cam }),
+      { ...at([text(1, 'A cat')], { trigger: 0, image: cam }), action: 'stop' },
+      at([], { trigger: 0 }),
+      at([], { trigger: 1 }, { engine: 'gpu' }),
+      { ...at([], { trigger: 0 }, { engine: 'gpu' }), action: 'stop' },
+      at([], { trigger: 1 }),
+      { ...at([text(2, 'old')], { trigger: 0 }), action: 'stop' },
+      { ...at([], { trigger: 1 }), action: 'stop' },
+      at([text(3, 'new'), { chatEnd: 3 }], { trigger: 0 }),
+    ],
   ],
 })

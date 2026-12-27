@@ -6,10 +6,10 @@
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
 import type { AiEndpointHandle } from '@/services/connections/ConnectionHandle'
 import type { ChatMessage, JsonSchema } from '@hackbuild/chat'
-import { builtInModel, chatState, hasBuiltInModel, startChat } from '@/services/ai/chatRuns'
+import { builtInModel, chatState, hasBuiltInModel, startChat, stopChat } from '@/services/ai/chatRuns'
 import { endpointRequest } from '../shared/ai/shared'
 import { convertToImageData, isSupportedImageInput } from '@/services/visual/imageData'
-import type { GenState } from '@/services/ai/WebLLMService'
+import { webLLMService, type GenState } from '@/services/ai/WebLLMService'
 
 export type LlmEngine = 'gpu' | 'chrome' | 'endpoint'
 
@@ -102,6 +102,12 @@ export function startOnEngine(ctx: ExecutionContext, engine: Exclude<LlmEngine, 
   }
   void startChat(ctx.nodeId, (signal) => handle.stream(messages, { ...opts, signal }))
   return null
+}
+
+/** Stops the node's reply, whichever engine is writing it; what it had stays. */
+export function stopReply(nodeId: string): void {
+  webLLMService.interrupt(nodeId)
+  stopChat(nodeId)
 }
 
 /** The node's reply state on a non-WebLLM engine. */

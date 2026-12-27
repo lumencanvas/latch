@@ -1,8 +1,6 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition, ControlDefinition } from '@/stores/nodes'
-import { press } from '@/engine/nodePresses'
-import { webLLMService } from '@/services/ai/WebLLMService'
-import { stopChat } from '@/services/ai/chatRuns'
+import { press, pressWhilePlaying } from '@/engine/nodePresses'
 import { deriveWebllmCatalog } from '../../../services/ai/models/webllm/derive'
 import { modelSpecs } from '../../../services/ai/modelRegistry'
 
@@ -122,9 +120,6 @@ export default defineNode({
   definition: llmNode,
   actions: {
     generate: (nodeId) => press(nodeId, 'trigger'),
-    stop: (nodeId) => {
-      webLLMService.interrupt(nodeId)
-      stopChat(nodeId)
-    },
+    stop: (nodeId) => pressWhilePlaying(nodeId, 'stop', 'Stopped', 'Nothing to stop'),
   },
 })

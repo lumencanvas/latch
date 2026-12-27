@@ -138,5 +138,17 @@ export default defineVectors({
       at([], { trigger: 0 }),
       at([], { trigger: 0 }),
     ],
+    // Stop mid-reply: what had come is read as it is (cut off, so no whole object; then an object
+    // that had all of its fields), and what comes late goes nowhere.
+    [
+      at([ai], { trigger: 1 }),
+      at([{ chatText: 0, text: '{"mood": "cut' }], { trigger: 0 }),
+      { ...at([]), action: 'stop' },
+      at(says(0, '", "color": "x", "speed": 1}')),
+      at([], { trigger: 1 }),
+      at([{ chatText: 1, text: '{"mood": "ok", "color": "x", "speed": 1}' }], { trigger: 0 }),
+      { ...at([]), action: 'stop' },
+      at([]),
+    ],
   ],
 })

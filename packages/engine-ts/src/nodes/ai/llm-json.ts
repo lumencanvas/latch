@@ -6,7 +6,7 @@ import { webLLMService } from '@/services/ai/WebLLMService'
 import { parseLooseJSON } from '@hackbuild/structured'
 import { schemaInstruction } from '@hackbuild/chat'
 import { DEFAULT_WEBLLM_MODEL } from '@/registry/ai/llm/node'
-import { engineOf, engineState, startOnEngine } from '../../executors/chatEngines'
+import { engineOf, engineState, startOnEngine, stopReply } from '../../executors/chatEngines'
 import { problems, toSchema, type Schema } from '@/registry/ai/llm-json/shape'
 import { takePress } from '@/engine/nodePresses'
 import declaration, { EXAMPLE } from '@/registry/ai/llm-json/node'
@@ -24,6 +24,7 @@ export const jsonStates = defineNodeState<JsonState>({ label: 'llm-json' })
 
 const executor = (ctx: ExecutionContext) => {
   const st = jsonStates.getOrCreate(ctx.nodeId, () => ({ pressed: false, status: 'idle', schema: null, json: null, valid: false, error: '' }))
+  if (takePress(ctx.nodeId, 'stop')) stopReply(ctx.nodeId)
   const pressed = Boolean(ctx.inputs.get('trigger'))
   if ((pressed && !st.pressed) || takePress(ctx.nodeId, 'trigger')) {
     const prompt = ctx.str('prompt', '')

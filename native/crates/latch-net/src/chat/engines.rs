@@ -3,6 +3,7 @@
 //! holds the key; **Chrome's built-in model** (the Prompt API) is the page's: no native host has one.
 
 use super::runs::{ChatRuns, GenState, Status};
+use super::webllm::WebLlm;
 use latch_core::Ctx;
 use latch_core::gfx::texture_name;
 use latch_value::{Map, Value};
@@ -133,6 +134,17 @@ pub fn start_on_engine(ctx: &mut Ctx<'_>, engine: Engine, req: ChatRequest) -> O
         runs.started(node, reply);
     }
     None
+}
+
+/// `stopReply(nodeId)`: the node's reply stopped, whichever engine is writing it; what it had stays.
+pub fn stop_reply(ctx: &mut Ctx<'_>) {
+    let node = ctx.node_id;
+    let (service, net, _) = ctx.shared_net::<WebLlm>();
+    service.interrupt(node, net);
+    let (runs, net, _) = ctx.shared_net::<ChatRuns>();
+    if let Some(net) = net {
+        runs.stop(node, net);
+    }
 }
 
 /// `engineState(ctx, engine)`: the node's reply state on a non-WebLLM engine. Chrome's, never

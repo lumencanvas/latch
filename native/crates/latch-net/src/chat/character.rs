@@ -6,9 +6,9 @@
 //! Remember is the host's ([`MemoryHost`]): a page keeps each character's memory in IndexedDB. Where
 //! there is none (natively, so far), the node says so and chats without it.
 
-use super::engines::{ChatRequest, Engine, engine_of, engine_state, start_on_engine};
+use super::engines::{ChatRequest, Engine, engine_of, engine_state, start_on_engine, stop_reply};
 use super::lore::{self, Entry, active_lore, fill_macros};
-use super::runs::{ChatRuns, GenState, Status};
+use super::runs::{GenState, Status};
 use super::webllm::WebLlm;
 use latch_core::host::MemoryHost;
 use latch_core::net::{Fetched, Net, Request, Ticket};
@@ -493,16 +493,6 @@ impl CharacterChat {
         }
     }
 
-    fn stop_run(ctx: &mut Ctx<'_>) {
-        let node = ctx.node_id;
-        let (service, net, _) = ctx.shared_net::<WebLlm>();
-        service.interrupt(node, net);
-        let (runs, net, _) = ctx.shared_net::<ChatRuns>();
-        if let Some(net) = net {
-            runs.stop(node, net);
-        }
-    }
-
     fn state(&self, ctx: &mut Ctx<'_>, engine: Engine) -> GenState {
         match engine {
             Engine::Gpu if self.started_now.is_some() => self.started_now.clone().unwrap(),
@@ -648,7 +638,7 @@ impl Node for CharacterChat {
         self.pump(ctx);
         self.land_recall(ctx);
         if source != self.source {
-            Self::stop_run(ctx);
+            stop_reply(ctx);
             self.source = source.clone();
             self.card = None;
             self.load = None;
@@ -673,12 +663,12 @@ impl Node for CharacterChat {
 
         let mut done = std::mem::take(&mut self.announce);
         if ctx.trig("reset") {
-            Self::stop_run(ctx);
+            stop_reply(ctx);
             self.restart(ctx, &user);
             done = std::mem::take(&mut self.announce);
         }
         if ctx.trig("stop") {
-            Self::stop_run(ctx);
+            stop_reply(ctx);
             self.drop_recall(ctx);
         }
         done |= self.settle(ctx, engine);
@@ -690,7 +680,7 @@ impl Node for CharacterChat {
                     if self.loading { "The card is still loading" } else { "Choose a character card" }.into();
             } else if !message.is_empty() {
                 if self.pending {
-                    Self::stop_run(ctx);
+                    stop_reply(ctx);
                     done |= self.settle(ctx, engine);
                 }
                 self.drop_recall(ctx);
