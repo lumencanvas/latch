@@ -62,6 +62,7 @@ export default defineConfig({
     },
     build: {
       outDir: resolve(__dirname, 'dist-electron/renderer'),
+      minify: true, // as the web build is; electron-vite leaves it off
       rollupOptions: {
         input: {
           index: resolve(__dirname, 'src/renderer/index.html'),
