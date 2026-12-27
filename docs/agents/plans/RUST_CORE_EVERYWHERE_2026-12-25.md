@@ -328,7 +328,8 @@ What the slices settle:
   templates' included.
 - **Remaining native work:**
   - a character's Remember: done 2026-12-27 (`latch-host-data`), with Store's values, which the player lost at Stop;
-  - a host for the Agent (someone to approve its changes);
+  - the Agent: decided 2026-12-27, it stays in the editor. It changes the flow and asks a person first, and
+    a player has no editor, no one to ask and nowhere to keep the change. The node says so there;
   - Windows/Linux location and camera;
   - FFmpeg for Intel Macs;
   - the hardware checks.

@@ -50,7 +50,7 @@ and what's open. The dated audits are beside this file; the ones from before Dec
 - **A saved connection that wasn't set to connect at start never worked** from a node in the page: it has an
   adapter only once something connects it, and the node that should couldn't find it. That's HTTP's default.
   `ConnectionManager.getAdapter` makes it now, as the native player did. An HTTP request doesn't wait for
-  "connected", and HTTP Request keeps its error until the next request. A PR takes it to `main`.
+  "connected", and HTTP Request keeps its error until the next request. On `main` too (#65).
 - **The native player keeps things between runs** (`latch-host-data`): Store's values, which it used to lose at
   Stop though the node promises to keep them, and Character Chat's Remember, which it didn't have. `--data`, a
   show's `data`, or a folder for the flow (`latch-shows/<flow id>`); the desktop app's is `played/` in its own
