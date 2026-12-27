@@ -37,7 +37,8 @@ const missing = computed(() => (props.definition.requires ?? []).map((r) => reso
   flex-direction: column;
   gap: var(--space-1);
   padding: var(--space-2);
-  margin: 0 var(--space-2) var(--space-2);
+  max-width: 240px; /* it wraps, rather than widen the node */
+  margin: var(--space-2) var(--space-2) 0;
   background: color-mix(in srgb, var(--color-warning) 12%, transparent);
   border: 1px solid var(--color-warning);
   border-radius: var(--radius-sm);

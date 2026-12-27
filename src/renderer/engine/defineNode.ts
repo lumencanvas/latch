@@ -164,16 +164,24 @@ export function deriveModelDefinition(
 }
 
 /**
- * Brand a `NodeSpec` and apply the `models` derivation. A strict no-op (returns
- * the spec object unchanged) unless `models` is non-empty, so the entire non-AI
- * node library is byte-identical to before. Every authored node flows through
- * here, which is why the derivation lives at this single authoring surface.
+ * What a node may say beside its definition although the definition is where everything reads it: its
+ * face, what it needs of the computer, its connections. The definition's own wins.
+ */
+const ON_DEFINITION = ['component', 'requires', 'connections'] as const
+
+/**
+ * Brand a `NodeSpec`, and complete its definition: with what's declared beside it, and with what its
+ * `models` imply. A spec with neither is returned as it is. Every authored node flows through here,
+ * which is why this happens at this single authoring surface.
  */
 export function defineNode(spec: NodeSpec): NodeSpec
 export function defineNode(spec: NodeDeclaration): NodeDeclaration
 export function defineNode(spec: NodeDeclaration): NodeDeclaration {
-  if (!spec.models?.length) return spec
-  return { ...spec, definition: deriveModelDefinition(spec.definition, spec.models, modelSelectResolver) }
+  let definition = spec.definition
+  const beside = ON_DEFINITION.filter((k) => spec[k] !== undefined && definition[k] === undefined)
+  if (beside.length) definition = { ...definition, ...Object.fromEntries(beside.map((k) => [k, spec[k]])) }
+  if (spec.models?.length) definition = deriveModelDefinition(definition, spec.models, modelSelectResolver)
+  return definition === spec.definition ? spec : { ...spec, definition }
 }
 
 /**
