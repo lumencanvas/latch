@@ -71,6 +71,9 @@ const config: ForgeConfig = {
       NSCameraUsageDescription: 'LATCH nodes can use the camera as a live video source.',
       NSMicrophoneUsageDescription: 'LATCH nodes can use the microphone for audio input and analysis.',
       NSBluetoothAlwaysUsageDescription: 'LATCH connects to Bluetooth LE devices you choose (sensors, controllers, printers).',
+      // Asked for by the native player, which macOS counts as this app.
+      NSLocationWhenInUseUsageDescription: 'LATCH nodes can use your location, for sunrise and sunset times for example.',
+      NSLocalNetworkUsageDescription: 'LATCH connects to lights, brokers and devices on your network.',
     },
     ...(shouldSign && {
       osxSign: {

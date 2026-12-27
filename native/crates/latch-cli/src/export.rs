@@ -322,7 +322,6 @@ fn bundle(app: &Path, name: &str) -> Result<(), String> {
         ("NSLocalNetworkUsageDescription", "devices on your network"),
         ("NSLocationWhenInUseUsageDescription", "your location"),
         ("NSMicrophoneUsageDescription", "the microphone"),
-        ("NSSpeechRecognitionUsageDescription", "speech recognition"),
     ] {
         keys.push((key, format!("{} uses {thing}.", text(name))));
     }
