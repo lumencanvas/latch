@@ -34,8 +34,10 @@ place for a new node that has no Rust yet.
   a wire and stopping at Deny.
 - **Not checked:** in the browser, Character Chat on the GPU and Remember, an Agent run with a real
   model, and the camera and microphone flows (that Chrome profile has no permission). On hardware,
-  nothing. Merry Main Street ran at 13 fps while cargo was building: compare the two engines on a quiet
-  machine.
+  nothing.
+- **Speed in Chrome:** Comet Dodge takes 1.5 ms a frame on the core and 2.8 ms in TypeScript (medians,
+  dev server); Merry Main Street, 85 nodes, runs at 40 fps on the core. It couldn't be compared: it asks
+  for the camera, and a TypeScript node holds every frame until the prompt is answered.
 - **Next:** the TypeScript engine as `packages/engine-ts` (phase 2), then the desktop app (phase 3).
   400 `node.ts` files have one shape, and only 34 share anything between declaration and executor, so a
   codemod can split them.
