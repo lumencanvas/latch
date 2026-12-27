@@ -341,8 +341,24 @@ function firstDiff(a: unknown, b: unknown, at = ''): string | null {
   }
   return `${at}: ${JSON.stringify(a)?.slice(0, 160)} → ${JSON.stringify(b)?.slice(0, 160)}`
 }
+/**
+ * Flows whose changes land a frame later on the core (new splats, in the description taken between
+ * frames): a frame may differ where the next one is the recording's again. Their three.js objects
+ * are numbered by frame, since the recording numbered them in the order it first saw them.
+ */
+const LANDS_LATER = new Set(['splats'])
+function numberedByFrame<T>(outputs: T): T {
+  const ids = new Map<number, number>()
+  return JSON.parse(JSON.stringify(outputs), (k, v) => {
+    if (k !== 'id' || typeof v !== 'number') return v
+    if (!ids.has(v)) ids.set(v, ids.size + 1)
+    return ids.get(v)
+  })
+}
 /** Equal as the recording has it, numbers within DRIFT. */
 function sameWithin(a: unknown, b: unknown): boolean {
+  // The core's own object (a board, a physics world) is its name to a page.
+  if (typeof b === 'string' && a && typeof a === 'object' && '$handle' in a) return b === `handle:${a.$handle}`
   if (typeof a === 'number' && typeof b === 'number') return closeNumbers(a, b)
   if (typeof a === 'string' && typeof b === 'string') {
     if (a === b) return true
@@ -517,6 +533,8 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
     if (hybrid && !fs.existsSync(recordedFile)) throw new Error(`${name}: no recording at ${recordedFile} (record with LATCH_VECTORS)`)
     const recording = hybrid ? (JSON.parse(fs.readFileSync(recordedFile, 'utf8')) as FlowVectorFile) : null
     const mismatches: string[] = []
+    /** What differed in the last frame, for a flow whose changes may land a frame later. */
+    let landing: string[] = []
     setActivePinia(createPinia())
     const store = useNodesStore()
     for (const d of allNodes) store.register(d)
@@ -766,13 +784,21 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
         }
         if (recording) {
           const want = recording.frames[f]
+          const late = LANDS_LATER.has(name)
+          const [mine, theirs] = late ? [numberedByFrame(outputs), numberedByFrame(want?.outputs ?? {})] : [outputs, want?.outputs ?? {}]
+          const differ: string[] = []
           for (const id of recorded) {
-            if (mismatches.length >= 8) break
-            const got = JSON.stringify(outputs[id])
-            const was = JSON.stringify(want?.outputs[id] ?? null)
+            if (mismatches.length + differ.length >= 8) break
+            const got = JSON.stringify(mine[id])
+            const was = JSON.stringify(theirs[id] ?? null)
             const diff = got === was ? null : firstDiff(JSON.parse(was), JSON.parse(got ?? 'null'))
-            if (diff) mismatches.push(`frame ${f} ${id} (${flow.nodes.find((n) => n.id === id)?.data?.nodeType ?? 'inner'}) ${diff}`)
-            else if (!sameWithin(want?.errors?.[id] ?? null, errors[id] ?? null)) mismatches.push(`frame ${f} ${id}: error ${want?.errors?.[id]} → ${errors[id]}`)
+            if (diff) differ.push(`frame ${f} ${id} (${flow.nodes.find((n) => n.id === id)?.data?.nodeType ?? 'inner'}) ${diff}`)
+            else if (!sameWithin(want?.errors?.[id] ?? null, errors[id] ?? null)) differ.push(`frame ${f} ${id}: error ${want?.errors?.[id]} → ${errors[id]}`)
+          }
+          if (differ.length && late && !landing.length) landing = differ
+          else {
+            if (differ.length) mismatches.push(...landing, ...differ)
+            landing = []
           }
           if (draws.length !== (want?.random?.length ?? 0)) mismatches.push(`frame ${f}: ${want?.random?.length ?? 0} draws → ${draws.length}`)
           continue
@@ -788,6 +814,7 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
         storeSettledRecorded = settled
       }
       if (recording) {
+        mismatches.push(...landing)
         if (mismatches.length) throw new Error(`${name} on the Rust core differs from its recording:\n${mismatches.join('\n')}`)
         // A core that gave up mid-run hands the flow back to the TypeScript engine, which would
         // then pass by matching itself.
