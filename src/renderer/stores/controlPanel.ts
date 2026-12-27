@@ -549,6 +549,34 @@ export const useControlPanelStore = defineStore('controlPanel', {
     },
 
     /**
+     * Hide a tile from its flow's panel, or show it again (Edit Layout's × and Add menu). A hidden
+     * tile keeps its entry, so it isn't placed again as a new tile; shown, it goes back to its cell,
+     * or the first free one if a visible tile (`visible`) took that.
+     */
+    setTileHidden(
+      key: string,
+      hidden: boolean,
+      opts: { flowId?: string; gridCols?: number; visible?: ReadonlySet<string> } = {},
+    ) {
+      const flowId = opts.flowId ?? flowOf(tileNodeId(key))
+      const entry = this.controlPanelLayout.find(l => flowOfEntry(l) === flowId && l.nodeId === key)
+      if (!entry || !!entry.hidden === hidden) return
+      if (hidden) {
+        entry.hidden = true
+      } else {
+        delete entry.hidden
+        const others = this.controlPanelLayout.filter(l =>
+          flowOfEntry(l) === flowId && l.nodeId !== key && !l.hidden && (!opts.visible || opts.visible.has(l.nodeId)))
+        const cols = opts.gridCols ?? 12
+        if (entry.x + entry.w > cols || layoutCollides(others, entry, key)) {
+          Object.assign(entry, layoutFirstFit(others, Math.min(entry.w, cols), entry.h, cols))
+          entry.w = Math.min(entry.w, cols)
+        }
+      }
+      this.persistControlPanel()
+    },
+
+    /**
      * Find first valid position for a control using bin packing. `scope`
      * restricts collision to those tile keys (the active flow's tiles) — the
      * layout list is global, so other flows' tiles must not block placement.
