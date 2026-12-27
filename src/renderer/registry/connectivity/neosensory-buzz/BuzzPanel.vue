@@ -67,6 +67,7 @@ watch(
     :class="{ selected: props.selected }"
   >
     <NodePorts
+      :node-id="props.id"
       :inputs="inputs"
       :outputs="outputs"
       :selected="props.selected"

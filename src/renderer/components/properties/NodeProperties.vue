@@ -3,11 +3,11 @@
 import { computed } from 'vue'
 import type { Node } from '@vue-flow/core'
 import { ChevronRight, Code } from '@lucide/vue'
-import type { ControlDefinition, NodeDefinition } from '@/stores/nodes'
+import type { NodeDefinition } from '@/stores/nodes'
 import { usePresetsStore } from '@/stores/presets'
 import { useUIStore } from '@/stores/ui'
 import { coreTypes, engineInUse } from '@/engine/hybrid/status'
-import { safeDynamicControls } from '@/services/security/flowTrust'
+import { effectiveControls } from '@/utils/effectiveControls'
 import NodePresetsMenu from '@/components/presets/NodePresetsMenu.vue'
 import TexturePreview from '@/components/preview/TexturePreview.vue'
 import NodeControls from './NodeControls.vue'
@@ -22,12 +22,7 @@ const ui = useUIStore()
 const presets = usePresetsStore()
 
 /** The definition's controls and the node's own: a Shader's uniforms, a Subflow node's parameters. */
-const controls = computed<ControlDefinition[]>(() => {
-  const defined = props.definition?.controls ?? []
-  const ids = new Set(defined.map((c) => c.id))
-  const own = safeDynamicControls<ControlDefinition>(props.node.data?.nodeType, props.node.data?._dynamicControls)
-  return [...defined, ...own.filter((c) => !ids.has(c.id))]
-})
+const controls = computed(() => effectiveControls(props.definition ?? undefined, props.node.data ?? {}))
 
 /** The window its code is written in, for the nodes that have one. */
 const editor = computed(() => {

@@ -17,7 +17,7 @@ import PanelAddMenu, { type AddMenuNode } from '@/components/controlPanel/PanelA
 import PhoneRemote from '@/components/controlPanel/PhoneRemote.vue'
 import { useRouter } from 'vue-router'
 import { showOutputFullscreen } from '@/services/output/fullscreen'
-import { safeDynamicControls } from '@/services/security/flowTrust'
+import { effectiveControls } from '@/utils/effectiveControls'
 import { useTileLayout } from '@/composables/useTileLayout'
 import { usePerformMode } from '@/composables/usePerformMode'
 
@@ -129,10 +129,9 @@ const tileSources = computed<TileSource[]>(() => {
     if (!node) continue // belongs to another flow (or a deleted node)
     const nodeType = node.data?.nodeType as string
     const definition = nodesStore.getDefinition(nodeType)
-    const dyn = safeDynamicControls<ControlDefinition>(nodeType, node.data?._dynamicControls)
-    const control = definition?.controls.find(c => c.id === exposed.controlId) ?? dyn.find(c => c.id === exposed.controlId)
+    const control = effectiveControls(definition, node.data ?? {}).find(c => c.id === exposed.controlId)
     // A code editor is never a tile, whatever a flow's saved panel lists (internal keys never
-    // resolve: safeDynamicControls leaves them out).
+    // resolve: effectiveControls leaves them out).
     if (!control || control.type === 'code') continue
     const nodeLabel = (node.data?.label as string) || definition?.name || nodeType
     out.push({
@@ -291,10 +290,8 @@ const addMenuNodes = computed<AddMenuNode[]>(() => {
   return flow.nodes.flatMap((node) => {
     const nodeType = node.data?.nodeType as string
     const definition = nodesStore.getDefinition(nodeType)
-    const dyn = safeDynamicControls<ControlDefinition>(nodeType, node.data?._dynamicControls)
-    const seen = new Set<string>()
-    const controls = [...(definition?.controls ?? []), ...dyn]
-      .filter(c => c.type !== 'code' && !seen.has(c.id) && !!seen.add(c.id))
+    const controls = effectiveControls(definition, node.data ?? {})
+      .filter(c => c.type !== 'code')
       .map(c => ({ id: c.id, label: c.label || c.id, exposed: exposed.has(`${node.id}:${c.id}`) }))
     if (!controls.length) return []
     return [{ nodeId: node.id, label: (node.data?.label as string) || definition?.name || nodeType, controls }]

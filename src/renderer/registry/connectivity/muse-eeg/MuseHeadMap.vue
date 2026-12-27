@@ -193,6 +193,7 @@ watch(() => runtimeStore.isRunning, (running) => {
     :class="{ selected: props.selected }"
   >
     <NodePorts
+      :node-id="props.id"
       :outputs="outputs"
       :selected="props.selected"
     />

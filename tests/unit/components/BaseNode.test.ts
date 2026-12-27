@@ -607,6 +607,12 @@ describe('BaseNode: what else it shows', () => {
     expect(controls()).toEqual(['Bounded', 'Free'])
   })
 
+  it("leaves a preview's other controls to the Properties panel when it has none to draw", () => {
+    const w = on({ outputs: [{ id: 'texture', label: 'T', type: 'texture' }], controls: [{ id: 'file', type: 'asset-picker', label: 'File', default: null }] })
+    expect(w.find('.node-preview').exists()).toBe(true)
+    expect(w.findAll('.inline-control')).toHaveLength(0)
+  })
+
   it('glows when an agent has just touched it', async () => {
     const w = on()
     expect(w.classes()).not.toContain('agent-touched')

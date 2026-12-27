@@ -93,6 +93,7 @@ watch(() => runtimeStore.isRunning, (r) => { if (r) start(); else { stop(); draw
     :class="{ selected: props.selected }"
   >
     <NodePorts
+      :node-id="props.id"
       :inputs="inputs"
       :outputs="outputs"
       :selected="props.selected"
