@@ -30,6 +30,8 @@ export default defineConfig({
   // WASM fetches working without requiring CORP on those responses.
   server: {
     port: 5173,
+    // Built or recorded beside the source: a build of the desktop app reloaded the page being worked on.
+    watch: { ignored: ['**/dist/**', '**/dist-electron/**', '**/native/target/**', '**/native/vectors/**'] },
     headers: {
       'Cross-Origin-Opener-Policy': 'same-origin',
       'Cross-Origin-Embedder-Policy': 'credentialless',

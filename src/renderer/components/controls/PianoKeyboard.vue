@@ -505,4 +505,11 @@ onUnmounted(() => {
   color: #b0b5bd; /* readable on the dark black key (was #4b5563) */
   background: transparent;
 }
+
+/* A touch screen has no keyboard for the letters to name. */
+@media (hover: none) and (pointer: coarse) {
+  .computer-key-label {
+    display: none;
+  }
+}
 </style>
