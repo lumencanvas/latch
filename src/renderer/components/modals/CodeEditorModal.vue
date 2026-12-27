@@ -4,7 +4,7 @@ import { X, Save, RotateCcw, Info } from '@lucide/vue'
 import { useUIStore } from '@/stores/ui'
 import { useFlowsStore } from '@/stores/flows'
 import { useNodesStore } from '@/stores/nodes'
-import MonacoEditor from '@/components/editors/MonacoEditor.vue'
+import MonacoEditor from '@/components/editors/lazyMonacoEditor'
 import { useDialogA11y } from '@/composables/useDialogA11y'
 import { useFlowHistory } from '@/composables/useFlowHistory'
 

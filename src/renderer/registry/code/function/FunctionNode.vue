@@ -7,7 +7,7 @@ import { categoryMeta, dataTypeMeta, useNodesStore } from '@/stores/nodes'
 import { useFlowsStore } from '@/stores/flows'
 import { useRuntimeStore } from '@/stores/runtime'
 import { MONACO_TEXT_INPUT } from '@/services/monaco/monacoEnv' // also sets MonacoEnvironment.getWorker before this node creates its editor
-import * as monaco from 'monaco-editor'
+import type * as Monaco from 'monaco-editor'
 import { CODE_DISABLED_KEY } from '@/services/security/flowTrust'
 
 const props = defineProps<NodeProps>()
@@ -27,8 +27,10 @@ const title = computed(() => definition.value?.name ?? 'Function')
 
 // Editor state
 const editorContainer = ref<HTMLElement | null>(null)
-const editor = shallowRef<monaco.editor.IStandaloneCodeEditor | null>(null)
+const editor = shallowRef<Monaco.editor.IStandaloneCodeEditor | null>(null)
 const isCollapsed = ref(false)
+/** Said in the editor's place until it's there. */
+const editorNote = ref('')
 
 // Get current code from node data
 const code = computed(() => {
@@ -74,7 +76,19 @@ function updateCode(newCode: string) {
   flowsStore.updateNodeData(props.id, { code: newCode })
 }
 
-function initEditor() {
+async function initEditor() {
+  // Monaco is over a megabyte: fetched when a node first shows an editor.
+  let monaco: typeof Monaco
+  try {
+    editorNote.value = 'Loading the editor…'
+    monaco = await import('monaco-editor')
+    editorNote.value = ''
+  } catch (e) {
+    console.error("[Function] The editor couldn't be loaded:", e)
+    editorNote.value = "The editor couldn't be loaded. Collapse the node and open it to try again."
+    return
+  }
+  // Collapsed, deleted, or opened twice while it loaded.
   if (!editorContainer.value || editor.value) return
 
   // Configure Monaco for embedded use
@@ -223,7 +237,15 @@ function toggleCollapse() {
           class="monaco-editor-wrapper"
           @pointerdown.stop
           @touchstart.stop
-        />
+        >
+          <p
+            v-if="editorNote"
+            class="editor-note"
+            role="status"
+          >
+            {{ editorNote }}
+          </p>
+        </div>
         <div
           v-if="codeDisabled"
           class="disabled-banner"
@@ -347,6 +369,13 @@ function toggleCollapse() {
   border: 1px solid var(--color-neutral-700);
   border-radius: 4px;
   overflow: hidden;
+}
+
+.editor-note {
+  margin: 0;
+  padding: 4px 8px;
+  font-size: 9px;
+  color: var(--color-neutral-500);
 }
 
 .error-display {
