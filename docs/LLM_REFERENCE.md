@@ -1205,6 +1205,8 @@ Shows the frequency spectrum of an audio signal as animated bars. Connect any au
 
 Plots one or more X/Y data points on a 2D chart. Supports line and scatter modes. Use it to visualize the relationship between two signals or to trace a path over time.
 
+Data version 2: write `"version": 2` on this node (a lower one would have its controls converted as old data).
+
 - Inputs:
   - `x0` number
   - `y0` number

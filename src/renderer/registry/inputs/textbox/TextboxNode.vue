@@ -4,6 +4,8 @@ import type { NodeProps } from '@vue-flow/core'
 import { ChevronDown, ChevronRight, Type } from '@lucide/vue'
 import { categoryMeta, type NodeDefinition, useNodesStore } from '@/stores/nodes'
 import { useFlowsStore } from '@/stores/flows'
+import { nodeTitle } from '@/components/nodes/nodeFace'
+import NodeTitle from '@/components/nodes/NodeTitle.vue'
 import PortHandle from '@/components/nodes/PortHandle.vue'
 
 const props = defineProps<NodeProps>()
@@ -137,7 +139,10 @@ const previewText = computed(() => {
         :size="14"
         class="header-icon"
       />
-      <span class="node-title">Textbox</span>
+      <NodeTitle
+        :node-id="props.id"
+        :label="nodeTitle(props.data, 'textbox')"
+      />
       <button
         class="node-collapse-btn"
         :aria-label="isCollapsed ? 'Expand node' : 'Collapse node'"
@@ -274,6 +279,7 @@ const previewText = computed(() => {
 
 /* Header */
 .node-header {
+  color: var(--color-neutral-800);
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -286,15 +292,6 @@ const previewText = computed(() => {
 
 .header-icon {
   color: var(--color-neutral-500);
-}
-
-.node-title {
-  flex: 1;
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-semibold);
-  text-transform: uppercase;
-  letter-spacing: var(--letter-spacing-wide);
-  color: var(--color-neutral-800);
 }
 
 .node-collapse-btn {

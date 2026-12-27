@@ -5,7 +5,9 @@ import { LineChart, Plus, Minus } from '@lucide/vue'
 import { categoryMeta } from '@/stores/nodes'
 import { useRuntimeStore } from '@/stores/runtime'
 import { useFlowsStore } from '@/stores/flows'
-import PortHandle from '@/components/nodes/PortHandle.vue'
+import { nodeTitle } from '@/components/nodes/nodeFace'
+import NodeTitle from '@/components/nodes/NodeTitle.vue'
+import NodePorts from '@/components/nodes/NodePorts.vue'
 
 const props = defineProps<NodeProps>()
 const runtimeStore = useRuntimeStore()
@@ -19,8 +21,12 @@ const categoryColor = computed(() => {
 const canvas = ref<HTMLCanvasElement | null>(null)
 const ctx = ref<CanvasRenderingContext2D | null>(null)
 
-// Number of point inputs (dynamic)
-const pointCount = computed(() => (props.data?.pointCount as number) ?? 3)
+/** An X and a Y for each point there is. The engine plots as many. */
+const pointCount = computed(() => (props.data?.pointCount as number) ?? 1)
+const points = computed(() => Array.from({ length: pointCount.value }, (_, i) => [
+  { id: `x${i}`, type: 'number', label: `X${i + 1}` },
+  { id: `y${i}`, type: 'number', label: `Y${i + 1}` },
+]).flat())
 
 // Display options
 const displayMode = computed(() => (props.data?.displayMode as string) ?? 'line')
@@ -46,9 +52,10 @@ function addPoint() {
 
 function removePoint() {
   if (pointCount.value > 1) {
-    updateControl('pointCount', pointCount.value - 1)
-    // Clean up history for removed point
-    pointHistories.value.delete(pointCount.value - 1)
+    const last = pointCount.value - 1
+    updateControl('pointCount', last)
+    // Its trail goes with it, or the axes still make room for it.
+    pointHistories.value.delete(last)
   }
 }
 
@@ -276,30 +283,13 @@ onUnmounted(() => {
     class="graph-node"
     :class="{ selected: props.selected }"
   >
-    <!-- Input Handles Column -->
-    <div class="handles-column handles-left">
-      <template
-        v-for="i in pointCount"
-        :key="`point-${i}`"
-      >
-        <div class="handle-slot">
-          <PortHandle
-            :node-id="props.id"
-            :port="{ id: `x${i - 1}`, type: 'number', label: `X${i}` }"
-            side="input"
-          />
-          <span class="port-label">X{{ i }}</span>
-        </div>
-        <div class="handle-slot">
-          <PortHandle
-            :node-id="props.id"
-            :port="{ id: `y${i - 1}`, type: 'number', label: `Y${i}` }"
-            side="input"
-          />
-          <span class="port-label">Y{{ i }}</span>
-        </div>
-      </template>
-    </div>
+    <NodePorts
+      :node-id="props.id"
+      :inputs="points"
+      :outputs="[]"
+      :selected="props.selected"
+      :header-offset="16"
+    />
 
     <!-- Node Content -->
     <div class="node-content">
@@ -313,7 +303,10 @@ onUnmounted(() => {
           class="node-icon"
           :style="{ color: categoryColor }"
         />
-        <span class="node-title">Graph</span>
+        <NodeTitle
+          :node-id="props.id"
+          :label="nodeTitle(props.data, 'graph')"
+        />
         <div class="point-controls">
           <button
             class="point-btn"
@@ -393,6 +386,8 @@ onUnmounted(() => {
 
 <style scoped>
 .graph-node {
+  --port-border: var(--color-neutral-900);
+  --port-spacing: 16px;
   position: relative;
   min-width: 220px;
   font-family: var(--font-mono);
@@ -418,6 +413,7 @@ onUnmounted(() => {
 
 /* Header */
 .node-header {
+  color: var(--color-neutral-200);
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -431,15 +427,6 @@ onUnmounted(() => {
 .node-icon {
   flex-shrink: 0;
   opacity: 0.8;
-}
-
-.node-title {
-  flex: 1;
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-semibold);
-  text-transform: uppercase;
-  letter-spacing: var(--letter-spacing-wide);
-  color: var(--color-neutral-200);
 }
 
 .point-controls {
@@ -546,40 +533,4 @@ onUnmounted(() => {
   height: 12px;
   cursor: pointer;
 }
-
-/* Handle columns - positioned at node edges */
-.handles-column {
-  --port-border: var(--color-neutral-900);
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-start;
-  gap: 2px;
-  z-index: 10;
-  padding-top: 16px;
-}
-
-.handles-left {
-  left: 0;
-}
-
-.handle-slot {
-  position: relative;
-  height: 16px;
-  display: flex;
-  align-items: center;
-}
-
-.port-label {
-  position: absolute;
-  left: 14px;
-  font-size: 8px;
-  font-weight: var(--font-weight-medium);
-  color: var(--color-neutral-500);
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-
 </style>

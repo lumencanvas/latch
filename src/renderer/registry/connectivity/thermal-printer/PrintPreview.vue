@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { type NodeProps } from '@vue-flow/core'
+import { nodeTitle } from '@/components/nodes/nodeFace'
+import NodeTitle from '@/components/nodes/NodeTitle.vue'
 import NodePorts from '@/components/nodes/NodePorts.vue'
 import { Printer, Play } from '@lucide/vue'
 import { useRuntimeStore } from '@/stores/runtime'
@@ -98,7 +100,10 @@ watch(() => runtimeStore.isRunning, (r) => { if (r) start(); else { stop(); draw
           :size="14"
           class="head-icon"
         />
-        <span class="node-title">THERMAL PRINTER</span>
+        <NodeTitle
+          :node-id="props.id"
+          :label="nodeTitle(props.data, 'thermal-printer')"
+        />
         <span
           class="node-status"
           :data-status="status"
@@ -161,6 +166,7 @@ watch(() => runtimeStore.isRunning, (r) => { if (r) start(); else { stop(); draw
 .printer-node:hover .node-body { box-shadow: 4px 4px 0 0 var(--color-neutral-600); }
 
 .node-header {
+  --node-title-size: var(--font-size-xs);
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -169,9 +175,7 @@ watch(() => runtimeStore.isRunning, (r) => { if (r) start(); else { stop(); draw
   border-bottom: 1px solid var(--color-neutral-700);
   color: var(--color-neutral-100);
 }
-.head-icon { color: var(--color-protocol-ble); }
-.node-title { font-size: var(--font-size-xs); font-weight: var(--font-weight-bold); letter-spacing: var(--letter-spacing-wider); }
-.node-status { margin-left: auto; font-size: var(--font-size-xs); color: var(--color-neutral-300); text-transform: uppercase; }
+.head-icon { color: var(--color-protocol-ble); }.node-status { margin-left: auto; font-size: var(--font-size-xs); color: var(--color-neutral-300); text-transform: uppercase; }
 .node-status[data-status='connected'] { color: var(--color-success); }
 .node-status[data-status='error'] { color: var(--color-error); }
 .node-status[data-status='awaiting-pairing'],

@@ -154,7 +154,7 @@ fn migrations_match_the_apps() {
         assert_eq!(out.keys().map(String::as_str).collect::<Vec<_>>(), keys, "{ty}: key order");
         seen += 1;
     }
-    assert!(seen >= 18);
+    assert!(seen >= 34);
     for p in ported() {
         let versioned = latch_defs::get(p.id).is_some_and(|d| d.data_version > 1);
         // CONDUYT Board's version 2 is `fixLegacyNodeData`, which the loader runs (flow.rs).

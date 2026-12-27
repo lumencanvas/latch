@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { type NodeProps } from '@vue-flow/core'
+import { nodeTitle } from '@/components/nodes/nodeFace'
+import NodeTitle from '@/components/nodes/NodeTitle.vue'
 import NodePorts from '@/components/nodes/NodePorts.vue'
 import { RadioReceiver, RefreshCw } from '@lucide/vue'
 import { useRuntimeStore } from '@/stores/runtime'
@@ -85,7 +87,10 @@ function read() {
           :size="14"
           class="head-icon"
         />
-        <span class="node-title">BLE CHARACTERISTIC</span>
+        <NodeTitle
+          :node-id="props.id"
+          :label="nodeTitle(props.data, 'ble-characteristic')"
+        />
         <span
           class="node-status"
           :data-status="status"
@@ -199,6 +204,7 @@ function read() {
 }
 
 .node-header {
+  --node-title-size: var(--font-size-xs);
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -209,13 +215,7 @@ function read() {
 }
 .head-icon {
   color: var(--color-protocol-ble);
-}
-.node-title {
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-bold);
-  letter-spacing: var(--letter-spacing-wider);
-}
-.node-status {
+}.node-status {
   margin-left: auto;
   font-size: var(--font-size-xs);
   color: var(--color-neutral-300); /* idle status on dark node header (neutral-400 was ~4.1:1) */

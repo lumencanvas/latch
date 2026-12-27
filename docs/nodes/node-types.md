@@ -133,6 +133,23 @@ Give it `inputs` and `outputs` instead of `node-type` when the ports depend on s
 Emulator's depend on how many players its core supports. A face that puts a port somewhere else, as
 Output does, draws that one with `PortHandle`, which sits on the edge of the element around it.
 
+## Its name
+
+A person can name each node, so a header shows that and not the type's name. `NodeTitle` does, cuts a
+long one short, and lets it be changed with a double-click:
+
+```vue
+<header class="node-header">
+  <NodeTitle
+    :node-id="props.id"
+    :label="nodeTitle(props.data, 'my-node')"
+  />
+</header>
+```
+
+`NodeTitle` is in `@/components/nodes/NodeTitle.vue` and `nodeTitle` in `@/components/nodes/nodeFace`.
+The name is in the header's own `color`.
+
 ## Ports that come and go
 
 A node's own data can add to what its definition declares. A Shader has a port and a control for each of

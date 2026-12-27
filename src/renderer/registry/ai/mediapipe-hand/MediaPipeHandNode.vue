@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, onUnmounted, watch } from 'vue'
-import PortColumn from '@/components/nodes/PortColumn.vue'
-import { portsMinHeight, nodeTitle } from '@/components/nodes/portColumn'
+import NodePorts from '@/components/nodes/NodePorts.vue'
+import { nodeTitle, portsMinHeight } from '@/components/nodes/nodeFace'
+import NodeTitle from '@/components/nodes/NodeTitle.vue'
 import type { NodeProps } from '@vue-flow/core'
 import { Hand } from '@lucide/vue'
 import { categoryMeta } from '@/stores/nodes'
@@ -233,11 +234,11 @@ onUnmounted(() => {
     class="mediapipe-node"
     :class="{ selected: props.selected }"
   >
-    <!-- Input Handles Column -->
-    <PortColumn
+    <NodePorts
       :node-id="props.id"
       node-type="mediapipe-hand"
-      side="left"
+      :selected="props.selected"
+      :header-offset="50"
     />
 
     <!-- Node Content -->
@@ -255,7 +256,10 @@ onUnmounted(() => {
           class="node-icon"
           :style="{ color: categoryColor }"
         />
-        <span class="node-title">{{ nodeTitle(props.data, 'mediapipe-hand') }}</span>
+        <NodeTitle
+          :node-id="props.id"
+          :label="nodeTitle(props.data, 'mediapipe-hand')"
+        />
       </div>
 
       <!-- Video Display -->
@@ -268,18 +272,12 @@ onUnmounted(() => {
         />
       </div>
     </div>
-
-    <!-- Output Handles Column -->
-    <PortColumn
-      :node-id="props.id"
-      node-type="mediapipe-hand"
-      side="right"
-    />
   </div>
 </template>
 
 <style scoped>
 .mediapipe-node {
+  --port-border: var(--color-neutral-900);
   position: relative;
   min-width: 220px;
   font-family: var(--font-mono);
@@ -305,6 +303,7 @@ onUnmounted(() => {
 
 /* Header */
 .node-header {
+  color: var(--color-neutral-200);
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -318,15 +317,6 @@ onUnmounted(() => {
 .node-icon {
   flex-shrink: 0;
   opacity: 0.8;
-}
-
-.node-title {
-  flex: 1;
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-semibold);
-  text-transform: uppercase;
-  letter-spacing: var(--letter-spacing-wide);
-  color: var(--color-neutral-200);
 }
 
 /* Video Display */

@@ -5,7 +5,9 @@ import { BarChart3 } from '@lucide/vue'
 import { categoryMeta } from '@/stores/nodes'
 import { useRuntimeStore } from '@/stores/runtime'
 import { useFlowsStore } from '@/stores/flows'
-import PortHandle from '@/components/nodes/PortHandle.vue'
+import { nodeTitle } from '@/components/nodes/nodeFace'
+import NodeTitle from '@/components/nodes/NodeTitle.vue'
+import NodePorts from '@/components/nodes/NodePorts.vue'
 
 const props = defineProps<NodeProps>()
 const runtimeStore = useRuntimeStore()
@@ -205,17 +207,12 @@ onUnmounted(() => {
     class="equalizer-node"
     :class="{ selected: props.selected }"
   >
-    <!-- Input Handle -->
-    <div class="handles-column handles-left">
-      <div class="handle-slot">
-        <PortHandle
-          :node-id="props.id"
-          :port="{ id: 'audio', type: 'audio', label: 'Audio' }"
-          side="input"
-        />
-        <span class="port-label">IN</span>
-      </div>
-    </div>
+    <NodePorts
+      :node-id="props.id"
+      node-type="equalizer"
+      :selected="props.selected"
+      :header-offset="16"
+    />
 
     <!-- Node Content -->
     <div class="node-content">
@@ -229,7 +226,10 @@ onUnmounted(() => {
           class="node-icon"
           :style="{ color: categoryColor }"
         />
-        <span class="node-title">EQ</span>
+        <NodeTitle
+          :node-id="props.id"
+          :label="nodeTitle(props.data, 'equalizer')"
+        />
       </div>
 
       <!-- EQ Display -->
@@ -282,6 +282,7 @@ onUnmounted(() => {
 
 <style scoped>
 .equalizer-node {
+  --port-border: var(--color-neutral-900);
   position: relative;
   min-width: 200px;
   font-family: var(--font-mono);
@@ -307,6 +308,7 @@ onUnmounted(() => {
 
 /* Header */
 .node-header {
+  color: var(--color-neutral-200);
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -320,15 +322,6 @@ onUnmounted(() => {
 .node-icon {
   flex-shrink: 0;
   opacity: 0.8;
-}
-
-.node-title {
-  flex: 1;
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-semibold);
-  text-transform: uppercase;
-  letter-spacing: var(--letter-spacing-wide);
-  color: var(--color-neutral-200);
 }
 
 /* EQ Display */
@@ -401,40 +394,4 @@ onUnmounted(() => {
   min-width: 20px;
   text-align: right;
 }
-
-/* Handle columns */
-.handles-column {
-  --port-border: var(--color-neutral-900);
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-start;
-  gap: 2px;
-  z-index: 10;
-  padding-top: 16px;
-}
-
-.handles-left {
-  left: 0;
-}
-
-.handle-slot {
-  position: relative;
-  height: 20px;
-  display: flex;
-  align-items: center;
-}
-
-.port-label {
-  position: absolute;
-  left: 16px;
-  font-size: 9px;
-  font-weight: var(--font-weight-medium);
-  color: var(--color-neutral-500);
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-
 </style>

@@ -1,6 +1,7 @@
+/** What the nodes with a face of their own share with BaseNode. */
 import { useNodesStore } from '@/stores/nodes'
 
-/** Room for a node's longer port column (PortColumn: 50px down, 22px a port), as a CSS min-height. */
+/** Room for a node's longer port column (NodePorts: 50px down, 22px a port), as a CSS min-height. */
 export function portsMinHeight(nodeType: string): string {
   const def = useNodesStore().getDefinition(nodeType)
   const most = Math.max(def?.inputs.length ?? 0, def?.outputs.length ?? 0)

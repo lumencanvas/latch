@@ -7,6 +7,8 @@ import { useAssetsStore } from '@/stores/assets'
 import { coreSpec, detectCoreFromFilename } from '@/services/emulation/coreMap'
 import { EmulatorJSLoader, DEFAULT_EJS_DATA } from '@/services/emulation/emulatorjs'
 import { registerEmulatorNode, unregisterEmulator, getEmulatorLoader } from '@/services/emulation/emulators'
+import { nodeTitle } from '@/components/nodes/nodeFace'
+import NodeTitle from '@/components/nodes/NodeTitle.vue'
 import NodePorts from '@/components/nodes/NodePorts.vue'
 
 const props = defineProps<NodeProps>()
@@ -260,7 +262,10 @@ onUnmounted(() => {
           :size="14"
           class="header-icon"
         />
-        <span class="node-title">Emulator</span>
+        <NodeTitle
+          :node-id="props.id"
+          :label="nodeTitle(props.data, 'emulator')"
+        />
         <span
           class="status-dot"
           :class="{ on: booted }"
@@ -338,6 +343,7 @@ onUnmounted(() => {
   box-shadow: 4px 4px 0 0 var(--color-primary-200);
 }
 .node-header {
+  color: var(--color-neutral-800);
   display: flex;
   align-items: center;
   gap: var(--space-1);
@@ -346,16 +352,7 @@ onUnmounted(() => {
   border-bottom: 1px solid var(--color-neutral-200);
   border-left: 3px solid #3b82f6;
 }
-.header-icon { color: var(--color-neutral-500); }
-.node-title {
-  flex: 1;
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-semibold);
-  text-transform: uppercase;
-  letter-spacing: var(--letter-spacing-wide);
-  color: var(--color-neutral-800);
-}
-.status-dot {
+.header-icon { color: var(--color-neutral-500); }.status-dot {
   width: 7px;
   height: 7px;
   border-radius: 50%;

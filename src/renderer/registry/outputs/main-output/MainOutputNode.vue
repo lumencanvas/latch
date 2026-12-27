@@ -15,6 +15,8 @@ import { closeOutputWindow, isOutputWindowOpen, onOutputWindowsChange, openOutpu
 import { useUIStore } from '@/stores/ui'
 import { useRouter } from 'vue-router'
 import { isRecordingOutput, onOutputRecordingChange, outputRecordingStartedAt, startOutputRecording, stopOutputRecording } from '@/services/capture/outputRecording'
+import { nodeTitle } from '@/components/nodes/nodeFace'
+import NodeTitle from '@/components/nodes/NodeTitle.vue'
 import PortHandle from '@/components/nodes/PortHandle.vue'
 
 const props = defineProps<NodeProps>()
@@ -238,7 +240,10 @@ onUnmounted(() => {
       class="node-header"
       :style="{ borderLeftColor: categoryColor }"
     >
-      <span class="node-title">OUTPUT</span>
+      <NodeTitle
+        :node-id="props.id"
+        :label="nodeTitle(props.data, 'main-output')"
+      />
       <button
         class="reset-btn nodrag"
         title="Reset size to input aspect ratio"
@@ -393,6 +398,7 @@ onUnmounted(() => {
 }
 
 .node-header {
+  color: white;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -401,14 +407,6 @@ onUnmounted(() => {
   border-bottom: 1px solid var(--color-primary-400);
   border-left: 3px solid var(--color-primary-300);
   border-radius: var(--radius-default) var(--radius-default) 0 0;
-}
-
-.node-title {
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-bold);
-  text-transform: uppercase;
-  letter-spacing: var(--letter-spacing-wide);
-  color: white;
 }
 
 .reset-btn {

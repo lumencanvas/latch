@@ -4,6 +4,8 @@ import type { NodeProps } from '@vue-flow/core'
 import { GripHorizontal } from '@lucide/vue'
 import { useFlowsStore } from '@/stores/flows'
 import { clearAfterAFrame } from '@/services/input/notePulse'
+import { nodeTitle } from '@/components/nodes/nodeFace'
+import NodeTitle from '@/components/nodes/NodeTitle.vue'
 import PianoKeyboard from '@/components/controls/PianoKeyboard.vue'
 import NodePorts from '@/components/nodes/NodePorts.vue'
 
@@ -128,7 +130,10 @@ onUnmounted(() => {
         :size="14"
         class="drag-icon"
       />
-      <span class="header-label">KEYBOARD</span>
+      <NodeTitle
+        :node-id="props.id"
+        :label="nodeTitle(props.data, 'keyboard')"
+      />
     </div>
 
     <!-- Piano Keyboard -->
@@ -193,6 +198,8 @@ onUnmounted(() => {
 
 /* Header for dragging */
 .node-header {
+  color: #d1d5db; /* on the dark node header — #9ca3af was low contrast */
+  --node-title-size: 9px;
   height: 20px;
   background: #4b5563;
   display: flex;
@@ -210,14 +217,6 @@ onUnmounted(() => {
 
 .drag-icon {
   color: #9ca3af;
-}
-
-.header-label {
-  font-family: var(--font-mono);
-  font-size: 9px;
-  font-weight: 600;
-  color: #d1d5db; /* on the dark node header — #9ca3af was low contrast */
-  letter-spacing: 0.5px;
 }
 
 /* Keyboard wrapper */

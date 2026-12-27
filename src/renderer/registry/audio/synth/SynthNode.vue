@@ -4,6 +4,8 @@ import type { NodeProps } from '@vue-flow/core'
 import { ChevronDown, ChevronRight, Music } from '@lucide/vue'
 import { categoryMeta, type NodeDefinition, useNodesStore } from '@/stores/nodes'
 import { useFlowsStore } from '@/stores/flows'
+import { nodeTitle } from '@/components/nodes/nodeFace'
+import NodeTitle from '@/components/nodes/NodeTitle.vue'
 import RotaryKnob from '@/components/controls/RotaryKnob.vue'
 import { SYNTH_SOUNDS } from './sounds'
 import NodePorts from '@/components/nodes/NodePorts.vue'
@@ -27,7 +29,6 @@ const categoryColor = computed(() => {
   if (!definition.value) return 'var(--color-neutral-400)'
   return categoryMeta[definition.value.category]?.color ?? 'var(--color-neutral-400)'
 })
-
 
 // Control values
 const instrument = computed({
@@ -148,7 +149,10 @@ function toggleCollapse() {
           :size="14"
           class="header-icon"
         />
-        <span class="node-title">Synth</span>
+        <NodeTitle
+          :node-id="props.id"
+          :label="nodeTitle(props.data, 'synth')"
+        />
         <button
           class="node-collapse-btn"
           :aria-label="isCollapsed ? 'Expand node' : 'Collapse node'"
@@ -405,6 +409,7 @@ function toggleCollapse() {
 
 /* Header */
 .node-header {
+  color: var(--color-neutral-800);
   display: flex;
   align-items: center;
   gap: var(--space-1);
@@ -416,15 +421,6 @@ function toggleCollapse() {
 
 .header-icon {
   color: #f59e0b;
-}
-
-.node-title {
-  flex: 1;
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-semibold);
-  text-transform: uppercase;
-  letter-spacing: var(--letter-spacing-wide);
-  color: var(--color-neutral-800);
 }
 
 .node-collapse-btn {

@@ -5,7 +5,9 @@ import { Activity, Trash2 } from '@lucide/vue'
 import { categoryMeta } from '@/stores/nodes'
 import { useRuntimeStore } from '@/stores/runtime'
 import { useFlowsStore } from '@/stores/flows'
-import PortHandle from '@/components/nodes/PortHandle.vue'
+import { nodeTitle } from '@/components/nodes/nodeFace'
+import NodeTitle from '@/components/nodes/NodeTitle.vue'
+import NodePorts from '@/components/nodes/NodePorts.vue'
 
 const props = defineProps<NodeProps>()
 const runtimeStore = useRuntimeStore()
@@ -136,23 +138,12 @@ function startResize(event: MouseEvent) {
     :class="{ selected: props.selected, resizing: isResizing }"
     :style="{ width: `${nodeWidth}px` }"
   >
-    <!-- Input Handle -->
-    <div class="handle-left">
-      <PortHandle
-        :node-id="props.id"
-        :port="{ id: 'value', type: 'any', label: 'Value' }"
-        side="input"
-      />
-    </div>
-
-    <!-- Output Handle (passthrough) -->
-    <div class="handle-right">
-      <PortHandle
-        :node-id="props.id"
-        :port="{ id: 'value', type: 'any', label: 'Value' }"
-        side="output"
-      />
-    </div>
+    <NodePorts
+      :node-id="props.id"
+      node-type="monitor"
+      :selected="props.selected"
+      layout="centered"
+    />
 
     <!-- Node Content -->
     <div class="node-content">
@@ -166,7 +157,10 @@ function startResize(event: MouseEvent) {
           class="node-icon"
           :style="{ color: categoryColor }"
         />
-        <span class="node-title">Monitor</span>
+        <NodeTitle
+          :node-id="props.id"
+          :label="nodeTitle(props.data, 'monitor')"
+        />
         <button
           class="clear-btn"
           title="Clear"
@@ -227,6 +221,7 @@ function startResize(event: MouseEvent) {
 
 /* Header */
 .node-header {
+  color: var(--color-neutral-800);
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -240,15 +235,6 @@ function startResize(event: MouseEvent) {
 .node-icon {
   flex-shrink: 0;
   opacity: 0.8;
-}
-
-.node-title {
-  flex: 1;
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-semibold);
-  text-transform: uppercase;
-  letter-spacing: var(--letter-spacing-wide);
-  color: var(--color-neutral-800);
 }
 
 .clear-btn {
@@ -344,24 +330,4 @@ function startResize(event: MouseEvent) {
 .monitor-node.resizing .resize-handle {
   opacity: 1;
 }
-
-/* Handle positioning */
-.handle-left,
-.handle-right {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  display: flex;
-  align-items: center;
-  z-index: 10;
-}
-
-.handle-left {
-  left: 0;
-}
-
-.handle-right {
-  right: 0;
-}
-
 </style>

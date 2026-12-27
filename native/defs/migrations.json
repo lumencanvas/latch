@@ -28,5 +28,10 @@
 {"type":"emulator","from":1,"data":{"pathToData":"https://cdn.emulatorjs.org"},"out":{"pathToData":"https://cdn.emulatorjs.org"},"keys":["pathToData"]},
 {"type":"emulator","from":1,"data":{"pathToData":"http://cdn.emulatorjs.org/stable/data/"},"out":{"pathToData":"http://cdn.emulatorjs.org/stable/data/"},"keys":["pathToData"]},
 {"type":"emulator","from":1,"data":{"pathToData":5},"out":{"pathToData":5},"keys":["pathToData"]},
-{"type":"emulator","from":1,"data":{"core":"nes"},"out":{"core":"nes"},"keys":["core"]}
+{"type":"emulator","from":1,"data":{"core":"nes"},"out":{"core":"nes"},"keys":["core"]},
+{"type":"graph","from":1,"data":{"displayMode":"scatter"},"out":{"displayMode":"scatter","pointCount":3},"keys":["displayMode","pointCount"]},
+{"type":"graph","from":1,"data":{"pointCount":{"$undef":true},"showGrid":false},"out":{"pointCount":3,"showGrid":false},"keys":["pointCount","showGrid"]},
+{"type":"graph","from":1,"data":{"pointCount":2},"out":{"pointCount":2},"keys":["pointCount"]},
+{"type":"graph","from":1,"data":{"pointCount":null},"out":{"pointCount":null},"keys":["pointCount"]},
+{"type":"graph","from":2,"data":{"displayMode":"scatter"},"out":{"displayMode":"scatter"},"keys":["displayMode"]}
 ]

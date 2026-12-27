@@ -448,10 +448,19 @@ describe('native node definitions (npm run docs:native)', () => {
       [{ pathToData: 5 }, 1],
       [{ core: 'nes' }, 1],
     ]
+    // Graph's points, when none were set: the three its view drew.
+    const graphCases: Array<[Record<string, unknown>, number]> = [
+      [{ displayMode: 'scatter' }, 1],
+      [{ pointCount: undefined, showGrid: false }, 1],
+      [{ pointCount: 2 }, 1],
+      [{ pointCount: null }, 1],
+      [{ displayMode: 'scatter' }, 2],
+    ]
     const cases = [
       ...shaderCases.map(([data, from]) => ['shader', data, from] as const),
       ...workstationCases.map(([data, from]) => ['bellows-workstation', data, from] as const),
       ...emulatorCases.map(([data, from]) => ['emulator', data, from] as const),
+      ...graphCases.map(([data, from]) => ['graph', data, from] as const),
     ].map(([type, data, from]) => ({
       type,
       from,

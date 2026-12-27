@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, onUnmounted, watch, shallowRef } from 'vue'
 import type { NodeProps } from '@vue-flow/core'
-import { Code2 } from '@lucide/vue'
+import { ChevronDown, ChevronRight, Code2 } from '@lucide/vue'
 import { categoryMeta, useNodesStore } from '@/stores/nodes'
 import { useFlowsStore } from '@/stores/flows'
 import { useRuntimeStore } from '@/stores/runtime'
 import { MONACO_TEXT_INPUT } from '@/services/monaco/monacoEnv'
 import type * as Monaco from '@/services/monaco/editor'
 import { CODE_DISABLED_KEY } from '@/services/security/flowTrust'
-import PortHandle from '@/components/nodes/PortHandle.vue'
+import { nodeTitle } from '@/components/nodes/nodeFace'
+import NodeTitle from '@/components/nodes/NodeTitle.vue'
+import NodePorts from '@/components/nodes/NodePorts.vue'
 
 const props = defineProps<NodeProps>()
 const flowsStore = useFlowsStore()
@@ -23,7 +25,7 @@ const categoryColor = computed(() => {
   return categoryMeta[definition.value?.category ?? 'code']?.color ?? 'var(--color-neutral-400)'
 })
 
-const title = computed(() => definition.value?.name ?? 'Function')
+const title = computed(() => nodeTitle(props.data, definition.value?.id ?? 'function'))
 
 // Editor state
 const editorContainer = ref<HTMLElement | null>(null)
@@ -184,21 +186,14 @@ function toggleCollapse() {
     class="function-node"
     :class="{ selected: props.selected, collapsed: isCollapsed }"
   >
-    <!-- Input Handles Column -->
-    <div class="handles-column handles-left">
-      <div
-        v-for="input in inputs"
-        :key="input.id"
-        class="handle-slot"
-      >
-        <PortHandle
-          :node-id="props.id"
-          :port="input"
-          side="input"
-        />
-        <span class="port-label">{{ input.label }}</span>
-      </div>
-    </div>
+    <NodePorts
+      :node-id="props.id"
+      :inputs="inputs"
+      :outputs="outputs"
+      :selected="props.selected"
+      :layout="isCollapsed ? 'stacked' : 'rows'"
+      :header-offset="44"
+    />
 
     <!-- Node Content -->
     <div class="node-content">
@@ -206,19 +201,32 @@ function toggleCollapse() {
       <div
         class="node-header"
         :style="{ borderLeftColor: categoryColor }"
-        @dblclick="toggleCollapse"
       >
         <Code2
           :size="14"
           class="node-icon"
           :style="{ color: categoryColor }"
         />
-        <span class="node-title">{{ title }}</span>
+        <NodeTitle
+          :node-id="props.id"
+          :label="title"
+        />
         <span
           v-if="error"
           class="error-indicator"
           :title="`Error in ${title}`"
         >!</span>
+        <button
+          class="node-collapse-btn"
+          :aria-label="isCollapsed ? 'Expand node' : 'Collapse node'"
+          :aria-expanded="!isCollapsed"
+          @click.stop="toggleCollapse"
+        >
+          <component
+            :is="isCollapsed ? ChevronRight : ChevronDown"
+            :size="14"
+          />
+        </button>
       </div>
 
       <!-- Code Editor -->
@@ -262,27 +270,12 @@ function toggleCollapse() {
         </div>
       </div>
     </div>
-
-    <!-- Output Handles Column -->
-    <div class="handles-column handles-right">
-      <div
-        v-for="output in outputs"
-        :key="output.id"
-        class="handle-slot"
-      >
-        <PortHandle
-          :node-id="props.id"
-          :port="output"
-          side="output"
-        />
-        <span class="port-label port-label-right">{{ output.label }}</span>
-      </div>
-    </div>
   </div>
 </template>
 
 <style scoped>
 .function-node {
+  --port-border: var(--color-neutral-900);
   position: relative;
   min-width: 280px;
   font-family: var(--font-mono);
@@ -312,6 +305,7 @@ function toggleCollapse() {
 
 /* Header */
 .node-header {
+  color: var(--color-neutral-200);
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -320,21 +314,11 @@ function toggleCollapse() {
   border-bottom: 1px solid var(--color-neutral-700);
   border-left: 3px solid var(--color-neutral-400);
   border-radius: var(--radius-default) var(--radius-default) 0 0;
-  cursor: pointer;
 }
 
 .node-icon {
   flex-shrink: 0;
   opacity: 0.8;
-}
-
-.node-title {
-  flex: 1;
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-semibold);
-  text-transform: uppercase;
-  letter-spacing: var(--letter-spacing-wide);
-  color: var(--color-neutral-200);
 }
 
 .error-indicator {
@@ -348,6 +332,24 @@ function toggleCollapse() {
   font-size: 10px;
   font-weight: bold;
   border-radius: 50%;
+}
+
+.node-collapse-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  background: none;
+  border: none;
+  color: var(--color-neutral-400);
+  cursor: pointer;
+  transition: color var(--transition-fast);
+}
+
+.node-collapse-btn:hover {
+  color: var(--color-neutral-200);
 }
 
 /* Editor Container */
@@ -412,49 +414,4 @@ function toggleCollapse() {
   outline: 2px solid var(--color-primary-400);
   outline-offset: 1px;
 }
-
-/* Handle columns - positioned at node edges */
-.handles-column {
-  --port-border: var(--color-neutral-900);
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-start;
-  gap: 2px;
-  z-index: 10;
-  padding-top: 44px;
-}
-
-.handles-left {
-  left: 0;
-}
-
-.handles-right {
-  right: 0;
-}
-
-.handle-slot {
-  position: relative;
-  height: 20px;
-  display: flex;
-  align-items: center;
-}
-
-.port-label {
-  position: absolute;
-  left: 16px;
-  font-size: 9px;
-  font-weight: var(--font-weight-medium);
-  color: var(--color-neutral-500);
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-
-.port-label-right {
-  left: auto;
-  right: 16px;
-}
-
 </style>

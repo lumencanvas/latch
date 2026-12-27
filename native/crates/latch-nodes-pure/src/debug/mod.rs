@@ -7,7 +7,7 @@ use latch_core::net::Net;
 use latch_core::registry::Ported;
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_value::number::to_js_string;
-use latch_value::{Value, js_lt, json, strict_eq};
+use latch_value::{Map, Value, js_lt, json, strict_eq};
 
 /// `monitor`: the last defined value it was given, shown and passed on.
 pub struct Monitor {
@@ -185,6 +185,16 @@ impl Node for Graph {
     }
 }
 
+/// Version 2: how many points a node with no count of its own has. Its view drew three then, and
+/// only the first was ever plotted.
+fn migrate_graph(data: &Map, from: u32) -> Map {
+    let mut out = data.clone();
+    if from < 2 && matches!(data.get("pointCount"), None | Some(Value::Undefined)) {
+        out.insert("pointCount".into(), Value::Num(3.0));
+    }
+    out
+}
+
 /// `console`: prints `[label]` and its value through the host (`console.log` in the browser,
 /// stderr natively) when the value changes, or every frame it has one with On Change off.
 pub struct Console {
@@ -237,7 +247,7 @@ impl Node for Console {
 /// This category's nodes, all in this file (one TypeScript source).
 pub const NODES: &[&[Ported]] = &[&[
     Ported::new::<Console>("console").no_outputs("it prints through the host"),
-    Ported::new::<Graph>("graph").no_outputs("its points are for its own view"),
+    Ported::new::<Graph>("graph").no_outputs("its points are for its own view").migrate(migrate_graph),
     Ported::new::<Monitor>("monitor"),
     Ported::new::<Oscilloscope>("oscilloscope").no_outputs("its outputs are for its own view"),
     Ported::new::<Equalizer>("equalizer").no_outputs("its outputs are for its own view"),

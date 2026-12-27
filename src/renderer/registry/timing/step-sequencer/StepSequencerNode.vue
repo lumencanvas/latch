@@ -4,6 +4,8 @@ import type { NodeProps } from '@vue-flow/core'
 import { ChevronDown, ChevronRight, Grid3x3 } from '@lucide/vue'
 import { categoryMeta, type NodeDefinition, useNodesStore } from '@/stores/nodes'
 import { useFlowsStore } from '@/stores/flows'
+import { nodeTitle } from '@/components/nodes/nodeFace'
+import NodeTitle from '@/components/nodes/NodeTitle.vue'
 import NodePorts from '@/components/nodes/NodePorts.vue'
 
 const props = defineProps<NodeProps>()
@@ -148,7 +150,10 @@ function toggleCollapse() {
           :size="14"
           class="header-icon"
         />
-        <span class="node-title">Step Seq</span>
+        <NodeTitle
+          :node-id="props.id"
+          :label="nodeTitle(props.data, 'step-sequencer')"
+        />
         <button
           class="node-collapse-btn"
           :aria-label="isCollapsed ? 'Expand node' : 'Collapse node'"
@@ -272,6 +277,7 @@ function toggleCollapse() {
 
 /* Header */
 .node-header {
+  color: var(--color-neutral-800);
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -283,15 +289,6 @@ function toggleCollapse() {
 }
 
 .header-icon { color: var(--color-neutral-500); }
-
-.node-title {
-  flex: 1;
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-semibold);
-  text-transform: uppercase;
-  letter-spacing: var(--letter-spacing-wide);
-  color: var(--color-neutral-800);
-}
 
 .node-collapse-btn {
   display: flex;

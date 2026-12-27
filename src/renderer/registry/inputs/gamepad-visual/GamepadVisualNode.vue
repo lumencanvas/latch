@@ -5,6 +5,8 @@ import { Gamepad2 } from '@lucide/vue'
 import { useFlowsStore } from '@/stores/flows'
 import { useRuntimeStore } from '@/stores/runtime'
 import { emptyControllerState, type ControllerState } from '@/services/input/controllerState'
+import { nodeTitle } from '@/components/nodes/nodeFace'
+import NodeTitle from '@/components/nodes/NodeTitle.vue'
 import GamepadDisplay from '@/components/controls/GamepadDisplay.vue'
 import NodePorts from '@/components/nodes/NodePorts.vue'
 
@@ -46,7 +48,10 @@ const interactiveState = computed<ControllerState>({
           :size="14"
           class="header-icon"
         />
-        <span class="node-title">Visual Gamepad</span>
+        <NodeTitle
+          :node-id="props.id"
+          :label="nodeTitle(props.data, 'gamepad-visual')"
+        />
       </div>
       <div class="node-body nodrag">
         <GamepadDisplay
@@ -80,6 +85,7 @@ const interactiveState = computed<ControllerState>({
   box-shadow: 4px 4px 0 0 var(--color-neutral-400);
 }
 .node-header {
+  color: var(--color-neutral-800);
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -88,16 +94,7 @@ const interactiveState = computed<ControllerState>({
   border-bottom: 1px solid var(--color-neutral-200);
   border-left: 3px solid var(--color-primary-400);
 }
-.header-icon { color: var(--color-neutral-500); }
-.node-title {
-  flex: 1;
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-semibold);
-  text-transform: uppercase;
-  letter-spacing: var(--letter-spacing-wide);
-  color: var(--color-neutral-800);
-}
-.node-body {
+.header-icon { color: var(--color-neutral-500); }.node-body {
   padding: var(--space-3);
 }
 </style>

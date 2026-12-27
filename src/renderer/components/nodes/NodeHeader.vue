@@ -6,10 +6,10 @@ import { useFlowsStore } from '@/stores/flows'
 import type { NodeDefinition } from '@/stores/nodes'
 import { useRuntimeStore } from '@/stores/runtime'
 import { useUIStore } from '@/stores/ui'
-import { useLabelEditing } from '@/composables/useLabelEditing'
 import { getExecutionEngine } from '@/services/engine'
 import { formatMs } from '@/services/perf/nodeCosts'
 import { fallbackCategoryIcon, getCategoryIcon } from '@/utils/categoryIcons'
+import NodeTitle from './NodeTitle.vue'
 
 const props = defineProps<{
   nodeId: string
@@ -27,9 +27,6 @@ const runtime = useRuntimeStore()
 const ui = useUIStore()
 
 const icon = computed(() => (props.definition ? getCategoryIcon(props.definition.category) : fallbackCategoryIcon))
-
-const { isEditingLabel, editedLabel, startEditingLabel, saveLabel, onLabelKeydown } =
-  useLabelEditing(computed(() => props.label), (label) => flows.updateNodeData(props.nodeId, { label }))
 
 /** Its time per frame (Debug → Performance → On nodes), when it's worth a look. */
 const time = computed(() => {
@@ -60,24 +57,10 @@ onUnmounted(() => { if (asking !== null) clearInterval(asking) })
       class="node-icon"
       :style="{ color }"
     />
-    <input
-      v-if="isEditingLabel"
-      ref="labelInputRef"
-      v-model="editedLabel"
-      type="text"
-      class="node-title-input"
-      aria-label="Node name"
-      @blur="saveLabel"
-      @keydown="onLabelKeydown"
-      @mousedown.stop
-      @click.stop
-    >
-    <span
-      v-else
-      class="node-title"
-      :title="`${label} — double-click to edit label`"
-      @dblclick.stop.prevent="startEditingLabel"
-    >{{ label }}</span>
+    <NodeTitle
+      :node-id="nodeId"
+      :label="label"
+    />
     <Loader2
       v-if="loading"
       :size="12"
@@ -113,6 +96,7 @@ onUnmounted(() => { if (asking !== null) clearInterval(asking) })
 
 <style scoped>
 .node-header {
+  color: var(--color-neutral-800);
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -137,44 +121,6 @@ onUnmounted(() => { if (asking !== null) clearInterval(asking) })
 .node-icon {
   flex-shrink: 0;
   opacity: 0.8;
-}
-
-.node-title {
-  flex: 1;
-  min-width: 0;
-  max-width: 240px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-semibold);
-  text-transform: uppercase;
-  letter-spacing: var(--letter-spacing-wide);
-  color: var(--color-neutral-800);
-  cursor: text;
-  padding: 2px 4px;
-  margin: -2px -4px;
-  border-radius: 2px;
-  transition: background var(--transition-fast);
-}
-
-.node-title:hover {
-  background: var(--color-neutral-100);
-}
-
-.node-title-input {
-  flex: 1;
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-semibold);
-  text-transform: uppercase;
-  letter-spacing: var(--letter-spacing-wide);
-  color: var(--color-neutral-800);
-  background: var(--color-neutral-0);
-  border: 1px solid var(--color-primary-400);
-  border-radius: 2px;
-  padding: 1px 4px;
-  outline: none;
-  min-width: 60px;
 }
 
 .loading-indicator {

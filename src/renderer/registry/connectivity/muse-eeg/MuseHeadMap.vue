@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { type NodeProps } from '@vue-flow/core'
+import { nodeTitle } from '@/components/nodes/nodeFace'
+import NodeTitle from '@/components/nodes/NodeTitle.vue'
 import NodePorts from '@/components/nodes/NodePorts.vue'
 import { Brain } from '@lucide/vue'
 import { useRuntimeStore } from '@/stores/runtime'
@@ -200,7 +202,10 @@ watch(() => runtimeStore.isRunning, (running) => {
           :size="14"
           class="head-icon"
         />
-        <span class="node-title">MUSE EEG</span>
+        <NodeTitle
+          :node-id="props.id"
+          :label="nodeTitle(props.data, 'muse-eeg')"
+        />
         <span
           class="node-status"
           :data-status="status"
@@ -255,6 +260,7 @@ watch(() => runtimeStore.isRunning, (running) => {
 }
 
 .node-header {
+  --node-title-size: var(--font-size-xs);
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -263,13 +269,7 @@ watch(() => runtimeStore.isRunning, (running) => {
   border-bottom: 1px solid var(--color-neutral-700);
   color: var(--color-neutral-100);
 }
-.head-icon { color: var(--color-protocol-ble); }
-.node-title {
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-bold);
-  letter-spacing: var(--letter-spacing-wider);
-}
-.node-status {
+.head-icon { color: var(--color-protocol-ble); }.node-status {
   margin-left: auto;
   font-size: var(--font-size-xs);
   color: var(--color-neutral-300); /* idle status on the dark node header — neutral-400 was ~4.1:1; lighter reads clearer */
