@@ -42,6 +42,9 @@ and the remembered devices below work the same.
 - The flow needs a **Main Output**: the native player has no Control Panel to show.
 - Try the flow first with **Play natively**, the button beside Stop. Some nodes look for things only
   the editor's page has; a node that can't run says why on its badge.
+- What it keeps between runs (a **Store**'s values, what a **Character Chat** remembers) is apart from what
+  the editor keeps, so a visitor count starts from nothing the first time. It outlives restarts, and
+  goes when you delete the flow.
 - Bluetooth devices aren't reopened, natively or in the page: they need a person to choose them.
 
 ## Leaving it

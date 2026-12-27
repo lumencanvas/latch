@@ -1,6 +1,6 @@
 import { app, type WebContents } from 'electron'
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { lastPicked, rememberedDevices } from './devices'
 import { handleTrusted } from './security'
@@ -19,6 +19,8 @@ import { removeShow, showRequest, writeShow, type ShowFolders } from './show'
  *   last picked in the chooser this session.
  * - A connection's keys are in the show's `connections.json`: this user alone can read it, and it's
  *   removed when the show ends (or at the next launch, if the app went down first).
+ * - What a flow keeps when it's played, Store's values and what its characters remember, is in the
+ *   app's folder too, apart from what the editor keeps, and goes when the flow is deleted.
  */
 
 export interface PlayerState {
@@ -76,9 +78,20 @@ function publish(patch: Partial<typeof state>): void {
 
 const showFolder = () => join(app.getPath('userData'), 'player')
 
+/** What played flows keep, one folder each (`native/crates/latch-host-data`). */
+const dataFolder = () => join(app.getPath('userData'), 'played')
+
+/** What `flowId` kept when it was played, deleted with it. An id the app makes is its folder's name as it is. */
+async function forget(flowId: unknown): Promise<void> {
+  if (typeof flowId !== 'string' || !/^[\w-]{16,64}$/.test(flowId)) return
+  if (state.flowId === flowId) await stop()
+  rmSync(join(dataFolder(), 'flows', flowId), { recursive: true, force: true })
+}
+
 /** What this computer plays it with, by a show's settings. */
 function settings(kiosk?: KioskShow): Record<string, unknown> {
   return {
+    data: dataFolder(),
     // Only a kiosk opens a device again unasked (devices.ts).
     ...(kiosk ? rememberedDevices() : {}),
     ...lastPicked(),
@@ -197,6 +210,7 @@ export function registerPlayerIpc(d: Deps): void {
     await stop()
     return playerState()
   })
+  handleTrusted('player:forget', (_event, flowId: unknown) => forget(flowId))
   // Quitting: told to stop, it ends by itself (and would anyway, with nobody reading it).
   app.on('will-quit', () => {
     playing?.stdin.write('stop\n')

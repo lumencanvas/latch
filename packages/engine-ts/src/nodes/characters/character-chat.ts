@@ -106,7 +106,7 @@ interface ChatNodeState {
 /** The largest card file read (a PNG card with its picture is usually well under 5 MB). */
 export const MAX_CARD_BYTES = 20 * 1024 * 1024
 /** Shown while Remember can't keep or recall, because another tab has this character's memory open. */
-export const MEMORY_BUSY = "Remember is paused: this character's memory is open in another tab. Close it there, then send again."
+export const MEMORY_BUSY = "Remember is paused: this character's memory is open in another tab or window. Close it there, then send again."
 
 /** Times a too-long request is sent again with half the history sent, before only the last message goes. */
 const MAX_SHORTEN = 3

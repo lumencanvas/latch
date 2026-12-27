@@ -400,6 +400,7 @@ export function usePersistence() {
     }
     await forgetFlowValues(flowId)
     await forgetFlowMemories(flowId) // and what its characters remember
+    await window.electronAPI?.player?.forget(flowId) // and both of when it was played natively
     announceFlowChange({ kind: 'deleted', flowId })
   }
 

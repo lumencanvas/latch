@@ -40,7 +40,7 @@ const CHARS_PER_TOKEN: f64 = 3.5;
 const TEMPLATE_TOKENS: f64 = 64.0;
 /// Shown while Remember can't keep or recall.
 const MEMORY_BUSY: &str =
-    "Remember is paused: this character's memory is open in another tab. Close it there, then send again.";
+    "Remember is paused: this character's memory is open in another tab or window. Close it there, then send again.";
 /// Remember on, where the host keeps no memories.
 pub const NO_MEMORY: &str = "Remember isn't available natively yet: the character chats without it";
 

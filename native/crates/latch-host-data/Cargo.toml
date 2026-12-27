@@ -1,0 +1,20 @@
+[package]
+name = "latch-host-data"
+description = "What a native player keeps between runs: Store's values and characters' memories"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+latch-core.workspace = true
+latch-value.workspace = true
+indexmap.workspace = true
+serde_json.workspace = true
+# The words of a note, as the library's `\p{L}` and `\p{N}` count them.
+regress.workspace = true
+# A name no file can have, as one it can.
+sha2 = "0.10"
+# Characters' memories: the index @hackbuild/memory builds its wasm from.
+hackbuild-memory.workspace = true

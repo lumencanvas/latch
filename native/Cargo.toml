@@ -39,6 +39,9 @@ hackbuild-depth-mesh = { git = "https://github.com/hackbuild/hackbuild-browser-a
 # Character Chat's card reader: the crate @hackbuild/character 0.1.5 builds its wasm from (the same
 # repo and commit; the crate is unchanged since).
 hackbuild-character = { git = "https://github.com/hackbuild/hackbuild-browser-ai", rev = "5d9bb1f512c41840d5d1382b1c9c63651f8423ec" }
+# Character Chat's Remember: the crate @hackbuild/memory 0.1.4 builds its wasm from (the same repo and
+# commit).
+hackbuild-memory = { git = "https://github.com/hackbuild/hackbuild-browser-ai", rev = "5d9bb1f512c41840d5d1382b1c9c63651f8423ec" }
 # Alive's random numbers, samplers and springs (`@hackbuild/organic`, which @hackbuild/presence
 # 0.1.7 runs on): his Rust crate, which the TypeScript is written to agree with bit for bit. The
 # functions Alive calls are the same here as in the 0.1.4 the app bundles.

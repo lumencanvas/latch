@@ -91,6 +91,52 @@ pub fn decode(j: &J) -> Result<Value, String> {
     })
 }
 
+/// `v` as JSON [`decode`] reads back as it was, but for what lives only while it runs (an opaque).
+pub fn encode(v: &Value) -> J {
+    let tag = |name: &str, v: J| J::Object([(name.to_owned(), v)].into_iter().collect());
+    match v {
+        Value::Undefined => tag("$undef", true.into()),
+        Value::Null => J::Null,
+        Value::Bool(b) => J::Bool(*b),
+        Value::Num(n) => encode_number(*n),
+        Value::Str(s) => J::String(s.clone()),
+        Value::Array(items) => J::Array(items.iter().map(encode).collect()),
+        // A key that could be read as a tag.
+        Value::Object(m) if m.keys().any(|k| k.starts_with('$')) => {
+            tag("$obj", J::Array(m.iter().map(|(k, v)| J::Array(vec![k.as_str().into(), encode(v)])).collect()))
+        }
+        Value::Object(m) => J::Object(m.iter().map(|(k, v)| (k.clone(), encode(v))).collect()),
+        Value::Opaque(kind) => tag("$opaque", kind.as_str().into()),
+        Value::Bytes(b) => encode_bytes(b),
+        Value::F32(f) => tag("$f32", J::Array(f.iter().map(|x| encode_number(f64::from(*x))).collect())),
+        Value::Blob(b) => tag(
+            "$blob",
+            J::Object(
+                [("type".into(), b.mime.as_str().into()), ("bytes".into(), encode_bytes(&b.bytes))]
+                    .into_iter()
+                    .collect(),
+            ),
+        ),
+    }
+}
+
+fn encode_bytes(bytes: &[u8]) -> J {
+    J::Object([("$bytes".to_owned(), J::from(bytes))].into_iter().collect())
+}
+
+fn encode_number(n: f64) -> J {
+    let special = match n {
+        n if n.is_nan() => "NaN",
+        f64::INFINITY => "Infinity",
+        f64::NEG_INFINITY => "-Infinity",
+        n if n == 0.0 && n.is_sign_negative() => "-0",
+        // A whole number as a person writes it, `3` and not `3.0`.
+        n if n.fract() == 0.0 && n.abs() <= 9_007_199_254_740_992.0 => return J::from(n as i64),
+        n => return J::from(n),
+    };
+    J::Object([("$num".to_owned(), special.into())].into_iter().collect())
+}
+
 /// Decode an object of tagged values (a frame's inputs, controls or outputs).
 pub fn decode_map(j: &J) -> Result<Map, String> {
     match decode(j)? {
@@ -103,6 +149,35 @@ pub fn decode_map(j: &J) -> Result<Map, String> {
 mod bytes_tests {
     use super::*;
     use crate::{json, number, object};
+
+    #[test]
+    fn what_is_encoded_reads_back() {
+        let mut odd = Map::new();
+        odd.insert("$undef".into(), Value::Bool(true));
+        let mut plain = Map::new();
+        for (k, v) in [
+            ("n", Value::Num(3.0)),
+            ("half", Value::Num(0.1)),
+            ("big", Value::Num(1e300)),
+            ("minus", Value::Num(-0.0)),
+            ("inf", Value::Num(f64::NEG_INFINITY)),
+            ("none", Value::Undefined),
+            ("list", Value::array(vec![Value::Null, Value::Str("$num".into()), Value::object(odd)])),
+            ("bytes", Value::bytes(vec![0, 255])),
+            ("floats", Value::f32s(vec![0.1, -2.0])),
+            ("blob", Value::blob("image/png", vec![1, 2])),
+        ] {
+            plain.insert(k.into(), v);
+        }
+        let v = Value::object(plain);
+        let json = encode(&v);
+        assert_eq!(json["n"].to_string(), "3");
+        let text = json.to_string();
+        let back = decode(&serde_json::from_str(&text).unwrap()).unwrap();
+        assert_eq!(back, v);
+        assert_eq!(encode(&back), json);
+        assert!(matches!(decode(&encode(&Value::Num(f64::NAN))), Ok(Value::Num(n)) if n.is_nan()));
+    }
 
     /// A `Uint8Array` as JavaScript reads it: `String(u8)`, `Number(u8)`, `JSON.stringify(u8)`,
     /// `u8[i]`, `u8.length`.

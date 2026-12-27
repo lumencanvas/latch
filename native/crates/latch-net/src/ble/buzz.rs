@@ -18,7 +18,7 @@ use latch_core::registry::Ported;
 use latch_core::{Ctx, Node, NodeError, Outputs};
 use latch_value::jsstr::{text_decode, trim_end, trim_start};
 use latch_value::number::{js_round, to_number};
-use latch_value::{Value, json, object};
+use latch_value::{Value, base64, json, object};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 const NUS_WRITE: &str = "6e400002-b5a3-f393-e0a9-e50e24dcca9e";
@@ -54,23 +54,6 @@ fn intensity_to_byte(intensity: &Value, min_byte: f64, max_byte: f64) -> u8 {
     let lo = clamp(js_round(min_byte), 0.0, 255.0);
     let hi = clamp(js_round(max_byte), 0.0, 255.0);
     clamp(js_round(lo + v * (hi - lo)), 0.0, 255.0) as u8
-}
-
-fn base64(bytes: &[u8]) -> String {
-    const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::new();
-    for chunk in bytes.chunks(3) {
-        let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
-        let n = (u32::from(b[0]) << 16) | (u32::from(b[1]) << 8) | u32::from(b[2]);
-        for i in 0..4 {
-            if i <= chunk.len() {
-                out.push(A[(n >> (18 - 6 * i) & 63) as usize] as char);
-            } else {
-                out.push('=');
-            }
-        }
-    }
-    out
 }
 
 /// `extractJsonObjects(buffer)` over UTF-16 code units: each balanced `{…}` parsed (a bad one
@@ -281,7 +264,7 @@ impl Link {
             }
             s.last_frame_key = key;
         }
-        self.send(io, format!("motors vibrate {}", base64(&bytes))).await
+        self.send(io, format!("motors vibrate {}", base64::encode(&bytes))).await
     }
 
     /// `setLed(hex)`: what goes wrong is let go.
@@ -619,9 +602,9 @@ mod tests {
 
     #[test]
     fn protocol() {
-        assert_eq!(base64(&[0, 255, 0, 0]), "AP8AAA==");
-        assert_eq!(base64(&[143, 87, 0, 143]), "j1cAjw==");
-        assert_eq!(base64(&[1, 2, 3]), "AQID");
+        assert_eq!(base64::encode(&[0, 255, 0, 0]), "AP8AAA==");
+        assert_eq!(base64::encode(&[143, 87, 0, 143]), "j1cAjw==");
+        assert_eq!(base64::encode(&[1, 2, 3]), "AQID");
         assert_eq!(intensity_to_byte(&Value::Num(0.5), 31.0, 255.0), 143);
         assert_eq!(intensity_to_byte(&Value::from("0.5"), 31.0, 255.0), 0);
         assert_eq!(hex_to_rgb(" #f80 "), Some([255, 136, 0]));

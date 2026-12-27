@@ -6782,7 +6782,7 @@ Turns a list into a stream of items. Unwired, it hands out one item per frame un
 
 ### `store` (Store)
 
-Remembers a value under a name and keeps it when the page is reloaded or the app restarts: a high score, a calibration, the last scene. Store nodes with the same name share one value, in this flow or across all flows. Wire Set to choose when to remember Value; with Set unwired it remembers Value each time it changes. Values stay on this computer, in this browser: they are not saved in the flow file. Wait for Ready before deciding a value is missing. Anything kept under "All flows" can be read by any flow you open, including ones imported from a file, so don't keep secrets there.
+Remembers a value under a name and keeps it when the page is reloaded or the app restarts: a high score, a calibration, the last scene. Store nodes with the same name share one value, in this flow or across all flows. Wire Set to choose when to remember Value; with Set unwired it remembers Value each time it changes. Values stay on this computer, in this browser: they are not saved in the flow file, and a flow played natively or exported starts with none and keeps its own. Wait for Ready before deciding a value is missing. Anything kept under "All flows" can be read by any flow you open, including ones imported from a file, so don't keep secrets there.
 
 - Inputs:
   - `value` any: What to remember
@@ -9909,7 +9909,7 @@ Brings an avatar to life without any animation files: its arms come down from th
 
 ### `character-chat` (Character Chat)
 
-A conversation with a character from a Character Card: the JSON or PNG files character apps share (V1, V2 and V3). The card's description, personality, scenario and example lines make the system prompt; its greeting is the first line; {{char}} and {{user}} are filled in; lorebook entries come in when the chat mentions their keys. Replies run on the same engines as the LLM node, and the whole conversation is kept, so the character remembers what was said until Reset or Stop. With Remember on it also keeps each exchange in this browser and, when you say something, brings back up to three that fit into the conversation, after Reset, Stop or a reload. Wire Speech Actions' Prompt into Actions, and Text and Done into Speech Actions, for a character that acts as it speaks.
+A conversation with a character from a Character Card: the JSON or PNG files character apps share (V1, V2 and V3). The card's description, personality, scenario and example lines make the system prompt; its greeting is the first line; {{char}} and {{user}} are filled in; lorebook entries come in when the chat mentions their keys. Replies run on the same engines as the LLM node, and the whole conversation is kept, so the character remembers what was said until Reset or Stop. With Remember on it also keeps each exchange on this computer and, when you say something, brings back up to three that fit into the conversation, after Reset, Stop or a reload. Wire Speech Actions' Prompt into Actions, and Text and Done into Speech Actions, for a character that acts as it speaks.
 
 - Inputs:
   - `message` string: What you say (Speech to Text's Text, or a text field); sent on Send
@@ -9933,7 +9933,7 @@ A conversation with a character from a Character Card: the JSON or PNG files cha
   - `file` (asset-picker; default —): A Character Card (.json or .png) from your library, or a sample
   - `url` (text; default `""`): A card on the web (used instead of the file)
   - `user` (text; default `User`): Who the character talks to: {{user}} in the card
-  - `remember` (toggle; default `false`): Keeps what was said, in this browser, and brings it back in later conversations: after Reset, Stop or a reload
+  - `remember` (toggle; default `false`): Keeps what was said, on this computer, and brings it back in later conversations: after Reset, Stop or a reload
   - `message` (text; default `""`)
   - `maxTokens` (number; default `256`; 16 to 4096)
   - `temperature` (slider; default `0.8`; 0 to 2)
@@ -9944,7 +9944,7 @@ A conversation with a character from a Character Card: the JSON or PNG files cha
   - Cards from the web are read, never run: their regex lorebook keys run on a matcher that cannot hang the page.
   - Long conversations send the newest turns that fit; the greeting and the card are always sent. On this GPU a model holds 4,096 tokens (TinyLlama 2,048) for the card, the conversation and the reply together, so a long card or a high Max Tokens leaves less of the conversation.
   - Remember recalls by words, and by meaning too while all-MiniLM-L6-v2 (Text Embed's model) is loaded in the AI Model Manager. Messages under three words aren't kept.
-  - What it remembers is kept per node and per card, only in this browser (a flow played from a link keeps its own), and goes with the flow when you delete it; Forget deletes it now. It never leaves the browser except as part of a message sent to your endpoint. One tab at a time has it: in a second tab on the same flow, Remember pauses until the first lets go.
+  - What it remembers is kept per node and per card, only on this computer (a flow played from a link keeps its own, and so does one played natively or exported), and goes with the flow when you delete it; Forget deletes it now. It never leaves the computer except as part of a message sent to your endpoint. One tab or window at a time has it: in a second one on the same flow, Remember pauses until the first lets go.
 
 ### `lip-sync` (Lip Sync)
 

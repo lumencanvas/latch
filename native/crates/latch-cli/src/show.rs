@@ -35,6 +35,7 @@ const SETTINGS: &[(&str, &str, As)] = &[
     ("assets", "--assets", As::Path),
     ("nodes", "--nodes", As::Path),
     ("downloads", "--out", As::Path),
+    ("data", "--data", As::Path),
     ("camera", "--camera", As::Path),
     ("files", "--pick", As::PathByNode),
     ("windows", "--window", As::Ids),

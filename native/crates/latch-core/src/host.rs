@@ -170,18 +170,45 @@ pub struct Recalled {
     pub note: String,
 }
 
+/// The table Store's values are kept in, so they outlive a run (IndexedDB's `store`,
+/// services/data/store.ts). A row's id is its scope, a flow's id or `*` for all flows, and its
+/// name, with U+001F between.
+pub trait StoreHost: Send {
+    fn get(&mut self, id: &str) -> Option<Value>;
+    fn put(&mut self, id: &str, value: &Value);
+    fn delete(&mut self, id: &str);
+}
+
+/// Values that last as long as the host does.
+impl StoreHost for std::collections::HashMap<String, Value> {
+    fn get(&mut self, id: &str) -> Option<Value> {
+        std::collections::HashMap::get(self, id).cloned()
+    }
+
+    fn put(&mut self, id: &str, value: &Value) {
+        self.insert(id.to_owned(), value.clone());
+    }
+
+    fn delete(&mut self, id: &str) {
+        self.remove(id);
+    }
+}
+
 /// Characters' memories (services/ai/characterMemory.ts), one per node and card, kept by the host.
 /// `node`: the node that runs; `place`: the flow it's kept in and its id there ([`crate::Ctx::place`]).
 pub trait MemoryHost: Send {
+    /// A frame starts. `ai` is what a host with an embedding model recalls by meaning with; one with
+    /// its own (the page's) needs none.
+    fn frame_start(&mut self, _ai: Option<&mut dyn AiHost>) {}
     /// `node` has `character`'s memory open from now on. Said each frame, since a memory can close under
     /// it (another node's Forget).
     fn hold(&mut self, node: &str, place: (&str, &str), character: &str);
     fn let_go(&mut self, node: &str);
-    /// Whether another tab has the memory `node` holds, so this one keeps and recalls nothing.
+    /// Whether another tab or player has the memory `node` holds, so this one keeps and recalls nothing.
     fn busy(&mut self, node: &str) -> bool;
     fn forget(&mut self, node: &str, place: (&str, &str), character: &str);
     /// What there is for the last of `said`, what the person said in this conversation, answered through
-    /// [`MemoryHost::recalled`]. A memory another tab had is tried again first. `None`: none is held.
+    /// [`MemoryHost::recalled`]. A memory another had is tried again first. `None`: none is held.
     fn recall(&mut self, node: &str, said: &[String]) -> Option<Ticket>;
     /// The answer to `ticket` once it has one, told once: `None` in it when recalling failed.
     fn recalled(&mut self, ticket: Ticket) -> Option<Option<Recalled>>;

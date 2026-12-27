@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -74,7 +74,7 @@ describe.skipIf(process.platform === 'win32')('play natively', () => {
     await until(() => playerState().fps === 59.9)
     expect(readFileSync(join(show(), 'flow.latch'), 'utf8')).toBe(FLOW.flow)
     // The library by path; no custom node yet, so none named.
-    expect(JSON.parse(readFileSync(join(show(), 'show.json'), 'utf8'))).toEqual({ assets: join(h.userData, 'assets') })
+    expect(JSON.parse(readFileSync(join(show(), 'show.json'), 'utf8'))).toEqual({ assets: join(h.userData, 'assets'), data: join(h.userData, 'played') })
     // A connection's keys, for this user alone.
     expect(statSync(join(show(), 'connections.json')).mode & 0o777).toBe(0o600)
     expect(statSync(show()).mode & 0o777).toBe(0o700)
@@ -142,6 +142,21 @@ onStop(() => process.exit(0))`)
     const lines = log()
     // Whatever started was stopped: none is left playing.
     expect(lines.filter((l) => l === 'stop').length).toBe(lines.filter((l) => l.startsWith('start')).length)
+  })
+
+  it("keeps a flow's data between plays, apart from the show, and deletes it with the flow", async () => {
+    const flowId = 'V1StGXR8_Z5jdHi6B-myT'
+    fakeLatch(`log(JSON.parse(readFileSync(show + '/show.json', 'utf8')).data)${PLAYS}`)
+    await call('player:play', { ...FLOW, flowId })
+    await until(() => playerState().fps !== null)
+    const played = join(h.userData, 'played')
+    expect(log()[0]).toBe(played)
+    for (const id of [flowId, 'another-flow-of-mine-1']) mkdirSync(join(played, 'flows', id), { recursive: true })
+    // Deleted while it plays: it stops first, so nothing writes there again.
+    await call('player:forget', flowId)
+    expect(playerState().flowId).toBe(null)
+    for (const not of ['../../../..', '.', '', 7]) await call('player:forget', not)
+    expect(readdirSync(join(played, 'flows'))).toEqual(['another-flow-of-mine-1'])
   })
 
   it('refuses what is not a flow, and says when there is no player', async () => {

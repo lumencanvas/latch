@@ -2354,6 +2354,11 @@ dependencies = [
 ]
 
 [[package]]
+name = "hackbuild-memory"
+version = "0.1.0"
+source = "git+https://github.com/hackbuild/hackbuild-browser-ai?rev=5d9bb1f512c41840d5d1382b1c9c63651f8423ec#5d9bb1f512c41840d5d1382b1c9c63651f8423ec"
+
+[[package]]
 name = "hackbuild-organic"
 version = "0.1.0"
 source = "git+https://github.com/hackbuild/hackbuild-motion?rev=298498192d9583e839f3956ab315fa572fd82417#298498192d9583e839f3956ab315fa572fd82417"
@@ -3391,6 +3396,7 @@ dependencies = [
  "latch-defs",
  "latch-gfx",
  "latch-host-ai",
+ "latch-host-data",
  "latch-host-live2d",
  "latch-host-media",
  "latch-host-mediapipe",
@@ -3502,6 +3508,19 @@ dependencies = [
  "ort",
  "serde_json",
  "tokenizers",
+]
+
+[[package]]
+name = "latch-host-data"
+version = "0.0.0"
+dependencies = [
+ "hackbuild-memory",
+ "indexmap",
+ "latch-core",
+ "latch-value",
+ "regress",
+ "serde_json",
+ "sha2",
 ]
 
 [[package]]

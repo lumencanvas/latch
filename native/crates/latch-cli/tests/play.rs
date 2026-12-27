@@ -32,6 +32,8 @@ fn start(show: &Path, more: &[&str]) -> Child {
         .arg("play")
         .arg(show)
         .args(more)
+        // Not where this person's own shows keep things.
+        .env("LATCH_DATA", show.join("kept"))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

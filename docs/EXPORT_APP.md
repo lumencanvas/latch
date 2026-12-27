@@ -48,6 +48,10 @@ them. Open it once with internet before you take it somewhere without.
 - The first time the flow uses a camera, the microphone or Bluetooth, the system asks the person at
   that computer.
 - Files it saves go to that person's Downloads.
+- What it keeps between runs (a **Store**'s values, what a **Character Chat** remembers) starts empty. It's
+  kept for that person, under the flow's id in `latch-shows`, so a newer export of the same flow goes on
+  where the last one was. That folder is in `~/Library/Application Support` on a Mac, `%APPDATA%` on Windows
+  and `~/.local/share` on Linux. Delete it to start over.
 - If it can't play, it says why in a box. A kiosk doesn't, so that whatever restarts it isn't held up:
   open it from a terminal to read what it says.
 

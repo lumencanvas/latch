@@ -48,7 +48,7 @@ const definition: NodeDefinition = {
       type: 'toggle',
       label: 'Remember',
       default: false,
-      description: 'Keeps what was said, in this browser, and brings it back in later conversations: after Reset, Stop or a reload',
+      description: 'Keeps what was said, on this computer, and brings it back in later conversations: after Reset, Stop or a reload',
     },
     { id: 'message', type: 'text', label: 'Message', default: '' },
     { id: 'maxTokens', type: 'number', label: 'Max Tokens', default: 256, props: { min: 16, max: 4096 } },
@@ -73,7 +73,7 @@ const definition: NodeDefinition = {
   tags: ['character', 'card', 'persona', 'chat', 'roleplay', 'lorebook', 'chara', 'tavern', 'llm', 'avatar', 'companion'],
   info: {
     overview:
-      "A conversation with a character from a Character Card: the JSON or PNG files character apps share (V1, V2 and V3). The card's description, personality, scenario and example lines make the system prompt; its greeting is the first line; {{char}} and {{user}} are filled in; lorebook entries come in when the chat mentions their keys. Replies run on the same engines as the LLM node, and the whole conversation is kept, so the character remembers what was said until Reset or Stop. With Remember on it also keeps each exchange in this browser and, when you say something, brings back up to three that fit into the conversation, after Reset, Stop or a reload. Wire Speech Actions' Prompt into Actions, and Text and Done into Speech Actions, for a character that acts as it speaks.",
+      "A conversation with a character from a Character Card: the JSON or PNG files character apps share (V1, V2 and V3). The card's description, personality, scenario and example lines make the system prompt; its greeting is the first line; {{char}} and {{user}} are filled in; lorebook entries come in when the chat mentions their keys. Replies run on the same engines as the LLM node, and the whole conversation is kept, so the character remembers what was said until Reset or Stop. With Remember on it also keeps each exchange on this computer and, when you say something, brings back up to three that fit into the conversation, after Reset, Stop or a reload. Wire Speech Actions' Prompt into Actions, and Text and Done into Speech Actions, for a character that acts as it speaks.",
     tips: [
       'To try it, pick the Boxy sample card and press Send with a message.',
       "For a spoken conversation: Speech to Text's Transcribed Text into Message, and through a Changed node into Send.",
@@ -81,7 +81,7 @@ const definition: NodeDefinition = {
       'Cards from the web are read, never run: their regex lorebook keys run on a matcher that cannot hang the page.',
       'Long conversations send the newest turns that fit; the greeting and the card are always sent. On this GPU a model holds 4,096 tokens (TinyLlama 2,048) for the card, the conversation and the reply together, so a long card or a high Max Tokens leaves less of the conversation.',
       "Remember recalls by words, and by meaning too while all-MiniLM-L6-v2 (Text Embed's model) is loaded in the AI Model Manager. Messages under three words aren't kept.",
-      'What it remembers is kept per node and per card, only in this browser (a flow played from a link keeps its own), and goes with the flow when you delete it; Forget deletes it now. It never leaves the browser except as part of a message sent to your endpoint. One tab at a time has it: in a second tab on the same flow, Remember pauses until the first lets go.',
+      'What it remembers is kept per node and per card, only on this computer (a flow played from a link keeps its own, and so does one played natively or exported), and goes with the flow when you delete it; Forget deletes it now. It never leaves the computer except as part of a message sent to your endpoint. One tab or window at a time has it: in a second one on the same flow, Remember pauses until the first lets go.',
     ],
     pairsWith: ['speech-actions', 'text-to-speech', 'speech-recognition', 'avatar', 'llm'],
   },

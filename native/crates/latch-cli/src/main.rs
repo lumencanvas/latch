@@ -6,7 +6,7 @@
 //! latch check <flow.latch>                     what would run, what can't, and why
 //! latch run <flow.latch> [--frames N] [--fps F] [--seed N] [--only id,id] [--allow-missing]
 //!                         [--realtime] [--connections <file>] [--serial <port>] [--ble <device>]
-//!                         [--stream-deck <serial|model|any>] [--assets <dir>] [--out <dir>]
+//!                         [--stream-deck <serial|model|any>] [--assets <dir>] [--out <dir>] [--data <dir>]
 //!                         [--pick <node>=<path>] [--png <dir>] [--wav <file>] [--camera <file>]
 //!                         [--screen main|<n>] [--press <node>:<button>] [--position <lat>,<lon>]
 //!                         [--window [node,...]] [--fullscreen] [--kiosk] [--display <x>,<y>]
@@ -65,6 +65,11 @@
 //! `--out` is where downloads go: a file a node would download (MIDI File Recorder's takes) is
 //! written there under the name the app gives it, made unique as Chrome makes it (`take (1).mid`).
 //! Without it nothing is written, and the run says so. It implies `--realtime`.
+//!
+//! `--data` is where what outlives a run is kept: Store's values, and what characters remember
+//! (`latch-host-data` says how it's laid out). Without it `run` starts afresh each time. `play`
+//! keeps a flow's in a folder of its own (`~/Library/Application Support/latch-shows/<flow id>` on a
+//! Mac), so a counter goes on where it was. It implies `--realtime`.
 //!
 //! `--pick <node>=<path>` is the file a node's picker picks, as if clicked at its first frame: File
 //! Open reads it (Open file…), Save File writes it in place (Choose file…; the file may be new, in
@@ -159,7 +164,7 @@ const USAGE: &str = "usage:
   latch check <flow.latch> [--nodes <dir>]
   latch run <flow.latch> [--nodes <dir>] [--frames N] [--fps F] [--seed N] [--only id,id] [--allow-missing]
                          [--realtime] [--connections <file>] [--serial <port>] [--ble <device>]
-                         [--stream-deck <serial|model|any>] [--assets <dir>] [--out <dir>]
+                         [--stream-deck <serial|model|any>] [--assets <dir>] [--out <dir>] [--data <dir>]
                          [--pick <node>=<path>] [--png <dir>] [--wav <file>] [--camera <file>]
                          [--screen main|<n>] [--press <node>:<button>] [--position <lat>,<lon>]
                          [--window [node,...]] [--fullscreen] [--kiosk] [--display <x>,<y>]";
@@ -179,6 +184,8 @@ struct RunArgs {
     assets: Option<String>,
     /// `--out`: the downloads folder.
     out: Option<String>,
+    /// `--data`: what outlives a run.
+    data: Option<std::path::PathBuf>,
     /// `--pick`: each node's picked file.
     picks: Vec<(String, std::path::PathBuf)>,
     png: Option<String>,
@@ -303,6 +310,9 @@ fn play(args: &[String]) -> Result<ExitCode, String> {
     if args.out.is_none() {
         args.out = show::downloads().map(|p| p.to_string_lossy().into_owned());
     }
+    if args.data.is_none() {
+        args.data = latch_host_data::folder_for(&flow.id);
+    }
     // The first Main Output unless the show names its windows; with neither, no window.
     if args.window.as_ref().is_none_or(Vec::is_empty) {
         let shows = cfg!(feature = "window") && flow.nodes.iter().any(|n| n.ty == "main-output");
@@ -373,6 +383,7 @@ fn parse_run_args(rest: &[String]) -> Result<RunArgs, String> {
         stream_deck: None,
         assets: None,
         out: None,
+        data: None,
         picks: Vec::new(),
         png: None,
         wav: None,
@@ -442,6 +453,14 @@ fn parse_run_args(rest: &[String]) -> Result<RunArgs, String> {
                     return Err(format!("--out {dir}: not a folder"));
                 }
                 out.out = Some(dir);
+                out.realtime = true;
+            }
+            "--data" => {
+                let dir = std::path::PathBuf::from(value()?);
+                if dir.exists() && !dir.is_dir() {
+                    return Err(format!("--data {}: not a folder", dir.display()));
+                }
+                out.data = Some(dir);
                 out.realtime = true;
             }
             "--pick" => {
@@ -650,6 +669,8 @@ fn prepare(
             .with_serial(args.serial.clone())
             .with_assets(args.assets.as_ref().map(std::path::PathBuf::from))
             .with_out(args.out.as_ref().map(std::path::PathBuf::from))
+            .with_store(latch_host_data::values(args.data.as_deref()))
+            .with_memories(Box::new(latch_host_data::Memories::new(args.data.clone())))
             .with_picks(args.picks.clone())
             .with_gfx(gfx)
             .with_windows(windows)

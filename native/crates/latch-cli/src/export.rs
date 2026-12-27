@@ -215,7 +215,8 @@ fn gather(
     let path = |v: &Value, name: &str| v.as_str().map(|p| folder.join(p)).ok_or(format!("{name} takes a path"));
     for (name, value) in settings {
         match name.as_str() {
-            "flow" | "downloads" | "display" => {}
+            // Where things are on this computer.
+            "flow" | "downloads" | "display" | "data" => {}
             // Under the names `latch play` finds them by.
             "connections" => copy(&path(&value, &name)?, &to.join("connections.json"))?,
             "assets" => {

@@ -51,6 +51,14 @@ and what's open. The dated audits are beside this file; the ones from before Dec
   adapter only once something connects it, and the node that should couldn't find it. That's HTTP's default.
   `ConnectionManager.getAdapter` makes it now, as the native player did. An HTTP request doesn't wait for
   "connected", and HTTP Request keeps its error until the next request. A PR takes it to `main`.
+- **The native player keeps things between runs** (`latch-host-data`): Store's values, which it used to lose at
+  Stop though the node promises to keep them, and Character Chat's Remember, which it didn't have. `--data`, a
+  show's `data`, or a folder for the flow (`latch-shows/<flow id>`); the desktop app's is `played/` in its own
+  folder, and a flow's part goes when the flow is deleted. Conversations recorded from the app's own memory
+  (`characterMemory.vectors.ts`) come back the same, 62 of 62. It recalls by meaning only once something else in
+  the flow has loaded Text Embed's model.
+- **Remember brought back two notes at most**, not three: the library takes two from a section, and LATCH's have
+  none. `main` still has this.
 - **Not checked:** the custom nodes dialog on the desktop, at phone width, and with a real folder dropped on
   it; the model prompt and loading pill live.
 

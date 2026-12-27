@@ -307,10 +307,9 @@ pub struct LiveNet {
     /// AI Endpoints dialled this frame: their connect settles as the next frame starts, as
     /// `doConnect`'s promise does in a page.
     settling: Vec<usize>,
-    /// Store's table, for as long as the host runs: Store nodes' values outlive Stop and their
-    /// own cache (past 500 names), not the process. Where a native host keeps them on disk waits
-    /// on the same call as its files (ASSETS_2026-12-16.md).
-    store_rows: HashMap<String, Value>,
+    /// Store's table: for as long as the host runs, unless it's given one that lasts.
+    store: Box<dyn latch_core::host::StoreHost>,
+    memories: Option<Box<dyn latch_core::host::MemoryHost>>,
     /// Each read of the table, answered as asked and taken by the next poll (between frames, as
     /// IndexedDB answers after the frame).
     store_reads: Tickets<StoreRead>,
@@ -380,7 +379,8 @@ impl LiveNet {
             replies: Tickets::default(),
             asks: HashMap::new(),
             settling: Vec::new(),
-            store_rows: HashMap::new(),
+            store: Box::new(HashMap::<String, Value>::new()),
+            memories: None,
             store_reads: Tickets::default(),
             assets: crate::assets::Assets::default(),
             downloads: crate::assets::Downloads::default(),
@@ -449,13 +449,25 @@ impl LiveNet {
         self
     }
 
-    /// The MediaPipe service the vision and audio nodes look through.
     /// The AI service the nodes' models run on.
     pub fn with_ai(mut self, host: Box<dyn latch_core::host::AiHost>) -> LiveNet {
         self.ai = Some(host);
         self
     }
 
+    /// Where Store's values are kept.
+    pub fn with_store(mut self, host: Box<dyn latch_core::host::StoreHost>) -> LiveNet {
+        self.store = host;
+        self
+    }
+
+    /// What Character Chat remembers.
+    pub fn with_memories(mut self, host: Box<dyn latch_core::host::MemoryHost>) -> LiveNet {
+        self.memories = Some(host);
+        self
+    }
+
+    /// The MediaPipe service the vision and audio nodes look through.
     pub fn with_mediapipe(mut self, host: Box<dyn latch_core::host::MediaPipeHost>) -> LiveNet {
         self.mediapipe = Some(host);
         self
@@ -1053,6 +1065,12 @@ impl Net for LiveNet {
         }
         self.settle_ai_endpoints();
         self.midi.frame(now_ms);
+        if let Some(memories) = &mut self.memories {
+            memories.frame_start(match &mut self.ai {
+                Some(ai) => Some(ai.as_mut()),
+                None => None,
+            });
+        }
         // The renderer's `iMouse` reads the output pointer as the frame starts: events land
         // between frames, as a browser's handlers run between animation frames.
         if let (Some(g), Some(w)) = (self.gfx.as_mut(), self.windows.as_ref()) {
@@ -1564,6 +1582,13 @@ impl Net for LiveNet {
         }
     }
 
+    fn memory_host(&mut self) -> Option<&mut dyn latch_core::host::MemoryHost> {
+        match &mut self.memories {
+            Some(h) => Some(h.as_mut()),
+            None => None,
+        }
+    }
+
     fn live2d_host(&mut self) -> Option<&mut dyn latch_core::host::Live2dHost> {
         match &mut self.live2d {
             Some(h) => Some(h.as_mut()),
@@ -1846,7 +1871,7 @@ impl Net for LiveNet {
     }
 
     fn store_get(&mut self, id: &str) -> Ticket {
-        let read = self.store_rows.get(id).map_or(StoreRead::Missing, |v| StoreRead::Row(v.clone()));
+        let read = self.store.get(id).map_or(StoreRead::Missing, StoreRead::Row);
         self.store_reads.add(read)
     }
 
@@ -1855,11 +1880,11 @@ impl Net for LiveNet {
     }
 
     fn store_put(&mut self, id: &str, value: &Value) {
-        self.store_rows.insert(id.to_owned(), value.clone());
+        self.store.put(id, value);
     }
 
     fn store_delete(&mut self, id: &str) {
-        self.store_rows.remove(id);
+        self.store.delete(id);
     }
 
     #[cfg(feature = "gamepad")]

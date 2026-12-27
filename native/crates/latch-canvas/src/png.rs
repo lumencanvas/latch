@@ -3,6 +3,7 @@
 //! (Skia's, over Chromium's zlib) can't be matched byte for byte, and any reader decodes these to
 //! the same pixels.
 
+use latch_value::base64;
 use std::io::Write;
 
 fn chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
@@ -44,21 +45,7 @@ pub fn data_url(width: u32, height: u32, rgba: &[u8]) -> String {
     if width == 0 || height == 0 {
         return "data:,".into();
     }
-    format!("data:image/png;base64,{}", base64(&encode(width, height, rgba)))
-}
-
-/// Standard base64, padded (`btoa`'s alphabet).
-pub(crate) fn base64(bytes: &[u8]) -> String {
-    const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
-    for c in bytes.chunks(3) {
-        let n =
-            (u32::from(c[0]) << 16) | (u32::from(*c.get(1).unwrap_or(&0)) << 8) | u32::from(*c.get(2).unwrap_or(&0));
-        for i in 0..4 {
-            out.push(if i <= c.len() { A[(n >> (18 - 6 * i) & 63) as usize] as char } else { '=' });
-        }
-    }
-    out
+    format!("data:image/png;base64,{}", base64::encode(&encode(width, height, rgba)))
 }
 
 #[cfg(test)]
@@ -87,15 +74,10 @@ mod tests {
 
     #[test]
     fn a_data_url_is_the_png_in_base64() {
-        assert_eq!(base64(b""), "");
-        assert_eq!(base64(b"f"), "Zg==");
-        assert_eq!(base64(b"fo"), "Zm8=");
-        assert_eq!(base64(b"foo"), "Zm9v");
-        assert_eq!(base64(&[0xfb, 0xff]), "+/8=");
         assert_eq!(data_url(0, 3, &[]), "data:,");
         assert_eq!(data_url(2, 0, &[]), "data:,");
         let url = data_url(1, 1, &[1, 2, 3, 4]);
         let body = url.strip_prefix("data:image/png;base64,").expect("a PNG's URL");
-        assert_eq!(body, base64(&encode(1, 1, &[1, 2, 3, 4])));
+        assert_eq!(body, base64::encode(&encode(1, 1, &[1, 2, 3, 4])));
     }
 }

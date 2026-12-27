@@ -83,6 +83,25 @@ impl Drop for TempDir {
     }
 }
 
+/// `flow` and the server's connection in a folder: the folder, and both files.
+fn show(name: &str, flow: &J, base: &str) -> (TempDir, String, String) {
+    let dir = TempDir(std::env::temp_dir().join(format!("latch-live-{name}-{}", std::process::id())));
+    std::fs::create_dir_all(&dir.0).unwrap();
+    let write = |file: &str, what: &J| {
+        std::fs::write(dir.0.join(file), what.to_string()).unwrap();
+        dir.0.join(file).to_string_lossy().into_owned()
+    };
+    let flow = write("flow.latch", flow);
+    let connections = write(
+        "connections.json",
+        &json!([{
+            "id": "ai", "name": "Local model", "protocol": "ai-endpoint", "api": "openai",
+            "baseUrl": base, "model": "tiny", "apiKey": "sk-test"
+        }]),
+    );
+    (dir, flow, connections)
+}
+
 struct Running(Child);
 
 impl Drop for Running {
@@ -110,20 +129,11 @@ fn latch_run_streams_replies_from_an_ai_endpoint() {
             { "id": "b", "from": "go:value", "to": "json:trigger" }
         ]
     } });
-    let connections = json!([{
-        "id": "ai", "name": "Local model", "protocol": "ai-endpoint", "api": "openai",
-        "baseUrl": base, "model": "tiny", "apiKey": "sk-test"
-    }]);
-    let dir = std::env::temp_dir().join(format!("latch-live-ai-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let _cleanup = TempDir(dir.clone());
-    let (path, conns) = (dir.join("flow.latch"), dir.join("connections.json"));
-    std::fs::write(&path, flow.to_string()).unwrap();
-    std::fs::write(&conns, connections.to_string()).unwrap();
+    let (_dir, path, conns) = show("ai", &flow, &base);
 
     let mut child = Running(
         Command::new(env!("CARGO_BIN_EXE_latch"))
-            .args(["run", path.to_str().unwrap(), "--connections", conns.to_str().unwrap()])
+            .args(["run", &path, "--connections", &conns])
             .args(["--frames", "0", "--fps", "30", "--only", "llm,json"])
             .stdout(Stdio::piped())
             .spawn()
@@ -165,4 +175,68 @@ fn latch_run_streams_replies_from_an_ai_endpoint() {
     assert_eq!((&llm["body"]["max_tokens"], &llm["body"]["temperature"]), (&json!(64), &json!(0.5)));
     let shaped = seen.iter().find(|s| s["body"].get("response_format").is_some()).unwrap();
     assert_eq!(shaped["body"]["response_format"]["type"], json!("json_schema"));
+}
+
+/// What a character remembers, and a Store's value, outlive the run that kept them.
+#[test]
+fn a_run_goes_on_from_what_the_last_one_kept() {
+    let seen = Seen::default();
+    let base = format!("http://127.0.0.1:{}/v1", serve(seen.clone()));
+    let flow = |message: &str, store: bool| {
+        let mut edges = json!([
+            { "id": "a", "from": "time:time", "to": "then:a" },
+            { "id": "b", "from": "then:result", "to": "boxy:send" }
+        ]);
+        if store {
+            let more = json!([
+                { "id": "c", "from": "n:value", "to": "store:value" },
+                { "id": "d", "from": "then:result", "to": "store:set" }
+            ]);
+            edges.as_array_mut().unwrap().extend(more.as_array().unwrap().clone());
+        }
+        json!({ "format": "latch-flow", "formatVersion": 2, "flow": {
+            "id": "V1StGXR8_Z5jdHi6B-myT", "name": "remembers", "kind": "main",
+            "nodes": [
+                // The card has come by then.
+                { "id": "time", "type": "time", "version": 1, "controls": {} },
+                { "id": "then", "type": "compare", "version": 1, "controls": { "operator": ">", "b": 0.5 } },
+                { "id": "n", "type": "constant", "version": 1, "controls": { "value": 42 } },
+                { "id": "store", "type": "store", "version": 1, "controls": { "key": "visitors", "scope": "flow" } },
+                { "id": "boxy", "type": "character-chat", "version": 1, "controls": {
+                    "engine": "endpoint", "endpoint": "ai", "remember": true, "message": message,
+                    "url": "data:application/json,{\"name\":\"Boxy\",\"description\":\"a box\",\"first_mes\":\"Hi!\"}" } }
+            ],
+            "edges": edges
+        } })
+    };
+    let run = |dir: &TempDir, flow: &str, conns: &str| {
+        let data = dir.0.join("data");
+        let mut child = Running(
+            Command::new(env!("CARGO_BIN_EXE_latch"))
+                .args(["run", flow, "--connections", conns, "--data", data.to_str().unwrap()])
+                .args(["--frames", "150", "--fps", "60"])
+                .stdout(Stdio::piped())
+                .spawn()
+                .unwrap(),
+        );
+        let frames: Vec<J> = BufReader::new(child.0.stdout.take().unwrap())
+            .lines()
+            .map(|l| serde_json::from_str(&l.unwrap()).unwrap())
+            .collect();
+        assert!(child.0.wait().unwrap().success());
+        frames.last().expect("frames")["outputs"].clone()
+    };
+    let (dir, path, conns) = show("remember", &flow("I play cello in an orchestra", true), &base);
+    let first = run(&dir, &path, &conns);
+    assert_eq!(first["boxy"]["reply"], json!("Hello, I play cello in an orchestra"), "{first}");
+    assert_eq!((&first["boxy"]["_error"], &first["boxy"]["recalled"]), (&J::Null, &json!([])));
+
+    std::fs::write(&path, flow("what do I play in the orchestra", false).to_string()).unwrap();
+    let second = run(&dir, &path, &conns);
+    let note = "They said: \"I play cello in an orchestra\" I answered: \"Hello, I play cello in an orchestra\"";
+    assert_eq!(second["boxy"]["recalled"], json!([note]), "{second}");
+    assert_eq!((&second["store"]["value"], &second["store"]["exists"]), (&json!(42), &json!(true)));
+    let asked = seen.lock().unwrap().last().unwrap()["body"]["messages"].clone();
+    let sent = asked.as_array().unwrap().last().unwrap()["content"].as_str().unwrap();
+    assert_eq!(sent, format!("what do I play in the orchestra\n[memory] {note}"));
 }

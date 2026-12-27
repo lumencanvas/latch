@@ -49,6 +49,8 @@ latch-code = { path = "../latch-code" }
 latch-host-mediapipe = { path = "../latch-host-mediapipe" }
 # The AI service (the AI nodes' models), on ONNX Runtime opened at run time.
 latch-host-ai = { path = "../latch-host-ai" }
+# Store's values and characters' memories, in files (`--data`).
+latch-host-data = { path = "../latch-host-data" }
 # FFmpeg's command line for the FFmpeg nodes, recording and video files.
 latch-host-media = { path = "../latch-host-media" }
 # The Emulator node's libretro frontend; `latch __retro` is its helper process.

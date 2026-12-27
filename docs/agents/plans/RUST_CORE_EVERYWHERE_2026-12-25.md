@@ -187,7 +187,7 @@ output is given to Rust nodes as a texture and back to page nodes as the canvas
 2. That every host call its Rust makes is answered. A story can match only because a missing host
    answers as the fake does by default (XR Input's), or because the Rust never asks: LLM → JSON started
    WebGPU on the stand-in a native host has, so in a page it always said there was none. `WebLlm`'s calls
-   take the host now. What a native host hasn't (WebGPU in a page, a character's memory) no recording can
+   take the host now. What a native host hasn't (WebGPU in a page) no recording can
    show: `tests/unit/engine/hybrid-chat.test.ts` does, on the real engine.
 3. The recorded flows (`LATCH_ENGINE=hybrid`, `flows.test.ts`). **This one is needed**: the stories
    run a node alone, so they can't see two nodes sharing state (the avatar's drivers broke with the
@@ -327,7 +327,8 @@ What the slices settle:
 - **Connection passwords:** encrypted on the desktop since 2026-12-27, with the system's key, request
   templates' included.
 - **Remaining native work:**
-  - a host for the Agent (someone to approve its changes) and for a character's Remember;
+  - a character's Remember: done 2026-12-27 (`latch-host-data`), with Store's values, which the player lost at Stop;
+  - a host for the Agent (someone to approve its changes);
   - Windows/Linux location and camera;
   - FFmpeg for Intel Macs;
   - the hardware checks.

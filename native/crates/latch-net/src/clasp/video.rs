@@ -16,13 +16,12 @@
 
 use super::client::{Client, Handshake, Io, spread};
 use super::{CONNECTION_TIMEOUT, Owner, Pool, Reached, Timer, control, either, outputs, s};
-use crate::data_url::forgiving_base64;
 use latch_core::canvas::{CanvasId, Op};
 use latch_core::net::{CodecState, Coded, Net};
 use latch_core::registry::Ported;
 use latch_core::{Ctx, Node, NodeError, Outputs};
 use latch_value::number::{to_js_string, to_number};
-use latch_value::{Value, object, same_value_zero, strict_eq};
+use latch_value::{Value, base64, object, same_value_zero, strict_eq};
 use std::sync::Arc;
 
 /// `ChunkAssembler`'s 30 frames under way.
@@ -156,7 +155,7 @@ impl Assembler {
 fn normalize(v: &Value) -> Result<Option<Arc<Vec<u8>>>, String> {
     match v {
         Value::Bytes(b) => Ok(Some(b.clone())),
-        Value::Str(t) => forgiving_base64(t.as_bytes()).map(|b| Some(Arc::new(b))).ok_or_else(|| {
+        Value::Str(t) => base64::decode(t).map(|b| Some(Arc::new(b))).ok_or_else(|| {
             "Failed to execute 'atob' on 'Window': The string to be decoded is not correctly encoded.".into()
         }),
         _ => Ok(None),

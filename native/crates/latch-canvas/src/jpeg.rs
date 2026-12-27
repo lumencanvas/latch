@@ -16,7 +16,7 @@ pub fn data_url(width: u32, height: u32, rgba: &[u8], quality: f64) -> String {
     if encoder.encode(rgba, w, h, jpeg_encoder::ColorType::Rgba).is_err() {
         return "data:,".into();
     }
-    format!("data:image/jpeg;base64,{}", crate::png::base64(&out))
+    format!("data:image/jpeg;base64,{}", latch_value::base64::encode(&out))
 }
 
 #[cfg(test)]

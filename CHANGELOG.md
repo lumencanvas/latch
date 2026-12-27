@@ -6,7 +6,8 @@
   instead (**Runs in** in Properties), and nodes you write in either language work beside them.
 - **Export App:** right-click a flow's tab in the desktop app to make it a program of its own, for a gallery
   computer or a friend. There's no editor, and nothing else to install.
-- **Play a flow natively** from the desktop app (the button beside Stop), or let kiosk mode do it.
+- **Play a flow natively** from the desktop app (the button beside Stop), or let kiosk mode do it. A Store's
+  values and what a character remembers are kept from one time to the next, exported apps included.
 - **Your own nodes, in the browser too.** **Custom nodes…** in the sidebar takes a folder or a zip with a node
   in JavaScript, TypeScript or Rust. You see its code and what it uses before any of it runs.
 - **LATCH has a docs site**, at latch.design/docs.
@@ -25,6 +26,7 @@
 - **Graph plots every point it shows**, not only the first.
 - **A renamed node shows its name** on every kind of node, and double-clicking a title renames it. Port names
   no longer cover the code in Function and Audio Code.
+- **A character with Remember on brings back up to three notes** for a message, as it said. It stopped at two.
 - **Search finds what you typed.** It took the letters in any place: "lfo" found 137 nodes, "web socket" none.
 - **Keys no longer act behind a dialog**, where Backspace deleted the selected node. ⌘S saves.
 - **Pose Estimation follows several people.** Raise **Max People** (1 to 6) and the new **People**

@@ -18,6 +18,7 @@
 //!   (`object::set`).
 //! - Arrays have no holes.
 
+pub mod base64;
 pub mod color;
 pub mod date;
 pub mod json;

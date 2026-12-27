@@ -153,6 +153,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     get: () => ipcRenderer.invoke('player:get'),
     play: (request: PlayRequest) => ipcRenderer.invoke('player:play', request),
     stop: () => ipcRenderer.invoke('player:stop'),
+    forget: (flowId: string) => ipcRenderer.invoke('player:forget', flowId),
     exportApp: (request: PlayRequest, window: AppWindow) => ipcRenderer.invoke('player:export', request, window),
     onChange: (callback: (state: PlayerState) => void) => {
       const subscription = (_: Electron.IpcRendererEvent, state: PlayerState) => callback(state)
@@ -227,6 +228,8 @@ declare global {
         get: () => Promise<PlayerState>
         play: (request: PlayRequest) => Promise<PlayerState>
         stop: () => Promise<PlayerState>
+        /** What a deleted flow kept when it was played natively goes too. */
+        forget: (flowId: string) => Promise<void>
         exportApp: (request: PlayRequest, window: AppWindow) => Promise<AppExport>
         onChange: (callback: (state: PlayerState) => void) => () => void
       }
