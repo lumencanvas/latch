@@ -26,11 +26,24 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
   and a Windows or Linux export still has no icon.
 - **Webcam and Webcam Snapshot on the core** follow a phone that's turned. They kept the size the camera
   had when it opened.
+- **The biggest Vue files are being split**, each with tests written against the old one first:
+  - Local AI Models (1,694 lines) is `components/aiModels/`, the Properties panel (1,325) is
+    `components/properties/`, a file a section, and `BaseNode` (1,186) is its parts in `components/nodes/`.
+  - `useServiceState(service, read)` is how a component follows a plain service that has `subscribe`.
+  - `effectiveControls` is the one place a node's own controls join its definition's.
+- **Every node's ports are drawn by `PortHandle` and `NodePorts`** (`components/nodes/`). Twenty faces had
+  copies that had drifted: they now show live values, glow during keyboard wiring and name their ports.
+  `node-ports.test.ts` checks that each face draws every port. A dark face sets `--port-border`.
+- **`component`, `requires` and `connections` beside a definition were read by nobody.** `defineNode` puts
+  them on it, so Phone Motion, Location and Screen Capture say when they can't work here, and
+  `new-node --component` makes a face that appears.
 - Merged to `main` and back here: #59 (the panel's dead store code), #60, #61.
 - **Checked in Chrome:** a flow with all 15 kinds of tile, each worked by hand while it played; both engines
   at 60 fps; map mode with a pretend MIDI device and with a key. The phone's page is 162 KB gzipped.
-- **Not checked:** map mode with a real controller; a finger on a real touch screen; the one-copy lock on
-  Windows and Linux.
+  Every node type's size and port places were measured before and after `BaseNode` was split (408, open and
+  collapsed: no difference) and before and after the faces changed (a few pixels, all onto the edge).
+- **Not checked:** map mode with a real controller; a finger on a real touch screen (tiles, and the ports,
+  which are 18 px there now); the one-copy lock on Windows and Linux.
 - **If Windows ever gets an installer** (releases are a zip): LATCH must handle Squirrel's
   `--squirrel-install`, `-updated`, `-uninstall` and `-obsolete`. Electron says it's Squirrel-aware, so
   Squirrel makes no shortcuts itself and starts extra copies.

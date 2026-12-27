@@ -314,7 +314,8 @@ What the slices settle:
   - done 2026-12-27: an engine is handed the app it runs in (`engine/app.ts`) and imports no store; what a
     node is, is in `engine/nodeDefinition.ts`; the page's one engine is in `services/engine.ts`. The Control
     Panel's dead group code is gone (#59);
-  - split the big Vue files;
+  - split the big Vue files: Local AI Models, the Properties panel and `BaseNode` are done (2026-12-27);
+    `ControlPanelView`, `AppSidebar` and `EditorView` are left;
   - `knip` for the rest.
 - **Remaining native work:**
   - a host for the Agent (someone to approve its changes) and for a character's Remember;
