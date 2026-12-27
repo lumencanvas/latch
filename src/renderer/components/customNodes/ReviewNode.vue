@@ -7,7 +7,7 @@ import { computed } from 'vue'
 import { ShieldAlert } from '@lucide/vue'
 import DialogFrame from '@/components/modals/DialogFrame.vue'
 import type { NodePackage } from '@/services/customNodes/packages'
-import { formatBytes } from '@/services/ai/modelInventory'
+import { formatBytes } from '@/utils/formatBytes'
 
 const props = defineProps<{
   node: NodePackage | null

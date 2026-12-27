@@ -6,7 +6,8 @@
 import { Download, HardDrive, Trash2, Zap } from '@lucide/vue'
 import type { FitResult } from '@hackbuild/models'
 import type { ModelLoadState } from '@/services/ai/AIInference'
-import { fitReason, formatBytes, type ModelUse } from '@/services/ai/modelInventory'
+import { formatBytes } from '@/utils/formatBytes'
+import { fitReason, type ModelUse } from '@/services/ai/modelInventory'
 import ModelCard from './ModelCard.vue'
 import UsedIn from './UsedIn.vue'
 

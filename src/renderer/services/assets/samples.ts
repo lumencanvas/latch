@@ -152,7 +152,3 @@ export function sampleUrl(s: Sample): string {
   const base = (import.meta.env?.BASE_URL as string | undefined) ?? '/'
   return `${base.endsWith('/') ? base : `${base}/`}samples/${s.file}`
 }
-
-export function formatBytes(n: number): string {
-  return n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`
-}

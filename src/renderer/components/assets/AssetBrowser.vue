@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
-import { Search, Upload, Image, Video, Music, Layers, FileBox, Sparkles, Plus } from '@lucide/vue'
-import { SAMPLES, formatBytes, type Sample } from '@/services/assets/samples'
+import { Search, Upload, Image, Video, Music, Layers, FileBox } from '@lucide/vue'
 import { useAssetsStore, type AssetFilter } from '@/stores/assets'
 import { useFlowsStore } from '@/stores/flows'
+import { formatBytes } from '@/utils/formatBytes'
 import { nodeUses, usesText } from '@/utils/nodeUses'
+import { plural } from '@/utils/plural'
 import ConfirmDialog from '@/components/modals/ConfirmDialog.vue'
 import AssetCard from './AssetCard.vue'
+import SampleList from './SampleList.vue'
 import type { Asset } from '@/services/database'
 
 const assetsStore = useAssetsStore()
@@ -22,15 +24,6 @@ const filterTabs: { id: AssetFilter; label: string; icon: typeof Layers }[] = [
   // Every file that isn't an image, video or sound: models, motions, MIDI, LUTs, ROMs…
   { id: 'rom', label: 'Files', icon: FileBox },
 ]
-
-// Samples (S1): listed here, downloaded only when added (or when a node first uses one).
-const notKept = computed(() => SAMPLES.filter((s) => !assetsStore.getAssetById(s.id)))
-const adding = ref('')
-async function addSample(s: Sample) {
-  adding.value = s.id
-  await assetsStore.addSample(s.id)
-  adding.value = ''
-}
 
 // Load assets on mount
 onMounted(() => {
@@ -72,20 +65,6 @@ async function confirmDelete() {
   deleting.value = null
   if (id) await assetsStore.deleteAsset(id)
 }
-
-function onSelectAsset(id: string) {
-  assetsStore.selectAsset(id)
-}
-
-function onAssetDragStart(_e: DragEvent, _asset: Asset) {
-  // Already handled in AssetCard
-}
-
-function formatSize(bytes: number): string {
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
-  return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GB`
-}
 </script>
 
 <template>
@@ -97,6 +76,7 @@ function formatSize(bytes: number): string {
         type="text"
         class="search-input"
         placeholder="Search assets..."
+        aria-label="Search assets"
         :value="assetsStore.searchQuery"
         @input="assetsStore.setSearchQuery(($event.target as HTMLInputElement).value)"
       >
@@ -186,52 +166,18 @@ function formatSize(bytes: number): string {
           :key="asset.id"
           :asset="asset"
           @delete="deleting = asset"
-          @select="onSelectAsset"
-          @dragstart="onAssetDragStart"
+          @select="assetsStore.selectAsset"
         />
       </div>
 
-      <section
-        v-if="notKept.length && !assetsStore.searchQuery"
-        class="samples"
-        aria-label="Samples"
-      >
-        <h3 class="samples-title">
-          <Sparkles :size="12" /> Samples
-        </h3>
-        <p class="samples-hint">
-          Models, motions and sounds to try. Nothing downloads until you add one, or a node uses it.
-        </p>
-        <ul class="sample-list">
-          <li
-            v-for="s in notKept"
-            :key="s.id"
-            class="sample"
-          >
-            <div class="sample-info">
-              <span class="sample-name">{{ s.name }}</span>
-              <span class="sample-desc">{{ s.description }}</span>
-              <span class="sample-meta">{{ formatBytes(s.bytes) }} · {{ s.licence }} · {{ s.credit }}</span>
-            </div>
-            <button
-              type="button"
-              class="sample-add"
-              :disabled="adding === s.id"
-              :aria-label="`Add ${s.name} to your library`"
-              @click="addSample(s)"
-            >
-              <Plus :size="14" />
-            </button>
-          </li>
-        </ul>
-      </section>
+      <SampleList />
     </div>
 
     <!-- Footer stats -->
     <div class="browser-footer">
-      <span>{{ assetsStore.assets.length }} assets</span>
+      <span>{{ plural(assetsStore.assets.length, 'asset') }}</span>
       <span>&middot;</span>
-      <span>{{ formatSize(assetsStore.totalSize) }}</span>
+      <span>{{ formatBytes(assetsStore.totalSize) }}</span>
     </div>
 
     <ConfirmDialog
@@ -246,95 +192,6 @@ function formatSize(bytes: number): string {
 </template>
 
 <style scoped>
-.samples {
-  margin-top: var(--space-3);
-  padding-top: var(--space-2);
-  border-top: 1px solid var(--color-neutral-200);
-}
-
-.samples-title {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  margin: 0 0 var(--space-1);
-  font-size: 10px;
-  font-weight: var(--font-weight-medium);
-  text-transform: uppercase;
-  letter-spacing: var(--letter-spacing-wide);
-  color: var(--color-neutral-500);
-}
-
-.samples-hint {
-  margin: 0 0 var(--space-2);
-  font-size: var(--font-size-xs);
-  color: var(--color-neutral-500);
-}
-
-.sample-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-}
-
-.sample {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2);
-  border: 1px solid var(--color-neutral-200);
-  border-radius: var(--radius-sm);
-}
-
-.sample-info {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.sample-name {
-  font-size: var(--font-size-sm);
-  color: var(--color-neutral-700);
-}
-
-.sample-desc,
-.sample-meta {
-  font-size: var(--font-size-xs);
-  color: var(--color-neutral-500);
-}
-
-.sample-meta {
-  color: var(--color-neutral-400);
-}
-
-.sample-add {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  flex-shrink: 0;
-  border: 1px solid var(--color-neutral-300);
-  border-radius: var(--radius-xs);
-  background: var(--color-neutral-0);
-  color: var(--color-neutral-600);
-  cursor: pointer;
-}
-
-.sample-add:hover:not(:disabled) {
-  border-color: var(--color-primary-400);
-  color: var(--color-primary-600);
-}
-
-.sample-add:focus-visible {
-  outline: 2px solid var(--color-primary-400);
-  outline-offset: 2px;
-}
-
 .asset-browser {
   display: flex;
   flex-direction: column;

@@ -11,6 +11,7 @@ import { AI_MODELS, aiInference, type AIState } from '@/services/ai/AIInference'
 import { getAiEnv } from '@/services/ai/modelRecords'
 import { MEDIAPIPE_MODELS, capabilityOf, type Capability } from '@/services/ai/modelInventory'
 import { useServiceState } from '@/composables/useServiceState'
+import { formatBytes } from '@/utils/formatBytes'
 import ConfirmDialog from '@/components/modals/ConfirmDialog.vue'
 import ChatModels from './ChatModels.vue'
 import DownloadedModels from './DownloadedModels.vue'
@@ -69,10 +70,6 @@ async function clearCache(): Promise<void> {
     clearing.value = false
   }
 }
-
-function size(bytes: number): string {
-  return bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.round(Math.max(0, bytes) / 1e6)} MB`
-}
 </script>
 
 <template>
@@ -118,10 +115,10 @@ function size(bytes: number): string {
     <div
       v-if="library.room"
       class="room"
-      :title="`${size(library.room.usage)} used of ~${size(library.room.quota)} (${Math.round(library.room.percentUsed * 100)}%)`"
+      :title="`${formatBytes(library.room.usage)} used of ~${formatBytes(library.room.quota)} (${Math.round(library.room.percentUsed * 100)}%)`"
     >
       <HardDrive :size="13" />
-      <span>{{ size(library.room.available) }} free for models</span>
+      <span>{{ formatBytes(library.room.available) }} free for models</span>
     </div>
   </div>
 

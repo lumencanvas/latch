@@ -174,7 +174,7 @@ describe('AIModelManagerModal', () => {
   it('lists what is downloaded, and deletes what no flow uses and nothing has loaded', async () => {
     const t = sentiment()
     const other = AI_MODELS.find((m) => m.id !== t.id && m.defaultModel !== t.defaultModel)!
-    onDisk.rows = [{ repo: 'someone/old-model', bytes: 3 * 1024 ** 2, files: 2 }, { repo: t.defaultModel, bytes: 2 * 1024 ** 2, files: 1 }, { repo: other.defaultModel, bytes: 1024 ** 2, files: 1 }]
+    onDisk.rows = [{ repo: 'someone/old-model', bytes: 3e6, files: 2 }, { repo: t.defaultModel, bytes: 2e6, files: 1 }, { repo: other.defaultModel, bytes: 1e6, files: 1 }]
     models.set(`${other.task}:${other.defaultModel}`, { state: 'ready', progress: 100 })
     useUIStore().closeAIModelManager()
     await flushPromises()
