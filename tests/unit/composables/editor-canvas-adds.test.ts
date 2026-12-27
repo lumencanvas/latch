@@ -121,12 +121,11 @@ describe('example flows', () => {
   const showWhole = vi.fn()
   const vf = () => ({ project, viewport: { value: { x: 0, y: 0, zoom: 1 } } })
 
-  it('the starter cards are the curated ones; inserting one is one step and shows its steps', () => {
+  it('starting an empty flow from one is one step, shown whole, with its steps', () => {
     const p = run(() => useSnippetPlacement(vf() as never, showWhole))
     const h = run(() => useFlowHistory())
-    expect(p.starterTemplates.value.map((t) => t.id)).toEqual(STARTER_FLOW_IDS.filter((id) => flowSnippets.some((s) => s.id === id)))
-    const first = p.starterTemplates.value[0]
-    p.insertStarterTemplate(first.id)
+    const first = flowSnippets.find((s) => s.id === STARTER_FLOW_IDS[0])!
+    p.startFrom(first.id)
     expect(flows.activeFlow!.nodes.length).toBe(first.nodes.length)
     expect(showWhole).toHaveBeenCalledOnce()
     expect(ui.selectedNodes).toHaveLength(first.nodes.length)
@@ -143,7 +142,7 @@ describe('example flows', () => {
     expect(t.edgeIds).toHaveLength(1)
     const withWireStep = flowSnippets.find((s) => s.steps?.some((st) => typeof st === 'object' && 'wire' in st.check))!
     expect(withWireStep).toBeTruthy()
-    p.insertStarterTemplate(withWireStep.id)
+    p.startFrom(withWireStep.id)
     expect(ui.snippetSteps!.tracking!.edgeIds).toContain(t.edgeIds[0])
   })
 
