@@ -93,17 +93,10 @@ function updatePreview() {
   drawPlaceholder(ctx)
 }
 
+/** The dark behind the placeholder's words. */
 function drawPlaceholder(ctx: CanvasRenderingContext2D) {
   ctx.fillStyle = '#1a1a1a'
   ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height)
-
-  if (props.showPlaceholder) {
-    ctx.fillStyle = '#666'
-    ctx.font = `${Math.round(10 * dpr)}px monospace`
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    ctx.fillText('No texture', ctx.canvas.width / 2, ctx.canvas.height / 2)
-  }
 }
 
 // Animation loop
