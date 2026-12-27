@@ -1,7 +1,7 @@
 /** pinnedFetch: a download runs or is kept only when it is exactly the pinned file. */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { createHash } from 'node:crypto'
-import { __resetPinnedForTest, fetchPinned, pinnedBlobUrl, PinMismatchError, type Pin } from '@/services/security/pinnedFetch'
+import { __resetPinnedForTest, besideThePage, fetchPinned, pinnedBlobUrl, PinMismatchError, type Pin } from '@/services/security/pinnedFetch'
 
 const good = new TextEncoder().encode('export default function factory() {}')
 const pin: Pin = { url: 'https://cdn.example/rt@1/loader.mjs', type: 'text/javascript', size: good.length, sha256: createHash('sha256').update(good).digest('base64') }
@@ -17,6 +17,7 @@ beforeEach(() => {
   store.clear()
   vi.stubGlobal('fetch', vi.fn(async () => { fetches++; return new Response(served.slice()) }))
   vi.stubGlobal('caches', {
+    has: async () => true,
     open: async () => ({
       match: async (url: string) => (store.has(url) ? new Response(store.get(url)!.slice()) : undefined),
       put: async (url: string, r: Response) => { store.set(url, new Uint8Array(await r.arrayBuffer())) },
@@ -83,5 +84,45 @@ describe('pinnedFetch', () => {
     expect(await pinnedBlobUrl(pin)).toBe('blob:x')
     expect(make).toHaveBeenCalledTimes(1)
     make.mockRestore()
+  })
+})
+
+describe("the desktop app's own copies", () => {
+  const own = `app://latch/${besideThePage(pin)}`
+  let asked: string[]
+  let beside: Uint8Array | null
+  beforeEach(() => {
+    asked = []
+    beside = good
+    vi.stubGlobal('origin', 'app://latch')
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      asked.push(url)
+      if (url.startsWith('app://')) return beside ? new Response(beside.slice()) : new Response('Not found', { status: 404 })
+      return new Response(served.slice())
+    }))
+  })
+
+  it('uses the one it came with, and drops a download it no longer needs', async () => {
+    store.set(pin.url, good)
+    expect(await fetchPinned(pin)).toEqual(good)
+    expect(asked).toEqual([own])
+    await vi.waitFor(() => expect(store.size).toBe(0))
+  })
+
+  it('downloads one it lacks, or whose copy is not the pinned file', async () => {
+    beside = null
+    expect(await fetchPinned(pin)).toEqual(good)
+    expect(asked).toEqual([own, pin.url])
+    __resetPinnedForTest()
+    store.clear()
+    beside = new TextEncoder().encode('damaged')
+    expect(await fetchPinned(pin)).toEqual(good)
+    expect(asked.slice(2)).toEqual([own, pin.url])
+  })
+
+  it('is never asked for by a page in a browser', async () => {
+    vi.stubGlobal('origin', 'https://latch.design')
+    await fetchPinned(pin)
+    expect(asked).toEqual([pin.url])
   })
 })

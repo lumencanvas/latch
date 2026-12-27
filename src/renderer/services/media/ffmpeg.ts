@@ -1,8 +1,8 @@
 /**
  * FFmpeg in the browser and the desktop app (node parity plan, 4.8) through ffmpeg.wasm, in a
- * worker. The core (~31 MB, the standard GPL build with x264, a maintainer decision) is not
- * bundled: it is fetched from jsdelivr the first time an FFmpeg node runs, kept in Cache Storage
- * so later loads are offline, and its licence notice is in THIRD_PARTY_LICENSES.
+ * worker. The core (~31 MB, the standard GPL build with x264, a maintainer decision) comes with the
+ * desktop app. A browser fetches it from jsdelivr the first time an FFmpeg node runs and keeps it in
+ * Cache Storage, so later loads are offline. Its licence notice is in THIRD_PARTY_LICENSES.
  *
  * One FFmpeg runs one job at a time (it has one in-memory file system). Each job writes its input
  * files, runs, reads the output and deletes every file, so memory doesn't build up. The engine is
@@ -10,21 +10,9 @@
  */
 import { defineLifecycle } from '@/engine/nodeState'
 import { fetchPinned, matchesPin, sha256Base64 } from '@/services/security/pinnedFetch'
+import { FFMPEG_CORE, pinOf } from '@/services/security/runtimePins'
 
-export const FFMPEG_CORE_VERSION = '0.12.10'
-const CORE_BASE = `https://cdn.jsdelivr.net/npm/@ffmpeg/core@${FFMPEG_CORE_VERSION}/dist/esm`
-/**
- * The exact core files, by SHA-256 (base64) and size: taken from the npm tarball of @ffmpeg/core
- * 0.12.10 and matching jsdelivr's published hashes. The core runs in a worker on LATCH's origin, so
- * anything else (a changed CDN file, a poisoned cache, a cut-off download, a captive portal's page)
- * is never run or kept. Bumping FFMPEG_CORE_VERSION means new pins.
- */
-const CORE_FILES = {
-  'ffmpeg-core.js': { type: 'text/javascript', sha256: 'Z6SPEWRfhUOfP95PIRkELBazdLkQIGt6eiTzQuKNyuM=', size: 111804 },
-  'ffmpeg-core.wasm': { type: 'application/wasm', sha256: 'n1eUelvVMNjwDFs/LLKjSS+qfl2CMxU0LWqGVtCmt7c=', size: 32232419 },
-} as const
-export type CoreFile = keyof typeof CORE_FILES
-const CACHE_NAME = `latch-ffmpeg-core-${FFMPEG_CORE_VERSION}`
+export type CoreFile = keyof typeof FFMPEG_CORE.files
 /** The largest input FFmpeg takes (it holds the whole file in memory, twice during a job). */
 export const MAX_INPUT_BYTES = 512 * 1024 * 1024
 
@@ -52,28 +40,28 @@ export function engineStatus(): Readonly<EngineStatus> {
   return status
 }
 
-const openCache = () => (typeof caches !== 'undefined' ? caches.open(CACHE_NAME).catch(() => null) : Promise.resolve(null))
+const openCache = () => (typeof caches !== 'undefined' ? caches.open(FFMPEG_CORE.cache).catch(() => null) : Promise.resolve(null))
 
 export { sha256Base64 }
 
 /** Is this exactly the pinned core file? */
 export function isPinnedCore(bytes: Uint8Array<ArrayBuffer>, file: CoreFile): Promise<boolean> {
-  return matchesPin(bytes, CORE_FILES[file])
+  return matchesPin(bytes, FFMPEG_CORE.files[file])
 }
 
-/** Fetch a core file through Cache Storage, checked against its pin, reporting progress; returns a blob: URL. */
-async function cachedBlobUrl(file: CoreFile, progress?: (f: number) => void): Promise<string> {
-  const { type, sha256, size } = CORE_FILES[file]
-  const bytes = await fetchPinned({ url: `${CORE_BASE}/${file}`, type, sha256, size }, { cache: CACHE_NAME, progress, what: 'FFmpeg' })
-  return URL.createObjectURL(new Blob([bytes], { type }))
+/** A core file, checked against its pin, as a blob: URL the caller revokes. */
+async function coreBlobUrl(file: CoreFile, progress?: (f: number) => void): Promise<string> {
+  const pin = pinOf(FFMPEG_CORE, file)
+  const bytes = await fetchPinned(pin, { cache: FFMPEG_CORE.cache, progress, what: FFMPEG_CORE.what })
+  return URL.createObjectURL(new Blob([bytes], { type: pin.type }))
 }
 
 /** Gets a core file as a blob: URL (replaced in tests). */
-let fetchCore: (file: CoreFile, progress?: (f: number) => void) => Promise<string> = cachedBlobUrl
+let fetchCore: (file: CoreFile, progress?: (f: number) => void) => Promise<string> = coreBlobUrl
 
 /** Tests: replace how core files are fetched (null restores the real fetch). */
 export function __setCoreFetchForTest(fake: typeof fetchCore | null): void {
-  fetchCore = fake ?? cachedBlobUrl
+  fetchCore = fake ?? coreBlobUrl
 }
 
 /** Stop the engine (cancelling whatever it runs); the next job starts a fresh one. */
@@ -111,8 +99,8 @@ export async function startFfmpeg({ wanted, downloaded, log, progress }: {
       if (!wanted()) throw new Error('cancelled', { cause: e })
       // A copy that won't start is dropped from the cache, so the next try downloads afresh.
       const cache = await openCache()
-      await cache?.delete(`${CORE_BASE}/ffmpeg-core.js`)
-      await cache?.delete(`${CORE_BASE}/ffmpeg-core.wasm`)
+      await cache?.delete(pinOf(FFMPEG_CORE, 'ffmpeg-core.js').url)
+      await cache?.delete(pinOf(FFMPEG_CORE, 'ffmpeg-core.wasm').url)
       throw e
     }
     // Dropped while it loaded: this FFmpeg (its worker and ~32 MB of WebAssembly) belongs to nobody.

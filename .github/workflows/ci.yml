@@ -341,6 +341,14 @@ jobs:
           name: browser-core
           path: src/renderer/engine/hybrid/pkg
 
+      # The runtimes and models the app comes with (scripts/pinnedFiles.ts checks each by hash).
+      - name: Keep the pinned files between runs
+        uses: actions/cache@v6
+        with:
+          path: node_modules/.cache/latch
+          key: pinned-${{ hashFiles('src/renderer/services/security/*Pins.ts', 'scripts/pinnedFiles.ts') }}
+          enableCrossOsArchive: true
+
       # `package` runs `electron-vite build` and then electron-forge package
       # (Forge downloads the Electron binary for the target arch itself).
       - name: Build & Package

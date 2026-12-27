@@ -46,6 +46,16 @@ The tests record what each TypeScript node does: every input, every output, ever
 device or the renderer. The Rust one then has to give the same answers from the same recording, frame by
 frame, before a change goes in. The [native README](../../native/README.md) explains how.
 
+## What it downloads
+
+Some nodes need a large runtime: ONNX Runtime and MediaPipe for AI, FFmpeg for video files, EmulatorJS
+for games. The desktop app comes with them, and with MediaPipe's models, so those nodes work with no
+network. In a browser each one is fetched the first time a node needs it, then kept. Either way LATCH
+checks it against a known hash before running it.
+
+Other models (Hugging Face's, for instance) are larger and yours to choose, so both download those when
+you load them, and keep them. Kokoro's voice asks first: it includes GPL code.
+
 ## Without a window
 
 ```bash

@@ -1,0 +1,22 @@
+EmulatorJS 4.2.3 and its emulator cores
+
+LATCH's Emulator node runs EmulatorJS and, for each system, a libretro core compiled to
+WebAssembly, all unchanged and as programs of their own. The desktop app comes with them. In a
+browser LATCH downloads them from https://cdn.emulatorjs.org/4.2.3/data/ the first time an Emulator
+node needs them, and keeps them in the browser's cache. They are licensed separately from LATCH,
+which is MIT.
+
+EmulatorJS: GNU General Public License, version 3. https://github.com/EmulatorJS/EmulatorJS
+
+The cores, whose sources are at https://github.com/EmulatorJS and https://github.com/libretro:
+
+  fceumm, nestopia, mupen64plus_next, parallel_n64, gambatte, smsplus, pcsx_rearmed,
+  mednafen_psx_hw, mednafen_pce, stella2014
+      GNU General Public License, version 2 (or later, where the core says so)
+  mgba
+      Mozilla Public License, version 2.0
+  snes9x, genesis_plus_gx, picodrive
+      Their own licences, which allow free use and redistribution but not commercial use
+
+Full texts: https://www.gnu.org/licenses/ and https://www.mozilla.org/MPL/2.0/. Each core's own
+licence is in its source, and in LATCH's native player beside the core.

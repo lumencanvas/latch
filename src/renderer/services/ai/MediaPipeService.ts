@@ -387,8 +387,8 @@ class MediaPipeServiceImpl {
   // MediaPipe requires monotonically increasing timestamps
   private lastTimestamp: Map<string, number> = new Map()
 
-  // MediaPipe's WASM comes from jsDelivr at the installed JS package's release (`@latest` served a
-  // newer WASM to the bundled 0.10.x JS glue: the two must match), pinned by SHA-256 (runtimePins).
+  // MediaPipe's WASM is the installed JS package's release (jsDelivr's `@latest` served a newer one
+  // to the bundled 0.10.x JS glue: the two must match), pinned by SHA-256 (runtimePins).
 
   // =========================================================================
   // Timestamp Management

@@ -2,8 +2,9 @@
  * ONNX Runtime's WASM backend for the AI worker, pinned (decision 30). The worker holds two copies
  * of ONNX Runtime: transformers.js imports its WebGPU build (asyncify backend), LATCH's own sessions
  * (YOLO, stems, Basic Pitch, Silero) use `onnxruntime-web` (JSEP backend). Each loads a loader script
- * and a binary at run time; Vite doesn't emit those beside the worker, so they come from jsDelivr at
- * the installed build, fetched, checked by SHA-256, and handed to ORT as blob: URLs before its first
+ * and a binary at run time. The builds leave those out of the bundle (RESOLVE_CONDITIONS in
+ * scripts/pinnedFiles.ts), so `pinnedFetch` gets them, from jsDelivr at the installed build or from
+ * the desktop app's own copies, checks them by SHA-256, and ORT is handed blob: URLs before its first
  * session. Left unset, ORT would look beside the worker, find the app's HTML and fail: nothing
  * unpinned is ever loaded. No DOM or store imports (the worker is built as an IIFE).
  */

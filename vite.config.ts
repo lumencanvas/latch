@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { resolve } from 'path'
+import { RESOLVE_CONDITIONS } from './scripts/pinnedFiles'
 import { thirdPartyLicenses } from './scripts/thirdPartyLicenses'
 
 const licenses = thirdPartyLicenses(import.meta.dirname)
@@ -12,6 +13,7 @@ export default defineConfig({
   plugins: [vue(), ...licenses.plugins],
   worker: { plugins: licenses.workerPlugins },
   resolve: {
+    conditions: RESOLVE_CONDITIONS,
     alias: {
       '@': resolve(import.meta.dirname, 'src/renderer'),
       '@latch/engine-ts': resolve(import.meta.dirname, 'packages/engine-ts/src'),
