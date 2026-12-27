@@ -460,12 +460,11 @@ export const useControlPanelStore = defineStore('controlPanel', {
      * clear the whole global list, wiping every other flow's arrangement).
      */
     autoLayoutAll(
-      nodes: Array<{ id: string; nodeType: string; size?: { w: number; h: number } }>,
+      items: readonly LayoutItem[],
       gridCols: number = 12,
       flowId?: string,
     ) {
-      const fresh = autoLayout(nodes.map(n => ({ key: n.id, nodeType: n.nodeType, size: n.size })), gridCols)
-      this.replaceTiles(fresh, flowId)
+      this.replaceTiles(autoLayout(items, gridCols), flowId)
       this.persistControlPanel()
     },
 

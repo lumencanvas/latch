@@ -1,25 +1,15 @@
 <script setup lang="ts">
 /**
- * A Synth node's Control Panel tile: its Instrument menu and the knobs that instrument responds
- * to, as on the node. The sounds, the knobs each one shows and their ranges come from the node
- * (SYNTH_SOUNDS and its controls), so the tile can't drift from it again: the hand-built tile it
- * replaces listed 6 of 18 sounds and wrote `filterCutoff`/`filterResonance`, which the node never
- * read. The view writes the values to the node.
+ * A Synth's tile: its Instrument menu and the knobs that instrument responds to, as on the node. The
+ * sounds, the knobs each one shows and their ranges come from the node (SYNTH_SOUNDS and its controls).
  */
 import { computed } from 'vue'
 import RotaryKnob from '@/components/controls/RotaryKnob.vue'
-import { SYNTH_SOUNDS } from '@/registry/audio/synth/sounds'
-import type { ControlDefinition } from '@/stores/nodes'
+import { tileValue, type PanelTileProps } from '@/components/controlPanel/panelTile'
+import { SYNTH_SOUNDS } from './sounds'
 
-const props = defineProps<{
-  /** The Synth node: each knob and the menu can be mapped to MIDI or a key (right-click). */
-  nodeId: string
-  /** The node's data (its control values). */
-  data: Record<string, unknown>
-  /** The Synth definition's controls: ranges and defaults. */
-  controls: readonly ControlDefinition[]
-}>()
-const emit = defineEmits<{ update: [id: string, value: unknown] }>()
+const props = defineProps<PanelTileProps>()
+const controls = computed(() => props.definition?.controls ?? [])
 
 /** Knob captions, short enough for a small knob. */
 const SHORT: Record<string, string> = {
@@ -28,11 +18,7 @@ const SHORT: Record<string, string> = {
   m_tone: 'TONE', m_attack: 'ATK', m_release: 'REL', m_length: 'LEN', m_vibrato: 'VIB',
 }
 
-const instrument = computed(() => String(props.data.instrument ?? defaultOf('instrument') ?? 'sine'))
-
-function defaultOf(id: string): unknown {
-  return props.controls.find((c) => c.id === id)?.default
-}
+const instrument = computed(() => String(tileValue(props, 'instrument') ?? 'sine'))
 
 function signed(v: number): string {
   return v === 0 ? '0' : `${v > 0 ? '+' : ''}${Math.round(v * 100)}`
@@ -41,10 +27,10 @@ function signed(v: number): string {
 const knobs = computed(() => {
   const ids = SYNTH_SOUNDS.find((s) => s.value === instrument.value)?.knobs ?? ['volume']
   return ids.flatMap((id) => {
-    const c = props.controls.find((d) => d.id === id)
+    const c = controls.value.find((d) => d.id === id)
     if (!c) return []
     const p = (c.props ?? {}) as { min?: number; max?: number; step?: number }
-    const value = props.data[id]
+    const value = props.node.data?.[id]
     return [{
       id,
       label: SHORT[id] ?? c.label,
@@ -65,13 +51,13 @@ const knobs = computed(() => {
   <div class="synth-control">
     <div
       class="synth-instrument"
-      :data-bind-node="nodeId"
+      :data-bind-node="node.id"
       data-bind-control="instrument"
     >
       <select
         :value="instrument"
         aria-label="Instrument"
-        @change="emit('update', 'instrument', ($event.target as HTMLSelectElement).value)"
+        @change="set({ instrument: ($event.target as HTMLSelectElement).value })"
       >
         <option
           v-for="s in SYNTH_SOUNDS"
@@ -86,7 +72,7 @@ const knobs = computed(() => {
       <RotaryKnob
         v-for="k in knobs"
         :key="k.id"
-        :data-bind-node="nodeId"
+        :data-bind-node="node.id"
         :data-bind-control="k.id"
         :title="k.title"
         :model-value="k.value"
@@ -97,7 +83,7 @@ const knobs = computed(() => {
         size="small"
         :accent-color="k.color"
         v-bind="k.format ? { valueFormat: k.format } : {}"
-        @update:model-value="(v: number) => emit('update', k.id, v)"
+        @update:model-value="(v: number) => set({ [k.id]: v })"
       />
     </div>
   </div>

@@ -45,6 +45,7 @@ const definition: NodeDefinition = {
       ] },
     ],
   },
+  performance: { size: { w: 4, h: 4 }, priority: 40, accent: '#ec4899', sets: ['normalizedX', 'normalizedY'] },
   tags: ['xy pad', 'xy', 'pad', '2d', 'joystick', 'position', 'vector', 'touch'],
   info: {
     overview: 'A two-dimensional pad that outputs X and Y positions in both raw and normalized forms. The raw outputs use the configured min/max ranges while the normalized outputs always produce 0-to-1 values. This is ideal for controlling two parameters simultaneously with a single gesture.',

@@ -31,6 +31,7 @@ const definition: NodeDefinition = {
       { widgets: [{ type: 'env', bind: '', props: { fields: ['attack', 'decay', 'sustain', 'release'] } }] },
     ],
   },
+  performance: { size: { w: 5, h: 3 }, priority: 45, accent: '#ff6b35', sets: ['attack', 'decay', 'sustain', 'release'], output: true },
   info: {
     overview: 'A visual ADSR envelope editor with draggable control points for shaping attack, decay, sustain, and release curves. Functions identically to the standard Envelope node but adds an interactive graphical display for intuitive editing.',
     tips: [

@@ -19,6 +19,7 @@ const definition: NodeDefinition = {
     { id: 'min', type: 'number', label: 'Min', default: 0 },
     { id: 'max', type: 'number', label: 'Max', default: 1 },
   ],
+  performance: { size: { w: 3, h: 3 }, accent: '#ff6b35', sets: ['value'], shows: ['min', 'max'], output: true },
   info: {
     overview: 'A rotary knob that outputs a numeric value within a configurable range. The default range is 0 to 1 but can be adjusted with the min and max controls. The knob value can be exposed for direct manipulation on the node surface.',
     tips: [

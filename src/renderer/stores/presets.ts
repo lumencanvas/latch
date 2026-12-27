@@ -15,7 +15,7 @@ import { captureScene, isPresettable, morphScenes, presetKey, presetPatch, prese
 import { connectScenes } from '@/services/scenes'
 import { effectiveControls } from '@/utils/effectiveControls'
 import { hostsSubflow } from '@/engine/expandGraph'
-import { hasPanelTile, tileControls } from '@/utils/controlPanelTiles'
+import { tileControls } from '@/utils/controlPanelTiles'
 import type { NodeDefinition } from './nodes'
 
 /**
@@ -136,10 +136,8 @@ export const usePresetsStore = defineStore('presets', {
       const hidden = new Set(panel.tilesIn(flow.id).filter((l) => l.hidden).map((l) => l.nodeId))
       const out: Array<{ nodeId: string; controlId: string }> = []
       for (const n of flow.nodes) {
-        const type = n.data?.nodeType as string
-        const def = nodes.getDefinition(type)
-        if (!hasPanelTile(type, def) || hidden.has(n.id)) continue
-        for (const controlId of tileControls(type, def)) out.push({ nodeId: n.id, controlId })
+        if (hidden.has(n.id)) continue
+        for (const controlId of tileControls(nodes.getDefinition(n.data?.nodeType as string))) out.push({ nodeId: n.id, controlId })
       }
       const ids = new Set(flow.nodes.map((n) => n.id))
       for (const e of panel.exposedIn(flow.id)) if (ids.has(e.nodeId)) out.push(e)

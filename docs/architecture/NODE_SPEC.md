@@ -83,7 +83,7 @@ version — never repurposed or removed; retirement goes through a deprecation c
 
 ## `NodeDefinition` schema
 
-Declared in `src/renderer/stores/nodes.ts`.
+Declared in `src/renderer/engine/nodeDefinition.ts` (`@/stores/nodes` gives the types too).
 
 ```ts
 interface NodeDefinition {
@@ -108,6 +108,8 @@ interface NodeDefinition {
   // UI (choose at most one; else BaseNode auto-layout)
   ui?: UISchema                  // declarative custom UI (preferred) — see below
   component?: Component          // bespoke SFC escape hatch (markRaw); single source of truth for routing
+  // Control Panel
+  performance?: NodePerformance  // the node has a tile there — see below
   // Info tab
   info?: { overview: string; tips?: string[]; pairsWith?: string[] }
 }
@@ -282,6 +284,36 @@ capture raw input (keyboard/MIDI/gamepad), render a live surface (video/canvas/s
 editor/emulator), or need bespoke geometry. It is the **single source of truth** for custom
 rendering: `registry/components.ts` derives both the Vue Flow `nodeTypes` map and the
 `CUSTOM_NODE_TYPE_IDS` set from the definitions that carry `component`.
+
+---
+
+## Control Panel tile: `performance`
+
+A node with `performance` gets a tile on the Control Panel by itself. (Any other node's controls can be put
+there one at a time, from Properties.) `performance: {}` is enough: the tile shows each of the node's
+controls. A custom node can say all of this too.
+
+```ts
+performance: {
+  size: { w: 4, h: 3 },               // to begin with, in grid cells
+  accent: '#f59e0b',                  // the tile's colour
+  priority: 50,                       // higher goes nearer the top when the panel arranges itself
+  ownRow: false,                      // true: under everything else, on a row of its own
+  ui: { rows: [ /* … */ ] },          // lay it out, with the `ui` schema above
+  sets: ['frequency', 'amplitude'],   // what it sets, if not every control
+  shows: ['min', 'max'],              // controls it reads and doesn't set
+  output: true,                       // show what the node gives in the tile's corner
+}
+```
+
+`sets` is what a scene saves and what a phone may change, so it lists what a performer sets with the tile.
+A Trigger or a Keyboard is played, not set: `sets: []`.
+
+A built-in can draw its own tile: put a **`PanelTile.vue`** beside its `node.ts` and it's found by the
+folder's name. It's given `PanelTileProps` (`components/controlPanel/panelTile.ts`): the node, the room it
+has, and `set(values)` to write controls with. Give each part that sets a control `data-bind-node` and
+`data-bind-control`, so a right-click maps it to MIDI or a key. A phone playing the panel loads these files
+and no node library, so a `PanelTile.vue` can't import a `node.ts`, three.js or Tone.
 
 ---
 

@@ -1,19 +1,19 @@
 <script setup lang="ts">
 /**
- * A Trigger node's Control Panel tile: held on while pressed, from the pointer or Space/Enter (a
- * key repeat does nothing more); released on lift, leave, cancel or blur, but never sooner than
- * MIN_HOLD_MS after the press. Out of ControlPanelView (refactor 3.5); the view writes the value
- * to the node.
+ * A Trigger's tile: held on while pressed, from the pointer or Space/Enter (a key repeat does
+ * nothing more); released on lift, leave, cancel or blur, but never sooner than MIN_HOLD_MS after
+ * the press.
  */
-import { onBeforeUnmount, watch } from 'vue'
+import { computed, onBeforeUnmount, watch } from 'vue'
 import { Zap } from '@lucide/vue'
+import type { PanelTileProps } from '@/components/controlPanel/panelTile'
 
-const props = defineProps<{ label: string; value: unknown; editMode: boolean }>()
-const emit = defineEmits<{ update: [on: boolean] }>()
+const props = defineProps<PanelTileProps>()
+const value = computed<unknown>(() => props.node.data?.value ?? false)
 
-// The value as last set: what the store holds, even before the panel re-renders (see FaderTile).
-let current = props.value
-watch(() => props.value, (v) => { current = v })
+// The value as last set: what the store holds, even before the panel re-renders (as on a Slider's fader).
+let current = value.value
+watch(value, (v) => { current = v })
 
 /** Whether this tile is holding the trigger on (pressed here, not set elsewhere). */
 let held = false
@@ -29,11 +29,11 @@ let minHold: ReturnType<typeof setTimeout> | null = null
 function write(on: boolean) {
   if ((current as boolean) !== on) {
     current = on
-    emit('update', on)
+    props.set({ value: on })
   }
 }
 
-function set(on: boolean) {
+function hold(on: boolean) {
   if (props.editMode) return
   held = on
   if (on) {
@@ -54,7 +54,7 @@ function release() {
   minHold = null
   held = false
   current = false
-  emit('update', false)
+  props.set({ value: false })
 }
 
 // Edit Layout turning on releases a held trigger: its release is ignored in edit mode.
@@ -69,23 +69,25 @@ function onKey(e: KeyboardEvent, on: boolean) {
   if (e.key !== ' ' && e.key !== 'Enter') return
   e.preventDefault()
   if (on && e.repeat) return
-  set(on)
+  hold(on)
 }
 </script>
 
 <template>
   <button
     class="trigger-btn"
+    :data-bind-node="node.id"
+    data-bind-control="value"
     :class="{ active: value }"
     :aria-label="`${label} (hold)`"
     :aria-pressed="!!value"
-    @pointerdown="$event.button === 0 && set(true)"
-    @pointerup="set(false)"
-    @pointerleave="set(false)"
-    @pointercancel="set(false)"
+    @pointerdown="$event.button === 0 && hold(true)"
+    @pointerup="hold(false)"
+    @pointerleave="hold(false)"
+    @pointercancel="hold(false)"
     @keydown="onKey($event, true)"
     @keyup="onKey($event, false)"
-    @blur="set(false)"
+    @blur="hold(false)"
   >
     <Zap :size="24" />
   </button>

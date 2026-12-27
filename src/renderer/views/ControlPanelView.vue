@@ -2,8 +2,8 @@
 import { computed, defineAsyncComponent, ref, onMounted, onUnmounted, watch, inject } from 'vue'
 import { useUIStore } from '@/stores/ui'
 import { useControlPanelStore, type ControlLayout, type ExposedControl } from '@/stores/controlPanel'
-import { needsReflow, reflow, exposedControlSize, type LayoutItem } from '@/utils/controlPanelLayout'
-import { CONTROL_TILE_TYPES, MONITOR_TILE_TYPES } from '@/utils/controlPanelTiles'
+import { needsReflow, reflow, exposedControlSize, EXPOSED_PRIORITY, type LayoutItem } from '@/utils/controlPanelLayout'
+import { panelTile } from '@/registry/panelTiles'
 import ControlRenderer from '@/components/controls/ControlRenderer.vue'
 import type { ControlDefinition, NodeDefinition } from '@/stores/nodes'
 import ScenesBar from '@/components/presets/ScenesBar.vue'
@@ -12,27 +12,14 @@ import { useFlowsStore } from '@/stores/flows'
 import { useNodesStore } from '@/stores/nodes'
 import { useRuntimeStore } from '@/stores/runtime'
 import { Sliders, Settings, GripVertical, LayoutGrid, X } from '@lucide/vue'
-import RotaryKnob from '@/components/controls/RotaryKnob.vue'
-import EnvelopeEditor from '@/components/controls/EnvelopeEditor.vue'
-import EQEditor from '@/components/controls/EQEditor.vue'
-import WaveformEditor from '@/components/controls/WaveformEditor.vue'
-import PianoKeyboard from '@/components/controls/PianoKeyboard.vue'
-import GamepadDisplay from '@/components/controls/GamepadDisplay.vue'
-import FaderTile from '@/components/controlPanel/FaderTile.vue'
-import XYPadTile from '@/components/controlPanel/XYPadTile.vue'
-import TriggerTile from '@/components/controlPanel/TriggerTile.vue'
-import SynthTile from '@/components/controlPanel/SynthTile.vue'
+import TileOutput from '@/components/controlPanel/TileOutput.vue'
 import PanelAddMenu, { type AddMenuNode } from '@/components/controlPanel/PanelAddMenu.vue'
 import PhoneRemote from '@/components/controlPanel/PhoneRemote.vue'
-import { emptyControllerState, type ControllerState } from '@/services/input/controllerState'
 import { useRouter } from 'vue-router'
 import { showOutputFullscreen } from '@/services/output/fullscreen'
-import { clearAfterAFrame } from '@/services/input/notePulse'
 import { safeDynamicControls } from '@/services/security/flowTrust'
 import { useTileLayout } from '@/composables/useTileLayout'
 import { usePerformMode } from '@/composables/usePerformMode'
-import { useScopeTiles } from '@/composables/useScopeTiles'
-import { useOutputTiles } from '@/composables/useOutputTiles'
 
 // Only a tile with a layout of its own needs it, and it brings the previews and file pickers along: a
 // phone playing this panel (remote/) has neither.
@@ -77,34 +64,11 @@ const GRID_COLS = computed(() => Math.max(4, Math.floor(containerWidth.value / M
 // not 6 of 60 and an empty strip. Layouts are in cells, so only the sizes change.
 const cellSize = computed(() => Math.max(MIN_CELL, containerWidth.value / GRID_COLS.value))
 
-// Control node types that should auto-appear: hand-built tiles below (utils/controlPanelTiles, which
-// scenes read too). A node can instead declare `performance` on its definition (E4): it then appears
-// automatically and renders with NodeView or generically, and leaves this list.
-const controlNodeTypes = CONTROL_TILE_TYPES
-const monitorNodeTypes = MONITOR_TILE_TYPES
-
 // Screen-reader announcements for keyboard tile moves.
 const liveAnnounce = ref('')
 
-// Accent colors by control type
-const accentColors: Record<string, string> = {
-  slider: '#00d4aa',
-  knob: '#ff6b35',
-  'xy-pad': '#ec4899',
-  trigger: '#ef4444',
-  monitor: '#22c55e',
-  oscilloscope: '#3b82f6',
-  constant: '#888888',
-  lfo: '#f59e0b',
-  'envelope-visual': '#ff6b35',
-  'parametric-eq': '#06b6d4',
-  wavetable: '#22c55e',
-  keyboard: '#22c55e',
-  synth: '#f59e0b',
-  'main-output': '#3b82f6',
-  'gamepad-visual': '#1A9A7A',
-  'exposed-control': '#a78bfa',
-}
+const DEFAULT_ACCENT = '#00d4aa'
+const EXPOSED_ACCENT = '#a78bfa'
 
 // O(1) node lookup — getControlValue is called many times per tile per render;
 // the old `nodes.find` per call made a big panel O(n²) per frame.
@@ -124,7 +88,7 @@ interface TileSource {
   control?: ControlDefinition
   /** That control's entry (its own label). */
   exposed?: ExposedControl
-  /** Set when the node declares `performance` (E4): its tile renders from the definition. */
+  /** The node's, for its own tile (it declares `performance`). */
   definition?: NodeDefinition
 }
 
@@ -140,9 +104,8 @@ function performanceValues(def: NodeDefinition, node: Node): Record<string, unkn
   return out
 }
 
-// Tile sources: whole control/monitor nodes, plus individual controls exposed
-// from the Properties panel (the "Expose to Control Panel" toggle). Exposed
-// controls were stored but never rendered here — the toggle did nothing.
+// Tile sources: the nodes that declare a tile (`performance`), plus individual controls exposed
+// from the Properties panel (the "Expose to Control Panel" toggle).
 const tileSources = computed<TileSource[]>(() => {
   const flow = flowsStore.activeFlow
   if (!flow) return []
@@ -150,15 +113,14 @@ const tileSources = computed<TileSource[]>(() => {
   for (const node of flow.nodes) {
     const nodeType = node.data?.nodeType as string
     const definition = nodesStore.getDefinition(nodeType)
-    const performance = definition?.performance
-    if (!performance && !controlNodeTypes.includes(nodeType) && !monitorNodeTypes.includes(nodeType)) continue
+    if (!definition?.performance) continue
     out.push({
       key: node.id,
       node,
       nodeType,
-      label: (node.data?.label as string) || definition?.name || nodeType,
-      accentColor: accentColors[nodeType] || '#00d4aa',
-      definition: performance ? definition : undefined,
+      label: (node.data?.label as string) || definition.name || nodeType,
+      accentColor: definition.performance.accent ?? DEFAULT_ACCENT,
+      definition,
     })
   }
   for (const exposed of controlPanel.exposedIn(flow.id)) {
@@ -177,7 +139,7 @@ const tileSources = computed<TileSource[]>(() => {
       node,
       nodeType: 'exposed-control',
       label: `${nodeLabel} · ${exposed.label || control.label}`,
-      accentColor: accentColors['exposed-control'],
+      accentColor: EXPOSED_ACCENT,
       control,
       exposed,
     })
@@ -192,11 +154,11 @@ const hiddenKeys = computed(() => {
 })
 const visibleSources = computed(() => tileSources.value.filter(t => !hiddenKeys.value.has(t.key)))
 
-const layoutItems = computed<LayoutItem[]>(() => visibleSources.value.map(t => ({
-  key: t.key,
-  nodeType: t.nodeType,
-  size: t.control ? exposedControlSize(t.control.type) : t.definition?.performance?.size,
-})))
+const layoutItems = computed<LayoutItem[]>(() => visibleSources.value.map((t) => {
+  if (t.control) return { key: t.key, size: exposedControlSize(t.control.type), priority: EXPOSED_PRIORITY }
+  const { size, priority, ownRow } = t.definition?.performance ?? {}
+  return { key: t.key, size, priority, ownRow }
+}))
 
 const tileKeys = computed(() => new Set(visibleSources.value.map(t => t.key)))
 
@@ -236,15 +198,13 @@ const controlNodes = computed(() => visibleSources.value.flatMap(t => {
 
 // The room a tile's widget has: the tile less its 16px gap and 8px padding, and less the label row
 // (14px and a 4px margin). Widgets drawn bigger than this squeezed the label to nothing (Keyboard,
-// Envelope, EQ) or spilled out of the tile. `extraW`/`extraH`: what the widget adds around its
-// drawing (a border, a row of fields or a legend).
+// Envelope, EQ) or spilled out of the tile.
 const LABEL_ROW = 18
-const WAVETABLE_EXTRA = 28 // its preset row
-function boxW(layout: ControlLayout, extraW = 0): number {
-  return Math.max(40, layout.w * cellSize.value - 32 - extraW)
+function boxW(layout: ControlLayout): number {
+  return Math.max(40, layout.w * cellSize.value - 32)
 }
-function boxH(layout: ControlLayout, extraH = 0): number {
-  return Math.max(24, layout.h * cellSize.value - 32 - LABEL_ROW - extraH)
+function boxH(layout: ControlLayout): number {
+  return Math.max(24, layout.h * cellSize.value - 32 - LABEL_ROW)
 }
 
 // Calculate grid height based on content
@@ -266,41 +226,12 @@ function updateControlValue(nodeId: string, controlId: string, value: unknown) {
   flowsStore.updateNodeData(nodeId, { [controlId]: value })
 }
 
-/** What a Knob at `v` (0–1) gives, across its own Min and Max. */
-function knobOutput(nodeId: string, v: number): number {
-  const min = getControlValue(nodeId, 'min', 0) as number
-  const max = getControlValue(nodeId, 'max', 1) as number
-  return min + v * (max - min)
-}
-
-// Get live output value
-function getLiveValue(nodeId: string): string {
-  const metrics = runtimeStore.nodeMetrics.get(nodeId)
-  if (!metrics?.outputValues) return ''
-  const value = metrics.outputValues['value'] ?? metrics.outputValues['result'] ?? metrics.outputValues['trigger']
-  if (value === undefined || value === null) return ''
-  if (typeof value === 'number') return value.toFixed(3)
-  if (typeof value === 'boolean') return value ? '1' : '0'
-  return String(value)
-}
-
-// Tiles that show their output in a corner while playing. Not the slider and monitors (their widget
-// is the value), nor a single exposed control or a declared tile: there the node's output isn't the
-// control's value (an exposed Seed showed the Noise node's output).
-const OWN_VALUE_TILES = new Set(['slider', 'monitor', 'oscilloscope', 'main-output'])
-function showsLiveValue(nodeType: string, control?: ControlDefinition, definition?: NodeDefinition): boolean {
-  return !control && !definition && !OWN_VALUE_TILES.has(nodeType)
-}
-
-// Get monitor display value
-function getMonitorValue(nodeId: string): string {
-  const metrics = runtimeStore.nodeMetrics.get(nodeId)
-  if (!metrics?.outputValues) return '—'
-  const value = metrics.outputValues['display'] ?? metrics.outputValues['value']
-  if (value === undefined || value === null) return '—'
-  if (typeof value === 'number') return value.toFixed(4)
-  if (typeof value === 'boolean') return value ? 'TRUE' : 'FALSE'
-  return String(value)
+/** What a node's own tile writes with: one function a node, so a tile isn't drawn again for a new one. */
+const setters = new Map<string, (values: Record<string, unknown>) => void>()
+function setterOf(nodeId: string) {
+  let set = setters.get(nodeId)
+  if (!set) setters.set(nodeId, (set = (values) => flowsStore.updateNodeData(nodeId, values)))
+  return set
 }
 
 // Update node label (committed on change/blur — not per keystroke, which
@@ -379,32 +310,9 @@ const hasAppHeader = computed(() => !player.value && !performId.value)
 
 const isRunning = computed(() => runtimeStore.isRunning)
 
-// Oscilloscope and Main Output tiles.
-const { registerScopeCanvas } = useScopeTiles()
-const { registerOutputCanvas } = useOutputTiles()
-
-// Keyboard note handlers
-function handleKeyboardNoteOn(nodeId: string, note: number, velocity: number) {
-  flowsStore.updateNodeData(nodeId, {
-    note,
-    velocity,
-    gate: true,
-    noteOn: true,
-  })
-  clearAfterAFrame(nodeId, () => flowsStore.updateNodeData(nodeId, { noteOn: false }))
-}
-
-function handleKeyboardNoteOff(nodeId: string, note: number) {
-  // Get current note to check if it matches
-  const currentNode = flowsStore.activeFlow?.nodes.find(n => n.id === nodeId)
-  if (currentNode?.data?.note === note) {
-    flowsStore.updateNodeData(nodeId, { gate: false })
-  }
-}
-
 // Auto-layout function (this panel's tiles only, for the current width)
 function autoLayoutAll() {
-  controlPanel.autoLayoutAll(layoutItems.value.map(i => ({ id: i.key, nodeType: i.nodeType, size: i.size })), GRID_COLS.value)
+  controlPanel.autoLayoutAll(layoutItems.value, GRID_COLS.value)
 }
 
 // ResizeObserver to track container width
@@ -672,7 +580,21 @@ onUnmounted(() => {
                 </div>
               </template>
 
-              <!-- A node that declares its tile (E4): its performance ui, or each control generically -->
+              <!-- The tile the node draws: its folder's PanelTile.vue -->
+              <component
+                :is="panelTile(nodeType)"
+                v-else-if="panelTile(nodeType)"
+                :node="node"
+                :definition="definition"
+                :label="label"
+                :accent="accentColor"
+                :width="boxW(layout)"
+                :height="boxH(layout)"
+                :edit-mode="editMode"
+                :set="setterOf(node.id)"
+              />
+
+              <!-- Else its declared layout, or each of its controls -->
               <template v-else-if="definition">
                 <div
                   class="performance-tile"
@@ -700,234 +622,12 @@ onUnmounted(() => {
                   </template>
                 </div>
               </template>
-
-              <!-- Slider as Fader -->
-              <template v-else-if="nodeType === 'slider'">
-                <!-- data-bind-*: right-click maps the tile's control to MIDI or a key (ControlBindMenu) -->
-                <FaderTile
-                  :data-bind-node="node.id"
-                  data-bind-control="value"
-                  :label="label"
-                  :value="(getControlValue(node.id, 'value', 0.5) as number)"
-                  :edit-mode="editMode"
-                  @update="(v: number) => updateControlValue(node.id, 'value', v)"
-                />
-              </template>
-
-              <!-- Knob node - uses RotaryKnob -->
-              <template v-else-if="nodeType === 'knob'">
-                <!-- Its value is 0–1, which the node maps to its Min and Max: turned as on the node,
-                     read as what comes out. -->
-                <RotaryKnob
-                  :data-bind-node="node.id"
-                  data-bind-control="value"
-                  :model-value="(getControlValue(node.id, 'value', 0.5) as number)"
-                  :min="0"
-                  :max="1"
-                  :step="0.01"
-                  :value-format="(v: number) => knobOutput(node.id, v).toFixed(2)"
-                  :accent-color="accentColor"
-                  size="large"
-                  @update:model-value="updateControlValue(node.id, 'value', $event)"
-                />
-              </template>
-
-              <!-- Trigger -->
-              <template v-else-if="nodeType === 'trigger'">
-                <TriggerTile
-                  :data-bind-node="node.id"
-                  data-bind-control="value"
-                  :label="label"
-                  :value="getControlValue(node.id, 'value', false)"
-                  :edit-mode="editMode"
-                  @update="(on: boolean) => updateControlValue(node.id, 'value', on)"
-                />
-              </template>
-
-              <!-- XY Pad -->
-              <template v-else-if="nodeType === 'xy-pad'">
-                <!-- The node reads normalizedX/normalizedY (the tile wrote x/y, which nothing read). -->
-                <XYPadTile
-                  :label="label"
-                  :x="(getControlValue(node.id, 'normalizedX', 0.5) as number)"
-                  :y="(getControlValue(node.id, 'normalizedY', 0.5) as number)"
-                  :edit-mode="editMode"
-                  :bind="{ node: node.id, x: 'normalizedX', y: 'normalizedY' }"
-                  @update="(v: { x: number; y: number }) => flowsStore.updateNodeData(node.id, { normalizedX: v.x, normalizedY: v.y })"
-                />
-              </template>
-
-              <!-- Visual Gamepad -->
-              <template v-else-if="nodeType === 'gamepad-visual'">
-                <GamepadDisplay
-                  :display-state="(runtimeStore.nodeMetrics.get(node.id)?.outputValues?.state as ControllerState) ?? (getControlValue(node.id, 'interactive', emptyControllerState()) as ControllerState)"
-                  :interactive-state="(getControlValue(node.id, 'interactive', emptyControllerState()) as ControllerState)"
-                  @update:interactive-state="(v) => updateControlValue(node.id, 'interactive', v)"
-                />
-              </template>
-
-              <!-- Constant -->
-              <!-- LFO -->
-              <template v-else-if="nodeType === 'lfo'">
-                <div class="lfo-controls">
-                  <RotaryKnob
-                    :data-bind-node="node.id"
-                    data-bind-control="frequency"
-                    :model-value="(getControlValue(node.id, 'frequency', 1) as number)"
-                    :min="0.01"
-                    :max="10"
-                    :step="0.01"
-                    label="FREQ"
-                    :accent-color="accentColor"
-                    size="small"
-                    :value-format="(v: number) => v.toFixed(1) + 'Hz'"
-                    @update:model-value="updateControlValue(node.id, 'frequency', $event)"
-                  />
-                  <RotaryKnob
-                    :data-bind-node="node.id"
-                    data-bind-control="amplitude"
-                    :model-value="(getControlValue(node.id, 'amplitude', 1) as number)"
-                    :min="0"
-                    :max="2"
-                    :step="0.01"
-                    label="AMP"
-                    :accent-color="accentColor"
-                    size="small"
-                    @update:model-value="updateControlValue(node.id, 'amplitude', $event)"
-                  />
-                </div>
-              </template>
-
-              <!-- Envelope Visual -->
-              <template v-else-if="nodeType === 'envelope-visual'">
-                <EnvelopeEditor
-                  :model-value="{
-                    attack: (getControlValue(node.id, 'attack', 0.01) as number),
-                    decay: (getControlValue(node.id, 'decay', 0.1) as number),
-                    sustain: (getControlValue(node.id, 'sustain', 0.5) as number),
-                    release: (getControlValue(node.id, 'release', 0.3) as number),
-                  }"
-                  :accent-color="accentColor"
-                  :width="boxW(layout)"
-                  :height="boxH(layout, 22)"
-                  @update:model-value="(val) => {
-                    updateControlValue(node.id, 'attack', val.attack)
-                    updateControlValue(node.id, 'decay', val.decay)
-                    updateControlValue(node.id, 'sustain', val.sustain)
-                    updateControlValue(node.id, 'release', val.release)
-                  }"
-                />
-              </template>
-
-              <!-- Parametric EQ -->
-              <template v-else-if="nodeType === 'parametric-eq'">
-                <EQEditor
-                  :model-value="{
-                    bands: [
-                      { frequency: (getControlValue(node.id, 'freq1', 200) as number), gain: (getControlValue(node.id, 'gain1', 0) as number), q: (getControlValue(node.id, 'q1', 1) as number) },
-                      { frequency: (getControlValue(node.id, 'freq2', 1000) as number), gain: (getControlValue(node.id, 'gain2', 0) as number), q: (getControlValue(node.id, 'q2', 1) as number) },
-                      { frequency: (getControlValue(node.id, 'freq3', 5000) as number), gain: (getControlValue(node.id, 'gain3', 0) as number), q: (getControlValue(node.id, 'q3', 1) as number) },
-                    ]
-                  }"
-                  :accent-color="accentColor"
-                  :width="boxW(layout)"
-                  :height="boxH(layout, 16)"
-                  @update:model-value="(val) => {
-                    updateControlValue(node.id, 'freq1', val.bands[0].frequency)
-                    updateControlValue(node.id, 'gain1', val.bands[0].gain)
-                    updateControlValue(node.id, 'q1', val.bands[0].q)
-                    updateControlValue(node.id, 'freq2', val.bands[1].frequency)
-                    updateControlValue(node.id, 'gain2', val.bands[1].gain)
-                    updateControlValue(node.id, 'q2', val.bands[1].q)
-                    updateControlValue(node.id, 'freq3', val.bands[2].frequency)
-                    updateControlValue(node.id, 'gain3', val.bands[2].gain)
-                    updateControlValue(node.id, 'q3', val.bands[2].q)
-                  }"
-                />
-              </template>
-
-              <!-- Wavetable -->
-              <template v-else-if="nodeType === 'wavetable'">
-                <WaveformEditor
-                  :model-value="{
-                    samples: (getControlValue(node.id, 'waveform', []) as number[]).length > 0
-                      ? (getControlValue(node.id, 'waveform', []) as number[])
-                      : Array.from({ length: 64 }, (_, i) => Math.sin((i / 64) * Math.PI * 2)),
-                    preset: (getControlValue(node.id, 'preset', 'sine') as 'sine' | 'square' | 'sawtooth' | 'triangle' | 'custom'),
-                  }"
-                  :accent-color="accentColor"
-                  :width="boxW(layout)"
-                  :height="boxH(layout, WAVETABLE_EXTRA)"
-                  @update:model-value="(val) => {
-                    updateControlValue(node.id, 'waveform', val.samples)
-                    updateControlValue(node.id, 'preset', val.preset)
-                  }"
-                />
-              </template>
-
-              <!-- Monitor -->
-              <template v-else-if="nodeType === 'monitor'">
-                <div class="monitor-display">
-                  {{ getMonitorValue(node.id) }}
-                </div>
-              </template>
-
-              <!-- Oscilloscope -->
-              <template v-else-if="nodeType === 'oscilloscope'">
-                <canvas
-                  :ref="(el) => registerScopeCanvas(node.id, el as HTMLCanvasElement)"
-                  class="scope-canvas"
-                  :width="boxW(layout, 2)"
-                  :height="boxH(layout, 2)"
-                />
-              </template>
-
-              <!-- Main Output -->
-              <template v-else-if="nodeType === 'main-output'">
-                <canvas
-                  :ref="(el) => registerOutputCanvas(node.id, el as HTMLCanvasElement)"
-                  class="output-canvas"
-                  :width="boxW(layout, 4)"
-                  :height="boxH(layout, 4)"
-                />
-              </template>
-
-              <!-- Keyboard -->
-              <template v-else-if="nodeType === 'keyboard'">
-                <PianoKeyboard
-                  :num-keys="parseInt(getControlValue(node.id, 'numKeys', '25') as string)"
-                  :start-octave="getControlValue(node.id, 'startOctave', 3) as number"
-                  :octave-shift="getControlValue(node.id, 'octaveShift', 0) as number"
-                  :include-black-keys="getControlValue(node.id, 'includeBlackKeys', true) as boolean"
-                  :velocity-sensitive="getControlValue(node.id, 'velocitySensitive', true) as boolean"
-                  :width="boxW(layout, 12)"
-                  :height="boxH(layout)"
-                  dark-mode
-                  @note-on="(note, vel) => handleKeyboardNoteOn(node.id, note, vel)"
-                  @note-off="(note) => handleKeyboardNoteOff(node.id, note)"
-                />
-              </template>
-
-              <!-- Synth: its sounds, knobs and ranges come from the node -->
-              <template v-else-if="nodeType === 'synth'">
-                <SynthTile
-                  :node-id="node.id"
-                  :data="node.data ?? {}"
-                  :controls="nodesStore.getDefinition('synth')?.controls ?? []"
-                  @update="(id: string, v: unknown) => updateControlValue(node.id, id, v)"
-                />
-              </template>
             </div>
 
-            <!-- Live output, in the label row's corner: in the flow it pushed every tile's widget up
-                 on Play, and it showed as an empty chip on tiles with no single output value. -->
-            <div
-              v-if="isRunning && !editMode && showsLiveValue(nodeType, control, definition) && getLiveValue(node.id) !== ''"
-              class="live-value"
-              :title="`Output: ${getLiveValue(node.id)}`"
-            >
-              {{ getLiveValue(node.id) }}
-            </div>
+            <TileOutput
+              v-if="isRunning && !editMode && !control && definition?.performance?.output"
+              :node-id="node.id"
+            />
 
             <!-- Resize Handle (edit mode) -->
             <div
@@ -1396,65 +1096,6 @@ onUnmounted(() => {
   z-index: 1;
 }
 
-/* LFO Controls */
-.lfo-controls {
-  display: flex;
-  gap: 16px;
-  flex-wrap: wrap;
-  justify-content: center;
-}
-
-/* Monitor */
-.monitor-display {
-  font-family: var(--font-mono, 'SF Mono', Monaco, monospace);
-  font-size: 24px;
-  font-weight: 500;
-  color: var(--accent-color, #22c55e);
-  text-align: center;
-  background: #050505;
-  padding: 12px 16px;
-  border: 1px solid #222;
-  border-radius: 4px;
-  min-width: 120px;
-}
-
-/* Oscilloscope Canvas */
-.scope-canvas {
-  border: 1px solid #333;
-  border-radius: 4px;
-  background: #0a0a0a;
-  max-width: 100%;
-}
-
-/* Main Output Canvas */
-.output-canvas {
-  border: 2px solid var(--accent-color, #3b82f6);
-  border-radius: 4px;
-  background: #000;
-  max-width: 100%;
-  box-shadow: 0 0 10px rgba(59, 130, 246, 0.3);
-}
-
-/* Live value indicator */
-.live-value {
-  position: absolute;
-  top: 6px;
-  right: 8px;
-  max-width: 45%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-family: var(--font-mono, 'SF Mono', Monaco, monospace);
-  font-size: 9px;
-  line-height: 14px;
-  color: var(--accent-color, #3b82f6);
-  background: rgba(10, 10, 10, 0.85);
-  padding: 0 4px;
-  border-radius: 2px;
-  z-index: 2;
-  pointer-events: none;
-}
-
 /* Touch: pointer drags must not scroll/zoom the page (the fader and XY pad say so themselves). */
 .control-item.edit-mode-item,
 .resize-handle {
@@ -1473,7 +1114,7 @@ onUnmounted(() => {
   background: transparent;
 }
 
-/* A node's declared tile (E4): its controls stacked */
+/* A node's controls, stacked */
 .performance-tile {
   display: flex;
   flex-direction: column;

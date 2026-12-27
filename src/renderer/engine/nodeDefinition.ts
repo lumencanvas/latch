@@ -251,15 +251,31 @@ export interface NodeDefinition {
   trust?: TrustTier
   /** Additional info displayed in the Info tab of the properties panel. */
   info?: NodeInfo
-  /**
-   * How the node appears in the Control Panel (E4). Declaring this puts the node there
-   * automatically: `ui` lays out its tile with the `ui` schema (rendered by NodeView), otherwise
-   * each control renders generically. `size` is the tile's default size in grid cells.
-   */
+  /** The node has a tile on the Control Panel, and this is how it looks and what it sets. */
   performance?: NodePerformance
 }
 
+/**
+ * A node's Control Panel tile. What it draws, in this order: the `PanelTile.vue` in a built-in's
+ * folder, `ui`, or each of the node's controls.
+ */
 export interface NodePerformance {
+  /** The tile laid out with the `ui` schema, as a node's body is. */
   ui?: UISchema
+  /** Its size to begin with, in grid cells. */
   size?: { w: number; h: number }
+  /** Higher goes nearer the top when the panel arranges itself. 50 if left out. */
+  priority?: number
+  /** It goes under every other tile, on a row of its own. */
+  ownRow?: boolean
+  /** Its colour. */
+  accent?: string
+  /** The controls it sets: a scene saves them, and a phone may set them. Every control, if left out. */
+  sets?: readonly string[]
+  /** Controls it reads and doesn't set. */
+  shows?: readonly string[]
+  /** What the node gives is shown in the tile's corner while the flow plays. */
+  output?: boolean
+  /** It's a picture drawn on this computer, which a phone remote leaves out. */
+  drawnHere?: boolean
 }

@@ -26,6 +26,7 @@ const definition: NodeDefinition = {
     { id: 'phase', type: 'slider', label: 'Phase', default: 0, props: { min: 0, max: 1, step: 0.01 } },
     { id: 'waveform', type: 'select', label: 'Waveform', default: 'sine', props: { options: ['sine', 'square', 'triangle', 'sawtooth'] } },
   ],
+  performance: { size: { w: 4, h: 3 }, accent: '#f59e0b', sets: ['frequency', 'amplitude'], output: true },
   tags: ['lfo', 'oscillator', 'modulation', 'wobble', 'wave', 'sine', 'automation', 'cycle', 'low frequency'],
   info: {
     overview: 'Generates a continuous oscillating value (offset ± amplitude) at a given frequency in Hz. Supports sine, square, triangle, and sawtooth waveforms. Frequency, amplitude and offset can be wired for modulation; the phase accumulates smoothly, so changing the frequency never makes the output jump. Reset restarts the cycle (plus the Phase offset). Commonly used to animate parameters like color, position, or shader uniforms over time.',

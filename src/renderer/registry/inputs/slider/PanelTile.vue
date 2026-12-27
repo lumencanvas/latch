@@ -1,14 +1,14 @@
 <script setup lang="ts">
 /**
- * A Slider node's Control Panel tile: a vertical fader. Drag up or down anywhere in the window
- * (150px is the full range), or use the keys of an ARIA slider. A held fader follows only the finger
- * (pointer) that pressed it, so two faders can be played at once. Out of ControlPanelView
- * (refactor 3.5); the view writes the value to the node.
+ * A Slider's tile: a vertical fader. Drag up or down anywhere in the window (150px is the full
+ * range), or use the keys of an ARIA slider. A held fader follows only the finger (pointer) that
+ * pressed it, so two faders can be played at once.
  */
-import { ref, watch, onMounted, onUnmounted } from 'vue'
+import { computed, ref, watch, onMounted, onUnmounted } from 'vue'
+import { tileNumber, type PanelTileProps } from '@/components/controlPanel/panelTile'
 
-const props = defineProps<{ label: string; value: number; editMode: boolean }>()
-const emit = defineEmits<{ update: [value: number] }>()
+const props = defineProps<PanelTileProps>()
+const value = computed(() => tileNumber(props, 'value'))
 
 const drag = ref<{ pointerId: number; startY: number; startValue: number } | null>(null)
 // Edit Layout turning on lets go of a held fader: its finger then moves tiles, not the value.
@@ -16,11 +16,11 @@ watch(() => props.editMode, (on) => { if (on) drag.value = null })
 
 // The value as last set: what the store holds, even before the panel re-renders (an event straight
 // after another, as from a script, must see the first one's value, as when this read the store).
-let current = props.value
-watch(() => props.value, (v) => { current = v })
+let current = value.value
+watch(value, (v) => { current = v })
 function update(v: number) {
   current = v
-  emit('update', v)
+  props.set({ value: v })
 }
 
 function startDrag(e: PointerEvent) {
@@ -76,7 +76,12 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="fader-container">
+  <!-- data-bind-*: a right-click maps it to MIDI or a key (ControlBindMenu) -->
+  <div
+    class="fader-container"
+    :data-bind-node="node.id"
+    data-bind-control="value"
+  >
     <div
       class="fader-track"
       role="slider"

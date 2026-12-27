@@ -22,6 +22,7 @@ const definition: NodeDefinition = {
   // No declared controls: the interactive state lives in node.data.interactive
   // (written by the component) and the engine exposes all node.data to the executor.
   controls: [],
+  performance: { size: { w: 5, h: 4 }, priority: 42, accent: '#1A9A7A', sets: [] },
   tags: ['gamepad', 'controller', 'virtual', 'input', 'visual'],
   info: {
     overview:

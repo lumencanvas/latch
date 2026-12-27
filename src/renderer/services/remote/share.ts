@@ -5,11 +5,12 @@
  * on that node never leaves the computer. It may set what its tile sets, checked against the control's
  * own definition: the list scenes use (`presets.sceneControls`), plus what's played rather than set.
  */
-import type { ControlDefinition, NodeDefinition } from '@/stores/nodes'
+import type { ControlDefinition, NodeDefinition, NodePerformance } from '@/engine/nodeDefinition'
 import { useNodesStore } from '@/stores/nodes'
 import { useFlowsStore, type FlowState } from '@/stores/flows'
 import { useControlPanelStore, type ControlLayout, type ExposedControl } from '@/stores/controlPanel'
-import { hasPanelTile, tileControls } from '@/utils/controlPanelTiles'
+import { panelTile } from '@/registry/panelTiles'
+import { tileControls } from '@/utils/controlPanelTiles'
 import { effectiveControls } from '@/utils/effectiveControls'
 import { isPresettable } from '@/utils/presets'
 import { emptyControllerState, type ControllerState } from '@/services/input/controllerState'
@@ -39,15 +40,8 @@ export interface Shared {
   definitions: Map<string, NodeDefinition>
 }
 
-/** Tiles that are pictures drawn on the computer. */
-const NOT_SHARED = new Set(['oscilloscope', 'main-output'])
 /** The controls a phone can draw: a file, a device or a connection is the computer's to choose. */
 const DRAWN = new Set(['slider', 'number', 'toggle', 'select', 'text', 'color', 'gradient', 'curve'])
-/** What a hand-built tile reads besides what it sets. */
-const SHOWN: Readonly<Record<string, readonly string[]>> = {
-  knob: ['min', 'max'],
-  keyboard: ['numKeys', 'startOctave', 'octaveShift', 'includeBlackKeys', 'velocitySensitive'],
-}
 
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 const bool = (v: unknown) => (typeof v === 'boolean' ? v : undefined)
@@ -130,11 +124,12 @@ function tilesOf(flow: FlowState): { tiles: Map<string, Tile>; exposed: ExposedC
   for (const node of flow.nodes) {
     const type = String(node.data?.nodeType)
     const definition = nodes.getDefinition(type)
-    if (!hasPanelTile(type, definition) || hidden.has(node.id) || NOT_SHARED.has(type)) continue
+    if (!definition?.performance || definition.performance.drawnHere || hidden.has(node.id)) continue
     const t = tile(node)
-    for (const id of tileControls(type, definition)) {
-      const control = definition?.controls.find((c) => c.id === id)
-      if (!definition?.performance || (control && DRAWN.has(control.type))) add(t, control)
+    for (const id of tileControls(definition)) {
+      const control = definition.controls.find((c) => c.id === id)
+      // A built-in's own tile draws what it sets; anything else is drawn as a control.
+      if (control && (panelTile(type) || DRAWN.has(control.type))) add(t, control)
     }
   }
   const exposed = panel.exposedIn(flow.id).flatMap(({ flowId: _, ...e }) => {
@@ -155,7 +150,11 @@ function shownValues(t: Tile): Values {
   const data = t.node.data as Values
   const out: Values = {}
   for (const c of t.sets) out[c.id] = data[c.id] ?? c.default
-  for (const id of [...(SHOWN[t.type] ?? []), ...Object.keys(PLAYED[t.type] ?? {})]) if (data[id] !== undefined) out[id] = data[id]
+  // What its tile reads besides: a built-in's alone, since any other node's could name a key.
+  for (const id of (panelTile(t.type) && t.definition?.performance?.shows) || []) {
+    out[id] = data[id] ?? t.definition?.controls.find((c) => c.id === id)?.default
+  }
+  for (const id of Object.keys(PLAYED[t.type] ?? {})) if (data[id] !== undefined) out[id] = data[id]
   return out
 }
 
@@ -170,6 +169,11 @@ export function letGo(type: string, values: Values): Values | null {
   if (!pad) return null
   const down = [...Object.values(pad.buttons), ...Object.values(pad.axes)].some((v) => v !== 0)
   return down ? { interactive: { ...emptyControllerState(), connected: pad.connected } } : null
+}
+
+/** A tile's declaration, less its layout: that may hold widgets a phone can't draw, so it shows each control on its own. */
+function sharedPerformance({ size, accent, output }: NodePerformance): NodePerformance {
+  return { size, accent, output }
 }
 
 /** The open flow's panel as phones see it, or null with no flow open. */
@@ -187,8 +191,7 @@ export function sharedPanel(): Shared | null {
     definitions.set(t.type, {
       id: t.type, name, version: '1.0.0', category: t.definition?.category ?? 'inputs', description: '', icon: '', platforms: ['web'],
       inputs: [], outputs: [], controls,
-      // Its own layout may hold widgets a phone can't draw: each control on its own, then.
-      ...(t.definition?.performance ? { performance: { size: t.definition.performance.size } } : {}),
+      ...(t.definition?.performance ? { performance: sharedPerformance(t.definition.performance) } : {}),
     })
   }
   return {

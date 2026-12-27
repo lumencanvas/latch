@@ -46,6 +46,13 @@ const definition: NodeDefinition = {
     // Dials for the modelled instruments: 0 = the instrument as designed.
     ...buildMacroControls({}),
   ],
+  performance: {
+    size: { w: 4, h: 4 }, priority: 45, accent: '#f59e0b',
+    sets: [
+      'instrument', 'volume', 'attack', 'decay', 'sustain', 'release', 'cutoff', 'resonance', 'filterEnv',
+      'brightness', 'damping', 'detune', 'm_tone', 'm_attack', 'm_release', 'm_length', 'm_vibrato',
+    ],
+  },
   info: {
     overview:
       'The easy synthesizer. Pick an instrument and play it from a Keyboard, MIDI, a sequencer or any note source: Gate holds a note while high, Trigger plays a short one. Sine, Moog Bass, Warm Pad and Pluck follow the envelope and filter knobs; the rest (electric piano, organ, guitar, harp, cello, flute, brass, mallets, bell, choir, leads) are modelled bellows instruments, shaded by Tone, Attack, Release, Length and Vibrato dials (whichever the instrument responds to; centred = as designed). Wire Audio to an Audio Output to hear it. For every engine and parameter, use Bellows Instrument.',

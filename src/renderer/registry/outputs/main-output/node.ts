@@ -20,6 +20,7 @@ const definition: NodeDefinition = {
       description: 'Stop the display sleeping while the flow plays (installations, kiosks). Not in the desktop app.',
     },
   ],
+  performance: { size: { w: 6, h: 5 }, priority: 100, accent: '#3b82f6', sets: [], drawnHere: true },
   tags: ['main output', 'output', 'screen', 'projector', 'display', 'render', 'final', 'master', 'preview'],
   info: {
     overview: 'Displays the final texture output as a large preview. Use this as the terminal node in any visual pipeline to see what your flow produces. Every flow that generates visuals should end with one of these.',

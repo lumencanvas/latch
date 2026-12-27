@@ -11,6 +11,7 @@ import { useNodesStore } from '@/stores/nodes'
 import { useControlPanelStore } from '@/stores/controlPanel'
 import { usePresetsStore } from '@/stores/presets'
 import { allNodes } from '@/registry'
+import { tileItem } from '../../helpers/panelNodes'
 
 let flows: ReturnType<typeof useFlowsStore>
 let cp: ReturnType<typeof useControlPanelStore>
@@ -57,16 +58,16 @@ describe('two flows holding the same node id', () => {
   })
 
   it('each flow has its own tile for the node: placing one leaves the other', () => {
-    cp.ensureControlLayouts([{ key: n, nodeType: 'slider' }], 12)
+    cp.ensureControlLayouts([tileItem(n, 'slider')], 12)
     flows.setActiveFlow(B.id)
-    cp.ensureControlLayouts([{ key: n, nodeType: 'slider' }], 12)
+    cp.ensureControlLayouts([tileItem(n, 'slider')], 12)
     expect(tile(A.id, n)).toBeDefined()
     expect(tile(B.id, n)).toBeDefined()
     cp.placeControlTile(n, { x: 6, y: 4, w: 2, h: 2 }, 12, new Set([n]))
     expect(saved(B).tiles).toEqual([[n, 6, 4]])
     expect(saved(A).tiles).toEqual([[n, 0, 0]])
     flows.setActiveFlow(A.id)
-    cp.autoLayoutAll([{ id: n, nodeType: 'slider' }], 12)
+    cp.autoLayoutAll([tileItem(n, 'slider')], 12)
     expect(saved(B).tiles).toEqual([[n, 6, 4]])
   })
 
@@ -86,10 +87,10 @@ describe('two flows holding the same node id', () => {
 
   it('removing the node from one flow drops only that flow\'s entries', () => {
     cp.exposeControl(n, 'value', 'In A')
-    cp.ensureControlLayouts([{ key: n, nodeType: 'slider' }], 12)
+    cp.ensureControlLayouts([tileItem(n, 'slider')], 12)
     flows.setActiveFlow(B.id)
     cp.exposeControl(n, 'value', 'In B')
-    cp.ensureControlLayouts([{ key: n, nodeType: 'slider' }], 12)
+    cp.ensureControlLayouts([tileItem(n, 'slider')], 12)
     flows.setActiveFlow(A.id)
     flows.removeNode(n)
     cp.cleanupExposedControls(flows.activeNodes.map((x) => x.id))
@@ -116,7 +117,7 @@ describe('two flows holding the same node id', () => {
 
   it('saved entries carry no flow id (the flow they are saved in says it)', () => {
     cp.exposeControl(n, 'value', 'In A')
-    cp.ensureControlLayouts([{ key: n, nodeType: 'slider' }], 12)
+    cp.ensureControlLayouts([tileItem(n, 'slider')], 12)
     expect(Object.keys(A.controlPanel!.exposed[0])).not.toContain('flowId')
     expect(Object.keys(A.controlPanel!.layout[0])).not.toContain('flowId')
   })

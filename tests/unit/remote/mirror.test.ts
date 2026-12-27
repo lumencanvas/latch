@@ -26,7 +26,7 @@ let mirror: ReturnType<typeof createMirror>
 let w: VueWrapper | null = null
 
 const definition = (id: string): FromComputer => ({
-  t: 'definition', definition: { id, name: id, version: '1', category: 'inputs', description: '', icon: '', platforms: ['web'], inputs: [], outputs: [], controls: [] },
+  t: 'definition', definition: { id, name: id, version: '1', category: 'inputs', description: '', icon: '', platforms: ['web'], inputs: [], outputs: [], controls: [], performance: {} },
 })
 const node = (id: string, type: string, data: Record<string, unknown>): FromComputer => ({ t: 'node', node: { id, type, data: { label: `My ${type}`, ...data } } })
 const panel = (nodes: string[], over: Partial<SharedPanel> = {}): FromComputer => ({

@@ -32,6 +32,7 @@ vi.mock('@/services/output/surface', () => ({
 vi.mock('@/services/input/pointer', () => ({ attachPointerSurface: h.attach }))
 
 import ControlPanelView from '@/views/ControlPanelView.vue'
+import { registerPanelNodes } from '../../helpers/panelNodes'
 
 vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
 
@@ -47,10 +48,7 @@ beforeEach(() => {
   setActivePinia(createPinia())
   useUIStore()
   useRuntimeStore()
-  const nodes = useNodesStore()
-  for (const [id, name] of [['slider', 'Slider'], ['trigger', 'Trigger'], ['xy-pad', 'XY Pad'], ['oscilloscope', 'Scope'], ['main-output', 'Main Output']]) {
-    nodes.register(def(id, name))
-  }
+  registerPanelNodes()
   flows = useFlowsStore()
   flows.createFlow('Panel')
   for (const f of Object.values(h)) f.mockReset()
@@ -142,7 +140,6 @@ describe('editing the layout', () => {
 describe('the live output while playing', () => {
   it('is shown in a tile\'s corner only when the tile has one, never under an exposed control', async () => {
     const nodes = useNodesStore()
-    nodes.register({ ...def('lfo', 'LFO') })
     nodes.register({ ...def('noise', 'Noise'), controls: [{ id: 'seed', type: 'number', label: 'Seed', default: 0 }] } as unknown as NodeDefinition)
     const lfo = flows.addNode('lfo', { x: 0, y: 0 })!
     const trig = flows.addNode('trigger', { x: 0, y: 0 })!
@@ -561,11 +558,6 @@ describe('kiosk mode (a flow with no Main Output fills the screen with its panel
 })
 
 describe('the Synth tile', () => {
-  beforeEach(async () => {
-    const synth = (await import('@latch/engine-ts/nodes/audio/synth')).default
-    useNodesStore().register(synth.definition)
-  })
-
   it('offers every sound the node has, and its knobs set the controls the node reads', async () => {
     const { SYNTH_SOUNDS } = await import('@/registry/audio/synth/sounds')
     const s = flows.addNode('synth', { x: 0, y: 0 }, { instrument: 'moog' })!
@@ -599,18 +591,6 @@ describe('the Synth tile', () => {
 
 describe('mapping the panel\'s own tiles to MIDI or a key', () => {
   it('a right-click on the fader, knob, trigger, an XY readout or a Synth knob opens the mapping menu', async () => {
-    const nodes = useNodesStore()
-    const withControls = (id: string, name: string, controls: unknown[]) =>
-      nodes.register({ ...def(id, name), controls } as unknown as NodeDefinition)
-    withControls('slider', 'Slider', [{ id: 'value', type: 'slider', label: 'Value', default: 0.5 }])
-    withControls('knob', 'Knob', [{ id: 'value', type: 'slider', label: 'Value', default: 0.5 }])
-    withControls('trigger', 'Trigger', [{ id: 'value', type: 'toggle', label: 'Value', default: false }])
-    withControls('xy-pad', 'XY Pad', [
-      { id: 'normalizedX', type: 'number', label: 'X', default: 0.5 },
-      { id: 'normalizedY', type: 'number', label: 'Y', default: 0.5 },
-    ])
-    const synth = (await import('@latch/engine-ts/nodes/audio/synth')).default
-    nodes.register(synth.definition)
     const ids = {
       slider: flows.addNode('slider', { x: 0, y: 0 })!.id,
       knob: flows.addNode('knob', { x: 0, y: 0 })!.id,
@@ -654,12 +634,10 @@ describe('mapping the panel\'s own tiles to MIDI or a key', () => {
 
 describe('the badge of a mapped tile', () => {
   const cc = { kind: 'midi' as const, device: 'Launch Control', channel: 0, type: 'cc' as const, number: 21 }
-  const withValue = () => useNodesStore().register({ ...def('slider', 'Slider'), controls: [{ id: 'value', type: 'slider', label: 'Value', default: 0.5 }] } as unknown as NodeDefinition)
   /** It comes with its own chunk. */
   const badge = () => vi.waitFor(() => { const b = w!.find('.mapped'); expect(b.exists()).toBe(true); return b })
 
   it('says what plays the tile, and opens the mapping menu to change it', async () => {
-    withValue()
     const s = flows.addNode('slider', { x: 0, y: 0 }, { value: 0.5 })!
     flows.addNode('slider', { x: 0, y: 0 }, { value: 0.5 })
     const bindings = useBindingsStore()
@@ -678,7 +656,6 @@ describe('the badge of a mapped tile', () => {
   })
 
   it('an exposed control has its own, and a player none', async () => {
-    withValue()
     useNodesStore().register({ ...def('noise', 'Noise'), controls: [{ id: 'frequency', type: 'number', label: 'Frequency' }, { id: 'seed', type: 'number', label: 'Seed' }] } as unknown as NodeDefinition)
     const n = flows.addNode('noise', { x: 0, y: 0 })!
     for (const c of ['frequency', 'seed']) useControlPanelStore().exposeControl(n.id, c, c)
@@ -695,7 +672,6 @@ describe('the badge of a mapped tile', () => {
 
 describe('ControlPanelView: Knob', () => {
   it("turns 0–1, as the node's value is, and shows what the node gives across its Min and Max", async () => {
-    useNodesStore().register(def('knob', 'Knob'))
     const n = flows.addNode('knob', { x: 0, y: 0 }, { value: 0.5, min: 100, max: 800 })!
     await open()
     const knob = w!.get(`[data-bind-node="${n.id}"][data-bind-control="value"]`)

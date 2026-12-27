@@ -36,7 +36,8 @@ it's "isn't paired" now (pushed to #44), and the Rust Muse, Buzz and printer nod
 
 The phone remote (1) was built 2026-12-27 on `rust-rework`. So were 6 (a finger
 scrubs a number) and 7's badge; its "map mode" isn't. 4's dead store code went in #59; pages weren't
-built. Still open: 5 (tiles declared by nodes).
+built. 5 was built on 2026-12-27: each hand-built tile is a `PanelTile.vue` in its node's folder, and the
+node's `performance` declares its size, place, colour and what it sets.
 
 ## 2b. CLASP 5.0 (released 2026-12-24) and LATCH
 

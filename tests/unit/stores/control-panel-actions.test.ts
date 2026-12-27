@@ -70,10 +70,10 @@ describe('tile layout', () => {
     flows.createFlow('A')
     const a = flows.addNode('slider', { x: 0, y: 0 })!
     const b = flows.addNode('xy-pad', { x: 0, y: 100 })!
-    expect(cp.ensureControlLayouts([{ key: a.id, nodeType: 'slider' }], 12)).toBe(true)
-    expect(cp.ensureControlLayouts([{ key: a.id, nodeType: 'slider' }], 12)).toBe(false)
+    expect(cp.ensureControlLayouts([{ key: a.id, size: { w: 2, h: 4 } }], 12)).toBe(true)
+    expect(cp.ensureControlLayouts([{ key: a.id, size: { w: 2, h: 4 } }], 12)).toBe(false)
     expect(cp.controlPanelLayout).toHaveLength(1)
-    cp.ensureControlLayouts([{ key: b.id, nodeType: 'unknown' }], 12)
+    cp.ensureControlLayouts([{ key: b.id }], 12)
     cp.updateControlLayout(a.id, { x: 6 })
     cp.updateControlLayout(b.id, { w: 5 }, true)
     cp.updateControlLayout('new-tile', { x: 1, y: 9 })

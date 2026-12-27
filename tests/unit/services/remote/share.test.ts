@@ -47,7 +47,7 @@ describe('what a phone sees', () => {
     const node = add('mixed', { apiKey: 'sk-1234', script: 'alert(1)' })
     for (const id of ['level', 'apiKey', 'script', 'device', 'file']) panel.exposeControl(node, id, id, { flowId: flow })
     const hidden = add('slider', { value: 1 })
-    panel.ensureControlLayouts([{ key: hidden, nodeType: 'slider' }], 12) // as the open panel does
+    panel.ensureControlLayouts([{ key: hidden }], 12) // as the open panel does
     panel.setTileHidden(hidden, true, { flowId: flow })
     add('oscilloscope')
     add('main-output')
@@ -58,6 +58,20 @@ describe('what a phone sees', () => {
     expect(shared.definitions.get('mixed')!.controls.map((c) => c.id)).toEqual(['level'])
     expect(allowed(flow, node, { level: 1.5, apiKey: 'mine', script: 'x', device: 'mic', file: 'y', nodeType: 'function' })).toEqual({ level: 1.5 })
     expect(allowed(flow, hidden, { value: 0 })).toEqual({})
+  })
+
+  it("doesn't take a custom node's word for what its tile shows or sets", () => {
+    useNodesStore().register({
+      id: 'theirs', name: 'Theirs', version: '1', category: 'custom', description: '', icon: '', platforms: ['web'], inputs: [], outputs: [],
+      controls: [
+        { id: 'level', type: 'slider', label: 'Level', default: 1, props: { min: 0, max: 2 } },
+        { id: 'apiKey', type: 'text', label: 'API key', default: '' },
+      ],
+      performance: { sets: ['level', 'apiKey', 'nodeType'], shows: ['apiKey'] },
+    })
+    const node = add('theirs', { apiKey: 'sk-1234' })
+    expect(sharedPanel()!.nodes.get(node)!.data).toEqual({ label: 'Theirs', level: 1 })
+    expect(allowed(flow, node, { level: 2, apiKey: 'mine', nodeType: 'function' })).toEqual({ level: 2 })
   })
 
   it('is nothing with no flow open', () => {

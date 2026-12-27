@@ -37,6 +37,10 @@ const definition: NodeDefinition = {
       { widgets: [{ type: 'eq', bind: '', props: { fields: ['freq1', 'gain1', 'q1', 'freq2', 'gain2', 'q2', 'freq3', 'gain3', 'q3'] } }] },
     ],
   },
+  performance: {
+    size: { w: 5, h: 4 }, priority: 45, accent: '#06b6d4',
+    sets: ['freq1', 'gain1', 'q1', 'freq2', 'gain2', 'q2', 'freq3', 'gain3', 'q3'],
+  },
   info: {
     overview: 'A 3-band parametric equalizer with a visual frequency response display and draggable band controls. Each band has independent frequency, gain, and Q settings for precise tonal shaping across the low, mid, and high ranges.',
     tips: [

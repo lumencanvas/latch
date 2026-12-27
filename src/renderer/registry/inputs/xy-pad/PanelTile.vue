@@ -1,31 +1,25 @@
 <script setup lang="ts">
 /**
- * An XY Pad node's Control Panel tile: press and drag to set x and y (0–1, y up), anywhere in the
- * window once pressed, following only the finger (pointer) that pressed it; arrows nudge by 0.01
- * (Shift 0.1). Out of ControlPanelView (refactor 3.5); the view writes the values to the node.
+ * An XY Pad's tile: press and drag to set x and y (0–1, y up), anywhere in the window once pressed,
+ * following only the finger (pointer) that pressed it; arrows nudge by 0.01 (Shift 0.1).
  */
-import { ref, watch, onMounted, onUnmounted } from 'vue'
+import { computed, ref, watch, onMounted, onUnmounted } from 'vue'
+import { tileNumber, type PanelTileProps } from '@/components/controlPanel/panelTile'
 
-const props = defineProps<{
-  label: string
-  x: number
-  y: number
-  editMode: boolean
-  /** The node and controls X and Y write: right-clicking a readout maps that axis to MIDI or a key. */
-  bind?: { node: string; x: string; y: string }
-}>()
-const emit = defineEmits<{ update: [value: { x: number; y: number }] }>()
+const props = defineProps<PanelTileProps>()
+const x = computed(() => tileNumber(props, 'normalizedX'))
+const y = computed(() => tileNumber(props, 'normalizedY'))
 
 const drag = ref<{ pointerId: number; el: HTMLElement } | null>(null)
-// Edit Layout turning on lets go of a held pad (see FaderTile).
+// Edit Layout turning on lets go of a held pad (as on a Slider's fader).
 watch(() => props.editMode, (on) => { if (on) drag.value = null })
 
-// The point as last set: what the store holds, even before the panel re-renders (see FaderTile).
-let current = { x: props.x, y: props.y }
-watch([() => props.x, () => props.y], ([x, y]) => { current = { x, y } })
+// The point as last set: what the store holds, even before the panel re-renders (as on a Slider's fader).
+let current = { x: x.value, y: y.value }
+watch([x, y], ([nx, ny]) => { current = { x: nx, y: ny } })
 function update(v: { x: number; y: number }) {
   current = v
-  emit('update', v)
+  props.set({ normalizedX: v.x, normalizedY: v.y })
 }
 
 function setFromPointer(el: HTMLElement, e: PointerEvent) {
@@ -92,14 +86,14 @@ onUnmounted(() => {
   </div>
   <div class="xy-values">
     <span
-      :data-bind-node="bind?.node"
-      :data-bind-control="bind?.x"
-      :title="bind ? 'Right-click to map X to MIDI or a key' : undefined"
+      :data-bind-node="node.id"
+      data-bind-control="normalizedX"
+      title="Right-click to map X to MIDI or a key"
     >X: {{ x.toFixed(2) }}</span>
     <span
-      :data-bind-node="bind?.node"
-      :data-bind-control="bind?.y"
-      :title="bind ? 'Right-click to map Y to MIDI or a key' : undefined"
+      :data-bind-node="node.id"
+      data-bind-control="normalizedY"
+      title="Right-click to map Y to MIDI or a key"
     >Y: {{ y.toFixed(2) }}</span>
   </div>
 </template>

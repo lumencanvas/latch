@@ -38,6 +38,7 @@ const definition: NodeDefinition = {
       { widgets: [{ type: 'slider', bind: 'volume', label: 'Vol' }] },
     ],
   },
+  performance: { size: { w: 4, h: 3 }, priority: 45, accent: '#22c55e', sets: ['preset', 'waveform'] },
   info: {
     overview: 'A wavetable oscillator that lets you select from preset waveforms or draw a custom waveshape. The drawn waveform is stored as a wavetable and played back at the specified frequency, giving you full control over the harmonic content.',
     tips: [
