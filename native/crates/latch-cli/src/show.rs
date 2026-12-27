@@ -61,14 +61,23 @@ pub struct Show {
 
 /// The show at `at`: its folder, or a flow file alone.
 pub fn read(at: &Path) -> Result<Show, String> {
+    let (folder, settings) = settings(at)?;
+    arguments(&folder, settings).map_err(|e| format!("{}: {e}", at.join("show.json").display()))
+}
+
+/// A show's folder and its settings, what's found there without being named included. A flow file
+/// alone names only itself: what else is in its folder isn't its show.
+pub fn settings(at: &Path) -> Result<(PathBuf, Map<String, Value>), String> {
     if at.is_file() {
-        return Ok(Show { flow: at.to_owned(), args: Vec::new() });
+        let folder = at.parent().unwrap_or(Path::new("")).to_owned();
+        let name = at.file_name().unwrap_or_default().to_string_lossy();
+        return Ok((folder, Map::from_iter([("flow".to_owned(), Value::from(name))])));
     }
     if !at.is_dir() {
         return Err(format!("{}: no such show", at.display()));
     }
     let file = at.join("show.json");
-    let settings = match std::fs::read_to_string(&file) {
+    let mut settings = match std::fs::read_to_string(&file) {
         Ok(text) => match serde_json::from_str(&text) {
             Ok(Value::Object(o)) => o,
             Ok(_) => return Err(format!("{}: not an object", file.display())),
@@ -77,7 +86,13 @@ pub fn read(at: &Path) -> Result<Show, String> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Map::new(),
         Err(e) => return Err(format!("{}: {e}", file.display())),
     };
-    arguments(at, settings).map_err(|e| format!("{}: {e}", file.display()))
+    settings.entry("flow").or_insert_with(|| "flow.latch".into());
+    for (name, file) in FOUND {
+        if !settings.contains_key(*name) && at.join(file).exists() {
+            settings.insert((*name).into(), Value::from(*file));
+        }
+    }
+    Ok((at.to_owned(), settings))
 }
 
 fn arguments(folder: &Path, mut settings: Map<String, Value>) -> Result<Show, String> {
@@ -85,15 +100,7 @@ fn arguments(folder: &Path, mut settings: Map<String, Value>) -> Result<Show, St
         Value::String(s) if !s.is_empty() => Ok(folder.join(s).to_string_lossy().into_owned()),
         _ => Err(format!("{name} takes a path")),
     };
-    let flow = match settings.shift_remove("flow") {
-        Some(v) => path(&v, "flow")?,
-        None => folder.join("flow.latch").to_string_lossy().into_owned(),
-    };
-    for (name, file) in FOUND {
-        if !settings.contains_key(*name) && folder.join(file).exists() {
-            settings.insert((*name).into(), Value::from(*file));
-        }
-    }
+    let flow = path(&settings.shift_remove("flow").unwrap_or_default(), "flow")?;
     let mut args = Vec::new();
     for (name, value) in &settings {
         let Some((_, option, how)) = SETTINGS.iter().find(|(n, ..)| n == name) else {
@@ -141,7 +148,8 @@ mod tests {
     use super::*;
 
     fn of(settings: &str) -> Result<Vec<String>, String> {
-        let Value::Object(o) = serde_json::from_str(settings).unwrap() else { panic!() };
+        let Value::Object(mut o) = serde_json::from_str(settings).unwrap() else { panic!() };
+        o.insert("flow".into(), "flow.latch".into());
         arguments(Path::new("/shows/a"), o).map(|s| s.args)
     }
 
@@ -180,12 +188,15 @@ mod tests {
     }
 
     #[test]
-    fn the_flow_is_flow_latch_unless_named() {
-        let named = |s: &str| {
-            let Value::Object(o) = serde_json::from_str(s).unwrap() else { panic!() };
-            arguments(Path::new("/shows/a"), o).unwrap().flow
-        };
-        assert_eq!(named("{}"), Path::new("/shows/a/flow.latch"));
-        assert_eq!(named(r#"{"flow": "night.latch"}"#), Path::new("/shows/a/night.latch"));
+    fn a_show_is_its_folder_and_a_flow_file_is_itself_alone() {
+        let at = std::env::temp_dir().join(format!("latch-show-read-{}", std::process::id()));
+        std::fs::create_dir_all(at.join("assets")).unwrap();
+        std::fs::write(at.join("night.latch"), "{}").unwrap();
+        let assets = ["--assets".to_owned(), at.join("assets").to_string_lossy().into_owned()];
+        assert_eq!(read(&at), Ok(Show { flow: at.join("flow.latch"), args: assets.to_vec() }));
+        std::fs::write(at.join("show.json"), r#"{"flow": "night.latch"}"#).unwrap();
+        assert_eq!(read(&at), Ok(Show { flow: at.join("night.latch"), args: assets.to_vec() }));
+        assert_eq!(read(&at.join("night.latch")), Ok(Show { flow: at.join("night.latch"), args: vec![] }));
+        std::fs::remove_dir_all(&at).unwrap();
     }
 }

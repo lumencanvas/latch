@@ -57,6 +57,8 @@ latch-host-retro = { path = "../latch-host-retro" }
 latch-host-live2d = { path = "../latch-host-live2d", optional = true }
 # Custom nodes (`--nodes`): the app's custom-nodes packages, in JavaScript, TypeScript or wasm.
 latch-custom = { path = "../latch-custom" }
+# Where the libraries loaded at run time are (`latch export` copies them).
+latch-cache = { path = "../latch-cache" }
 serde_json.workspace = true
 latch-gfx = { path = "../latch-gfx", optional = true }
 # The PNGs `--png` writes.

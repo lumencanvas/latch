@@ -116,3 +116,54 @@ fn a_show_that_can_t_play_says_why() {
     assert_eq!(out.status.code(), Some(2), "no show given, and none beside this latch");
     assert!(String::from_utf8(out.stderr).unwrap().contains("play what?"));
 }
+
+/// A show exported is a program that plays it: opened from anywhere, with nothing given.
+#[cfg(unix)]
+#[test]
+fn an_exported_show_plays_by_itself_with_only_what_it_uses() {
+    let show =
+        Show::new("export", Some(r#"{"fps":120,"downloads":"/somewhere/here","display":"9,9","assets":"library"}"#));
+    let flow = std::fs::read_to_string(show.0.join("flow.latch")).unwrap();
+    let used = flow.replacen("\"Native: loops and oddities\"", "\"Lobby / wall\"", 1).replacen(
+        '{',
+        "{\"kept\":\"asset-used-1\",",
+        1,
+    );
+    std::fs::write(show.0.join("flow.latch"), used).unwrap();
+    std::fs::create_dir_all(show.0.join("library")).unwrap();
+    for asset in ["asset-used-1.png", "asset-unused-2.png"] {
+        std::fs::write(show.0.join("library").join(asset), "x").unwrap();
+    }
+    let to = show.0.join("made");
+    let export = || {
+        let out =
+            Command::new(env!("CARGO_BIN_EXE_latch")).arg("export").arg(&show.0).arg("--to").arg(&to).output().unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        PathBuf::from(String::from_utf8(out.stdout).unwrap().trim_end())
+    };
+    let made = export();
+    let (program, resources) = if cfg!(target_os = "macos") {
+        assert_eq!(made, to.join("Lobby - wall.app"));
+        (made.join("Contents/MacOS/latch"), made.join("Contents/Resources"))
+    } else {
+        assert_eq!(made, to.join("Lobby - wall"));
+        (made.join("Lobby - wall"), made.clone())
+    };
+    assert!(resources.join("show/assets/asset-used-1.png").is_file());
+    assert!(!resources.join("show/assets/asset-unused-2.png").exists());
+    assert!(!resources.join("runtime").exists(), "the flow needs no library");
+    let settings: Value = serde_json::from_slice(&std::fs::read(resources.join("show/show.json")).unwrap()).unwrap();
+    assert_eq!(settings, serde_json::json!({ "fps": 120 }));
+
+    let mut opened = Command::new(program);
+    opened.current_dir("/").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    let (said, code) = until_a_beat(opened.spawn().unwrap(), |p| {
+        p.stdin.as_mut().unwrap().write_all(b"stop\n").unwrap();
+    });
+    assert_eq!((&said[0]["flow"], code), (&Value::from("Lobby / wall"), Some(0)));
+
+    // Again: beside it, never over it.
+    let again = export();
+    assert_eq!(again.file_stem().unwrap().to_str(), Some("Lobby - wall 2"));
+    assert_eq!(std::fs::read_dir(&to).unwrap().count(), 2, "nothing half made is left");
+}

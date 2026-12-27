@@ -3383,6 +3383,7 @@ version = "0.0.0"
 dependencies = [
  "clasp-router",
  "ctrlc",
+ "latch-cache",
  "latch-canvas",
  "latch-code",
  "latch-core",

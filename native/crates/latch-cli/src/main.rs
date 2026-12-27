@@ -2,6 +2,7 @@
 //!
 //! ```text
 //! latch play [<show>] [run's options]           plays a show, its outputs in windows
+//! latch export <show> --to <folder>            makes a show a program of its own
 //! latch check <flow.latch>                     what would run, what can't, and why
 //! latch run <flow.latch> [--frames N] [--fps F] [--seed N] [--only id,id] [--allow-missing]
 //!                         [--realtime] [--connections <file>] [--serial <port>] [--ble <device>]
@@ -17,6 +18,10 @@
 //! with none. It runs on the wall clock until its window closes, a `stop` line comes on stdin, or
 //! it's asked to end (Ctrl-C, a system shutdown), and says on stdout what happens, not each frame's
 //! outputs (`events.rs`). `run`'s options go after the show, and win over what it says.
+//!
+//! `export` copies this `latch` with the show beside it, to open and play anywhere with nothing
+//! installed: an app on a Mac, a folder on Windows and Linux (`export.rs`). `--player` makes it for
+//! another system, from that system's player (`native/stage-player.sh`). It prints what it made.
 //!
 //! `run` prints one JSON line per frame: `{"frame":1,"t":0.016…,"outputs":{node:{port:value}}}`,
 //! values written as `JSON.stringify` would write them, plus `"errors":{node:message}` for nodes
@@ -136,6 +141,7 @@ use latch_value::{Map, Value, json};
 use std::process::ExitCode;
 
 mod events;
+mod export;
 #[cfg(feature = "window")]
 mod kiosk;
 #[cfg(feature = "gpu")]
@@ -148,6 +154,7 @@ use std::time::{Duration, Instant};
 
 const USAGE: &str = "usage:
   latch play [<show folder | flow.latch>] [run's options]
+  latch export <show folder | flow.latch> --to <folder> [--name <name>] [--player <folder>]
   latch check <flow.latch> [--nodes <dir>]
   latch run <flow.latch> [--nodes <dir>] [--frames N] [--fps F] [--seed N] [--only id,id] [--allow-missing]
                          [--realtime] [--connections <file>] [--serial <port>] [--ble <device>]
@@ -251,6 +258,10 @@ fn run_cli(args: &[String]) -> Result<ExitCode, String> {
     // A copy of `latch` with a show beside it plays that when it's opened.
     if let Some(rest) = play_with.or((args.is_empty() && show::beside().is_some()).then_some(args)) {
         return play(rest);
+    }
+    if let Some(("export", rest)) = args.split_first().map(|(cmd, rest)| (cmd.as_str(), rest)) {
+        println!("{}", export::export(rest)?.display());
+        return Ok(ExitCode::SUCCESS);
     }
     let (Some(cmd), Some(path)) = (args.first(), args.get(1)) else {
         return Err(USAGE.into());
