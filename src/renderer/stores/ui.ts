@@ -99,6 +99,9 @@ interface UIState {
   // Help / keyboard-shortcuts modal
   helpOpen: boolean
 
+  /** The dialog for custom nodes: what's there, and adding one. */
+  customNodesOpen: boolean
+
   /** The canvas's zoom, as the editor last had it. The editor writes it; setting it moves nothing. */
   zoom: number
 
@@ -183,6 +186,7 @@ export const useUIStore = defineStore('ui', {
 
     // Help / keyboard-shortcuts modal
     helpOpen: false,
+    customNodesOpen: false,
 
     // Canvas
     zoom: 1,

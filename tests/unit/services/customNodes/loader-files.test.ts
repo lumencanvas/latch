@@ -1,8 +1,19 @@
-/** Custom nodes from the desktop app's folder: loading, and what a save does to a node in use. */
+/** Custom nodes from the desktop app's folder and the browser's storage: loading, and what a change does to a node in use. */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import { useNodesStore } from '@/stores/nodes'
 import { useUIStore } from '@/stores/ui'
+
+const kept = vi.hoisted(() => new Map<string, unknown>())
+vi.mock('@/services/database', async (original) => ({
+  ...await original<object>(),
+  customNodeStorage: {
+    ids: async () => [...kept.keys()],
+    get: async (id: string) => kept.get(id),
+    save: async (n: { id: string }) => { kept.set(n.id, structuredClone(n)) },
+    delete: async (id: string) => { kept.delete(id) },
+  },
+}))
 
 interface Package { definition?: unknown; code?: string }
 let folder: Record<string, Package>
@@ -82,9 +93,62 @@ describe('custom nodes in the folder', () => {
   })
 })
 
-it('the browser has no folder: nothing happens', async () => {
-  vi.unstubAllGlobals()
-  await start()
-  expect(names()).toEqual([])
-  expect(notices()).toEqual([])
+describe('custom nodes in the browser', () => {
+  const pack = (id: string, source: string, file = 'executor.js', extra = {}) =>
+    ({ definition: definition(id, extra), checked: definition(id, extra) as never, executor: { file, source }, uses: [], elsewhere: false })
+  const loader = async () => (await import('@/services/customNodes')).getCustomNodeLoader()
+
+  beforeEach(() => { vi.unstubAllGlobals(); kept.clear() })
+
+  it('are added, kept, and there again the next time, never trusted as LATCH’s own', async () => {
+    await start()
+    expect(names()).toEqual([])
+    await (await loader()).add(pack('mine', CODE, 'executor.js', { trust: 'core' }))
+    await (await loader()).add(pack('typed', 'export default (): object => ({ out: 2 })', 'executor.ts'))
+    expect(names()).toEqual(['mine', 'typed'])
+    setActivePinia(createPinia())
+    await start()
+    expect(names()).toEqual(['mine', 'typed'])
+    expect(useNodesStore().getDefinition('mine')!.trust).toBe('community')
+    expect(notices()).toEqual([])
+  })
+
+  it('one that will not load changes nothing, and says why', async () => {
+    await start()
+    await (await loader()).add(pack('mine', CODE))
+    const before = useNodesStore().getDefinition('mine')
+    await expect((await loader()).add(pack('mine', 'export default ('))).rejects.toThrow()
+    expect(useNodesStore().getDefinition('mine')).toBe(before)
+    expect(kept.get('mine')).toMatchObject({ code: CODE })
+  })
+
+  it("can't take the place of one of LATCH's own", async () => {
+    await start()
+    useNodesStore().register({ ...definition('constant'), platforms: ['web'] } as never)
+    await expect((await loader()).add(pack('constant', CODE))).rejects.toThrow("one of LATCH's own")
+    expect(kept.size).toBe(0)
+  })
+
+  it('a node of one that was removed keeps its settings and wires, and works again once it is back', async () => {
+    await start()
+    const { useFlowsStore } = await import('@/stores/flows')
+    const flows = useFlowsStore()
+    const io = { inputs: [{ id: 'in', type: 'number', label: 'In' }], name: 'Mine' }
+    await (await loader()).add(pack('mine', CODE, 'executor.js', io))
+    flows.createFlow('f')
+    const a = flows.addNode('mine', { x: 0, y: 0 }, { speed: 3 })!
+    const b = flows.addNode('mine', { x: 0, y: 0 }, { label: 'My name' })!
+    flows.addEdge(a.id, 'out', b.id, 'in')
+    const data = (id: string) => flows.activeFlow!.nodes.find((n) => n.id === id)!.data
+
+    await (await loader()).remove('mine')
+    expect(names()).toEqual([])
+    expect(data(a.id)).toMatchObject({ label: 'Unknown: mine', speed: 3, _unknownType: true, _dynamicInputs: [], _dynamicOutputs: [{ id: 'out' }] })
+    expect(data(b.id)).toMatchObject({ label: 'My name', _dynamicInputs: [{ id: 'in' }], _dynamicOutputs: [] })
+
+    await (await loader()).add(pack('mine', CODE, 'executor.js', io))
+    expect(data(a.id)).toEqual({ nodeType: 'mine', label: 'Mine', speed: 3 })
+    expect(data(b.id)).toEqual({ nodeType: 'mine', label: 'My name' })
+    expect(flows.activeFlow!.edges).toHaveLength(1)
+  })
 })

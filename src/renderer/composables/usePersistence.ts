@@ -1,5 +1,6 @@
 import { ref, watch } from 'vue'
 import { useFlowsStore, migrateStoredNode, type FlowState } from '@/stores/flows'
+import { asPlaceholder } from '@/services/flowDoc'
 import { savedVersion, versionToSave } from '@/services/nodeMigrations'
 import { useNodesStore } from '@/stores/nodes'
 import { useUIStore } from '@/stores/ui'
@@ -229,7 +230,11 @@ export function usePersistence() {
 
       return node
     })
-    const migratedNodes = typedNodes.map((node) => migrateStoredNode(node, getDef))
+    // A custom node may have gone since: its wires need ports to be on.
+    const migratedNodes = typedNodes.map((node) => {
+      const type = node.data?.nodeType
+      return typeof type !== 'string' || getDef(type) ? migrateStoredNode(node, getDef) : asPlaceholder(node, persisted.edges)
+    })
 
     return {
       id: persisted.id,

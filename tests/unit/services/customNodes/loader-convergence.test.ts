@@ -51,14 +51,21 @@ describe('validateSpecExtras', () => {
   })
 })
 
-describe('CustomNodeLoader convergence on defineNode', () => {
-  beforeEach(() => {
-    setActivePinia(createPinia())
-  })
+vi.mock('@/services/database', async (original) => ({
+  ...await original<object>(),
+  customNodeStorage: { ids: async () => [], save: async () => {} },
+}))
 
-  it('routes a models-declaring custom node through defineNode → derived standardized outputs', () => {
-    const loader = getCustomNodeLoader()
-    loader.loadFromCode(JSON.stringify(baseDef({ models: [{ task: 'object-detection' }] })), CODE)
+describe('CustomNodeLoader convergence on defineNode', () => {
+  beforeEach(async () => {
+    setActivePinia(createPinia())
+    await getCustomNodeLoader().initialize()
+  })
+  const add = (definition: { id: string }) =>
+    getCustomNodeLoader().add({ definition, checked: definition as never, executor: { file: 'executor.js', source: CODE }, uses: [], elsewhere: false })
+
+  it('routes a models-declaring custom node through defineNode → derived standardized outputs', async () => {
+    await add(baseDef({ models: [{ task: 'object-detection' }] }))
 
     const def = useNodesStore().getDefinition('user-thing')
     expect(def).toBeTruthy()
@@ -70,25 +77,23 @@ describe('CustomNodeLoader convergence on defineNode', () => {
     expect(def!.trust).toBe('community')
   })
 
-  it('leaves a plain custom node (no spec extras) behaviorally unchanged', () => {
-    const loader = getCustomNodeLoader()
-    loader.loadFromCode(JSON.stringify(baseDef()), CODE)
+  it('leaves a plain custom node (no spec extras) behaviorally unchanged', async () => {
+    await add(baseDef())
 
     const def = useNodesStore().getDefinition('user-thing')
     expect(def!.outputs.map((p) => p.id)).toEqual(['out']) // no derived outputs appended
     expect(def!.trust).toBe('community')
   })
 
-  it('threads the deferred hint into engine.registerExecutor (the load-bearing wiring)', () => {
+  it('threads the deferred hint into engine.registerExecutor (the load-bearing wiring)', async () => {
     const spy = vi.spyOn(getExecutionEngine(), 'registerExecutor')
-    const loader = getCustomNodeLoader()
 
     // an old file that still declares pure loads, and pure is dropped
-    loader.loadFromCode(JSON.stringify(baseDef({ pure: true, deferred: true })), CODE)
+    await add(baseDef({ pure: true, deferred: true }))
     expect(spy).toHaveBeenLastCalledWith('user-thing', expect.any(Function), { deferred: true })
 
     // a plain node doesn't opt in (falsy → the engine clears any prior opt-in)
-    loader.loadFromCode(JSON.stringify(baseDef()), CODE)
+    await add(baseDef())
     expect(spy).toHaveBeenLastCalledWith('user-thing', expect.any(Function), { deferred: undefined })
 
     spy.mockRestore()

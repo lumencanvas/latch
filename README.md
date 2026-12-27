@@ -287,7 +287,8 @@ Browse them all, with ports, controls and tips, in the [node reference](docs/nod
 
 ## Custom Nodes
 
-The desktop app loads nodes you write yourself, with no build step, and again each time you save:
+LATCH takes nodes you write yourself, with no build step. The desktop app loads them from a folder, and
+again each time you save. In the browser, drop the node's folder on **Custom nodes…** in the sidebar.
 
 ```
 custom-nodes/
@@ -296,7 +297,7 @@ custom-nodes/
     └── executor.js        # What it does each frame (or executor.ts, or executor.wasm from Rust)
 ```
 
-[Your own nodes](docs/guide/custom-nodes.md) has the folder's place on each system and a first node to copy.
+[Your own nodes](docs/guide/custom-nodes.md) has a first node to copy, and where it goes.
 
 ---
 

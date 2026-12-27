@@ -83,6 +83,18 @@ export interface StoredValue {
   updatedAt: Date
 }
 
+/** A custom node added in the browser app: its two files, as they load. The desktop app has a folder. */
+export interface StoredNode {
+  /** The definition's own id. */
+  id: string
+  definition: unknown
+  /** The executor, as JavaScript (a TypeScript one with its types taken off)… */
+  code?: string
+  /** …or as WebAssembly. */
+  wasm?: Uint8Array
+  addedAt: Date
+}
+
 /**
  * Dexie database class for Latch
  */
@@ -91,6 +103,7 @@ class LatchDatabase extends Dexie {
   settings!: Table<AppSettings, string>
   assets!: Table<Asset, string>
   store!: Table<StoredValue, string>
+  customNodes!: Table<StoredNode, string>
 
   constructor() {
     // 'latch' in the editor; a database of the flow's own in the player (services/storageScope.ts).
@@ -116,6 +129,9 @@ class LatchDatabase extends Dexie {
       assets: 'id, name, type, mimeType, createdAt, updatedAt, *tags',
       store: 'id, scope, updatedAt',
     })
+
+    // Version 4 - custom nodes added in the browser (additive; a version lists only what it changes)
+    this.version(4).stores({ customNodes: 'id' })
   }
 }
 
@@ -198,6 +214,14 @@ export const settingsStorage = {
       aiUseBrowserCache: true,
     }
   },
+}
+
+/** The custom nodes added in this browser. */
+export const customNodeStorage = {
+  ids: (): Promise<string[]> => db.customNodes.toCollection().primaryKeys(),
+  get: (id: string): Promise<StoredNode | undefined> => db.customNodes.get(id),
+  save: (node: StoredNode): Promise<string> => db.customNodes.put(node),
+  delete: (id: string): Promise<void> => db.customNodes.delete(id),
 }
 
 /**

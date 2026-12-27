@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** The sidebar's Nodes tab: every node there is to add, by category, with a search. */
-import { Download, Search } from '@lucide/vue'
+import { Download, Puzzle, Search } from '@lucide/vue'
 import FlowPreview from '@/components/preview/FlowPreview.vue'
 import { usePaletteDrag, type PaletteEntry } from '@/composables/usePaletteDrag'
 import { usePaletteSections, type PaletteSectionData } from '@/composables/usePaletteSections'
@@ -130,6 +130,13 @@ const previewColor = (type: string) => nodeTypeColor(type, (t) => nodes.getDefin
       >
         No nodes found
       </div>
+      <button
+        type="button"
+        class="own-nodes"
+        @click="ui.customNodesOpen = true"
+      >
+        <Puzzle :size="14" /> Custom nodes…
+      </button>
     </div>
 
     <Teleport to="body">
@@ -196,6 +203,25 @@ const previewColor = (type: string) => nodeTypeColor(type, (t) => nodes.getDefin
 .node-list {
   flex: 1;
   overflow-y: auto;
+}
+
+.own-nodes {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-3);
+  border: none;
+  background: none;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  color: var(--color-neutral-500);
+  cursor: pointer;
+}
+
+.own-nodes:hover {
+  background: var(--color-neutral-50);
+  color: var(--color-neutral-800);
 }
 
 .ai-load-btn {

@@ -216,6 +216,12 @@ function customNodesDir(): string {
 
 handleTrusted('customNodes:getPath', () => customNodesDir())
 
+// Show the folder in the system's file manager. What went wrong, or '' .
+handleTrusted('customNodes:openFolder', async () => {
+  await mkdir(customNodesDir(), { recursive: true })
+  return shell.openPath(customNodesDir())
+})
+
 // Scan custom-nodes directory for node packages
 handleTrusted('customNodes:scanDirectory', async () => {
   const customNodesPath = customNodesDir()

@@ -74,6 +74,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Custom Nodes API
   customNodes: {
     getPath: () => ipcRenderer.invoke('customNodes:getPath'),
+    openFolder: () => ipcRenderer.invoke('customNodes:openFolder'),
     scanDirectory: () => ipcRenderer.invoke('customNodes:scanDirectory'),
     readDefinition: (packageName: string) => ipcRenderer.invoke('customNodes:readDefinition', packageName),
     readExecutor: (packageName: string) => ipcRenderer.invoke('customNodes:readExecutor', packageName),
@@ -179,6 +180,8 @@ declare global {
       openExternal: (url: string) => Promise<void>
       customNodes: {
         getPath: () => Promise<string>
+        /** Resolves to what went wrong, or ''. */
+        openFolder: () => Promise<string>
         scanDirectory: () => Promise<{ success: boolean; packages: string[]; error?: string }>
         readDefinition: (packageName: string) => Promise<{ success: boolean; definition?: unknown; error?: string }>
         readExecutor: (packageName: string) => Promise<{ success: boolean; code?: string; wasm?: Uint8Array; error?: string }>

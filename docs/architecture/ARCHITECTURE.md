@@ -71,6 +71,11 @@ TypeScript engine, for a type set to run in TypeScript, or when the core couldn'
 TypeScript tests record keep the two the same. A new node, and any custom one, has its executor in its
 `node.ts` and runs in the page beside the Rust ones.
 
+**Custom nodes** (`services/customNodes/`) come from a `NodeSource`: the desktop app's folder (`local`:
+the person's own), or what was added in this browser (`community`: shown, with its code and what it
+declares, and accepted, before any of it runs). The loader makes either the same `defineNode` spec a
+built-in is. When one comes or goes, `flows.nodeTypeChanged` turns its nodes into it, or into placeholders.
+
 ---
 
 ## 1. Node registry — auto-discovery by glob (no central edits)

@@ -21,6 +21,7 @@ import ConnectionManagerModal from './components/connections/ConnectionManagerMo
 import NodeExplorerModal from './components/modals/NodeExplorerModal.vue'
 import BluetoothDeviceManagerModal from './components/modals/BluetoothDeviceManagerModal.vue'
 import HelpModal from './components/modals/HelpModal.vue'
+import CustomNodes from './components/customNodes/CustomNodes.vue'
 import ImportTrustModal from './components/modals/ImportTrustModal.vue'
 import ExportSecretsModal from './components/modals/ExportSecretsModal.vue'
 import AgentConsentModal from './components/agent/AgentConsentModal.vue'
@@ -311,6 +312,7 @@ onUnmounted(() => {
       <NodeExplorerModal />
       <BluetoothDeviceManagerModal />
       <HelpModal />
+      <CustomNodes />
       <ImportTrustModal />
       <ExportSecretsModal />
       <AgentConsentModal />

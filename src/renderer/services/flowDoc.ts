@@ -50,6 +50,27 @@ const DYNAMIC_PORT_KEYS = new Set(['_dynamicInputs', '_dynamicOutputs', '_dynami
 type DynPort = { id: string; type: string; label: string }
 
 /**
+ * A node of a type that isn't here, as it's shown until it is: named after its type, with the ports
+ * its wires are on, so they stay attached. Its settings are kept. `migrateStoredNode` turns it back.
+ */
+export function asPlaceholder<N extends Node>(node: N, edges: Edge[], name?: string): N {
+  const { nodeType, label } = node.data ?? {}
+  const ports = (handles: (string | null | undefined)[]): DynPort[] =>
+    [...new Set(handles)].filter((h): h is string => !!h).map((id) => ({ id, type: 'any', label: id }))
+  return {
+    ...node,
+    data: {
+      ...node.data,
+      label: label && label !== name ? label : `Unknown: ${nodeType}`,
+      _unknownType: true,
+      _savedVersion: savedVersion(node.data?._savedVersion ?? (node as { nodeVersion?: unknown }).nodeVersion),
+      _dynamicInputs: ports(edges.filter((e) => e.target === node.id).map((e) => e.targetHandle)),
+      _dynamicOutputs: ports(edges.filter((e) => e.source === node.id).map((e) => e.sourceHandle)),
+    },
+  }
+}
+
+/**
  * Subflow node parameters (SUBFLOW_REBUILD_SPEC phase 6): a control on the instance for each
  * Number, String or Boolean input port, keyed by the port's id, so each instance can set its own
  * value when the port isn't wired (wire, then this, then the subflow's Default: expandGraph.ts).
@@ -241,28 +262,8 @@ export function docToFlowState(doc: fileFormat.LatchFlowDoc, getDef: GetDef): Do
   const { doc: migrated, migratedCount } = fileFormat.migrateDocumentNodes(doc, resolver)
 
   const droppedSet = new Set(validation.droppedEdgeIds)
-  const unknownSet = new Set(validation.unknownNodeIds)
 
-  // Derive placeholder ports for unknown nodes from the edges that touch them.
-  const inPorts = new Map<string, Map<string, DynPort>>()
-  const outPorts = new Map<string, Map<string, DynPort>>()
-  if (unknownSet.size) {
-    for (const e of migrated.flow.edges) {
-      if (droppedSet.has(e.id)) continue
-      const f = fileFormat.parseEndpoint(e.from)
-      const t = fileFormat.parseEndpoint(e.to)
-      if (unknownSet.has(f.node) && f.port) {
-        if (!outPorts.has(f.node)) outPorts.set(f.node, new Map())
-        outPorts.get(f.node)!.set(f.port, { id: f.port, type: 'any', label: f.port })
-      }
-      if (unknownSet.has(t.node) && t.port) {
-        if (!inPorts.has(t.node)) inPorts.set(t.node, new Map())
-        inPorts.get(t.node)!.set(t.port, { id: t.port, type: 'any', label: t.port })
-      }
-    }
-  }
-
-  const nodes: Node[] = migrated.flow.nodes.map((nr) => {
+  const records: Node[] = migrated.flow.nodes.map((nr) => {
     const def = getDef(nr.type)
     const ln = doc.layout.nodes[nr.id] ?? { x: 0, y: 0 }
     // Reserved keys (nodeType/label/definition/_unknownType) are never taken from a file's
@@ -272,16 +273,11 @@ export function docToFlowState(doc: fileFormat.LatchFlowDoc, getDef: GetDef): Do
     for (const [k, v] of Object.entries(nr.controls ?? {})) {
       if (!RESERVED_DATA_KEYS.has(k)) data[k] = v
     }
-    data.label = ln.label ?? def?.name ?? `Unknown: ${nr.type}`
+    data.label = ln.label ?? def?.name
     // Data from a newer LATCH (not migrated here), or whose migrate() failed (fileFormat keeps it as
     // saved): keep its version for the next save, so it isn't stamped current unmigrated.
-    if (def && savedVersion(nr.version) !== currentNodeVersion(nr.type)) data._savedVersion = savedVersion(nr.version)
-    if (!def) {
-      data._unknownType = true
-      data._savedVersion = savedVersion(nr.version)
-      data._dynamicInputs = [...(inPorts.get(nr.id)?.values() ?? [])]
-      data._dynamicOutputs = [...(outPorts.get(nr.id)?.values() ?? [])]
-    }
+    // A type that isn't here keeps its version for when it is.
+    if (!def || savedVersion(nr.version) !== currentNodeVersion(nr.type)) data._savedVersion = savedVersion(nr.version)
     const node: Node = { id: nr.id, type: resolveVueFlowType(nr.type), position: { x: ln.x, y: ln.y }, data }
     if (ln.w !== undefined || ln.h !== undefined) {
       (node as { dimensions?: { width: number; height: number } }).dimensions = { width: ln.w ?? 0, height: ln.h ?? 0 }
@@ -296,6 +292,7 @@ export function docToFlowState(doc: fileFormat.LatchFlowDoc, getDef: GetDef): Do
       const t = fileFormat.parseEndpoint(e.to)
       return { id: e.id, source: f.node, sourceHandle: f.port || undefined, target: t.node, targetHandle: t.port || undefined } as Edge
     })
+  const nodes = records.map((n) => (isKnownType(n.data.nodeType) ? n : asPlaceholder(n, edges)))
 
   const now = new Date()
   const flow: FlowState = {

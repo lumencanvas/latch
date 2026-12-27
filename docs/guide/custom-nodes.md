@@ -1,14 +1,16 @@
 # Your own nodes
 
-The desktop app takes nodes you write yourself. Each one is a folder with two files: what the node is,
-and what it does. They load when LATCH starts, and again each time you save.
-
-They need no build step and no copy of LATCH's code. To add a node to LATCH itself, see
+LATCH takes nodes you write yourself. Each one is a folder with two files: what the node is, and what it
+does. They need no build step and no copy of LATCH's code. To add a node to LATCH itself, see
 [Write a node](../nodes/contributing.md).
 
-## Where they go
+**Custom nodes…**, under the list of nodes in the sidebar, shows the ones you have, and is where they
+come in.
 
-In a folder called `custom-nodes`, which LATCH makes the first time it starts:
+## In the desktop app
+
+They go in a folder called `custom-nodes`. **Custom nodes…** opens it. LATCH loads what's there when it
+starts, and a node again each time you save it.
 
 | System | Folder |
 |---|---|
@@ -16,7 +18,14 @@ In a folder called `custom-nodes`, which LATCH makes the first time it starts:
 | Windows | `%APPDATA%\latch\custom-nodes` |
 | Linux | `~/.config/latch/custom-nodes` |
 
-The browser app has no such folder, so it can't use them yet.
+## In the browser
+
+Drop the node's folder on **Custom nodes…**, or choose it there. A `.zip` of the folder works too, and so
+do the two files by themselves. LATCH shows you the code and what the node says it will use, and adds it
+once you say so.
+
+It's kept in that browser. After you change its files, add it again: it takes the place of the old one, and
+the nodes you have placed go on with the new code.
 
 ## A first node
 
@@ -33,7 +42,7 @@ This one follows a number slowly, so a jump becomes a glide. Make a folder `my-s
   "description": "Follows a number slowly",
   "icon": "activity",
   "category": "math",
-  "platforms": ["electron"],
+  "platforms": ["web", "electron"],
   "inputs": [{ "id": "value", "type": "number", "label": "Value" }],
   "outputs": [{ "id": "result", "type": "number", "label": "Result" }],
   "controls": [
@@ -61,7 +70,7 @@ export default function (ctx) {
 }
 ```
 
-Save both and **My Smooth** is in the node library, under Math. `"performance": {}` gives it a tile on the
+Save both (and in the browser, add the folder), and **My Smooth** is in the node library, under Math. `"performance": {}` gives it a tile on the
 Control Panel; leave it out if you don't want one.
 
 ## What the code gets
@@ -115,9 +124,13 @@ latch run flow.latch --nodes path/to/custom-nodes
 Outside the editor there's no web page around your code, so `fetch`, `setTimeout` and `document` aren't
 there. The wired-in inputs are the way in for anything from outside: an HTTP Request node, for instance.
 
+A flow with a custom node doesn't carry the node. Give people its folder too. Until they add it, the
+node shows as **Unknown**, with its wires and settings kept.
+
 ## Be careful with other people's
 
-A custom node's code can do anything LATCH can. Only use one you wrote, or have read.
+A custom node's code can do anything LATCH can: read your flows, use your devices, send things over the
+network. Only use one you wrote, or have read. One in WebAssembly (`executor.wasm`) can't do any of that.
 
 ## All a definition can say
 
