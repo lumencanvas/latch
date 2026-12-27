@@ -30,7 +30,8 @@ LumenCanvas protocol).
 
 - `src/renderer/registry/<category>/<id>/node.ts` — one node's **declaration**: definition, buttons
   (`actions`), `migrate`, with `node.test.ts` and `node.vectors.ts` beside it. A new or custom node
-  has its executor here too. Scaffold: `npm run new-node -- <cat> <id>`.
+  has its executor here too. Its `performance` declares a Control Panel tile, drawn by a
+  `PanelTile.vue` beside it or from its controls. Scaffold: `npm run new-node -- <cat> <id>`.
 - `packages/engine-ts/` — the built-ins' **TypeScript executors** (`src/nodes/<category>/<id>.ts`),
   a chunk the app fetches only when it runs one. Its README says what goes where. Only
   `engine/tsNodes.ts` and tests import it.

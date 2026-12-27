@@ -6,6 +6,33 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-27 (night): tiles in their nodes, map mode, and engines that import no store (branch `rust-rework`)
+
+- **An engine is handed the app it runs in** (`engine/app.ts`: the flows, the metrics, the definitions) and
+  imports no store. ESLint holds it to that. The app's is `stores/engineApp.ts`, and `services/engine.ts`
+  keeps the page's one engine. What a node is has its own file, `engine/nodeDefinition.ts`;
+  `@/stores/nodes` still gives the types. In a test: `new ExecutionEngine(engineApp())`.
+- **Each Control Panel tile is in its node's folder.** The node's `performance` declares its size, place,
+  colour and what it sets; a built-in that draws its own has a `PanelTile.vue` there. Six tables by type
+  name are gone, and `panel-tiles.test.ts` fails when a tile sets a control its node doesn't have.
+  `NODE_SPEC.md` has a section on it. A phone is sent what a tile `shows` for built-ins alone: a custom
+  node could name its key there.
+- **Map**, on the panel's bar, maps one control after another to a MIDI controller or keys.
+- **On the panel:** a finger drags a number sideways, a mapped tile says what plays it, and a tile's name
+  can be typed over with the mouse in Edit Layout (#61).
+- **One desktop copy per profile** (#60): a second one showed an empty library.
+- **Webcam and Webcam Snapshot on the core** follow a phone that's turned. They kept the size the camera
+  had when it opened.
+- Merged to `main` and back here: #59 (the panel's dead store code), #60, #61.
+- **Checked in Chrome:** a flow with all 15 kinds of tile, each worked by hand while it played; both engines
+  at 60 fps; map mode with a pretend MIDI device and with a key. The phone's page is 162 KB gzipped.
+- **Not checked:** map mode with a real controller; a finger on a real touch screen; the one-copy lock on
+  Windows and Linux.
+- **If Windows ever gets an installer** (releases are a zip): LATCH must handle Squirrel's
+  `--squirrel-install`, `-updated`, `-uninstall` and `-obsolete`. Electron says it's Squirrel-aware, so
+  Squirrel makes no shortcuts itself and starts extra copies.
+- **CI:** a mac-arm64 job cancelled after 15 minutes with no steps never got a runner. Run it again.
+
 ## 2026-12-27 (late): the Control Panel from a phone (branch `rust-rework`)
 
 - **Phone Remote**: **Phone** on the panel's bar shows a QR code; a phone that opens it asks to join with a
