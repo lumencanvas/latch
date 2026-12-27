@@ -5,6 +5,7 @@ import type { NodeProps } from '@vue-flow/core'
 import { GripHorizontal } from '@lucide/vue'
 import { dataTypeMeta } from '@/stores/nodes'
 import { useFlowsStore } from '@/stores/flows'
+import { clearAfterAFrame } from '@/services/input/notePulse'
 import PianoKeyboard from '@/components/controls/PianoKeyboard.vue'
 
 const props = defineProps<NodeProps>()
@@ -59,9 +60,7 @@ function handleNoteOn(note: number, velocity: number) {
     gate: true,
     noteOn: true,
   })
-  setTimeout(() => {
-    flowsStore.updateNodeData(props.id, { noteOn: false })
-  }, 50)
+  clearAfterAFrame(props.id, () => flowsStore.updateNodeData(props.id, { noteOn: false }))
 }
 
 function handleNoteOff(note: number) {
