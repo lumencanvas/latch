@@ -310,6 +310,7 @@ What the slices settle:
   - the first download: Monaco, over 1 MB of it, loads when a code editor opens since #55. What's left to
     look at: the node definitions with their help text, and three.js.
   - 55 MB of ONNX Runtime that nothing loaded is out of both builds, and the desktop page is minified.
+    10 MB of Monaco's scripts are out too (2026-12-27).
 - **Structure:**
   - done 2026-12-27: an engine is handed the app it runs in (`engine/app.ts`) and imports no store; what a
     node is, is in `engine/nodeDefinition.ts`; the page's one engine is in `services/engine.ts`. The Control
@@ -317,10 +318,12 @@ What the slices settle:
   - split the big Vue files: Local AI Models, the Properties panel, `BaseNode`, `ControlPanelView`,
     `AppSidebar`, `EditorView`, the Bluetooth manager, the flow tabs, and the template, shader, function and
     connection editors are done (2026-12-27). Every dialog is on `DialogFrame` and every menu on `PopupMenu`.
-    The next biggest are `AppHeader` (761) and `NodeExplorer` (741);
+    The header, the runtime status and the node explorer too. The next biggest are `ControlRenderer` (734),
+    `TrackListEditor` (726) and `AgentAccessMenu` (693);
   - unused files and exports: done 2026-12-27, and `unreached-files.test.ts` keeps the files so.
-- **Custom nodes:** finished on the desktop 2026-12-27 (`docs/guide/custom-nodes.md`). Next, in the browser
-  app: a way to add one, and a prompt to approve one that someone else wrote.
+- **Custom nodes:** finished on the desktop and in the browser app 2026-12-27 (`docs/guide/custom-nodes.md`).
+  In the browser, a person sees the code and what it uses before any of it runs. Possible next: a linked
+  folder in Chrome, read again on each save.
 - **Connection passwords** are saved as plain text with the flow. On the desktop, `safeStorage` could
   encrypt them.
 - **Remaining native work:**

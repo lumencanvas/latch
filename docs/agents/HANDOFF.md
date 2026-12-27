@@ -6,6 +6,39 @@ and what's open. The dated audits are beside this file; the ones from before Dec
 
 ---
 
+## 2026-12-27 (late): custom nodes in the browser, search, the header, and node faces (branch `rust-rework`)
+
+**Use these for anything new.**
+
+| For | Use |
+|---|---|
+| asking the editor for something from another view | an ask in `stores/ui.ts` that calls `ui.showEditor()` |
+| finding things by what was typed | `utils/search.ts`: every word has to be there, in any order |
+| a node's ports, on a face of its own | `nodes/NodePorts.vue` |
+| a node's name in its header | `nodes/NodeTitle.vue` with `nodeTitle` (`nodes/nodeFace.ts`) |
+| play, pause and stop buttons | `useExecutionControls` |
+| Monaco | `services/monaco/editor.ts`, only through `MonacoEditor.vue`, or lazily |
+
+- **Custom nodes in the browser app**: Custom nodes… under the node palette. It shows the code and what the
+  node says it uses, and none of it runs before it's accepted. They're kept in IndexedDB. TypeScript works
+  (the compiler, 3.5 MB, is fetched only for a `.ts`), and so does a Rust node built to wasm. A missing or removed
+  one leaves a placeholder that keeps its wires, and comes back when it's added again.
+- **From the Control Panel**, adding a node, inserting an example, Flows and All mappings did nothing. They
+  bring the editor to the front now.
+- **Search** took any letters in order: "lfo" found 137 nodes, and "web socket" none.
+- **The header, the runtime status and the node explorer are split.** Shortcuts no longer act behind a
+  dialog (Backspace deleted the node under it), and Cmd+S saves.
+- **Node faces**: Function wrote its port names over its code, and a renamed Knob still said Knob. All faces
+  use the shared ports and title now.
+- **Graph is at data version 2.** It drew three points when none were set but plotted only the first. A
+  version needs three things: `migrate` in `node.ts`, the same in Rust, and cases in
+  `tests/unit/docs/nativeDefs.test.ts` (`npm run docs:native`). Then `npm run docs:llm`, and
+  `npm run build:core` for the page's core. Without the Rust one, the core refuses old flows with that node.
+- **Monaco** came with eighty languages and four checkers whose workers never started. The web build's
+  scripts went from 61 MB to 51.
+- **Not checked:** the custom nodes dialog on the desktop, at phone width, and with a real folder dropped on
+  it; the model prompt and loading pill live.
+
 ## 2026-12-27 (evening): one dialog, one menu, and edits that aren't lost (branch `rust-rework`)
 
 **Use these for anything new.** Every dialog and menu in the app is on them now.
