@@ -342,11 +342,13 @@ function firstDiff(a: unknown, b: unknown, at = ''): string | null {
   return `${at}: ${JSON.stringify(a)?.slice(0, 160)} → ${JSON.stringify(b)?.slice(0, 160)}`
 }
 /**
- * Flows whose changes land a frame later on the core (new splats, in the description taken between
- * frames): a frame may differ where the next one is the recording's again. Their three.js objects
- * are numbered by frame, since the recording numbered them in the order it first saw them.
+ * Flows where something lands a frame later on the core, and how many frames in a row may differ for
+ * it, the next being the recording's again: new splats, in the description taken between frames, one;
+ * Boxy's card, whose address and bytes are asked for a frame apart, two (its Done pulse is late too).
+ * Their three.js objects are numbered by frame, since the recording numbered them in the order it
+ * first saw them.
  */
-const LANDS_LATER = new Set(['splats'])
+const LANDS_LATER: Record<string, number> = { splats: 1, 'gallery-splat-galaxy': 1, 'gallery-talk-with-boxy': 2 }
 function numberedByFrame<T>(outputs: T): T {
   const ids = new Map<number, number>()
   return JSON.parse(JSON.stringify(outputs), (k, v) => {
@@ -533,8 +535,8 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
     if (hybrid && !fs.existsSync(recordedFile)) throw new Error(`${name}: no recording at ${recordedFile} (record with LATCH_VECTORS)`)
     const recording = hybrid ? (JSON.parse(fs.readFileSync(recordedFile, 'utf8')) as FlowVectorFile) : null
     const mismatches: string[] = []
-    /** What differed in the last frame, for a flow whose changes may land a frame later. */
-    let landing: string[] = []
+    /** What differed in the frames up to this one, each of them, while something may still be landing. */
+    let landing: string[][] = []
     setActivePinia(createPinia())
     const store = useNodesStore()
     for (const d of allNodes) store.register(d)
@@ -784,7 +786,7 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
         }
         if (recording) {
           const want = recording.frames[f]
-          const late = LANDS_LATER.has(name)
+          const late = LANDS_LATER[name] ?? 0
           const [mine, theirs] = late ? [numberedByFrame(outputs), numberedByFrame(want?.outputs ?? {})] : [outputs, want?.outputs ?? {}]
           const differ: string[] = []
           for (const id of recorded) {
@@ -795,11 +797,9 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
             if (diff) differ.push(`frame ${f} ${id} (${flow.nodes.find((n) => n.id === id)?.data?.nodeType ?? 'inner'}) ${diff}`)
             else if (!sameWithin(want?.errors?.[id] ?? null, errors[id] ?? null)) differ.push(`frame ${f} ${id}: error ${want?.errors?.[id]} → ${errors[id]}`)
           }
-          if (differ.length && late && !landing.length) landing = differ
-          else {
-            if (differ.length) mismatches.push(...landing, ...differ)
-            landing = []
-          }
+          if (differ.length) landing.push(differ)
+          if (landing.length > late) mismatches.push(...landing.flat())
+          if (!differ.length || landing.length > late) landing = []
           if (draws.length !== (want?.random?.length ?? 0)) mismatches.push(`frame ${f}: ${want?.random?.length ?? 0} draws → ${draws.length}`)
           continue
         }
@@ -814,7 +814,7 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
         storeSettledRecorded = settled
       }
       if (recording) {
-        mismatches.push(...landing)
+        mismatches.push(...landing.flat())
         if (mismatches.length) throw new Error(`${name} on the Rust core differs from its recording:\n${mismatches.join('\n')}`)
         // A core that gave up mid-run hands the flow back to the TypeScript engine, which would
         // then pass by matching itself.

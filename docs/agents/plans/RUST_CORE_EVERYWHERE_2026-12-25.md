@@ -231,6 +231,7 @@ nothing.
 | MIDI File Recorder, DMX Out | 6, 9 | Extra readings of the clock; one port's close and the listing in the other order |
 | BLE Characteristic | 1 | A value read in the frame of a write shows that frame, not the next |
 | Gaussian Splat | 10 | New splats land a frame later, in the description taken between frames |
+| Character Chat | flow only | A card from the asset library lands two frames after it's asked for, not one: its address, then its bytes |
 | Avatar | 1 | The first case only: the avatar library was still loading when it was recorded |
 | CLASP Video Send | 1 | The page remembers whether the browser encodes a format and doesn't ask twice |
 | Emulator | 2 | At Stop the game is torn down before its sound is let go of; the app's own lifecycle does the first |
@@ -292,6 +293,9 @@ make every merge a conflict.
   - three-0.187.0 fetched by hash;
   - `llms-full.txt` generated;
   - `docs/agents` archived older than a month.
+  - the first download: 2.46 MB gzipped on 2026-12-26, over 1 MB of it Monaco, which the Function
+    node's face and the two editor windows import statically. Load it when one opens (a PR to `main`,
+    where it's the same).
 - **Structure:**
   - inject the stores into the engine, and move `NodeDefinition` to `engine/types.ts`;
   - split the big Vue files;
