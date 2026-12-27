@@ -17,6 +17,7 @@ import { registerPowerIpc } from './power'
 import { registerUpdatesIpc, startUpdates } from './updates'
 import { attachKiosk, registerKioskIpc } from './kiosk'
 import { registerDevicesIpc } from './devices'
+import { isOnlyCopy } from './oneCopy'
 
 let mainWindow: BrowserWindow | null = null
 let customNodesWatcher: FSWatcher | null = null
@@ -81,7 +82,11 @@ function createWindow(): void {
 }
 
 // App lifecycle
+const onlyCopy = isOnlyCopy({ window: () => mainWindow, open: createWindow })
+
 app.whenReady().then(async () => {
+  if (!onlyCopy) return // quitting
+
   // Set app user model id for Windows
   electronApp.setAppUserModelId('com.lumencanvas.latch')
 
