@@ -24,6 +24,10 @@ import type { AgentStep } from '@/services/agent/agentRun'
 import { press } from '@/engine/nodePresses'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
 
+// Its runs are real ones, with the app's tools, which a replay has no host for: the scripted stories
+// (node.vectors.ts) are what the native replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
+
 const plan = (say: string, steps: string[][], done = false) => JSON.stringify({ think: '', say, do: steps, done })
 
 let asked: ConsentRequest[] = []

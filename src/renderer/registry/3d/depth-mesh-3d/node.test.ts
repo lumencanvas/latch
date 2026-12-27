@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import { createPinia, setActivePinia } from 'pinia'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
 import { runNodeAction } from '@/engine/nodeActions'
+import { pendingPresses } from '@/engine/nodePresses'
 import { isLive } from '../liveObjects'
 import { cloudFrame, cloudUvs, pointColors, readDepth, reliefUvs, sizeText } from './build'
 
@@ -192,6 +193,7 @@ describe('Depth to 3D', () => {
     expect(await runNodeAction('depth-mesh-3d', 'export', 'dm1', { mode: 'relief' })).toMatch(
       /play the flow/
     )
+    expect(pendingPresses('dm1')).toEqual([]) // or the core would save a file at the next Play
     await frame({ depth: disc() }, { mode: 'relief', cells: 30 })
     await flush()
     const msg = await runNodeAction('depth-mesh-3d', 'export', 'dm1', { mode: 'relief' })

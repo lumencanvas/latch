@@ -558,10 +558,13 @@ function exportShape(nodeId: string, controls?: Readonly<Record<string, unknown>
   const st = depthMeshStates.get(nodeId)
   const core = depthMeshCore.get()
   if (!st || !core) {
-    // Where the node runs in Rust the shape is there: it saves the file in its next frame.
-    press(nodeId, 'export')
-    return import('@/stores/runtime').then(({ useRuntimeStore }) =>
-      useRuntimeStore().isRunning ? 'Exporting…' : 'Nothing to export yet: play the flow')
+    // Where the node runs in Rust the shape is there: it saves the file in its next frame. Not a
+    // press while stopped, which the next Play would act on.
+    return import('@/stores/runtime').then(({ useRuntimeStore }) => {
+      if (!useRuntimeStore().isRunning) return 'Nothing to export yet: play the flow'
+      press(nodeId, 'export')
+      return 'Exporting…'
+    })
   }
   const relief = (controls?.mode ?? 'cloud') === 'relief'
   if (relief) {
