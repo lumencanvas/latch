@@ -7,6 +7,7 @@
  * and is freed only when its node is deleted.
  */
 import type * as THREE from 'three'
+import { defineLifecycle } from '@/engine/nodeState'
 import { getThreeShaderRenderer } from '@/services/visual/ThreeShaderRenderer'
 
 export interface OutputSurface {
@@ -132,3 +133,5 @@ export function gcOutputSurfaces(validNodeIds: Set<string>): void {
     if (!validNodeIds.has(id)) disposeOutputSurface(id)
   }
 }
+
+defineLifecycle({ label: 'output-surface', gc: gcOutputSurfaces })

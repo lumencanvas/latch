@@ -3,8 +3,8 @@ import type { NodeDefinition } from '@/stores/nodes'
 import * as THREE from 'three'
 import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
 import { getThreeShaderRenderer } from '@/services/visual/ThreeShaderRenderer'
-import { gcOutputSurfaces, updateOutputSurface } from '@/services/output/surface'
-import { defineLifecycle, defineNodeState } from '@/engine/nodeState'
+import { updateOutputSurface } from '@/services/output/surface'
+import { defineNodeState } from '@/engine/nodeState'
 import { holdScreenAwake } from '@/services/output/wakeLock'
 import { canvasTextureCache } from '../../visual/shared'
 
@@ -94,8 +94,5 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   updateOutputSurface(ctx.nodeId, outputTexture)
   return outputs
 }
-
-// Surfaces keep their last frame through Stop; free them when their node is deleted.
-defineLifecycle({ label: 'output-surface', gc: gcOutputSurfaces })
 
 export default defineNode({ definition, executor })

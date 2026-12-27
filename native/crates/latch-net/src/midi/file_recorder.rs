@@ -84,7 +84,8 @@ pub struct MidiFileRecorder {
     /// The take Stop ended this frame, written after it.
     written: Option<Written>,
     adding: Vec<Adding>,
-    last_name: String,
+    /// The last take written, for Save: its name and its bytes.
+    last: Option<(String, Vec<u8>)>,
     done_next: bool,
     status: String,
     /// The wired note held through Gate, if any.
@@ -106,7 +107,7 @@ impl Default for MidiFileRecorder {
             take: None,
             written: None,
             adding: Vec::new(),
-            last_name: String::new(),
+            last: None,
             done_next: false,
             status: "ready".into(),
             gate_note: None,
@@ -157,7 +158,7 @@ impl MidiFileRecorder {
             Ok(b) => b,
             Err(e) => return self.failed(&e),
         };
-        self.last_name = w.name.clone();
+        self.last = Some((w.name.clone(), bytes.clone()));
         let mut done = Vec::new();
         if w.settings.auto_download {
             if let Some(n) = net.as_deref_mut() {
@@ -245,11 +246,12 @@ impl Node for MidiFileRecorder {
 
         let record_in = is_high(ctx.inputs.get("record"));
         let stop_in = is_high(ctx.inputs.get("stop"));
-        if record_in && !self.record_high {
+        let record = ctx.take_press("record");
+        let stop = ctx.take_press("stop");
+        if record || record_in && !self.record_high {
             self.start_take(ctx);
         }
-        if stop_in
-            && !self.stop_high
+        if (stop || stop_in && !self.stop_high)
             && let Some(mut take) = self.take.take()
         {
             if let Some(note) = self.gate_note.take() {
@@ -261,6 +263,17 @@ impl Node for MidiFileRecorder {
         }
         self.record_high = record_in;
         self.stop_high = stop_in;
+        if ctx.take_press("save") {
+            self.status = match &self.last {
+                Some((name, bytes)) => {
+                    if let Some(net) = ctx.net() {
+                        net.save_file(name, bytes);
+                    }
+                    format!("{name}: saved")
+                }
+                None => "nothing recorded yet".into(),
+            };
+        }
 
         // Wired notes: Gate on starts Note, off (or a new note while held) ends it.
         if let Some(take) = self.take.as_mut() {
@@ -288,7 +301,7 @@ impl Node for MidiFileRecorder {
         set("recording", Value::Bool(self.take.is_some()));
         set("seconds", Value::Num(self.take.as_ref().map_or(0.0, |t| (now - t.started_at) / 1000.0)));
         set("events", Value::Num(self.take.as_ref().map_or(0.0, |t| t.events.len() as f64)));
-        set("file", Value::from(self.last_name.as_str()));
+        set("file", Value::from(self.last.as_ref().map_or("", |(name, _)| name.as_str())));
         set("done", Value::Num(if done { 1.0 } else { 0.0 }));
         set("status", Value::from(self.status.as_str()));
         if let Some(e) = self.listener.as_ref().map(Listener::error).filter(|e| !e.is_empty()) {

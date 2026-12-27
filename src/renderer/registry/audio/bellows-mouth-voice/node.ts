@@ -36,7 +36,6 @@ import { createSurface, disposeSurface, drawableOf, sizeOf, type OverlaySurface 
 
 const DEFAULT_VOICE = 'pop-female'
 
-export type { MouthReading }
 
 /** Vowel prototypes on the mouth chart (rough visual shapes, not acoustics). */
 export const VOWEL_SHAPES: { ipa: string; word: string; open: number; round: number; spread: number }[] = [

@@ -14,14 +14,14 @@ const keys: NetEvent = { midiPlug: 'k', name: 'Keys', kind: 'input' }
 const pads: NetEvent = { midiPlug: 'p', name: 'Pads', kind: 'input' }
 const on = (port: string, bytes: number[], timeStamp?: number): NetEvent => ({ midiIn: port, bytes, timeStamp })
 
-type Frame = { inputs?: Record<string, unknown>; net?: NetEvent[]; controls?: Record<string, unknown>; perfNow: number; t?: number; stop?: boolean }
+type Frame = { inputs?: Record<string, unknown>; net?: NetEvent[]; controls?: Record<string, unknown>; perfNow: number; t?: number; stop?: boolean; action?: 'record' | 'stop' | 'save' }
 
 /** Frames on the scripted network and MIDI; controls carry over from frame to frame. */
 const story = (controls: Record<string, unknown>, frames: Frame[]): Step[] => {
   let now = { ...controls }
   return frames.map((f) => {
     now = { ...now, ...f.controls }
-    return { inputs: f.inputs ?? {}, controls: now, net: f.net ?? [], perfNow: f.perfNow, t: f.t, stop: f.stop }
+    return { inputs: f.inputs ?? {}, controls: now, net: f.net ?? [], perfNow: f.perfNow, t: f.t, stop: f.stop, action: f.action }
   })
 }
 
@@ -107,6 +107,22 @@ export default defineVectors({
       { perfNow: 1600, inputs: { stop: 1 } },
       { perfNow: 1600, stop: true },
       { perfNow: 1700 },
+    ]),
+    // The buttons: Save with nothing recorded, Record (twice: one take), Stop, then Save keeps the last
+    // take while another is recorded, and a take the wire began is stopped with the button.
+    story({ source: 'wired', filename: 'button', autoDownload: false }, [
+      { perfNow: 1000, action: 'save' },
+      { perfNow: 1100, action: 'record' },
+      { perfNow: 1200, inputs: { gate: 1, note: 60 } },
+      { perfNow: 1300, action: 'record', inputs: { gate: 1, note: 61 } },
+      { perfNow: 1400, action: 'stop', inputs: { gate: 1, note: 61 } },
+      { perfNow: 1500 },
+      { perfNow: 1600, action: 'save' },
+      { perfNow: 1700, action: 'stop' },
+      { perfNow: 1800, inputs: { record: 1, gate: 1, note: 70 } },
+      { perfNow: 1900, action: 'save', inputs: { record: 1, gate: 1, note: 70 } },
+      { perfNow: 2000, action: 'stop', controls: { filename: 'second' }, inputs: { record: 1 } },
+      { perfNow: 2100, action: 'save' },
     ]),
   ],
 })

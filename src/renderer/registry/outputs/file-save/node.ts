@@ -3,7 +3,7 @@ import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
 import { defineNodeState } from '@/engine/nodeState'
 import { TRIGGER } from '@/engine/trigger'
-import { chooseAndSave, chooseTarget, latestSave, preloadFileAccess, rememberSave, saveTarget, saveTo, toBlob, type SaveFormat } from '@/services/files/fileAccess'
+import { canSaveInPlace, chooseAndSave, chooseTarget, latestSave, preloadFileAccess, rememberSave, saveTarget, saveTo, toBlob, type SaveFormat } from '@/services/files/fileAccess'
 
 interface SaveState {
   busy: boolean
@@ -59,7 +59,6 @@ const definition: NodeDefinition = {
   },
 }
 
-const canSaveInPlaceNow = () => typeof window !== 'undefined' && 'showSaveFilePicker' in window
 
 const formatOf = (ctx: ExecutionContext): SaveFormat => {
   const f = ctx.str('format', 'auto')
@@ -99,7 +98,7 @@ const executor = (ctx: ExecutionContext) => {
   const target = saveTarget(ctx.nodeId)
   return new Map<string, unknown>([
     ['done', saved ? TRIGGER : 0],
-    ['file', target ? target.name : canSaveInPlaceNow() ? 'choose a file' : `${fileName} (downloads)`],
+    ['file', target ? target.name : canSaveInPlace() ? 'choose a file' : `${fileName} (downloads)`],
     ['error', s.error ?? ''],
   ])
 }
@@ -116,7 +115,7 @@ export default defineNode({
       // file keeps its contents) until the first Save.
       if (cur?.data === undefined) {
         const t = await chooseTarget(nodeId, name)
-        return t ? `Will save to ${t.name}` : canSaveInPlaceNow() ? 'No file chosen' : 'Nothing to save yet: this browser downloads each Save'
+        return t ? `Will save to ${t.name}` : canSaveInPlace() ? 'No file chosen' : 'Nothing to save yet: this browser downloads each Save'
       }
       const t = await chooseAndSave(nodeId, toBlob(cur.data, f === 'text' || f === 'json' ? f : 'auto'), name)
       if (!t) return 'No file chosen'

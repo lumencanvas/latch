@@ -3,7 +3,7 @@
  * writing through a writer it flushes, aborts and lets go of (DMX Out). Ports are known by a number
  * of this host's own.
  */
-import { holdBreak, type Port } from '@/registry/outputs/dmx-out/node'
+import { holdBreak, type Port } from '@/registry/outputs/dmx-out/interface'
 import type { WebSerial } from '@/registry/connectivity/shared'
 import { holdEngineAwake } from '@/services/engineAwake'
 import { isKioskRunning } from '@/services/kiosk'

@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
-import { press } from '@/engine/nodePresses'
+import { pressWhilePlaying, takePress } from '@/engine/nodePresses'
 import { defineNodeState } from '@/engine/nodeState'
 import { downloadBlob } from '@/utils/download'
 import type { Cloud, Mesh } from '@hackbuild/depth-mesh'
@@ -16,7 +16,6 @@ import {
   pointColors,
   readDepth,
   reliefUvs,
-  sizeText,
   type DepthMap,
 } from './build'
 
@@ -464,6 +463,8 @@ const definition: NodeDefinition = {
 const executor = (ctx: ExecutionContext) => {
   const st = depthMeshStates.getOrCreate(ctx.nodeId, create)
   const s = settings(ctx)
+  // The shape as the last frame left it.
+  if (takePress(ctx.nodeId, 'export')) exportShape(st, s.mode === 'relief')
   const out = new Map<string, unknown>([['object', st.group]])
   const shown = s.mode === 'relief' ? st.relief : st.points
   if (shown.parent !== st.group) {
@@ -554,32 +555,19 @@ function colorsFor(st: DepthMeshState): Float32Array | null {
 }
 
 /** Save what the node shows: the relief as STL, the cloud as PLY. */
-function exportShape(nodeId: string, controls?: Readonly<Record<string, unknown>>): string | Promise<string> {
-  const st = depthMeshStates.get(nodeId)
+function exportShape(st: DepthMeshState, relief: boolean): void {
   const core = depthMeshCore.get()
-  if (!st || !core) {
-    // Where the node runs in Rust the shape is there: it saves the file in its next frame. Not a
-    // press while stopped, which the next Play would act on.
-    return import('@/stores/runtime').then(({ useRuntimeStore }) => {
-      if (!useRuntimeStore().isRunning) return 'Nothing to export yet: play the flow'
-      press(nodeId, 'export')
-      return 'Exporting…'
-    })
-  }
-  const relief = (controls?.mode ?? 'cloud') === 'relief'
+  if (!core) return
   if (relief) {
-    if (!st.mesh) return 'No relief yet'
-    const bytes = core.mod.toStl(st.mesh)
-    downloadBlob(new Blob([bytes as BlobPart], { type: 'model/stl' }), 'depth-relief.stl')
-    return `Saved depth-relief.stl (${sizeText(bytes.length)})`
+    if (st.mesh) downloadBlob(new Blob([core.mod.toStl(st.mesh) as BlobPart], { type: 'model/stl' }), 'depth-relief.stl')
+  } else if (st.cloud?.count && st.cloudUv) {
+    const bytes = core.mod.cloudToPly(st.cloud, colorsFor(st) ?? undefined)
+    downloadBlob(new Blob([bytes as BlobPart], { type: 'application/octet-stream' }), 'depth-cloud.ply')
   }
-  if (!st.cloud || !st.cloud.count || !st.cloudUv) return 'No points yet'
-  const bytes = core.mod.cloudToPly(st.cloud, colorsFor(st) ?? undefined)
-  downloadBlob(
-    new Blob([bytes as BlobPart], { type: 'application/octet-stream' }),
-    'depth-cloud.ply'
-  )
-  return `Saved depth-cloud.ply (${sizeText(bytes.length)})`
 }
 
-export default defineNode({ definition, executor, actions: { export: exportShape } })
+export default defineNode({
+  definition,
+  executor,
+  actions: { export: (nodeId) => pressWhilePlaying(nodeId, 'export', 'Exporting…', 'Nothing to export yet: play the flow') },
+})

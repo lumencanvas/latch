@@ -11,7 +11,8 @@ vi.mock('@/services/engineAwake', () => ({
   },
 }))
 
-import spec, { __chooseForTest, __forgetChosenForTest } from './node'
+import spec from './node'
+import { chosen, type Port } from './interface'
 import { frameFor, universeFrom, parseLayout, layoutWidth, writeFixture, CHANNELS } from './dmx'
 import { __setFlowsForTest } from '@/services/flowOfNode'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
@@ -108,7 +109,7 @@ beforeEach(() => {
   h.awake = 0
   h.released = 0
   kiosk.on = false
-  __forgetChosenForTest()
+  chosen.clear()
   now = 1000
   vi.spyOn(performance, 'now').mockImplementation(() => now)
   Object.defineProperty(navigator, 'serial', { value: { requestPort: vi.fn(), getPorts: async () => [] }, configurable: true })
@@ -149,7 +150,7 @@ describe('DMX Out', () => {
 
   it('Open DMX makes a break before each frame; DMXKing port B uses label 101', async () => {
     const port = fakePort()
-    __chooseForTest(await keyOf('dmx'), port)
+    chosen.set(await keyOf('dmx'), port as unknown as Port)
     await frame({ channels: [10] }, { interface: 'open-dmx' })
     await frame({ channels: [10] }, { interface: 'open-dmx' })
     expect(port.signals).toEqual([{ break: true }, { break: false }])
@@ -164,7 +165,7 @@ describe('DMX Out', () => {
     for (const blackoutOnStop of [true, false]) {
       resetNodeState()
       const port = fakePort()
-      __chooseForTest(await keyOf('dmx'), port)
+      chosen.set(await keyOf('dmx'), port as unknown as Port)
       await frame({ channels: [200, 200] }, { blackoutOnStop })
       await frame({ channels: [200, 200] }, { blackoutOnStop })
       expect(port.writes).toHaveLength(1)
@@ -179,7 +180,7 @@ describe('DMX Out', () => {
 
   it('Play again reopens the same interface without asking', async () => {
     const port = fakePort()
-    __chooseForTest(await keyOf('dmx'), port)
+    chosen.set(await keyOf('dmx'), port as unknown as Port)
     await frame({ channels: [1] })
     resetNodeState()
     await flush()
@@ -190,7 +191,7 @@ describe('DMX Out', () => {
 
   it('an interface pulled out says so, and is tried again after two seconds', async () => {
     const port = fakePort()
-    __chooseForTest(await keyOf('dmx'), port)
+    chosen.set(await keyOf('dmx'), port as unknown as Port)
     await frame({ channels: [1] })
     await frame({ channels: [1] })
     port.fail = true
@@ -213,7 +214,7 @@ describe('DMX Out', () => {
 
   it("Stop's blackout has gone out before the port closes (closing alone throws away what's still queued)", async () => {
     const port = fakePort()
-    __chooseForTest(await keyOf('dmx'), port)
+    chosen.set(await keyOf('dmx'), port as unknown as Port)
     await frame({ channels: [200, 200] })
     await frame({ channels: [200, 200] })
     resetNodeState() // Stop
@@ -225,7 +226,7 @@ describe('DMX Out', () => {
 
   it('sends the rate asked for on a 60 Hz screen (40, not every second tick); Open DMX at most 30', async () => {
     const port = fakePort()
-    __chooseForTest(await keyOf('dmx'), port)
+    chosen.set(await keyOf('dmx'), port as unknown as Port)
     await frame({ channels: [1] }) // opens
     for (let i = 0; i < 60; i++) {
       now += 1000 / 60
@@ -245,7 +246,7 @@ describe('DMX Out', () => {
     const real = globalThis.setTimeout
     vi.spyOn(globalThis, 'setTimeout').mockImplementation(((fn: () => void, ms?: number) => (ms ? 0 : real(fn, 0))) as unknown as typeof setTimeout)
     const port = fakePort()
-    __chooseForTest(await keyOf('dmx'), port)
+    chosen.set(await keyOf('dmx'), port as unknown as Port)
     await frame({ channels: [10] }, { interface: 'open-dmx' })
     await frame({ channels: [10] }, { interface: 'open-dmx' })
     expect(port.signals).toEqual([{ break: true }, { break: false }])
@@ -258,7 +259,7 @@ describe('DMX Out', () => {
     vi.spyOn(globalThis, 'setTimeout').mockImplementation(((fn: () => void, ms?: number) => (ms ? (held.push(fn), 0) : real(fn, 0))) as unknown as typeof setTimeout)
     const aSecondPasses = async () => { held.splice(0).forEach((f) => f()); await flush() }
     const port = fakePort()
-    __chooseForTest(await keyOf('dmx'), port)
+    chosen.set(await keyOf('dmx'), port as unknown as Port)
     await frame({ channels: [1] })
     await frame({ channels: [1] })
     port.stall = true
@@ -283,7 +284,7 @@ describe('DMX Out', () => {
     a.failOpen = true
     const b = fakePort()
     const c = fakePort()
-    __chooseForTest(await keyOf('dmx'), a)
+    chosen.set(await keyOf('dmx'), a as unknown as Port)
     serial.getPorts = async () => [a, b, c] // b and c look the same: which one was it?
     await frame({ channels: [1] })
     let out = await frame({ channels: [1] })
@@ -303,7 +304,7 @@ describe('DMX Out', () => {
     const port = fakePort()
     let go: () => void = () => {}
     port.gate = new Promise<void>((r) => { go = r })
-    __chooseForTest(await keyOf('dmx'), port)
+    chosen.set(await keyOf('dmx'), port as unknown as Port)
     await frame({ channels: [1] }) // opening…
     resetNodeState() // Stop
     await flush()
@@ -355,7 +356,7 @@ describe('DMX Out', () => {
 
   it("another node (or the same node id in another flow) doesn't get this node's interface", async () => {
     const port = fakePort()
-    __chooseForTest(await keyOf('dmx'), port)
+    chosen.set(await keyOf('dmx'), port as unknown as Port)
     const out = await frame({ channels: [1] }, {}, 'other')
     expect(out.get('error')).toMatch(/Choose the interface/)
     expect(port.opened).toHaveLength(0)
@@ -365,7 +366,7 @@ describe('DMX Out', () => {
     expect([...universeFrom([0.5, 1, 2, -1], 1, true).slice(0, 4)]).toEqual([128, 255, 255, 0])
     expect([...universeFrom([300, 'x', null, 7], 511, false).slice(509)]).toEqual([0, 255, 0]) // past 512 dropped
     const port = fakePort()
-    __chooseForTest(await keyOf('dmx'), port)
+    chosen.set(await keyOf('dmx'), port as unknown as Port)
     await frame({ channels: [255], blackout: true })
     await frame({ channels: [255], blackout: true })
     expect(port.writes[0][5]).toBe(0)

@@ -2,7 +2,7 @@ import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
 import { defineNodeState } from '@/engine/nodeState'
-import { press, takePress } from '@/engine/nodePresses'
+import { pressWhilePlaying, takePress } from '@/engine/nodePresses'
 import { TRIGGER } from '@/engine/trigger'
 import { ScheduleWake, describeNext, nextTime, parseTimes, type ScheduleDays, type ScheduleSpec } from '@/services/time/schedule'
 
@@ -161,11 +161,6 @@ export default defineNode({
   definition,
   executor,
   actions: {
-    fire: async (nodeId) => {
-      const { useRuntimeStore } = await import('@/stores/runtime')
-      if (!useRuntimeStore().isRunning) return 'Press Play first: Fire now sends Trigger while the flow plays'
-      press(nodeId, 'fire')
-      return 'Fired'
-    },
+    fire: (nodeId) => pressWhilePlaying(nodeId, 'fire', 'Fired', 'Press Play first: Fire now sends Trigger while the flow plays'),
   },
 })

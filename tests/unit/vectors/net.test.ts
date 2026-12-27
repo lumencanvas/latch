@@ -60,6 +60,11 @@ import { __resetFfmpegRunsForTest } from '@/registry/ffmpeg/shared'
 
 const net = vi.hoisted(() => ({ store: undefined as unknown }))
 vi.mock('@/stores/connections', () => ({ useConnectionsStore: () => net.store }))
+// A story is a playing flow: what a button asks before it presses.
+vi.mock('@/stores/runtime', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/stores/runtime')>()),
+  useRuntimeStore: () => ({ isRunning: true }),
+}))
 // The shader renderer is the fake's (tests/helpers/fakeGfx.ts): no WebGL here, and its log is what
 // the native replay checks a visual node's renders against.
 const gfx = vi.hoisted(() => ({ renderer: undefined as unknown }))

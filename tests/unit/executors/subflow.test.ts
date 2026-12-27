@@ -4,7 +4,8 @@
  * (engine/expandGraph.ts; the engine-level tests are in tests/unit/engine/subflow-runtime.test.ts).
  */
 import { describe, it, expect } from 'vitest'
-import { subflowInputExecutor, subflowDefault } from '@/registry/subflows/subflow-input/node'
+import { subflowInputExecutor } from '@/registry/subflows/subflow-input/node'
+import { subflowDefault } from '@/utils/subflowDefault'
 import { subflowOutputExecutor } from '@/registry/subflows/subflow-output/node'
 import subflowSpec from '@/registry/subflows/subflow/node'
 import { runNode } from '../../helpers/testNode'

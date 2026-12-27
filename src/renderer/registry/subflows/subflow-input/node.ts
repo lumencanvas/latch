@@ -31,7 +31,6 @@ const definition: NodeDefinition = {
   },
 }
 
-export { subflowDefault }
 
 /**
  * Pass-through (subflow runtime): when the subflow runs inside an instance, the wire into the

@@ -6,7 +6,7 @@ import { boardPort, chooseBoardPort, openBoard, toColors, type Board } from '@/s
 import { BOARD_EXPLICIT_VERSION } from '@/utils/legacyNodeData'
 
 /** Per node: the open connection (closed on Stop and delete; the chosen port stays for the session). */
-export const conduytState = defineNodeState<{ board: Board | null; baud: number; erroredAt: number }>({
+export const conduytState = defineNodeState<{ board: Board | null; port: object | undefined; baud: number; erroredAt: number }>({
   label: 'conduyt-board',
   dispose: (s) => { void s.board?.close() },
 })
@@ -77,9 +77,10 @@ const definition: NodeDefinition = {
 }
 
 const executor = (ctx: ExecutionContext) => {
-  const s = conduytState.getOrCreate(ctx.nodeId, () => ({ board: null, baud: 0, erroredAt: 0 }))
+  const s = conduytState.getOrCreate(ctx.nodeId, () => ({ board: null, port: undefined, baud: 0, erroredAt: 0 }))
   const baud = Number(ctx.controls.get('baudRate') ?? 115200) || 115200
-  if (s.board && s.baud !== baud) {
+  const port = boardPort(ctx.nodeId)
+  if (s.board && (s.baud !== baud || (port && s.port !== port))) {
     void s.board.close() // the reopen below waits for this close to finish
     s.board = null
   }
@@ -92,8 +93,9 @@ const executor = (ctx: ExecutionContext) => {
       s.erroredAt = 0
     }
   }
-  if (!s.board && boardPort(ctx.nodeId)) {
+  if (!s.board && port) {
     s.baud = baud
+    s.port = port
     s.board = openBoard(ctx.nodeId, baud)
   }
   const b = s.board
@@ -118,7 +120,7 @@ const executor = (ctx: ExecutionContext) => {
     ['in', raw ?? 0],
     ['inNorm', raw === null ? 0 : analog ? Math.max(0, Math.min(1, raw / 1023)) : raw ? 1 : 0],
     ['connected', b?.status === 'connected'],
-    ['board', b?.status === 'connected' ? b.firmware || 'connected' : b?.status === 'connecting' ? 'connecting…' : boardPort(ctx.nodeId) ? 'not connected' : 'choose a board'],
+    ['board', b?.status === 'connected' ? b.firmware || 'connected' : b?.status === 'connecting' ? 'connecting…' : port ? 'not connected' : 'choose a board'],
     ['modules', b?.modules ?? []],
     ['error', b?.error ?? ''],
   ])
@@ -134,9 +136,6 @@ export default defineNode({
   actions: {
     choose: async (nodeId) => {
       if (!(await chooseBoardPort(nodeId))) return 'No board chosen'
-      // A new port: drop the old connection; the next frame connects to the new one.
-      const s = conduytState.get(nodeId)
-      if (s?.board) { void s.board.close(); s.board = null }
       return 'Board chosen: press Play to connect (or it connects now if playing)'
     },
   },

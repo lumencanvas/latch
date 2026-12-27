@@ -1,6 +1,7 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
+import { press, pressWhilePlaying, takePress } from '@/engine/nodePresses'
 import { defineNodeState } from '@/engine/nodeState'
 import { TRIGGER } from '@/engine/trigger'
 import { assetStorageManager } from '@/services/assets'
@@ -31,8 +32,8 @@ const freshState = (): RecorderState => ({
   gateNote: null, recordHigh: false, stopHigh: false, controls: null,
 })
 
-function settings(s: RecorderState, given?: Readonly<Record<string, unknown>>) {
-  const get = (k: string) => (given && k in given ? given[k] : s.controls?.get(k))
+function settings(s: RecorderState) {
+  const get = (k: string) => s.controls?.get(k)
   const num = (k: string, d: number) => (typeof get(k) === 'number' && Number.isFinite(get(k)) ? (get(k) as number) : d)
   return {
     bpm: Math.max(20, Math.min(300, num('bpm', 120))),
@@ -177,14 +178,20 @@ const executor = (ctx: ExecutionContext) => {
 
   const recordIn = isHigh(ctx.inputs.get('record'))
   const stopIn = isHigh(ctx.inputs.get('stop'))
-  if (recordIn && !s.recordHigh) startTake(s)
-  if (stopIn && !s.stopHigh && s.take) {
+  const record = takePress(ctx.nodeId, 'record')
+  const stop = takePress(ctx.nodeId, 'stop')
+  if (record || (recordIn && !s.recordHigh)) startTake(s)
+  if ((stop || (stopIn && !s.stopHigh)) && s.take) {
     if (s.gateNote !== null) s.take.add({ type: 'noteoff', channel: 0, note: s.gateNote, velocity: 0 }, now)
     s.gateNote = null
     void stopTake(s, settings(s))
   }
   s.recordHigh = recordIn
   s.stopHigh = stopIn
+  if (takePress(ctx.nodeId, 'save')) {
+    if (s.last) saveFile(s.last.blob, s.last.name)
+    s.status = s.last ? `${s.last.name}: saved` : 'nothing recorded yet'
+  }
 
   // Wired notes: Gate on starts Note, off (or a new note while held) ends it.
   if (s.take) {
@@ -220,25 +227,15 @@ export default defineNode({
   definition,
   executor,
   actions: {
+    // Pressed while stopped, the take starts with Play.
     record: (nodeId) => {
-      const s = midiRecorderState.getOrCreate(nodeId, freshState)
-      if (s.take) return 'Already recording'
-      startTake(s)
+      press(nodeId, 'record')
       return 'Recording: play, then Stop'
     },
-    stop: async (nodeId, controls) => {
-      const s = midiRecorderState.get(nodeId)
-      if (!s?.take) return 'Not recording'
-      if (s.gateNote !== null) s.take.add({ type: 'noteoff', channel: 0, note: s.gateNote, velocity: 0 }, performance.now())
-      s.gateNote = null
-      await stopTake(s, settings(s, controls))
-      return s.status
+    stop: (nodeId) => {
+      takePress(nodeId, 'record')
+      return pressWhilePlaying(nodeId, 'stop', 'Stopped', 'Not recording')
     },
-    save: (nodeId) => {
-      const s = midiRecorderState.get(nodeId)
-      if (!s?.last) return 'Nothing recorded yet'
-      saveFile(s.last.blob, s.last.name)
-      return `Saved ${s.last.name}`
-    },
+    save: (nodeId) => pressWhilePlaying(nodeId, 'save', 'Saving the last take', 'Nothing to save: a take is kept while the flow plays'),
   },
 })

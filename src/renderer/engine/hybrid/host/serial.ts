@@ -1,6 +1,6 @@
 /** Serial ports the Rust nodes open (Web Serial), read as they speak and written when asked. */
 import { closeSerialConnection, type WebSerial, type WebSerialPort } from '@/registry/connectivity/shared'
-import { chosenPort } from '@/registry/outputs/dmx-out/node'
+import { chosenPort } from '@/registry/outputs/dmx-out/interface'
 import { boardPort } from '@/services/hardware/conduyt'
 import type { HeldPorts } from './heldPorts'
 import { Tickets } from './tickets'
