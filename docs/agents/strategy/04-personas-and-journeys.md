@@ -211,4 +211,4 @@ The gaps column *is* the prioritized work — carried into `05`.
 > (empty-canvas picker) and the **keyboard/ARIA accessibility engine** (`useCanvasKeyboard.ts`, `role=application`,
 > `getSemanticLabel`) — don't under-claim these. **AI lifecycle ports** also shipped but coverage is *uneven* (~8/23
 > nodes expose all four; several expose only `loading` or `done`) — surface it honestly, don't over-claim uniform
-> coverage. See `docs/agents/UX_EXPERIENCE_AUDIT_2026-07-13.md`.
+> coverage. See `docs/agents/archive/UX_EXPERIENCE_AUDIT_2026-07-13.md`.

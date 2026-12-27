@@ -962,7 +962,7 @@ verified and fixed except where noted. Nothing committed.
 
 ## 2026-11-23 (later 133) — Deep state-of-the-project audit (read-only)
 
-Full report: **`docs/agents/AUDIT_2026-11-23.md`**. No source changed. Headlines:
+Full report: **`docs/agents/archive/AUDIT_2026-11-23.md`**. No source changed. Headlines:
 - **Jul-23 work (68 files) still uncommitted after 4 months**; latch.design serves `main@976d720`, so none of
   those fixes are live. A fresh review found 6 issues to fix before committing (bellows channel leak / stale
   preset params / Stop→Play boot race; rising-edge lost across reconnect; send-on-change never re-arms;

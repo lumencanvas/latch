@@ -1,7 +1,7 @@
 # Subflow Rebuild — Spec (2026-06-28)
 
 Detailed design for fixing the subflow/subgraph system, the single biggest gap
-in `docs/agents/AUDIT_2026-06-28.md` (§A). Companion to
+in `docs/agents/archive/AUDIT_2026-06-28.md` (§A). Companion to
 `docs/agents/plans/POLISH_AND_ARCHITECTURE_PLAN_2026-06-28.md` (this is its Stream 5).
 **Gated on ROADMAP Phase 1** (the modular engine + `defineNodeState` lifecycle) —
 this is "Phase 7" in `ROADMAP_2026-06-28.md`. The rebuild leans on

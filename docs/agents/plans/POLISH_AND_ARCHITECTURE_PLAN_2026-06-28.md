@@ -1,6 +1,6 @@
 # LATCH Polish & Architecture Plan — 2026-06-28
 
-Companion to `docs/agents/AUDIT_2026-06-28.md`.
+Companion to `docs/agents/archive/AUDIT_2026-06-28.md`.
 
 > **Sequencing is owned by `docs/agents/plans/ROADMAP_2026-06-28.md`** (canonical Phases
 > 0–9). The `P0–P4` labels below are a design grouping, NOT the execution order —

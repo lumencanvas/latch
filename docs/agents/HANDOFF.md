@@ -1,8 +1,8 @@
 # LATCH — Session Handoff Log
 
 Running log of work sessions, newest first. Each entry: what changed, current state,
-and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
-`NODE_LIBRARY_REVIEW_2026-06-18.md` and `AUDIT_2026-06-16.md`).
+and what's open. The dated audits are beside this file; the ones from before December are in
+`archive/`. The plan is `plans/RUST_CORE_EVERYWHERE_2026-12-25.md`.
 
 ---
 

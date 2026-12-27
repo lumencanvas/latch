@@ -152,7 +152,7 @@
 - Total: 668 tests passing (657 passed, 11 todo)
 
 **Shader UX Design Document:**
-- Created `docs/agents/shader-ux-design.md` following Smart Node Design Philosophy
+- Created `docs/agents/archive/shader-ux-design.md` following Smart Node Design Philosophy
 - Analyzed current state and proposed improvements:
   - Error State Visibility - show compilation errors inline
   - Visual Preset Picker - thumbnail grid instead of dropdown
@@ -173,7 +173,7 @@
 - `tests/unit/services/visual/ShaderPresets.test.ts` - Shader tests
 - `tests/unit/services/ble/BleProfileRegistry.test.ts` - BLE tests
 - `tests/unit/services/ai/MediaPipeService.test.ts` - MediaPipe tests
-- `docs/agents/shader-ux-design.md` - Shader UX design document
+- `docs/agents/archive/shader-ux-design.md` - Shader UX design document
 
 **Files Modified:**
 - `src/renderer/services/visual/ShaderPresets.ts` - Added `injectUniformDeclarations()` function

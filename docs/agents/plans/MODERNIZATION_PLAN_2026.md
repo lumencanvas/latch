@@ -1,6 +1,6 @@
 # LATCH Modernization Plan — 2026
 
-> Companion to [`docs/agents/MODERNIZATION_ASSESSMENT_2026-06.md`](../MODERNIZATION_ASSESSMENT_2026-06.md).
+> Companion to [`docs/agents/archive/MODERNIZATION_ASSESSMENT_2026-06.md`](../archive/MODERNIZATION_ASSESSMENT_2026-06.md).
 > This is the **single source of truth for tracking** the modernization work.
 > Durable rules live in `/CLAUDE.md`; running context lives in the agent memory
 > system. `HANDOFF.md` is now for detailed per-change logs only.
@@ -85,7 +85,7 @@ the frame. This is the core architectural bet (cables.gl's value-vs-trigger mode
 - [x] `mod/p2-dirty-flags` — Change-driven execution implemented as an **opt-in mode** (`setExecutionMode('dirty')`; default stays `'full'` → zero risk). A node runs only if it's not a verified-pure type (always run) or — for pure types — it never ran / its controls changed / an upstream output changed this frame. Skipped pure nodes keep prior outputs (identical to what full mode would recompute). Pure-set is the 24 directly-read types in `PURE_NODE_TYPES`; everything else is always-run (safe default). Incoming adjacency precomputed in `updateGraph` for O(indegree) propagation; control snapshots GC'd on node removal.
   - **Test:** `golden/dirty-equivalence.test.ts` — dirty mode is **byte-identical to full** on all 5 canonical flows (incl. time/LFO/mixed continuous sources); idle test: pure-static + diamond execute everything once then **0/frame**; time-driven correctly stays 3/frame (no false idle). Plus `ExecutionEngine.test.ts` dirty unit tests: control-edit re-run, input propagation, non-pure always-runs, mode round-trip. Full suite green, golden snapshots unchanged.
   - **Remaining before flipping the default:** broader node-type coverage of the pure-set and real-app validation. Default intentionally left `'full'`.
-- [x] `mod/p2-async-nonblocking` — Implemented as an **opt-in `deferredNodeTypes` set** (default empty ⇒ no behavior change). Reading the executors first showed a blanket change is **unsafe**: 36 executors are async and most are per-frame nodes (MediaPipe, webcam, audio-input, clasp video) that intentionally `await` each frame — fire-and-latching them would degrade AI/vision. So only opted-in long-I/O types fire-and-latch (kick off, serve cached, apply on resolve), with an in-flight guard *before* calling the executor (no request storm), out-of-band results dropped after stop(), and dirty-mode propagation via `pendingAsyncChange`. See docs/agents/AUDIT_2026-06-14.md.
+- [x] `mod/p2-async-nonblocking` — Implemented as an **opt-in `deferredNodeTypes` set** (default empty ⇒ no behavior change). Reading the executors first showed a blanket change is **unsafe**: 36 executors are async and most are per-frame nodes (MediaPipe, webcam, audio-input, clasp video) that intentionally `await` each frame — fire-and-latching them would degrade AI/vision. So only opted-in long-I/O types fire-and-latch (kick off, serve cached, apply on resolve), with an in-flight guard *before* calling the executor (no request storm), out-of-band results dropped after stop(), and dirty-mode propagation via `pendingAsyncChange`. See docs/agents/archive/AUDIT_2026-06-14.md.
   - **Test:** `ExecutionEngine.test.ts` deferred suite — non-deferred async unchanged; deferred async doesn't block the frame and doesn't re-fire while pending; result lands out-of-band and is dropped after stop(); propagates to a downstream pure node in dirty mode. Full suite 1143 passing, golden snapshots unchanged.
   - **Enablement deferred (needs in-app validation):** turning on `http`/`http-request` + heavy generative AI. MediaPipe/webcam/audio-input must NEVER be deferred.
 - [ ] `mod/p2-trigger-edges` (optional, can defer) — Distinct trigger/exec edge type separate from value edges, driving render order explicitly.
@@ -185,7 +185,7 @@ injection. Staged behind a feature flag with WebGL2 fallback.
 - Vue Flow v2 (alpha unshipped — re-evaluate when released).
 - Splitting the monolithic executors (`ai.ts`/`connectivity.ts`/`visual.ts`) — fold into the phase that touches each.
 - PWA install/offline packaging — natural follow-on to Phase 5 + Phase 4 caching.
-- **Cross-cutting findings from `docs/agents/AUDIT_2026-06-16.md`** (full-app audit): the
+- **Cross-cutting findings from `docs/agents/archive/AUDIT_2026-06-16.md`** (full-app audit): the
   resource leaks it found are fixed (mqtt/ws/http GC wiring, utility/messaging
   per-node GC, VLA model dispose, AudioManager notify). Still open: BleAdapter
   listener removal + ThreeShaderRenderer material disposal (HIGH leaks),

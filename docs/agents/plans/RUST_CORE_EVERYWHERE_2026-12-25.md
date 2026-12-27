@@ -306,7 +306,7 @@ What the slices settle:
   - samples and opencv.js fetched on first use;
   - three-0.187.0 fetched by hash;
   - `llms-full.txt` generated;
-  - `docs/agents` archived older than a month.
+  - audits older than a month are in `docs/agents/archive/` (2026-12-27).
   - the first download: Monaco, over 1 MB of it, loads when a code editor opens since #55. What's left to
     look at: the node definitions with their help text, and three.js.
   - 55 MB of ONNX Runtime that nothing loaded is out of both builds, and the desktop page is minified.

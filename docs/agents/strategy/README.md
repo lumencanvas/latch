@@ -9,7 +9,7 @@ falls short. It complements (does not replace) the existing implementation docs.
 | Concern | Question it answers | Where it lives |
 |---------|--------------------|----------------|
 | **Why / strategy / research** | Who is this for? Where do other tools fail? What should we become? | **`docs/agents/strategy/`** (this folder) |
-| **What's wrong now** | What's broken/missing in the current code? | `docs/agents/AUDIT_2026-06-28.md` |
+| **What's wrong now** | What's broken/missing in the current code? | `docs/agents/archive/AUDIT_2026-06-28.md` |
 | **What & when (canonical order)** | The single source of truth for sequencing | `docs/agents/plans/ROADMAP_2026-06-28.md` |
 | **How we'll build it (design)** | Architecture + migration detail | `docs/agents/plans/EXTENSIBILITY_ARCHITECTURE_…`, `POLISH_…`, `SUBFLOW_REBUILD_…` |
 | **Specs the build depends on** | File format, security model, policies (CI/deprecation/governance) | `docs/agents/plans/FILE_FORMAT_SPEC_…`, `SECURITY_MODEL_…`, `POLICIES_…` |

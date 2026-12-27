@@ -3,7 +3,7 @@
 > Snapshot date: 2026-06-14. Every claim here is backed by either a `file:line`
 > reference into the repo or a dated external source. Items that could not be
 > verified are explicitly flagged. The companion execution doc is
-> [`docs/agents/plans/MODERNIZATION_PLAN_2026.md`](plans/MODERNIZATION_PLAN_2026.md).
+> [`docs/agents/plans/MODERNIZATION_PLAN_2026.md`](../plans/MODERNIZATION_PLAN_2026.md).
 
 ## TL;DR
 

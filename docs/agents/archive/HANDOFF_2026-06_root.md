@@ -84,7 +84,7 @@ is sound, but it can't be exercised in the headless test harness.
 modernization work (68 commits: transformers.js 4 / three r184 / clasp v4
 upgrades, in-browser WebLLM + VLA + RAG nodes, dirty-flag engine + golden harness,
 connection-manager + CLASP UI redesign, mobile/touch tier, and the resource-leak
-fixes from `docs/agents/AUDIT_2026-06-16.md`). Tagged `v1.0.0` → triggers
+fixes from `docs/agents/archive/AUDIT_2026-06-16.md`). Tagged `v1.0.0` → triggers
 `.github/workflows/release.yml` (signed mac/win/linux builds + GitHub Release + web
 to GitHub Pages); Netlify auto-deploys `main`.
 
@@ -96,11 +96,11 @@ GitHub Release with artifacts, and deploys web to GitHub Pages; Netlify
 auto-deploys web from its production branch. Known non-blockers carried into the
 release: security findings (intentionally deferred by the maintainer — the code
 node is not sandboxed; flows import unvalidated) and the per-frame async storms
-documented in `docs/agents/AUDIT_2026-06-16.md`.
+documented in `docs/agents/archive/AUDIT_2026-06-16.md`.
 
 **Deep full audit (2026-06-16).** Three parallel read-only passes over the whole
 app + all 63 branch commits — design-system/theme, resource-leak/lifecycle, and
-session-work correctness — written up in `docs/agents/AUDIT_2026-06-16.md`. Ground truth:
+session-work correctness — written up in `docs/agents/archive/AUDIT_2026-06-16.md`. Ground truth:
 1298 tests pass, typecheck + eslint clean. **Fixed this pass (resource leaks, the
 class CLAUDE.md flags):** (1) mqtt/websocket/http executors leaked live
 `WebSocket`s — their `gc*State`/`disposeAll*` existed in `executors/index.ts` but
@@ -260,7 +260,7 @@ Source of truth: `docs/agents/plans/MODERNIZATION_PLAN_2026.md` (checkboxes). In
   and leaked the overwritten (multi-GB) engine/worker. Serialized loads via an
   `engineLoad` promise + regression test (red→green). Independently verified safe:
   Vector Memory cleanup, transferable-image detachment (caller ImageData is
-  deep-copied), WebLLM token supersession. Full writeup in docs/agents/AUDIT_2026-06-14.md
+  deep-copied), WebLLM token supersession. Full writeup in docs/agents/archive/AUDIT_2026-06-14.md
   (2026-06-15 follow-up section). Suite 1274 green; typecheck + lint + build clean.
 - **Fixed `smooth` node no-op** (documented latent bug) — it read `_prev` from
   controls and wrote it as an output, which the engine never feeds back, so it
@@ -280,7 +280,7 @@ Source of truth: `docs/agents/plans/MODERNIZATION_PLAN_2026.md` (checkboxes). In
   (+ fixed `gateLastValue` never clearing). 4 TDD tests. **UX wins:** surfaced
   model `license` in the manager (gated-license flag; browser-validated 8 badges)
   and improved capability-badge a11y (`role="status"`, decorative icon, 11px).
-  Backlog captured in docs/agents/AUDIT_2026-06-14.md (top items: Enable-Audio UI button,
+  Backlog captured in docs/agents/archive/AUDIT_2026-06-14.md (top items: Enable-Audio UI button,
   touch-tier palette/targets, modal a11y). Suite 1283 green; typecheck + lint +
   build clean.
 - **Mobile/touch tier + model catalog (2026-06-15, user-driven).** (1) **Expanded
@@ -358,7 +358,7 @@ Source of truth: `docs/agents/plans/MODERNIZATION_PLAN_2026.md` (checkboxes). In
 
 Large modernization effort on the `modernization` branch (NOT merged/pushed). Plan
 + live tracking: `docs/agents/plans/MODERNIZATION_PLAN_2026.md`; sourced findings:
-`docs/agents/MODERNIZATION_ASSESSMENT_2026-06.md`; deep audits: `docs/agents/AUDIT_2026-06-14.md`.
+`docs/agents/archive/MODERNIZATION_ASSESSMENT_2026-06.md`; deep audits: `docs/agents/archive/AUDIT_2026-06-14.md`.
 All work is test-driven; suite went **1096 → 1245 passing / 11 todo**, with
 typecheck + lint + `build:web` clean throughout. **All new engine modes are
 OPT-IN and default OFF**, so production behavior is unchanged until explicitly
@@ -440,7 +440,7 @@ enabled. Project rule added: no AI attribution in git history (see `CLAUDE.md`).
   added a catalog<->worker CONTRACT test (every text-gen catalog model must be
   chat-detected). Docs: added Vector Memory + Retrieve to `docs/nodes/ai.md`,
   fixed the Text Embed output type (plain number[], not Float32Array), appended a
-  Phase-4 deep-audit section to `docs/agents/AUDIT_2026-06-14.md`. (Note: ARCHITECTURE.md
+  Phase-4 deep-audit section to `docs/agents/archive/AUDIT_2026-06-14.md`. (Note: ARCHITECTURE.md
   is an aspirational design doc, not a live map — see the audit's analysis note.)
   3 new tests. Suite 1191 -> 1194.
 - `mod/p4-transfer` (transferable image data): replaced `Array.from(imageData.data)`

@@ -2,7 +2,7 @@
 
 A whole-repo audit, a missing-node gap analysis, a re-organization proposal, and — new in
 this pass — a **UI/UX / end-user** review of how the library is *discovered, read, and
-performed with*. Read alongside `docs/agents/AUDIT_2026-06-16.md` (correctness/security/leaks —
+performed with*. Read alongside `docs/agents/archive/AUDIT_2026-06-16.md` (correctness/security/leaks —
 not rehashed here) and `docs/nodes/README.md` (per-node docs; note its `196`/per-category
 counts are stale). Target users throughout: VJs, creative coders, installation artists,
 hardware hackers, IoT makers.

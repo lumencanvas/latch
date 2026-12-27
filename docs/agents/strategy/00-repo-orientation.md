@@ -1,7 +1,7 @@
 # Repo Orientation — How LATCH Is Built
 
 A concern-by-concern map for someone new to the codebase. For line-accurate detail
-see `docs/agents/AUDIT_2026-06-28.md` and `docs/agents/plans/*`; this is the mental model.
+see `docs/agents/archive/AUDIT_2026-06-28.md` and `docs/agents/plans/*`; this is the mental model.
 
 ## What LATCH is
 
