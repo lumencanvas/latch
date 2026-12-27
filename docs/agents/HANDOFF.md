@@ -17,6 +17,8 @@ and what's open. The dated audits are beside this file; the ones from before Dec
 | a node's ports, on a face of its own | `nodes/NodePorts.vue` |
 | a node's name in its header | `nodes/NodeTitle.vue` with `nodeTitle` (`nodes/nodeFace.ts`) |
 | play, pause and stop buttons | `useExecutionControls` |
+| a file's size | `utils/formatBytes.ts` (there were five, which didn't agree on a MB) |
+| a secret in a connection's settings | `services/connections/secretPlaces.ts` |
 | Monaco | `services/monaco/editor.ts`, only through `MonacoEditor.vue`, or lazily |
 
 - **Custom nodes in the browser app**: Custom nodes… under the node palette. It shows the code and what the
@@ -43,8 +45,12 @@ and what's open. The dated audits are beside this file; the ones from before Dec
   opened is blank and isn't lost by a save. An older LATCH can't read them. A browser still stores them plain.
 - **A question from code that isn't a component**: `ask()` in `services/ask.ts`. ESLint refuses
   `confirm`, `alert` and `prompt`.
-- **Left out so far:** a key typed in a request template's own headers isn't hidden, sealed or asked about by
-  Export App.
+- **Where a connection's secrets are is one list now**, `services/connections/secretPlaces.ts`, request templates'
+  headers, addresses, bodies and parameter defaults included. Hiding, the export question and sealing all go by it.
+- **A saved connection that wasn't set to connect at start never worked** from a node in the page: it has an
+  adapter only once something connects it, and the node that should couldn't find it. That's HTTP's default.
+  `ConnectionManager.getAdapter` makes it now, as the native player did. An HTTP request doesn't wait for
+  "connected", and HTTP Request keeps its error until the next request. A PR takes it to `main`.
 - **Not checked:** the custom nodes dialog on the desktop, at phone width, and with a real folder dropped on
   it; the model prompt and loading pill live.
 

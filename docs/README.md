@@ -30,7 +30,7 @@ too, with search: [latch.design/docs](https://latch.design/docs/).
 
 ## Writing nodes and contributing
 
-- [Your own nodes](guide/custom-nodes.md): write one for the desktop app in JavaScript, TypeScript or Rust.
+- [Your own nodes](guide/custom-nodes.md): write one in JavaScript, TypeScript or Rust, for the desktop app or the browser.
 - [How it runs](guide/how-it-runs.md): what happens after Play, and where Rust and TypeScript meet.
 - [Author a node](nodes/contributing.md): the practical guide, from a 60-second quickstart to
   stateful nodes, custom UI and tests.

@@ -2,6 +2,31 @@
 
 ## Unreleased
 
+- **Flows run on a Rust core**, in the browser too, and all 408 nodes are on it. Any node can run in TypeScript
+  instead (**Runs in** in Properties), and nodes you write in either language work beside them.
+- **Export App:** right-click a flow's tab in the desktop app to make it a program of its own, for a gallery
+  computer or a friend. There's no editor, and nothing else to install.
+- **Play a flow natively** from the desktop app (the button beside Stop), or let kiosk mode do it.
+- **Your own nodes, in the browser too.** **Custom nodes…** in the sidebar takes a folder or a zip with a node
+  in JavaScript, TypeScript or Rust. You see its code and what it uses before any of it runs.
+- **LATCH has a docs site**, at latch.design/docs.
+- **An HTTP connection has its own headers**, so an API key is typed once. It's sent only to that API's own
+  address, and is hidden once saved, as is one in a request template.
+- **The desktop app encrypts your connections' passwords and keys.** Those saved before are encrypted when it
+  next starts. An older LATCH can't read them after that.
+- **HTTP Request works on a connection that isn't set to connect when LATCH starts.** It did nothing, and
+  showed why for one frame. The first request goes out at once, and an error stays until the next one.
+  MQTT, WebSocket and AI Endpoint connections are connected by the node that uses them as well.
+- **Test tries a connection as you've typed it**, and says what's wrong. It used to test the saved one, and
+  said Connected for any HTTP address.
+- **The code editors don't lose what you've written.** Closing with changes asks first. Escape and Cancel threw
+  them away.
+- **A Shader's color, vec2 and vec3 controls work.**
+- **Graph plots every point it shows**, not only the first.
+- **A renamed node shows its name** on every kind of node, and double-clicking a title renames it. Port names
+  no longer cover the code in Function and Audio Code.
+- **Search finds what you typed.** It took the letters in any place: "lfo" found 137 nodes, "web socket" none.
+- **Keys no longer act behind a dialog**, where Backspace deleted the selected node. ⌘S saves.
 - **Pose Estimation follows several people.** Raise **Max People** (1 to 6) and the new **People**
   output lists everyone in view, each with a number that stays theirs while they move around;
   **Count** says how many there are. The other outputs follow one person, as before, and flows

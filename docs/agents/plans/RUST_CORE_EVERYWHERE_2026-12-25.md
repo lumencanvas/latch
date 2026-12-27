@@ -319,13 +319,13 @@ What the slices settle:
     `AppSidebar`, `EditorView`, the Bluetooth manager, the flow tabs, and the template, shader, function and
     connection editors are done (2026-12-27). Every dialog is on `DialogFrame` and every menu on `PopupMenu`.
     The header, the runtime status and the node explorer too. The next biggest are `ControlRenderer` (734),
-    `TrackListEditor` (726) and `AgentAccessMenu` (693);
+    `TrackListEditor` (726) and `AgentAccessMenu` (693). The asset library's samples are their own part;
   - unused files and exports: done 2026-12-27, and `unreached-files.test.ts` keeps the files so.
 - **Custom nodes:** finished on the desktop and in the browser app 2026-12-27 (`docs/guide/custom-nodes.md`).
   In the browser, a person sees the code and what it uses before any of it runs. Possible next: a linked
   folder in Chrome, read again on each save.
-- **Connection passwords:** encrypted on the desktop since 2026-12-27, with the system's key. Left: a key
-  in a request template's own headers.
+- **Connection passwords:** encrypted on the desktop since 2026-12-27, with the system's key, request
+  templates' included.
 - **Remaining native work:**
   - a host for the Agent (someone to approve its changes) and for a character's Remember;
   - Windows/Linux location and camera;

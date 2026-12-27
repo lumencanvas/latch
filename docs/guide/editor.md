@@ -46,7 +46,16 @@ button in the header lists them with their sizes, and says which fit your comput
 ## Connections
 
 Brokers, relays, web APIs and AI servers are set up once in the **Connection Manager** (the plug icon),
-and nodes choose one by name. A flow keeps its connections.
+and nodes choose one by name. A flow keeps its connections, and a node connects the one it uses when you
+press Play. **Connect when LATCH starts** does it sooner.
+
+A web API's key goes in the connection's **Headers**. It's sent only to that API's own address. For a
+request you make often, add a **template** on the HTTP Request node: its address, headers and body, with
+`{{name}}` where a value comes in. **Run Test** tries it.
+
+A saved password or key is never shown again; type over it to change it. The desktop app encrypts them
+with your system's own key. A browser has no such key, so there they're stored in its profile as they are.
+See [Passwords and keys](sharing.md#passwords-and-keys) for what goes along when you share a flow.
 
 ![The Connection Manager's kinds of connection](../images/connections.webp)
 

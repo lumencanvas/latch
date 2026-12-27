@@ -24,7 +24,8 @@ Files from your asset library don't fit in a link. LATCH names the nodes that wo
 ## Passwords and keys
 
 Player links and files always go without the passwords and keys in your flow's settings. **Export flow file**
-and **Export App** list what they found and let you choose.
+and **Export App** list what they found and let you choose. A flow file never has your connections in it;
+an exported app does, so its list has theirs too.
 
 LATCH can't find a key typed into the code of a Function or Shader node. Keep those out of flows
 you share.

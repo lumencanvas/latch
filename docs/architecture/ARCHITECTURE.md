@@ -169,10 +169,15 @@ Shared dependencies are **register-once declarations referenced by name**, each 
 nodes:
 
 - **Connection protocols** — `services/connections/`: a `ConnectionManager` data-driven registry;
-  protocols (MQTT/WebSocket/HTTP/BLE/Serial/MIDI/OSC) are declarations, resolved via
-  `ctx.connection<Adapter>()`. Security-hardened: capability-scoped, user-approved access with a
-  trust tier (`services/security/`) — the broker holds the secret, the node gets a scoped handle
-  (see SECURITY_MODEL).
+  protocols (CLASP, MQTT, WebSocket, HTTP, OSC, BLE, AI Endpoint) are declarations, resolved via
+  `ctx.connection<Handle>()`, which also connects one that isn't yet. Security-hardened:
+  capability-scoped, user-approved access with a trust tier (`services/security/`) — the broker
+  holds the secret, the node gets a scoped handle (see SECURITY_MODEL).
+- **A connection's secrets** — `secretPlaces.ts` is the one list of where they are (a password field, a
+  header, a login in an address, a request template). Hiding them from the editors
+  (`redactSecrets.ts`), asking about them on export (`exportSecrets.ts`) and encrypting them where
+  flows are stored on the desktop (`sealedSecrets.ts`, `src/main/secrets.ts`) all go by it, so a new
+  kind of secret is added there and nowhere else.
 - **AI models** — `services/ai/`: `defineModel` specs feed a model registry; a node's `models`
   declaration auto-appends standardized `loading/progress/done/error` outputs + a populated `model`
   select, and a shared `runModelInference` runs the fire-and-latch pattern (transformers.js / WebLLM
