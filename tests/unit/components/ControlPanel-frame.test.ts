@@ -98,7 +98,7 @@ describe('the player', () => {
     await open({ player: true }, { executionControls: controls })
     expect(w!.get('h1').text()).toBe('Night Show')
     expect(w!.find('.running-indicator').exists()).toBe(false)
-    expect(w!.get('.flow-info').text()).toBe('1 controls')
+    expect(w!.get('.flow-info').text()).toBe('1 control')
     await button('PLAY')!.trigger('click')
     expect(controls.start).toHaveBeenCalledOnce()
     Object.assign(useRuntimeStore(), { status: 'running', fps: 59 })
@@ -178,6 +178,9 @@ describe("a tile's frame", () => {
     expect(tile.get('.label-text').attributes('title')).toBe('Fog')
     await button('Edit Layout')!.trigger('click')
     expect(tile.attributes('aria-label')).toBe('Fog tile, column 1, row 1, 2 by 4. Arrows move, Shift+arrows resize.')
+    expect(tile.get('.control-widget').attributes('inert')).toBeDefined() // covered, so not to be tabbed to
+    await button('Done')!.trigger('click')
+    expect(tile.get('.control-widget').attributes('inert')).toBeUndefined()
   })
 
   it("renames its node when the name is given, and not to nothing", async () => {
@@ -193,6 +196,7 @@ describe("a tile's frame", () => {
     name.element.value = '   '
     await name.trigger('change')
     expect(flows.activeFlow!.nodes[0].data.label).toBe('Haze')
+    expect(name.element.value).toBe('Haze') // the field doesn't stay blank
   })
 
   it("holds one control, named for its node, that sets the node's value", async () => {
@@ -201,6 +205,8 @@ describe("a tile's frame", () => {
     panel.exposeControl(n.id, 'code', 'Code', { flowId: flowId() })
     await open()
     expect(w!.findAll('.control-item').map((t) => t.attributes('aria-label'))).toEqual(['Noise · Seed']) // never a code editor
+    // all of it is the control's, for a right-click or map mode
+    expect(w!.get('.exposed-control').attributes()).toMatchObject({ 'data-bind-node': n.id, 'data-bind-control': 'seed' })
     const input = w!.get<HTMLInputElement>('.exposed-control input')
     expect(input.element.value).toBe('7')
     await input.setValue('12')

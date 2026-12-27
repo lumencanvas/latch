@@ -8,6 +8,7 @@ import { Check, Copy, Smartphone } from '@lucide/vue'
 import { useDialogA11y } from '@/composables/useDialogA11y'
 import { useRemoteStore } from '@/stores/remote'
 import { qrCode } from '@/utils/qrCode'
+import PanelButton from './PanelButton.vue'
 import type { RemotePhone } from '@/services/remote/host'
 
 const remote = useRemoteStore()
@@ -51,21 +52,19 @@ const STATES: Record<RemotePhone['state'], string> = { asking: 'Asking', in: 'Pl
 </script>
 
 <template>
-  <button
-    type="button"
-    class="phone-btn"
-    :class="{ on: remote.on }"
+  <PanelButton
+    :icon="Smartphone"
+    label="Phone"
+    :tone="remote.on ? 'green' : 'plain'"
     aria-haspopup="dialog"
     :title="remote.on ? `Phone Remote is on: ${remote.joined.length} joined` : 'Play this panel from a phone'"
     @click="remote.dialog = true"
   >
-    <Smartphone :size="16" />
-    <span class="btn-text">Phone</span>
     <span
       v-if="remote.joined.length"
       class="count"
     >{{ remote.joined.length }}</span>
-  </button>
+  </PanelButton>
 
   <Teleport to="body">
     <div
@@ -250,33 +249,6 @@ const STATES: Record<RemotePhone['state'], string> = { asking: 'Asking', in: 'Pl
 </template>
 
 <style scoped>
-.phone-btn {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-  white-space: nowrap;
-  border: 1px solid #333;
-  background: #1a1a1a;
-  color: #888;
-  cursor: pointer;
-}
-
-.phone-btn:hover {
-  background: #222;
-  color: #aaa;
-  border-color: #444;
-}
-
-.phone-btn.on {
-  border-color: #22c55e;
-  color: #22c55e;
-}
-
 .count {
   min-width: 16px;
   padding: 0 4px;
@@ -284,12 +256,6 @@ const STATES: Record<RemotePhone['state'], string> = { asking: 'Asking', in: 'Pl
   color: #000;
   font-weight: 700;
   text-align: center;
-}
-
-@media (max-width: 520px) {
-  .phone-btn {
-    padding: 6px 8px;
-  }
 }
 
 .modal-overlay {
