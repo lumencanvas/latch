@@ -22,6 +22,9 @@
 - **Switching tabs no longer loses wires.** It happened between flows whose wires had the same ids,
   as in files written by a language model (`e1`, `e2`): going back to a flow found its wires gone,
   and the change was saved.
+- **HTTP Request works on a connection that isn't set to connect by itself.** It did nothing, and showed
+  why for one frame. The first request goes out at once, and an error stays until the next one. MQTT,
+  WebSocket and AI Endpoint connections are connected by the node that uses them as well.
 
 ## 1.20.1: More printers, and a way to turn a print over
 

@@ -304,6 +304,20 @@ describe('ConnectionManager', () => {
       expect(adapter?.status).toBe('connected')
     })
 
+    it('has the adapter of one nothing has connected yet, for the node that uses it to connect', async () => {
+      const manager = getConnectionManager()
+      manager.addConnection({
+        id: 'test-conn', name: 'Test Connection', protocol: 'mock',
+        autoConnect: false, autoReconnect: false, reconnectDelay: 1000, maxReconnectAttempts: 0,
+      })
+      const adapter = manager.getAdapter('test-conn')
+      expect(adapter?.status).toBe('disconnected')
+      expect(manager.getAdapter('nowhere')).toBeUndefined()
+      await manager.connect('test-conn')
+      expect(manager.getAdapter('test-conn')).toBe(adapter)
+      expect(manager.getStatus('test-conn')?.status).toBe('connected')
+    })
+
     it('should disconnect adapter', async () => {
       const manager = getConnectionManager()
 

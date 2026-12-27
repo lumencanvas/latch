@@ -59,6 +59,14 @@ function latched(nodeId: string): Map<string, unknown> {
   ])
 }
 
+/** A request that can't be made: why is shown until the next one, as a failed request's reason is. */
+function refuse(nodeId: string, error: string): Map<string, unknown> {
+  setCached(`${nodeId}:response`, null)
+  setCached(`${nodeId}:status`, 0)
+  setCached(`${nodeId}:error`, error)
+  return latched(nodeId)
+}
+
 /**
  * Start a request in the background (fire-and-latch, as gltf-loader loads): the flow keeps
  * running while it is in flight, and the node shows its last result with Loading on. The result
@@ -121,28 +129,14 @@ export const httpExecutor: NodeExecutorFn = (ctx: ExecutionContext) => {
     return latched(ctx.nodeId)
   }
 
-  const outputs = new Map<string, unknown>()
-
   // Need a connection for modes 1 and 2
-  if (!hasConnection) {
-    outputs.set('response', null)
-    outputs.set('status', 0)
-    outputs.set('error', 'No connection selected')
-    outputs.set('loading', false)
-    return outputs
-  }
+  if (!hasConnection) return refuse(ctx.nodeId, 'No connection selected')
 
   // Resolve the no-secret HTTP handle (broker holds baseUrl + auth headers); auto-connects
   // with a shared throttle. Null when the connection is unavailable or not HTTP.
   const conn = ctx.connection<HttpHandle>({ protocol: 'http' })
 
-  if (!conn) {
-    outputs.set('response', null)
-    outputs.set('status', 0)
-    outputs.set('error', 'Connection not found or not available')
-    outputs.set('loading', false)
-    return outputs
-  }
+  if (!conn) return refuse(ctx.nodeId, 'Connection not found or not available')
 
   begin(ctx.nodeId, async () => {
     try {

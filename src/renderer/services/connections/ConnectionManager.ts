@@ -196,8 +196,27 @@ class ConnectionManagerImpl implements IConnectionManager {
   // Adapter Management
   // =========================================================================
 
+  /**
+   * The adapter of a connection, made if it's the first to ask. It isn't connected yet unless something
+   * has: a node that uses the connection connects it (engine/connection.ts), also when it isn't set to
+   * connect as LATCH starts.
+   */
   getAdapter(connectionId: string): ConnectionAdapter | undefined {
-    return this.adapters.get(connectionId)
+    const config = this.#connections.get(connectionId)
+    if (!config || !this.types.get(config.protocol)?.platforms.includes(getPlatform())) return undefined
+    return this.adapterFor(config)
+  }
+
+  private adapterFor(config: BaseConnectionConfig): ConnectionAdapter {
+    const existing = this.adapters.get(config.id)
+    if (existing) return existing
+    const adapter = this.types.get(config.protocol)!.createAdapter(config)
+    this.adapters.set(config.id, adapter)
+    this.adapterUnsubscribers.set(config.id, adapter.onStatusChange((status) => {
+      this.statusCache.set(config.id, status)
+      this.emit('status-change', { connectionId: config.id, status })
+    }))
+    return adapter
   }
 
   async connect(connectionId: string): Promise<void> {
@@ -217,19 +236,7 @@ class ConnectionManagerImpl implements IConnectionManager {
       throw new Error(`Protocol '${config.protocol}' not available on ${currentPlatform}`)
     }
 
-    // Create adapter if not exists
-    let adapter = this.adapters.get(connectionId)
-    if (!adapter) {
-      adapter = typeDef.createAdapter(config)
-      this.adapters.set(connectionId, adapter)
-
-      // Listen to status changes
-      const unsubscribe = adapter.onStatusChange((status) => {
-        this.statusCache.set(connectionId, status)
-        this.emit('status-change', { connectionId, status })
-      })
-      this.adapterUnsubscribers.set(connectionId, unsubscribe)
-    }
+    const adapter = this.adapterFor(config)
 
     // Update status
     this.statusCache.set(connectionId, { status: 'connecting' })
