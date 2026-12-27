@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import { mount } from '@vue/test-utils'
 // Import the store/registry chain BEFORE BaseNode.vue. `registry/components.ts`
@@ -8,7 +8,11 @@ import { mount } from '@vue/test-utils'
 import { useNodesStore, type NodeDefinition } from '@/stores/nodes'
 import { useFlowsStore } from '@/stores/flows'
 import { useRuntimeStore } from '@/stores/runtime'
+import { useUIStore } from '@/stores/ui'
+import { useAgentStore } from '@/stores/agent'
+import { getExecutionEngine } from '@/services/engine'
 import BaseNode from '@/components/nodes/BaseNode.vue'
+import NodeConnectionStatus from '@/components/connections/NodeConnectionStatus.vue'
 import NodeView from '@/components/controls/NodeView.vue'
 
 /**
@@ -476,5 +480,138 @@ describe('BaseNode time per frame (Performance → On nodes)', () => {
     runtime.updateNodeMetrics('node-1', { lastExecutionTime: 0.1 })
     await w.vm.$nextTick()
     expect(w.find('.node-timing').exists()).toBe(false) // cheap nodes stay quiet
+  })
+})
+
+describe('BaseNode: what else it shows', () => {
+  beforeEach(() => setActivePinia(createPinia()))
+  afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
+
+  /** A node of a new type with one input and one output, and `more` in its definition. */
+  function on(more: Partial<NodeDefinition> = {}, data: Record<string, unknown> = {}) {
+    useNodesStore().register({
+      ...defWithNumberControls(), id: 'test-more', name: 'More',
+      inputs: [{ id: 'in', label: 'In', type: 'number' }], outputs: [{ id: 'out', label: 'Out', type: 'number' }], ...more,
+    })
+    return mount(BaseNode as unknown as Record<string, unknown>, {
+      props: {
+        id: 'node-1', type: 'test-more', data: { nodeType: 'test-more', ...data },
+        selected: false, connectable: true, position: { x: 0, y: 0 },
+        dimensions: { width: 100, height: 50 }, dragging: false, resizing: false, zIndex: 0, events: {},
+      },
+      global: { stubs: { Handle: true, NodeConnectionStatus: true } },
+    })
+  }
+  const shown = (w: ReturnType<typeof on>) => w.findAll('.port-label.visible').length
+
+  it('names its ports while one is hovered, it is selected, or a wire is being made with it', async () => {
+    const w = on()
+    expect(shown(w)).toBe(0)
+    await w.find('.handle-slot').trigger('mouseenter')
+    expect(w.findAll('.port-label.visible').map((l) => l.text())).toEqual([expect.stringContaining('In')])
+    await w.find('.handle-slot').trigger('mouseleave')
+    expect(shown(w)).toBe(0)
+    await w.setProps({ selected: true })
+    expect(shown(w)).toBe(2)
+    await w.setProps({ selected: false })
+
+    const ui = useUIStore()
+    ui.setWireDraft({ sourceId: 'node-1', sourceHandle: 'out', targetId: 'other', targetHandle: 'in' } as never)
+    await w.vm.$nextTick()
+    expect(shown(w)).toBe(2)
+    expect(w.findAll('.wire-source-handle').map((h) => h.attributes('id'))).toEqual(['out'])
+    expect(w.find('.wire-target-handle').exists()).toBe(false) // that 'in' is the other node's
+    ui.setWireDraft({ sourceId: 'other', sourceHandle: 'out', targetId: 'node-1', targetHandle: 'in' } as never)
+    await w.vm.$nextTick()
+    expect(w.findAll('.wire-target-handle').map((h) => h.attributes('id'))).toEqual(['in'])
+    expect(w.find('.wire-source-handle').exists()).toBe(false)
+  })
+
+  it('shows what each output gives while values are shown and the flow runs', async () => {
+    const w = on()
+    const runtime = useRuntimeStore()
+    useUIStore().showPortValues = true
+    runtime.updateNodeMetrics('node-1', { outputValues: { out: 1.5 } })
+    await w.vm.$nextTick()
+    expect(w.find('.port-value').exists()).toBe(false)
+    runtime.status = 'running'
+    await w.vm.$nextTick()
+    expect(w.findAll('.port-value').map((v) => v.text())).toEqual(['1.5'])
+    expect(w.find('.port-label-right').classes()).toContain('visible')
+    expect(w.find('.port-label-left').classes()).not.toContain('visible')
+  })
+
+  it('collapses and opens, in its data', async () => {
+    const w = on()
+    const update = vi.spyOn(useFlowsStore(), 'updateNodeData').mockImplementation(() => {})
+    expect(w.find('.node-collapse-btn').attributes('aria-expanded')).toBe('true')
+    await w.find('.node-collapse-btn').trigger('click')
+    expect(update).toHaveBeenLastCalledWith('node-1', { _collapsed: true })
+    await w.setProps({ data: { nodeType: 'test-more', _collapsed: true } })
+    expect(w.find('.node-collapse-btn').attributes('aria-label')).toBe('Expand node')
+    await w.find('.node-collapse-btn').trigger('click')
+    expect(update).toHaveBeenLastCalledWith('node-1', { _collapsed: false })
+  })
+
+  it('turns a wheel while its loading output is true', async () => {
+    vi.useFakeTimers()
+    let loading: unknown = true
+    const asked = vi.spyOn(getExecutionEngine(), 'getOutputValue').mockImplementation((_id, port) => (port === 'loading' ? loading : undefined))
+    const w = on({ outputs: [{ id: 'loading', label: 'Loading', type: 'boolean' }] })
+    expect(w.find('.loading-indicator').exists()).toBe(false)
+    await vi.advanceTimersByTimeAsync(150)
+    expect(w.find('.loading-indicator').exists()).toBe(true)
+    loading = false
+    await vi.advanceTimersByTimeAsync(150)
+    expect(w.find('.loading-indicator').exists()).toBe(false)
+    w.unmount()
+    asked.mockClear()
+    await vi.advanceTimersByTimeAsync(500)
+    expect(asked).not.toHaveBeenCalled() // gone, it stops looking
+  })
+
+  it('says what this computer lacks for it, unless collapsed', async () => {
+    const w = on({ requires: ['serial'] })
+    expect(w.findAll('.capability-warning-row')).toHaveLength(1)
+    expect(w.find('.capability-warning-text').text().length).toBeGreaterThan(10)
+    await w.setProps({ data: { nodeType: 'test-more', _collapsed: true } })
+    expect(w.find('.node-capability-warning').exists()).toBe(false)
+  })
+
+  it('shows the state of each connection it uses, once', async () => {
+    const more: Partial<NodeDefinition> = {
+      controls: [
+        { id: 'connectionId', type: 'connection', label: 'C', default: '', props: { protocol: 'mqtt', required: true } },
+        { id: 'other', type: 'connection', label: 'O', default: '', props: { protocol: 'mqtt' } },
+      ],
+      connections: [{ controlId: 'connectionId', protocol: 'mqtt', required: true }, { controlId: 'third', protocol: 'mqtt' }] as never,
+    }
+    const w = on(more)
+    expect(w.findComponent(NodeConnectionStatus).exists()).toBe(false) // none chosen
+    await w.setProps({ data: { nodeType: 'test-more', connectionId: 'a', third: 'b' } })
+    expect((w.findComponent(NodeConnectionStatus).props('bindings') as Array<{ connectionId: string; controlId: string; required?: boolean }>)
+      .map((b) => [b.controlId, b.connectionId, !!b.required])).toEqual([['connectionId', 'a', true], ['third', 'b', false]])
+  })
+
+  it("has its own ports and controls after its definition's, and gives a wired control to its wire", async () => {
+    useFlowsStore().createFlow('Own')
+    const w = on({}, {
+      _dynamicInputs: [{ id: 'in', type: 'string', label: 'Twice' }, { id: 'u_x', type: 'number', label: 'X' }],
+      _dynamicControls: [{ id: 'u_x', type: 'number', label: 'X', default: 3 }],
+    })
+    expect(w.findAll('.port-label-left .label-text').map((l) => l.text())).toEqual(['In', 'X'])
+    const controls = () => w.findAll('.inline-control .control-label').map((l) => l.text())
+    expect(controls()).toEqual(['Bounded', 'Free', 'X'])
+    useFlowsStore().activeFlow!.edges.push({ id: 'e', source: 'x', sourceHandle: 'o', target: 'node-1', targetHandle: 'u_x' } as never)
+    await w.vm.$nextTick()
+    expect(controls()).toEqual(['Bounded', 'Free'])
+  })
+
+  it('glows when an agent has just touched it', async () => {
+    const w = on()
+    expect(w.classes()).not.toContain('agent-touched')
+    useAgentStore().touched.add('node-1')
+    await w.vm.$nextTick()
+    expect(w.classes()).toContain('agent-touched')
   })
 })

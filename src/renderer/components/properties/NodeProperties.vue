@@ -12,7 +12,7 @@ import NodePresetsMenu from '@/components/presets/NodePresetsMenu.vue'
 import TexturePreview from '@/components/preview/TexturePreview.vue'
 import NodeControls from './NodeControls.vue'
 import NodeHeading from './NodeHeading.vue'
-import NodePorts from './NodePorts.vue'
+import PortList from './PortList.vue'
 import PanelSection from './PanelSection.vue'
 import RunsIn from './RunsIn.vue'
 
@@ -93,7 +93,7 @@ const editor = computed(() => {
         />
       </PanelSection>
 
-      <NodePorts
+      <PortList
         :node-id="node.id"
         :definition="definition"
       />
