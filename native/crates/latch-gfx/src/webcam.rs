@@ -148,6 +148,7 @@ impl Node for Webcam {
             }
         }
         let camera = ctx.shared::<Cameras>().capture.expect("opened above");
+        let camera = ctx.net().map_or(camera, |n| camera.now(n));
 
         let texture = match ctx.net().and_then(|n| n.gfx()) {
             Some(g) => g.video_texture(&id, self.texture.as_ref(), &camera),

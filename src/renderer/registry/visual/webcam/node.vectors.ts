@@ -64,5 +64,14 @@ export default defineVectors({
       { controls: { enabled: true }, net: [{ camera: [1920, 1080] }], stop: true },
       { controls: { enabled: true } },
     ]),
+    // A phone turned on its side while it films: the size follows.
+    story([
+      { t: 1, net: [{ camera: [640, 480] }] },
+      { t: 1.1 },
+      { t: 1.2, net: [{ cameraTurned: [480, 640] }] },
+      { t: 1.3 },
+      { t: 1.4, controls: { enabled: false } },
+      { t: 1.5, controls: { enabled: true } },
+    ]),
   ],
 })

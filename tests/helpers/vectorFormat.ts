@@ -265,7 +265,7 @@ export type NetEvent =
   /** The Live2D loads asked before this frame landed, this many: logged by the fake, never scripted. */
   | { l2dLanded: number }
   | { camFps: number }
-  /** A story's own `<video>` (`{ $video: [w, h] }`) made: its stream's number and size. */
+  /** A story's own `<video>` (`{ $video: [w, h] }`) made, or a camera's turned: its stream's number and size. */
   | { videoMade: [number, number, number] }
   /** The story's node has an emulator (tests/helpers/fakeEmulator.ts) for this system; a game
    *  running or not; what it draws on (its size, or null for nothing); whether it has sound. */
@@ -355,6 +355,8 @@ export type NetEvent =
   | { gamepads: Array<GamepadScript | null> }
   /** The machine's camera from here: its size, or none (`null`, as at the start of a story). */
   | { camera: [number, number] | null }
+  /** The cameras running are this size from here: a phone turned on its side (logged as each `videoMade`). */
+  | { cameraTurned: [number, number] }
   /** Asking for the camera fails from here with this `[name, message]` (a refused permission), or not. */
   | { cameraFail: [string, string] | null }
   /**

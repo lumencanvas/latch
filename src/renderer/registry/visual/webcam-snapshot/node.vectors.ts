@@ -71,6 +71,13 @@ export default defineVectors({
       { t: 2.6, controls: { device: '' } },
       { t: 2.7, controls: { device: undefined } },
     ]),
+    // A phone turned on its side between two stills: the second is as the camera films now.
+    story([
+      { t: 1, controls: { device: 'default' }, net: [{ camera: [640, 480] }] },
+      { t: 1.1, trigger: 1 },
+      { t: 1.2, trigger: 0, net: [{ cameraTurned: [480, 640] }] },
+      { t: 1.3, trigger: 1 },
+    ]),
     // A camera too large to read back (past the 1 GiB read measured to work in Chrome; the bound
     // is ours): the capture throws Chrome's "Out of memory", which ends the story.
     story([

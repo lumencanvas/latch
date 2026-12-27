@@ -59,8 +59,8 @@ class FakeStream {
   active = true
   constructor(
     readonly n: number,
-    readonly width: number,
-    readonly height: number,
+    public width: number,
+    public height: number,
     private readonly log: (c: NetCall) => void,
   ) {
     ;(this as unknown as { [k: symbol]: string })[HANDLE] = `camera#${n}`
@@ -218,6 +218,7 @@ export class FakeCameras {
   private display: [number, number, string, boolean] | null = null
   private displayFail: [string, string] | null = null
   private displays: FakeDisplayStream[] = []
+  private streams: FakeStream[] = []
   private fail: [string, string] | null = null
   private n = 0
 
@@ -329,6 +330,7 @@ export class FakeCameras {
     this.display = null
     this.displayFail = null
     this.displays = []
+    this.streams = []
     this.n = 0
     this.videos.clear()
     cameraClock = 0
@@ -353,6 +355,12 @@ export class FakeCameras {
     if ('camera' in e) this.size = e.camera
     else if ('cameraFail' in e) this.fail = e.cameraFail
     else if ('camFps' in e) cameraFps = e.camFps
+    else if ('cameraTurned' in e) {
+      for (const s of this.streams.filter((s) => s.active)) {
+        ;[s.width, s.height] = e.cameraTurned
+        this.made({ videoMade: [s.n, s.width, s.height] })
+      }
+    }
     else if ('display' in e) this.display = e.display
     else if ('displayFail' in e) this.displayFail = e.displayFail
     else if ('videoFile' in e) this.files.set(e.videoFile[0], e.videoFile[1])
@@ -380,7 +388,9 @@ export class FakeCameras {
       const [w, h] = this.size!
       const n = ++this.n
       this.log(['camOpen', ask, { ok: [n, w, h] }])
-      return new FakeStream(n, w, h, this.log) as unknown as MediaStream
+      const stream = new FakeStream(n, w, h, this.log)
+      this.streams.push(stream)
+      return stream as unknown as MediaStream
     },
     /**
      * Sharing the screen: what the story picked (`{ display }`), numbered with the cameras, or a

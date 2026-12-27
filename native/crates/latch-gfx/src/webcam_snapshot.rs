@@ -197,6 +197,7 @@ impl Node for WebcamSnapshot {
 
         let mut captured = false;
         // `videoWidth` is 0 until the stream paints.
+        let camera = if s.pending { ctx.net().map_or(camera, |n| camera.now(n)) } else { camera };
         if s.pending && camera.width > 0 {
             let now = ctx.date_now();
             if now - s.last_capture > DEBOUNCE_MS

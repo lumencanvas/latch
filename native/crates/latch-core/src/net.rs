@@ -1984,6 +1984,14 @@ impl Camera {
     pub fn video(&self) -> Value {
         Value::Opaque(format!("handle:video#{}", self.n))
     }
+
+    /// The camera at the size it films now: a phone turned on its side swaps them.
+    pub fn now(self, net: &mut dyn Net) -> Camera {
+        match net.video_size(&self.video()) {
+            Some((w, h)) => Camera { width: w as u32, height: h as u32, ..self },
+            None => self,
+        }
+    }
 }
 
 /// The emulator a node's surface runs ([`Net::emulator`]).
