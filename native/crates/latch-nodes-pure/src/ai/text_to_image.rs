@@ -119,7 +119,7 @@ fn picture_of(answer: &Value) -> Result<ImageData, String> {
     if rgba.len() != (width * height * 4) as usize {
         return Err(unreadable());
     }
-    Ok(ImageData { id: 0, width, height, rgba })
+    Ok(ImageData { id: 0, width, height, rgba: rgba.into() })
 }
 
 /// `imageStates`, by node; and the pictures still being made when their node let go (Stop,

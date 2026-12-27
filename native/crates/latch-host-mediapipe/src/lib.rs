@@ -163,8 +163,25 @@ struct Classify {
 
 type AudioAnswer = Result<Option<Vec<AudioCategory>>, String>;
 
-/// Where the audio thread is asked, and where it answers.
-type AudioThread = (Sender<Classify>, Receiver<(Ticket, AudioAnswer)>);
+/// The audio thread: where it's asked, where it answers, and its end.
+struct AudioThread {
+    asks: Option<Sender<Classify>>,
+    answers: Receiver<(Ticket, AudioAnswer)>,
+    ended: Receiver<()>,
+}
+
+/// How long a stop waits for the classification under way. Longer than any takes; a thread still
+/// fetching its model isn't in the library yet, and needn't be waited for.
+const AUDIO_STOP: std::time::Duration = std::time::Duration::from_secs(2);
+
+impl Drop for AudioThread {
+    /// The thread let finish and close its classifier: one still in the library as the process
+    /// ends aborts it (the library's statics are gone by then).
+    fn drop(&mut self) {
+        self.asks = None;
+        let _ = self.ended.recv_timeout(AUDIO_STOP);
+    }
+}
 
 /// The browser's MediaPipe service, natively.
 pub struct MediaPipe {
@@ -389,20 +406,21 @@ impl MediaPipeHost for MediaPipe {
         if self.audio.is_none() {
             let (ask_tx, ask_rx) = channel();
             let (ans_tx, ans_rx) = channel();
+            let (end_tx, ended) = channel();
             let loaded = self.audio_loaded_tx.clone();
-            if std::thread::Builder::new()
-                .name("latch-mediapipe-audio".into())
-                .spawn(move || audio_thread(ask_rx, ans_tx, loaded))
-                .is_err()
-            {
+            let run = move || {
+                audio_thread(ask_rx, ans_tx, loaded);
+                let _ = end_tx.send(());
+            };
+            if std::thread::Builder::new().name("latch-mediapipe-audio".into()).spawn(run).is_err() {
                 return 0;
             }
-            self.audio = Some((ask_tx, ans_rx));
+            self.audio = Some(AudioThread { asks: Some(ask_tx), answers: ans_rx, ended });
             self.audio_loading = true;
         }
         self.tickets += 1;
         let ticket = self.tickets;
-        if let Some((ask, _)) = &self.audio {
+        if let Some(ask) = self.audio.as_ref().and_then(|a| a.asks.as_ref()) {
             let _ = ask.send(Classify { ticket, samples: samples.to_vec(), rate });
         }
         ticket
@@ -416,8 +434,8 @@ impl MediaPipeHost for MediaPipe {
         if self.audio_loaded.try_recv().is_ok() {
             self.audio_loading = false;
         }
-        if let Some((_, answers)) = &self.audio {
-            self.arriving.extend(answers.try_iter());
+        if let Some(audio) = &self.audio {
+            self.arriving.extend(audio.answers.try_iter());
         }
         self.answers.extend(self.arriving.drain(..));
     }

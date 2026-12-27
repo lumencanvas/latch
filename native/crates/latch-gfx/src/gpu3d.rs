@@ -29,8 +29,9 @@
 //! wrapped for three.c (`t3_texture_from_wgpu`) and sampled as the app's `CanvasTexture`; one
 //! whose min filter reads mips is a mipmapped copy, its levels made each draw ([`crate::mips`]).
 //! Not drawn yet, each said once: a material three.c has no program for (other
-//! `ShaderMaterial`s), textures not from a wire, light, env and clearcoat
-//! maps, ambient occlusion, and Render 3D's depth texture.
+//! `ShaderMaterial`s), textures not from a wire, light, env, specular, gradient and clearcoat
+//! maps, a splat's spherical harmonics, ambient occlusion, and Render 3D's depth texture. A mesh
+//! with several materials is drawn in its first.
 
 use latch_core::gfx::ThreeDraw;
 use latch_core::three::{Item, Three, id_of};
@@ -92,6 +93,9 @@ struct Out {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Made {
     Plain,
+    /// Something to draw that has nothing in it yet (a mesh before its first depth frame or its
+    /// font, splats still loading): a group, as three draws nothing of it.
+    Unfilled,
     Mesh {
         geometry: *mut t3_geometry,
         material: *mut t3_material,
@@ -303,6 +307,15 @@ const MAP_SLOTS: [(&str, t3_map_slot); 7] = [
     ("alphaMap", T3_ALPHA_MAP),
 ];
 
+/// A skinned mesh's binding: its item's skeleton and bind matrix as they were, the bones' objects,
+/// and three.c's skeleton of them, which meshes of one skeleton share (each with its own hold).
+struct Skin {
+    skeleton: Value,
+    bind: Vec<f64>,
+    bones: Vec<*mut t3_object>,
+    ptr: *mut t3_skeleton,
+}
+
 pub(crate) struct Host {
     _device: DeviceHandle,
     r: *mut t3_renderer,
@@ -312,7 +325,8 @@ pub(crate) struct Host {
     materials: HashMap<u32, Mat>,
     geometries: HashMap<u32, Geo>,
     /// Texture items by id.
-    textures: HashMap<u32, Tx>,
+    /// By item, and whether it's the one a scene has as its background.
+    textures: HashMap<(u32, bool), Tx>,
     /// What the heightfield extensions fill, at an address their hook keeps.
     heights: Box<Heights>,
     /// Particles 3D's sprite, which the `quarks` extension samples.
@@ -326,6 +340,8 @@ pub(crate) struct Host {
     depth_points: Box<(Box<[f32; 2]>, DepthPointsByMaterial)>,
     /// Each splat object's quad and material, by item.
     splats: HashMap<u32, SplatDraw>,
+    /// What each skinned mesh is bound to, by item.
+    skins: HashMap<u32, Skin>,
     /// The draw's size in pixels, which the `splat` extension reads.
     render_size: Box<[f32; 2]>,
     /// The camera's world position this draw (splats are sorted by distance from it).
@@ -469,6 +485,7 @@ impl Host {
             points: HashMap::new(),
             depth_points,
             splats: HashMap::new(),
+            skins: HashMap::new(),
             render_size,
             eye: [0.0; 3],
             pictures: HashMap::new(),
@@ -547,6 +564,8 @@ impl Host {
         let mut seen = HashSet::new();
         let scene = self.object(d.three, d.scene, &mut seen)?;
         let camera = self.object(d.three, d.camera, &mut seen)?;
+        self.bind_skins(d.three, &seen);
+        self.order_lights(&seen);
         // The mipmapped maps' chains, from this frame's pictures (as the app's maps upload).
         let chains: Vec<_> = self.textures.values().filter_map(|t| Some((t.src.clone(), t.mips.clone()?))).collect();
         if !chains.is_empty() {
@@ -620,6 +639,27 @@ impl Host {
         self.out.as_ref().map(|o| o.texture.clone())
     }
 
+    /// The lights that cast shadows given the lower ids: three.c takes a type's lights by id, and
+    /// its programs have the casting ones first (WebGLRenderer sorts them so too).
+    fn order_lights(&mut self, seen: &HashSet<u32>) {
+        let mut lights: Vec<*mut t3_object> = Vec::new();
+        for o in seen.iter().filter_map(|id| self.objects.get(id)) {
+            // Safety: live objects this host made.
+            if [T3_DIRECTIONAL_LIGHT, T3_POINT_LIGHT, T3_SPOT_LIGHT].contains(&unsafe { (*o.ptr).type_ }) {
+                lights.push(o.ptr);
+            }
+        }
+        // Safety: as above.
+        unsafe {
+            let mut ids: Vec<u32> = lights.iter().map(|l| (**l).id).collect();
+            ids.sort_unstable();
+            lights.sort_by_key(|l| (!(**l).cast_shadow, (**l).id));
+            for (l, id) in lights.into_iter().zip(ids) {
+                (*l).id = id;
+            }
+        }
+    }
+
     /// The output at `w` × `h`, made anew when the size changes.
     fn output(&mut self, device: &wgpu::Device, w: u32, h: u32) {
         if self.out.is_some() && self.size == (w, h) {
@@ -652,18 +692,18 @@ impl Host {
         self.size = (w, h);
     }
 
-    /// Lets go of the objects, materials and geometries of items gone from the store.
     /// The bitmaps (`bitmap#<n>`'s n) the textures this host holds show.
     pub(crate) fn bitmaps_held(&self, three: &Three) -> HashSet<u32> {
         self.textures
             .keys()
-            .filter_map(|id| match three.get(*id)?.get("image") {
+            .filter_map(|(id, _)| match three.get(*id)?.get("image") {
                 Value::Opaque(s) => s.strip_prefix("handle:bitmap#")?.parse().ok(),
                 _ => None,
             })
             .collect()
     }
 
+    /// Lets go of the objects, materials and geometries of items gone from the store.
     fn sweep(&mut self, three: &Three) {
         let gone = |id: &u32, kind: &str| three.get(*id).is_none_or(|i| i.kind != kind);
         let objects: Vec<u32> = self.objects.iter().filter(|(id, o)| gone(id, &o.kind)).map(|(id, _)| *id).collect();
@@ -680,11 +720,11 @@ impl Host {
                 unsafe { t3_release(m.ptr as *mut c_void) };
             }
         }
-        let textures: Vec<u32> = self
+        let textures: Vec<(u32, bool)> = self
             .textures
             .keys()
             .copied()
-            .filter(|id| three.get(*id).is_none_or(|i| !i.kind.ends_with("Texture")))
+            .filter(|(id, _)| three.get(*id).is_none_or(|i| !i.kind.ends_with("Texture")))
             .collect();
         for id in textures {
             if let Some(t) = self.textures.remove(&id) {
@@ -719,7 +759,52 @@ impl Host {
         }
     }
 
+    /// Each skinned mesh drawn, bound to its skeleton: once its bones have objects, and again when
+    /// one is made anew.
+    fn bind_skins(&mut self, three: &Three, drawn: &HashSet<u32>) {
+        for &id in drawn {
+            let Some(item) = three.get(id).filter(|i| i.kind == "SkinnedMesh") else { continue };
+            let Some(mesh) = self.objects.get(&id).filter(|o| matches!(o.made, Made::Mesh { .. })) else { continue };
+            let mesh = mesh.ptr as *mut t3_skinned_mesh;
+            let skeleton = item.get("skeleton");
+            let Value::Object(sk) = skeleton else { continue };
+            let Some(Value::Array(bones)) = sk.get("bones") else { continue };
+            let object =
+                |b: &Value| id_of(b).and_then(|b| self.objects.get(&b)).map_or(std::ptr::null_mut(), |o| o.ptr);
+            let bones: Vec<*mut t3_object> = bones.iter().map(object).collect();
+            let bind = comps(item.get("bindMatrix"));
+            let same = |s: &Skin| (s.skeleton.same_ref(skeleton) || s.skeleton == *skeleton) && s.bones == bones;
+            if self.skins.get(&id).is_some_and(|s| s.bind == bind && same(s)) {
+                continue;
+            }
+            // Safety: live objects of ours; the skeleton is held once here for the mesh's `Skin`
+            // (a shared one's own hold is retained), and by the mesh it's bound to.
+            unsafe {
+                let ptr = match self.skins.values().find(|s| same(s)) {
+                    Some(shared) => t3_retain(shared.ptr as *mut c_void) as *mut t3_skeleton,
+                    None => {
+                        let inverses: Vec<t3_mat4> = match sk.get("boneInverses") {
+                            Some(Value::Array(ms)) => ms.iter().map(mat4).collect(),
+                            _ => Vec::new(),
+                        };
+                        let given = if inverses.len() == bones.len() { inverses.as_ptr() } else { std::ptr::null() };
+                        t3_skeleton_new(bones.as_ptr(), bones.len() as i32, given)
+                    }
+                };
+                t3_skinned_mesh_bind(mesh, ptr, &mat4(item.get("bindMatrix")));
+                let skin = Skin { skeleton: skeleton.clone(), bind, bones, ptr };
+                if let Some(old) = self.skins.insert(id, skin) {
+                    t3_release(old.ptr as *mut c_void);
+                }
+            }
+        }
+    }
+
     fn drop_object(&mut self, id: u32) {
+        if let Some(skin) = self.skins.remove(&id) {
+            // Safety: our hold on it, given up once (the mesh has its own until it goes).
+            unsafe { t3_release(skin.ptr as *mut c_void) };
+        }
         if let Some(o) = self.objects.remove(&id) {
             // Safety: our object; out of its parent first, then our hold given up.
             unsafe {
@@ -792,7 +877,15 @@ impl Host {
         }
         let meshy = matches!(
             item.kind.as_str(),
-            "Mesh" | "InstancedMesh" | "Points" | "Line" | "LineSegments" | "LineLoop" | "GridHelper" | "VFXBatch"
+            "Mesh"
+                | "SkinnedMesh"
+                | "InstancedMesh"
+                | "Points"
+                | "Line"
+                | "LineSegments"
+                | "LineLoop"
+                | "GridHelper"
+                | "VFXBatch"
         );
         if !meshy {
             return Made::Plain;
@@ -803,6 +896,9 @@ impl Host {
             v => id_of(v),
         };
         let (Some(geometry), Some(material)) = (geometry, material) else { return Made::Plain };
+        if three.get(geometry).is_some_and(unfilled) {
+            return Made::Unfilled;
+        }
         if three.get(geometry).is_some_and(|g| g.kind == "InstancedBufferGeometry")
             && three.get(material).is_some_and(|m| m.kind == "ShaderMaterial")
         {
@@ -850,21 +946,25 @@ impl Host {
                 }
                 (kind, Made::Mesh { geometry: g, material: m, capacity }) => match kind {
                     "InstancedMesh" => t3_instanced_mesh_new(g, m, capacity as i32) as *mut c_void,
+                    "SkinnedMesh" => t3_skinned_mesh_new(g, m) as *mut c_void,
                     "Points" => t3_points_new(g, m) as *mut c_void,
                     "Line" => t3_line_new(g, m) as *mut c_void,
                     "LineSegments" | "GridHelper" => t3_line_segments_new(g, m) as *mut c_void,
                     "LineLoop" => t3_line_loop_new(g, m) as *mut c_void,
                     _ => t3_mesh_new(g, m) as *mut c_void,
                 },
+                (_, Made::Unfilled) => t3_group_new() as *mut c_void,
                 (kind, Made::Plain) => {
                     // (quarks' BatchedRenderer and ParticleEmitter are Object3Ds: their particles are
-                    // the batches' to draw)
-                    if !matches!(kind, "Group" | "Object3D" | "Bone" | "BatchedRenderer" | "ParticleEmitter")
-                        && !matches!(item.get("name"), Value::Str(n) if n.as_str() == "spark-hook")
+                    // the batches' to draw; so are a VRM's expressions, which only hold weights)
+                    if !matches!(
+                        kind,
+                        "Group" | "Object3D" | "Bone" | "BatchedRenderer" | "ParticleEmitter" | "VRMExpression"
+                    ) && !matches!(item.get("name"), Value::Str(n) if n.as_str() == "spark-hook")
                     {
                         let what = if matches!(
                             kind,
-                            "Mesh" | "InstancedMesh" | "Points" | "Line" | "LineSegments" | "LineLoop"
+                            "Mesh" | "SkinnedMesh" | "InstancedMesh" | "Points" | "Line" | "LineSegments" | "LineLoop"
                         ) {
                             format!("a {kind} whose geometry or material three.c can't draw yet isn't drawn")
                         } else {
@@ -903,6 +1003,8 @@ impl Host {
             o.cast_shadow = flag(item.get("castShadow"), false);
             o.receive_shadow = flag(item.get("receiveShadow"), false);
             o.render_order = num(item.get("renderOrder"), 0.0) as i32;
+            // A skinned mesh's bounds are its bones', which three.c doesn't take: never culled.
+            o.frustum_culled = o.type_ != T3_SKINNED_MESH && flag(item.get("frustumCulled"), true);
             match o.type_ {
                 t if t == T3_SCENE => self.write_scene(three, item, &mut *(ptr as *mut t3_scene)),
                 t if t == T3_PERSPECTIVE_CAMERA || t == T3_ORTHOGRAPHIC_CAMERA => {
@@ -926,6 +1028,7 @@ impl Host {
                         _ => self.write_instances(three, item, im),
                     }
                 }
+                t if t == T3_MESH || t == T3_SKINNED_MESH => write_morphs(item, &mut *(ptr as *mut t3_mesh)),
                 _ => {}
             }
         }
@@ -942,9 +1045,10 @@ impl Host {
                 }
                 None => {
                     s.has_background = false;
-                    match self.pmrem(three, v) {
-                        Some(t) => background = t,
-                        None => self.say("a scene's texture background isn't drawn natively yet".into()),
+                    // Environment 3D's, or a picture drawn over the whole view (a script's canvas).
+                    let backdrop = |s: &mut Self| s.texture_as(three, id_of(v)?, true);
+                    if let Some(t) = self.pmrem(three, v).or_else(|| backdrop(self)) {
+                        background = t;
                     }
                 }
             },
@@ -1024,7 +1128,11 @@ impl Host {
     /// buffer holds, with its material (a basic one with the `points` extension). Nothing (a group)
     /// for one with no positions kept.
     fn points_made(&mut self, three: &Three, id: u32, item: &Item, mid: u32) -> Made {
-        let capacity = id_of(item.get("geometry")).and_then(|g| three.get(g)).map_or(0, |g| points_of(g).1);
+        let geometry = id_of(item.get("geometry")).and_then(|g| three.get(g));
+        if geometry.is_none_or(unfilled) {
+            return Made::Unfilled;
+        }
+        let capacity = geometry.map_or(0, |g| points_of(g).1);
         if capacity == 0 {
             return Made::Plain;
         }
@@ -1133,7 +1241,7 @@ impl Host {
             _ => 0,
         };
         if count == 0 {
-            return Made::Plain;
+            return Made::Unfilled;
         }
         if let Some(s) = self.splats.get(&id)
             && s.capacity == count
@@ -1521,6 +1629,12 @@ impl Host {
     /// as the item says (wrap, filters, repeat, offset, colour space). `None` for an item that
     /// isn't one (said once) or a texture the renderer hasn't got (blank, as an unloaded image).
     fn texture(&mut self, three: &Three, id: u32) -> Option<*mut t3_texture> {
+        self.texture_as(three, id, false)
+    }
+
+    /// [`Self::texture`], or as the scene's `backdrop`: a texture of its own, its `v` turned over
+    /// (three.c reads a background from its first row down; the renderer's rows are bottom first).
+    fn texture_as(&mut self, three: &Three, id: u32, backdrop: bool) -> Option<*mut t3_texture> {
         let item = three.get(id)?;
         if matches!(item.get("buffers"), Value::Object(b)
             if matches!(b.get("sprite"), Some(Value::Str(s)) if s.as_str() == "points-dot"))
@@ -1530,6 +1644,8 @@ impl Host {
         // A camera's `VideoTexture` holds its `<video>`; the frames are in the camera's texture.
         let image = match item.get("image") {
             Value::Opaque(s) if s.starts_with("handle:video#") => item.get("cameraTexture"),
+            // A script's canvas (latch-code's three.rs): the texture it's drawn into.
+            Value::Object(_) => item.get("picture"),
             image => image,
         };
         let Some(name) = image_name(image) else {
@@ -1543,14 +1659,15 @@ impl Host {
             && flag(item.get("generateMipmaps"), true)
             && src.width().max(src.height()) > 1;
         let srgb = matches!(item.get("colorSpace"), Value::Str(s) if s == "srgb");
-        if self.textures.get(&id).is_some_and(|t| {
+        let key = (id, backdrop);
+        if self.textures.get(&key).is_some_and(|t| {
             t.src != src || t.srgb != srgb || t.mips.as_ref().map(|m| m.1) != mipmapped.then_some(srgb)
         }) {
-            let t = self.textures.remove(&id).expect("there");
+            let t = self.textures.remove(&key).expect("there");
             // Safety: our hold, given up once (three.c keeps it while a material holds it).
             unsafe { t3_release(t.ptr as *mut c_void) };
         }
-        if let std::collections::hash_map::Entry::Vacant(e) = self.textures.entry(id) {
+        if let std::collections::hash_map::Entry::Vacant(e) = self.textures.entry(key) {
             let mips = match (&self.gpu, mipmapped) {
                 (Some((device, _)), true) => {
                     Some((crate::mips::Mips::texture(device, src.width(), src.height()), srgb))
@@ -1587,7 +1704,7 @@ impl Host {
             }
             e.insert(Tx { src, ptr, mips, srgb });
         }
-        let ptr = self.textures[&id].ptr;
+        let ptr = self.textures[&key].ptr;
         let g = |k: &str| item.get(k);
         // Safety: a live texture of ours.
         unsafe {
@@ -1604,6 +1721,10 @@ impl Host {
             t.offset = two(g("offset"), 0.0);
             t.rotation = num(g("rotation"), 0.0) as f32;
             t.center = two(g("center"), 0.0);
+            if backdrop {
+                t.offset.y += t.repeat.y * (1.0 - 2.0 * t.center.y);
+                t.repeat.y = -t.repeat.y;
+            }
             t.channel = num(g("channel"), 0.0) as i32;
             // A glTF's turned transform sets its own matrix (T * R * S): three.c's (T * S * R about
             // the centre) is the same for an even scale at the centre 0.
@@ -1665,6 +1786,37 @@ impl Drop for Host {
                 release_texture_view(o.handle);
             }
         }
+    }
+}
+
+/// A stored matrix's sixteen numbers, or the identity.
+fn mat4(v: &Value) -> t3_mat4 {
+    let mut out = t3_mat4::default();
+    let m = comps(v);
+    for i in 0..16 {
+        out.e[i] = if m.len() == 16 { m[i] as f32 } else { f32::from(u8::from(i % 5 == 0)) };
+    }
+    out
+}
+
+/// A mesh's morph target weights (`morphTargetInfluences`), one for each target its geometry has.
+///
+/// # Safety
+/// `m` is live, with a live geometry.
+unsafe fn write_morphs(item: &Item, m: &mut t3_mesh) {
+    // Safety: as the caller promises; three.c makes room for as many weights as it counts.
+    unsafe {
+        if (*m.geometry).morph_count == 0 {
+            return;
+        }
+        t3_mesh_update_morph_targets(m);
+        let weights = comps(item.get("morphTargetInfluences"));
+        let slots = std::slice::from_raw_parts_mut(m.morph_influences, m.morph_influence_count as usize);
+        for (i, slot) in slots.iter_mut().enumerate() {
+            *slot = weights.get(i).map_or(0.0, |w| *w as f32);
+        }
+        // Its bounds are the unmorphed geometry's.
+        m.base.frustum_culled = false;
     }
 }
 
@@ -1995,7 +2147,23 @@ unsafe fn arrays_geometry(position: &[f32], normal: &[f32], uv: &[f32], index: &
     }
 }
 
-/// A geometry from its attributes: position, normal, uv and color, its index and groups.
+/// Whether a geometry of attributes has no positions yet.
+fn unfilled(g: &Item) -> bool {
+    if matches!(g.get("parameters"), Value::Object(_)) && g.kind != "TextGeometry" {
+        return false;
+    }
+    let position = |key: &str| match g.get(key) {
+        Value::Object(m) => m.get("position").cloned(),
+        _ => None,
+    };
+    match (position("buffers"), position("attributes")) {
+        (None, None) => true,
+        (_, Some(Value::Object(a))) => a.get("count").is_some_and(|c| c.as_num() == Some(0.0)),
+        _ => false,
+    }
+}
+
+/// A geometry from its attributes, its index and groups, and its morph targets.
 fn buffer_geometry(item: &Item) -> Option<*mut t3_geometry> {
     let kept = |name: &str| match item.get("buffers") {
         Value::Object(m) => m.get(name).and_then(floats),
@@ -2022,6 +2190,9 @@ fn buffer_geometry(item: &Item) -> Option<*mut t3_geometry> {
             ("uv", T3_ATTR_UV, 2),
             ("uv1", T3_ATTR_UV1, 2),
             ("color", T3_ATTR_COLOR, 3),
+            ("tangent", T3_ATTR_TANGENT, 4),
+            ("skinIndex", T3_ATTR_SKIN_INDEX, 4),
+            ("skinWeight", T3_ATTR_SKIN_WEIGHT, 4),
         ] {
             let data = if name == "position" { Some(position.clone()) } else { kept(name).or_else(|| described(name)) };
             let Some(data) = data else { continue };
@@ -2044,6 +2215,14 @@ fn buffer_geometry(item: &Item) -> Option<*mut t3_geometry> {
             t3_geometry_set_index(g, a);
             t3_release(a as *mut c_void);
         }
+        // The kept values, or those a description wrote out.
+        let kept = match item.get("buffers") {
+            Value::Object(m) => m.get("morph"),
+            _ => None,
+        };
+        if let Value::Object(morphs) = kept.unwrap_or_else(|| item.get("morphAttributes")) {
+            set_morphs(g, morphs, flag(item.get("morphTargetsRelative"), false));
+        }
         if let Value::Array(gs) = item.get("groups") {
             for gr in gs.iter() {
                 let c = comps(gr);
@@ -2053,6 +2232,35 @@ fn buffer_geometry(item: &Item) -> Option<*mut t3_geometry> {
             }
         }
         Some(g)
+    }
+}
+
+/// A geometry's morph targets: each one's positions, and normals where the file has them.
+///
+/// # Safety
+/// `g` is live; it takes its own holds of the attributes made here.
+unsafe fn set_morphs(g: *mut t3_geometry, morphs: &latch_value::Map, relative: bool) {
+    let targets = |name: &str| -> Vec<*mut t3_attribute> {
+        let Some(Value::Array(list)) = morphs.get(name) else { return Vec::new() };
+        list.iter()
+            .map(|t| {
+                let data = floats(t).unwrap_or_default();
+                // Safety: a new attribute, copied from the array.
+                unsafe { t3_attribute_new(T3_FLOAT32, data.as_ptr() as *const c_void, data.len() as i32 / 3, 3) }
+            })
+            .collect()
+    };
+    let (mut positions, mut normals) = (targets("position"), targets("normal"));
+    let count = positions.len().max(normals.len());
+    let list = |of: &mut Vec<*mut t3_attribute>| if of.len() == count { of.as_mut_ptr() } else { std::ptr::null_mut() };
+    // Safety: as the caller promises; our holds, given up once.
+    unsafe {
+        if count > 0 {
+            t3_geometry_set_morph_attributes(g, list(&mut positions), list(&mut normals), count as i32, relative);
+        }
+        for a in positions.into_iter().chain(normals) {
+            t3_release(a as *mut c_void);
+        }
     }
 }
 

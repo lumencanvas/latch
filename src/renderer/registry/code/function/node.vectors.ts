@@ -151,7 +151,87 @@ return { result: scene, names: V.names, kinds: V.kinds, bulbs: V.bulbs.length, w
   plain: kids[6].material.emissive ?? null, color: kids[2].material.color.r, has: 'emissive' in kids[2].material }
 `
 
+/**
+ * What a script does with an object's own three.js methods: vectors, turns in two orders, colours,
+ * world places, faces and projections, objects moved between parents, a copy added, and data of its
+ * own on them. Turned by plain numbers (Math.sin is libm's natively, an ulp from V8's), and read
+ * back rounded: three's own sines are in the turns.
+ */
+const MOVES = `
+const scene = inputs.a
+const r = (v) => Math.round(v * 1e9) / 1e9 + 0
+const v3 = (v) => [r(v.x), r(v.y), r(v.z)]
+const kids = scene.children
+const o = kids[0], p = kids[1], m = kids[2]
+const out = {}
+// Vectors: each method three's, returning the vector it's of.
+o.position.set(1, 2, 3).addScalar(0.5).multiplyScalar(2)
+o.position.lerp(p.position, 0.25)
+o.scale.setScalar(1.5)
+out.moved = [v3(o.position), v3(o.scale), r(o.position.distanceTo(p.position)), v3(o.position.clone().normalize()), o.position.clone() === o.position]
+// Turns: the angles, another order of them, the quaternion after them and they after it.
+o.rotation.set(0.1, 0.2 * time, 0.3)
+const q1 = o.quaternion.toArray().map(r)
+o.rotation.order = 'YXZ'
+const e1 = [r(o.rotation.x), r(o.rotation.y), r(o.rotation.z), o.rotation.order]
+const q2 = o.quaternion.toArray().map(r)
+o.rotation.y += 0.5
+const q3 = o.quaternion.toArray().map(r)
+o.quaternion.slerp(p.quaternion, 0.5)
+const e2 = [r(o.rotation.x), r(o.rotation.y), r(o.rotation.z)]
+o.rotation.order = 'XYZ'
+o.rotateY(0.25)
+o.translateZ(2)
+out.turned = [q1, e1, q2, q3, e2, o.quaternion.toArray().map(r), v3(o.position)]
+// Colours: a name, a hue, a mix, and one read.
+const c = m.material.color
+c.set('tomato')
+c.lerp(c.clone().setHSL(0.6, 0.5, 0.4), 0.25)
+out.colour = [r(c.r), r(c.g), r(c.b), c.getHexString(), c.isColor]
+// Its own data, changed in place, and a function.
+o.userData.n = (o.userData.n ?? 0) + 1
+;(o.userData.trail ??= []).push(r(time))
+if (!o.spin) { o.spin = (by) => { o.rotation.z += by; return o }; o.memo = { at: [] } }
+o.spin(0.125)
+o.memo.at.push(frame)
+out.data = [o.userData.n, o.userData.trail.length, o.memo.at.length, r(o.rotation.z)]
+// Where things are in the world, once they've moved.
+const at = p.position.clone()
+o.updateWorldMatrix(true, false)
+const w = o.matrixWorld.elements
+out.world = [w[12], w[13], w[14]].map(r).concat(v3(o.getWorldPosition(at)), v3(o.localToWorld(at.set(1, 0, 0))), v3(o.worldToLocal(at)), v3(o.getWorldDirection(at)), v3(o.getWorldScale(at)))
+o.updateMatrix()
+out.local = o.matrix.toArray().map(r)
+// Facing: an object its front, a camera its back.
+p.lookAt(o.position)
+out.faces = p.quaternion.toArray().map(r)
+// A copy of its own, added once; one taken from its parent and put back where it stood.
+if (!getState('copy')) { const k = m.clone(); k.name = 'copy'; k.position.x += 3; scene.add(k); setState('copy', k) }
+const k = getState('copy')
+const before = v3(k.getWorldPosition(at))
+o.attach(k)
+const held = [k.parent === o, v3(k.position), v3(k.getWorldPosition(at))]
+scene.attach(k)
+out.parents = [before, held, k.parent === scene, v3(k.position), scene.getObjectByName('copy') === k, k.material === m.material, scene.children.length]
+const names = []
+k.traverseAncestors((a) => names.push(a.type))
+out.above = names
+const cam = inputs.b
+if (cam) {
+  cam.position.set(0, 1, 6)
+  cam.lookAt(0, 0.5, 0)
+  cam.updateMatrixWorld()
+  cam.matrixWorldInverse.copy(cam.matrixWorld).invert()
+  out.camera = [v3(cam.getWorldDirection(at)), v3(at.set(1, 1, 0).project(cam)), v3(at.unproject(cam))]
+}
+// Left rounded, for the scene to be the same bits.
+for (const x of [o, p, k]) { x.position.fromArray(v3(x.position)); x.scale.fromArray(v3(x.scale)); x.quaternion.fromArray(x.quaternion.toArray().map(r)) }
+c.setRGB(r(c.r), r(c.g), r(c.b))
+return { ...out, result: scene }
+`
+
 const paper = { $texture: 'paper' }
+const street = { a: { $grid3d: 'street3d' }, b: { $grid3d: 'camera3d' } }
 
 export default defineVectors({
   net: [
@@ -174,6 +254,8 @@ export default defineVectors({
       { inputs: { a: { $grid3d: 'street3d' }, b: 1, d: paper }, controls: { code: VILLAGE } },
       { inputs: { a: { $grid3d: 'street3d' }, b: 1, d: paper }, controls: { code: VILLAGE } },
     ],
+    // Three's own methods on the same street, and a camera's.
+    steps({ code: MOVES }, [street, street, street]),
   ],
   extra: snippets.map((code) => ({ inputs: { a: 0.5, b: [1, 2], c: null }, controls: { code } })),
   sequences: [

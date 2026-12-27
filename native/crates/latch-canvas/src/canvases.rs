@@ -1,8 +1,8 @@
 //! A host's 2D canvases: what a renderer keeps for the overlay nodes' canvas calls
 //! (`latch_core::gfx::Gfx::canvas_new` and the rest), without the GPU. Each canvas is a
 //! [`Surface`] with its owner (the node it was made for) and, once uploaded, its texture, which the
-//! host names and uploads. The system's fonts are loaded once, when a canvas first draws or
-//! measures (about a quarter of a second).
+//! host names and uploads. The system's fonts are loaded once, when a canvas first sets or
+//! measures text.
 //!
 //! A `drawImage` source naming another canvas's texture draws that canvas as it stands: one overlay
 //! chained into another has a canvas as its texture's `image`, which `drawableOf`
@@ -20,7 +20,7 @@ use std::collections::HashMap;
 pub struct Canvases {
     canvases: HashMap<CanvasId, Canvas>,
     made: u64,
-    /// The faces text is set in: the system's, loaded on first use, unless given.
+    /// The faces text is set in: the system's, unless given.
     fonts: Option<Fonts>,
 }
 

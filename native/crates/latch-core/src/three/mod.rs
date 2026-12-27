@@ -309,6 +309,9 @@ pub struct Three {
     pub retired_materials: HashMap<String, Vec<u32>>,
     /// `canvasTextures`: a node's texture per slot (Material 3D's maps), freed with the node.
     pub node_textures: HashMap<String, Vec<(&'static str, u32)>>,
+    /// What a node's script cloned, each clone's whole tree (a browser leaves them to its
+    /// collector): freed with the node.
+    pub script_clones: HashMap<String, Vec<u32>>,
     /// Instances 3D's `colA` and `colB`: the module's, shared by every Instances 3D node (a colour
     /// three can't read keeps the last one any of them set). White until one is set.
     pub instance_colors: Option<[color::Rgb; 2]>,
@@ -491,6 +494,19 @@ impl Three {
                 self.add(copy, c);
             }
         }
+        Some(copy)
+    }
+
+    /// `clone()` called by `node`'s script, which owns the copy.
+    pub fn clone_for_script(&mut self, node: &str, id: u32) -> Option<u32> {
+        let copy = self.clone_object(id)?;
+        let mut tree = vec![copy];
+        let mut at = 0;
+        while let Some(i) = tree.get(at) {
+            tree.extend(self.items.get(i).map(|i| i.children.clone()).unwrap_or_default());
+            at += 1;
+        }
+        self.script_clones.entry(node.to_owned()).or_default().extend(tree);
         Some(copy)
     }
 
@@ -744,6 +760,9 @@ impl Three {
         for (_, t) in self.node_textures.remove(node).unwrap_or_default() {
             self.free(t);
         }
+        for i in self.script_clones.remove(node).unwrap_or_default() {
+            self.free(i);
+        }
     }
 
     /// The nodes that own anything here.
@@ -760,6 +779,7 @@ impl Three {
             .chain(self.node_materials.keys())
             .chain(self.retired_materials.keys())
             .chain(self.node_textures.keys())
+            .chain(self.script_clones.keys())
             .chain(self.clip_rigs.keys())
             .chain(self.model_loads.keys())
             .chain(self.models.keys())

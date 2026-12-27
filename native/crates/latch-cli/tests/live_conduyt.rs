@@ -126,10 +126,19 @@ fn run_board(fps: &str) -> (J, Vec<(u8, Vec<u8>)>) {
             break;
         }
     }
+    // The LED's write may come after the first reading does.
+    let mut heard = Vec::new();
+    while let Ok(h) = heard_rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+        let written = h.0 == cmd::PIN_WRITE;
+        heard.push(h);
+        if written {
+            break;
+        }
+    }
     stop.store(true, std::sync::atomic::Ordering::Relaxed);
     player.join().unwrap();
     let _ = std::fs::remove_dir_all(&dir);
-    let heard: Vec<(u8, Vec<u8>)> = heard_rx.try_iter().collect();
+    heard.extend(heard_rx.try_iter());
     (last, heard)
 }
 

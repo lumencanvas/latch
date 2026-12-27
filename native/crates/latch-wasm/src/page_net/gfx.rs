@@ -123,7 +123,7 @@ fn call(op: &Op) -> JsValue {
         for (k, v) in [
             ("width", JsValue::from(image.width)),
             ("height", JsValue::from(image.height)),
-            ("rgba", Uint8Array::from(image.rgba.as_slice()).into()),
+            ("rgba", Uint8Array::from(&*image.rgba).into()),
         ] {
             let _ = Reflect::set(&pixels, &JsValue::from_str(k), &v);
         }

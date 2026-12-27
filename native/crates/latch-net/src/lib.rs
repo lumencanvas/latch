@@ -12,6 +12,7 @@ pub mod ble;
 pub mod chat;
 pub mod clasp;
 pub mod conduyt;
+pub mod cv;
 pub mod data_url;
 pub mod frames_to_video;
 pub mod gamepad;
@@ -45,6 +46,8 @@ mod live_ble;
 mod live_camera;
 #[cfg(feature = "live")]
 pub mod live_chat;
+#[cfg(feature = "live")]
+mod live_cv;
 #[cfg(any(feature = "camera", feature = "screen"))]
 mod live_frames;
 #[cfg(feature = "gamepad")]
@@ -61,6 +64,8 @@ mod live_screen;
 mod live_serial;
 #[cfg(feature = "speech")]
 mod live_speech;
+#[cfg(feature = "audio")]
+mod throws;
 
 /// This crate's nodes, file by file (the directories of them apart).
 pub const NODES: &[&[Ported]] = &[

@@ -286,8 +286,7 @@ fn plain(v: &latch_value::Value) -> latch_value::Value {
 fn segments_of_a_picture() {
     use latch_core::net::{SegmentAsk, SegmentWhat};
     let frame = picture();
-    let image =
-        latch_core::canvas::ImageData { id: 0, width: frame.width, height: frame.height, rgba: frame.rgba.to_vec() };
+    let image = latch_core::canvas::ImageData { id: 0, width: frame.width, height: frame.height, rgba: frame.rgba };
     let mut ai = AiService::new(true);
     let points = [(0.3, 0.55, 1.0)];
     let asks = [

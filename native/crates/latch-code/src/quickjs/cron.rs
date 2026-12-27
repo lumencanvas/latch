@@ -14,14 +14,15 @@
 //! from `cron.entry.js` (tests/unit/native/bundles.test.ts, which fails while the one checked in
 //! is out of date).
 
-use std::sync::{Arc, LazyLock, Mutex, PoisonError};
-use std::time::{Duration, Instant};
+use std::sync::{LazyLock, Mutex, PoisonError};
+use std::time::Duration;
 
 use latch_core::Ctx;
 use rquickjs::{Context, Function, Object, Runtime};
 
 use crate::host;
 use crate::js::{message, runtime};
+use crate::limit::Limit;
 
 /// The runtime's heap, shared by every Schedule.
 const MEMORY_LIMIT: usize = 16 << 20;
@@ -34,7 +35,7 @@ const BUNDLE: &str = include_str!("../cron.js");
 static CRON: LazyLock<Mutex<Result<Cron, String>>> = LazyLock::new(|| Mutex::new(Cron::new()));
 
 struct Cron {
-    deadline: Arc<Mutex<Option<Instant>>>,
+    limit: Limit,
     // The runtime after the context (fields drop in order).
     context: Context,
     _runtime: Runtime,
@@ -43,11 +44,7 @@ struct Cron {
 impl Cron {
     fn new() -> Result<Cron, String> {
         let (runtime, context) = runtime(MEMORY_LIMIT).map_err(|e| e.to_string())?;
-        let deadline = Arc::new(Mutex::new(None::<Instant>));
-        let watch = Arc::clone(&deadline);
-        runtime.set_interrupt_handler(Some(Box::new(move || {
-            watch.lock().map_or(true, |d| d.is_some_and(|d| Instant::now() >= d))
-        })));
+        let limit = Limit::of(&runtime);
         context.with(|js| {
             let made = host::install(&js).and_then(|()| js.eval::<(), _>(BUNDLE));
             made.map_err(|e| match e {
@@ -55,7 +52,7 @@ impl Cron {
                 e => e.to_string(),
             })
         })?;
-        Ok(Cron { deadline, context, _runtime: runtime })
+        Ok(Cron { limit, context, _runtime: runtime })
     }
 }
 
@@ -65,28 +62,18 @@ impl Cron {
 pub fn next(ctx: &mut Ctx<'_>, pattern: &str, from: f64) -> Result<Option<f64>, String> {
     let cron = CRON.lock().unwrap_or_else(PoisonError::into_inner);
     let cron = cron.as_ref().map_err(Clone::clone)?;
-    let set = |d| {
-        if let Ok(mut slot) = cron.deadline.lock() {
-            *slot = d;
-        }
-    };
-    set(Some(Instant::now() + TIME_LIMIT));
-    let result = host::scoped(ctx, || {
+    let run = || {
         cron.context.with(|js| {
             let called = (|| -> rquickjs::Result<Option<f64>> {
                 let next: Function = js.globals().get::<_, Object>("__latchCron")?.get("next")?;
                 next.call((pattern, from))
             })();
             called.map_err(|e| match e {
+                _ if cron.limit.passed() => format!("the pattern took longer than {} s to read", TIME_LIMIT.as_secs()),
                 rquickjs::Error::Exception => message(&js.catch()),
                 e => e.to_string(),
             })
         })
-    });
-    let late = cron.deadline.lock().is_ok_and(|d| d.is_some_and(|d| Instant::now() >= d));
-    set(None);
-    match result {
-        Err(_) if late => Err(format!("the pattern took longer than {} s to read", TIME_LIMIT.as_secs())),
-        other => other,
-    }
+    };
+    cron.limit.within(TIME_LIMIT, || host::scoped(ctx, run))
 }

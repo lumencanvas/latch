@@ -89,31 +89,6 @@ impl ReplayCv {
     }
 }
 
-/// latch-cv's outputs as the worker's `extra` object.
-fn cv_extra(extra: &[(&'static str, latch_cv::worker::Extra)]) -> Map {
-    use latch_cv::worker::Extra;
-    extra
-        .iter()
-        .map(|(k, v)| {
-            let v = match v {
-                Extra::Num(n) => Value::Num(*n),
-                Extra::Str(s) => Value::from(s.as_str()),
-                Extra::Contours(list) => Value::array(
-                    list.iter()
-                        .map(|c| {
-                            let fields = ["area", "x", "y", "width", "height"];
-                            Value::object(
-                                fields.iter().zip(c).map(|(f, n)| ((*f).to_owned(), Value::Num(*n))).collect(),
-                            )
-                        })
-                        .collect(),
-                ),
-            };
-            ((*k).to_owned(), v)
-        })
-        .collect()
-}
-
 /// One case's network. As in the fake, a connection dropped and declared again is a new one, and
 /// listeners and publishes are numbered from 0 across all connections.
 ///
@@ -1640,24 +1615,13 @@ impl Net for RecordedNet {
         let name = format!("texture#{}", texture_name(source).unwrap_or("?"));
         let noise = read_noise(&format!("{name}@{width}x{height}#cv{n}"), (width * height * 4) as usize);
         let frame = latch_cv::Mat::from(width as usize, height as usize, 4, noise);
-        let field = |k: &str| prop(params, k).into_owned();
-        let parsed = latch_cv::worker::Op::parse(
-            op,
-            |k| to_number(&field(k)),
-            |k| match field(k) {
-                Value::Str(s) => Some(s.to_string()),
-                Value::Undefined | Value::Null => None,
-                other => Some(latch_value::number::to_js_string(&other)),
-            },
-            |k| field(k).truthy(),
-        );
-        let answer = self.cv.worker.process(node, &parsed, &frame);
+        let answer = latch_net::cv::run_op(&mut self.cv.worker, node, op, params, &frame);
         let logged = match &answer {
-            Ok(r) => obj(vec![
-                ("width", Value::Num(r.frame.width as f64)),
-                ("height", Value::Num(r.frame.height as f64)),
-                ("hash", Value::from(latch_gfx::presets::bytes_hash(&r.frame.data))),
-                ("extra", Value::object(cv_extra(&r.extra))),
+            Ok((picture, extra)) => obj(vec![
+                ("width", Value::Num(picture.width as f64)),
+                ("height", Value::Num(picture.height as f64)),
+                ("hash", Value::from(latch_gfx::presets::bytes_hash(&picture.data))),
+                ("extra", Value::object(extra.clone())),
             ]),
             Err(e) => obj(vec![("error", Value::from(e.as_str()))]),
         };
@@ -1671,15 +1635,11 @@ impl Net for RecordedNet {
             shown,
             logged,
         ]));
-        let answer = answer.map(|r| {
+        let answer = answer.map(|(frame, extra)| {
             let picture = format!("cv/{n}");
-            self.gfx.outside(&picture, r.frame.width as f64, r.frame.height as f64);
-            CvAnswer {
-                texture: Value::Opaque(format!("handle:texture#{picture}")),
-                width: r.frame.width as f64,
-                height: r.frame.height as f64,
-                extra: cv_extra(&r.extra),
-            }
+            let (width, height) = (frame.width as f64, frame.height as f64);
+            self.gfx.outside(&picture, width, height);
+            CvAnswer { texture: Value::Opaque(format!("handle:texture#{picture}")), width, height, extra }
         });
         self.cv.queued.push(Some((n, answer)));
         n
@@ -3682,7 +3642,7 @@ impl Gfx for RecordedNet {
         let Value::Opaque(h) = texture else { return None };
         let name = h.strip_prefix("handle:").unwrap_or(h);
         let rgba = read_noise(&format!("{name}@{width}x{height}"), (width * height * 4) as usize);
-        Some(ImageData { id: 0, width, height, rgba })
+        Some(ImageData { id: 0, width, height, rgba: rgba.into() })
     }
 
     /// As fakeGfx logs it (`gfxDataTexture`): the texture, its size and its pixels' hash.
@@ -3766,7 +3726,12 @@ impl Gfx for RecordedNet {
         self.calls.push(Value::array(vec!["gfxCanvasRead".into(), Value::Num(n as f64), ops, logged]));
         let r = rect.ok()?;
         let (w, h) = (r[2] as u32, r[3] as u32);
-        Some(ImageData { id: n, width: w, height: h, rgba: read_noise(&format!("canvas#{n}"), (w * h * 4) as usize) })
+        Some(ImageData {
+            id: n,
+            width: w,
+            height: h,
+            rgba: read_noise(&format!("canvas#{n}"), (w * h * 4) as usize).into(),
+        })
     }
 
     /// A read of the whole canvas, named as fakeCanvas names it: the PNG's bytes aren't recorded.

@@ -63,7 +63,8 @@
  * The Tone nodes keep what they're given as given: Tone's own conversions (`toSeconds` on a
  * Reverb's decay, range checks) are the host's, not modelled here.
  */
-import { resolveObjectURL } from 'node:buffer'
+// The whole module, read when asked: the pixel checks bring this file into a page, which hasn't got it.
+import buffer from 'node:buffer'
 import type { NetCall, NetEvent } from './vectorFormat'
 import { readNoise } from './hashes'
 import { decodeWav, fnv } from './fakeDecode'
@@ -837,7 +838,7 @@ function decodeAudio(fake: FakeAudio, buf: ArrayBuffer, rate: number): Promise<o
 }
 
 /** A module of LATCH's own: a `text/javascript` blob (`blob:script/<n>` under the fake files). */
-const isLatchModule = (url: string): boolean => url.startsWith('blob:script/') || resolveObjectURL(url)?.type === 'text/javascript'
+const isLatchModule = (url: string): boolean => url.startsWith('blob:script/') || buffer.resolveObjectURL(url)?.type === 'text/javascript'
 
 /**
  * The frame over: every LATCH worklet module loading finishes, every file handed to

@@ -4,7 +4,8 @@
 //! it (`code.js`), so the node code sees what it sees in the browser: the same context object
 //! under `with`, the same preamble shadowing the host globals, the same state across frames.
 //! What differs, on purpose:
-//! - **Limits.** A runtime has [`MEMORY_LIMIT`] of heap and each frame [`TIME_LIMIT`]; past
+//! - **Limits.** A runtime has [`MEMORY_LIMIT`] of heap and each frame [`TIME_LIMIT`] of the
+//!   processor ([`crate::limit`]); past
 //!   either, the error output says so. In the browser a runaway loop hangs the tab.
 //! - **Error messages** are QuickJS's, not V8's (`cannot read property 'x' of null` for `Cannot
 //!   read properties of null (reading 'x')`): the replay compares the error output for being a
@@ -24,8 +25,7 @@
 //!   01:05:09 PM` (V8's en-US is `7/1/2026, 1:05:09 PM`). Locale is the open ICU question in the
 //!   plan.
 
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use latch_core::{Ctx, NodeError, Outputs, outputs};
 use latch_value::{Map, Value};
@@ -34,6 +34,7 @@ use rquickjs::{Array, Context, Ctx as Js, Function, Object, Runtime};
 
 use crate::code::CODE_DISABLED_KEY;
 use crate::js::{bridge, from_js, message, pairs, to_js};
+use crate::limit::Limit;
 use crate::{canvas, host, three};
 
 /// A runtime's heap.
@@ -59,7 +60,7 @@ const RUN_GLOBAL: &str = "__latchRun";
 
 /// A node's runtime.
 struct Engine {
-    deadline: Arc<Mutex<Option<Instant>>>,
+    limit: Limit,
     // The runtime after the context (fields drop in order).
     context: Context,
     _runtime: Runtime,
@@ -68,11 +69,7 @@ struct Engine {
 impl Engine {
     fn new(executor: &str) -> rquickjs::Result<Engine> {
         let (runtime, context) = crate::js::runtime(MEMORY_LIMIT)?;
-        let deadline = Arc::new(Mutex::new(None::<Instant>));
-        let watch = Arc::clone(&deadline);
-        runtime.set_interrupt_handler(Some(Box::new(move || {
-            watch.lock().map_or(true, |d| d.is_some_and(|d| Instant::now() >= d))
-        })));
+        let limit = Limit::of(&runtime);
         context.with(|js| -> rquickjs::Result<()> {
             host::install(&js)?;
             canvas::install(&js)?;
@@ -83,7 +80,7 @@ impl Engine {
             let run: Function = makers.get::<_, Function>(executor)?.call(())?;
             js.globals().prop(RUN_GLOBAL, Property::from(run))
         })?;
-        Ok(Engine { deadline, context, _runtime: runtime })
+        Ok(Engine { limit, context, _runtime: runtime })
     }
 
     /// Call the executor with the arguments `args` makes; its outputs, or `Err` with what it
@@ -93,13 +90,7 @@ impl Engine {
         ctx: &mut Ctx<'_>,
         args: impl for<'js> FnOnce(&Js<'js>, &Object<'js>) -> rquickjs::Result<Vec<rquickjs::Value<'js>>>,
     ) -> Result<Option<Outputs>, String> {
-        let set = |d| {
-            if let Ok(mut slot) = self.deadline.lock() {
-                *slot = d;
-            }
-        };
-        set(Some(Instant::now() + TIME_LIMIT));
-        let result = host::scoped(ctx, || {
+        let run = || {
             self.context.with(|js| {
                 let attempt = (|| -> rquickjs::Result<Outputs> {
                     let bridge = bridge(&js)?;
@@ -115,24 +106,24 @@ impl Engine {
                         out.insert(key, from_js(&bridge, pair.get(1)?)?);
                     }
                     canvas::flush(&js)?;
+                    three::flush(&js)?;
                     Ok(out)
                 })();
                 match attempt {
                     Ok(out) => Ok(Some(out)),
                     Err(rquickjs::Error::Exception) => {
                         let thrown = js.catch();
-                        if thrown.is_uncatchable_error() || self.timed_out() { Ok(None) } else { Err(message(&thrown)) }
+                        if thrown.is_uncatchable_error() || self.limit.passed() {
+                            Ok(None)
+                        } else {
+                            Err(message(&thrown))
+                        }
                     }
                     Err(e) => Err(e.to_string()),
                 }
             })
-        });
-        set(None);
-        result
-    }
-
-    fn timed_out(&self) -> bool {
-        self.deadline.lock().is_ok_and(|d| d.is_some_and(|d| Instant::now() >= d))
+        };
+        self.limit.within(TIME_LIMIT, || host::scoped(ctx, run))
     }
 }
 

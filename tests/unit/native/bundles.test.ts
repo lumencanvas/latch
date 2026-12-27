@@ -11,11 +11,12 @@ import { STANDARD_TEXT_FILES, formatThirdPartyLicenses, isLicenseAllowed } from 
  * one script with the libraries it loads, built here from an entry beside it: the CSV, XML and YAML
  * nodes' services/data/formats.ts (formats.js, for formats.rs), Schedule's cron patterns,
  * services/time/cron.ts and croner (cron.js, for cron.rs), LLM → JSON's shape checks
- * (structured.js, for llm_json.rs), and an AI Endpoint's chat (ai_endpoint.js, for ai_endpoint.rs).
- * A failure means the app's code or a
- * library changed without its bundle: run `npm run native:bundles` (this file with `-u`) and commit
- * the result. The binary embeds the bundles, so each carries its packages' licences, in the form the
- * app's THIRD_PARTY_LICENSES.txt has them (scripts/thirdPartyLicenses.ts).
+ * (structured.js, for llm_json.rs), an AI Endpoint's chat (ai_endpoint.js, for ai_endpoint.rs),
+ * and the three.js classes whose methods a script's scene objects have (three_classes.js, for
+ * three.rs). A failure means the app's code or a library changed without its bundle: run
+ * `npm run native:bundles` (this file with `-u`) and commit the result. The binary embeds the
+ * bundles, so each carries its packages' licences, in the form the app's THIRD_PARTY_LICENSES.txt
+ * has them (scripts/thirdPartyLicenses.ts).
  */
 const ROOT = resolve(__dirname, '../../..')
 const DIR = resolve(ROOT, 'native/crates/latch-code/src')
@@ -54,6 +55,12 @@ const BUNDLES: Bundle[] = [
     out: 'ai_endpoint.js',
     name: 'latchAiEndpoint',
     about: ["An AI Endpoint's chat (src/renderer/services/connections/adapters/aiEndpointChat.ts and @hackbuild/chat's remote engines), bundled from ai_endpoint.entry.js", 'for ai_endpoint.rs, which the native binary embeds.'],
+  },
+  {
+    entry: 'three_classes.entry.js',
+    out: 'three_classes.js',
+    name: 'latchThreeClasses',
+    about: ["three.js's maths, its Object3D and its cameras, bundled from three_classes.entry.js", 'for three.rs, which the native binary embeds.'],
   },
 ]
 

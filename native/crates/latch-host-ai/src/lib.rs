@@ -762,7 +762,7 @@ impl AiHost for AiService {
         let ticket = self.ticket();
         let key = key_of("mask-generation", ask.model);
         let image = ask.image;
-        let frame = Frame { width: image.width, height: image.height, rgba: image.rgba.clone().into() };
+        let frame = Frame { width: image.width, height: image.height, rgba: image.rgba.clone() };
         let what = match &ask.what {
             latch_core::net::SegmentWhat::Points(p) => sam::Ask::Points(p.to_vec()),
             &latch_core::net::SegmentWhat::Everything { per_side, min_score, min_area, max_segments } => {

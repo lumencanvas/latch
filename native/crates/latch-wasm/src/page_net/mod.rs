@@ -283,7 +283,7 @@ impl PageNet {
 fn image_data(js: &JsValue) -> ImageData {
     let rgba = js_sys::Uint8ClampedArray::from(js::get(js, "data")).to_vec();
     let (width, height) = (js::num(js, "width") as u32, js::num(js, "height") as u32);
-    ImageData { id: u64::from(bridge::number(js, "image-data")), width, height, rgba }
+    ImageData { id: u64::from(bridge::number(js, "image-data")), width, height, rgba: rgba.into() }
 }
 
 impl Net for PageNet {

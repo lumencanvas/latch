@@ -131,10 +131,13 @@ jobs:
 
       # three.c, QuickJS and the webgpu.h they draw on (latch-three's gpu feature), built and
       # linked on Linux (libthree.a calls back into Rust, which GNU ld resolves in order). The
-      # render test needs a GPU adapter, so it skips here.
+      # render test needs a GPU adapter, so it skips here, as latch-gfx's tests would: they are built
+      # and linted, so a change can't leave them broken.
       - name: latch-three (gpu)
         working-directory: native
-        run: cargo test --locked -p latch-three --features gpu -- --nocapture
+        run: |
+          cargo test --locked -p latch-three --features gpu -- --nocapture
+          cargo clippy --locked -p latch-gfx --features gpu --all-targets -- -D warnings
 
   # The same replay on arm64 Linux (where a Pi runs it: float maths can differ by architecture),
   # and the `latch` a Pi would run, built on Ubuntu 22.04 so its glibc (2.35) is older than Pi

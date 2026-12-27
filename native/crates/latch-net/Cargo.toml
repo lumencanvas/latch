@@ -17,6 +17,8 @@ latch-nodes-pure = { path = "../latch-nodes-pure" }
 latch-intl = { path = "../latch-intl" }
 # Live2D's zipped models: deflate, as fflate's inflateSync.
 miniz_oxide = "0.9"
+# The OpenCV nodes' operations, for a host (`live_cv`) and the replay (`cv::run_op`).
+latch-cv = { path = "../latch-cv" }
 # HTTP connections: whether a URL is the connection's own origin (WHATWG URL parsing).
 url = "2"
 # Character Chat's cards (V1 to V3, JSON, PNG and CHARX): his crate, as the app's wasm.

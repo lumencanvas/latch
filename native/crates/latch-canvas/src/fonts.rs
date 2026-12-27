@@ -34,6 +34,8 @@ pub struct Fonts {
     platform: Platform,
     /// Faces as loaded from their files, at their default location.
     loaded: HashMap<fontdb::ID, Option<Face>>,
+    /// The system's fonts are still to be looked for.
+    unscanned: bool,
 }
 
 /// A face chosen for a font, set where the font puts it in its design space.
@@ -212,11 +214,9 @@ fn is_emoji(c: char) -> bool {
 }
 
 impl Fonts {
-    /// The system's fonts (a few hundred milliseconds to find: a host keeps one).
+    /// The system's fonts, looked for when text is first set (it takes a while: a host keeps one).
     pub fn system() -> Fonts {
-        let mut db = fontdb::Database::new();
-        db.load_system_fonts();
-        Fonts::from_db(db)
+        Fonts { unscanned: true, ..Fonts::none() }
     }
 
     /// No fonts: text measures nothing and draws nothing.
@@ -226,12 +226,17 @@ impl Fonts {
 
     fn from_db(db: fontdb::Database) -> Fonts {
         let platform = Platform::of(&db);
-        Fonts { db, platform, loaded: HashMap::new() }
+        Fonts { db, platform, loaded: HashMap::new(), unscanned: false }
     }
 
     /// The faces `font`'s families come to, in order, each set at the font's weight and size; the
     /// default family's when none is found. Empty without fonts.
     pub(crate) fn faces(&mut self, font: &Font) -> Vec<Chosen> {
+        if self.unscanned {
+            let mut db = fontdb::Database::new();
+            db.load_system_fonts();
+            *self = Fonts::from_db(db);
+        }
         let mut out = Vec::new();
         for family in &font.families {
             let name = match family {
@@ -319,7 +324,7 @@ impl Fonts {
             return f.clone();
         }
         let face = self.db.face(id).and_then(|info| match &info.source {
-            fontdb::Source::File(path) => from_file(path, info.index),
+            fontdb::Source::File(path) | fontdb::Source::SharedFile(path, _) => from_file(path, info.index),
             fontdb::Source::Binary(data) => Face::new(Blob::from(data.clone()), info.index),
         });
         self.loaded.insert(id, face.clone());

@@ -251,7 +251,7 @@ pub struct ImageData {
     pub id: u64,
     pub width: u32,
     pub height: u32,
-    pub rgba: Vec<u8>,
+    pub rgba: std::sync::Arc<[u8]>,
 }
 
 /// A `getImageData` argument as WebIDL's `[EnforceRange] long` takes it: a finite number in range,
@@ -420,7 +420,7 @@ impl Canvas2d {
                 id: 0,
                 width: r[2] as u32,
                 height: r[3] as u32,
-                rgba: vec![0; (r[2] * r[3] * 4) as usize],
+                rgba: vec![0; (r[2] * r[3] * 4) as usize].into(),
             }),
         }
     }

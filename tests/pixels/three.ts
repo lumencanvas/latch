@@ -272,6 +272,53 @@ const CASES: Record<string, () => Case> = {
     scene.add(new THREE.AmbientLight(0xffffff, 0.6), r().createDirectionalLight(0xffffff, 1.2, [2, 3, 4], false))
     return { scene, camera: camera([0, 0, 3.2]), picture }
   },
+  // A rigged glTF's meshes: a post of nine rings on three bones, bent and twisted, whose top a morph target
+  // swells; a second one of the same skeleton, bound where it stands beside it; both casting their bent shadows.
+  skinned: () => {
+    const scene = scene3d('#101018', true)
+    const tube = new THREE.CylinderGeometry(0.28, 0.28, 2, 8, 8)
+    // Arrays, as a glTF's geometry is.
+    const post = new THREE.BufferGeometry().copy(tube)
+    const at = post.getAttribute('position')
+    const joints = new Float32Array(at.count * 4)
+    const weights = new Float32Array(at.count * 4)
+    const swell = new Float32Array(at.count * 3)
+    for (let i = 0; i < at.count; i++) {
+      const y = at.getY(i) + 1
+      const low = Math.min(1, Math.floor(y))
+      joints.set([low, low + 1, 0, 0], i * 4)
+      weights.set([1 - (y - low), y - low, 0, 0], i * 4)
+      if (y > 1.4) swell.set([at.getX(i) * 0.8, 0.1, at.getZ(i) * 0.8], i * 3)
+    }
+    post.setAttribute('skinIndex', new THREE.BufferAttribute(joints, 4))
+    post.setAttribute('skinWeight', new THREE.BufferAttribute(weights, 4))
+    post.morphAttributes.position = [new THREE.BufferAttribute(swell, 3)]
+    post.morphTargetsRelative = true
+    const bones = [new THREE.Bone(), new THREE.Bone(), new THREE.Bone()]
+    bones[0].position.y = -1
+    bones[1].position.y = bones[2].position.y = 1
+    bones[0].add(bones[1])
+    bones[1].add(bones[2])
+    bones[0].updateMatrixWorld(true)
+    const skeleton = new THREE.Skeleton(bones)
+    const rigged = (color: number, x: number, morph: number, bind: THREE.Matrix4 | null) => {
+      const o = new THREE.SkinnedMesh(post, material({ type: 'standard', color, roughness: 0.5 }))
+      o.position.x = x
+      o.castShadow = o.receiveShadow = true
+      o.morphTargetInfluences = [morph]
+      o.updateMatrixWorld(true)
+      o.bind(skeleton, bind ?? o.matrixWorld)
+      scene.add(o)
+    }
+    scene.add(bones[0])
+    rigged(0xff8a5c, 0, 0.8, new THREE.Matrix4())
+    rigged(0x5cc8ff, 0.8, 0, null)
+    bones[1].rotation.set(0.2, 0.5, 0.7)
+    bones[2].rotation.set(0, 0.4, -0.9)
+    const wall = mesh(new THREE.PlaneGeometry(6, 6), material({ type: 'standard', color: 0x808890 }), [0, 0, -1])
+    scene.add(wall, new THREE.AmbientLight(0xffffff, 0.4), r().createDirectionalLight(0xffffff, 1.6, [2, 3, 5], true))
+    return { scene, camera: camera([0.4, 0.3, 4]) }
+  },
   // A glTF's maps as three's loader makes them (a Texture of a decoded picture, `flipY` off, repeating): an sRGB
   // colour map moved and scaled, one turned by glTF's own matrix (KHR_texture_transform's T * R * S), and a box with
   // a metal-roughness map, occlusion and an emissive map read through its second UVs.
@@ -349,6 +396,42 @@ const CASES: Record<string, () => Case> = {
     ground.rotation.x = -Math.PI / 2
     scene.add(ground, mesh(new THREE.PlaneGeometry(0.5, 0.5), card, [1.1, 0.6, 0]))
     return { scene, camera: camera([0, 0, 3.2]), picture }
+  },
+  // A script's canvas as the scene's background (the holiday flows' skies), behind a lit box. Its
+  // texture's settings are the script's: linear both ways, no colour space of its own.
+  'picture-background': () => {
+    const picture = document.createElement('canvas')
+    picture.width = 64
+    picture.height = 36
+    const g = picture.getContext('2d')!
+    const sky = g.createLinearGradient(0, 0, 0, 36)
+    sky.addColorStop(0, '#0b1c4a')
+    sky.addColorStop(1, '#f2a65a')
+    g.fillStyle = sky
+    g.fillRect(0, 0, 64, 36)
+    g.fillStyle = '#fff6d0'
+    g.beginPath()
+    g.arc(14, 9, 5, 0, Math.PI * 2)
+    g.fill()
+    const scene = scene3d(null, false)
+    const texture = new THREE.Texture(picture)
+    texture.minFilter = texture.magFilter = THREE.LinearFilter
+    texture.generateMipmaps = false
+    texture.needsUpdate = true
+    scene.background = texture
+    scene.add(mesh(new THREE.BoxGeometry(1, 1, 1), material({ type: 'standard', color: 0x4488ff })))
+    return { scene, camera: camera([2, 1.5, 3]), picture }
+  },
+  // Two suns, the first casting no shadow and the second casting one (Day Goes By's sky and sun).
+  'plain-then-casting': () => {
+    const scene = scene3d('#101018', true)
+    scene.add(new THREE.AmbientLight(0xffffff, 0.2))
+    scene.add(r().createDirectionalLight(0x6688ff, 0.8, [-3, 4, 2], false))
+    scene.add(r().createDirectionalLight(0xffe0b0, 1.6, [3, 5, 2], true))
+    const floor = mesh(new THREE.PlaneGeometry(8, 8), material({ type: 'standard', color: 0xcccccc }), [0, -0.5, 0])
+    floor.rotation.x = -Math.PI / 2
+    scene.add(floor, mesh(new THREE.BoxGeometry(1, 1, 1), material({ type: 'standard', color: 0xff8844 })))
+    return { scene, camera: camera([2.5, 2, 3.5]) }
   },
   // Heightfield 3D: a grid lifted by a picture's brightness (displacementMap) and lit through it (bumpMap), built
   // as the node builds it; `heightfield-wire` is Neon Hills' Wireframe.
@@ -700,6 +783,8 @@ export async function run(url = 'http://127.0.0.1:5298', only?: string[]): Promi
           const attrs = o.attributes as Record<string, { array: unknown }>
           for (const [k, a] of Object.entries(g.attributes)) if (attrs[k]) attrs[k].array = Array.from((a as THREE.BufferAttribute).array)
           if (g.index) o.index = Array.from(g.index.array)
+          const morphs = (o.morphAttributes ?? {}) as Record<string, { array: unknown }[]>
+          for (const [k, list] of Object.entries(morphs)) list.forEach((m, i) => (m.array = Array.from(g.morphAttributes[k][i].array)))
           return
         }
         Object.values(o).forEach(whole)

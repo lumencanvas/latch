@@ -23,7 +23,7 @@ jpeg-encoder = "0.6"
 
 # Text (E.4): the system's fonts (fontdb), the shaper (harfrust: HarfBuzz, Chrome's shaper,
 # ported; its read-fonts reads the faces' tables and outlines), and the bidi algorithm.
-fontdb = { version = "0.23", default-features = false, features = ["std", "fs", "fontconfig"] }
+fontdb = { version = "0.23", default-features = false, features = ["std", "fs", "fontconfig", "memmap"] }
 harfrust = "0.16"
 unicode-bidi = "0.3"
 

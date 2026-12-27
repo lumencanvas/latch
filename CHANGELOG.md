@@ -8,6 +8,9 @@
   computer or a friend. There's no editor, and nothing else to install.
 - **Play a flow natively** from the desktop app (the button beside Stop), or let kiosk mode do it. A Store's
   values and what a character remembers are kept from one time to the next, exported apps included.
+- **All of LATCH's examples play natively**, with the OpenCV nodes, the avatars that come with LATCH, moving
+  models' shadows, and code that uses 3D objects or draws a scene's background. An avatar with toon (MToon)
+  materials, as most from VRoid Studio have, still needs the editor or kiosk mode's page.
 - **Your own nodes, in the browser too.** **Custom nodes…** in the sidebar takes a folder or a zip with a node
   in JavaScript, TypeScript or Rust. You see its code and what it uses before any of it runs.
 - **LATCH has a docs site**, at latch.design/docs.

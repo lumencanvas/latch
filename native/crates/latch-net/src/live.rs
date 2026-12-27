@@ -289,6 +289,7 @@ pub struct LiveNet {
     /// The AI service, if the host gave one (`latch-host-ai`).
     ai: Option<Box<dyn latch_core::host::AiHost>>,
     live2d: Option<Box<dyn latch_core::host::Live2dHost>>,
+    cv: crate::live_cv::Cv,
     /// FFmpeg, if the host gave it (`latch-host-media`).
     ffmpeg: Option<Box<dyn latch_core::host::FfmpegHost>>,
     /// The recorder, if the host gave one (`latch-host-media`).
@@ -370,6 +371,7 @@ impl LiveNet {
             chat_host: None,
             mediapipe: None,
             ai: None,
+            cv: Default::default(),
             live2d: None,
             ffmpeg: None,
             recorder: None,
@@ -1580,6 +1582,30 @@ impl Net for LiveNet {
             Some(h) => Some(h.as_mut()),
             None => None,
         }
+    }
+
+    fn cv_status(&mut self) -> latch_core::net::CvStatus {
+        latch_core::net::CvStatus::Ready
+    }
+
+    fn cv_process(&mut self, node: &str, op: &str, params: &Value, source: &Value, w: u32, h: u32) -> Ticket {
+        self.cv.process(self.gfx.as_deref_mut(), node, (op, params), source, (w, h))
+    }
+
+    fn cv_answer(&mut self, ticket: Ticket) -> Option<Result<latch_core::net::CvAnswer, String>> {
+        self.cv.answer(ticket)
+    }
+
+    fn cv_frame_start(&mut self) {
+        self.cv.frame_start(self.gfx.as_deref_mut());
+    }
+
+    fn cv_dispose(&mut self, node: &str) {
+        self.cv.dispose(self.gfx.as_deref_mut(), node);
+    }
+
+    fn cv_dispose_all(&mut self) {
+        self.cv.dispose_all(self.gfx.as_deref_mut());
     }
 
     fn memory_host(&mut self) -> Option<&mut dyn latch_core::host::MemoryHost> {

@@ -123,6 +123,10 @@ latch run flow.latch --nodes path/to/custom-nodes
 
 Outside the editor there's no web page around your code, so `fetch`, `setTimeout` and `document` aren't
 there. The wired-in inputs are the way in for anything from outside: an HTTP Request node, for instance.
+`OffscreenCanvas` is there to draw on. A three.js object that comes in on a wire has its usual methods
+(`position.set`, `lookAt`, `add`, `clone`), but its geometry can't be changed point by point.
+
+A node may use a second of the processor's time in one frame, and is stopped if it takes more.
 
 A flow with a custom node doesn't carry the node. Give people its folder too. Until they add it, the
 node shows as **Unknown**, with its wires and settings kept.

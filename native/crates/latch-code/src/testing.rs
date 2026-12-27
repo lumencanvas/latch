@@ -38,9 +38,18 @@ pub fn map(pairs: &[(&str, Value)]) -> Map {
 
 /// One frame of `node` at time 2 s (frame 7, 16 ms after the last), as node `n`.
 pub fn run(node: &mut dyn Node, inputs: &[(&str, Value)], controls: &[(&str, Value)]) -> Result<Outputs, NodeError> {
+    run_in(&mut SharedState::default(), node, inputs, controls)
+}
+
+/// [`run`], with what the flow's nodes share.
+pub fn run_in(
+    shared: &mut SharedState,
+    node: &mut dyn Node,
+    inputs: &[(&str, Value)],
+    controls: &[(&str, Value)],
+) -> Result<Outputs, NodeError> {
     let (inputs, controls) = (map(inputs), map(controls));
-    let (mut random, mut clock, errors, mut shared, mut net) =
-        (Counting(0.0), Fixed(zone()), ErrorEvents::default(), SharedState::default(), NoNet);
+    let (mut random, mut clock, errors, mut net) = (Counting(0.0), Fixed(zone()), ErrorEvents::default(), NoNet);
     let mut edges = EdgeState::default();
     let env = Env {
         delta_time: 0.016,
@@ -49,7 +58,7 @@ pub fn run(node: &mut dyn Node, inputs: &[(&str, Value)], controls: &[(&str, Val
         random: &mut random,
         clock: &mut clock,
         errors: &errors,
-        shared: &mut shared,
+        shared,
         net: &mut net,
     };
     let mut ctx = Ctx::running("n", &inputs, &controls, None, &mut edges, env);

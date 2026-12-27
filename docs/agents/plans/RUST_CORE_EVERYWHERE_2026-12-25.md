@@ -330,6 +330,12 @@ What the slices settle:
   - a character's Remember: done 2026-12-27 (`latch-host-data`), with Store's values, which the player lost at Stop;
   - the Agent: decided 2026-12-27, it stays in the editor. It changes the flow and asks a person first, and
     a player has no editor, no one to ask and nowhere to keep the change. The node says so there;
+  - every example that ships, run natively on 2026-12-27 (110, with a made-up camera): what failed is fixed (OpenCV
+    had no host, skinned meshes cast no shadow, code couldn't call three's methods, a canvas as a scene's
+    background, lights in an order three.c has no program for, `lighter` drawing the whole canvas each time);
+  - still missing in the native 3D: avatars with MToon materials or VRM 0.x (most from VRoid), several materials
+    on one mesh, ambient occlusion, light, env, specular, gradient and clearcoat maps, splats' spherical harmonics,
+    Render 3D's depth texture, custom vertex shaders, Draco and meshopt glTF, model formats other than glTF, and motions in VMD, FBX and glTF;
   - Windows/Linux location and camera;
   - FFmpeg for Intel Macs;
   - the hardware checks.

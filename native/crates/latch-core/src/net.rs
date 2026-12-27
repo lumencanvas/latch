@@ -1530,8 +1530,7 @@ pub trait Net: Send {
             return;
         };
         if let Some(g) = self.gfx() {
-            let image =
-                crate::canvas::ImageData { id: 0, width: frame.width, height: frame.height, rgba: frame.rgba.to_vec() };
+            let image = crate::canvas::ImageData { id: 0, width: frame.width, height: frame.height, rgba: frame.rgba };
             g.canvas_draw(canvas, &[crate::canvas::Op::PutImageData(Arc::new(image), 0.0, 0.0)]);
         }
     }

@@ -14,19 +14,20 @@
 //! Values cross as `JSON.stringify` writes them, typed arrays as arrays of numbers; what JSON
 //! can't hold (a texture, a blob, an object of a class) arrives as `null`. Each node has its own
 //! instance, so the module's memory is the node's state. A trap is the node's error, and the next
-//! frame starts a fresh instance. A frame has [`TIME_LIMIT`] and the memory at most
+//! frame starts a fresh instance. A frame has [`TIME_LIMIT`] of the processor and the memory at most
 //! [`MEMORY_LIMIT`], as a Function node's code; the browser has neither limit.
 
+use latch_code::limit::thread_time;
 use latch_core::{Ctx, Node, NodeError, Outputs};
 use latch_value::{Map, Value};
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::Duration;
 use wasmi::{Config, Engine, Linker, Memory, Module, Store, StoreLimits, StoreLimitsBuilder, TypedFunc};
 
 /// The ABI's version, which a module may export as `latch_abi() -> i32`.
 pub const ABI: i32 = 1;
 /// A frame's time, as a Function node's code has.
-pub const TIME_LIMIT: std::time::Duration = latch_code::code::TIME_LIMIT;
+pub const TIME_LIMIT: Duration = latch_code::code::TIME_LIMIT;
 /// How much runs between looks at the clock: wasmi counts about one unit an instruction.
 const FUEL_SLICE: u64 = 1_000_000;
 /// A module's memory, as a Function node's heap.
@@ -105,7 +106,7 @@ struct Live {
 impl Live {
     /// One call: the context in, the outputs' JSON out, within the frame's time.
     fn call(&mut self, input: &str) -> Result<String, String> {
-        let deadline = Instant::now() + TIME_LIMIT;
+        let deadline = thread_time() + TIME_LIMIT;
         let len = i32::try_from(input.len()).map_err(|_| "the context is too big")?;
         let ptr = finish(&mut self.store, &self.alloc, len, deadline)?;
         self.memory
@@ -119,13 +120,13 @@ impl Live {
     }
 }
 
-/// `func` called to the end, in slices of [`FUEL_SLICE`] with the clock read between them, so
-/// the limit is time (as a Function node's), whatever the build's speed.
+/// `func` called to the end, in slices of [`FUEL_SLICE`] with the thread's clock read between them,
+/// so the limit is time (as a Function node's), whatever the build's speed.
 fn finish<P: wasmi::WasmParams, R: wasmi::WasmResults>(
     store: &mut Store<StoreLimits>,
     func: &TypedFunc<P, R>,
     params: P,
-    deadline: Instant,
+    deadline: Duration,
 ) -> Result<R, String> {
     use wasmi::TypedResumableCall as Call;
     store.set_fuel(FUEL_SLICE).map_err(|e| e.to_string())?;
@@ -134,7 +135,7 @@ fn finish<P: wasmi::WasmParams, R: wasmi::WasmResults>(
         call = match call {
             Call::Finished(r) => return Ok(r),
             Call::OutOfFuel(paused) => {
-                if Instant::now() >= deadline {
+                if thread_time() >= deadline {
                     return Err(format!("Stopped: the node ran longer than {} ms", TIME_LIMIT.as_millis()));
                 }
                 store.set_fuel(FUEL_SLICE).map_err(|e| e.to_string())?;
@@ -274,11 +275,8 @@ mod tests {
                 (func (export "latch_run") (param i32 i32) (result i64) (loop $l (br $l)) (i64.const 0)))"#
         );
         let mut node = WasmCode::new(spin.as_bytes(), "spin").unwrap().node();
-        let started = std::time::Instant::now();
         let e = frame(&mut node, &[]).unwrap_err().0;
         assert!(e.contains("ran longer than 1000 ms"), "{e}");
-        assert!(started.elapsed() < TIME_LIMIT * 2, "{:?}", started.elapsed());
-        eprintln!("a frame's fuel ran out in {:?}", started.elapsed());
     }
 
     #[test]

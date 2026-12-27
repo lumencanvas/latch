@@ -37,6 +37,8 @@ pub mod formats;
 mod host;
 #[cfg(not(target_arch = "wasm32"))]
 mod js;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod limit;
 pub mod llm_json;
 #[cfg(target_arch = "wasm32")]
 mod page;

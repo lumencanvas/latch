@@ -11,6 +11,7 @@
 //! A host without a 2D canvas still gives scripts their canvases: what's done to them goes
 //! nowhere, and a texture of one stays a `Texture`.
 
+use latch_core::Ctx;
 use latch_core::canvas::{Canvas2d, Op};
 use latch_core::net::Net;
 use latch_core::shared::Shared;
@@ -18,7 +19,7 @@ use latch_value::Value;
 use rquickjs::object::Property;
 use rquickjs::{Array, Ctx as Js, Function, Object};
 
-use crate::host::with;
+use crate::host;
 use crate::js::{bridge, from_js};
 
 const CANVAS: &str = include_str!("canvas.js");
@@ -74,6 +75,11 @@ pub fn op_of(v: Value) -> Op {
         Some(op) if op.to_value() == v => op,
         _ => Op::Raw(v),
     }
+}
+
+/// Call `f` on the frame's context, its time the host's (`limit`).
+fn with<R>(f: impl FnOnce(&mut Ctx<'static>) -> R) -> Option<R> {
+    crate::limit::hosts(|| host::with(f))
 }
 
 /// Give the runtime of `js` `OffscreenCanvas` (canvas.js) over the host's canvases. Its functions

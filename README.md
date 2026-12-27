@@ -196,7 +196,7 @@ Download CLASP Bridge at [clasp.to](https://clasp.to/#downloads) or from the Con
 - Chromium-only (Chrome/Edge or the desktop app); nodes report "unsupported" gracefully elsewhere
 
 ### Computer Vision (OpenCV)
-- Grayscale, Canny edge detection, threshold, contours, corner detection, morphology — running in-browser via OpenCV.js
+- Grayscale, Canny edge detection, threshold, contours, corner detection, morphology — OpenCV.js in the app, and the same operations in Rust when a flow plays natively
 
 ### Code Nodes
 - JavaScript function nodes (restricted, not a full sandbox: code in a flow someone sent you stays off until you trust it)

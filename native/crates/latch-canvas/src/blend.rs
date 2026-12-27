@@ -48,11 +48,18 @@ fn clip_color(c: Rgb, a: f32) -> Rgb {
     })
 }
 
-/// `src` (the canvas's size) over `dst` in `mode`, its alpha times `opacity`.
-pub fn composite(dst: &mut Pixmap, src: &Pixmap, opacity: f32, mode: BlendMode) {
+/// `src`, its first pixel at `at`, over `dst` in `mode`, its alpha times `opacity`.
+pub fn composite(dst: &mut Pixmap, src: &Pixmap, at: (i32, i32), opacity: f32, mode: BlendMode) {
     let f = |v: u8| f32::from(v) / 255.0;
     let byte = |v: f32| (v * 255.0).round().clamp(0.0, 255.0) as u8;
-    for (d, s) in dst.pixels_mut().iter_mut().zip(src.pixels()) {
+    let (w, h) = (dst.width() as i32, dst.height() as i32);
+    let px = dst.pixels_mut();
+    for (i, s) in src.pixels().iter().enumerate() {
+        let (x, y) = (at.0 + (i as u32 % src.width()) as i32, at.1 + (i as u32 / src.width()) as i32);
+        if x < 0 || y < 0 || x >= w || y >= h {
+            continue;
+        }
+        let d = &mut px[(y * w + x) as usize];
         let (sc, sa) = ([f(s.red()), f(s.green()), f(s.blue())].map(|v| v * opacity), f(s.alpha()) * opacity);
         let (dc, da) = ([f(d.red()), f(d.green()), f(d.blue())], f(d.alpha()));
         if sa == 0.0 {
@@ -84,7 +91,7 @@ mod tests {
         dst.fill(tiny_skia::Color::from_rgba8(255, 0, 255, 255));
         let mut src = Pixmap::new(1, 1).unwrap();
         src.fill(tiny_skia::Color::from_rgba8(255, 200, 0, 191));
-        composite(&mut dst, &src, 1.0, BlendMode::Hue);
+        composite(&mut dst, &src, (0, 0), 1.0, BlendMode::Hue);
         let p = dst.pixel(0, 0).unwrap();
         assert_eq!((p.red(), p.green(), p.blue(), p.alpha()), (167, 81, 64, 255));
     }

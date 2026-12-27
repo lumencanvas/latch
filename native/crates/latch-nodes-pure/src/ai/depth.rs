@@ -495,7 +495,7 @@ fn paint_texture(g: &mut dyn Gfx, state: &mut DepthState, w: u32, h: u32, rgba: 
         },
     };
     let (fw, fh) = (f64::from(w), f64::from(h));
-    let pixels = latch_core::canvas::ImageData { id: 0, width: w, height: h, rgba };
+    let pixels = latch_core::canvas::ImageData { id: 0, width: w, height: h, rgba: rgba.into() };
     g.canvas_draw(canvas, &[Op::Width(fw), Op::Height(fh), Op::PutImageData(Arc::new(pixels), 0.0, 0.0)]);
     if let Some(t) = g.canvas_publish(canvas, w, h) {
         state.texture = t;

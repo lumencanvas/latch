@@ -6,8 +6,9 @@
 //! 2. the shape.
 //!
 //! Each is composited with `globalAlpha` and `globalCompositeOperation`. Source-over draws straight
-//! onto the canvas; any other operator composites a canvas-sized layer, so the operators that
-//! change what's outside the shape (`copy`, `source-in`, …) clear it, as in the browser.
+//! onto the canvas; any other operator composites a layer: one the shape's size where nothing
+//! drawn changes nothing (`lighter`, `multiply`, …), and one the canvas's for the operators that
+//! clear what's outside the shape (`copy`, `source-in`, …), as in the browser.
 //!
 //! Text is set by `text` in the faces `fonts` finds, and `fillText` fills the glyphs' outlines
 //! as any other shape.
@@ -205,13 +206,15 @@ impl Surface {
         if p.data().chunks_exact(4).all(|px| px[3] == 255) {
             return p.data().to_vec();
         }
-        p.pixels()
-            .iter()
-            .flat_map(|c| {
+        let mut out = p.data().to_vec();
+        for (px, c) in out.chunks_exact_mut(4).zip(p.pixels()) {
+            // Clear and opaque pixels are the same either way: most of most canvases.
+            if !matches!(c.alpha(), 0 | 255) {
                 let c = c.demultiply();
-                [c.red(), c.green(), c.blue(), c.alpha()]
-            })
-            .collect()
+                px.copy_from_slice(&[c.red(), c.green(), c.blue(), c.alpha()]);
+            }
+        }
+        out
     }
 
     /// The outline of `path` stroked `lineWidth` wide, with its caps, joins and dashes (from the
@@ -240,7 +243,8 @@ impl Surface {
     /// `putImageData` of a texture read back: its pixels, as [`Surface::put_image_data`] writes them.
     fn put_texture(&mut self, source: &Value, x: f64, y: f64, images: &mut dyn Images) {
         let Some(img) = images.image(source) else { return };
-        let pixels = latch_core::canvas::ImageData { id: 0, width: img.width, height: img.height, rgba: img.rgba };
+        let pixels =
+            latch_core::canvas::ImageData { id: 0, width: img.width, height: img.height, rgba: img.rgba.into() };
         self.put_image_data(&pixels, x, y);
     }
 
@@ -267,10 +271,23 @@ impl Surface {
             composite(canvas, &shadow, x, y, state);
         }
         if state.composite == BlendMode::SourceOver {
-            render(canvas, &shape, colour, state.global_alpha as f32);
-        } else if let Some(mut layer) = Pixmap::new(canvas.width(), canvas.height()) {
-            render(&mut layer, &shape, colour, 1.0);
-            composite(canvas, &layer, 0, 0, state);
+            render(canvas, (0, 0), &shape, colour, state.global_alpha as f32);
+            return;
+        }
+        let all = Area { x: 0, y: 0, w: canvas.width() as i32, h: canvas.height() as i32 };
+        let area = if clears_outside(state.composite) {
+            all
+        } else {
+            let bounds = match &shape {
+                Shape::Region(p) => p.bounds(),
+                Shape::Image(_, dest, _, _) => *dest,
+            };
+            let Some(area) = pixels_of(bounds, all) else { return };
+            area
+        };
+        if let Some(mut layer) = Pixmap::new(area.w as u32, area.h as u32) {
+            render(&mut layer, (area.x, area.y), &shape, colour, 1.0);
+            composite(canvas, &layer, area.x, area.y, state);
         }
     }
 
@@ -485,9 +502,10 @@ fn premultiplied(img: &Image) -> Option<Pixmap> {
     Pixmap::from_vec(data, size)
 }
 
-/// Draws `shape` on `target` in its colour (or its image's), source-over, at `opacity`.
-fn render(target: &mut Pixmap, shape: &Shape, colour: Option<Rgba>, opacity: f32) {
-    let all = Area { x: 0, y: 0, w: target.width() as i32, h: target.height() as i32 };
+/// Draws `shape` on `target`, whose first pixel is the canvas's `at`, in its colour (or its
+/// image's), source-over, at `opacity`.
+fn render(target: &mut Pixmap, at: (i32, i32), shape: &Shape, colour: Option<Rgba>, opacity: f32) {
+    let all = Area { x: at.0, y: at.1, w: target.width() as i32, h: target.height() as i32 };
     match shape {
         Shape::Region(p) => {
             let (Some(c), Some(area)) = (colour, pixels_of(p.bounds(), all)) else { return };
@@ -500,7 +518,8 @@ fn render(target: &mut Pixmap, shape: &Shape, colour: Option<Rgba>, opacity: f32
                 if m <= 0.0 {
                     continue;
                 }
-                let (x, y) = (area.x as usize + i % area.w as usize, area.y as usize + i / area.w as usize);
+                let (x, y) =
+                    ((area.x - at.0) as usize + i % area.w as usize, (area.y - at.1) as usize + i / area.w as usize);
                 let d = &mut px[y * stride + x];
                 let keep = 1.0 - a * m;
                 let mix = |s: f32, d: u8| (s * m * 255.0 + f32::from(d) * keep).round().clamp(0.0, 255.0) as u8;
@@ -513,7 +532,7 @@ fn render(target: &mut Pixmap, shape: &Shape, colour: Option<Rgba>, opacity: f32
             let mut paint = Paint { anti_alias: true, ..Paint::default() };
             paint.shader = Pattern::new(px.as_ref(), SpreadMode::Pad, *quality, opacity, Transform::identity());
             let Some(r) = Rect::from_xywh(0.0, 0.0, px.width() as f32, px.height() as f32) else { return };
-            target.fill_rect(r, &paint, *to, None);
+            target.fill_rect(r, &paint, to.post_translate(-at.0 as f32, -at.1 as f32), None);
         }
     }
 }
@@ -533,42 +552,36 @@ fn pixels_of(bounds: Rect, within: Area) -> Option<Area> {
 fn coverage_of(shape: &Shape, area: Area) -> Option<Vec<f32>> {
     match shape {
         Shape::Region(p) => Some(coverage(p, Point::zero(), area)),
-        Shape::Image(px, _, to, quality) => {
+        Shape::Image(..) => {
             let mut layer = Pixmap::new(area.w as u32, area.h as u32)?;
-            let moved = Shape::Image(
-                px.clone(),
-                Rect::from_xywh(0.0, 0.0, 1.0, 1.0)?,
-                to.post_translate(-area.x as f32, -area.y as f32),
-                *quality,
-            );
-            render(&mut layer, &moved, None, 1.0);
+            render(&mut layer, (area.x, area.y), shape, None, 1.0);
             Some(layer.pixels().iter().map(|p| f32::from(p.alpha()) / 255.0).collect())
         }
     }
+}
+
+/// Whether the operator changes the canvas where nothing is drawn: there it meets transparent black.
+fn clears_outside(mode: BlendMode) -> bool {
+    use BlendMode::{Clear, DestinationAtop, DestinationIn, Source, SourceIn, SourceOut};
+    matches!(mode, Clear | Source | SourceIn | SourceOut | DestinationIn | DestinationAtop)
 }
 
 /// `layer`, placed at (`x`, `y`), composited onto the canvas with the state's alpha and operator.
 fn composite(canvas: &mut Pixmap, layer: &Pixmap, x: i32, y: i32, st: &State) {
     let paint =
         |blend_mode| PixmapPaint { opacity: st.global_alpha as f32, blend_mode, quality: FilterQuality::Nearest };
-    if st.composite == BlendMode::SourceOver {
-        canvas.draw_pixmap(x, y, layer.as_ref(), &paint(BlendMode::SourceOver), Transform::identity(), None);
+    if blend::non_separable(st.composite) {
+        blend::composite(canvas, layer, (x, y), st.global_alpha as f32, st.composite);
         return;
     }
-    // Other operators act on the whole canvas: outside the layer, they meet transparent black.
     let whole = (x, y, layer.width(), layer.height()) == (0, 0, canvas.width(), canvas.height());
-    let mut full = None;
-    if !whole {
-        let Some(mut f) = Pixmap::new(canvas.width(), canvas.height()) else { return };
-        f.draw_pixmap(x, y, layer.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
-        full = Some(f);
+    if whole || !clears_outside(st.composite) {
+        canvas.draw_pixmap(x, y, layer.as_ref(), &paint(st.composite), Transform::identity(), None);
+        return;
     }
-    let src = full.as_ref().unwrap_or(layer);
-    if blend::non_separable(st.composite) {
-        blend::composite(canvas, src, st.global_alpha as f32, st.composite);
-    } else {
-        canvas.draw_pixmap(0, 0, src.as_ref(), &paint(st.composite), Transform::identity(), None);
-    }
+    let Some(mut full) = Pixmap::new(canvas.width(), canvas.height()) else { return };
+    full.draw_pixmap(x, y, layer.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
+    canvas.draw_pixmap(0, 0, full.as_ref(), &paint(st.composite), Transform::identity(), None);
 }
 
 /// The shape's shadow, and where it goes: the alpha it's drawn with (its coverage, times its
@@ -833,6 +846,53 @@ mod tests {
             (0..12).flat_map(|x| (0..6).map(move |y| (x, y))).map(|(x, y)| f64::from(at(&s, x, y)[3]) / 255.0).sum();
         let ellipse = std::f64::consts::PI * 4.5 * 1.5;
         assert!((area - ellipse).abs() < 0.3, "{area} px filled, the ellipse's {ellipse}");
+    }
+
+    /// Every operator over the shape's own box gives what it gives over the whole canvas, a shape's
+    /// edges, a picture's and a shape half off the canvas included.
+    #[test]
+    fn an_operator_reaches_as_far_as_its_shape() {
+        let picture = Pixmap::from_vec(
+            (0..5 * 3 * 4).map(|i| if i % 4 == 3 { 255 } else { (i * 4) as u8 }).collect(),
+            IntSize::from_wh(5, 3).unwrap(),
+        )
+        .unwrap();
+        let path = |x: f32, y: f32, r: f32| PathBuilder::from_circle(x, y, r).unwrap();
+        let shapes = || {
+            [
+                Shape::Region(path(9.3, 8.7, 4.2)),
+                Shape::Region(path(-1.0, 14.0, 5.0)),
+                Shape::Image(
+                    picture.clone(),
+                    Rect::from_xywh(3.25, 2.5, 10.0, 6.0).unwrap(),
+                    Transform::from_row(2.0, 0.0, 0.0, 2.0, 3.25, 2.5),
+                    FilterQuality::Bilinear,
+                ),
+            ]
+        };
+        let modes = "source-atop destination-over destination-out lighter xor multiply screen overlay darken \
+                     lighten color-dodge color-burn hard-light soft-light difference exclusion hue saturation \
+                     color luminosity source-in copy";
+        for mode in modes.split_whitespace() {
+            for (i, shape) in shapes().into_iter().enumerate() {
+                let under = [
+                    Op::Set(Prop::FillStyle, "rgba(200, 90, 40, 0.7)".into()),
+                    Op::FillRect(2.0, 0.0, 9.0, 16.0),
+                    Op::Set(Prop::GlobalCompositeOperation, mode.into()),
+                    Op::Set(Prop::GlobalAlpha, Value::Num(0.8)),
+                ];
+                let mut s = draw(16, 16, &under);
+                let colour = Some(Rgba { r: 0.2, g: 0.5, b: 0.9, a: 0.6 });
+                let mut whole = s.pixmap.clone().unwrap();
+                let mut layer = Pixmap::new(16, 16).unwrap();
+                render(&mut layer, (0, 0), &shape, colour, 1.0);
+                composite(&mut whole, &layer, 0, 0, &s.state);
+                s.draw(shape, colour, false);
+                let drawn = s.pixmap.unwrap();
+                let most = drawn.data().iter().zip(whole.data()).map(|(a, b)| a.abs_diff(*b)).max();
+                assert!(most <= Some(1), "{mode}, shape {i}: {most:?} apart");
+            }
+        }
     }
 
     #[test]

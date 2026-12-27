@@ -265,7 +265,7 @@ fn upload(net: &mut dyn Net, canvas: &mut Option<CanvasId>, texture: &mut Value,
             None => return,
         },
     };
-    let pixels = ImageData { id: 0, width: w, height: h, rgba };
+    let pixels = ImageData { id: 0, width: w, height: h, rgba: rgba.into() };
     g.canvas_draw(
         c,
         &[Op::Width(f64::from(w)), Op::Height(f64::from(h)), Op::PutImageData(Arc::new(pixels), 0.0, 0.0)],

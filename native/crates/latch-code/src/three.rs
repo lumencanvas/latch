@@ -1,7 +1,9 @@
 //! The code nodes' three.js objects (`three.js`): a handle on a wire (`three#<n>`) is, in a
 //! runtime, an object over the flow's [`Three`], so a script walks and changes a scene as the
 //! browser's does with three's own objects. The functions here are what `three.js` calls; they
-//! read the context [`crate::host::scoped`] lends, so the runtime must only run inside it.
+//! read the context [`crate::host::scoped`] lends, so the runtime must only run inside it. The
+//! methods a script calls are three's own (`three_classes.js`), a runtime's from its first three
+//! object on.
 //!
 //! `rotation` is three's Euler, which the store keeps beside the quaternion ([`Item::rotation`]):
 //! set, it turns the quaternion; read after the quaternion moved, it's the quaternion's.
@@ -20,12 +22,19 @@ use std::collections::HashMap;
 use latch_core::shared::Shared;
 use latch_core::three::{Item, Three, handle};
 use latch_value::{Map, Value};
+use rquickjs::object::Property;
 use rquickjs::{Ctx as Js, Function, Object};
 
 use crate::host::with;
 use crate::js::{bridge, from_js, to_js};
 
 const THREE: &str = include_str!("three.js");
+/// three.js's maths, its `Object3D` and its cameras (`three_classes.entry.js`).
+const CLASSES: &str = include_str!("three_classes.js");
+/// Where [`CLASSES`] leaves them.
+const CLASSES_GLOBAL: &str = "__latchThreeClasses";
+/// Where the runtime keeps `three.js`'s flush. Read-only.
+const FLUSH_GLOBAL: &str = "__latchThreeFlush";
 
 /// Give the runtime of `js` three.js's objects over the flow's store (`three.js`).
 pub fn install(js: &Js<'_>) -> rquickjs::Result<()> {
@@ -41,9 +50,28 @@ pub fn install(js: &Js<'_>) -> rquickjs::Result<()> {
     host.set("threeSetEuler", Function::new(js.clone(), set_euler)?)?;
     host.set("threeChildren", Function::new(js.clone(), children)?)?;
     host.set("threeParent", Function::new(js.clone(), parent)?)?;
+    host.set("threeWorldMatrix", Function::new(js.clone(), world_matrix)?)?;
+    host.set("threeAdd", Function::new(js.clone(), add)?)?;
+    host.set("threeRemove", Function::new(js.clone(), remove)?)?;
+    host.set("threeClone", Function::new(js.clone(), clone)?)?;
+    host.set("threeClasses", Function::new(js.clone(), classes)?)?;
     let make: Function = js.eval(THREE)?;
-    make.call::<_, Object>((host, bridge(js)?))?;
-    Ok(())
+    let made: Object = make.call((host, bridge(js)?))?;
+    js.globals().prop(FLUSH_GLOBAL, Property::from(made.get::<_, Function>("flush")?))
+}
+
+/// What a script changed in place, to the store: at the end of each run.
+pub fn flush(js: &Js<'_>) -> rquickjs::Result<()> {
+    js.globals().get::<_, Function>(FLUSH_GLOBAL)?.call(())
+}
+
+/// three's classes, evaluated in the runtime that asks (`three.js` asks once; its `Math` is the
+/// scripts' by then, code.js).
+fn classes(js: Js<'_>) -> rquickjs::Result<Object<'_>> {
+    js.eval::<(), _>(CLASSES)?;
+    let made = js.globals().get(CLASSES_GLOBAL)?;
+    js.globals().remove(CLASSES_GLOBAL)?;
+    Ok(made)
 }
 
 /// The scripts' canvas textures as a scene shows them, by their 2D handle.
@@ -76,7 +104,7 @@ impl Shared for ScriptTextures {
 
 impl ScriptTexture {
     /// Its item made (or given what it has now).
-    fn item_in(&self, three: &mut Three) -> u32 {
+    fn item_in(&self, name: &str, three: &mut Three) -> u32 {
         let n = match self.item.filter(|n| three.get(*n).is_some()) {
             Some(n) => n,
             None => {
@@ -93,6 +121,8 @@ impl ScriptTexture {
             image.insert("canvas".into(), Value::array(vec![Value::Num(self.size.0), Value::Num(self.size.1)]));
             image.insert("ops".into(), Value::array(Vec::new()));
             item.set("image", Value::object(image));
+            // Where a native renderer finds it drawn.
+            item.set("picture", Value::Opaque(name.to_owned()));
         }
         n
     }
@@ -114,13 +144,17 @@ pub(crate) fn texture_shown<'js>(
     with(|c| {
         let node = c.node_id.to_owned();
         let textures = c.shared::<ScriptTextures>();
-        let entry =
-            textures.shown.entry(name).or_insert(ScriptTexture { node, own: Map::new(), size: (0.0, 0.0), item: None });
+        let entry = textures.shown.entry(name.clone()).or_insert(ScriptTexture {
+            node,
+            own: Map::new(),
+            size: (0.0, 0.0),
+            item: None,
+        });
         entry.own = own;
         entry.size = (w, h);
         let shown = entry.clone();
         if shown.item.is_some() {
-            shown.item_in(c.shared::<Three>());
+            shown.item_in(&name, c.shared::<Three>());
         }
     });
     Ok(())
@@ -131,7 +165,7 @@ fn stored(v: Value) -> Value {
     let Value::Opaque(name) = &v else { return v };
     with(|c| {
         let shown = c.shared::<ScriptTextures>().shown.get(name)?.clone();
-        let n = shown.item_in(c.shared::<Three>());
+        let n = shown.item_in(name, c.shared::<Three>());
         if let Some(t) = c.shared::<ScriptTextures>().shown.get_mut(name) {
             t.item = Some(n);
         }
@@ -269,4 +303,28 @@ fn children<'js>(js: Js<'js>, n: f64) -> rquickjs::Result<rquickjs::Value<'js>> 
 fn parent<'js>(js: Js<'js>, n: f64) -> rquickjs::Result<rquickjs::Value<'js>> {
     let v = read(n, |i| i.parent.map_or(Value::Null, handle)).unwrap_or(Value::Null);
     out(&js, &v)
+}
+
+/// `matrixWorld`'s elements, the parents' up to date.
+fn world_matrix(n: f64) -> Vec<f64> {
+    with(|c| c.shared::<Three>().world_matrix(n as u32).to_vec()).unwrap_or_default()
+}
+
+fn add(parent: f64, child: f64) {
+    with(|c| c.shared::<Three>().add(parent as u32, child as u32));
+}
+
+fn remove(parent: f64, child: f64) {
+    with(|c| c.shared::<Three>().remove(parent as u32, child as u32));
+}
+
+/// `clone()`: an object with its children, or a copy of a material, geometry or texture. The
+/// script's node's, so freed with it and on Stop (a browser's script leaves them to its collector).
+fn clone(n: f64) -> f64 {
+    with(|c| {
+        let node = c.node_id.to_owned();
+        c.shared::<Three>().clone_for_script(&node, n as u32)
+    })
+    .flatten()
+    .map_or(-1.0, f64::from)
 }

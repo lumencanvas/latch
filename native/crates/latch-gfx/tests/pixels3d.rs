@@ -82,6 +82,13 @@ const CASES: &[(&str, Held)] = &[
     // scaled, one turned by glTF's matrix, metal-roughness, occlusion and an emissive map on the
     // second UVs, as Chrome's (426.95‰ past 8 before sRGB maps were read through sRGB views).
     ("gltfMaps", Held { past1: 13.0, past8: 11.0 }),
+    // A rigged glTF's meshes (3D Model, Avatar): two posts on one bent skeleton, one swollen by a morph target, each
+    // casting its bent shadow (no shadow, 70.62‰ past 8, before three.c's casters took both at once).
+    ("skinned", Held { past1: 20.5, past8: 7.5 }),
+    // A script's canvas behind the scene (upside down, 866.55‰, before its rows were read bottom
+    // first), and a plain light made before a casting one: the box's outline alone.
+    ("picture-background", Held { past1: 4.5, past8: 4.0 }),
+    ("plain-then-casting", Held { past1: 9.0, past8: 6.5 }),
     ("depthPoints", Held { past1: 18.0, past8: 17.0 }),
     ("splats", Held { past1: 320.0, past8: 260.0 }),
     ("particles", Held { past1: 17.5, past8: 16.5 }),

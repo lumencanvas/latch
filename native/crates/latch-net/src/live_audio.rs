@@ -14,6 +14,7 @@
 //! master played is kept and written when the run ends, so a flow's sound can be checked without
 //! listening.
 
+use crate::throws::caught;
 use latch_value::Value;
 use latch_value::number::to_number;
 use std::collections::HashMap;
@@ -1236,7 +1237,7 @@ impl Audio {
             if self.wav.is_some() {
                 opts.sink_id = "none".into();
             }
-            let ctx = std::panic::catch_unwind(|| AudioContext::new(opts)).ok()?;
+            let ctx = caught(|| AudioContext::new(opts))?;
             let master = ctx.create_gain();
             master.gain().set_value(MASTER_VOLUME);
             if self.wav.is_some() {
@@ -1300,9 +1301,9 @@ impl Audio {
                 let real = numbers(get(arg, "real"));
                 let imag = numbers(get(arg, "imag"));
                 let opts = PeriodicWaveOptions { real: Some(real), imag: Some(imag), disable_normalization: false };
-                match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| ctx.create_periodic_wave(opts))) {
-                    Ok(w) => Built::Wave(w),
-                    Err(_) => Built::Silent(ctx.create_gain()),
+                match caught(|| ctx.create_periodic_wave(opts)) {
+                    Some(w) => Built::Wave(w),
+                    None => Built::Silent(ctx.create_gain()),
                 }
             }
             "analyser" => Built::Analyser(ctx.create_analyser()),
@@ -1552,17 +1553,16 @@ impl Audio {
         if self.context().is_none() {
             return Err("NotSupportedError".into());
         }
-        let has_input = std::panic::catch_unwind(web_audio_api::media_devices::enumerate_devices_sync)
-            .map(|d| d.iter().any(|d| d.kind() == web_audio_api::media_devices::MediaDeviceInfoKind::AudioInput))
-            .unwrap_or(false);
+        let has_input = caught(web_audio_api::media_devices::enumerate_devices_sync).is_some_and(|d| {
+            d.iter().any(|d| d.kind() == web_audio_api::media_devices::MediaDeviceInfoKind::AudioInput)
+        });
         let opened = has_input
             .then(|| {
-                std::panic::catch_unwind(|| {
+                caught(|| {
                     web_audio_api::media_devices::get_user_media_sync(
                         web_audio_api::media_devices::MediaStreamConstraints::Audio,
                     )
                 })
-                .ok()
             })
             .flatten();
         let ctx = self.ctx.as_ref().expect("made above");
@@ -1632,10 +1632,10 @@ impl Audio {
         };
         let node = web_audio_api::worklet::AudioWorkletNode::new::<Chunker>(ctx, opts);
         // Pulled by the speakers, to which it plays nothing (as the processor's silent gain).
-        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let _ = caught(|| {
             src.connect(&node);
             node.connect(&ctx.destination());
-        }));
+        });
         if let Some(old) = worklet.replace(node) {
             old.disconnect();
         }
@@ -1690,10 +1690,10 @@ impl Audio {
         };
         let node = web_audio_api::worklet::AudioWorkletNode::new::<Feeder>(ctx, opts);
         // Pulled by the speakers, to which it plays nothing.
-        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let _ = caught(|| {
             src.connect(&node);
             node.connect(&ctx.destination());
-        }));
+        });
         let sample_rate = f64::from(ctx.sample_rate());
         self.feeds.push((node, gone));
         Some(latch_core::host::AudioFeed { sample_rate, blocks })
@@ -1710,7 +1710,7 @@ impl Audio {
     /// `audioContext.close()`.
     pub(crate) fn capture_close(&mut self, capture: u64) {
         if let Some((Some(node), _)) = self.captures.remove(&capture) {
-            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| node.disconnect()));
+            let _ = caught(|| node.disconnect());
         }
     }
 
@@ -1723,7 +1723,7 @@ impl Audio {
         let Some(src) = self.nodes.get(from).and_then(Built::output) else { return };
         let Some(dest) = self.nodes.get(to_node) else { return };
         // A Signal on a param overrides it, as Tone's connectSignal sets the param to 0 first.
-        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match (param, dest) {
+        let _ = caught(|| match (param, dest) {
             (Some(p), d) => {
                 if let Some(param) = d.param(p) {
                     if matches!(self.nodes.get(from), Some(Built::Signal(_))) {
@@ -1747,14 +1747,13 @@ impl Audio {
                     src.connect_from_output_to_input(dest, output as usize, input as usize);
                 }
             }
-        }));
-        let _ = result;
+        });
     }
 
     pub(crate) fn disconnect(&mut self, from: &str, to: Option<&str>) {
         self.unfeed(from, to);
         let Some(src) = self.nodes.get(from).and_then(Built::output) else { return };
-        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match to {
+        let _ = caught(|| match to {
             None => src.disconnect(),
             Some(to) => {
                 let (to_node, param) = to.split_once('.').map_or((to, None), |(n, p)| (n, Some(p)));
@@ -1771,7 +1770,7 @@ impl Audio {
                     }
                     (Some(Built::Kernel { inputs, .. }), None) => {
                         for d in inputs {
-                            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| src.disconnect_dest(d)));
+                            let _ = caught(|| src.disconnect_dest(d));
                         }
                     }
                     (Some(d), None) => {
@@ -1782,7 +1781,7 @@ impl Audio {
                     (None, _) => {}
                 }
             }
-        }));
+        });
     }
 
     pub(crate) fn set(&mut self, node: &str, what: &str, value: &Value) {
@@ -1963,7 +1962,7 @@ impl Audio {
         let now = self.time();
         let Some(ctx) = self.ctx.as_ref() else { return };
         let Some(n) = self.nodes.get_mut(node) else { return };
-        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match (n, method) {
+        let _ = caught(|| match (n, method) {
             (Built::Oscillator { osc, .. }, "start") => osc.start(),
             (Built::Oscillator { osc, .. }, "stop") => osc.stop(),
             (Built::Noise { buffer: Some(b), source, volume }, "start") => {
@@ -2026,7 +2025,7 @@ impl Audio {
                 }
             }
             _ => {}
-        }));
+        });
     }
 
     pub(crate) fn dispose(&mut self, node: &str) {
@@ -2039,7 +2038,7 @@ impl Audio {
                 // As the app does on dispose: the processor told to stop.
                 node.port().post_message(Value::from("stop"));
             }
-            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _ = caught(|| {
                 if let Some(out) = n.output() {
                     out.disconnect();
                 }
@@ -2065,7 +2064,7 @@ impl Audio {
                     Built::Effect(e) => e.disconnect(),
                     _ => {}
                 }
-            }));
+            });
         }
     }
 

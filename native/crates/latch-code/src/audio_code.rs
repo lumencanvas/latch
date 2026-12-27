@@ -2,13 +2,14 @@
 //! user's `process(input, output, params)` in a QuickJS runtime of its own, compiled as
 //! services/audio/audioCode.ts's processor compiles it.
 //!
-//! One difference from the browser: a block may run for at most [`BLOCK_LIMIT`]; past it the code
+//! One difference from the browser: a block has [`BLOCK_LIMIT`] of the processor; past it the code
 //! stops with an error, where Chrome's audio thread would hang.
 use crate::js;
+use crate::limit::Limit;
 use latch_core::net::{AudioBlock, AudioScript};
 use rquickjs::{Context, Function, Runtime, TypedArray};
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::sync::Arc;
+use std::time::Duration;
 
 /// Each processor's heap.
 const MEMORY_LIMIT: usize = 32 << 20;
@@ -42,31 +43,20 @@ const HARNESS: &str = r#"
 pub struct QuickJsAudioScript {
     _runtime: Runtime,
     context: Context,
-    deadline: Arc<Mutex<Option<Instant>>>,
+    limit: Limit,
     ready: bool,
 }
 
 impl QuickJsAudioScript {
     pub fn new() -> Option<QuickJsAudioScript> {
         let (runtime, context) = js::runtime(MEMORY_LIMIT).ok()?;
-        let deadline = Arc::new(Mutex::new(None::<Instant>));
-        let watch = Arc::clone(&deadline);
-        runtime.set_interrupt_handler(Some(Box::new(move || {
-            watch.lock().map_or(true, |d| d.is_some_and(|d| Instant::now() >= d))
-        })));
+        let limit = Limit::of(&runtime);
         context.with(|js| js.eval::<(), _>(HARNESS)).ok()?;
-        Some(QuickJsAudioScript { _runtime: runtime, context, deadline, ready: false })
+        Some(QuickJsAudioScript { _runtime: runtime, context, limit, ready: false })
     }
 
     fn timed<R>(&self, f: impl FnOnce() -> R) -> R {
-        if let Ok(mut d) = self.deadline.lock() {
-            *d = Some(Instant::now() + BLOCK_LIMIT);
-        }
-        let r = f();
-        if let Ok(mut d) = self.deadline.lock() {
-            *d = None;
-        }
-        r
+        self.limit.within(BLOCK_LIMIT, f)
     }
 }
 

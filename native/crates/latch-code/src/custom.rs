@@ -10,8 +10,7 @@
 //! that would never settle is an error too) and `ctx.connection()` is `null`. An
 //! `executor.ts` comes here with its types stripped (`latch-custom`).
 
-use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::sync::Arc;
 
 use latch_core::{Ctx, Node, NodeError, Outputs};
 use latch_value::{Map, Value};
@@ -20,7 +19,9 @@ use rquickjs::{Array, Context, Function, Object, Runtime};
 
 use crate::code::{MEMORY_LIMIT, TIME_LIMIT};
 use crate::js::{bridge, from_js, message, pairs, to_js};
+use crate::limit::Limit;
 use crate::quickjs::code::math;
+use crate::{canvas, host, three};
 
 const CUSTOM: &str = include_str!("custom.js");
 /// Where the runtime keeps the compiled executor. Read-only.
@@ -57,7 +58,7 @@ pub struct CustomNode {
 }
 
 struct Engine {
-    deadline: Arc<Mutex<Option<Instant>>>,
+    limit: Limit,
     context: Context,
     _runtime: Runtime,
 }
@@ -65,48 +66,47 @@ struct Engine {
 impl Engine {
     fn new(custom: &CustomCode) -> Result<Engine, String> {
         let (runtime, context) = crate::js::runtime(MEMORY_LIMIT).map_err(|e| e.to_string())?;
+        let limit = Limit::of(&runtime);
         // Compiling has the frame's time too (top-level code runs as it compiles).
-        let deadline = Arc::new(Mutex::new(Some(Instant::now() + TIME_LIMIT)));
-        let watch = Arc::clone(&deadline);
-        runtime.set_interrupt_handler(Some(Box::new(move || {
-            watch.lock().map_or(true, |d| d.is_some_and(|d| Instant::now() >= d))
-        })));
-        context.with(|js| {
-            let made = (|| -> rquickjs::Result<()> {
-                crate::host::install(&js)?;
-                let make: Function = js.eval(CUSTOM)?;
-                let makers: Object = make.call((math(&js)?,))?;
-                let readers = Object::new(js.clone())?;
-                readers.set("num", Function::new(js.clone(), |id: String, f: f64| read(|c| c.num(&id, f), f))?)?;
-                readers.set("bool", Function::new(js.clone(), |id: String, f: bool| read(|c| c.bool(&id, f), f))?)?;
-                readers.set(
-                    "str",
-                    Function::new(js.clone(), |id: String, f: String| read(|c| c.str(&id, &f), f.clone()))?,
-                )?;
-                readers.set("trig", Function::new(js.clone(), |id: String| read(|c| c.trig(&id), false))?)?;
-                readers.set("level", Function::new(js.clone(), |id: String| read(|c| c.level(&id), false))?)?;
-                let bridge = bridge(&js)?;
-                let definition = to_js(&js, &bridge, &custom.definition)?;
-                let code = rquickjs::String::from_str(js.clone(), &custom.code)?;
-                let run: Function = makers.get::<_, Function>("customNode")?.call((code, definition, readers))?;
-                js.globals().prop(RUN_GLOBAL, Property::from(run))
-            })();
-            made.map_err(|e| match e {
-                rquickjs::Error::Exception => message(&js.catch()),
-                e => e.to_string(),
+        let made = limit.within(TIME_LIMIT, || {
+            context.with(|js| {
+                let made = (|| -> rquickjs::Result<()> {
+                    host::install(&js)?;
+                    canvas::install(&js)?;
+                    three::install(&js)?;
+                    let make: Function = js.eval(CUSTOM)?;
+                    let makers: Object = make.call((math(&js)?,))?;
+                    let readers = Object::new(js.clone())?;
+                    readers.set("num", Function::new(js.clone(), |id: String, f: f64| read(|c| c.num(&id, f), f))?)?;
+                    readers
+                        .set("bool", Function::new(js.clone(), |id: String, f: bool| read(|c| c.bool(&id, f), f))?)?;
+                    readers.set(
+                        "str",
+                        Function::new(js.clone(), |id: String, f: String| read(|c| c.str(&id, &f), f.clone()))?,
+                    )?;
+                    readers.set("trig", Function::new(js.clone(), |id: String| read(|c| c.trig(&id), false))?)?;
+                    readers.set("level", Function::new(js.clone(), |id: String| read(|c| c.level(&id), false))?)?;
+                    let bridge = bridge(&js)?;
+                    let definition = to_js(&js, &bridge, &custom.definition)?;
+                    let code = rquickjs::String::from_str(js.clone(), &custom.code)?;
+                    let run: Function = makers.get::<_, Function>("customNode")?.call((code, definition, readers))?;
+                    js.globals().prop(RUN_GLOBAL, Property::from(run))
+                })();
+                made.map_err(|e| match e {
+                    rquickjs::Error::Exception => message(&js.catch()),
+                    e => e.to_string(),
+                })
             })
-        })?;
-        *deadline.lock().unwrap_or_else(|e| e.into_inner()) = None;
-        Ok(Engine { deadline, context, _runtime: runtime })
+        });
+        made?;
+        Ok(Engine { limit, context, _runtime: runtime })
     }
 
     /// The frame's outputs, or why there are none.
     fn run(&self, ctx: &mut Ctx<'_>) -> Result<Outputs, String> {
-        let set = |d| *self.deadline.lock().unwrap_or_else(|e| e.into_inner()) = d;
-        set(Some(Instant::now() + TIME_LIMIT));
         let (inputs, controls, overrides, wired) = (ctx.inputs, ctx.controls, ctx.overrides, ctx.wired_outputs());
         let (node, t, dt, frame) = (ctx.node_id.to_owned(), ctx.total_time, ctx.delta_time, ctx.frame_count);
-        let result = crate::host::scoped(ctx, || {
+        let run = || {
             self.context.with(|js| {
                 let attempt = (|| -> rquickjs::Result<Result<Outputs, String>> {
                     let bridge = bridge(&js)?;
@@ -143,13 +143,15 @@ impl Engine {
                         let pair = pair?;
                         map.insert(pair.get::<String>(0)?, from_js(&bridge, pair.get(1)?)?);
                     }
+                    canvas::flush(&js)?;
+                    three::flush(&js)?;
                     Ok(Ok(map))
                 })();
                 match attempt {
                     Ok(out) => out,
                     Err(rquickjs::Error::Exception) => {
                         let thrown = js.catch();
-                        if thrown.is_uncatchable_error() || self.timed_out() {
+                        if thrown.is_uncatchable_error() || self.limit.passed() {
                             Err(format!("Stopped: the node ran longer than {} ms", TIME_LIMIT.as_millis()))
                         } else {
                             Err(message(&thrown))
@@ -158,13 +160,8 @@ impl Engine {
                     Err(e) => Err(e.to_string()),
                 }
             })
-        });
-        set(None);
-        result
-    }
-
-    fn timed_out(&self) -> bool {
-        self.deadline.lock().is_ok_and(|d| d.is_some_and(|d| Instant::now() >= d))
+        };
+        self.limit.within(TIME_LIMIT, || host::scoped(ctx, run))
     }
 }
 
@@ -207,6 +204,23 @@ mod tests {
         // An arrow, a plain object, ctx.str's fallback.
         let mut node = custom("export default (ctx) => ({ s: ctx.str('missing', 'none'), t: ctx.frameCount })");
         assert_eq!(run(&mut node, &[], &[])["s"], Value::from("none"));
+    }
+
+    #[test]
+    fn a_scene_s_object_on_a_wire_is_three_s() {
+        use latch_core::three::{Three, handle};
+        let mut shared = latch_core::shared::SharedState::default();
+        let three = shared.get::<Three>();
+        let (group, mesh) = (three.make("Group"), three.make("Mesh"));
+        three.add(group, mesh);
+        let mut node = custom(
+            "export default (ctx) => {\n  const m = ctx.inputs.get('in').children[0]\n  m.position.set(1, 2, 2).multiplyScalar(2)\n  m.userData.seen = (m.userData.seen ?? 0) + 1\n  return { far: m.position.length(), seen: m.userData.seen, same: m }\n}",
+        );
+        let mut frame = || crate::testing::run_in(&mut shared, &mut node, &[("in", handle(group))], &[]).expect("runs");
+        assert_eq!(frame(), outputs([("far", Value::Num(6.0)), ("seen", Value::Num(1.0)), ("same", handle(mesh))]));
+        assert_eq!(frame()["seen"], Value::Num(2.0));
+        let kept = shared.get::<Three>().get(mesh).map(|m| (m.vec_num("position"), m.user_data()));
+        assert_eq!(kept, Some(([2.0, 4.0, 4.0], crate::testing::map(&[("seen", Value::Num(2.0))]))));
     }
 
     #[test]

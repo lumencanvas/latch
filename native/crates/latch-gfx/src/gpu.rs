@@ -36,8 +36,9 @@ pub(crate) const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
 /// One triangle over the target. `uv` is (0, 0) at the bottom left, as on three's plane; y is
 /// flipped so texel row 0 is v = 0.
-/// How many canvas reads the renderer keeps for `image_data`.
-const RECENT_READS: usize = 4;
+/// How many of Texture to Data's pictures the renderer keeps for `image_data`: a node holds only
+/// their names.
+const TEXTURE_READS: usize = 4;
 
 const VERTEX: &str = r"
 struct VOut { @builtin(position) pos: vec4<f32>, @location(0) uv: vec2<f32> }
@@ -274,9 +275,11 @@ pub struct Renderer {
     /// The overlays' 2D canvases, and how many reads of them have been made.
     canvases: Canvases,
     canvas_reads: u64,
-    /// The last few reads, for a service a node hands one to (`image_data`): a depth estimate
-    /// reads the frame it was just given.
-    recent_reads: std::collections::VecDeque<ImageData>,
+    /// The canvas reads by number, for what a node hands one to (`image_data`): each for as long as
+    /// a node holds it (a snapshot may be printed minutes later).
+    reads: HashMap<u64, (u32, u32, std::sync::Weak<[u8]>)>,
+    /// The last of Texture to Data's.
+    texture_reads: std::collections::VecDeque<ImageData>,
     /// The modules' canvases (`canvas_module`), kept for the session.
     module_canvases: HashMap<String, CanvasId>,
     /// Each camera's newest frame (size, rows bottom first as three uploads a video, and its
@@ -752,6 +755,16 @@ impl Renderer {
         let tex = self.textures.get(texture_name(v)?)?;
         read_texture(self.gpu.as_ref()?, &tex.texture)
     }
+
+    /// Pixels read back, with the read's number, by which [`Gfx::image_data`] finds them.
+    fn numbered(&mut self, width: u32, height: u32, rgba: Vec<u8>) -> ImageData {
+        self.canvas_reads += 1;
+        let read = ImageData { id: self.canvas_reads, width, height, rgba: rgba.into() };
+        self.reads.retain(|_, (_, _, pixels)| pixels.strong_count() > 0);
+        self.reads.insert(read.id, (width, height, std::sync::Arc::downgrade(&read.rgba)));
+        read
+    }
+
     /// Drop the GPU textures of targets the bookkeeping freed.
     fn prune(&mut self) {
         let targets = &self.targets;
@@ -1457,18 +1470,29 @@ impl Gfx for Renderer {
 
     fn canvas_read(&mut self, canvas: CanvasId, rect: Result<[i64; 4], &str>) -> Option<ImageData> {
         let rect = rect.ok()?;
-        self.canvas_reads += 1;
         let rgba = self.canvases.read(canvas, rect)?;
-        let read = ImageData { id: self.canvas_reads, width: rect[2] as u32, height: rect[3] as u32, rgba };
-        if self.recent_reads.len() == RECENT_READS {
-            self.recent_reads.pop_front();
-        }
-        self.recent_reads.push_back(read.clone());
-        Some(read)
+        Some(self.numbered(rect[2] as u32, rect[3] as u32, rgba))
     }
 
     fn image_data(&mut self, id: u64) -> Option<ImageData> {
-        self.recent_reads.iter().find(|r| r.id == id).cloned()
+        let (width, height, rgba) = self.reads.get(&id)?;
+        Some(ImageData { id, width: *width, height: *height, rgba: rgba.upgrade()? })
+    }
+
+    fn texture_pixels(&mut self, texture: &Value, width: u32, height: u32) -> Option<ImageData> {
+        let canvas = self.canvas_shared("texture-pixels")?;
+        let (w, h) = (f64::from(width), f64::from(height));
+        self.canvas_draw(canvas, &[Op::Width(w), Op::Height(h), Op::DrawImage(texture.clone(), 0.0, 0.0, w, h)]);
+        let rgba = self.canvases.read(canvas, [0, 0, width.into(), height.into()])?;
+        Some(self.numbered(width, height, rgba))
+    }
+
+    fn texture_data(&mut self, texture: &Value, width: f64, height: f64) -> Option<Value> {
+        let read = self.texture_pixels(texture, width as u32, height as u32)?;
+        let handle = Value::Opaque(format!("handle:image-data#{}", read.id));
+        self.texture_reads.truncate(TEXTURE_READS - 1);
+        self.texture_reads.push_front(read);
+        Some(handle)
     }
 
     fn canvas_data_url(&mut self, canvas: CanvasId, width: u32, height: u32) -> Option<String> {
@@ -1686,13 +1710,13 @@ mod tests {
         let c = r.canvas_new("w").expect("a canvas");
         r.canvas_draw(c, &[Op::Width(2.0), Op::Height(2.0), Op::DrawImageAt(video.clone(), 0.0, 0.0)]);
         let read = r.canvas_read(c, Ok([0, 0, 2, 2])).unwrap();
-        assert_eq!(read.rgba, [top, bottom].concat(), "top row first, as the camera gave it");
+        assert_eq!(read.rgba[..], [top, bottom].concat(), "top row first, as the camera gave it");
         r.canvas_draw(c, &[Op::Save, Op::Scale(-1.0, 1.0), Op::DrawImageAt(video, -2.0, 0.0), Op::Restore]);
         let read = r.canvas_read(c, Ok([0, 0, 1, 1])).unwrap();
-        assert_eq!(read.rgba, [4, 5, 6, 255], "mirrored");
+        assert_eq!(read.rgba[..], [4, 5, 6, 255], "mirrored");
         let gone = latch_core::net::Camera { n: 4, width: 2, height: 2 }.video();
         r.canvas_draw(c, &[Op::Width(2.0), Op::DrawImageAt(gone, 0.0, 0.0)]);
-        assert_eq!(r.canvas_read(c, Ok([0, 0, 1, 1])).unwrap().rgba, [0; 4], "no frame: nothing drawn");
+        assert_eq!(r.canvas_read(c, Ok([0, 0, 1, 1])).unwrap().rgba[..], [0; 4], "no frame: nothing drawn");
     }
 
     /// An effect sampling a camera (`resolveEffectSource`): its texture holds the `<video>`, which
