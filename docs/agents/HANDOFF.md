@@ -6,6 +6,36 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-27: kiosks play natively, and a flow exports as an app (branch `rust-rework`)
+
+Phase 3's slices 5 and 6. The plan's table has the state of each.
+
+- **Kiosk mode on `latch`** (Settings → Kiosk → **Play It Natively**, off by default): `latch play --kiosk`
+  fills a screen and ignores closing, quitting and Escape; the held Ctrl+Shift+Q (⌘⇧Q) ends it with exit
+  code 0. Any other end is one to start again: `src/main/kiosk.ts` does, as it does for the page, with the
+  editor's window hidden. A flow needs a Main Output for it.
+- **Export App** (a flow's tab, desktop): a program that plays the flow by itself. `latch export` makes it
+  (`crates/latch-cli/src/export.rs`): a copy of `latch`, the show beside it, and only the assets, custom
+  nodes, connections and libraries the flow uses. 59 MB for Comet Dodge, 207 MB with every library.
+  `docs/EXPORT_APP.md` is the page for people. From the app it's for the system it runs on; `--player`
+  makes another system's, once releases carry those players.
+- **A flow handed over goes with its own connections.** Right after opening a flow, the live ones were
+  still the previous flow's (Play natively had this too). `connectionsOf` in `usePersistence.ts`.
+- **Keep Screen Awake did nothing natively.** It holds now, for Main Output, Output Windows and kiosks
+  (`latch-net/src/awake.rs`: `caffeinate`, `systemd-inhibit`, or Windows' own call).
+- **The first builds elsewhere:** both Macs built. Linux failed on `screen` (its PipeWire binding wants a
+  newer one than Ubuntu 22.04's), so its player goes without. Windows failed on bellows' C++, which needs
+  clang: it's built with `clang-cl` now, and the build names every crate that fails, not the first.
+- **CI's native replay failed at 41f7717d** on two Emulator frames: the TypeScript side tears the game down
+  before its sound since the buttons work. Rust does too now.
+- **Checked:** in a packaged app on Apple Silicon: a kiosk at 60 fps, killed and started again, left
+  cleanly; the Export App dialog. The exported app itself, opened as Finder opens one: its own name in the
+  Dock, a clean quit, the screen held awake while it plays.
+- **Not checked:** the kiosk for longer than seconds, or on a second display; an exported app on another
+  computer; the export dialog's folder picker in the packaged app (a test stands in for it); any hardware.
+- **Next:** what `player.yml` says of Windows and Linux; permanent homes for the MediaPipe, FFmpeg and
+  emulator builds, whose CI artifacts go on 2027-03-21.
+
 ## 2026-12-26 (late): the desktop app plays flows natively (branch `rust-rework`)
 
 Phase 3 is under way. The plan's phase 3 section has the slices and their state.
