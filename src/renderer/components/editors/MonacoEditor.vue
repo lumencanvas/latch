@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, watch, shallowRef } from 'vue'
-import { MONACO_TEXT_INPUT } from '@/services/monaco/monacoEnv' // also sets MonacoEnvironment.getWorker before any editor is created
-import * as monaco from 'monaco-editor'
+import * as monaco from '@/services/monaco/editor'
+import { MONACO_TEXT_INPUT } from '@/services/monaco/monacoEnv'
 
 const props = withDefaults(
   defineProps<{

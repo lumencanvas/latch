@@ -5,8 +5,8 @@ import { Code2 } from '@lucide/vue'
 import { categoryMeta, useNodesStore } from '@/stores/nodes'
 import { useFlowsStore } from '@/stores/flows'
 import { useRuntimeStore } from '@/stores/runtime'
-import { MONACO_TEXT_INPUT } from '@/services/monaco/monacoEnv' // also sets MonacoEnvironment.getWorker before this node creates its editor
-import type * as Monaco from 'monaco-editor'
+import { MONACO_TEXT_INPUT } from '@/services/monaco/monacoEnv'
+import type * as Monaco from '@/services/monaco/editor'
 import { CODE_DISABLED_KEY } from '@/services/security/flowTrust'
 import PortHandle from '@/components/nodes/PortHandle.vue'
 
@@ -81,7 +81,7 @@ async function initEditor() {
   let monaco: typeof Monaco
   try {
     editorNote.value = 'Loading the editor…'
-    monaco = await import('monaco-editor')
+    monaco = await import('@/services/monaco/editor')
     editorNote.value = ''
   } catch (e) {
     console.error("[Function] The editor couldn't be loaded:", e)

@@ -33,7 +33,8 @@ describe('Monaco editors use the textarea input', () => {
   // Over a megabyte: only what's fetched when an editor opens may import it as it loads.
   it('is imported statically by MonacoEditor.vue alone, which only lazyMonacoEditor loads', () => {
     const importing = (what: RegExp) => Object.entries(sources).filter(([, src]) => what.test(src)).map(([f]) => f.split('/').pop())
-    expect(importing(/^import (?!type )[^\n]*'monaco-editor'/m)).toEqual(['MonacoEditor.vue'])
+    expect(importing(/^(import|export) (?!type )[^\n]*'monaco-editor[/']/m)).toEqual(['editor.ts'])
+    expect(importing(/^import (?!type )[^\n]*\/monaco\/editor'/m)).toEqual(['MonacoEditor.vue'])
     expect(importing(/^import (?!type )[^\n]*\/MonacoEditor\.vue'/m)).toEqual([])
   })
 })
