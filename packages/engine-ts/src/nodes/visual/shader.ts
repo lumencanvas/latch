@@ -2,10 +2,11 @@ import { defineNode } from '@/engine/defineNode'
 import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
 import {
   getPresetById,
-  parseUniformsFromCode,
   generateInputsFromUniforms,
   generateControlsFromUniforms,
   injectUniformDeclarations,
+  plainUniform,
+  uniformsOf,
   type UniformDefinition,
 } from '@/services/visual/ShaderPresets'
 import { getThreeShaderRenderer, type ThreeShaderUniform } from '@/services/visual/ThreeShaderRenderer'
@@ -26,17 +27,6 @@ interface ShaderState {
   failed: { key: string; error: string } | null
 }
 const shaderStates = defineNodeState<ShaderState>({ label: 'shader' })
-
-/** The code's uniforms; a preset's definition (its default and range) for any it declares the same way. */
-function uniformsOf(code: string, preset: ReturnType<typeof getPresetById>): UniformDefinition[] {
-  const parsed = parseUniformsFromCode(code)
-  if (!preset) return parsed
-  const own = parsed.map((u) => preset.uniforms.find((p) => p.name === u.name && glslTypeOf(p) === u.type) ?? u)
-  // Ones the code doesn't declare are declared when it compiles, as before.
-  return [...own, ...preset.uniforms.filter((p) => !parsed.some((u) => u.name === p.name))]
-}
-/** The type `parseUniformsFromCode` reads a definition's declaration as. */
-const glslTypeOf = (u: UniformDefinition) => (u.type === 'bool' || u.type === 'select' ? 'int' : u.type)
 
 const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   const preset = (ctx.controls.get('preset') as string) ?? 'custom'
@@ -139,107 +129,16 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
     const controlVal = ctx.controls.get(def.name)
     const value = inputVal ?? controlVal ?? def.default
 
-    // Handle different uniform types
-    switch (def.type) {
-      case 'float':
-        uniforms.push({
-          name: def.name,
-          type: 'float',
-          value: Number(value) || 0,
-        })
-        break
-
-      case 'int':
-        uniforms.push({
-          name: def.name,
-          type: 'int',
-          value: Math.round(Number(value)) || 0,
-        })
-        break
-
-      case 'vec2':
-        if (Array.isArray(value)) {
-          uniforms.push({
-            name: def.name,
-            type: 'vec2',
-            value: [Number(value[0]) || 0, Number(value[1]) || 0],
-          })
-        } else {
-          uniforms.push({
-            name: def.name,
-            type: 'vec2',
-            value: def.default as number[],
-          })
-        }
-        break
-
-      case 'vec3':
-        if (Array.isArray(value)) {
-          uniforms.push({
-            name: def.name,
-            type: 'vec3',
-            value: [
-              Number(value[0]) || 0,
-              Number(value[1]) || 0,
-              Number(value[2]) || 0,
-            ],
-          })
-        } else if (typeof value === 'string' && value.startsWith('#')) {
-          // Convert hex color to vec3
-          const hex = value.slice(1)
-          const r = parseInt(hex.substring(0, 2), 16) / 255
-          const g = parseInt(hex.substring(2, 4), 16) / 255
-          const b = parseInt(hex.substring(4, 6), 16) / 255
-          uniforms.push({
-            name: def.name,
-            type: 'vec3',
-            value: [r, g, b],
-          })
-        } else {
-          uniforms.push({
-            name: def.name,
-            type: 'vec3',
-            value: def.default as number[],
-          })
-        }
-        break
-
-      case 'vec4':
-        if (Array.isArray(value)) {
-          uniforms.push({
-            name: def.name,
-            type: 'vec4',
-            value: [
-              Number(value[0]) || 0,
-              Number(value[1]) || 0,
-              Number(value[2]) || 0,
-              // `Number(undefined) ?? 1` is NaN (?? doesn't catch NaN) — default alpha to 1
-              Number.isFinite(Number(value[3])) ? Number(value[3]) : 1,
-            ],
-          })
-        } else {
-          uniforms.push({
-            name: def.name,
-            type: 'vec4',
-            value: def.default as number[],
-          })
-        }
-        break
-
-      case 'sampler2D':
-      case 'samplerCube':
-        // Texture uniform - accepts both THREE.Texture and raw WebGLTexture
-        // Note: samplerCube treated same as sampler2D for now (cubemaps not fully supported)
-        {
-          // Canvas/video/WebGL sources resolved like the effect nodes (cached per uniform;
-          // video via canvas so it isn't black). A THREE.Texture passes through unchanged.
-          const resolved = value ? resolveEffectSource(`${ctx.nodeId}::u_${def.name}`, renderer, value) : null
-          if (resolved) {
-            uniforms.push({ name: def.name, type: 'sampler2D', value: resolved.tex })
-          }
-        }
-        break
+    if (def.type === 'sampler2D' || def.type === 'samplerCube') {
+      // Canvas/video/WebGL sources resolved like the effect nodes (cached per uniform; video via
+      // canvas so it isn't black). A THREE.Texture passes through unchanged. A cube map is treated
+      // as a flat one (they aren't fully supported).
+      const resolved = value ? resolveEffectSource(`${ctx.nodeId}::u_${def.name}`, renderer, value) : null
+      if (resolved) uniforms.push({ name: def.name, type: 'sampler2D', value: resolved.tex })
+      continue
     }
+    const plain = plainUniform(def, value)
+    if (plain) uniforms.push(plain)
   }
 
   // Add static texture inputs (iChannel0-3 for Shadertoy compatibility)

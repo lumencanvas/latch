@@ -5,8 +5,8 @@ import { nextTick, watch, type Ref } from 'vue'
  * focus restore to the opener on close, a Tab focus-trap, and Escape-to-close.
  *
  * A dialog that looks like the others is a `DialogFrame` (components/modals), which uses this. One
- * with a look of its own (the code and shader editors, the connection manager) uses it directly. The
- * host is responsible for the ARIA attributes (`role="dialog"`, `aria-modal`,
+ * with a look of its own (the connection manager, the node explorer) uses it directly. The host is
+ * responsible for the ARIA attributes (`role="dialog"`, `aria-modal`,
  * `aria-labelledby`); this owns the keyboard/focus behaviour that those roles
  * promise (WCAG 2.4.3 focus order, 2.1.2 no keyboard trap, 2.1.1 keyboard).
  *
@@ -62,8 +62,10 @@ export function useDialogA11y(options: DialogA11yOptions) {
   async function focusFirst() {
     // The container is behind v-if, and new content isn't there yet either.
     await nextTick()
-    const el = container.value
-    if (!el) return
+    if (container.value) focusIn(container.value)
+  }
+
+  function focusIn(el: HTMLElement) {
     const target = el.querySelector<HTMLElement>('[data-autofocus]') ?? focusableWithin()[0] ?? el
     if (target === el && !el.hasAttribute('tabindex')) {
       // Fallback: make the container itself focusable so focus lands inside.
@@ -75,7 +77,12 @@ export function useDialogA11y(options: DialogA11yOptions) {
   function activate() {
     // Capture the opener BEFORE the DOM/focus changes (watch runs pre-render).
     previouslyFocused = (document.activeElement as HTMLElement | null) ?? null
-    if (autoFocus) void focusFirst()
+    if (!autoFocus) return
+    void nextTick(() => {
+      const el = container.value
+      // What's inside may have taken it already (a code editor does).
+      if (el && !el.contains(document.activeElement)) focusIn(el)
+    })
   }
 
   function restore() {

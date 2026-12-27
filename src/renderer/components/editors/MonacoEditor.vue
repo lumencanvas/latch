@@ -10,6 +10,10 @@ const props = withDefaults(
     theme?: 'vs-dark' | 'vs' | 'hc-black'
     readOnly?: boolean
     minimap?: boolean
+    /** What it's for, to a screen reader. */
+    label?: string
+    /** Takes the focus once it's here (it's fetched when first opened). */
+    autofocus?: boolean
     lineNumbers?: 'on' | 'off' | 'relative'
   }>(),
   {
@@ -17,6 +21,7 @@ const props = withDefaults(
     theme: 'vs-dark',
     readOnly: false,
     minimap: false,
+    label: undefined,
     lineNumbers: 'on',
   }
 )
@@ -204,6 +209,7 @@ function registerGLSL() {
   }
 }
 
+let markers: monaco.IDisposable | null = null
 onMounted(() => {
   if (!containerRef.value) return
 
@@ -216,6 +222,7 @@ onMounted(() => {
     theme: props.theme,
     readOnly: props.readOnly,
     minimap: { enabled: props.minimap },
+    ariaLabel: props.label,
     lineNumbers: props.lineNumbers,
     fontSize: 13,
     fontFamily: 'var(--font-mono), "Fira Code", "JetBrains Mono", monospace',
@@ -236,13 +243,14 @@ onMounted(() => {
   })
 
   // Listen for marker changes (errors)
-  monaco.editor.onDidChangeMarkers((uris) => {
+  markers = monaco.editor.onDidChangeMarkers((uris) => {
     const model = editor.value?.getModel()
     if (model && uris.includes(model.uri)) {
-      const markers = monaco.editor.getModelMarkers({ resource: model.uri })
-      emit('error', markers)
+      emit('error', monaco.editor.getModelMarkers({ resource: model.uri }))
     }
   })
+
+  if (props.autofocus) editor.value.focus()
 })
 
 // Update editor when modelValue changes externally
@@ -264,6 +272,7 @@ watch(
 )
 
 onUnmounted(() => {
+  markers?.dispose()
   editor.value?.dispose()
 })
 

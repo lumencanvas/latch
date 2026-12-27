@@ -94,7 +94,7 @@ export async function copyFlow(flowId: string): Promise<boolean> {
     useUIStore().notify(note, 'success')
     return true
   } catch {
-    useUIStore().notify('Could not copy to the clipboard. Use Export Flow instead.', 'error')
+    useUIStore().notify('Could not copy to the clipboard. Use Export flow file instead.', 'error')
     return false
   }
 }

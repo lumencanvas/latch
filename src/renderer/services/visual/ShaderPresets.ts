@@ -1068,6 +1068,58 @@ export function generateModulationInputs(uniforms: UniformDefinition[]): Array<{
     }))
 }
 
+/** The type `parseUniformsFromCode` reads a definition's declaration as. */
+const glslTypeOf = (u: UniformDefinition) => (u.type === 'bool' || u.type === 'select' ? 'int' : u.type)
+
+type Preset = { uniforms: UniformDefinition[] }
+
+/** The uniforms a code declares, as its preset defines (its default and range) those it declares the same way. */
+export function declaredUniforms(code: string, preset?: Preset): UniformDefinition[] {
+  return parseUniformsFromCode(code).map((u) => preset?.uniforms.find((p) => p.name === u.name && glslTypeOf(p) === u.type) ?? u)
+}
+
+/** All a code is compiled with: what it declares, and what its preset does that it doesn't. */
+export function uniformsOf(code: string, preset?: Preset): UniformDefinition[] {
+  const own = declaredUniforms(code, preset)
+  return [...own, ...(preset?.uniforms ?? []).filter((p) => !own.some((u) => u.name === p.name))]
+}
+
+/** What a Shader node keeps beside its code: a port and a control for each uniform it declares. */
+export function shaderPorts(code: string, preset?: Preset) {
+  const uniforms = declaredUniforms(code, preset)
+  return { _dynamicInputs: generateInputsFromUniforms(uniforms), _dynamicControls: generateControlsFromUniforms(uniforms) }
+}
+
+/** `#rrggbb` as a shader takes it. */
+const rgbOf = (hex: string): number[] => [1, 3, 5].map((i) => parseInt(hex.substring(i, i + 2), 16) / 255)
+
+/**
+ * A uniform's value as the shader takes it, from what its control or wire holds. Null for a texture,
+ * which isn't plain data, and for the types only an effect node's own uniforms have.
+ */
+export function plainUniform(def: UniformDefinition, value: unknown): { name: string; type: 'float' | 'int' | 'vec2' | 'vec3' | 'vec4'; value: number | number[] } | null {
+  const { name, type } = def
+  const own = def.default as number[]
+  const isColor = typeof value === 'string' && value.startsWith('#')
+  const numbers = (count: number) => (Array.isArray(value) ? Array.from({ length: count }, (_, i) => Number(value[i]) || 0) : null)
+  switch (type) {
+    case 'float': return { name, type, value: Number(value) || 0 }
+    case 'int': return { name, type, value: Math.round(Number(value)) || 0 }
+    case 'vec2': return { name, type, value: numbers(2) ?? own }
+    case 'vec3': return { name, type, value: numbers(3) ?? (isColor ? rgbOf(value) : own) }
+    case 'vec4': {
+      const rgb = numbers(3)
+      if (rgb) {
+        const alpha = Number((value as unknown[])[3])
+        return { name, type, value: [...rgb, Number.isFinite(alpha) ? alpha : 1] }
+      }
+      // The color control has no alpha: the uniform's own stays.
+      return { name, type, value: isColor ? [...rgbOf(value), own[3] ?? 1] : own }
+    }
+    default: return null
+  }
+}
+
 /**
  * Generate control definitions from parsed uniforms
  * This creates sliders, color pickers, etc. for the properties panel

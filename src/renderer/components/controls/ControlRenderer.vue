@@ -50,6 +50,21 @@ const gradientValue = computed<string[]>(() => {
   const v = Array.isArray(props.modelValue) ? props.modelValue : props.control.default
   return Array.isArray(v) ? v.map(String) : []
 })
+
+/** A vector control's numbers, each a number field of its own (a shader's `vec2` and `vec3`). */
+const AXES: Record<string, string> = { vec2: 'XY', vec3: 'XYZ' }
+const axes = computed<Array<{ control: ControlDefinition; value: number }>>(() => {
+  const { id, type, label, default: own } = props.control
+  const from = (v: unknown, i: number) => (Array.isArray(v) && Number.isFinite(v[i]) ? (v[i] as number) : undefined)
+  return [...(AXES[type] ?? '')].map((axis, i) => ({
+    control: { id: `${id}-${axis}`, type: 'number', label: `${label} ${axis}`, default: from(own, i) ?? 0, props: { step: 0.01 } },
+    value: from(props.modelValue, i) ?? from(own, i) ?? 0,
+  }))
+})
+function setAxis(at: number, value: unknown) {
+  emit('update', axes.value.map((a, i) => (i === at ? value ?? a.control.default : a.value)))
+}
+
 const showToggleLabel = computed(() => props.context !== 'panel')
 
 /**
@@ -308,6 +323,23 @@ onUnmounted(() => {
     <span class="color-value">{{ colorHex(modelValue) }}</span>
   </div>
 
+  <!-- Vector -->
+  <div
+    v-else-if="axes.length"
+    class="control-vector"
+    role="group"
+    :aria-label="control.label"
+  >
+    <ControlRenderer
+      v-for="(axis, i) in axes"
+      :key="axis.control.id"
+      :control="axis.control"
+      :model-value="axis.value"
+      :context="context"
+      @update="setAxis(i, $event)"
+    />
+  </div>
+
   <!-- Gradient: a list of colours (E5; `color[]` effect uniforms) -->
   <GradientEditor
     v-else-if="control.type === 'gradient'"
@@ -330,6 +362,18 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.control-vector {
+  display: flex;
+  flex: 1;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.control-vector > * {
+  flex: 1;
+  min-width: 0;
+}
+
 /* ─── Canvas context (on-node; compact) ─── */
 .control-slider.ctx-canvas {
   flex: 1;

@@ -7,7 +7,7 @@ import { areTypesCompatible, getPortType } from '@/utils/connections'
 import { parseEndpoint } from '@/services/fileFormat'
 import { REDACTED_SECRET } from '@/services/connections/redactSecrets'
 import { CODE_DISABLED_KEY, codeKeyOf, isCodeNodeType } from '@/services/security/flowTrust'
-import { parseUniformsFromCode, generateInputsFromUniforms, generateControlsFromUniforms } from '@/services/visual/ShaderPresets'
+import { shaderPorts } from '@/services/visual/ShaderPresets'
 import { ToolError } from './types'
 import { effectiveControls } from '@/utils/effectiveControls'
 
@@ -99,8 +99,7 @@ export function createNodeData(def: NodeDefinition, extra: Record<string, unknow
 export function shaderPortsFor(type: string, data: Record<string, unknown>): Record<string, unknown> {
   if (type !== 'shader' || typeof data.code !== 'string') return {}
   if (data.preset !== undefined && data.preset !== 'custom') return {}
-  const uniforms = parseUniformsFromCode(data.code)
-  return { _dynamicInputs: generateInputsFromUniforms(uniforms), _dynamicControls: generateControlsFromUniforms(uniforms) }
+  return shaderPorts(data.code)
 }
 
 export function codeKeyFor(type: string): string | null {

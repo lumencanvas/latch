@@ -130,7 +130,7 @@ Runs custom JavaScript with up to four generic inputs. The host globals (window,
 
 **Tips:**
 - Use getState/setState to persist values between frames instead of relying on closures.
-- Return an object with named keys to populate multiple outputs from a single function.
+- To give an object, wrap it: return { result: { x: 1 } }. An object returned on its own goes out by its keys, and Result stays empty.
 - Connect the error output to a console node during development to surface runtime issues quickly.
 
 **Works well with:** [Console](./debug.md#console), [Expression](#expression), [Trigger](./inputs.md#trigger), [Monitor](./debug.md#monitor)

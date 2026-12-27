@@ -21,6 +21,17 @@ describe('ControlRenderer', () => {
     expect(w.emitted('update')?.at(-1)).toEqual([4.5])
   })
 
+  it('vector: a number field for each part, the parts it lacks from its default', async () => {
+    const w = render({ id: 'v', type: 'vec3', label: 'Offset', default: [1, 2, 3] }, [5, null])
+    const fields = w.findAll('input[type="number"]')
+    expect(fields.map((f) => [f.attributes('aria-label'), (f.element as HTMLInputElement).value])).toEqual([['Offset X', '5'], ['Offset Y', '2'], ['Offset Z', '3']])
+    await fields[1].setValue('0.5')
+    expect(w.emitted('update')?.at(-1)).toEqual([[5, 0.5, 3]])
+    await fields[2].setValue('')
+    await fields[2].trigger('blur')
+    expect(w.emitted('update')?.at(-1)).toEqual([[5, 2, 3]])
+  })
+
   it('toggle: checkbox with ON/OFF text, emits boolean', async () => {
     const w = render({ id: 't', type: 'toggle' }, true)
     expect(w.text()).toContain('ON')

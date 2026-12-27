@@ -46,6 +46,9 @@ void main() {
 }
 `
 
+/** The code after this is counted from line 1, so an error names a line its author can see. */
+const FROM_LINE_ONE = '\n#line 1\n'
+
 // Shadertoy compatibility wrapper - prepended to user's fragment shader
 const SHADERTOY_WRAPPER_PREFIX = `
 varying vec2 vUv;
@@ -286,10 +289,10 @@ export class ThreeShaderRenderer {
   ): CompiledShaderMaterial | { error: string } {
     try {
       let finalFragmentSource: string
-      const finalVertexSource = vertexSource || DEFAULT_VERTEX_SHADER
+      const finalVertexSource = vertexSource ? FROM_LINE_ONE + vertexSource : DEFAULT_VERTEX_SHADER
 
       // Generate uniform declarations from definitions (skipping any already in the source)
-      const userUniformDeclarations = this.generateUniformDeclarations(uniformDefs || [], fragmentSource)
+      const userUniformDeclarations = this.generateUniformDeclarations(uniformDefs || [], fragmentSource) + FROM_LINE_ONE
 
       if (isShadertoy) {
         // Wrap Shadertoy-style shaders with user uniform declarations
@@ -404,9 +407,11 @@ export class ThreeShaderRenderer {
       if (errorCapture.message) {
         this.quad.material = originalMaterial
         material.dispose()
-        // Extract just the error lines for cleaner display
-        const errorMatch = errorCapture.message.match(/ERROR: \d+:\d+:.*$/m)
-        return { error: errorMatch ? errorMatch[0] : 'Shader compilation failed' }
+        // Its first error, by the line in the code it was given
+        const [, line, what] = errorCapture.message.match(/ERROR: \d+:(\d+):\s*(.*)$/m) ?? []
+        if (!line) return { error: 'Shader compilation failed' }
+        const inVertex = /^VERTEX$/m.test(errorCapture.message)
+        return { error: `${inVertex ? 'Vertex shader, line' : 'Line'} ${line}: ${what}` }
       }
 
       this.quad.material = originalMaterial

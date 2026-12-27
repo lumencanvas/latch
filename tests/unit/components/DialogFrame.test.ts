@@ -40,6 +40,18 @@ describe('DialogFrame', () => {
     expect(document.activeElement).toBe(opener)
   })
 
+  it('leaves the focus with content that took it as it appeared', async () => {
+    const Taker = { template: '<input id="mine">', mounted() { (this as unknown as { $el: HTMLElement }).$el.focus() } }
+    document.body.append(opener)
+    opener.focus()
+    w = mount({ components: { DialogFrame, Taker }, props: ['open'], setup: () => ({ Info }), template: '<DialogFrame :open="open" title="Write" :icon="Info"><input id="a"><Taker /></DialogFrame>' }, { attachTo: document.body, props: { open: false } })
+    await w.setProps({ open: true })
+    await flushPromises()
+    expect(focused()).toBe('mine')
+    await w.setProps({ open: false })
+    expect(document.activeElement).toBe(opener)
+  })
+
   it('focuses what is marked, again when its content was replaced', async () => {
     await open({}, { default: '<input id="a"><input id="b" data-autofocus>' })
     expect(focused()).toBe('b')

@@ -26,7 +26,7 @@ export const bodyPreview = (type: string): Component | undefined => BODY_PREVIEW
 export const hasTexture = (definition: NodeDefinition): boolean => definition.outputs.some((o) => o.type === 'texture')
 
 /** A node whose every control is of another type (code, a connection, a file) shows none of them. */
-const INLINE = new Set(['slider', 'toggle', 'select', 'number', 'text', 'color'])
+const INLINE = new Set(['slider', 'toggle', 'select', 'number', 'text', 'color', 'vec2', 'vec3'])
 export const showsControls = (controls: readonly ControlDefinition[]): boolean => controls.some((c) => INLINE.has(c.type))
 
 /** Those a node can only name, not draw: they're chosen in the Properties panel. */

@@ -136,7 +136,7 @@ export async function copyPlayerLink(flowId: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(s.url)
   } catch {
-    ui.notify('Could not copy to the clipboard. Use Export Player File instead.', 'error')
+    ui.notify('Could not copy to the clipboard. Use Export player file instead.', 'error')
     return false
   }
   const lead = s.long

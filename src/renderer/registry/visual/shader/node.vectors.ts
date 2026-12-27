@@ -152,6 +152,9 @@ export default defineVectors({
           u_tintColour: 'red', u_v4: [], u_center: [], u_strength: null, u_plain: false, u_bv: [true, 'x'],
         },
       },
+      // A vec4's control is a color picker, which has no alpha.
+      { inputs: {}, controls: { code: UNIFORMS, u_tintColour: '#ff8000', u_v4: '#0f0' } },
+      { inputs: {}, controls: { code: UNIFORMS, u_tintColour: '#zz0000', u_v4: '#11223344' } },
       // -0 is 0 through `|| 0` (an int rounding to it too), but not as a vec4's alpha.
       {
         inputs: {},

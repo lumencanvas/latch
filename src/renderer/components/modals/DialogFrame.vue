@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
- * A dialog's frame: the page dimmed behind it, its title bar, its buttons (the `actions` slot), and
- * its keyboard (the focus goes in, stays in and comes back; Escape closes). Attributes go to the
- * dialog itself.
+ * A dialog's frame: the page dimmed behind it, its title bar (more buttons in its `tools` slot), its
+ * buttons (the `actions` slot), and its keyboard (the focus goes in, stays in and comes back; Escape
+ * closes). Attributes go to the dialog itself.
  */
 import { ref, useId, type Component } from 'vue'
 import { X } from '@lucide/vue'
@@ -66,15 +66,18 @@ defineExpose({ focusFirst })
             >
               {{ title }}
             </h2>
-            <button
-              v-if="closeLabel"
-              type="button"
-              class="dialog-close"
-              :aria-label="closeLabel"
-              @click="emit('close')"
-            >
-              <X :size="16" />
-            </button>
+            <div class="dialog-tools">
+              <slot name="tools" />
+              <button
+                v-if="closeLabel"
+                type="button"
+                class="dialog-close"
+                :aria-label="closeLabel"
+                @click="emit('close')"
+              >
+                <X :size="16" />
+              </button>
+            </div>
           </header>
           <div
             class="dialog-body"
@@ -135,6 +138,13 @@ defineExpose({ focusFirst })
   letter-spacing: var(--letter-spacing-wider);
 }
 
+.dialog-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
 .dialog-close {
   display: flex;
   align-items: center;
@@ -142,7 +152,6 @@ defineExpose({ focusFirst })
   flex-shrink: 0;
   width: 28px;
   height: 28px;
-  margin-left: auto;
   background: none;
   border: 1px solid var(--color-neutral-300);
   color: var(--color-neutral-600);

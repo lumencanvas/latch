@@ -1,12 +1,12 @@
 # Sharing and showing
 
-Right-click a flow's tab for all of these.
+Right-click a flow's tab, or use its menu under **Flows** in the sidebar, for all of these.
 
 | To | Use | They need |
 |---|---|---|
-| let someone play it | **Copy Player Link** | a browser |
-| send it as a file | **Export Player File…** | a browser and the internet |
-| let someone change it | **Export Flow…** or **Copy Flow JSON** | LATCH |
+| let someone play it | **Copy player link** | a browser |
+| send it as a file | **Export player file…** | a browser and the internet |
+| let someone change it | **Export flow file…** or **Copy flow JSON** | LATCH |
 | leave it running somewhere | **[Export App…](../EXPORT_APP.md)** | nothing else |
 | run an installation from LATCH | **[Kiosk mode](../KIOSK.md)** | the desktop app |
 
@@ -23,10 +23,10 @@ Files from your asset library don't fit in a link. LATCH names the nodes that wo
 
 ## Passwords and keys
 
-Player links and files always go without the passwords and keys in your flow's settings. **Export
-Flow** and **Export App** list what they found and let you choose.
+Player links and files always go without the passwords and keys in your flow's settings. **Export flow file**
+and **Export App** list what they found and let you choose.
 
-LATCH can't find a key typed into the code of a Function or Custom Shader node. Keep those out of flows
+LATCH can't find a key typed into the code of a Function or Shader node. Keep those out of flows
 you share.
 
 ## Flows you get from others

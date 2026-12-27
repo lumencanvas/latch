@@ -397,6 +397,12 @@ fn hex_byte(hex: &[u16], a: usize, b: usize) -> f64 {
     parse_int(&from_units(&hex[a..b]), 16.0) / 255.0
 }
 
+/// `#rrggbb` as a shader takes it.
+fn rgb_of(color: &str) -> Vec<f64> {
+    let hex = &units(color)[1..];
+    vec![hex_byte(hex, 0, 2), hex_byte(hex, 2, 4), hex_byte(hex, 4, 6)]
+}
+
 /// A detected uniform's value this frame, as the node hands it over; `None` for one it sends
 /// nothing for (a sampler with no texture, a preset's select, bool or colour list).
 fn uniform_value(d: &Detected, value: &Value) -> Option<(&'static str, UniformValue)> {
@@ -410,10 +416,7 @@ fn uniform_value(d: &Detected, value: &Value) -> Option<(&'static str, UniformVa
         },
         "vec3" => match value {
             Value::Array(a) => ("vec3", UniformValue::Nums(vec![n(at(a, 0)), n(at(a, 1)), n(at(a, 2))])),
-            Value::Str(s) if s.starts_with('#') => {
-                let hex = &units(s)[1..];
-                ("vec3", UniformValue::Nums(vec![hex_byte(hex, 0, 2), hex_byte(hex, 2, 4), hex_byte(hex, 4, 6)]))
-            }
+            Value::Str(s) if s.starts_with('#') => ("vec3", UniformValue::Nums(rgb_of(s))),
             _ => ("vec3", default_of(d)),
         },
         "vec4" => match value {
@@ -428,6 +431,16 @@ fn uniform_value(d: &Detected, value: &Value) -> Option<(&'static str, UniformVa
                         if w.is_finite() { w } else { 1.0 },
                     ]),
                 )
+            }
+            // The colour control has no alpha: the uniform's own stays.
+            Value::Str(s) if s.starts_with('#') => {
+                let own = match &d.default {
+                    Value::Array(a) => a.get(3).map_or(1.0, to_number),
+                    _ => 1.0,
+                };
+                let mut rgba = rgb_of(s);
+                rgba.push(own);
+                ("vec4", UniformValue::Nums(rgba))
             }
             _ => ("vec4", default_of(d)),
         },

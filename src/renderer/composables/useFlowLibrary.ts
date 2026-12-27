@@ -7,7 +7,7 @@ import { usePersistence } from '@/composables/usePersistence'
 import * as fileFormat from '@/services/fileFormat'
 import { copyFlow, exportAllFlows, exportFlowFile } from '@/services/security/exportSecrets'
 
-/** True when text is a LATCH flow or project file (what Copy Flow JSON / Export produce). */
+/** True when text is a LATCH flow or project file (what Copy flow JSON and Export flow file produce). */
 export function looksLikeFlowText(text: string): boolean {
   const t = text.trim()
   if (!t.startsWith('{')) return false

@@ -26,7 +26,7 @@ const controlPanel = useControlPanelStore()
 const { recordParamEdit } = useFlowHistory()
 
 /** The types ControlRenderer draws; the others have their own below. */
-const PRIMITIVES = new Set(['number', 'slider', 'toggle', 'select', 'text', 'color', 'gradient', 'curve'])
+const PRIMITIVES = new Set(['number', 'slider', 'toggle', 'select', 'text', 'color', 'gradient', 'curve', 'vec2', 'vec3'])
 
 const values = computed<Record<string, unknown>>(() =>
   Object.fromEntries(props.controls.map((c) => [c.id, props.node.data?.[c.id] ?? c.default])))
