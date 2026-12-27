@@ -12,6 +12,9 @@
 - **Big flows run faster in the editor.** Picture previews are shrunk on the GPU instead of being
   read back at full size, and a node's display wakes for that node only. Merry Main Street, 85
   nodes, went from 8 to 17 frames a second while following two people.
+- **Switching tabs no longer loses wires.** It happened between flows whose wires had the same ids,
+  as in files written by a language model (`e1`, `e2`): going back to a flow found its wires gone,
+  and the change was saved.
 
 ## 1.20.1: More printers, and a way to turn a print over
 

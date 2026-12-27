@@ -38,6 +38,7 @@ import { useEditorShortcuts } from '@/composables/useEditorShortcuts'
 import { setAgentEditorEnv } from '@/services/agentTools'
 import { useCanvasKeyboard } from '@/composables/useCanvasKeyboard'
 import { useAutoArrange } from '@/composables/useAutoArrange'
+import { useOwnElements } from '@/composables/useOwnElements'
 import { getCustomNodeLoader } from '@/services/customNodes'
 
 // Import node registry
@@ -55,6 +56,7 @@ const connectionError = ref<string | null>(null)
 let connectionErrorTimeout: ReturnType<typeof setTimeout> | null = null
 
 const flowsStore = useFlowsStore()
+useOwnElements(() => flowsStore.activeFlow)
 const graphEdits = useGraphEdits()
 const uiStore = useUIStore()
 const nodesStore = useNodesStore()
