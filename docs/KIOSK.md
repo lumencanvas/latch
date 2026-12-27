@@ -30,7 +30,8 @@ From a terminal or a startup script you can also launch it with the flag:
 latch.exe --kiosk "Lobby wall"
 ```
 
-The flag takes a flow's name or id. Without one, it plays the flow chosen in Settings.
+The flag takes a flow's name or id. Without one, it plays the flow chosen in Settings. If LATCH is
+already open, kiosk mode starts in that one.
 
 ### Playing it natively
 
