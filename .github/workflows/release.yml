@@ -138,6 +138,21 @@ jobs:
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
 
+      # macOS lets a hardened program load only libraries of its own team (or Apple's), so one that
+      # kept another signature would break its nodes in the native player, and only in a release.
+      - name: Check the player's signatures (macOS)
+        if: runner.os == 'macOS'
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          player="$(echo out/LATCH-darwin-*/LATCH.app)/Contents/Resources/player"
+          find "$player" -type f \( -name latch -o -name ffmpeg -o -name '*.dylib' \) | while read -r file; do
+            codesign --verify --strict "$file"
+            codesign -dv "$file" 2>&1 | grep -q "^TeamIdentifier=$APPLE_TEAM_ID$" || { echo "$file isn't signed by this team"; exit 1; }
+          done
+          "$player/latch" check native/flows/dice.latch
+
       # macOS arm64: Upload zip and dmg
       - name: Upload macOS arm64 zip
         if: matrix.name == 'mac-arm64'
