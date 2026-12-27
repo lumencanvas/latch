@@ -8,7 +8,7 @@ vi.mock('@/composables/usePersistence', () => ({
 import { useFlowsStore } from '@/stores/flows'
 import { useRuntimeStore } from '@/stores/runtime'
 import { useUIStore } from '@/stores/ui'
-import { getExecutionEngine } from '@/engine/ExecutionEngine'
+import { getExecutionEngine } from '@/services/engine'
 import { FORMAT, FORMAT_VERSION } from '@/services/fileFormat'
 import { looksLikeFlowText, useFlowLibrary } from '@/composables/useFlowLibrary'
 

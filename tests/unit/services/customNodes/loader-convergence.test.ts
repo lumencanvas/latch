@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import { useNodesStore } from '@/stores/nodes'
-import { getExecutionEngine } from '@/engine/ExecutionEngine'
+import { getExecutionEngine } from '@/services/engine'
 import { getCustomNodeLoader } from '@/services/customNodes/CustomNodeLoader'
 import { validateSpecExtras, ValidationError } from '@/services/customNodes/validator'
 

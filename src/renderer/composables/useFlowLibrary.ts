@@ -1,7 +1,7 @@
 import { useFlowsStore, type ImportReport } from '@/stores/flows'
 import { useUIStore } from '@/stores/ui'
 import { useRuntimeStore } from '@/stores/runtime'
-import { getExecutionEngine } from '@/engine/ExecutionEngine'
+import { getExecutionEngine } from '@/services/engine'
 import { useControlPanelStore } from '@/stores/controlPanel'
 import { usePersistence } from '@/composables/usePersistence'
 import * as fileFormat from '@/services/fileFormat'

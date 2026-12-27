@@ -2,7 +2,7 @@
 import { ref, onMounted, onUnmounted, watch } from 'vue'
 import * as THREE from 'three'
 import { useRuntimeStore } from '@/stores/runtime'
-import { getExecutionEngine } from '@/engine/ExecutionEngine'
+import { getExecutionEngine } from '@/services/engine'
 import { getThreeShaderRenderer } from '@/services/visual/ThreeShaderRenderer'
 
 const props = withDefaults(defineProps<{

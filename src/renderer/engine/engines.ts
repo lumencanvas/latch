@@ -6,13 +6,14 @@
  * (`hybrid/`) extends it, running what it can in the core and the rest with those executors. A
  * kit of your own registers the same way, before the app starts (`appMain.ts`).
  */
-import { ExecutionEngine, setEngineFactory } from './ExecutionEngine'
+import type { EngineApp } from './app'
+import { ExecutionEngine } from './ExecutionEngine'
 
 export interface EngineKit {
   /** What `?engine=` names, and what the choice is kept as. */
   readonly id: string
   readonly name: string
-  create(): ExecutionEngine
+  create(app: EngineApp): ExecutionEngine
 }
 
 const kits = new Map<string, EngineKit>()
@@ -23,8 +24,8 @@ export function registerEngine(kit: EngineKit): void {
   kits.set(kit.id, kit)
 }
 
-export function engineKits(): readonly EngineKit[] {
-  return [...kits.values()]
+export function engineKit(id: string): EngineKit | undefined {
+  return kits.get(id)
 }
 
 /**
@@ -47,10 +48,4 @@ export function chosenEngine(fallback: string): string {
   return fallback
 }
 
-/** Make the app's engine the chosen kit's. Call before anything runs. */
-export function installEngine(fallback: string): void {
-  const kit = kits.get(chosenEngine(fallback))
-  if (kit) setEngineFactory(() => kit.create())
-}
-
-registerEngine({ id: 'ts', name: 'TypeScript', create: () => new ExecutionEngine() })
+registerEngine({ id: 'ts', name: 'TypeScript', create: (app) => new ExecutionEngine(app) })

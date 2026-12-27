@@ -9,6 +9,7 @@ import type { Edge, Node } from '@vue-flow/core'
 import { builtinExecutors } from './builtins'
 import { collectedLifecycles } from '@/engine/nodeState'
 import { HybridEngine, loadCore } from '@/engine/hybrid'
+import { engineApp } from '@/stores/engineApp'
 import { useNodesStore, type NodeDefinition } from '@/stores/nodes'
 import { allNodes } from '@/registry'
 
@@ -30,7 +31,7 @@ export async function hybridEngine(): Promise<HybridEngine> {
   setActivePinia(createPinia())
   const store = useNodesStore()
   for (const d of allNodes) store.register(d)
-  const engine = new HybridEngine(readCore)
+  const engine = new HybridEngine(engineApp(), readCore)
   for (const [type, executor] of Object.entries(builtinExecutors)) engine.registerExecutor(type, executor)
   engine.registerLifecycles(collectedLifecycles())
   if (!(await engine.ready)) throw new Error('the core did not load')

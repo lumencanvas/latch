@@ -22,8 +22,9 @@ import { pressedNodes, pendingPresses, takePress } from '../nodePresses'
 import { hostsSubflow } from '../expandGraph'
 import { flowStateToDoc } from '@/services/flowDoc'
 import * as fileFormat from '@/services/fileFormat'
-import { useFlowsStore, type FlowState } from '@/stores/flows'
-import type { NodeDefinition } from '@/stores/nodes'
+import type { EngineApp } from '../app'
+import type { FlowState } from '@/stores/flows'
+import type { NodeDefinition } from '@/engine/nodeDefinition'
 import type { Core, CoreCall, CoreJournal, CoreModule } from './core'
 import { loadCore } from './core'
 import type { PageHost } from './host'
@@ -97,10 +98,11 @@ export class HybridEngine extends ExecutionEngine {
    * and the node looks again in the next frame.
    */
   constructor(
+    app: EngineApp,
     load: () => Promise<CoreModule | null> = () => loadCore(),
     private readonly options: { awaitAnswers?: boolean } = {},
   ) {
-    super()
+    super(app)
     this.ready = load().then(
       (mod) => {
         this.loading = false
@@ -112,7 +114,7 @@ export class HybridEngine extends ExecutionEngine {
         engineInUse.value = 'rust'
         this.attach()
         // Played meanwhile: its first frame has waited for this.
-        if (this.runtimeStore.isRunning || this.runtimeStore.isPaused) this.startCore()
+        if (this.app.runtime.isRunning || this.app.runtime.isPaused) this.startCore()
         return true
       },
       (e) => {
@@ -125,7 +127,7 @@ export class HybridEngine extends ExecutionEngine {
 
   /** The core is gone from here: nothing is read from it. */
   private leaveCore(keepShown: boolean): void {
-    this.runtimeStore.nodeMetrics.dropSource(keepShown)
+    this.app.runtime.nodeMetrics.dropSource(keepShown)
     if (this.core) this.host.stop()
     this.core = null
     this.inCore = new Set()
@@ -156,7 +158,7 @@ export class HybridEngine extends ExecutionEngine {
     clearInterval(this.windingDown)
     const until = performance.now() + WIND_DOWN_MS
     this.windingDown = setInterval(() => {
-      if (this.core?.busy() && !this.runtimeStore.isRunning && performance.now() < until) this.betweenFrames()
+      if (this.core?.busy() && !this.app.runtime.isRunning && performance.now() < until) this.betweenFrames()
       else clearInterval(this.windingDown)
     }, 10)
   }
@@ -266,7 +268,7 @@ export class HybridEngine extends ExecutionEngine {
     this.graph = { nodes: visibleNodes, edges: visibleEdges }
     if (!this.core) {
       // Not mid-run: one the core failed in stays on the TypeScript engine until Stop.
-      if (this.mod && !this.runtimeStore.isRunning && !this.runtimeStore.isPaused) this.attach()
+      if (this.mod && !this.app.runtime.isRunning && !this.app.runtime.isPaused) this.attach()
       return
     }
     const doc = this.docFor(visibleNodes, visibleEdges)
@@ -280,10 +282,10 @@ export class HybridEngine extends ExecutionEngine {
    * order new subflow ports, which the page's store does itself), so a drag reads as no change.
    */
   private docFor(nodes: Node[], edges: Edge[]): RunningDoc {
-    const getDef = (t: string) => this.nodesStore.getDefinition(t)
+    const getDef = (t: string) => this.app.definition(t)
     // The running flow's own settings (its scenes, which Scene Morph reads; its control panel) with
     // the graph as given.
-    const active = useFlowsStore().activeFlow
+    const active = this.app.flows.activeFlow
     const asFlow = { description: '', ...active, id: RUNNING, name: active?.name ?? 'running', nodes, edges, isSubflow: false, subflowInputs: [], subflowOutputs: [] }
     const main = flowStateToDoc(asFlow as unknown as FlowState, getDef)
     const subs: fileFormat.LatchFlowDoc[] = []
@@ -323,7 +325,7 @@ export class HybridEngine extends ExecutionEngine {
    */
   private flowInApp(flow: string): string | null {
     const id = flow === RUNNING ? this.runningFlow : flow
-    return id !== null && useFlowsStore().getFlowById(id) ? id : null
+    return id !== null && this.app.flows.getFlowById(id) ? id : null
   }
 
   /**
@@ -341,7 +343,7 @@ export class HybridEngine extends ExecutionEngine {
         this.foreign.add(t)
         fresh.push(t)
       }
-      const def = this.nodesStore.getDefinition(t)
+      const def = this.app.definition(t)
       const given = def ? coreDefinition(def) : undefined
       if (!given || this.defined.get(t) === given) continue
       this.defined.set(t, given)
@@ -386,8 +388,8 @@ export class HybridEngine extends ExecutionEngine {
   }
 
   override start(): void {
-    if (this.runtimeStore.isRunning) return
-    if (!this.runtimeStore.isPaused) {
+    if (this.app.runtime.isRunning) return
+    if (!this.app.runtime.isPaused) {
       // Which language a type runs in changed since: a new core, told so.
       if (this.core && this.placed !== typesInTypeScript.value) this.dispose()
       this.attach()
@@ -414,7 +416,7 @@ export class HybridEngine extends ExecutionEngine {
     if (!core) return
     try {
       // The cards keep showing the last values, which the core drops.
-      this.runtimeStore.nodeMetrics.dropSource(true)
+      this.app.runtime.nodeMetrics.dropSource(true)
       this.adopted = false
       core.stop()
       this.host.stop()
@@ -469,7 +471,7 @@ export class HybridEngine extends ExecutionEngine {
         this.abandon(e)
       }
     }
-    this.runtimeStore.updateFps(deltaTime)
+    this.app.runtime.updateFps(deltaTime)
   }
 
   /** The frame on the core, the page's nodes run as it hands them out; false if it went stale. */
@@ -516,7 +518,7 @@ export class HybridEngine extends ExecutionEngine {
     const node = this.nodeById.get(call.node)
     const executor = this.executors.get(call.type)
     if (!node || !executor) return { kind: 'skip' }
-    const definition = (node.data?.definition as NodeDefinition | undefined) ?? this.nodesStore.getDefinition(call.type)
+    const definition = (node.data?.definition as NodeDefinition | undefined) ?? this.app.definition(call.type)
     const t0 = performance.now()
     const done = (outcome: ExecutorOutcome): Ran => {
       if (outcome.kind === 'stale') return { kind: 'stale' }
@@ -545,7 +547,7 @@ export class HybridEngine extends ExecutionEngine {
 
   /** The frame's badges, and the page nodes' outputs, where the editor reads them. */
   private mirror(core: Core, { ran, skipped, thrown }: FrameRun): void {
-    const metrics = this.runtimeStore.nodeMetrics
+    const metrics = this.app.runtime.nodeMetrics
     this.readOutputs.clear()
     if (!this.adopted) {
       metrics.pullFrom(this.fromCore, this.inCore)
@@ -556,7 +558,7 @@ export class HybridEngine extends ExecutionEngine {
     const threw = new Set<string>()
     for (const [id, message] of thrown) {
       threw.add(id)
-      this.runtimeStore.addError({ nodeId: id, message, timestamp: Date.now() })
+      this.app.runtime.addError({ nodeId: id, message, timestamp: Date.now() })
       this.report(id, message || 'error')
     }
     const badges = new Map(core.errors())
@@ -631,7 +633,7 @@ export class HybridEngine extends ExecutionEngine {
       else setOverride(c.node, c.control, c.value)
     }
     if (inStep) this.syncedOverrides = overridesVersion()
-    if (record) for (const [id, message] of journal.thrown) this.runtimeStore.addError({ nodeId: id, message, timestamp: Date.now() })
+    if (record) for (const [id, message] of journal.thrown) this.app.runtime.addError({ nodeId: id, message, timestamp: Date.now() })
     return journal.thrown
   }
 
@@ -639,7 +641,7 @@ export class HybridEngine extends ExecutionEngine {
   private applyUpdates(core: Core): void {
     const updates = core.takeUpdates()
     if (!updates.length) return
-    const flows = useFlowsStore()
+    const flows = this.app.flows
     for (const u of updates) {
       if (u.flow === null || u.flow === RUNNING) flows.updateNodeData(u.node, u.data)
       else flows.updateNodeDataInFlow(u.flow, u.node, u.data)
@@ -651,7 +653,7 @@ export class HybridEngine extends ExecutionEngine {
     if (!core) return super.applyDeferredResult(id, outputs)
     if (!this.acceptAsyncResults || !this.nodeById.has(id)) return
     this.nodeOutputs.set(id, outputs)
-    this.runtimeStore.nodeMetrics.record(id, { lastExecutionTime: 0, outputs })
+    this.app.runtime.nodeMetrics.record(id, { lastExecutionTime: 0, outputs })
     try {
       core.late(id, this.host.canvases.toCore(outputs))
       if (!core.inFrame()) {

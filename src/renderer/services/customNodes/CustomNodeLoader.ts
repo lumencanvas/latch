@@ -1,5 +1,6 @@
 import { useNodesStore, type NodeDefinition } from '@/stores/nodes'
-import { getExecutionEngine, type NodeExecutorFn } from '@/engine/ExecutionEngine'
+import type { NodeExecutorFn } from '@/engine/ExecutionEngine'
+import { getExecutionEngine } from '@/services/engine'
 import { defineNode } from '@/engine/defineNode'
 import { validateDefinition, validateSpecExtras, ValidationError, type NodeSpecExtras } from './validator'
 import { compileExecutor, CompilationError } from './compiler'

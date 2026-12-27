@@ -17,6 +17,7 @@ vi.mock('@/stores/connections', () => ({
 // Import after mocking
 import { httpExecutor, disposeHttpNode, disposeAllHttpNodes, gcHttpState } from '@latch/engine-ts/executors/http'
 import { ExecutionEngine } from '@/engine/ExecutionEngine'
+import { engineApp } from '@/stores/engineApp'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
 import { collectedLifecycles } from '@/engine/nodeState'
 import { setActivePinia, createPinia } from 'pinia'
@@ -724,7 +725,7 @@ describe('HTTP Executor', () => {
     /** An engine with the real executor, a frame counter wired to Fetch, and a sink after Response. */
     function engineFlow() {
       setActivePinia(createPinia())
-      const engine = new ExecutionEngine()
+      const engine = new ExecutionEngine(engineApp())
       engine.registerExecutor('http-request', httpExecutor)
       engine.registerLifecycles(collectedLifecycles())
       const seen = { frames: 0, response: undefined as unknown }

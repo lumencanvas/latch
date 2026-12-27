@@ -11,6 +11,7 @@ import type { Edge, Node } from '@vue-flow/core'
 import { builtinExecutors } from '../../helpers/builtins'
 import { collectedLifecycles } from '@/engine/nodeState'
 import { HybridEngine, loadCore } from '@/engine/hybrid'
+import { engineApp } from '@/stores/engineApp'
 import { typesInTypeScript } from '@/engine/hybrid/placement'
 import { allNodes } from '@/registry'
 import { BleAdapter } from '@/services/connections/adapters/BleAdapter'
@@ -28,7 +29,7 @@ async function play(inTypeScript: string[]): Promise<void> {
   typesInTypeScript.value = new Set(inTypeScript)
   setActivePinia(createPinia())
   for (const d of allNodes) useNodesStore().register(d)
-  engine = new HybridEngine(() => loadCore(fs.readFileSync(WASM)))
+  engine = new HybridEngine(engineApp(), () => loadCore(fs.readFileSync(WASM)))
   await engine.ready
   for (const [t, fn] of Object.entries(builtinExecutors)) engine.registerExecutor(t, fn)
   engine.registerLifecycles(collectedLifecycles())

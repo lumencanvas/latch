@@ -8,6 +8,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import type { Node, Edge } from '@vue-flow/core'
 import { ExecutionEngine, type NodeExecutorFn } from '@/engine/ExecutionEngine'
+import { engineApp } from '@/stores/engineApp'
 import { builtinExecutors } from '../../helpers/builtins'
 import { collectedLifecycles } from '@/engine/nodeState'
 import type { SubflowSource } from '@/engine/expandGraph'
@@ -25,7 +26,7 @@ let release: (() => void) | null = null
 
 /** Every built-in executor, wrapped to log which node ran; plus three test types. */
 function makeEngine(subflows: Record<string, SubflowSource> = {}): ExecutionEngine {
-  const e = new ExecutionEngine()
+  const e = new ExecutionEngine(engineApp())
   const logged = (fn: NodeExecutorFn): NodeExecutorFn => (ctx) => { order.push(ctx.nodeId); return fn(ctx) }
   for (const [type, fn] of Object.entries(builtinExecutors)) e.registerExecutor(type, logged(fn))
   e.registerExecutor('zz-throws', logged(() => { throw new Error('boom') }))

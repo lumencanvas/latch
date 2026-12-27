@@ -22,14 +22,15 @@ export async function bootPlayer(): Promise<void> {
     showProblem('This link can’t be played', e instanceof PayloadError ? e.message : 'This link could not be read.')
     return
   }
-  const [{ createApp }, { createPinia }, { default: PlayerApp }, { useChosenEngine }] = await Promise.all([
+  const [{ createApp }, { createPinia }, { default: PlayerApp }, { installEngine }] = await Promise.all([
     import('vue'),
     import('pinia'),
     import('./PlayerApp.vue'),
-    import('@/engine/hybrid'),
+    import('@/services/engine'),
+    import('@/engine/hybrid'), // the Rust core, one of the engines to choose from
     import('../assets/styles/base.css'),
     import('../assets/styles/components.css'),
   ])
-  useChosenEngine()
+  installEngine('rust')
   createApp(PlayerApp, { json }).use(createPinia()).mount('#app')
 }

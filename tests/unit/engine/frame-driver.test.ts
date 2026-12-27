@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import type { Node } from '@vue-flow/core'
 import { ExecutionEngine } from '@/engine/ExecutionEngine'
+import { engineApp } from '@/stores/engineApp'
 import { useRuntimeStore } from '@/stores/runtime'
 
 /**
@@ -26,7 +27,7 @@ describe('frame driver', () => {
 
   beforeEach(() => {
     setActivePinia(createPinia())
-    engine = new ExecutionEngine()
+    engine = new ExecutionEngine(engineApp())
     frames = 0
     tick = null
     tickerHz = null

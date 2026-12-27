@@ -9,6 +9,7 @@ import { useFlowsStore } from '@/stores/flows'
 import { useNodesStore } from '@/stores/nodes'
 import { allNodes } from '@/registry'
 import { ExecutionEngine } from '@/engine/ExecutionEngine'
+import { engineApp } from '@/stores/engineApp'
 import { builtinExecutors } from '../../helpers/builtins'
 import { collectedLifecycles } from '@/engine/nodeState'
 import { expandGraph, MAX_EXPANDED_NODES, type SubflowSource } from '@/engine/expandGraph'
@@ -28,7 +29,7 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks())
 
 function engineOn(): ExecutionEngine {
-  const e = new ExecutionEngine()
+  const e = new ExecutionEngine(engineApp())
   for (const [type, fn] of Object.entries(builtinExecutors)) e.registerExecutor(type, fn)
   e.registerLifecycles(collectedLifecycles())
   return e

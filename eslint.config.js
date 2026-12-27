@@ -56,6 +56,14 @@ export default tseslint.config(
     },
   },
   {
+    // An engine is handed the app it runs in (engine/app.ts), so it can run a flow in another one.
+    files: ['src/renderer/engine/*.ts', 'src/renderer/engine/hybrid/*.ts'],
+    ignores: ['src/renderer/engine/connection.ts'], // a node's connection, looked up in the app's
+    rules: {
+      '@typescript-eslint/no-restricted-imports': ['error', { patterns: [{ group: ['@/stores/*', '@/components/*', '@/composables/*', '@/views/*'], allowTypeImports: true, message: 'The engine is handed what it needs of the app: add it to EngineApp (engine/app.ts).' }] }],
+    },
+  },
+  {
     // opencv.worker.ts is a CLASSIC worker: it relies on `importScripts()` to load opencv.js. A
     // single ES `import`/`export` makes Vite emit it as a MODULE worker, which silently drops
     // `importScripts` and breaks it at runtime. Forbid module syntax here.

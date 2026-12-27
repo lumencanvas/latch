@@ -4,7 +4,7 @@ import { defineComponent, nextTick } from 'vue'
 import { mount } from '@vue/test-utils'
 import { useFlowsStore } from '@/stores/flows'
 import { useRuntimeStore } from '@/stores/runtime'
-import { getExecutionEngine } from '@/engine/ExecutionEngine'
+import { getExecutionEngine } from '@/services/engine'
 import { useExecutionEngine } from '@/composables/useExecutionEngine'
 import { migrateDocument } from '@/services/fileFormat'
 

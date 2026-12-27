@@ -52,7 +52,7 @@ const notify = () => listeners.forEach((fn) => fn())
 /** Engine hooks, loaded lazily: this module is imported by a node file, which can't pull the engine in eagerly. */
 let engineHooks: Promise<{ tick: () => void; keepAwake: (reason: string) => () => void }> | null = null
 function engine() {
-  engineHooks ??= import('@/engine/ExecutionEngine').then((m) => {
+  engineHooks ??= import('@/services/engine').then((m) => {
     const e = m.getExecutionEngine()
     return { tick: () => void e.tick(), keepAwake: (r: string) => e.keepAwake(r) }
   })

@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import type { Node, Edge } from '@vue-flow/core'
 import { ExecutionEngine } from '@/engine/ExecutionEngine'
+import { engineApp } from '@/stores/engineApp'
 
 /**
  * A frame, node or result from a run that Stop ended must not keep going. A node still awaiting
@@ -19,7 +20,7 @@ describe('ExecutionEngine run generation', () => {
   let engine: ExecutionEngine
   beforeEach(() => {
     setActivePinia(createPinia())
-    engine = new ExecutionEngine()
+    engine = new ExecutionEngine(engineApp())
     vi.stubGlobal('requestAnimationFrame', () => 0)
     vi.stubGlobal('cancelAnimationFrame', () => {})
   })

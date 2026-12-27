@@ -19,7 +19,7 @@
  */
 
 import type { Component } from 'vue'
-import type { NodeDefinition, PortDefinition, ControlDefinition } from '@/stores/nodes'
+import type { NodeDefinition, PortDefinition, ControlDefinition } from '@/engine/nodeDefinition'
 import type { NodeExecutorFn } from './ExecutionEngine'
 import type { NodeRequirement } from '@/utils/platform'
 import type { NodeConnectionRequirement } from '@/services/connections/types'

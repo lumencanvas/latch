@@ -40,6 +40,7 @@ import '@/registry/components'
 import { allNodes } from '@/registry'
 import { nodeSpecs } from '@/registry/nodeRegistry'
 import { ExecutionEngine } from '@/engine/ExecutionEngine'
+import { engineApp } from '@/stores/engineApp'
 import { HybridEngine, loadCore } from '@/engine/hybrid'
 import { builtinExecutors } from '../../helpers/builtins'
 import { collectedLifecycles } from '@/engine/nodeState'
@@ -645,7 +646,7 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
       )
       return p
     }) as unknown as typeof db.store.get)
-    const engine = hybrid ? new HybridEngine(() => loadCore(fs.readFileSync(CORE_WASM)), { awaitAnswers: true }) : new ExecutionEngine()
+    const engine = hybrid ? new HybridEngine(engineApp(), () => loadCore(fs.readFileSync(CORE_WASM)), { awaitAnswers: true }) : new ExecutionEngine(engineApp())
     if (engine instanceof HybridEngine) {
       if (!(await engine.ready)) throw new Error('the Rust core is not built: npm run build:core')
       // The recordings have bellows' worklets loaded as the first node that plays asks for them.

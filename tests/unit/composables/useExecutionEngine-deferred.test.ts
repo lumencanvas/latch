@@ -11,7 +11,7 @@ vi.mock('@/registry/nodeRegistry', async (original) => ({
   deferredNodeIds: new Set(['http-request']),
 }))
 
-import { getExecutionEngine } from '@/engine/ExecutionEngine'
+import { getExecutionEngine } from '@/services/engine'
 import { useExecutionEngine } from '@/composables/useExecutionEngine'
 
 beforeEach(() => setActivePinia(createPinia()))

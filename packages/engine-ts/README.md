@@ -47,5 +47,6 @@ places, and not in both.
 ## Another engine
 
 An engine is an `ExecutionEngine` (`src/renderer/engine/`), added with `registerEngine` in
-`engine/engines.ts`. It gets the nodes with `provideBuiltins(engine)`, or from a source of its own
+`engine/engines.ts`. `create(app)` is handed the app it runs in: its flows, its metrics and its node
+definitions (`engine/app.ts`). It gets the nodes with `provideBuiltins(engine)`, or from a source of its own
 with `engine.provideExecutors({ has, deferred, load })`.

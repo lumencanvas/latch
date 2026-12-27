@@ -154,10 +154,12 @@ describe('joining', () => {
 
   it('puts nothing readable on the relay', async () => {
     const token: { value?: string } = {}
-    add('slider', { value: 0.25, label: 'Fog machine' })
-    await joined('Kitchen phone', token)
+    const slider = add('slider', { value: 0.25, label: 'Fog machine' })
+    const p = await joined('Kitchen phone', token)
+    p.set(slider, { value: 0.5 }, 'slider')
+    await settle(() => expect(data(slider).value).toBe(0.5))
+    await settle(() => expect(relay.seen.length).toBeGreaterThan(5))
     const all = relay.seen.map((m) => m.address + new TextDecoder('latin1').decode(m.bytes)).join('\n')
-    expect(relay.seen.length).toBeGreaterThan(5)
     for (const said of ['Fog', 'slider', 'Kitchen', 'Show', token.value!]) expect(all).not.toContain(said)
   })
 })

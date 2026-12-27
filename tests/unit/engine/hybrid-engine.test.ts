@@ -5,6 +5,7 @@
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
+import { engineApp } from '@/stores/engineApp'
 import { builtinExecutors } from '../../helpers/builtins'
 import { HybridEngine, runInTypeScript, rustCoreChosen } from '@/engine/hybrid'
 import { coreTypes, engineInUse } from '@/engine/hybrid/status'
@@ -307,7 +308,7 @@ describe.skipIf(!coreBuilt)('the Rust core with the page\'s nodes', () => {
 
   it('is the TypeScript engine while there is no core', async () => {
     engine.dispose()
-    const plain = new HybridEngine(async () => null)
+    const plain = new HybridEngine(engineApp(), async () => null)
     expect(await plain.ready).toBe(false)
     expect(engineInUse.value).toBe('ts')
     plain.updateGraph([node('a', 'constant', { value: 4 })], [])

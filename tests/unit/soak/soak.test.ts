@@ -14,6 +14,7 @@ import type { Node, Edge } from '@vue-flow/core'
 import '@/registry/components'
 import { initializeNodeRegistry } from '@/registry'
 import { ExecutionEngine, type NodeExecutorFn } from '@/engine/ExecutionEngine'
+import { engineApp } from '@/stores/engineApp'
 import { builtinExecutors } from '../../helpers/builtins'
 import { collectedLifecycles, defineNodeState } from '@/engine/nodeState'
 import { flowSnippets as FLOW_SNIPPETS } from '@/data/flow-snippets'
@@ -80,7 +81,7 @@ interface SoakResult {
 }
 
 async function soak(nodes: Node[], edges: Edge[], frames: number, extra: Record<string, NodeExecutorFn> = {}): Promise<SoakResult> {
-  const engine = new ExecutionEngine()
+  const engine = new ExecutionEngine(engineApp())
   for (const [type, fn] of Object.entries({ ...builtinExecutors, ...extra })) engine.registerExecutor(type, fn)
   engine.registerLifecycles(collectedLifecycles())
   engine.updateGraph(nodes, edges)

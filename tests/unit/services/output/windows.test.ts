@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 
 const h = vi.hoisted(() => ({ ticks: 0, holds: 0, releases: 0, detached: 0 }))
-vi.mock('@/engine/ExecutionEngine', () => ({
+vi.mock('@/services/engine', () => ({
   getExecutionEngine: () => ({ tick: () => { h.ticks++ }, keepAwake: () => { h.holds++; return () => { h.releases++ } } }),
 }))
 vi.mock('@/services/input/pointer', () => ({ attachPointerSurface: () => () => { h.detached++ } }))

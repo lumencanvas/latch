@@ -1,7 +1,6 @@
 import type { Node, Edge } from '@vue-flow/core'
-import { useRuntimeStore } from '@/stores/runtime'
-import { useFlowsStore } from '@/stores/flows'
-import { useNodesStore, type NodeDefinition } from '@/stores/nodes'
+import type { EngineApp } from './app'
+import type { NodeDefinition } from './nodeDefinition'
 import { createExecutionContext, type NodeExecutorFn } from './context'
 import { buildGraphIndex, readNodeInputs } from './graphIndex'
 import { getOverrides } from './overrides'
@@ -108,10 +107,10 @@ const NOT_FETCHED = "Not running: its TypeScript code couldn't be fetched. Check
 export class ExecutionEngine {
   protected nodes: Node[] = []
   protected nodeById: Map<string, Node> = new Map()
-  /** Where subflow instances find their subflow (the flows store, unless a test sets one). */
+  /** Where subflow instances find their subflow (the app's flows, unless a test sets one). */
   protected subflowResolver: SubflowResolver = (id) => {
     // Only subflows: a crafted id naming a main flow would run that whole flow inside another.
-    const f = useFlowsStore().getFlowById(id)
+    const f = this.app.flows.getFlowById(id)
     return f?.isSubflow ? f : undefined
   }
   /** Expanded node id → the node in its subflow (writes back go there). */
@@ -154,8 +153,6 @@ export class ExecutionEngine {
   protected startTime: number = 0
   protected lastFrameTime: number = 0
   protected frameCount: number = 0
-  protected runtimeStore = useRuntimeStore()
-  protected nodesStore = useNodesStore()
   /**
    * Generic per-node-state lifecycles (from `defineNodeState`), drained alongside
    * the legacy hardcoded `gc*`/`disposeAll*` calls. Empty until
@@ -165,7 +162,7 @@ export class ExecutionEngine {
 
   /** The rAF loop, FPS cap, hidden-page driving and keep-awake holds (engine/frameDriver.ts). */
   private driver = new FrameDriver({
-    isRunning: () => this.runtimeStore.isRunning,
+    isRunning: () => this.app.runtime.isRunning,
     generation: () => this.runGeneration,
     executeFrame: (gen) => this.executeFrame(gen),
     resetFrameTime: () => { this.lastFrameTime = 0 },
@@ -177,6 +174,8 @@ export class ExecutionEngine {
    * and a frame that never finished blocked every later run.
    */
   protected runGeneration = 0
+
+  constructor(protected readonly app: EngineApp) {}
 
   /**
    * Register a node executor. `opts.deferred` lets a DYNAMICALLY-registered node type (a custom/user
@@ -222,7 +221,7 @@ export class ExecutionEngine {
       (e) => {
         console.error("[LATCH] The TypeScript engine's nodes couldn't be fetched.", e)
         this.fetchFailedIn = this.runGeneration
-        for (const id of wanting) this.runtimeStore.nodeMetrics.setError(id, NOT_FETCHED)
+        for (const id of wanting) this.app.runtime.nodeMetrics.setError(id, NOT_FETCHED)
       },
     ).finally(() => { this.fetching = null })
     return this.fetching
@@ -275,7 +274,7 @@ export class ExecutionEngine {
 
       if (hasRemovedNodes) {
         // Clean up node metrics for deleted nodes
-        this.runtimeStore.gcNodeMetrics(validNodeIds)
+        this.app.runtime.gcNodeMetrics(validNodeIds)
         // Generic defineNodeState / defineLifecycle cleanup.
         for (const l of this.lifecycles) l.gc(validNodeIds)
       }
@@ -292,7 +291,7 @@ export class ExecutionEngine {
       const ordered = new Set(this.executionOrder)
       for (const n of nodes) {
         if (ordered.has(n.id)) continue
-        this.runtimeStore.nodeMetrics.record(n.id, { softError: ON_A_LOOP })
+        this.app.runtime.nodeMetrics.record(n.id, { softError: ON_A_LOOP })
         if (errorChanged(n.id, ON_A_LOOP)) reportNodeError(n.id, ON_A_LOOP, errorInfo(n))
       }
     }
@@ -301,14 +300,14 @@ export class ExecutionEngine {
   /** Whether a wire goes into an input its node declares `feedback` (see PortDefinition). */
   private intoFeedbackInput(edge: Edge, nodeById: ReadonlyMap<string, Node>): boolean {
     const type = nodeById.get(edge.target)?.data?.nodeType as string | undefined
-    const def = type ? this.nodesStore.getDefinition(type) : undefined
+    const def = type ? this.app.definition(type) : undefined
     return !!def?.inputs.some((p) => p.id === edge.targetHandle && p.feedback)
   }
 
   /** A node's inputs, read from its wires (engine/graphIndex.ts). */
   private getNodeInputs(nodeId: string): Map<string, unknown> {
     const targetType = this.nodeById.get(nodeId)?.data?.nodeType as string | undefined
-    const targetDef = targetType ? this.nodesStore.getDefinition(targetType) : undefined
+    const targetDef = targetType ? this.app.definition(targetType) : undefined
     return readNodeInputs(this.edgesByTarget.get(nodeId) ?? [], this.nodeOutputs, targetDef)
   }
 
@@ -323,7 +322,7 @@ export class ExecutionEngine {
     // drops the stale embedded definition (FILE_FORMAT_SPEC), so imported flows
     // rely on registry resolution to populate control defaults below.
     const definition =
-      (node.data?.definition as NodeDefinition | undefined) ?? this.nodesStore.getDefinition(nodeType)
+      (node.data?.definition as NodeDefinition | undefined) ?? this.app.definition(nodeType)
 
     // Get executor
     const executor = this.executors.get(nodeType)
@@ -399,7 +398,7 @@ export class ExecutionEngine {
         typeof softErrorValue === 'string' && softErrorValue !== '' ? softErrorValue : null
 
       // Update runtime metrics
-      this.runtimeStore.nodeMetrics.record(node.id, {
+      this.app.runtime.nodeMetrics.record(node.id, {
         lastExecutionTime: performance.now() - startTime,
         outputs,
         softError,
@@ -414,7 +413,7 @@ export class ExecutionEngine {
     } catch (error) {
       const err = error instanceof Error ? error : new Error(String(error))
 
-      this.runtimeStore.addError({
+      this.app.runtime.addError({
         nodeId: node.id,
         message: err.message,
         timestamp: Date.now(),
@@ -448,7 +447,7 @@ export class ExecutionEngine {
     // Capability context (SECURITY_MODEL step 2) resolved from the AUTHORITATIVE registry
     // definition — never the node's embedded copy — so a community node can't spoof its
     // trust tier or fabricate protocol declarations via its saved flow.
-    const registryDef = this.nodesStore.getDefinition(nodeType)
+    const registryDef = this.app.definition(nodeType)
     const capabilityContext: ConnectionCapabilityContext = Object.freeze({
       nodeType,
       // Fail CLOSED: a running node whose registry definition is missing is treated as
@@ -491,7 +490,6 @@ export class ExecutionEngine {
    * These are outputs prefixed with _ that signal the engine to update the node
    */
   protected handleSpecialOutputs(nodeId: string, outputs: Map<string, unknown>): void {
-    const flowsStore = useFlowsStore()
     const updates: Record<string, unknown> = {}
     let hasUpdates = false
 
@@ -532,8 +530,8 @@ export class ExecutionEngine {
     // to that node in its subflow (it would otherwise be lost: no flow has an `instance/inner` node).
     if (hasUpdates) {
       const from = this.expandedOrigin.get(nodeId)
-      if (from) flowsStore.updateNodeDataInFlow(from.flowId, from.nodeId, updates)
-      else flowsStore.updateNodeData(nodeId, updates)
+      if (from) this.app.flows.updateNodeDataInFlow(from.flowId, from.nodeId, updates)
+      else this.app.flows.updateNodeData(nodeId, updates)
     }
   }
 
@@ -577,7 +575,7 @@ export class ExecutionEngine {
     this.foldSubflowInstances()
 
     // Update FPS
-    this.runtimeStore.updateFps(deltaTime)
+    this.app.runtime.updateFps(deltaTime)
   }
 
   /**
@@ -594,19 +592,19 @@ export class ExecutionEngine {
       }
       this.nodeOutputs.set(instance, outputs)
       const softError = this.firstInnerError(this.instanceMembers.get(instance) ?? [])
-      this.runtimeStore.nodeMetrics.record(instance, { outputs, softError })
+      this.app.runtime.nodeMetrics.record(instance, { outputs, softError })
     }
     // A Replicator shows its own outputs (it runs): only the first error inside its copies is folded.
     for (const [owner, members] of this.instanceMembers) {
       if (this.instanceOutputs.has(owner)) continue
-      this.runtimeStore.nodeMetrics.record(owner, { softError: this.firstInnerError(members) })
+      this.app.runtime.nodeMetrics.record(owner, { softError: this.firstInnerError(members) })
     }
   }
 
   /** The first error among `members` (nodes run inside an instance), as "<node>: <error>"; null if none. */
   private firstInnerError(members: Iterable<string>): string | null {
     for (const id of members) {
-      const err = this.runtimeStore.getNodeMetrics(id)?.lastError
+      const err = this.app.runtime.getNodeMetrics(id)?.lastError
       if (err) {
         const inner = this.nodeById.get(id)
         return `${inner ? errorInfo(inner).node : id}: ${err}`
@@ -647,7 +645,7 @@ export class ExecutionEngine {
     if (!this.acceptAsyncResults || !this.nodeById.has(id)) return
     this.nodeOutputs.set(id, outputs)
     this.handleSpecialOutputs(id, outputs)
-    this.runtimeStore.nodeMetrics.record(id, {
+    this.app.runtime.nodeMetrics.record(id, {
       lastExecutionTime: 0,
       outputs,
     })
@@ -656,14 +654,14 @@ export class ExecutionEngine {
   protected handleDeferredError(id: string, err: unknown): void {
     if (!this.acceptAsyncResults || !this.nodeById.has(id)) return
     const e = err instanceof Error ? err : new Error(String(err))
-    this.runtimeStore.addError({ nodeId: id, message: e.message, timestamp: Date.now() })
+    this.app.runtime.addError({ nodeId: id, message: e.message, timestamp: Date.now() })
   }
 
   /**
    * Start the execution loop
    */
   start(): void {
-    if (this.runtimeStore.isRunning) return
+    if (this.app.runtime.isRunning) return
 
     this.runGeneration++
     this.driver.releaseFrame()
@@ -677,7 +675,7 @@ export class ExecutionEngine {
     // ai + opencv un-flag their disposed-node markers here via their defineLifecycle
     // onStart hooks (stop→restart guard) — drained by the generic loop below.
     for (const l of this.lifecycles) l.onStart?.()
-    this.runtimeStore.start()
+    this.app.runtime.start()
 
     this.driver.run()
   }
@@ -733,7 +731,7 @@ export class ExecutionEngine {
   stop(): void {
     this.runGeneration++
     this.driver.stop()
-    this.runtimeStore.stop()
+    this.app.runtime.stop()
     this.nodeOutputs.clear()
     // Stop accepting any in-flight async results that resolve after this point.
     this.acceptAsyncResults = false
@@ -752,16 +750,16 @@ export class ExecutionEngine {
   pause(): void {
     // User-initiated: a tab focus change mustn't resume execution behind the user's back.
     this.driver.pause()
-    this.runtimeStore.pause()
+    this.app.runtime.pause()
   }
 
   /**
    * Resume the execution loop
    */
   resume(): void {
-    if (!this.runtimeStore.isPaused) return
+    if (!this.app.runtime.isPaused) return
 
-    this.runtimeStore.resume()
+    this.app.runtime.resume()
     this.driver.resume()
   }
 
@@ -805,21 +803,4 @@ export class ExecutionEngine {
   hasNodeOutputs(nodeId: string): boolean {
     return this.nodeOutputs.has(nodeId)
   }
-}
-
-// Singleton instance
-let engineInstance: ExecutionEngine | null = null
-/** What makes the engine: the TypeScript one, unless the app asked for the Rust core (engine/hybrid). */
-let makeEngine: () => ExecutionEngine = () => new ExecutionEngine()
-
-/** Make the app's engine with this, from the first `getExecutionEngine()` on (set before it). */
-export function setEngineFactory(make: () => ExecutionEngine): void {
-  makeEngine = make
-}
-
-export function getExecutionEngine(): ExecutionEngine {
-  if (!engineInstance) {
-    engineInstance = makeEngine()
-  }
-  return engineInstance
 }

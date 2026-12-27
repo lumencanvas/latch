@@ -4,7 +4,7 @@ import { useNodesStore, dataTypeMeta, categoryMeta, type DataType, type NodeDefi
 import { useRuntimeStore } from '@/stores/runtime'
 import { useConnectionsStore } from '@/stores/connections'
 import { useAgentStore } from '@/stores/agent'
-import { getExecutionEngine } from '@/engine/ExecutionEngine'
+import { getExecutionEngine } from '@/services/engine'
 import { getThreeShaderRenderer } from '@/services/visual/ThreeShaderRenderer'
 import { audioManager } from '@/services/audio/AudioManager'
 import { areTypesCompatible } from '@/utils/connections'

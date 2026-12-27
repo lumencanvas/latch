@@ -63,7 +63,7 @@ let engineDrive: ((now: number) => void) | null = null
 function loadEngineDrive(): void {
   if (engineDrive) return
   // Node files load before the engine, so it comes in lazily, as in engineAwake.ts.
-  void import('@/engine/ExecutionEngine')
+  void import('@/services/engine')
     .then((m) => {
       const e = m.getExecutionEngine()
       engineDrive = (now) => void e.drive(now)

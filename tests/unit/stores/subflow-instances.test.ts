@@ -9,6 +9,7 @@ import { useFlowsStore } from '@/stores/flows'
 import { useNodesStore } from '@/stores/nodes'
 import { allNodes } from '@/registry'
 import { ExecutionEngine } from '@/engine/ExecutionEngine'
+import { engineApp } from '@/stores/engineApp'
 import { builtinExecutors } from '../../helpers/builtins'
 import { collectedLifecycles } from '@/engine/nodeState'
 
@@ -35,7 +36,7 @@ function buildChain() {
 }
 
 async function runActive(frames = 1): Promise<ExecutionEngine> {
-  const engine = new ExecutionEngine() // resolves subflows from the flows store, as in the app
+  const engine = new ExecutionEngine(engineApp()) // resolves subflows from the flows store, as in the app
   for (const [type, fn] of Object.entries(builtinExecutors)) engine.registerExecutor(type, fn)
   engine.registerLifecycles(collectedLifecycles())
   engine.updateGraph(flows.activeFlow!.nodes, flows.activeFlow!.edges)

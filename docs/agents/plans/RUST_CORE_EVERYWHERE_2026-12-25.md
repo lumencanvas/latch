@@ -311,9 +311,10 @@ What the slices settle:
     look at: the node definitions with their help text, and three.js.
   - 55 MB of ONNX Runtime that nothing loaded is out of both builds, and the desktop page is minified.
 - **Structure:**
-  - inject the stores into the engine, and move `NodeDefinition` to `engine/types.ts`;
+  - done 2026-12-27: an engine is handed the app it runs in (`engine/app.ts`) and imports no store; what a
+    node is, is in `engine/nodeDefinition.ts`; the page's one engine is in `services/engine.ts`. The Control
+    Panel's dead group code is gone (#59);
   - split the big Vue files;
-  - delete the Control Panel's dead group code;
   - `knip` for the rest.
 - **Remaining native work:**
   - a host for the Agent (someone to approve its changes) and for a character's Remember;

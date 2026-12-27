@@ -13,6 +13,7 @@ import { vi } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import type { Node, Edge } from '@vue-flow/core'
 import { ExecutionEngine } from '@/engine/ExecutionEngine'
+import { engineApp } from '@/stores/engineApp'
 import { builtinExecutors } from '../../../helpers/builtins'
 
 export interface FlowDef {
@@ -197,7 +198,7 @@ export async function runFlow(flow: FlowDef, options: RunOptions = {}): Promise<
   const engineFlow = applyPrefix(flow, prefix)
 
   setActivePinia(createPinia())
-  const engine = new ExecutionEngine()
+  const engine = new ExecutionEngine(engineApp())
   for (const [type, fn] of Object.entries(builtinExecutors)) {
     engine.registerExecutor(type, fn)
   }

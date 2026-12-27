@@ -11,6 +11,7 @@ import { watchEffect } from 'vue'
 import { setActivePinia, createPinia } from 'pinia'
 import type { Node, Edge } from '@vue-flow/core'
 import { ExecutionEngine, type ExecutionContext } from '@/engine/ExecutionEngine'
+import { engineApp } from '@/stores/engineApp'
 import { HybridEngine, loadCore } from '@/engine/hybrid'
 import { builtinExecutors } from '../helpers/builtins'
 import { useNodesStore, type NodeDefinition } from '@/stores/nodes'
@@ -45,7 +46,7 @@ async function frameTime(kind: 'ts' | 'rust', lanes: number, page: boolean, show
   setActivePinia(createPinia())
   const store = useNodesStore()
   for (const d of [...allNodes, SMOOTH]) store.register(d)
-  const engine = kind === 'ts' ? new ExecutionEngine() : new HybridEngine(() => loadCore(fs.readFileSync(WASM)))
+  const engine = kind === 'ts' ? new ExecutionEngine(engineApp()) : new HybridEngine(engineApp(), () => loadCore(fs.readFileSync(WASM)))
   if (engine instanceof HybridEngine && !(await engine.ready)) throw new Error('build the core first: npm run build:core')
   for (const [t, fn] of Object.entries(builtinExecutors)) engine.registerExecutor(t, fn)
   const last = new Map<string, number>()

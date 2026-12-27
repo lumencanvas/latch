@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import type { Node } from '@vue-flow/core'
 import { ExecutionEngine } from '@/engine/ExecutionEngine'
+import { engineApp } from '@/stores/engineApp'
 import { defineNodeState, collectedLifecycles } from '@/engine/nodeState'
 import { risingEdge } from '@/engine/trigger'
 
@@ -95,7 +96,7 @@ describe('engine leak gate', () => {
 
   beforeEach(() => {
     setActivePinia(createPinia())
-    engine = new ExecutionEngine()
+    engine = new ExecutionEngine(engineApp())
     // Reset EVERY registered lifecycle — not just the 28 exported stores, but also the
     // non-exported converted stores (edgeState/code/http) and any probe — so state never
     // bleeds between cases.

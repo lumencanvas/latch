@@ -9,6 +9,7 @@ import path from 'node:path'
 import { setActivePinia, createPinia } from 'pinia'
 import type { Node, Edge } from '@vue-flow/core'
 import { ExecutionEngine } from '@/engine/ExecutionEngine'
+import { engineApp } from '@/stores/engineApp'
 import { builtinExecutors } from '../../helpers/builtins'
 import { collectedLifecycles } from '@/engine/nodeState'
 import { HybridEngine, loadCore } from '@/engine/hybrid'
@@ -47,7 +48,7 @@ async function run(kind: 'ts' | 'rust', c: Case): Promise<unknown[]> {
   c.before?.()
   const store = useNodesStore()
   for (const d of allNodes) store.register(d)
-  const engine = kind === 'ts' ? new ExecutionEngine() : new HybridEngine(() => loadCore(fs.readFileSync(WASM)))
+  const engine = kind === 'ts' ? new ExecutionEngine(engineApp()) : new HybridEngine(engineApp(), () => loadCore(fs.readFileSync(WASM)))
   if (engine instanceof HybridEngine) await engine.ready
   for (const [t, fn] of Object.entries(builtinExecutors)) engine.registerExecutor(t, fn)
   engine.registerLifecycles(collectedLifecycles())
@@ -206,7 +207,7 @@ describe.skipIf(!fs.existsSync(WASM))('the page as the Rust nodes’ host', () =
       const list = nodes.map((n) => ({ id: n.id, type: 'custom', position: { x: 0, y: 0 }, data: { nodeType: n.type ?? 'store', ...n.data } })) as unknown as Node[]
       flows.getFlowById(flow.id)!.nodes = list
       flows.setActiveFlow(flow.id)
-      const engine = kind === 'ts' ? new ExecutionEngine() : new HybridEngine(() => loadCore(fs.readFileSync(WASM)))
+      const engine = kind === 'ts' ? new ExecutionEngine(engineApp()) : new HybridEngine(engineApp(), () => loadCore(fs.readFileSync(WASM)))
       if (engine instanceof HybridEngine) await engine.ready
       for (const [t, fn] of Object.entries(builtinExecutors)) engine.registerExecutor(t, fn)
       engine.registerLifecycles(collectedLifecycles())

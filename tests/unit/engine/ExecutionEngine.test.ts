@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import type { Node, Edge } from '@vue-flow/core'
 import { ExecutionEngine, shouldRenderFrame, clampDelta, MAX_FRAME_DELTA, coerceToPortType } from '@/engine/ExecutionEngine'
+import { engineApp } from '@/stores/engineApp'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
 import { useRuntimeStore } from '@/stores/runtime'
 import { useNodesStore } from '@/stores/nodes'
@@ -31,7 +32,7 @@ describe('ExecutionEngine', () => {
 
   beforeEach(() => {
     setActivePinia(createPinia())
-    engine = new ExecutionEngine()
+    engine = new ExecutionEngine(engineApp())
   })
 
   it('executes nodes in topological order (A -> B -> C)', async () => {
@@ -275,7 +276,7 @@ describe('soft error → node badge (A1: the dead-_error latch)', () => {
 
   beforeEach(() => {
     setActivePinia(createPinia())
-    engine = new ExecutionEngine()
+    engine = new ExecutionEngine(engineApp())
   })
 
   it('routes a legacy `_error` output to the node badge (lastError)', async () => {
@@ -360,7 +361,7 @@ describe('deferred (fire-and-latch) async execution', () => {
   })
 
   it('non-deferred async executors are still awaited (default behavior unchanged)', async () => {
-    const engine = new ExecutionEngine()
+    const engine = new ExecutionEngine(engineApp())
     engine.registerExecutor('aio', async () => new Map<string, unknown>([['out', 'ready']]))
     engine.updateGraph([node('a', 'aio')], [])
     await engine.executeFrame()
@@ -368,7 +369,7 @@ describe('deferred (fire-and-latch) async execution', () => {
   })
 
   it('a deferred async node does not block the frame and does not storm', async () => {
-    const engine = new ExecutionEngine()
+    const engine = new ExecutionEngine(engineApp())
     let resolveIt!: () => void
     const exec = vi.fn(
       () =>
@@ -397,7 +398,7 @@ describe('deferred (fire-and-latch) async execution', () => {
   })
 
   it('drops a deferred result that resolves after stop()', async () => {
-    const engine = new ExecutionEngine()
+    const engine = new ExecutionEngine(engineApp())
     let resolveIt!: () => void
     engine.registerExecutor(
       'slow',
@@ -416,7 +417,7 @@ describe('deferred (fire-and-latch) async execution', () => {
   })
 
   it('a deferred result reaches the node downstream on the next frame', async () => {
-    const engine = new ExecutionEngine()
+    const engine = new ExecutionEngine(engineApp())
     let resolveIt!: () => void
     engine.registerExecutor(
       'slow',
@@ -476,7 +477,7 @@ describe('ExecutionEngine render-loop lifecycle', () => {
 
   beforeEach(() => {
     setActivePinia(createPinia())
-    engine = new ExecutionEngine()
+    engine = new ExecutionEngine(engineApp())
     rafCb = null
     let id = 0
     rafSpy = vi.fn((cb: (t?: number) => unknown) => {
@@ -611,7 +612,7 @@ describe('generic node-state lifecycles', () => {
   }
 
   it('drains gc on updateGraph node removal', () => {
-    const e = new ExecutionEngine()
+    const e = new ExecutionEngine(engineApp())
     const h = hooks()
     e.registerLifecycles([h])
     e.registerExecutor('x', () => new Map())
@@ -627,7 +628,7 @@ describe('generic node-state lifecycles', () => {
   // per-type leak gate over every defineNodeState store lives in engine-leak.test.ts;
   // the defineNodeState.gc mechanism itself is covered in nodeState.test.ts.
   it('drains onStart on start() and disposeAll on stop()', () => {
-    const e = new ExecutionEngine()
+    const e = new ExecutionEngine(engineApp())
     const h = hooks()
     e.registerLifecycles([h])
     e.start()
@@ -637,7 +638,7 @@ describe('generic node-state lifecycles', () => {
   })
 
   it('drains endFrame each executed frame', async () => {
-    const e = new ExecutionEngine()
+    const e = new ExecutionEngine(engineApp())
     const h = hooks()
     e.registerLifecycles([h])
     e.registerExecutor('x', () => new Map())

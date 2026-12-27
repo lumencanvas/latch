@@ -7,7 +7,7 @@ import { Hand } from '@lucide/vue'
 import { categoryMeta } from '@/stores/nodes'
 import { useRuntimeStore } from '@/stores/runtime'
 import { useFlowsStore } from '@/stores/flows'
-import { getExecutionEngine } from '@/engine/ExecutionEngine'
+import { getExecutionEngine } from '@/services/engine'
 import {
   drawVideo,
   clearCanvas,

@@ -1,8 +1,7 @@
 # LATCH — Architecture Deep Dive
 
-**Document Version**: 2.0
-**Last Updated**: 2026-07-12 (post-Phase-6 co-location). Node counts below are from then; the live
-list is `docs/nodes/README.md`. The Rust core (branch `rust-rework`) is described in `native/README.md`.
+**Last updated**: 2026-12-27. The list of nodes is [Nodes](../nodes/README.md). The Rust core is described
+in `native/README.md`.
 
 > Naming note: the product is **LATCH** (Live Art Tool for Creative Humans). "CLASP" is only the
 > first-party realtime-connectivity protocol (`@clasp-to/core`), one node category — not the app.
@@ -13,8 +12,8 @@ list is `docs/nodes/README.md`. The Rust core (branch `rust-rework`) is describe
 
 LATCH is a node-based creative-coding environment — Vue 3 + TypeScript + Vite, packaged for web and
 desktop (Electron Forge). This document describes the *current* module structure, the execution
-model, and the extensibility architecture as it stands after **Phase 6 (per-node co-location)**:
-315 built-in nodes (2026-11-29) across 19 categories, each a self-contained `registry/<cat>/<id>/node.ts`.
+model, and the extensibility architecture. The 408 built-in nodes, in 22 categories, are each declared in
+one folder: `registry/<cat>/<id>/`.
 
 Key libraries: Vue Flow (node editor), Pinia (state), Three.js (3D/shaders), Tone.js + Meyda
 (audio), Transformers.js + ONNX Runtime + MediaPipe (in-browser ML), Dexie (IndexedDB, DB name
@@ -36,6 +35,8 @@ src/renderer/
 │   └── types.ts
 ├── engine/              # What runs a flow
 │   ├── ExecutionEngine.ts # the per-frame rAF graph executor (topo sort, coercion, lifecycle drain)
+│   ├── app.ts             # what an engine is handed of the app around it
+│   ├── nodeDefinition.ts  # what a node is: the definition's types
 │   ├── hybrid/            # the same engine with the Rust core running the frame, and its hosts
 │   ├── engines.ts         # the engines a page can choose from
 │   ├── tsNodes.ts         # gives an engine the built-ins' TypeScript executors, fetched when needed
@@ -55,10 +56,12 @@ packages/engine-ts/      # The built-ins' executors in TypeScript: nodes/<catego
 native/                  # The Rust core, its nodes, and the desktop player's hosts
 ```
 
-**The acyclic rule (the spine of the design):** the **engine never imports the registry, stores, or
-services**. It receives its executor map and lifecycle hooks *by injection*
-(`composables/useExecutionEngine.ts`), so `engine/ExecutionEngine.ts` depends only on types. This
-keeps the dependency graph acyclic and HMR fan-out bounded. The one place this tension surfaces is
+**The acyclic rule (the spine of the design):** an **engine never imports the registry or the stores**.
+It's handed the app's flows, metrics and node definitions when it's made (`engine/app.ts`, which
+`stores/engineApp.ts` fills in), and its executors and lifecycle hooks after
+(`composables/useExecutionEngine.ts`). ESLint holds it to that. `services/engine.ts` keeps the one engine
+the page runs. The Rust core's hosts (`engine/hybrid/host/`) are the exception by design: they join the
+core to the app's services. This keeps the dependency graph acyclic and HMR fan-out bounded. The one place this tension surfaces is
 the eager glob + Vue components — handled by the `nodeTypeIds` leaf (below) and enforced by the
 `node-import-hygiene` guard test.
 

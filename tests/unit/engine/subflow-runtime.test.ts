@@ -7,6 +7,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import type { Node, Edge } from '@vue-flow/core'
 import { ExecutionEngine } from '@/engine/ExecutionEngine'
+import { engineApp } from '@/stores/engineApp'
 import { builtinExecutors } from '../../helpers/builtins'
 import { collectedLifecycles } from '@/engine/nodeState'
 import { smoothState } from '@latch/engine-ts/nodes/math/smooth'
@@ -43,7 +44,7 @@ let engine: ExecutionEngine
 let clock = 0
 
 function makeEngine(): ExecutionEngine {
-  const e = new ExecutionEngine()
+  const e = new ExecutionEngine(engineApp())
   for (const [type, fn] of Object.entries(builtinExecutors)) e.registerExecutor(type, fn)
   e.registerLifecycles(collectedLifecycles())
   e.setSubflowResolver((id) => flows[id])
