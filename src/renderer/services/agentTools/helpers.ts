@@ -3,7 +3,6 @@ import type { Node } from '@vue-flow/core'
 import * as THREE from 'three'
 import { useFlowsStore } from '@/stores/flows'
 import { useNodesStore, dataTypeMeta, type DataType, type NodeDefinition, type PortDefinition } from '@/stores/nodes'
-import { useRuntimeStore } from '@/stores/runtime'
 import { areTypesCompatible, getPortType } from '@/utils/connections'
 import { parseEndpoint } from '@/services/fileFormat'
 import { REDACTED_SECRET } from '@/services/connections/redactSecrets'
@@ -213,19 +212,6 @@ export function summarizeValue(v: unknown, depth = 0): unknown {
     return out
   }
   return String(v)
-}
-
-/** One-line state of a node for compact summaries. */
-export function nodeBrief(node: Node): Record<string, unknown> {
-  const data = node.data as Record<string, unknown>
-  const metrics = useRuntimeStore().nodeMetrics.get(node.id)
-  return {
-    id: node.id,
-    type: nodeType(node),
-    label: data.label,
-    ...(CODE_DISABLED_KEY in data ? { codeDisabled: true } : {}),
-    ...(metrics?.lastError ? { error: metrics.lastError } : {}),
-  }
 }
 
 /**

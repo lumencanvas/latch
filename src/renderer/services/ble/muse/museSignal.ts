@@ -13,8 +13,7 @@ import { bqBandpass, type Biquad } from '@/utils/biquad'
 
 /** Muse EEG sample rate (Hz). */
 export const MUSE_FS = 256
-/** EEG samples carried in one BLE notification. */
-export const EEG_SAMPLES_PER_PACKET = 12
+
 /** µV per LSB — 12-bit over a 2 mVpp range. */
 export const EEG_SCALE = 0.48828125
 /** 12-bit mid-scale offset (raw counts are unsigned; subtract to centre on 0 µV). */

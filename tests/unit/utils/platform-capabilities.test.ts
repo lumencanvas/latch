@@ -1,9 +1,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest'
 import {
   getPlatformCapabilities,
-  getCapabilityStatus,
   resolveNodeRequirement,
-  getPlatformTier,
   isIOS,
   isAndroid,
   isMobile,
@@ -48,30 +46,22 @@ function setEnv(opts: {
 
 afterEach(() => vi.unstubAllGlobals())
 
-describe('platform tier detection', () => {
+describe('which kind of device it is', () => {
   it('detects iOS Safari', () => {
     setEnv({ ua: UA.iosSafari, media: true })
     expect(isIOS()).toBe(true)
     expect(isMobile()).toBe(true)
-    expect(getPlatformTier()).toBe('ios-web')
   })
 
   it('detects Android Chrome', () => {
     setEnv({ ua: UA.androidChrome, features: ['gpu', 'bluetooth'], media: true })
     expect(isAndroid()).toBe(true)
     expect(isMobile()).toBe(true)
-    expect(getPlatformTier()).toBe('android-web')
   })
 
   it('detects desktop web', () => {
     setEnv({ ua: UA.desktopChrome, features: ['serial', 'midi', 'bluetooth', 'gpu'], media: true })
     expect(isMobile()).toBe(false)
-    expect(getPlatformTier()).toBe('desktop-web')
-  })
-
-  it('detects Electron', () => {
-    setEnv({ electron: true })
-    expect(getPlatformTier()).toBe('electron')
   })
 })
 
@@ -104,25 +94,6 @@ describe('getPlatformCapabilities matrix', () => {
       mdns: true,
       nativeClaspRouter: true,
     })
-  })
-})
-
-describe('getCapabilityStatus', () => {
-  it('returns available with no reason when the capability is present', () => {
-    setEnv({ ua: UA.desktopChrome, features: ['gpu'], media: true })
-    expect(getCapabilityStatus('webgpu')).toEqual({ available: true })
-  })
-
-  it('explains the gap and suggests an alternative when unavailable', () => {
-    setEnv({ ua: UA.iosSafari, media: true })
-    const midi = getCapabilityStatus('webMidi')
-    expect(midi.available).toBe(false)
-    expect(midi.reason).toBeTruthy()
-    expect(midi.suggestion).toMatch(/CLASP Bridge|desktop/i)
-
-    const gpu = getCapabilityStatus('webgpu')
-    expect(gpu.available).toBe(false)
-    expect(gpu.suggestion).toMatch(/Chromium|Chrome|desktop/i)
   })
 })
 

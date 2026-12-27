@@ -482,5 +482,4 @@ class AudioBufferServiceImpl {
   }
 }
 
-export const audioBufferService = new AudioBufferServiceImpl()
 export { AudioBufferServiceImpl }

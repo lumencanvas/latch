@@ -4,14 +4,12 @@ import {
   colocatedProtocolIds,
   colocatedProtocolTypes,
 } from '@/services/connections/protocolRegistry'
-import {
-  claspConnectionType,
-  websocketConnectionType,
-  mqttConnectionType,
-  oscConnectionType,
-  httpConnectionType,
-  bleConnectionType,
-} from '@/services/connections/adapters'
+import { claspConnectionType } from '@/services/connections/adapters/ClaspAdapter'
+import { websocketConnectionType } from '@/services/connections/adapters/WebSocketAdapter'
+import { mqttConnectionType } from '@/services/connections/adapters/MqttAdapter'
+import { oscConnectionType } from '@/services/connections/adapters/OscAdapter'
+import { httpConnectionType } from '@/services/connections/adapters/HttpAdapter'
+import { bleConnectionType } from '@/services/connections/adapters/BleAdapter'
 import { getConnectionManager } from '@/services/connections'
 import { createConnectionHandle } from '@/services/connections/ConnectionHandle'
 import { aiEndpointConnectionType } from '@/services/connections/adapters/AiEndpointAdapter'

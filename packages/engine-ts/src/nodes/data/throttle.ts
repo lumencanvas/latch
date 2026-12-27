@@ -8,7 +8,7 @@ import declaration from '@/registry/data/throttle/node'
 // a 1-frame trigger pulse was dropped unless it landed exactly on a sample frame, and
 // `lastOutput = now` slipped the real rate up to a frame per period. Now change-driven
 // with leading + trailing edges.
-const throttleState = defineNodeState<{
+export const throttleState = defineNodeState<{
   lastEmit: number
   out: unknown
   lastIn: unknown

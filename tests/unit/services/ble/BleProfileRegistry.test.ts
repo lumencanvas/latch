@@ -12,7 +12,6 @@ import {
   parseCharacteristicValue,
   getServiceName,
   getCharacteristicName,
-  detectDeviceType,
 } from '@/services/ble/BleProfileRegistry'
 
 describe('BleProfileRegistry - getServiceProfile', () => {
@@ -249,50 +248,6 @@ describe('BleProfileRegistry - getCharacteristicName', () => {
   it('should return partial UUID for unknown characteristic', () => {
     const name = getCharacteristicName('12345678-0000-0000-0000-000000000000')
     expect(name).toContain('12345678')
-  })
-})
-
-describe('BleProfileRegistry - detectDeviceType', () => {
-  it('should detect heart rate monitor', () => {
-    const result = detectDeviceType(['180d', 'ffff'])
-
-    expect(result).toBeDefined()
-    expect(result!.type).toBe('180d')
-    expect(result!.name).toBe('Heart Rate')
-    expect(result!.icon).toBe('heart-pulse')
-  })
-
-  it('should detect battery service device', () => {
-    const result = detectDeviceType(['180f'])
-
-    expect(result).toBeDefined()
-    expect(result!.name).toBe('Battery')
-  })
-
-  it('should detect environmental sensor', () => {
-    const result = detectDeviceType(['181a'])
-
-    expect(result).toBeDefined()
-    expect(result!.name).toBe('Environmental Sensing')
-    expect(result!.icon).toBe('thermometer')
-  })
-
-  it('should return null for unknown services', () => {
-    const result = detectDeviceType(['ffff', 'eeee'])
-    expect(result).toBeNull()
-  })
-
-  it('should return null for empty service list', () => {
-    const result = detectDeviceType([])
-    expect(result).toBeNull()
-  })
-
-  it('should return first matched service when multiple known', () => {
-    const result = detectDeviceType(['180d', '180f'])
-
-    expect(result).toBeDefined()
-    // Should match first one found
-    expect(result!.name).toBe('Heart Rate')
   })
 })
 

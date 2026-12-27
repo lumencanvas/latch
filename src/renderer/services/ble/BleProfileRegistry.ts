@@ -515,24 +515,3 @@ export function getCharacteristicName(uuid: string): string {
   const profile = getCharacteristicProfile(uuid)
   return profile?.name || `Characteristic ${uuid.substring(0, 8)}`
 }
-
-/**
- * Detect device type from advertised services
- */
-export function detectDeviceType(serviceUuids: string[]): {
-  type: string
-  name: string
-  icon: string
-} | null {
-  for (const uuid of serviceUuids) {
-    const profile = getServiceProfile(uuid)
-    if (profile) {
-      return {
-        type: profile.shortUuid,
-        name: profile.name,
-        icon: profile.icon,
-      }
-    }
-  }
-  return null
-}

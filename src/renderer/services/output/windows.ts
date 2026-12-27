@@ -342,11 +342,6 @@ if (typeof window !== 'undefined') {
   })
 }
 
-/** Test and browser-check seam: the open window for output `id`. */
-export function _outputWindowFor(id: string): Window | null {
-  return windows.get(id)?.win ?? null
-}
-
 /** Test seam. */
 export function _resetOutputWindows(): void {
   for (const id of [...windows.keys()]) closeEntry(id)

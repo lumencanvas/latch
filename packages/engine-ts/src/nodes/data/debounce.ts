@@ -8,7 +8,7 @@ import declaration from '@/registry/data/debounce/node'
 // node emitted NOTHING, so downstream fell back to its control defaults — it now holds the
 // last settled value; (2) two JSON.stringify calls per frame threw on cyclic values and
 // serialized textures — now a non-throwing structural compare (sameValue).
-const debounceState = defineNodeState<{
+export const debounceState = defineNodeState<{
   pending: unknown
   lastChange: number
   settled: unknown

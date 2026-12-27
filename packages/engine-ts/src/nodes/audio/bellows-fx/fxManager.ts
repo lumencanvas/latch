@@ -177,6 +177,3 @@ export function __resetFxForTest(): void {
 export function __gcFxForTest(valid: Set<string>): void {
   gcFx(valid)
 }
-export function __disposeAllFxForTest(): void {
-  disposeAllFx()
-}

@@ -146,7 +146,6 @@ for (const c of CONTOURS) melodyChain.train([0, 0, ...c, ...c])
 // ── Styles ─────────────────────────────────────────────────────────────────
 
 export type Part = 'kick' | 'snare' | 'hat' | 'clap' | 'bass' | 'chords' | 'lead' | 'arp'
-export const PARTS: Part[] = ['kick', 'snare', 'hat', 'clap', 'bass', 'chords', 'lead', 'arp']
 
 export interface Style {
   id: string

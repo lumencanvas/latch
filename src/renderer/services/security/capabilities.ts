@@ -55,11 +55,6 @@ export function describeCapabilities(manifest: CapabilityManifestLike): Capabili
   }
 }
 
-/** True when the node requests nothing sensitive (no connections / hardware / models). */
-export function hasNoCapabilities(d: CapabilityDisclosure): boolean {
-  return d.connections.length === 0 && d.hardware.length === 0 && d.models.length === 0
-}
-
 /**
  * Human-readable consent lines for a node's declared capabilities — what an install /
  * import dialog renders. Empty when the node requests nothing sensitive.

@@ -13,7 +13,6 @@ import { fxUniformValues, glslUniformDefs } from '@/services/visual/fxUniforms'
 import { getShaderRenderer, hasShaderRenderer } from '../../services/visual/ShaderRenderer'
 import { getThreeShaderRenderer, peekThreeShaderRenderer, type CompiledShaderMaterial } from '@/services/visual/ThreeShaderRenderer'
 
-
 // Keep old renderer for legacy framebuffer cleanup during dispose (only if it was used)
 
 // Re-export for use by other executors (e.g., AI texture conversion)
@@ -418,15 +417,6 @@ export function coerceInputToTexture(
   const w = img?.videoWidth || img?.width || 512
   const h = img?.videoHeight || img?.height || 512
   return { tex, w, h }
-}
-
-export function hexToVec3(hex: string): number[] {
-  const h = hex.replace('#', '')
-  return [
-    parseInt(h.substring(0, 2), 16) / 255,
-    parseInt(h.substring(2, 4), 16) / 255,
-    parseInt(h.substring(4, 6), 16) / 255,
-  ]
 }
 
 /**
@@ -920,7 +910,6 @@ export const textureToDataExecutor: NodeExecutorFn = (ctx: ExecutionContext) => 
 // ============================================================================
 // Image Loader Node
 // ============================================================================
-
 
 // Track pending asset URL resolutions
 export const pendingAssetLoads = new Map<string, Promise<void>>()

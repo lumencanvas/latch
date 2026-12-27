@@ -511,10 +511,3 @@ export function getShaderRenderer(): ShaderRenderer {
   }
   return sharedRenderer
 }
-
-export function disposeShaderRenderer(): void {
-  if (sharedRenderer) {
-    sharedRenderer.dispose()
-    sharedRenderer = null
-  }
-}

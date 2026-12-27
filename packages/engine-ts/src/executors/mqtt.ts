@@ -201,15 +201,8 @@ function matchMqttTopic(pattern: string, topic: string): boolean {
   return patternParts.length === topicParts.length
 }
 
-// The engine drains both stores through its generic lifecycle loop (the
-// `nodeSubscriptions` dispose callback does the full unsubscribe + releaseTopic);
-// the helpers below are thin store-backed wrappers kept for tests + the index re-export.
-
-/** Dispose one MQTT node's subscription (unsubscribe + broker releaseTopic) + cache. */
-export function disposeMqttNode(nodeId: string): void {
-  nodeSubscriptions.delete(nodeId) // dispose callback does the full teardown
-  mqttState.delete(nodeId)
-}
+// The engine drains both stores itself (`nodeSubscriptions`' dispose unsubscribes and releases the
+// topic); these two are for tests.
 
 /** Dispose all MQTT node resources (test/teardown helper). */
 export function disposeAllMqttNodes(): void {

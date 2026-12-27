@@ -114,15 +114,7 @@ export const websocketExecutor: NodeExecutorFn = async (ctx: ExecutionContext) =
   return outputs
 }
 
-// The engine now drains both stores through its generic lifecycle loop (the
-// `nodeListeners` dispose callback unsubscribes); the helpers below are thin
-// store-backed wrappers retained for tests and the index barrel re-export.
-
-/** Dispose one WebSocket node's listener (unsubscribe) + message cache. */
-export function disposeWebSocketNode(nodeId: string): void {
-  nodeListeners.delete(nodeId) // dispose callback unsubscribes
-  wsState.delete(nodeId)
-}
+// The engine drains both stores itself (`nodeListeners`' dispose unsubscribes); these two are for tests.
 
 /** Dispose all WebSocket node resources (test/teardown helper). */
 export function disposeAllWebSocketNodes(): void {

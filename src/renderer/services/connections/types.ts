@@ -178,17 +178,6 @@ export interface HttpConnectionConfig extends BaseConnectionConfig {
   templates?: HttpEndpointTemplate[]
 }
 
-/** Union of all connection config types */
-export type ConnectionConfig =
-  | ClaspConnectionConfig
-  | WebSocketConnectionConfig
-  | MqttConnectionConfig
-  | OscConnectionConfig
-  | MidiConnectionConfig
-  | SerialConnectionConfig
-  | BleConnectionConfig
-  | HttpConnectionConfig
-
 // ============================================================================
 // Connection Type Definition (for registration)
 // ============================================================================
@@ -235,9 +224,6 @@ export interface ConnectionAdapterEvents {
   'message': { topic?: string; data: unknown }
   'error': Error
 }
-
-export type ConnectionAdapterEventHandler<K extends keyof ConnectionAdapterEvents> =
-  (event: ConnectionAdapterEvents[K]) => void
 
 /**
  * Runtime adapter interface - implemented by each protocol
@@ -362,18 +348,6 @@ export interface IConnectionManager {
 }
 
 // ============================================================================
-// Serialization Format
-// ============================================================================
-
-/**
- * Format for persisting connections in flow files
- */
-export interface ConnectionsSerializationData {
-  version: string
-  connections: BaseConnectionConfig[]
-}
-
-// ============================================================================
 // Node Integration Types
 // ============================================================================
 
@@ -427,94 +401,4 @@ export interface SendOptions {
   retain?: boolean
   /** Additional protocol-specific options */
   [key: string]: unknown
-}
-
-// ============================================================================
-// Validation Types
-// ============================================================================
-
-/**
- * Result of validating a node's connections
- */
-export interface ConnectionValidationResult {
-  /** Whether the node passed validation */
-  valid: boolean
-  /** Validation errors (blocking issues) */
-  errors: ConnectionValidationError[]
-  /** Validation warnings (non-blocking issues) */
-  warnings: ConnectionValidationWarning[]
-}
-
-/**
- * A validation error for a connection
- */
-export interface ConnectionValidationError {
-  /** The node ID with the error */
-  nodeId: string
-  /** The connection requirement that failed */
-  requirement: NodeConnectionRequirement
-  /** Error message */
-  message: string
-  /** Error code for programmatic handling */
-  code: 'MISSING_CONNECTION' | 'DISCONNECTED' | 'ERROR_STATE' | 'INVALID_CONFIG'
-}
-
-/**
- * A validation warning for a connection
- */
-export interface ConnectionValidationWarning {
-  /** The node ID with the warning */
-  nodeId: string
-  /** Warning message */
-  message: string
-  /** Warning code */
-  code: 'RECONNECTING' | 'UNSTABLE' | 'LEGACY_CREDENTIALS'
-}
-
-// ============================================================================
-// Credential Types
-// ============================================================================
-
-/**
- * Credential field definition
- */
-export interface CredentialFieldDefinition {
-  /** Field ID (e.g., "password", "apiKey") */
-  id: string
-  /** Field label */
-  label: string
-  /** Field type */
-  type: 'password' | 'token' | 'certificate'
-  /** Whether this field is required */
-  required?: boolean
-}
-
-/**
- * Credential metadata (stored in connection config, not the actual secret)
- */
-export interface CredentialMetadata {
-  /** Whether credentials exist for this connection */
-  hasCredentials: boolean
-  /** Which credential fields are configured */
-  configuredFields: string[]
-  /** Last updated timestamp */
-  lastUpdated?: Date
-}
-
-// ============================================================================
-// Custom Connection Type Registration
-// ============================================================================
-
-/**
- * Context provided to custom nodes for registering connection types
- */
-export interface ConnectionRegistrationContext {
-  /** Register a custom connection type */
-  registerType: <TConfig extends BaseConnectionConfig>(
-    definition: ConnectionTypeDefinition<TConfig>
-  ) => void
-  /** Unregister a custom connection type */
-  unregisterType: (typeId: string) => void
-  /** Check if a type is already registered */
-  hasType: (typeId: string) => boolean
 }

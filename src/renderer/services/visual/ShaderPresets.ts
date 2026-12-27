@@ -695,10 +695,6 @@ export function getPresetById(id: string): ShaderPreset | undefined {
   return SHADER_PRESETS.find(p => p.id === id) ?? FX_PRESETS.find(p => p.id === id)
 }
 
-export function getPresetsByCategory(category: ShaderPreset['category']): ShaderPreset[] {
-  return SHADER_PRESETS.filter(p => p.category === category)
-}
-
 /**
  * Inject uniform declarations into GLSL code
  * This prepends uniform declarations at the start of the code so that

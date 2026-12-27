@@ -378,8 +378,7 @@ class ConnectionManagerImpl implements IConnectionManager {
   exportConnections(): BaseConnectionConfig[] {
     // Persistence needs the REAL secrets (the flow round-trips them on load), so this returns
     // raw configs — unlike the redacted public getConnections(). Honest at-rest limit: a
-    // browser can't encrypt the flow-embedded secret (redactSecrets.ts). Electron could route
-    // these through the safeStorage-backed CredentialStore — a documented follow-on.
+    // browser can't encrypt the flow-embedded secret (redactSecrets.ts).
     return Array.from(this.#connections.values()).map((c) => ({ ...c }))
   }
 

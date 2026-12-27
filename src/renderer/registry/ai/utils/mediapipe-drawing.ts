@@ -532,46 +532,6 @@ export function hexToRgba(hex: string, alpha: number): string {
 }
 
 /**
- * Draw mesh triangles (wireframe)
- */
-export function drawMeshTriangles(
-  ctx: CanvasRenderingContext2D,
-  landmarks: Landmark[],
-  triangles: [number, number, number][],
-  width: number,
-  height: number,
-  options: DrawOptions = {}
-): void {
-  const {
-    color = '#00ff00',
-    lineWidth = 0.5,
-    alpha = 0.6,
-  } = options
-
-  ctx.save()
-  ctx.globalAlpha = alpha
-  ctx.strokeStyle = color
-  ctx.lineWidth = lineWidth
-
-  for (const [a, b, c] of triangles) {
-    const p1 = landmarks[a]
-    const p2 = landmarks[b]
-    const p3 = landmarks[c]
-
-    if (!p1 || !p2 || !p3) continue
-
-    ctx.beginPath()
-    ctx.moveTo(p1.x * width, p1.y * height)
-    ctx.lineTo(p2.x * width, p2.y * height)
-    ctx.lineTo(p3.x * width, p3.y * height)
-    ctx.closePath()
-    ctx.stroke()
-  }
-
-  ctx.restore()
-}
-
-/**
  * Draw filled mesh triangles with optional wireframe
  */
 export function drawFilledMesh(

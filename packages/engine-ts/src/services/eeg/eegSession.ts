@@ -33,8 +33,6 @@ export const BAND_SETS: Record<string, Band[]> = {
   'motor': [{ lo: 8, hi: 12 }, { lo: 12, hi: 16 }, { lo: 16, hi: 24 }, { lo: 24, hi: 30 }],
 }
 
-export const MIN_TAKE_SEC = 2
-
 /** The most windows Train uses: past it they are spread out (overlapping windows add little). */
 export const MAX_WINDOWS = 400
 

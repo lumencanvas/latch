@@ -32,7 +32,6 @@ interface TransportSpec {
 
 const ISSC = '49535343-fe7d-4ae5-8fa9-9fafd205e455'
 const NUS = '6e400001-b5a3-f393-e0a9-e50e24dcca9e'
-export { PRINTER_SERVICES } from '@/services/ble/escpos/printerProtocols'
 
 /** In the order they're tried: the vendor-specific services first, generic serial bridges last. */
 export const PRINTER_TRANSPORTS: TransportSpec[] = [

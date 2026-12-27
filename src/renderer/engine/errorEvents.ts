@@ -23,7 +23,6 @@ export interface NodeErrorEvent {
 export interface CurrentError { message: string; node: string; type: string }
 
 const current = new Map<string, CurrentError>()
-const listeners = new Set<(e: NodeErrorEvent) => void>()
 /** Recent events, oldest first, for readers that poll (Catch Errors). */
 const recent: NodeErrorEvent[] = []
 const MAX_RECENT = 200
@@ -50,24 +49,12 @@ export function reportNodeError(nodeId: string, message: string | null, info: Er
   const e: NodeErrorEvent = { seq: ++seq, nodeId, node, type, message, previous, at: Date.now() }
   recent.push(e)
   if (recent.length > MAX_RECENT) recent.splice(0, recent.length - MAX_RECENT)
-  for (const fn of listeners) {
-    try { fn(e) } catch (err) { console.warn('[errorEvents] listener failed', err) }
-  }
-}
-
-export function onNodeErrorChange(fn: (e: NodeErrorEvent) => void): () => void {
-  listeners.add(fn)
-  return () => listeners.delete(fn)
 }
 
 /** Events after `afterSeq` (still in the recent window). */
 export function errorEventsSince(afterSeq: number): NodeErrorEvent[] {
   if (!recent.length || recent[recent.length - 1].seq <= afterSeq) return []
   return recent.filter((e) => e.seq > afterSeq)
-}
-
-export function latestErrorSeq(): number {
-  return seq
 }
 
 /** The last event before this run began (Play): readers start here, so a node that errors in the

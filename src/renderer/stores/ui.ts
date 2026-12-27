@@ -1,8 +1,5 @@
 import { defineStore } from 'pinia'
 import type { SnippetStep, SnippetStepsTracking } from '@/utils/snippetSteps'
-// The Control Panel's types, from their old home.
-export type { ExposedControl } from './controlPanel'
-export type { ControlLayout } from '@/utils/controlPanelLayout'
 
 export type Theme = 'light' | 'dark' | 'system'
 export type ViewMode = 'editor' | 'controlPanel'
@@ -135,7 +132,6 @@ interface UIState {
   /** Kiosk mode (desktop, 1.13.0): the output alone, no panel, no hints. Not saved. */
   kiosk: boolean
 
-
   // Transient toast notifications
   notifications: AppNotification[]
 }
@@ -208,7 +204,6 @@ export const useUIStore = defineStore('ui', {
     viewMode: 'editor',
     performOutputId: null,
     kiosk: false,
-
 
     // Notifications
     notifications: [],

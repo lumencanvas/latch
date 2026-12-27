@@ -25,10 +25,6 @@ export function safeSceneValues(values: Scene['values']): Scene['values'] {
   return filter(values)
 }
 
-export function listScenes(): readonly Scene[] {
-  return source()
-}
-
 /** A scene by name, or by number (0 = the first). */
 export function findScene(ref: unknown): Scene | undefined {
   const scenes = source()

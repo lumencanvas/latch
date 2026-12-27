@@ -115,20 +115,3 @@ export function compileExecutor(code: string, nodeId: string): NodeExecutorFn {
     )
   }
 }
-
-/**
- * Validates that executor code is syntactically correct without executing it.
- * Returns true if valid, throws CompilationError if not.
- */
-export function validateExecutorSyntax(code: string): boolean {
-  try {
-    // Just check if the code can be parsed
-    new Function(code.replace(/export\s+default\s+/, 'return '))
-    return true
-  } catch (error) {
-    throw new CompilationError(
-      `Syntax error in executor code: ${error instanceof Error ? error.message : String(error)}`,
-      error instanceof Error ? error : undefined
-    )
-  }
-}

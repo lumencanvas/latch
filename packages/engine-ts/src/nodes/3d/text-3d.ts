@@ -110,11 +110,4 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   return out
 }
 
-/** Test-only: forget loaded fonts. */
-export function __resetText3DForTest(): void {
-  fonts.clear()
-  failedAt.clear()
-  loading.clear()
-}
-
 export default defineNode({ ...declaration, executor })

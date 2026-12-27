@@ -13,6 +13,9 @@ import { smoothState } from '@latch/engine-ts/nodes/math/smooth'
 import { gateLastValue } from '@latch/engine-ts/executors/logic'
 import { startFiredNodes, intervalState, delayState, timerState, metronomeState, stepSequencerState } from '@latch/engine-ts/executors/timing'
 import { consolePrevValues, monitorLastValue, scopeAnalyzers, eqAnalyzers } from '@latch/engine-ts/executors/debug'
+import { changedPrev } from '@latch/engine-ts/nodes/logic/changed'
+import { debounceState } from '@latch/engine-ts/nodes/data/debounce'
+import { throttleState } from '@latch/engine-ts/nodes/data/throttle'
 import { vectorMemoryStores } from '@latch/engine-ts/executors/rag'
 import { llmTriggerPrev, llmPrevStatus } from '@latch/engine-ts/executors/webllm'
 import { springState } from '@latch/engine-ts/executors/spring'
@@ -20,11 +23,8 @@ import { signalState, tapState } from '@latch/engine-ts/executors/signal'
 import { gamepadState } from '@latch/engine-ts/executors/gamepad'
 import { sendPrevValues, activeReceiveNodes } from '@latch/engine-ts/executors/messaging'
 import {
-  changedPrevValue,
   sampleHoldValue,
   latchState,
-  debounceState,
-  throttleState,
 } from '@latch/engine-ts/executors/utility'
 import { wsState, nodeListeners } from '@latch/engine-ts/executors/websocket'
 import { mqttState, nodeSubscriptions } from '@latch/engine-ts/executors/mqtt'
@@ -64,7 +64,7 @@ const CONVERTED_STORES: Array<{ name: string; store: SeedableStore }> = [
   { name: 'gamepad', store: gamepadState as unknown as SeedableStore },
   { name: 'send', store: sendPrevValues as unknown as SeedableStore },
   { name: 'activeReceive', store: activeReceiveNodes as unknown as SeedableStore },
-  { name: 'changed', store: changedPrevValue as unknown as SeedableStore },
+  { name: 'changed', store: changedPrev as unknown as SeedableStore },
   { name: 'sampleHold', store: sampleHoldValue as unknown as SeedableStore },
   { name: 'latch', store: latchState as unknown as SeedableStore },
   { name: 'debounce', store: debounceState as unknown as SeedableStore },

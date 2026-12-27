@@ -9,9 +9,6 @@
  * AudioContext / Tone.js.
  */
 
-/** AudioContext states, including iOS Safari's non-standard `interrupted`. */
-export type ExtendedAudioState = 'suspended' | 'running' | 'closed' | 'interrupted'
-
 /** Minimal context surface we need — a raw AudioContext or Tone's context. */
 export interface ResumableContext {
   readonly state: string
@@ -21,11 +18,6 @@ export interface ResumableContext {
 /** Whether the context is stopped in a way only a user gesture can clear. */
 export function needsUserGesture(state: string): boolean {
   return state === 'suspended' || state === 'interrupted'
-}
-
-/** Whether the context is actively producing audio. */
-export function isAudioRunning(state: string): boolean {
-  return state === 'running'
 }
 
 /**

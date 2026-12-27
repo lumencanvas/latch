@@ -7,7 +7,7 @@ import declaration from '@/registry/logic/changed/node'
 // Co-located (was utility.ts changedExecutor): the per-frame JSON.stringify compare threw on
 // cyclic values and serialized textures every frame; sameValue never throws and treats
 // NaN === NaN (a NaN-holding source no longer reads as "changed" every frame).
-const changedPrev = defineNodeState<{ value: unknown }>({ label: 'changed' })
+export const changedPrev = defineNodeState<{ value: unknown }>({ label: 'changed' })
 
 const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   const value = ctx.inputs.get('value')

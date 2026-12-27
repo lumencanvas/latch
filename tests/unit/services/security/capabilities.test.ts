@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest'
 import {
   describeCapabilities,
   formatCapabilityConsent,
-  hasNoCapabilities,
 } from '@/services/security/capabilities'
 
 /**
@@ -22,8 +21,7 @@ describe('capability disclosure', () => {
   })
 
   it('treats an empty/undeclared manifest as no capabilities', () => {
-    const d = describeCapabilities({})
-    expect(hasNoCapabilities(d)).toBe(true)
+    expect(describeCapabilities({})).toEqual({ connections: [], hardware: [], models: [] })
     expect(formatCapabilityConsent({})).toEqual([])
   })
 

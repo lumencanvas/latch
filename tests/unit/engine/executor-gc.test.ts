@@ -19,7 +19,7 @@ const gcTimingState = (ids: Set<string>) => timingStores.forEach((s) => s.gc(ids
 const disposeAllDebugState = () => debugStores.forEach((s) => s.disposeAll())
 const gcDebugState = (ids: Set<string>) => debugStores.forEach((s) => s.gc(ids))
 import { gcClaspState } from '@latch/engine-ts/executors/clasp'
-import { changedExecutor, changedPrevValue } from '@latch/engine-ts/executors/utility'
+
 import { springExecutor, springState } from '@latch/engine-ts/executors/spring'
 import { sendExecutor, gcMessagingState, disposeAllMessagingState } from '@latch/engine-ts/executors/messaging'
 import { messageBus } from '@latch/engine-ts/services/messaging/MessageBus'
@@ -101,26 +101,6 @@ describe('gcDebugState', () => {
 describe('gcClaspState', () => {
   it('is callable and does not throw when there is no state', () => {
     expect(() => gcClaspState(new Set(['x']))).not.toThrow()
-  })
-})
-
-describe('changed state gc (defineNodeState)', () => {
-  beforeEach(() => changedPrevValue.disposeAll())
-
-  it('drops change-tracking state for removed nodes but keeps valid ones', () => {
-    // Seed prev-value for both nodes (first call always reports changed).
-    changedExecutor(ctx('keep', { value: 5 }))
-    changedExecutor(ctx('drop', { value: 5 }))
-    // Same value again → unchanged (state retained).
-    expect((changedExecutor(ctx('keep', { value: 5 })) as Map<string, unknown>).get('changed')).toBe(0)
-    expect((changedExecutor(ctx('drop', { value: 5 })) as Map<string, unknown>).get('changed')).toBe(0)
-
-    changedPrevValue.gc(new Set(['keep'])) // 'drop' removed
-
-    // 'drop' lost its prev → the same value now reads as changed again.
-    expect((changedExecutor(ctx('drop', { value: 5 })) as Map<string, unknown>).get('changed')).toBe(1)
-    // 'keep' retained its prev → still unchanged.
-    expect((changedExecutor(ctx('keep', { value: 5 })) as Map<string, unknown>).get('changed')).toBe(0)
   })
 })
 
