@@ -385,6 +385,7 @@ Reports where this device is while the flow plays. The browser asks permission t
 | **Icon** | `map-pin` |
 | **Version** | 1.0.0 |
 | **Platforms** | web |
+| **Requires** | `geolocation` |
 | **Tags** | location, gps, geolocation, latitude, longitude, map, where, position, place |
 
 ### Inputs
@@ -599,6 +600,7 @@ Reads the motion sensors of a phone or tablet: tilt, compass heading, accelerati
 | **Icon** | `smartphone` |
 | **Version** | 1.0.0 |
 | **Platforms** | web |
+| **Requires** | `deviceMotion` |
 | **Tags** | motion, accelerometer, gyroscope, tilt, orientation, compass, shake, phone, accelerometer chop, mobile |
 
 ### Inputs
@@ -649,6 +651,7 @@ Brings a screen, an app window or a browser tab into the flow as live video. Cli
 | **Version** | 1.0.0 |
 | **Platforms** | web, electron |
 | **Also listed in** | [visual](./visual.md) |
+| **Requires** | `screenCapture` |
 | **Tags** | screen, capture, share, window, tab, desktop, screen grab top, screencapture, jit.desktop, record |
 
 ### Inputs

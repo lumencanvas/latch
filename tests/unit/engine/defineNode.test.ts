@@ -66,6 +66,15 @@ describe('defineNode model derivation (A2)', () => {
     expect(spec.definition).toBe(def) // strict no-op for the non-AI library
   })
 
+  it("puts a face, needs and connections declared beside the definition on it, where they're read", () => {
+    const component = { template: '<i />' }
+    const spec = defineNode({ definition: def, executor: () => new Map(), component, requires: ['geolocation'] })
+    expect(spec.definition).toMatchObject({ component, requires: ['geolocation'] })
+    expect(def).not.toHaveProperty('requires') // the author's own object is left alone
+    const own = defineNode({ definition: { ...def, requires: ['serial'] }, executor: () => new Map(), requires: ['geolocation'] })
+    expect(own.definition.requires).toEqual(['serial'])
+  })
+
   it('does not duplicate outputs the author already declares', () => {
     const withPorts: NodeDefinition = {
       ...def,
