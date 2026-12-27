@@ -282,7 +282,7 @@ serves all three uses, so there is one format to keep and one way to test it.
 | 4. `latch` in the app | A build per OS in the app's Resources, with the runtimes it opens (ONNX Runtime, MediaPipe, FFmpeg, the emulator's cores) | Built for a Mac with Apple Silicon (207 MB) and checked in a packaged app; `player.yml` builds the others |
 | 5. **Kiosk on `latch`** | The kiosk's own screen, exit chord and watchdog, over slice 2's beat | Built 2026-12-27: a setting, off by default; checked in a packaged app |
 | 6. **Export standalone** | A copy of `latch` with the show beside it, per OS; only what the flow uses | Built 2026-12-27: `latch export`, and **Export App…** on a flow's tab for the system it runs on. Other systems from the app wait for releases that carry their players |
-| 7. Release | Signing with the camera, microphone and location strings; permanent homes for the MediaPipe, FFmpeg and emulator builds before the CI artifacts expire (2027-03-21) | |
+| 7. Release | Signing with the camera, microphone and location strings; permanent homes for the MediaPipe, FFmpeg and emulator builds before the CI artifacts expire (2027-03-21) | The strings are in. The page's own runtimes and models are in the app (`scripts/pinnedFiles.ts`). Left: library validation for a signed player, and the homes, which are a public release and his to approve |
 
 What the slices settle:
 
@@ -295,13 +295,9 @@ What the slices settle:
 
 ### Alongside: not blocked by the phases
 
-- **Docs site** at latch.design/docs:
-  - VitePress, built into the Netlify deploy;
-  - *Using LATCH* and *Building on LATCH*;
-  - the node reference generated, with "runs in Rust" badges from `browser-types.json`;
-  - `npm run docs:shots` for screenshots.
-
-  The first pages are getting started, the editor and the Control Panel.
+- **Docs site** at latch.design/docs: built 2026-12-27 (VitePress over `docs/`, in `build:web`). It has no
+  "runs in Rust" badges, since every node does. Its pictures are made by hand: `docs:shots` is worth having
+  once the UI settles.
 - **Phone remote** on relay.clasp.to: a scoped token per session, the QR code on the Control
   Panel. CLASP 4.4/5.0 is in.
 - **Repo diet:**
@@ -311,6 +307,7 @@ What the slices settle:
   - `docs/agents` archived older than a month.
   - the first download: Monaco, over 1 MB of it, loads when a code editor opens since #55. What's left to
     look at: the node definitions with their help text, and three.js.
+  - 55 MB of ONNX Runtime that nothing loaded is out of both builds, and the desktop page is minified.
 - **Structure:**
   - inject the stores into the engine, and move `NodeDefinition` to `engine/types.ts`;
   - split the big Vue files;

@@ -6,6 +6,30 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-27 (night): a docs site, a wire-loss fix, and a desktop app with everything in it (branch `rust-rework`)
+
+- **The docs are a site**, for latch.design/docs: VitePress over `docs/`, built by `npm run build:web`.
+  Guides for getting started, the editor, the Control Panel, sharing and how it runs are new, with
+  pictures. `docs/agents/` isn't on it. `tests/unit/docs/links.test.ts` checks every link and heading.
+- **Switching tabs could delete a flow's wires**, and autosave kept that (#56, merged to `main`). Vue Flow
+  writes its own objects into the flow it shows and reuses one it holds for the same id, so flows whose
+  wires share ids (`e1`, `e2`, as language models write them) rewrote each other. `useOwnElements` gives a
+  flow its own copies as it leaves the canvas. Anything else that keeps `flow.nodes` or `flow.edges` of a
+  flow off the canvas has the same trap.
+- **The desktop app comes with its runtimes and MediaPipe's models** (`scripts/pinnedFiles.ts`): named by
+  hash beside the page, read first by `pinnedFetch`, checked as a download is. A browser still fetches each
+  on first use. `LATCH_OFFLINE=1` builds from what's on disk. Kokoro stays opt-in and isn't in it.
+- **Both builds carried 55 MB nobody loaded** (ONNX Runtime's binaries, copied out by the bundler), and the
+  desktop page wasn't minified. Fixed here, and on `main` as #57.
+- **The player builds on Linux and both Macs.** Windows got further: its C++ library wants clang 22, so the
+  voice engine's glue does without it.
+- `npm run typecheck` covers the build configs and `scripts/*.ts` too.
+- **Checked:** the built desktop app with every outside host unreachable: Sentiment, Audio to MIDI and both
+  MediaPipe vision nodes ran from its own copies. The docs site in Chrome, both themes, desktop width.
+- **Not checked:** FFmpeg and the Emulator from the app's own copies (this Mac has no copy to build from, so
+  CI's builds are the first with them); the docs site on Netlify or at phone width; a packaged app since the
+  page is minified.
+
 ## 2026-12-27: kiosks play natively, and a flow exports as an app (branch `rust-rework`)
 
 Phase 3's slices 5 and 6. The plan's table has the state of each.
