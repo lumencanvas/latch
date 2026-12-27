@@ -112,6 +112,9 @@ initializeNodeRegistry()
 const uninstallAgentTools = installAgentTools({ execution: executionControls })
 onUnmounted(uninstallAgentTools)
 
+// A node to add or an example to open, asked for from the Control Panel: only the editor can.
+watch(() => uiStore.editorAsks, () => { if (route.name !== 'editor') void router.push({ name: 'editor' }) })
+
 const isInitialized = ref(false)
 const isRouterReady = ref(false)
 

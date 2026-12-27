@@ -16,14 +16,12 @@ import { useBindingsStore } from '@/stores/bindings'
 import ControlBindMenu from '@/components/controls/ControlBindMenu.vue'
 
 const h = vi.hoisted(() => ({
-  push: vi.fn(),
   unsub: vi.fn(),
   detach: vi.fn(),
   subscribe: vi.fn(),
   attach: vi.fn(),
   draw: vi.fn(),
 }))
-vi.mock('vue-router', () => ({ useRouter: () => ({ push: h.push }) }))
 vi.mock('@/services/output/surface', () => ({
   drawOutputSurface: h.draw,
   peekOutputSurface: () => undefined,
@@ -385,8 +383,7 @@ describe('perform mode in the editor', () => {
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
     await flushPromises()
     expect(ui.performOutputId).toBeNull()
-    expect(ui.viewMode).toBe('editor')
-    expect(h.push).toHaveBeenCalledWith({ name: 'editor' })
+    expect(ui.editorAsks).toBe(1)
   })
 
   it('closing the panel any other way ends perform mode and lets go of the output', async () => {

@@ -18,6 +18,7 @@ const say = vi.fn()
 const addEdges = vi.fn()
 const setCenter = vi.fn()
 const selected = ref<{ id: string }[]>([])
+const shown = ref(true)
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -29,12 +30,13 @@ beforeEach(() => {
   flows.createFlow('T')
   does = {}
   selected.value = []
+  shown.value = true
   const hook = (name: string) => (fn: (e: unknown) => void) => { does[name] = fn }
   scope = effectScope()
   events = scope.run(() => useCanvasEvents({
     addEdges, setCenter, getSelectedNodes: selected, viewport: ref({ x: 0, y: 0, zoom: 0.5 }),
     onConnect: hook('connect'), onNodeDragStart: hook('dragStart'), onNodeDragStop: hook('dragStop'), onPaneClick: hook('paneClick'), onNodeClick: hook('click'), onNodeDoubleClick: hook('doubleClick'),
-  } as never, say))!
+  } as never, say, () => shown.value))!
 })
 afterEach(() => scope.stop())
 
@@ -124,5 +126,22 @@ describe('changing the flow', () => {
     does.doubleClick({ node: { data: { nodeType: 'subflow', subflowId: sub.id } } })
     expect(flows.activeFlow!.name).toBe('Sub')
     expect(ui.selectedNodes).toEqual([])
+  })
+})
+
+describe('a node asked for from elsewhere', () => {
+  it('is selected and shown, each time, once the canvas is on screen', async () => {
+    const n = flows.addNode('constant', { x: 500, y: 300 })!
+    shown.value = false
+    ui.requestFocusNode(n.id)
+    await nextTick()
+    expect(setCenter).not.toHaveBeenCalled()
+    shown.value = true
+    await nextTick()
+    expect(ui.selectedNodes).toEqual([n.id])
+    expect(setCenter).toHaveBeenCalledWith(600, 360, { zoom: 0.8, duration: 300 })
+    ui.requestFocusNode(n.id)
+    await nextTick()
+    expect(setCenter).toHaveBeenCalledTimes(2)
   })
 })

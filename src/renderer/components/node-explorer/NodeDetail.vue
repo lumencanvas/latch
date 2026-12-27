@@ -1,252 +1,146 @@
 <script setup lang="ts">
-import { computed, ref, onMounted, watch, nextTick } from 'vue'
-import { ArrowLeft } from '@lucide/vue'
-import { categoryMeta, dataTypeMeta, type NodeDefinition, useNodesStore } from '@/stores/nodes'
+/** One node: what it does, its ports and controls, tips, what goes with it, and the examples that have it. */
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { ArrowLeft, Plus } from '@lucide/vue'
 import { flowSnippets } from '@/data/flow-snippets'
+import { categoryMeta, dataTypeMeta, useNodesStore, type DataType, type NodeDefinition } from '@/stores/nodes'
+import ExampleCard from './ExampleCard.vue'
 
-const props = defineProps<{
-  definition: NodeDefinition
-}>()
-
+const props = defineProps<{ definition: NodeDefinition }>()
 const emit = defineEmits<{
   back: []
-  addToFlow: [nodeId: string]
-  insertSnippet: [snippetId: string]
-  navigateTo: [nodeId: string]
+  add: []
+  openNode: [nodeType: string]
+  insertExample: [id: string]
+  openExample: [id: string]
 }>()
 
-const nodesStore = useNodesStore()
+const nodeTypes = useNodesStore()
+const categoryOf = (n: NodeDefinition) => categoryMeta[n.category]
 
-const color = computed(() => categoryMeta[props.definition.category]?.color ?? '#6B7280')
-const categoryLabel = computed(() => categoryMeta[props.definition.category]?.label ?? props.definition.category)
-
-function getTypeColor(type: string): string {
-  return dataTypeMeta[type as keyof typeof dataTypeMeta]?.color ?? 'var(--color-neutral-400)'
-}
-
-function getTypeName(type: string): string {
-  return dataTypeMeta[type as keyof typeof dataTypeMeta]?.label ?? type
-}
-
-const relatedSnippets = computed(() => {
-  return flowSnippets.filter(s => s.relatedNodes.includes(props.definition.id))
+const portsOf = (ports: NodeDefinition['inputs']) => ports.map((p) => {
+  const meta = dataTypeMeta[p.type as DataType]
+  return { id: p.id, label: p.label, type: meta?.label ?? p.type, color: meta?.color ?? 'var(--color-neutral-400)' }
 })
+const parts = computed(() => [
+  { title: 'Inputs', rows: portsOf(props.definition.inputs) },
+  { title: 'Outputs', rows: portsOf(props.definition.outputs) },
+  { title: 'Controls', rows: props.definition.controls.map((c) => ({ id: c.id, label: c.label, type: c.type, color: undefined })) },
+].filter((p) => p.rows.length))
 
-const pairsWithNodes = computed(() => {
-  if (!props.definition.info?.pairsWith) return []
-  return props.definition.info.pairsWith
-    .map(id => nodesStore.getDefinition(id))
-    .filter((d): d is NodeDefinition => d !== undefined)
+const pairsWith = computed(() => (props.definition.info?.pairsWith ?? []).map((id) => nodeTypes.getDefinition(id)).filter((d) => d !== undefined))
+const examples = computed(() => flowSnippets.filter((s) => s.relatedNodes.includes(props.definition.id)))
+
+/** The keyboard, and a screen reader, go to the node's name when it opens (WCAG 2.4.3). */
+const heading = ref<HTMLElement | null>(null)
+onMounted(() => heading.value?.focus())
+watch(() => props.definition.id, async () => {
+  await nextTick()
+  heading.value?.focus()
 })
-
-// Manage focus when the grid swaps to this detail view (WCAG 2.4.3). Move focus
-// to the node-name heading so a screen reader announces which node opened; it is
-// tabindex="-1" (programmatic focus only, no visible ring). Re-run when the
-// displayed node changes via an in-detail "navigate to" so focus is never lost
-// to <body>.
-const headingRef = ref<HTMLElement | null>(null)
-function focusHeading() {
-  headingRef.value?.focus()
-}
-onMounted(focusHeading)
-watch(() => props.definition.id, () => nextTick(focusHeading))
 </script>
 
 <template>
-  <div class="node-detail">
-    <div class="detail-header">
+  <article class="node-detail">
+    <header>
       <button
-        class="back-btn"
+        type="button"
+        class="btn btn-sm btn-ghost"
         @click="emit('back')"
       >
-        <ArrowLeft :size="14" />
-        <span>Back</span>
+        <ArrowLeft />
+        Back
       </button>
       <span
-        class="detail-category"
-        :style="{ color }"
-      >{{ categoryLabel }}</span>
-    </div>
+        class="category"
+        :style="{ color: categoryOf(definition)?.color }"
+      >{{ categoryOf(definition)?.label ?? definition.category }}</span>
+      <button
+        type="button"
+        class="btn btn-sm btn-primary"
+        @click="emit('add')"
+      >
+        <Plus />
+        Add to flow
+      </button>
+    </header>
 
     <h2
-      ref="headingRef"
-      class="detail-name"
+      ref="heading"
       tabindex="-1"
     >
       {{ definition.name }}
     </h2>
+    <p>{{ definition.info?.overview || definition.description }}</p>
 
-    <p
-      v-if="definition.info?.overview"
-      class="detail-overview"
+    <section
+      v-for="part in parts"
+      :key="part.title"
     >
-      {{ definition.info.overview }}
-    </p>
-    <p
-      v-else
-      class="detail-overview"
-    >
-      {{ definition.description }}
-    </p>
-
-    <!-- Inputs -->
-    <div
-      v-if="definition.inputs.length > 0"
-      class="detail-section"
-    >
-      <h3 class="section-title">
-        INPUTS
-      </h3>
-      <div class="port-list">
-        <div
-          v-for="input in definition.inputs"
-          :key="input.id"
-          class="port-item"
-        >
-          <span
-            class="port-dot"
-            :style="{ background: getTypeColor(input.type) }"
-          />
-          <span class="port-name">{{ input.label }}</span>
-          <span
-            class="port-type"
-            :style="{ color: getTypeColor(input.type) }"
-          >{{ getTypeName(input.type) }}</span>
-        </div>
-      </div>
-    </div>
-
-    <!-- Outputs -->
-    <div
-      v-if="definition.outputs.length > 0"
-      class="detail-section"
-    >
-      <h3 class="section-title">
-        OUTPUTS
-      </h3>
-      <div class="port-list">
-        <div
-          v-for="output in definition.outputs"
-          :key="output.id"
-          class="port-item"
-        >
-          <span
-            class="port-dot"
-            :style="{ background: getTypeColor(output.type) }"
-          />
-          <span class="port-name">{{ output.label }}</span>
-          <span
-            class="port-type"
-            :style="{ color: getTypeColor(output.type) }"
-          >{{ getTypeName(output.type) }}</span>
-        </div>
-      </div>
-    </div>
-
-    <!-- Controls -->
-    <div
-      v-if="definition.controls.length > 0"
-      class="detail-section"
-    >
-      <h3 class="section-title">
-        CONTROLS
-      </h3>
-      <div class="port-list">
-        <div
-          v-for="control in definition.controls"
-          :key="control.id"
-          class="port-item"
-        >
-          <span
-            class="port-dot"
-            style="background: var(--color-neutral-400)"
-          />
-          <span class="port-name">{{ control.label }}</span>
-          <span class="port-type">{{ control.type }}</span>
-        </div>
-      </div>
-    </div>
-
-    <!-- Tips -->
-    <div
-      v-if="definition.info?.tips && definition.info.tips.length > 0"
-      class="detail-section"
-    >
-      <h3 class="section-title">
-        TIPS
-      </h3>
-      <ul class="tips-list">
+      <h3>{{ part.title }}</h3>
+      <ul class="rows">
         <li
-          v-for="(tip, i) in definition.info.tips"
-          :key="i"
+          v-for="row in part.rows"
+          :key="row.id"
+        >
+          <span
+            class="dot"
+            :style="{ background: row.color }"
+          />
+          <span class="row-name">{{ row.label }}</span>
+          <span
+            class="row-type"
+            :style="{ color: row.color }"
+          >{{ row.type }}</span>
+        </li>
+      </ul>
+    </section>
+
+    <section v-if="definition.info?.tips?.length">
+      <h3>Tips</h3>
+      <ul class="tips">
+        <li
+          v-for="tip in definition.info.tips"
+          :key="tip"
         >
           {{ tip }}
         </li>
       </ul>
-    </div>
+    </section>
 
-    <!-- Works Well With -->
-    <div
-      v-if="pairsWithNodes.length > 0"
-      class="detail-section"
-    >
-      <h3 class="section-title">
-        WORKS WELL WITH
-      </h3>
-      <div class="pairs-list">
+    <section v-if="pairsWith.length">
+      <h3>Works well with</h3>
+      <div class="pairs">
         <button
-          v-for="node in pairsWithNodes"
+          v-for="node in pairsWith"
           :key="node.id"
-          class="pair-chip"
-          :style="{ borderColor: categoryMeta[node.category]?.color }"
-          @click="emit('navigateTo', node.id)"
+          type="button"
+          class="pair"
+          :style="{ borderColor: categoryOf(node)?.color }"
+          @click="emit('openNode', node.id)"
         >
           <span
-            class="pair-dot"
-            :style="{ background: categoryMeta[node.category]?.color }"
+            class="dot"
+            :style="{ background: categoryOf(node)?.color }"
           />
           {{ node.name }}
         </button>
       </div>
-    </div>
+    </section>
 
-    <!-- Snippets -->
-    <div
-      v-if="relatedSnippets.length > 0"
-      class="detail-section"
-    >
-      <h3 class="section-title">
-        SNIPPETS
-      </h3>
-      <div class="snippets-list">
-        <div
-          v-for="snippet in relatedSnippets"
-          :key="snippet.id"
-          class="snippet-card"
-        >
-          <div class="snippet-info">
-            <span class="snippet-name">{{ snippet.name }}</span>
-            <span class="snippet-desc">{{ snippet.description }}</span>
-          </div>
-          <button
-            class="snippet-insert"
-            @click="emit('insertSnippet', snippet.id)"
-          >
-            Insert
-          </button>
-        </div>
+    <section v-if="examples.length">
+      <h3>Example flows with it</h3>
+      <div class="examples">
+        <ExampleCard
+          v-for="example in examples"
+          :key="example.id"
+          :snippet="example"
+          @insert="emit('insertExample', $event)"
+          @open="emit('openExample', $event)"
+        />
       </div>
-    </div>
-
-    <div class="detail-actions">
-      <button
-        class="action-btn primary"
-        @click="emit('addToFlow', definition.id)"
-      >
-        Add to Flow
-      </button>
-    </div>
-  </div>
+    </section>
+  </article>
 </template>
 
 <style scoped>
@@ -254,87 +148,84 @@ watch(() => props.definition.id, () => nextTick(focusHeading))
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-  padding: var(--space-4);
-  overflow-y: auto;
+  padding: 0 var(--space-4) var(--space-4);
+  color: var(--color-neutral-600);
+  font-size: 12px;
+  line-height: 1.5;
 }
 
-.detail-header {
+/* Adding it is what one comes here for: it stays in reach down a long page. */
+header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   display: flex;
   align-items: center;
   gap: var(--space-3);
+  margin: 0 calc(-1 * var(--space-4));
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--color-neutral-200);
+  background: var(--color-neutral-0);
 }
 
-.back-btn {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  padding: var(--space-1) var(--space-2);
-  background: none;
-  border: 1px solid var(--color-neutral-200);
-  cursor: pointer;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--color-neutral-600);
-}
-
-.back-btn:hover {
-  background: var(--color-neutral-100);
-}
-
-.detail-category {
+.category {
+  flex: 1;
   font-size: 11px;
   font-weight: var(--font-weight-bold);
   text-transform: uppercase;
   letter-spacing: 1px;
 }
 
-.detail-name {
+h2 {
+  margin: 0;
+  scroll-margin-top: 60px; /* clear of the header */
+  color: var(--color-neutral-800);
   font-size: 18px;
   font-weight: var(--font-weight-bold);
   text-transform: uppercase;
   letter-spacing: var(--letter-spacing-wider);
-  color: var(--color-neutral-800);
-  margin: 0;
 }
 
-/* The heading is only ever focused programmatically (tabindex="-1") to move the
-   reading cursor into this view; the view fully replacing the grid is the visible
-   cue, so suppress the ring the global :focus-visible would draw around the title. */
-.detail-name:focus {
+/* It's only ever given the focus by the page, and the page changing shows where it went. */
+h2:focus {
   outline: none;
 }
 
-.detail-overview {
-  font-size: 12px;
-  color: var(--color-neutral-600);
-  line-height: 1.5;
+p {
   margin: 0;
 }
 
-.detail-section {
+section {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
 }
 
-.section-title {
+h3 {
+  margin: 0;
+  padding-bottom: var(--space-1);
+  border-bottom: 1px solid var(--color-neutral-200);
+  color: var(--color-neutral-500);
   font-size: 10px;
   font-weight: var(--font-weight-bold);
   text-transform: uppercase;
   letter-spacing: 1px;
-  color: var(--color-neutral-500);
-  margin: 0;
-  padding-bottom: var(--space-1);
-  border-bottom: 1px solid var(--color-neutral-200);
 }
 
-.port-list {
+ul {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  margin: 0;
+  padding: 0;
+  font-size: 11px;
 }
 
-.port-item {
+.rows {
+  list-style: none;
+}
+
+.rows li {
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -342,139 +233,55 @@ watch(() => props.definition.id, () => nextTick(focusHeading))
   background: var(--color-neutral-50);
 }
 
-.port-dot {
+.dot {
+  flex-shrink: 0;
   width: 6px;
   height: 6px;
-  flex-shrink: 0;
+  background: var(--color-neutral-400);
 }
 
-.port-name {
+.row-name {
   flex: 1;
-  font-size: 11px;
   color: var(--color-neutral-700);
 }
 
-.port-type {
-  font-size: 9px;
-  font-weight: var(--font-weight-medium);
+.row-type {
+  font-size: 10px;
   text-transform: lowercase;
 }
 
-.tips-list {
-  margin: 0;
-  padding-left: var(--space-4);
-  display: flex;
-  flex-direction: column;
+.tips {
   gap: var(--space-1);
+  padding-left: var(--space-4);
 }
 
-.tips-list li {
-  font-size: 11px;
-  color: var(--color-neutral-600);
-  line-height: 1.4;
-}
-
-.pairs-list {
+.pairs {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1);
 }
 
-.pair-chip {
+.pair {
   display: flex;
   align-items: center;
   gap: var(--space-1);
+  min-height: 24px;
   padding: 2px 8px;
+  border: 1px solid var(--color-neutral-300);
   background: none;
-  border: 1px solid var(--color-neutral-300);
-  cursor: pointer;
-  font-family: var(--font-mono);
-  font-size: 10px;
   color: var(--color-neutral-700);
+  font-family: inherit;
+  font-size: 10px;
+  cursor: pointer;
 }
 
-.pair-chip:hover {
+.pair:hover {
   background: var(--color-neutral-100);
 }
 
-.pair-dot {
-  width: 6px;
-  height: 6px;
-}
-
-.snippets-list {
-  display: flex;
-  flex-direction: column;
+.examples {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
   gap: var(--space-2);
-}
-
-.snippet-card {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--color-neutral-200);
-}
-
-.snippet-info {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.snippet-name {
-  font-size: 11px;
-  font-weight: var(--font-weight-bold);
-  color: var(--color-neutral-800);
-}
-
-.snippet-desc {
-  font-size: 10px;
-  color: var(--color-neutral-500);
-}
-
-.snippet-insert {
-  padding: var(--space-1) var(--space-2);
-  background: var(--color-neutral-100);
-  border: 1px solid var(--color-neutral-300);
-  cursor: pointer;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: var(--font-weight-medium);
-  color: var(--color-neutral-700);
-}
-
-.snippet-insert:hover {
-  background: var(--color-neutral-200);
-}
-
-.detail-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--space-2);
-  padding-top: var(--space-3);
-  border-top: 1px solid var(--color-neutral-200);
-}
-
-.action-btn {
-  padding: var(--space-2) var(--space-4);
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: var(--font-weight-bold);
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  cursor: pointer;
-  border: 2px solid;
-}
-
-.action-btn.primary {
-  background: var(--color-neutral-800);
-  border-color: var(--color-neutral-800);
-  color: var(--color-neutral-0);
-}
-
-.action-btn.primary:hover {
-  background: var(--color-neutral-700);
 }
 </style>

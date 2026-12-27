@@ -18,26 +18,40 @@ describe('UI Store', () => {
     expect(store.theme).toBe('light')
   })
 
-  it('requestNodeAdd queues node types and bumps the nonce; closes the palette on mobile', () => {
+  it('requestNodeAdd queues node types; closes the palette on mobile', () => {
     const store = useUIStore()
     expect(store.pendingNodeAdds).toEqual([])
 
     store.requestNodeAdd('constant')
     expect(store.pendingNodeAdds).toEqual(['constant'])
-    expect(store.nodeAddNonce).toBe(1)
     expect(store.sidebarOpen).toBe(true) // desktop: palette stays open
 
     // Multiple requests in one tick all queue (not coalesced).
     store.requestNodeAdd('add')
     store.requestNodeAdd('multiply')
     expect(store.pendingNodeAdds).toEqual(['constant', 'add', 'multiply'])
-    expect(store.nodeAddNonce).toBe(3)
 
     // On mobile, adding closes the overlay palette so the new node is visible.
     store.setIsMobile(true)
     store.sidebarOpen = true
     store.requestNodeAdd('subtract')
     expect(store.sidebarOpen).toBe(false)
+  })
+
+  it('what only the editor can do brings it to the front, whichever view asked', () => {
+    const store = useUIStore()
+    const asks: Array<() => void> = [
+      () => store.requestNodeAdd('add'),
+      () => store.requestNodeGroupAdd({ name: 'x', nodes: [], edges: [] }),
+      () => store.beginSnippetPlacement('lfo-scope'),
+      () => store.requestOpenSnippet('lfo-scope'),
+      () => store.requestFocusNode('n1'),
+      () => store.openSidebarTab('mappings'),
+    ]
+    asks.forEach((ask, i) => {
+      ask()
+      expect(store.editorAsks).toBe(i + 1)
+    })
   })
 
   it('a tap or drop can start the node with settings (a Subflow node with its subflow chosen)', () => {

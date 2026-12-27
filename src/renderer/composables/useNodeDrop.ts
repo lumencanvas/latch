@@ -12,14 +12,15 @@ import { useFlowHistory } from '@/composables/useFlowHistory'
 export interface NodeDropDeps {
   /** Pane-relative screen point → flow coordinates (Vue Flow's `project`). */
   project: (point: XYPosition) => XYPosition
+  /** The canvas is on screen: what's queued waits for it. */
+  shown: () => boolean
 }
 
-export function useNodeDrop(deps: NodeDropDeps) {
+export function useNodeDrop({ project, shown }: NodeDropDeps) {
   const flowsStore = useFlowsStore()
   const uiStore = useUIStore()
   const nodesStore = useNodesStore()
   const { withHistory } = useFlowHistory()
-  const project = deps.project
 
   // Handle drop from sidebar
   function onDragOver(event: DragEvent) {
@@ -92,7 +93,7 @@ export function useNodeDrop(deps: NodeDropDeps) {
       else addNodeAtCenter(add.nodeType, add.data)
     }
   }
-  watch(() => uiStore.nodeAddNonce, addQueued)
+  watch(() => shown() && uiStore.pendingNodeDrops.length + uiStore.pendingNodeAdds.length > 0, (any) => { if (any) addQueued() })
 
-  return { onDragOver, onDrop, addNodeAtClientPoint, addNodeAtCenter, addQueued }
+  return { onDragOver, onDrop }
 }

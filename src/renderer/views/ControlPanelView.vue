@@ -4,7 +4,6 @@
  * and has a bar of its own; the player, a phone's page and kiosk mode show the same panel, locked.
  */
 import { computed, defineAsyncComponent, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
 import LiveBadge from '@/components/controlPanel/LiveBadge.vue'
 import PanelAddMenu from '@/components/controlPanel/PanelAddMenu.vue'
 import PanelBar from '@/components/controlPanel/PanelBar.vue'
@@ -57,12 +56,8 @@ const gridHeight = computed(() => {
   return Math.max(400, tiles.value.length ? (bottom + 2) * cellSize.value : 0)
 })
 
-// The views are routes: the view mode alone doesn't go there.
-const router = props.player ? null : useRouter()
 function goToEditor(): void {
-  if (!router || player.value) return
-  ui.setViewMode('editor')
-  void router.push({ name: 'editor' })
+  if (!player.value) ui.showEditor()
 }
 </script>
 

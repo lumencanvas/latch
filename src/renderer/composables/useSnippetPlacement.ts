@@ -30,10 +30,10 @@ function swallow(e: Event) {
   e.stopPropagation()
 }
 
-/** `showWhole` brings the whole open flow into view. */
+/** `showWhole` brings the whole open flow into view; `shown`: the canvas is on screen. */
 export function useSnippetPlacement(
   vueFlow: Pick<VueFlowApi, 'project' | 'viewport'>,
-  { showWhole }: { showWhole: () => void },
+  { showWhole, shown }: { showWhole: () => void; shown: () => boolean },
 ) {
   const flowsStore = useFlowsStore()
   const uiStore = useUIStore()
@@ -142,7 +142,7 @@ export function useSnippetPlacement(
     document.body.classList.remove('latch-placing-snippet')
   }
 
-  watch(placingSnippet, (snip) => {
+  watch(() => (shown() ? placingSnippet.value : null), (snip) => {
     stopPlacing()
     if (!snip) return
     placing = new AbortController()
@@ -164,10 +164,11 @@ export function useSnippetPlacement(
 
   // Open as a new flow: a fresh tab named after the example.
   watch(
-    () => uiStore.openSnippetRequest?.nonce,
-    () => {
-      const id = uiStore.openSnippetRequest?.id
-      const snippet = id ? flowSnippets.find((s) => s.id === id) : undefined
+    () => (shown() ? uiStore.openingSnippetId : null),
+    (id) => {
+      if (!id) return
+      uiStore.openingSnippetId = null
+      const snippet = flowSnippets.find((s) => s.id === id)
       if (!snippet) return
       flowsStore.createFlow(snippet.name)
       const nodes = snippetToInsertableNodes(snippet, (type) => nodesStore.getDefinition(type))

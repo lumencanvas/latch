@@ -15,8 +15,8 @@ import { isWireInFlow, validateConnection } from '@/utils/connections'
 type CanvasApi = Pick<ReturnType<typeof useVueFlow>,
   'onConnect' | 'addEdges' | 'onNodeDragStart' | 'onNodeDragStop' | 'onPaneClick' | 'onNodeClick' | 'onNodeDoubleClick' | 'getSelectedNodes' | 'setCenter' | 'viewport'>
 
-/** `say` shows why a wire can't go where it was dropped. */
-export function useCanvasEvents(canvas: CanvasApi, say: (message: string) => void) {
+/** `say` shows why a wire can't go where it was dropped; `shown`: the canvas is on screen. */
+export function useCanvasEvents(canvas: CanvasApi, say: (message: string) => void, shown: () => boolean) {
   const flows = useFlowsStore()
   const nodeTypes = useNodesStore()
   const ui = useUIStore()
@@ -91,8 +91,10 @@ export function useCanvasEvents(canvas: CanvasApi, say: (message: string) => voi
   }
 
   // Asked for from elsewhere (the loading indicator, the model prompt): select a node and go to it.
-  watch(() => ui.focusNodeRequest?.nonce, () => {
-    const node = flows.activeFlow?.nodes.find((n) => n.id === ui.focusNodeRequest?.id)
+  watch(() => (shown() ? ui.focusingNodeId : null), (id) => {
+    if (!id) return
+    ui.focusingNodeId = null
+    const node = flows.activeFlow?.nodes.find((n) => n.id === id)
     if (!node) return
     ui.selectNodes([node.id])
     void canvas.setCenter(node.position.x + 100, node.position.y + 60, { zoom: Math.max(0.8, canvas.viewport.value.zoom), duration: 300 })

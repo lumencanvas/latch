@@ -4,7 +4,7 @@
  * undo step. Vue Flow's `project` is the identity here.
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { effectScope, nextTick } from 'vue'
+import { effectScope, nextTick, ref } from 'vue'
 import { setActivePinia, createPinia } from 'pinia'
 import { useFlowsStore } from '@/stores/flows'
 import { useUIStore } from '@/stores/ui'
@@ -34,7 +34,7 @@ const types = () => flows.activeFlow!.nodes.map((n) => n.data.nodeType)
 
 describe('dropping and tapping nodes in', () => {
   it('an HTML5 drop adds the node at the point, with its label and definition, as one step', () => {
-    const { onDrop, onDragOver } = run(() => useNodeDrop({ project }))
+    const { onDrop, onDragOver } = run(() => useNodeDrop({ project, shown: () => true }))
     const h = run(() => useFlowHistory())
     const over = { preventDefault: vi.fn(), dataTransfer: { dropEffect: '' } } as unknown as DragEvent
     onDragOver(over)
@@ -51,7 +51,7 @@ describe('dropping and tapping nodes in', () => {
   })
 
   it('queued pointer drops land at their points; tap-to-add cascades from the centre', async () => {
-    run(() => useNodeDrop({ project }))
+    run(() => useNodeDrop({ project, shown: () => true }))
     ui.requestNodeDrop('add', 300, 200, { b: 4 })
     await nextTick()
     expect(flows.activeFlow!.nodes[0].position).toEqual({ x: 300, y: 200 })
@@ -69,7 +69,7 @@ describe('dropping and tapping nodes in', () => {
 
   it('a few nodes wired together go in the middle too, selected, as one step', async () => {
     const h = run(() => useFlowHistory())
-    run(() => useNodeDrop({ project: ({ x, y }) => ({ x: x + 1000, y: y + 500 }) }))
+    run(() => useNodeDrop({ project: ({ x, y }) => ({ x: x + 1000, y: y + 500 }), shown: () => true }))
     ui.requestNodeGroupAdd({
       name: 'pair',
       nodes: [{ id: 'one', nodeType: 'constant', position: { x: 0, y: 0 }, data: { value: 4 } }, { id: 'two', nodeType: 'add', position: { x: 280, y: 48 } }],
@@ -85,13 +85,21 @@ describe('dropping and tapping nodes in', () => {
     expect(types()).toEqual([])
   })
 
-  it('what was asked for before there was a canvas waits for it', () => {
+  it('what was asked for waits until the canvas is on screen, and is added once', async () => {
+    const shown = ref(false)
     ui.requestNodeAdd('add')
-    const { addQueued } = run(() => useNodeDrop({ project }))
+    run(() => useNodeDrop({ project, shown: () => shown.value }))
+    ui.requestNodeAdd('constant')
+    await nextTick()
     expect(types()).toEqual([])
-    addQueued()
-    addQueued()
-    expect(types()).toEqual(['add'])
+    shown.value = true
+    await nextTick()
+    expect(types()).toEqual(['add', 'constant'])
+    shown.value = false
+    await nextTick()
+    shown.value = true
+    await nextTick()
+    expect(types()).toEqual(['add', 'constant'])
   })
 })
 
@@ -150,7 +158,7 @@ describe('example flows', () => {
   const vf = () => ({ project, viewport: { value: { x: 0, y: 0, zoom: 1 } } })
 
   it('starting an empty flow from one is one step, shown whole, with its steps', () => {
-    const p = run(() => useSnippetPlacement(vf() as never, { showWhole }))
+    const p = run(() => useSnippetPlacement(vf() as never, { showWhole, shown: () => true }))
     const h = run(() => useFlowHistory())
     const first = flowSnippets.find((s) => s.id === STARTER_FLOW_IDS[0])!
     p.startFrom(first.id)
@@ -162,7 +170,7 @@ describe('example flows', () => {
   })
 
   it('a "wire" step does not tick itself when the example lands in a flow that had wires', () => {
-    const p = run(() => useSnippetPlacement(vf() as never, { showWhole }))
+    const p = run(() => useSnippetPlacement(vf() as never, { showWhole, shown: () => true }))
     const t = flows.insertSubgraph(
       [{ id: 'x1', nodeType: 'trigger', position: { x: 0, y: 0 }, data: {} }, { id: 'x2', nodeType: 'counter', position: { x: 300, y: 0 }, data: {} }],
       [{ id: 'xe', source: 'x1', sourceHandle: 'trigger', target: 'x2', targetHandle: 'increment' }],
@@ -175,7 +183,7 @@ describe('example flows', () => {
   })
 
   it('placement: the outline follows the example, and Esc cancels', async () => {
-    const p = run(() => useSnippetPlacement(vf() as never, { showWhole }))
+    const p = run(() => useSnippetPlacement(vf() as never, { showWhole, shown: () => true }))
     const snip = flowSnippets[0]
     ui.placingSnippetId = snip.id
     await nextTick()
@@ -189,7 +197,7 @@ describe('example flows', () => {
   })
 
   it('the placing press drops it there, selected, and nothing of that press reaches the canvas', async () => {
-    const p = run(() => useSnippetPlacement(vf() as never, { showWhole }))
+    const p = run(() => useSnippetPlacement(vf() as never, { showWhole, shown: () => true }))
     const canvas = document.querySelector('.flow-canvas')!, reached: string[] = []
     document.elementFromPoint = () => canvas
     for (const type of ['click', 'contextmenu', 'pointerdown']) canvas.addEventListener(type, () => reached.push(type))
@@ -226,11 +234,30 @@ describe('example flows', () => {
   })
 
   it('open as a new flow: a tab named after the example, holding it', async () => {
-    run(() => useSnippetPlacement(vf() as never, { showWhole }))
+    run(() => useSnippetPlacement(vf() as never, { showWhole, shown: () => true }))
     const snip = flowSnippets[0]
     ui.requestOpenSnippet(snip.id)
     await nextTick()
     expect(flows.activeFlow!.name).toBe(snip.name)
     expect(flows.activeFlow!.nodes.length).toBe(snip.nodes.length)
+    // the same one again is another copy
+    ui.requestOpenSnippet(snip.id)
+    await nextTick()
+    expect(flows.flows.filter((f) => f.name.startsWith(snip.name))).toHaveLength(2)
+  })
+
+  it('asked for from another view, both wait for the canvas', async () => {
+    const shown = ref(false)
+    const p = run(() => useSnippetPlacement(vf() as never, { showWhole, shown: () => shown.value }))
+    ui.beginSnippetPlacement(flowSnippets[0].id)
+    ui.requestOpenSnippet(flowSnippets[1].id)
+    window.dispatchEvent(new PointerEvent('pointerdown', { button: 0 }))
+    await nextTick()
+    expect(p.placingSnippet.value).not.toBeNull()
+    expect(flows.activeFlow!.name).toBe('T')
+    shown.value = true
+    await nextTick()
+    expect(document.body.classList.contains('latch-placing-snippet')).toBe(true)
+    expect(flows.activeFlow!.name).toBe(flowSnippets[1].name)
   })
 })

@@ -47,7 +47,8 @@ const groups = computed<MenuItem[][]>(() => {
         { label: 'Clear motion', icon: X, run: () => motions.remove(move.id) },
       ] : []),
     ],
-    [{ label: 'All mappings…', icon: ListTree, run: () => uiStore.openSidebarTab('mappings') }],
+    // They're in the editor's sidebar: not while performing, which going there would end.
+    uiStore.kiosk || uiStore.performOutputId ? [] : [{ label: 'All mappings…', icon: ListTree, run: () => uiStore.openSidebarTab('mappings') }],
   ]
 })
 const recordingText = computed(() => {

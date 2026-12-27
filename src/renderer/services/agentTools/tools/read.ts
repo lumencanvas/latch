@@ -8,7 +8,7 @@ import { getExecutionEngine } from '@/services/engine'
 import { getThreeShaderRenderer } from '@/services/visual/ThreeShaderRenderer'
 import { audioManager } from '@/services/audio/AudioManager'
 import { areTypesCompatible } from '@/utils/connections'
-import { fuzzySearch } from '@/utils/fuzzySearch'
+import { searchNodes } from '@/utils/search'
 import { suggestNodesForPort } from '@/utils/nodeSuggestions'
 import { getPlatform, isPlatformSupported, resolveNodeRequirement } from '@/utils/platform'
 import { selectOptionValues } from '@/utils/controlValue'
@@ -96,7 +96,7 @@ export const readTools: AgentTool<never>[] = [
   {
     name: 'latch_search_node_types',
     title: 'Search node types',
-    description: 'Fuzzy-searches the node catalog by name, description and tags, optionally within one category. Returns type ids to use with latch_get_node_type and latch_build_graph.',
+    description: 'Searches the node catalog by name, description and tags, optionally within one category. Every word has to match, in any order. Returns type ids to use with latch_get_node_type and latch_build_graph.',
     tier: 'read',
     inputSchema: {
       type: 'object',
@@ -110,9 +110,7 @@ export const readTools: AgentTool<never>[] = [
       const nodes = useNodesStore()
       let defs = nodes.allDefinitions
       if (input.category) defs = defs.filter((d) => d.category === input.category)
-      const hits = input.query?.trim()
-        ? fuzzySearch(defs, input.query, (d) => [d.id, d.name, d.description, ...(d.tags ?? [])]).map((r) => r.item)
-        : defs
+      const hits = searchNodes(defs, input.query ?? '')
       const platform = getPlatform()
       const results = hits.slice(0, input.limit ?? 20).map((d) => ({
         type: d.id,

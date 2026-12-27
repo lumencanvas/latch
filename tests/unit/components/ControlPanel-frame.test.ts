@@ -12,8 +12,6 @@ import { useUIStore } from '@/stores/ui'
 import { useRuntimeStore } from '@/stores/runtime'
 import { useControlPanelStore } from '@/stores/controlPanel'
 
-const push = vi.hoisted(() => vi.fn())
-vi.mock('vue-router', () => ({ useRouter: () => ({ push }) }))
 vi.mock('@/services/output/surface', () => ({
   drawOutputSurface: vi.fn(), peekOutputSurface: () => undefined, subscribeOutputSurface: () => () => {},
 }))
@@ -52,7 +50,6 @@ beforeEach(() => {
   flows.createFlow('Night Show')
   panel = useControlPanelStore()
   width = 1200
-  push.mockReset()
 })
 afterEach(() => { w?.unmount(); w = null; document.body.innerHTML = '' })
 
@@ -71,8 +68,7 @@ describe('a panel with nothing on it', () => {
     expect(w!.get('.empty-state').text()).toContain('Slider, Knob, Trigger')
     expect(button('Map')).toBeUndefined() // nothing to map
     await button('Go to Editor')!.trigger('click')
-    expect(push).toHaveBeenCalledWith({ name: 'editor' })
-    expect(useUIStore().viewMode).toBe('editor')
+    expect(useUIStore().editorAsks).toBe(1)
   })
 
   it('says how to show the tiles again when each is hidden', async () => {

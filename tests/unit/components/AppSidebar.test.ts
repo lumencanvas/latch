@@ -149,7 +149,13 @@ describe('the category filter', () => {
     await search('agent')
     expect(button().text()).toBe('Searching all categories')
     expect(items('AI (Local)')).toContain('Agent')
+    // One chosen during the search narrows it.
+    await button().trigger('click')
+    await option('Inputs').trigger('click')
+    expect(button().text()).toBe('Searching Inputs')
+    expect(w.findAll('.category-name').map((n) => n.text())).not.toContain('AI (Local)')
     await search('')
+    expect(button().text()).toBe('Inputs (2)')
     await button().trigger('click')
     await option('All').trigger('click')
     expect(nodes.categoryFilter).toBeNull()

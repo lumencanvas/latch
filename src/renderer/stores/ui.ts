@@ -2,7 +2,6 @@ import { defineStore } from 'pinia'
 import type { SnippetStep, SnippetStepsTracking } from '@/utils/snippetSteps'
 
 export type Theme = 'light' | 'dark' | 'system'
-export type ViewMode = 'editor' | 'controlPanel'
 
 export type NotificationLevel = 'info' | 'success' | 'warning' | 'error'
 
@@ -58,7 +57,6 @@ interface UIState {
   pendingNodeAdds: Array<string | { nodeType: string; data: Record<string, unknown> } | NodeGroup>
   /** Nodes dragged from the sidebar and released over the canvas, at their client point. */
   pendingNodeDrops: { nodeType: string; clientX: number; clientY: number; data?: Record<string, unknown> }[]
-  nodeAddNonce: number
 
   // Shader editor modal
   shaderEditorOpen: boolean
@@ -73,12 +71,12 @@ interface UIState {
 
   // Node explorer modal
   nodeExplorerOpen: boolean
-  /** Tab the explorer opens on (applied after its reset-on-open). */
+  /** The tab the explorer opens on. */
   nodeExplorerTab: 'nodes' | 'snippets'
   /** Example flow being placed: its outline follows the cursor until a click drops it (null = none). */
   placingSnippetId: string | null
-  /** Example flow to open in a new tab (nonce re-fires the same id). */
-  openSnippetRequest: { id: string; nonce: number } | null
+  /** Example flow to open in a new tab. The editor takes it. */
+  openingSnippetId: string | null
   /** A "Start here" example's steps, shown beside the flow it went into until closed (decision 14). */
   snippetSteps: {
     flowId: string
@@ -89,8 +87,8 @@ interface UIState {
     /** Steps whose check has passed (they stay ticked). */
     done: boolean[]
   } | null
-  /** Ask the editor to select a node and pan to it (nonce re-fires the same id). */
-  focusNodeRequest: { id: string; nonce: number } | null
+  /** A node to select and pan to. The editor takes it. */
+  focusingNodeId: string | null
 
   // Add Bluetooth Device modal
   bluetoothDeviceManagerOpen: boolean
@@ -131,8 +129,8 @@ interface UIState {
   /** On-wire debugging: show each output port's live value on the canvas. */
   showPortValues: boolean
 
-  // View mode
-  viewMode: ViewMode
+  /** Counts what's been asked of the editor: App shows it for each, whichever view was open. */
+  editorAsks: number
   /** Perform mode (2.2): the Main Output shown large beside the Control Panel, fullscreen. Not saved. */
   performOutputId: string | null
   /** Kiosk mode (desktop, 1.13.0): the output alone, no panel, no hints. Not saved. */
@@ -159,7 +157,6 @@ export const useUIStore = defineStore('ui', {
     // Tap-to-add queue (consumed by the editor view)
     pendingNodeAdds: [],
     pendingNodeDrops: [],
-    nodeAddNonce: 0,
 
     // Shader editor modal
     shaderEditorOpen: false,
@@ -176,9 +173,9 @@ export const useUIStore = defineStore('ui', {
     nodeExplorerOpen: false,
     nodeExplorerTab: 'nodes',
     placingSnippetId: null,
-    openSnippetRequest: null,
+    openingSnippetId: null,
     snippetSteps: null,
-    focusNodeRequest: null,
+    focusingNodeId: null,
 
     // Add Bluetooth Device modal
     bluetoothDeviceManagerOpen: false,
@@ -206,8 +203,7 @@ export const useUIStore = defineStore('ui', {
     showPortValues: false,
     gridSize: 20,
 
-    // View mode
-    viewMode: 'editor',
+    editorAsks: 0,
     performOutputId: null,
     kiosk: false,
 
@@ -237,6 +233,11 @@ export const useUIStore = defineStore('ui', {
       this.isMobile = value
     },
 
+    /** Go to the editor. What only it can do asks for it, or nothing happens on the Control Panel. */
+    showEditor() {
+      this.editorAsks++
+    },
+
     /**
      * Ask the editor for a node in the middle of the canvas. `data` starts it with settings (a
      * Subflow node with its subflow chosen). On a phone the palette closes, so the node shows.
@@ -252,13 +253,14 @@ export const useUIStore = defineStore('ui', {
 
     queueNodeAdd(add: UIState['pendingNodeAdds'][number]) {
       this.pendingNodeAdds.push(add)
-      this.nodeAddNonce++
+      this.showEditor()
       if (this.isMobile) this.sidebarOpen = false
     },
 
     /** Start placing an example flow on the canvas (the editor shows it under the cursor). */
     beginSnippetPlacement(id: string) {
       this.placingSnippetId = id
+      this.showEditor()
     },
     cancelSnippetPlacement() {
       this.placingSnippetId = null
@@ -267,10 +269,12 @@ export const useUIStore = defineStore('ui', {
     openSidebarTab(tab: 'nodes' | 'flows' | 'assets' | 'connections' | 'mappings') {
       this.sidebarTab = tab
       this.sidebarOpen = true
+      this.showEditor()
     },
     /** Select a node and pan the canvas to it. */
     requestFocusNode(id: string) {
-      this.focusNodeRequest = { id, nonce: (this.focusNodeRequest?.nonce ?? 0) + 1 }
+      this.focusingNodeId = id
+      this.showEditor()
     },
     /** Show an example's steps beside flow `flowId` (nothing when it has none). */
     showSnippetSteps(flowId: string | null, snippet: { name: string; steps?: SnippetStep[] }, tracking?: SnippetStepsTracking) {
@@ -288,12 +292,12 @@ export const useUIStore = defineStore('ui', {
     },
     /** Open an example flow as a new flow tab. */
     requestOpenSnippet(id: string) {
-      this.openSnippetRequest = { id, nonce: (this.openSnippetRequest?.nonce ?? 0) + 1 }
+      this.openingSnippetId = id
+      this.showEditor()
     },
     /** Add a node where a sidebar drag was released (client coordinates). */
     requestNodeDrop(nodeType: string, clientX: number, clientY: number, data?: Record<string, unknown>) {
       this.pendingNodeDrops.push({ nodeType, clientX, clientY, ...(data ? { data } : {}) })
-      this.nodeAddNonce++
     },
 
     // Left sidebar
@@ -466,12 +470,8 @@ export const useUIStore = defineStore('ui', {
     },
 
     // =========================================================================
-    // View Mode
+    // Performing
     // =========================================================================
-
-    setViewMode(mode: ViewMode) {
-      this.viewMode = mode
-    },
 
     /** Enter perform mode for output `id` (the caller also goes fullscreen and shows the Control Panel). */
     startPerform(id: string) {
@@ -480,10 +480,6 @@ export const useUIStore = defineStore('ui', {
 
     endPerform() {
       this.performOutputId = null
-    },
-
-    toggleViewMode() {
-      this.viewMode = this.viewMode === 'editor' ? 'controlPanel' : 'editor'
     },
 
     // =========================================================================

@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import type { Component } from 'vue'
-import { fuzzySearch } from '@/utils/fuzzySearch'
+import { searchNodes } from '@/utils/search'
 import type { DataType, NodeCategory, NodeDefinition, Platform } from '@/engine/nodeDefinition'
 
 export type * from '@/engine/nodeDefinition'
@@ -12,6 +12,11 @@ interface NodesStoreState {
   // A category id (built-in or drop-in) or null for "all" — a plain string so a
   // drop-in category can be the active filter without a core-type edit.
   categoryFilter: string | null
+  /**
+   * The search looks in every category. It does from its first letter: one that stayed in the category
+   * being browsed hid what was in the others. One chosen during it narrows it.
+   */
+  searchesAll: boolean
 }
 
 export const useNodesStore = defineStore('nodes', {
@@ -20,6 +25,7 @@ export const useNodesStore = defineStore('nodes', {
     components: new Map(),
     searchQuery: '',
     categoryFilter: null,
+    searchesAll: true,
   }),
 
   getters: {
@@ -27,30 +33,13 @@ export const useNodesStore = defineStore('nodes', {
       return Array.from(state.definitions.values())
     },
 
+    /** The category that's listed, or null for all of them. */
+    shownCategory: (state): string | null => (state.searchQuery.trim() && state.searchesAll ? null : state.categoryFilter),
+
     filteredDefinitions(): NodeDefinition[] {
-      let results = this.allDefinitions
-
-      // Filter by category — but ONLY while browsing. A search spans every category:
-      // scoping it to categoryFilter hides matching nodes elsewhere (e.g. searching
-      // "eeg" while the audio category is selected hid the connectivity "Muse EEG").
-      if (this.categoryFilter && !this.searchQuery.trim()) {
-        results = results.filter((d) => paletteCategoriesOf(d).includes(this.categoryFilter!))
-      }
-
-      // Filter by search with fuzzy matching
-      if (this.searchQuery.trim()) {
-        // A match in the name counts most, then a tag, then the description: searching "muse" puts
-        // Muse EEG above a node that only mentions the Muse.
-        const searchResults = fuzzySearch(
-          results,
-          this.searchQuery,
-          (d) => [d.name, d.description, ...(d.tags ?? [])],
-          (i) => (i === 0 ? 1.5 : i === 1 ? 1 : 1.2),
-        )
-        results = searchResults.map(r => r.item)
-      }
-
-      return results
+      const category = this.shownCategory
+      const listed = category ? this.allDefinitions.filter((d) => paletteCategoriesOf(d).includes(category)) : this.allDefinitions
+      return searchNodes(listed, this.searchQuery)
     },
 
     // Keyed by category id (built-in or drop-in) — a plain string, since
@@ -109,11 +98,13 @@ export const useNodesStore = defineStore('nodes', {
     },
 
     setSearchQuery(query: string) {
+      if (!this.searchQuery.trim()) this.searchesAll = true
       this.searchQuery = query
     },
 
     setCategoryFilter(category: string | null) {
       this.categoryFilter = category
+      this.searchesAll = false
     },
 
     clearFilters() {

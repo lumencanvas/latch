@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** The palette's choice of one category, or all. A search looks in all of them, and it says so. */
+/** The palette's choice of one category, or all. A search starts in all of them, and it says so. */
 import { computed, onMounted, onUnmounted, ref, useId } from 'vue'
 import { ChevronDown } from '@lucide/vue'
 import { categoryMeta, useNodesStore } from '@/stores/nodes'
@@ -15,7 +15,7 @@ const options = computed(() => [
   { id: null, label: 'All Categories', color: undefined, count: nodes.definitions.size },
   ...Object.entries(categoryMeta).map(([key, meta]) => ({ id: key, label: meta.label, color: meta.color, count: props.counts[key] ?? 0 })),
 ])
-const chosen = computed(() => options.value.find((o) => o.id === nodes.categoryFilter) ?? options.value[0])
+const chosen = computed(() => options.value.find((o) => o.id === nodes.shownCategory) ?? options.value[0])
 
 function choose(category: string | null): void {
   nodes.setCategoryFilter(category)
@@ -49,14 +49,14 @@ onUnmounted(() => document.removeEventListener('click', onClickAnywhere))
         @click="open = !open"
       >
         <span
-          v-if="chosen.color && !searching"
+          v-if="chosen.color"
           class="option-color"
           :style="{ background: chosen.color }"
         />
         <span
           :id="`${id}-chosen`"
           class="select-text"
-        >{{ searching ? 'Searching all categories' : `${chosen.label} (${chosen.count})` }}</span>
+        >{{ searching ? `Searching ${chosen.id ? chosen.label : 'all categories'}` : `${chosen.label} (${chosen.count})` }}</span>
         <ChevronDown
           :size="14"
           class="select-arrow"

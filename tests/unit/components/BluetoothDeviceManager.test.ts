@@ -44,7 +44,7 @@ beforeEach(() => {
   ui = useUIStore()
   flows.createFlow('T')
   scope = effectScope()
-  scope.run(() => useNodeDrop({ project: (p) => p }))
+  scope.run(() => useNodeDrop({ project: (p) => p, shown: () => true }))
   w = mount(BluetoothDeviceManagerModal, { attachTo: document.body })
 })
 afterEach(() => { w.unmount(); scope.stop(); noBluetooth(); document.body.innerHTML = '' })

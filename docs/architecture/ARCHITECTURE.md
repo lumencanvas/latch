@@ -46,7 +46,7 @@ src/renderer/
 │   └── connection.ts
 ├── services/            # audio · visual · ai · connections · clasp · ble · emulation · messaging
 │   │                      # security · input · assets · worker · database.ts · fileFormat.ts
-├── stores/              # Pinia: flows · nodes · runtime · ui · history · connections · assets · node-explorer
+├── stores/              # Pinia: flows · nodes · runtime · ui · history · connections · assets
 ├── components/          # Vue UI: nodes/BaseNode.vue, controls/NodeView.vue, editor, layout, panels
 ├── composables/         # useExecutionEngine (wires executors + lifecycles into the engine), …
 ├── views/  router/  assets/  utils/  data/
@@ -182,7 +182,9 @@ nodes:
 - **`nodes`** — the definition registry surface + search; the `NodeDefinition`/`UISchema`/`WidgetType`
   types live here.
 - **`runtime`** — execution status, per-node metrics/fps, error surfacing.
-- **`ui`**, **`history`** (undo/redo), **`connections`**, **`assets`**, **`node-explorer`**.
+- **`ui`**, **`history`** (undo/redo), **`connections`**, **`assets`**. `ui` also carries what the rest of the app asks of the
+  editor (a node to add, an example to open): each ask brings the editor to the front, and it takes them
+  once its canvas is on screen.
 
 Perf discipline (EXTENSIBILITY amendment 6): selection/hover state is CSS-driven, not Pinia; cosmetic
 edits (move/rename/recolor) are decoupled from execution.

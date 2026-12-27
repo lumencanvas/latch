@@ -52,8 +52,16 @@ useOwnElements(() => flowsStore.activeFlow)
 const vueFlow = useVueFlow()
 const { addEdges, project, setCenter, getViewport, flowToScreenCoordinate, getSelectedEdges } = vueFlow
 
+// Kept alive while another view is open: its shortcuts, and what the rest of the app asks of the
+// canvas, are for when it's on screen.
+const onScreen = ref(true)
+onActivated(() => { onScreen.value = true })
+onDeactivated(() => { onScreen.value = false })
+const paneReady = ref(false)
+const shown = () => paneReady.value && onScreen.value
+
 const { message, say } = useCanvasMessage()
-const { isValidConnection, onNodesChange } = useCanvasEvents(vueFlow, say)
+const { isValidConnection, onNodesChange } = useCanvasEvents(vueFlow, say, shown)
 
 // Each flow's own view, and bringing things into view.
 const { showWhole, reveal, restore } = useCanvasViews(vueFlow)
@@ -93,19 +101,15 @@ const { arrange: tidyGraph } = useAutoArrange({
 })
 
 // Drops from the sidebar, queued pointer drags, and what the palette and the dialogs add.
-const { onDragOver, onDrop, addQueued } = useNodeDrop({ project })
+const { onDragOver, onDrop } = useNodeDrop({ project, shown })
 vueFlow.onPaneReady(() => {
   restore()
-  addQueued()
+  paneReady.value = true
 })
 
-const { startFrom, placingSnippet, placePointer, placementGhost, openStarterFlow } = useSnippetPlacement(vueFlow, { showWhole })
+const { startFrom, placingSnippet, placePointer, placementGhost, openStarterFlow } = useSnippetPlacement(vueFlow, { showWhole, shown })
 
 // Window shortcuts (Ctrl/Cmd + Z, C, X, D, G, E, A; Delete; ?; Shift+Alt+L).
-// Kept alive on the Control Panel: the shortcuts work only while this view is on screen.
-const onScreen = ref(true)
-onActivated(() => { onScreen.value = true })
-onDeactivated(() => { onScreen.value = false })
 const { handleKeyDown } = useEditorShortcuts({
   copySelectedNodes, cutSelectedNodes, duplicateSelectedNodes, deleteSelected,
   createSubflowFromSelection, editSelectedSubflow, unpackSelectedSubflow, tidyGraph,
