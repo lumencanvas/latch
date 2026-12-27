@@ -1,11 +1,25 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { useConnectionsStore } from '@/stores/connections'
+import { connectionsOf } from '@/composables/usePersistence'
 import { useFlowsStore } from '@/stores/flows'
 import { useRuntimeStore } from '@/stores/runtime'
 import { useUIStore } from '@/stores/ui'
 
 type Api = NonNullable<NonNullable<Window['electronAPI']>['player']>
 type State = Awaited<ReturnType<Api['get']>>
+type Request = Parameters<Api['play']>[0]
+
+/** What main plays natively: a flow's file and its connections. */
+export async function playRequestFor(flowId: string): Promise<Request | null> {
+  const flows = useFlowsStore()
+  const flow = flows.getFlowById(flowId)
+  if (!flow) return null
+  return {
+    flowId,
+    name: flow.name,
+    flow: flows.exportFlow(flowId),
+    connections: JSON.stringify(await connectionsOf(flowId)),
+  }
+}
 
 /**
  * Play natively (desktop): the open flow in `latch`, its own program and window, without the editor
@@ -39,15 +53,10 @@ export function useNativePlayer(stopEditor: () => unknown) {
 
   async function play() {
     const flow = flows.activeFlow
-    const file = flow && flows.exportFlow(flow.id)
-    if (!api || !flow || !file) return
+    if (!api || !flow) return
     stopEditor()
-    apply(await api.play({
-      flowId: flow.id,
-      name: flow.name,
-      flow: file,
-      connections: JSON.stringify(useConnectionsStore().exportConnections()),
-    }))
+    const request = await playRequestFor(flow.id)
+    if (request) apply(await api.play(request))
   }
 
   async function stop() {

@@ -34,6 +34,7 @@ import { watchDesktopUpdates, type UpdateWatch } from './services/desktopUpdates
 import { watchKiosk } from './services/kiosk'
 import { useRuntimeStore } from './stores/runtime'
 import { useExecutionEngine } from './composables/useExecutionEngine'
+import { playRequestFor } from './composables/useNativePlayer'
 import { installAgentTools } from './services/agentTools'
 import { initializeNodeRegistry } from './registry'
 import { aiInference } from './services/ai/AIInference'
@@ -178,6 +179,7 @@ onMounted(async () => {
     flows: () => flowsStore.flows,
     open: (id) => flowsStore.openFlow(id),
     play: () => executionEngine.start(),
+    request: playRequestFor,
     frameCount: () => runtimeStore.frameCount,
     perform: (outputId) => {
       uiStore.kiosk = true

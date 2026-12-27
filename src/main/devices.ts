@@ -106,7 +106,7 @@ export function devicePicked(d: PickedDevice): void {
     ...(d.serialNumber ? { serialNumber: d.serialNumber } : {}),
     name: d.name.slice(0, 120),
   }
-  keepLast(entry)
+  Object.assign(last, named(entry))
   const list = listRemembered().filter((r) => !(same(entry, r) && r.serialNumber === entry.serialNumber))
   save([entry, ...list].slice(0, MAX_REMEMBERED))
 }
@@ -130,9 +130,10 @@ export function bluetoothPicked(nameOrId: string): void {
 const ELGATO = 0x0fd9
 const hex = (n: number) => n.toString(16).padStart(4, '0')
 
-function keepLast(d: RememberedDevice): void {
-  if (d.type === 'serial') last.serial = ['usb', hex(d.vendorId), hex(d.productId), d.serialNumber].filter(Boolean).join(':')
-  else if (d.vendorId === ELGATO) last.streamDeck = d.serialNumber ?? 'any'
+/** A device as a show's settings name it; a HID device that isn't a Stream Deck, not at all. */
+function named(d: RememberedDevice): LastPicked {
+  if (d.type === 'serial') return { serial: ['usb', hex(d.vendorId), hex(d.productId), d.serialNumber].filter(Boolean).join(':') }
+  return d.vendorId === ELGATO ? { streamDeck: d.serialNumber ?? 'any' } : {}
 }
 
 /**
@@ -141,6 +142,12 @@ function keepLast(d: RememberedDevice): void {
  */
 export function lastPicked(): LastPicked {
   return { ...last }
+}
+
+/** The same from the remembered devices, the last picked of each kind: for kiosk mode alone. */
+export function rememberedDevices(): LastPicked {
+  // Newest first: the newest is written last.
+  return Object.assign({}, ...[...listRemembered()].reverse().map(named))
 }
 
 /** Electron's serial ids are decimal strings; HID ids are numbers. */

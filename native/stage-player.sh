@@ -14,13 +14,17 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 EXE=latch
-FEATURES=window,audio,ble,gamepad,hid,screen
+FEATURES=window,audio,ble,gamepad,hid
 case "$(uname -s)" in
   Darwin)
     # The camera, speech and location hosts are macOS's so far.
-    FEATURES=$FEATURES,camera,speech,location
+    FEATURES=$FEATURES,screen,camera,speech,location
     export MACOSX_DEPLOYMENT_TARGET=${MACOSX_DEPLOYMENT_TARGET:-12.0} ;;
-  MINGW* | MSYS* | CYGWIN*) EXE=latch.exe ;;
+  MINGW* | MSYS* | CYGWIN*)
+    EXE=latch.exe
+    FEATURES=$FEATURES,screen ;;
+  # Without `screen` on Linux: it builds against a newer PipeWire than Ubuntu 22.04's, and a build
+  # on a newer Ubuntu wouldn't start on that or on Debian 12.
 esac
 
 if [ "${1:-}" != --no-build ]; then

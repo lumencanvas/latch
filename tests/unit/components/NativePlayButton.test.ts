@@ -1,6 +1,10 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import { mount, flushPromises } from '@vue/test-utils'
+
+// No IndexedDB here: the flow's own connections come from it (or the live ones, once it's loaded).
+vi.mock('@/composables/usePersistence', () => ({ connectionsOf: async (id: string) => [{ id: `mqtt-of-${id}` }] }))
+
 import { useFlowsStore } from '@/stores/flows'
 import { useRuntimeStore } from '@/stores/runtime'
 import { useUIStore } from '@/stores/ui'
@@ -49,7 +53,7 @@ describe('NativePlayButton', () => {
     const sent = player.play.mock.calls[0][0] as unknown as { flowId: string; flow: string; connections: string }
     expect(sent.flowId).toBe(useFlowsStore().activeFlow!.id)
     expect(JSON.parse(sent.flow).format).toBe('latch-flow')
-    expect(JSON.parse(sent.connections)).toEqual([])
+    expect(JSON.parse(sent.connections)).toEqual([{ id: `mqtt-of-${sent.flowId}` }])
     expect(w.get('button').attributes('aria-label')).toBe('Stop playing natively')
     await w.get('button').trigger('click')
     expect(player.stop).toHaveBeenCalledOnce()

@@ -112,6 +112,13 @@ async function storedConnections(flowId: string): Promise<NonNullable<PersistedF
   return (origin ? (await flowStorage.getById(origin))?.connections : undefined) ?? []
 }
 
+/** A flow's connections, whether or not it's the open one: the live ones when they're its own. */
+export async function connectionsOf(flowId: string): Promise<NonNullable<PersistedFlow['connections']>> {
+  return liveConnectionsOf === flowId
+    ? JSON.parse(JSON.stringify(useConnectionsStore().exportConnections()))
+    : storedConnections(flowId)
+}
+
 function trackWrite<T>(flowId: string, write: Promise<T>): Promise<T> {
   const all = Promise.allSettled([writing.get(flowId), write])
   writing.set(flowId, all)

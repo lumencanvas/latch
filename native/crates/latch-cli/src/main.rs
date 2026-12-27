@@ -8,7 +8,7 @@
 //!                         [--stream-deck <serial|model|any>] [--assets <dir>] [--out <dir>]
 //!                         [--pick <node>=<path>] [--png <dir>] [--wav <file>] [--camera <file>]
 //!                         [--screen main|<n>] [--press <node>:<button>] [--position <lat>,<lon>]
-//!                         [--window [node,...]] [--fullscreen]
+//!                         [--window [node,...]] [--fullscreen] [--kiosk] [--display <x>,<y>]
 //! ```
 //!
 //! `play` plays a show: a folder with a flow and what it plays with (`show.rs` lists what's in one),
@@ -118,6 +118,11 @@
 //! window, stops the flow; `--frames N` stops it after N frames (0, the default with a window,
 //! runs until closed). `window.rs` lists how this differs from the app.
 //!
+//! `--kiosk` is for an installation: the Main Output fills its screen, and nothing a visitor can
+//! press closes it. Holding Ctrl+Shift+Q (⌘⇧Q on a Mac) for two seconds ends it, with exit code 0;
+//! any other end is one to start again (a service's `Restart=on-failure`). `--display` is the
+//! screen, by a point on it in the desktop's coordinates (`1920,0`), else the main one.
+//!
 //! Ctrl-C (and a service manager's stop) ends a run as Stop does, so a motor or a strip is switched
 //! off; a second one ends it there and then.
 //!
@@ -131,6 +136,8 @@ use latch_value::{Map, Value, json};
 use std::process::ExitCode;
 
 mod events;
+#[cfg(feature = "window")]
+mod kiosk;
 #[cfg(feature = "gpu")]
 mod png;
 mod show;
@@ -147,7 +154,7 @@ const USAGE: &str = "usage:
                          [--stream-deck <serial|model|any>] [--assets <dir>] [--out <dir>]
                          [--pick <node>=<path>] [--png <dir>] [--wav <file>] [--camera <file>]
                          [--screen main|<n>] [--press <node>:<button>] [--position <lat>,<lon>]
-                         [--window [node,...]] [--fullscreen]";
+                         [--window [node,...]] [--fullscreen] [--kiosk] [--display <x>,<y>]";
 
 struct RunArgs {
     frames: u64,
@@ -181,6 +188,11 @@ struct RunArgs {
     /// first Main Output).
     window: Option<Vec<String>>,
     fullscreen: bool,
+    /// Nothing in the window closes it but the way out (`kiosk`).
+    kiosk: bool,
+    /// A point on the screen a fullscreen Main Output fills.
+    #[cfg(feature = "window")]
+    display: Option<[f64; 2]>,
     /// `latch play`: say what happens (`events`), not each frame's outputs.
     events: bool,
 }
@@ -274,6 +286,9 @@ fn play(args: &[String]) -> Result<ExitCode, String> {
     // The first Main Output unless the show names its windows; with neither, no window.
     if args.window.as_ref().is_none_or(Vec::is_empty) {
         let shows = cfg!(feature = "window") && flow.nodes.iter().any(|n| n.ty == "main-output");
+        if args.kiosk && !shows {
+            return Err("a kiosk shows the flow's Main Output, and it has none".into());
+        }
         args.window = shows.then(Vec::new);
     }
     stop_when_told();
@@ -347,6 +362,9 @@ fn parse_run_args(rest: &[String]) -> Result<RunArgs, String> {
         presses: Vec::new(),
         window: None,
         fullscreen: false,
+        kiosk: false,
+        #[cfg(feature = "window")]
+        display: None,
         events: false,
     };
     let mut frames_given = false;
@@ -476,7 +494,7 @@ fn parse_run_args(rest: &[String]) -> Result<RunArgs, String> {
                 }
                 out.png = Some(value()?.clone());
             }
-            "--window" | "--fullscreen" => {
+            "--window" | "--fullscreen" | "--kiosk" => {
                 if !cfg!(feature = "window") {
                     return Err(format!("{flag} needs a latch built with a window (cargo build --features window)"));
                 }
@@ -493,8 +511,14 @@ fn parse_run_args(rest: &[String]) -> Result<RunArgs, String> {
                     }
                 } else {
                     out.fullscreen = true;
+                    out.kiosk |= flag == "--kiosk";
                 }
                 out.realtime = true;
+            }
+            #[cfg(feature = "window")]
+            "--display" => {
+                let v = value()?;
+                out.display = Some(kiosk::parse_point(v).ok_or_else(|| format!("--display {v}: <x>,<y>"))?);
             }
             other => return Err(format!("unknown option {other}\n{USAGE}")),
         }

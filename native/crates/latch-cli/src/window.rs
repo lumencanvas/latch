@@ -25,7 +25,7 @@
 //! renderer only draws, learning each window's state through a [`WindowSlot`]. winit is never
 //! called with the host's state locked (a call can deliver an event, which would lock it again).
 
-use crate::{Prepared, RunArgs, begin, finish, prepare, step, stopping};
+use crate::{Prepared, RunArgs, begin, finish, kiosk, prepare, step, stopping};
 use latch_core::flow::Flow;
 use latch_core::input::KeyEvent;
 use latch_core::window_host::{MAIN_OUTPUT_AREA, OUTPUT_WINDOW_AREA, SharedWindowHost, TouchPhase, WindowHost};
@@ -152,7 +152,7 @@ struct Shown {
     /// Its pointer view in the host's state.
     view: usize,
     /// Opened fullscreen: the desktop app's window-level fullscreen, which F, a double-click and
-    /// Escape don't undo (they toggle the page's own fullscreen inside it).
+    /// Escape don't undo (they toggle the page's own fullscreen inside it). A kiosk's window too.
     pinned: bool,
     /// For an Output Window: where the mouse is, when it last moved (the cursor hides after 2 s),
     /// and its left clicks.
@@ -224,6 +224,8 @@ struct App<'a> {
     host: SharedWindowHost,
     /// Shift is held (it turns a mouse wheel sideways).
     shift: bool,
+    /// A kiosk's way out.
+    way_out: kiosk::ExitChord,
     began: Instant,
     k: u64,
     result: Result<(), String>,
@@ -253,9 +255,16 @@ impl App<'_> {
     fn open(&self, event_loop: &ActiveEventLoop, want: &Want) -> Result<Window, String> {
         let attrs = Window::default_attributes().with_inner_size(LogicalSize::new(960.0, 540.0));
         let attrs = match want {
-            Want::Main(_) => attrs
-                .with_title(format!("LATCH · {}", self.flow.name))
-                .with_fullscreen(self.args.fullscreen.then_some(Fullscreen::Borderless(None))),
+            Want::Main(_) => {
+                let attrs = attrs.with_title(format!("LATCH · {}", self.flow.name));
+                let screen = self.args.fullscreen.then(|| kiosk::screen(event_loop, self.args.display)).flatten();
+                match screen {
+                    // A Mac's kiosk fills the screen its window opens on (`kiosk::fill`).
+                    Some(m) if self.args.kiosk && cfg!(target_os = "macos") => attrs.with_position(m.position()),
+                    Some(m) => attrs.with_fullscreen(Some(Fullscreen::Borderless(Some(m)))),
+                    None => attrs,
+                }
+            }
             Want::Popup { id, other_screen, fullscreen } => {
                 let here = self.here(event_loop);
                 // Another screen: the first that isn't the editor's (`screens.others[0]`).
@@ -321,7 +330,11 @@ impl ApplicationHandler for App<'_> {
             };
             let slot = Slot { window: window.clone(), view, host: self.host.clone() };
             renderer.attach(window.clone(), want.id(), slot);
-            let pinned = matches!(want, Want::Popup { fullscreen: true, .. });
+            #[cfg(target_os = "macos")]
+            if self.args.kiosk && matches!(want, Want::Main(_)) {
+                kiosk::fill(&window);
+            }
+            let pinned = self.args.kiosk || matches!(want, Want::Popup { fullscreen: true, .. });
             self.shown.push(Shown {
                 window,
                 want,
@@ -349,6 +362,9 @@ impl ApplicationHandler for App<'_> {
         let Some(at) = self.shown.iter().position(|s| s.window.id() == id) else { return };
         // A resize is read by the renderer as it presents.
         if event == WindowEvent::CloseRequested {
+            if self.args.kiosk {
+                return;
+            }
             // Main Output's window, or the last: the run ends. An Output Window closes alone
             // (`closeEntry`): the renderer lets its surface go at its next frame.
             if self.shown[at].page() || self.shown.len() == 1 {
@@ -396,7 +412,9 @@ impl ApplicationHandler for App<'_> {
                 }
             }
             WindowEvent::ModifiersChanged(m) => {
-                self.shift = m.state().shift_key();
+                let m = m.state();
+                self.shift = m.shift_key();
+                self.way_out.modifiers(m.shift_key(), m.control_key(), m.super_key());
                 Then::Nothing
             }
             // winit's up is positive, a browser's down; pixels are the window's, a browser's CSS.
@@ -425,7 +443,11 @@ impl ApplicationHandler for App<'_> {
             WindowEvent::KeyboardInput { event, is_synthetic: false, .. } => {
                 let key = key_name(&event.logical_key);
                 let down = event.state == ElementState::Pressed;
-                if page && down && key == "Escape" {
+                self.way_out.key(&key, down, Instant::now());
+                if self.args.kiosk && key == "Escape" {
+                    // Nothing to leave, and the flow doesn't hear it, as in the app's kiosk mode.
+                    Then::Nothing
+                } else if page && down && key == "Escape" {
                     // The fullscreen view's: it closes (lets go of the output pointer), and the
                     // page's Key Input never hears the press (its release, yes).
                     host.release_view(n);
@@ -444,6 +466,7 @@ impl ApplicationHandler for App<'_> {
                 }
             }
             WindowEvent::Focused(false) if page => {
+                self.way_out.lost();
                 host.push_key(KeyEvent::Blur);
                 Then::Nothing
             }
@@ -464,12 +487,12 @@ impl ApplicationHandler for App<'_> {
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
-        if stopping() {
+        if stopping() || (self.args.kiosk && self.way_out.held(Instant::now())) {
             self.stop(event_loop);
             return;
         }
-        // An Output Window's cursor hides after resting 2 s.
-        for s in self.shown.iter_mut().filter(|s| !s.page() && !s.idle) {
+        // An Output Window's cursor hides after resting 2 s, and a kiosk's.
+        for s in self.shown.iter_mut().filter(|s| (!s.page() || self.args.kiosk) && !s.idle) {
             if s.moved.elapsed() > Duration::from_secs(2) {
                 s.idle = true;
                 s.window.set_cursor_visible(false);
@@ -522,7 +545,11 @@ fn key_name(key: &Key) -> String {
 
 pub fn run(flow: &Flow, subflows: &[Flow], args: &RunArgs) -> Result<ExitCode, String> {
     let wants = wanted(flow, args.window.as_deref().unwrap_or_default())?;
-    let event_loop = EventLoop::new().map_err(|e| format!("couldn't start the window system: {e}"))?;
+    let mut events = EventLoop::builder();
+    // The menu winit makes on a Mac has Quit (⌘Q) in it.
+    #[cfg(target_os = "macos")]
+    winit::platform::macos::EventLoopBuilderExtMacOS::with_default_menu(&mut events, !args.kiosk);
+    let event_loop = events.build().map_err(|e| format!("couldn't start the window system: {e}"))?;
     let mut app = App {
         flow,
         subflows,
@@ -532,6 +559,7 @@ pub fn run(flow: &Flow, subflows: &[Flow], args: &RunArgs) -> Result<ExitCode, S
         running: None,
         host: Arc::new(Mutex::new(WindowHost::default())),
         shift: false,
+        way_out: kiosk::ExitChord::default(),
         began: Instant::now(),
         k: 0,
         result: Ok(()),

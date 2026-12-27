@@ -15,7 +15,7 @@ vi.mock('electron', () => ({
   shell: {}, session: {}, protocol: { registerSchemesAsPrivileged: vi.fn(), handle: vi.fn() }, net: {},
 }))
 
-import { registerPlayerIpc, playerPath, playerState, type PlayerState } from '../../../src/main/player'
+import { registerPlayerIpc, play, playerPath, playerState, stop, type PlayerState } from '../../../src/main/player'
 import { bluetoothPicked, devicePicked, listRemembered, resetDevicesForTest } from '../../../src/main/devices'
 
 const APP = { senderFrame: { url: 'app://latch/index.html', parent: null } }
@@ -102,6 +102,16 @@ describe.skipIf(process.platform === 'win32')('play natively', () => {
     expect(listRemembered()).toHaveLength(4)
     await call('player:play', FLOW)
     expect(JSON.parse(readFileSync(join(show(), 'show.json'), 'utf8'))).not.toHaveProperty('serial')
+
+    // Kiosk mode does: the last of each kind. It fills the screen it's given, and hears how it goes.
+    const kiosk = { display: { x: 2560, y: 400 }, onBeat: vi.fn(), onEnd: vi.fn() }
+    await play(FLOW, kiosk)
+    expect(JSON.parse(readFileSync(join(show(), 'show.json'), 'utf8'))).toMatchObject({
+      serial: 'usb:0403:6001:EN1', streamDeck: 'CL1', kiosk: true, display: '2560,400',
+    })
+    await until(() => kiosk.onBeat.mock.calls.length > 0)
+    await stop()
+    expect(kiosk.onEnd.mock.calls).toEqual([[null]])
   })
 
   it("passes on each node's error, and its end", async () => {

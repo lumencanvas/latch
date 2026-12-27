@@ -34,7 +34,7 @@ audio = ["latch-net/audio"]
 # Visual nodes draw on the GPU (latch-gfx's `gpu`: wgpu), and `--png` writes what they drew.
 gpu = ["dep:latch-gfx", "latch-gfx/gpu", "dep:latch-canvas", "dep:latch-host-live2d", "latch-host-live2d/gpu"]
 # `--window`: a Main Output in a window (winit), drawn on the GPU.
-window = ["gpu", "dep:winit"]
+window = ["gpu", "dep:winit", "dep:objc2", "dep:objc2-app-kit"]
 
 [dependencies]
 latch-core.workspace = true
@@ -64,6 +64,11 @@ latch-canvas = { path = "../latch-canvas", optional = true }
 winit = { version = "0.30", optional = true }
 # Ctrl-C, SIGTERM and a console closing, on every system: the run ends as Stop does.
 ctrlc = { version = "3", features = ["termination"] }
+
+# A kiosk's window on a Mac: no Dock, menu bar, ⌘Tab or Force Quit.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = { version = "0.6", optional = true }
+objc2-app-kit = { version = "0.3", optional = true, default-features = false, features = ["std", "NSApplication", "NSResponder"] }
 
 [dev-dependencies]
 # An MQTT broker in the test process, and a client to talk to the binary through it.

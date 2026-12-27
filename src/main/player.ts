@@ -2,7 +2,7 @@ import { app, type WebContents } from 'electron'
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { lastPicked } from './devices'
+import { lastPicked, rememberedDevices } from './devices'
 import { handleTrusted } from './security'
 
 /**
@@ -40,6 +40,15 @@ export interface PlayerState {
   errors: Record<string, string>
   /** Why it ended by itself, when something went wrong. */
   failed: string | null
+}
+
+/** A show played as a kiosk (kiosk.ts), which hears how it goes and starts it again. */
+export interface KioskShow {
+  /** A point on the screen it fills, in the desktop's coordinates. */
+  display: { x: number; y: number }
+  onBeat: () => void
+  /** It ended: null when a person left it, else what went wrong. */
+  onEnd: (why: string | null) => void
 }
 
 /** How long it has to end after `stop` before it's killed: its hardware is switched off meanwhile. */
@@ -85,7 +94,7 @@ function removeShow(): void {
 }
 
 /** The show's folder, written: the flow, its connections, and where the rest is. */
-function writeShow(request: PlayRequest, assets: string, nodes: string): string {
+function writeShow(request: PlayRequest, assets: string, nodes: string, kiosk?: KioskShow): string {
   const folder = showFolder()
   removeShow()
   mkdirSync(folder, { recursive: true, mode: 0o700 })
@@ -94,7 +103,13 @@ function writeShow(request: PlayRequest, assets: string, nodes: string): string 
   write('connections.json', request.connections)
   // Folders not made yet (nothing uploaded, no custom node) are left out: `latch` wants the ones named.
   const present = Object.entries({ assets, nodes }).filter(([, path]) => existsSync(path))
-  write('show.json', JSON.stringify({ ...Object.fromEntries(present), ...lastPicked() }))
+  write('show.json', JSON.stringify({
+    ...Object.fromEntries(present),
+    // Only a kiosk opens a device again unasked (devices.ts).
+    ...(kiosk ? rememberedDevices() : {}),
+    ...lastPicked(),
+    ...(kiosk ? { kiosk: true, display: `${kiosk.display.x},${kiosk.display.y}` } : {}),
+  }))
   return folder
 }
 
@@ -105,13 +120,13 @@ function playRequest(raw: unknown): PlayRequest | null {
   return { flowId: r.flowId, name: typeof r.name === 'string' ? r.name.slice(0, 200) : '', flow: r.flow, connections: r.connections }
 }
 
-/** One event from `latch play` (`events.rs`). */
-function onEvent(line: string): void {
+/** One event from `latch play` (`events.rs`), kept; says which it was. */
+function onEvent(line: string): unknown {
   let event: { event?: unknown; node?: unknown; message?: unknown; fps?: unknown }
   try {
     event = JSON.parse(line)
   } catch {
-    return
+    return undefined
   }
   if (event.event === 'beat' && typeof event.fps === 'number') publish({ fps: event.fps })
   if (event.event === 'error' && typeof event.node === 'string') {
@@ -120,6 +135,7 @@ function onEvent(line: string): void {
     else delete errors[event.node]
     publish({ errors })
   }
+  return event.event
 }
 
 /** Each whole line of a stream, as it comes. */
@@ -133,21 +149,25 @@ function eachLine(stream: NodeJS.ReadableStream, take: (line: string) => void): 
   })
 }
 
-export async function play(raw: unknown): Promise<PlayerState> {
+export async function play(raw: unknown, kiosk?: KioskShow): Promise<PlayerState> {
   const request = playRequest(raw)
   const path = playerPath()
   if (!deps || !request || !path) {
-    publish({ failed: path ? "That flow can't be played." : "This LATCH came without its native player." })
+    const failed = path ? "That flow can't be played." : 'This LATCH came without its native player.'
+    publish({ failed })
+    kiosk?.onEnd(failed)
     return playerState()
   }
   // Asked twice at once: the second one stops the first's.
   while (playing) await stop()
   let child: ChildProcessWithoutNullStreams
   try {
-    child = spawn(path, ['play', writeShow(request, deps.assets(), deps.nodes())], { stdio: 'pipe' })
+    child = spawn(path, ['play', writeShow(request, deps.assets(), deps.nodes(), kiosk)], { stdio: 'pipe' })
   } catch (e) {
     removeShow()
-    publish({ failed: e instanceof Error ? e.message : String(e) })
+    const failed = e instanceof Error ? e.message : String(e)
+    publish({ failed })
+    kiosk?.onEnd(failed)
     return playerState()
   }
   playing = child
@@ -155,7 +175,10 @@ export async function play(raw: unknown): Promise<PlayerState> {
 
   // What it says went wrong, last: the reason, if it ends badly.
   let said = ''
-  eachLine(child.stdout, (line) => playing === child && onEvent(line))
+  eachLine(child.stdout, (line) => {
+    if (playing !== child) return
+    if (onEvent(line) === 'beat') kiosk?.onBeat()
+  })
   eachLine(child.stderr, (line) => {
     console.warn('[player]', line)
     if (line.startsWith('latch: ')) said = line.slice('latch: '.length)
@@ -166,7 +189,9 @@ export async function play(raw: unknown): Promise<PlayerState> {
     if (playing !== child) return
     playing = null
     removeShow()
-    publish({ flowId: null, fps: null, failed: why })
+    // A kiosk says it itself, once it stops trying.
+    publish({ flowId: null, fps: null, failed: kiosk ? null : why })
+    kiosk?.onEnd(why)
   }
   child.on('error', (e) => ended(e.message))
   child.on('close', (code, signal) => {
@@ -188,6 +213,13 @@ export function stop(): Promise<void> {
     child.stdin.write('stop\n')
   })
 }
+
+/** Ends it there and then: it stopped answering. Its end says so. */
+export function kill(): void {
+  playing?.kill('SIGKILL')
+}
+
+export const isPlaying = (): boolean => playing !== null
 
 export function registerPlayerIpc(d: Deps): void {
   deps = d

@@ -231,6 +231,23 @@ onMounted(async () => {
           </select>
         </div>
 
+        <div
+          v-if="kiosk.canPlayNatively"
+          class="setting-row"
+        >
+          <label
+            class="setting-label"
+            for="kiosk-native"
+          >Play It Natively</label>
+          <input
+            id="kiosk-native"
+            type="checkbox"
+            title="In LATCH's native player, without the editor behind it. The flow needs a Main Output."
+            :checked="kiosk.settings.native"
+            @change="setKiosk({ native: ($event.target as HTMLInputElement).checked })"
+          >
+        </div>
+
         <div class="setting-row">
           <label
             class="setting-label"

@@ -16,7 +16,7 @@ import { attachDeviceChooser, installDisplayMediaPicker, registerDeviceChooserIp
 import { migrateFileOriginStorage } from './storageMigration'
 import { registerPowerIpc } from './power'
 import { registerUpdatesIpc, startUpdates } from './updates'
-import { attachKiosk, registerKioskIpc } from './kiosk'
+import { attachKiosk, kioskHidesEditor, registerKioskIpc } from './kiosk'
 import { registerDevicesIpc } from './devices'
 import { registerPlayerIpc } from './player'
 
@@ -64,7 +64,7 @@ function createWindow(): void {
   })
 
   mainWindow.on('ready-to-show', () => {
-    mainWindow?.show()
+    if (!kioskHidesEditor()) mainWindow?.show()
   })
   mainWindow.on('closed', () => {
     mainWindow = null

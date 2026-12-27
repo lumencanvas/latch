@@ -24,15 +24,17 @@ type FileChange = { eventType: string; packageName: string; filename: string }
 /** Desktop updates (src/main/updates.ts; kept in step by hand: the preload can't import main code). */
 type UpdateState = { current: string; latest: string | null; ready: boolean }
 // Kiosk mode (main: kiosk.ts) and remembered devices (devices.ts).
-export interface KioskSettings { flowId: string | null; flowName: string; displayId: number | null; startAtLaunch: boolean; openAtLogin: boolean }
+export interface KioskSettings { flowId: string | null; flowName: string; displayId: number | null; startAtLaunch: boolean; openAtLogin: boolean; native: boolean }
 export interface KioskState {
   active: boolean
   flow: string | null
+  native: boolean
   gaveUp: string | null
   restarts: number
   settings: KioskSettings
   displays: { id: number; label: string; primary: boolean; width: number; height: number }[]
   canOpenAtLogin: boolean
+  canPlayNatively: boolean
 }
 /** Play natively (main: player.ts). */
 export interface PlayRequest { flowId: string; name: string; flow: string; connections: string }
@@ -127,6 +129,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     setSettings: (patch: Partial<KioskSettings>) => ipcRenderer.invoke('kiosk:setSettings', patch),
     start: (flowId?: string) => ipcRenderer.invoke('kiosk:start', typeof flowId === 'string' ? flowId : null),
     alive: () => ipcRenderer.invoke('kiosk:alive'),
+    show: (request: PlayRequest) => ipcRenderer.invoke('kiosk:show', request),
     problem: (message: string) => ipcRenderer.invoke('kiosk:problem', String(message)),
     onChange: (callback: (state: KioskState) => void) => {
       const subscription = (_: Electron.IpcRendererEvent, state: KioskState) => callback(state)
@@ -203,6 +206,7 @@ declare global {
         setSettings: (patch: Partial<KioskSettings>) => Promise<KioskState>
         start: (flowId?: string) => Promise<KioskState>
         alive: () => Promise<void>
+        show: (request: PlayRequest) => Promise<void>
         problem: (message: string) => Promise<void>
         onChange: (callback: (state: KioskState) => void) => () => void
       }

@@ -39,6 +39,8 @@ const SETTINGS: &[(&str, &str, As)] = &[
     ("files", "--pick", As::PathByNode),
     ("windows", "--window", As::Ids),
     ("fullscreen", "--fullscreen", As::Switch),
+    ("kiosk", "--kiosk", As::Switch),
+    ("display", "--display", As::Text),
     ("fps", "--fps", As::Text),
     ("serial", "--serial", As::Text),
     ("bluetooth", "--ble", As::Text),
