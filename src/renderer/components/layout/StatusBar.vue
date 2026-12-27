@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, ref, onMounted, onUnmounted } from 'vue'
+import { computed, ref } from 'vue'
 import { Volume2, Moon, AlertTriangle } from '@lucide/vue'
 import { useRuntimeStore } from '@/stores/runtime'
 import { useFlowsStore } from '@/stores/flows'
 import { useUIStore } from '@/stores/ui'
 import { audioManager } from '@/services/audio/AudioManager'
 import { usePersistence, useSaveStatus } from '@/composables/usePersistence'
+import { useServiceState } from '@/composables/useServiceState'
 import { coreTypes, engineInUse } from '@/engine/hybrid/status'
 
 const runtimeStore = useRuntimeStore()
@@ -24,20 +25,8 @@ async function retrySave() {
 
 // Audio needs a user gesture to (re)start when suspended/interrupted (iOS, tab
 // inactivity, autoplay policy). Surface a button bound to audioManager.unlock().
-const audioNeedsGesture = ref(audioManager.getState().needsUserGesture)
-let audioUnsub: (() => void) | null = null
-onMounted(() => {
-  audioNeedsGesture.value = audioManager.getState().needsUserGesture
-  audioUnsub = audioManager.subscribe(() => {
-    audioNeedsGesture.value = audioManager.getState().needsUserGesture
-  })
-})
-onUnmounted(() => audioUnsub?.())
-
-async function enableAudio() {
-  await audioManager.unlock()
-  audioNeedsGesture.value = audioManager.getState().needsUserGesture
-}
+const audioNeedsGesture = useServiceState(audioManager, () => audioManager.getState().needsUserGesture)
+const enableAudio = () => audioManager.unlock()
 
 const statusText = computed(() => {
   switch (runtimeStore.status) {

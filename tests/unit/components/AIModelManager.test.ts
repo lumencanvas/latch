@@ -12,6 +12,7 @@ vi.mock('@/services/ai/modelInventory', async (real) => ({
 }))
 
 import AIModelManagerModal from '@/components/modals/AIModelManagerModal.vue'
+import '@/components/aiModels/ModelManager.vue' // the dialog fetches it when it opens: have it ready
 import { AI_MODELS, aiInference, type ModelInfo } from '@/services/ai/AIInference'
 import { webLLMService } from '@/services/ai/WebLLMService'
 import { WEBLLM_MODELS } from '@/registry/ai/llm/node'
@@ -22,6 +23,7 @@ describe('AIModelManagerModal', () => {
   /** What the two services say, and how they say it changed. */
   let models: Map<string, Partial<ModelInfo>>
   let autoLoad: string[]
+  let selected: Record<string, string>
   let aiChanged: () => void
   let chat: { loaded: string[]; states: Record<string, { status: string; progress: number; error?: string }> }
   let chatChanged: () => void
@@ -33,29 +35,37 @@ describe('AIModelManagerModal', () => {
   const button = (text: string, within: ParentNode = document) => all('button', within).find((b) => b.textContent?.trim().startsWith(text)) as HTMLButtonElement
   const names = () => all('.model-card .model-name').map((n) => n.textContent!.trim())
   const CHAT = 'Chat LLM (Streaming)'
+  const listeners = () => {
+    const all = new Set<() => void>()
+    return { say: () => all.forEach((fn) => fn()), add: (fn: () => void) => { all.add(fn); return () => { all.delete(fn) } } }
+  }
+  /** What's in it comes with its own chunk. */
+  async function open(): Promise<void> {
+    useUIStore().openAIModelManager()
+    await vi.waitFor(() => expect(all('.model-card').length).toBeGreaterThan(0))
+    await flushPromises()
+  }
 
   beforeEach(async () => {
     setActivePinia(createPinia())
-    models = new Map(); autoLoad = []; chat = { loaded: [], states: {} }; onDisk.rows = []; deleted.length = 0
+    models = new Map(); autoLoad = []; selected = {}; chat = { loaded: [], states: {} }; onDisk.rows = []; deleted.length = 0
     const { getState } = aiInference
     vi.spyOn(aiInference, 'getState').mockImplementation(() => ({
-      ...getState.call(aiInference), loadedModels: models as Map<string, ModelInfo>, webgpuAvailable: true, autoLoadModels: autoLoad, selectedModels: {},
+      ...getState.call(aiInference), loadedModels: models as Map<string, ModelInfo>, webgpuAvailable: true, autoLoadModels: autoLoad, selectedModels: selected,
     }))
-    vi.spyOn(aiInference, 'getModelInfo').mockImplementation((t, m) => models.get(`${t}:${m}`) as ModelInfo | undefined)
-    vi.spyOn(aiInference, 'subscribe').mockImplementation((fn) => { aiChanged = fn as () => void; return () => {} })
-    vi.spyOn(aiInference, 'loadSettingsFromStorage').mockResolvedValue(undefined as never)
+    const ai = listeners(); aiChanged = ai.say
+    vi.spyOn(aiInference, 'subscribe').mockImplementation((fn) => ai.add(fn as () => void))
     vi.spyOn(aiInference, 'saveSettingsToStorage').mockResolvedValue(undefined as never)
-    vi.spyOn(webLLMService, 'subscribe').mockImplementation((fn) => { chatChanged = fn; return () => {} })
+    const llm = listeners(); chatChanged = llm.say
+    vi.spyOn(webLLMService, 'subscribe').mockImplementation(llm.add)
     vi.spyOn(webLLMService, 'loadedModels').mockImplementation(() => chat.loaded)
-    vi.spyOn(webLLMService, 'isLoaded').mockImplementation((id) => chat.loaded.includes(id))
-    vi.spyOn(webLLMService, 'getLoadState').mockImplementation((id) => chat.states[id] as never)
+    vi.spyOn(webLLMService, 'listLoadStates').mockImplementation(() => Object.entries(chat.states) as never)
     const flows = useFlowsStore()
     flows.createFlow('Mood')
     flows.addNode('sentiment-analysis', { x: 0, y: 0 })
     flows.addNode('mediapipe-hand', { x: 0, y: 0 })
     w = mount(AIModelManagerModal, { attachTo: document.body })
-    useUIStore().openAIModelManager()
-    await flushPromises()
+    await open()
   })
   afterEach(() => { w.unmount(); vi.restoreAllMocks(); document.body.innerHTML = '' })
 
@@ -82,7 +92,7 @@ describe('AIModelManagerModal', () => {
     const key = `${t.task}:${t.defaultModel}`
     const c = () => card(t.name)
     button('Load', c()).click()
-    expect(load).toHaveBeenCalledWith(t.task, t.defaultModel, expect.any(Function))
+    expect(load).toHaveBeenCalledWith(t.task, t.defaultModel)
     models.set(key, { state: 'loading', progress: 41.6 }); aiChanged()
     await flushPromises()
     expect(button('Loading...', c()).disabled).toBe(true)
@@ -100,7 +110,7 @@ describe('AIModelManagerModal', () => {
   })
 
   it('remembers the model picked for a task, with its size and licence', async () => {
-    const select = vi.spyOn(aiInference, 'setSelectedModel').mockImplementation(() => {})
+    const select = vi.spyOn(aiInference, 'setSelectedModel').mockImplementation((t, m) => { selected[t] = m; aiChanged() })
     const t = AI_MODELS.find((m) => m.alternateModels.length)!
     const alt = t.alternateModels.at(-1)!
     const el = card(t.name).querySelector('select')!
@@ -117,7 +127,7 @@ describe('AIModelManagerModal', () => {
     const add = vi.spyOn(aiInference, 'addAutoLoadModel').mockImplementation((t, m) => { autoLoad.push(`${t}:${m}`); aiChanged() })
     const remove = vi.spyOn(aiInference, 'removeAutoLoadModel').mockImplementation(() => {})
     const t = AI_MODELS.find((m) => m.id !== m.task)!
-    const box = () => card(t.name).querySelector<HTMLInputElement>('.auto-load-toggle input')!
+    const box = () => card(t.name).querySelector<HTMLInputElement>('input[type="checkbox"]')!
     box().click()
     await flushPromises()
     expect(add).toHaveBeenCalledWith(t.task, t.defaultModel)
@@ -137,8 +147,9 @@ describe('AIModelManagerModal', () => {
     expect(card(CHAT).querySelector('.progress-text')!.textContent).toBe('26%')
     chat = { loaded: [first.id, second.id], states: {} }; chatChanged()
     await flushPromises()
-    expect(all('.webllm-chip', card(CHAT)).map((c) => c.textContent!.trim())).toEqual([first.name, second.name])
-    all('.webllm-chip button', card(CHAT))[1].click()
+    expect(document.querySelector('.model-count')!.textContent).toBe('2 loaded')
+    expect(all('.loaded-chip', card(CHAT)).map((c) => c.textContent!.trim())).toEqual([first.name, second.name])
+    all('.loaded-chip button', card(CHAT))[1].click()
     expect(unload).toHaveBeenLastCalledWith(second.id)
     button('Unload', card(CHAT)).click()
     expect(unload).toHaveBeenLastCalledWith(first.id)
@@ -154,18 +165,17 @@ describe('AIModelManagerModal', () => {
     models.set(`${other.task}:${other.defaultModel}`, { state: 'ready', progress: 100 })
     useUIStore().closeAIModelManager()
     await flushPromises()
-    useUIStore().openAIModelManager()
-    await flushPromises()
-    const rows = () => all('.storage-list li').map((r) => [r.querySelector('.st-size')!.textContent, r.querySelector('.st-when')!.textContent, r.querySelector('.st-used')!.textContent])
+    await open()
+    const rows = () => all('.downloads li').map((r) => [r.querySelector('.size')!.textContent, r.querySelector('.when')!.textContent, r.querySelector('.used')!.textContent])
     expect(rows()).toEqual([['3 MB', 'never loaded here', 'no flow uses it'], ['2 MB', 'never loaded here', 'used in Mood'], ['1 MB', 'loaded now', 'no flow uses it']])
-    expect(document.querySelector('.storage-total')!.textContent).toBe('6 MB')
-    expect(all('.storage-list button').map((b) => (b as HTMLButtonElement).disabled)).toEqual([false, false, true])
+    expect(document.querySelector('.downloads .total')!.textContent).toBe('6 MB')
+    expect(all('.downloads li button').map((b) => (b as HTMLButtonElement).disabled)).toEqual([false, false, true])
     expect(card(t.name).textContent).toContain('downloaded, 2 MB')
     button('Free 3 MB unused').click()
     await flushPromises()
     expect(deleted).toEqual(['someone/old-model'])
     expect(rows()).toHaveLength(2)
-    all('.storage-list button')[0].click()
+    all('.downloads li button')[0].click()
     await flushPromises()
     expect(deleted).toEqual(['someone/old-model', t.defaultModel])
   })

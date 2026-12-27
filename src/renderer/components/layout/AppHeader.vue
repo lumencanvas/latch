@@ -36,6 +36,7 @@ import { aiInference } from '@/services/ai/AIInference'
 import { useConnectionsStore } from '@/stores/connections'
 import { useFlowHistory } from '@/composables/useFlowHistory'
 import { usePersistence } from '@/composables/usePersistence'
+import { useServiceState } from '@/composables/useServiceState'
 
 const route = useRoute()
 const router = useRouter()
@@ -48,25 +49,7 @@ const { saveChangedFlows } = usePersistence()
 // History for undo/redo
 const { canUndo, canRedo, undo, redo, undoDescription, redoDescription } = useFlowHistory()
 
-// Track if AI models are loaded
-const hasLoadedModels = ref(false)
-let aiUnsubscribe: (() => void) | null = null
-
-onMounted(() => {
-  updateAIStatus()
-  aiUnsubscribe = aiInference.subscribe(() => {
-    updateAIStatus()
-  })
-})
-
-onUnmounted(() => {
-  aiUnsubscribe?.()
-})
-
-function updateAIStatus() {
-  const state = aiInference.getState()
-  hasLoadedModels.value = state.loadedModels.size > 0
-}
+const hasLoadedModels = useServiceState(aiInference, () => aiInference.listModelInfo().some(([, m]) => m.state === 'ready'))
 
 // Check current view
 const isEditorView = computed(() => route.name === 'editor')

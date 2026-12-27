@@ -283,7 +283,7 @@ describe('instance-qualified ids (SUBFLOW_RUNTIME §3)', () => {
     const app = join(__dirname, '../../../src/renderer')
     const kit = join(__dirname, '../../../packages/engine-ts/src')
     const allowed = new Set([
-      'components/modals/AIModelManagerModal.vue', 'nodes/timing/chord-detect.ts', 'nodes/audio/sfz-instrument/sfzManager.ts',
+      'components/aiModels/TaskModel.vue', 'components/aiModels/DownloadedModels.vue', 'nodes/timing/chord-detect.ts', 'nodes/audio/sfz-instrument/sfzManager.ts',
       'executors/mqtt.ts', 'executors/clasp/video.ts', 'services/ai/AIInference.ts', 'services/ai/modelInventory.ts', 'services/assets/AssetStorage.ts',
       'utils/renewNodeIds.ts', // splits a Watch entry's `instance/inner` path into its node ids, on purpose
       'registry/characters/live2d/files.ts', // paths of the files in a Live2D model's folder

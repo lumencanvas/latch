@@ -14,6 +14,7 @@ import { useFlowsStore, type FlowState } from '@/stores/flows'
 import FlowPreview from '@/components/preview/FlowPreview.vue'
 import { subflowContainsAny } from '@/utils/subflowContains'
 import { nodeTypeColor } from '@/utils/nodeColor'
+import { useServiceState } from '@/composables/useServiceState'
 
 const uiStore = useUIStore()
 const nodesStore = useNodesStore()
@@ -60,15 +61,9 @@ const collapsedCategories = ref<Set<string>>(getAllCategoriesCollapsed())
 // Track dropdown open state
 const dropdownOpen = ref(false)
 
-// Track if any AI models are loaded
-const hasLoadedModels = ref(false)
-let aiUnsubscribe: (() => void) | null = null
+const hasLoadedModels = useServiceState(aiInference, () => aiInference.listModelInfo().some(([, m]) => m.state === 'ready'))
 
 onMounted(() => {
-  updateAIModelStatus()
-  aiUnsubscribe = aiInference.subscribe(() => {
-    updateAIModelStatus()
-  })
   // Close dropdown on outside click
   document.addEventListener('click', handleClickOutside)
 })
@@ -81,15 +76,9 @@ function handleClickOutside(event: MouseEvent) {
 }
 
 onUnmounted(() => {
-  aiUnsubscribe?.()
   document.removeEventListener('click', handleClickOutside)
   cancelNodeDrag()
 })
-
-function updateAIModelStatus() {
-  const state = aiInference.getState()
-  hasLoadedModels.value = state.loadedModels.size > 0
-}
 
 const sidebarStyle = computed(() => ({
   width: !uiStore.sidebarOpen
