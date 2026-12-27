@@ -3,8 +3,7 @@
 //! the elbow bending down and back. Added on top of the pose each frame (the pose layer).
 
 use latch_core::registry::{Parity, Ported};
-use latch_core::three::math;
-use latch_core::three::pick::apply_m4;
+use latch_core::three::math::{self, apply_m4, apply_quat};
 use latch_core::three::vrm::solve_two_bone;
 use latch_core::three::{Three, handle, id_of};
 use latch_core::{Ctx, Node, NodeError, Outputs};
@@ -88,16 +87,6 @@ impl Node for Reach {
         out.insert("reached".into(), Value::Bool(reached));
         Ok(out)
     }
-}
-
-/// `Vector3.applyQuaternion(q)`.
-fn apply_quat(v: math::V3, q: math::Quat) -> math::V3 {
-    let [vx, vy, vz] = v;
-    let [qx, qy, qz, qw] = q;
-    let tx = 2.0 * (qy * vz - qz * vy);
-    let ty = 2.0 * (qz * vx - qx * vz);
-    let tz = 2.0 * (qx * vy - qy * vx);
-    [vx + qw * tx + qy * tz - qz * ty, vy + qw * ty + qz * tx - qx * tz, vz + qw * tz + qx * ty - qy * tx]
 }
 
 pub const NODES: &[Ported] = &[Ported::new::<Reach>("reach")

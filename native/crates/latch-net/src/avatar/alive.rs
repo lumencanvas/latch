@@ -9,13 +9,11 @@
 
 use super::presence::{BreathFrame, Face, Gaze, GazeMode, seeded_rng};
 use latch_core::registry::{Parity, Ported};
-use latch_core::three::math::{self, Quat, V3};
-use latch_core::three::pick::{apply_m4, invert};
+use latch_core::three::math::{self, Quat, apply_m4, apply_quat, invert, quat_from_axis_angle};
 use latch_core::three::vrm::{Matrices, Release};
 use latch_core::three::{Three, id_of};
 use latch_core::{Ctx, Node, NodeError, Outputs};
 use latch_value::Value;
-use latch_value::math::{cos, sin};
 use latch_value::number::{js_max, js_min, number_to_string};
 use std::f64::consts::PI;
 
@@ -78,23 +76,6 @@ fn set_quat(three: &mut Three, id: u32, q: Quat) {
     }
 }
 
-/// `setFromAxisAngle(axis, angle)`.
-fn axis_angle(axis: V3, angle: f64) -> Quat {
-    let half = angle / 2.0;
-    let s = sin(half);
-    [axis[0] * s, axis[1] * s, axis[2] * s, cos(half)]
-}
-
-/// `Vector3.applyQuaternion(q)`.
-fn apply_quat(v: V3, q: Quat) -> V3 {
-    let [vx, vy, vz] = v;
-    let [qx, qy, qz, qw] = q;
-    let tx = 2.0 * (qy * vz - qz * vy);
-    let ty = 2.0 * (qz * vx - qx * vz);
-    let tz = 2.0 * (qx * vy - qy * vx);
-    [vx + qw * tx + qy * tz - qz * ty, vy + qw * ty + qz * tx - qx * tz, vz + qw * tz + qx * ty - qy * tx]
-}
-
 /// `getWorldQuaternion`: the world matrix refreshed up the chain, then its rotation.
 fn world_quat(mw: &mut Matrices, three: &Three, id: u32) -> Quat {
     mw.update_world_matrix(three, id, true, false);
@@ -103,7 +84,7 @@ fn world_quat(mw: &mut Matrices, three: &Three, id: u32) -> Quat {
 
 /// `yawPitchQuat(yaw, pitch)`: pitch up is a turn about -X.
 fn yaw_pitch_quat(yaw: f64, pitch: f64) -> Quat {
-    math::quat_multiply(axis_angle([0.0, 1.0, 0.0], yaw), axis_angle([1.0, 0.0, 0.0], -pitch))
+    math::quat_multiply(quat_from_axis_angle([0.0, 1.0, 0.0], yaw), quat_from_axis_angle([1.0, 0.0, 0.0], -pitch))
 }
 
 /// `Math.fround` of each of a quaternion's numbers.
@@ -123,7 +104,7 @@ fn rest_stance(three: &Three, mw: &mut Matrices, bones: &[u32], names: &[&str], 
                 Some(p) => world_quat(mw, three, p),
                 None => [0.0, 0.0, 0.0, 1.0],
             };
-            let d = axis_angle(fwd, a);
+            let d = quat_from_axis_angle(fwd, a);
             let turn = math::quat_multiply(math::quat_multiply(math::quat_invert(parent_q), d), parent_q);
             q = math::quat_multiply(turn, q);
         }
@@ -255,7 +236,7 @@ impl Node for Alive {
         three.pose_begin(&node, &st.additive);
         let breath: BreathFrame = st.breath.update(dt);
         if breathe && let Some(chest) = st.chest {
-            let q = math::quat_multiply(axis_angle([1.0, 0.0, 0.0], -breath.chest_pitch), quat(three, chest));
+            let q = math::quat_multiply(quat_from_axis_angle([1.0, 0.0, 0.0], -breath.chest_pitch), quat(three, chest));
             set_quat(three, chest, q);
         }
         st.gaze.set_mode(match mode.as_str() {

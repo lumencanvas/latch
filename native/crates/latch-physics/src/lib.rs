@@ -15,8 +15,9 @@
 use latch_core::net::Net;
 use latch_core::registry::Ported;
 use latch_core::shared::Shared;
-use latch_core::three::pick::{self, apply_m4, invert};
-use latch_core::three::{Item, Three, handle, id_of, math};
+use latch_core::three::math::{self, apply_m4, invert};
+use latch_core::three::pick;
+use latch_core::three::{Item, Three, handle, id_of};
 use latch_core::{Ctx, Node, NodeError, Outputs};
 use latch_value::number::{js_hypot, js_max, js_min, number_to_string, to_js_string, to_number};
 use latch_value::{Value, strict_eq};

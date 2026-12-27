@@ -3,7 +3,7 @@
 //! raycast over the objects' real triangles, lines and points).
 
 use latch_core::registry::Ported;
-use latch_core::three::pick::transform_direction;
+use latch_core::three::math::transform_direction;
 use latch_core::three::{Three, handle};
 use latch_core::{Ctx, Node, NodeError, Outputs};
 use latch_value::Value;

@@ -5,7 +5,7 @@
 //! `Math.sin` and friends come from `latch_value::math` (V8 isn't correctly rounded, nor is this),
 //! so a node that turns an angle into a quaternion is compared within a few ulps.
 
-use latch_value::math::{asin, atan2, cos, sin};
+use latch_value::math::{acos, asin, atan2, cos, sin};
 
 pub type V3 = [f64; 3];
 pub type Quat = [f64; 4];
@@ -33,6 +33,52 @@ pub fn normalize(v: V3) -> V3 {
 
 pub fn cross(a: V3, b: V3) -> V3 {
     [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+}
+
+/// `a - b`.
+pub fn sub(a: V3, b: V3) -> V3 {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+
+/// `multiplyScalar(s)`.
+pub fn scale(a: V3, s: f64) -> V3 {
+    [a[0] * s, a[1] * s, a[2] * s]
+}
+
+/// `addScaledVector(v, s)`.
+pub fn add_scaled(a: V3, v: V3, s: f64) -> V3 {
+    [a[0] + v[0] * s, a[1] + v[1] * s, a[2] + v[2] * s]
+}
+
+pub fn dot(a: V3, b: V3) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+/// `Vector3.applyMatrix4`: with the divide by w.
+pub fn apply_m4(v: V3, e: &M4) -> V3 {
+    let [x, y, z] = v;
+    let w = 1.0 / (e[3] * x + e[7] * y + e[11] * z + e[15]);
+    [
+        (e[0] * x + e[4] * y + e[8] * z + e[12]) * w,
+        (e[1] * x + e[5] * y + e[9] * z + e[13]) * w,
+        (e[2] * x + e[6] * y + e[10] * z + e[14]) * w,
+    ]
+}
+
+/// `Vector3.transformDirection`: the matrix's rotation and scale, then normalized.
+pub fn transform_direction(v: V3, e: &M4) -> V3 {
+    let [x, y, z] = v;
+    normalize([e[0] * x + e[4] * y + e[8] * z, e[1] * x + e[5] * y + e[9] * z, e[2] * x + e[6] * y + e[10] * z])
+}
+
+/// `Vector3.applyQuaternion(q)`.
+pub fn apply_quat(v: V3, q: Quat) -> V3 {
+    let [vx, vy, vz] = v;
+    let [qx, qy, qz, qw] = q;
+    let tx = 2.0 * (qy * vz - qz * vy);
+    let ty = 2.0 * (qz * vx - qx * vz);
+    let tz = 2.0 * (qx * vy - qy * vx);
+    [vx + qw * tx + qy * tz - qz * ty, vy + qw * ty + qz * tx - qx * tz, vz + qw * tz + qx * ty - qy * tx]
 }
 
 /// `Matrix4.compose(position, quaternion, scale)`.
@@ -74,6 +120,49 @@ pub fn multiply(a: &M4, b: &M4) -> M4 {
         }
     }
     t
+}
+
+/// `Matrix4.invert()`: all zeros when it has none.
+pub fn invert(te: &M4) -> M4 {
+    let (n11, n21, n31, n41) = (te[0], te[1], te[2], te[3]);
+    let (n12, n22, n32, n42) = (te[4], te[5], te[6], te[7]);
+    let (n13, n23, n33, n43) = (te[8], te[9], te[10], te[11]);
+    let (n14, n24, n34, n44) = (te[12], te[13], te[14], te[15]);
+    let t1 = n11 * n22 - n21 * n12;
+    let t2 = n11 * n32 - n31 * n12;
+    let t3 = n11 * n42 - n41 * n12;
+    let t4 = n21 * n32 - n31 * n22;
+    let t5 = n21 * n42 - n41 * n22;
+    let t6 = n31 * n42 - n41 * n32;
+    let t7 = n13 * n24 - n23 * n14;
+    let t8 = n13 * n34 - n33 * n14;
+    let t9 = n13 * n44 - n43 * n14;
+    let t10 = n23 * n34 - n33 * n24;
+    let t11 = n23 * n44 - n43 * n24;
+    let t12 = n33 * n44 - n43 * n34;
+    let det = t1 * t12 - t2 * t11 + t3 * t10 + t4 * t9 - t5 * t8 + t6 * t7;
+    if det == 0.0 {
+        return [0.0; 16];
+    }
+    let i = 1.0 / det;
+    [
+        (n22 * t12 - n32 * t11 + n42 * t10) * i,
+        (n31 * t11 - n21 * t12 - n41 * t10) * i,
+        (n24 * t6 - n34 * t5 + n44 * t4) * i,
+        (n33 * t5 - n23 * t6 - n43 * t4) * i,
+        (n32 * t9 - n12 * t12 - n42 * t8) * i,
+        (n11 * t12 - n31 * t9 + n41 * t8) * i,
+        (n34 * t3 - n14 * t6 - n44 * t2) * i,
+        (n13 * t6 - n33 * t3 + n43 * t2) * i,
+        (n12 * t11 - n22 * t9 + n42 * t7) * i,
+        (n21 * t9 - n11 * t11 - n41 * t7) * i,
+        (n14 * t5 - n24 * t3 + n44 * t1) * i,
+        (n23 * t3 - n13 * t5 - n43 * t1) * i,
+        (n22 * t8 - n12 * t10 - n32 * t7) * i,
+        (n11 * t10 - n21 * t8 + n31 * t7) * i,
+        (n24 * t2 - n14 * t4 - n34 * t1) * i,
+        (n13 * t4 - n23 * t2 + n33 * t1) * i,
+    ]
 }
 
 /// `Matrix4.determinantAffine()`.
@@ -213,8 +302,107 @@ pub fn quat_from_euler_xyz(x: f64, y: f64, z: f64) -> Quat {
     [s1 * c2 * c3 + c1 * s2 * s3, c1 * s2 * c3 - s1 * c2 * s3, c1 * c2 * s3 + s1 * s2 * c3, c1 * c2 * c3 - s1 * s2 * s3]
 }
 
+/// `Quaternion.setFromEuler(new Euler(x, y, z, 'YXZ'))`.
+pub fn quat_from_euler_yxz(x: f64, y: f64, z: f64) -> Quat {
+    let (c1, c2, c3) = (cos(x / 2.0), cos(y / 2.0), cos(z / 2.0));
+    let (s1, s2, s3) = (sin(x / 2.0), sin(y / 2.0), sin(z / 2.0));
+    [s1 * c2 * c3 + c1 * s2 * s3, c1 * s2 * c3 - s1 * c2 * s3, c1 * c2 * s3 - s1 * s2 * c3, c1 * c2 * c3 + s1 * s2 * s3]
+}
+
+/// `Quaternion.setFromEuler(new Euler(x, y, z, 'YZX'))`.
+pub fn quat_from_euler_yzx(x: f64, y: f64, z: f64) -> Quat {
+    let (c1, c2, c3) = (cos(x / 2.0), cos(y / 2.0), cos(z / 2.0));
+    let (s1, s2, s3) = (sin(x / 2.0), sin(y / 2.0), sin(z / 2.0));
+    [s1 * c2 * c3 + c1 * s2 * s3, c1 * s2 * c3 + s1 * c2 * s3, c1 * c2 * s3 - s1 * s2 * c3, c1 * c2 * c3 - s1 * s2 * s3]
+}
+
+/// `Quaternion.setFromAxisAngle(axis, angle)`.
+pub fn quat_from_axis_angle(axis: V3, angle: f64) -> Quat {
+    let half = angle / 2.0;
+    let s = sin(half);
+    [axis[0] * s, axis[1] * s, axis[2] * s, cos(half)]
+}
+
+/// `Quaternion.normalize()`.
+pub fn quat_normalize(q: Quat) -> Quat {
+    let l = (q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]).sqrt();
+    if l == 0.0 {
+        return [0.0, 0.0, 0.0, 1.0];
+    }
+    let l = 1.0 / l;
+    [q[0] * l, q[1] * l, q[2] * l, q[3] * l]
+}
+
+/// `Quaternion.setFromUnitVectors(from, to)`.
+pub fn from_unit_vectors(from: V3, to: V3) -> Quat {
+    let r = from[0] * to[0] + from[1] * to[1] + from[2] * to[2] + 1.0;
+    let q = if r < 1e-8 {
+        if from[0].abs() > from[2].abs() { [-from[1], from[0], 0.0, 0.0] } else { [0.0, -from[2], from[1], 0.0] }
+    } else {
+        [from[1] * to[2] - from[2] * to[1], from[2] * to[0] - from[0] * to[2], from[0] * to[1] - from[1] * to[0], r]
+    };
+    quat_normalize(q)
+}
+
+/// three's `Quaternion.slerp(qb, t)` on `a` (r187: no shortcut at the ends).
+pub fn quat_slerp(a: Quat, qb: Quat, t: f64) -> Quat {
+    let [mut x, mut y, mut z, mut w] = qb;
+    let mut dot = a[0] * qb[0] + a[1] * qb[1] + a[2] * qb[2] + a[3] * qb[3];
+    if dot < 0.0 {
+        (x, y, z, w) = (-x, -y, -z, -w);
+        dot = -dot;
+    }
+    let mut s = 1.0 - t;
+    let mut t = t;
+    if dot < 0.9995 {
+        let theta = acos(dot);
+        let sine = sin(theta);
+        s = sin(s * theta) / sine;
+        t = sin(t * theta) / sine;
+        [a[0] * s + x * t, a[1] * s + y * t, a[2] * s + z * t, a[3] * s + w * t]
+    } else {
+        let q = [a[0] * s + x * t, a[1] * s + y * t, a[2] * s + z * t, a[3] * s + w * t];
+        // `normalize()`.
+        let l = (q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]).sqrt();
+        if l == 0.0 {
+            [0.0, 0.0, 0.0, 1.0]
+        } else {
+            let l = 1.0 / l;
+            [q[0] * l, q[1] * l, q[2] * l, q[3] * l]
+        }
+    }
+}
+
+/// `Quaternion.slerpFlat`: as `slerp`, but two equal quaternions give the first unchanged, and the
+/// near case scales by `1 / sqrt` instead of normalizing.
+pub fn slerp_flat(q0: Quat, q1: Quat, t: f64) -> Quat {
+    let [mut x0, mut y0, mut z0, mut w0] = q0;
+    let [mut x1, mut y1, mut z1, mut w1] = q1;
+    if w0 != w1 || x0 != x1 || y0 != y1 || z0 != z1 {
+        let mut dot = x0 * x1 + y0 * y1 + z0 * z1 + w0 * w1;
+        if dot < 0.0 {
+            (x1, y1, z1, w1) = (-x1, -y1, -z1, -w1);
+            dot = -dot;
+        }
+        let mut s = 1.0 - t;
+        let mut t = t;
+        if dot < 0.9995 {
+            let theta = acos(dot);
+            let sine = sin(theta);
+            s = sin(s * theta) / sine;
+            t = sin(t * theta) / sine;
+            (x0, y0, z0, w0) = (x0 * s + x1 * t, y0 * s + y1 * t, z0 * s + z1 * t, w0 * s + w1 * t);
+        } else {
+            (x0, y0, z0, w0) = (x0 * s + x1 * t, y0 * s + y1 * t, z0 * s + z1 * t, w0 * s + w1 * t);
+            let f = 1.0 / (x0 * x0 + y0 * y0 + z0 * z0 + w0 * w0).sqrt();
+            (x0, y0, z0, w0) = (x0 * f, y0 * f, z0 * f, w0 * f);
+        }
+    }
+    [x0, y0, z0, w0]
+}
+
 /// `MathUtils.clamp`.
-fn clamp(v: f64, lo: f64, hi: f64) -> f64 {
+pub fn clamp(v: f64, lo: f64, hi: f64) -> f64 {
     // `Math.max(min, Math.min(max, value))`, NaN through.
     latch_value::number::js_max(lo, latch_value::number::js_min(hi, v))
 }
@@ -237,4 +425,18 @@ pub fn euler_yxz_from_quat(q: Quat) -> V3 {
     let (m31, m33) = (m[2], m[10]);
     let x = asin(-clamp(m23, -1.0, 1.0));
     if m23.abs() < 0.9999999 { [x, atan2(m13, m33), atan2(m21, m22)] } else { [x, atan2(-m31, m11), 0.0] }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unit_vectors_turn_one_onto_the_other() {
+        // (0, 0, -1, 1) normalized: times 1 / √2, as three multiplies by the reciprocal.
+        let h = 1.0 / 2f64.sqrt();
+        assert_eq!(from_unit_vectors([0.0, 1.0, 0.0], [1.0, 0.0, 0.0]), [0.0, 0.0, -h, h]);
+        // Opposite: about an axis at right angles (x is no longer than z: the second branch).
+        assert_eq!(from_unit_vectors([0.0, 1.0, 0.0], [0.0, -1.0, 0.0]), [0.0, 0.0, 1.0, 0.0]);
+    }
 }

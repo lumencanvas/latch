@@ -3,7 +3,7 @@
 
 use latch_core::registry::{Parity, Ported};
 use latch_core::three::Three;
-use latch_core::three::vrm::quat_slerp;
+use latch_core::three::math::quat_slerp;
 use latch_core::{Ctx, Node, NodeError, Outputs};
 use latch_value::Value;
 use latch_value::math::atan2;

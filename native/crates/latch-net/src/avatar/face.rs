@@ -4,12 +4,12 @@
 //! turns the neck and head, added to the pose.
 
 use latch_core::registry::{Parity, Ported};
-use latch_core::three::math::{self, Quat};
+use latch_core::three::math::{self, quat_from_euler_yxz};
 use latch_core::three::vrm::Release;
 use latch_core::three::{Three, handle, id_of};
 use latch_core::{Ctx, Node, NodeError, Outputs};
+use latch_value::Value;
 use latch_value::number::{js_max, js_min, js_pow, to_number};
-use latch_value::{Value, math as m};
 
 /// The presets a face drives (`FACE_PRESETS`).
 const FACE_PRESETS: [&str; 15] = [
@@ -212,13 +212,6 @@ pub(crate) fn mirror_shapes(scores: &[(String, Value)]) -> Vec<(String, Value)> 
         }
     }
     out
-}
-
-/// `new Euler(x, y, z, 'YXZ')` as a quaternion (`setFromEuler`).
-fn quat_from_euler_yxz(x: f64, y: f64, z: f64) -> Quat {
-    let (c1, c2, c3) = (m::cos(x / 2.0), m::cos(y / 2.0), m::cos(z / 2.0));
-    let (s1, s2, s3) = (m::sin(x / 2.0), m::sin(y / 2.0), m::sin(z / 2.0));
-    [s1 * c2 * c3 + c1 * s2 * s3, c1 * s2 * c3 - s1 * c2 * s3, c1 * c2 * s3 - s1 * s2 * c3, c1 * c2 * c3 + s1 * s2 * s3]
 }
 
 const DEG: f64 = std::f64::consts::PI / 180.0;

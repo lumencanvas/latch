@@ -15,7 +15,7 @@
 //! only once something has computed it (Collide 3D does), is left out: it only turns away rays that
 //! miss its triangles anyway.
 
-use super::math::{self, M4, V3};
+use super::math::{self, M4, V3, apply_m4, dot, invert, scale, sub, transform_direction};
 use super::{Item, Three, id_of};
 use latch_value::Value;
 use latch_value::math::{cos, sin, tan};
@@ -628,79 +628,10 @@ pub fn build(item: &Item) -> Result<Built, String> {
 fn add(a: V3, b: V3) -> V3 {
     [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
 }
-fn sub(a: V3, b: V3) -> V3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-fn scale(a: V3, s: f64) -> V3 {
-    [a[0] * s, a[1] * s, a[2] * s]
-}
-fn dot(a: V3, b: V3) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
 /// `a.distanceToSquared(b)`.
 fn dist_sq(a: V3, b: V3) -> f64 {
     let (dx, dy, dz) = (a[0] - b[0], a[1] - b[1], a[2] - b[2]);
     dx * dx + dy * dy + dz * dz
-}
-
-/// `Vector3.applyMatrix4`: with the divide by w.
-pub fn apply_m4(v: V3, e: &M4) -> V3 {
-    let [x, y, z] = v;
-    let w = 1.0 / (e[3] * x + e[7] * y + e[11] * z + e[15]);
-    [
-        (e[0] * x + e[4] * y + e[8] * z + e[12]) * w,
-        (e[1] * x + e[5] * y + e[9] * z + e[13]) * w,
-        (e[2] * x + e[6] * y + e[10] * z + e[14]) * w,
-    ]
-}
-
-/// `Vector3.transformDirection`: the matrix's rotation and scale, then normalized.
-pub fn transform_direction(v: V3, e: &M4) -> V3 {
-    let [x, y, z] = v;
-    math::normalize([e[0] * x + e[4] * y + e[8] * z, e[1] * x + e[5] * y + e[9] * z, e[2] * x + e[6] * y + e[10] * z])
-}
-
-/// `Matrix4.invert()`: all zeros when it has none.
-pub fn invert(te: &M4) -> M4 {
-    let (n11, n21, n31, n41) = (te[0], te[1], te[2], te[3]);
-    let (n12, n22, n32, n42) = (te[4], te[5], te[6], te[7]);
-    let (n13, n23, n33, n43) = (te[8], te[9], te[10], te[11]);
-    let (n14, n24, n34, n44) = (te[12], te[13], te[14], te[15]);
-    let t1 = n11 * n22 - n21 * n12;
-    let t2 = n11 * n32 - n31 * n12;
-    let t3 = n11 * n42 - n41 * n12;
-    let t4 = n21 * n32 - n31 * n22;
-    let t5 = n21 * n42 - n41 * n22;
-    let t6 = n31 * n42 - n41 * n32;
-    let t7 = n13 * n24 - n23 * n14;
-    let t8 = n13 * n34 - n33 * n14;
-    let t9 = n13 * n44 - n43 * n14;
-    let t10 = n23 * n34 - n33 * n24;
-    let t11 = n23 * n44 - n43 * n24;
-    let t12 = n33 * n44 - n43 * n34;
-    let det = t1 * t12 - t2 * t11 + t3 * t10 + t4 * t9 - t5 * t8 + t6 * t7;
-    if det == 0.0 {
-        return [0.0; 16];
-    }
-    let i = 1.0 / det;
-    [
-        (n22 * t12 - n32 * t11 + n42 * t10) * i,
-        (n31 * t11 - n21 * t12 - n41 * t10) * i,
-        (n24 * t6 - n34 * t5 + n44 * t4) * i,
-        (n33 * t5 - n23 * t6 - n43 * t4) * i,
-        (n32 * t9 - n12 * t12 - n42 * t8) * i,
-        (n11 * t12 - n31 * t9 + n41 * t8) * i,
-        (n34 * t3 - n14 * t6 - n44 * t2) * i,
-        (n13 * t6 - n33 * t3 + n43 * t2) * i,
-        (n12 * t11 - n22 * t9 + n42 * t7) * i,
-        (n21 * t9 - n11 * t11 - n41 * t7) * i,
-        (n14 * t5 - n24 * t3 + n44 * t1) * i,
-        (n23 * t3 - n13 * t5 - n43 * t1) * i,
-        (n22 * t8 - n12 * t10 - n32 * t7) * i,
-        (n11 * t10 - n21 * t8 + n31 * t7) * i,
-        (n24 * t2 - n14 * t4 - n34 * t1) * i,
-        (n13 * t4 - n23 * t2 + n33 * t1) * i,
-    ]
 }
 
 /// `Matrix4.getMaxScaleOnAxis()`.

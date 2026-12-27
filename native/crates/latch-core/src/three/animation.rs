@@ -15,9 +15,9 @@
 //! native object doesn't keep (an Euler `rotation`, morph target weights, a skeleton's bones, a
 //! texture) binds to nothing, as three binds a track whose target it can't find.
 
+use super::math::slerp_flat;
 use super::{Item, Three, id_of};
 use indexmap::IndexMap;
-use latch_value::math::{acos, sin};
 use latch_value::number::{js_max, js_trim, to_int32, to_number};
 use latch_value::regexp::RegExp;
 use latch_value::{Value, jsstr, strict_eq};
@@ -522,45 +522,6 @@ impl Interpolant {
             }
         }
     }
-}
-
-/// `Quaternion.slerpFlat(dst, 0, a, 0, b, 0, t)`: `a` toward `b`.
-pub fn slerp_flat(a: [f64; 4], b: [f64; 4], t: f64) -> [f64; 4] {
-    let [mut x0, mut y0, mut z0, mut w0] = a;
-    let [mut x1, mut y1, mut z1, mut w1] = b;
-    if w0 != w1 || x0 != x1 || y0 != y1 || z0 != z1 {
-        let mut dot = x0 * x1 + y0 * y1 + z0 * z1 + w0 * w1;
-        if dot < 0.0 {
-            x1 = -x1;
-            y1 = -y1;
-            z1 = -z1;
-            w1 = -w1;
-            dot = -dot;
-        }
-        let mut s = 1.0 - t;
-        let mut t = t;
-        if dot < 0.9995 {
-            let theta = acos(dot);
-            let sn = sin(theta);
-            s = sin(s * theta) / sn;
-            t = sin(t * theta) / sn;
-            x0 = x0 * s + x1 * t;
-            y0 = y0 * s + y1 * t;
-            z0 = z0 * s + z1 * t;
-            w0 = w0 * s + w1 * t;
-        } else {
-            x0 = x0 * s + x1 * t;
-            y0 = y0 * s + y1 * t;
-            z0 = z0 * s + z1 * t;
-            w0 = w0 * s + w1 * t;
-            let f = 1.0 / (x0 * x0 + y0 * y0 + z0 * z0 + w0 * w0).sqrt();
-            x0 *= f;
-            y0 *= f;
-            z0 *= f;
-            w0 *= f;
-        }
-    }
-    [x0, y0, z0, w0]
 }
 
 /// `Quaternion.multiplyQuaternionsFlat`: `a × b`.

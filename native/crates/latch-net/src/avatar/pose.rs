@@ -3,8 +3,10 @@
 //! on three's maths. It writes the pose like a clip; when nobody is in view it eases back to rest.
 
 use latch_core::registry::{Parity, Ported};
-use latch_core::three::math::{self, Quat, V3};
-use latch_core::three::vrm::{Release, from_unit_vectors, quat_slerp};
+use latch_core::three::math::{
+    self, Quat, V3, add_scaled, apply_quat, from_unit_vectors, quat_from_axis_angle, quat_slerp,
+};
+use latch_core::three::vrm::Release;
 use latch_core::three::{Three, handle, id_of};
 use latch_core::{Ctx, Node, NodeError, Outputs};
 use latch_value::number::{js_hypot, js_max, js_min, js_pow, to_number};
@@ -121,28 +123,6 @@ fn scale(a: V3, s: f64) -> V3 {
 
 fn dot(a: V3, b: V3) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-
-/// `addScaledVector(v, s)`.
-fn add_scaled(a: V3, v: V3, s: f64) -> V3 {
-    [a[0] + v[0] * s, a[1] + v[1] * s, a[2] + v[2] * s]
-}
-
-/// `Vector3.applyQuaternion(q)`.
-pub fn apply_quat(v: V3, q: Quat) -> V3 {
-    let [vx, vy, vz] = v;
-    let [qx, qy, qz, qw] = q;
-    let tx = 2.0 * (qy * vz - qz * vy);
-    let ty = 2.0 * (qz * vx - qx * vz);
-    let tz = 2.0 * (qx * vy - qy * vx);
-    [vx + qw * tx + qy * tz - qz * ty, vy + qw * ty + qz * tx - qx * tz, vz + qw * tz + qx * ty - qy * tx]
-}
-
-/// `Quaternion.setFromAxisAngle(axis, angle)`.
-fn axis_angle(axis: V3, angle: f64) -> Quat {
-    let half = angle / 2.0;
-    let s = m::sin(half);
-    [axis[0] * s, axis[1] * s, axis[2] * s, m::cos(half)]
 }
 
 /// `Quaternion.angleTo(q)`.
@@ -287,7 +267,7 @@ fn solve_pose(rig: &mut Rig<'_>, lms: &[Value], mirror: bool, o: &Options) {
         };
         let angle = r.map_or(0.0, lean_correction);
         if angle != 0.0 {
-            let upright = axis_angle([1.0, 0.0, 0.0], -angle);
+            let upright = quat_from_axis_angle([1.0, 0.0, 0.0], -angle);
             for q in &mut p {
                 *q = apply_quat(*q, upright);
             }
