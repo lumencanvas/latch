@@ -215,7 +215,13 @@ the page has `Intl`), and Schedule, XML and YAML (QuickJS): give each a host cal
 | 1g | AI, MediaPipe, OpenCV, FFmpeg, recorder, Live2D, emulator | ~45 | Forward to the existing workers and services; frames go as video/canvas handles, not pixels | M |
 | 1h | Code: Function, Expression, Audio Code | ~5 | The page runs the code with its own JavaScript, as the TypeScript nodes do now. QuickJS stays native-only | S |
 
-**Every ported type runs on the core** (2026-12-26: 407 of 408). Agent is left: it was never ported.
+**Every node type runs on the core** (2026-12-26: 408 of 408).
+
+**Agent's run is the page's** (`services/agent/agentRun.ts`, which the TypeScript node uses too): the
+question to the person, the model, and the tools that change the flow. The Rust node keeps the rules
+about when a run may start: off when it came from a file, a goal from a wire is asked about first, 10 s
+between wired runs. A native `latch` has no editor and nobody to ask, so its Agent says so and runs
+nothing.
 
 **Where the core's recordings differ from the TypeScript nodes', and why it's the harness:**
 
@@ -292,7 +298,7 @@ make every merge a conflict.
   - delete the Control Panel's dead group code;
   - `knip` for the rest.
 - **Remaining native work:**
-  - the Agent node;
+  - a host for the Agent (someone to approve its changes) and for a character's Remember;
   - Windows/Linux location and camera;
   - FFmpeg for Intel Macs;
   - the hardware checks.

@@ -93,6 +93,10 @@ vi.mock('@/registry/characters/live2d/core', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   loadCore: () => Promise.resolve(0x05010000),
 }))
+// An Agent's runs: the fake's (tests/helpers/fakeAgents.ts), which the story tells the news of.
+vi.mock('@/services/agent/agentRun', () => ({
+  startAgentRun: (...run: Parameters<typeof import('@/services/agent/agentRun')['startAgentRun']>) => output.fake!.agents.start(...run),
+}))
 // ffmpeg.wasm: the fake's instances (tests/helpers/fakeFfmpeg.ts).
 vi.mock('@ffmpeg/ffmpeg', () => ({
   FFmpeg: function FFmpeg() {

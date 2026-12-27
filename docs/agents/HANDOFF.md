@@ -6,6 +6,31 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-26 (evening): every node on the browser's Rust core (branch `rust-rework`)
+
+`native/browser-types.json` lists **408 of 408 types**. `native/unported.json` is empty, and stays as the
+place for a new node that has no Rust yet.
+
+- **3D:** the core keeps a scene as data, and `host/three/` shows it as the page's three.js objects.
+  Rapier runs in the core.
+- **Avatars:** three-vrm runs them all, whichever language loaded one, so Rust and TypeScript nodes can
+  move the same avatar.
+- **Agent:** `services/agent/agentRun.ts` is the run (the question to the person, the model, the tools),
+  used by the TypeScript node and by `host/agents.ts`. The Rust node keeps the rules about starting. A
+  native `latch` has nobody to ask, so its Agent runs nothing and says why.
+- **Two bugs this turned up, fixed:** LLM → JSON on the core never reached the page's WebGPU model, and
+  Character Chat's Remember had no host. Their recordings had passed: the stand-in for "no WebGPU"
+  answered as the script did. List the host calls a type makes, and check the page gets them.
+- **A test can pass on the wrong engine.** `node.test.ts` files that call `spec.executor` run TypeScript
+  whatever `LATCH_ENGINE` says. For the core, use `tests/helpers/hybridFlow.ts` and assert
+  `engine.nativeTypes.has(type)`; call `updateGraph` before `start()`, or the run stays on TypeScript.
+- **Replaying the flows** (`LATCH_ENGINE=hybrid`, `flows.test.ts`): it takes over an hour, and with
+  another heavy job on the machine the OpenCV flows time out. Rerun those alone before looking for a bug.
+- **Not tried in a real browser yet:** 3D, avatars, Character Chat on the GPU, Remember and Agent on the
+  core. Nothing here was tried on hardware.
+- **Next:** those browser checks, then the TypeScript engine as `packages/engine-ts` (phase 2), then the
+  desktop app (phase 3).
+
 ## 2026-12-26: everything but 3D and Agent (branch `rust-rework`)
 
 `native/browser-types.json`: **364 of 408 types** run in Rust in the browser, from 239 the night

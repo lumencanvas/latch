@@ -178,6 +178,10 @@ pub trait Net: Send {
     fn scene_host(&mut self) -> Option<&mut dyn crate::host::SceneHost> {
         None
     }
+    /// Runs for Agent nodes, where the host has the flow open in an editor and a person to ask.
+    fn agent_host(&mut self) -> Option<&mut dyn crate::host::AgentHost> {
+        None
+    }
     /// What characters remember from one conversation to the next, where the host keeps it: a page.
     fn memory_host(&mut self) -> Option<&mut dyn crate::host::MemoryHost> {
         None

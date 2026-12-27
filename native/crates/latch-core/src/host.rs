@@ -107,6 +107,58 @@ pub trait SceneHost: Send {
     fn motions(&mut self, ticket: Ticket) -> Option<Result<Vec<MotionClip>, String>>;
 }
 
+/// What an Agent's run thinks with.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum AgentBrain<'a> {
+    /// Chrome's built-in model.
+    BuiltIn,
+    /// An AI Endpoint connection, by its id.
+    Endpoint(&'a str),
+    /// None, and why: the run says so once a goal it had to ask about is allowed.
+    Missing(&'a str),
+}
+
+/// A run of an Agent node (`AgentAsk`, services/agent/agentRun.ts).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct AgentAsk<'a> {
+    /// The node's id: whose questions these are.
+    pub owner: &'a str,
+    pub goal: &'a str,
+    /// The goal came in on a wire: the person is shown it, and allows it or not, before anything reads
+    /// it.
+    pub confirm: bool,
+    /// It may change the flow, asking the person before each change. Else it only looks.
+    pub may_edit: bool,
+    /// Model calls, at most.
+    pub calls: f64,
+    pub brain: AgentBrain<'a>,
+}
+
+/// What comes of an Agent's run, in order.
+#[derive(Debug, Clone, PartialEq)]
+pub enum AgentNews {
+    Status(String),
+    /// All it has said so far.
+    Said(String),
+    /// A tool it used: `{ tool, args, ok, text }`.
+    Step(Value),
+    /// The run is over: how, and when (`performance.now()`). The last.
+    Ended {
+        how: String,
+        at: f64,
+    },
+}
+
+/// Runs Agent nodes' goals on the flow (services/agent/agentRun.ts): the model, the tools that read and
+/// change the flow, and the person asked before a change. The host holds to `confirm` and `may_edit`.
+pub trait AgentHost: Send {
+    fn start(&mut self, ask: &AgentAsk<'_>) -> Ticket;
+    /// What came of `run` since it was last asked.
+    fn news(&mut self, run: Ticket) -> Vec<AgentNews>;
+    /// The run stops, a question still waiting for the person with it.
+    fn stop(&mut self, run: Ticket);
+}
+
 /// What a character remembers for a message (`Recalled`, services/ai/characterMemory.ts).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Recalled {

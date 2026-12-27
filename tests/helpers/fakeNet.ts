@@ -31,6 +31,7 @@ import { FakeFiles } from './fakeFiles'
 import { FakeBitmaps } from './fakeBitmaps'
 import { FakeCv } from './fakeCv'
 import { FakeMediaPipe } from './fakeMediaPipe'
+import { FakeAgents } from './fakeAgents'
 import { FakeAi } from './fakeAi'
 import { FakeLive2D } from './fakeLive2D'
 import { isSampleId, sampleById, sampleUrl } from '@/services/assets/samples'
@@ -268,6 +269,8 @@ export class FakeNet {
     if (!b) throw new Error(`no story Blob '${name}' (script { blob: [name, type, bytes] } first)`)
     return b
   }
+  /** Agent nodes' runs (`services/agent/agentRun.ts` while a vector test mocks it in). */
+  readonly agents = new FakeAgents((call) => this.calls.push(call))
   /** ffmpeg.wasm (tests/helpers/fakeFfmpeg.ts): what `new FFmpeg()` gives while installed. */
   readonly ffmpeg = new FakeFfmpeg((call) => this.calls.push(call))
   /** MediaRecorder, canvas capture and `toBlob` (tests/helpers/fakeRecorder.ts), once installed. */
@@ -918,6 +921,8 @@ export class FakeNet {
       this.chatStep(e.chatEnd, { end: true })
     } else if ('chatFail' in e) {
       this.chatStep(e.chatFail, { error: e.error })
+    } else if ('agent' in e) {
+      this.agents.news(e.agent, e.news)
     } else if ('bleNotify' in e) {
       this.bluetooth.notify(e.bleNotify, e.char, e.bytes)
     } else if ('bleDrop' in e) {
@@ -1308,6 +1313,7 @@ export class FakeNet {
     this.bitmaps.reset()
     this.answers = []
     this.chats = []
+    this.agents.reset()
     this.sockets = []
     this.plans.clear()
     this.nextListener = 0

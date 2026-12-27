@@ -1,18 +1,30 @@
 /**
- * Language models and what characters remember, for the Rust nodes: the page's own services
- * (engine/hybrid/host/chat.ts, memory.ts). The recordings can't show these: a native host has neither
- * WebGPU in a page nor the memories. Needs the core built.
+ * Language models, what characters remember and Agent's runs, for the Rust nodes: the page's own
+ * services (engine/hybrid/host/chat.ts, memory.ts, agents.ts). The recordings can't show these: a
+ * native host has neither WebGPU in a page, nor the memories, nor an editor to change. Needs the core
+ * built.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { scripted } from '@hackbuild/chat'
 import type { HybridEngine } from '@/engine/hybrid'
 import { press } from '@/engine/nodePresses'
 import { DEFAULT_WEBLLM_MODEL } from '@/registry/ai/llm/node'
 import { webLLMService, type GenState } from '@/services/ai/WebLLMService'
+import { setAgentConsentResolver } from '@/services/agentTools'
+import type { ConsentRequest } from '@/services/agentTools/types'
 import { __useTestSinks, closeMemory, memoryCount, memoryName, openMemory } from '@/services/ai/characterMemory'
 import { useFlowsStore } from '@/stores/flows'
 import { coreBuilt, edge, hybridEngine, node } from '../../helpers/hybridFlow'
+
+// Chrome's built-in model, scripted.
+const model = vi.hoisted(() => ({ engine: null as unknown }))
+vi.mock('@/services/ai/chatRuns', async (original) => ({
+  ...(await original<typeof import('@/services/ai/chatRuns')>()),
+  hasBuiltInModel: () => model.engine !== null,
+  builtInModel: async () => model.engine,
+}))
 
 const CARD = readFileSync(join(__dirname, '../../../public/samples/boxy-card.json'))
 const GREETING = "Oh, hello! I'm Boxy. What are we making today?"
@@ -145,5 +157,51 @@ describe.skipIf(!coreBuilt)('chat nodes in Rust on the page', () => {
     const left = openMemory(memoryName(useFlowsStore().activeFlow!.id, 'n', 'Boxy'), false)
     expect(await memoryCount(left)).toBe(0)
     closeMemory(left)
+  })
+
+  describe('Agent', () => {
+    const asked: ConsentRequest[] = []
+    let answer: 'once' | 'deny' = 'once'
+
+    beforeEach(() => {
+      asked.length = 0
+      setAgentConsentResolver(async (request) => {
+        asked.push(request)
+        return answer
+      })
+    })
+    afterEach(() => setAgentConsentResolver(null))
+
+    /** An Agent in the active flow whose model replies with `replies`, its Run pressed, until it ends. */
+    async function works(replies: string[], data: Record<string, unknown>): Promise<string[]> {
+      model.engine = scripted({ replies, chunk: 64 })
+      const flows = useFlowsStore()
+      const flow = flows.activeFlow ?? flows.createFlow('Agent')
+      const nodes = [node('n', 'agent', data)]
+      flow.nodes = nodes as typeof flow.nodes
+      engine.updateGraph(nodes, [])
+      expect(engine.nativeTypes.has('agent')).toBe(true)
+      press('n', 'run')
+      await engine.executeFrame()
+      await until(() => out('busy') === false)
+      return useFlowsStore().activeFlow!.nodes.map((n) => n.data.nodeType)
+    }
+    const plan = (say: string, steps: string[][], done = false) => JSON.stringify({ think: '', say, do: steps, done })
+
+    it('changes the flow only when the person allows it', async () => {
+      answer = 'deny'
+      expect(await works([plan('', [['add', 'lfo']]), plan('Refused.', [], true)], { goal: 'add an lfo', may: 'ask' })).not.toContain('lfo')
+      expect(out('steps')).toEqual([{ tool: 'add', args: ['lfo'], ok: false, text: 'The person declined this action.' }])
+      answer = 'once'
+      expect(await works([plan('', [['add', 'lfo']]), plan('Added.', [], true)], { goal: 'add an lfo', may: 'ask' })).toContain('lfo')
+      expect(asked.map((r) => [r.tool, r.owner])).toEqual([['latch_add_node', 'n'], ['latch_add_node', 'n']])
+      expect(out('status')).toBe('Done')
+    })
+
+    it('stays off when it came from a file', async () => {
+      await works([plan('', [['look']])], { goal: 'look', _codeDisabled: true })
+      expect(out('status')).toMatch(/^Switched off/)
+      expect(model.engine).toMatchObject({ calls: [] })
+    })
   })
 })

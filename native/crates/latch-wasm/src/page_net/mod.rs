@@ -9,6 +9,7 @@
 //! ([`crate::bridge`]); a call that answers one in time gives its ticket, and the node asks for the
 //! answer in the frames after.
 
+mod agents;
 mod ai;
 mod audio;
 mod bluetooth;
@@ -45,6 +46,7 @@ mod three;
 mod video;
 
 use crate::bridge::{self, to_js};
+use agents::AgentsHost;
 use ai::AiHost;
 use audio::{AudioHost, PageAudio};
 use bluetooth::BluetoothHost;
@@ -65,7 +67,7 @@ use input::InputHost;
 use latch_core::canvas::CanvasId;
 use latch_core::canvas::ImageData;
 use latch_core::gfx::Gfx;
-use latch_core::host::{FileService, MemoryHost, SceneHost, ScriptHost};
+use latch_core::host::{AgentHost, FileService, MemoryHost, SceneHost, ScriptHost};
 use latch_core::input::{KeyEvent, PointerState};
 use latch_core::net::{
     AiModel, AudioCategory, BleDevice, BleEvent, BleValue, BleWrite, Camera, CameraAsk, ChatStep, CodecState, Coded,
@@ -148,6 +150,8 @@ extern "C" {
     #[wasm_bindgen(method, getter)]
     fn memory(this: &PageHost) -> PageMemories;
     #[wasm_bindgen(method, getter)]
+    fn agents(this: &PageHost) -> AgentsHost;
+    #[wasm_bindgen(method, getter)]
     fn ai(this: &PageHost) -> AiHost;
     #[wasm_bindgen(method, getter)]
     fn audio(this: &PageHost) -> AudioHost;
@@ -199,6 +203,7 @@ pub struct PageNet {
     cv: CvHost,
     mediapipe: MediaPipeHost,
     memory: PageMemories,
+    agents: AgentsHost,
     ai: AiHost,
     audio: PageAudio,
     capture: CaptureHost,
@@ -250,6 +255,7 @@ impl PageNet {
             cv: host.cv(),
             mediapipe: host.mediapipe(),
             memory: host.memory(),
+            agents: host.agents(),
             ai: host.ai(),
             audio: PageAudio::new(host.audio()),
             capture: host.capture(),
@@ -1098,6 +1104,9 @@ impl Net for PageNet {
 
     fn scene_host(&mut self) -> Option<&mut dyn SceneHost> {
         Some(self.three())
+    }
+    fn agent_host(&mut self) -> Option<&mut dyn AgentHost> {
+        Some(&mut self.agents)
     }
     fn memory_host(&mut self) -> Option<&mut dyn MemoryHost> {
         Some(&mut self.memory)

@@ -3,6 +3,7 @@
 //! settling); during the frame it logs what the node did, as the fake logged it, for the replay
 //! to compare with the recorded calls.
 
+use super::agents::ReplayAgents;
 use super::decks::ReplayDecks;
 use super::files::ReplayFiles;
 use super::mediapipe::ReplayMp;
@@ -244,6 +245,7 @@ pub struct RecordedNet {
     pub flow: Option<String>,
     /// WebHID (`hidOn`) and the Stream Decks on it.
     hid: bool,
+    pub(super) agents: ReplayAgents,
     decks: ReplayDecks,
     /// Picked files and the disk: common/files.rs.
     files: ReplayFiles,
@@ -262,7 +264,7 @@ pub struct RecordedNet {
     /// `Date.now()` readings the browser took between frames (`{ dateNow }`), in order.
     clock: std::collections::VecDeque<f64>,
     selected: usize,
-    calls: Vec<Value>,
+    pub(super) calls: Vec<Value>,
     /// Web MIDI (`midiOn`): the page's ports (inputs, then outputs, each in first-plugged order),
     /// and each subscriber's events, `None` once it unsubscribed.
     midi_on: bool,
@@ -1402,6 +1404,8 @@ impl RecordedNet {
                 self.chat_step(index(n), ChatStep::End);
             } else if let Some(n) = e.get("chatFail") {
                 self.chat_step(index(n), ChatStep::Failed(text(&e["error"])));
+            } else if let Some(n) = e.get("agent") {
+                self.agents.news_of(index(n), &e["news"]);
             } else if let Some(n) = e.get("chatEvent") {
                 // A think block or tool calls: the host keeps them, as no node reads them.
                 assert!(index(n) < self.chats.len(), "an event for reply {n}, never started");
@@ -1612,6 +1616,10 @@ impl RecordedNet {
 }
 
 impl Net for RecordedNet {
+    fn agent_host(&mut self) -> Option<&mut dyn latch_core::host::AgentHost> {
+        Some(self)
+    }
+
     fn cv_status(&mut self) -> CvStatus {
         self.cv.status.clone().unwrap_or(CvStatus::Unloaded)
     }

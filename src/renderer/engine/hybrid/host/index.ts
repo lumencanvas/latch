@@ -3,6 +3,7 @@
  * the service the TypeScript node of the same kind calls. One class here for each domain, with the
  * Rust module of the same name on the other side.
  */
+import { AgentsHost } from './agents'
 import { AiHost } from './ai'
 import { AudioHost } from './audio'
 import { BluetoothHost } from './bluetooth'
@@ -47,6 +48,7 @@ export class PageHost {
   readonly gfx = new GfxHost((source) => this.codecs.drawn(source as VideoFrame))
   readonly chat = new ChatHost()
   readonly connections = new ConnectionsHost(this.chat)
+  readonly agents = new AgentsHost(this.connections)
   readonly bluetooth: BluetoothHost
   readonly midi = new MidiHost()
   readonly deck: DeckHost

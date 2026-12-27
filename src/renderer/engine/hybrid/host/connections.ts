@@ -34,6 +34,11 @@ export class ConnectionsHost {
     return adapter ? new PageConnection(this, id, adapter) : null
   }
 
+  aiEndpoint(id: string): AiEndpointHandle | null {
+    const adapter = useConnectionsStore().getAdapter(id)
+    return adapter?.protocol === 'ai-endpoint' ? (createConnectionHandle(adapter) as AiEndpointHandle) : null
+  }
+
   // What arrives.
 
   listen(on: PageConnection, subscribe: (cb: (m: Message) => void) => () => void): number {

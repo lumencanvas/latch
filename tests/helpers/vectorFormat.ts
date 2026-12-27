@@ -4,6 +4,7 @@
  * writes flow files. Their readers are native/crates/latch-nodes-pure/tests/vectors.rs and
  * flows.rs. Values in them are tagged JSON (`encodeValue`).
  */
+import type { AgentAsk, AgentNews } from '@/services/agent/agentRun'
 import type { ConduytConfig, ConduytRule } from './fakeConduyt'
 import type { BleDeviceScript, BleOp } from './fakeBluetooth'
 import type { PointerState } from '@/services/input/pointer'
@@ -192,6 +193,8 @@ export type NetEvent =
   | { chatEvent: number; event: { type: 'think'; text: string } | { type: 'tool'; calls: unknown[] } }
   | { chatEnd: number }
   | { chatFail: number; error: string }
+  /** News of Agent run n (tests/helpers/fakeAgents.ts). */
+  | { agent: number; news: AgentNews }
   /** A node's own WebSocket n (`new WebSocket(url)`): opens, gets a binary message, errs, closes. */
   | { sockOpen: number }
   | { sockMessage: number; bytes: number[] }
@@ -540,6 +543,9 @@ export type NetCall =
    */
   | ['chat', string, unknown, unknown, number]
   | ['chatAbort', number]
+  /** An Agent's run started, and stopped (tests/helpers/fakeAgents.ts). */
+  | ['agentStart', Omit<AgentAsk, 'brain'> & { brain: unknown }, number]
+  | ['agentStop', number]
   /** `navigator.requestMIDIAccess()`: once per page, unless refused. */
   | ['midiAccess']
   /** `output.send(bytes, at)` on the port with this id (sent only when it's plugged in). */
