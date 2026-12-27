@@ -318,9 +318,10 @@ struct Entry {
 }
 
 impl Entry {
-    /// `cleanupEntry(entry, true, remove)`: the texture freed, the sound let go of, the game torn
-    /// down (and with `remove` the surface gone).
+    /// The game torn down, as the app does it (and with `remove` its surface gone); then the
+    /// node's own: the texture freed, the sound let go of.
     fn cleanup(&mut self, net: &mut dyn Net, node: &str, remove: bool) {
+        net.emulator_teardown(node, remove);
         self.texture = None;
         if let (Some((c, _, _)), Some(g)) = (self.capture.take(), net.gfx()) {
             g.canvas_free(c);
@@ -329,7 +330,6 @@ impl Entry {
             net.audio_dispose(&gain);
             net.audio_disconnect(&source, None);
         }
-        net.emulator_teardown(node, remove);
     }
 }
 
