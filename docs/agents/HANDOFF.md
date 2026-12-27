@@ -6,6 +6,36 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-26 (night): the TypeScript engine is a package (branch `rust-rework`)
+
+Phase 2 of the plan is built. The built-ins' TypeScript executors are in `packages/engine-ts`, one
+chunk that a page on the Rust core never downloads. First download: 2.46 to 2.22 MB gzipped.
+
+- **Where a node is now:** its declaration in `registry/<cat>/<id>/node.ts`, its TypeScript executor in
+  `packages/engine-ts/src/nodes/<cat>/<id>.ts`, its Rust one in `native/crates/`. New and custom nodes
+  still keep both in `node.ts`. `packages/engine-ts/README.md` says what goes where; ESLint lets only
+  `engine/tsNodes.ts` and tests import it, and `engine-kit.test.ts` holds each executor to one place.
+- **When it's fetched:** on `?engine=ts`, for a type set to **Runs in: TypeScript**, or when the core
+  couldn't load. The first frame waits for it. Play pressed before the core has loaded waits for that.
+- **Buttons that did nothing on the core:** they reached into the TypeScript node's own state, which is
+  empty there. MIDI File Recorder's Record, Stop and Save; the thermal printer's **Print**; the Buzz's
+  Test; BLE Characteristic's Read; LLM's and LLM → JSON's **Stop** (it worked for the WebGPU model only).
+  The rule now: a button only presses, and the executor takes the press (in `CLAUDE.md`). Every panel
+  and action was checked for others; there are none.
+- **CI's native replay failed at b78c075d**, on 26 frames: 25 from Agent's test of a real run, which a
+  replay can't script (it opts out now), and one from Depth to 3D's Export pressed while stopped (fixed).
+  They were missed because CI records the **whole** suite, so a node's `node.test.ts` is replayed too.
+  Record those before saying a node replays, not only its stories and the grid.
+- **Merged to `main`:** #51, #52, #53, #54, and `main` back into this branch. Nothing else is open but the
+  draft, #33.
+- **Checked:** the whole suite recorded and replayed natively (145 flows), before the split; the changed
+  nodes again after it, natively and on the core. In Chrome, on a production build: on the core only the
+  core is fetched; with Add set to TypeScript both are, and they run side by side; with `?engine=ts` only
+  the TypeScript nodes are. 60 fps each, no console errors.
+- **Not checked:** the buttons on real hardware, plus what the entry below lists.
+- **Monaco** loads when a code editor opens (#55, to `main`): over 1 MB of the first download was that.
+- **Next:** phase 3, the desktop app.
+
 ## 2026-12-26 (evening): every node on the browser's Rust core (branch `rust-rework`)
 
 `native/browser-types.json` lists **408 of 408 types**. `native/unported.json` is empty, and stays as the

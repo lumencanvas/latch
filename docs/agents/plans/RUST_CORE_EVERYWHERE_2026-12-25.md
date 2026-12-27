@@ -2,9 +2,8 @@
 
 The goal: every LATCH flow runs on the Rust core, in the browser, the desktop app and headless,
 while a node written in TypeScript still works anywhere, beside Rust ones. Today the browser
-runs part of the 408 types in Rust (`native/browser-types.json` is the list; §4 phase 1 says what
-the rest wait for) and `latch run` runs 407 natively. When this was written it was 140, and neither
-the web deploy nor the desktop app shipped the core.
+runs all 408 types in Rust (`native/browser-types.json`), as `latch run` does natively. When this was
+written it was 140, and neither the web deploy nor the desktop app shipped the core.
 
 **His answers (evening), which revise the first draft:**
 - Everything stays on `rust-rework` until it is all done; merging is considered then, not before.
@@ -13,9 +12,9 @@ the web deploy nor the desktop app shipped the core.
 - Rust with hosts runs everything by default, Rust and TypeScript nodes still mix, and node UI
   stays Vue.
 
-**Progress:** phase 0 is built (see its section for the numbers). Phase 1 is under way: the page's
-host is split by domain, and input, store, graphics, fetch, files, pictures, video, outputs, OpenCV,
-MediaPipe and the AI service are in it.
+**Progress (2026-12-26):** phases 0, 1 and 2 are built: all 408 types run on the core in the browser,
+and the TypeScript executors are a package fetched only when something runs one. Phase 3, the desktop
+app, is next.
 
 His decisions earlier today: **keep Mocari** (native Live2D stays on the vendored copy); **the phone
 remote uses the public relay** (relay.clasp.to); **the docs site lives at latch.design/docs**.
@@ -252,21 +251,22 @@ whichever language loaded it: the core says what its nodes asked (expressions, h
 and takes back what moved. So a TypeScript node can move an avatar that Rust loaded, and the other way
 round (`tests/unit/engine/hybrid-three.test.ts`).
 
-### Phase 2: the TypeScript engine as a package (M)
+### Phase 2: the TypeScript engine as a package (built 2026-12-26)
 
-Once phase 1 has given every category its browser host, the TypeScript implementation moves out of
-the app into `packages/engine-ts`:
-1. **What moves:** `ExecutionEngine`'s own run loop and every built-in executor, by the same
-   `<category>/<id>` paths.
-2. **What stays in the app:** each node's `node.ts` with its definition and migration, its Vue UI,
-   the services both engines' hosts call, and the seam a custom TypeScript node runs through.
-3. **How it loads:** as a kit, fetched only when chosen or when a type is set to run in TypeScript,
-   so a page on the core doesn't download it.
-4. **If the core can't load,** the app loads this kit: today's fallback, kept.
+`packages/engine-ts` has every built-in's TypeScript executor and what only they used, by the same
+`<category>/<id>` paths. Its README says what goes where.
 
-Why after phase 1: until then the page runs 268 types with those executors, so the package could
-not be left out of anything; and a move of 408 files while fixes still come over from main would
-make every merge a conflict.
+- **Stayed in the app:** each node's `node.ts` (definition, buttons, migration), its Vue UI, the
+  services both engines reach, and `ExecutionEngine` itself. The first draft moved its run loop too;
+  it stays because the hybrid engine extends it and custom TypeScript nodes run through it.
+- **How it loads:** one chunk, imported the first time a graph needs one of its nodes
+  (`engine/tsNodes.ts`): on the TypeScript engine, for a type set to run in TypeScript, or when the core
+  can't load. The first download went from 2.46 to 2.22 MB gzipped.
+- **What holds the line:** an ESLint rule (only `tsNodes.ts` and tests import it) and
+  `engine-kit.test.ts` (each executor in one place).
+- **A new or custom node** still has its executor in its `node.ts`.
+- **What it turned up:** six nodes' buttons set the TypeScript executor's own state, so they did nothing
+  on the core. A button only presses now, and the executor takes the press.
 
 ### Phase 3: desktop (M)
 
@@ -293,7 +293,7 @@ make every merge a conflict.
   - three-0.187.0 fetched by hash;
   - `llms-full.txt` generated;
   - `docs/agents` archived older than a month.
-  - the first download: 2.46 MB gzipped on 2026-12-26, over 1 MB of it Monaco, which the Function
+  - the first download: 2.22 MB gzipped on 2026-12-26, over 1 MB of it Monaco, which the Function
     node's face and the two editor windows import statically. Load it when one opens (a PR to `main`,
     where it's the same).
 - **Structure:**
