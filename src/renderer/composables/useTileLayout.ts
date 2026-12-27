@@ -8,8 +8,8 @@ import { ref, onMounted, onUnmounted, type ComputedRef, type Ref } from 'vue'
 import { useControlPanelStore, type ControlLayout } from '@/stores/controlPanel'
 
 export interface TileLayoutDeps {
-  /** Grid cell size in px. */
-  cellSize: number
+  /** Grid cell size in px (it stretches with the panel's width). */
+  cellSize: ComputedRef<number>
   GRID_COLS: ComputedRef<number>
   /** Each tile's layout as displayed (re-packed on a narrow screen), by tile key. */
   displayLayouts: ComputedRef<Map<string, ControlLayout>>
@@ -24,7 +24,7 @@ export interface TileLayoutDeps {
 export function useTileLayout(deps: TileLayoutDeps) {
   const controlPanel = useControlPanelStore()
   const { GRID_COLS, displayLayouts, isReflowed, tileKeys, liveAnnounce } = deps
-  const CELL_SIZE = deps.cellSize
+  const cellSize = deps.cellSize
 
   // Edit mode
   const editMode = ref(false)
@@ -75,8 +75,8 @@ export function useTileLayout(deps: TileLayoutDeps) {
       const d = dragging.value
       const layout = displayLayouts.value.get(d.nodeId)
       const w = layout?.w ?? 1
-      const dx = Math.round((e.clientX - d.offsetX) / CELL_SIZE)
-      const dy = Math.round((e.clientY - d.offsetY) / CELL_SIZE)
+      const dx = Math.round((e.clientX - d.offsetX) / cellSize.value)
+      const dy = Math.round((e.clientY - d.offsetY) / cellSize.value)
       d.currentX = Math.max(0, Math.min(GRID_COLS.value - w, d.startX + dx))
       d.currentY = Math.max(0, d.startY + dy)
     }
@@ -84,8 +84,8 @@ export function useTileLayout(deps: TileLayoutDeps) {
       const r = resizing.value
       const layout = displayLayouts.value.get(r.nodeId)
       const maxW = GRID_COLS.value - (layout?.x ?? 0)
-      const dx = Math.round((e.clientX - r.startX) / CELL_SIZE)
-      const dy = Math.round((e.clientY - r.startY) / CELL_SIZE)
+      const dx = Math.round((e.clientX - r.startX) / cellSize.value)
+      const dy = Math.round((e.clientY - r.startY) / cellSize.value)
       r.currentW = Math.max(2, Math.min(maxW, r.startW + dx))
       r.currentH = Math.max(2, r.startH + dy)
     }
