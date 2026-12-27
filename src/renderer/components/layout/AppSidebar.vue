@@ -88,7 +88,7 @@ function openConnection(id: string): void {
       <MappingsPanel v-else-if="ui.sidebarTab === 'mappings'" />
       <ConnectionSidebar
         v-else-if="ui.sidebarTab === 'connections'"
-        @open-manager="connections.openModal()"
+        @open-manager="connections.startCreate()"
         @select-connection="openConnection"
       />
       <NodePalette

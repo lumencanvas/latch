@@ -12,7 +12,8 @@
 import { BaseAdapter } from './BaseAdapter'
 import type { BaseConnectionConfig, ConnectionTypeDefinition } from '../types'
 import type { ChatEngine, ChatEvent, ChatMessage, ChatResult, StreamOptions } from '@hackbuild/chat'
-import { OLLAMA, chatEngine, scrub, streamReply, type AiEndpointChatConfig } from './aiEndpointChat'
+import { askServer } from './askServer'
+import { OLLAMA, anthropicBase, chatEngine, scrub, streamReply, type AiEndpointChatConfig } from './aiEndpointChat'
 
 export { anthropicBase, scrub } from './aiEndpointChat'
 
@@ -34,6 +35,26 @@ export class AiEndpointAdapterImpl extends BaseAdapter {
   protected async doConnect(): Promise<void> {
     if (!this.cfg.baseUrl) throw new Error('Set the endpoint URL')
     if (!this.cfg.model) throw new Error('Set the model name')
+  }
+
+  /** Asks for the server's models, which takes the key, and looks for the one named. */
+  async check(): Promise<void> {
+    await this.doConnect()
+    const { api, apiKey, model } = this.cfg
+    const headers: Record<string, string> = {}
+    let base = this.cfg.baseUrl.replace(/\/+$/, '')
+    if (api === 'anthropic') {
+      base = base === OLLAMA ? 'https://api.anthropic.com/v1' : `${anthropicBase(base)}/v1`
+      Object.assign(headers, { 'x-api-key': apiKey ?? '', 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' })
+    } else if (apiKey) headers.authorization = `Bearer ${apiKey}`
+    const res = await askServer(`${base}/models?limit=1000`, { headers })
+    if (res.status === 401 || res.status === 403) throw new Error(apiKey ? "The server doesn't take this key" : 'The server needs a key')
+    if (!res.ok) return // it answers, and not every server lists its models
+    const list = ((await res.json().catch(() => null)) as { data?: Array<{ id?: string }> } | null)?.data
+    const names = Array.isArray(list) ? list.map((m) => m.id) : []
+    if (names.length && !names.some((n) => n === model || n === `${model}:latest`)) {
+      throw new Error(`The server has no “${model}”. It has ${names.slice(0, 8).join(', ')}${names.length > 8 ? ` and ${names.length - 8} more` : ''}`)
+    }
   }
 
   protected async doDisconnect(): Promise<void> {

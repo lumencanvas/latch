@@ -247,6 +247,11 @@ export const useConnectionsStore = defineStore('connections', () => {
     }
   }
 
+  /** Try settings as they are now, saved or not; rejects with what's wrong. */
+  function test(config: BaseConnectionConfig): Promise<void> {
+    return manager.test(config)
+  }
+
   /** Disconnect a connection */
   async function disconnect(connectionId: string) {
     try {
@@ -347,6 +352,7 @@ export const useConnectionsStore = defineStore('connections', () => {
     updateConnection,
     removeConnection,
     connect,
+    test,
     disconnect,
     connectAll,
     disconnectAll,

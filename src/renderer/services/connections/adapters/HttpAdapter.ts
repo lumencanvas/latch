@@ -6,6 +6,7 @@
  * but provides a configured client for making requests.
  */
 
+import { askServer } from './askServer'
 import { BaseAdapter } from './BaseAdapter'
 import type {
   HttpConnectionConfig,
@@ -64,6 +65,13 @@ export class HttpAdapterImpl extends BaseAdapter {
       // since the actual requests might still work
       console.warn(`[HTTP] HEAD check failed for ${this.httpConfig.baseUrl}, but proceeding:`, error.message)
     }
+  }
+
+  /** `connect` goes ahead whatever the server says, as the requests may still work. */
+  async check(): Promise<void> {
+    const { baseUrl, headers, timeout } = this.httpConfig
+    const { status } = await askServer(baseUrl, { method: 'HEAD', headers }, timeout)
+    if (status >= 500) throw new Error(`The server answered ${status}`)
   }
 
   protected async doDisconnect(): Promise<void> {

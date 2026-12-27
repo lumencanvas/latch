@@ -1,387 +1,230 @@
 <script setup lang="ts">
-/**
- * ConnectionManagerModal
- *
- * Container modal for connection management.
- * Composes ConnectionList, ProtocolSelector, and ConnectionEditor sub-components.
- */
-
-import { computed, ref } from 'vue'
-import { storeToRefs } from 'pinia'
-import { Plug, X, CheckCircle } from '@lucide/vue'
+/** The connections: a list, and the settings of the one picked or of a new one. */
+import { computed, ref, useTemplateRef } from 'vue'
+import { CircleAlert, CircleCheck, Loader2, Play, Plug, Trash2 } from '@lucide/vue'
+import { useConnectionForm } from '@/composables/useConnectionForm'
 import { useConnectionsStore } from '@/stores/connections'
+import { useFlowsStore } from '@/stores/flows'
+import { connectionUses } from '@/utils/connectionUses'
+import ConfirmDialog from '@/components/modals/ConfirmDialog.vue'
+import DialogFrame from '@/components/modals/DialogFrame.vue'
+import UnsavedDialog from '@/components/modals/UnsavedDialog.vue'
+import ConnectionEditor from './ConnectionEditor.vue'
 import ConnectionList from './ConnectionList.vue'
 import ProtocolSelector from './ProtocolSelector.vue'
-import ConnectionEditor from './ConnectionEditor.vue'
-import type { BaseConnectionConfig, ConnectionTypeDefinition } from '@/services/connections/types'
-import { nanoid } from 'nanoid'
-import { useDialogA11y } from '@/composables/useDialogA11y'
 
-const connectionsStore = useConnectionsStore()
-const { modalOpen, selectedConnection, selectedConnectionId, isCreating, selectedProtocol, connections } =
-  storeToRefs(connectionsStore)
+const store = useConnectionsStore()
+const flows = useFlowsStore()
+const form = useConnectionForm()
+const frame = useTemplateRef('frame')
 
-const dialogRef = ref<HTMLElement | null>(null)
-const { onKeydown } = useDialogA11y({
-  isOpen: () => modalOpen.value,
-  container: dialogRef,
-  onClose: () => connectionsStore.closeModal(),
-})
-
-// Save feedback toast
-const saveMessage = ref<string | null>(null)
-let saveMessageTimeout: ReturnType<typeof setTimeout> | null = null
-
-function showSaveMessage(message: string) {
-  saveMessage.value = message
-  if (saveMessageTimeout) {
-    clearTimeout(saveMessageTimeout)
-  }
-  saveMessageTimeout = setTimeout(() => {
-    saveMessage.value = null
-  }, 2000)
+/** Where to go once the changes in the form are saved or given up. */
+const leaving = ref<(() => void) | null>(null)
+function leaveTo(next: () => void): void {
+  if (form.changed) leaving.value = next
+  else next()
+}
+function leave(saving: boolean): void {
+  const next = leaving.value
+  leaving.value = null
+  if (saving) form.save()
+  next?.()
+}
+const close = () => leaveTo(store.closeModal)
+function pick(id: string): void {
+  if (id !== store.selectedConnectionId) leaveTo(() => store.selectConnection(id))
+}
+function pickType(id: string): void {
+  store.selectedProtocol = id
+  void frame.value?.focusFirst()
 }
 
-// Get the type definition for the selected protocol or connection
-const currentTypeDef = computed((): ConnectionTypeDefinition | undefined => {
-  const protocol = selectedProtocol.value || selectedConnection.value?.protocol
-  if (!protocol) return undefined
-  return connectionsStore.getType(protocol)
-})
-
-// Handle protocol selection during creation
-function handleProtocolSelect(typeDef: ConnectionTypeDefinition) {
-  connectionsStore.selectedProtocol = typeDef.id
-}
-
-// Handle save from editor
-function handleSave(config: Partial<BaseConnectionConfig>) {
-  const fullConfig: BaseConnectionConfig = {
-    id: config.id || nanoid(8),
-    name: config.name || 'New Connection',
-    protocol: config.protocol || selectedProtocol.value || 'clasp',
-    // Default OFF: a new connection shouldn't connect (or prompt for localhost
-    // access) until the user opts in via the editor's auto-connect toggle.
-    autoConnect: config.autoConnect ?? false,
-    autoReconnect: config.autoReconnect ?? true,
-    reconnectDelay: config.reconnectDelay ?? 5000,
-    maxReconnectAttempts: config.maxReconnectAttempts ?? 0,
-    ...config,
-  } as BaseConnectionConfig
-
-  if (isCreating.value) {
-    connectionsStore.addConnection(fullConfig)
-    connectionsStore.selectConnection(fullConfig.id)
-    showSaveMessage(`Connection "${fullConfig.name}" created`)
-  } else if (selectedConnectionId.value) {
-    connectionsStore.updateConnection(selectedConnectionId.value, fullConfig)
-    showSaveMessage(`Connection "${fullConfig.name}" saved`)
-  }
-}
-
-// Handle cancel from editor
-function handleCancel() {
-  if (isCreating.value) {
-    connectionsStore.selectedProtocol = null
-  }
-  connectionsStore.closeModal()
-}
-
-// Handle delete from editor
-function handleDelete() {
-  if (selectedConnectionId.value) {
-    connectionsStore.removeConnection(selectedConnectionId.value)
-  }
-}
-
-// Handle connection selection from list
-function handleSelectConnection(connectionId: string) {
-  connectionsStore.selectConnection(connectionId)
-}
-
-// Handle create new from list
-function handleCreate() {
-  connectionsStore.startCreate()
+const deleting = ref(false)
+const uses = computed(() => connectionUses(flows.flows.flatMap((f) => f.nodes), form.id))
+function remove(): void {
+  deleting.value = false
+  store.removeConnection(form.id)
+  void frame.value?.focusFirst()
 }
 </script>
 
 <template>
-  <Teleport to="body">
-    <Transition name="modal">
-      <div
-        v-if="modalOpen"
-        class="connection-modal-overlay"
-        @click.self="connectionsStore.closeModal"
-        @keydown="onKeydown"
-      >
-        <div
-          ref="dialogRef"
-          class="connection-modal"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="connection-modal-title"
+  <DialogFrame
+    ref="frame"
+    :open="store.modalOpen"
+    title="Connections"
+    :icon="Plug"
+    :width="960"
+    close-label="Close connections"
+    bare
+    style="height: 760px"
+    @close="close"
+  >
+    <div class="panes">
+      <ConnectionList
+        class="list"
+        :selected-id="store.selectedConnectionId"
+        @select="pick"
+        @create="leaveTo(() => store.startCreate())"
+      />
+      <div class="pane">
+        <ConnectionEditor
+          v-if="form.type"
+          :form="form"
+        />
+        <ProtocolSelector
+          v-else-if="store.isCreating"
+          @select="pickType($event.id)"
+        />
+        <p
+          v-else
+          class="nothing"
         >
-          <!-- Header -->
-          <div class="modal-header">
-            <div class="header-left">
-              <Plug class="header-icon" />
-              <h2
-                id="connection-modal-title"
-                class="modal-title"
-              >
-                Connections
-              </h2>
-              <span class="connection-count">{{ connections.length }} configured</span>
-            </div>
-            <button
-              class="close-btn"
-              aria-label="Close connections"
-              @click="connectionsStore.closeModal"
-            >
-              <X />
-            </button>
-          </div>
-
-          <div class="modal-body">
-            <!-- Sidebar: Connection List -->
-            <div class="connection-sidebar">
-              <ConnectionList
-                :selected-id="selectedConnectionId"
-                :show-actions="true"
-                @select="handleSelectConnection"
-                @create="handleCreate"
-              />
-            </div>
-
-            <!-- Main Content: Editor -->
-            <div class="connection-editor-area">
-              <!-- No selection state -->
-              <div
-                v-if="!selectedConnection && !isCreating"
-                class="editor-placeholder"
-              >
-                <Plug class="placeholder-icon" />
-                <p>Select a connection to edit or create a new one</p>
-              </div>
-
-              <!-- Protocol selector when creating -->
-              <ProtocolSelector
-                v-else-if="isCreating && !selectedProtocol"
-                @select="handleProtocolSelect"
-              />
-
-              <!-- Connection form -->
-              <ConnectionEditor
-                v-else-if="currentTypeDef"
-                :type-def="currentTypeDef"
-                :connection="selectedConnection"
-                @save="handleSave"
-                @cancel="handleCancel"
-                @delete="handleDelete"
-              />
-            </div>
-          </div>
-
-          <!-- Save feedback toast -->
-          <Transition name="save-toast">
-            <div
-              v-if="saveMessage"
-              class="save-toast"
-              role="status"
-              aria-live="polite"
-            >
-              <CheckCircle class="save-toast-icon" />
-              {{ saveMessage }}
-            </div>
-          </Transition>
-        </div>
+          {{ store.connections.length ? 'Pick a connection to change it, or add one.' : 'Add a connection to reach other apps, servers and devices.' }}
+        </p>
       </div>
-    </Transition>
-  </Teleport>
+    </div>
+
+    <ConfirmDialog
+      :open="deleting"
+      :title="`Delete “${form.name}”?`"
+      :layer="1"
+      @cancel="deleting = false"
+      @confirm="remove"
+    >
+      {{ uses ? `${uses === 1 ? 'One node uses' : `${uses} nodes use`} it, and will need another.` : 'No node uses it.' }}
+    </ConfirmDialog>
+    <UnsavedDialog
+      :open="!!leaving"
+      :name="form.name"
+      @save="leave(true)"
+      @discard="leave(false)"
+      @stay="leaving = null"
+    />
+
+    <template
+      v-if="form.type"
+      #actions
+    >
+      <button
+        v-if="!form.isNew"
+        type="button"
+        class="btn btn-ghost"
+        @click="deleting = true"
+      >
+        <Trash2 /> Delete
+      </button>
+      <p
+        class="said"
+        :class="{ failed: form.said && !form.said.ok }"
+        role="status"
+      >
+        <template v-if="form.said">
+          <component
+            :is="form.said.ok ? CircleCheck : CircleAlert"
+            :size="14"
+            aria-hidden="true"
+          />
+          {{ form.said.text }}
+        </template>
+      </p>
+      <button
+        type="button"
+        class="btn btn-secondary"
+        :disabled="form.testing"
+        @click="form.test()"
+      >
+        <Loader2
+          v-if="form.testing"
+          class="spin"
+        />
+        <Play v-else />
+        {{ form.testing ? 'Testing…' : 'Test' }}
+      </button>
+      <button
+        type="button"
+        class="btn btn-primary"
+        :disabled="!form.isNew && !form.changed"
+        @click="form.save()"
+      >
+        {{ form.isNew ? 'Create' : 'Save' }}
+      </button>
+    </template>
+  </DialogFrame>
 </template>
 
 <style scoped>
-.connection-modal-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.7);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 1000;
-  padding: var(--space-6);
-}
-
-.connection-modal {
-  width: 100%;
-  max-width: 960px;
-  max-height: 90vh;
-  background: var(--color-neutral-0);
-  border: 2px solid var(--color-neutral-300);
-  box-shadow: 8px 8px 0 0 var(--color-neutral-400);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-.modal-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: var(--space-4);
-  background: linear-gradient(135deg, var(--color-primary-500) 0%, var(--color-primary-600) 100%);
-  border-bottom: 2px solid var(--color-primary-700);
-}
-
-.header-left {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-}
-
-.header-icon {
-  color: white;
-  width: 20px;
-  height: 20px;
-}
-
-.modal-title {
-  margin: 0;
-  font-size: var(--font-size-lg);
-  font-weight: var(--font-weight-bold);
-  text-transform: uppercase;
-  letter-spacing: var(--letter-spacing-wide);
-  color: white;
-}
-
-.connection-count {
-  font-size: var(--font-size-xs);
-  color: rgba(255, 255, 255, 0.8);
-  padding: 2px var(--space-2);
-  background: rgba(255, 255, 255, 0.2);
-  border-radius: 2px;
-}
-
-.close-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  background: none;
-  border: none;
-  color: rgba(255, 255, 255, 0.8);
-  cursor: pointer;
-  transition: color var(--transition-fast);
-}
-
-.close-btn:hover {
-  color: white;
-}
-
-.close-btn svg {
-  width: 20px;
-  height: 20px;
-}
-
-.modal-body {
+.panes {
   display: flex;
   flex: 1;
-  overflow: hidden;
+  min-height: 0;
 }
 
-/* Sidebar */
-.connection-sidebar {
-  width: 280px;
-  border-right: 1px solid var(--color-neutral-200);
-  display: flex;
-  flex-direction: column;
-  background: var(--color-neutral-50);
-  overflow: hidden;
+.list {
+  flex: 0 0 280px;
+  height: auto;
+  border-right: 2px solid var(--color-neutral-800);
 }
 
-/* Editor Area */
-.connection-editor-area {
+.pane {
   flex: 1;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
+  min-width: 0;
   padding: var(--space-4);
   overflow-y: auto;
 }
 
-.editor-placeholder {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  color: var(--color-neutral-500); /* AA: empty-state guidance was 3.36:1 on white */
+.nothing {
+  margin: var(--space-6) 0;
+  color: var(--color-neutral-500);
+  font-size: var(--font-size-sm);
   text-align: center;
-  padding: var(--space-6);
 }
 
-.placeholder-icon {
-  width: 48px;
-  height: 48px;
-  margin-bottom: var(--space-3);
-}
-
-.editor-placeholder p {
-  margin: 0;
-  font-size: var(--font-size-sm);
-}
-
-/* Save toast */
-.save-toast {
-  position: absolute;
-  bottom: var(--space-4);
-  left: 50%;
-  transform: translateX(-50%);
+.said {
   display: flex;
+  flex: 1;
   align-items: center;
-  gap: var(--space-2);
-  background: var(--color-success);
-  color: white;
-  padding: var(--space-2) var(--space-4);
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-medium);
-  box-shadow: var(--shadow-offset);
-  white-space: nowrap;
-  z-index: 10;
+  gap: var(--space-1);
+  min-width: 0;
+  margin: 0;
+  color: var(--color-success-700);
+  font-size: var(--font-size-xs);
+  overflow-wrap: anywhere;
 }
 
-.save-toast-icon {
-  width: 16px;
-  height: 16px;
+.said.failed {
+  color: var(--color-error-700);
+}
+
+.said > svg {
   flex-shrink: 0;
 }
 
-.save-toast-enter-active,
-.save-toast-leave-active {
-  transition: all 0.2s ease;
+.spin {
+  animation: spin 1s linear infinite;
 }
 
-.save-toast-enter-from,
-.save-toast-leave-to {
-  opacity: 0;
-  transform: translateX(-50%) translateY(8px);
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
-/* Transitions */
-.modal-enter-active,
-.modal-leave-active {
-  transition: all 0.2s ease;
-}
+@media (max-width: 800px) {
+  .panes {
+    flex-direction: column;
+  }
 
-.modal-enter-from,
-.modal-leave-to {
-  opacity: 0;
-}
+  .list {
+    flex: none;
+    max-height: 35%;
+    border-right: none;
+    border-bottom: 2px solid var(--color-neutral-800);
+  }
 
-.modal-enter-from .connection-modal,
-.modal-leave-to .connection-modal {
-  transform: scale(0.95);
+  .said {
+    flex-basis: 100%;
+    order: -1;
+  }
 }
 </style>

@@ -8,6 +8,7 @@ import { ref } from 'vue'
 import { CircleHelp, Code2, Undo2 } from '@lucide/vue'
 import MonacoEditor from '@/components/editors/lazyMonacoEditor'
 import DialogFrame from '@/components/modals/DialogFrame.vue'
+import UnsavedDialog from '@/components/modals/UnsavedDialog.vue'
 
 const props = defineProps<{
   open: boolean
@@ -95,44 +96,14 @@ function onKeydown(e: KeyboardEvent): void {
     </div>
 
     <!-- In here, so it goes with the editor and leaves the focus to it. -->
-    <DialogFrame
+    <UnsavedDialog
       :open="asking"
-      title="Save your changes?"
-      :icon="Code2"
-      :width="440"
-      :layer="1"
-      role="alertdialog"
-      persistent
-      small
-      @close="asking = false"
-    >
-      {{ error ? `“${name}” has an error, so your changes can't be saved yet: ${error}` : `“${name}” has changes that aren't saved.` }}
-      <template #actions>
-        <button
-          type="button"
-          class="btn btn-ghost"
-          @click="discard"
-        >
-          Discard
-        </button>
-        <button
-          type="button"
-          class="btn btn-ghost"
-          data-autofocus
-          @click="asking = false"
-        >
-          Keep editing
-        </button>
-        <button
-          type="button"
-          class="btn btn-primary"
-          :disabled="!!error"
-          @click="saveAndClose"
-        >
-          Save
-        </button>
-      </template>
-    </DialogFrame>
+      :name="name"
+      :error="error"
+      @save="saveAndClose"
+      @discard="discard"
+      @stay="asking = false"
+    />
 
     <template #actions>
       <button

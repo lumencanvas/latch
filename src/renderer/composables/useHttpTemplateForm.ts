@@ -102,7 +102,7 @@ export function useHttpTemplateForm() {
       return
     }
     // An adapter of its own, that knows only this template: the connection's stays as it is.
-    const adapter = running = new HttpAdapterImpl({ ...connection, templates: [toTemplate()] })
+    const adapter = running = new HttpAdapterImpl({ ...connection, id: `${connection.id}:test`, templates: [toTemplate()] })
     testing.value = true
     let answer: TestResult
     try {

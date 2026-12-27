@@ -240,6 +240,11 @@ export interface ConnectionAdapter {
 
   /** Connect to the remote endpoint */
   connect(): Promise<void>
+  /**
+   * For the connection editor's Test, where connecting says too little: rejects with what's wrong.
+   * Without it a test connects.
+   */
+  check?(): Promise<void>
   /** Disconnect from the remote endpoint */
   disconnect(): Promise<void>
   /** Clean up resources */
@@ -327,6 +332,7 @@ export interface IConnectionManager {
   // Adapter Management
   getAdapter(connectionId: string): ConnectionAdapter | undefined
   connect(connectionId: string): Promise<void>
+  test(config: BaseConnectionConfig): Promise<void>
   disconnect(connectionId: string): Promise<void>
   connectAll(): Promise<void>
   disconnectAll(): Promise<void>

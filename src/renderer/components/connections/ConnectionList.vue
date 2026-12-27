@@ -6,28 +6,13 @@
  * Used in both the modal and the connection sidebar.
  */
 
-import { computed, type Component } from 'vue'
+import { computed } from 'vue'
 import { storeToRefs } from 'pinia'
-import { Plug, Unplug, AlertCircle, Loader2, Radio, RadioTower, Globe, Cable, Bluetooth, Usb, Plus } from '@lucide/vue'
+import { Plug, Unplug, AlertCircle, Loader2, Plus } from '@lucide/vue'
 import { useConnectionsStore } from '@/stores/connections'
+import { connectionIcon } from './connectionIcons'
 import ConnectionStatusBadge from './ConnectionStatusBadge.vue'
 import type { BaseConnectionConfig, ConnectionTypeDefinition } from '@/services/connections/types'
-
-// Icon mapping for dynamic icons
-const iconMap: Record<string, Component> = {
-  plug: Plug,
-  unplug: Unplug,
-  radio: Radio,
-  'radio-tower': RadioTower,
-  globe: Globe,
-  cable: Cable,
-  bluetooth: Bluetooth,
-  usb: Usb,
-}
-
-function getIconComponent(iconName: string): Component {
-  return iconMap[iconName] || Plug
-}
 
 const props = withDefaults(
   defineProps<{
@@ -136,7 +121,7 @@ function selectConnection(connectionId: string) {
         <!-- Group header -->
         <div class="group-header">
           <component
-            :is="getIconComponent(getTypeDef(String(protocolId))?.icon || 'plug')"
+            :is="connectionIcon(getTypeDef(String(protocolId))?.icon || 'plug')"
             class="group-icon"
             :style="{ color: getTypeDef(String(protocolId))?.color }"
           />
@@ -266,21 +251,6 @@ function selectConnection(connectionId: string) {
   opacity: 0.5;
 }
 
-.create-btn {
-  margin-top: var(--space-2);
-  padding: var(--space-1) var(--space-3);
-  background: var(--color-primary-600);
-  color: white;
-  border: none;
-  border-radius: var(--radius-sm);
-  font-size: var(--font-size-sm);
-  cursor: pointer;
-}
-
-.create-btn:hover {
-  background: var(--color-primary-500);
-}
-
 .connection-group {
   display: flex;
   flex-direction: column;
@@ -387,6 +357,12 @@ function selectConnection(connectionId: string) {
 .connection-item:hover .connection-actions,
 .connection-item:focus-within .connection-actions {
   opacity: 1;
+}
+
+@media (hover: none) {
+  .connection-actions {
+    opacity: 1;
+  }
 }
 
 .action-btn {
