@@ -23,8 +23,8 @@ import EmptyCanvas from '@/components/canvas/EmptyCanvas.vue'
 import SnippetGhost from '@/components/canvas/SnippetGhost.vue'
 import SnippetSteps from '@/components/canvas/SnippetSteps.vue'
 import SubflowBreadcrumb from '@/components/canvas/SubflowBreadcrumb.vue'
-import SubflowNameDialog from '@/components/canvas/SubflowNameDialog.vue'
 import WireSuggestionPopover from '@/components/canvas/WireSuggestionPopover.vue'
+import NameDialog from '@/components/modals/NameDialog.vue'
 import { useAutoArrange } from '@/composables/useAutoArrange'
 import { useCanvasEvents } from '@/composables/useCanvasEvents'
 import { useCanvasKeyboard } from '@/composables/useCanvasKeyboard'
@@ -239,9 +239,11 @@ onUnmounted(() => {
 
     <CanvasMessage :message="message" />
 
-    <!-- Name-a-new-subflow modal (replaces window.prompt) -->
-    <SubflowNameDialog
+    <NameDialog
       v-model:name="subflowNameModal.name"
+      title="Name the subflow"
+      label="Subflow name"
+      action="Create"
       :open="subflowNameModal.visible"
       :request="subflowNameModal.request"
       @confirm="confirmSubflowName"

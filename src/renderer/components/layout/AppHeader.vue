@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, inject, ref, onMounted, onUnmounted } from 'vue'
+import { computed, inject, ref } from 'vue'
 import { isElectron } from '@/utils/platform'
 import { APP_VERSION } from '@/version'
 import { useRoute, useRouter } from 'vue-router'
@@ -31,6 +31,8 @@ import {
 import { Github } from '@/utils/githubIcon'
 import LatchLogo from '@/components/branding/LatchLogo.vue'
 import AgentAccessMenu from '@/components/agent/AgentAccessMenu.vue'
+import { underButton, type MenuItem, type MenuPlace } from '@/components/menus/menu'
+import PopupMenu from '@/components/menus/PopupMenu.vue'
 import NativePlayButton from './NativePlayButton.vue'
 import { aiInference } from '@/services/ai/AIInference'
 import { useConnectionsStore } from '@/stores/connections'
@@ -131,26 +133,17 @@ function openGitHub() {
 }
 
 // Narrow screens: the secondary actions fold into a "More" menu (see the media queries).
-const moreOpen = ref(false)
-const moreRef = ref<HTMLElement | null>(null)
-function runMore(action: () => unknown) {
-  moreOpen.value = false
-  void action()
-}
-function onDocPointer(e: PointerEvent) {
-  if (moreOpen.value && moreRef.value && !moreRef.value.contains(e.target as Node)) moreOpen.value = false
-}
-function onDocKey(e: KeyboardEvent) {
-  if (e.key === 'Escape') moreOpen.value = false
-}
-onMounted(() => {
-  document.addEventListener('pointerdown', onDocPointer)
-  document.addEventListener('keydown', onDocKey)
-})
-onUnmounted(() => {
-  document.removeEventListener('pointerdown', onDocPointer)
-  document.removeEventListener('keydown', onDocKey)
-})
+const more = ref<MenuPlace | null>(null)
+const moreItems: MenuItem[] = [
+  { label: 'AI Models', icon: Brain, run: openAIModelManager },
+  { label: 'Connections', icon: Plug, run: openConnectionManager },
+  { label: 'Bluetooth Device', icon: Bluetooth, run: () => uiStore.openBluetoothDeviceManager() },
+  { label: 'Save All Flows', icon: Save, run: saveProject },
+  { label: 'Flows (open, import, export)', icon: Workflow, run: openFlowLibrary },
+  { label: 'Node Explorer', icon: Boxes, run: () => uiStore.openNodeExplorer('nodes') },
+  { label: 'Help & Shortcuts', icon: HelpCircle, run: () => uiStore.openHelp() },
+  { label: 'GitHub', icon: Github, run: openGitHub },
+]
 
 // Detect macOS Electron for traffic light padding
 const isMacElectron = computed(() => {
@@ -391,83 +384,29 @@ const isMacElectron = computed(() => {
         <span class="header-version">v{{ APP_VERSION }}</span>
       </div>
 
-      <div
-        ref="moreRef"
-        class="header-more"
-      >
+      <div class="header-more">
         <button
           class="btn btn-icon btn-ghost"
           title="More"
           aria-label="More actions"
           aria-haspopup="menu"
-          :aria-expanded="moreOpen"
-          @click="moreOpen = !moreOpen"
+          :aria-expanded="!!more"
+          @click="more = more ? null : underButton($event)"
         >
           <MoreHorizontal />
         </button>
-        <div
-          v-if="moreOpen"
-          class="more-menu"
-          role="menu"
+        <PopupMenu
+          :at="more"
+          label="More actions"
+          :groups="[moreItems]"
+          @close="more = null"
         >
-          <button
-            role="menuitem"
-            class="more-item more-ai"
-            @click="runMore(openAIModelManager)"
-          >
-            <Brain /> AI Models
-          </button>
-          <button
-            role="menuitem"
-            class="more-item"
-            @click="runMore(openConnectionManager)"
-          >
-            <Plug /> Connections
-          </button>
-          <button
-            role="menuitem"
-            class="more-item"
-            @click="runMore(() => uiStore.openBluetoothDeviceManager())"
-          >
-            <Bluetooth /> Bluetooth Device
-          </button>
-          <button
-            role="menuitem"
-            class="more-item"
-            @click="runMore(saveProject)"
-          >
-            <Save /> Save All Flows
-          </button>
-          <button
-            role="menuitem"
-            class="more-item"
-            @click="runMore(openFlowLibrary)"
-          >
-            <Workflow /> Flows (open, import, export)
-          </button>
-          <button
-            role="menuitem"
-            class="more-item"
-            @click="runMore(() => uiStore.openNodeExplorer('nodes'))"
-          >
-            <Boxes /> Node Explorer
-          </button>
-          <button
-            role="menuitem"
-            class="more-item"
-            @click="runMore(() => uiStore.openHelp())"
-          >
-            <HelpCircle /> Help &amp; Shortcuts
-          </button>
-          <button
-            role="menuitem"
-            class="more-item"
-            @click="runMore(openGitHub)"
-          >
-            <Github :size="16" /> GitHub
-          </button>
-          <span class="more-version">LATCH v{{ APP_VERSION }}</span>
-        </div>
+          <template #footer>
+            <p class="more-version">
+              LATCH v{{ APP_VERSION }}
+            </p>
+          </template>
+        </PopupMenu>
       </div>
     </div>
   </header>
@@ -502,63 +441,15 @@ const isMacElectron = computed(() => {
 }
 
 .header-more {
-  position: relative;
-  display: none;
-}
-
-.more-menu {
-  position: absolute;
-  top: calc(100% + 6px);
-  right: 0;
-  z-index: 1000;
-  display: flex;
-  flex-direction: column;
-  min-width: 200px;
-  padding: var(--space-1);
-  background: var(--color-neutral-800);
-  border: 1px solid var(--color-neutral-600);
-  border-radius: var(--radius-sm);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
-}
-
-.more-item {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  font: inherit;
-  font-size: var(--font-size-sm);
-  color: var(--color-neutral-200);
-  text-align: left;
-  background: none;
-  border: none;
-  border-radius: var(--radius-xs);
-  cursor: pointer;
-}
-
-.more-item:hover,
-.more-item:focus-visible {
-  color: var(--color-neutral-0);
-  background: var(--color-neutral-700);
-}
-
-.more-item svg {
-  width: 16px;
-  height: 16px;
-}
-
-.more-ai {
   display: none;
 }
 
 .more-version {
+  margin: var(--space-1) 0 0;
   padding: var(--space-2) var(--space-3) var(--space-1);
-  font-size: var(--font-size-xs);
-  color: var(--color-neutral-400);
-  border-top: 1px solid var(--color-neutral-700);
-  margin-top: var(--space-1);
+  border-top: 1px solid var(--color-neutral-200);
+  color: var(--color-neutral-500);
 }
-
 
 .app-header {
   display: flex;
@@ -846,7 +737,6 @@ const isMacElectron = computed(() => {
 @container app-header (max-width: 464px) {
   .header-ai,
   .header-flows { display: none; } /* both stay reachable from the More menu */
-  .more-ai { display: flex; }
 }
 
 @container app-header (max-width: 392px) {

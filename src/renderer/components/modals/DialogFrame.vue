@@ -103,6 +103,7 @@ defineExpose({ focusFirst })
   justify-content: center;
   padding: var(--space-4);
   background: rgba(0, 0, 0, 0.5);
+  -webkit-app-region: no-drag; /* it lies over the header, which drags the window on the desktop */
 }
 
 .dialog {

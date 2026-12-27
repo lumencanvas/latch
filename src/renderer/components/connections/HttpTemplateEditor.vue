@@ -207,6 +207,7 @@ watch(() => props.open, () => {
     <ConfirmDialog
       :open="deleting"
       :title="`Delete “${template?.name}”?`"
+      :layer="1"
       @cancel="deleting = false"
       @confirm="template && emit('delete', template.id)"
     >

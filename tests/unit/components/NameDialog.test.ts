@@ -1,17 +1,18 @@
 /**
- * The subflow-name dialog, out of EditorView (refactor 3.4): opening focuses and selects the name,
+ * The dialog that asks for a name (a subflow's, a flow's): opening focuses and selects the name,
  * Enter and Create confirm, Escape, Cancel and a click outside cancel, a blank name can't be created.
  */
 import { describe, it, expect, afterEach } from 'vitest'
 import { mount, type VueWrapper } from '@vue/test-utils'
 import { nextTick } from 'vue'
-import SubflowNameDialog from '@/components/canvas/SubflowNameDialog.vue'
+import NameDialog from '@/components/modals/NameDialog.vue'
 
+const words = { title: 'Name the subflow', label: 'Subflow name', action: 'Create' }
 let w: VueWrapper | null = null
 afterEach(() => { w?.unmount(); w = null; document.body.innerHTML = '' })
 
 async function open(name = 'My Subflow') {
-  w = mount(SubflowNameDialog, { props: { open: false, name, 'onUpdate:name': (v: string) => w!.setProps({ name: v }) }, attachTo: document.body })
+  w = mount(NameDialog, { props: { ...words, open: false, name, 'onUpdate:name': (v: string) => w!.setProps({ name: v }) }, attachTo: document.body })
   await w.setProps({ open: true })
   await nextTick()
   await nextTick()
@@ -20,12 +21,12 @@ async function open(name = 'My Subflow') {
   await new Promise((r) => setTimeout(r, 2))
   return w
 }
-const input = () => document.querySelector<HTMLInputElement>('.subflow-name-input')!
-const button = (label: string) => [...document.querySelectorAll<HTMLButtonElement>('.modal-actions button')].find((b) => b.textContent?.trim() === label)!
+const input = () => document.querySelector<HTMLInputElement>('[role="dialog"] input')!
+const button = (label: string) => [...document.querySelectorAll<HTMLButtonElement>('footer button')].find((b) => b.textContent?.trim() === label)!
 
-describe('SubflowNameDialog', () => {
+describe('NameDialog', () => {
   it('shows nothing while closed; opening focuses and selects the name', async () => {
-    w = mount(SubflowNameDialog, { props: { open: false, name: 'x' }, attachTo: document.body })
+    w = mount(NameDialog, { props: { ...words, open: false, name: 'x' }, attachTo: document.body })
     expect(document.querySelector('[role="dialog"]')).toBeNull()
     w.unmount(); w = null
     await open()
@@ -48,7 +49,7 @@ describe('SubflowNameDialog', () => {
     const d = await open()
     input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     button('Cancel').click()
-    document.querySelector<HTMLElement>('.modal-overlay')!.click()
+    document.querySelector<HTMLElement>('[role="dialog"]')!.parentElement!.click()
     expect(d.emitted('cancel')).toHaveLength(3)
     expect(d.emitted('confirm')).toBeUndefined()
   })

@@ -3,7 +3,7 @@
 import { Trash2 } from '@lucide/vue'
 import DialogFrame from './DialogFrame.vue'
 
-defineProps<{ open: boolean; title: string }>()
+defineProps<{ open: boolean; title: string; /** As the frame's: 1 when another dialog asks. */ layer?: 0 | 1 }>()
 const emit = defineEmits<{ confirm: []; cancel: [] }>()
 </script>
 
@@ -13,7 +13,7 @@ const emit = defineEmits<{ confirm: []; cancel: [] }>()
     :title="title"
     :icon="Trash2"
     :width="440"
-    :layer="1"
+    :layer="layer"
     role="alertdialog"
     small
     @close="emit('cancel')"

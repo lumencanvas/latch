@@ -72,6 +72,8 @@ const pointer = (type: string, init: PointerEventInit) => new PointerEvent(type,
 const data = (id: string) => flows.activeFlow!.nodes.find((n) => n.id === id)!.data
 const button = (label: string) => w!.findAll('button').find((b) => b.text().trim() === label)!
 
+const mapMenu = () => document.querySelector('[role="menu"]')
+
 describe('editing the layout', () => {
   it('a tile dragged two cells right lands there, once, on release', async () => {
     const s = flows.addNode('slider', { x: 0, y: 0 }, { value: 0.5 })!
@@ -615,9 +617,10 @@ describe('mapping the panel\'s own tiles to MIDI or a key', () => {
     for (const [what, el] of targets) {
       el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }))
       await flushPromises()
-      expect(menu.find('.bind-menu').exists(), what).toBe(true)
-      await menu.get('.bind-menu').trigger('keydown', { key: 'Escape' })
-      expect(menu.find('.bind-menu').exists(), `${what}: closed`).toBe(false)
+      expect(mapMenu(), what).not.toBeNull()
+      document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+      await flushPromises()
+      expect(mapMenu(), `${what}: closed`).toBeNull()
     }
     menu.unmount()
   })
@@ -656,7 +659,7 @@ describe('the badge of a mapped tile', () => {
     expect(b.attributes('title')).toBe('Value: CC 21 · ch 1 · Launch Control\nValue: Key F')
     const menu = mount(ControlBindMenu, { attachTo: document.body })
     await b.trigger('click')
-    expect(menu.find('[role="menu"]').text()).toContain('Remove CC 21')
+    expect(mapMenu()!.textContent).toContain('Remove CC 21')
     menu.unmount()
   })
 

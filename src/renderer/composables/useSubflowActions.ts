@@ -37,7 +37,7 @@ export function useSubflowActions(deps: SubflowActionDeps) {
       deps.showError('Select at least one node to create a subflow')
       return
     }
-    // Open the name modal (SubflowNameDialog); the creation happens on confirm (confirmSubflowName).
+    // Open the name dialog (NameDialog); the creation happens on confirm (confirmSubflowName).
     subflowNameModal.value = { visible: true, name: 'My Subflow', nodeIds: [...selectedNodeIds], request: subflowNameModal.value.request + 1 }
   }
 
