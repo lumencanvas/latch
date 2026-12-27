@@ -635,16 +635,16 @@ onUnmounted(() => {
               >{{ label }}</span>
             </div>
 
-            <!-- Control Widget -->
+            <!-- Control Widget. The panel is dark whatever the app's theme is, and so are the controls on it. -->
             <div
               class="control-widget"
+              data-theme="dark"
               @pointerdown.stop
             >
               <!-- A single control exposed from the Properties panel -->
               <template v-if="control">
                 <div
                   class="exposed-control"
-                  data-theme="dark"
                   :data-bind-node="node.id"
                   :data-bind-control="control.id"
                 >
@@ -661,7 +661,6 @@ onUnmounted(() => {
               <template v-else-if="definition">
                 <div
                   class="performance-tile"
-                  data-theme="dark"
                 >
                   <NodeView
                     v-if="definition.performance?.ui"
