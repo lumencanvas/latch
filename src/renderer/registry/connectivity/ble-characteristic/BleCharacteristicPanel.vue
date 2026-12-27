@@ -4,7 +4,6 @@ import { type NodeProps } from '@vue-flow/core'
 import NodePorts from '@/components/nodes/NodePorts.vue'
 import { RadioReceiver, RefreshCw } from '@lucide/vue'
 import { useRuntimeStore } from '@/stores/runtime'
-import { useNodesStore } from '@/stores/nodes'
 import { useFlowsStore } from '@/stores/flows'
 import { useFlowHistory } from '@/composables/useFlowHistory'
 import { getServiceName, getCharacteristicName } from '@/services/ble/BleProfileRegistry'
@@ -14,13 +13,8 @@ import PairDeviceButton from '../PairDeviceButton.vue'
 
 const props = defineProps<NodeProps>()
 const runtimeStore = useRuntimeStore()
-const nodesStore = useNodesStore()
 const flowsStore = useFlowsStore()
 const { recordParamEdit } = useFlowHistory()
-
-const def = computed(() => nodesStore.getDefinition('ble-characteristic'))
-const inputs = computed(() => def.value?.inputs ?? [])
-const outputs = computed(() => def.value?.outputs ?? [])
 
 const data = computed(() => (props.data as Record<string, unknown> | undefined) ?? {})
 const bound = computed(() => !!data.value.deviceId)
@@ -81,8 +75,7 @@ function read() {
   >
     <NodePorts
       :node-id="props.id"
-      :inputs="inputs"
-      :outputs="outputs"
+      node-type="ble-characteristic"
       :selected="props.selected"
     />
 

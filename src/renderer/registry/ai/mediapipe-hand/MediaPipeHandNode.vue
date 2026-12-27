@@ -235,6 +235,7 @@ onUnmounted(() => {
   >
     <!-- Input Handles Column -->
     <PortColumn
+      :node-id="props.id"
       node-type="mediapipe-hand"
       side="left"
     />
@@ -270,6 +271,7 @@ onUnmounted(() => {
 
     <!-- Output Handles Column -->
     <PortColumn
+      :node-id="props.id"
       node-type="mediapipe-hand"
       side="right"
     />
@@ -341,76 +343,4 @@ onUnmounted(() => {
   background: #0a0a0a;
 }
 
-/* Handle columns - positioned at node edges */
-.handles-column {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-start;
-  gap: 2px;
-  z-index: 10;
-  padding-top: 50px;
-}
-
-.handles-left {
-  left: 0;
-}
-
-.handles-right {
-  right: 0;
-}
-
-.handle-slot {
-  position: relative;
-  height: 20px;
-  display: flex;
-  align-items: center;
-}
-
-.port-label {
-  position: absolute;
-  font-size: 9px;
-  font-weight: var(--font-weight-medium);
-  color: var(--color-neutral-500);
-  text-transform: uppercase;
-  white-space: nowrap;
-  top: 50%;
-  transform: translateY(-50%);
-}
-
-/* Left side labels extend outside (to the left) */
-.port-label-left {
-  right: 12px;
-}
-
-/* Right side labels extend outside (to the right) */
-.port-label-right {
-  left: 12px;
-}
-
-:deep(.port-handle) {
-  width: var(--node-port-size, 10px) !important;
-  height: var(--node-port-size, 10px) !important;
-  border: 2px solid var(--color-neutral-900) !important;
-  border-radius: 50% !important;
-  position: absolute !important;
-}
-
-:deep(.port-handle:hover) {
-  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.1);
-}
-
-:deep(.vue-flow__handle-left) {
-  left: calc(var(--node-port-size, 10px) / -2) !important;
-  top: 50% !important;
-  transform: translateY(-50%) !important;
-}
-
-:deep(.vue-flow__handle-right) {
-  right: calc(var(--node-port-size, 10px) / -2) !important;
-  top: 50% !important;
-  transform: translateY(-50%) !important;
-}
 </style>

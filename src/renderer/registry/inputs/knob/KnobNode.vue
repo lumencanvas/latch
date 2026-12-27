@@ -1,18 +1,17 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { Handle, Position } from '@vue-flow/core'
 import type { NodeProps } from '@vue-flow/core'
 import { ChevronDown, ChevronRight, Disc } from '@lucide/vue'
-import { categoryMeta, dataTypeMeta, type NodeDefinition, useNodesStore } from '@/stores/nodes'
+import { categoryMeta, type NodeDefinition, useNodesStore } from '@/stores/nodes'
 import { useFlowsStore } from '@/stores/flows'
 import RotaryKnob from '@/components/controls/RotaryKnob.vue'
+import NodePorts from '@/components/nodes/NodePorts.vue'
 
 const props = defineProps<NodeProps>()
 const flowsStore = useFlowsStore()
 const nodesStore = useNodesStore()
 
 const isCollapsed = ref(false)
-const hoveredPort = ref<string | null>(null)
 
 // Get definition from nodesStore
 const definition = computed<NodeDefinition | null>(() => {
@@ -57,10 +56,6 @@ function toggleCollapse() {
   isCollapsed.value = !isCollapsed.value
 }
 
-function getTypeColor(type: string): string {
-  return dataTypeMeta[type as keyof typeof dataTypeMeta]?.color ?? 'var(--color-neutral-400)'
-}
-
 function updateKnobValue(value: number) {
   knobValue.value = value
 }
@@ -71,32 +66,12 @@ function updateKnobValue(value: number) {
     class="knob-node"
     :class="{ selected: props.selected, collapsed: isCollapsed }"
   >
-    <!-- Output Handle -->
-    <div class="handles-column handles-right">
-      <div
-        class="handle-slot"
-        @mouseenter="hoveredPort = 'value'"
-        @mouseleave="hoveredPort = null"
-      >
-        <Handle
-          id="value"
-          type="source"
-          :position="Position.Right"
-          :style="{ background: getTypeColor('number') }"
-          class="port-handle"
-        />
-        <div
-          class="port-label port-label-right"
-          :class="{ visible: hoveredPort === 'value' || props.selected }"
-        >
-          <span class="label-text">Value</span>
-          <span
-            class="label-type"
-            :style="{ color: getTypeColor('number') }"
-          >float</span>
-        </div>
-      </div>
-    </div>
+    <NodePorts
+      :node-id="props.id"
+      node-type="knob"
+      :selected="props.selected"
+      layout="centered"
+    />
 
     <!-- Node Content -->
     <div class="node-content">
@@ -206,74 +181,10 @@ function updateKnobValue(value: number) {
   box-shadow: 4px 4px 0 0 var(--color-neutral-400);
 }
 
-/* Handle columns */
-.handles-column {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 2px;
-  z-index: 10;
-}
-
-.handles-right {
-  right: 0;
-}
-
 .knob-node.collapsed .handles-column {
   justify-content: center;
   padding-top: 0;
   gap: 0;
-}
-
-.handle-slot {
-  position: relative;
-  height: 20px;
-  display: flex;
-  align-items: center;
-}
-
-/* Port labels */
-.port-label {
-  position: absolute;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  white-space: nowrap;
-  font-size: 9px;
-  font-weight: var(--font-weight-medium);
-  color: var(--color-neutral-600);
-  background: var(--color-neutral-0);
-  padding: 2px 6px;
-  border-radius: 3px;
-  border: 1px solid var(--color-neutral-200);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.15s ease;
-  z-index: 1000;
-}
-
-.port-label.visible {
-  opacity: 1;
-}
-
-.port-label-right {
-  left: 12px;
-  top: 50%;
-  transform: translateY(-50%);
-}
-
-.label-text {
-  color: var(--color-neutral-600);
-}
-
-.label-type {
-  font-weight: var(--font-weight-bold);
-  text-transform: lowercase;
-  opacity: 0.85;
 }
 
 /* Header */
@@ -391,22 +302,4 @@ function updateKnobValue(value: number) {
   border-color: var(--color-primary-400);
 }
 
-/* Handle styles */
-:deep(.port-handle) {
-  width: var(--node-port-size, 10px) !important;
-  height: var(--node-port-size, 10px) !important;
-  border: 2px solid var(--color-neutral-0) !important;
-  border-radius: 50% !important;
-  position: absolute !important;
-}
-
-:deep(.port-handle:hover) {
-  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.1);
-}
-
-:deep(.vue-flow__handle-right) {
-  right: calc(var(--node-port-size, 10px) / -2) !important;
-  top: 50% !important;
-  transform: translateY(-50%) !important;
-}
 </style>

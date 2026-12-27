@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, onUnmounted, watch } from 'vue'
-import { Handle, Position } from '@vue-flow/core'
 import type { NodeProps } from '@vue-flow/core'
 import { LineChart, Plus, Minus } from '@lucide/vue'
-import { categoryMeta, dataTypeMeta } from '@/stores/nodes'
+import { categoryMeta } from '@/stores/nodes'
 import { useRuntimeStore } from '@/stores/runtime'
 import { useFlowsStore } from '@/stores/flows'
+import PortHandle from '@/components/nodes/PortHandle.vue'
 
 const props = defineProps<NodeProps>()
 const runtimeStore = useRuntimeStore()
@@ -269,9 +269,6 @@ onUnmounted(() => {
   stopLoop()
 })
 
-function getTypeColor(type: string): string {
-  return dataTypeMeta[type as keyof typeof dataTypeMeta]?.color ?? 'var(--color-neutral-400)'
-}
 </script>
 
 <template>
@@ -286,22 +283,18 @@ function getTypeColor(type: string): string {
         :key="`point-${i}`"
       >
         <div class="handle-slot">
-          <Handle
-            :id="`x${i - 1}`"
-            type="target"
-            :position="Position.Left"
-            :style="{ background: getTypeColor('number') }"
-            class="port-handle"
+          <PortHandle
+            :node-id="props.id"
+            :port="{ id: `x${i - 1}`, type: 'number', label: `X${i}` }"
+            side="input"
           />
           <span class="port-label">X{{ i }}</span>
         </div>
         <div class="handle-slot">
-          <Handle
-            :id="`y${i - 1}`"
-            type="target"
-            :position="Position.Left"
-            :style="{ background: getTypeColor('number') }"
-            class="port-handle"
+          <PortHandle
+            :node-id="props.id"
+            :port="{ id: `y${i - 1}`, type: 'number', label: `Y${i}` }"
+            side="input"
           />
           <span class="port-label">Y{{ i }}</span>
         </div>
@@ -556,6 +549,7 @@ function getTypeColor(type: string): string {
 
 /* Handle columns - positioned at node edges */
 .handles-column {
+  --port-border: var(--color-neutral-900);
   position: absolute;
   top: 0;
   bottom: 0;
@@ -588,21 +582,4 @@ function getTypeColor(type: string): string {
   white-space: nowrap;
 }
 
-:deep(.port-handle) {
-  width: 8px !important;
-  height: 8px !important;
-  border: 2px solid var(--color-neutral-900) !important;
-  border-radius: 50% !important;
-  position: absolute !important;
-}
-
-:deep(.port-handle:hover) {
-  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.1);
-}
-
-:deep(.vue-flow__handle-left) {
-  left: -4px !important;
-  top: 50% !important;
-  transform: translateY(-50%) !important;
-}
 </style>

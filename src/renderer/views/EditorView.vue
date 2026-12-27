@@ -2,8 +2,6 @@
 import { ref, onMounted, onUnmounted, onActivated, onDeactivated, watch, markRaw } from 'vue'
 import { VueFlow, useVueFlow, Panel, ConnectionMode } from '@vue-flow/core'
 import { Background } from '@vue-flow/background'
-import { Controls, ControlButton } from '@vue-flow/controls'
-import { Eye, Network } from '@lucide/vue'
 import { MiniMap } from '@vue-flow/minimap'
 import type { Connection, NodeChange } from '@vue-flow/core'
 import '@vue-flow/core/dist/style.css'
@@ -22,6 +20,7 @@ import { flowSnippets } from '@/data/flow-snippets'
 import { nodeTypeColor } from '@/utils/nodeColor'
 import FlowPreview from '@/components/preview/FlowPreview.vue'
 import AnimatedEdge from '@/components/edges/AnimatedEdge.vue'
+import CanvasControls from '@/components/canvas/CanvasControls.vue'
 import WireSuggestionPopover from '@/components/canvas/WireSuggestionPopover.vue'
 import SubflowBreadcrumb from '@/components/canvas/SubflowBreadcrumb.vue'
 import SnippetSteps from '@/components/canvas/SnippetSteps.vue'
@@ -440,33 +439,7 @@ onUnmounted(() => {
         pattern-color="var(--color-neutral-300)"
       />
 
-      <Controls
-        position="bottom-right"
-        :show-zoom="true"
-        :show-fit-view="true"
-        :show-interactive="false"
-      >
-        <!-- On-wire debugging: toggle the live per-port value overlay. -->
-        <ControlButton
-          class="port-values-toggle"
-          :class="{ 'is-active': uiStore.showPortValues }"
-          title="Show live port values"
-          aria-label="Show live port values on output ports"
-          :aria-pressed="uiStore.showPortValues"
-          @click="uiStore.togglePortValues()"
-        >
-          <Eye :size="14" />
-        </ControlButton>
-        <!-- Tidy graph: layered auto-arrange (selection if 2+ selected, else all). -->
-        <ControlButton
-          class="tidy-graph-btn"
-          title="Tidy graph (Shift+Alt+L)"
-          aria-label="Tidy graph: auto-arrange the selection, or the whole flow"
-          @click="tidyGraph()"
-        >
-          <Network :size="14" />
-        </ControlButton>
-      </Controls>
+      <CanvasControls @tidy="tidyGraph()" />
 
       <MiniMap
         v-if="uiStore.showMinimap && flowsStore.activeNodes.length > 0"
@@ -705,44 +678,16 @@ onUnmounted(() => {
   background: var(--canvas-background);
 }
 
-/* Touch: bigger connection handles so they can be tapped/dragged with a finger.
-   Only applies on coarse pointers, so desktop visuals are unchanged. */
+/* Ports big enough for a finger, where that is the pointer. */
 @media (pointer: coarse) {
-  .flow-canvas :deep(.vue-flow__handle) {
-    width: 18px;
-    height: 18px;
+  .flow-canvas {
+    --node-port-size: 18px;
   }
 }
 
 /* Override Vue Flow styles */
 .flow-canvas :deep(.vue-flow__background) {
   background: var(--canvas-background);
-}
-
-.flow-canvas :deep(.vue-flow__controls) {
-  box-shadow: var(--shadow-subtle);
-  border: 1px solid var(--color-neutral-200);
-  border-radius: var(--radius-none);
-}
-
-.flow-canvas :deep(.vue-flow__controls-button) {
-  background: var(--color-neutral-0);
-  border: none;
-  border-bottom: 1px solid var(--color-neutral-200);
-}
-
-.flow-canvas :deep(.vue-flow__controls-button:hover) {
-  background: var(--color-neutral-100);
-}
-
-/* On-wire debugging toggle: highlight when active. */
-.flow-canvas :deep(.vue-flow__controls-button.port-values-toggle.is-active) {
-  background: var(--color-primary-500);
-  color: var(--color-neutral-0);
-}
-
-.flow-canvas :deep(.vue-flow__controls-button.port-values-toggle.is-active svg) {
-  stroke: var(--color-neutral-0);
 }
 
 .flow-canvas :deep(.vue-flow__minimap) {

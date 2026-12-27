@@ -446,80 +446,73 @@ Located at `src/renderer/components/nodes/BaseNode.vue`.
 
 ### Component Registry
 
-Custom UI components are mapped in `src/renderer/registry/components.ts`:
-
-```typescript
-import { markRaw } from 'vue'
-import BaseNode from '@/components/nodes/BaseNode.vue'
-import { TriggerNode } from './inputs/trigger'
-import { MonitorNode } from './debug/monitor'
-// ...
-
-export const nodeTypes = {
-  default: markRaw(BaseNode),
-  custom: markRaw(BaseNode),
-
-  // Custom UI nodes
-  trigger: markRaw(TriggerNode),
-  monitor: markRaw(MonitorNode),
-  oscilloscope: markRaw(OscilloscopeNode),
-  // ...
-}
-```
+A node with a face of its own names it on its definition (`component: markRaw(TriggerNode)` in its
+`node.ts`), and `src/renderer/registry/components.ts` builds Vue Flow's map from those. Every other
+type gets `BaseNode`.
 
 ---
 
 ## Custom UI Patterns
 
-### File Structure
+Most nodes need no component: a `ui` schema on the definition lays out their controls (see
+[Contributing](./contributing.md#custom-ui-ui-schema-vs-component)). A component is for a node that
+captures raw input, shows a live surface, or has a shape of its own. `npm run new-node -- <category>
+<id> --component` makes one.
 
-Custom UI nodes have a folder structure:
+It sits beside its `node.ts`:
 
 ```
 registry/inputs/trigger/
-├── definition.ts    # NodeDefinition export
-├── TriggerNode.vue  # Custom Vue component
-└── index.ts         # Exports both
+├── node.ts          # The definition, with component: markRaw(TriggerNode)
+├── TriggerNode.vue  # Its face on the canvas
+└── PanelTile.vue    # Its tile on the Control Panel, if it has one
 ```
 
-### index.ts Pattern
+### Its ports
 
-```typescript
-// Export definition and component together
-export { triggerNode } from './definition'
-export { default as TriggerNode } from './TriggerNode.vue'
-```
-
-### Custom Component Structure
+`NodePorts` draws every port the definition declares, with its name, its type, its live value and
+what a screen reader needs. The component's root must be `position: relative`.
 
 ```vue
 <script setup lang="ts">
-import { computed } from 'vue'
-import { NodeProps, Handle, Position } from '@vue-flow/core'
-import { useNodesStore } from '@/stores/nodes'
+import type { NodeProps } from '@vue-flow/core'
+import NodePorts from '@/components/nodes/NodePorts.vue'
+import { useFlowHistory } from '@/composables/useFlowHistory'
 import { useFlowsStore } from '@/stores/flows'
 
 const props = defineProps<NodeProps>()
-const nodesStore = useNodesStore()
-const flowsStore = useFlowsStore()
+const flows = useFlowsStore()
+const { recordParamEdit } = useFlowHistory()
 
-const definition = computed(() =>
-  nodesStore.getDefinition(props.data?.nodeType as string)
-)
-
-function updateValue(value: unknown) {
-  flowsStore.updateNodeData(props.id, { value })
+// Through recordParamEdit, so it can be undone.
+function setValue(value: number) {
+  recordParamEdit(props.id, 'Change My Node', () => flows.updateNodeData(props.id, { value }))
 }
 </script>
 
 <template>
-  <div class="custom-node">
-    <!-- Custom UI here -->
-    <Handle type="target" :position="Position.Left" />
-    <Handle type="source" :position="Position.Right" />
+  <div class="my-node">
+    <NodePorts
+      :node-id="props.id"
+      node-type="my-node"
+      :selected="props.selected"
+    />
+    <button @click="setValue(1)">
+      Set
+    </button>
   </div>
 </template>
+
+<style scoped>
+.my-node {
+  position: relative;
+}
+</style>
 ```
+
+Give it `inputs` and `outputs` instead of `node-type` when the ports depend on something, as the
+Emulator's depend on how many players its core supports. A face that puts a port somewhere else, as
+Output does, draws that one with `PortHandle`, which sits on the edge of the element around it.
 
 ---
 

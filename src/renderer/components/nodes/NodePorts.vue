@@ -5,15 +5,18 @@
  * a face of its own or BaseNode's, so none falls behind. The parent must be `position: relative`.
  */
 import { computed, ref } from 'vue'
-import { Handle, Position } from '@vue-flow/core'
+import { useNodesStore } from '@/stores/nodes'
 import { useRuntimeStore } from '@/stores/runtime'
 import { useUIStore } from '@/stores/ui'
 import { formatPortValue } from '@/utils/formatPortValue'
-import { portHandleStyle, portLineClass, portSemanticLabel, portTypeColor, portTypeGlyph } from '@/utils/portMeta'
+import { portSemanticLabel, portTypeColor, portTypeGlyph } from '@/utils/portMeta'
+import PortHandle from './PortHandle.vue'
 
 interface Port { id: string; type: string; label: string }
 const props = withDefaults(defineProps<{
   nodeId: string
+  /** The type whose definition says what the ports are, unless `inputs` and `outputs` do. */
+  nodeType?: string
   inputs?: Port[]
   outputs?: Port[]
   selected?: boolean
@@ -21,32 +24,26 @@ const props = withDefaults(defineProps<{
   layout?: 'rows' | 'centered' | 'stacked'
   /** Where the rows start, in pixels from the node's top. */
   headerOffset?: number
-}>(), { inputs: () => [], outputs: () => [], layout: 'rows', headerOffset: 30 })
+}>(), { nodeType: undefined, inputs: undefined, outputs: undefined, layout: 'rows', headerOffset: 30 })
 
 const runtime = useRuntimeStore()
 const ui = useUIStore()
 
+const definition = computed(() => (props.nodeType ? useNodesStore().getDefinition(props.nodeType) : undefined))
 const sides = computed(() => [
-  { name: 'input', type: 'target', position: Position.Left, at: 'left', ports: props.inputs },
-  { name: 'output', type: 'source', position: Position.Right, at: 'right', ports: props.outputs },
+  { name: 'input', at: 'left', ports: props.inputs ?? definition.value?.inputs ?? [] },
+  { name: 'output', at: 'right', ports: props.outputs ?? definition.value?.outputs ?? [] },
 ] as const)
-type Side = typeof sides.value[number]
 
 const hovered = ref<string | null>(null)
 
-/** The port of this side that a wire being made with the keyboard starts from, or would end at. */
-function wired(side: Side): string | null {
-  const wire = ui.wireDraft
-  if (!wire) return null
-  if (side.type === 'source') return wire.sourceId === props.nodeId ? wire.sourceHandle : null
-  return wire.targetId === props.nodeId ? wire.targetHandle : null
-}
+/** A wire is being made, with the keyboard, from or to this node. */
 const wiring = computed(() => !!ui.wireDraft && (ui.wireDraft.sourceId === props.nodeId || ui.wireDraft.targetId === props.nodeId))
 
 /** What each output gives now, while the canvas shows values and the flow runs. */
 const values = computed(() =>
   (ui.showPortValues && runtime.isRunning ? runtime.getNodeMetrics(props.nodeId)?.outputValues ?? {} : null))
-const showsValue = (side: Side) => side.type === 'source' && !!values.value
+const showsValue = (side: { name: 'input' | 'output' }) => side.name === 'output' && !!values.value
 </script>
 
 <template>
@@ -68,14 +65,10 @@ const showsValue = (side: Side) => side.type === 'source' && !!values.value
         @mouseenter="hovered = `${side.name}:${port.id}`"
         @mouseleave="hovered = null"
       >
-        <Handle
-          :id="port.id"
-          :type="side.type"
-          :position="side.position"
-          :style="portHandleStyle(port.type)"
-          class="port-handle"
-          :class="[portLineClass(port.type), { [`wire-${side.type}-handle`]: wired(side) === port.id }]"
-          :aria-label="`${port.label} ${side.name} (${portSemanticLabel(port.id, port.type)})`"
+        <PortHandle
+          :node-id="nodeId"
+          :port="port"
+          :side="side.name"
         />
         <div
           class="port-label"
@@ -220,51 +213,5 @@ const showsValue = (side: Side) => side.type === 'source' && !!values.value
   font-family: var(--font-mono);
   font-weight: var(--font-weight-bold);
   line-height: 1;
-}
-
-:deep(.port-handle) {
-  width: var(--node-port-size, 10px) !important;
-  height: var(--node-port-size, 10px) !important;
-  border: 2px solid var(--color-neutral-0) !important;
-  border-radius: 50% !important;
-  position: absolute !important;
-}
-
-:deep(.port-handle:hover) {
-  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.1);
-}
-
-/* A type told without its colour (WCAG 1.4.1): dotted and dashed types are a ring in the type's
-   colour, not a filled dot. Before the wiring glow, which wins. */
-:deep(.port-handle.port-line-dotted) {
-  background: var(--color-neutral-0) !important;
-  border-color: var(--port-color, var(--color-neutral-400)) !important;
-  border-style: dotted !important;
-}
-
-:deep(.port-handle.port-line-dashed) {
-  background: var(--color-neutral-0) !important;
-  border-color: var(--port-color, var(--color-neutral-400)) !important;
-  border-style: dashed !important;
-}
-
-/* The two ends of a wire being made with the keyboard. */
-:deep(.port-handle.wire-source-handle),
-:deep(.port-handle.wire-target-handle) {
-  border-color: var(--color-primary-400) !important;
-  box-shadow: 0 0 0 3px var(--color-primary-400), 0 0 10px 3px var(--color-primary-400) !important;
-  z-index: 20 !important;
-}
-
-:deep(.vue-flow__handle-left) {
-  left: calc(var(--node-port-size, 10px) / -2) !important;
-  top: 50% !important;
-  transform: translateY(-50%) !important;
-}
-
-:deep(.vue-flow__handle-right) {
-  right: calc(var(--node-port-size, 10px) / -2) !important;
-  top: 50% !important;
-  transform: translateY(-50%) !important;
 }
 </style>

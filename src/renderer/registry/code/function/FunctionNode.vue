@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, onUnmounted, watch, shallowRef } from 'vue'
-import { Handle, Position } from '@vue-flow/core'
 import type { NodeProps } from '@vue-flow/core'
 import { Code2 } from '@lucide/vue'
-import { categoryMeta, dataTypeMeta, useNodesStore } from '@/stores/nodes'
+import { categoryMeta, useNodesStore } from '@/stores/nodes'
 import { useFlowsStore } from '@/stores/flows'
 import { useRuntimeStore } from '@/stores/runtime'
 import { MONACO_TEXT_INPUT } from '@/services/monaco/monacoEnv' // also sets MonacoEnvironment.getWorker before this node creates its editor
 import type * as Monaco from 'monaco-editor'
 import { CODE_DISABLED_KEY } from '@/services/security/flowTrust'
+import PortHandle from '@/components/nodes/PortHandle.vue'
 
 const props = defineProps<NodeProps>()
 const flowsStore = useFlowsStore()
@@ -174,10 +174,6 @@ onUnmounted(() => {
   disposeEditor()
 })
 
-function getTypeColor(type: string): string {
-  return dataTypeMeta[type as keyof typeof dataTypeMeta]?.color ?? 'var(--color-neutral-400)'
-}
-
 function toggleCollapse() {
   isCollapsed.value = !isCollapsed.value
 }
@@ -195,12 +191,10 @@ function toggleCollapse() {
         :key="input.id"
         class="handle-slot"
       >
-        <Handle
-          :id="input.id"
-          type="target"
-          :position="Position.Left"
-          :style="{ background: getTypeColor(input.type) }"
-          class="port-handle"
+        <PortHandle
+          :node-id="props.id"
+          :port="input"
+          side="input"
         />
         <span class="port-label">{{ input.label }}</span>
       </div>
@@ -276,12 +270,10 @@ function toggleCollapse() {
         :key="output.id"
         class="handle-slot"
       >
-        <Handle
-          :id="output.id"
-          type="source"
-          :position="Position.Right"
-          :style="{ background: getTypeColor(output.type) }"
-          class="port-handle"
+        <PortHandle
+          :node-id="props.id"
+          :port="output"
+          side="output"
         />
         <span class="port-label port-label-right">{{ output.label }}</span>
       </div>
@@ -423,6 +415,7 @@ function toggleCollapse() {
 
 /* Handle columns - positioned at node edges */
 .handles-column {
+  --port-border: var(--color-neutral-900);
   position: absolute;
   top: 0;
   bottom: 0;
@@ -464,27 +457,4 @@ function toggleCollapse() {
   right: 16px;
 }
 
-:deep(.port-handle) {
-  width: var(--node-port-size, 10px) !important;
-  height: var(--node-port-size, 10px) !important;
-  border: 2px solid var(--color-neutral-900) !important;
-  border-radius: 50% !important;
-  position: absolute !important;
-}
-
-:deep(.port-handle:hover) {
-  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.1);
-}
-
-:deep(.vue-flow__handle-left) {
-  left: calc(var(--node-port-size, 10px) / -2) !important;
-  top: 50% !important;
-  transform: translateY(-50%) !important;
-}
-
-:deep(.vue-flow__handle-right) {
-  right: calc(var(--node-port-size, 10px) / -2) !important;
-  top: 50% !important;
-  transform: translateY(-50%) !important;
-}
 </style>

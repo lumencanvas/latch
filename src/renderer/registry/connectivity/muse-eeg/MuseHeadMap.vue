@@ -4,7 +4,6 @@ import { type NodeProps } from '@vue-flow/core'
 import NodePorts from '@/components/nodes/NodePorts.vue'
 import { Brain } from '@lucide/vue'
 import { useRuntimeStore } from '@/stores/runtime'
-import { useNodesStore } from '@/stores/nodes'
 import type { MuseSnapshot } from '@/services/ble/muse/museSignal'
 import { MUSE_CHANNELS, type MuseChannel } from '@/services/ble/muse/museSignal'
 import PairDeviceButton from '../PairDeviceButton.vue'
@@ -15,9 +14,6 @@ const props = defineProps<NodeProps>()
 // so the pair button is the only way to set/change it on a hand-added node).
 const bound = computed(() => !!(props.data as Record<string, unknown> | undefined)?.deviceId)
 const runtimeStore = useRuntimeStore()
-const nodesStore = useNodesStore()
-
-const outputs = computed(() => nodesStore.getDefinition('muse-eeg')?.outputs ?? [])
 
 const canvas = ref<HTMLCanvasElement | null>(null)
 let cctx: CanvasRenderingContext2D | null = null
@@ -194,7 +190,7 @@ watch(() => runtimeStore.isRunning, (running) => {
   >
     <NodePorts
       :node-id="props.id"
-      :outputs="outputs"
+      node-type="muse-eeg"
       :selected="props.selected"
     />
 

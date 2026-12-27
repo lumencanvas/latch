@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { Handle, Position } from '@vue-flow/core'
 import type { NodeProps } from '@vue-flow/core'
 import { Activity, Trash2 } from '@lucide/vue'
-import { categoryMeta, dataTypeMeta } from '@/stores/nodes'
+import { categoryMeta } from '@/stores/nodes'
 import { useRuntimeStore } from '@/stores/runtime'
 import { useFlowsStore } from '@/stores/flows'
+import PortHandle from '@/components/nodes/PortHandle.vue'
 
 const props = defineProps<NodeProps>()
 const runtimeStore = useRuntimeStore()
@@ -83,10 +83,6 @@ const valueType = computed(() => {
   return 'unknown'
 })
 
-function getTypeColor(type: string): string {
-  return dataTypeMeta[type as keyof typeof dataTypeMeta]?.color ?? 'var(--color-neutral-400)'
-}
-
 // Clear the display
 function clearMonitor() {
   valueHistory.value = []
@@ -142,23 +138,19 @@ function startResize(event: MouseEvent) {
   >
     <!-- Input Handle -->
     <div class="handle-left">
-      <Handle
-        id="value"
-        type="target"
-        :position="Position.Left"
-        :style="{ background: getTypeColor('any') }"
-        class="port-handle"
+      <PortHandle
+        :node-id="props.id"
+        :port="{ id: 'value', type: 'any', label: 'Value' }"
+        side="input"
       />
     </div>
 
     <!-- Output Handle (passthrough) -->
     <div class="handle-right">
-      <Handle
-        id="value"
-        type="source"
-        :position="Position.Right"
-        :style="{ background: getTypeColor('any') }"
-        class="port-handle"
+      <PortHandle
+        :node-id="props.id"
+        :port="{ id: 'value', type: 'any', label: 'Value' }"
+        side="output"
       />
     </div>
 
@@ -372,23 +364,4 @@ function startResize(event: MouseEvent) {
   right: 0;
 }
 
-:deep(.port-handle) {
-  width: var(--node-port-size, 10px) !important;
-  height: var(--node-port-size, 10px) !important;
-  border: 2px solid var(--color-neutral-0) !important;
-  border-radius: 50% !important;
-  position: absolute !important;
-}
-
-:deep(.vue-flow__handle-left) {
-  left: calc(var(--node-port-size, 10px) / -2) !important;
-  top: 50% !important;
-  transform: translateY(-50%) !important;
-}
-
-:deep(.vue-flow__handle-right) {
-  right: calc(var(--node-port-size, 10px) / -2) !important;
-  top: 50% !important;
-  transform: translateY(-50%) !important;
-}
 </style>

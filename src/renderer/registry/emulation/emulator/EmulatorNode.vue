@@ -1,14 +1,13 @@
 <script setup lang="ts">
 import { computed, ref, watch, onMounted, onUnmounted, onActivated, onDeactivated } from 'vue'
-import { Handle, Position } from '@vue-flow/core'
 import type { NodeProps } from '@vue-flow/core'
 import { Gamepad2, Play, Square, RotateCcw } from '@lucide/vue'
-import { dataTypeMeta } from '@/stores/nodes'
 import { useFlowsStore } from '@/stores/flows'
 import { useAssetsStore } from '@/stores/assets'
 import { coreSpec, detectCoreFromFilename } from '@/services/emulation/coreMap'
 import { EmulatorJSLoader, DEFAULT_EJS_DATA } from '@/services/emulation/emulatorjs'
 import { registerEmulatorNode, unregisterEmulator, getEmulatorLoader } from '@/services/emulation/emulators'
+import NodePorts from '@/components/nodes/NodePorts.vue'
 
 const props = defineProps<NodeProps>()
 const flowsStore = useFlowsStore()
@@ -65,12 +64,6 @@ const inputPorts = computed(() => [
     type: 'data',
   })),
 ])
-
-const hoveredPort = ref<string | null>(null)
-
-function typeColor(type: string): string {
-  return dataTypeMeta[type as keyof typeof dataTypeMeta]?.color ?? 'var(--color-neutral-400)'
-}
 
 async function onLoad() {
   if (!loader || !romId.value) {
@@ -253,55 +246,13 @@ onUnmounted(() => {
     :class="{ selected: props.selected }"
     :style="{ width: `${nodeWidth}px` }"
   >
-    <!-- input handles (left): start/stop/reset + one per player -->
-    <div class="handles-column handles-left">
-      <div
-        v-for="inp in inputPorts"
-        :key="inp.id"
-        class="handle-slot"
-        @mouseenter="hoveredPort = inp.id"
-        @mouseleave="hoveredPort = null"
-      >
-        <Handle
-          :id="inp.id"
-          type="target"
-          :position="Position.Left"
-          :style="{ background: typeColor(inp.type) }"
-          class="port-handle"
-        />
-        <div
-          class="port-label port-label-left"
-          :class="{ visible: hoveredPort === inp.id || props.selected }"
-        >
-          {{ inp.label }}
-        </div>
-      </div>
-    </div>
-
-    <!-- output handles (right) -->
-    <div class="handles-column handles-right">
-      <div
-        v-for="out in outputs"
-        :key="out.id"
-        class="handle-slot"
-        @mouseenter="hoveredPort = `out-${out.id}`"
-        @mouseleave="hoveredPort = null"
-      >
-        <Handle
-          :id="out.id"
-          type="source"
-          :position="Position.Right"
-          :style="{ background: typeColor(out.type) }"
-          class="port-handle"
-        />
-        <div
-          class="port-label port-label-right"
-          :class="{ visible: hoveredPort === `out-${out.id}` || props.selected }"
-        >
-          {{ out.label }}
-        </div>
-      </div>
-    </div>
+    <NodePorts
+      :node-id="props.id"
+      :inputs="inputPorts"
+      :outputs="outputs"
+      :selected="props.selected"
+      layout="centered"
+    />
 
     <div class="node-content">
       <div class="node-header">
@@ -386,45 +337,6 @@ onUnmounted(() => {
   border-color: var(--color-primary-400);
   box-shadow: 4px 4px 0 0 var(--color-primary-200);
 }
-.handles-column {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 4px;
-  z-index: 10;
-}
-.handles-left { left: 0; }
-.handles-right { right: 0; }
-.handle-slot {
-  position: relative;
-  height: 16px;
-  display: flex;
-  align-items: center;
-}
-.port-label {
-  position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
-  white-space: nowrap;
-  font-size: 9px;
-  font-weight: var(--font-weight-medium);
-  color: var(--color-neutral-600);
-  background: var(--color-neutral-0);
-  padding: 2px 6px;
-  border-radius: 3px;
-  border: 1px solid var(--color-neutral-200);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.15s ease;
-  z-index: 1000;
-}
-.port-label.visible { opacity: 1; }
-.port-label-left { right: 14px; }
-.port-label-right { left: 14px; }
 .node-header {
   display: flex;
   align-items: center;
@@ -509,11 +421,5 @@ onUnmounted(() => {
   background:
     linear-gradient(135deg, transparent 50%, var(--color-neutral-300) 50%, var(--color-neutral-300) 60%, transparent 60%, transparent 70%, var(--color-neutral-300) 70%, var(--color-neutral-300) 80%, transparent 80%);
   z-index: 11;
-}
-:deep(.port-handle) {
-  width: var(--node-port-size, 10px) !important;
-  height: var(--node-port-size, 10px) !important;
-  border: 2px solid var(--color-neutral-0) !important;
-  border-radius: 50% !important;
 }
 </style>

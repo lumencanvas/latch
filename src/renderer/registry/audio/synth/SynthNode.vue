@@ -1,19 +1,18 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { Handle, Position } from '@vue-flow/core'
 import type { NodeProps } from '@vue-flow/core'
 import { ChevronDown, ChevronRight, Music } from '@lucide/vue'
-import { categoryMeta, dataTypeMeta, type NodeDefinition, useNodesStore } from '@/stores/nodes'
+import { categoryMeta, type NodeDefinition, useNodesStore } from '@/stores/nodes'
 import { useFlowsStore } from '@/stores/flows'
 import RotaryKnob from '@/components/controls/RotaryKnob.vue'
 import { SYNTH_SOUNDS } from './sounds'
+import NodePorts from '@/components/nodes/NodePorts.vue'
 
 const props = defineProps<NodeProps>()
 const flowsStore = useFlowsStore()
 const nodesStore = useNodesStore()
 
 const isCollapsed = ref(false)
-const hoveredPort = ref<string | null>(null)
 
 // Sound is made by the node's executor (bellows), never by this panel: the panel used to run its
 // own oscillators straight to the speakers, bypassing Audio Output and holding notes forever.
@@ -29,8 +28,6 @@ const categoryColor = computed(() => {
   return categoryMeta[definition.value.category]?.color ?? 'var(--color-neutral-400)'
 })
 
-const inputs = computed(() => definition.value?.inputs ?? [])
-const outputs = computed(() => definition.value?.outputs ?? [])
 
 // Control values
 const instrument = computed({
@@ -113,7 +110,6 @@ function setMacro(id: string, value: number) {
 }
 const fmtMacro = (v: number) => (v === 0 ? '0' : `${v > 0 ? '+' : ''}${Math.round(v * 100)}`)
 
-
 // Current input values
 const currentNote = computed(() => (props.data?.note as number) ?? 60)
 const currentGate = computed(() => (props.data?.gate as boolean) ?? false)
@@ -127,10 +123,6 @@ function toggleCollapse() {
   isCollapsed.value = !isCollapsed.value
 }
 
-function getTypeColor(type: string): string {
-  return dataTypeMeta[type as keyof typeof dataTypeMeta]?.color ?? 'var(--color-neutral-400)'
-}
-
 </script>
 
 <template>
@@ -138,55 +130,12 @@ function getTypeColor(type: string): string {
     class="synth-node"
     :class="{ selected: props.selected, collapsed: isCollapsed }"
   >
-    <!-- Input Handles -->
-    <div class="handles-column handles-left">
-      <div
-        v-for="input in inputs"
-        :key="input.id"
-        class="handle-slot"
-        @mouseenter="hoveredPort = `in-${input.id}`"
-        @mouseleave="hoveredPort = null"
-      >
-        <Handle
-          :id="input.id"
-          type="target"
-          :position="Position.Left"
-          :style="{ background: getTypeColor(input.type) }"
-          class="port-handle"
-        />
-        <div
-          class="port-label port-label-left"
-          :class="{ visible: hoveredPort === `in-${input.id}` || props.selected }"
-        >
-          <span class="label-text">{{ input.label }}</span>
-        </div>
-      </div>
-    </div>
-
-    <!-- Output Handles -->
-    <div class="handles-column handles-right">
-      <div
-        v-for="output in outputs"
-        :key="output.id"
-        class="handle-slot"
-        @mouseenter="hoveredPort = `out-${output.id}`"
-        @mouseleave="hoveredPort = null"
-      >
-        <Handle
-          :id="output.id"
-          type="source"
-          :position="Position.Right"
-          :style="{ background: getTypeColor(output.type) }"
-          class="port-handle"
-        />
-        <div
-          class="port-label port-label-right"
-          :class="{ visible: hoveredPort === `out-${output.id}` || props.selected }"
-        >
-          <span class="label-text">{{ output.label }}</span>
-        </div>
-      </div>
-    </div>
+    <NodePorts
+      :node-id="props.id"
+      node-type="synth"
+      :selected="props.selected"
+      layout="centered"
+    />
 
     <!-- Node Content -->
     <div class="node-content">
@@ -454,67 +403,6 @@ function getTypeColor(type: string): string {
   box-shadow: 4px 4px 0 0 var(--color-neutral-400);
 }
 
-/* Handle columns */
-.handles-column {
-  position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 8px;
-  z-index: 10;
-}
-
-.handles-left {
-  left: 0;
-}
-
-.handles-right {
-  right: 0;
-}
-
-.handle-slot {
-  position: relative;
-  height: 20px;
-  display: flex;
-  align-items: center;
-}
-
-.port-label {
-  position: absolute;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  white-space: nowrap;
-  font-size: 9px;
-  font-weight: var(--font-weight-medium);
-  color: var(--color-neutral-600);
-  background: var(--color-neutral-0);
-  padding: 2px 6px;
-  border: 1px solid var(--color-neutral-200);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.15s ease;
-  z-index: 1000;
-}
-
-.port-label.visible {
-  opacity: 1;
-}
-
-.port-label-left {
-  right: 12px;
-  top: 50%;
-  transform: translateY(-50%);
-}
-
-.port-label-right {
-  left: 12px;
-  top: 50%;
-  transform: translateY(-50%);
-}
-
 /* Header */
 .node-header {
   display: flex;
@@ -687,28 +575,4 @@ function getTypeColor(type: string): string {
   color: var(--color-neutral-600);
 }
 
-/* Handle styles */
-:deep(.port-handle) {
-  width: var(--node-port-size, 10px) !important;
-  height: var(--node-port-size, 10px) !important;
-  border: 2px solid var(--color-neutral-0) !important;
-  border-radius: 50% !important;
-  position: absolute !important;
-}
-
-:deep(.port-handle:hover) {
-  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.1);
-}
-
-:deep(.vue-flow__handle-left) {
-  left: calc(var(--node-port-size, 10px) / -2) !important;
-  top: 50% !important;
-  transform: translateY(-50%) !important;
-}
-
-:deep(.vue-flow__handle-right) {
-  right: calc(var(--node-port-size, 10px) / -2) !important;
-  top: 50% !important;
-  transform: translateY(-50%) !important;
-}
 </style>

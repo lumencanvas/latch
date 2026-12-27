@@ -310,6 +310,8 @@ or `--component` from the scaffold) is for nodes that capture raw input
 editor/emulator), or need bespoke geometry. It is the single source of truth for
 custom rendering: `registry/components.ts` derives both the Vue Flow `nodeTypes`
 map and the `CUSTOM_NODE_TYPE_IDS` set from the definitions that carry `component`.
+Its ports are `<NodePorts>`: see
+[Its ports](./node-types.md#its-ports).
 
 ---
 

@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, watch } from 'vue'
-import { Handle, Position } from '@vue-flow/core'
 import type { NodeProps } from '@vue-flow/core'
 import { GitFork, Plus, X } from '@lucide/vue'
-import { categoryMeta, dataTypeMeta } from '@/stores/nodes'
+import { categoryMeta } from '@/stores/nodes'
 import { useFlowsStore } from '@/stores/flows'
+import NodePorts from '@/components/nodes/NodePorts.vue'
 
 interface Condition {
   operator: string
@@ -86,9 +86,6 @@ const operatorLabels: Record<string, string> = {
 
 const inputs = [{ id: 'value', type: 'any', label: 'Value' }]
 
-function getTypeColor(type: string): string {
-  return dataTypeMeta[type as keyof typeof dataTypeMeta]?.color ?? 'var(--color-neutral-400)'
-}
 </script>
 
 <template>
@@ -96,39 +93,19 @@ function getTypeColor(type: string): string {
     class="dispatch-node"
     :class="{ selected: props.selected }"
   >
-    <!-- Input handle -->
-    <div class="handles-column handles-left">
-      <div
-        v-for="input in inputs"
-        :key="input.id"
-        class="handle-slot"
-      >
-        <Handle
-          :id="input.id"
-          type="target"
-          :position="Position.Left"
-          :style="{ background: getTypeColor(input.type) }"
-          class="port-handle"
-        />
-      </div>
-    </div>
-
-    <!-- Output handles -->
-    <div class="handles-column handles-right">
-      <div
-        v-for="output in dynamicOutputs"
-        :key="output.id"
-        class="handle-slot"
-      >
-        <Handle
-          :id="output.id"
-          type="source"
-          :position="Position.Right"
-          :style="{ background: getTypeColor(output.type) }"
-          class="port-handle"
-        />
-      </div>
-    </div>
+    <NodePorts
+      :node-id="props.id"
+      :inputs="inputs"
+      :selected="props.selected"
+      :header-offset="16"
+    />
+    <!-- Lower: each beside its condition -->
+    <NodePorts
+      :node-id="props.id"
+      :outputs="dynamicOutputs"
+      :selected="props.selected"
+      :header-offset="38"
+    />
 
     <div class="node-content">
       <!-- Header -->
@@ -325,53 +302,4 @@ function getTypeColor(type: string): string {
   border-color: var(--color-primary-300);
 }
 
-/* Handle columns */
-.handles-column {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-start;
-  gap: 2px;
-  z-index: 10;
-  padding-top: 16px;
-}
-
-.handles-left {
-  left: 0;
-}
-
-.handles-right {
-  right: 0;
-  /* Offset for header + condition rows */
-  padding-top: 38px;
-}
-
-.handle-slot {
-  position: relative;
-  height: 20px;
-  display: flex;
-  align-items: center;
-}
-
-:deep(.port-handle) {
-  width: var(--node-port-size, 10px) !important;
-  height: var(--node-port-size, 10px) !important;
-  border: 2px solid var(--color-neutral-0) !important;
-  border-radius: 50% !important;
-  position: absolute !important;
-}
-
-:deep(.vue-flow__handle-left) {
-  left: calc(var(--node-port-size, 10px) / -2) !important;
-  top: 50% !important;
-  transform: translateY(-50%) !important;
-}
-
-:deep(.vue-flow__handle-right) {
-  right: calc(var(--node-port-size, 10px) / -2) !important;
-  top: 50% !important;
-  transform: translateY(-50%) !important;
-}
 </style>

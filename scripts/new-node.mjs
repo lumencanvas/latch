@@ -151,12 +151,20 @@ describe('${id} (${name})', () => {
 export function componentVue({ pascal, id }) {
   return `<script setup lang="ts">
 // Bespoke SFC for the "${id}" node (the code escape hatch — most nodes need only \`ui\`/BaseNode).
-// Receives the Vue Flow node props; render your custom UI + ports here.
-defineProps<{ id: string; data: Record<string, unknown> }>()
+// Receives the Vue Flow node props; render your custom UI here.
+import NodePorts from '@/components/nodes/NodePorts.vue'
+
+defineProps<{ id: string; data: Record<string, unknown>; selected?: boolean }>()
 </script>
 
 <template>
   <div class="${id}-node">
+    <!-- Every port the definition declares, on the node's edges. -->
+    <NodePorts
+      :node-id="id"
+      node-type="${id}"
+      :selected="selected"
+    />
     <!-- TODO: custom node UI -->
     ${pascal}
   </div>
@@ -164,7 +172,11 @@ defineProps<{ id: string; data: Record<string, unknown> }>()
 
 <style scoped>
 .${id}-node {
+  position: relative; /* the ports sit on its edges */
+  min-height: 80px;
   padding: var(--space-2);
+  background: var(--color-neutral-0);
+  border: 1px solid var(--color-neutral-200);
 }
 </style>
 `

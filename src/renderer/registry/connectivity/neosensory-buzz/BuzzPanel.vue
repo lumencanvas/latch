@@ -3,18 +3,12 @@ import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { type NodeProps } from '@vue-flow/core'
 import { Vibrate, BatteryMedium, Play } from '@lucide/vue'
 import { useRuntimeStore } from '@/stores/runtime'
-import { useNodesStore } from '@/stores/nodes'
 import { runNodeAction } from '@/engine/nodeActions'
 import PairDeviceButton from '../PairDeviceButton.vue'
 import NodePorts from '@/components/nodes/NodePorts.vue'
 
 const props = defineProps<NodeProps>()
 const runtimeStore = useRuntimeStore()
-const nodesStore = useNodesStore()
-
-const def = computed(() => nodesStore.getDefinition('neosensory-buzz'))
-const inputs = computed(() => def.value?.inputs ?? [])
-const outputs = computed(() => def.value?.outputs ?? [])
 
 const metrics = () => runtimeStore.nodeMetrics.get(props.id)?.outputValues
 const status = computed(() => (metrics()?.status as string) ?? 'idle')
@@ -68,8 +62,7 @@ watch(
   >
     <NodePorts
       :node-id="props.id"
-      :inputs="inputs"
-      :outputs="outputs"
+      node-type="neosensory-buzz"
       :selected="props.selected"
     />
 

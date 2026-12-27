@@ -1,17 +1,14 @@
 <script setup lang="ts">
 import { computed, ref, onUnmounted } from 'vue'
-import { Handle, Position } from '@vue-flow/core'
 import type { NodeProps } from '@vue-flow/core'
 import { GripHorizontal } from '@lucide/vue'
-import { dataTypeMeta } from '@/stores/nodes'
 import { useFlowsStore } from '@/stores/flows'
 import { clearAfterAFrame } from '@/services/input/notePulse'
 import PianoKeyboard from '@/components/controls/PianoKeyboard.vue'
+import NodePorts from '@/components/nodes/NodePorts.vue'
 
 const props = defineProps<NodeProps>()
 const flowsStore = useFlowsStore()
-
-const hoveredPort = ref<string | null>(null)
 
 // Track all currently held notes to properly manage gate
 const activeNotes = ref<Set<number>>(new Set())
@@ -74,10 +71,6 @@ function handleNoteOff(note: number) {
     const last = held[held.length - 1]
     if (props.data?.note !== last) flowsStore.updateNodeData(props.id, { note: last })
   }
-}
-
-function getTypeColor(type: string): string {
-  return dataTypeMeta[type as keyof typeof dataTypeMeta]?.color ?? 'var(--color-neutral-400)'
 }
 
 // Resize handlers
@@ -156,35 +149,12 @@ onUnmounted(() => {
       />
     </div>
 
-    <!-- Output handles -->
-    <div class="handles-column">
-      <div
-        v-for="output in [
-          { id: 'note', type: 'number', label: 'Note' },
-          { id: 'velocity', type: 'number', label: 'Velocity' },
-          { id: 'noteOn', type: 'trigger', label: 'Note On' },
-          { id: 'gate', type: 'boolean', label: 'Gate' },
-        ]"
-        :key="output.id"
-        class="handle-slot"
-        @mouseenter="hoveredPort = output.id"
-        @mouseleave="hoveredPort = null"
-      >
-        <Handle
-          :id="output.id"
-          type="source"
-          :position="Position.Right"
-          :style="{ background: getTypeColor(output.type) }"
-          class="port-handle"
-        />
-        <div
-          class="port-label"
-          :class="{ visible: hoveredPort === output.id || props.selected }"
-        >
-          <span class="label-text">{{ output.label }}</span>
-        </div>
-      </div>
-    </div>
+    <NodePorts
+      :node-id="props.id"
+      node-type="keyboard"
+      :selected="props.selected"
+      layout="centered"
+    />
 
     <!-- Resize handles -->
     <div
@@ -259,56 +229,6 @@ onUnmounted(() => {
   padding-right: 6px; /* Right edge of frame */
 }
 
-/* Handle column */
-.handles-column {
-  position: absolute;
-  right: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 6px;
-  z-index: 10;
-}
-
-.handle-slot {
-  position: relative;
-  height: 16px;
-  display: flex;
-  align-items: center;
-}
-
-/* Port labels */
-.port-label {
-  position: absolute;
-  left: 14px;
-  top: 50%;
-  transform: translateY(-50%);
-  display: flex;
-  align-items: center;
-  white-space: nowrap;
-  font-family: var(--font-mono);
-  font-size: 9px;
-  font-weight: var(--font-weight-semibold);
-  color: var(--color-neutral-700);
-  background: var(--color-neutral-0);
-  padding: 2px 6px;
-  border: 1px solid var(--color-neutral-200);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.15s ease;
-  z-index: 1000;
-}
-
-.port-label.visible {
-  opacity: 1;
-}
-
-.label-text {
-  color: var(--color-neutral-600);
-}
-
 /* Resize handles */
 .resize-handle {
   position: absolute;
@@ -344,22 +264,4 @@ onUnmounted(() => {
   background: var(--color-primary-300);
 }
 
-/* Handle styles */
-:deep(.port-handle) {
-  width: 10px !important;
-  height: 10px !important;
-  border: 2px solid var(--color-neutral-0) !important;
-  border-radius: 50% !important;
-  position: absolute !important;
-}
-
-:deep(.port-handle:hover) {
-  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.1);
-}
-
-:deep(.vue-flow__handle-right) {
-  right: -5px !important;
-  top: 50% !important;
-  transform: translateY(-50%) !important;
-}
 </style>
