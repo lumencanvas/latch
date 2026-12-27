@@ -10,6 +10,12 @@ import { useControlPanelStore } from '@/stores/controlPanel'
 import PropertiesPanel from '@/components/layout/PropertiesPanel.vue'
 import ControlRenderer from '@/components/controls/ControlRenderer.vue'
 import NodeView from '@/components/controls/NodeView.vue'
+import TemplateSelect from '@/components/connections/TemplateSelect.vue'
+import HttpTemplateEditor from '@/components/connections/HttpTemplateEditor.vue'
+import { useConnectionsStore } from '@/stores/connections'
+import { useRuntimeStore } from '@/stores/runtime'
+import { coreTypes, engineInUse } from '@/engine/hybrid/status'
+import { typesInTypeScript } from '@/engine/hybrid/placement'
 
 /**
  * Guards the Phase-3 migration WIRING on the panel side (the audit found PropertiesPanel was
@@ -218,5 +224,116 @@ describe('PropertiesPanel — conditional visibility via evaluateWhen', () => {
   it('still honors the legacy `props.showWhen`', () => {
     expect(mountWith('off', { props: { showWhen: { trigger: 'on' } } })).toContain('display: none')
     expect(mountWith('on', { props: { showWhen: { trigger: 'on' } } })).not.toContain('display: none')
+  })
+})
+
+describe('PropertiesPanel: what else it shows', () => {
+  const stubs = { TexturePreview: true, ConnectionSelect: true, TemplateSelect: true, HttpTemplateEditor: true, AssetPickerControl: true, DebugPanel: true }
+  beforeEach(() => { setActivePinia(createPinia()); localStorage.clear() })
+
+  /** The panel open on a new node of a type like `panel-test`, with `more`. */
+  async function on(more: Partial<NodeDefinition>, data: Record<string, unknown> = {}) {
+    useNodesStore().register({ ...def(), ...more })
+    const flows = useFlowsStore()
+    if (!flows.activeFlow) flows.createFlow('t')
+    const id = flows.addNode(more.id ?? 'panel-test', { x: 0, y: 0 }, data)!.id
+    const wrapper = mount(PropertiesPanel, { global: { stubs } })
+    useUIStore().setInspectedNode(id)
+    await wrapper.vm.$nextTick()
+    const tab = async (name: string) => { await wrapper.findAll('.panel-tab').find((t) => t.text() === name)!.trigger('click') }
+    return { wrapper, id, tab }
+  }
+
+  it('opens on Info the first time a node is inspected, on Properties after that', async () => {
+    const info = { overview: 'Does a thing.', tips: ['Try it slow'], pairsWith: ['panel-pair', 'gone'] }
+    useNodesStore().register({ ...def(), id: 'panel-pair', name: 'Pair' })
+    const { wrapper } = await on({ info })
+    expect(wrapper.find('.panel-tab.active').text()).toBe('Info')
+    expect(wrapper.find('.info-overview').text()).toBe('Does a thing.')
+    expect(wrapper.findAll('.info-tips li').map((t) => t.text())).toEqual(['Try it slow'])
+    expect(wrapper.findAll('.paired-node-chip').map((c) => c.text())).toEqual(['Pair', 'gone'])
+    // A pair is searched for in the palette, until the node is left.
+    await wrapper.findAll('.paired-node-chip')[0].trigger('click')
+    expect(useNodesStore().searchQuery).toBe('Pair')
+    useUIStore().setInspectedNode(null)
+    await wrapper.vm.$nextTick()
+    expect(useNodesStore().searchQuery).toBe('')
+    wrapper.unmount()
+    const again = await on({ id: 'panel-plain' })
+    expect(again.wrapper.find('.panel-tab.active').text()).toBe('Properties')
+    await again.tab('Info')
+    expect(again.wrapper.text()).toContain('No additional info available for this node.')
+  })
+
+  it('puts a control on the Control Panel, and takes it off', async () => {
+    const { wrapper, id, tab } = await on({})
+    await tab('Properties')
+    await wrapper.find('.expose-btn').trigger('click')
+    expect(useControlPanelStore().exposedControls).toMatchObject([{ nodeId: id, controlId: 'amount', label: 'Amount' }])
+    expect(wrapper.find('.control-item').classes()).toContain('exposed')
+    await wrapper.find('.expose-btn').trigger('click')
+    expect(useControlPanelStore().exposedControls).toEqual([])
+  })
+
+  it('lists its ports, with what each output gives', async () => {
+    const { wrapper, id, tab } = await on({
+      inputs: [{ id: 'in', type: 'number', label: 'In', required: true }],
+      outputs: [{ id: 'a', type: 'number', label: 'A' }, { id: 'b', type: 'data', label: 'B' }, { id: 'c', type: 'string', label: 'C' }],
+    })
+    await tab('Properties')
+    useRuntimeStore().updateNodeMetrics(id, { outputValues: { a: 1 / 3, b: [1, 2] } })
+    await wrapper.vm.$nextTick()
+    expect(wrapper.findAll('.output-item').map((o) => o.text())).toEqual(['Anumber0.333', 'BdataArray[2]', 'Cstring—'])
+    expect(wrapper.findAll('.input-item').map((o) => o.text())).toEqual(['Innumberrequired'])
+  })
+
+  it('says which language runs a node the core has, and changes it', async () => {
+    const { wrapper, tab } = await on({})
+    await tab('Properties')
+    expect(wrapper.find('#runs-in').exists()).toBe(false)
+    engineInUse.value = 'rust'
+    coreTypes.value = new Set(['panel-test'])
+    await wrapper.vm.$nextTick()
+    const select = wrapper.find('#runs-in')
+    expect((select.element as HTMLSelectElement).value).toBe('rust')
+    await select.setValue('ts')
+    expect([...typesInTypeScript.value]).toEqual(['panel-test'])
+    await select.setValue('rust')
+    expect([...typesInTypeScript.value]).toEqual([])
+    engineInUse.value = 'ts'
+    coreTypes.value = new Set()
+  })
+
+  it("edits, adds and deletes a connection's HTTP templates", async () => {
+    const connections = useConnectionsStore()
+    const template = (id: string, name = id) => ({ id, name, method: 'GET' as const, path: '/' })
+    connections.addConnection({ id: 'api', name: 'API', protocol: 'http', baseUrl: 'https://example.com', templates: [template('one')], enabled: true, autoConnect: false } as never)
+    const saved = () => (connections.connections.find((c) => c.id === 'api') as unknown as { templates: Array<{ name: string }> }).templates.map((t) => t.name)
+    const { wrapper, tab } = await on({
+      controls: [
+        { id: 'connectionId', type: 'connection', label: 'Connection', default: '', props: { protocol: 'http' } },
+        { id: 'templateId', type: 'template-select', label: 'Template', default: '', props: { connectionControlId: 'connectionId', allowInline: true } },
+      ],
+    }, { connectionId: 'api', templateId: 'one' })
+    await tab('Properties')
+    const select = wrapper.findComponent(TemplateSelect)
+    expect(select.props()).toMatchObject({ modelValue: 'one', connectionId: 'api', allowInline: true })
+    const editor = () => wrapper.findComponent(HttpTemplateEditor)
+    select.vm.$emit('edit-template', 'one')
+    await wrapper.vm.$nextTick()
+    expect(editor().props()).toMatchObject({ visible: true, connectionId: 'api', templateId: 'one' })
+    editor().vm.$emit('save', template('one', 'renamed'))
+    await wrapper.vm.$nextTick()
+    expect(saved()).toEqual(['renamed'])
+    expect(editor().props('visible')).toBe(false)
+    select.vm.$emit('add-template')
+    await wrapper.vm.$nextTick()
+    expect(editor().props()).toMatchObject({ visible: true, connectionId: 'api', templateId: null })
+    editor().vm.$emit('save', template('two'))
+    expect(saved()).toEqual(['renamed', 'two'])
+    select.vm.$emit('edit-template', 'one')
+    await wrapper.vm.$nextTick()
+    editor().vm.$emit('delete', 'one')
+    expect(saved()).toEqual(['two'])
   })
 })
