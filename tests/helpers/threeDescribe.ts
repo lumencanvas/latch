@@ -176,6 +176,11 @@ export class ThreeIds {
   }
 }
 
+/** An object's `userData` but for what three-vrm keeps there of its own: a spring centre's inverse. */
+function ownData(o: THREE.Object3D): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(o.userData).filter(([k]) => k !== 'inverseCacheProxy'))
+}
+
 /**
  * `v` described. `enc` writes the numbers and anything else (a texture with a recorder handle, an
  * image, userData). `written` holds what this value has already written in full.
@@ -294,7 +299,8 @@ export function describeThree(v: object, ids: ThreeIds, enc: Enc, written = new 
   out.castShadow = o.castShadow
   out.receiveShadow = o.receiveShadow
   if (o.renderOrder) out.renderOrder = o.renderOrder
-  if (Object.keys(o.userData).length) out.userData = enc(o.userData)
+  const userData = ownData(o)
+  if (Object.keys(userData).length) out.userData = enc(userData)
   if (o.animations.length) out.animations = o.animations.map((c) => describeClip(c, enc))
   const mesh = o as THREE.Mesh
   if (mesh.geometry) out.geometry = d(mesh.geometry)

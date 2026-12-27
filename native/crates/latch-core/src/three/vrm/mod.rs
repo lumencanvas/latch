@@ -4,22 +4,28 @@
 //! builds one from the file; [`Avatars`] runs each live one at the end of the frame
 //! (`updateAvatars`, services/visual/avatars.ts).
 //!
-//! Natively only what a VRM 1.0 file with morph target expressions and plain spring bones needs:
-//! a file with look-at, colliders, joint limits, a spring centre, node constraints, MToon
-//! materials or material and texture expressions fails to load as not native yet (the loader
-//! checks).
+//! Natively not yet: VRM 0.x, and MToon materials with the material and texture expressions that
+//! change them (the loader says so).
 
 mod avatars;
+mod colliders;
+mod constraints;
 mod expressions;
 mod humanoid;
 mod ik;
+mod limits;
+mod look_at;
 mod matrices;
 mod springs;
 
 pub use avatars::{Avatar, Avatars, Cue, Release, Source};
+pub use colliders::{Collider, Shape};
+pub use constraints::{Constraint, Constraints, Follow};
 pub use expressions::{Expression, Expressions, MorphBind, Override};
 pub use humanoid::{HUMAN_BONES, Humanoid, bone_parent};
 pub use ik::{look_at_chain, rotate_world, solve_two_bone};
+pub use limits::{Limit, Reach};
+pub use look_at::LookAt;
 pub use matrices::Matrices;
 pub use springs::{Joint, JointSettings, Springs};
 
@@ -32,15 +38,23 @@ pub struct Vrm {
     pub scene: u32,
     pub humanoid: Humanoid,
     pub expressions: Option<Expressions>,
+    pub look_at: Option<LookAt>,
+    pub constraints: Option<Constraints>,
     pub springs: Option<Springs>,
 }
 
 impl Vrm {
-    /// `vrm.update(delta)`: the humanoid, the expressions, the spring bones.
+    /// `vrm.update(delta)`: the humanoid, look-at, the expressions, the constraints, the spring bones.
     pub fn update(&mut self, three: &mut Three, mw: &mut Matrices, delta: f64) {
         self.humanoid.update(three, mw);
+        if let Some(l) = &mut self.look_at {
+            l.update(three, self.expressions.as_mut());
+        }
         if let Some(e) = &self.expressions {
             e.update(three);
+        }
+        if let Some(c) = &self.constraints {
+            c.update(three, mw);
         }
         if let Some(s) = &mut self.springs {
             s.update(three, mw, delta);
@@ -51,4 +65,16 @@ impl Vrm {
     pub fn expression_names(&self) -> Vec<String> {
         self.expressions.as_ref().map(|e| e.list.iter().map(|x| x.name.clone()).collect()).unwrap_or_default()
     }
+}
+
+/// `traverseAncestorsFromRoot(object, …)`: the objects above `object` from the top, then itself.
+fn from_root(three: &Three, object: u32) -> Vec<u32> {
+    let mut chain = vec![object];
+    let mut head = object;
+    while let Some(p) = three.parent(head) {
+        chain.push(p);
+        head = p;
+    }
+    chain.reverse();
+    chain
 }

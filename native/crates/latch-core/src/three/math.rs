@@ -71,6 +71,37 @@ pub fn transform_direction(v: V3, e: &M4) -> V3 {
     normalize([e[0] * x + e[4] * y + e[8] * z, e[1] * x + e[5] * y + e[9] * z, e[2] * x + e[6] * y + e[10] * z])
 }
 
+/// `v.applyMatrix3(new Matrix3().getNormalMatrix(m))`: a normal turned as `m`'s surfaces are, not
+/// normalized. All zeros when the matrix has no inverse.
+pub fn apply_normal(v: V3, m: &M4) -> V3 {
+    // `Matrix3.setFromMatrix4(m)`, then `invert()`.
+    let (n11, n21, n31) = (m[0], m[1], m[2]);
+    let (n12, n22, n32) = (m[4], m[5], m[6]);
+    let (n13, n23, n33) = (m[8], m[9], m[10]);
+    let t11 = n33 * n22 - n32 * n23;
+    let t12 = n32 * n13 - n33 * n12;
+    let t13 = n23 * n12 - n22 * n13;
+    let det = n11 * t11 + n21 * t12 + n31 * t13;
+    if det == 0.0 {
+        return [0.0; 3];
+    }
+    let i = 1.0 / det;
+    let e = [
+        t11 * i,
+        (n31 * n23 - n33 * n21) * i,
+        (n32 * n21 - n31 * n22) * i,
+        t12 * i,
+        (n33 * n11 - n31 * n13) * i,
+        (n31 * n12 - n32 * n11) * i,
+        t13 * i,
+        (n21 * n13 - n23 * n11) * i,
+        (n22 * n11 - n21 * n12) * i,
+    ];
+    // Transposed: the rows are what the columns were.
+    let [x, y, z] = v;
+    [e[0] * x + e[1] * y + e[2] * z, e[3] * x + e[4] * y + e[5] * z, e[6] * x + e[7] * y + e[8] * z]
+}
+
 /// `Vector3.applyQuaternion(q)`.
 pub fn apply_quat(v: V3, q: Quat) -> V3 {
     let [vx, vy, vz] = v;

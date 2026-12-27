@@ -4,15 +4,27 @@
  * frame by frame (its spring bones, expressions and normalized skeleton applied at each frame's
  * end): an expression from the control, then wired (an empty wire meaning neutral), its amount
  * clamped, a change putting the last one back to 0; parts hidden by name and id; a URL that fails;
- * another source while one loads.
+ * another source while one loads. Then what people's own VRMs carry and Boxy doesn't (see
+ * tests/helpers/richBoxy.ts), and files that can't load.
  */
 import { defineVectors, type Step } from '../../../../../tests/helpers/vectorScenarios'
+import { richBoxy, type RichBoxy } from '../../../../../tests/helpers/richBoxy'
 
 const BOXY = '/samples/avatar-demo.vrm'
 
 /** Frames at `t`, `t + dt`, … with the same inputs and controls. */
 const run = (t: number, dt: number, n: number, step: Omit<Step, 't'>): Step[] =>
   Array.from({ length: n }, (_, i) => ({ t: t + i * dt, dt, ...step }) as Step)
+
+const RICH = 'https://models.test/rich.vrm'
+
+/** `file` loaded, then run for `steps`. */
+const load = (file: RichBoxy, steps: Step[] = []): Step[] => [
+  { t: 1, inputs: {}, controls: { url: RICH } },
+  { t: 1.1, inputs: {}, controls: { url: RICH }, net: [{ respond: 0, status: 200, bytes: [...richBoxy(file)] }] },
+  { t: 1.2, inputs: {}, controls: { url: RICH } },
+  ...steps,
+]
 
 export default defineVectors({
   // The libraries and the rig's wasm, loaded (a running flow has them after its first Avatar).
@@ -46,5 +58,15 @@ export default defineVectors({
       { t: 1.8, inputs: { url: 'https://models.test/other.vrm' }, controls: {}, stop: true },
       ...run(1.9, 1 / 60, 2, { inputs: { url: 'https://models.test/other.vrm' }, controls: {} }),
     ],
+    // Eyes, springs that meet colliders and limits, constraints that carry them to the body.
+    load({}, [
+      ...run(1.3, 1 / 60, 12, { inputs: {}, controls: { url: RICH } }),
+      ...run(1.6, 0.05, 6, { inputs: {}, controls: { url: RICH, expression: 'lookLeft' } }),
+      ...run(2, 0.1, 10, { inputs: {}, controls: { url: RICH, expression: 'lookUp', amount: 0.5 } }),
+    ]),
+    load({ lookAt: 'expression' }, run(1.3, 1 / 60, 2, { inputs: {}, controls: { url: RICH, expression: 'lookUp' } })),
+    // Two bones that follow each other, and one that follows nothing.
+    load({ edit: (json, node) => { json.nodes[node('tail2')].extensions = { VRMC_node_constraint: { specVersion: '1.0', constraint: { rotation: { source: node('leftUpperArm') } } } } } }),
+    load({ edit: (json, node) => { json.nodes[node('leftHand')].extensions = { VRMC_node_constraint: { specVersion: '1.0', constraint: { roll: {} } } } } }),
   ],
 })

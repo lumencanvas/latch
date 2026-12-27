@@ -265,7 +265,11 @@ impl Node for Avatar {
 }
 
 const AVATAR: &[Ported] =
-    &[Ported::new::<Avatar>("avatar").parity(Parity::Exact).faked_tests("they load a mocked @hackbuild/avatar")];
+    // Its springs feed each frame's rotations into the next, so a last bit of V8's sine grows (1e-15
+    // after 30 frames of tests/helpers/richBoxy.ts); without them it's exact.
+    &[Ported::new::<Avatar>("avatar")
+        .parity(Parity::Relative(1e-9))
+        .faked_tests("they load a mocked @hackbuild/avatar")];
 
 pub const NODES: &[&[Ported]] =
     &[AVATAR, alive::NODES, lip::NODES, motion::NODES, reach::NODES, pose::NODES, face::NODES];

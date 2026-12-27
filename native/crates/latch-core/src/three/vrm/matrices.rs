@@ -19,6 +19,9 @@ pub struct Matrices {
     local: HashMap<u32, M4>,
     needs: HashSet<u32>,
     manual: HashSet<u32>,
+    /// Each spring collider's offset and `colliderMatrix`, which three-vrm refreshes only when
+    /// `updateWorldMatrix` reaches it (`updateMatrixWorld` doesn't).
+    colliders: HashMap<u32, (V3, M4)>,
 }
 
 impl Matrices {
@@ -42,6 +45,16 @@ impl Matrices {
     /// `object.matrixWorld.copy(m)`, or changed in place.
     pub fn set_world(&mut self, id: u32, m: M4) {
         self.world.insert(id, m);
+    }
+
+    /// `new VRMSpringBoneCollider(shape)`.
+    pub fn add_collider(&mut self, id: u32, offset: V3) {
+        self.colliders.insert(id, (offset, math::IDENTITY));
+    }
+
+    /// `collider.colliderMatrix`: its world matrix, moved to its offset.
+    pub fn collider(&self, id: u32) -> M4 {
+        self.colliders.get(&id).map_or(math::IDENTITY, |c| c.1)
     }
 
     /// `matrixAutoUpdate = false`.
@@ -83,6 +96,15 @@ impl Matrices {
                 self.update_world_matrix_forced(three, c, false, true, force);
             }
         }
+        if !self.colliders.is_empty() {
+            let me = self.world(id);
+            if let Some(([x, y, z], m)) = self.colliders.get_mut(&id) {
+                *m = me;
+                m[12] = me[0] * *x + me[4] * *y + me[8] * *z + me[12];
+                m[13] = me[1] * *x + me[5] * *y + me[9] * *z + me[13];
+                m[14] = me[2] * *x + me[6] * *y + me[10] * *z + me[14];
+            }
+        }
     }
 
     /// `object.updateMatrixWorld(force)`.
@@ -122,6 +144,7 @@ impl Matrices {
             self.local.remove(id);
             self.needs.remove(id);
             self.manual.remove(id);
+            self.colliders.remove(id);
         }
     }
 }
