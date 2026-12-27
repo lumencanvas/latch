@@ -6,6 +6,35 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-27 (later still): custom nodes finished, and what nothing used removed (branch `rust-rework`)
+
+- **Custom nodes** (the desktop's `custom-nodes` folder; the guide is `docs/guide/custom-nodes.md`):
+  - They load when the app starts, in `App.vue`, before the flows. They used to wait for the editor to open.
+  - One that doesn't load says why in the app, and a mistake while editing leaves the last working one. An
+    error while it runs shows on the node, in the app and natively. Both were console messages before, or
+    nothing.
+  - The code is evaluated for each node, so a variable outside the function is that node's own from Play to
+    Stop. Natively it always was; in the app all nodes of a type shared it.
+  - The validator had its own, old, lists of categories and port types. It asks the store's now, and keeps
+    `when`, `feedback`, `alsoIn` and `performance`.
+  - The guide's example was run as written in the desktop app, in Play natively and with `latch run`.
+- **What nothing used is gone**: 2,750 lines, with two services, a second and older copy of seven logic
+  executors that the tests were testing instead of the real ones, and the nineteen empty category
+  `index.ts` files. `unreached-files.test.ts` fails when the app can't reach a source file.
+- **`EditorView` is split** (856 lines to 339): `EmptyCanvas`, `SnippetGhost` and `CanvasMessage` in
+  `components/canvas/`, `useCanvasEvents` for what clicks, drags and selection do. All 1,780 elements
+  measured the same before and after, at two widths.
+- **A placed example stays selected**, so it can be moved as one, and cancelling with a right-click doesn't
+  open the browser's menu. `main` still has both.
+- **`docs/nodes/node-types.md`** is a page on port types and controls, checked against the code. The old one
+  broke the web build (Markdown read `<id>` at the start of a line as HTML). Before a push, run
+  `npx vitepress build docs --outDir <somewhere>` as well as the other gates: nothing else here builds it.
+- Merged to `main` and back here: #63 and #64. Nothing is open there but the draft, #33.
+- **For later:** the browser app has no way to add a custom node. The approval prompt a stranger's node would
+  need was never built (the connection gate behind it denies by default, and nothing makes a `community`
+  node yet). Connection passwords are saved as plain text with the flow; Electron's `safeStorage` could
+  encrypt them on the desktop.
+
 ## 2026-12-27 (night): tiles in their nodes, map mode, and engines that import no store (branch `rust-rework`)
 
 - **An engine is handed the app it runs in** (`engine/app.ts`: the flows, the metrics, the definitions) and
@@ -45,7 +74,6 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
   time, 100% for a new one. All framing goes through it, by stored positions. Don't use Vue Flow's
   `fitView`: it leaves out nodes it never drew.
 - Merged to `main` and back here: #59 (the panel's dead store code), #60, #61, #62 (what a node needs).
-  Open there: #63 (the canvas's views) and #64 (dark tiles), both in this branch already.
 - **Checked in Chrome:** a flow with all 15 kinds of tile, each worked by hand while it played; both engines
   at 60 fps; map mode with a pretend MIDI device and with a key. The phone's page is 162 KB gzipped.
   Every node type's size and port places were measured before and after `BaseNode` was split (408, open and

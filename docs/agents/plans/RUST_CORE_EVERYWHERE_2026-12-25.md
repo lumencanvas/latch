@@ -314,10 +314,14 @@ What the slices settle:
   - done 2026-12-27: an engine is handed the app it runs in (`engine/app.ts`) and imports no store; what a
     node is, is in `engine/nodeDefinition.ts`; the page's one engine is in `services/engine.ts`. The Control
     Panel's dead group code is gone (#59);
-  - split the big Vue files: Local AI Models, the Properties panel, `BaseNode`, `ControlPanelView` and
-    `AppSidebar` are done (2026-12-27). The next biggest are the Bluetooth manager (992), the HTTP
-    template editor (953), `EditorView` and the Shader editor (about 900 each);
-  - `knip` for the rest.
+  - split the big Vue files: Local AI Models, the Properties panel, `BaseNode`, `ControlPanelView`,
+    `AppSidebar` and `EditorView` are done (2026-12-27). The next biggest are the Bluetooth manager (992),
+    the HTTP template editor (953) and the Shader editor (896);
+  - unused files and exports: done 2026-12-27, and `unreached-files.test.ts` keeps the files so.
+- **Custom nodes:** finished on the desktop 2026-12-27 (`docs/guide/custom-nodes.md`). Next, in the browser
+  app: a way to add one, and a prompt to approve one that someone else wrote.
+- **Connection passwords** are saved as plain text with the flow. On the desktop, `safeStorage` could
+  encrypt them.
 - **Remaining native work:**
   - a host for the Agent (someone to approve its changes) and for a character's Remember;
   - Windows/Linux location and camera;
