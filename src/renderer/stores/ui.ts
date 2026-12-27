@@ -31,7 +31,7 @@ export interface BluetoothPairTarget {
 
 let notificationSeq = 0
 
-/** A few nodes wired together, with their positions relative to each other. `name` is for the undo step. */
+/** A few nodes wired together, placed from the top left one at 0, 0. `name` is for the undo step. */
 export interface NodeGroup {
   name: string
   nodes: { id: string; nodeType: string; position: { x: number; y: number }; data?: Record<string, unknown> }[]

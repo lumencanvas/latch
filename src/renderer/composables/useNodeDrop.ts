@@ -73,7 +73,9 @@ export function useNodeDrop(deps: NodeDropDeps) {
   }
 
   function addGroupAtCenter({ name, nodes, edges }: NodeGroup) {
-    const { nodeIds } = withHistory(`Add ${name}`, () => flowsStore.insertSubgraph(nodes, edges, nextPlace()))
+    const { x, y } = nextPlace()
+    const middle = { x: x - Math.max(...nodes.map((n) => n.position.x)) / 2, y: y - Math.max(...nodes.map((n) => n.position.y)) / 2 }
+    const { nodeIds } = withHistory(`Add ${name}`, () => flowsStore.insertSubgraph(nodes, edges, middle))
     uiStore.selectNodes(nodeIds)
   }
 

@@ -77,7 +77,7 @@ describe('dropping and tapping nodes in', () => {
     })
     await nextTick()
     const nodes = flows.activeFlow!.nodes
-    expect(nodes.map((n) => n.position)).toEqual([{ x: 1000, y: 500 }, { x: 1280, y: 548 }])
+    expect(nodes.map((n) => n.position)).toEqual([{ x: 860, y: 476 }, { x: 1140, y: 524 }])
     expect([nodes[0].data.value, nodes[1].data.label]).toEqual([4, 'Add'])
     expect(flows.activeFlow!.edges).toHaveLength(1)
     expect(ui.selectedNodes).toEqual(nodes.map((n) => n.id))

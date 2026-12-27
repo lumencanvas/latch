@@ -110,6 +110,20 @@ describe('adding a device', () => {
     expect(body().querySelector('[role="alert"]')).toBeNull()
   })
 
+  it('a chooser answered after the dialog was closed changes nothing', async () => {
+    let answer!: (d: unknown) => void
+    scan.mockReturnValueOnce(new Promise((r) => { answer = r }) as never)
+    await open()
+    await press('Scan all devices')
+    expect(body().textContent).toContain('Waiting for a device')
+    ui.closeBluetoothDeviceManager()
+    await nextTick()
+    await open()
+    answer({ id: 'late', name: 'Muse-9' })
+    await flushPromises()
+    expect(button('Scan all devices')).toBeTruthy()
+  })
+
   it('moves the focus to what comes next', async () => {
     scan.mockResolvedValue({ id: 'dev1', name: 'Muse-1234' } as never)
     await open()
@@ -149,11 +163,11 @@ describe('devices paired before', () => {
   it('can be used again without the chooser, or forgotten', async () => {
     known.mockResolvedValue([{ id: 'old', name: 'Muse-0001', connected: true }])
     await open()
-    known.mockResolvedValue([])
     await press('Use')
     expect(scan).not.toHaveBeenCalled()
     expect(body().textContent).toContain('Recognized')
     await press('Back')
+    known.mockResolvedValue([])
     await press('Forget Muse-0001')
     expect(forget).toHaveBeenCalledWith('old')
     expect(body().textContent).not.toContain('Muse-0001')
