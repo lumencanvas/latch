@@ -26,10 +26,19 @@ place for a new node that has no Rust yet.
   `engine.nativeTypes.has(type)`; call `updateGraph` before `start()`, or the run stays on TypeScript.
 - **Replaying the flows** (`LATCH_ENGINE=hybrid`, `flows.test.ts`): it takes over an hour, and with
   another heavy job on the machine the OpenCV flows time out. Rerun those alone before looking for a bug.
-- **Not tried in a real browser yet:** 3D, avatars, Character Chat on the GPU, Remember and Agent on the
-  core. Nothing here was tried on hardware.
-- **Next:** those browser checks, then the TypeScript engine as `packages/engine-ts` (phase 2), then the
-  desktop app (phase 3).
+- **The host loads with the core** (`loadCore` in `core.ts`), not with the app, so the TypeScript engine
+  doesn't fetch it. `loadWasm` is the core alone, for a test that mocks the page first.
+- **Checked:** all 145 recorded flows on the core (the ones where a splat or a card lands a frame later
+  are named in `flows.test.ts`), every native gate, the full TypeScript suite. In Chrome, on the core:
+  14 examples with 3D, splats, physics and avatars, without an error, and Agent asking about a goal from
+  a wire and stopping at Deny.
+- **Not checked:** in the browser, Character Chat on the GPU and Remember, an Agent run with a real
+  model, and the camera and microphone flows (that Chrome profile has no permission). On hardware,
+  nothing. Merry Main Street ran at 13 fps while cargo was building: compare the two engines on a quiet
+  machine.
+- **Next:** the TypeScript engine as `packages/engine-ts` (phase 2), then the desktop app (phase 3).
+  400 `node.ts` files have one shape, and only 34 share anything between declaration and executor, so a
+  codemod can split them.
 
 ## 2026-12-26: everything but 3D and Agent (branch `rust-rework`)
 
