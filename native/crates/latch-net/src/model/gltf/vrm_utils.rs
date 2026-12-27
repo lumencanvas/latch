@@ -96,7 +96,7 @@ impl<'a> Parser<'a> {
                 morphs[at].1[i] = a;
             }
         }
-        Ok(Some(Geometry { attributes, index: Some(index), morphs }))
+        Ok(Some(Geometry { attributes, index: Some(index), morphs, groups: geo.groups }))
     }
 
     /// `attributes` with only the `kept` vertices (those on one interleaved buffer first, on one

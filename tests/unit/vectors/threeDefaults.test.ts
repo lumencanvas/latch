@@ -7,6 +7,7 @@
  */
 import fs from 'node:fs'
 import path from 'node:path'
+import { MToonMaterial } from '@pixiv/three-vrm'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { ThreeIds, describeThree } from '../../helpers/threeDescribe'
@@ -43,6 +44,8 @@ const KINDS: Record<string, () => object> = {
   LineBasicMaterial: () => new THREE.LineBasicMaterial(),
   // Particles 3D's batches (three.quarks' SpriteBatch draws with one).
   ShaderMaterial: () => new THREE.ShaderMaterial(),
+  // An avatar's (three-vrm's MToon).
+  MToonMaterial: () => new MToonMaterial(),
   // Parametric geometries: their parameters' order.
   BoxGeometry: () => new THREE.BoxGeometry(),
   SphereGeometry: () => new THREE.SphereGeometry(),

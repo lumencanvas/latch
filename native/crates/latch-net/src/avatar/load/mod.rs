@@ -4,13 +4,13 @@
 //! `combineSkeletons`, the world matrices), then `repairMaterials` and the wardrobe.
 //!
 //! What three-vrm would do that isn't native yet fails the load, so a file never loads natively
-//! looking different: VRM 0.x, MToon and HDR emissive materials, material colour and texture
-//! expressions.
+//! looking different: VRM 0.x.
 
 mod constraints;
 mod expressions;
 mod humanoid;
 mod look_at;
+mod material_binds;
 mod meta;
 mod repair;
 mod springs;
@@ -72,36 +72,15 @@ fn v3(v: &Value, otherwise: [f64; 3]) -> [f64; 3] {
 
 const SPEC_VERSIONS: [&str; 2] = ["1.0", "1.0-beta"];
 
-/// What isn't native in a VRM 1.0 file's extensions, if anything.
-fn unsupported(json: &Map, vrm: &Map) -> Option<String> {
-    for m in list(field(json, "materials")) {
-        let ext = obj(m).and_then(|m| obj(field(m, "extensions")));
-        if let Some(ext) = ext
-            && (ext.contains_key("VRMC_materials_mtoon") || ext.contains_key("VRMC_materials_hdr_emissiveMultiplier"))
-        {
-            return Some(not_native("a VRM with MToon materials"));
-        }
-    }
-    if let Some(e) = obj(field(vrm, "expressions")) {
-        for group in ["preset", "custom"] {
-            for (_, x) in obj(field(e, group)).into_iter().flatten() {
-                let Some(x) = obj(x) else { continue };
-                if !list(field(x, "materialColorBinds")).is_empty()
-                    || !list(field(x, "textureTransformBinds")).is_empty()
-                {
-                    return Some(not_native("a VRM with material expressions"));
-                }
-            }
-        }
-    }
-    None
-}
-
-/// The VRM's file read so far, for the plugins: its JSON and each node's object.
+/// The VRM's file read so far, for the plugins: its JSON and what the loader made of it.
 struct Parts<'a> {
     json: &'a Map,
     scene: u32,
     nodes: Vec<Option<u32>>,
+    /// Which of the file's materials each material is.
+    associations: HashMap<u32, usize>,
+    /// The MToon materials.
+    mtoon: Vec<u32>,
 }
 
 impl Parts<'_> {
@@ -180,7 +159,15 @@ fn finish(three: &mut Three, mw: &mut Matrices, parts: &Parts<'_>, vrm: &Map) ->
         _ => Vec::new(),
     };
     Ok(Loaded {
-        vrm: Vrm { scene: parts.scene, humanoid, expressions, look_at, constraints, springs },
+        vrm: Vrm {
+            scene: parts.scene,
+            humanoid,
+            expressions,
+            look_at,
+            constraints,
+            springs,
+            materials: parts.mtoon.clone(),
+        },
         meta,
         wardrobe,
         clips,
@@ -206,11 +193,8 @@ pub fn build(
     if !text(field(vrm, "specVersion")).is_some_and(|v| SPEC_VERSIONS.contains(&v)) {
         return Err(not_native("a VRM of another version"));
     }
-    if let Some(m) = unsupported(json, vrm) {
-        return Err(m);
-    }
-    let plain = gltf::build_vrm(three, doc, buffers, pictures)?;
-    let parts = Parts { json, scene: plain.scene, nodes: plain.nodes };
+    let gltf::Plain { scene, nodes, associations, mtoon } = gltf::build_vrm(three, doc, buffers, pictures)?;
+    let parts = Parts { json, scene, nodes, associations, mtoon };
     let mut mw = std::mem::take(&mut three.avatars.matrices);
     let built = finish(three, &mut mw, &parts, vrm);
     if built.is_err() {

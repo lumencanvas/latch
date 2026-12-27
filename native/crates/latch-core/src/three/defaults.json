@@ -886,6 +886,78 @@
   "blending": 1,
   "uniforms": {}
  },
+ "MToonMaterial": {
+  "kind": "MToonMaterial",
+  "opacity": 1,
+  "alphaTest": 0,
+  "emissiveIntensity": 1,
+  "linewidth": 1,
+  "normalScale": [
+   1,
+   1
+  ],
+  "transparent": false,
+  "wireframe": false,
+  "depthTest": true,
+  "depthWrite": true,
+  "colorWrite": true,
+  "vertexColors": false,
+  "toneMapped": true,
+  "fog": true,
+  "visible": true,
+  "dithering": false,
+  "premultipliedAlpha": false,
+  "alphaToCoverage": false,
+  "side": 0,
+  "blending": 1,
+  "color": [
+   1,
+   1,
+   1
+  ],
+  "emissive": [
+   0,
+   0,
+   0
+  ],
+  "shadingShiftFactor": 0,
+  "shadingShiftTextureScale": 1,
+  "shadingToonyFactor": 0.9,
+  "giEqualizationFactor": 0.9,
+  "rimLightingMixFactor": 1,
+  "parametricRimFresnelPowerFactor": 5,
+  "parametricRimLiftFactor": 0,
+  "outlineWidthFactor": 0,
+  "outlineLightingMixFactor": 1,
+  "uvAnimationScrollXSpeedFactor": 0,
+  "uvAnimationScrollYSpeedFactor": 0,
+  "uvAnimationRotationSpeedFactor": 0,
+  "uvAnimationScrollXOffset": 0,
+  "uvAnimationScrollYOffset": 0,
+  "uvAnimationRotationPhase": 0,
+  "isOutline": false,
+  "outlineWidthMode": "none",
+  "shadeColorFactor": [
+   0,
+   0,
+   0
+  ],
+  "matcapFactor": [
+   1,
+   1,
+   1
+  ],
+  "parametricRimColorFactor": [
+   0,
+   0,
+   0
+  ],
+  "outlineColorFactor": [
+   0,
+   0,
+   0
+  ]
+ },
  "BoxGeometry": {
   "kind": "BoxGeometry",
   "parameters": {

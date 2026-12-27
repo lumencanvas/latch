@@ -71,6 +71,11 @@ impl Item {
             k => k,
         }
     }
+    /// A material's textures: each slot that has one, and the texture's id.
+    pub fn maps(&self) -> impl Iterator<Item = (&'static str, u32)> {
+        let toon: &[&str] = if self.kind == "MToonMaterial" { &describe::MTOON_MAPS } else { &[] };
+        describe::MATERIAL_MAPS.iter().chain(toon).filter_map(|k| Some((*k, id_of(self.get(k))?)))
+    }
     pub fn is_texture(&self) -> bool {
         self.kind.ends_with("Texture")
     }
@@ -497,6 +502,15 @@ impl Three {
         Some(copy)
     }
 
+    /// `texture.clone()`: a copy flagged for upload once (`version` 1), its picture shared.
+    pub fn clone_texture(&mut self, id: u32) -> Option<u32> {
+        let mut item = self.items.get(&id)?.clone();
+        item.parent = None;
+        item.children = Vec::new();
+        item.set("version", Value::Num(1.0));
+        Some(self.insert(item))
+    }
+
     /// `clone()` called by `node`'s script, which owns the copy.
     pub fn clone_for_script(&mut self, node: &str, id: u32) -> Option<u32> {
         let copy = self.clone_object(id)?;
@@ -636,19 +650,15 @@ impl Three {
                     v => parts.extend(id_of(v)),
                 }
             }
-            // The materials' textures (a glTF's maps).
-            let maps: Vec<u32> = parts
-                .iter()
-                .filter_map(|m| self.items.get(m))
-                .flat_map(|m| describe::MATERIAL_MAPS.iter().filter_map(|k| id_of(m.get(k))))
-                .collect();
-            parts.extend(maps);
             if let Value::Array(hs) = item.get("animations") {
                 clips.extend(hs.iter().cloned());
             }
             stack.extend(item.children.iter().copied());
         }
-        for id in objects.into_iter().chain(parts) {
+        // The materials' textures (a glTF's maps).
+        let maps: Vec<u32> =
+            parts.iter().filter_map(|m| self.items.get(m)).flat_map(|m| m.maps().map(|(_, t)| t)).collect();
+        for id in objects.into_iter().chain(parts).chain(maps) {
             self.free(id);
         }
         self.free_clips(&clips);

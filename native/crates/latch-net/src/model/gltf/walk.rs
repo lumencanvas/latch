@@ -2,7 +2,7 @@
 //! synchronous part).
 
 use super::geometry::primitive_key;
-use super::textures::{MapSlot, PictureAsk, PictureFrom};
+use super::textures::{MapSlot, PictureAsk, PictureFrom, Srgb};
 use super::{Parser, Shallow, def, field, index, json_list, list, obj, text};
 use latch_value::number::to_js_string;
 use latch_value::{Map, Value};
@@ -39,6 +39,9 @@ impl<'a> Parser<'a> {
         }
         for c in 0..json_list(doc, "cameras").len() {
             self.walk_camera(c)?;
+        }
+        for m in std::mem::take(&mut self.material_order) {
+            self.walk_mtoon(m)?;
         }
         for a in std::mem::take(&mut self.late_accessors) {
             self.walk_accessor(a)?;
@@ -191,9 +194,10 @@ impl<'a> Parser<'a> {
     /// `loadMaterial(i)`'s textures, once a material: its slots in the order three assigns them
     /// (`assignTexture`), each texture asked for as it's met.
     pub(super) fn walk_material(&mut self, m: usize) -> Result<(), String> {
-        if !self.walked_materials.insert(m) {
+        if self.material_order.contains(&m) {
             return Ok(());
         }
+        self.material_order.push(m);
         let md = def(self.doc, "materials", m)?;
         let unlit = obj(field(md, "extensions")).is_some_and(|e| field(e, "KHR_materials_unlit").truthy());
         if unlit && !self.doc.known.contains("KHR_materials_unlit") {
@@ -204,19 +208,19 @@ impl<'a> Parser<'a> {
         fn at<'m>(d: Option<&'m Map>, k: &str) -> Option<&'m Value> {
             d.map(|d| field(d, k)).filter(|v| !matches!(v, Value::Undefined))
         }
-        let mut slots: Vec<(&'static str, &Value, bool)> = Vec::new();
+        let mut slots: Vec<(&'static str, &Value, Srgb)> = Vec::new();
         if let Some(t) = at(pbr, "baseColorTexture") {
-            slots.push(("map", t, true));
+            slots.push(("map", t, Srgb::Now));
         }
         if !unlit {
             if let Some(t) = at(pbr, "metallicRoughnessTexture") {
-                slots.push(("metalnessMap", t, false));
-                slots.push(("roughnessMap", t, false));
+                slots.push(("metalnessMap", t, Srgb::No));
+                slots.push(("roughnessMap", t, Srgb::No));
             }
             for (k, name, srgb) in [
-                ("normalTexture", "normalMap", false),
-                ("occlusionTexture", "aoMap", false),
-                ("emissiveTexture", "emissiveMap", true),
+                ("normalTexture", "normalMap", Srgb::No),
+                ("occlusionTexture", "aoMap", Srgb::No),
+                ("emissiveTexture", "emissiveMap", Srgb::Now),
             ] {
                 if let Some(t) = at(Some(md), k) {
                     slots.push((name, t, srgb));
@@ -224,24 +228,27 @@ impl<'a> Parser<'a> {
             }
         }
         for (name, info, srgb) in slots {
-            let info = obj(info).ok_or("Cannot read properties of undefined (reading 'index')")?;
-            let texture = index(field(info, "index"));
-            let keyed = match texture {
-                Some(t) => self.walk_texture(t)?,
-                None => return Err("Cannot read properties of undefined (reading 'source')".into()),
-            };
-            self.slots.push(MapSlot {
-                material: m,
-                name,
-                keyed,
-                tex_coord: field(info, "texCoord").clone(),
-                transform: obj(field(info, "extensions"))
-                    .and_then(|e| obj(field(e, "KHR_texture_transform")))
-                    .filter(|_| self.doc.known.contains("KHR_texture_transform"))
-                    .cloned(),
-                srgb,
-            });
+            self.walk_slot(m, name, info, srgb)?;
         }
+        Ok(())
+    }
+
+    /// `assignTexture(params, name, info)`: its texture asked for, and what to do with it after.
+    pub(super) fn walk_slot(&mut self, m: usize, name: &'static str, info: &Value, srgb: Srgb) -> Result<(), String> {
+        let info = obj(info).ok_or("Cannot read properties of undefined (reading 'index')")?;
+        let texture = index(field(info, "index")).ok_or("Cannot read properties of undefined (reading 'source')")?;
+        let keyed = self.walk_texture(texture)?;
+        self.slots.push(MapSlot {
+            material: m,
+            name,
+            keyed,
+            tex_coord: field(info, "texCoord").clone(),
+            transform: obj(field(info, "extensions"))
+                .and_then(|e| obj(field(e, "KHR_texture_transform")))
+                .filter(|_| self.doc.known.contains("KHR_texture_transform"))
+                .cloned(),
+            srgb,
+        });
         Ok(())
     }
 

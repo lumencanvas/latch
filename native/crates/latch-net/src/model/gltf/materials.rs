@@ -16,9 +16,8 @@ impl<'a> Parser<'a> {
         if unlit && !self.doc.known.contains("KHR_materials_unlit") {
             return Err("Cannot read properties of undefined (reading 'getMaterialType')".into());
         }
-        let rgb = |a: &[Value]| Value::array((0..3).map(|i| a.get(i).cloned().unwrap_or(Value::Undefined)).collect());
         let pbr = obj(field(md, "pbrMetallicRoughness"));
-        let mut params: Vec<(&str, Value)> =
+        let mut params: Vec<(&'static str, Value)> =
             vec![("color", Value::array(vec![Value::Num(1.0); 3])), ("opacity", Value::Num(1.0))];
         if let Some(Value::Array(f)) = pbr.map(|p| field(p, "baseColorFactor")) {
             params = vec![("color", rgb(f)), ("opacity", f.get(3).cloned().unwrap_or(Value::Undefined))];
@@ -65,7 +64,14 @@ impl<'a> Parser<'a> {
         if !unlit && let Value::Array(e) = field(md, "emissiveFactor") {
             params.push(("emissive", rgb(e)));
         }
-        let id = three.make(if unlit { "MeshBasicMaterial" } else { "MeshStandardMaterial" });
+        if !unlit {
+            self.vrm_params(md, &mut params);
+        }
+        let id = three.make(match (unlit, self.mtoon(md)) {
+            (true, _) => "MeshBasicMaterial",
+            (_, Some(_)) => "MToonMaterial",
+            _ => "MeshStandardMaterial",
+        });
         if let Some(item) = three.get_mut(id) {
             for (k, v) in params {
                 // `setValues`: an `undefined` value, or a key the material doesn't have, is skipped.
@@ -73,9 +79,11 @@ impl<'a> Parser<'a> {
                     item.set(k, v);
                 }
             }
-            // Its textures (every material has each slot, null until given one).
+            // Its textures (every material has each slot, null until given one, but for MToon's).
             for (k, t) in self.slot_textures.get(&m).into_iter().flatten() {
-                item.set(k, handle(*t));
+                if item.kind != "MToonMaterial" || !NOT_TOON.contains(k) {
+                    item.set(k, handle(*t));
+                }
             }
             // `if (materialDef.name) material.name = materialDef.name`: a script finds it by name.
             let name = field(md, "name");
@@ -84,6 +92,7 @@ impl<'a> Parser<'a> {
             }
         }
         self.materials.insert(m, id);
+        self.associations.insert(id, m);
         Ok(id)
     }
 
@@ -169,12 +178,23 @@ impl<'a> Parser<'a> {
                     }
                     let m = three.insert(item);
                     self.derived_materials.insert(key, m);
+                    if let Some(&of) = self.associations.get(&material) {
+                        self.associations.insert(m, of);
+                    }
                     m
                 }
             };
         }
         material
     }
+}
+
+/// Three's maps an MToon material has no slot for.
+const NOT_TOON: [&str; 3] = ["metalnessMap", "roughnessMap", "aoMap"];
+
+/// `new Color().fromArray(a)`.
+pub(super) fn rgb(a: &[Value]) -> Value {
+    Value::array((0..3).map(|i| a.get(i).cloned().unwrap_or(Value::Undefined)).collect())
 }
 
 /// The fields `Material.prototype.copy` copies, of those the description writes.

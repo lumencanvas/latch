@@ -11,6 +11,15 @@ use latch_core::three::Three;
 use latch_value::number::{to_js_string, to_number};
 use latch_value::{Map, UNDEFINED, Value, strict_eq};
 
+/// When a map's texture is marked sRGB: not at all, as it's assigned (three's own colour maps), or
+/// a step after every slot has its texture (three-vrm's).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Srgb {
+    No,
+    Now,
+    Late,
+}
+
 /// A map slot as `assignTexture` fills it: its material and name, its texture (by cache key), the
 /// UV set asked for, a texture transform (when the file turns the extension on), and whether
 /// it's a colour map (given sRGB).
@@ -20,7 +29,7 @@ pub(super) struct MapSlot {
     pub(super) keyed: usize,
     pub(super) tex_coord: Value,
     pub(super) transform: Option<Map>,
-    pub(super) srgb: bool,
+    pub(super) srgb: Srgb,
 }
 
 /// A picture the loader decodes (`json.images[source]`), as `loadImageSource` asks for it.
@@ -78,13 +87,11 @@ pub fn blob_type(t: &str) -> String {
     if t.chars().all(|c| (' '..='~').contains(&c)) { t.to_ascii_lowercase() } else { String::new() }
 }
 
-/// `texture.clone()`: a copy flagged for upload once (`version` 1), its picture shared.
-pub(super) fn clone_texture(three: &mut Three, id: u32) -> u32 {
-    let Some(mut item) = three.get(id).cloned() else { return id };
-    item.parent = None;
-    item.children = Vec::new();
-    item.set("version", Value::Num(1.0));
-    three.insert(item)
+/// `texture.colorSpace = SRGBColorSpace`.
+fn mark_srgb(three: &mut Three, id: u32) {
+    if let Some(item) = three.get_mut(id) {
+        item.set("colorSpace", Value::Str("srgb".into()));
+    }
 }
 
 impl<'a> Parser<'a> {
@@ -97,10 +104,11 @@ impl<'a> Parser<'a> {
     pub(super) fn textures(&mut self, three: &mut Three) {
         let keyed: Vec<Option<u32>> =
             self.keyed.clone().into_iter().map(|(t, s)| self.key_texture(three, t, s)).collect();
+        let mut late = Vec::new();
         for slot in std::mem::take(&mut self.slots) {
             let Some(mut id) = keyed[slot.keyed] else { continue };
             if to_number(&slot.tex_coord) > 0.0 {
-                id = clone_texture(three, id);
+                id = three.clone_texture(id).unwrap_or(id);
                 if let Some(item) = three.get_mut(id) {
                     item.set("channel", slot.tex_coord.clone());
                 }
@@ -108,12 +116,15 @@ impl<'a> Parser<'a> {
             if let Some(tr) = &slot.transform {
                 id = Self::transformed(three, id, tr);
             }
-            if slot.srgb
-                && let Some(item) = three.get_mut(id)
-            {
-                item.set("colorSpace", Value::Str("srgb".into()));
+            match slot.srgb {
+                Srgb::No => {}
+                Srgb::Now => mark_srgb(three, id),
+                Srgb::Late => late.push(id),
             }
             self.slot_textures.entry(slot.material).or_default().push((slot.name, id));
+        }
+        for id in late {
+            mark_srgb(three, id);
         }
     }
 
@@ -179,7 +190,7 @@ impl<'a> Parser<'a> {
         if (undefined(tc) || strict_eq(tc, &channel)) && undefined(offset) && undefined(rotation) && undefined(scale) {
             return id;
         }
-        let id = clone_texture(three, id);
+        let id = three.clone_texture(id).unwrap_or(id);
         let Some(item) = three.get_mut(id) else { return id };
         // `fromArray(a)`: its first two.
         let pair = |v: &Value| {

@@ -84,6 +84,36 @@ pub const MATERIAL_MAPS: [&str; 15] = [
     "clearcoatNormalMap",
 ];
 
+/// What three-vrm's `MToonMaterial` has beside three's own fields, in the order written.
+const MTOON_NUMBERS: [&str; 16] = [
+    "shadingShiftFactor",
+    "shadingShiftTextureScale",
+    "shadingToonyFactor",
+    "giEqualizationFactor",
+    "rimLightingMixFactor",
+    "parametricRimFresnelPowerFactor",
+    "parametricRimLiftFactor",
+    "outlineWidthFactor",
+    "outlineLightingMixFactor",
+    "uvAnimationScrollXSpeedFactor",
+    "uvAnimationScrollYSpeedFactor",
+    "uvAnimationRotationSpeedFactor",
+    "uvAnimationScrollXOffset",
+    "uvAnimationScrollYOffset",
+    "uvAnimationRotationPhase",
+    "isOutline",
+];
+const MTOON_COLORS: [&str; 4] = ["shadeColorFactor", "matcapFactor", "parametricRimColorFactor", "outlineColorFactor"];
+/// An `MToonMaterial`'s texture slots beside [`MATERIAL_MAPS`]'s.
+pub const MTOON_MAPS: [&str; 6] = [
+    "shadeMultiplyTexture",
+    "shadingShiftTexture",
+    "matcapTexture",
+    "rimMultiplyTexture",
+    "outlineWidthMultiplyTexture",
+    "uvAnimationMaskTexture",
+];
+
 /// Items numbered in a case, both ways: a native item's number, and (in a replay) the item a
 /// recorded number names.
 #[derive(Debug, Default)]
@@ -242,6 +272,19 @@ impl Three {
                 if v.truthy() {
                     let m = d(v, ids, written);
                     out.insert(k.into(), m);
+                }
+            }
+            if it.kind == "MToonMaterial" {
+                pick(&mut out, &MTOON_NUMBERS);
+                for k in ["outlineWidthMode"].iter().chain(&MTOON_COLORS) {
+                    put(&mut out, k, it.get(k));
+                }
+                for k in MTOON_MAPS {
+                    let v = it.get(k);
+                    if v.truthy() {
+                        let m = d(v, ids, written);
+                        out.insert(k.into(), m);
+                    }
                 }
             }
             // A shader's uniforms (a `ShaderMaterial`'s), a texture among them described.

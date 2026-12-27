@@ -220,7 +220,8 @@ fn read(bytes: &[u8], name: &str, net: &mut dyn Net) -> Stage {
         "vrma" => return Stage::Failed("avatar: a vrma file is an animation. load it with a clip loader.".into()),
         _ => return Stage::Failed("avatar: unknown model format.".into()),
     }
-    let read = gltf::read(bytes).and_then(|doc| gltf::plan(&doc).map(|plan| (doc, plan)));
+    let read = gltf::read(bytes).map(gltf::Doc::with_vrm_plugins);
+    let read = read.and_then(|doc| gltf::plan(&doc).map(|plan| (doc, plan)));
     let (doc, (buffers, asks)) = match read {
         Ok(r) => r,
         Err(m) => return Stage::Failed(m),

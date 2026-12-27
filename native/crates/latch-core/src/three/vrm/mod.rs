@@ -1,13 +1,13 @@
 //! A loaded VRM 1.0 as three-vrm 3.6.1 runs it (`@pixiv/three-vrm`, which `@hackbuild/avatar`'s
 //! `vrmHook` registers): the normalized humanoid rig that drives the model's bones, the expression
-//! manager over morph target binds, and the spring bones. The loader (latch-net's avatar module)
+//! manager over its binds, the toon materials' moving textures, and the spring bones. The loader (latch-net's avatar module)
 //! builds one from the file; [`Avatars`] runs each live one at the end of the frame
 //! (`updateAvatars`, services/visual/avatars.ts).
 //!
-//! Natively not yet: VRM 0.x, and MToon materials with the material and texture expressions that
-//! change them (the loader says so).
+//! Natively not yet: VRM 0.x (the loader says so).
 
 mod avatars;
+mod binds;
 mod colliders;
 mod constraints;
 mod expressions;
@@ -15,13 +15,15 @@ mod humanoid;
 mod ik;
 mod limits;
 mod look_at;
+mod materials;
 mod matrices;
 mod springs;
 
 pub use avatars::{Avatar, Avatars, Cue, Release, Source};
+pub use binds::{Bind, ColorBind, MorphBind, TextureBind};
 pub use colliders::{Collider, Shape};
 pub use constraints::{Constraint, Constraints, Follow};
-pub use expressions::{Expression, Expressions, MorphBind, Override};
+pub use expressions::{Expression, Expressions, Override};
 pub use humanoid::{HUMAN_BONES, Humanoid, bone_parent};
 pub use ik::{look_at_chain, rotate_world, solve_two_bone};
 pub use limits::{Limit, Reach};
@@ -41,10 +43,13 @@ pub struct Vrm {
     pub look_at: Option<LookAt>,
     pub constraints: Option<Constraints>,
     pub springs: Option<Springs>,
+    /// `vrm.materials`: the MToon materials.
+    pub materials: Vec<u32>,
 }
 
 impl Vrm {
-    /// `vrm.update(delta)`: the humanoid, look-at, the expressions, the constraints, the spring bones.
+    /// `vrm.update(delta)`: the humanoid, look-at, the expressions, the constraints, the spring bones,
+    /// the materials.
     pub fn update(&mut self, three: &mut Three, mw: &mut Matrices, delta: f64) {
         self.humanoid.update(three, mw);
         if let Some(l) = &mut self.look_at {
@@ -58,6 +63,9 @@ impl Vrm {
         }
         if let Some(s) = &mut self.springs {
             s.update(three, mw, delta);
+        }
+        for &m in &self.materials {
+            materials::update(three, m, delta);
         }
     }
 

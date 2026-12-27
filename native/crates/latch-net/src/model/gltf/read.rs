@@ -90,7 +90,7 @@ pub fn read(data: &[u8]) -> Result<Doc, String> {
             _ => {}
         }
     }
-    Ok(Doc { json, glb, body, known })
+    Ok(Doc { json, glb, body, known, vrm_plugins: false })
 }
 
 /// `LoaderUtils.extractUrlBase(url)`: up to and including its last `/`, or `./`.

@@ -105,6 +105,9 @@ impl<'a> Parser<'a> {
                     item.set("morphTargetDictionary", Value::object(dict));
                 }
             }
+            if let Some(md) = index(field(p, "material")).map(|m| def(self.doc, "materials", m)).transpose()? {
+                self.setup_mtoon(three, id, md, g);
+            }
             meshes.push(id);
         }
         let out = if meshes.len() == 1 {

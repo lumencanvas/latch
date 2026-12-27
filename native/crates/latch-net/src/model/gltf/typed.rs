@@ -357,4 +357,6 @@ pub(super) struct Geometry {
     pub(super) index: Option<Typed>,
     /// `morphAttributes`: each kind's targets (position, normal, color, those any target has).
     pub(super) morphs: Vec<(String, Vec<usize>)>,
+    /// `groups`: which triangles each of a mesh's materials draws (start, count, material).
+    pub(super) groups: Vec<[f64; 3]>,
 }

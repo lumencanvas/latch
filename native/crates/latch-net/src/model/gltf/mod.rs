@@ -18,6 +18,7 @@
 mod animation;
 mod geometry;
 mod materials;
+mod mtoon;
 mod objects;
 mod read;
 mod textures;
@@ -30,7 +31,6 @@ pub use textures::{PictureAsk, PictureFrom, blob_type};
 
 use latch_core::net::Picture;
 use latch_core::three::animation::sanitize_node_name;
-use latch_core::three::describe::MATERIAL_MAPS;
 use latch_core::three::{Three, id_of, math};
 use latch_value::number::{to_js_string, to_number};
 use latch_value::{Map, UNDEFINED, Value};
@@ -69,6 +69,8 @@ pub struct Doc {
     body: Option<Vec<u8>>,
     /// The parser's `extensions`: the plugins', those `extensionsUsed` turned on, the binary one.
     known: HashSet<String>,
+    /// three-vrm's plugins are on the parser ([`Doc::with_vrm_plugins`]).
+    vrm_plugins: bool,
 }
 
 impl Doc {
@@ -170,7 +172,7 @@ struct Parser<'a> {
     view_rank: HashMap<usize, usize>,
     // The textures asked for: the materials walked, each map slot in the order three assigns it,
     // each texture's cache key (by index), the keys' textures (index, picture), the pictures.
-    walked_materials: HashSet<usize>,
+    material_order: Vec<usize>,
     slots: Vec<MapSlot>,
     texture_keys: HashMap<usize, usize>,
     key_index: HashMap<String, usize>,
@@ -196,6 +198,10 @@ struct Parser<'a> {
     materials: HashMap<usize, u32>,
     default_material: Option<u32>,
     derived_materials: HashMap<String, u32>,
+    /// `associations`: which of the file's materials each made one is (or was cloned from).
+    associations: HashMap<u32, usize>,
+    /// The MToon materials on the meshes, in the order met (`vrmMToonMaterials`).
+    mtoon_materials: Vec<u32>,
     mesh_objects: HashMap<usize, u32>,
     mesh_uses: HashMap<usize, u32>,
     camera_objects: HashMap<usize, Option<u32>>,
@@ -224,7 +230,7 @@ impl<'a> Parser<'a> {
         let mut p = Parser {
             doc,
             buffers,
-            walked_materials: HashSet::new(),
+            material_order: Vec::new(),
             slots: Vec::new(),
             texture_keys: HashMap::new(),
             key_index: HashMap::new(),
@@ -258,6 +264,8 @@ impl<'a> Parser<'a> {
             materials: HashMap::new(),
             default_material: None,
             derived_materials: HashMap::new(),
+            associations: HashMap::new(),
+            mtoon_materials: Vec::new(),
             mesh_objects: HashMap::new(),
             mesh_uses: HashMap::new(),
             camera_objects: HashMap::new(),
@@ -440,19 +448,24 @@ pub fn build(
     pictures: &HashMap<usize, Option<Picture>>,
 ) -> Result<u32, String> {
     let first = three.last_id() + 1;
-    let built = build_parts(three, doc, buffers, pictures, false).map(|(scene, _)| scene);
+    let built = build_parts(three, doc, buffers, pictures).map(|b| b.scene);
     prune(three, first, &built);
     built
 }
 
-/// What `loadAvatar` gets of a VRM before three-vrm's plugins work on it: the scene as GLTFLoader
-/// hands it (LATCH's `withShadows` not run), and each glTF node's object
-/// (`parser.getDependency('node', i)`, `None` for one the scenes don't hold). `fromVrm`'s
-/// `removeUnnecessaryVertices` and `combineSkeletons` are done here, while the parts are at hand:
-/// nothing the plugins make depends on them.
+/// What `loadAvatar` gets of a VRM's file ([`Doc::with_vrm_plugins`]) before three-vrm's plugins
+/// work on the scene. `fromVrm`'s `removeUnnecessaryVertices` and `combineSkeletons` are done here,
+/// while the parts are at hand: nothing the plugins make depends on them.
 pub struct Plain {
+    /// The scene as GLTFLoader hands it (LATCH's `withShadows` not run).
     pub scene: u32,
+    /// Each glTF node's object (`parser.getDependency('node', i)`), `None` for one the scenes
+    /// don't hold.
     pub nodes: Vec<Option<u32>>,
+    /// Which of the file's materials each material is, or was cloned from (`parser.associations`).
+    pub associations: HashMap<u32, usize>,
+    /// The MToon materials, in the order their meshes loaded (`gltf.userData.vrmMToonMaterials`).
+    pub mtoon: Vec<u32>,
 }
 
 /// [`build`] for a VRM: see [`Plain`].
@@ -466,9 +479,12 @@ pub fn build_vrm(
     pictures: &HashMap<usize, Option<Picture>>,
 ) -> Result<Plain, String> {
     let first = three.last_id() + 1;
-    let built = build_parts(three, doc, buffers, pictures, true);
-    prune(three, first, &built.as_ref().map(|b| b.0).map_err(Clone::clone));
-    built.map(|(scene, nodes)| Plain { scene, nodes })
+    let built = build_parts(three, doc, buffers, pictures);
+    prune(three, first, &built.as_ref().map(|b| b.scene).map_err(Clone::clone));
+    built.map(|mut plain| {
+        plain.mtoon.retain(|m| three.get(*m).is_some());
+        plain
+    })
 }
 
 /// What a build made that its scene doesn't hold let go of (all of it when it failed).
@@ -503,10 +519,7 @@ fn reachable(three: &Three, root: u32) -> HashSet<u32> {
             };
             for part in parts {
                 out.insert(part);
-                // A material's textures.
-                if let Some(m) = three.get(part) {
-                    out.extend(MATERIAL_MAPS.iter().filter_map(|k| id_of(m.get(k))));
-                }
+                out.extend(three.get(part).into_iter().flat_map(|m| m.maps()).map(|(_, texture)| texture));
             }
         }
         stack.extend(item.children.iter().copied());
@@ -519,8 +532,7 @@ fn build_parts(
     doc: &Doc,
     buffers: &HashMap<usize, Vec<u8>>,
     pictures: &HashMap<usize, Option<Picture>>,
-    vrm: bool,
-) -> Result<(u32, Vec<Option<u32>>), String> {
+) -> Result<Plain, String> {
     let mut all = buffers.clone();
     if let Some(b) = &doc.body {
         all.entry(0).or_insert_with(|| b.clone());
@@ -572,25 +584,23 @@ fn build_parts(
     if let Some(item) = three.get_mut(scene) {
         item.set("animations", Value::array(clips));
     }
-    if vrm {
+    if doc.vrm_plugins {
         p.drop_unused_vertices(three, scene)?;
         p.combine_skeletons(three, scene)?;
-        p.describe_geometries(three);
-        let nodes = (0..json_list(doc, "nodes").len()).map(|n| p.nodes.get(&n).copied()).collect();
-        return Ok((scene, nodes));
+    } else {
+        // `withShadows`: every `Mesh` (a skinned one too).
+        for id in subtree(three, scene) {
+            if let Some(item) = three.get_mut(id)
+                && matches!(item.kind.as_str(), "Mesh" | "SkinnedMesh" | "InstancedMesh")
+            {
+                item.set("castShadow", Value::Bool(true));
+                item.set("receiveShadow", Value::Bool(true));
+            }
+        }
     }
     p.describe_geometries(three);
-    // `withShadows`: every `Mesh` (a skinned one too).
-    let mut stack = vec![scene];
-    while let Some(id) = stack.pop() {
-        let Some(item) = three.get_mut(id) else { continue };
-        if matches!(item.kind.as_str(), "Mesh" | "SkinnedMesh" | "InstancedMesh") {
-            item.set("castShadow", Value::Bool(true));
-            item.set("receiveShadow", Value::Bool(true));
-        }
-        stack.extend(item.children.iter().copied());
-    }
-    Ok((scene, Vec::new()))
+    let nodes = (0..json_list(doc, "nodes").len()).map(|n| p.nodes.get(&n).copied()).collect();
+    Ok(Plain { scene, nodes, associations: p.associations, mtoon: p.mtoon_materials })
 }
 
 /// `object.traverse`'s order: the object, then each child's subtree.

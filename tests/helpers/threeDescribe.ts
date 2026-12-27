@@ -48,6 +48,18 @@ const MATERIAL_MAPS = [
   'map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'alphaMap', 'aoMap', 'envMap', 'bumpMap',
   'displacementMap', 'lightMap', 'specularMap', 'gradientMap', 'clearcoatMap', 'clearcoatNormalMap',
 ] as const
+/** What three-vrm's MToonMaterial has beside three's own fields (a shader material's: its uniforms, read by name). */
+const MTOON_NUMBERS = [
+  'shadingShiftFactor', 'shadingShiftTextureScale', 'shadingToonyFactor', 'giEqualizationFactor', 'rimLightingMixFactor',
+  'parametricRimFresnelPowerFactor', 'parametricRimLiftFactor', 'outlineWidthFactor', 'outlineLightingMixFactor',
+  'uvAnimationScrollXSpeedFactor', 'uvAnimationScrollYSpeedFactor', 'uvAnimationRotationSpeedFactor',
+  'uvAnimationScrollXOffset', 'uvAnimationScrollYOffset', 'uvAnimationRotationPhase', 'isOutline',
+] as const
+const MTOON_COLORS = ['shadeColorFactor', 'matcapFactor', 'parametricRimColorFactor', 'outlineColorFactor'] as const
+const MTOON_MAPS = [
+  'shadeMultiplyTexture', 'shadingShiftTexture', 'matcapTexture', 'rimMultiplyTexture', 'outlineWidthMultiplyTexture',
+  'uvAnimationMaskTexture',
+] as const
 const LIGHT_NUMBERS = ['intensity', 'distance', 'decay', 'angle', 'penumbra', 'width', 'height'] as const
 const CAMERA_NUMBERS = ['fov', 'aspect', 'near', 'far', 'zoom', 'focus', 'filmGauge', 'filmOffset', 'left', 'right', 'top', 'bottom'] as const
 const TEXTURE_NUMBERS = ['wrapS', 'wrapT', 'magFilter', 'minFilter', 'format', 'type', 'anisotropy', 'rotation', 'mapping'] as const
@@ -280,7 +292,13 @@ export function describeThree(v: object, ids: ThreeIds, enc: Enc, written = new 
     for (const k of MATERIAL_MAPS) if (m[k]) out[k] = d(m[k] as object)
     // A shader's own inputs (Depth to 3D's point size and colour, a particle batch's sprite).
     const sm = m as unknown as THREE.ShaderMaterial
-    if (sm.isShaderMaterial) {
+    if (m.isMToonMaterial) {
+      out.kind = 'MToonMaterial'
+      pick(m, MTOON_NUMBERS, enc, out)
+      out.outlineWidthMode = m.outlineWidthMode
+      for (const k of MTOON_COLORS) out[k] = color(m[k] as THREE.Color, enc)
+      for (const k of MTOON_MAPS) if (m[k]) out[k] = d(m[k] as object)
+    } else if (sm.isShaderMaterial) {
       const u: Record<string, unknown> = {}
       for (const [k, x] of Object.entries(sm.uniforms)) u[k] = uniformValue(x.value, enc, d)
       out.uniforms = u

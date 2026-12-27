@@ -1,9 +1,10 @@
-//! `VRMExpressionLoaderPlugin`: the faces, and the morph targets they move.
+//! `VRMExpressionLoaderPlugin`: the faces, and the morph targets and materials they change.
 
 use super::Parts;
+use super::material_binds::{material_binds, textures};
 use crate::model::gltf::{field, list, obj};
 use latch_core::three::Three;
-use latch_core::three::vrm::{Expression, Expressions, MorphBind, Override};
+use latch_core::three::vrm::{Bind, Expression, Expressions, MorphBind, Override};
 use latch_value::number::{to_js_string, to_number};
 use latch_value::{Map, Value};
 
@@ -29,7 +30,7 @@ const PRESETS: [&str; 18] = [
 ];
 
 /// `VRMExpressionLoaderPlugin._v1Import`: each preset (those three-vrm knows) and custom
-/// expression, an object in the scene, with its morph target binds.
+/// expression, an object in the scene, with its binds.
 pub fn expressions(three: &mut Three, parts: &Parts<'_>, vrm: &Map) -> Result<Option<Expressions>, String> {
     let schema = field(vrm, "expressions");
     if !schema.truthy() {
@@ -55,6 +56,8 @@ pub fn expressions(three: &mut Three, parts: &Parts<'_>, vrm: &Map) -> Result<Op
             }
         }
     }
+    let mut loose = textures(three, parts.scene);
+    let first = three.last_id() + 1;
     let mut manager = Expressions::default();
     for (name, x) in named {
         let Some(x) = obj(&x) else {
@@ -78,7 +81,7 @@ pub fn expressions(three: &mut Three, parts: &Parts<'_>, vrm: &Map) -> Result<Op
             override_blink: or_none("overrideBlink"),
             override_look_at: or_none("overrideLookAt"),
             override_mouth: or_none("overrideMouth"),
-            binds: Vec::new(),
+            binds: material_binds(three, parts, x),
         };
         for bind in list(field(x, "morphTargetBinds")) {
             let Some(bind) = obj(bind) else { continue };
@@ -100,9 +103,14 @@ pub fn expressions(three: &mut Three, parts: &Parts<'_>, vrm: &Map) -> Result<Op
                 v if v.is_nullish() => 1.0,
                 v => to_number(v),
             };
-            expression.binds.push(MorphBind { primitives, index, weight });
+            expression.binds.push(Bind::Morph(MorphBind { primitives, index, weight }));
         }
         manager.list.push(expression);
+    }
+    // A texture bind moves a copy of the material's: what no material holds now is let go of.
+    loose.extend((first..=three.last_id()).filter(|&t| three.get(t).is_some_and(|i| i.is_texture())));
+    for t in loose.difference(&textures(three, parts.scene)) {
+        three.free(*t);
     }
     Ok(Some(manager))
 }

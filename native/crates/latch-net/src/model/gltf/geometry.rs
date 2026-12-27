@@ -3,7 +3,7 @@
 //! few promise steps later in three, which shows only in a unique name two meshes share).
 
 use super::typed::{Attr, Comp, Data, Geometry, Interleaved, Typed, index_array, type_size};
-use super::{Parser, def, field, index, key_part, list, obj};
+use super::{Parser, def, field, index, key_part, list, nums, obj};
 use latch_core::three::{Item, Three};
 use latch_value::number::{number_to_string, to_number};
 use latch_value::{Map, UNDEFINED, Value};
@@ -266,7 +266,7 @@ impl<'a> Parser<'a> {
             .into_iter()
             .map(|(n, list)| (n, list.into_iter().map(|a| self.attrs.clone_attr(a)).collect()))
             .collect();
-        self.geometries.push(Geometry { attributes, index: Some(index_array(out)), morphs });
+        self.geometries.push(Geometry { attributes, index: Some(index_array(out)), morphs, groups: Vec::new() });
         self.geometries.len() - 1
     }
 
@@ -292,6 +292,12 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// `geometry.attributes.position.count`.
+    pub(super) fn position_count(&self, g: usize) -> f64 {
+        let position = self.geometries[g].attributes.iter().find(|(n, _)| n == "position");
+        position.map_or(f64::NAN, |&(_, a)| self.attrs.count(a))
+    }
+
     /// Geometry `g`'s attributes, index, draw range and morphs written onto its item, with the
     /// values whole (`buffers`) beside the description.
     fn describe_geometry(&self, item: &mut Item, g: usize) {
@@ -309,6 +315,9 @@ impl<'a> Parser<'a> {
         }
         if !item.props.contains_key("drawRange") {
             item.set("drawRange", Value::array(vec![Value::Num(0.0), Value::Num(f64::INFINITY)]));
+        }
+        if !geo.groups.is_empty() {
+            item.set("groups", Value::array(geo.groups.iter().map(|g| nums(g)).collect()));
         }
         if !geo.morphs.is_empty() {
             let mut morphs = Map::new();
