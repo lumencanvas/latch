@@ -1,6 +1,7 @@
 import { defineConfig } from 'electron-vite'
 import vue from '@vitejs/plugin-vue'
 import { resolve } from 'path'
+import { defaultClientConditions } from 'vite'
 import { thirdPartyLicenses } from './scripts/thirdPartyLicenses'
 
 const licenses = thirdPartyLicenses(__dirname)
@@ -50,6 +51,7 @@ export default defineConfig({
       },
     },
     resolve: {
+      conditions: ['onnxruntime-web-use-extern-wasm', ...defaultClientConditions], // see vite.config.ts
       alias: {
         '@': resolve(__dirname, 'src/renderer'),
         '@engine': resolve(__dirname, 'src/engine'),
@@ -61,6 +63,7 @@ export default defineConfig({
     },
     build: {
       outDir: resolve(__dirname, 'dist-electron/renderer'),
+      minify: true, // as the web build is; electron-vite leaves it off
       rollupOptions: {
         input: {
           index: resolve(__dirname, 'src/renderer/index.html'),
