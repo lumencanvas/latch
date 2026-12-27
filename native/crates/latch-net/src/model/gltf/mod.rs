@@ -445,11 +445,11 @@ pub fn build(
     built
 }
 
-/// What `loadAvatar` gets of a VRM before three-vrm's plugins and `fromVrm` work on it: the scene
-/// as GLTFLoader hands it (LATCH's `withShadows` not run), each glTF node's object
-/// (`parser.getDependency('node', i)`, `None` for one the scenes don't hold), and the skinned
-/// meshes put on one skeleton (`VRMUtils.combineSkeletons`). `removeUnnecessaryVertices` has
-/// nothing to do on a model whose every vertex is drawn: one with others fails here.
+/// What `loadAvatar` gets of a VRM before three-vrm's plugins work on it: the scene as GLTFLoader
+/// hands it (LATCH's `withShadows` not run), and each glTF node's object
+/// (`parser.getDependency('node', i)`, `None` for one the scenes don't hold). `fromVrm`'s
+/// `removeUnnecessaryVertices` and `combineSkeletons` are done here, while the parts are at hand:
+/// nothing the plugins make depends on them.
 pub struct Plain {
     pub scene: u32,
     pub nodes: Vec<Option<u32>>,
@@ -573,11 +573,13 @@ fn build_parts(
         item.set("animations", Value::array(clips));
     }
     if vrm {
-        p.unused_vertices(three, scene)?;
+        p.drop_unused_vertices(three, scene)?;
         p.combine_skeletons(three, scene)?;
+        p.describe_geometries(three);
         let nodes = (0..json_list(doc, "nodes").len()).map(|n| p.nodes.get(&n).copied()).collect();
         return Ok((scene, nodes));
     }
+    p.describe_geometries(three);
     // `withShadows`: every `Mesh` (a skinned one too).
     let mut stack = vec![scene];
     while let Some(id) = stack.pop() {

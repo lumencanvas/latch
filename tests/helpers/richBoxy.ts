@@ -1,6 +1,7 @@
 /**
- * Boxy (scripts/avatar-glb.mjs) with what the VRMs people make carry and Boxy doesn't: eyes that
- * look, springs with colliders, a centre and limits, and bones that follow others. Nothing in an
+ * Boxy (scripts/avatar-glb.mjs) with what the VRMs people make carry and Boxy doesn't: parts that
+ * share vertex buffers and draw some of each, eyes that look, springs with colliders, a centre and
+ * limits, and bones that follow others. Nothing in an
  * Avatar's scenario moves the body, so the springs do: gravity swings the tail, the constraints
  * carry that to the spine and arms, and those move the antenna and the braid.
  *
@@ -33,6 +34,37 @@ export function editGlb(glb: Uint8Array, edit: (json: Gltf) => void): Uint8Array
   return out
 }
 
+/** The parts' vertices as exporters leave them, so `removeUnnecessaryVertices` has work to do. */
+function shareVertices(json: Gltf): void {
+  const { meshes, accessors, bufferViews } = json as { meshes: Gltf[]; accessors: Gltf[]; bufferViews: Gltf[] }
+  const primitive = (name: string) => meshes.find((m) => m.name === name)!.primitives[0] as Gltf
+  const accessor = (a: Gltf) => accessors.push(a) - 1
+  /** The first `count` of a list of indices, from `from`. */
+  const some = (indices: number, from: number, count: number) =>
+    accessor({ ...accessors[indices], byteOffset: from * 2, count })
+  // The body in two parts over the same vertices, as VRoid's materials divide one mesh.
+  const body = primitive('Body')
+  const half = Math.floor(accessors[body.indices].count / 12) * 6
+  meshes.find((m) => m.name === 'Body')!.primitives = [
+    { ...body, indices: some(body.indices, 0, half) },
+    { ...body, indices: some(body.indices, half, accessors[body.indices].count - half), material: 1 },
+  ]
+  // One eye drawn, so one of its morph targets moves nothing; a mouth none of whose does.
+  const eyes = primitive('Eyes')
+  eyes.indices = some(eyes.indices, 0, 36)
+  const mouth = primitive('Mouth')
+  mouth.indices = some(mouth.indices, 0, 6)
+  mouth.targets = mouth.targets.map((t: Gltf) => ({ POSITION: accessor({ ...accessors[t.POSITION], bufferView: undefined }) }))
+  // The hat's attributes interleaved (every other vertex of its lists), its index over 8 of 12.
+  const hat = primitive('Hat')
+  for (const [name, a] of Object.entries(hat.attributes as Record<string, number>)) {
+    const view = bufferViews[accessors[a].bufferView]
+    view.byteStride = (view.byteLength / accessors[a].count) * 2
+    hat.attributes[name] = accessor({ ...accessors[a], count: accessors[a].count / 2 })
+  }
+  hat.indices = some(hat.indices, 0, 12)
+}
+
 const DOWN = { hitRadius: 0.02, stiffness: 0.3, gravityPower: 0.4, gravityDir: [0, -1, 0], dragForce: 0.2 }
 
 export interface RichBoxy {
@@ -61,6 +93,8 @@ export function richBoxy({ lookAt = 'bone', edit }: RichBoxy = {}): Uint8Array {
     add('braid2', 'braid3', [0.02, -0.15, 0.01])
     add('braid3', 'braidTip', [0, -0.1, 0])
     add('leftUpperArm', 'leftTwist', [0.13, 0, 0])
+
+    shareVertices(json)
 
     json.extensionsUsed.push('VRMC_node_constraint', 'VRMC_springBone_extended_collider', 'VRMC_springBone_limit')
     const vrm = json.extensions.VRMC_vrm

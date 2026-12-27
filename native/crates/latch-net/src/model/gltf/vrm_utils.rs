@@ -1,12 +1,12 @@
 //! three-vrm's `VRMUtils`, which a loaded VRM goes through (`fromVrm`): the vertices no triangle
 //! draws dropped, then the skinned meshes put on as few skeletons as they can share.
 
-use super::typed::Geometry;
+use super::typed::{Attr, Data, Geometry, Interleaved, Typed};
 use super::{Parser, field, list, subtree};
 use latch_core::three::{Three, handle, id_of, math};
 use latch_value::number::to_number;
 use latch_value::{Map, Value, strict_eq};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 impl<'a> Parser<'a> {
     /// The geometry made as `id` (its index in `geometries`).
@@ -14,30 +14,141 @@ impl<'a> Parser<'a> {
         self.geometry_items.iter().find(|(_, item)| **item == id).map(|(g, _)| *g)
     }
 
-    /// `VRMUtils.removeUnnecessaryVertices`: an indexed mesh whose index leaves vertices out gets
-    /// a geometry of the drawn ones only. Not done natively yet: such a model fails to load.
-    pub(super) fn unused_vertices(&self, three: &Three, scene: u32) -> Result<(), String> {
+    /// `VRMUtils.removeUnnecessaryVertices`: an indexed mesh whose triangles leave vertices out gets
+    /// a geometry of the drawn ones only (and no morph targets when they'd move none of them).
+    pub(super) fn drop_unused_vertices(&mut self, three: &mut Three, scene: u32) -> Result<(), String> {
+        let mut made: HashMap<usize, u32> = HashMap::new();
         for o in subtree(three, scene) {
             let Some(item) = three.get(o) else { continue };
             if !matches!(item.kind.as_str(), "Mesh" | "SkinnedMesh" | "InstancedMesh") {
                 continue;
             }
-            let Some(g) = id_of(item.get("geometry")).and_then(|id| self.geometry_of(id)) else { continue };
-            let geo = &self.geometries[g];
-            let Some(index) = &geo.index else { continue };
-            let Some(&(_, position)) = geo.attributes.iter().find(|(n, _)| n == "position") else {
-                return Err("Cannot read properties of undefined (reading 'count')".into());
-            };
-            let count = self.attrs.count(position);
-            let mut used = HashSet::new();
-            for v in &index.values {
-                used.insert(v.to_bits());
+            let Some(old) = id_of(item.get("geometry")) else { continue };
+            let Some(g) = self.geometry_of(old) else { continue };
+            if self.geometries[g].index.is_none() {
+                continue;
             }
-            if used.len() as f64 != count {
-                return Err("Avatar: a model with vertices it doesn't draw isn't loaded natively yet".into());
+            let id = match made.get(&g) {
+                Some(&id) => id,
+                None => {
+                    let Some(compact) = self.compacted(g)? else { continue };
+                    self.geometries.push(compact);
+                    let mut item = three.get(old).cloned().ok_or("a mesh's geometry isn't there")?;
+                    item.parent = None;
+                    let id = three.insert(item);
+                    self.geometry_items.insert(self.geometries.len() - 1, id);
+                    made.insert(g, id);
+                    id
+                }
+            };
+            if let Some(item) = three.get_mut(o) {
+                item.set("geometry", handle(id));
             }
         }
+        // `originalGeometry.dispose()`: what nothing holds isn't described, and goes with the build.
+        for g in made.keys() {
+            self.geometry_items.remove(g);
+        }
         Ok(())
+    }
+
+    /// Geometry `g` with only the vertices its index names; none when it names them all.
+    fn compacted(&mut self, g: usize) -> Result<Option<Geometry>, String> {
+        let geo = self.geometries[g].clone();
+        let Some(index) = &geo.index else { return Ok(None) };
+        let Some(&(_, position)) = geo.attributes.iter().find(|(n, _)| n == "position") else {
+            return Err("Cannot read properties of undefined (reading 'count')".into());
+        };
+        let count = self.attrs.count(position);
+        let mut used = vec![false; count as usize];
+        for &v in &index.values {
+            let v = v as usize;
+            if v >= used.len() {
+                used.resize(v + 1, false);
+            }
+            used[v] = true;
+        }
+        // Each kept vertex's old place, and each old one's new.
+        let kept: Vec<usize> = (0..used.len()).filter(|&i| used[i]).collect();
+        if kept.len() as f64 == count {
+            return Ok(None);
+        }
+        let mut place = vec![0.0; used.len()];
+        for (new, &old) in kept.iter().enumerate() {
+            place[old] = new as f64;
+        }
+        let index = Typed { comp: index.comp, values: index.values.iter().map(|&v| place[v as usize]).collect() };
+        let (attributes, _) = self.kept_vertices(&geo.attributes, &kept);
+        let targets: Vec<((String, usize), usize)> = geo
+            .morphs
+            .iter()
+            .flat_map(|(n, list)| list.iter().enumerate().map(|(i, &a)| ((n.clone(), i), a)))
+            .collect();
+        let (targets, still) = self.kept_vertices(&targets, &kept);
+        let mut morphs: Vec<(String, Vec<usize>)> = Vec::new();
+        if !still {
+            for ((name, i), a) in targets {
+                let at = morphs.iter().position(|(n, _)| *n == name).unwrap_or_else(|| {
+                    let n = geo.morphs.iter().find(|(n, _)| *n == name).map_or(0, |(_, l)| l.len());
+                    morphs.push((name, vec![0; n]));
+                    morphs.len() - 1
+                });
+                morphs[at].1[i] = a;
+            }
+        }
+        Ok(Some(Geometry { attributes, index: Some(index), morphs }))
+    }
+
+    /// `attributes` with only the `kept` vertices (those on one interleaved buffer first, on one
+    /// new one), and whether every number in them is 0.
+    fn kept_vertices<K: Clone>(&mut self, attributes: &[(K, usize)], kept: &[usize]) -> (Vec<(K, usize)>, bool) {
+        let mut zero = true;
+        let mut keep = |from: &Typed, stride: usize| {
+            let mut values = Vec::with_capacity(kept.len() * stride);
+            for &i in kept {
+                for j in 0..stride {
+                    let v = from.get(i * stride + j);
+                    zero = zero && v == 0.0;
+                    values.push(from.comp.store(v));
+                }
+            }
+            Typed { comp: from.comp, values }
+        };
+        let mut buffers: Vec<(usize, usize)> = Vec::new();
+        for &(_, a) in attributes {
+            if let Data::Inter(old, _) = self.attrs.attrs[a].data
+                && !buffers.iter().any(|(b, _)| *b == old)
+            {
+                let ib = &self.attrs.interleaved[old];
+                let new = Interleaved { array: keep(&ib.array, ib.stride), stride: ib.stride };
+                self.attrs.interleaved.push(new);
+                buffers.push((old, self.attrs.interleaved.len() - 1));
+            }
+        }
+        let mut out = Vec::with_capacity(attributes.len());
+        for &(old, new) in &buffers {
+            for (name, a) in attributes {
+                let at = &self.attrs.attrs[*a];
+                if let Data::Inter(ib, offset) = at.data
+                    && ib == old
+                {
+                    let at = Attr { data: Data::Inter(new, offset), ..at.clone() };
+                    out.push((name.clone(), self.attrs.add(at)));
+                }
+            }
+        }
+        for (name, a) in attributes {
+            let at = &self.attrs.attrs[*a];
+            if let Data::Plain(t) = &at.data {
+                let at = Attr {
+                    data: Data::Plain(keep(t, at.item_size)),
+                    item_size: at.item_size,
+                    normalized: at.normalized,
+                };
+                out.push((name.clone(), self.attrs.add(at)));
+            }
+        }
+        (out, zero)
     }
 
     /// `VRMUtils.combineSkeletons`: the skinned meshes' bones that carry weight gathered into as
@@ -183,7 +294,6 @@ impl<'a> Parser<'a> {
         };
         let mut attr_keys: Vec<usize> = Vec::new();
         let mut cache: HashMap<String, usize> = HashMap::new();
-        let mut touched: Vec<usize> = Vec::new();
         for (skeleton_key, (map, members)) in groups.iter().enumerate() {
             let new_bones: Vec<Value> = map.iter().map(|(b, _)| b.clone()).collect();
             let new_inverses: Vec<Value> = map.iter().map(|(_, i)| i.clone()).collect();
@@ -241,9 +351,6 @@ impl<'a> Parser<'a> {
                 if let Some(slot) = self.geometries[g].attributes.iter_mut().find(|(n, _)| n == "skinIndex") {
                     slot.1 = new_attr;
                 }
-                if !touched.contains(&g) {
-                    touched.push(g);
-                }
             }
             let mut sk = Map::new();
             sk.insert("bones".into(), Value::array(new_bones.clone()));
@@ -254,14 +361,6 @@ impl<'a> Parser<'a> {
                     it.set("skeleton", sk.clone());
                     it.set("bindMatrix", Value::array(math::IDENTITY.iter().map(|x| Value::Num(*x)).collect()));
                 }
-            }
-        }
-        for g in touched {
-            let Some(&id) = self.geometry_items.get(&g) else { continue };
-            let Some(mut item) = three.get(id).cloned() else { continue };
-            self.describe_geometry(&mut item, g);
-            if let Some(it) = three.get_mut(id) {
-                *it = item;
             }
         }
         Ok(())

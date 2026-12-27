@@ -270,21 +270,31 @@ impl<'a> Parser<'a> {
         self.geometries.len() - 1
     }
 
-    /// The geometry's item, made once.
+    /// The geometry's item, made once: bare until every part is in ([`Self::describe_geometries`]).
     pub(super) fn geometry_item(&mut self, three: &mut Three, g: usize) -> u32 {
         if let Some(&id) = self.geometry_items.get(&g) {
             return id;
         }
-        let mut item = Item { kind: "BufferGeometry".into(), props: Map::new(), parent: None, children: Vec::new() };
-        self.describe_geometry(&mut item, g);
-        let id = three.insert(item);
+        let id =
+            three.insert(Item { kind: "BufferGeometry".into(), props: Map::new(), parent: None, children: Vec::new() });
         self.geometry_items.insert(g, id);
         id
     }
 
+    /// Every geometry's data written onto its item, once nothing changes it any more: a skin's
+    /// weights are normalized by each mesh that shares them, and a VRM's meshes often share one
+    /// vertex buffer they each draw a part of.
+    pub(super) fn describe_geometries(&self, three: &mut Three) {
+        for (&g, &id) in &self.geometry_items {
+            if let Some(item) = three.get_mut(id) {
+                self.describe_geometry(item, g);
+            }
+        }
+    }
+
     /// Geometry `g`'s attributes, index, draw range and morphs written onto its item, with the
     /// values whole (`buffers`) beside the description.
-    pub(super) fn describe_geometry(&self, item: &mut Item, g: usize) {
+    fn describe_geometry(&self, item: &mut Item, g: usize) {
         let geo = &self.geometries[g];
         let (mut attrs, mut buffers) = (Map::new(), Map::new());
         for (name, a) in &geo.attributes {
