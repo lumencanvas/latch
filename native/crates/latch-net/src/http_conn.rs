@@ -135,17 +135,7 @@ fn enforce_range(timeout: &Value) -> Result<(), String> {
 
 /// `request({ method, path, headers, body })` on a connection with `config` (the app's
 /// `HttpConnectionConfig`): the request to send, or what it throws first.
-pub fn request(
-    config: &Value,
-    connected: bool,
-    method: &Value,
-    path: &Value,
-    headers: &Value,
-    body: &Value,
-) -> Result<Request, String> {
-    if !connected {
-        return Err("Not connected".into());
-    }
+pub fn request(config: &Value, method: &Value, path: &Value, headers: &Value, body: &Value) -> Result<Request, String> {
     let undefined_or = |v: &Value, d: Value| if matches!(v, Value::Undefined) { d } else { v.clone() };
     let method = undefined_or(method, Value::Str("GET".into()));
     let path = undefined_or(path, Value::Str(String::new()));
@@ -195,7 +185,6 @@ pub fn request(
 /// `executeTemplate(templateId, params, overrides)`: the template's request, or what it throws.
 pub fn execute_template(
     config: &Value,
-    connected: bool,
     template_id: &Value,
     params: &Value,
     overrides: &Value,
@@ -243,7 +232,7 @@ pub fn execute_template(
         let text = resolve(&body_template, &params, &defaults)?;
         body = json::parse(&text).unwrap_or(Value::Str(text));
     }
-    request(config, connected, &object::get(template, "method"), &Value::Str(path), &Value::object(headers), &body)
+    request(config, &object::get(template, "method"), &Value::Str(path), &Value::object(headers), &body)
 }
 
 /// What `request` resolves with, or the message it rejects with, once the request ended.

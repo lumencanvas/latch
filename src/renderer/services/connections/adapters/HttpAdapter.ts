@@ -91,13 +91,10 @@ export class HttpAdapterImpl extends BaseAdapter {
   }
 
   /**
-   * Make an HTTP request
+   * Make an HTTP request. There's nothing to be connected to first: connecting only asks whether the
+   * server is there, and goes ahead whatever it says.
    */
   async request<T = unknown>(options: HttpRequestOptions): Promise<T> {
-    if (!this.stateMachine.isConnected()) {
-      throw new Error('Not connected')
-    }
-
     const {
       method = 'GET',
       path = '',

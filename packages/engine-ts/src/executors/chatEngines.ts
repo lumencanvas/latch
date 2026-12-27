@@ -15,7 +15,7 @@ export type LlmEngine = 'gpu' | 'chrome' | 'endpoint'
 
 /**
  * The AI Endpoint a vision node asks, when its Engine is Your endpoint: `remote` false on this
- * device; `handle` null when no connection is chosen (or it's down).
+ * device; `handle` null when no connection is chosen (or it was deleted).
  */
 export function visionEndpoint(ctx: ExecutionContext): { remote: boolean; handle: AiEndpointHandle | null } {
   if (ctx.controls.get('engine') !== 'endpoint') return { remote: false, handle: null }
@@ -23,8 +23,7 @@ export function visionEndpoint(ctx: ExecutionContext): { remote: boolean; handle
 }
 
 /**
- * Why there's no endpoint handle: none chosen, or one chosen that isn't connected (Auto Connect
- * off and never connected, or its last connect failed).
+ * Why there's no endpoint handle: none chosen, or one chosen that isn't among the connections any more.
  */
 export function noEndpointMessage(ctx: ExecutionContext): string {
   return ctx.controls.get('endpoint')

@@ -68,6 +68,7 @@ const definition: NodeDefinition = {
     overview: 'Makes HTTP and REST API requests with support for all standard methods and optional request templates. You can use a shared connection for base URL and authentication, or specify a full URL directly. Responses are output as parsed data along with the status code. A request runs in the background, so the flow keeps running while it waits: Loading is on until the response arrives, the last response stays on the outputs meanwhile, and a Fetch while a request is in flight is ignored. Stop cancels a request in flight.',
     tips: [
       'Use a connection with templates for APIs you call repeatedly to avoid duplicating URL and header configuration.',
+      'Put an API key in the connection\'s Headers: it is hidden once saved, and sent only to that connection\'s own address.',
       'Connect a trigger node to control when the request fires rather than letting it run on every input change.',
       'Check the Loading output to show a spinner or disable controls while a request is in flight.',
     ],

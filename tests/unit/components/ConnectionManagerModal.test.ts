@@ -167,7 +167,7 @@ describe('trying one', () => {
     expect(said()).toBe('Connected')
     expect(kept('api')!.baseUrl).toBe('https://api.test')
     expect(store.getStatus('api')?.status).toBe('disconnected')
-    expect(store.getAdapter('api')).toBeUndefined()
+    expect(store.getAdapter('api')!.status).toBe('disconnected')
     await type('Base URL', 'https://three.test')
     expect(said()).toBe('')
   })

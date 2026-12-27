@@ -62,6 +62,14 @@ impl State {
         self.loading = Some(true);
     }
 
+    /// A request that can't be made: why is shown until the next one.
+    fn refuse(&mut self, error: &str) -> Outputs {
+        self.response = Some(Value::Null);
+        self.status = Some(Value::Num(0.0));
+        self.error = Some(Value::Str(error.into()));
+        self.latched()
+    }
+
     /// `begin`'s `.then`: the request's end, latched.
     fn settle(&mut self, settled: Settled) {
         self.request = None;
@@ -207,19 +215,11 @@ impl Node for HttpRequest {
             return Ok(self.state.latched());
         }
 
-        let unlatched = |error: &str| {
-            let mut out = Outputs::new();
-            out.insert("response".into(), Value::Null);
-            out.insert("status".into(), Value::Num(0.0));
-            out.insert("error".into(), Value::Str(error.into()));
-            out.insert("loading".into(), Value::Bool(false));
-            Ok(out)
-        };
         if !has_connection {
-            return unlatched("No connection selected");
+            return Ok(self.state.refuse("No connection selected"));
         }
         let Some(conn) = ctx.connection(Some("http")) else {
-            return unlatched("Connection not found or not available");
+            return Ok(self.state.refuse("Connection not found or not available"));
         };
         let http = conn.http().expect("a host's http connection has an HTTP handle");
         let ticket = if has_template {

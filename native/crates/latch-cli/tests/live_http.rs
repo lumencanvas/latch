@@ -199,11 +199,13 @@ fn latch_run_requests_through_an_http_connection() {
             .unwrap(),
     );
     let deadline = Instant::now() + Duration::from_secs(20);
-    let (mut refused, mut inline, mut tpl) = (false, J::Null, J::Null);
+    let (mut failed, mut inline, mut tpl) = (J::Null, J::Null, J::Null);
     for line in BufReader::new(child.0.stdout.take().unwrap()).lines() {
         let frame: J = serde_json::from_str(&line.unwrap()).unwrap();
         let o = &frame["outputs"];
-        refused |= o["inline"]["error"] == json!("Not connected");
+        if failed.is_null() {
+            failed = o["inline"]["error"].clone();
+        }
         if o["inline"]["status"] == json!(200) {
             inline = o["inline"]["response"].clone();
         }
@@ -214,7 +216,7 @@ fn latch_run_requests_through_an_http_connection() {
             break;
         }
     }
-    assert!(refused, "a press before the connection is up is refused, as in the app");
+    assert_eq!(failed, J::Null, "the first press goes out, though nothing had connected yet");
     assert_eq!(inline, json!({ "path": "/v1/inline", "method": "GET", "auth": "Bearer t", "body": "" }));
     assert_eq!(tpl, json!({ "path": "/v1/things", "method": "POST", "auth": "Bearer t", "body": "{\"n\":4}" }));
 }

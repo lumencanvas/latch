@@ -49,16 +49,15 @@ fn replay_http_adapter() {
     let mut failures = Vec::new();
     for (i, c) in cases.iter().enumerate() {
         let config = decode(&c["config"]).unwrap();
-        let connected = c["connected"].as_bool().unwrap();
         let call = c["call"].as_array().unwrap();
         let arg = |k: usize| decode(&call[k]).unwrap();
         let built = match call[0].as_str().unwrap() {
             "request" => {
                 let o = arg(1);
                 let get = |k: &str| latch_value::object::get(&o, k).into_owned();
-                http_conn::request(&config, connected, &get("method"), &get("path"), &get("headers"), &get("body"))
+                http_conn::request(&config, &get("method"), &get("path"), &get("headers"), &get("body"))
             }
-            _ => http_conn::execute_template(&config, connected, &arg(1), &arg(2), &arg(3)),
+            _ => http_conn::execute_template(&config, &arg(1), &arg(2), &arg(3)),
         };
         let label = format!("case {i} {}", c["call"]);
         let result = match (&c["fetch"], built) {

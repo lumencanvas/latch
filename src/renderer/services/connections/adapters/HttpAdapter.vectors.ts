@@ -37,7 +37,7 @@ const tpl = (id: unknown, params?: unknown, overrides?: unknown, reply?: Adapter
 const json = (body: unknown, status = 200): AdapterReply => ({ status, contentType: 'application/json', body: JSON.stringify(body) })
 
 export const cases: AdapterCase[] = [
-  // Not connected: refused before anything else, but a missing template is found missing first.
+  // Not connected yet: sent all the same.
   { config: api, connected: false, call: { request: { path: '/x' } } },
   { config: api, connected: false, call: { template: ['getUser', { id: 1 }] } },
   { config: api, connected: false, call: { template: ['nope'] } },

@@ -2437,22 +2437,22 @@ impl LiveNet {
     }
 
     /// The selected HTTP connection's config, and whether it is connected.
-    fn http_config(&self) -> (Value, bool) {
+    fn http_config(&self) -> Value {
         let c = &self.conns[self.selected];
         let LiveConfig::Http(h) = &c.config else { unreachable!("http() hands out HTTP connections only") };
-        (h.config.clone(), c.status() == Status::Connected)
+        h.config.clone()
     }
 }
 
 impl Http for LiveNet {
     fn request(&mut self, method: &Value, path: &Value, headers: &Value, body: &Value) -> Ticket {
-        let (config, connected) = self.http_config();
-        self.answer(http_conn::request(&config, connected, method, path, headers, body))
+        let config = self.http_config();
+        self.answer(http_conn::request(&config, method, path, headers, body))
     }
 
     fn execute_template(&mut self, template: &Value, params: &Value, opts: &Value) -> Ticket {
-        let (config, connected) = self.http_config();
-        self.answer(http_conn::execute_template(&config, connected, template, params, opts))
+        let config = self.http_config();
+        self.answer(http_conn::execute_template(&config, template, params, opts))
     }
 }
 
