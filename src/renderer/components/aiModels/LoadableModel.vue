@@ -6,7 +6,7 @@
 import { Download, HardDrive, Trash2, Zap } from '@lucide/vue'
 import type { FitResult } from '@hackbuild/models'
 import type { ModelLoadState } from '@/services/ai/AIInference'
-import { formatBytes, type ModelUse } from '@/services/ai/modelInventory'
+import { fitReason, formatBytes, type ModelUse } from '@/services/ai/modelInventory'
 import ModelCard from './ModelCard.vue'
 import UsedIn from './UsedIn.vue'
 
@@ -38,9 +38,6 @@ withDefaults(defineProps<{
 
 const emit = defineEmits<{ select: [id: string]; load: []; unload: [] }>()
 defineSlots<{ description(): unknown; default(): unknown }>()
-
-/** ai-env writes it all in small letters. */
-const inUnits = (text: string) => text.replace(/\b(mb|gb)\b/g, (u) => u.toUpperCase()).replace(/\bwebgpu\b/g, 'WebGPU').replace(/\bwasm\b/g, 'WASM')
 </script>
 
 <template>
@@ -90,7 +87,7 @@ const inUnits = (text: string) => text.replace(/\b(mb|gb)\b/g, (u) => u.toUpperC
       class="model-fit"
       :class="{ 'is-bad': !fit.ok }"
     >
-      <strong>{{ fit.fit }}</strong> · {{ inUnits(fit.reason) }}
+      <strong>{{ fit.fit }}</strong> · {{ fitReason(fit) }}
     </div>
 
     <div
