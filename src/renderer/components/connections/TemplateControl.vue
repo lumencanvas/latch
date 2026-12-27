@@ -14,6 +14,7 @@ const connection = computed(() => connections.connections.find((c) => c.id === p
 
 /** The editor is open: on this template, or on a new one (null). */
 const editing = ref<{ id: string | null } | null>(null)
+const template = computed(() => connection.value?.templates?.find((t) => t.id === editing.value?.id))
 
 function change(edit: (templates: HttpEndpointTemplate[]) => HttpEndpointTemplate[]): void {
   if (connection.value) {
@@ -22,9 +23,15 @@ function change(edit: (templates: HttpEndpointTemplate[]) => HttpEndpointTemplat
   }
   editing.value = null
 }
-const save = (template: HttpEndpointTemplate) => change((all) => (
-  all.some((t) => t.id === template.id) ? all.map((t) => (t.id === template.id ? template : t)) : [...all, template]))
-const remove = (id: string) => change((all) => all.filter((t) => t.id !== id))
+function save(edited: HttpEndpointTemplate): void {
+  const isNew = !template.value
+  change((all) => (isNew ? [...all, edited] : all.map((t) => (t.id === edited.id ? edited : t))))
+  if (isNew) emit('update:modelValue', edited.id)
+}
+function remove(id: string): void {
+  change((all) => all.filter((t) => t.id !== id))
+  if (props.modelValue === id) emit('update:modelValue', '')
+}
 </script>
 
 <template>
@@ -38,9 +45,9 @@ const remove = (id: string) => change((all) => all.filter((t) => t.id !== id))
     @add-template="editing = { id: null }"
   />
   <HttpTemplateEditor
-    :visible="!!editing"
-    :connection-id="connectionId"
-    :template-id="editing?.id ?? null"
+    :open="!!editing"
+    :connection="connection"
+    :template="template"
     @close="editing = null"
     @save="save"
     @delete="remove"

@@ -106,15 +106,12 @@ function onListboxKeydown(e: KeyboardEvent) {
   }
 }
 
-function handleEdit(e: Event, templateId: string) {
-  e.stopPropagation()
-  emit('edit-template', templateId)
-}
-
-function handleAdd(e: Event) {
-  e.stopPropagation()
-  emit('add-template')
+// The editor gives the focus back to what had it, and the list these are in is gone by then.
+function openEditor(templateId?: string) {
   isOpen.value = false
+  triggerRef.value?.focus()
+  if (templateId === undefined) emit('add-template')
+  else emit('edit-template', templateId)
 }
 
 // Close dropdown when clicking outside
@@ -235,7 +232,7 @@ onUnmounted(() => {
           type="button"
           class="edit-btn"
           :aria-label="`Edit template ${template.name}`"
-          @click.stop="handleEdit($event, template.id)"
+          @click.stop="openEditor(template.id)"
         >
           <Pencil :size="12" />
         </button>
@@ -252,7 +249,7 @@ onUnmounted(() => {
       <!-- Add button -->
       <button
         class="add-template-btn"
-        @click="handleAdd"
+        @click.stop="openEditor()"
       >
         <Plus :size="14" />
         Add Template
