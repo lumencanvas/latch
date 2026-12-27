@@ -24,6 +24,7 @@ import { InputHost } from './input'
 import { kindOf } from './kinds'
 import { Live2dHost } from './live2d'
 import { MediaPipeHost } from './mediapipe'
+import { MemoryHost } from './memory'
 import { MidiHost } from './midi'
 import { OutputsHost } from './outputs'
 import { PageItself } from './page'
@@ -40,6 +41,7 @@ import { VideoHost } from './video'
 
 export class PageHost {
   readonly input = new InputHost()
+  readonly memory: MemoryHost
   readonly store: StoreHost
   readonly codecs: CodecsHost
   readonly gfx = new GfxHost((source) => this.codecs.drawn(source as VideoFrame))
@@ -86,6 +88,7 @@ export class PageHost {
     this.ffmpeg = new FfmpegHost(arrived)
     this.sockets = new SocketsHost(arrived)
     this.serial = new SerialHost(arrived, this.heldPorts)
+    this.memory = new MemoryHost(flowInApp)
     this.store = new StoreHost(flowInApp)
   }
 

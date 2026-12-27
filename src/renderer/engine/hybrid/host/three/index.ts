@@ -2,6 +2,7 @@
 import type * as THREE from 'three'
 import { dropXRView, latestXRInput, setXRView, xrPresenting, xrStatus, type XRInputState } from '@/services/visual/xrSession'
 import type { CanvasTextures } from '../canvases'
+import { Avatars } from './avatars'
 import { Draws, Environments, type Draw, type Drawn } from './draws'
 import { SceneFiles } from './files'
 import { ThreeObjects } from './objects'
@@ -9,7 +10,8 @@ import { ThreeObjects } from './objects'
 export class ThreeHost {
   readonly environments = new Environments()
   readonly objects = new ThreeObjects((n) => this.environments.texture(n))
-  readonly files = new SceneFiles((object, free) => this.objects.own(object, free))
+  readonly avatars = new Avatars(this.objects)
+  readonly files = new SceneFiles((object, free) => this.objects.own(object, free), this.avatars)
   private readonly draws = new Draws()
   /** What each Render 3D drew last, to its canvas and to its target: what it shows while a headset has the renderer. */
   private readonly last = new Map<string, { canvas?: Drawn; target?: Drawn }>()

@@ -51,7 +51,7 @@ impl Node for Reach {
             );
             return Ok(out);
         };
-        let bones = &three.avatars.of(&handle(root)).expect("checked above").vrm.humanoid.normalized;
+        let bones = &three.avatars.of(&handle(root)).expect("checked above").bones;
         let bone = |part: &str| bones.get(format!("{side}{part}").as_str()).copied();
         let (Some(upper), Some(lower), Some(hand)) = (bone("UpperArm"), bone("LowerArm"), bone("Hand")) else {
             out.insert("_error".into(), Value::Str(format!("This avatar has no {side} arm and hand bones")));

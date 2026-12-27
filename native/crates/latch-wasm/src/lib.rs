@@ -349,6 +349,7 @@ impl Core {
         if let Some(e) = self.engine.as_mut() {
             e.end_frame();
         }
+        self.scene(|page, three| page.settle(three));
         bridge::end_frame(self.engine.iter().flat_map(Engine::held_values));
         self.frames += 1;
         if self.frames.is_multiple_of(bridge::SWEEP) {

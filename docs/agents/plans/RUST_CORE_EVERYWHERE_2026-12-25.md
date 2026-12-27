@@ -180,13 +180,16 @@ handle, `handle:<kind>#<n>`, and is held while the engine or a host uses it. A p
 output is given to Rust nodes as a texture and back to page nodes as the canvas
 (`host/canvases.ts`): the 3D scene has a WebGL context of its own.
 
-**Checking a type before it moves** (out of `ON_THE_PAGE` in `latch-wasm/src/nodes.rs`):
+**Checking a newly ported type** (every ported type runs on the browser's core: `latch-wasm/src/nodes.rs`):
 
 1. Its stories and grid on the core, compared with the TypeScript recordings:
    `LATCH_ENGINE=core LATCH_CORE_NODES=<types> LATCH_VECTORS_NODES=<types> LATCH_VECTORS_LIKE=$PWD/native/vectors LATCH_VECTORS=<out> npx vitest run tests/unit/vectors/net.test.ts tests/unit/vectors/grid.test.ts`,
    then `node scripts/compare-vectors.mjs <out>`.
 2. That every host call its Rust makes is answered. A story can match only because a missing host
-   answers as the fake does by default (XR Input's).
+   answers as the fake does by default (XR Input's), or because the Rust never asks: LLM → JSON started
+   WebGPU on the stand-in a native host has, so in a page it always said there was none. `WebLlm`'s calls
+   take the host now. What a native host hasn't (WebGPU in a page, a character's memory) no recording can
+   show: `tests/unit/engine/hybrid-chat.test.ts` does, on the real engine.
 3. The recorded flows (`LATCH_ENGINE=hybrid`, `flows.test.ts`). **This one is needed**: the stories
    run a node alone, so they can't see two nodes sharing state (the avatar's drivers broke with the
    Avatar still on the page) or what a page node hands a Rust one (Render 3D's canvas).
@@ -212,12 +215,7 @@ the page has `Intl`), and Schedule, XML and YAML (QuickJS): give each a host cal
 | 1g | AI, MediaPipe, OpenCV, FFmpeg, recorder, Live2D, emulator | ~45 | Forward to the existing workers and services; frames go as video/canvas handles, not pixels | M |
 | 1h | Code: Function, Expression, Audio Code | ~5 | The page runs the code with its own JavaScript, as the TypeScript nodes do now. QuickJS stays native-only | S |
 
-**What the types still on the page wait for** (2026-12-26, 44 of 408):
-
-| Waits for | Types |
-|---|---|
-| The three.js mirror | 3D (33), Avatar and what drives it (Face, Motion, Pose, Presence), Character Chat, Lip Sync, Look At, Reach, XR Input |
-| A port | Agent |
+**Every ported type runs on the core** (2026-12-26: 407 of 408). Agent is left: it was never ported.
 
 **Where the core's recordings differ from the TypeScript nodes', and why it's the harness:**
 
@@ -226,6 +224,9 @@ the page has `Intl`), and Schedule, XML and YAML (QuickJS): give each a host cal
 | Audio to MIDI, Video Player, Texture to Data | 8, 9, 1 | An answer lands a frame apart: a Rust node asks and looks again, a TypeScript one is awaited |
 | MIDI File Recorder, DMX Out | 6, 9 | Extra readings of the clock; one port's close and the listing in the other order |
 | BLE Characteristic | 1 | A value read in the frame of a write shows that frame, not the next |
+| Gaussian Splat | 10 | New splats land a frame later, in the description taken between frames |
+| Avatar | 1 | The first case only: the avatar library was still loading when it was recorded |
+| CLASP Video Send | 1 | The page remembers whether the browser encodes a format and doesn't ask twice |
 | Emulator | 2 | At Stop the game is torn down before its sound is let go of; the app's own lifecycle does the first |
 
 **Mixing engines, the limits.** Bellows types share one transport and CONDUYT types one board, and
@@ -234,10 +235,15 @@ load FFmpeg twice.
 
 **Size of the core** as groups were linked (raw / brotli, budget 4 MB compressed): the pure nodes
 5.9 / 1.6 MB, with latch-net 10.0 / 2.7, with latch-gfx 11.0 / 3.0, with physics 13.0 / 3.6.
-Physics is Rapier, which lets the app's JavaScript copy go when 3D moves. With every type but 3D
-and Agent moved: 12.0 MB raw.
+Physics is Rapier, which lets the app's JavaScript copy go when 3D moves. With every
+ported type moved: 10.8 / 3.0 MB. The page reads models, splats, avatars and motion files itself, so
+those readers are left out of the wasm.
 
-Order: 3D and the avatars, then Agent.
+**3D and avatars in a page.** The core keeps the scene as data; `host/three` shows it as real three.js
+objects, and gives the core the page's own under numbers of their own. three-vrm runs every avatar,
+whichever language loaded it: the core says what its nodes asked (expressions, hidden parts, the time)
+and takes back what moved. So a TypeScript node can move an avatar that Rust loaded, and the other way
+round (`tests/unit/engine/hybrid-three.test.ts`).
 
 ### Phase 2: the TypeScript engine as a package (M)
 

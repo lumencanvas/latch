@@ -178,6 +178,10 @@ pub trait Net: Send {
     fn scene_host(&mut self) -> Option<&mut dyn crate::host::SceneHost> {
         None
     }
+    /// What characters remember from one conversation to the next, where the host keeps it: a page.
+    fn memory_host(&mut self) -> Option<&mut dyn crate::host::MemoryHost> {
+        None
+    }
     /// The host's own JavaScript engine: a page's.
     fn script_host(&mut self) -> Option<&mut dyn crate::host::ScriptHost> {
         None
@@ -454,6 +458,15 @@ pub trait Net: Send {
     /// How `node`'s generation on this GPU is going (`getState`). `None` from a host without the
     /// service.
     fn gpu_llm(&mut self, _node: &str) -> Option<GpuLlm> {
+        None
+    }
+    /// `node`'s generation on this GPU let go of (`interrupt`). False from a host without the service.
+    fn gpu_llm_interrupt(&mut self, _node: &str) -> bool {
+        false
+    }
+    /// How many tokens `model` holds (an empty one is the service's first). `None` from a host without
+    /// the service.
+    fn gpu_llm_context(&mut self, _model: &str) -> Option<f64> {
         None
     }
 

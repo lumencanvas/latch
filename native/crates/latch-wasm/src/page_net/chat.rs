@@ -23,6 +23,10 @@ extern "C" {
     fn js_gpu_start(this: &ChatHost, node: &str, request: &JsValue);
     #[wasm_bindgen(method, js_name = gpu)]
     fn js_gpu(this: &ChatHost, node: &str) -> JsValue;
+    #[wasm_bindgen(method, js_name = gpuInterrupt)]
+    pub fn gpu_interrupt(this: &ChatHost, node: &str);
+    #[wasm_bindgen(method, js_name = gpuContext)]
+    pub fn gpu_context(this: &ChatHost, model: &str) -> f64;
 }
 
 impl ChatHost {

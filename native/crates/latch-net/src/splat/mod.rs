@@ -40,7 +40,7 @@ impl Splat3d {
         let Some(mut st) = three.splats.remove(&node) else { return };
         match end {
             SceneLoad::Waiting(part) => st.progress = part,
-            SceneLoad::Here(mesh) => {
+            SceneLoad::Here { root: mesh, .. } => {
                 st.loading = false;
                 self.hosted = None;
                 three.splat_show(&mut st, mesh);

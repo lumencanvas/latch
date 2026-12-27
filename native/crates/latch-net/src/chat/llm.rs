@@ -68,7 +68,7 @@ impl Node for Llm {
                 request.insert("temperature".into(), ctx.control_or("temperature", Value::Num(0.7)));
                 let node = ctx.node_id;
                 let (service, net, _) = ctx.shared_net::<WebLlm>();
-                started = Some(service.start_on(node, net, &Value::object(request)));
+                started = Some(service.start(node, net, &Value::object(request)));
             }
         }
         self.pressed = pressed;
@@ -77,7 +77,7 @@ impl Node for Llm {
             Engine::Gpu => started.unwrap_or_else(|| {
                 let node = ctx.node_id;
                 let (service, net, _) = ctx.shared_net::<WebLlm>();
-                service.state_on(node, net)
+                service.state(node, net)
             }),
             _ => engine_state(ctx, engine),
         };

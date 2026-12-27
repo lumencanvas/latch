@@ -55,7 +55,7 @@ impl Node for LookAt {
         };
         // An avatar's world matrices go through its copy of three's cache, which three-vrm reads.
         let chain: Option<Vec<(u32, f64)>> = three.avatars.of(&latch_core::three::handle(o)).and_then(|a| {
-            let bones = &a.vrm.humanoid.normalized;
+            let bones = &a.bones;
             bones.get("head")?;
             Some(CHAIN.iter().filter_map(|(n, w)| bones.get(n).map(|&b| (b, *w))).collect())
         });

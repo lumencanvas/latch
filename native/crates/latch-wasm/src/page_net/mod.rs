@@ -29,6 +29,7 @@ mod input;
 mod js;
 mod live2d;
 mod mediapipe;
+mod memory;
 mod midi;
 mod outputs;
 mod page;
@@ -64,7 +65,7 @@ use input::InputHost;
 use latch_core::canvas::CanvasId;
 use latch_core::canvas::ImageData;
 use latch_core::gfx::Gfx;
-use latch_core::host::{FileService, SceneHost, ScriptHost};
+use latch_core::host::{FileService, MemoryHost, SceneHost, ScriptHost};
 use latch_core::input::{KeyEvent, PointerState};
 use latch_core::net::{
     AiModel, AudioCategory, BleDevice, BleEvent, BleValue, BleWrite, Camera, CameraAsk, ChatStep, CodecState, Coded,
@@ -78,6 +79,7 @@ use latch_core::net::{
 use latch_value::{Map, Value};
 use live2d::Live2dHost;
 use mediapipe::MediaPipeHost;
+use memory::MemoryHost as PageMemories;
 use midi::MidiHost;
 use outputs::OutputsHost;
 use page::PageItself;
@@ -144,6 +146,8 @@ extern "C" {
     #[wasm_bindgen(method, getter)]
     fn mediapipe(this: &PageHost) -> MediaPipeHost;
     #[wasm_bindgen(method, getter)]
+    fn memory(this: &PageHost) -> PageMemories;
+    #[wasm_bindgen(method, getter)]
     fn ai(this: &PageHost) -> AiHost;
     #[wasm_bindgen(method, getter)]
     fn audio(this: &PageHost) -> AudioHost;
@@ -194,6 +198,7 @@ pub struct PageNet {
     video: VideoHost,
     cv: CvHost,
     mediapipe: MediaPipeHost,
+    memory: PageMemories,
     ai: AiHost,
     audio: PageAudio,
     capture: CaptureHost,
@@ -244,6 +249,7 @@ impl PageNet {
             video: host.video(),
             cv: host.cv(),
             mediapipe: host.mediapipe(),
+            memory: host.memory(),
             ai: host.ai(),
             audio: PageAudio::new(host.audio()),
             capture: host.capture(),
@@ -935,6 +941,13 @@ impl Net for PageNet {
     fn gpu_llm(&mut self, node: &str) -> Option<GpuLlm> {
         Some(self.chat.gpu(node))
     }
+    fn gpu_llm_interrupt(&mut self, node: &str) -> bool {
+        self.chat.gpu_interrupt(node);
+        true
+    }
+    fn gpu_llm_context(&mut self, model: &str) -> Option<f64> {
+        Some(self.chat.gpu_context(model))
+    }
     fn clock_between_frames(&mut self) -> Option<f64> {
         Some(js_sys::Date::now())
     }
@@ -1085,6 +1098,9 @@ impl Net for PageNet {
 
     fn scene_host(&mut self) -> Option<&mut dyn SceneHost> {
         Some(self.three())
+    }
+    fn memory_host(&mut self) -> Option<&mut dyn MemoryHost> {
+        Some(&mut self.memory)
     }
     fn script_host(&mut self) -> Option<&mut dyn ScriptHost> {
         Some(&mut self.scripts)

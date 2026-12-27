@@ -9,9 +9,10 @@ use super::js::{get, items, num, object, text};
 use crate::bridge::{self, fresh_js, to_js, to_value};
 use js_sys::{Array, Object, Reflect};
 use latch_core::gfx::{EnvFrom, ThreeDraw, ThreeEnv};
-use latch_core::host::{SceneFile, SceneHost, SceneLoad};
+use latch_core::host::{MotionClip, SceneFile, SceneHost, SceneLoad};
 use latch_core::net::Ticket;
 use latch_core::three::animation::{Clip, Interpolation, Track, TrackKind, TrackValues, clip_id};
+use latch_core::three::vrm::Cue;
 use latch_core::three::{HOST_ITEMS, Item, Three, id_of};
 use latch_value::{Map, Value, same_value};
 use std::collections::{HashMap, HashSet};
@@ -28,6 +29,8 @@ extern "C" {
     fn environments(this: &ThreeHost) -> EnvironmentsHost;
     #[wasm_bindgen(method, getter)]
     fn files(this: &ThreeHost) -> FilesHost;
+    #[wasm_bindgen(method, getter)]
+    fn avatars(this: &ThreeHost) -> AvatarsHost;
     #[wasm_bindgen(method, js_name = render)]
     fn js_render(this: &ThreeHost, owner: &str, scene: u32, camera: u32, draw: &JsValue) -> JsValue;
     #[wasm_bindgen(method, js_name = renderEnd)]
@@ -65,6 +68,23 @@ extern "C" {
     #[wasm_bindgen(method, js_name = drop)]
     fn file_drop(this: &FilesHost, ticket: f64);
 
+    /// `Avatars` (`host/three/avatars.ts`).
+    type AvatarsHost;
+    #[wasm_bindgen(method)]
+    fn express(this: &AvatarsHost, root: u32, name: &str, weight: f64);
+    #[wasm_bindgen(method)]
+    fn pace(this: &AvatarsHost, root: u32, dt: f64);
+    #[wasm_bindgen(method)]
+    fn hide(this: &AvatarsHost, root: u32, names: &str);
+    #[wasm_bindgen(method)]
+    fn update(this: &AvatarsHost);
+    #[wasm_bindgen(method)]
+    fn moved(this: &AvatarsHost, roots: &[u32]) -> JsValue;
+    #[wasm_bindgen(method, js_name = read)]
+    fn read_motions(this: &AvatarsHost, url: &str, name: Option<&str>) -> f64;
+    #[wasm_bindgen(method, js_name = motions)]
+    fn motions_read(this: &AvatarsHost, ticket: f64) -> JsValue;
+
     /// `Environments` (`host/three/draws.ts`).
     type EnvironmentsHost;
     #[wasm_bindgen(method, js_name = make)]
@@ -100,6 +120,8 @@ pub struct PageThree {
     doubtful: HashSet<u32>,
     /// Page objects a node of the core's has: loaded files.
     loaded: HashSet<u32>,
+    /// How much of what was said to the avatars was passed on.
+    cued: usize,
 }
 
 // As `PageNet` is: a page's wasm has one thread.
@@ -236,6 +258,43 @@ fn clip_of(js: &JsValue) -> Clip {
     }
 }
 
+/// `NamedMotion` (`avatar-motion/motions.ts`).
+fn motion_of(js: &JsValue) -> MotionClip {
+    let floats = |v: &JsValue| js_sys::Float64Array::new(v).to_vec();
+    let motion = get(js, "motion");
+    let hips = get(&motion, "hips");
+    MotionClip {
+        name: text(js, "name"),
+        times: floats(&get(&motion, "times")),
+        rotations: Object::entries(get(&motion, "rotations").unchecked_ref())
+            .iter()
+            .map(|e| Array::from(&e))
+            .filter(|e| e.get(1).is_object())
+            .map(|e| (e.get(0).as_string().unwrap_or_default(), floats(&e.get(1))))
+            .collect(),
+        hips: hips.is_object().then(|| floats(&hips)),
+        duration: num(js, "duration"),
+    }
+}
+
+/// `{ bones, source }`: the page's object `root` is an avatar's.
+fn register_avatar(three: &mut Three, root: u32, avatar: &Map) {
+    let of = |v: Option<&Value>| match v {
+        Some(Value::Object(o)) => o.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
+        _ => Vec::new(),
+    };
+    let bones: Vec<(String, u32)> =
+        of(avatar.get("bones")).into_iter().filter_map(|(k, v)| Some((k, id_of(&v)?))).collect();
+    let word = |k: &str| match avatar.get("source") {
+        Some(Value::Object(s)) => match s.get(k) {
+            Some(Value::Str(t)) => Some(t.clone()),
+            _ => None,
+        },
+        _ => None,
+    };
+    three.avatars.register_hosts(root, &bones, word("url").map(|url| (url, word("name"))));
+}
+
 impl PageThree {
     pub fn new(host: ThreeHost) -> PageThree {
         let objects = host.objects();
@@ -249,6 +308,7 @@ impl PageThree {
             clips: HashSet::new(),
             doubtful: HashSet::new(),
             loaded: HashSet::new(),
+            cued: 0,
         }
     }
 
@@ -325,6 +385,23 @@ impl PageThree {
         }
     }
 
+    /// What the nodes said to the avatars since the last time.
+    fn cue(&mut self, three: &Three) {
+        let (cues, now) = three.avatars.cues(self.cued);
+        if self.cued == now {
+            return;
+        }
+        self.cued = now;
+        let avatars = self.host.avatars();
+        for (root, cue) in cues {
+            match cue {
+                Cue::Express(name, weight) => avatars.express(*root, name, *weight),
+                Cue::Pace(dt) => avatars.pace(*root, *dt),
+                Cue::Hide(names) => avatars.hide(*root, names),
+            }
+        }
+    }
+
     /// Items let go of, here and there.
     fn forget(&mut self, ids: &[u32]) {
         if ids.is_empty() {
@@ -355,6 +432,9 @@ impl PageThree {
             let v = Reflect::get(props, &k).unwrap_or(JsValue::UNDEFINED);
             let v = if name == "animations" { self.clips_of(three, &v) } else { to_value(&v) };
             told.insert(name, v);
+        }
+        if let Some(Value::Object(a)) = told.shift_remove("avatar") {
+            register_avatar(three, id, &a);
         }
         let new = three.get(id).is_none();
         if new {
@@ -466,6 +546,7 @@ impl PageThree {
             if let Some(Value::Array(clips)) = three.get(*id).map(|i| i.get("animations").clone()) {
                 three.free_clips(&clips);
             }
+            three.avatars.unregister(*id);
             three.free(*id);
         }
         self.forget(ids);
@@ -475,6 +556,9 @@ impl PageThree {
 
     pub fn render(&mut self, d: &ThreeDraw<'_>) -> Option<(Value, Option<Value>)> {
         self.show(d.three);
+        if !d.three.avatars.hosted().is_empty() {
+            self.host.avatars().update();
+        }
         let numbers = |v: &[f64]| v.iter().map(|n| JsValue::from(*n)).collect::<Array>().into();
         let effects = d.effects.as_ref().map_or(JsValue::UNDEFINED, |e| {
             object([
@@ -550,6 +634,7 @@ impl PageThree {
 
 impl SceneHost for PageThree {
     fn show(&mut self, three: &Three) {
+        self.cue(three);
         let now = three.revision();
         if now == self.shown {
             return;
@@ -633,13 +718,39 @@ impl SceneHost for PageThree {
         if let Some(part) = got.as_f64() {
             return SceneLoad::Waiting(part);
         }
-        let id = id_of(&to_value(&got)).unwrap_or(0);
+        let root = id_of(&to_value(&get(&got, "object"))).unwrap_or(0);
         self.back(three);
-        self.loaded.insert(id);
-        SceneLoad::Here(id)
+        self.loaded.insert(root);
+        SceneLoad::Here { root, about: bridge::map_from_js(&get(&got, "about")) }
     }
 
     fn unload(&mut self, ticket: Ticket) {
         self.host.files().file_drop(ticket as f64);
+    }
+
+    fn settle(&mut self, three: &mut Three) {
+        let roots = three.avatars.hosted();
+        if roots.is_empty() {
+            return;
+        }
+        self.show(three);
+        let avatars = self.host.avatars();
+        avatars.update();
+        for x in items(&avatars.moved(&roots)) {
+            let x = Array::from(&x);
+            self.land(three, x.get(0).as_f64().unwrap_or(0.0) as u32, None, &x.get(1), &x.get(2));
+        }
+    }
+
+    fn read_motions(&mut self, url: &str, name: Option<&str>) -> Ticket {
+        self.host.avatars().read_motions(url, name) as Ticket
+    }
+
+    fn motions(&mut self, ticket: Ticket) -> Option<Result<Vec<MotionClip>, String>> {
+        let got = self.host.avatars().motions_read(ticket as f64);
+        if let Some(m) = got.as_string() {
+            return Some(Err(m));
+        }
+        got.is_object().then(|| Ok(items(&got).map(|m| motion_of(&m)).collect()))
     }
 }

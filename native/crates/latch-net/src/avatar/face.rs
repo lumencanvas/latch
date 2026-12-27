@@ -352,11 +352,8 @@ impl Node for AvatarFace {
             }
             writes.push((name, v));
         }
-        if let Some(manager) = three.avatars.of(&handle(root)).and_then(|a| a.vrm.expressions.as_mut()) {
-            for (name, w) in &writes {
-                // the sink's clamp, then the manager's
-                manager.set_value(name, js_max(0.0, js_min(1.0, *w)));
-            }
+        for (name, w) in &writes {
+            three.avatars.express(root, name, *w);
         }
         // Head: Face Mesh gives degrees; a reflection turns and tilts the other way.
         let s = if mirror { -1.0 } else { 1.0 };
@@ -364,7 +361,7 @@ impl Node for AvatarFace {
         st.yaw = ease(st.yaw, s * angle("yaw") * DEG * turn, smoothing, dt);
         st.pitch = ease(st.pitch, (if flip { -1.0 } else { 1.0 }) * angle("pitch") * DEG * turn, smoothing, dt);
         st.roll = ease(st.roll, s * angle("roll") * DEG * turn, smoothing, dt);
-        let bones = &three.avatars.of(&handle(root)).expect("checked above").vrm.humanoid.normalized;
+        let bones = &three.avatars.of(&handle(root)).expect("checked above").bones;
         let chain: Vec<u32> = ["neck", "head"].iter().filter_map(|n| bones.get(n).copied()).collect();
         if !chain.is_empty() {
             three.pose_begin(&node, &chain);

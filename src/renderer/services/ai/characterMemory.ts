@@ -173,6 +173,18 @@ export function memoryAlive(h: MemoryHandle): boolean {
   return !h.closed && !h.shared.dead
 }
 
+/**
+ * The memory `name` for a node that has `open`: the same one while it's still that memory, or it opened
+ * again (it was closed under the node by another's Forget, or the embedding model came or went, so
+ * recall by meaning follows it). '': none any more. A node asks each frame.
+ */
+export function holdMemory(open: MemoryHandle | null, name: string): MemoryHandle | null {
+  const meaning = Boolean(name) && meaningReady()
+  if (open && memoryAlive(open) && open.name === name && open.meaning === meaning) return open
+  if (open) closeMemory(open)
+  return name ? openMemory(name, meaning) : null
+}
+
 /** Whether another tab has the memory, so this one keeps and recalls nothing. */
 export function memoryBusy(h: MemoryHandle): boolean {
   return h.shared.busy

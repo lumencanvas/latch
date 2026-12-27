@@ -23,8 +23,6 @@ url = "2"
 hackbuild-character.workspace = true
 # Alive's springs, samplers and seeded random numbers: his crate, as @hackbuild/organic.
 hackbuild-organic.workspace = true
-hackbuild-retarget.workspace = true
-hackbuild-rig.workspace = true
 serde_json = { workspace = true, optional = true }
 rumqttc = { version = "0.25", default-features = false, features = ["websocket", "use-rustls-no-provider"], optional = true }
 # HTTP Request's direct URLs.
@@ -62,6 +60,9 @@ xcap = { version = "0.11", optional = true }
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 spark-lib = { git = "https://github.com/sparkjsdev/spark", rev = "ffe210dc0a45d0515a06c9235878108112827d61" }
 anyhow = "1"
+# Motion's BVH files: his crate, as the app's wasm. A page reads its own.
+hackbuild-retarget.workspace = true
+hackbuild-rig.workspace = true
 
 # Cameras (`camera`): AVFoundation on macOS, frames asked for as BGRA (no decoding).
 [target.'cfg(target_os = "macos")'.dependencies]

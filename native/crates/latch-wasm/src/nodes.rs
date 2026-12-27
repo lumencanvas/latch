@@ -1,69 +1,15 @@
-//! Which nodes run in Rust in the browser. Every ported node this build links can; [`ON_THE_PAGE`]
-//! lists those whose calls to their host the page doesn't answer yet ([`crate::page_net`]), and
-//! the app runs those types itself, as foreign nodes, as it does a custom one.
+//! Which nodes run in Rust in the browser: every ported one. The page answers all they ask of their
+//! host ([`crate::page_net`]); any other type (a custom node, or one the app was told to run itself) is
+//! the page's own, a foreign node here.
 //!
-//! A type leaves the list once its stories, run on its Rust executor behind the page's host, record
-//! what the TypeScript one's did (`tests/helpers/coreNode.ts`), and the whole-flow recordings that
-//! hold it still replay (docs/agents/plans/RUST_CORE_EVERYWHERE_2026-12-25.md §5).
+//! What shows that a type is ready for the page: its stories, run on its Rust executor behind the
+//! page's host, record what the TypeScript one's did (`tests/helpers/coreNode.ts`), and the whole-flow
+//! recordings that hold it replay (docs/agents/plans/RUST_CORE_EVERYWHERE_2026-12-25.md §5).
 
 use latch_core::registry::{Ported, Registry};
 
-/// Ported nodes still run by the app's TypeScript here, by what they wait for.
-const ON_THE_PAGE: &[&[&str]] = &[
-    // 3d
-    &[
-        "ambient-light-3d",
-        "box-3d",
-        "camera-3d",
-        "clip-player",
-        "collide-3d",
-        "cylinder-3d",
-        "depth-mesh-3d",
-        "directional-light-3d",
-        "environment-3d",
-        "gltf-loader",
-        "gpu-particles",
-        "group-3d",
-        "heightfield-3d",
-        "instances-3d",
-        "lathe-3d",
-        "line-3d",
-        "material-3d",
-        "particles-3d",
-        "physics-body",
-        "physics-world",
-        "pick-3d",
-        "plane-3d",
-        "point-light-3d",
-        "point-stream-3d",
-        "points-3d",
-        "render-3d",
-        "scene-3d",
-        "sphere-3d",
-        "splat-3d",
-        "spot-light-3d",
-        "text-3d",
-        "torus-3d",
-        "transform-3d",
-    ],
-    // characters (what drives an avatar reads the Avatar node's own, so they move together)
-    &[
-        "avatar",
-        "avatar-face",
-        "avatar-motion",
-        "avatar-pose",
-        "avatar-presence",
-        "character-chat",
-        "lip-sync",
-        "look-at",
-        "reach",
-    ],
-    // inputs
-    &["xr-input"],
-];
-
 /// Every ported node in this build.
-fn linked() -> impl Iterator<Item = &'static Ported> {
+pub fn native() -> impl Iterator<Item = &'static Ported> {
     latch_nodes_pure::ported()
         .chain(latch_net::ported())
         .chain(latch_gfx::ported())
@@ -73,29 +19,15 @@ fn linked() -> impl Iterator<Item = &'static Ported> {
         .chain(latch_intl::ported())
 }
 
-/// The nodes the browser's core runs itself.
-pub fn native() -> impl Iterator<Item = &'static Ported> {
-    linked().filter(|p| !ON_THE_PAGE.iter().any(|ids| ids.contains(&p.id)))
-}
-
 pub fn registry() -> Registry {
     let mut r = Registry::new();
     r.add_ported(native());
     r
 }
 
-/// Every linked node, for running one alone ([`crate::runner`]): how a node still on the list is
-/// tried.
-pub fn all() -> Registry {
-    let mut r = Registry::new();
-    r.add_ported(linked());
-    r
-}
-
 #[cfg(test)]
 mod tests {
     use latch_core::registry::Parity;
-    use std::collections::HashSet;
     use std::path::Path;
 
     /// `file` in `native/` holds `text`, or is written with it (`LATCH_WRITE_BROWSER_TYPES=1`).
@@ -122,7 +54,7 @@ mod tests {
     /// `native/parity.json` is each inexact node's tolerance, for `scripts/compare-vectors.mjs`.
     #[test]
     fn parity_json_holds_the_inexact_nodes_tolerances() {
-        let mut lines: Vec<String> = super::linked()
+        let mut lines: Vec<String> = super::native()
             .filter_map(|p| match p.parity {
                 Parity::Exact => None,
                 Parity::Ulps(n) => Some(format!("  \"{}\": {{ \"ulps\": {n} }}", p.id)),
@@ -131,15 +63,5 @@ mod tests {
             .collect();
         lines.sort_unstable();
         holds("parity.json", &format!("{{\n{}\n}}\n", lines.join(",\n")));
-    }
-
-    #[test]
-    fn the_list_of_what_the_page_runs_names_linked_nodes_once() {
-        let linked: HashSet<&str> = super::linked().map(|p| p.id).collect();
-        let mut seen = HashSet::new();
-        for id in super::ON_THE_PAGE.iter().flat_map(|ids| ids.iter()) {
-            assert!(linked.contains(id), "{id} isn't a node of this build");
-            assert!(seen.insert(id), "{id} is listed twice");
-        }
     }
 }

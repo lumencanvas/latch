@@ -121,7 +121,7 @@ impl NodeRunner {
         log_panics();
         NodeRunner {
             nodes: HashMap::new(),
-            registry: nodes::all(),
+            registry: nodes::registry(),
             shared: SharedState::new(),
             net: PageNet::new(&host),
             clock: page_clock(zone.as_deref(), locale),
@@ -221,6 +221,9 @@ impl NodeRunner {
     #[wasm_bindgen(js_name = endFrame)]
     pub fn end_frame(&mut self) {
         self.shared.end_frame();
+        if let Some(page) = self.net.scene_host() {
+            page.settle(self.shared.get::<Three>());
+        }
     }
 
     /// Stop, `now` ms into the run: every node's state disposed and forgotten, what they share too.

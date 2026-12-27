@@ -134,7 +134,7 @@ fn rest_stance(three: &Three, mw: &mut Matrices, bones: &[u32], names: &[&str], 
 
 /// `setup(lib, avatar, seed)`.
 fn setup(three: &mut Three, root: u32, seed: &str) -> Option<Rig> {
-    let bones = three.avatars.of(&latch_core::three::handle(root))?.vrm.humanoid.normalized.clone();
+    let bones = three.avatars.of(&latch_core::three::handle(root))?.bones.clone();
     let b = |n: &str| bones.get(n).copied();
     let present: Vec<&str> = ARMS.iter().copied().filter(|n| b(n).is_some()).collect();
     let arm_bones: Vec<u32> = present.iter().filter_map(|n| b(n)).collect();
@@ -294,13 +294,8 @@ impl Node for Alive {
             st.mood = mood_key;
         }
         st.face.update(dt, None, &mut sink);
-        let manager = three.avatars.of(&latch_core::three::handle(root)).and_then(|a| a.vrm.expressions.as_mut());
-        if let Some(m) = manager {
-            for (name, w) in &writes {
-                m.set_value(name, js_max(0.0, js_min(1.0, *w)));
-            }
-        }
-        for (name, _) in writes {
+        for (name, w) in writes {
+            three.avatars.express(root, &name, w);
             if !written.contains(&name) {
                 written.push(name);
             }

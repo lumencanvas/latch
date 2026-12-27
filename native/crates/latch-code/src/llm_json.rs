@@ -12,8 +12,8 @@ use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_net::chat::engines::{ChatRequest, Engine, engine_of, engine_state, start_on_engine};
 use latch_net::chat::runs::Status;
 use latch_net::chat::webllm::WebLlm;
-use latch_value::Value;
 use latch_value::number::js_trim;
+use latch_value::{Map, Value};
 
 use crate::engine::structured::Shape;
 
@@ -83,8 +83,19 @@ impl Node for LlmJson {
                         self.error = why;
                     }
                 } else {
+                    let mut request = Map::new();
+                    request.insert("model".into(), Value::Str(ctx.str("model", "")));
+                    request.insert("prompt".into(), Value::Str(prompt));
+                    let system = ctx.wired_or_typed("system", "");
+                    if !system.is_empty() {
+                        request.insert("system".into(), Value::Str(system));
+                    }
+                    request.insert("maxTokens".into(), Value::Num(ctx.num("maxTokens", 256.0).floor()));
+                    request.insert("temperature".into(), Value::Num(ctx.num("temperature", 0.3)));
+                    request.insert("schema".into(), shape.schema.clone());
                     let node = ctx.node_id;
-                    started = Some(ctx.shared::<WebLlm>().start(node));
+                    let (service, net, _) = ctx.shared_net::<WebLlm>();
+                    started = Some(service.start(node, net, &Value::object(request)));
                 }
             }
         }
@@ -94,7 +105,8 @@ impl Node for LlmJson {
         let reply = match engine {
             Engine::Gpu => started.unwrap_or_else(|| {
                 let node = ctx.node_id;
-                ctx.shared::<WebLlm>().state(node)
+                let (service, net, _) = ctx.shared_net::<WebLlm>();
+                service.state(node, net)
             }),
             _ => engine_state(ctx, engine),
         };

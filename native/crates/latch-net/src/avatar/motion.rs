@@ -1,12 +1,11 @@
 //! Motion (`avatar-motion`, registry/characters/avatar-motion/node.ts): motion played on an
-//! avatar's normalized skeleton. A BVH from a URL or the library goes through his retarget crate
-//! (`@hackbuild/retarget`'s wasm is built from it): parsed, its rest found, mapped onto the humanoid
-//! and settled on the floor. Each frame writes it onto the bones, crossfading on a clip change,
-//! with a gesture played once over it.
+//! avatar's normalized skeleton, from a file (a URL, the library's) or the avatar's own clips. Each
+//! frame writes it onto the bones, crossfading on a clip change, with a gesture played once over it.
 //!
-//! Natively only BVH: VMD (its Shift-JIS names), VRMA, FBX and glTF clips (an avatar's own among
-//! them) say they aren't loaded natively yet.
+//! A page reads the files (`SceneHost::read_motions`); [`super::motion_files`] reads BVH where there
+//! is none.
 
+use latch_core::host::MotionClip;
 use latch_core::net::{Fetched, Net, Request, Ticket};
 use latch_core::registry::{Parity, Ported};
 use latch_core::shared::Shared;
@@ -16,13 +15,8 @@ use latch_core::three::vrm::{Release, quat_slerp, slerp_flat};
 use latch_core::three::{Three, handle, id_of};
 use latch_core::{Ctx, Node, NodeError, Outputs};
 use latch_value::Value;
-use latch_value::jsstr::{text_decode, to_lower};
-use latch_value::number::{is_js_space, js_max, js_min, js_round, js_trim, number_to_string, to_fixed};
-use retarget::floor::settle_on_floor;
-use retarget::rest_frame::{rest_from_first_frame, rest_from_pose};
-use retarget::retarget::RetargetError;
-use retarget::{HumanoidMotion, Rig};
-use rig::bones::ALL;
+use latch_value::jsstr::to_lower;
+use latch_value::number::{js_max, js_min, js_round, js_trim, number_to_string, to_fixed};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -32,21 +26,11 @@ const NOT_IN_LIBRARY: &str = "the file isn't in this browser's library";
 /// `CACHE`: parsed files kept.
 const CACHE: usize = 8;
 
-/// A file's motion (`NamedMotion`).
-#[derive(Debug, Clone)]
-pub struct Named {
-    name: String,
-    times: Vec<f64>,
-    /// Per keyed humanoid bone, in `HUMAN_BONES` order: its name and `x y z w` per frame.
-    rotations: Vec<(&'static str, Vec<f64>)>,
-    /// The hips' offsets, `x y z` per frame.
-    hips: Option<Vec<f64>>,
-    duration: f64,
-}
-
-type Motions = Arc<Vec<Named>>;
+type Motions = Arc<Vec<MotionClip>>;
 
 enum FileJob {
+    /// The host reads it.
+    Hosts(Ticket),
     /// `fetch(url)`, and the name the format is told by.
     Fetch(Ticket, Option<String>),
     Done(Result<Motions, String>),
@@ -73,14 +57,20 @@ impl MotionFiles {
         }
         let n = self.next;
         self.next += 1;
-        let ticket = net.fetch_file(Request {
-            url: url.to_owned(),
-            method: Value::Undefined,
-            headers: Value::Undefined,
-            body: None,
-            timeout: Value::Undefined,
-        });
-        self.jobs.insert(n, FileJob::Fetch(ticket, name));
+        let job = match net.scene_host() {
+            Some(scene) => FileJob::Hosts(scene.read_motions(url, name.as_deref())),
+            None => FileJob::Fetch(
+                net.fetch_file(Request {
+                    url: url.to_owned(),
+                    method: Value::Undefined,
+                    headers: Value::Undefined,
+                    body: None,
+                    timeout: Value::Undefined,
+                }),
+                name,
+            ),
+        };
+        self.jobs.insert(n, job);
         self.map.push((key.to_owned(), n));
         while self.map.len() > CACHE {
             self.map.remove(0);
@@ -92,20 +82,28 @@ impl MotionFiles {
     fn pump(&mut self, net: &mut dyn Net) {
         let mut failed = Vec::new();
         for (&n, job) in &mut self.jobs {
-            let FileJob::Fetch(t, name) = job else { continue };
-            let Some(f) = net.fetched(*t) else { continue };
-            let result = match f {
-                Fetched::Response { status, body, .. } if (200.0..300.0).contains(&status) => {
-                    load_motions(&body, name.as_deref()).map(Arc::new)
+            let result = match job {
+                FileJob::Done(_) => continue,
+                FileJob::Hosts(t) => {
+                    let Some(r) = net.scene_host().and_then(|scene| scene.motions(*t)) else { continue };
+                    r
                 }
-                Fetched::Response { status, .. } => Err(format!("the file didn't load ({})", number_to_string(status))),
-                Fetched::Failed(m) => Err(m),
-                Fetched::TimedOut => Err("The operation was aborted.".into()),
+                FileJob::Fetch(t, name) => match net.fetched(*t) {
+                    None => continue,
+                    Some(Fetched::Response { status, body, .. }) if (200.0..300.0).contains(&status) => {
+                        read(&body, name.as_deref())
+                    }
+                    Some(Fetched::Response { status, .. }) => {
+                        Err(format!("the file didn't load ({})", number_to_string(status)))
+                    }
+                    Some(Fetched::Failed(m)) => Err(m),
+                    Some(Fetched::TimedOut) => Err("The operation was aborted.".into()),
+                },
             };
             if result.is_err() {
                 failed.push(n);
             }
-            *job = FileJob::Done(result);
+            *job = FileJob::Done(result.map(Arc::new));
         }
         self.map.retain(|(_, n)| !failed.contains(n));
     }
@@ -113,114 +111,17 @@ impl MotionFiles {
     fn result(&self, n: u64) -> Option<&Result<Motions, String>> {
         match self.jobs.get(&n)? {
             FileJob::Done(r) => Some(r),
-            FileJob::Fetch(..) => None,
+            FileJob::Hosts(_) | FileJob::Fetch(..) => None,
         }
     }
 }
 
-/// `motionFormat(bytes, name)`.
-fn motion_format(bytes: &[u8], name: Option<&str>) -> &'static str {
-    let head = text_decode(&bytes[..bytes.len().min(32)]);
-    if head.trim_start_matches(is_js_space).starts_with("HIERARCHY") {
-        return "bvh";
-    }
-    if head.starts_with("Vocaloid Motion Data") {
-        return "vmd";
-    }
-    let f = crate::avatar::sniff(bytes, name.unwrap_or(""));
-    if f != "unknown" {
-        return f;
-    }
-    let ext = |e: &str| name.is_some_and(|n| to_lower(n).ends_with(e));
-    if ext(".bvh") {
-        return "bvh";
-    }
-    if ext(".vmd") {
-        return "vmd";
-    }
-    "unknown"
-}
-
-/// `stem(name)`: the file's name without its folders and its extension, or `Motion`.
-fn stem(name: Option<&str>) -> String {
-    let Some(n) = name else { return "Motion".into() };
-    // `/^.*[\\/]/`: `.` stops at a line break.
-    let line = n.find(['\n', '\r', '\u{2028}', '\u{2029}']).unwrap_or(n.len());
-    let n = match n[..line].rfind(['\\', '/']) {
-        Some(i) => &n[i + 1..],
-        None => n,
-    };
-    // `/\.[^.]+$/`.
-    let n = match n.rfind('.') {
-        Some(i) if i + 1 < n.len() => &n[..i],
-        _ => n,
-    };
-    if n.is_empty() { "Motion".into() } else { n.to_owned() }
-}
-
-/// The binding's `err(e)`: what `new RetargetRig` throws.
-fn rig_error(e: RetargetError) -> String {
-    match e {
-        RetargetError::Missing(b) => {
-            let names: Vec<&str> = b.iter().map(|x| x.name()).collect();
-            format!("missing humanoid bones: {}", names.join(", "))
-        }
-        RetargetError::NoRestFrame => "rest pose needs the hips, the head and both arms".into(),
-        RetargetError::NotOrdered => "joints must list parents before children".into(),
-    }
-}
-
-/// `named(motion, name)`, as `fromWasmMotion` hands the motion over.
-fn named(m: &HumanoidMotion, name: String) -> Named {
-    let frames = m.times.len();
-    let rotations = ALL
-        .iter()
-        .filter(|&&b| m.has(b))
-        .map(|&b| {
-            let r = (0..frames)
-                .flat_map(|f| {
-                    let q = m.rotation(b, f);
-                    [q.x, q.y, q.z, q.w]
-                })
-                .collect();
-            (b.name(), r)
-        })
-        .collect();
-    let hips =
-        m.hips.as_ref().map(|h| h.iter().flat_map(|v| [v.x, v.y, v.z]).collect::<Vec<f64>>()).filter(|h| !h.is_empty());
-    let duration = if frames > 1 { m.times[frames - 1] - m.times[0] } else { 0.0 };
-    Named { name, times: m.times.clone(), rotations, hips, duration }
-}
-
-/// `loadMotions(buffer, name)`.
-fn load_motions(bytes: &[u8], name: Option<&str>) -> Result<Vec<Named>, String> {
-    match motion_format(bytes, name) {
-        "bvh" => {
-            let (skel, clip) = retarget::bvh::parse_bvh(&text_decode(bytes)).map_err(|e| e.0)?;
-            // `restForRetarget`: the first frame as the rest, a rest built from the clip, or the file's.
-            let (skel, clip) = match rest_from_first_frame(&skel, &clip) {
-                Some(r) => r,
-                None => match rest_from_pose(&skel, &clip) {
-                    Some(built) => (built, clip),
-                    None => (skel, clip),
-                },
-            };
-            let rig = Rig::new(skel, None).map_err(rig_error)?;
-            let mut m = rig.to_humanoid(&clip);
-            m.start_at_origin();
-            settle_on_floor(&mut m);
-            Ok(vec![named(&m, stem(name))])
-        }
-        "vmd" => Err("VMD motions aren't loaded natively yet".into()),
-        "vrma" => Err("VRMA motions aren't loaded natively yet".into()),
-        "fbx" => Err("FBX motions aren't loaded natively yet".into()),
-        "glb" | "gltf" | "vrm" => match crate::avatar::gltf_json(bytes).map(|j| j.get("animations").cloned()) {
-            Some(Some(Value::Array(a))) if !a.is_empty() => Err("glTF motions aren't loaded natively yet".into()),
-            Some(_) => Err("the file has no animations".into()),
-            None => Err("glTF motions aren't loaded natively yet".into()),
-        },
-        _ => Err("not a motion file (BVH, VMD, VRMA, FBX or GLB)".into()),
-    }
+/// `loadMotions(buffer, name)`, where the host doesn't read them.
+#[cfg(not(target_arch = "wasm32"))]
+use super::motion_files::read;
+#[cfg(target_arch = "wasm32")]
+fn read(_: &[u8], _: Option<&str>) -> Result<Vec<MotionClip>, String> {
+    Err("a page reads its own motion files".into())
 }
 
 /// `frameAt(times, t)`: the two frames around `t` (clamped) and how far between them.
@@ -273,13 +174,13 @@ fn digits_value(s: &str) -> f64 {
     s.parse::<f64>().unwrap_or(f64::NAN)
 }
 
-fn by_name(motions: &[Named], s: &str) -> Option<usize> {
+fn by_name(motions: &[MotionClip], s: &str) -> Option<usize> {
     let s = to_lower(s);
     motions.iter().position(|m| to_lower(&m.name) == s)
 }
 
 /// `pickMotion(motions, which)`: by name (any case) or number from 0; anything else is the first.
-fn pick_motion(motions: &[Named], which: &Value) -> Option<usize> {
+fn pick_motion(motions: &[MotionClip], which: &Value) -> Option<usize> {
     if motions.is_empty() {
         return None;
     }
@@ -303,7 +204,7 @@ fn pick_motion(motions: &[Named], which: &Value) -> Option<usize> {
 }
 
 /// `findMotion(motions, which)`: by name or number; none for anything it doesn't have.
-fn find_motion(motions: &[Named], which: &Value) -> Option<usize> {
+fn find_motion(motions: &[MotionClip], which: &Value) -> Option<usize> {
     let at = |i: f64| (i >= 0.0 && i < motions.len() as f64).then_some(i as usize);
     if let Value::Num(n) = which
         && n.is_finite()
@@ -446,7 +347,7 @@ fn set_quat(three: &mut Three, id: u32, q: Quat) {
 
 fn hips_of(three: &mut Three, root: Option<u32>) -> Option<u32> {
     let a = three.avatars.of(&handle(root?))?;
-    a.vrm.humanoid.normalized.get("hips").copied()
+    a.bones.get("hips").copied()
 }
 
 /// `restore(st)`: touched bones back to rest (identity, as normalized bones rest), the hips back
@@ -481,11 +382,11 @@ fn frame_quat(arr: &[f64], i0: usize, i1: usize, a: f64) -> Quat {
 }
 
 /// `pose(st, avatar, m, travel)`: one frame of motion `m` on the bones, and the hips' travel.
-fn pose(three: &mut Three, st: &mut St, bones: &HashMap<&'static str, u32>, m: &Named, travel: bool) {
+fn pose(three: &mut Three, st: &mut St, bones: &HashMap<&'static str, u32>, m: &MotionClip, travel: bool) {
     let (i0, i1, a) = frame_at(&m.times, st.t);
     let k = st.fade.as_ref().map_or(1.0, |f| js_min(1.0, f.t / js_max(1e-6, f.length)));
     for (name, arr) in &m.rotations {
-        let Some(&b) = bones.get(name) else { continue };
+        let Some(&b) = bones.get(name.as_str()) else { continue };
         let mut q = frame_quat(arr, i0, i1, a);
         let from = st.fade.as_ref().and_then(|f| f.from.iter().find(|(x, _)| *x == b)).map(|&(_, q)| q);
         if let Some(from) = from
@@ -521,7 +422,7 @@ fn pose_gesture(three: &mut Three, st: &mut St, bones: &HashMap<&'static str, u3
     let (i0, i1, a) = frame_at(&m.times, g.t);
     let motions = Arc::clone(&st.motions);
     for (name, arr) in &motions[g.motion].rotations {
-        let Some(&b) = bones.get(name) else { continue };
+        let Some(&b) = bones.get(name.as_str()) else { continue };
         let target = frame_quat(arr, i0, i1, a);
         let q = if k < 1.0 {
             let from = g.from.iter().find(|(x, _)| *x == b).map_or_else(|| quat(three, b), |&(_, q)| q);
@@ -742,7 +643,7 @@ impl Node for Motion {
             }
             let travel = ctx.bool("travel", false);
             let three = ctx.shared::<Three>();
-            let bones = three.avatars.of(&handle(root)).map(|a| a.vrm.humanoid.normalized.clone()).unwrap_or_default();
+            let bones = three.avatars.of(&handle(root)).map(|a| a.bones.clone()).unwrap_or_default();
             pose(three, &mut st, &bones, clip, travel);
             if let Some(g) = st.gesture.take() {
                 let gm = &motions[g.motion];
@@ -797,15 +698,6 @@ pub const NODES: &[Ported] = &[Ported::new::<Motion>("avatar-motion").parity(Par
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn stems_are_the_names_without_folders_or_extensions() {
-        assert_eq!(stem(Some("/a/b/wave.bvh")), "wave");
-        assert_eq!(stem(Some("C:\\x\\run.final.bvh")), "run.final");
-        assert_eq!(stem(Some("dot.")), "dot.");
-        assert_eq!(stem(Some(".bvh")), "Motion");
-        assert_eq!(stem(None), "Motion");
-    }
 
     #[test]
     fn steps_loop_and_hold_as_the_app_does() {

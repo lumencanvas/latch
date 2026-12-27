@@ -3,18 +3,19 @@
 //! the Rust the app's wasm core is built from. The card's persona and lorebook make the system
 //! prompt; replies run on the LLM node's engines ([`super::engines`]).
 //!
-//! Remember (the app's per-character memory, in IndexedDB with an embedding model) isn't native
-//! yet: with it on, the node says so and chats without it.
+//! Remember is the host's ([`MemoryHost`]): a page keeps each character's memory in IndexedDB. Where
+//! there is none (natively, so far), the node says so and chats without it.
 
 use super::engines::{ChatRequest, Engine, engine_of, engine_state, start_on_engine};
 use super::lore::{self, Entry, active_lore, fill_macros};
 use super::runs::{ChatRuns, GenState, Status};
 use super::webllm::WebLlm;
-use latch_core::net::{Fetched, Request, Ticket};
+use latch_core::host::MemoryHost;
+use latch_core::net::{Fetched, Net, Request, Ticket};
 use latch_core::registry::Ported;
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
 use latch_value::jsstr::{from_units, len, relative_index, units};
-use latch_value::number::{js_trim, number_to_string, to_number};
+use latch_value::number::{js_max, js_min, js_trim, number_to_string, to_number};
 use latch_value::regexp::RegExp;
 use latch_value::{Map, Value};
 
@@ -32,7 +33,15 @@ const MAX_SHORTEN: u32 = 3;
 /// The main instruction; a card's own system prompt replaces it, and can include it as
 /// {{original}}.
 const DEFAULT_MAIN: &str = "Write {{char}}'s next reply in a chat with {{user}}. Stay in character.";
-/// Remember on, natively.
+/// Characters per token, on the low side for English (about 4), so an estimate errs toward less
+/// history.
+const CHARS_PER_TOKEN: f64 = 3.5;
+/// Tokens a chat template adds around the messages.
+const TEMPLATE_TOKENS: f64 = 64.0;
+/// Shown while Remember can't keep or recall.
+const MEMORY_BUSY: &str =
+    "Remember is paused: this character's memory is open in another tab. Close it there, then send again.";
+/// Remember on, where the host keeps no memories.
 pub const NO_MEMORY: &str = "Remember isn't available natively yet: the character chats without it";
 
 /// `looksLikeUrl`: `/^(https?:|blob:|data:|\/)/`.
@@ -189,6 +198,19 @@ impl Role {
 struct Turn {
     role: Role,
     content: String,
+    /// What was sent for it, when that differs: with what the character remembered under it.
+    sent: Option<String>,
+}
+
+impl Turn {
+    fn new(role: Role, content: String) -> Turn {
+        Turn { role, content, sent: None }
+    }
+
+    /// `sent ?? content`.
+    fn as_sent(&self) -> &str {
+        self.sent.as_deref().unwrap_or(&self.content)
+    }
 }
 
 /// `turnsToSend(history, budget)`: the newest turns that fit in `budget` characters (the last
@@ -197,11 +219,11 @@ fn turns_to_send(history: &[Turn], budget: f64) -> Vec<Turn> {
     let mut kept: Vec<Turn> = Vec::new();
     let mut used = 0.0;
     for t in history.iter().rev() {
-        let n = len(&t.content) as f64;
+        let n = len(t.as_sent()) as f64;
         if !kept.is_empty() && used + n > budget {
             break;
         }
-        kept.insert(0, t.clone());
+        kept.insert(0, Turn::new(t.role, t.as_sent().to_owned()));
         used += n;
     }
     while kept.first().is_some_and(|t| t.role != Role::User) {
@@ -215,6 +237,20 @@ fn turns_to_send(history: &[Turn], budget: f64) -> Vec<Turn> {
         }
     }
     out
+}
+
+/// `estimateTokens(text)`: tokens in it, on the high side.
+fn estimate_tokens(text: &str) -> f64 {
+    let all = len(text) as f64;
+    let other = units(text).iter().filter(|u| **u > 127).count() as f64;
+    ((all - other) / CHARS_PER_TOKEN + other).ceil()
+}
+
+/// `historyRoom(context, system, maxTokens)`: the characters of the conversation that fit in a model
+/// of `context` tokens after the system prompt and room for the reply.
+fn history_room(context: f64, system: &str, max_tokens: f64) -> f64 {
+    let tokens = context - max_tokens - estimate_tokens(system) - TEMPLATE_TOKENS;
+    js_max(0.0, js_min(HISTORY_CHARS, (tokens * CHARS_PER_TOKEN).floor()))
 }
 
 /// `loreScanText(history, depth)`: the last turns, the new message among them.
@@ -263,6 +299,7 @@ struct Ask {
     system: String,
     max_tokens: f64,
     temperature: f64,
+    model: String,
 }
 
 #[derive(Default)]
@@ -291,14 +328,31 @@ pub struct CharacterChat {
     /// A generation this run started on this GPU, as the starting executor reads it: its WebGPU
     /// check comes back only after the executor returns.
     started_now: Option<GenState>,
+    /// The node's id, for letting go of what it holds.
+    node: String,
+    /// The host has this character's memory open for the node.
+    holding: bool,
+    /// What the person said for the reply being written.
+    said: String,
+    /// What it remembers for the request is being looked up; the request goes once that's here.
+    recalling: Option<Ticket>,
+    recall_landed: bool,
+    recalled: Vec<String>,
+}
+
+/// The host's memories, where it keeps any.
+fn memories<'c>(ctx: &'c mut Ctx<'_>) -> Option<&'c mut dyn MemoryHost> {
+    ctx.net()?.memory_host()
 }
 
 impl CharacterChat {
     /// `restart(st, user)`: the greeting, filled with today's names, is the reply again.
-    fn restart(&mut self, user: &str) {
+    fn restart(&mut self, ctx: &mut Ctx<'_>, user: &str) {
         self.history.clear();
         self.pending = false;
         self.request = None;
+        self.drop_recall(ctx);
+        self.recalled.clear();
         self.run_error.clear();
         self.user = user.to_owned();
         self.greeting = match &self.card {
@@ -307,6 +361,63 @@ impl CharacterChat {
         };
         self.reply = self.greeting.clone();
         self.announce = !self.greeting.is_empty();
+    }
+
+    /// A recall under way isn't waited for any more.
+    fn drop_recall(&mut self, ctx: &mut Ctx<'_>) {
+        self.recall_landed = false;
+        if let Some(ticket) = self.recalling.take()
+            && let Some(m) = memories(ctx)
+        {
+            m.unrecall(ticket);
+        }
+    }
+
+    /// What the character remembers, if that's here by now: it goes under the message, and the request
+    /// can go.
+    fn land_recall(&mut self, ctx: &mut Ctx<'_>) {
+        let Some(ticket) = self.recalling else { return };
+        let Some(answer) = memories(ctx).and_then(|m| m.recalled(ticket)) else { return };
+        self.recalling = None;
+        self.recall_landed = true;
+        let Some(r) = answer else { return };
+        if let Some(turn) = self.history.last_mut() {
+            turn.sent = Some(r.sent);
+        }
+        self.recalled = r.lines;
+        if let Some(request) = &mut self.request {
+            request.system = format!("{}\n\n{}", request.system, r.note);
+        }
+    }
+
+    /// This character's memory, per node and card, open while Remember is on and the node is in a flow.
+    /// Whether Remember is wanted.
+    fn hold_memory(&mut self, ctx: &mut Ctx<'_>) -> bool {
+        let forget = ctx.trig("forget");
+        let remember = matches!(ctx.control("remember"), Value::Bool(true));
+        let place = ctx.place();
+        let of = self.card.as_ref().map(|c| c.text.name.as_str()).zip(place);
+        let node = ctx.node_id;
+        if let Some(m) = memories(ctx) {
+            if forget && let Some((character, place)) = of {
+                m.forget(node, place, character);
+            }
+            match of.filter(|_| remember) {
+                Some((character, place)) => {
+                    m.hold(node, place, character);
+                    self.holding = true;
+                }
+                None if self.holding => {
+                    m.let_go(node);
+                    self.holding = false;
+                }
+                None => {}
+            }
+        }
+        if forget {
+            self.recalled.clear();
+        }
+        remember && of.is_some()
     }
 
     /// The load's next steps, as its awaits would have taken it before the frame: an asset's
@@ -325,7 +436,7 @@ impl CharacterChat {
                 }
                 Some(Some(url)) if !url.is_empty() => step = Load::Fetching(net.fetch(request(url))),
                 Some(_) => {
-                    self.loaded(Err("the file isn't in this browser's library".into()), &user);
+                    self.loaded(ctx, Err("the file isn't in this browser's library".into()), &user);
                     return;
                 }
             }
@@ -355,11 +466,11 @@ impl CharacterChat {
                 Some(Fetched::TimedOut) => Err("timed out".into()),
             },
         };
-        self.loaded(result, &user);
+        self.loaded(ctx, result, &user);
     }
 
     /// The card's bytes, or why there are none: the card, read, or the error it shows.
-    fn loaded(&mut self, result: Result<Vec<u8>, String>, user: &str) {
+    fn loaded(&mut self, ctx: &mut Ctx<'_>, result: Result<Vec<u8>, String>, user: &str) {
         let card = result.and_then(|bytes| {
             // `core.upgrade(core.read(bytes).card)`.
             let json = hackbuild_character::ops::upgrade(&bytes)?;
@@ -376,7 +487,7 @@ impl CharacterChat {
                     _ => Map::new(),
                 };
                 self.card = Some(Card { text: card_text(&data), book: clean_book(data.get("character_book")) });
-                self.restart(user);
+                self.restart(ctx, user);
             }
             Err(e) => self.error = format!("Couldn't read the character card: {e}"),
         }
@@ -384,7 +495,8 @@ impl CharacterChat {
 
     fn stop_run(ctx: &mut Ctx<'_>) {
         let node = ctx.node_id;
-        ctx.shared::<WebLlm>().interrupt(node);
+        let (service, net, _) = ctx.shared_net::<WebLlm>();
+        service.interrupt(node, net);
         let (runs, net, _) = ctx.shared_net::<ChatRuns>();
         if let Some(net) = net {
             runs.stop(node, net);
@@ -396,7 +508,8 @@ impl CharacterChat {
             Engine::Gpu if self.started_now.is_some() => self.started_now.clone().unwrap(),
             Engine::Gpu => {
                 let node = ctx.node_id;
-                ctx.shared::<WebLlm>().state(node)
+                let (service, net, _) = ctx.shared_net::<WebLlm>();
+                service.state(node, net)
             }
             _ => engine_state(ctx, engine),
         }
@@ -406,17 +519,15 @@ impl CharacterChat {
     fn ask(&mut self, ctx: &mut Ctx<'_>, engine: Engine, budget: Option<f64>) {
         let Some(r) = &self.request else { return };
         let Some(last) = self.history.last().filter(|t| t.role == Role::User) else { return };
-        // On this GPU the app sends what fits its model's context beside the card; natively it
-        // finds no WebGPU before sending anything, so the conversation's room there is moot.
-        let turns = turns_to_send(&self.history, budget.unwrap_or(self.budget).min(HISTORY_CHARS));
+        // On this GPU the context is known: the card and room for the reply come first.
+        let context = match engine {
+            Engine::Gpu => ctx.net().and_then(|n| n.gpu_llm_context(&r.model)),
+            _ => None,
+        };
+        let room = context.map_or(HISTORY_CHARS, |c| history_room(c, &r.system, r.max_tokens));
+        let turns = turns_to_send(&self.history, js_min(budget.unwrap_or(self.budget), room));
         let chars: f64 = turns.iter().map(|t| len(&t.content) as f64).sum();
-        self.sent = (chars, chars - len(&last.content) as f64);
-        if engine == Engine::Gpu {
-            let node = ctx.node_id;
-            self.started_now = Some(ctx.shared::<WebLlm>().start(node));
-            self.pending = true;
-            return;
-        }
+        self.sent = (chars, chars - len(last.as_sent()) as f64);
         let message = |role: &str, content: &str| {
             let mut m = Map::new();
             m.insert("role".into(), Value::from(role));
@@ -425,6 +536,19 @@ impl CharacterChat {
         };
         let mut messages = vec![message("system", &r.system)];
         messages.extend(turns.iter().map(|t| message(t.role.name(), &t.content)));
+        if engine == Engine::Gpu {
+            let mut request = Map::new();
+            request.insert("model".into(), Value::from(r.model.as_str()));
+            request.insert("prompt".into(), Value::from(last.content.as_str()));
+            request.insert("messages".into(), Value::array(messages));
+            request.insert("maxTokens".into(), Value::Num(r.max_tokens));
+            request.insert("temperature".into(), Value::Num(r.temperature));
+            let node = ctx.node_id;
+            let (service, net, _) = ctx.shared_net::<WebLlm>();
+            self.started_now = Some(service.start(node, net, &Value::object(request)));
+            self.pending = true;
+            return;
+        }
         let req = ChatRequest {
             prompt: last.content.clone(),
             system: None,
@@ -458,7 +582,13 @@ impl CharacterChat {
                 self.pending = false;
                 self.shortened = 0;
                 if !text.is_empty() {
-                    self.history.push(Turn { role: Role::Assistant, content: text.clone() });
+                    self.history.push(Turn::new(Role::Assistant, text.clone()));
+                    if self.holding && !self.said.is_empty() {
+                        let node = ctx.node_id;
+                        if let Some(m) = memories(ctx) {
+                            m.keep(node, &self.said, &text);
+                        }
+                    }
                     self.reply = text;
                     return true;
                 }
@@ -511,10 +641,12 @@ impl Node for CharacterChat {
         };
         if !self.started {
             self.started = true;
+            self.node = ctx.node_id.to_owned();
             self.user = user.clone();
             self.budget = HISTORY_CHARS;
         }
         self.pump(ctx);
+        self.land_recall(ctx);
         if source != self.source {
             Self::stop_run(ctx);
             self.source = source.clone();
@@ -523,7 +655,7 @@ impl Node for CharacterChat {
             self.loading = false;
             self.error.clear();
             self.budget = HISTORY_CHARS;
-            self.restart(&user);
+            self.restart(ctx, &user);
             if !source.is_empty() {
                 self.loading = true;
                 if let Some(net) = ctx.net() {
@@ -537,19 +669,17 @@ impl Node for CharacterChat {
             }
         }
 
-        // Remember: the app's memory is per node and card, while the node is in a flow.
-        ctx.trig("forget");
-        let remember =
-            matches!(ctx.control("remember"), Value::Bool(true)) && self.card.is_some() && ctx.place().is_some();
+        let remember = self.hold_memory(ctx);
 
         let mut done = std::mem::take(&mut self.announce);
         if ctx.trig("reset") {
             Self::stop_run(ctx);
-            self.restart(&user);
+            self.restart(ctx, &user);
             done = std::mem::take(&mut self.announce);
         }
         if ctx.trig("stop") {
             Self::stop_run(ctx);
+            self.drop_recall(ctx);
         }
         done |= self.settle(ctx, engine);
 
@@ -563,7 +693,8 @@ impl Node for CharacterChat {
                     Self::stop_run(ctx);
                     done |= self.settle(ctx, engine);
                 }
-                self.history.push(Turn { role: Role::User, content: message });
+                self.drop_recall(ctx);
+                self.history.push(Turn::new(Role::User, message.clone()));
                 let card = self.card.as_ref().expect("checked above");
                 let (depth, budget) = match &card.book {
                     Some(b) => (
@@ -589,15 +720,28 @@ impl Node for CharacterChat {
                     system,
                     max_tokens: ctx.num("maxTokens", 256.0).floor(),
                     temperature: ctx.num("temperature", 0.8),
+                    model: ctx.str("model", ""),
                 });
                 self.shortened = 0;
                 self.run_error.clear();
-                self.ask(ctx, engine, None);
+                self.said = message;
+                // What it remembers goes under the message, and the request goes once it's found.
+                let said: Vec<String> =
+                    self.history.iter().filter(|t| t.role == Role::User).map(|t| t.content.clone()).collect();
+                let node = ctx.node_id;
+                self.recalling = memories(ctx).and_then(|m| m.recall(node, &said));
+                if self.recalling.is_none() {
+                    self.ask(ctx, engine, None);
+                }
             }
+        }
+        if std::mem::take(&mut self.recall_landed) {
+            self.ask(ctx, engine, None);
         }
 
         let s = self.state(ctx, engine);
-        let writing = self.pending && matches!(s.status, Status::Loading | Status::Generating);
+        let writing =
+            self.recalling.is_some() || (self.pending && matches!(s.status, Status::Loading | Status::Generating));
         let name = self.card.as_ref().map(|c| c.text.name.clone()).unwrap_or_default();
         let text = if self.pending { clean_reply(&s.text, &name, &self.user) } else { self.reply.clone() };
         let turn = |role: &str, content: &str| {
@@ -612,7 +756,14 @@ impl Node for CharacterChat {
         }
         history.extend(self.history.iter().map(|t| turn(t.role.name(), &t.content)));
         let error = [&self.error, &self.run_error].into_iter().find(|e| !e.is_empty()).map(|e| Value::from(e.as_str()));
-        let error = error.unwrap_or(if remember { Value::from(NO_MEMORY) } else { Value::Null });
+        let error = error.unwrap_or_else(|| {
+            let node = ctx.node_id;
+            let why = match memories(ctx) {
+                None => Some(NO_MEMORY).filter(|_| remember),
+                Some(m) => Some(MEMORY_BUSY).filter(|_| self.holding && m.busy(node)),
+            };
+            why.map_or(Value::Null, Value::from)
+        });
         Ok(outputs([
             ("reply", Value::from(self.reply.as_str())),
             ("text", Value::Str(text)),
@@ -620,9 +771,20 @@ impl Node for CharacterChat {
             ("generating", Value::Bool(writing)),
             ("done", Value::Num(if done { 1.0 } else { 0.0 })),
             ("history", Value::array(history)),
-            ("recalled", Value::array(Vec::new())),
+            ("recalled", Value::array(self.recalled.iter().map(|l| Value::from(l.as_str())).collect())),
             ("_error", error),
         ]))
+    }
+
+    fn dispose(&mut self, net: &mut dyn Net) {
+        net.gpu_llm_interrupt(&self.node);
+        if let Some(m) = net.memory_host() {
+            if let Some(ticket) = self.recalling {
+                m.unrecall(ticket);
+            }
+            m.let_go(&self.node);
+        }
+        *self = CharacterChat::default();
     }
 }
 
@@ -633,7 +795,7 @@ mod tests {
     use super::*;
 
     fn turn(role: Role, content: &str) -> Turn {
-        Turn { role, content: content.into() }
+        Turn::new(role, content.into())
     }
 
     #[test]

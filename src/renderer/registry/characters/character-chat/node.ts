@@ -12,7 +12,7 @@ import { WEBLLM_MODELS, DEFAULT_WEBLLM_MODEL, ENGINE_CONTROL, ENDPOINT_CONTROL, 
 import { cleanReply, historyRoom, loreScanText, systemPrompt, turnsToSend, HISTORY_CHARS, LORE_CHARS, LORE_DEPTH, type CardText, type Turn } from './logic'
 import { placeOfNode } from '@/services/flowOfNode'
 import {
-  closeMemory, forgetMemory, keepExchange, meaningReady, memoryAlive, memoryBusy, memoryName, openMemory, recallFor, reopenMemory, type MemoryHandle,
+  closeMemory, forgetMemory, holdMemory, keepExchange, memoryBusy, memoryName, recallFor, reopenMemory, type MemoryHandle,
 } from '@/services/ai/characterMemory'
 import type { CharacterBook, CharacterCore } from '@hackbuild/character'
 
@@ -332,8 +332,7 @@ const executor = (ctx: ExecutionContext) => {
     if (source) void load(st, source, user)
   }
 
-  // This character's memory: per node and card, opened while Remember is on (again when the
-  // embedding model comes or goes, so recall by meaning follows it).
+  // This character's memory: per node and card, open while Remember is on.
   const place = st.card ? placeOfNode(ctx.nodeId) : null
   const memName = place && st.card ? memoryName(place.flowId, place.nodeId, st.card.text.name) : ''
   if (ctx.trig('forget')) {
@@ -342,14 +341,7 @@ const executor = (ctx: ExecutionContext) => {
     st.memory = null
     st.recalled = []
   }
-  const wantMemory = ctx.controls.get('remember') === true && memName ? memName : ''
-  const meaning = Boolean(wantMemory) && meaningReady()
-  // Closed under it (another node's Forget, or a node opening it by meaning): opened again.
-  if (st.memory && (!memoryAlive(st.memory) || st.memory.name !== wantMemory || st.memory.meaning !== meaning)) {
-    closeMemory(st.memory)
-    st.memory = null
-  }
-  if (wantMemory && !st.memory) st.memory = openMemory(wantMemory, meaning)
+  st.memory = holdMemory(st.memory, ctx.controls.get('remember') === true ? memName : '')
 
   const state = () => (engine === 'gpu' ? webLLMService.getState(ctx.nodeId) : engineState(ctx, engine))
   let done = st.announce

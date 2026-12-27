@@ -8,7 +8,7 @@ import { THREE } from '@/services/visual/ThreeRenderer'
 import { assetStorageManager } from '@/services/assets/AssetStorage'
 import { avatarOf, type AvatarHandle } from '@/services/visual/avatars'
 import type { Avatar } from '@hackbuild/avatar/three'
-import { loadMotions, type NamedMotion } from './motions'
+import { fetchMotions, type NamedMotion } from './motions'
 import { findMotion, frameAt, pickMotion, step } from './sample'
 
 /**
@@ -76,11 +76,7 @@ const CACHE = 8
 function motionsFrom(key: string, url: string, name?: string): Promise<NamedMotion[]> {
   const hit = cache.get(key)
   if (hit) return hit
-  const p = (async () => {
-    const res = await fetch(url)
-    if (!res.ok) throw new Error(`the file didn't load (${res.status})`)
-    return loadMotions(await res.arrayBuffer(), name)
-  })()
+  const p = fetchMotions(url, name)
   cache.set(key, p)
   p.catch(() => {
     if (cache.get(key) === p) cache.delete(key)

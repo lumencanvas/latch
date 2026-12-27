@@ -426,7 +426,7 @@ impl Node for AvatarPose {
             }
         }
         if let Some(lms) = lms {
-            let bones = three.avatars.of(&handle(root)).expect("checked above").vrm.humanoid.normalized.clone();
+            let bones = three.avatars.of(&handle(root)).expect("checked above").bones.clone();
             let mut rig = Rig { three, root, bones: &bones, touched: Vec::new() };
             solve_pose(&mut rig, &lms, mirror, &o);
             let moved = std::mem::take(&mut rig.touched);

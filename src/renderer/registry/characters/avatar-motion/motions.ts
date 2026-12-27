@@ -114,3 +114,9 @@ export async function loadMotions(buffer: ArrayBuffer, name?: string): Promise<N
   }
   throw new Error('not a motion file (BVH, VMD, VRMA, FBX or GLB)')
 }
+
+export async function fetchMotions(url: string, name?: string): Promise<NamedMotion[]> {
+  const res = await fetch(url)
+  if (!res.ok) throw new Error(`the file didn't load (${res.status})`)
+  return loadMotions(await res.arrayBuffer(), name)
+}

@@ -853,13 +853,38 @@ impl Vrm {
     }
 }
 
-/// A live avatar (`AvatarHandle`): its VRM and the seconds since the last frame its node gave.
+/// Where an avatar was loaded from: the URL fetched and the name it was told by (`handle.source`).
+pub type Source = Option<(String, Option<String>)>;
+
+/// A live avatar (`AvatarHandle`): what the nodes pose, whoever runs it.
 #[derive(Debug)]
 pub struct Avatar {
-    pub vrm: Vrm,
-    pub dt: f64,
-    /// Where it was loaded from: the URL fetched and the name it was told by (`handle.source`).
-    pub source: Option<(String, Option<String>)>,
+    /// Its root object.
+    pub root: u32,
+    /// The body-aligned skeleton every node poses: each humanoid bone it has.
+    pub bones: HashMap<&'static str, u32>,
+    pub source: Source,
+    body: Body,
+}
+
+/// What runs an avatar.
+#[derive(Debug)]
+enum Body {
+    /// Here, with the seconds since the last frame its node gave.
+    Ours(Box<Vrm>, f64),
+    /// The host (a page's three-vrm): what the nodes say to it is in [`Avatars::cues`].
+    Hosts,
+}
+
+/// What a node said to an avatar the host runs.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Cue {
+    /// `expressions.setValue(name, weight)`.
+    Express(String, f64),
+    /// The seconds since the last frame (`handle.dt`).
+    Pace(f64),
+    /// Its parts as the file had them, but for the ones this names (Hide Parts).
+    Hide(String),
 }
 
 /// The live avatars (services/visual/avatars.ts): by their root object, in the order registered,
@@ -874,28 +899,87 @@ pub struct Avatars {
     pub matrices: Matrices,
     frame: u64,
     updated_in: Option<u64>,
+    /// What was said this frame to those the host runs, and how much was before it.
+    cues: Vec<(u32, Cue)>,
+    cues_before: usize,
 }
 
 impl Avatars {
     /// `beginFrame`: a new frame.
     pub fn begin_frame(&mut self) {
         self.frame += 1;
+        self.cues_before += self.cues.len();
+        self.cues.clear();
+    }
+
+    /// What was said to the avatars the host runs since `told` of it was passed on, in order, and how
+    /// much there is now.
+    pub fn cues(&self, told: usize) -> (&[(u32, Cue)], usize) {
+        let now = self.cues_before + self.cues.len();
+        (&self.cues[told.saturating_sub(self.cues_before).min(self.cues.len())..], now)
     }
 
     /// The avatar whose root is `root` (`avatarOf`).
     pub fn of(&mut self, root: &Value) -> Option<&mut Avatar> {
         let id = id_of(root)?;
-        self.live.iter_mut().find(|a| a.vrm.scene == id)
+        self.live.iter_mut().find(|a| a.root == id)
     }
 
-    /// `registerAvatar`.
-    pub fn register(&mut self, vrm: Vrm, source: Option<(String, Option<String>)>) {
-        self.live.push(Avatar { vrm, dt: 1.0 / 60.0, source });
+    /// `registerAvatar`, of one that runs here.
+    pub fn register(&mut self, vrm: Vrm, source: Source) {
+        let (root, bones) = (vrm.scene, vrm.humanoid.normalized.clone());
+        self.live.push(Avatar { root, bones, source, body: Body::Ours(Box::new(vrm), 1.0 / 60.0) });
+    }
+
+    /// `registerAvatar`, of one the host runs. `bones`: by VRM's names.
+    pub fn register_hosts(&mut self, root: u32, bones: &[(String, u32)], source: Source) {
+        let bones =
+            HUMAN_BONES.iter().filter_map(|n| bones.iter().find(|(b, _)| b == n).map(|(_, id)| (*n, *id))).collect();
+        self.unregister(root);
+        self.live.push(Avatar { root, bones, source, body: Body::Hosts });
+    }
+
+    /// Whether the host runs this one.
+    pub fn hosts(&self, root: u32) -> bool {
+        self.live.iter().any(|a| a.root == root && matches!(a.body, Body::Hosts))
+    }
+
+    /// Those the host runs, by their roots.
+    pub fn hosted(&self) -> Vec<u32> {
+        self.live.iter().filter(|a| matches!(a.body, Body::Hosts)).map(|a| a.root).collect()
+    }
+
+    /// `avatar.expressions.setValue(name, weight)`, which keeps it in 0 to 1.
+    pub fn express(&mut self, root: u32, name: &str, weight: f64) {
+        let weight = js_max(0.0, js_min(1.0, weight));
+        match self.live.iter_mut().find(|a| a.root == root).map(|a| &mut a.body) {
+            Some(Body::Ours(vrm, _)) => {
+                if let Some(m) = vrm.expressions.as_mut() {
+                    m.set_value(name, weight);
+                }
+            }
+            Some(Body::Hosts) => self.cues.push((root, Cue::Express(name.to_owned(), weight))),
+            None => {}
+        }
+    }
+
+    /// `handle.dt = dt`.
+    pub fn pace(&mut self, root: u32, dt: f64) {
+        match self.live.iter_mut().find(|a| a.root == root).map(|a| &mut a.body) {
+            Some(Body::Ours(_, d)) => *d = dt,
+            Some(Body::Hosts) => self.cues.push((root, Cue::Pace(dt))),
+            None => {}
+        }
+    }
+
+    /// Hide Parts, on an avatar the host runs.
+    pub fn hide(&mut self, root: u32, names: &str) {
+        self.cues.push((root, Cue::Hide(names.to_owned())));
     }
 
     /// `unregisterAvatar`: the avatar out of the table, handed back to be freed.
     pub fn unregister(&mut self, root: u32) -> Option<Avatar> {
-        let i = self.live.iter().position(|a| a.vrm.scene == root)?;
+        let i = self.live.iter().position(|a| a.root == root)?;
         Some(self.live.remove(i))
     }
 }
@@ -925,12 +1009,8 @@ impl Three {
                 item.set_nums("position", &p);
             }
         }
-        if let Some(a) = self.avatars.of(&super::handle(r.root))
-            && let Some(m) = a.vrm.expressions.as_mut()
-        {
-            for name in &r.written {
-                m.set_value(name, 0.0);
-            }
+        for name in &r.written {
+            self.avatars.express(r.root, name, 0.0);
         }
     }
 
@@ -972,7 +1052,9 @@ impl Three {
         let mut live = std::mem::take(&mut self.avatars.live);
         let mut mw = std::mem::take(&mut self.avatars.matrices);
         for a in &mut live {
-            a.vrm.update(self, &mut mw, a.dt);
+            if let Body::Ours(vrm, dt) = &mut a.body {
+                vrm.update(self, &mut mw, *dt);
+            }
         }
         self.avatars.matrices = mw;
         self.avatars.live = live;

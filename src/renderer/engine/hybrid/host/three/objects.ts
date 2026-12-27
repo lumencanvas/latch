@@ -6,6 +6,7 @@
  * 3D holds a TypeScript node's mesh as it holds a Rust one's.
  */
 import * as THREE from 'three'
+import { avatarOf } from '@/services/visual/avatars'
 import { releaseSparkRenderers } from '@/services/visual/splats'
 import { clipOf, plainClip, type PlainClip } from './clips'
 import { buildGeometry, writeGeometry } from './geometry'
@@ -25,7 +26,7 @@ export const isScenes = (v: object): v is THREE.Object3D | THREE.Material | THRE
 }
 
 /** What changed of an object: its number, the props now different, its children if they are. */
-type Change = [number, Props, THREE.Object3D[] | undefined]
+export type Change = [number, Props, THREE.Object3D[] | undefined]
 
 function same(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true
@@ -52,6 +53,8 @@ export class ThreeObjects {
   private readonly clips = new Map<number, THREE.AnimationClip>()
   private readonly clipNumbers = new WeakMap<THREE.AnimationClip, number>()
   private lent = new Map<object, Read>()
+  /** Where each object was when `moved` last looked. */
+  private readonly poses = new WeakMap<THREE.Object3D, number[]>()
 
   constructor(private readonly environment: (n: number) => THREE.Texture) {}
 
@@ -210,6 +213,8 @@ export class ThreeObjects {
     if (v instanceof THREE.Material) return readMaterial(v)
     const read = readObject(v)
     if (v.animations.length) read.props.animations = v.animations.map((c) => this.numbered(c))
+    const avatar = avatarOf(v)
+    if (avatar) read.props.avatar = { bones: avatar.avatar.bones, source: avatar.source }
     return read
   }
 
@@ -248,6 +253,26 @@ export class ThreeObjects {
       if (Object.keys(changed).length || moved) out.push([n, changed, moved ? children : undefined])
     }
     this.lent.clear()
+    return out
+  }
+
+  /** What moved under `n` since this last said: places, turns, sizes, what shows, morphs. */
+  moved(n: number): Change[] {
+    const out: Change[] = []
+    const root = this.items.get(n)
+    if (root instanceof THREE.Object3D) root.traverse((o) => {
+      const number = this.numbers.get(o)
+      if (number === undefined) return
+      const { position: p, quaternion: q, rotation: r, scale: s } = o
+      const morphs = (o as THREE.Mesh).morphTargetInfluences
+      const now = [p.x, p.y, p.z, q.x, q.y, q.z, q.w, r.x, r.y, r.z, s.x, s.y, s.z, +o.visible, ...(morphs ?? [])]
+      const before = this.poses.get(o)
+      if (before?.length === now.length && now.every((x, i) => Object.is(x, before[i]))) return
+      this.poses.set(o, now)
+      const props: Props = { position: now.slice(0, 3), quaternion: now.slice(3, 7), rotation: now.slice(7, 10), scale: now.slice(10, 13), visible: o.visible }
+      if (morphs) props.morphTargetInfluences = [...morphs]
+      out.push([number, props, undefined])
+    })
     return out
   }
 

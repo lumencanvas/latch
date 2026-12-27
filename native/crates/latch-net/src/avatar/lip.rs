@@ -48,10 +48,8 @@ pub struct Lip {
 /// `closeMouth(avatar)`: the five vowels back to 0.
 fn close_mouth(three: &mut Three, avatar: Option<u32>) {
     let Some(root) = avatar else { return };
-    if let Some(m) = three.avatars.of(&handle(root)).and_then(|a| a.vrm.expressions.as_mut()) {
-        for v in VOWELS {
-            m.set_value(v, 0.0);
-        }
+    for v in VOWELS {
+        three.avatars.express(root, v, 0.0);
     }
 }
 
@@ -217,11 +215,9 @@ impl Node for Lip {
         if let Some(root) = avatar
             && !quiet
         {
-            // `drive(sink, frame, 'vrm')`, each vowel through the avatar's `setValue` (clamped).
-            if let Some(m) = three.avatars.of(&handle(root)).and_then(|a| a.vrm.expressions.as_mut()) {
-                for (k, v) in VOWELS.iter().zip(frame.vowels) {
-                    m.set_value(k, js_max(0.0, js_min(1.0, v * strength)));
-                }
+            // `drive(sink, frame, 'vrm')`
+            for (k, v) in VOWELS.iter().zip(frame.vowels) {
+                three.avatars.express(root, k, v * strength);
             }
         } else if st.speaking {
             close_mouth(three, avatar);

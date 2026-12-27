@@ -4,42 +4,24 @@
  * the whole-flow comparison is tests/unit/vectors/flows.test.ts with LATCH_ENGINE=hybrid.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import fs from 'node:fs'
-import path from 'node:path'
-import { setActivePinia, createPinia } from 'pinia'
-import type { Node, Edge } from '@vue-flow/core'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
 import { builtinExecutors } from '@/engine/executors'
-import { HybridEngine, loadCore, runInTypeScript, rustCoreChosen } from '@/engine/hybrid'
+import { HybridEngine, runInTypeScript, rustCoreChosen } from '@/engine/hybrid'
 import { coreTypes, engineInUse } from '@/engine/hybrid/status'
 import type { CoreModule } from '@/engine/hybrid/core'
-import { useNodesStore, type NodeDefinition } from '@/stores/nodes'
+import { useNodesStore } from '@/stores/nodes'
 import { useRuntimeStore } from '@/stores/runtime'
-import { allNodes } from '@/registry'
 import { clearAllOverrides, getOverrides, setOverride } from '@/engine/overrides'
 import { press } from '@/engine/nodePresses'
-
-const WASM = path.resolve('src/renderer/engine/hybrid/pkg/core_bg.wasm')
-
-let n = 0
-const node = (id: string, nodeType: string, data: Record<string, unknown> = {}): Node =>
-  ({ id, type: 'custom', position: { x: 0, y: 0 }, data: { nodeType, ...data } }) as unknown as Node
-const edge = (source: string, sourceHandle: string, target: string, targetHandle: string): Edge =>
-  ({ id: `e${++n}`, source, sourceHandle, target, targetHandle }) as unknown as Edge
-const def = (id: string, inputs: NodeDefinition['inputs'], outputs: NodeDefinition['outputs'], controls: NodeDefinition['controls'] = []): NodeDefinition =>
-  ({ id, name: id, version: '1.0.0', category: 'custom', description: '', icon: 'circle', platforms: ['web'], inputs, outputs, controls }) as NodeDefinition
+import { coreBuilt, def, edge, hybridEngine, node, readCore } from '../../helpers/hybridFlow'
 
 class Texture {}
 
-describe.skipIf(!fs.existsSync(WASM))('the Rust core with the page\'s nodes', () => {
+describe.skipIf(!coreBuilt)('the Rust core with the page\'s nodes', () => {
   let engine: HybridEngine
 
   beforeEach(async () => {
-    setActivePinia(createPinia())
-    const store = useNodesStore()
-    for (const d of allNodes) store.register(d)
-    engine = new HybridEngine(() => loadCore(fs.readFileSync(WASM)))
-    expect(await engine.ready).toBe(true)
+    engine = await hybridEngine()
     // The status bar says the core runs the next frames from when it has loaded.
     expect(engineInUse.value).toBe('rust')
   })
@@ -206,7 +188,7 @@ describe.skipIf(!fs.existsSync(WASM))('the Rust core with the page\'s nodes', ()
   })
 
   it('loads an edit, not a drag', async () => {
-    const mod = (await loadCore(fs.readFileSync(WASM))) as CoreModule
+    const mod = (await readCore()) as CoreModule
     const load = vi.spyOn(mod.Core.prototype as unknown as { load(file: string): void }, 'load')
     try {
       const a = node('a', 'constant', { value: 1 })
@@ -224,7 +206,7 @@ describe.skipIf(!fs.existsSync(WASM))('the Rust core with the page\'s nodes', ()
   })
 
   it('lets go of a page object nothing it holds has, and keeps one still on a wire', async () => {
-    const mod = (await loadCore(fs.readFileSync(WASM))) as CoreModule
+    const mod = (await readCore()) as CoreModule
     const store = useNodesStore()
     store.register(def('custom:fresh', [], [{ id: 'img', type: 'any', label: 'I' }, { id: 'tex', type: 'any', label: 'T' }]))
     store.register(def('custom:look', [{ id: 'tex', type: 'any', label: 'T' }], []))

@@ -26,19 +26,24 @@ pub struct WebLlm {
 }
 
 impl WebLlm {
-    /// The host's own service started on `node`'s `request`, else [`WebLlm::start`].
-    pub fn start_on(&mut self, node: &str, net: Option<&mut dyn Net>, request: &Value) -> GenState {
+    /// `startGeneration(nodeId, request)`: on the host's own service, or as a browser without WebGPU.
+    /// Returns the state the starting executor reads.
+    pub fn start(&mut self, node: &str, net: Option<&mut dyn Net>, request: &Value) -> GenState {
         if let Some(net) = net
             && net.gpu_llm_start(node, request)
         {
-            return self.state_on(node, Some(net));
+            return self.state(node, Some(net));
         }
-        self.start(node)
+        self.start_without(node)
     }
 
-    /// `node`'s state on the host's own service, else [`WebLlm::state`].
-    pub fn state_on(&mut self, node: &str, net: Option<&mut dyn Net>) -> GenState {
-        let Some(now) = net.and_then(|n| n.gpu_llm(node)) else { return self.state(node) };
+    /// `getState(nodeId)`. Without WebGPU, any generation an earlier executor started has had its check
+    /// come back; the executor that starts one reads what [`WebLlm::start`] returns instead.
+    pub fn state(&mut self, node: &str, net: Option<&mut dyn Net>) -> GenState {
+        let Some(now) = net.and_then(|n| n.gpu_llm(node)) else {
+            self.settle();
+            return self.states.get(node).cloned().unwrap_or(IDLE);
+        };
         let status = match now.status.as_str() {
             "unsupported" => Status::Unsupported,
             "loading" => Status::Loading,
@@ -50,17 +55,25 @@ impl WebLlm {
         GenState { status, text: now.text, error: now.error }
     }
 
-    /// `getState(nodeId)`, read by an executor after any that started a generation: their checks
-    /// have come back. The executor that starts one reads what [`WebLlm::start`] returns instead.
-    pub fn state(&mut self, node: &str) -> GenState {
+    /// `interrupt(nodeId)`: a generation of this node's in flight is let go (Done, if it was still
+    /// loading); the active one, if it is this node's, no longer is.
+    pub fn interrupt(&mut self, node: &str, net: Option<&mut dyn Net>) {
+        if net.is_some_and(|n| n.gpu_llm_interrupt(node)) {
+            return;
+        }
         self.settle();
-        self.states.get(node).cloned().unwrap_or(IDLE)
+        if self.active.as_deref() == Some(node) {
+            self.gen_token += 1;
+            self.active = None;
+        }
+        if let Some(s) = self.states.get_mut(node).filter(|s| s.busy()) {
+            s.status = Status::Done;
+        }
     }
 
-    /// `startGeneration(nodeId, req)` without WebGPU: it supersedes the active node's generation
-    /// (Done, if it was still loading or generating) and loads; once the check comes back it is
-    /// Unsupported. Returns the state the starting executor reads, before the check is back.
-    pub fn start(&mut self, node: &str) -> GenState {
+    /// A generation without WebGPU: it supersedes the active node's (Done, if it was still loading or
+    /// generating) and loads; once the check comes back it is Unsupported.
+    fn start_without(&mut self, node: &str) -> GenState {
         self.settle();
         self.gen_token += 1;
         if let Some(active) = self.active.as_deref().filter(|a| *a != node)
@@ -72,19 +85,6 @@ impl WebLlm {
         self.states.insert(node.to_owned(), GenState { status: Status::Loading, text: String::new(), error: None });
         self.checking.push((node.to_owned(), self.gen_token));
         self.states[node].clone()
-    }
-
-    /// `interrupt(nodeId)`: a generation of this node's in flight is let go (Done, if it was still
-    /// loading); the active one, if it is this node's, no longer is.
-    pub fn interrupt(&mut self, node: &str) {
-        self.settle();
-        if self.active.as_deref() == Some(node) {
-            self.gen_token += 1;
-            self.active = None;
-        }
-        if let Some(s) = self.states.get_mut(node).filter(|s| s.busy()) {
-            s.status = Status::Done;
-        }
     }
 
     /// The checks come back: each generation not superseded since is Unsupported.

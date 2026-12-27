@@ -38,17 +38,29 @@ impl Frame {
     }
 }
 
-/// A file the host's own readers make a 3D object of: what 3D Model and Gaussian Splat open.
+/// A file the host's own readers make a 3D object of: what 3D Model, Gaussian Splat and Avatar open.
 #[derive(Debug)]
 pub struct SceneFile<'a> {
-    /// `model` or `splat`.
+    /// `model`, `splat` or `avatar`.
     pub kind: &'static str,
     /// Loaded when there is no `file`; as it's on the wire.
     pub url: &'a Value,
-    /// A library file's id, or a sample's.
+    /// A library file's id, or a sample's (an avatar's may be a URL).
     pub file: &'a str,
     /// The Format control's.
     pub format: &'a str,
+}
+
+/// A motion on the normalized skeleton every avatar has (`NamedMotion`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct MotionClip {
+    pub name: String,
+    pub times: Vec<f64>,
+    /// Per keyed humanoid bone: its name and `x y z w` per frame.
+    pub rotations: Vec<(String, Vec<f64>)>,
+    /// The hips' offsets, `x y z` per frame, in hip heights.
+    pub hips: Option<Vec<f64>>,
+    pub duration: f64,
 }
 
 /// How a load stands ([`SceneHost::loaded`]).
@@ -56,8 +68,9 @@ pub struct SceneFile<'a> {
 pub enum SceneLoad {
     /// On its way: how much of it is here, 0 to 1.
     Waiting(f64),
-    /// One of the flow's 3D objects now, which the host frees once the flow lets go of it. Told once.
-    Here(u32),
+    /// One of the flow's 3D objects now, which the host frees once the flow lets go of it, and what
+    /// the host says of it (an avatar's licence, its parts). Told once.
+    Here { root: u32, about: Map },
     /// Told once.
     Failed(String),
 }
@@ -84,6 +97,45 @@ pub trait SceneHost: Send {
     fn loaded(&mut self, ticket: Ticket, three: &mut Three) -> SceneLoad;
     /// A load nobody wants any more.
     fn unload(&mut self, ticket: Ticket);
+    /// The frame is over: the avatars the host runs take what was said to them and move
+    /// (`updateAvatars`), unless a draw had them do it, and what moved is the flow's too.
+    fn settle(&mut self, three: &mut Three);
+    /// Read a motion file (BVH, VMD, VRMA, FBX, glTF), told its format by `name` where its first bytes
+    /// don't say.
+    fn read_motions(&mut self, url: &str, name: Option<&str>) -> Ticket;
+    /// The answer to `ticket` once it has one, told once.
+    fn motions(&mut self, ticket: Ticket) -> Option<Result<Vec<MotionClip>, String>>;
+}
+
+/// What a character remembers for a message (`Recalled`, services/ai/characterMemory.ts).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Recalled {
+    /// Up to three earlier notes, none from the conversation in view.
+    pub lines: Vec<String>,
+    /// The message as sent: the notes under it.
+    pub sent: String,
+    /// What the system prompt says about those notes.
+    pub note: String,
+}
+
+/// Characters' memories (services/ai/characterMemory.ts), one per node and card, kept by the host.
+/// `node`: the node that runs; `place`: the flow it's kept in and its id there ([`crate::Ctx::place`]).
+pub trait MemoryHost: Send {
+    /// `node` has `character`'s memory open from now on. Said each frame, since a memory can close under
+    /// it (another node's Forget).
+    fn hold(&mut self, node: &str, place: (&str, &str), character: &str);
+    fn let_go(&mut self, node: &str);
+    /// Whether another tab has the memory `node` holds, so this one keeps and recalls nothing.
+    fn busy(&mut self, node: &str) -> bool;
+    fn forget(&mut self, node: &str, place: (&str, &str), character: &str);
+    /// What there is for the last of `said`, what the person said in this conversation, answered through
+    /// [`MemoryHost::recalled`]. A memory another tab had is tried again first. `None`: none is held.
+    fn recall(&mut self, node: &str, said: &[String]) -> Option<Ticket>;
+    /// The answer to `ticket` once it has one, told once: `None` in it when recalling failed.
+    fn recalled(&mut self, ticket: Ticket) -> Option<Option<Recalled>>;
+    fn unrecall(&mut self, ticket: Ticket);
+    /// What the person said and the reply to it, remembered.
+    fn keep(&mut self, node: &str, said: &str, reply: &str);
 }
 
 /// What a host without MediaPipe answers.
