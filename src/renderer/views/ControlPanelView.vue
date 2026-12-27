@@ -1314,6 +1314,16 @@ onUnmounted(() => {
   cursor: grabbing;
 }
 
+/* The name can be typed in: its field is over the overlay, and the row around it still drags the tile. */
+.edit-mode-item .control-label {
+  z-index: 11;
+  pointer-events: none;
+}
+
+.edit-mode-item .label-input {
+  pointer-events: auto;
+}
+
 .edit-hint {
   font-family: var(--font-mono, 'SF Mono', Monaco, monospace);
   font-size: 9px;
