@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import type { SnippetStep, SnippetStepsTracking } from '@/utils/snippetSteps'
 // The Control Panel's types, from their old home.
-export type { ExposedControl, ControlPanelGroup } from './controlPanel'
+export type { ExposedControl } from './controlPanel'
 export type { ControlLayout } from '@/utils/controlPanelLayout'
 
 export type Theme = 'light' | 'dark' | 'system'
