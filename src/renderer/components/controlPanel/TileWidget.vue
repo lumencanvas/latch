@@ -39,7 +39,11 @@ const declared = computed(() => {
 </script>
 
 <template>
-  <div class="control-widget">
+  <!-- The panel is dark whatever the app's theme is, and so are the controls on it. -->
+  <div
+    class="control-widget"
+    data-theme="dark"
+  >
     <component
       :is="drawn"
       v-if="drawn"
@@ -56,7 +60,6 @@ const declared = computed(() => {
     <div
       v-else
       :class="tile.control ? 'exposed-control' : 'performance-tile'"
-      data-theme="dark"
       :data-bind-node="tile.control && tile.node.id"
       :data-bind-control="tile.control?.id"
     >
