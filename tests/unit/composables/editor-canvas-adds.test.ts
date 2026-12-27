@@ -66,6 +66,33 @@ describe('dropping and tapping nodes in', () => {
     expect(ui.pendingNodeAdds).toEqual([])
     expect(ui.pendingNodeDrops).toEqual([])
   })
+
+  it('a few nodes wired together go in the middle too, selected, as one step', async () => {
+    const h = run(() => useFlowHistory())
+    run(() => useNodeDrop({ project: ({ x, y }) => ({ x: x + 1000, y: y + 500 }) }))
+    ui.requestNodeGroupAdd({
+      name: 'pair',
+      nodes: [{ id: 'one', nodeType: 'constant', position: { x: 0, y: 0 }, data: { value: 4 } }, { id: 'two', nodeType: 'add', position: { x: 280, y: 48 } }],
+      edges: [{ source: 'one', sourceHandle: 'value', target: 'two', targetHandle: 'a' }],
+    })
+    await nextTick()
+    const nodes = flows.activeFlow!.nodes
+    expect(nodes.map((n) => n.position)).toEqual([{ x: 1000, y: 500 }, { x: 1280, y: 548 }])
+    expect([nodes[0].data.value, nodes[1].data.label]).toEqual([4, 'Add'])
+    expect(flows.activeFlow!.edges).toHaveLength(1)
+    expect(ui.selectedNodes).toEqual(nodes.map((n) => n.id))
+    h.undo()
+    expect(types()).toEqual([])
+  })
+
+  it('what was asked for before there was a canvas waits for it', () => {
+    ui.requestNodeAdd('add')
+    const { addQueued } = run(() => useNodeDrop({ project }))
+    expect(types()).toEqual([])
+    addQueued()
+    addQueued()
+    expect(types()).toEqual(['add'])
+  })
 })
 
 describe('wire-drop suggestions', () => {
@@ -119,24 +146,23 @@ describe('wire-drop suggestions', () => {
 
 describe('example flows', () => {
   const showWhole = vi.fn()
-  const selectOnCanvas = vi.fn()
   beforeEach(() => { vi.clearAllMocks() })
   const vf = () => ({ project, viewport: { value: { x: 0, y: 0, zoom: 1 } } })
 
   it('starting an empty flow from one is one step, shown whole, with its steps', () => {
-    const p = run(() => useSnippetPlacement(vf() as never, { showWhole, selectOnCanvas }))
+    const p = run(() => useSnippetPlacement(vf() as never, { showWhole }))
     const h = run(() => useFlowHistory())
     const first = flowSnippets.find((s) => s.id === STARTER_FLOW_IDS[0])!
     p.startFrom(first.id)
     expect(flows.activeFlow!.nodes.length).toBe(first.nodes.length)
     expect(showWhole).toHaveBeenCalledOnce()
-    expect(selectOnCanvas).not.toHaveBeenCalled()
+    expect(ui.selectedNodes).toEqual([])
     h.undo()
     expect(flows.activeFlow!.nodes).toEqual([])
   })
 
   it('a "wire" step does not tick itself when the example lands in a flow that had wires', () => {
-    const p = run(() => useSnippetPlacement(vf() as never, { showWhole, selectOnCanvas }))
+    const p = run(() => useSnippetPlacement(vf() as never, { showWhole }))
     const t = flows.insertSubgraph(
       [{ id: 'x1', nodeType: 'trigger', position: { x: 0, y: 0 }, data: {} }, { id: 'x2', nodeType: 'counter', position: { x: 300, y: 0 }, data: {} }],
       [{ id: 'xe', source: 'x1', sourceHandle: 'trigger', target: 'x2', targetHandle: 'increment' }],
@@ -149,7 +175,7 @@ describe('example flows', () => {
   })
 
   it('placement: the outline follows the example, and Esc cancels', async () => {
-    const p = run(() => useSnippetPlacement(vf() as never, { showWhole, selectOnCanvas }))
+    const p = run(() => useSnippetPlacement(vf() as never, { showWhole }))
     const snip = flowSnippets[0]
     ui.placingSnippetId = snip.id
     await nextTick()
@@ -163,7 +189,7 @@ describe('example flows', () => {
   })
 
   it('the placing press drops it there, selected, and nothing of that press reaches the canvas', async () => {
-    const p = run(() => useSnippetPlacement(vf() as never, { showWhole, selectOnCanvas }))
+    const p = run(() => useSnippetPlacement(vf() as never, { showWhole }))
     const canvas = document.querySelector('.flow-canvas')!, reached: string[] = []
     document.elementFromPoint = () => canvas
     for (const type of ['click', 'contextmenu', 'pointerdown']) canvas.addEventListener(type, () => reached.push(type))
@@ -180,7 +206,7 @@ describe('example flows', () => {
     expect(p.placePointer.value).toEqual({ x: 400, y: 300 })
     await send('pointerdown')
     expect(p.placingSnippet.value).toBeNull()
-    expect(selectOnCanvas).toHaveBeenCalledWith(flows.activeFlow!.nodes.map((n) => n.id))
+    expect(ui.selectedNodes).toEqual(flows.activeFlow!.nodes.map((n) => n.id))
     await send('click')
     expect(reached).toEqual([])
     await send('click')
@@ -200,7 +226,7 @@ describe('example flows', () => {
   })
 
   it('open as a new flow: a tab named after the example, holding it', async () => {
-    run(() => useSnippetPlacement(vf() as never, { showWhole, selectOnCanvas }))
+    run(() => useSnippetPlacement(vf() as never, { showWhole }))
     const snip = flowSnippets[0]
     ui.requestOpenSnippet(snip.id)
     await nextTick()

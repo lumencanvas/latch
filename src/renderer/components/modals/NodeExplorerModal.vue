@@ -2,16 +2,12 @@
 import { ref, watch } from 'vue'
 import { X, Boxes } from '@lucide/vue'
 import { useUIStore } from '@/stores/ui'
-import { useFlowsStore } from '@/stores/flows'
 import { useNodeExplorerStore } from '@/stores/node-explorer'
 import { flowSnippets } from '@/data/flow-snippets'
 import NodeExplorer from '@/components/node-explorer/NodeExplorer.vue'
 import { useDialogA11y } from '@/composables/useDialogA11y'
-import { useFlowHistory } from '@/composables/useFlowHistory'
 
 const uiStore = useUIStore()
-const flowsStore = useFlowsStore()
-const { withHistory } = useFlowHistory()
 const explorerStore = useNodeExplorerStore()
 
 const dialogRef = ref<HTMLElement | null>(null)
@@ -34,8 +30,7 @@ function close() {
 }
 
 function handleAddNode(nodeId: string) {
-  // Add node to center of viewport
-  withHistory('Add node', () => flowsStore.addNode(nodeId, { x: 400, y: 300 }))
+  uiStore.requestNodeAdd(nodeId)
   close()
 }
 

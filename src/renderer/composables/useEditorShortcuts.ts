@@ -73,12 +73,7 @@ export function useEditorShortcuts(actions: EditorShortcutActions, active: () =>
     // Select All: Ctrl/Cmd + A
     if (modifier && event.key === 'a') {
       event.preventDefault()
-      const allNodeIds = flowsStore.activeNodes.map(n => n.id)
-      uiStore.selectNodes(allNodeIds)
-      // Also select in Vue Flow
-      flowsStore.activeNodes.forEach(n => {
-        (n as { selected?: boolean }).selected = true
-      })
+      uiStore.selectNodes(flowsStore.activeNodes.map(n => n.id))
       return
     }
 

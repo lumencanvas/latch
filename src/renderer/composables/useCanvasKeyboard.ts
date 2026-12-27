@@ -105,19 +105,13 @@ export function useCanvasKeyboard(deps: CanvasKeyboardDeps) {
     canvasAnnounce.value = `${nodeName(next)}, node ${nextIndex + 1} of ${list.length}. Enter to select.`
   }
 
-  /** Select the cursor node. Mirrors the Cmd+A path: writes `node.selected` (the
-   *  getSelectedNodes watcher fans it out) plus the ui store, belt-and-suspenders. */
+  /** Select the cursor node, alone or with what is selected already. */
   function selectCursorNode(additive: boolean) {
     const id = uiStore.canvasCursor
     if (!id) return
-    // `selected` is a runtime flag Vue Flow adds, not on the input Node type — cast
-    // it the same way the Cmd+A select-all path does.
-    const nodes = flowsStore.activeNodes as Array<Node & { selected?: boolean }>
-    if (!additive) nodes.forEach(n => { n.selected = false })
-    const target = nodes.find(n => n.id === id)
+    const target = flowsStore.activeNodes.find(n => n.id === id)
     if (!target) return
-    target.selected = true
-    const selectedIds = nodes.filter(n => n.selected).map(n => n.id)
+    const selectedIds = additive ? [...new Set([...uiStore.selectedNodes, id])] : [id]
     uiStore.selectNodes(selectedIds)
     uiStore.setInspectedNode(selectedIds.length === 1 ? selectedIds[0] : null)
     canvasAnnounce.value =
@@ -127,8 +121,6 @@ export function useCanvasKeyboard(deps: CanvasKeyboardDeps) {
   }
 
   function clearCanvasSelection() {
-    const nodes = flowsStore.activeNodes as Array<Node & { selected?: boolean }>
-    nodes.forEach(n => { n.selected = false })
     uiStore.clearSelection()
     uiStore.setInspectedNode(null)
     canvasAnnounce.value = 'Selection cleared.'

@@ -31,6 +31,13 @@ export interface BluetoothPairTarget {
 
 let notificationSeq = 0
 
+/** A few nodes wired together, with their positions relative to each other. `name` is for the undo step. */
+export interface NodeGroup {
+  name: string
+  nodes: { id: string; nodeType: string; position: { x: number; y: number }; data?: Record<string, unknown> }[]
+  edges: { source: string; sourceHandle: string; target: string; targetHandle: string }[]
+}
+
 interface UIState {
   // Left sidebar (node palette)
   sidebarOpen: boolean
@@ -45,11 +52,10 @@ interface UIState {
   // Responsive: true on phone/tablet-class viewports (panels become overlays)
   isMobile: boolean
 
-  // Tap-to-add: the palette queues node types; the editor drains the queue and
-  // places each at the canvas center (the palette is outside the Vue Flow tree,
-  // so it can't project itself). A queue (vs a single value) so multiple requests
-  // in one tick aren't coalesced/lost.
-  pendingNodeAdds: Array<string | { nodeType: string; data: Record<string, unknown> }>
+  // What the palette and the dialogs want added: the editor puts each in the middle of what the
+  // canvas shows (they're outside the Vue Flow tree, so they can't tell where that is). A queue,
+  // so several requests in one tick aren't lost.
+  pendingNodeAdds: Array<string | { nodeType: string; data: Record<string, unknown> } | NodeGroup>
   /** Nodes dragged from the sidebar and released over the canvas, at their client point. */
   pendingNodeDrops: { nodeType: string; clientX: number; clientY: number; data?: Record<string, unknown> }[]
   nodeAddNonce: number
@@ -231,17 +237,25 @@ export const useUIStore = defineStore('ui', {
       this.isMobile = value
     },
 
-    // Tap-to-add: ask the editor to drop a node at the canvas center. Works on
-    // touch (where the palette's HTML5 drag-and-drop doesn't) and as click-to-add
-    // on desktop. On mobile, close the overlay palette so the new node is visible.
-    /** `data` starts the node with settings (a Subflow node with its subflow chosen). */
+    /**
+     * Ask the editor for a node in the middle of the canvas. `data` starts it with settings (a
+     * Subflow node with its subflow chosen). On a phone the palette closes, so the node shows.
+     */
     requestNodeAdd(nodeType: string, data?: Record<string, unknown>) {
-      this.pendingNodeAdds.push(data ? { nodeType, data } : nodeType)
+      this.queueNodeAdd(data ? { nodeType, data } : nodeType)
+    },
+
+    /** The same for a few nodes wired together. They end up selected. */
+    requestNodeGroupAdd(group: NodeGroup) {
+      this.queueNodeAdd(group)
+    },
+
+    queueNodeAdd(add: UIState['pendingNodeAdds'][number]) {
+      this.pendingNodeAdds.push(add)
       this.nodeAddNonce++
       if (this.isMobile) this.sidebarOpen = false
     },
 
-    /** Add a node where a sidebar drag was released (client coordinates). */
     /** Start placing an example flow on the canvas (the editor shows it under the cursor). */
     beginSnippetPlacement(id: string) {
       this.placingSnippetId = id
@@ -276,6 +290,7 @@ export const useUIStore = defineStore('ui', {
     requestOpenSnippet(id: string) {
       this.openSnippetRequest = { id, nonce: (this.openSnippetRequest?.nonce ?? 0) + 1 }
     },
+    /** Add a node where a sidebar drag was released (client coordinates). */
     requestNodeDrop(nodeType: string, clientX: number, clientY: number, data?: Record<string, unknown>) {
       this.pendingNodeDrops.push({ nodeType, clientX, clientY, ...(data ? { data } : {}) })
       this.nodeAddNonce++

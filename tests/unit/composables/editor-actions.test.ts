@@ -23,7 +23,7 @@ function setup() {
   const scope = effectScope()
   return scope.run(() => {
     const clip = useClipboardActions({ selectedEdgeIds: () => edgeSel, getViewport: () => ({ x: -100, y: -50, zoom: 2 }) })
-    const sub = useSubflowActions({ showError, selectOnCanvas: clip.selectOnCanvas })
+    const sub = useSubflowActions({ showError })
     return { clip, sub, h: useFlowHistory() }
   })!
 }
@@ -91,7 +91,6 @@ describe('selection actions', () => {
     expect(pasted[0].data.label).toBe(useNodesStore().getDefinition('constant')!.name)
     expect(flows.activeFlow!.edges.filter((e) => e.source === pasted[0].id && e.target === pasted[1].id)).toHaveLength(1)
     expect(ui.selectedNodes).toEqual(pasted.map((n) => n.id))
-    expect(flows.activeFlow!.nodes.filter((n) => (n as { selected?: boolean }).selected).map((n) => n.id)).toEqual(pasted.map((n) => n.id))
     clip.pasteNodes()
     expect(flows.activeFlow!.nodes[5].position).toEqual({ x: 190, y: 165 })
     h.undo()

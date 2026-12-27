@@ -34,14 +34,6 @@ export function useClipboardActions(deps: ClipboardDeps) {
 
   const clipboard = ref<ClipboardData | null>(null)
 
-  /** Mark exactly these nodes selected on the canvas, and in the ui store. */
-  function selectOnCanvas(ids: string[]) {
-    uiStore.selectNodes(ids)
-    flowsStore.activeNodes.forEach(n => {
-      (n as { selected?: boolean }).selected = ids.includes(n.id)
-    })
-  }
-
   /** Serialized nodes with a fresh label/definition attached, like every other add-node path. */
   function withDefinitions(list: ClipboardData['nodes']) {
     return list
@@ -157,7 +149,7 @@ export function useClipboardActions(deps: ClipboardDeps) {
     clipboard.value.copyOffset.y += 20
 
     // Select pasted nodes
-    selectOnCanvas(newNodeIds)
+    uiStore.selectNodes(newNodeIds)
 
     endBatch(before, `Paste ${newNodeIds.length} node${newNodeIds.length > 1 ? 's' : ''}`)
   }
@@ -178,7 +170,7 @@ export function useClipboardActions(deps: ClipboardDeps) {
     const { nodeIds: newNodeIds } = flowsStore.insertSubgraph(nodes, edges, { x: 20, y: 20 })
 
     // Select duplicated nodes
-    selectOnCanvas(newNodeIds)
+    uiStore.selectNodes(newNodeIds)
 
     endBatch(before, `Duplicate ${newNodeIds.length} node${newNodeIds.length > 1 ? 's' : ''}`)
   }
@@ -198,5 +190,5 @@ export function useClipboardActions(deps: ClipboardDeps) {
     pasteNodes()
   }
 
-  return { clipboard, deleteSelected, copySelectedNodes, cutSelectedNodes, pasteNodes, duplicateSelectedNodes, onPaste, selectOnCanvas }
+  return { clipboard, deleteSelected, copySelectedNodes, cutSelectedNodes, pasteNodes, duplicateSelectedNodes, onPaste }
 }

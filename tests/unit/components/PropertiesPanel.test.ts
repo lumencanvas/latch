@@ -142,13 +142,14 @@ describe('PropertiesPanel — renaming a node', () => {
     const flowsStore = useFlowsStore()
     const { useFlowHistory } = await import('@/composables/useFlowHistory')
     const label = () => (flowsStore.activeFlow!.nodes.find((n) => n.id === nodeId)!.data as Record<string, unknown>).label
+    const before = label()
     await wrapper.find('.edit-label-btn').trigger('click')
     const input = wrapper.find('.node-name-input')
     await input.setValue('Kick drum')
     await input.trigger('keydown', { key: 'Enter' })
     expect(label()).toBe('Kick drum')
     expect(useFlowHistory().undo()).toBe(true)
-    expect(label()).toBeUndefined()
+    expect(label()).toBe(before)
   })
 })
 

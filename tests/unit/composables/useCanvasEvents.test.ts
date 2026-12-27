@@ -70,6 +70,19 @@ describe('selecting', () => {
     expect(ui.inspectedNode).toBe('b')
   })
 
+  it('what is selected from elsewhere is selected on the canvas, at once', () => {
+    const [a, b, c] = [0, 1, 2].map(() => flows.addNode('constant', { x: 0, y: 0 })!.id)
+    const drawn = () => flows.activeFlow!.nodes.filter((n) => (n as { selected?: boolean }).selected).map((n) => n.id)
+    ui.selectNodes([a, b])
+    expect(drawn()).toEqual([a, b])
+    ui.selectNodes([c])
+    expect(drawn()).toEqual([c])
+    ui.addToSelection(a)
+    expect(drawn()).toEqual([a, c])
+    ui.clearSelection()
+    expect(drawn()).toEqual([])
+  })
+
   it('a node asked for from elsewhere is selected and gone to', async () => {
     const n = flows.addNode('constant', { x: 1000, y: 500 })!
     ui.requestFocusNode(n.id)

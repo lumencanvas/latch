@@ -50,6 +50,13 @@ export function useCanvasEvents(canvas: CanvasApi, say: (message: string) => voi
     beforeDrag = null
   })
 
+  // What's selected is kept twice: on each node, which is what the canvas draws, and in the ui store,
+  // which is what the rest of the app reads and sets. Each follows the other.
+  watch(() => [...ui.selectedNodes], (ids) => {
+    for (const node of flows.activeNodes as { id: string; selected?: boolean }[]) {
+      if (!!node.selected !== ids.includes(node.id)) node.selected = !node.selected
+    }
+  }, { flush: 'sync' })
   watch(() => canvas.getSelectedNodes.value.map((n) => n.id), (ids) => {
     ui.selectNodes(ids)
     if (ids.length === 1) ui.setInspectedNode(ids[0])

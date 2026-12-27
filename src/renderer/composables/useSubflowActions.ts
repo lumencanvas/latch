@@ -12,8 +12,6 @@ import { hostsSubflow } from '@/engine/expandGraph'
 export interface SubflowActionDeps {
   /** Show a short message over the canvas (the connection-error toast). */
   showError: (message: string) => void
-  /** Mark exactly these nodes selected on the canvas, and in the ui store. */
-  selectOnCanvas: (ids: string[]) => void
 }
 
 export function useSubflowActions(deps: SubflowActionDeps) {
@@ -58,7 +56,6 @@ export function useSubflowActions(deps: SubflowActionDeps) {
     const result = flowsStore.createSubflowFromSelection(nodeIds, name)
 
     if (result) {
-      uiStore.clearSelection()
       uiStore.selectNodes([result.instanceNodeId])
       uiStore.notify(`Made subflow "${name}": Ctrl+E (⌘E on a Mac) opens it, and a Subflow node from the palette reuses it.`, 'success')
       endBatch(before, `Create subflow "${name}"`)
@@ -118,8 +115,7 @@ export function useSubflowActions(deps: SubflowActionDeps) {
     const newNodeIds = flowsStore.unpackSubflowInstance(nodeId)
 
     if (newNodeIds && newNodeIds.length > 0) {
-      uiStore.clearSelection()
-      deps.selectOnCanvas(newNodeIds)
+      uiStore.selectNodes(newNodeIds)
 
       endBatch(before, `Unpack subflow`)
     } else {

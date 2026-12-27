@@ -30,10 +30,10 @@ function swallow(e: Event) {
   e.stopPropagation()
 }
 
-/** `showWhole` brings the whole open flow into view; `selectOnCanvas` selects nodes there and in the store. */
+/** `showWhole` brings the whole open flow into view. */
 export function useSnippetPlacement(
   vueFlow: Pick<VueFlowApi, 'project' | 'viewport'>,
-  { showWhole, selectOnCanvas }: { showWhole: () => void; selectOnCanvas: (nodeIds: string[]) => void },
+  { showWhole }: { showWhole: () => void },
 ) {
   const flowsStore = useFlowsStore()
   const uiStore = useUIStore()
@@ -116,7 +116,7 @@ export function useSnippetPlacement(
     if (!canvas) return
     const { left, top } = canvas.getBoundingClientRect()
     // Selected, as a paste is: it can be moved as one.
-    selectOnCanvas(insert(snippet, project({ x: clientX - left, y: clientY - top })))
+    uiStore.selectNodes(insert(snippet, project({ x: clientX - left, y: clientY - top })))
   }
 
   /** The listeners of the placement under way. */

@@ -49,8 +49,9 @@ function mountPanel() {
   return { w: wrapper, open: () => wrapper!.find('.node-name').trigger('click'), input: () => wrapper!.find('input.node-name-input') }
 }
 
-// Unnamed, the canvas shows the node's type and the panel its definition's name.
-describe.each([['canvas', mountNode, 'rename-probe'], ['panel', mountPanel, 'Probe']] as const)('renaming on the %s', (_, mountIt, shown) => {
+// Until it's renamed, a node goes by its definition's name.
+const shown = 'Probe'
+describe.each([['canvas', mountNode], ['panel', mountPanel]] as const)('renaming on the %s', (_, mountIt) => {
   it('opens the field with the name, focused and selected', async () => {
     const { open, input } = mountIt()
     await open()
@@ -84,12 +85,12 @@ describe.each([['canvas', mountNode, 'rename-probe'], ['panel', mountPanel, 'Pro
     await input().setValue('Nope')
     await input().trigger('keydown', { key: 'Escape' })
     expect(input().exists()).toBe(false)
-    expect(label()).toBeUndefined()
+    expect(label()).toBe(shown)
     for (const v of ['   ', shown]) {
       await open()
       await input().setValue(v)
       await input().trigger('keydown', { key: 'Enter' })
-      expect(label()).toBeUndefined()
+      expect(label()).toBe(shown)
     }
   })
 })

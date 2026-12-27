@@ -77,7 +77,6 @@ describe('editor shortcuts', () => {
     h.withHistory('Add', () => flows.addNode('constant', { x: 0, y: 0 }))
     press('a', { metaKey: true })
     expect(useUIStore().selectedNodes).toHaveLength(2)
-    expect((flows.activeFlow!.nodes[0] as { selected?: boolean }).selected).toBe(true)
     press('z', { metaKey: true })
     expect(flows.activeFlow!.nodes.map((n) => n.id)).toEqual([a.id])
     press('z', { metaKey: true, shiftKey: true })

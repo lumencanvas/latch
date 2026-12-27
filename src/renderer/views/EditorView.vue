@@ -57,7 +57,6 @@ const { isValidConnection, onNodesChange } = useCanvasEvents(vueFlow, say)
 
 // Each flow's own view, and bringing things into view.
 const { showWhole, reveal, restore } = useCanvasViews(vueFlow)
-vueFlow.onPaneReady(restore)
 // The status bar shows the canvas's zoom, and it's outside Vue Flow.
 watch(() => vueFlow.viewport.value.zoom, (zoom) => { uiStore.zoom = zoom }, { immediate: true })
 
@@ -76,7 +75,7 @@ const { canvasAnnounce, onCanvasKeydown, onCanvasFocus, onCanvasBlur } = useCanv
 })
 
 // Delete, copy, cut, paste, duplicate (one undo step each) and the window paste event.
-const { deleteSelected, copySelectedNodes, cutSelectedNodes, duplicateSelectedNodes, onPaste, selectOnCanvas } = useClipboardActions({
+const { deleteSelected, copySelectedNodes, cutSelectedNodes, duplicateSelectedNodes, onPaste } = useClipboardActions({
   selectedEdgeIds: () => getSelectedEdges.value.map(e => e.id),
   getViewport,
 })
@@ -85,7 +84,7 @@ const { deleteSelected, copySelectedNodes, cutSelectedNodes, duplicateSelectedNo
 const {
   subflowNameModal,
   createSubflowFromSelection, cancelSubflowName, confirmSubflowName, editSelectedSubflow, unpackSelectedSubflow,
-} = useSubflowActions({ showError: say, selectOnCanvas })
+} = useSubflowActions({ showError: say })
 
 // Tidy up, by the nodes' measured sizes where there are any; one undo step.
 const { arrange: tidyGraph } = useAutoArrange({
@@ -93,10 +92,14 @@ const { arrange: tidyGraph } = useAutoArrange({
   onArranged: (_ids, scope) => { if (scope === 'all') showWhole(200) },
 })
 
-// Drops from the sidebar, queued pointer drags, tap-to-add from the palette.
-const { onDragOver, onDrop } = useNodeDrop({ project })
+// Drops from the sidebar, queued pointer drags, and what the palette and the dialogs add.
+const { onDragOver, onDrop, addQueued } = useNodeDrop({ project })
+vueFlow.onPaneReady(() => {
+  restore()
+  addQueued()
+})
 
-const { startFrom, placingSnippet, placePointer, placementGhost, openStarterFlow } = useSnippetPlacement(vueFlow, { showWhole, selectOnCanvas })
+const { startFrom, placingSnippet, placePointer, placementGhost, openStarterFlow } = useSnippetPlacement(vueFlow, { showWhole })
 
 // Window shortcuts (Ctrl/Cmd + Z, C, X, D, G, E, A; Delete; ?; Shift+Alt+L).
 // Kept alive on the Control Panel: the shortcuts work only while this view is on screen.

@@ -413,6 +413,7 @@ export const useFlowsStore = defineStore('flows', {
 
       // Nodes with a dedicated custom component render with it; others use BaseNode.
       const vueFlowType = resolveVueFlowType(nodeType)
+      const label = (data.label as string) || useNodesStore().getDefinition(nodeType)?.name
 
       const node: Node = {
         id: nanoid(),
@@ -420,10 +421,11 @@ export const useFlowsStore = defineStore('flows', {
         position,
         // Accessible name for the Vue Flow node wrapper (it has no fallback);
         // consumed by the canvas keyboard-navigation announcements and AT.
-        ariaLabel: `${(data.label as string) || nodeType} node`,
+        ariaLabel: `${label || nodeType} node`,
         data: {
           ...nodeInitialData(nodeType),
           ...data,
+          ...(label ? { label } : {}),
           nodeType,
         },
       }
