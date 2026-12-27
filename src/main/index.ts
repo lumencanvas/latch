@@ -15,6 +15,7 @@ import {
 import { attachDeviceChooser, installDisplayMediaPicker, registerDeviceChooserIpc } from './deviceChooser'
 import { migrateFileOriginStorage } from './storageMigration'
 import { registerPowerIpc } from './power'
+import { registerSecretsIpc } from './secrets'
 import { registerUpdatesIpc, startUpdates } from './updates'
 import { attachKiosk, kioskHidesEditor, registerKioskIpc } from './kiosk'
 import { registerDevicesIpc } from './devices'
@@ -198,6 +199,7 @@ handleTrusted('window:isMaximized', () => mainWindow?.isMaximized() ?? false)
 
 // Keep the display awake (Main Output's Keep screen awake)
 registerPowerIpc()
+registerSecretsIpc()
 
 // Shell: http(s) only — never file://, custom schemes or OS handlers.
 handleTrusted('shell:openExternal', (_, url: unknown) => {

@@ -71,6 +71,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Shell (http/https only, enforced in main)
   openExternal: (url: string) => ipcRenderer.invoke('shell:openExternal', url),
 
+  // A connection's secrets, encrypted with the system's key before they're saved (main: secrets.ts)
+  secrets: {
+    seal: (texts: string[]): Promise<(string | null)[]> => ipcRenderer.invoke('secrets:seal', texts),
+    open: (sealed: string[]): Promise<(string | null)[]> => ipcRenderer.invoke('secrets:open', sealed),
+  },
+
   // Custom Nodes API
   customNodes: {
     getPath: () => ipcRenderer.invoke('customNodes:getPath'),

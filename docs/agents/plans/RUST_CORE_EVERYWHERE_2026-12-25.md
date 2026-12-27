@@ -324,8 +324,8 @@ What the slices settle:
 - **Custom nodes:** finished on the desktop and in the browser app 2026-12-27 (`docs/guide/custom-nodes.md`).
   In the browser, a person sees the code and what it uses before any of it runs. Possible next: a linked
   folder in Chrome, read again on each save.
-- **Connection passwords** are saved as plain text with the flow. On the desktop, `safeStorage` could
-  encrypt them.
+- **Connection passwords:** encrypted on the desktop since 2026-12-27, with the system's key. Left: a key
+  in a request template's own headers.
 - **Remaining native work:**
   - a host for the Agent (someone to approve its changes) and for a character's Remember;
   - Windows/Linux location and camera;

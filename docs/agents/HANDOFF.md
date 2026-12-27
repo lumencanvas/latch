@@ -36,6 +36,15 @@ and what's open. The dated audits are beside this file; the ones from before Dec
   `npm run build:core` for the page's core. Without the Rust one, the core refuses old flows with that node.
 - **Monaco** came with eighty languages and four checkers whose workers never started. The web build's
   scripts went from 61 MB to 51.
+- **An HTTP connection has its own headers** (a field in its settings). They're hidden once saved, unless the
+  name says they're harmless (Accept, Content-Type). A template's Test uses `ConnectionManager.trial`.
+- **The desktop app encrypts connections' secrets where flows are stored** (`services/connections/sealedSecrets.ts`,
+  `src/main/secrets.ts`), old ones at the next start. Only `flowStorage` seals and opens. One that can't be
+  opened is blank and isn't lost by a save. An older LATCH can't read them. A browser still stores them plain.
+- **A question from code that isn't a component**: `ask()` in `services/ask.ts`. ESLint refuses
+  `confirm`, `alert` and `prompt`.
+- **Left out so far:** a key typed in a request template's own headers isn't hidden, sealed or asked about by
+  Export App.
 - **Not checked:** the custom nodes dialog on the desktop, at phone width, and with a real folder dropped on
   it; the model prompt and loading pill live.
 

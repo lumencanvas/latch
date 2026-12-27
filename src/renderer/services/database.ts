@@ -1,6 +1,7 @@
 import Dexie, { type Table } from 'dexie'
 import type { Node, Edge } from '@vue-flow/core'
 import type { BaseConnectionConfig } from '@/services/connections/types'
+import { hasUnsealed, openConnections, sealConnections } from '@/services/connections/sealedSecrets'
 import { databaseName } from '@/services/storageScope'
 
 /**
@@ -138,6 +139,11 @@ class LatchDatabase extends Dexie {
 // Singleton database instance
 export const db = new LatchDatabase()
 
+/** A stored flow with its connections' secrets as they were typed (desktop: sealedSecrets.ts). */
+async function opened(flow: PersistedFlow): Promise<PersistedFlow> {
+  return flow.connections ? { ...flow, connections: await openConnections(flow.connections) } : flow
+}
+
 /**
  * Flow persistence operations
  */
@@ -146,21 +152,26 @@ export const flowStorage = {
    * Get all flows
    */
   async getAll(): Promise<PersistedFlow[]> {
-    return db.flows.toArray()
+    const stored = await db.flows.toArray()
+    for (const { id, connections } of stored) {
+      if (connections && hasUnsealed(connections)) await db.flows.update(id, { connections: await sealConnections(connections) })
+    }
+    return Promise.all(stored.map(opened))
   },
 
   /**
    * Get a flow by ID
    */
   async getById(id: string): Promise<PersistedFlow | undefined> {
-    return db.flows.get(id)
+    const flow = await db.flows.get(id)
+    return flow && opened(flow)
   },
 
   /**
    * Save a flow (create or update)
    */
   async save(flow: PersistedFlow): Promise<void> {
-    await db.flows.put(flow)
+    await db.flows.put(flow.connections ? { ...flow, connections: await sealConnections(flow.connections) } : flow)
   },
 
   /**

@@ -11,7 +11,8 @@ export type ConnectionTypeOf = (protocol: string) => ConnectionTypeDefinition | 
 
 interface Found { key: string; field: string; kind: DocSecret['kind']; /** One of the field's headers. */ header?: string }
 
-function secretsOf(config: BaseConnectionConfig, type: ConnectionTypeDefinition | undefined): Found[] {
+/** Where a connection's secrets are: whole fields, single headers, and logins inside a text. */
+export function secretsOf(config: BaseConnectionConfig, type: ConnectionTypeDefinition | undefined): Found[] {
   const fields = new Set(secretFieldIds(type))
   return Object.entries(config).flatMap(([field, v]): Found[] => {
     if (fields.has(field) && isEntries(v)) {
