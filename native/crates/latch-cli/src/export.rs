@@ -302,13 +302,17 @@ fn free(folder: &Path, name: &str, ext: &str) -> PathBuf {
     std::iter::once(folder.join(format!("{name}{ext}"))).chain(numbered).find(|p| !p.exists()).unwrap_or_default()
 }
 
-/// What makes the folder a Mac's app: its Info.plist, with what it says when it first asks for a
-/// device, and its signature (this Mac's own; another asks before opening it).
+/// LATCH's own, until a flow can have one.
+const ICON: &[u8] = include_bytes!("../../../../public/icon.icns");
+
+/// What makes the folder a Mac's app: its icon, its Info.plist, with what it says when it first asks
+/// for a device, and its signature (this Mac's own; another asks before opening it).
 fn bundle(app: &Path, name: &str) -> Result<(), String> {
     let text = |s: &str| s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
     let slug: String = name.to_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
     let mut keys = vec![
         ("CFBundleExecutable", "latch".to_owned()),
+        ("CFBundleIconFile", "icon.icns".into()),
         ("CFBundleIdentifier", format!("design.latch.show.{slug}")),
         ("CFBundleName", text(name)),
         ("CFBundlePackageType", "APPL".into()),
@@ -331,7 +335,11 @@ fn bundle(app: &Path, name: &str) -> Result<(), String> {
          <!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n\
          <plist version=\"1.0\">\n<dict>\n{keys}\t<key>NSHighResolutionCapable</key>\n\t<true/>\n</dict>\n</plist>\n"
     );
-    fs::write(app.join("Contents/Info.plist"), plist).map_err(|e| format!("Info.plist: {e}"))?;
+    let write = |name: &str, bytes: &[u8]| {
+        fs::write(app.join("Contents").join(name), bytes).map_err(|e| format!("{name}: {e}"))
+    };
+    write("Info.plist", plist.as_bytes())?;
+    write("Resources/icon.icns", ICON)?;
     let signed = std::process::Command::new("/usr/bin/codesign").args(["--force", "--sign", "-"]).arg(app).output();
     match signed {
         Ok(out) if out.status.success() => Ok(()),

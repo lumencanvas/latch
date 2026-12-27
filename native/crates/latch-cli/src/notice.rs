@@ -1,0 +1,89 @@
+//! What an exported show says when it can't play. Opened by its icon it has no terminal, so what it
+//! says on stderr reaches nobody: it says it in the system's own box too.
+
+use std::io::IsTerminal;
+use std::path::Path;
+
+/// Says `why` in a box, where nobody would read it on stderr. A kiosk's show doesn't: whatever
+/// starts it again waits for it to end, and a box would hold it open.
+pub fn cant_play(show: &Path, why: &str) {
+    if std::io::stderr().is_terminal() || is_kiosk(show) {
+        return;
+    }
+    let exe = std::env::current_exe().unwrap_or_default();
+    show_box(&format!("{} can't play", name(&exe)), why);
+}
+
+fn is_kiosk(show: &Path) -> bool {
+    crate::show::settings(show).is_ok_and(|(_, s)| s.get("kiosk").is_some_and(|k| k == true))
+}
+
+/// What the program at `exe` is called: its app's name on a Mac, else its own.
+fn name(exe: &Path) -> String {
+    let app = exe.ancestors().find(|p| p.extension().is_some_and(|e| e == "app"));
+    app.unwrap_or(exe).file_stem().unwrap_or_default().to_string_lossy().into_owned()
+}
+
+#[cfg(all(target_os = "macos", feature = "window"))]
+fn show_box(title: &str, text: &str) {
+    use objc2_app_kit::{NSAlert, NSApplication, NSApplicationActivationPolicy};
+    use objc2_foundation::NSString;
+    let Some(main) = objc2::MainThreadMarker::new() else { return };
+    let app = NSApplication::sharedApplication(main);
+    app.setActivationPolicy(NSApplicationActivationPolicy::Regular);
+    let alert = NSAlert::new(main);
+    alert.setMessageText(&NSString::from_str(title));
+    alert.setInformativeText(&NSString::from_str(text));
+    // `activate` is macOS 14's.
+    #[allow(deprecated)]
+    app.activateIgnoringOtherApps(true);
+    alert.runModal();
+}
+
+#[cfg(windows)]
+fn show_box(title: &str, text: &str) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK, MB_SETFOREGROUND, MessageBoxW};
+    let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
+    let (title, text) = (wide(title), wide(text));
+    // SAFETY: both end in a zero and outlive the call, and no window owns the box.
+    unsafe {
+        MessageBoxW(std::ptr::null_mut(), text.as_ptr(), title.as_ptr(), MB_OK | MB_ICONERROR | MB_SETFOREGROUND)
+    };
+}
+
+/// GNOME's box or KDE's; a desktop with neither has only stderr.
+#[cfg(all(unix, not(target_os = "macos")))]
+fn show_box(title: &str, text: &str) {
+    let boxes: [(&str, &[&str]); 2] = [
+        ("zenity", &["--error", "--no-markup", "--title", title, "--text", text]),
+        ("kdialog", &["--title", title, "--error", text]),
+    ];
+    let _ = boxes.iter().find(|(program, args)| std::process::Command::new(program).args(*args).status().is_ok());
+}
+
+/// A `latch` without windows isn't one a person opens.
+#[cfg(all(target_os = "macos", not(feature = "window")))]
+fn show_box(_title: &str, _text: &str) {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_goes_by_the_name_it_was_exported_under() {
+        assert_eq!(name(Path::new("/Users/a/Lobby Wall.app/Contents/MacOS/latch")), "Lobby Wall");
+        assert_eq!(name(Path::new("/home/a/Lobby Wall/Lobby Wall")), "Lobby Wall");
+    }
+
+    #[test]
+    fn a_kiosk_s_show_is_known() {
+        let at = std::env::temp_dir().join(format!("latch-notice-{}", std::process::id()));
+        std::fs::create_dir_all(&at).unwrap();
+        assert!(!is_kiosk(&at));
+        for (settings, kiosk) in [(r#"{"kiosk": true}"#, true), (r#"{"kiosk": false}"#, false), ("not json", false)] {
+            std::fs::write(at.join("show.json"), settings).unwrap();
+            assert_eq!(is_kiosk(&at), kiosk, "{settings}");
+        }
+        std::fs::remove_dir_all(&at).unwrap();
+    }
+}

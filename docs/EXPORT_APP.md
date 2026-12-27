@@ -48,6 +48,8 @@ them. Open it once with internet before you take it somewhere without.
 - The first time the flow uses a camera, the microphone or Bluetooth, the system asks the person at
   that computer.
 - Files it saves go to that person's Downloads.
+- If it can't play, it says why in a box. A kiosk doesn't, so that whatever restarts it isn't held up:
+  open it from a terminal to read what it says.
 
 ## From a terminal
 

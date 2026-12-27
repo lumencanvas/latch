@@ -144,6 +144,7 @@ mod events;
 mod export;
 #[cfg(feature = "window")]
 mod kiosk;
+mod notice;
 #[cfg(feature = "gpu")]
 mod png;
 mod show;
@@ -248,15 +249,23 @@ fn main() -> ExitCode {
         Ok(code) => code,
         Err(msg) => {
             eprintln!("latch: {msg}");
+            if let Some(show) = opened_with(&args) {
+                notice::cant_play(&show, &msg);
+            }
             ExitCode::from(2)
         }
     }
 }
 
+/// The show beside this copy of `latch`, when it was opened as a program of its own: given nothing.
+fn opened_with(args: &[String]) -> Option<std::path::PathBuf> {
+    args.is_empty().then(show::beside).flatten()
+}
+
 fn run_cli(args: &[String]) -> Result<ExitCode, String> {
     let play_with = args.split_first().filter(|(cmd, _)| *cmd == "play").map(|(_, rest)| rest);
     // A copy of `latch` with a show beside it plays that when it's opened.
-    if let Some(rest) = play_with.or((args.is_empty() && show::beside().is_some()).then_some(args)) {
+    if let Some(rest) = play_with.or(opened_with(args).map(|_| args)) {
         return play(rest);
     }
     if let Some(("export", rest)) = args.split_first().map(|(cmd, rest)| (cmd.as_str(), rest)) {

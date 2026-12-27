@@ -21,6 +21,9 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 - **On the panel:** a finger drags a number sideways, a mapped tile says what plays it, and a tile's name
   can be typed over with the mouse in Edit Layout (#61).
 - **One desktop copy per profile** (#60): a second one showed an empty library.
+- **An exported app that can't play says why in a box** (`latch-cli/src/notice.rs`), and has LATCH's icon on
+  a Mac. A kiosk's says nothing: a box would hold up whatever restarts it. The box was seen on a Mac only,
+  and a Windows or Linux export still has no icon.
 - **Webcam and Webcam Snapshot on the core** follow a phone that's turned. They kept the size the camera
   had when it opened.
 - Merged to `main` and back here: #59 (the panel's dead store code), #60, #61.
