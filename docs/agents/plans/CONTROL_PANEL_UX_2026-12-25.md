@@ -35,7 +35,7 @@ it's "isn't paired" now (pushed to #44), and the Rust Muse, Buzz and printer nod
 | #53 | 8 | Note On (Keyboard node and tile) held until a whole frame has seen it (`services/input/notePulse.ts`). |
 
 The phone remote (1) was built 2026-12-27 on `rust-rework`. So were 6 (a finger
-scrubs a number) and 7's badge; its "map mode" isn't. 4's dead store code went in #59; pages weren't
+scrubs a number) and 7's badge, and its map mode (**Map** on the panel's bar). 4's dead store code went in #59; pages weren't
 built. 5 was built on 2026-12-27: each hand-built tile is a `PanelTile.vue` in its node's folder, and the
 node's `performance` declares its size, place, colour and what it sets.
 

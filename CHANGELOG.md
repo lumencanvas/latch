@@ -19,6 +19,8 @@
   install. It never sees the rest of the flow, and what it sends is encrypted.
 - **Numbers move under a finger.** On the Control Panel and in Properties, drag a number sideways to
   change it, as a mouse already could; tap it to type.
+- **Map the whole Control Panel in one go.** Press **Map**, press a control, move a knob on your MIDI
+  controller or press a key, and go on to the next.
 - **A tile says what plays it.** A mapped tile shows its MIDI control or key beside its name; press that
   to change it.
 - **Tiles can be renamed with the mouse in Edit Layout.** The name's field was under the tile's cover, so

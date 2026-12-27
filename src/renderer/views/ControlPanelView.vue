@@ -11,7 +11,7 @@ import type { Node } from '@vue-flow/core'
 import { useFlowsStore } from '@/stores/flows'
 import { useNodesStore } from '@/stores/nodes'
 import { useRuntimeStore } from '@/stores/runtime'
-import { Sliders, Settings, GripVertical, LayoutGrid, X } from '@lucide/vue'
+import { Sliders, Settings, GripVertical, LayoutGrid, Piano, X } from '@lucide/vue'
 import TileOutput from '@/components/controlPanel/TileOutput.vue'
 import PanelAddMenu, { type AddMenuNode } from '@/components/controlPanel/PanelAddMenu.vue'
 import PhoneRemote from '@/components/controlPanel/PhoneRemote.vue'
@@ -26,6 +26,7 @@ import { usePerformMode } from '@/composables/usePerformMode'
 const NodeView = defineAsyncComponent(() => import('@/components/controls/NodeView.vue'))
 // The app's alone, and it brings MIDI along.
 const MappedBadge = defineAsyncComponent(() => import('@/components/controlPanel/MappedBadge.vue'))
+const MapLayer = defineAsyncComponent(() => import('@/components/controlPanel/MapLayer.vue'))
 
 /**
  * `player`: the standalone player (roadmap decision 8′) shows this view without the editor: no
@@ -189,6 +190,11 @@ const displayLayouts = computed(() => {
 // Editing the layout: edit mode, drag, resize, keyboard.
 const { editMode, dragging, resizing, toggleEditMode, startDrag, startResize, onTileKeydown, getControlPosition, getControlSize } =
   useTileLayout({ cellSize, GRID_COLS, displayLayouts, isReflowed, tileKeys, liveAnnounce })
+
+// Map mode: a control is pressed to be mapped, not played. Not while the layout is edited.
+const mapping = ref(false)
+const gridRef = ref<HTMLElement | null>(null)
+watch(editMode, (on) => { if (on) mapping.value = false })
 
 // Rendered tiles = sources joined with their (display) layout.
 const controlNodes = computed(() => visibleSources.value.flatMap(t => {
@@ -402,6 +408,21 @@ onUnmounted(() => {
           title="This layout was made on a wider screen"
         >Re-packed for this screen</span>
         <PhoneRemote v-if="!editMode" />
+        <span
+          v-if="mapping"
+          class="map-hint"
+        >Press a control, then move a knob or press a key</span>
+        <button
+          v-if="!editMode && controlNodes.length"
+          class="edit-mode-btn"
+          :class="{ active: mapping }"
+          :aria-pressed="mapping"
+          title="Map controls to a MIDI controller or to keys, one after another"
+          @click="mapping = !mapping"
+        >
+          <Piano :size="16" />
+          <span class="btn-text">{{ mapping ? 'Done' : 'Map' }}</span>
+        </button>
         <PanelAddMenu
           v-if="editMode"
           :hidden="hiddenTiles"
@@ -460,6 +481,7 @@ onUnmounted(() => {
         :class="{ 'edit-mode': editMode }"
       >
         <div
+          ref="gridRef"
           class="control-grid"
           :style="{
             '--grid-cols': GRID_COLS,
@@ -637,6 +659,13 @@ onUnmounted(() => {
               @pointerdown.stop="startResize($event, key, layout)"
             />
           </div>
+
+          <MapLayer
+            v-if="mapping && gridRef"
+            :grid="gridRef"
+            :tiles="controlNodes"
+            @done="mapping = false"
+          />
         </div>
 
         <!-- Empty State -->
@@ -866,6 +895,11 @@ onUnmounted(() => {
   opacity: 0.75;
 }
 
+.cp-toolbar .map-hint {
+  color: #a78bfa;
+}
+
+.cp-toolbar .map-hint,
 .cp-toolbar .reflow-note {
   font-family: var(--font-mono, 'SF Mono', Monaco, monospace);
   font-size: 10px;
@@ -880,6 +914,10 @@ onUnmounted(() => {
 /* A phone: the layout buttons are icons (their names stay for screen readers), so the bar is the
    scenes and one short row. */
 @media (max-width: 520px) {
+  .cp-toolbar .map-hint {
+    display: none; /* each control says it can be pressed */
+  }
+
   .cp-toolbar :deep(.btn-text) {
     position: absolute;
     width: 1px;

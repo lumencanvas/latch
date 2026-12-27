@@ -122,9 +122,10 @@ function onPointerDown(e: PointerEvent): void {
 const learningText = computed(() => {
   const l = bindings.learning
   if (!l) return ''
-  return l.kind === 'midi'
-    ? 'Move a knob or fader, or hit a pad or key, on your MIDI controller…'
-    : 'Press a key to map it…'
+  if (l.kind === 'midi') return 'Move a knob or fader, or hit a pad or key, on your MIDI controller…'
+  if (l.kind === 'key') return 'Press a key to map it…'
+  const { node, control } = bindings.namesOf(l)
+  return `${node} · ${control}: move something on your MIDI controller, or press a key…`
 })
 
 onMounted(() => {

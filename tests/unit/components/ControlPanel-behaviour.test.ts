@@ -32,6 +32,7 @@ vi.mock('@/services/output/surface', () => ({
 vi.mock('@/services/input/pointer', () => ({ attachPointerSurface: h.attach }))
 
 import ControlPanelView from '@/views/ControlPanelView.vue'
+import { __setMidiAccessForTest } from '@/services/midi/midi'
 import { registerPanelNodes } from '../../helpers/panelNodes'
 
 vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
@@ -667,6 +668,65 @@ describe('the badge of a mapped tile', () => {
     await open({ player: true })
     await flushPromises()
     expect(w!.find('.mapped').exists()).toBe(false)
+  })
+})
+
+describe('map mode', () => {
+  const targets = () => w!.findAll('.map-target')
+  const names = () => targets().map((t) => t.attributes('aria-label'))
+  const key = (code: string, k: string) => window.dispatchEvent(new KeyboardEvent('keydown', { code, key: k, bubbles: true, cancelable: true }))
+  let stop: () => void
+  beforeEach(() => {
+    __setMidiAccessForTest(async () => { throw new Error('No MIDI in this browser') })
+    // happy-dom lays nothing out.
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ left: 10, top: 10, width: 20, height: 100, right: 30, bottom: 110, x: 10, y: 10, toJSON() {} } as DOMRect)
+    stop = useBindingsStore().start()
+  })
+  afterEach(() => { stop(); __setMidiAccessForTest(null); vi.restoreAllMocks() })
+
+  it('maps one control after another, by key where there is no MIDI', async () => {
+    const s = flows.addNode('slider', { x: 0, y: 0 }, { value: 0.5 })!
+    const l = flows.addNode('lfo', { x: 0, y: 0 })!
+    flows.addNode('monitor', { x: 0, y: 0 })
+    await open()
+    await button('Map').trigger('click')
+    await vi.waitFor(() => expect(targets()).toHaveLength(3))
+    expect(names()).toEqual(['Map Slider, Value', 'Map LFO, Frequency (Hz)', 'Map LFO, Amplitude'])
+    expect(targets()[0].attributes('style')).toContain('width: 28px') // no smaller than a finger
+
+    await targets()[0].trigger('click')
+    expect(targets()[0].attributes('aria-pressed')).toBe('true')
+    await flushPromises() // MIDI was refused: still waiting, for a key
+    key('KeyF', 'f')
+    await flushPromises()
+    expect(names()[0]).toBe('Map Slider, Value. Now Key F')
+    await targets()[2].trigger('click')
+    key('KeyG', 'g')
+    await flushPromises()
+    expect(flows.activeFlow!.bindings!.map((b) => [b.nodeId, b.controlId, b.source.kind === 'key' && b.source.code])).toEqual([[s.id, 'value', 'KeyF'], [l.id, 'amplitude', 'KeyG']])
+    expect(data(s.id).value).toBe(0.5) // pressed to be mapped, not to be played
+  })
+
+  it('Escape gives up the one waiting, then ends it; so does Edit Layout', async () => {
+    flows.addNode('slider', { x: 0, y: 0 })
+    await open()
+    await button('Map').trigger('click')
+    await vi.waitFor(() => expect(targets()).toHaveLength(1))
+    await targets()[0].trigger('click')
+    key('Escape', 'Escape')
+    await flushPromises()
+    expect(useBindingsStore().learning).toBeNull()
+    expect(targets()).toHaveLength(1)
+    key('Escape', 'Escape')
+    await flushPromises()
+    expect(targets()).toHaveLength(0)
+
+    await button('Map').trigger('click')
+    await vi.waitFor(() => expect(targets()).toHaveLength(1))
+    await targets()[0].trigger('click')
+    await button('Edit Layout').trigger('click')
+    expect(targets()).toHaveLength(0)
+    expect(useBindingsStore().learning).toBeNull()
   })
 })
 

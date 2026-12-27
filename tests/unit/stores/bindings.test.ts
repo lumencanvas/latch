@@ -65,6 +65,18 @@ describe('MIDI learn and key mapping', () => {
     expect(data().amount).toBe(1) // stopped: written straight to the node
   })
 
+  it('takes a knob or a key, whichever moves first, when asked for either', async () => {
+    const either = async (controlId: string, move: () => void) => {
+      store.learn({ nodeId, controlId, kind: 'any' })
+      await settle()
+      move()
+      expect(store.learning).toBeNull()
+      return flows.activeFlow!.bindings!.at(-1)!.source
+    }
+    expect(await either('amount', () => pad.receive([0xb0, 21, 64]))).toMatchObject({ kind: 'midi', number: 21 })
+    expect(await either('on', () => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF', key: 'f' })))).toMatchObject({ kind: 'key', code: 'KeyF' })
+  })
+
   it('another LATCH tab used later takes the MIDI mappings; focusing this one takes them back', async () => {
     store.learn({ nodeId, controlId: 'amount', kind: 'midi' })
     await settle()

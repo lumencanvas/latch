@@ -33,9 +33,13 @@ another.
 
 ## MIDI and keys
 
-Right-click a control and choose **Learn MIDI** or **Learn key**, then move something on your
-controller or press the key. It works on the panel and in the editor. A mapped tile shows what plays it
-beside its name, such as `CC 21`; press that to change or remove it.
+To map several controls, press **Map** on the panel's bar. Every control that can be mapped is outlined:
+press one, then move something on your MIDI controller or press a key, then go on to the next. **Done** or
+Escape ends it.
+
+For a single control, on the panel or in the editor, right-click it and choose **Learn MIDI** or
+**Learn key**. A mapped tile shows what plays it beside its name, such as `CC 21`; press that to change or
+remove it.
 
 ## From a phone
 
