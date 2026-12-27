@@ -29,25 +29,25 @@
 ## Screenshots
 
 <p align="center">
-  <img src="public/screenshots/flow.png" alt="Flow Editor" width="800">
+  <img src="docs/images/editor.webp" alt="Flow Editor" width="800">
   <br>
   <em>Node-based flow editor with type-safe connections</em>
 </p>
 
 <p align="center">
-  <img src="public/screenshots/control.png" alt="Control Panel" width="800">
+  <img src="docs/images/control-panel.webp" alt="Control Panel" width="800">
   <br>
   <em>Live performance control panel with exposed parameters</em>
 </p>
 
 <p align="center">
-  <img src="public/screenshots/local-models.png" alt="Local AI Models" width="800">
+  <img src="docs/images/ai-models.webp" alt="Local AI Models" width="800">
   <br>
   <em>Browser-based AI with local model management</em>
 </p>
 
 <p align="center">
-  <img src="public/screenshots/connection-manager.png" alt="Connection Manager" width="800">
+  <img src="docs/images/connections.webp" alt="Connection Manager" width="800">
   <br>
   <em>External connectivity: MIDI, WebSocket, HTTP, OSC</em>
 </p>
@@ -116,7 +116,7 @@ To connect LATCH to hardware and protocols like **OSC**, **MIDI**, **DMX**, **Ar
 - Available for **macOS** (Apple Silicon & Intel), **Windows**, and **Linux**
 
 <p align="center">
-  <img src="public/screenshots/mappings.png" alt="CLASP Bridge" width="800">
+  <img src="docs/images/clasp-bridge.png" alt="CLASP Bridge" width="800">
   <br>
   <em>CLASP Bridge: Map and route parameters between devices and protocols</em>
 </p>
@@ -263,6 +263,8 @@ npx vue-tsc --noEmit
 
 ## Documentation
 
+- [latch.design/docs](https://latch.design/docs/): all of this as a site, with search
+- [Getting started](docs/guide/getting-started.md), [the editor](docs/guide/editor.md), [the Control Panel](docs/guide/control-panel.md), [sharing and showing](docs/guide/sharing.md) and [how it runs](docs/guide/how-it-runs.md)
 - [Node reference](docs/nodes/README.md): every built-in node, its ports, controls and tips (generated from the code)
 - [Author a node](docs/nodes/contributing.md): the practical guide to writing your own
 - [Architecture](docs/architecture/ARCHITECTURE.md) and [Node specification](docs/architecture/NODE_SPEC.md)

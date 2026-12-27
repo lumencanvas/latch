@@ -170,12 +170,12 @@ const groups = computed(() => [
             <!-- Docs -->
             <a
               class="docs-link"
-              href="https://latch.design"
+              href="https://latch.design/docs/"
               target="_blank"
               rel="noopener noreferrer"
             >
               <ExternalLink :size="14" />
-              <span>Full docs &amp; guides at latch.design</span>
+              <span>Guides and node reference at latch.design/docs</span>
             </a>
             <button
               type="button"

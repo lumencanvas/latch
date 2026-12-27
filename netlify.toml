@@ -25,6 +25,12 @@
     # Files are what their type says (no sniffing a JSON or text response into a script).
     X-Content-Type-Options = "nosniff"
 
+# A docs page that isn't there is the docs' own 404, not the app.
+[[redirects]]
+  from = "/docs/*"
+  to = "/docs/404.html"
+  status = 404
+
 [[redirects]]
   from = "/*"
   to = "/index.html"

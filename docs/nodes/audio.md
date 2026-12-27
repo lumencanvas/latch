@@ -2497,12 +2497,12 @@ Plays a melody or rhythm written as text, one step at a time (Tidal-style mini-n
 
 ### Info
 
-Write a melody as text and it plays one step each time Step fires. Items in a line share a cycle: "c4 e4 g4" is three steps, "[c4 e4] g4" squeezes two notes into the first half, "[c4,e4,g4]" is a chord, "~" a rest, "c4*2" repeats, "c4/2" stretches over two cycles, "<c4 e4>" takes turns each cycle, and "c4?" plays only sometimes. Steps per cycle works itself out so every note lands on a step; wire a Metronome's Beat into Step and Note + Trigger into a synth.
+Write a melody as text and it plays one step each time Step fires. Items in a line share a cycle: "c4 e4 g4" is three steps, "[c4 e4] g4" squeezes two notes into the first half, "[c4,e4,g4]" is a chord, "~" a rest, "c4*2" repeats, "c4/2" stretches over two cycles, "\<c4 e4>" takes turns each cycle, and "c4?" plays only sometimes. Steps per cycle works itself out so every note lands on a step; wire a Metronome's Beat into Step and Note + Trigger into a synth.
 
 **Tips:**
 - A Metronome's Beat into Step, Notes and Trigger into Bellows SoundFont, Synth or SFZ Instrument.
 - Set Steps per cycle to 16 to lock a pattern to sixteenth notes whatever it contains.
-- <> is the easy way to vary a riff: "c4 e4 <g4 a4 b4>" changes its last note each time round.
+- <> is the easy way to vary a riff: "c4 e4 \<g4 a4 b4>" changes its last note each time round.
 - A mistake shows on the node with the column where it is.
 
 **Works well with:** [Metronome](./timing.md#metronome), [Bellows SoundFont](#bellows-soundfont), [SFZ Instrument](#sfz-instrument), [Synth](#synth), [Scale Quantize](./timing.md#scale-quantize)
@@ -2540,7 +2540,7 @@ Write a melody as text and it plays one step each time Step fires. Items in a li
 
 | Control | Type | Default | Range / options | Description |
 |---------|------|---------|-----------------|-------------|
-| `pattern` | `text` | `c4 e4 g4 [c5 b4]` |  | Pattern: Notes (c4, eb3, f#5 or 60), ~ rest, [ ] group, [a,b] chord, a*2 repeat, a/2 stretch, <a b> alternate, a? sometimes |
+| `pattern` | `text` | `c4 e4 g4 [c5 b4]` |  | Pattern: Notes (c4, eb3, f#5 or 60), ~ rest, [ ] group, [a,b] chord, a*2 repeat, a/2 stretch, \<a b> alternate, a? sometimes |
 | `steps` | `number` | `0` | 0 – 64, step 1 | Steps per Cycle: 0 works it out from the pattern so every note lands on a step |
 | `velocity` | `number` | `100` | 0 – 127, step 1 | Velocity |
 | `chance` | `number` | `0.5` | 0 – 1, step 0.01 | Chance for ?: How often a note marked ? plays |

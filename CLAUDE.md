@@ -59,6 +59,8 @@ npm test             # vitest (watch)
 npm run test:unit    # vitest run
 npm run typecheck    # vue-tsc --noEmit
 npm run lint         # eslint --fix
+npm run docs:dev     # the docs site (latch.design/docs), built from docs/ by VitePress
+npm run docs:build   # the same into dist/web/docs (build:web runs it)
 npm run docs:nodes   # regenerate docs/nodes from the definitions
 npm run docs:llm     # regenerate docs/LLM_REFERENCE.md + public/llms*.txt
 ```

@@ -1,0 +1,43 @@
+/* LATCH's look on VitePress' theme: the app's teal, its mono headings and square corners
+   (src/renderer/assets/styles/tokens.css). */
+:root {
+  --vp-c-brand-1: #127a60;
+  --vp-c-brand-2: #168a6d;
+  --vp-c-brand-3: #1a9a7a;
+  --vp-c-brand-soft: rgba(26, 154, 122, 0.14);
+  --vp-font-family-mono: 'JetBrains Mono', 'SF Mono', 'Fira Code', Consolas, monospace;
+}
+
+.dark {
+  --vp-c-brand-1: #4dcaa8;
+  --vp-c-brand-2: #2aab8a;
+  --vp-c-brand-3: #1a9a7a;
+}
+
+.vp-doc h1,
+.vp-doc h2,
+.vp-doc h3,
+.VPNavBarTitle .title,
+.VPSidebarItem.level-0 > .item .text {
+  font-family: var(--vp-font-family-mono);
+}
+
+.vp-doc img {
+  border: 2px solid var(--vp-c-text-1);
+  box-shadow: 6px 6px 0 0 var(--vp-c-text-1);
+}
+
+.vp-doc div[class*='language-'],
+.vp-doc .custom-block,
+.vp-doc img {
+  border-radius: 0;
+}
+
+/* A heading has its own rule above it. */
+.vp-doc hr:has(+ h2) {
+  display: none;
+}
+
+.vp-doc table {
+  font-size: 0.9em;
+}
