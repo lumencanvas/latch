@@ -6,6 +6,30 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-26 (late): the desktop app plays flows natively (branch `rust-rework`)
+
+Phase 3 is under way. The plan's phase 3 section has the slices and their state.
+
+- **`latch play <show>`** plays a flow as a visitor sees it: windows, the wall clock, until it's closed or
+  told to stop. A *show* is a folder with a flow and what it plays with (`show.rs`). It says what happens
+  on stdout (`events.rs`), not every frame's outputs. `stop` on stdin, Ctrl-C or a service manager's stop
+  end it as the Stop button does; `latch run` gets that too, where Ctrl-C used to kill it mid-write.
+- **Play natively** (the button beside Stop, desktop only): `src/main/player.ts` writes the open flow as a
+  show and runs `latch` on it. The nodes' errors land on their badges. The editor and the player never run
+  at once. The page can't name a path, an option or a device.
+- **Hardware:** it gets the serial interface, Stream Deck and Bluetooth device picked **this session**,
+  never one only remembered from before: `docs/KIOSK.md` promises that. `--serial usb:0403:6001` names an
+  interface by its USB ids, so it's found on whatever port it's in.
+- **In the app:** `npm run build:player` stages `latch` and its libraries in `native/player/` (207 MB on a
+  Mac); Forge copies that into the app when it's there. `player.yml` builds it on each platform, for
+  releases and when it changes.
+- **Merged:** #55 to `main`, and `main` back here. First download on this branch: 1.18 MB gzipped.
+- **Checked in the packaged app** (Apple Silicon, a scratch profile): the editor runs on the Rust core at
+  60 fps; Comet Dodge plays natively at 60. A crash is reported, the editor's Play takes over, quitting or
+  killing the app ends the show, and its folder (connections' keys in it) is gone after.
+- **Not checked:** any hardware through Play natively, a custom node in it, Windows and Linux.
+- **Next:** what `player.yml` says of the other systems; kiosk mode on `latch`; Export standalone.
+
 ## 2026-12-26 (night): the TypeScript engine is a package (branch `rust-rework`)
 
 Phase 2 of the plan is built. The built-ins' TypeScript executors are in `packages/engine-ts`, one

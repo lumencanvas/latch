@@ -11,7 +11,8 @@ many node types are native, which shipped flows are, and which port completes th
 What's left, and what each remaining flow waits on: `docs/agents/plans/RUST_REMAINING_2026-12-15.md`.
 The browser app runs it too, compiled to WebAssembly (`npm run build:core`, `src/renderer/engine/hybrid/`):
 every built-in runs in Rust there, custom nodes in TypeScript beside them; `?engine=ts` turns it off.
-The desktop app doesn't ship it yet.
+The desktop app ships both: the core for its editor, and `latch` itself for
+**Play natively** (`npm run build:player` stages it for a local package; releases build it on each platform).
 
 A comment here that names `registry/<category>/<id>/node.ts` means that node. Its declaration is there;
 the TypeScript executor a port follows is `packages/engine-ts/src/nodes/<category>/<id>.ts`.
