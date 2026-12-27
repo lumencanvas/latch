@@ -58,6 +58,14 @@ impl Format {
             _ => Format::Auto,
         }
     }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Format::Text => "text",
+            Format::Json => "json",
+            Format::Auto => "auto",
+        }
+    }
 }
 
 /// A Save File's latest Data, file name and format (`rememberSave`).

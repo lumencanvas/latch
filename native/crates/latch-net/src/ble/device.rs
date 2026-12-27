@@ -6,16 +6,28 @@
 
 use super::adapter::{self, Adapter, Change, Config, ServiceInfo, Shared, lock};
 use super::profiles::{characteristic_name, service_name};
-use super::task::Tasks;
+use super::task::{Held, Tasks, Wait};
 use super::{Bluetooth, device_of};
+use latch_core::net::Net;
 use latch_core::registry::Ported;
 use latch_core::{Ctx, Node, NodeError, Outputs};
 use latch_value::{Map, Value};
 
+/// What the executor awaits.
+enum Step {
+    Disconnecting(Held<()>),
+    Connecting(Held<Result<(), String>>),
+    Discovering(Held<Result<Vec<ServiceInfo>, String>>),
+}
+
 pub struct Device {
     adapter: Option<Shared>,
-    /// The adapter's reconnects, which the executor doesn't await.
+    /// What it awaits, and the adapter's reconnects, which it doesn't.
     tasks: Tasks,
+    step: Option<Step>,
+    /// The triggers that rose while a step was awaited: acted on after it.
+    connect_due: bool,
+    disconnect_due: bool,
     services: Vec<ServiceInfo>,
     connected: bool,
     status: String,
@@ -28,6 +40,9 @@ impl Default for Device {
         Device {
             adapter: None,
             tasks: Tasks::default(),
+            step: None,
+            connect_due: false,
+            disconnect_due: false,
             services: Vec::new(),
             connected: false,
             status: "idle".into(),
@@ -46,6 +61,58 @@ impl Device {
             self.status = c.status.into();
             self.error = c.error.map_or(Value::Null, Value::Str);
         }
+    }
+
+    fn failed(&mut self, error: String) {
+        self.error = Value::Str(error);
+        self.status = "error".into();
+    }
+
+    /// What came of the step awaited, and the one it leads to; false while it's still to come.
+    fn settle(&mut self, a: &Shared, net: &mut dyn Net, now: f64) -> bool {
+        while let Some(step) = self.step.take() {
+            match step {
+                Step::Disconnecting(held) => {
+                    let done = self.tasks.settle(net, now, &held);
+                    self.heard(a);
+                    if done == Wait::NotYet {
+                        self.step = Some(Step::Disconnecting(held));
+                        return false;
+                    }
+                    self.connected = false;
+                    self.status = "disconnected".into();
+                    self.services.clear();
+                }
+                Step::Connecting(held) => {
+                    let connected = self.tasks.settle(net, now, &held);
+                    self.heard(a);
+                    match connected {
+                        Wait::Done(Ok(())) => {
+                            self.connected = true;
+                            self.status = "connected".into();
+                            let discover = |io| adapter::discover_services(a.clone(), io);
+                            self.step = Some(Step::Discovering(self.tasks.hold(net, now, discover)));
+                        }
+                        Wait::Done(Err(e)) => self.failed(e),
+                        Wait::Never => self.failed(NEVER.into()),
+                        Wait::NotYet => {
+                            self.step = Some(Step::Connecting(held));
+                            return false;
+                        }
+                    }
+                }
+                Step::Discovering(held) => match self.tasks.settle(net, now, &held) {
+                    Wait::Done(Ok(services)) => self.services = services,
+                    Wait::Done(Err(e)) => self.failed(e),
+                    Wait::Never => self.failed(NEVER.into()),
+                    Wait::NotYet => {
+                        self.step = Some(Step::Discovering(held));
+                        return false;
+                    }
+                },
+            }
+        }
+        true
     }
 }
 
@@ -113,50 +180,28 @@ impl Node for Device {
             self.adapter = Some(adapter::shared(a));
             self.auto_fired = false;
             self.connected = false;
+            self.step = None;
         }
 
         let a = self.adapter.clone().expect("an adapter");
-        // What the executor awaits holds the frame.
-        if disconnect_edge && self.connected {
-            let b = a.clone();
-            self.tasks.block_on(net, now, |io| adapter::disconnect(b, io));
-            self.heard(&a);
-            self.connected = false;
-            self.status = "disconnected".into();
-            self.services.clear();
-        } else if connect_edge || (auto_connect && !self.auto_fired) {
-            if auto_connect {
-                self.auto_fired = true;
-            }
-            let can = lock(&a).can_connect();
-            if can {
-                self.status = "connecting".into();
+        self.connect_due |= connect_edge;
+        self.disconnect_due |= disconnect_edge;
+        if self.settle(&a, net, now) {
+            let connect = std::mem::take(&mut self.connect_due);
+            if std::mem::take(&mut self.disconnect_due) && self.connected {
                 let b = a.clone();
-                let connected = self.tasks.block_on(net, now, |io| adapter::connect(b, io)).unwrap_or_else(never);
-                self.heard(&a);
-                match connected {
-                    Ok(()) => {
-                        self.connected = true;
-                        self.status = "connected".into();
-                        let b = a.clone();
-                        match self
-                            .tasks
-                            .block_on(net, now, |io| adapter::discover_services(b, io))
-                            .unwrap_or_else(never)
-                        {
-                            Ok(s) => self.services = s,
-                            Err(e) => {
-                                self.error = Value::Str(e);
-                                self.status = "error".into();
-                            }
-                        }
-                    }
-                    Err(e) => {
-                        self.error = Value::Str(e);
-                        self.status = "error".into();
-                    }
+                self.step = Some(Step::Disconnecting(self.tasks.hold(net, now, |io| adapter::disconnect(b, io))));
+            } else if connect || (auto_connect && !self.auto_fired) {
+                if auto_connect {
+                    self.auto_fired = true;
+                }
+                if lock(&a).can_connect() {
+                    self.status = "connecting".into();
+                    let b = a.clone();
+                    self.step = Some(Step::Connecting(self.tasks.hold(net, now, |io| adapter::connect(b, io))));
                 }
             }
+            self.settle(&a, net, now);
         }
 
         let mut chars = Vec::new();
@@ -181,7 +226,14 @@ impl Node for Device {
         Ok(out)
     }
 
-    fn dispose(&mut self, net: &mut dyn latch_core::net::Net) {
+    fn between_frames(&mut self, net: &mut dyn Net, now_ms: f64) {
+        if let Some(a) = self.adapter.clone() {
+            adapter::timers(&a, &mut self.tasks, net, now_ms);
+        }
+        self.tasks.run(net, now_ms);
+    }
+
+    fn dispose(&mut self, net: &mut dyn Net) {
         if let Some(a) = self.adapter.take() {
             lock(&a).dispose(net);
         }
@@ -189,10 +241,7 @@ impl Node for Device {
     }
 }
 
-/// What an awaited chain gives when the network can never answer it: the browser's frame would
-/// hold for good.
-fn never<T>() -> Result<T, String> {
-    Err("Bluetooth never answered".into())
-}
+/// What an answer the network can never give is read as.
+const NEVER: &str = "Bluetooth never answered";
 
 pub const NODES: &[Ported] = &[Ported::new::<Device>("ble-device")];

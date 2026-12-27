@@ -11,11 +11,15 @@
 
 mod ai;
 mod audio;
+mod bluetooth;
 mod capture;
 mod chat;
+mod codecs;
 mod connections;
 mod cv;
+mod deck;
 mod fetch;
+mod file_access;
 mod files;
 mod gfx;
 mod held_ports;
@@ -26,6 +30,7 @@ mod midi;
 mod outputs;
 mod page;
 mod pictures;
+mod screen;
 mod serial;
 mod sockets;
 mod speech;
@@ -35,23 +40,30 @@ mod video;
 use crate::bridge::{self, to_js};
 use ai::AiHost;
 use audio::{AudioHost, PageAudio};
+use bluetooth::BluetoothHost;
 use capture::CaptureHost;
 use chat::ChatHost;
+use codecs::CodecsHost;
 use connections::{ConnectionsHost, PageConnections};
 use cv::CvHost;
+use deck::DeckHost;
 use fetch::FetchHost;
+use file_access::{FileAccessHost, PageFiles};
 use files::FilesHost;
 use gfx::{GfxHost, PageGfx};
 use held_ports::HeldPorts;
 use input::InputHost;
+use latch_core::canvas::CanvasId;
 use latch_core::canvas::ImageData;
 use latch_core::gfx::Gfx;
+use latch_core::host::FileService;
 use latch_core::input::{KeyEvent, PointerState};
 use latch_core::net::{
-    AiModel, AudioCategory, Camera, CameraAsk, ChatStep, Connection, CvAnswer, CvStatus, DecodedAudio, DepthMap,
-    DetectAsk, FaceResult, Fetched, Gamepad, GeoEvent, GestureResult, GpuLlm, HandResult, KokoroAsk, KokoroNow,
+    AiModel, AudioCategory, BleDevice, BleEvent, BleValue, BleWrite, Camera, CameraAsk, ChatStep, CodecState, Coded,
+    Connection, CvAnswer, CvStatus, DeckEvent, DeckInfo, DecodedAudio, DepthMap, DetectAsk, Display, DomError,
+    FaceResult, Fetched, Gamepad, GeoEvent, GestureResult, GpuLlm, HandResult, KokoroAsk, KokoroNow, Lingering,
     Listener, Message, MidiEvent, MidiPort, MotionEvent, MpDetection, Net, PickedFolder, PictureLoad, PoseResult,
-    Request, SegmentAsk, SerialEvent, SerialIo, SerialList, SerialOpen, SerialPortInfo, Settled, SharedStore,
+    Reply, Request, SegmentAsk, SerialEvent, SerialIo, SerialList, SerialOpen, SerialPortInfo, Settled, SharedStore,
     SocketEvent, SpeechEvent, SpeechOptions, Ticket, VideoFile, VideoProps,
 };
 use latch_value::Value;
@@ -60,6 +72,7 @@ use midi::MidiHost;
 use outputs::OutputsHost;
 use page::PageItself;
 use pictures::PicturesHost;
+use screen::ScreenHost;
 use serial::SerialHost;
 use sockets::SocketsHost;
 use speech::SpeechHost;
@@ -82,6 +95,16 @@ extern "C" {
     fn chat(this: &PageHost) -> ChatHost;
     #[wasm_bindgen(method, getter)]
     fn connections(this: &PageHost) -> ConnectionsHost;
+    #[wasm_bindgen(method, getter)]
+    fn bluetooth(this: &PageHost) -> BluetoothHost;
+    #[wasm_bindgen(method, getter)]
+    fn codecs(this: &PageHost) -> CodecsHost;
+    #[wasm_bindgen(method, getter)]
+    fn deck(this: &PageHost) -> DeckHost;
+    #[wasm_bindgen(method, getter, js_name = fileAccess)]
+    fn file_access(this: &PageHost) -> FileAccessHost;
+    #[wasm_bindgen(method, getter)]
+    fn screen(this: &PageHost) -> ScreenHost;
     #[wasm_bindgen(method, getter)]
     fn midi(this: &PageHost) -> MidiHost;
     #[wasm_bindgen(method, getter, js_name = heldPorts)]
@@ -125,6 +148,11 @@ pub struct PageNet {
     gfx: PageGfx,
     chat: ChatHost,
     connections: PageConnections,
+    bluetooth: BluetoothHost,
+    codecs: CodecsHost,
+    deck: DeckHost,
+    file_access: PageFiles,
+    screen: ScreenHost,
     midi: MidiHost,
     held_ports: HeldPorts,
     serial: SerialHost,
@@ -143,6 +171,8 @@ pub struct PageNet {
     page: PageItself,
     /// A node asked the person for something this frame and has no answer yet ([`Net::waiting`]).
     waiting: bool,
+    /// What nodes since gone set going ([`Net::linger`]).
+    lingering: Vec<Lingering>,
     /// What a call threw, where the call itself can't say so ([`Net::fault`]).
     fault: Option<String>,
 }
@@ -163,6 +193,11 @@ impl PageNet {
             gfx: PageGfx::new(host.gfx()),
             chat: host.chat(),
             connections: PageConnections::new(host.connections()),
+            bluetooth: host.bluetooth(),
+            codecs: host.codecs(),
+            deck: host.deck(),
+            file_access: PageFiles(host.file_access()),
+            screen: host.screen(),
             midi: host.midi(),
             held_ports: host.held_ports(),
             serial: host.serial(),
@@ -180,6 +215,7 @@ impl PageNet {
             outputs: host.outputs(),
             page: host.page(),
             waiting: false,
+            lingering: Vec::new(),
             fault: None,
         }
     }
@@ -200,6 +236,22 @@ fn image_data(js: &JsValue) -> ImageData {
 impl Net for PageNet {
     fn waiting(&mut self) -> bool {
         std::mem::take(&mut self.waiting)
+    }
+    fn can_hold_frame(&mut self) -> bool {
+        self.waiting = true;
+        false
+    }
+    fn linger(&mut self, work: Lingering) {
+        self.lingering.push(work);
+    }
+    fn between_frames(&mut self, now_ms: f64) {
+        let mut work = std::mem::take(&mut self.lingering);
+        work.retain_mut(|w| w(self, now_ms));
+        work.append(&mut self.lingering);
+        self.lingering = work;
+    }
+    fn busy(&self) -> bool {
+        !self.lingering.is_empty()
     }
     fn fault(&mut self) -> Option<String> {
         self.audio.fault().or_else(|| self.fault.take())
@@ -236,6 +288,12 @@ impl Net for PageNet {
         self.audio.module(processor)
     }
     fn audio_new(&mut self, kind: &str, arg: &Value) -> String {
+        // A shared screen's sound comes by its `<video>`'s number.
+        if let Value::Str(s) = arg
+            && let Some(n) = s.strip_prefix("display#")
+        {
+            return self.audio.create(kind, &Value::Opaque(format!("handle:video#{n}")));
+        }
         self.audio.create(kind, arg)
     }
     fn audio_connect(&mut self, from: &str, to: &str, output: u32, input: u32) {
@@ -432,6 +490,12 @@ impl Net for PageNet {
     fn camera_close(&mut self, camera: u32) {
         self.video.close(camera);
     }
+    fn canvas_capture(&mut self, canvas: CanvasId, fps: f64, _width: f64, _height: f64) -> Option<u32> {
+        self.video.canvas_played(&self.gfx.element(canvas), fps)
+    }
+    fn canvas_capture_stop(&mut self, video: u32) {
+        self.video.close(video);
+    }
     fn video_open(&mut self, url: &str, props: &VideoProps) -> Option<u32> {
         Some(self.video.file_open(url, props))
     }
@@ -610,6 +674,72 @@ impl Net for PageNet {
         self.ai.taken_on().unwrap_or_else(js_sys::Date::now)
     }
 
+    // Bluetooth.
+    fn ble_supported(&self) -> bool {
+        self.bluetooth.supported()
+    }
+    fn ble_request(&mut self, options: &Value) -> Reply<BleDevice> {
+        Reply::Later(self.bluetooth.request(options))
+    }
+    fn ble_granted(&mut self, id: &str) -> Option<Reply<Vec<BleDevice>>> {
+        Some(Reply::Later(self.bluetooth.granted(id)))
+    }
+    fn ble_get_devices(&mut self) -> Reply<Vec<BleDevice>> {
+        Reply::Later(self.bluetooth.devices())
+    }
+    fn ble_device_name(&self, device: &str) -> Option<String> {
+        self.bluetooth.name(device)
+    }
+    fn ble_connect(&mut self, device: &str) -> Reply<()> {
+        Reply::Later(self.bluetooth.connect(device))
+    }
+    fn ble_disconnect(&mut self, device: &str) {
+        self.bluetooth.disconnect(device);
+    }
+    fn ble_service(&mut self, device: &str, name: &Value) -> Reply<String> {
+        Reply::Later(self.bluetooth.service(device, name))
+    }
+    fn ble_services(&mut self, device: &str) -> Reply<Vec<String>> {
+        Reply::Later(self.bluetooth.services(device))
+    }
+    fn ble_characteristics(&mut self, device: &str, service: &str) -> Reply<Vec<(String, Vec<String>)>> {
+        Reply::Later(self.bluetooth.characteristics(device, service))
+    }
+    fn ble_characteristic(&mut self, device: &str, service: &str, name: &Value) -> Reply<(String, Vec<String>)> {
+        Reply::Later(self.bluetooth.characteristic(device, service, name))
+    }
+    fn ble_notify(&mut self, device: &str, service: &str, characteristic: &str, on: bool) -> Reply<()> {
+        Reply::Later(self.bluetooth.notify(device, service, characteristic, on))
+    }
+    fn ble_write(
+        &mut self,
+        device: &str,
+        service: &str,
+        characteristic: &str,
+        bytes: &[u8],
+        kind: BleWrite,
+    ) -> Reply<()> {
+        Reply::Later(self.bluetooth.write(device, service, characteristic, bytes, kind))
+    }
+    fn ble_read(&mut self, device: &str, service: &str, characteristic: &str) -> Reply<Vec<u8>> {
+        Reply::Later(self.bluetooth.read(device, service, characteristic))
+    }
+    fn ble_listen(&mut self, device: &str) -> Ticket {
+        self.bluetooth.listen(device)
+    }
+    fn ble_heard(&mut self, listener: Ticket) -> Vec<BleEvent> {
+        self.bluetooth.heard(listener)
+    }
+    fn ble_unlisten(&mut self, listener: Ticket) {
+        self.bluetooth.unlisten(listener);
+    }
+    fn ble_answer(&mut self, ticket: Ticket) -> Option<Result<BleValue, DomError>> {
+        self.bluetooth.answer(ticket)
+    }
+    fn ble_ignore(&mut self, ticket: Ticket) {
+        self.bluetooth.ignore(ticket);
+    }
+
     // MIDI.
     fn midi_supported(&self) -> bool {
         self.midi.supported()
@@ -749,6 +879,9 @@ impl Net for PageNet {
     fn gpu_llm(&mut self, node: &str) -> Option<GpuLlm> {
         Some(self.chat.gpu(node))
     }
+    fn clock_between_frames(&mut self) -> Option<f64> {
+        Some(js_sys::Date::now())
+    }
     fn socket_open(&mut self, url: &str, protocol: Option<&str>) -> Ticket {
         self.sockets.open(url, protocol).unwrap_or_else(|e| {
             self.fault = Some(e);
@@ -765,5 +898,75 @@ impl Net for PageNet {
     }
     fn socket_close(&mut self, socket: Ticket) {
         self.sockets.close(socket);
+    }
+
+    // Stream Decks.
+    fn hid_supported(&self) -> bool {
+        self.deck.supported()
+    }
+    fn deck_held(&mut self, node: &str) -> Option<Option<DeckInfo>> {
+        Some(self.deck.held(node))
+    }
+    fn deck_events(&mut self, deck: u64) -> Vec<DeckEvent> {
+        self.deck.events(deck)
+    }
+    fn deck_fill_key(&mut self, deck: u64, key: u32, rgb: [f64; 3]) -> Ticket {
+        self.deck.fill_key(deck, key, rgb)
+    }
+    fn deck_fill_panel(&mut self, deck: u64, rgba: &[u8]) -> Ticket {
+        self.deck.fill_panel(deck, rgba)
+    }
+    fn deck_clear(&mut self, deck: u64) -> Ticket {
+        self.deck.clear(deck)
+    }
+    fn deck_done(&mut self, ticket: Ticket) -> Option<Result<(), String>> {
+        self.deck.done(ticket)
+    }
+
+    // Files and a shared screen.
+    fn file_service(&mut self) -> Option<&mut dyn FileService> {
+        Some(&mut self.file_access)
+    }
+    fn display_held(&mut self, node: &str) -> Option<Option<Display>> {
+        Some(self.screen.held(node))
+    }
+
+    // Video codecs.
+    fn has_codecs(&mut self) -> bool {
+        self.codecs.available()
+    }
+    fn codec_new(&mut self, encoder: bool) -> u32 {
+        self.codecs.create(encoder)
+    }
+    fn codec_configure(&mut self, codec: u32, config: &Value) -> Result<(), String> {
+        self.codecs.configure(codec, config)
+    }
+    fn codec_decode(&mut self, codec: u32, key: bool, timestamp: f64, data: &[u8]) -> Result<(), String> {
+        self.codecs.decode(codec, key, timestamp, data)
+    }
+    fn codec_encode(&mut self, codec: u32, frame: u32, key_frame: bool) -> Result<(), String> {
+        self.codecs.encode(codec, frame, key_frame)
+    }
+    fn codec_reset(&mut self, codec: u32) -> Result<(), String> {
+        self.codecs.reset(codec)
+    }
+    fn codec_close(&mut self, codec: u32) -> Result<(), String> {
+        self.codecs.close(codec)
+    }
+    fn codec_state(&mut self, codec: u32) -> CodecState {
+        self.codecs.state(codec)
+    }
+    fn codec_take(&mut self, codec: u32) -> Vec<Coded> {
+        self.codecs.take(codec)
+    }
+    fn encoder_supported(&mut self, config: &Value) -> Option<bool> {
+        let said = self.codecs.encodes(config);
+        self.awaited(said)
+    }
+    fn encode_queue(&mut self, codec: u32) -> f64 {
+        self.codecs.queue(codec)
+    }
+    fn frame_new(&mut self, canvas: CanvasId, _width: f64, _height: f64, timestamp: f64) -> Option<u32> {
+        self.codecs.frame(&self.gfx.element(canvas), timestamp)
     }
 }

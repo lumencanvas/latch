@@ -51,7 +51,8 @@ const MAKE: Record<string, (arg: never) => unknown> = {
   Player: ({ url: _url, autostart: _autostart, ...options }: Record<string, unknown>) => new Tone.Player(options),
   PeriodicWave: ({ real, imag }: { real: Float32Array<ArrayBuffer>; imag: Float32Array<ArrayBuffer> }) => raw().createPeriodicWave(real, imag),
   MediaElementSource: (element: HTMLMediaElement) => raw().createMediaElementSource(element),
-  MediaStreamSource: (stream: MediaStream) => raw().createMediaStreamSource(stream),
+  /** A stream, or what a `<video>` plays of one (a shared screen's). */
+  MediaStreamSource: (from: MediaStream | HTMLVideoElement) => raw().createMediaStreamSource('srcObject' in from ? (from.srcObject as MediaStream) : from),
   MediaStreamDestination: () => raw().createMediaStreamDestination(),
   gain: () => nativeContext().createGain(),
   analyser: () => nativeContext().createAnalyser(),

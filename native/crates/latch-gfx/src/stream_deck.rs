@@ -10,6 +10,9 @@
 //! decks the site may open, then takes one or closes each. Those chains are [`Step`]s, taken in
 //! the order their calls were made.
 //!
+//! Where the app is around the flow (a page), it holds the decks ([`Net::deck_held`]): each node's is
+//! followed here ([`Decks::follow`]), and choosing, reopening and closing are the app's.
+//!
 //! One addition the browser hasn't: a host given its deck up front ([`Net::deck_chosen_up_front`])
 //! answers the chooser for a node without a deck, at its first frame and then every
 //! [`REOPEN_INTERVAL_MS`] while none is found, as if the button were clicked.
@@ -62,6 +65,8 @@ struct Deck {
     /// The colours last sent, as `JSON.stringify` writes them ('' once something else was).
     sent: String,
     busy: bool,
+    /// The app's: only followed here.
+    held: bool,
 }
 
 impl Deck {
@@ -80,6 +85,7 @@ impl Deck {
             error: None,
             sent: String::new(),
             busy: false,
+            held: false,
         }
     }
 
@@ -258,6 +264,23 @@ impl Decks {
         self.decks.insert(place, Deck::wrap(deck, self.serials));
     }
 
+    /// The deck the app has for the node now. What a deck new here heard before counts for which
+    /// keys are held.
+    fn follow(&mut self, net: &mut dyn Net, place: &Place, held: Option<DeckInfo>) {
+        let handle = held.as_ref().map(|d| d.handle);
+        if self.decks.get(place).map(|d| d.handle) == handle {
+            return;
+        }
+        self.decks.shift_remove(place);
+        let Some(info) = held else { return };
+        self.open(place.clone(), info);
+        let d = self.decks.get_mut(place).expect("opened");
+        d.held = true;
+        for e in net.deck_events(d.handle) {
+            d.hear(e);
+        }
+    }
+
     /// `chooseDeck`, the node's button: the chooser, then the deck picked kept for the node, the
     /// one it had closed. The action awaits each call. Cancelled, nothing changes.
     fn choose(&mut self, net: &mut dyn Net, place: Place, owner: &str) {
@@ -374,6 +397,9 @@ impl Shared for DeckTable {
         let gone: Vec<Place> = decks.decks.keys().filter(|p| !alive(&p.0, &p.1)).cloned().collect();
         for place in gone {
             let d = decks.decks.shift_remove(&place).expect("listed above");
+            if d.held {
+                continue;
+            }
             let t = net.deck_close(d.handle);
             decks.wait(t, Step::Ignored);
         }
@@ -412,9 +438,11 @@ impl Node for StreamDeck {
         let table = ctx.shared::<DeckTable>().0.clone();
         let place = ctx.place().map(|(f, n)| (f.to_owned(), n.to_owned()));
         let owner = format!("{}:{}", ctx.flow_of_node().unwrap_or(""), ctx.node_id);
+        let node = ctx.node_id.to_owned();
         self.table = Some((table.clone(), place.clone()));
         let mut choose = ctx.take_press("choose");
         let mut decks = lock(&table);
+        let held = ctx.net().and_then(|n| n.deck_held(&node));
         // A host that picks the deck itself: as if clicked, while the node has none.
         let up_front = ctx.net().is_some_and(|n| n.deck_chosen_up_front())
             && place.as_ref().is_some_and(|p| !decks.decks.contains_key(p));
@@ -433,13 +461,15 @@ impl Node for StreamDeck {
             };
             // What settled before the frame, then the button (its action runs before the node).
             decks.pump(net);
-            if let (true, Some(p)) = (choose, &place) {
+            if let (Some(held), Some(p)) = (&held, &place) {
+                decks.follow(net, p, held.clone());
+            } else if let (true, Some(p)) = (choose, &place) {
                 decks.choose(net, p.clone(), &owner);
             }
         }
         // `deckFor`: the node's deck, else a look for one (reading the clock as it does).
         let open = place.as_ref().filter(|p| decks.decks.contains_key(*p));
-        if let (None, Some(p)) = (open, &place) {
+        if let (None, Some(p), None) = (open, &place, &held) {
             let now = ctx.performance_now();
             let net: &mut dyn Net = match ctx.net() {
                 Some(n) => n,

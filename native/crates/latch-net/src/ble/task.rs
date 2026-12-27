@@ -13,8 +13,10 @@
 //!   `.then`). It runs at once up to its first wait, and on from there at the start of later
 //!   frames ([`Tasks::run`]), before the frame's events, as the browser runs promise reactions
 //!   before the next event.
-//! - [`Tasks::block_on`]: one the executor awaited. The frame waits for it, as the engine's frame
-//!   loop awaits each executor; the node's other chains go on as their answers land meanwhile.
+//! - [`Tasks::hold`], then [`Tasks::settle`]: one the executor awaited. The frame waits for it, as
+//!   the engine's frame loop awaits each executor; the node's other chains go on as their answers
+//!   land meanwhile. On a host that can't hold a frame (a page: [`Net::can_hold_frame`]) the node
+//!   keeps the [`Held`] chain and returns; its next run asks again, and goes on from there.
 //!
 //! Timers are stepped per frame, as the story runner steps them: a sleep resumes at the first
 //! frame at or after its time, and a chain resumed at a frame's start reads that frame's time.
@@ -51,7 +53,7 @@ pub struct Io(Arc<Mutex<Slot>>);
 
 impl Io {
     fn slot(&self) -> MutexGuard<'_, Slot> {
-        self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+        lock(&self.0)
     }
 
     /// The frame's time (ms) the chain runs in.
@@ -108,11 +110,24 @@ struct Task {
     future: Option<Pin<Box<dyn Future<Output = ()> + Send>>>,
 }
 
-/// Where a parked chain is.
-enum Parked {
-    Done,
-    Answer,
-    Sleep(f64),
+/// A chain its executor awaits.
+pub struct Held<R> {
+    io: Io,
+    out: Arc<Mutex<Option<R>>>,
+}
+
+/// What came of waiting for a [`Held`] chain.
+#[derive(Debug, PartialEq)]
+pub enum Wait<R> {
+    Done(R),
+    /// The host can't hold the frame: ask again at the node's next run.
+    NotYet,
+    /// It waits for an answer that never comes (the browser's frame would hold for good).
+    Never,
+}
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 /// A node's chains.
@@ -135,53 +150,60 @@ impl Tasks {
         self.list.retain(|t| t.future.is_some());
     }
 
-    /// Start a chain the executor awaits, and wait for what it gives: answers land as they come,
-    /// each going on to the chain waiting for it. `None`: it waits for what never comes (an
-    /// answer the network can't give: the browser's frame would hold for good).
-    pub fn block_on<R, F>(&mut self, net: &mut dyn Net, now: f64, chain: impl FnOnce(Io) -> F) -> Option<R>
+    /// Start a chain the executor awaits: [`Tasks::settle`] says what it gave.
+    pub fn hold<R, F>(&mut self, net: &mut dyn Net, now: f64, chain: impl FnOnce(Io) -> F) -> Held<R>
     where
         R: Send + 'static,
         F: Future<Output = R> + Send + 'static,
     {
-        let out: Arc<Mutex<Option<R>>> = Arc::default();
-        let put = out.clone();
-        let io = Io::default();
-        let future = chain(io.clone());
+        let held = Held { io: Io::default(), out: Arc::default() };
+        let (future, out) = (chain(held.io.clone()), held.out.clone());
         let future = Box::pin(async move {
             let r = future.await;
-            *put.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(r);
+            *lock(&out) = Some(r);
         });
-        self.list.push(Task { io: io.clone(), future: Some(future) });
-        let mine = self.list.len() - 1;
-        let mut parked = self.step(mine, net, now);
+        self.list.push(Task { io: held.io.clone(), future: Some(future) });
+        self.step(self.list.len() - 1, net, now);
+        self.list.retain(|t| t.future.is_some());
+        held
+    }
+
+    /// What an awaited chain gave. The frame is held for it where it can be: answers land as they
+    /// come, each going on to the chain waiting for it.
+    pub fn settle<R>(&mut self, net: &mut dyn Net, now: f64, held: &Held<R>) -> Wait<R> {
         let mut clock = now;
         loop {
-            match parked {
-                Parked::Done => break,
-                // A timer in a held frame: the clock runs on to it.
-                Parked::Sleep(until) if self.waiting().is_empty() => {
-                    clock = clock.max(until);
-                    io.slot().woke = true;
-                    parked = self.step(mine, net, clock);
-                }
-                _ => {
-                    let waiting = self.waiting();
-                    let Some((ticket, answer)) = net.ble_wait(&waiting) else { break };
-                    let Some(i) = self.list.iter().position(|t| t.io.slot().waiting == Some(ticket)) else { continue };
-                    self.answer(i, answer);
-                    let p = self.step(i, net, clock);
-                    if i == mine {
-                        parked = p;
-                    }
-                }
+            if let Some(r) = lock(&held.out).take() {
+                return Wait::Done(r);
             }
+            let Some(mine) = self.list.iter().position(|t| Arc::ptr_eq(&t.io.0, &held.io.0)) else {
+                return Wait::Never;
+            };
+            if !net.can_hold_frame() {
+                return Wait::NotYet;
+            }
+            let waiting = self.waiting();
+            let asleep = held.io.slot().until;
+            let went_on = match asleep {
+                // A timer in a held frame: the clock runs on to it.
+                Some(until) if waiting.is_empty() => {
+                    clock = clock.max(until);
+                    self.wake(mine);
+                    Some(mine)
+                }
+                _ => net.ble_wait(&waiting).and_then(|(ticket, answer)| {
+                    let i = self.list.iter().position(|t| t.io.slot().waiting == Some(ticket))?;
+                    self.answer(i, answer);
+                    Some(i)
+                }),
+            };
+            match went_on {
+                Some(i) => self.step(i, net, clock),
+                // Left parked for good: it never finishes, and nothing hears of it again.
+                None => self.list[mine].future = None,
+            }
+            self.list.retain(|t| t.future.is_some());
         }
-        if !matches!(parked, Parked::Done) {
-            // Left parked for good: it never finishes, and nothing hears of it again.
-            self.list[mine].future = None;
-        }
-        self.list.retain(|t| t.future.is_some());
-        out.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take()
     }
 
     /// At a frame's start: the chains whose answers landed since, in the order they were asked,
@@ -207,11 +229,7 @@ impl Tasks {
                 .collect();
             due.sort_by(|a, b| a.0.total_cmp(&b.0));
             for (_, i) in due {
-                {
-                    let mut slot = self.list[i].io.slot();
-                    slot.until = None;
-                    slot.woke = true;
-                }
+                self.wake(i);
                 self.step(i, net, now);
                 moved = true;
             }
@@ -251,16 +269,23 @@ impl Tasks {
         slot.answer = Some(answer);
     }
 
+    /// The time chain `i` slept until has come.
+    fn wake(&mut self, i: usize) {
+        let mut slot = self.list[i].io.slot();
+        slot.until = None;
+        slot.woke = true;
+    }
+
     /// Poll chain `i` on until it waits (making each call it asks for) or is done.
-    fn step(&mut self, i: usize, net: &mut dyn Net, now: f64) -> Parked {
+    fn step(&mut self, i: usize, net: &mut dyn Net, now: f64) {
         let task = &mut self.list[i];
-        let Some(future) = task.future.as_mut() else { return Parked::Done };
+        let Some(future) = task.future.as_mut() else { return };
         let mut cx = Context::from_waker(Waker::noop());
         loop {
             task.io.slot().now = now;
             if future.as_mut().poll(&mut cx).is_ready() {
                 task.future = None;
-                return Parked::Done;
+                return;
             }
             let mut slot = task.io.slot();
             if let Some(call) = slot.call.take() {
@@ -272,13 +297,8 @@ impl Tasks {
             if let Some(ms) = slot.sleep.take() {
                 slot.until = Some(now + ms);
             }
-            if let Some(at) = slot.until {
-                return Parked::Sleep(at);
-            }
-            if slot.waiting.is_some() {
-                return Parked::Answer;
-            }
-            unreachable!("a chain parked on nothing");
+            assert!(slot.until.is_some() || slot.waiting.is_some(), "a chain parked on nothing");
+            return;
         }
     }
 }
@@ -294,9 +314,14 @@ mod tests {
         landed: Vec<(Ticket, Result<BleValue, DomError>)>,
         next: Ticket,
         lingering: Vec<latch_core::net::Lingering>,
+        /// Can't hold a frame.
+        page: bool,
     }
 
     impl Net for Slow {
+        fn can_hold_frame(&mut self) -> bool {
+            !self.page
+        }
         fn connection(&mut self, _: &str) -> Option<&mut dyn latch_core::net::Connection> {
             None
         }
@@ -395,22 +420,42 @@ mod tests {
             l.lock().unwrap().push("off done");
         });
         let l = log.clone();
-        let got = tasks.block_on(&mut net, 0.0, |io| async move {
+        let held = tasks.hold(&mut net, 0.0, |io| async move {
             let r = write(&io, "held").await;
             l.lock().unwrap().push("held done");
             r.is_ok()
         });
-        assert_eq!(got, None, "nothing will land: the frame would hold for good");
+        let got = tasks.settle(&mut net, 0.0, &held);
+        assert_eq!(got, Wait::Never, "nothing will land: the frame would hold for good");
         net.landed.push((1, Ok(BleValue::Done)));
         let l = log.clone();
         net.landed.push((3, Ok(BleValue::Done)));
-        let got = tasks.block_on(&mut net, 0.0, |io| async move {
+        let held = tasks.hold(&mut net, 0.0, |io| async move {
             let r = write(&io, "held again").await;
             l.lock().unwrap().push("held again done");
             r.is_ok()
         });
-        assert_eq!(got, Some(true));
+        assert_eq!(tasks.settle(&mut net, 0.0, &held), Wait::Done(true));
         assert_eq!(*log.lock().unwrap(), ["off done", "held again done"]);
+        assert!(!tasks.busy());
+    }
+
+    #[test]
+    fn a_host_that_cant_hold_a_frame_is_asked_again() {
+        let mut net = Slow { page: true, ..Slow::default() };
+        let mut tasks = Tasks::default();
+        let held = tasks.hold(&mut net, 0.0, |io| async move {
+            let _ = write(&io, "one").await;
+            write(&io, "two").await.is_ok()
+        });
+        assert_eq!(tasks.settle(&mut net, 0.0, &held), Wait::NotYet);
+        net.landed.push((1, Ok(BleValue::Done)));
+        tasks.run(&mut net, 16.0);
+        assert_eq!(net.asked, ["one", "two"]);
+        assert_eq!(tasks.settle(&mut net, 16.0, &held), Wait::NotYet);
+        net.landed.push((2, Ok(BleValue::Done)));
+        tasks.run(&mut net, 32.0);
+        assert_eq!(tasks.settle(&mut net, 32.0, &held), Wait::Done(true));
         assert!(!tasks.busy());
     }
 

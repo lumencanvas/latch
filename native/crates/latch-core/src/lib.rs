@@ -67,6 +67,10 @@ pub trait Node: Send {
     /// last node, on every node in run order; a single node's runner, right after its run (as the
     /// stories settle it).
     fn after_frame(&mut self, _net: &mut dyn net::Net) {}
+    /// Between frames, on a live host: what the node set going goes on as its answers come (a
+    /// printer's next packet), not a frame later each. `now_ms` is on the clock nodes see as total
+    /// time. Replays don't call it: what happened between frames is played at the next one.
+    fn between_frames(&mut self, _net: &mut dyn net::Net, _now_ms: f64) {}
     /// The overrides the node's dispose clears (`clearOverride(node, control)`: Scene Morph letting
     /// go of the controls it moves), by node and control. The engine takes them right after
     /// [`Node::dispose`].

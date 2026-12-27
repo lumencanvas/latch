@@ -1,17 +1,20 @@
 //! `ble`: src/renderer/registry/connectivity/ble/node.ts
 //!
 //! The all-in-one node: on Connect it asks for a device with the service, connects, and starts
-//! notifications on the characteristic; Send writes on change. The browser awaits each Web
-//! Bluetooth call within the frame; here each is a host call that returns how it settled
-//! ([`Net::ble_request`] and the rest). The device's events (a notification, the link dropping)
-//! reach the node's handlers between frames, so they are played at the start of the next one.
+//! notifications on the characteristic; Send writes on change. The executor awaits each of the
+//! three within the frame ([`super::task`]). The device's events (a notification, the link
+//! dropping) reach the node's handlers between frames, so they are played at the start of the next
+//! one.
 
-use latch_core::net::{BleEvent, BleWrite, DomError, Net, Ticket};
+use super::task::{Held, Io, Tasks, Wait};
+use latch_core::net::{BleDevice, BleEvent, BleWrite, DomError, Net, Ticket};
 use latch_core::registry::Ported;
 use latch_core::{Ctx, Node, NodeError, Outputs};
 use latch_value::jsstr::text_decode;
 use latch_value::number::{js_max, js_min, js_round, to_js_string, to_number};
 use latch_value::{Map, Value};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
 /// A link the node made: the device, its listener, and the characteristic notifying it.
 struct Link {
@@ -21,8 +24,21 @@ struct Link {
     notifying: Option<(String, String)>,
 }
 
+/// What the executor awaits.
+enum Step {
+    /// The chooser, then the link to the device chosen.
+    Connecting(Held<Result<BleDevice, DomError>>),
+    /// Notifications started on the characteristic with this name.
+    Subscribing(Held<Result<(String, String), DomError>>, String),
+    /// Send's value written.
+    Sending(Held<Result<(), DomError>>),
+}
+
 #[derive(Default)]
 pub struct Ble {
+    tasks: Tasks,
+    step: Option<Step>,
+    gone: Arc<AtomicBool>,
     link: Option<Link>,
     /// `connectFailed`: one attempt per Connect toggle.
     failed: bool,
@@ -63,7 +79,130 @@ fn message(e: &DomError) -> String {
     e.message.clone()
 }
 
+/// `requestDevice({ filters: [{ services: [service] }] })`, then `gatt.connect()`.
+/// `gone`: the node left meanwhile, so the link has nobody to close it.
+async fn open(io: Io, service: Value, gone: Arc<AtomicBool>) -> Result<BleDevice, DomError> {
+    let mut services = Map::new();
+    services.insert("services".into(), Value::array(vec![service]));
+    let mut options = Map::new();
+    options.insert("filters".into(), Value::array(vec![Value::object(services)]));
+    let device = io.gatt(move |net| net.ble_request(&Value::object(options))).await?;
+    let id = device.id.clone();
+    io.gatt(move |net| net.ble_connect(&id)).await?;
+    if gone.load(Relaxed) {
+        let id = device.id.clone();
+        io.net(move |net| net.ble_disconnect(&id)).await;
+    }
+    Ok(device)
+}
+
+/// The characteristic with this name in the service with that one: their UUIDs.
+async fn find(io: &Io, device: String, service: Value, name: Value) -> Result<(String, String), DomError> {
+    let d = device.clone();
+    let service = io.gatt(move |net| net.ble_service(&d, &service)).await?;
+    let s = service.clone();
+    let (characteristic, _) = io.gatt(move |net| net.ble_characteristic(&device, &s, &name)).await?;
+    Ok((service, characteristic))
+}
+
+async fn subscribe(io: Io, device: String, service: Value, name: Value) -> Result<(String, String), DomError> {
+    let (s, c) = find(&io, device.clone(), service, name).await?;
+    let on = (s.clone(), c.clone());
+    io.gatt(move |net| net.ble_notify(&device, &s, &c, true)).await?;
+    Ok(on)
+}
+
+async fn write(io: Io, device: String, service: Value, name: Value, bytes: Vec<u8>) -> Result<(), DomError> {
+    let (s, c) = find(&io, device.clone(), service, name).await?;
+    io.gatt(move |net| net.ble_write(&device, &s, &c, &bytes, BleWrite::Default)).await
+}
+
+/// What a wait on an answer that never comes is read as.
+fn gone<T>() -> Result<T, DomError> {
+    Err(DomError::new("NetworkError", "GATT Server is disconnected."))
+}
+
 impl Ble {
+    /// What came of the step awaited, and the one it leads to; false while it's still to come.
+    fn settle(&mut self, net: &mut dyn Net, now: f64, service: &Value, characteristic: &Value) -> bool {
+        while let Some(step) = self.step.take() {
+            match step {
+                Step::Connecting(held) => {
+                    let linked = match self.tasks.settle(net, now, &held) {
+                        Wait::Done(linked) => linked,
+                        Wait::Never => gone(),
+                        Wait::NotYet => {
+                            self.step = Some(Step::Connecting(held));
+                            return false;
+                        }
+                    };
+                    match linked {
+                        Ok(device) => {
+                            let listener = net.ble_listen(&device.id);
+                            self.link = Some(Link { device: device.id.clone(), listener, notifying: None });
+                            self.connected = Some(true);
+                            self.device_name = Some(device.name.unwrap_or_else(|| "Unknown".into()));
+                            self.error = Some(Value::Null);
+                            self.last_send = None;
+                            if characteristic.truthy() {
+                                let (s, c) = (service.clone(), characteristic.clone());
+                                let held = self.tasks.hold(net, now, |io| subscribe(io, device.id, s, c));
+                                self.step = Some(Step::Subscribing(held, to_js_string(characteristic)));
+                            }
+                        }
+                        Err(e) => {
+                            self.error = Some(Value::Str(message(&e)));
+                            self.connected = Some(false);
+                            self.failed = true;
+                        }
+                    }
+                }
+                Step::Subscribing(held, name) => {
+                    let set_up = match self.tasks.settle(net, now, &held) {
+                        Wait::Done(set_up) => set_up,
+                        Wait::Never => gone(),
+                        Wait::NotYet => {
+                            self.step = Some(Step::Subscribing(held, name));
+                            return false;
+                        }
+                    };
+                    match (set_up, &mut self.link) {
+                        (Ok(pair), Some(link)) => link.notifying = Some(pair),
+                        // The link dropped meanwhile, which says so itself.
+                        (Ok(_), None) => {}
+                        (Err(e), _) => self.error = Some(Value::Str(format!("Can't read {name}: {}", message(&e)))),
+                    }
+                }
+                Step::Sending(held) => {
+                    let wrote = match self.tasks.settle(net, now, &held) {
+                        Wait::Done(wrote) => wrote,
+                        Wait::Never => gone(),
+                        Wait::NotYet => {
+                            self.step = Some(Step::Sending(held));
+                            return false;
+                        }
+                    };
+                    self.error = Some(match wrote {
+                        Ok(()) => Value::Null,
+                        Err(e) => Value::Str(format!("Write failed: {}", message(&e))),
+                    });
+                }
+            }
+        }
+        true
+    }
+
+    fn outputs(&self) -> Outputs {
+        let mut out = Outputs::new();
+        out.insert("value".into(), self.value.clone().unwrap_or(Value::Null));
+        out.insert("text".into(), Value::Str(self.text.clone().unwrap_or_default()));
+        out.insert("rawValue".into(), self.raw.clone().unwrap_or(Value::Null));
+        out.insert("deviceName".into(), Value::Str(self.device_name.clone().unwrap_or_default()));
+        out.insert("connected".into(), Value::Bool(self.connected.unwrap_or(false)));
+        out.insert("error".into(), self.error.clone().unwrap_or(Value::Null));
+        out
+    }
+
     /// The device's events since the last frame, as its handlers would have taken them.
     fn heard(&mut self, net: &mut dyn Net) {
         let Some(link) = &self.link else { return };
@@ -104,6 +243,7 @@ impl Node for Ble {
         let characteristic = or_empty(ctx.control("characteristicUUID"));
         let connect = ctx.control("connect").truthy();
         let send = ctx.inputs.get("send").cloned().unwrap_or(Value::Undefined);
+        let now = ctx.total_time * 1000.0;
 
         let Some(net) = ctx.net().filter(|n| n.ble_supported()) else {
             let mut out = Outputs::new();
@@ -112,6 +252,7 @@ impl Node for Ble {
             out.insert("error".into(), Value::from("Web Bluetooth API not supported"));
             return Ok(out);
         };
+        self.tasks.run(net, now);
         self.heard(net);
 
         // Turning Connect off re-arms a failed or cancelled attempt.
@@ -119,42 +260,12 @@ impl Node for Ble {
             self.failed = false;
         }
 
-        if connect && self.link.is_none() && service.truthy() && !self.failed {
-            let mut services = Map::new();
-            services.insert("services".into(), Value::array(vec![service.clone()]));
-            let mut options = Map::new();
-            options.insert("filters".into(), Value::array(vec![Value::object(services)]));
-            let linked =
-                net.ble_request(&Value::object(options)).and_then(|d| net.ble_connect(&d.id).wait(net).map(|()| d));
-            match linked {
-                Ok(device) => {
-                    let listener = net.ble_listen(&device.id);
-                    self.link = Some(Link { device: device.id.clone(), listener, notifying: None });
-                    self.connected = Some(true);
-                    self.device_name = Some(device.name.unwrap_or_else(|| "Unknown".into()));
-                    self.error = Some(Value::Null);
-                    self.last_send = None;
-                    if characteristic.truthy() {
-                        let set_up = net.ble_service(&device.id, &service).wait(net).and_then(|s| {
-                            let (c, _) = net.ble_characteristic(&device.id, &s, &characteristic).wait(net)?;
-                            net.ble_notify(&device.id, &s, &c, true).wait(net)?;
-                            Ok((s, c))
-                        });
-                        match set_up {
-                            Ok(pair) => self.link.as_mut().unwrap().notifying = Some(pair),
-                            Err(e) => {
-                                let what = to_js_string(&characteristic);
-                                self.error = Some(Value::Str(format!("Can't read {what}: {}", message(&e))));
-                            }
-                        }
-                    }
-                }
-                Err(e) => {
-                    self.error = Some(Value::Str(message(&e)));
-                    self.connected = Some(false);
-                    self.failed = true;
-                }
-            }
+        if connect && self.link.is_none() && self.step.is_none() && service.truthy() && !self.failed {
+            let (s, gone) = (service.clone(), self.gone.clone());
+            self.step = Some(Step::Connecting(self.tasks.hold(net, now, |io| open(io, s, gone))));
+        }
+        if !self.settle(net, now, &service, &characteristic) {
+            return Ok(self.outputs());
         }
 
         // Disconnect: the listeners go first, so the drop it causes is not heard.
@@ -176,25 +287,15 @@ impl Node for Ble {
             && self.last_send.as_deref() != Some(sig.as_str())
         {
             self.last_send = Some(sig);
-            let device = link.device.clone();
-            let wrote = net.ble_service(&device, &service).wait(net).and_then(|s| {
-                let (c, _) = net.ble_characteristic(&device, &s, &characteristic).wait(net)?;
-                net.ble_write(&device, &s, &c, bytes, BleWrite::Default).wait(net)
-            });
-            self.error = Some(match wrote {
-                Ok(()) => Value::Null,
-                Err(e) => Value::Str(format!("Write failed: {}", message(&e))),
-            });
+            let (device, s, c, bytes) = (link.device.clone(), service.clone(), characteristic.clone(), bytes.clone());
+            self.step = Some(Step::Sending(self.tasks.hold(net, now, |io| write(io, device, s, c, bytes))));
+            self.settle(net, now, &service, &characteristic);
         }
+        Ok(self.outputs())
+    }
 
-        let mut out = Outputs::new();
-        out.insert("value".into(), self.value.clone().unwrap_or(Value::Null));
-        out.insert("text".into(), Value::Str(self.text.clone().unwrap_or_default()));
-        out.insert("rawValue".into(), self.raw.clone().unwrap_or(Value::Null));
-        out.insert("deviceName".into(), Value::Str(self.device_name.clone().unwrap_or_default()));
-        out.insert("connected".into(), Value::Bool(self.connected.unwrap_or(false)));
-        out.insert("error".into(), self.error.clone().unwrap_or(Value::Null));
-        Ok(out)
+    fn between_frames(&mut self, net: &mut dyn Net, now_ms: f64) {
+        self.tasks.run(net, now_ms);
     }
 
     /// Stop or delete (`shared.ts`): the notification handler removed and notifications stopped
@@ -203,10 +304,12 @@ impl Node for Ble {
         if let Some(link) = self.link.take() {
             net.ble_unlisten(link.listener);
             if let Some((s, c)) = &link.notifying {
-                let _ = net.ble_notify(&link.device, s, c, false);
+                net.ble_notify(&link.device, s, c, false).ignore(net);
             }
             net.ble_disconnect(&link.device);
         }
+        self.gone.store(true, Relaxed);
+        self.tasks.linger(net);
     }
 }
 

@@ -20,7 +20,8 @@ vi.mock('@/services/output/surface', () => ({ latestOutputSurface: () => h.surfa
 vi.mock('@/services/visual/ThreeShaderRenderer', () => ({ getThreeShaderRenderer: () => ({ blitToCanvas: () => true }) }))
 vi.mock('../../visual/shared', () => ({ resolveEffectSource: () => ({ tex: {}, w: 4, h: 4 }) }))
 
-import spec, { recordVideoState } from './node'
+import { recordVideoState } from '@/services/capture/videoTakes'
+import spec from './node'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
 
 const flush = () => new Promise((r) => setTimeout(r, 0))

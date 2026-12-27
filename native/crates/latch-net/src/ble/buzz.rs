@@ -580,13 +580,12 @@ impl Node for Buzz {
         }
         let out = self.emit(connected, button);
 
-        // `a.connect()` past its first step (getDeviceById, which answers at once): the rest of
-        // `doConnect` and how it settles.
+        // The rest of `a.connect()`: `doConnect`, from getDeviceById on, and how it settles.
         if starting {
-            let found = bt.device_by_value(net, &device_id).map(|d| d.id);
-            let l = link.clone();
+            let (l, devices) = (link.clone(), bt.devices());
             self.spawn_reported(net, &link.a, move |io| async move {
                 let a = l.a.clone();
+                let found = devices.find(io.clone(), device_id).await.map(|d| d.id);
                 let r = l.connect(io, found, closed_loop).await;
                 match &r {
                     Ok(()) => lock(&a).connect_done(),
@@ -598,6 +597,10 @@ impl Node for Buzz {
         self.take_inbox();
         lock(&link.a).changes.clear();
         Ok(out)
+    }
+
+    fn between_frames(&mut self, net: &mut dyn Net, now_ms: f64) {
+        self.tasks.run(net, now_ms);
     }
 
     fn dispose(&mut self, net: &mut dyn Net) {

@@ -15,7 +15,7 @@
 //! messages, as the browser runs its tasks) find it in [`Pool::pump`].
 
 use super::client::{Client, Handshake, Io, spread};
-use super::{CONNECTION_TIMEOUT, Owner, Pool, Timer, control, either, outputs, s};
+use super::{CONNECTION_TIMEOUT, Owner, Pool, Reached, Timer, control, either, outputs, s};
 use crate::data_url::forgiving_base64;
 use latch_core::canvas::{CanvasId, Op};
 use latch_core::net::{CodecState, Coded, Net};
@@ -281,7 +281,15 @@ impl Pool {
         let nodes: Vec<String> = self.receives.iter().map(|(n, _)| n.clone()).collect();
         for node in nodes {
             let Some(n) = self.receive(&node).and_then(|r| r.decoder) else { continue };
-            for coded in io.net.codec_take(n) {
+            let made = io.net.codec_take(n);
+            // A node switched off still receives, but doesn't run to draw: what it was left is drawn
+            // now, or its frames pile up.
+            if let Some(r) = self.receive(&node).filter(|r| r.dirty && !made.is_empty())
+                && let (Some(c), Some(g)) = (r.canvas, io.net.gfx())
+            {
+                g.canvas_draw(c, &std::mem::take(&mut r.ops));
+            }
+            for coded in made {
                 match coded {
                     Coded::Frame { frame, width, height } => {
                         let Some(r) = self.receive(&node) else { break };
@@ -477,8 +485,7 @@ impl Pool {
         io: &mut Io,
         now: f64,
     ) -> Result<Outputs, NodeError> {
-        let conn = self.get_or_connect(connection_id, node, io, now);
-        let Some(i) = self.usable(conn) else { return Ok(idle()) };
+        let Reached::Ready(i) = self.reach(connection_id, node, io, now) else { return Ok(idle()) };
         let client_id = self.conns[i].1.client.as_ref().expect("usable").id;
         if self.receive(node).is_none() {
             let canvas = io.net.gfx().and_then(|g| g.canvas_new(""));
@@ -691,6 +698,12 @@ pub(super) struct Send {
     address: Value,
     /// The client it sends on, its own session.
     client: Option<Client>,
+    /// The encoder's config, while the host has yet to say whether it can encode so.
+    offered: Option<latch_value::Map>,
+    /// The address the control is to hold, sent with the next outputs.
+    update: Option<Value>,
+    /// One still dialling, that a frame which couldn't be held awaits, and when it gives up.
+    dialling: Option<(Client, f64)>,
     /// The presence interval's timer.
     presence: Option<u64>,
     last_key: f64,
@@ -708,6 +721,16 @@ fn send_failed(error: String) -> Outputs {
         ("fps", Value::Num(0.0)),
         ("bitrate", Value::Num(0.0)),
         ("error", Value::Str(error)),
+    ])
+}
+
+/// What a send gives while what it awaits is on its way.
+fn not_sending() -> Outputs {
+    outputs(vec![
+        ("broadcasting", Value::Bool(false)),
+        ("fps", Value::Num(0.0)),
+        ("bitrate", Value::Num(0.0)),
+        ("error", Value::Null),
     ])
 }
 
@@ -745,11 +768,14 @@ impl Pool {
         self.sends.iter_mut().find(|(n, _)| n == node).map(|(_, s)| s)
     }
 
-    /// `await builder.connect()`: a client of its own, waited for as the frame awaits it (its own
-    /// ten seconds).
+    /// `await builder.connect()`: a client of its own, the frame held for it (its own ten seconds).
+    /// Where the frame can't be held, the client still dialling.
     fn dial(&mut self, url: &Value, name: Value, token: Value, io: &mut Io) -> Result<Client, String> {
         self.next_client += 1;
         let mut client = Client::open(self.next_client, io.net, url, name, token)?;
+        if !io.net.can_hold_frame() {
+            return Ok(client);
+        }
         let began = std::time::Instant::now();
         loop {
             match &client.handshake {
@@ -782,7 +808,11 @@ impl Pool {
             let _ = net.codec_close(n);
         }
         st.configured = false;
+        st.offered = None;
         let timer = st.presence.take();
+        if let Some((mut c, _)) = st.dialling.take() {
+            c.close(net);
+        }
         let client = st.client.take();
         st.seq = None;
         let canvas = st.canvas.take();
@@ -879,8 +909,11 @@ impl Pool {
         io: &mut Io,
         now: f64,
     ) -> Result<Outputs, NodeError> {
-        let conn = self.get_or_connect(connection_id, node, io, now);
-        let Some(i) = self.usable(conn) else { return Ok(send_failed("Not connected".into())) };
+        let i = match self.reach(connection_id, node, io, now) {
+            Reached::Ready(i) => i,
+            Reached::Not => return Ok(send_failed("Not connected".into())),
+            Reached::NotYet => return Ok(not_sending()),
+        };
         if self.send(node).is_none() {
             let last_stat_reset = io.date_now();
             self.sends.push((
@@ -893,6 +926,9 @@ impl Pool {
                     broadcasting: false,
                     address: s(""),
                     client: None,
+                    offered: None,
+                    update: None,
+                    dialling: None,
                     presence: None,
                     last_key: 0.0,
                     last_encode: 0.0,
@@ -905,27 +941,51 @@ impl Pool {
             ));
         }
         let (width, height, bitrate, framerate) = preset(&quality);
-        let mut updates = None;
         if inputs.stop.truthy() && self.send(node).expect("made above").broadcasting {
             self.stop_send(node, io.net);
         }
         let st = self.send(node).expect("made above");
         if st.broadcasting && st.client.as_ref().is_some_and(|c| !c.connected) {
             self.stop_send(node, io.net);
-            self.send(node).expect("made above").address = s("");
+            let st = self.send(node).expect("made above");
+            st.address = s("");
             if !inputs.address.truthy() {
-                updates = Some(stream_address_update(s("")));
+                st.update = Some(stream_address_update(s("")));
             }
         }
         let st = self.send(node).expect("made above");
-        let should_start = (inputs.start.truthy() || (inputs.auto_start.truthy() && !st.broadcasting))
-            && (inputs.texture.truthy() || inputs.video.truthy());
+        let should_start = st.dialling.is_some()
+            || (inputs.start.truthy() || (inputs.auto_start.truthy() && !st.broadcasting))
+                && (inputs.texture.truthy() || inputs.video.truthy());
         if should_start && !st.broadcasting && st.encoder.is_none() {
-            if !st.client.as_ref().is_some_and(|c| c.connected) {
+            if let Some((mut client, until)) = st.dialling.take() {
+                let events = io.net.socket_events(client.socket);
+                let _ = client.feed(io, events);
+                if client.handshake == Handshake::Waiting && now < until && !io.net.can_hold_frame() {
+                    self.send(node).expect("made above").dialling = Some((client, until));
+                    return Ok(not_sending());
+                }
+                let failed = match &client.handshake {
+                    Handshake::Welcomed => None,
+                    Handshake::Failed(e) => Some(e.clone()),
+                    Handshake::Waiting => {
+                        client.close(io.net);
+                        Some(format!("Connection timeout after {CONNECTION_TIMEOUT}ms"))
+                    }
+                };
+                if let Some(e) = failed {
+                    return Ok(send_failed(format!("Send client connection failed: {e}")));
+                }
+                self.send(node).expect("made above").client = Some(client);
+            } else if !st.client.as_ref().is_some_and(|c| c.connected) {
                 let config = self.conns[i].1.config.clone();
                 let base = if config.name.truthy() { to_js_string(&config.name) } else { "latch".into() };
                 let token = if config.token.truthy() { config.token.clone() } else { Value::Undefined };
                 match self.dial(&config.url, s(&format!("{base}-send")), token, io) {
+                    Ok(client) if client.handshake == Handshake::Waiting => {
+                        self.send(node).expect("made above").dialling = Some((client, now + CONNECTION_TIMEOUT));
+                        return Ok(not_sending());
+                    }
                     Ok(client) => self.send(node).expect("made above").client = Some(client),
                     Err(e) => return Ok(send_failed(format!("Send client connection failed: {e}"))),
                 }
@@ -938,7 +998,7 @@ impl Pool {
             st.seq = Some(0.0);
             st.address = address.clone();
             if !inputs.address.truthy() {
-                updates = Some(stream_address_update(address));
+                st.update = Some(stream_address_update(address));
             }
             let encoder = io.net.codec_new(true);
             st.encoder = Some(encoder);
@@ -953,7 +1013,17 @@ impl Pool {
             let mut avc = latch_value::Map::new();
             object::set(&mut avc, "format".into(), s("annexb"));
             object::set(&mut config, "avc".into(), Value::Object(Arc::new(avc)));
-            if !io.net.encoder_supported(&Value::Object(Arc::new(config.clone()))) {
+            st.offered = Some(config);
+        }
+        let st = self.send(node).expect("made above");
+        if let Some(encoder) = st.encoder
+            && let Some(mut config) = st.offered.take()
+        {
+            let Some(supported) = io.net.encoder_supported(&Value::Object(Arc::new(config.clone()))) else {
+                st.offered = Some(config);
+                return Ok(not_sending());
+            };
+            if !supported {
                 object::set(&mut config, "hardwareAcceleration".into(), s("prefer-software"));
             }
             if let Err(e) = io.net.codec_configure(encoder, &Value::Object(Arc::new(config))) {
@@ -961,6 +1031,7 @@ impl Pool {
                     let _ = io.net.codec_close(encoder);
                 }
                 st.encoder = None;
+                st.update = None;
                 let message = e.split_once(": ").map_or(e.as_str(), |(_, m)| m).to_owned();
                 return Ok(send_failed(format!("Encoder config failed: {message}")));
             }
@@ -970,6 +1041,8 @@ impl Pool {
             let mut value = latch_value::Map::new();
             object::set(&mut value, "isBroadcaster".into(), Value::Bool(true));
             object::set(&mut value, "quality".into(), quality.clone());
+            let session = st.client.as_ref().map_or(Value::Null, |c| c.session.clone());
+            let session = if session.is_nullish() { s(node) } else { session };
             let presence = s(&format!("/video/relay/{}/presence/{}", to_js_string(&room), to_js_string(&session)));
             let value = Value::Object(Arc::new(value));
             self.presence_due(node, &presence, &value, io);
@@ -1013,7 +1086,7 @@ impl Pool {
             ("address", address),
             ("error", Value::Null),
         ]);
-        if let Some(u) = updates {
+        if let Some(u) = st.update.take() {
             out.insert("_controlUpdates".into(), u);
         }
         Ok(out)

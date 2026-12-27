@@ -164,10 +164,16 @@ pub trait Net: Send {
     //
     // File Open's Open file… and Save File's Choose file… ask the person: only a file they pick is
     // ever read or written, and a picked file is found again by its name (the browser's handle).
+    // Where the app is around the flow, its buttons and its service do all of this whether the flow
+    // plays or not ([`Net::file_service`]); the calls here are for the nodes alone.
     // A native host stands for the click with `latch run --pick <node>=<path>`: that node's
     // picker answers with the path, at its first frame ([`Net::file_picked_up_front`]). A host
     // with no picks cancels every picker.
 
+    /// The app's own file access, where the app is around the flow.
+    fn file_service(&mut self) -> Option<&mut dyn crate::host::FileService> {
+        None
+    }
     /// `latch run --pick` named this node (its id in its flow): its picker answers as if clicked
     /// at its first frame. The browser never does.
     fn file_picked_up_front(&self, _node: &str) -> bool {
@@ -426,6 +432,13 @@ pub trait Net: Send {
     fn clock_between_frames(&mut self) -> Option<f64> {
         None
     }
+    /// `Date.now()` for what a node does between frames ([`crate::Node::between_frames`]), when it
+    /// has no frame's clock.
+    fn date_between_frames(&mut self) -> f64 {
+        let system =
+            || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_millis() as f64);
+        self.clock_between_frames().unwrap_or_else(system)
+    }
     /// `ws.send(bytes)` (a binary frame).
     fn socket_send(&mut self, socket: Ticket, bytes: &[u8]);
     /// `ws.close()` with its handlers removed first: nothing more is reported.
@@ -435,6 +448,12 @@ pub trait Net: Send {
     /// its TypeScript executor awaits within its frame (a camera's prompt, a model's load).
     fn waiting(&mut self) -> bool {
         false
+    }
+
+    /// Whether a node may hold the frame for an answer its executor awaits. A page can't: Rust has
+    /// its one thread, and the answer comes on it. It counts the node as [`Net::waiting`] then.
+    fn can_hold_frame(&mut self) -> bool {
+        true
     }
 
     /// What a call of the host's threw since this was last asked, where the TypeScript executor
@@ -754,12 +773,12 @@ pub trait Net: Send {
     // know). Names, aliases and UUIDs go in as the node holds them; the host resolves them as
     // `BluetoothUUID` does. Devices are known by their id.
     //
-    // A GATT operation goes over the link, so its [`Reply`] may come [`Reply::Later`]. What the
-    // node does then is what its TypeScript does: an executor that awaits the promise holds the
-    // frame until it settles ([`Reply::wait`]: the browser's frame loop awaits each executor),
-    // while a chain the executor set going (`.then`, an async call it doesn't await) carries on
-    // in a later frame, once [`Net::ble_answer`] has the answer. The chooser and `getDevices()`
-    // answer at once.
+    // Each asynchronous call's [`Reply`] may come [`Reply::Later`], and its answer then from
+    // [`Net::ble_answer`]. What the node does meanwhile is what its TypeScript does: an executor
+    // that awaits the promise holds the frame until it settles ([`Net::ble_wait`]: the browser's
+    // frame loop awaits each executor), or, on a host that can't ([`Net::can_hold_frame`]), looks
+    // again when it next runs; a chain the executor set going (`.then`, an async call it doesn't
+    // await) carries on once its answer has landed.
 
     /// Whether the page has Web Bluetooth (`'bluetooth' in navigator`).
     fn ble_supported(&self) -> bool {
@@ -767,13 +786,19 @@ pub trait Net: Send {
     }
     /// `navigator.bluetooth.requestDevice(options)`: the device chosen (the chooser cancelled is a
     /// NotFoundError).
-    fn ble_request(&mut self, _options: &Value) -> Result<BleDevice, DomError> {
-        Err(DomError::new("NotSupportedError", "Web Bluetooth API not supported"))
+    fn ble_request(&mut self, _options: &Value) -> Reply<BleDevice> {
+        Reply::err(DomError::new("NotSupportedError", "Web Bluetooth API not supported"))
+    }
+    /// The device with this id among those the app was given, none or one: a host with an app of its
+    /// own around the flow, whose pairing panel grants and forgets devices, says. `None`: the nodes
+    /// keep what they were given, and ask [`Net::ble_get_devices`] for the rest.
+    fn ble_granted(&mut self, _id: &str) -> Option<Reply<Vec<BleDevice>>> {
+        None
     }
     /// `navigator.bluetooth.getDevices()`: the devices this origin was granted, this visit or an
     /// earlier one.
-    fn ble_get_devices(&mut self) -> Result<Vec<BleDevice>, DomError> {
-        Ok(Vec::new())
+    fn ble_get_devices(&mut self) -> Reply<Vec<BleDevice>> {
+        Reply::Now(Ok(Vec::new()))
     }
     /// `device.name`: what the host knows of a device a handle names (undefined when it
     /// advertises none, or the host never saw it).
@@ -840,6 +865,8 @@ pub trait Net: Send {
     fn ble_answer(&mut self, _ticket: Ticket) -> Option<Result<BleValue, DomError>> {
         None
     }
+    /// Nothing will ask how this one settled (notifications stopped as their node goes).
+    fn ble_ignore(&mut self, _ticket: Ticket) {}
     /// The first of these operations to settle, waiting for it: the frame is held until then.
     /// The others' answers stay for [`Net::ble_answer`] or the next wait. `None`: none of them
     /// can settle.
@@ -857,6 +884,12 @@ pub trait Net: Send {
     /// Whether the page has WebHID (`navigator.hid`).
     fn hid_supported(&self) -> bool {
         false
+    }
+    /// The deck `node` has, where the app is around the flow: its button chose it, and the app
+    /// opens it again after a reload and closes it when its node goes, whether the flow plays or
+    /// not. `None`: there's no such app, and the nodes do that themselves with the calls below.
+    fn deck_held(&mut self, _node: &str) -> Option<Option<DeckInfo>> {
+        None
     }
     /// `requestStreamDecks()`, the HID chooser a click opens: the deck picked, none when the
     /// chooser was cancelled.
@@ -996,6 +1029,11 @@ pub trait Net: Send {
     /// A camera stream's track stopped (`track.stop()`).
     fn camera_close(&mut self, _camera: u32) {}
 
+    /// What `node` shares, where the app is around the flow and its buttons start and end a share
+    /// ([`Net::deck_held`] says why). `None`: no such app, and the node asks itself.
+    fn display_held(&mut self, _node: &str) -> Option<Option<Display>> {
+        None
+    }
     /// `navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 60 } }, audio: true })`:
     /// what the person picked to share (asked inside a button's click), or how asking failed
     /// (`[name, message]`: `NotAllowedError` when they cancelled). A host that can't capture the
@@ -1098,9 +1136,10 @@ pub trait Net: Send {
     fn codec_take(&mut self, _codec: u32) -> Vec<Coded> {
         Vec::new()
     }
-    /// `VideoEncoder.isConfigSupported(config)`'s `supported`.
-    fn encoder_supported(&mut self, _config: &Value) -> bool {
-        false
+    /// `VideoEncoder.isConfigSupported(config)`'s `supported`; `None` while the answer is still to
+    /// come, and asked again then.
+    fn encoder_supported(&mut self, _config: &Value) -> Option<bool> {
+        Some(false)
     }
     /// An encoder's `encodeQueueSize`.
     fn encode_queue(&mut self, _codec: u32) -> f64 {
@@ -2061,17 +2100,10 @@ impl<T> Reply<T> {
         Reply::Now(Err(e))
     }
 
-    /// The answer, waiting for a later one: an executor awaiting the promise.
-    pub fn wait(self, net: &mut dyn Net) -> Result<T, DomError>
-    where
-        T: FromBle,
-    {
-        match self {
-            Reply::Now(r) => r,
-            Reply::Later(ticket) => match net.ble_wait(&[ticket]) {
-                Some((_, r)) => r.map(T::from_ble),
-                None => Err(DomError::new("NetworkError", "GATT Server is disconnected.")),
-            },
+    /// However it settles, nothing hears of it.
+    pub fn ignore(self, net: &mut dyn Net) {
+        if let Reply::Later(ticket) = self {
+            net.ble_ignore(ticket);
         }
     }
 
@@ -2088,6 +2120,10 @@ impl<T> Reply<T> {
 pub enum BleValue {
     /// Connecting, notifications on or off, a write.
     Done,
+    /// `requestDevice`: the device chosen.
+    Device(BleDevice),
+    /// `getDevices`.
+    Devices(Vec<BleDevice>),
     /// `getPrimaryService`: the UUID.
     Service(String),
     /// `getPrimaryServices`.
@@ -2102,6 +2138,20 @@ pub enum BleValue {
 
 // What an answer carries, for the operation that asked (another kind is the host's bug: nothing).
 impl BleValue {
+    pub fn device(self) -> BleDevice {
+        match self {
+            BleValue::Device(d) => d,
+            v => mismatched(v),
+        }
+    }
+
+    pub fn devices(self) -> Vec<BleDevice> {
+        match self {
+            BleValue::Devices(d) => d,
+            v => mismatched(v),
+        }
+    }
+
     pub fn service(self) -> String {
         match self {
             BleValue::Service(s) => s,
@@ -2145,6 +2195,18 @@ pub trait FromBle {
 
 impl FromBle for () {
     fn from_ble(_: BleValue) {}
+}
+
+impl FromBle for BleDevice {
+    fn from_ble(v: BleValue) -> BleDevice {
+        v.device()
+    }
+}
+
+impl FromBle for Vec<BleDevice> {
+    fn from_ble(v: BleValue) -> Vec<BleDevice> {
+        v.devices()
+    }
 }
 
 impl FromBle for String {
@@ -2196,7 +2258,7 @@ impl DomError {
 }
 
 /// A Bluetooth device as `requestDevice` gives it.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct BleDevice {
     pub id: String,
     /// `device.name`: undefined when it advertises none.

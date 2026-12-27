@@ -20,6 +20,9 @@ extern "C" {
     #[wasm_bindgen(method, js_name = close)]
     fn js_close(this: &VideoHost, video: &JsValue);
 
+    #[wasm_bindgen(method, js_name = canvasPlayed)]
+    fn js_canvas_played(this: &VideoHost, canvas: &JsValue, fps: f64) -> JsValue;
+
     #[wasm_bindgen(method, js_name = fileOpen)]
     fn js_file_open(this: &VideoHost, url: &str, props: &Object) -> JsValue;
     #[wasm_bindgen(method, js_name = fileClose)]
@@ -54,6 +57,11 @@ pub fn size(v: &Value) -> Option<(f64, f64)> {
 }
 
 impl VideoHost {
+    pub fn canvas_played(&self, canvas: &JsValue, fps: f64) -> Option<u32> {
+        let video = self.js_canvas_played(canvas, fps);
+        video.is_object().then(|| bridge::number(&video, "video"))
+    }
+
     pub fn camera_open(&self, ask: &CameraAsk) -> Ticket {
         self.js_camera_open(&to_js(&ask.width), &to_js(&ask.height), &to_js(&ask.device), ask.exact) as Ticket
     }

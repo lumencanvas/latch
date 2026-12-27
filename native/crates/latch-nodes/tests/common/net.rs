@@ -855,6 +855,39 @@ impl RecordedNet {
         })
     }
 
+    fn ble_requested(&mut self, options: &Value) -> Result<BleDevice, DomError> {
+        let d = self.ble_now(vec![Value::from("bleRequest"), options.clone()])?;
+        let get = |k: &str| latch_value::object::get(&d, k).into_owned();
+        let d = BleDevice {
+            id: latch_value::number::to_js_string(&get("id")),
+            name: match get("name") {
+                Value::Str(s) => Some(s),
+                _ => None,
+            },
+        };
+        self.ble_names.insert(d.id.clone(), d.name.clone());
+        Ok(d)
+    }
+
+    fn ble_known(&mut self) -> Result<Vec<BleDevice>, DomError> {
+        let list = self.ble_now(vec![Value::from("bleGetDevices")])?;
+        let Value::Array(items) = list else { return Ok(Vec::new()) };
+        let found: Vec<BleDevice> = items
+            .iter()
+            .map(|d| BleDevice {
+                id: latch_value::number::to_js_string(&latch_value::object::get(d, "id")),
+                name: match latch_value::object::get(d, "name").into_owned() {
+                    Value::Str(s) => Some(s),
+                    _ => None,
+                },
+            })
+            .collect();
+        for d in &found {
+            self.ble_names.insert(d.id.clone(), d.name.clone());
+        }
+        Ok(found)
+    }
+
     /// The recorded answer to this Web Bluetooth call, settled now.
     fn ble_now(&mut self, call: Vec<Value>) -> Result<Value, DomError> {
         let answer = self.recorded(call)?;
@@ -2520,37 +2553,12 @@ impl Net for RecordedNet {
         self.ble_on
     }
 
-    fn ble_request(&mut self, options: &Value) -> Result<BleDevice, DomError> {
-        let d = self.ble_now(vec![Value::from("bleRequest"), options.clone()])?;
-        let get = |k: &str| latch_value::object::get(&d, k).into_owned();
-        let d = BleDevice {
-            id: latch_value::number::to_js_string(&get("id")),
-            name: match get("name") {
-                Value::Str(s) => Some(s),
-                _ => None,
-            },
-        };
-        self.ble_names.insert(d.id.clone(), d.name.clone());
-        Ok(d)
+    fn ble_request(&mut self, options: &Value) -> Reply<BleDevice> {
+        Reply::Now(self.ble_requested(options))
     }
 
-    fn ble_get_devices(&mut self) -> Result<Vec<BleDevice>, DomError> {
-        let list = self.ble_now(vec![Value::from("bleGetDevices")])?;
-        let Value::Array(items) = list else { return Ok(Vec::new()) };
-        let found: Vec<BleDevice> = items
-            .iter()
-            .map(|d| BleDevice {
-                id: latch_value::number::to_js_string(&latch_value::object::get(d, "id")),
-                name: match latch_value::object::get(d, "name").into_owned() {
-                    Value::Str(s) => Some(s),
-                    _ => None,
-                },
-            })
-            .collect();
-        for d in &found {
-            self.ble_names.insert(d.id.clone(), d.name.clone());
-        }
-        Ok(found)
+    fn ble_get_devices(&mut self) -> Reply<Vec<BleDevice>> {
+        Reply::Now(self.ble_known())
     }
 
     fn ble_device_name(&self, device: &str) -> Option<String> {
@@ -2943,9 +2951,9 @@ impl Net for RecordedNet {
         std::mem::take(&mut self.codecs[codec as usize - 1].landed)
     }
 
-    fn encoder_supported(&mut self, config: &Value) -> bool {
+    fn encoder_supported(&mut self, config: &Value) -> Option<bool> {
         self.call("codecSupported", [codec_logged(config)]);
-        !self.codec_unsupported
+        Some(!self.codec_unsupported)
     }
 
     fn encode_queue(&mut self, _codec: u32) -> f64 {

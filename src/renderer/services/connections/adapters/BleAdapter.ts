@@ -127,6 +127,24 @@ export class BleAdapter extends BaseAdapter {
    *  (which re-enters doConnect) doesn't double-count. */
   private gattRefId: string | null = null
 
+  /** A device the page was given (a chooser's pick), found again by its id this session. */
+  static grant(device: BluetoothDevice): void {
+    BleAdapter.grantedDevices.set(device.id, device)
+  }
+
+  /** Hold a device's link (an adapter, or the Rust nodes, which hold it as one). */
+  static holdLink(id: string): void {
+    BleAdapter.gattRefs.set(id, (BleAdapter.gattRefs.get(id) ?? 0) + 1)
+  }
+
+  /** Let a hold go. True when it was the last: the link is the caller's to close. */
+  static releaseLink(id: string): boolean {
+    const left = (BleAdapter.gattRefs.get(id) ?? 1) - 1
+    if (left > 0) BleAdapter.gattRefs.set(id, left)
+    else BleAdapter.gattRefs.delete(id)
+    return left <= 0
+  }
+
   /** Tests: a fresh page (no devices granted, no links held). */
   static resetForTest(): void {
     BleAdapter.grantedDevices.clear()
@@ -172,7 +190,7 @@ export class BleAdapter extends BaseAdapter {
       }
       // Retain the granted device so getDeviceById can reconnect even where getDevices()
       // is unavailable (the sole-dependency handoff would otherwise silently fail).
-      if (device) BleAdapter.grantedDevices.set(device.id, device)
+      if (device) BleAdapter.grant(device)
       return device
     } catch (error) {
       if ((error as Error).name === 'NotFoundError') {
@@ -831,7 +849,7 @@ export class BleAdapter extends BaseAdapter {
   private acquireGattRef(id: string): void {
     if (!id || this.gattRefId) return
     this.gattRefId = id
-    BleAdapter.gattRefs.set(id, (BleAdapter.gattRefs.get(id) ?? 0) + 1)
+    BleAdapter.holdLink(id)
   }
 
   /** Release this adapter's hold. Returns true ONLY if this call was the LAST holder releasing — i.e.
@@ -844,13 +862,7 @@ export class BleAdapter extends BaseAdapter {
     const id = this.gattRefId
     if (!id) return false
     this.gattRefId = null
-    const n = (BleAdapter.gattRefs.get(id) ?? 1) - 1
-    if (n <= 0) {
-      BleAdapter.gattRefs.delete(id)
-      return true
-    }
-    BleAdapter.gattRefs.set(id, n)
-    return false
+    return BleAdapter.releaseLink(id)
   }
 
   /**

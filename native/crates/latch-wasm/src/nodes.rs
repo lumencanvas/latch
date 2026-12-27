@@ -59,29 +59,14 @@ const ON_THE_PAGE: &[&[&str]] = &[
         "look-at",
         "reach",
     ],
-    // clasp
-    &[
-        "clasp-bundle",
-        "clasp-connection",
-        "clasp-emit",
-        "clasp-gesture",
-        "clasp-get",
-        "clasp-set",
-        "clasp-stream",
-        "clasp-subscribe",
-        "clasp-video-receive",
-        "clasp-video-send",
-    ],
-    // connectivity
-    &["ble", "ble-characteristic", "ble-device", "ble-scanner", "muse-eeg", "neosensory-buzz", "thermal-printer"],
     // emulation
     &["emulator"],
     // ffmpeg
     &["ffmpeg-convert", "ffmpeg-extract-frames", "ffmpeg-frames-to-video", "ffmpeg-probe", "ffmpeg-trim"],
     // inputs
-    &["file-open", "screen-capture", "stream-deck", "xr-input"],
+    &["xr-input"],
     // outputs
-    &["file-save", "record-audio", "record-video"],
+    &["record-audio", "record-video"],
 ];
 
 /// Every ported node in this build.

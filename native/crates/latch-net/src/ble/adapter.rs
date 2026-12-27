@@ -416,7 +416,7 @@ impl Adapter {
         } else if self.link {
             // A sibling still holds the link: stop only this adapter's notifications.
             for (service, c) in subscribed {
-                let _ = net.ble_notify(&id, &service, &c, false);
+                net.ble_notify(&id, &service, &c, false).ignore(net);
             }
         }
         self.handlers.clear();
@@ -456,7 +456,7 @@ impl Adapter {
             return;
         }
         let id = self.device.clone().unwrap_or_default();
-        let _ = net.ble_notify(&id, &service, &c.uuid, false);
+        net.ble_notify(&id, &service, &c.uuid, false).ignore(net);
     }
 }
 

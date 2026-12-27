@@ -14,7 +14,8 @@ vi.mock('tone', () => ({
 vi.mock('@/services/visual/ThreeShaderRenderer', () => ({ getThreeShaderRenderer: () => ({}) }))
 vi.mock('../../visual/shared', () => ({ resolveEffectSource: vi.fn(() => ({ tex: 'frame', w: 1920, h: 1080 })) }))
 
-import spec, { screenShareState } from './node'
+import { screenShareState } from '@/services/capture/screenShare'
+import spec from './node'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
 
 // It mocks Tone, so its runs aren't the app's: the vector stories' (on tests/helpers/fakeAudio.ts)

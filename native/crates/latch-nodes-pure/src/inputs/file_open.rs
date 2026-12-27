@@ -5,8 +5,12 @@
 //! The button is the app's action, run before the frame; natively it's a press of the same name,
 //! or the host's pick at the node's first frame ([`Net::file_picked_up_front`]). Reload reads after
 //! the frame's outputs, as the app's (not awaited) does, so the new file shows in the next frame.
+//!
+//! Where the app is around the flow (a page), the file is the app's ([`Net::file_service`]): the
+//! node gives out what it has.
 
 use crate::file_access::{Files, Opened, Place, parse_extensions};
+use latch_core::host::{FileService, OpenFile};
 use latch_core::net::Net;
 use latch_core::registry::Ported;
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
@@ -17,6 +21,40 @@ use latch_value::number::to_js_string;
 #[derive(Default)]
 pub struct FileOpen {
     version: u64,
+    /// The app's file of that version.
+    file: Option<OpenFile>,
+}
+
+/// What the node gives out of a file.
+struct Shown<'a> {
+    text: &'a str,
+    json: &'a Value,
+    bytes: &'a Value,
+    url: &'a str,
+    name: &'a str,
+    size: f64,
+    error: Option<&'a str>,
+}
+
+impl Default for Shown<'_> {
+    fn default() -> Self {
+        Shown { text: "", json: &Value::Null, bytes: &Value::Null, url: "", name: "", size: 0.0, error: None }
+    }
+}
+
+impl Shown<'_> {
+    fn outputs(&self, fresh: bool) -> Outputs {
+        outputs([
+            ("text", Value::from(self.text)),
+            ("json", self.json.clone()),
+            ("bytes", self.bytes.clone()),
+            ("url", Value::from(self.url)),
+            ("name", Value::from(self.name)),
+            ("size", Value::Num(self.size)),
+            ("loaded", Value::Num(if fresh { 1.0 } else { 0.0 })),
+            ("error", Value::from(self.error.unwrap_or(""))),
+        ])
+    }
 }
 
 /// `openFile(nodeId, accept)`: ask, and keep what was picked. A cancelled or failed picker
@@ -29,12 +67,41 @@ fn open(files: &mut Files, net: &mut dyn Net, place: &Place, accept: &Value) {
     }
 }
 
+impl FileOpen {
+    /// The app's file.
+    fn follow(&mut self, app: &mut dyn FileService, node: &str, reload: bool) -> Outputs {
+        if reload {
+            app.reload(node);
+        }
+        let Some((version, error)) = app.opened(node) else { return Shown::default().outputs(false) };
+        let fresh = version != self.version;
+        if fresh {
+            self.version = version;
+            self.file = app.file(node);
+        }
+        let shown = self.file.as_ref().map_or_else(Shown::default, |f| Shown {
+            text: &f.text,
+            json: &f.json,
+            bytes: &f.bytes,
+            url: &f.url,
+            name: &f.name,
+            size: f.size,
+            error: error.as_deref(),
+        });
+        shown.outputs(fresh)
+    }
+}
+
 impl Node for FileOpen {
     fn run(&mut self, ctx: &mut Ctx<'_>) -> Result<Outputs, NodeError> {
         let place: Option<Place> = ctx.place().map(|(f, n)| (f.to_owned(), n.to_owned()));
         let accept = ctx.control("accept").clone();
         let pressed = ctx.take_press("open");
         let reload = ctx.trig("reload");
+        let node = ctx.node_id.to_owned();
+        if let Some(app) = ctx.net().and_then(|n| n.file_service()) {
+            return Ok(self.follow(app, &node, reload));
+        }
         let (files, net, _) = ctx.shared_net::<Files>();
         let mut read_again = false;
         if let (Some(place), Some(net)) = (place.as_ref(), net) {
@@ -56,28 +123,16 @@ impl Node for FileOpen {
         if let Some(f) = f {
             self.version = f.version;
         }
-        let out = match f {
-            Some(f) => outputs([
-                ("text", Value::from(f.text.as_str())),
-                ("json", f.json.clone()),
-                ("bytes", f.bytes.clone()),
-                ("url", Value::from(f.url.as_str())),
-                ("name", Value::from(f.name.as_str())),
-                ("size", Value::Num(f.size)),
-                ("loaded", Value::Num(if fresh { 1.0 } else { 0.0 })),
-                ("error", Value::from(f.error.as_deref().unwrap_or(""))),
-            ]),
-            None => outputs([
-                ("text", Value::from("")),
-                ("json", Value::Null),
-                ("bytes", Value::Null),
-                ("url", Value::from("")),
-                ("name", Value::from("")),
-                ("size", Value::Num(0.0)),
-                ("loaded", Value::Num(0.0)),
-                ("error", Value::from("")),
-            ]),
-        };
+        let shown = f.map_or_else(Shown::default, |f| Shown {
+            text: &f.text,
+            json: &f.json,
+            bytes: &f.bytes,
+            url: &f.url,
+            name: &f.name,
+            size: f.size,
+            error: f.error.as_deref(),
+        });
+        let out = shown.outputs(fresh);
         if read_again {
             let (files, net, _) = ctx.shared_net::<Files>();
             let (place, net) = (place.expect("read only in a place"), net.expect("read only with a host"));

@@ -444,8 +444,14 @@ impl Engine {
     /// at clock reading `now_ms`: shared state handles what arrived (see
     /// [`crate::shared::Shared::between_frames`]).
     pub fn between_frames(&mut self, now_ms: f64) {
-        self.net.between_frames(now_ms - self.start_ms);
-        self.shared.between_frames(self.net.as_mut(), now_ms - self.start_ms);
+        let now = now_ms - self.start_ms;
+        self.net.between_frames(now);
+        self.shared.between_frames(self.net.as_mut(), now);
+        for slot in &mut self.graph.slots {
+            if let Some(node) = slot.state.node.as_mut() {
+                node.between_frames(self.net.as_mut(), now);
+            }
+        }
     }
 
     /// Work Stop set going is still running (a CONDUYT board's cleanup draining, a Bluetooth

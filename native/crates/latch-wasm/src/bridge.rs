@@ -6,7 +6,8 @@
 //! handle, `handle:<kind>#<n>`, the form native hosts give their own (`handle:texture#…`,
 //! `handle:video#3`), and comes back as the same object. The page says what kind it is
 //! (`host/kinds.ts`; `js` for one the nodes have no name for), and all kinds count together, so
-//! `n` alone names one.
+//! `n` alone names one. A kind with a name of its own in it (`ble-device#<its id>`) is the whole
+//! name: the nodes know a Bluetooth device by its id.
 //!
 //! Identity, as JavaScript has it:
 //! - an array or object a TypeScript node gives comes back to a TypeScript node as that object (a
@@ -65,6 +66,8 @@ struct Bridge {
     /// A JavaScript object converted this frame → the key of what it became.
     made: WeakMap,
     handles: HashMap<u32, Named>,
+    /// Handles with a name of their own → their number.
+    names: HashMap<String, u32>,
     /// The page's word for an object's kind (`kindOf`).
     kinds: Option<Function>,
     /// An object given a handle → its number.
@@ -80,6 +83,7 @@ thread_local! {
         kept: HashMap::new(),
         made: WeakMap::new(),
         handles: HashMap::new(),
+        names: HashMap::new(),
         kinds: None,
         numbered: WeakMap::new(),
         next: 0,
@@ -112,7 +116,7 @@ pub fn end_frame<'a>(held: impl Iterator<Item = &'a Value>) {
                     k.seen = now;
                 }
                 if !b.handles.is_empty() {
-                    mark_held(v, &mut b.handles, now, &mut seen);
+                    mark_held(v, &mut b.handles, &b.names, now, &mut seen);
                 }
             }
         }
@@ -124,13 +128,22 @@ pub fn end_frame<'a>(held: impl Iterator<Item = &'a Value>) {
             }
             h.held.is_some() || !sweep || h.known.deref().is_some()
         });
+        if sweep {
+            b.names.retain(|_, n| b.handles.contains_key(n));
+        }
     });
 }
 
-fn mark_held(v: &Value, handles: &mut HashMap<u32, Named>, now: u64, looked: &mut HashSet<usize>) {
+fn mark_held(
+    v: &Value,
+    handles: &mut HashMap<u32, Named>,
+    names: &HashMap<String, u32>,
+    now: u64,
+    looked: &mut HashSet<usize>,
+) {
     match v {
         Value::Opaque(s) => {
-            if let Some(h) = numbered(s).and_then(|n| handles.get_mut(&n)).filter(|h| h.handle == *s) {
+            if let Some(h) = find(s, names).and_then(|n| handles.get_mut(&n)).filter(|h| h.handle == *s) {
                 h.seen = now;
                 if h.held.is_none() {
                     h.held = h.known.deref().map(JsValue::from);
@@ -139,12 +152,12 @@ fn mark_held(v: &Value, handles: &mut HashMap<u32, Named>, now: u64, looked: &mu
         }
         Value::Array(a) if looked.insert(key(v).unwrap_or_default()) => {
             for x in a.iter() {
-                mark_held(x, handles, now, looked);
+                mark_held(x, handles, names, now, looked);
             }
         }
         Value::Object(o) if looked.insert(key(v).unwrap_or_default()) => {
             for x in o.values() {
-                mark_held(x, handles, now, looked);
+                mark_held(x, handles, names, now, looked);
             }
         }
         _ => {}
@@ -172,8 +185,29 @@ pub fn set_kinds(kinds: Function) {
 }
 
 /// A handle's number; `None` for one of another form (`handle:image-data-1-of#texture#a`).
-fn numbered(handle: &str) -> Option<u32> {
-    handle.rsplit_once('#')?.1.parse().ok()
+fn find(handle: &str, names: &HashMap<String, u32>) -> Option<u32> {
+    names.get(handle).copied().or_else(|| handle.rsplit_once('#')?.1.parse().ok())
+}
+
+/// The page object by a handle that names it ([`named`]), whatever object had the name before (the
+/// browser gives a device it knows as a new object).
+pub fn name(js: &JsValue, handle: &str) {
+    let n = number(js, "js");
+    BRIDGE.with_borrow_mut(|b| {
+        if let Some(h) = b.handles.get_mut(&n)
+            && h.handle != handle
+        {
+            handle.clone_into(&mut h.handle);
+        }
+        if b.names.get(handle) != Some(&n) {
+            b.names.insert(handle.to_owned(), n);
+        }
+    });
+}
+
+/// The page object with this handle, if the page still has it.
+pub fn named(handle: &str) -> Option<JsValue> {
+    object(handle).filter(|o| !o.is_undefined())
 }
 
 /// The page object's number, naming it `handle:<kind>#<n>` if it has none: for a call that answers
@@ -209,14 +243,19 @@ fn handle(js: &JsValue) -> Value {
     let kinds = if known.is_none() { BRIDGE.with_borrow(|b| b.kinds.clone()) } else { None };
     let kind = kinds.and_then(|k| k.call1(&JsValue::UNDEFINED, js).ok()?.as_string());
     let kind = kind.as_deref().unwrap_or("js");
+    if known.is_none() && kind.contains('#') {
+        let handle = format!("handle:{kind}");
+        name(js, &handle);
+        return Value::Opaque(handle);
+    }
     let n = number(js, kind);
     Value::Opaque(known.unwrap_or_else(|| format!("handle:{kind}#{n}")))
 }
 
 /// The page object a handle names; undefined when it's gone, or no page object's.
 fn object(handle: &str) -> Option<JsValue> {
-    let n = numbered(handle)?;
     BRIDGE.with_borrow_mut(|b| {
+        let n = find(handle, &b.names)?;
         let frame = b.frame;
         let h = b.handles.get_mut(&n).filter(|h| h.handle == handle)?;
         h.seen = frame;

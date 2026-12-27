@@ -23,7 +23,8 @@ vi.mock('@/services/capture/pcmCapture', () => ({
   }),
 }))
 
-import spec, { recordAudioState } from './node'
+import { recordAudioState } from '@/services/capture/audioTakes'
+import spec from './node'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
 
 const flush = () => new Promise((r) => setTimeout(r, 0))

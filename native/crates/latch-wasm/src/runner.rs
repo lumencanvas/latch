@@ -190,7 +190,11 @@ impl NodeRunner {
     /// Something came for the nodes between frames ([`crate::Core::between_frames`]).
     #[wasm_bindgen(js_name = betweenFrames)]
     pub fn between_frames(&mut self, now: f64) {
+        self.net.between_frames(now);
         self.shared.between_frames(&mut self.net, now);
+        for h in self.nodes.values_mut() {
+            h.node.between_frames(&mut self.net, now);
+        }
     }
 
     /// A frame begins `now` ms into the run, before any node: the page's objects nothing holds any

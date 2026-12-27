@@ -4,7 +4,8 @@
 //! shared, as a node of the graph (`createMediaStreamSource` into a Gain).
 //!
 //! A share ends with Stop sharing, a newer pick, its own Stop sharing (the browser's bar, which
-//! ends its tracks), the transport's Stop, or the node's deletion.
+//! ends its tracks), the transport's Stop, or the node's deletion. Where the app is around the flow
+//! (a page), its buttons start and end it, and the node follows ([`Net::display_held`]).
 
 use std::collections::HashMap;
 
@@ -22,6 +23,8 @@ pub const NODES: &[Ported] =
 /// the Gain it feeds).
 struct Share {
     display: Display,
+    /// The app's: its tracks aren't the node's to stop.
+    held: bool,
     audio: Option<(String, String)>,
 }
 
@@ -29,7 +32,9 @@ impl Share {
     /// `screenShareState`'s dispose: the tracks stopped (nothing to do for tracks that ended by
     /// themselves), then the sound let go of.
     fn dispose(self, net: &mut dyn Net) {
-        net.display_close(self.display.stream.n);
+        if !self.held {
+            net.display_close(self.display.stream.n);
+        }
         if let Some((source, gain)) = self.audio {
             net.audio_disconnect(&source, None);
             net.audio_dispose(&gain);
@@ -82,20 +87,40 @@ impl Node for ScreenCapture {
         let (shares, net, _) = ctx.shared_net::<Shares>();
         let Some(net) = net else { return Ok(nothing()) };
 
+        let held = net.display_held(&id);
+        let followed = held.is_some();
+        if let Some(held) = held {
+            match (held, shares.by_node.get_mut(&id)) {
+                // The same one: as it is now, a window's size changes.
+                (Some(display), Some(s)) if s.display.stream.n == display.stream.n => s.display = display,
+                (held, _) => {
+                    if let Some(old) = shares.by_node.remove(&id) {
+                        old.dispose(net);
+                    }
+                    if let Some(display) = held {
+                        shares.by_node.insert(id.clone(), Share { display, held: true, audio: None });
+                    }
+                }
+            }
+        }
         // The share's own Stop sharing, which came before the frame.
-        if let Some(s) = shares.by_node.get(&id)
+        if !followed
+            && let Some(s) = shares.by_node.get(&id)
             && net.display_ended(s.display.stream.n)
         {
             shares.by_node.remove(&id).expect("there").dispose(net);
         }
         // The buttons, before the frame. A refusal (`NotAllowedError`) shares nothing, as any other
         // failure does (which shows on the button).
-        if pick && let Ok(display) = net.display_open() {
+        if pick
+            && !followed
+            && let Ok(display) = net.display_open()
+        {
             // `screenShareState.delete(nodeId)` ends the share it replaces.
             if let Some(old) = shares.by_node.remove(&id) {
                 old.dispose(net);
             }
-            shares.by_node.insert(id.clone(), Share { display, audio: None });
+            shares.by_node.insert(id.clone(), Share { display, held: false, audio: None });
         }
         if stop && let Some(s) = shares.by_node.remove(&id) {
             s.dispose(net);

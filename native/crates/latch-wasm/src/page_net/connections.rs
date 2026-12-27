@@ -27,6 +27,8 @@ extern "C" {
     /// One of them (`PageConnection`).
     pub type PageConnection;
 
+    #[wasm_bindgen(method, js_name = config)]
+    fn js_config(this: &PageConnection) -> JsValue;
     #[wasm_bindgen(method, js_name = protocol)]
     fn js_protocol(this: &PageConnection) -> String;
     #[wasm_bindgen(method, js_name = status)]
@@ -111,6 +113,9 @@ impl PageConnections {
 impl Connection for Found {
     fn protocol(&self) -> &str {
         &self.protocol
+    }
+    fn config(&self) -> Value {
+        to_value(&self.js.js_config())
     }
     fn status(&self) -> Status {
         match self.js.js_status().as_str() {

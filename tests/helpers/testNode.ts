@@ -129,8 +129,10 @@ export interface CoreHook {
   on(spec: NodeSpec): NodeSpec
   /** What the core's nodes do with the answers that have come. */
   settle(): void
-  /** What the core's nodes do between frames, by `at` ms: their timers due, what arrived. */
-  between(at: number): void
+  /** It is `at` ms into the run now: what comes from here on comes then. */
+  time(at: number): void
+  /** What the core's nodes do between frames: their timers due, what arrived. */
+  between(): void
   /** After a Stop: what the nodes share starts again, as a page's modules do when it's loaded. */
   fresh(): void
 }
@@ -147,10 +149,12 @@ export const landCore = async (settle: () => Promise<unknown>): Promise<void> =>
 export const betweenCoreFrames = async (settle: () => Promise<unknown>, at: number): Promise<void> => {
   const core = (globalThis as { __latchCore?: CoreHook }).__latchCore
   if (!core) return
+  core.time(at)
   for (let i = 0; i < 8; i++) {
-    core.between(at)
     await settle()
+    core.between()
   }
+  await settle()
 }
 export const settleCore = (): void => (globalThis as { __latchCore?: CoreHook }).__latchCore?.settle()
 

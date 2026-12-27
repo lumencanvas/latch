@@ -89,6 +89,41 @@ pub trait MediaPipeHost: Send {
     }
 }
 
+/// A file open in the app, as File Open gives it out.
+#[derive(Clone, Debug, PartialEq)]
+pub struct OpenFile {
+    pub name: String,
+    pub size: f64,
+    pub text: String,
+    pub json: Value,
+    pub bytes: Value,
+    /// A `blob:` URL.
+    pub url: String,
+}
+
+/// The app's file access (services/files/fileAccess.ts), for a host with the app around the flow:
+/// its buttons pick files whether the flow plays or not, and it keeps each node's, reads them and
+/// writes them.
+pub trait FileService: Send {
+    /// The file `node` has open: which reading of it (a new number each), and what went wrong since.
+    fn opened(&mut self, node: &str) -> Option<(u64, Option<String>)>;
+    /// That file.
+    fn file(&mut self, node: &str) -> Option<OpenFile>;
+    /// Read it again, unless that's going on already.
+    fn reload(&mut self, node: &str);
+    /// What Save File would write now: for its button, and for [`FileService::save`]. `data`
+    /// `None`: as it was.
+    fn remember(&mut self, node: &str, data: Option<&Value>, file_name: &str, format: &str);
+    /// The name of the file `node` saves to, once one is chosen; else whether one must be (the
+    /// browser saves in place) or each save downloads.
+    fn target(&mut self, node: &str) -> Result<String, bool>;
+    /// Write what [`FileService::remember`] last had by then (`file_name` with nothing
+    /// remembered), once the write before it has ended.
+    fn save(&mut self, node: &str, file_name: &str) -> Ticket;
+    /// How a save ended, once it has.
+    fn saved(&mut self, ticket: Ticket) -> Option<Result<(), String>>;
+}
+
 /// What a host without the AI service answers.
 pub const NO_AI: &str = "The AI service isn't in this build";
 

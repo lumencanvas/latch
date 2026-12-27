@@ -9,12 +9,13 @@
 //! frame they land in. Here each is a chain whose end goes to the node's inbox ([`After`]),
 //! applied at those two points, and after an awaited call for a chain whose answer landed while
 //! the frame held.
-//! Subscribing and writing are awaited: they hold the frame.
+//! Looking the bound device up, subscribing and writing are awaited ([`Step`]): they hold the frame, or,
+//! where it can't be held, the rest of it is kept for the node's next run.
 
 use super::adapter::{self, Adapter, Config, ServiceInfo, Shared, lock};
-use super::task::Tasks;
+use super::task::{Held, Tasks, Wait};
 use super::{Bluetooth, bound_id, device_of, profiles};
-use latch_core::net::Net;
+use latch_core::net::{BleDevice, Net};
 use latch_core::registry::Ported;
 use latch_core::{Ctx, Node, NodeError, Outputs};
 use latch_value::number::to_js_string;
@@ -34,6 +35,9 @@ type Inbox = Arc<Mutex<Vec<(Shared, After)>>>;
 pub struct Characteristic {
     adapter: Option<Shared>,
     tasks: Tasks,
+    step: Option<Step>,
+    /// The frame `step` keeps waiting.
+    kept: Option<Frame>,
     inbox: Inbox,
     subscribed: bool,
     subscribed_char: String,
@@ -59,6 +63,8 @@ impl Default for Characteristic {
         Characteristic {
             adapter: None,
             tasks: Tasks::default(),
+            step: None,
+            kept: None,
             inbox: Inbox::default(),
             subscribed: false,
             subscribed_char: String::new(),
@@ -217,6 +223,12 @@ impl Node for Characteristic {
         let notified = self.notified;
         self.notified = false;
 
+        let mut f = Frame { uuid, data_format, notifications, continuous, read_edge, write_edge, write_data, notified };
+        if let Some(kept) = self.kept.take() {
+            f.join(kept);
+        }
+        let notified = f.notified;
+
         let Some(net) = net.filter(|n| n.ble_supported()) else {
             self.error = Value::from("Web Bluetooth needs Chrome/Edge or the desktop app");
             return Ok(self.emit("unsupported", notified));
@@ -228,19 +240,25 @@ impl Node for Characteristic {
                 self.bound_attempt = Some(bound_id.clone());
                 self.last_bind = 0.0;
                 self.bound_device = None;
+                self.step.take_if(|s| matches!(s, Step::Binding(_)));
             }
-            let now = date_now();
-            if now - self.last_bind >= 2000.0 {
-                self.last_bind = now;
-                let found = bt.device_by_value(net, &bound_id).map(|d| d.id);
-                if found != self.bound_device {
-                    self.bound_device = found;
+            if self.step.is_none() {
+                let now = date_now();
+                if now - self.last_bind >= 2000.0 {
+                    self.last_bind = now;
+                    let find = |io| bt.devices().find(io, bound_id.clone());
+                    self.step = Some(Step::Binding(self.tasks.hold(net, now_ms, find)));
                 }
+            }
+            if matches!(self.step, Some(Step::Binding(_))) && !self.settle(net, now_ms) {
+                self.kept = Some(f);
+                return Ok(self.emit("awaiting-pairing", false));
             }
             device = self.bound_device.clone();
         } else if !bound_id.truthy() && self.bound_attempt.is_some() {
             self.bound_attempt = None;
             self.bound_device = None;
+            self.step.take_if(|s| matches!(s, Step::Binding(_)));
         }
 
         if !input.truthy() && device.is_none() {
@@ -282,13 +300,20 @@ impl Node for Characteristic {
             self.connecting = false;
             self.reading = false;
             self.last_subscribe = 0.0;
+            self.step = None;
         }
         let a = self.adapter.clone().expect("an adapter");
-        let frame = Frame { uuid, data_format, notifications, continuous, read_edge, write_edge, write_data, notified };
-        let out = self.frame(&a, net, now_ms, &mut date_now, frame);
+        let out = self.frame(&a, net, now_ms, &mut date_now, f);
         // What settled at once lands after the outputs: the browser runs it after the executor.
         self.take_inbox();
         Ok(out)
+    }
+
+    fn between_frames(&mut self, net: &mut dyn Net, now_ms: f64) {
+        if let Some(a) = self.adapter.clone() {
+            adapter::timers(&a, &mut self.tasks, net, now_ms);
+        }
+        self.tasks.run(net, now_ms);
     }
 
     fn dispose(&mut self, net: &mut dyn Net) {
@@ -297,6 +322,15 @@ impl Node for Characteristic {
         }
         self.tasks.linger(net);
     }
+}
+
+/// What the executor awaits.
+enum Step {
+    /// `getDeviceById(bound)`.
+    Binding(Held<Option<BleDevice>>),
+    /// Notifications on the characteristic with this UUID.
+    Subscribing(Held<Result<(), String>>, String),
+    Writing(Held<Result<(), String>>),
 }
 
 /// What a connected frame works from.
@@ -311,7 +345,75 @@ struct Frame {
     notified: bool,
 }
 
+impl Frame {
+    fn format(&self) -> String {
+        if self.data_format == "auto" { "raw".into() } else { self.data_format.clone() }
+    }
+
+    /// The frame a step kept waiting: what it had yet to do is this one's too.
+    fn join(&mut self, kept: Frame) {
+        if kept.write_edge && !self.write_edge {
+            self.write_data = kept.write_data;
+        }
+        self.write_edge |= kept.write_edge;
+        self.read_edge |= kept.read_edge;
+        self.notified |= kept.notified;
+    }
+}
+
 impl Characteristic {
+    /// What came of the step awaited; false while it's still to come. What landed while a frame
+    /// was held for it went on meanwhile, and is taken here.
+    fn settle(&mut self, net: &mut dyn Net, now_ms: f64) -> bool {
+        let mark = self.inbox_mark();
+        match self.step.take() {
+            None => return true,
+            Some(Step::Binding(held)) => match self.tasks.settle(net, now_ms, &held) {
+                Wait::Done(found) => self.bound_device = found.map(|d| d.id),
+                Wait::Never => self.bound_device = None,
+                Wait::NotYet => {
+                    self.step = Some(Step::Binding(held));
+                    return false;
+                }
+            },
+            Some(Step::Subscribing(held, uuid)) => {
+                let subscribed = match self.tasks.settle(net, now_ms, &held) {
+                    Wait::Done(r) => r,
+                    Wait::Never => Err(NEVER.into()),
+                    Wait::NotYet => {
+                        self.step = Some(Step::Subscribing(held, uuid));
+                        return false;
+                    }
+                };
+                self.take_inbox_since(mark);
+                match subscribed {
+                    Ok(()) => {
+                        self.subscribed = true;
+                        self.subscribed_char = uuid;
+                        self.error = Value::Null;
+                    }
+                    Err(e) => self.error = Value::Str(format!("Couldn't start notifications: {e}")),
+                }
+            }
+            Some(Step::Writing(held)) => {
+                let wrote = match self.tasks.settle(net, now_ms, &held) {
+                    Wait::Done(r) => r,
+                    Wait::Never => Err(NEVER.into()),
+                    Wait::NotYet => {
+                        self.step = Some(Step::Writing(held));
+                        return false;
+                    }
+                };
+                self.take_inbox_since(mark);
+                self.error = match wrote {
+                    Ok(()) => Value::Null,
+                    Err(e) => Value::Str(e),
+                };
+            }
+        }
+        true
+    }
+
     /// The executor from "Ensure connected" on: the frame's outputs. The chains it starts end in
     /// the inbox.
     fn frame(
@@ -320,33 +422,74 @@ impl Characteristic {
         net: &mut dyn Net,
         now_ms: f64,
         date_now: &mut dyn FnMut() -> f64,
-        f: Frame,
+        mut f: Frame,
     ) -> Outputs {
-        let connected = lock(a).is_connected();
-        if !connected || self.connecting {
-            if !connected {
-                self.subscribed = false;
+        // A frame kept waiting goes on from what it waited for.
+        if self.step.is_none() {
+            let connected = lock(a).is_connected();
+            if !connected || self.connecting {
+                if !connected {
+                    self.subscribed = false;
+                }
+                self.connect(a, net, now_ms, date_now());
+                let status = if self.connecting { "connecting" } else { lock(a).status() };
+                return self.emit(status, f.notified);
             }
-            let now = date_now();
-            if !self.connecting && lock(a).can_connect() && now - self.last_connect >= 2000.0 {
-                self.last_connect = now;
-                self.connecting = true;
-                let (b, inbox) = (a.clone(), self.inbox.clone());
-                self.tasks.spawn(net, now_ms, move |io| async move {
-                    let listed = match adapter::connect(b.clone(), io.clone()).await {
-                        Ok(()) => adapter::discover_services(b.clone(), io).await,
-                        Err(e) => Err(e),
-                    };
-                    inbox.lock().unwrap_or_else(PoisonError::into_inner).push((b, After::Connect(listed)));
-                });
-                lock(a).changes.clear();
-            }
-            let status = if self.connecting { "connecting" } else { lock(a).status() };
-            return self.emit(status, f.notified);
+            self.subscribe(a, net, now_ms, date_now, &f);
+        }
+        if !self.settle(net, now_ms) {
+            return self.keep(f);
         }
 
-        let format = if f.data_format == "auto" { "raw".to_owned() } else { f.data_format };
-        // Switching characteristics unsubscribes the old one first.
+        if (std::mem::take(&mut f.read_edge) || f.continuous) && !f.uuid.is_empty() && !self.reading {
+            self.reading = true;
+            let (b, inbox, uuid) = (a.clone(), self.inbox.clone(), f.uuid.clone());
+            self.tasks.spawn(net, now_ms, move |io| async move {
+                let read = adapter::read_raw(b.clone(), io, uuid.clone()).await;
+                inbox.lock().unwrap_or_else(PoisonError::into_inner).push((b, After::Read(uuid, read)));
+            });
+        }
+
+        if std::mem::take(&mut f.write_edge) && !f.uuid.is_empty() && !matches!(f.write_data, Value::Undefined) {
+            let (b, uuid, data, format) = (a.clone(), f.uuid.clone(), f.write_data.clone(), f.format());
+            let write = |io| adapter::write(b, io, uuid, data, format, true);
+            self.step = Some(Step::Writing(self.tasks.hold(net, now_ms, write)));
+            if !self.settle(net, now_ms) {
+                return self.keep(f);
+            }
+        }
+
+        self.properties = if f.uuid.is_empty() { None } else { lock(a).properties(&f.uuid) }.unwrap_or(Value::Null);
+        self.emit("connected", f.notified)
+    }
+
+    /// The rest of the frame waits for the step.
+    fn keep(&mut self, f: Frame) -> Outputs {
+        self.kept = Some(f);
+        self.emit("connected", false)
+    }
+
+    /// Connect, at most every two seconds; what comes of it goes to the inbox.
+    fn connect(&mut self, a: &Shared, net: &mut dyn Net, now_ms: f64, now: f64) {
+        if self.connecting || !lock(a).can_connect() || now - self.last_connect < 2000.0 {
+            return;
+        }
+        self.last_connect = now;
+        self.connecting = true;
+        let (b, inbox) = (a.clone(), self.inbox.clone());
+        self.tasks.spawn(net, now_ms, move |io| async move {
+            let listed = match adapter::connect(b.clone(), io.clone()).await {
+                Ok(()) => adapter::discover_services(b.clone(), io).await,
+                Err(e) => Err(e),
+            };
+            inbox.lock().unwrap_or_else(PoisonError::into_inner).push((b, After::Connect(listed)));
+        });
+        lock(a).changes.clear();
+    }
+
+    /// Start notifications if they're wanted and off, at most every two seconds. Switching
+    /// characteristics unsubscribes the old one first.
+    fn subscribe(&mut self, a: &Shared, net: &mut dyn Net, now_ms: f64, date_now: &mut dyn FnMut() -> f64, f: &Frame) {
         if self.subscribed && !self.subscribed_char.is_empty() && self.subscribed_char != f.uuid {
             lock(a).unsubscribe(net, &self.subscribed_char);
             self.subscribed = false;
@@ -365,54 +508,14 @@ impl Characteristic {
             && now - self.last_subscribe >= 2000.0
         {
             self.last_subscribe = now;
-            let (b, uuid, fmt) = (a.clone(), f.uuid.clone(), format.clone());
-            let mark = self.inbox_mark();
-            let subscribed =
-                self.tasks.block_on(net, now_ms, |io| adapter::subscribe(b, io, uuid, fmt)).unwrap_or_else(never);
-            // What landed while the frame held went on meanwhile.
-            self.take_inbox_since(mark);
-            match subscribed {
-                Ok(()) => {
-                    self.subscribed = true;
-                    self.subscribed_char = f.uuid.clone();
-                    self.error = Value::Null;
-                }
-                Err(e) => self.error = Value::Str(format!("Couldn't start notifications: {e}")),
-            }
+            let (b, uuid, format) = (a.clone(), f.uuid.clone(), f.format());
+            let held = self.tasks.hold(net, now_ms, |io| adapter::subscribe(b, io, uuid, format));
+            self.step = Some(Step::Subscribing(held, f.uuid.clone()));
         }
-
-        if (f.read_edge || f.continuous) && !f.uuid.is_empty() && !self.reading {
-            self.reading = true;
-            let (b, inbox, uuid) = (a.clone(), self.inbox.clone(), f.uuid.clone());
-            self.tasks.spawn(net, now_ms, move |io| async move {
-                let read = adapter::read_raw(b.clone(), io, uuid.clone()).await;
-                inbox.lock().unwrap_or_else(PoisonError::into_inner).push((b, After::Read(uuid, read)));
-            });
-        }
-
-        if f.write_edge && !f.uuid.is_empty() && !matches!(f.write_data, Value::Undefined) {
-            let (b, uuid, data) = (a.clone(), f.uuid.clone(), f.write_data.clone());
-            let mark = self.inbox_mark();
-            let wrote = self
-                .tasks
-                .block_on(net, now_ms, |io| adapter::write(b, io, uuid, data, format, true))
-                .unwrap_or_else(never);
-            self.take_inbox_since(mark);
-            self.error = match wrote {
-                Ok(()) => Value::Null,
-                Err(e) => Value::Str(e),
-            };
-        }
-
-        self.properties = props.unwrap_or(Value::Null);
-        self.emit("connected", f.notified)
     }
 }
 
-/// What an awaited chain gives when the network can never answer it: the browser's frame would
-/// hold for good.
-fn never<T>() -> Result<T, String> {
-    Err("Bluetooth never answered".into())
-}
+/// What an answer the network can never give is read as.
+const NEVER: &str = "Bluetooth never answered";
 
 pub const NODES: &[Ported] = &[Ported::new::<Characteristic>("ble-characteristic")];

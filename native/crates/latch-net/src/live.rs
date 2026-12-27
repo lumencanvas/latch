@@ -1870,13 +1870,13 @@ impl Net for LiveNet {
     }
 
     #[cfg(feature = "ble")]
-    fn ble_request(&mut self, options: &Value) -> Result<latch_core::net::BleDevice, latch_core::net::DomError> {
-        self.ble.request(options)
+    fn ble_request(&mut self, options: &Value) -> latch_core::net::Reply<latch_core::net::BleDevice> {
+        latch_core::net::Reply::Now(self.ble.request(options))
     }
 
     #[cfg(feature = "ble")]
-    fn ble_get_devices(&mut self) -> Result<Vec<latch_core::net::BleDevice>, latch_core::net::DomError> {
-        Ok(self.ble.get_devices())
+    fn ble_get_devices(&mut self) -> latch_core::net::Reply<Vec<latch_core::net::BleDevice>> {
+        latch_core::net::Reply::Now(Ok(self.ble.get_devices()))
     }
 
     #[cfg(feature = "ble")]

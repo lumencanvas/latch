@@ -634,15 +634,12 @@ impl Node for Muse {
             emit(&snapshot, relative_mode, "connected", Value::Null, blink, clench, Value::object(eeg))
         };
 
-        // `a.connect()` past its first step (getDeviceById, which answers at once): the rest of
-        // `doConnect` and how it settles.
+        // The rest of `a.connect()`: `doConnect`, from getDeviceById on, and how it settles.
         if starting {
-            let found = {
-                let id = hb(&b).device_id.clone();
-                bt.device_by_value(net, &id).map(|d| d.id)
-            };
-            let (band, inbox) = (b.clone(), self.inbox.clone());
+            let (band, inbox, devices) = (b.clone(), self.inbox.clone(), bt.devices());
             self.tasks.spawn(net, timers_now, move |io| async move {
+                let id = hb(&band).device_id.clone();
+                let found = devices.find(io.clone(), id).await.map(|d| d.id);
                 let r = connect(band, a.clone(), io, found).await;
                 match r {
                     Ok(()) => lock(&a).connect_done(),
@@ -658,6 +655,10 @@ impl Node for Muse {
             lock(&a).changes.clear();
         }
         Ok(out)
+    }
+
+    fn between_frames(&mut self, net: &mut dyn Net, now_ms: f64) {
+        self.tasks.run(net, now_ms);
     }
 
     fn dispose(&mut self, net: &mut dyn Net) {

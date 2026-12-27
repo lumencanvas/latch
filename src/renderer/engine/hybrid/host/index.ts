@@ -5,12 +5,16 @@
  */
 import { AiHost } from './ai'
 import { AudioHost } from './audio'
+import { BluetoothHost } from './bluetooth'
 import { CanvasTextures } from './canvases'
 import { CaptureHost } from './capture'
 import { ChatHost } from './chat'
+import { CodecsHost } from './codecs'
 import { ConnectionsHost } from './connections'
 import { CvHost } from './cv'
+import { DeckHost } from './deck'
 import { FetchHost } from './fetch'
+import { FileAccessHost } from './fileAccess'
 import { FilesHost } from './files'
 import { GfxHost } from './gfx'
 import { HeldPorts } from './heldPorts'
@@ -21,6 +25,7 @@ import { OutputsHost } from './outputs'
 import { PageItself } from './page'
 import { PicturesHost } from './pictures'
 import { MidiHost } from './midi'
+import { ScreenHost } from './screen'
 import { SerialHost } from './serial'
 import { SocketsHost } from './sockets'
 import { SpeechHost } from './speech'
@@ -30,15 +35,20 @@ import { VideoHost } from './video'
 export class PageHost {
   readonly input = new InputHost()
   readonly store: StoreHost
-  readonly gfx = new GfxHost()
+  readonly codecs: CodecsHost
+  readonly gfx = new GfxHost((source) => this.codecs.drawn(source as VideoFrame))
   readonly chat = new ChatHost()
   readonly connections = new ConnectionsHost(this.chat)
+  readonly bluetooth: BluetoothHost
   readonly midi = new MidiHost()
+  readonly deck: DeckHost
   readonly heldPorts = new HeldPorts()
   readonly serial: SerialHost
-  readonly sockets = new SocketsHost()
+  readonly sockets: SocketsHost
   readonly fetch = new FetchHost()
   readonly files = new FilesHost()
+  readonly fileAccess = new FileAccessHost()
+  readonly screen = new ScreenHost()
   readonly pictures = new PicturesHost()
   readonly video = new VideoHost()
   readonly cv = new CvHost()
@@ -58,6 +68,10 @@ export class PageHost {
    * came between frames that the core should have now.
    */
   constructor(flowInApp: (flow: string) => string | null, arrived: () => void = () => {}) {
+    this.bluetooth = new BluetoothHost(arrived)
+    this.codecs = new CodecsHost(arrived)
+    this.deck = new DeckHost(arrived)
+    this.sockets = new SocketsHost(arrived)
     this.serial = new SerialHost(arrived, this.heldPorts)
     this.store = new StoreHost(flowInApp)
   }
@@ -72,6 +86,7 @@ export class PageHost {
   stop(): void {
     this.input.stop()
     this.gfx.stop()
+    this.codecs.stop()
     this.audio.stop()
     this.canvases.stop()
   }

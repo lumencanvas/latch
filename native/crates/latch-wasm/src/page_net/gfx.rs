@@ -59,6 +59,8 @@ extern "C" {
     #[wasm_bindgen(method, js_name = disposeTexture)]
     fn dispose_texture(this: &GfxHost, texture: &JsValue);
 
+    #[wasm_bindgen(method, js_name = canvasElement)]
+    fn canvas_element(this: &GfxHost, canvas: f64) -> JsValue;
     #[wasm_bindgen(method, js_name = canvasNew)]
     fn canvas_new(this: &GfxHost, owner: &str) -> f64;
     #[wasm_bindgen(method, js_name = canvasNewSized)]
@@ -131,6 +133,11 @@ fn call(op: &Op) -> JsValue {
 }
 
 impl PageGfx {
+    /// The canvas itself; null once it's freed.
+    pub fn element(&self, canvas: CanvasId) -> JsValue {
+        self.host.canvas_element(canvas.0 as f64)
+    }
+
     pub fn new(host: GfxHost) -> PageGfx {
         PageGfx { host, effect_canvases: EffectCanvases::new() }
     }

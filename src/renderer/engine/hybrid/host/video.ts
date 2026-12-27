@@ -61,6 +61,24 @@ export class VideoHost {
     letGo(video)
   }
 
+  /** What's drawn on a canvas, played (for what takes only a `<video>`). Null where the browser can't. */
+  canvasPlayed(canvas: HTMLCanvasElement, fps: number): HTMLVideoElement | null {
+    let stream: MediaStream
+    try {
+      stream = canvas.captureStream(fps)
+    } catch {
+      return null
+    }
+    const video = document.createElement('video')
+    video.srcObject = stream
+    video.muted = true
+    video.playsInline = true
+    video.autoplay = true
+    video.play().catch(() => {})
+    this.live.add(video)
+    return video
+  }
+
   // Video files.
 
   fileOpen(url: string, props: VideoProps): HTMLVideoElement {

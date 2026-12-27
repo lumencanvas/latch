@@ -45,6 +45,9 @@ export class GfxHost {
   /** What {@link textureData} draws on, until Stop. */
   private scratch: HTMLCanvasElement | null = null
 
+  /** `drawn`: a picture has been drawn on a canvas (a decoded video frame is let go then). */
+  constructor(private readonly drawn: (source: unknown) => void = () => {}) {}
+
   setTime(time: number): void {
     getThreeShaderRenderer().setTime(time)
   }
@@ -175,6 +178,11 @@ export class GfxHost {
 
   // 2D canvases.
 
+  /** The canvas itself, for what takes one (a video frame). */
+  canvasElement(canvas: number): Canvas2D | null {
+    return this.canvases.get(canvas)?.canvas ?? null
+  }
+
   private surface(canvas: Canvas2D, owner: string): number {
     const ctx = canvas.getContext('2d') as CanvasRenderingContext2D
     this.canvases.set(++this.made, { canvas, ctx, owner, texture: null, scratch: null })
@@ -220,6 +228,7 @@ export class GfxHost {
   private draw(s: Surface, [source, ...at]: unknown[]): void {
     const picture = source instanceof THREE.Texture ? drawableOf(source, s) : source
     if (picture) (s.ctx.drawImage as (...a: unknown[]) => void)(picture, ...at)
+    this.drawn(source)
   }
 
   /** `putImageData` of pixels a node made (`{ width, height, rgba }`), or of a texture's. */

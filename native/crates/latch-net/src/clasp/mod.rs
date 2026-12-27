@@ -6,8 +6,9 @@
 //!
 //! The pool is shared state ([`Pool`]), as the module-level maps are in TypeScript. What the
 //! browser does between frames (timers firing, messages arriving), a node here does at the start
-//! of its frame, before anything else ([`Pool::pump`]); a frame that awaits a connect in the
-//! browser blocks on it here, up to the same ten seconds.
+//! of its frame, before anything else ([`Pool::pump`]). A connect the executor awaits holds the
+//! frame, up to the same ten seconds; on a page, whose frame Rust can't hold, every node on that
+//! connection waits for it instead ([`Reached::NotYet`]), and what a trigger asked for is kept.
 //!
 //! Where the browser and the recordings part ways, this follows the browser: a connect that times
 //! out reports the client's own error ("Connection timeout after 10000ms"), whose timer is set
@@ -70,6 +71,18 @@ struct Pending {
     epoch: u64,
     /// When the client's own timer fires (timer milliseconds).
     deadline: f64,
+    /// A frame awaits it that couldn't be held.
+    awaited: bool,
+}
+
+/// What came of asking for a connection.
+enum Reached {
+    /// Connected, with a client: where it is.
+    Ready(usize),
+    /// Not connected, or there is none.
+    Not,
+    /// Its connect is awaited, and the frame can't be held for it.
+    NotYet,
 }
 
 /// `ClaspConnection`.
@@ -188,6 +201,17 @@ pub struct Pool {
 }
 
 impl Shared for Pool {
+    /// What arrived is handled as it comes, not at the next frame: the relay's clock is read from
+    /// when its WELCOME came, and an encoder's chunks don't wait.
+    fn between_frames(&mut self, net: &mut dyn Net, now_ms: f64) {
+        if self.conns.is_empty() && self.sends.is_empty() && self.orphans.is_empty() {
+            return;
+        }
+        // Nothing done here reads `performance.now()`.
+        let mut read = |net: &mut dyn Net, _: client::Reading| net.date_between_frames();
+        self.pump(&mut Io { net, now: &mut read }, now_ms);
+    }
+
     /// `gcClaspState`.
     fn gc(&mut self, valid: &dyn Fn(&str) -> bool, net: &mut dyn Net) {
         let mut ids: Vec<String> = Vec::new();
@@ -440,7 +464,7 @@ impl Pool {
         match Client::open(self.next_client, net, &cfg.url, cfg.name.clone(), token) {
             Ok(client) => {
                 let (key, id) = (c.key, client.id);
-                c.connecting = Some(Pending { client, epoch, deadline: now + CONNECTION_TIMEOUT });
+                c.connecting = Some(Pending { client, epoch, deadline: now + CONNECTION_TIMEOUT, awaited: false });
                 self.timer(now + CONNECTION_TIMEOUT, Timer::ConnectTimeout { conn: key, client: id });
                 Ok(())
             }
@@ -498,7 +522,8 @@ impl Pool {
         }
     }
 
-    /// `await connect(connection)`: blocks while the handshake runs (the frame awaits it).
+    /// `await connect(connection)`: holds the frame while the handshake runs. Where it can't be
+    /// held, the connect is marked awaited, and what comes of it is [`Pool::pump`]'s to settle.
     fn connect(&mut self, i: usize, io: &mut Io, now: f64) -> Result<(), String> {
         let c = &self.conns[i].1;
         if c.client.as_ref().is_some_and(|c| c.connected) {
@@ -506,6 +531,12 @@ impl Pool {
         }
         if c.connecting.is_none() {
             self.start_connect(i, io.net, now)?;
+        }
+        if !io.net.can_hold_frame() {
+            if let Some(p) = self.conns[i].1.connecting.as_mut() {
+                p.awaited = true;
+            }
+            return Ok(());
         }
         let deadline = self.conns[i].1.connecting.as_ref().map_or(now, |p| p.deadline);
         let began = std::time::Instant::now();
@@ -534,7 +565,21 @@ impl Pool {
         }
     }
 
-    /// `getOrConnectConnection`.
+    /// Whether the connect of `i` is one a frame awaits: the node asking waits for it too.
+    fn awaited(&self, i: usize, io: &mut Io) -> bool {
+        self.conns[i].1.connecting.as_ref().is_some_and(|p| p.awaited) && !io.net.can_hold_frame()
+    }
+
+    /// `getOrConnectConnection`, and whether what it gave is usable: connected, with a client.
+    fn reach(&mut self, id: &Value, node: &str, io: &mut Io, now: f64) -> Reached {
+        let Some(i) = self.get_or_connect(id, node, io, now) else { return Reached::Not };
+        if self.awaited(i, io) {
+            return Reached::NotYet;
+        }
+        let c = &self.conns[i].1;
+        if c.status == Status::Connected && c.client.is_some() { Reached::Ready(i) } else { Reached::Not }
+    }
+
     fn get_or_connect(&mut self, id: &Value, node: &str, io: &mut Io, now: f64) -> Option<usize> {
         let i = self.get_connection(id, io.net)?;
         let key = self.conns[i].1.key;
@@ -550,13 +595,6 @@ impl Pool {
             let _ = self.connect(i, io, now);
         }
         self.conn_by_key(key)
-    }
-
-    /// The connection at `i` if it is usable: connected, with a client.
-    fn usable(&self, i: Option<usize>) -> Option<usize> {
-        let i = i?;
-        let c = &self.conns[i].1;
-        (c.status == Status::Connected && c.client.is_some()).then_some(i)
     }
 
     /// Run the callbacks a client's notes stand for.
@@ -834,7 +872,10 @@ fn client(pool: &mut Pool, i: usize) -> &mut Client {
 }
 
 #[derive(Default)]
-pub struct ClaspConnectionNode;
+pub struct ClaspConnectionNode {
+    /// `disconnect` rose in a frame that awaits a connect: it comes after.
+    disconnect_due: bool,
+}
 
 impl Node for ClaspConnectionNode {
     fn run(&mut self, ctx: &mut Ctx<'_>) -> Result<Outputs, NodeError> {
@@ -850,7 +891,7 @@ impl Node for ClaspConnectionNode {
         let connect = ctx.input("connect").clone();
         let disconnect = ctx.input("disconnect").clone();
         let connect_trigger = ctx.rising_edge("connect", &connect);
-        let disconnect_trigger = ctx.rising_edge("disconnect", &disconnect);
+        self.disconnect_due |= ctx.rising_edge("disconnect", &disconnect);
         let node = ctx.node_id.to_owned();
         Ok(with_pool(ctx, |pool, io, now| {
             let auto_connect = config.auto_connect.truthy();
@@ -880,7 +921,7 @@ impl Node for ClaspConnectionNode {
                 pool.conns[i].1.error = Value::Str(e);
             }
             let i = pool.conn_by_key(key).expect("kept");
-            if disconnect_trigger {
+            if !pool.awaited(i, io) && std::mem::take(&mut self.disconnect_due) {
                 pool.disconnect_at(i, io.net);
             }
             let c = &pool.conns[i].1;
@@ -918,8 +959,7 @@ impl Node for ClaspSubscribeNode {
         }
         let node = ctx.node_id.to_owned();
         with_pool(ctx, |pool, io, now| {
-            let conn = pool.get_or_connect(&connection_id, &node, io, now);
-            let Some(i) = pool.usable(conn) else { return Ok(not_subscribed()) };
+            let Reached::Ready(i) = pool.reach(&connection_id, &node, io, now) else { return Ok(not_subscribed()) };
             let client_id = client(pool, i).id;
             let existing = pool.subs.iter().position(|(n, _)| *n == node);
             let stale = existing.is_none_or(|at| {
@@ -965,8 +1005,17 @@ impl Node for ClaspSubscribeNode {
     }
 }
 
+/// What this frame's trigger asks for, else what one asked for in a frame that awaited the
+/// connection (`kept`).
+fn or_kept<T>(asked: Option<T>, kept: &mut Option<T>) -> Option<T> {
+    let before = kept.take();
+    asked.or(before)
+}
+
 #[derive(Default)]
-pub struct ClaspSetNode;
+pub struct ClaspSetNode {
+    kept: Option<(Value, Value)>,
+}
 
 impl Node for ClaspSetNode {
     fn run(&mut self, ctx: &mut Ctx<'_>) -> Result<Outputs, NodeError> {
@@ -979,20 +1028,27 @@ impl Node for ClaspSetNode {
         }
         let node = ctx.node_id.to_owned();
         Ok(with_pool(ctx, |pool, io, now| {
-            let conn = pool.get_or_connect(&connection_id, &node, io, now);
-            let Some(i) = pool.usable(conn) else { return sent(false, s("Not connected")) };
-            if trigger && !matches!(value, Value::Undefined) {
-                let r = client(pool, i).set(io, address, value);
-                sent(r.is_ok(), err_or_null(&r))
-            } else {
-                sent(false, Value::Null)
-            }
+            let asked = (trigger && !matches!(value, Value::Undefined)).then_some((address, value));
+            let asked = or_kept(asked, &mut self.kept);
+            let i = match pool.reach(&connection_id, &node, io, now) {
+                Reached::Ready(i) => i,
+                Reached::Not => return sent(false, s("Not connected")),
+                Reached::NotYet => {
+                    self.kept = asked;
+                    return sent(false, Value::Null);
+                }
+            };
+            let Some((address, value)) = asked else { return sent(false, Value::Null) };
+            let r = client(pool, i).set(io, address, value);
+            sent(r.is_ok(), err_or_null(&r))
         }))
     }
 }
 
 #[derive(Default)]
-pub struct ClaspEmitNode;
+pub struct ClaspEmitNode {
+    kept: Option<(Value, Value)>,
+}
 
 impl Node for ClaspEmitNode {
     fn run(&mut self, ctx: &mut Ctx<'_>) -> Result<Outputs, NodeError> {
@@ -1006,14 +1062,18 @@ impl Node for ClaspEmitNode {
         }
         let node = ctx.node_id.to_owned();
         Ok(with_pool(ctx, |pool, io, now| {
-            let conn = pool.get_or_connect(&connection_id, &node, io, now);
-            let Some(i) = pool.usable(conn) else { return sent(false, s("Not connected")) };
-            if fire {
-                let r = client(pool, i).emit(io, address, payload);
-                sent(r.is_ok(), err_or_null(&r))
-            } else {
-                sent(false, Value::Null)
-            }
+            let asked = or_kept(fire.then_some((address, payload)), &mut self.kept);
+            let i = match pool.reach(&connection_id, &node, io, now) {
+                Reached::Ready(i) => i,
+                Reached::Not => return sent(false, s("Not connected")),
+                Reached::NotYet => {
+                    self.kept = asked;
+                    return sent(false, Value::Null);
+                }
+            };
+            let Some((address, payload)) = asked else { return sent(false, Value::Null) };
+            let r = client(pool, i).emit(io, address, payload);
+            sent(r.is_ok(), err_or_null(&r))
         }))
     }
 }
@@ -1023,7 +1083,9 @@ fn value_error(value: Value, error: Value) -> Outputs {
 }
 
 #[derive(Default)]
-pub struct ClaspGetNode;
+pub struct ClaspGetNode {
+    kept: Option<()>,
+}
 
 impl Node for ClaspGetNode {
     fn run(&mut self, ctx: &mut Ctx<'_>) -> Result<Outputs, NodeError> {
@@ -1036,12 +1098,19 @@ impl Node for ClaspGetNode {
         }
         let node = ctx.node_id.to_owned();
         Ok(with_pool(ctx, |pool, io, now| {
-            let conn = pool.get_or_connect(&connection_id, &node, io, now);
-            let Some(i) = pool.usable(conn) else { return value_error(Value::Null, s("Not connected")) };
+            let asked = or_kept(fire.then_some(()), &mut self.kept);
+            let i = match pool.reach(&connection_id, &node, io, now) {
+                Reached::Ready(i) => i,
+                Reached::Not => return value_error(Value::Null, s("Not connected")),
+                Reached::NotYet => {
+                    self.kept = asked;
+                    return value_error(Value::Null, Value::Null);
+                }
+            };
             if let Some(v) = client(pool, i).cached(&address) {
                 return value_error(v, Value::Null);
             }
-            if fire {
+            if asked.is_some() {
                 pool.next_get += 1;
                 let get = pool.next_get;
                 let (conn_key, client_id) = (pool.conns[i].1.key, client(pool, i).id);
@@ -1083,8 +1152,7 @@ impl Node for ClaspStreamNode {
         }
         let node = ctx.node_id.to_owned();
         Ok(with_pool(ctx, |pool, io, now| {
-            let conn = pool.get_or_connect(&connection_id, &node, io, now);
-            let Some(i) = pool.usable(conn) else { return off() };
+            let Reached::Ready(i) = pool.reach(&connection_id, &node, io, now) else { return off() };
             if matches!(value, Value::Undefined) {
                 return off();
             }
@@ -1120,7 +1188,9 @@ fn bundle_messages(messages: &Value) -> Result<Vec<Out>, String> {
 }
 
 #[derive(Default)]
-pub struct ClaspBundleNode;
+pub struct ClaspBundleNode {
+    kept: Option<(Value, Value)>,
+}
 
 impl Node for ClaspBundleNode {
     fn run(&mut self, ctx: &mut Ctx<'_>) -> Result<Outputs, NodeError> {
@@ -1134,12 +1204,17 @@ impl Node for ClaspBundleNode {
         }
         let node = ctx.node_id.to_owned();
         Ok(with_pool(ctx, |pool, io, now| {
-            let conn = pool.get_or_connect(&connection_id, &node, io, now);
-            let Some(i) = pool.usable(conn) else { return sent(false, s("Not connected")) };
             let some = messages.truthy() && js_gt(&object::get(&messages, "length"), &Value::Num(0.0));
-            if !(fire && some) {
-                return sent(false, Value::Null);
-            }
+            let asked = or_kept((fire && some).then_some((messages, at)), &mut self.kept);
+            let i = match pool.reach(&connection_id, &node, io, now) {
+                Reached::Ready(i) => i,
+                Reached::Not => return sent(false, s("Not connected")),
+                Reached::NotYet => {
+                    self.kept = asked;
+                    return sent(false, Value::Null);
+                }
+            };
+            let Some((messages, at)) = asked else { return sent(false, Value::Null) };
             let at = if at.truthy() { at } else { Value::Undefined };
             let r = bundle_messages(&messages).and_then(|outs| client(pool, i).bundle(io, outs, at));
             sent(r.is_ok(), err_or_null(&r))
@@ -1170,8 +1245,9 @@ impl Node for ClaspGestureNode {
         }
         let node = ctx.node_id.to_owned();
         with_pool(ctx, |pool, io, now| {
-            let conn = pool.get_or_connect(&connection_id, &node, io, now);
-            let Some(i) = pool.usable(conn) else { return Ok(gesture_outputs(0.0, 0.0, 0.0, "", "", false)) };
+            let Reached::Ready(i) = pool.reach(&connection_id, &node, io, now) else {
+                return Ok(gesture_outputs(0.0, 0.0, 0.0, "", "", false));
+            };
             let client_id = client(pool, i).id;
             if !pool.gestures.iter().any(|(n, _)| *n == node) {
                 let fresh = GestureState {

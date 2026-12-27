@@ -33,6 +33,8 @@ export function installCoreNodes(): void {
   let runner: NodeRunner | null = null
   let host: PageHost | null = null
   let hooked = false
+  /** A run waiting for the page's next answer. */
+  let inRun: (() => void) | null = null
   let now = 0
   /** The node that ran last, in the flow it was in: Stop keeps what outlives it there. */
   let last: { node: string; flow: string } | null = null
@@ -43,7 +45,10 @@ export function installCoreNodes(): void {
     if (runner) return runner
     const [{ PageHost }, { defineLifecycle }] = await Promise.all([import('@/engine/hybrid/host'), import('@/engine/nodeState')])
     if (!mod) throw new Error('the core is not loaded')
-    const page = new PageHost((flow) => flow, () => runner?.betweenFrames(now))
+    const page = new PageHost((flow) => flow, () => {
+      if (inRun) inRun()
+      else runner?.betweenFrames(now)
+    })
     host = page
     const { timeZone } = Intl.DateTimeFormat().resolvedOptions()
     runner = new mod.NodeRunner(timeZone, new Intl.NumberFormat().resolvedOptions().locale, page)
@@ -83,7 +88,8 @@ export function installCoreNodes(): void {
       import('@/engine/errorEvents'),
     ])
     now = (ctx.totalTime ?? 0) * 1000
-    host?.frame()
+    const page = host!
+    page.frame()
     core.frameStart(now)
     const presses = pendingPresses(ctx.nodeId)
     for (const p of presses) takePress(ctx.nodeId, p)
@@ -108,11 +114,20 @@ export function installCoreNodes(): void {
       },
     }
     let got = core.run(call)
+    const again = (): void => {
+      got = core.run({ ...call, presses: [] })
+    }
     // What the TypeScript node awaits within its frame (a camera), a Rust one looks for again in
     // the next: the recording has the frame that got it.
     for (let i = 0; got.waiting && i < 20; i++) {
       await new Promise<void>((resolve) => queueMicrotask(resolve))
-      got = core.run({ ...call, presses: [] })
+      again()
+    }
+    // A Bluetooth call takes the link's time, which the story steps while the frame is held.
+    while (got.waiting && page.bluetooth.asked > 0) {
+      await new Promise<void>((resolve) => { inRun = resolve })
+      inRun = null
+      again()
     }
     for (const r of got.requests) await ask(r)
     core.settle()
@@ -132,10 +147,10 @@ export function installCoreNodes(): void {
       return { ...spec, executor: (ctx: ExecutionContext) => run(type, ctx), [ON_CORE]: true } as NodeSpec
     },
     settle: () => runner?.settle(),
-    between: (at) => {
+    time: (at) => {
       now = Math.max(now, at)
-      runner?.betweenFrames(now)
     },
+    between: () => runner?.betweenFrames(now),
     fresh: () => {
       runner?.free()
       runner = host = null

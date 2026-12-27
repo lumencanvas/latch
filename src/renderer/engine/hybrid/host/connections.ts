@@ -4,7 +4,7 @@
  * the URL's credentials and the keys stay in the adapter.
  */
 import { createConnectionHandle, type AiEndpointHandle, type ConnectionHandle, type HttpHandle, type MqttHandle, type WebSocketHandle } from '@/services/connections/ConnectionHandle'
-import type { ConnectionAdapter } from '@/services/connections/types'
+import type { ClaspConnectionConfig, ConnectionAdapter } from '@/services/connections/types'
 import { useConnectionsStore } from '@/stores/connections'
 import type { ChatHost } from './chat'
 import { Tickets } from './tickets'
@@ -98,6 +98,18 @@ export class PageConnection {
 
   protocol(): string {
     return this.handle.protocol
+  }
+
+  /**
+   * A CLASP connection's settings: its nodes make their own client from them, as the TypeScript
+   * ones do. Another protocol's stay in the adapter, with its keys.
+   */
+  config(): Partial<ClaspConnectionConfig> | undefined {
+    if (this.handle.protocol !== 'clasp') return undefined
+    const config = useConnectionsStore().connections.find((c) => c.id === this.id) as ClaspConnectionConfig | undefined
+    if (!config) return undefined
+    const { url, name, token, autoConnect, autoReconnect, reconnectDelay } = config
+    return { url, name, token, autoConnect, autoReconnect, reconnectDelay }
   }
 
   status(): string {

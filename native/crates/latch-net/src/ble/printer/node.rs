@@ -749,13 +749,12 @@ impl Node for Printer {
         // Between prints, without reconnecting.
         link.st().pace = pace;
 
-        // A gesture-free connect, at most every two seconds: its first step (`getDeviceById`)
-        // now, the rest off the frame.
+        // A gesture-free connect, at most every two seconds, off the frame.
         let mut connecting = None;
         if lock(&link.a).can_connect() && now - self.last_connect >= 2000.0 {
             self.last_connect = now;
             lock(&link.a).start_connect();
-            connecting = Some(bt.device_by_value(net, &device_id));
+            connecting = Some(bt.devices());
         }
 
         let status = lock(&link.a).status();
@@ -824,11 +823,12 @@ impl Node for Printer {
         }
         self.emit(&mut out, connected, link.ready(), printing);
 
-        // `a.connect()` past `getDeviceById`: the rest of `doConnect` and how it settles.
-        if let Some(found) = connecting {
+        // The rest of `a.connect()`: `doConnect`, from `getDeviceById` on, and how it settles.
+        if let Some(devices) = connecting {
             let l = link.clone();
             self.spawn_reported(net, &link.a, move |io| async move {
                 let a = l.a.clone();
+                let found = devices.find(io.clone(), device_id).await;
                 let r = l.connect(io, found).await;
                 match &r {
                     Ok(()) => lock(&a).connect_done(),
@@ -840,6 +840,10 @@ impl Node for Printer {
         self.take_inbox();
         lock(&link.a).changes.clear();
         Ok(out)
+    }
+
+    fn between_frames(&mut self, net: &mut dyn Net, now_ms: f64) {
+        self.tasks.run(net, now_ms);
     }
 
     fn dispose(&mut self, net: &mut dyn Net) {

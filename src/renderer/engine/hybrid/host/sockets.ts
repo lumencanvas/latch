@@ -6,17 +6,24 @@ export class SocketsHost {
   private readonly open = new Map<number, { ws: WebSocket; events: SocketEvent[] }>()
   private made = 0
 
+  /** `arrived`: something came on a socket, so what waits for it needn't wait for the next frame. */
+  constructor(private readonly arrived: () => void) {}
+
   /** Throws as `new WebSocket` does (a URL it refuses). */
   connect(url: string, protocol: string | undefined): number {
     const ws = protocol === undefined ? new WebSocket(url) : new WebSocket(url, protocol)
     ws.binaryType = 'arraybuffer'
     const events: SocketEvent[] = []
-    ws.onopen = () => events.push({ opened: true })
-    ws.onmessage = ({ data }: MessageEvent<unknown>) => {
-      if (data instanceof ArrayBuffer) events.push({ bytes: new Uint8Array(data) })
+    const heard = (event: SocketEvent): void => {
+      events.push(event)
+      this.arrived()
     }
-    ws.onerror = () => events.push({ failed: true })
-    ws.onclose = () => events.push({ closed: true })
+    ws.onopen = () => heard({ opened: true })
+    ws.onmessage = ({ data }: MessageEvent<unknown>) => {
+      if (data instanceof ArrayBuffer) heard({ bytes: new Uint8Array(data) })
+    }
+    ws.onerror = () => heard({ failed: true })
+    ws.onclose = () => heard({ closed: true })
     this.open.set(++this.made, { ws, events })
     return this.made
   }

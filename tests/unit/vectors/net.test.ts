@@ -24,6 +24,7 @@ import { runNode, freshNodeState, betweenCoreFrames, landCore, onCore, recordedL
 import { collectedLifecycles } from '@/engine/nodeState'
 import { type FakeNet, installFakeNet, settle } from '../../helpers/fakeNet'
 import { landWorkletModules } from '../../helpers/fakeAudio'
+import { FakeDevice } from '../../helpers/fakeBluetooth'
 import { __setFlowsForTest, resourceKey } from '@/services/flowOfNode'
 import { createExecutionContext } from '@/engine/ExecutionEngine'
 import type { Step } from '../../helpers/vectorScenarios'
@@ -491,6 +492,7 @@ describe.skipIf(!recorder)('network stories', () => {
     vi.stubGlobal('WebSocket', fake.WebSocket)
     Object.defineProperty(navigator, 'serial', { value: fake.serial, configurable: true })
     Object.defineProperty(navigator, 'bluetooth', { value: fake.bluetooth.api, configurable: true })
+    vi.stubGlobal('BluetoothDevice', FakeDevice)
     Object.defineProperty(navigator, 'getGamepads', { value: fake.getGamepads, configurable: true })
     Object.defineProperty(navigator, 'mediaDevices', { value: fake.cameras.mediaDevices, configurable: true })
     Object.defineProperty(navigator, 'hid', { value: {}, configurable: true })
@@ -603,7 +605,11 @@ describe.skipIf(!recorder)('network stories', () => {
             if (timersAt !== undefined) vi.advanceTimersByTime(Math.round((t * 1000 - timersAt) * 1e6) / 1e6)
             // A browser runs a timer's promise reactions before the next event: what a Bluetooth
             // node's timer resumed (the Buzz's init, a reconnect) is done before the frame's events.
-            if (timersAt !== undefined && bluetooth) await settle()
+            if (timersAt !== undefined && bluetooth) {
+              // The core's time is this frame's before anything settles.
+              await betweenCoreFrames(settle, t * 1000)
+              await settle()
+            }
             timersAt = t * 1000
             fake.audio.time = t
             setCameraClock(t)
@@ -645,7 +651,7 @@ describe.skipIf(!recorder)('network stories', () => {
               if (stopDateNow.length) fake.note({ stopDateNow })
             }
             fake.landing = recordedLanding(id, nodeId)
-            if (conduyt) await betweenCoreFrames(settle, t * 1000)
+            if (conduyt || id.startsWith('clasp-')) await betweenCoreFrames(settle, t * 1000)
             await fake.apply(step.net ?? [])
             if (MODEL_NODES.has(id)) await settle()
             // The node's Choose button (Open file… on File Open), or the button a step names
