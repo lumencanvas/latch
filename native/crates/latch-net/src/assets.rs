@@ -2,7 +2,7 @@
 //! names, and the pictures it loads.
 //!
 //! - A library id (`assetStorageManager.getAssetUrl(id)`) is the file `<id>.<ext>` in the folder
-//!   `--assets` names, the desktop app's own layout (`<userData>/assets`). It answers a `blob:`
+//!   `--assets` names, the desktop app's own layout (`<userData>/assets`; a sample's colon is `_`). It answers a `blob:`
 //!   URL, as the web app does, and the same one each time (the app caches them). Without the
 //!   folder, or the file, it answers null, as a browser without the asset does; a `sample:` id
 //!   the folder hasn't is the site's file (`sampleUrl`, `/samples/<file>`), as the app reads a
@@ -306,10 +306,12 @@ fn find(dir: &Path, id: &str) -> Option<PathBuf> {
     if id.is_empty() || id.starts_with('.') || id.contains(['/', '\\', '\0']) {
         return None;
     }
+    // A sample kept by the desktop app: no colon in a Windows file name.
+    let id = &id.replacen(':', "_", 1);
     let mut found: Vec<PathBuf> = std::fs::read_dir(dir)
         .ok()?
         .filter_map(|e| e.ok().map(|e| e.path()))
-        .filter(|p| p.extension().is_some() && p.file_stem().and_then(|s| s.to_str()) == Some(id) && p.is_file())
+        .filter(|p| p.extension().is_some() && p.file_stem().and_then(|s| s.to_str()) == Some(id.as_str()) && p.is_file())
         .collect();
     found.sort();
     found.into_iter().next()
@@ -332,6 +334,16 @@ pub fn decode_picture(bytes: &[u8]) -> Result<(u32, u32, Vec<u8>), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_sample_the_app_kept_is_its_file() {
+        let dir = std::env::temp_dir().join(format!("latch-sample-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("sample_galaxy.spz"), "x").unwrap();
+        let mut a = Assets { dir: Some(dir.clone()), ..Default::default() };
+        assert!(a.url("sample:galaxy").unwrap().starts_with("blob:"));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn a_sample_not_kept_is_the_sites() {

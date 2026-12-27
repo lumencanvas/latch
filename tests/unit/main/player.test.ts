@@ -1,0 +1,129 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+/** Play natively: the show it writes, what it hears from `latch`, and how it ends. */
+const h = vi.hoisted(() => ({
+  ipc: new Map<string, (event: unknown, ...args: unknown[]) => unknown>(),
+  userData: '',
+  quit: () => {},
+}))
+vi.mock('electron', () => ({
+  app: { isPackaged: false, getPath: () => h.userData, on: (_: string, fn: () => void) => { h.quit = fn } },
+  ipcMain: { handle: (ch: string, fn: (e: unknown, ...a: unknown[]) => unknown) => h.ipc.set(ch, fn) },
+  shell: {}, session: {}, protocol: { registerSchemesAsPrivileged: vi.fn(), handle: vi.fn() }, net: {},
+}))
+
+import { registerPlayerIpc, playerPath, playerState, type PlayerState } from '../../../src/main/player'
+
+const APP = { senderFrame: { url: 'app://latch/index.html', parent: null } }
+const call = (ch: string, ...args: unknown[]) => h.ipc.get(ch)!(APP, ...args) as Promise<PlayerState>
+const FLOW = { flowId: 'f1', name: 'Night', flow: '{"flow":1}', connections: '[{"id":"mqtt","password":"p"}]' }
+
+let dir = ''
+let said: PlayerState[] = []
+
+/** A `latch` that is a few lines of JavaScript: it notes each start and stop in `log`. */
+function fakeLatch(body: string): void {
+  const path = join(dir, 'latch-fake')
+  writeFileSync(path, `#!${process.execPath}
+const { appendFileSync, readFileSync } = require('node:fs')
+const show = process.argv[3]
+const say = (e) => console.log(JSON.stringify(e))
+const log = (s) => appendFileSync(${JSON.stringify(join(dir, 'log'))}, s + '\\n')
+const onStop = (fn) => process.stdin.on('data', (d) => String(d).includes('stop') && fn())
+${body}`)
+  chmodSync(path, 0o755)
+  process.env.LATCH_PLAYER = path
+}
+const PLAYS = `
+log('start ' + process.argv[2])
+say({ event: 'playing', flow: 'Night', nodes: 1 })
+say({ event: 'beat', frame: 60, fps: 59.9 })
+onStop(() => { log('stop'); process.exit(0) })`
+
+const until = (what: () => boolean) => vi.waitFor(() => expect(what()).toBe(true), { timeout: 5000 })
+const log = () => readFileSync(join(dir, 'log'), 'utf8').trim().split('\n')
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'latch-player-'))
+  h.userData = join(dir, 'user')
+  mkdirSync(join(h.userData, 'assets'), { recursive: true })
+  said = []
+  registerPlayerIpc({
+    target: () => ({ isDestroyed: () => false, send: (_: string, s: PlayerState) => said.push(s) }) as never,
+    assets: () => join(h.userData, 'assets'),
+    nodes: () => join(h.userData, 'custom-nodes'),
+  })
+})
+afterEach(async () => {
+  await call('player:stop')
+  delete process.env.LATCH_PLAYER
+  rmSync(dir, { recursive: true, force: true })
+})
+
+describe.skipIf(process.platform === 'win32')('play natively', () => {
+  const show = () => join(h.userData, 'player')
+
+  it('writes the show, plays it, and removes it when stopped', async () => {
+    fakeLatch(PLAYS)
+    expect((await call('player:play', FLOW)).flowId).toBe('f1')
+    await until(() => playerState().fps === 59.9)
+    expect(readFileSync(join(show(), 'flow.latch'), 'utf8')).toBe(FLOW.flow)
+    // The library by path; no custom node yet, so none named.
+    expect(JSON.parse(readFileSync(join(show(), 'show.json'), 'utf8'))).toEqual({ assets: join(h.userData, 'assets') })
+    // A connection's keys, for this user alone.
+    expect(statSync(join(show(), 'connections.json')).mode & 0o777).toBe(0o600)
+    expect(statSync(show()).mode & 0o777).toBe(0o700)
+
+    const after = await call('player:stop')
+    expect(after).toMatchObject({ flowId: null, failed: null })
+    expect(log()).toEqual(['start play', 'stop'])
+    expect(existsSync(show())).toBe(false)
+  })
+
+  it("passes on each node's error, and its end", async () => {
+    fakeLatch(`
+say({ event: 'error', node: 'a', message: 'no camera' })
+say({ event: 'error', node: 'b', message: 'no port' })
+console.log('not an event')
+say({ event: 'error', node: 'a', message: null })
+onStop(() => process.exit(0))`)
+    await call('player:play', FLOW)
+    await until(() => said.some((s) => s.errors.a === 'no camera'))
+    await until(() => !('a' in playerState().errors) && playerState().errors.b === 'no port')
+  })
+
+  it('says why it ended by itself', async () => {
+    fakeLatch(`console.error('a driver speaks'); console.error('latch: no window: no display'); process.exitCode = 2`)
+    await call('player:play', FLOW)
+    await until(() => playerState().failed !== null)
+    expect(playerState()).toMatchObject({ flowId: null, failed: 'no window: no display' })
+    expect(existsSync(show())).toBe(false)
+  })
+
+  it('plays one at a time, however fast it is asked', async () => {
+    fakeLatch(PLAYS)
+    await Promise.all([call('player:play', FLOW), call('player:play', { ...FLOW, flowId: 'f2' })])
+    await until(() => playerState().flowId === 'f2' && playerState().fps !== null)
+    await call('player:stop')
+    const lines = log()
+    // Whatever started was stopped: none is left playing.
+    expect(lines.filter((l) => l === 'stop').length).toBe(lines.filter((l) => l.startsWith('start')).length)
+  })
+
+  it('refuses what is not a flow, and says when there is no player', async () => {
+    fakeLatch(PLAYS)
+    expect((await call('player:play', { flowId: 'x' })).failed).toBe("That flow can't be played.")
+    process.env.LATCH_PLAYER = join(dir, 'gone')
+    expect(playerState().available).toBe(false)
+    expect((await call('player:play', FLOW)).failed).toBe('This LATCH came without its native player.')
+  })
+
+  it('never takes its program from the environment once packaged', () => {
+    process.env.LATCH_PLAYER = '/tmp/other'
+    Object.defineProperty(process, 'resourcesPath', { value: '/App/Resources', configurable: true })
+    expect(playerPath(true, () => true)).toBe('/App/Resources/latch/latch')
+  })
+})

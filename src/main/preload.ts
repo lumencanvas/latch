@@ -34,6 +34,15 @@ export interface KioskState {
   displays: { id: number; label: string; primary: boolean; width: number; height: number }[]
   canOpenAtLogin: boolean
 }
+/** Play natively (main: player.ts). */
+export interface PlayRequest { flowId: string; name: string; flow: string; connections: string }
+export interface PlayerState {
+  available: boolean
+  flowId: string | null
+  fps: number | null
+  errors: Record<string, string>
+  failed: string | null
+}
 export interface RememberedDevice { type: 'serial' | 'hid'; vendorId: number; productId: number; serialNumber?: string; name: string }
 
 contextBridge.exposeInMainWorld('electronAPI', {
@@ -126,6 +135,18 @@ contextBridge.exposeInMainWorld('electronAPI', {
     },
   },
 
+  // Play natively: a flow in `latch`, its own program and window.
+  player: {
+    get: () => ipcRenderer.invoke('player:get'),
+    play: (request: PlayRequest) => ipcRenderer.invoke('player:play', request),
+    stop: () => ipcRenderer.invoke('player:stop'),
+    onChange: (callback: (state: PlayerState) => void) => {
+      const subscription = (_: Electron.IpcRendererEvent, state: PlayerState) => callback(state)
+      ipcRenderer.on('player:changed', subscription)
+      return () => ipcRenderer.removeListener('player:changed', subscription)
+    },
+  },
+
   // Devices remembered from the chooser, for kiosk mode: list and forget.
   devices: {
     list: () => ipcRenderer.invoke('devices:list'),
@@ -184,6 +205,12 @@ declare global {
         alive: () => Promise<void>
         problem: (message: string) => Promise<void>
         onChange: (callback: (state: KioskState) => void) => () => void
+      }
+      player?: {
+        get: () => Promise<PlayerState>
+        play: (request: PlayRequest) => Promise<PlayerState>
+        stop: () => Promise<PlayerState>
+        onChange: (callback: (state: PlayerState) => void) => () => void
       }
       devices?: {
         list: () => Promise<RememberedDevice[]>

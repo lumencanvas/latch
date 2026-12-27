@@ -278,7 +278,7 @@ serves all three uses, so there is one format to keep and one way to test it.
 |---|---|---|
 | 1. The editor on the core | CI and releases put the wasm core in the desktop build | Built; to be checked in a packaged app |
 | 2. `latch play <show>` | Windows, events on stdout, a clean stop | Built 2026-12-26 |
-| 3. **Play natively** | The app writes a show into its own folder (the asset library and custom nodes by path, not copied), starts `latch`, shows its errors on the nodes, and stops it | |
+| 3. **Play natively** | The app writes a show into its own folder (the asset library and custom nodes by path, not copied), starts `latch`, shows its errors on the nodes, and stops it | Built 2026-12-26 (`src/main/player.ts`, the button beside Stop); hardware choices (a serial port, a BLE device) still to pass on |
 | 4. `latch` in the app | A build per OS in the app's Resources, with the runtimes it opens (ONNX Runtime, MediaPipe, FFmpeg, the emulator's cores) | |
 | 5. **Kiosk on `latch`** | The kiosk's own screen, exit chord and watchdog, over slice 2's beat | |
 | 6. **Export standalone** | A copy of `latch` with the show beside it, per OS; only what the flow uses | |

@@ -31,6 +31,7 @@ import {
 import { Github } from '@/utils/githubIcon'
 import LatchLogo from '@/components/branding/LatchLogo.vue'
 import AgentAccessMenu from '@/components/agent/AgentAccessMenu.vue'
+import NativePlayButton from './NativePlayButton.vue'
 import { aiInference } from '@/services/ai/AIInference'
 import { useConnectionsStore } from '@/stores/connections'
 import { useFlowHistory } from '@/composables/useFlowHistory'
@@ -256,6 +257,11 @@ const isMacElectron = computed(() => {
         >
           <Square />
         </button>
+
+        <NativePlayButton
+          :can-play="canRun"
+          :stop-editor="stop"
+        />
       </div>
 
       <span class="header-divider" />
