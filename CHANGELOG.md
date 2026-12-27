@@ -9,8 +9,9 @@
 - **Play a flow natively** from the desktop app (the button beside Stop), or let kiosk mode do it. A Store's
   values and what a character remembers are kept from one time to the next, exported apps included.
 - **All of LATCH's examples play natively**, with the OpenCV nodes, the avatars that come with LATCH, moving
-  models' shadows, and code that uses 3D objects or draws a scene's background. An avatar with toon (MToon)
-  materials, as most from VRoid Studio have, still needs the editor or kiosk mode's page.
+  models' shadows, and code that uses 3D objects or draws a scene's background. So do the avatars people make:
+  toon (MToon) materials with their outlines, swaying hair with its colliders, and eyes that look. A VRM 0.x
+  file still needs the editor or kiosk mode's page.
 - **Your own nodes, in the browser too.** **Custom nodes…** in the sidebar takes a folder or a zip with a node
   in JavaScript, TypeScript or Rust. You see its code and what it uses before any of it runs.
 - **LATCH has a docs site**, at latch.design/docs.
@@ -62,6 +63,7 @@
 - **Switching tabs no longer loses wires.** It happened between flows whose wires had the same ids,
   as in files written by a language model (`e1`, `e2`): going back to a flow found its wires gone,
   and the change was saved.
+- **A flow file whose wires have no ids opens.** One written by hand, or by an LLM, could freeze the canvas.
 
 ## 1.20.1: More printers, and a way to turn a print over
 

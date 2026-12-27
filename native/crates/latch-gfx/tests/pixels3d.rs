@@ -78,6 +78,9 @@ const CASES: &[(&str, Held)] = &[
     // A fine checker shown small (a floor into the distance, a small card): drawn from the map's
     // mips as WebGL's are (182.85‰ past 1 without them).
     ("mipmaps", Held { past1: 7.0, past8: 6.5 }),
+    // Maps wrapping mirrored or each axis its own way, smooth and nearest: the panels' edges alone
+    // differ (none of these was drawn while three.c's programs took one wrapping for both axes).
+    ("wraps", Held { past1: 19.0, past8: 19.0 }),
     // A glTF's maps (3D Model's textures: a decoded bitmap, `flipY` off): an sRGB map moved and
     // scaled, one turned by glTF's matrix, metal-roughness, occlusion and an emissive map on the
     // second UVs, as Chrome's (426.95‰ past 8 before sRGB maps were read through sRGB views).
@@ -89,6 +92,12 @@ const CASES: &[(&str, Held)] = &[
     // first), and a plain light made before a casting one: the box's outline alone.
     ("picture-background", Held { past1: 4.5, past8: 4.0 }),
     ("plain-then-casting", Held { past1: 9.0, past8: 6.5 }),
+    // A VRM's toon materials (three-vrm's MToon shader as the `mtoon` extension) under four kinds of lamp, with every
+    // map: the differences are outlines and shadow edges alone.
+    ("toon", Held { past1: 28.5, past8: 11.0 }),
+    // Their outlines, thin dark lines whose edges two MSAAs cover differently (linear light here, encoded in WebGL),
+    // round surfaces speckled by the shadow map in both (an outline casts with its front faces): the same speckle.
+    ("toon-outlines", Held { past1: 220.0, past8: 42.5 }),
     ("depthPoints", Held { past1: 18.0, past8: 17.0 }),
     ("splats", Held { past1: 320.0, past8: 260.0 }),
     ("particles", Held { past1: 17.5, past8: 16.5 }),

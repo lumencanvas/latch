@@ -20,6 +20,7 @@
  * `tests/pixels3d.rs` in latch-gfx compares.
  */
 import * as THREE from 'three'
+import { MToonMaterial, MToonMaterialOutlineWidthMode, type MToonMaterialParameters } from '@pixiv/three-vrm'
 import { getThreeRenderer } from '@/services/visual/ThreeRenderer'
 import { EnvironmentState, readEnv } from '@latch/engine-ts/services/visual/environment'
 import { PostFx, readPostFx } from '@/services/visual/postfx'
@@ -108,6 +109,59 @@ function mesh(g: THREE.BufferGeometry, m: THREE.Material, at: [number, number, n
   const o = new THREE.Mesh(g, m)
   o.position.set(...at)
   o.castShadow = o.receiveShadow = true
+  return o
+}
+
+/** A picture for a toon material's maps: warm and cool quarters, soft bands across them. */
+function toonPicture(): { picture: HTMLCanvasElement; map: (colorSpace: string, set?: (t: THREE.Texture) => void) => THREE.Texture } {
+  const picture = document.createElement('canvas')
+  picture.width = picture.height = 64
+  const g = picture.getContext('2d')!
+  const fills: [string, number, number][] = [['#e8a090', 0, 0], ['#90e8b0', 32, 0], ['#90a8f0', 0, 32], ['#f0e0a0', 32, 32]]
+  for (const [fill, x, y] of fills) {
+    g.fillStyle = fill
+    g.fillRect(x, y, 32, 32)
+  }
+  const bands = g.createLinearGradient(0, 0, 0, 64)
+  for (let i = 0; i <= 8; i++) bands.addColorStop(i / 8, i % 2 ? 'rgba(20,20,60,0.5)' : 'rgba(255,255,255,0.3)')
+  g.fillStyle = bands
+  g.fillRect(0, 0, 64, 64)
+  // As a glTF's texture: a decoded picture, rows top first, repeating.
+  const map = (colorSpace: string, set?: (t: THREE.Texture) => void) => {
+    const t = new THREE.Texture(picture)
+    t.flipY = false
+    t.colorSpace = colorSpace
+    t.wrapS = t.wrapT = THREE.RepeatWrapping
+    set?.(t)
+    t.needsUpdate = true
+    return t
+  }
+  return { picture, map }
+}
+
+/** A geometry of its arrays, as a glTF's is (not a SphereGeometry, which a native host builds from its parameters). */
+const arrays = (g: THREE.BufferGeometry) => new THREE.BufferGeometry().copy(g)
+
+/** A VRM's toon material as three-vrm's loader makes one, a moment into its animation. */
+function toon(o: MToonMaterialParameters): MToonMaterial {
+  const m = new MToonMaterial(o)
+  m.update(0.5)
+  return m
+}
+
+/** A toon mesh with its outline, as three-vrm's loader sets one up: the surface and the outline each a
+ * group of the whole geometry. */
+function outlined<T extends THREE.Mesh>(o: T, surface: MToonMaterial): T {
+  const outline = surface.clone() as MToonMaterial
+  outline.isOutline = true
+  outline.side = THREE.BackSide
+  outline.update(0)
+  o.material = [surface, outline]
+  const g = o.geometry
+  const n = g.index!.count
+  g.clearGroups()
+  g.addGroup(0, n, 0)
+  g.addGroup(0, n, 1)
   return o
 }
 
@@ -318,6 +372,41 @@ const CASES: Record<string, () => Case> = {
     const wall = mesh(new THREE.PlaneGeometry(6, 6), material({ type: 'standard', color: 0x808890 }), [0, 0, -1])
     scene.add(wall, new THREE.AmbientLight(0xffffff, 0.4), r().createDirectionalLight(0xffffff, 1.6, [2, 3, 5], true))
     return { scene, camera: camera([0.4, 0.3, 4]) }
+  },
+  // Maps that wrap mirrored, or each axis its own way (a glTF sampler can say so), smooth and nearest, on lit and
+  // unlit surfaces.
+  wraps: () => {
+    const picture = document.createElement('canvas')
+    picture.width = picture.height = 16
+    const g = picture.getContext('2d')!
+    g.fillStyle = '#e8d43a'
+    g.fillRect(0, 0, 16, 16)
+    g.fillStyle = '#3a6be8'
+    g.fillRect(0, 0, 8, 5)
+    g.fillStyle = '#e8403a'
+    g.fillRect(3, 9, 4, 7)
+    const scene = scene3d('#101018', true)
+    scene.add(new THREE.AmbientLight(0xffffff, 2))
+    const { RepeatWrapping: repeat, ClampToEdgeWrapping: clamp, MirroredRepeatWrapping: mirror } = THREE
+    const wraps: [THREE.Wrapping, THREE.Wrapping][] = [[repeat, clamp], [clamp, repeat], [mirror, mirror], [mirror, repeat]]
+    wraps.forEach(([s, t], i) => {
+      for (const nearest of [false, true]) {
+        const map = new THREE.Texture(picture, undefined, s, t)
+        map.needsUpdate = true
+        map.flipY = false
+        map.colorSpace = THREE.SRGBColorSpace
+        map.generateMipmaps = false
+        map.magFilter = map.minFilter = nearest ? THREE.NearestFilter : THREE.LinearFilter
+        map.repeat.set(2.5, 2.5)
+        map.offset.set(-0.75, -0.75)
+        const at = i * 2 + Number(nearest)
+        const surface = at % 3 ? new THREE.MeshStandardMaterial({ map, roughness: 0.8 }) : new THREE.MeshBasicMaterial({ map })
+        const panel = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1), surface)
+        panel.position.set((i - 1.5) * 1.25, nearest ? -0.63 : 0.63, 0)
+        scene.add(panel)
+      }
+    })
+    return { scene, camera: camera([0, 0, 4]), picture }
   },
   // A glTF's maps as three's loader makes them (a Texture of a decoded picture, `flipY` off, repeating): an sRGB
   // colour map moved and scaled, one turned by glTF's own matrix (KHR_texture_transform's T * R * S), and a box with
@@ -671,6 +760,92 @@ void main() {
     sheet(0.2, -0.4, { ...common(), uSize: { value: 0.025 }, uScatter: { value: 0.35 }, uTime: { value: 1.7 }, uHasMap: { value: false }, uDecode: { value: false }, uColor: { value: new THREE.Color('#9ad7ff') } })
     ;(scene.children.find((o) => (o as THREE.Points).isPoints) as THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>).material.uniforms.uMap.value = map
     return { scene, camera: camera([0, 0.2, 3.2]), picture }
+  },
+  // A VRM's toon materials (three-vrm's MToon shader): its shade colour with a shifted, softened
+  // edge under a sun, a lamp and a spotlight, each casting a shadow into the shading; every map at once,
+  // turned and scrolled UVs with a mask, a rim, a matcap and an emissive that glows; a cut-out one.
+  toon: () => {
+    const { picture, map } = toonPicture()
+    const srgb = THREE.SRGBColorSpace
+    const scene = scene3d('#26303c', true)
+    const ball = () => arrays(new THREE.SphereGeometry(0.62, 32, 20))
+    const plain = toon({
+      color: new THREE.Color(1, 0.75, 0.6), shadeColorFactor: new THREE.Color(0.55, 0.2, 0.3),
+      shadingShiftFactor: -0.1, shadingToonyFactor: 0.6,
+      parametricRimColorFactor: new THREE.Color(0.2, 0.5, 0.9), parametricRimFresnelPowerFactor: 3, parametricRimLiftFactor: 0.1, rimLightingMixFactor: 0.4,
+    })
+    const all = toon({
+      map: map(srgb, (t) => t.repeat.set(2, 1)), shadeColorFactor: new THREE.Color(0.5, 0.5, 0.7), shadeMultiplyTexture: map(srgb, (t) => t.offset.set(0.25, 0.5)),
+      shadingShiftTexture: map(THREE.NoColorSpace), shadingShiftTextureScale: 0.5, shadingShiftFactor: -0.2, shadingToonyFactor: 0.8,
+      normalMap: map(THREE.NoColorSpace), normalScale: new THREE.Vector2(0.4, 0.4),
+      matcapTexture: map(srgb), matcapFactor: new THREE.Color(0.25, 0.25, 0.25),
+      parametricRimColorFactor: new THREE.Color(0.8, 0.6, 0.2), rimMultiplyTexture: map(srgb), rimLightingMixFactor: 1,
+      emissive: new THREE.Color(0.2, 0.05, 0.1), emissiveIntensity: 1.5, emissiveMap: map(srgb, (t) => (t.rotation = 0.6)),
+      uvAnimationMaskTexture: map(THREE.NoColorSpace), uvAnimationScrollXSpeedFactor: 0.3, uvAnimationScrollYSpeedFactor: -0.2, uvAnimationRotationSpeedFactor: 0.8,
+    })
+    const cut = toon({ map: map(srgb), shadeColorFactor: new THREE.Color(0.4, 0.4, 0.4), side: THREE.DoubleSide, opacity: 0.9, alphaTest: 0.5 })
+    scene.add(mesh(ball(), plain, [-1.15, 0.35, 0]), mesh(ball(), all, [0.3, 0.45, 0]))
+    const open = mesh(arrays(new THREE.CylinderGeometry(0.4, 0.4, 0.8, 24, 1, true)), cut, [1.45, 0.1, 0.3])
+    open.rotation.set(0.6, 0.3, 0.2)
+    const floor = mesh(arrays(new THREE.PlaneGeometry(6, 4)), toon({ color: new THREE.Color(0.7, 0.75, 0.8), shadeColorFactor: new THREE.Color(0.25, 0.25, 0.5) }), [0, -0.7, 0])
+    floor.rotation.x = -Math.PI / 2
+    const lamp = new THREE.PointLight(0xffc080, 6, 0, 2)
+    lamp.position.set(-0.4, 1.8, 1.4)
+    const spot = new THREE.SpotLight(0x80a0ff, 12, 0, 0.5, 0.3, 2)
+    spot.position.set(2.5, 2, 2)
+    spot.target.position.set(0.8, 0, 0)
+    scene.add(open, floor, lamp, spot, spot.target, new THREE.AmbientLight(0xffffff, 0.35), new THREE.HemisphereLight(0x8090ff, 0x806040, 0.4))
+    scene.add(r().createDirectionalLight(0xffffff, 1.8, [2.5, 4, 3], true))
+    return { scene, camera: camera([0, 0.9, 3.8]), picture }
+  },
+  // Their outlines: as wide in the world, as wide on the screen, thinned by a map, mixed with the light;
+  // round a skinned, morphed body; round one with no UVs; and behind a see-through surface.
+  'toon-outlines': () => {
+    const { picture, map } = toonPicture()
+    const scene = scene3d('#c8d4e0', true)
+    const { WorldCoordinates, ScreenCoordinates } = MToonMaterialOutlineWidthMode
+    const knot = () => arrays(new THREE.TorusKnotGeometry(0.34, 0.12, 96, 16))
+    const line = (o: MToonMaterialParameters) => toon({ color: new THREE.Color(0.9, 0.7, 0.5), shadeColorFactor: new THREE.Color(0.5, 0.3, 0.4), ...o })
+    const world = outlined(mesh(knot(), new THREE.Material(), [-1.2, 0.6, 0]), line({ outlineWidthMode: WorldCoordinates, outlineWidthFactor: 0.03, outlineColorFactor: new THREE.Color(0.1, 0.05, 0.2), outlineLightingMixFactor: 0 }))
+    world.scale.set(1.2, 1, 0.8)
+    const screen = outlined(mesh(knot(), new THREE.Material(), [0.1, 0.65, -1]), line({ outlineWidthMode: ScreenCoordinates, outlineWidthFactor: 0.02, outlineColorFactor: new THREE.Color(0.9, 0.2, 0.3), outlineLightingMixFactor: 0.7 }))
+    const thinned = outlined(mesh(arrays(new THREE.SphereGeometry(0.45, 32, 20)), new THREE.Material(), [1.3, 0.6, 0]), line({ outlineWidthMode: WorldCoordinates, outlineWidthFactor: 0.12, outlineWidthMultiplyTexture: map(THREE.NoColorSpace), outlineColorFactor: new THREE.Color(0.2, 0.3, 0.7), outlineLightingMixFactor: 1 }))
+    const bare = arrays(new THREE.SphereGeometry(0.4, 24, 16))
+    bare.deleteAttribute('uv')
+    const noUv = outlined(mesh(bare, new THREE.Material(), [1.25, -0.6, 0.2]), line({ outlineWidthMode: ScreenCoordinates, outlineWidthFactor: 0.01, outlineColorFactor: new THREE.Color(0, 0, 0) }))
+    const seen = outlined(mesh(knot(), new THREE.Material(), [-1.2, -0.6, 0.2]), line({ transparent: true, opacity: 0.6, outlineWidthMode: WorldCoordinates, outlineWidthFactor: 0.02, outlineColorFactor: new THREE.Color(0.1, 0.3, 0.1) }))
+    // A bent, swollen post on three bones.
+    const post = arrays(new THREE.CylinderGeometry(0.2, 0.2, 1, 12, 8))
+    const at = post.getAttribute('position')
+    const [joints, weights, swell, lean] = [4, 4, 3, 3].map((n) => new Float32Array(at.count * n))
+    for (let i = 0; i < at.count; i++) {
+      const y = at.getY(i) + 0.5
+      joints.set([0, 1, 0, 0], i * 4)
+      weights.set([1 - y, y, 0, 0], i * 4)
+      if (y > 0.6) swell.set([at.getX(i) * 0.7, 0.05, at.getZ(i) * 0.7], i * 3)
+      lean.set([0, 0.2, 0.1], i * 3)
+    }
+    post.setAttribute('skinIndex', new THREE.BufferAttribute(joints, 4))
+    post.setAttribute('skinWeight', new THREE.BufferAttribute(weights, 4))
+    post.morphAttributes = { position: [new THREE.BufferAttribute(swell, 3)], normal: [new THREE.BufferAttribute(lean, 3)] }
+    post.morphTargetsRelative = true
+    const bones = [new THREE.Bone(), new THREE.Bone()]
+    bones[0].position.set(0, -1.1, 0.3)
+    bones[1].position.y = 1
+    bones[0].add(bones[1])
+    bones[0].updateMatrixWorld(true)
+    const body = new THREE.SkinnedMesh(post, new THREE.Material())
+    body.position.set(0, -0.6, 0.3)
+    body.castShadow = body.receiveShadow = true
+    body.morphTargetInfluences = [0.8]
+    body.updateMatrixWorld(true)
+    outlined(body, line({ outlineWidthMode: WorldCoordinates, outlineWidthFactor: 0.03, outlineColorFactor: new THREE.Color(0.4, 0.1, 0.4) }))
+    body.bind(new THREE.Skeleton(bones), body.matrixWorld)
+    bones[1].rotation.set(0.2, 0.4, 0.9)
+    const wall = mesh(arrays(new THREE.PlaneGeometry(7, 5)), toon({ color: new THREE.Color(0.8, 0.8, 0.7), shadeColorFactor: new THREE.Color(0.4, 0.4, 0.5) }), [0, 0, -1.8])
+    scene.add(world, screen, thinned, noUv, seen, bones[0], body, wall)
+    scene.add(new THREE.AmbientLight(0xffffff, 0.5), r().createDirectionalLight(0xffffff, 2, [2, 3, 5], true))
+    return { scene, camera: camera([0, 0, 3.8]), picture }
   },
   clear: () => {
     const scene = scene3d(null, false)

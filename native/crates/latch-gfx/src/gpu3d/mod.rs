@@ -28,10 +28,13 @@
 //! the node's sprite. A texture on a wire into a material is the renderer's own texture,
 //! wrapped for three.c (`t3_texture_from_wgpu`) and sampled as the app's `CanvasTexture`; one
 //! whose min filter reads mips is a mipmapped copy, its levels made each draw ([`crate::mips`]).
+//! A VRM's toon materials and their outlines are the `mtoon` extension's ([`mtoon`]). A mesh with
+//! several materials draws each of its geometry's groups in the one it names, as three.js does.
 //! Not drawn yet, each said once: a material three.c has no program for (other
 //! `ShaderMaterial`s), textures not from a wire, light, env, specular, gradient and clearcoat
-//! maps, a splat's spherical harmonics, ambient occlusion, and Render 3D's depth texture. A mesh
-//! with several materials is drawn in its first.
+//! maps, a splat's spherical harmonics, ambient occlusion, and Render 3D's depth texture.
+
+mod mtoon;
 
 use latch_core::gfx::ThreeDraw;
 use latch_core::three::{Item, Three, id_of};
@@ -338,6 +341,12 @@ pub(crate) struct Host {
     /// The draw's size and each Depth to 3D point material's uniforms, at an address the
     /// `depthpoints` hook keeps.
     depth_points: Box<(Box<[f32; 2]>, DepthPointsByMaterial)>,
+    /// Each toon material's values, at an address the `mtoon` hook keeps.
+    toons: Box<mtoon::Toons>,
+    /// A white texel: a map a toon material hasn't got.
+    white: *mut t3_texture,
+    /// An invisible material: one of a mesh's several that can't be drawn.
+    unseen: *mut t3_material,
     /// Each splat object's quad and material, by item.
     splats: HashMap<u32, SplatDraw>,
     /// What each skinned mesh is bound to, by item.
@@ -441,6 +450,15 @@ impl Host {
             (*t).color_space = T3_SRGB_COLOR_SPACE;
             t
         };
+        let toons: Box<mtoon::Toons> = Box::default();
+        // Safety: a new texture from one RGBA pixel.
+        let white = unsafe { t3_texture_new(1, 1, [255u8; 4].as_ptr()) };
+        // Safety: a new material, ours to write.
+        let unseen = unsafe {
+            let m = t3_mesh_basic_material_new(0xffffff);
+            (*m).visible = false;
+            m
+        };
         // Safety: a new renderer on a live device; settings as ThreeRenderer's.
         let r = unsafe {
             let r = t3_renderer_new(1, 1);
@@ -468,6 +486,9 @@ impl Host {
             // Depth to 3D's point cloud (its node's point shader).
             let user = &*depth_points as *const (Box<[f32; 2]>, DepthPointsByMaterial) as *mut c_void;
             t3_renderer_set_extension(r, c"depthpoints".as_ptr(), Some(fill_depth_points), user);
+            // A VRM's toon materials (three-vrm's MToon shader).
+            let user = &*toons as *const mtoon::Toons as *mut c_void;
+            t3_renderer_set_extension(r, c"mtoon".as_ptr(), Some(mtoon::fill), user);
             r
         };
         Host {
@@ -484,6 +505,9 @@ impl Host {
             dot,
             points: HashMap::new(),
             depth_points,
+            toons,
+            white,
+            unseen,
             splats: HashMap::new(),
             skins: HashMap::new(),
             render_size,
@@ -716,6 +740,7 @@ impl Host {
             if let Some(m) = self.materials.remove(&id) {
                 self.heights.remove(&(m.ptr as usize));
                 self.depth_points.1.remove(&(m.ptr as usize));
+                self.toons.remove(&(m.ptr as usize));
                 // Safety: our hold on it, given up once.
                 unsafe { t3_release(m.ptr as *mut c_void) };
             }
@@ -1028,8 +1053,25 @@ impl Host {
                         _ => self.write_instances(three, item, im),
                     }
                 }
-                t if t == T3_MESH || t == T3_SKINNED_MESH => write_morphs(item, &mut *(ptr as *mut t3_mesh)),
+                t if t == T3_MESH || t == T3_SKINNED_MESH => {
+                    self.write_materials(three, item, &mut *(ptr as *mut t3_mesh));
+                    write_morphs(item, &mut *(ptr as *mut t3_mesh))
+                }
                 _ => {}
+            }
+        }
+    }
+
+    /// A mesh's several materials, each drawing the groups of its geometry that name it.
+    fn write_materials(&mut self, three: &Three, item: &Item, m: &mut t3_mesh) {
+        let Value::Array(materials) = item.get("material") else { return };
+        // (one that can't be drawn, said by `material`, keeps its place: the groups count by it)
+        let materials: Vec<*mut t3_material> =
+            materials.iter().map(|v| id_of(v).and_then(|id| self.material(three, id)).unwrap_or(self.unseen)).collect();
+        // Safety: a live mesh and its own list; live materials of ours, which it holds from here.
+        unsafe {
+            if std::slice::from_raw_parts(m.materials, m.material_count as usize) != materials {
+                t3_mesh_set_materials(m, materials.as_ptr(), materials.len() as i32);
             }
         }
     }
@@ -1523,6 +1565,7 @@ impl Host {
             && let Some(m) = self.materials.remove(&id)
         {
             self.heights.remove(&(m.ptr as usize));
+            self.toons.remove(&(m.ptr as usize));
             // Safety: our hold, given up once.
             unsafe { t3_release(m.ptr as *mut c_void) };
         }
@@ -1537,6 +1580,8 @@ impl Host {
                     "MeshPhysicalMaterial" => t3_mesh_physical_material_new(0xffffff),
                     "MeshToonMaterial" => t3_mesh_toon_material_new(0xffffff),
                     "MeshNormalMaterial" => t3_mesh_normal_material_new(),
+                    // (the lights, shadows and fog its extension's shader draws with)
+                    "MToonMaterial" => t3_mesh_lambert_material_new(0xffffff),
                     // (drawn as quads: `points_made`)
                     "PointsMaterial" => t3_mesh_basic_material_new(0xffffff),
                     "LineBasicMaterial" => t3_line_basic_material_new(0xffffff),
@@ -1549,8 +1594,20 @@ impl Host {
             self.materials.insert(id, Mat { kind: kind.to_owned(), ptr, key: Vec::new() });
         }
         let ptr = self.materials[&id].ptr;
+        let toon = kind == "MToonMaterial";
         // Safety: a live material of ours.
-        let key = unsafe { write_material(item, &mut *ptr) };
+        let key = unsafe {
+            let key = write_material(item, &mut *ptr);
+            if toon {
+                // (three-vrm's `ignoreVertexColor`)
+                (*ptr).vertex_colors = false;
+            }
+            key
+        };
+        if toon {
+            let values = mtoon::Toon::read(self, three, item, self.white);
+            self.toons.insert(ptr as usize, values);
+        }
         // The material's extension: Instances 3D's glow taking each copy's colour (the app's
         // `onBeforeCompile`), or Heightfield 3D's displacement and bump maps (one texture, which
         // three.c's material hasn't: r187's code for them as an extension).
@@ -1561,6 +1618,8 @@ impl Host {
         }
         let extension = if kind == "PointsMaterial" {
             Some(c"points")
+        } else if toon {
+            Some(c"mtoon")
         } else if flag(item.get("instanceGlow"), false) {
             Some(c"glow")
         } else if height.is_some() {
@@ -1591,7 +1650,11 @@ impl Host {
         // `CanvasTexture` over a texture on a wire); the rest said.
         let mut key = key;
         for (k, slot) in MAP_SLOTS {
-            let t = id_of(item.get(k)).and_then(|t| self.texture(three, t));
+            // (a toon material's maps are its extension's)
+            let t = id_of(item.get(k)).filter(|_| !toon).and_then(|t| self.texture(three, t));
+            if let Some(t) = id_of(item.get(k)).filter(|_| !toon).and_then(|t| three.get(t)) {
+                self.check_turn(t);
+            }
             key.push(i64::from(t.is_some()));
             // Safety: a live material; a live texture of ours, or none.
             unsafe {
@@ -1623,6 +1686,18 @@ impl Host {
             m.key = key;
         }
         Some(ptr)
+    }
+
+    /// Says a map three.c can't transform as three.js does: a glTF's turned transform sets the
+    /// texture's own matrix (T * R * S), and three.c's (T * S * R about the centre) is the same for an
+    /// even scale at the centre 0.
+    fn check_turn(&mut self, texture: &Item) {
+        let (repeat, center) = (comps(texture.get("repeat")), comps(texture.get("center")));
+        if let Value::Array(_) = texture.get("matrix")
+            && (repeat.first() != repeat.get(1) || center.iter().any(|c| *c != 0.0))
+        {
+            self.say("a texture turned by a glTF's transform, scaled unevenly, isn't drawn natively yet".into());
+        }
     }
 
     /// Texture item `id` as three.c's texture: the renderer's texture its `image` is, sampled
@@ -1726,13 +1801,6 @@ impl Host {
                 t.repeat.y = -t.repeat.y;
             }
             t.channel = num(g("channel"), 0.0) as i32;
-            // A glTF's turned transform sets its own matrix (T * R * S): three.c's (T * S * R about
-            // the centre) is the same for an even scale at the centre 0.
-            if let Value::Array(_) = g("matrix")
-                && (t.repeat.x != t.repeat.y || t.center.x != 0.0 || t.center.y != 0.0)
-            {
-                self.say("a texture turned by a glTF's transform, scaled unevenly, isn't drawn natively yet".into());
-            }
             t.color_space = match g("colorSpace") {
                 Value::Str(s) if s == "srgb" => T3_SRGB_COLOR_SPACE,
                 Value::Str(s) if s == "srgb-linear" => T3_LINEAR_SRGB_COLOR_SPACE,
@@ -1774,6 +1842,8 @@ impl Drop for Host {
             }
             t3_release(self.sprite as *mut c_void);
             t3_release(self.dot as *mut c_void);
+            t3_release(self.white as *mut c_void);
+            t3_release(self.unseen as *mut c_void);
             for (_, p) in self.points.drain() {
                 t3_release(p.geometry as *mut c_void);
             }
@@ -1853,8 +1923,13 @@ fn write_light(item: &Item, l: &mut t3_light) {
     l.penumbra = f(item.get("penumbra"), 0.0);
     let t = comps(item.get("target"));
     if t.len() == 3 && !l.target.is_null() {
-        // Safety: the light's own target.
-        unsafe { t3_object_set_position(l.target as *mut c_void, t[0] as f32, t[1] as f32, t[2] as f32) };
+        // Safety: the light's own target, in no scene: its world matrix is brought up to date here, as
+        // Spot Light 3D does (without it, every light aims at the origin).
+        unsafe {
+            let target = l.target as *mut c_void;
+            t3_object_set_position(target, t[0] as f32, t[1] as f32, t[2] as f32);
+            t3_object_update_matrix_world(target, true);
+        }
     }
     let Value::Object(s) = item.get("shadow") else { return };
     if l.shadow.is_null() {
@@ -2181,6 +2256,7 @@ fn buffer_geometry(item: &Item) -> Option<*mut t3_geometry> {
         _ => None,
     };
     let position = kept("position").or_else(|| described("position"))?;
+    let positions = position.len() / item_size("position").unwrap_or(3).max(1) as usize;
     // Safety: a new geometry, given attributes it holds.
     unsafe {
         let g = t3_geometry_new();
@@ -2194,7 +2270,12 @@ fn buffer_geometry(item: &Item) -> Option<*mut t3_geometry> {
             ("skinIndex", T3_ATTR_SKIN_INDEX, 4),
             ("skinWeight", T3_ATTR_SKIN_WEIGHT, 4),
         ] {
-            let data = if name == "position" { Some(position.clone()) } else { kept(name).or_else(|| described(name)) };
+            let data = match name {
+                "position" => Some(position.clone()),
+                // (none: WebGL reads zeros for a map's, and three.c draws nothing without)
+                "uv" => Some(kept(name).or_else(|| described(name)).unwrap_or_else(|| vec![0.0; positions * 2])),
+                _ => kept(name).or_else(|| described(name)),
+            };
             let Some(data) = data else { continue };
             let size = item_size(name).unwrap_or(default_size).max(1);
             let a = t3_attribute_new(T3_FLOAT32, data.as_ptr() as *const c_void, data.len() as i32 / size, size);

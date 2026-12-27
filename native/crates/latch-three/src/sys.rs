@@ -2454,6 +2454,9 @@ unsafe extern "C" {
     -> *mut t3_mesh;
 }
 unsafe extern "C" {
+    pub fn t3_mesh_set_materials(m: *mut t3_mesh, ms: *const *mut t3_material, count: ::core::ffi::c_int);
+}
+unsafe extern "C" {
     pub fn t3_mesh_set_shadow_geometry(m: *mut t3_mesh, g: *mut t3_geometry);
 }
 unsafe extern "C" {

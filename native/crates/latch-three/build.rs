@@ -36,8 +36,16 @@ const BUILDER_TOOLS: &[&str] =
     &["builder-entry.mjs", "capture-core.mjs", "mock-gpu.mjs", "program-model.mjs", "gpu-answers.json"];
 const BUILDER_THREE: &[&str] = &["three.webgpu.js", "three.core.js", "three.tsl.js"];
 /// LATCH's generator extensions (`extensions/`), embedded for the builder as `ext-<file>`.
-const EXTENSIONS: &[&str] =
-    &["glow.mjs", "heightfield.mjs", "heightwire.mjs", "quarks.mjs", "splat.mjs", "points.mjs", "depthpoints.mjs"];
+const EXTENSIONS: &[&str] = &[
+    "glow.mjs",
+    "heightfield.mjs",
+    "heightwire.mjs",
+    "quarks.mjs",
+    "splat.mjs",
+    "points.mjs",
+    "depthpoints.mjs",
+    "mtoon.mjs",
+];
 
 /// C built without its warnings. Windows takes clang-cl (as latch-audio's does): three.c is written
 /// with clang's vector types and builtins.
