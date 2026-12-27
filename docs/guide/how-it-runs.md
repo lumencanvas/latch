@@ -33,7 +33,7 @@ time in graphics and sound instead, so it won't look faster. A big one will.
 ## TypeScript nodes
 
 They run beside the Rust ones, in one flow, wired to each other. That's how
-[a node you write](../nodes/contributing.md) works, and you don't need to know any Rust for it.
+[a node you write](custom-nodes.md) works, and you don't need to know any Rust for it.
 
 Every built-in has its TypeScript executor too, in a
 [package of its own](../../packages/engine-ts/README.md) that LATCH downloads only when something needs

@@ -4,10 +4,10 @@
 //! each frame with the app's `ExecutionContext`, in the node's own QuickJS runtime, under the same
 //! limits as a Function node's code ([`crate::code::MEMORY_LIMIT`], [`crate::code::TIME_LIMIT`]).
 //!
-//! As in the app: an error thrown or rejected is no outputs; a returned object's entries are the
-//! outputs, a `Map` as it is, anything else none; an async executor's promise is waited for.
-//! Natively an executor has no host globals (no `fetch`, timers or DOM: a promise waiting on one
-//! never settles, and the frame gives no outputs) and `ctx.connection()` is `null`. An
+//! As in the app: an error thrown or rejected is the node's; a returned object's entries are the
+//! outputs, a `Map` as it is, nothing none, and anything else an error; an async executor's promise
+//! is waited for. Natively an executor has no host globals (no `fetch`, timers or DOM: a promise
+//! that would never settle is an error too) and `ctx.connection()` is `null`. An
 //! `executor.ts` comes here with its types stripped (`latch-custom`).
 
 use std::sync::{Arc, Mutex};
@@ -25,6 +25,8 @@ use crate::quickjs::code::math;
 const CUSTOM: &str = include_str!("custom.js");
 /// Where the runtime keeps the compiled executor. Read-only.
 const RUN_GLOBAL: &str = "__latchCustom";
+/// A promise with no job left that could settle it.
+const NEVER: &str = "it waits for something that never comes (a native node has no fetch or timers)";
 
 /// A custom node's executor: its code (JavaScript) and its definition, as `definition.json` has it.
 #[derive(Debug, Clone)]
@@ -98,15 +100,15 @@ impl Engine {
         Ok(Engine { deadline, context, _runtime: runtime })
     }
 
-    /// The frame's outputs, or `None` when the executor ran out of time.
-    fn run(&self, ctx: &mut Ctx<'_>) -> Result<Option<Outputs>, String> {
+    /// The frame's outputs, or why there are none.
+    fn run(&self, ctx: &mut Ctx<'_>) -> Result<Outputs, String> {
         let set = |d| *self.deadline.lock().unwrap_or_else(|e| e.into_inner()) = d;
         set(Some(Instant::now() + TIME_LIMIT));
         let (inputs, controls, overrides, wired) = (ctx.inputs, ctx.controls, ctx.overrides, ctx.wired_outputs());
         let (node, t, dt, frame) = (ctx.node_id.to_owned(), ctx.total_time, ctx.delta_time, ctx.frame_count);
         let result = crate::host::scoped(ctx, || {
             self.context.with(|js| {
-                let attempt = (|| -> rquickjs::Result<Outputs> {
+                let attempt = (|| -> rquickjs::Result<Result<Outputs, String>> {
                     let bridge = bridge(&js)?;
                     let run: Function = js.globals().get(RUN_GLOBAL)?;
                     let overrides = match overrides {
@@ -131,7 +133,7 @@ impl Engine {
                         // Waited for: its jobs run now, within the frame's time.
                         Some(p) => match p.finish::<Array>() {
                             Ok(list) => list,
-                            Err(rquickjs::Error::WouldBlock) => Array::new(js.clone())?,
+                            Err(rquickjs::Error::WouldBlock) => return Ok(Err(NEVER.to_owned())),
                             Err(e) => return Err(e),
                         },
                         None => Array::from_value(out)?,
@@ -141,13 +143,17 @@ impl Engine {
                         let pair = pair?;
                         map.insert(pair.get::<String>(0)?, from_js(&bridge, pair.get(1)?)?);
                     }
-                    Ok(map)
+                    Ok(Ok(map))
                 })();
                 match attempt {
-                    Ok(out) => Ok(Some(out)),
+                    Ok(out) => out,
                     Err(rquickjs::Error::Exception) => {
                         let thrown = js.catch();
-                        if thrown.is_uncatchable_error() || self.timed_out() { Ok(None) } else { Err(message(&thrown)) }
+                        if thrown.is_uncatchable_error() || self.timed_out() {
+                            Err(format!("Stopped: the node ran longer than {} ms", TIME_LIMIT.as_millis()))
+                        } else {
+                            Err(message(&thrown))
+                        }
                     }
                     Err(e) => Err(e.to_string()),
                 }
@@ -173,12 +179,7 @@ impl Node for CustomNode {
             self.engine = Some(Engine::new(&self.code).map_err(NodeError::new)?);
         }
         let engine = self.engine.as_ref().unwrap_or_else(|| unreachable!("just made"));
-        // Out of time, as an error the app would log: no outputs.
-        match engine.run(ctx) {
-            Ok(Some(out)) => Ok(out),
-            Ok(None) => Ok(Map::new()),
-            Err(e) => Err(NodeError::new(e)),
-        }
+        engine.run(ctx).map_err(NodeError::new)
     }
 }
 
@@ -209,15 +210,20 @@ mod tests {
     }
 
     #[test]
-    fn errors_are_no_outputs_and_promises_are_waited_for() {
-        let mut thrower = custom("export default () => { throw new Error('no') }");
-        assert!(run(&mut thrower, &[], &[]).is_empty());
-        let mut not_an_object = custom("export default () => 5");
-        assert!(run(&mut not_an_object, &[], &[]).is_empty());
+    fn errors_are_the_node_s_and_promises_are_waited_for() {
+        let error = |code: &str| crate::testing::run(&mut custom(code), &[], &[]).unwrap_err().0;
+        assert_eq!(error("export default () => { throw new Error('no') }"), "no");
+        assert_eq!(error("export default () => Promise.reject(new Error('later'))"), "later");
+        assert_eq!(error("export default () => 5"), "it returned a number: return an object of outputs, by port id");
+        assert_eq!(
+            error("export default async () => [1]"),
+            "it returned an array: return an object of outputs, by port id"
+        );
+        assert_eq!(error("export default () => new Promise(() => {})"), NEVER);
+        assert_eq!(error("export default () => { for (;;) {} }"), "Stopped: the node ran longer than 1000 ms");
+        assert!(run(&mut custom("export default () => {}"), &[], &[]).is_empty());
         let mut later = custom("export default async (ctx) => { await null; return { v: await Promise.resolve(7) } }");
         assert_eq!(run(&mut later, &[], &[]), outputs([("v", Value::Num(7.0))]));
-        let mut rejected = custom("export default () => Promise.reject(new Error('later'))");
-        assert!(run(&mut rejected, &[], &[]).is_empty());
     }
 
     #[test]

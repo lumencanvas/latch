@@ -541,10 +541,9 @@ executor in one place).
 
 ## Custom (user) nodes
 
-A distributable **user** node and a built-in node are the *same shape* — both are a
-`defineNode` `NodeSpec` (definition + executor, optionally `ui`/`models`/
-`connections`), differing only in delivery (a built-in ships in the folder tree; a
-user node loads through the sandboxed loader). Learning to author one teaches both.
+A node someone writes for their own desktop app has the same shape: a definition and an executor. Its
+definition is a `definition.json`, so it can say everything above except code (no `component`, no
+`actions`), and its executor is a file beside it. [Your own nodes](../guide/custom-nodes.md) is the guide.
 
 ---
 

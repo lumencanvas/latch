@@ -94,6 +94,7 @@ export default defineConfig({
       {
         text: 'Building on LATCH',
         items: [
+          { text: 'Your own nodes', link: '/guide/custom-nodes' },
           { text: 'How it runs', link: '/guide/how-it-runs' },
           { text: 'Write a node', link: '/nodes/contributing' },
           { text: 'Architecture', link: '/architecture/ARCHITECTURE' },

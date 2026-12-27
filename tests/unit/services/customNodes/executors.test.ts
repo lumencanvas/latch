@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { compileExecutor, CompilationError } from '@/services/customNodes/compiler'
 import { compileWasmExecutor, plainValue, wasmContext } from '@/services/customNodes/wasmExecutor'
+import { collectedLifecycles } from '@/engine/nodeState'
 import { makeContext } from '../../_helpers/executionContext'
 
 /**
@@ -22,9 +23,26 @@ describe('compileExecutor', () => {
     expect(await run("export default (ctx) => new Map([['out', 3]])")).toEqual({ out: 3 })
   })
 
-  it('turns errors and non-objects into no outputs, and refuses what is not an executor', async () => {
-    expect(await run("export default () => { throw new Error('no') }")).toEqual({})
-    expect(await run('export default () => 5')).toEqual({})
+  it('answers at once unless it is async, so the frame waits for nothing', () => {
+    expect(compileExecutor('() => ({ out: 1 })', 'x')(makeContext({}))).toEqual(new Map([['out', 1]]))
+  })
+
+  it("gives each node its own variables, from Play until Stop, as the native host does", () => {
+    const code = 'let n = 0\nexport default () => ({ n: ++n })'
+    const count = (nodeId: string, executor = counter) => (executor(makeContext({}, {}, { nodeId })) as Map<string, unknown>).get('n')
+    const counter = compileExecutor(code, 'counter')
+    expect([count('a'), count('a'), count('b')]).toEqual([1, 2, 1])
+    expect(count('a', compileExecutor(code, 'counter'))).toBe(1) // its file was saved again
+    for (const l of collectedLifecycles()) l.disposeAll() // Stop
+    expect(count('b')).toBe(1)
+  })
+
+  it("leaves an error to the node, nothing returned is no outputs, and refuses what is not an executor", async () => {
+    await expect(run("export default () => { throw new Error('no') }")).rejects.toThrow('no')
+    await expect(run("export default () => Promise.reject(new Error('later'))")).rejects.toThrow('later')
+    await expect(run('export default () => 5')).rejects.toThrow('it returned a number: return an object of outputs')
+    await expect(run('export default async () => [1]')).rejects.toThrow('it returned an array')
+    expect(await run('export default () => {}')).toEqual({})
     expect(() => compileExecutor('const a = 1', 'x')).toThrow('Invalid executor format for node "x"')
     expect(() => compileExecutor('export default 5', 'x')).toThrow('must export a function')
     expect(() => compileExecutor('export default function (ctx) {', 'x')).toThrow(CompilationError)
@@ -59,7 +77,7 @@ describe('compileWasmExecutor', () => {
     expect(await n(a)).toBe(1)
     expect(await n(a)).toBe(2)
     expect(await n(b)).toBe(1)
-    await expect(counter(a)).rejects.toThrow(/unreachable/)
+    expect(() => counter(a)).toThrow(/unreachable/)
     expect(await n(a)).toBe(1)
   })
 

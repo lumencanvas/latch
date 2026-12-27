@@ -35,12 +35,13 @@
     return executor
   }
 
-  // The wrapped executor's return: a Map as it is, a plain object's entries, anything else no
-  // outputs.
+  // compiler.ts's toOutputs: a Map as it is, a plain object's entries, nothing as no outputs;
+  // anything else is the node's error.
   const toPairs = (result) => {
     if (result instanceof Map) return Array.from(result.entries())
-    if (typeof result === 'object' && result !== null && !Array.isArray(result)) return Object.entries(result)
-    return []
+    if (result === undefined || result === null) return []
+    if (typeof result === 'object' && !Array.isArray(result)) return Object.entries(result)
+    throw new Error(`it returned ${Array.isArray(result) ? 'an array' : `a ${typeof result}`}: return an object of outputs, by port id`)
   }
 
   // ctx's readers (`num`, `bool`, `str`, `trig`, `level`) are the engine's own, on the frame's
@@ -66,17 +67,8 @@
         // No connection handles in a native host yet.
         connection: () => null,
       }
-      // compileExecutor's wrapper: an error, thrown or rejected, is no outputs.
-      let result
-      try {
-        result = executor(ctx)
-      } catch {
-        return []
-      }
-      if (result !== null && typeof result === 'object' && typeof result.then === 'function') {
-        return Promise.resolve(result).then(toPairs, () => [])
-      }
-      return toPairs(result)
+      const result = executor(ctx)
+      return result instanceof Promise ? result.then(toPairs) : toPairs(result)
     }
   }
 

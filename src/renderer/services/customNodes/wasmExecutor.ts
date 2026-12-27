@@ -119,18 +119,21 @@ export async function compileWasmExecutor(bytes: Uint8Array, nodeId: string): Pr
     const message = error instanceof Error ? error.message : String(error)
     throw new CompilationError(`executor.wasm for node "${nodeId}": ${message}`, error instanceof Error ? error : undefined)
   }
-  return async (ctx) => {
-    let held = instances.get(ctx.nodeId)
-    if (!held || held.module !== module) {
-      held = { module, live: await instantiate(module) }
-      instances.set(ctx.nodeId, held)
-    }
+  const run = (live: Live, ctx: ExecutionContext) => {
     try {
-      return frame(held.live, ctx)
+      return frame(live, ctx)
     } catch (error) {
       // What a trap left isn't to be trusted: the next frame starts again.
       instances.delete(ctx.nodeId)
       throw error
     }
+  }
+  return (ctx) => {
+    const held = instances.get(ctx.nodeId)
+    if (held?.module === module) return run(held.live, ctx)
+    return instantiate(module).then((live) => {
+      instances.set(ctx.nodeId, { module, live })
+      return run(live, ctx)
+    })
   }
 }

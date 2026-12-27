@@ -264,7 +264,7 @@ npx vue-tsc --noEmit
 ## Documentation
 
 - [latch.design/docs](https://latch.design/docs/): all of this as a site, with search
-- [Getting started](docs/guide/getting-started.md), [the editor](docs/guide/editor.md), [the Control Panel](docs/guide/control-panel.md), [sharing and showing](docs/guide/sharing.md) and [how it runs](docs/guide/how-it-runs.md)
+- [Getting started](docs/guide/getting-started.md), [the editor](docs/guide/editor.md), [the Control Panel](docs/guide/control-panel.md), [sharing and showing](docs/guide/sharing.md), [your own nodes](docs/guide/custom-nodes.md) and [how it runs](docs/guide/how-it-runs.md)
 - [Node reference](docs/nodes/README.md): every built-in node, its ports, controls and tips (generated from the code)
 - [Author a node](docs/nodes/contributing.md): the practical guide to writing your own
 - [Architecture](docs/architecture/ARCHITECTURE.md) and [Node specification](docs/architecture/NODE_SPEC.md)
@@ -287,16 +287,16 @@ Browse them all, with ports, controls and tips, in the [node reference](docs/nod
 
 ## Custom Nodes
 
-Drop custom nodes into the `custom-nodes/` folder (desktop app) or configure a custom nodes directory in settings.
+The desktop app loads nodes you write yourself, with no build step, and again each time you save:
 
 ```
 custom-nodes/
 └── my-node/
     ├── definition.json    # Node definition: ports, controls, metadata
-    └── executor.js        # Execution logic
+    └── executor.js        # What it does each frame (or executor.ts, or executor.wasm from Rust)
 ```
 
-See [Node Specification](docs/architecture/NODE_SPEC.md) for details.
+[Your own nodes](docs/guide/custom-nodes.md) has the folder's place on each system and a first node to copy.
 
 ---
 
