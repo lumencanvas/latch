@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite'
+import { defaultClientConditions, defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { resolve } from 'path'
 import { thirdPartyLicenses } from './scripts/thirdPartyLicenses'
@@ -12,6 +12,9 @@ export default defineConfig({
   plugins: [vue(), ...licenses.plugins],
   worker: { plugins: licenses.workerPlugins },
   resolve: {
+    // ONNX Runtime's default build names its binaries in a way the bundler copies out (55 MB). LATCH
+    // hands it pinned ones (services/ai/ortRuntime.ts), so take the build that names none.
+    conditions: ['onnxruntime-web-use-extern-wasm', ...defaultClientConditions],
     alias: {
       '@': resolve(import.meta.dirname, 'src/renderer'),
       '@engine': resolve(import.meta.dirname, 'src/engine'),
