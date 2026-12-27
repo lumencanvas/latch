@@ -38,7 +38,7 @@ const definition: NodeDefinition = {
   info: {
     overview: 'Subscribes to one or more CLASP addresses using glob-style patterns and outputs values as they change. You can filter by signal type and throttle the update rate. The node stays subscribed for as long as the connection is active.',
     tips: [
-      'Use wildcard patterns like /lights/** to subscribe to an entire address subtree.',
+      'Use wildcard patterns like /lights/** to subscribe to everything under /lights (but not /lights itself). * stands for one segment: /param/* matches /param/a but not /param/a/b.',
       'Set a Max Rate to throttle high-frequency updates and reduce CPU load.',
       'Use the Change Threshold (epsilon) to ignore updates smaller than a given delta.',
       'With a wildcard pattern, several addresses can change in one frame: Changes lists them all, and Deliver: Every message gives them one at a time on Value and Address.',

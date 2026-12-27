@@ -7,6 +7,7 @@
 import { Clasp, ClaspBuilder } from '@clasp-to/core'
 import { useConnectionsStore } from '@/stores/connections'
 import type { ClaspConnectionConfig } from '@/services/connections/types'
+import { isTokenRefused } from '@/services/clasp/tokenRefused'
 
 // ============================================================================
 // Connection Management
@@ -233,8 +234,8 @@ async function doConnect(connection: ClaspConnection, connectionId: string): Pro
     connection.error = e instanceof Error ? e.message : String(e)
     connection.client = null
 
-    // Schedule reconnect if enabled
-    scheduleReconnect(connection, connectionId)
+    // Schedule reconnect if enabled; a token the relay refused would be refused again.
+    if (!isTokenRefused(connection.error)) scheduleReconnect(connection, connectionId)
 
     throw e
   }
