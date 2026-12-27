@@ -39,6 +39,9 @@ LumenCanvas protocol).
 - `src/renderer/engine/ExecutionEngine.ts` — graph execution (topo sort, per-frame rAF loop)
 - `src/renderer/components/nodes/BaseNode.vue` — generic node UI shell
 - `src/renderer/services/` — audio / visual / ai / connections / clasp services
+- `src/renderer/services/remote/` — the phone remote: the computer's end and the phone's, over
+  relay.clasp.to. `src/renderer/remote/` is the phone's page (`/remote`): it has no engine and no
+  library, so nothing the Control Panel imports may bring three.js, Tone or the database with it.
 - `src/renderer/stores/` — `flows` (graph), `runtime` (execution), `ui`, `controlPanel`, `assets`, `connections`, `nodes`
 - `docs/` — public docs: `nodes/` (generated node reference), `architecture/`, `AGENT_ACCESS.md`
   (WebMCP), `LLM_REFERENCE.md` (generated; everything an LLM needs to write flows).

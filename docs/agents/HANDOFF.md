@@ -6,6 +6,33 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-27 (late): the Control Panel from a phone (branch `rust-rework`)
+
+- **Phone Remote**: **Phone** on the panel's bar shows a QR code; a phone that opens it asks to join with a
+  four-digit number that shows on both, and once it's allowed it has the panel. Over relay.clasp.to.
+  - `services/remote/`: `host.ts` is the computer's end, `phone.ts` the phone's. `keys.ts` gives each phone
+    its own encrypted channel (the link's secret, never sent, and a key exchange). `pipe.ts` numbers changes
+    and sends them again: the relay lost 43 of 300 messages in one burst. `share.ts` says what a phone sees
+    and what it may set. Read `share.ts` before adding a tile.
+  - `src/renderer/remote/` is the phone's page: the same `ControlPanelView`, over stores that hold only the
+    panel. `mirror.test.ts` fails if the panel's imports bring three.js, Tone or the database back.
+  - The flow keeps running while a phone is in, and the host goes by a worker's clock: a hidden page's own
+    timers run once a second.
+- **A Knob with its own Min and Max** set wild values from the panel (#58, merged to `main`, as is #57). Both
+  are merged back here.
+- **A release checks the player's libraries**: signed as ours, and loading (`latch check`).
+- **CI is green at 06ce6e12**, and `player.yml` built all four platforms, Windows for the first time.
+- **Checked:** two Chrome tabs through the real relay, in the dev server and the production build. Every
+  tile type but the file and picture ones, Play and Stop, a reload, a 390 px screen, turning it off. With
+  LATCH's window hidden: 250 fader moves and 25 presses all arrived, 180 ms in the median. The phone's page
+  is 166 KB gzipped with the CLASP client.
+- **Not checked:** a real phone (latch.design has no `/remote` until this branch ships; the desktop app's
+  link points there); the phone's own screen locked and back; scenes from the live page; more than one phone
+  through the relay (the tests have several); Safari. One stall of about 1.4 s, everything arriving in
+  order after it, wasn't explained and didn't come back in two more runs.
+- **Next:** the plan's "Alongside" list: the repo diet, the structure fixes, Control Panel items 5–7. The
+  homes for the CI-built runtimes (they expire from 2027-03-21) wait on his yes to a public release.
+
 ## 2026-12-27 (night): a docs site, a wire-loss fix, and a desktop app with everything in it (branch `rust-rework`)
 
 - **The docs are a site**, for latch.design/docs: VitePress over `docs/`, built by `npm run build:web`.

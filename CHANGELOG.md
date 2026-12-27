@@ -14,6 +14,9 @@
   nodes, went from 8 to 17 frames a second while following two people.
 - **The desktop app comes with what it used to download:** ONNX Runtime, MediaPipe and its models,
   FFmpeg and the Emulator's cores, so those nodes work with no network from the first launch.
+- **Play the Control Panel from a phone.** **Phone** on the panel's bar shows a code to scan; say yes to
+  the phone and it has your sliders, pads and keys in its browser, from anywhere, with nothing to
+  install. It never sees the rest of the flow, and what it sends is encrypted.
 - **A Knob with its own Min and Max works on the Control Panel.** Turning it there set a value far
   outside its range; it now turns as it does on the node, and shows what the node gives.
 - **Switching tabs no longer loses wires.** It happened between flows whose wires had the same ids,

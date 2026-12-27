@@ -36,6 +36,30 @@ another.
 Right-click a control and choose **Learn MIDI** or **Learn key**, then move something on your
 controller or press the key. It works on the panel and in the editor.
 
+## From a phone
+
+Press **Phone** on the panel's bar and **Turn on**, then scan the code with a phone or tablet. The panel
+opens in its browser. There's nothing to install, and it needn't be on the same network.
+
+The phone shows a four-digit number. LATCH shows the same one beside **Allow**: check that they match,
+then let it in. Several phones can play at once. For an audience, **Let phones in without asking** lets
+in anyone who has the link.
+
+- The flow keeps running while a phone is in, even with LATCH's window hidden.
+- A move takes a fifth of a second or so to arrive. That suits faders and cues; for playing in time, use
+  MIDI.
+- A phone that loses its signal lets go of whatever it was holding after a few seconds, and carries on
+  when it's back.
+- A phone can start and stop the flow, and go to a scene.
+- **Remove** puts one phone out. **Turn off** puts them all out, and the old code stops working.
+
+A phone gets the panel's tiles, their values and your scenes, and nothing else from your flow: no
+pictures or sound, no files, no code, no keys or passwords. So Main Output and Oscilloscope aren't on it.
+Everything goes through relay.clasp.to, a public relay, encrypted so that the relay can't read it. Anyone
+with the link can ask to join, so only share it with people you'd let play.
+
+If LATCH is open at a `localhost` address, a phone can't reach it, and the dialog says so.
+
 ## Performing
 
 The **Perform** button on a Main Output node shows the output large, with the panel beside it. Escape

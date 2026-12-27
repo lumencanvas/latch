@@ -34,7 +34,7 @@ it's "isn't paired" now (pushed to #44), and the Rust Muse, Buzz and printer nod
 | #52 (on #51) | 2 | Edit Layout: × hides a tile (`hidden` on its layout entry; an exposed control is un-exposed), Add shows hidden tiles and puts any node's control on the panel, exposed controls renamed on their tile. Scenes skip hidden tiles. |
 | #53 | 8 | Note On (Keyboard node and tile) held until a whole frame has seen it (`services/input/notePulse.ts`). |
 
-Still open from §2: 1 (phone remote: see §2b on CLASP 5.0), 4 (pages, or delete the store's dead
+The phone remote (1) was built 2026-12-27 on `rust-rework`. Still open from §2: 4 (pages, or delete the store's dead
 code), 5 (tiles declared by nodes), 6 (scrub numbers), 7 (mapped badge).
 
 ## 2b. CLASP 5.0 (released 2026-12-24) and LATCH
