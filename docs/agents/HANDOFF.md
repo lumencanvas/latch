@@ -6,6 +6,24 @@ and what's open. The dated audits are beside this file; the ones from before Dec
 
 ---
 
+## 2026-12-27 (night): every example plays natively (branch `rust-rework`)
+
+- **All 110 examples run in the native player**, with a made-up video as the camera. What failed is fixed: the
+  OpenCV nodes had no host (`latch-net/src/cv.rs`, `live_cv.rs`), skinned meshes with morph targets cast no shadow
+  (three.c fork, `bfde443`), and a canvas drawn by code couldn't be a scene's background.
+- **Code gets three's own classes** for the 3D objects on its wires, natively too (`latch-code/src/three.js`; the
+  bundle is made by `npm run native:bundles`). A new generated bundle also goes on ESLint's ignore list.
+- **A script's second is processor time**, less what the host spends on its canvases (`latch-code/src/limit.rs`).
+  By the wall clock, a heavy first frame was stopped.
+- **`lighter` and most other canvas operators drew the whole canvas for every shape.** Merry Main Street fell to
+  3 frames a second; it holds 60 now. `sample latch` shows where a frame's time goes.
+- **`latch-gfx`'s GPU tests don't run in CI** (no GPU), so CI lints them. Run them here with `--features gpu`.
+- **Next:** avatars people make themselves. Most from VRoid use MToon, look-at and spring colliders, which
+  `latch-net/src/avatar/load.rs` refuses. pixiv's MToon in three's node language
+  (`@pixiv/three-vrm-materials-mtoon/nodes`) may work as a three.c extension; not tried.
+- **Not checked:** the page's core hasn't been rebuilt here since these changes (`npm run build:core`). Live2D's
+  sample model loaded only in part: GitHub's raw host was answering 503.
+
 ## 2026-12-27 (late): custom nodes in the browser, search, the header, and node faces (branch `rust-rework`)
 
 **Use these for anything new.**

@@ -50,7 +50,7 @@
   const backed = (name, fields, get, set) => {
     const o = Object.create(T()[name].prototype)
     fields.forEach((field, i) => {
-      Object.defineProperty(o, field, { get: () => get(i), set: (v) => set(i, v), enumerable: true })
+      Object.defineProperty(o, field, { get: () => get(i), set: (v) => { set(i, v) }, enumerable: true })
     })
     return o
   }
