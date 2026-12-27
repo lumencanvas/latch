@@ -12,6 +12,8 @@ import { useNodesStore, type NodeDefinition } from '@/stores/nodes'
 import { useUIStore } from '@/stores/ui'
 import { useRuntimeStore } from '@/stores/runtime'
 import { useControlPanelStore } from '@/stores/controlPanel'
+import { useBindingsStore } from '@/stores/bindings'
+import ControlBindMenu from '@/components/controls/ControlBindMenu.vue'
 
 const h = vi.hoisted(() => ({
   push: vi.fn(),
@@ -616,7 +618,6 @@ describe('mapping the panel\'s own tiles to MIDI or a key', () => {
       xy: flows.addNode('xy-pad', { x: 0, y: 0 })!.id,
       synth: flows.addNode('synth', { x: 0, y: 0 }, { instrument: 'moog' })!.id,
     }
-    const ControlBindMenu = (await import('@/components/controls/ControlBindMenu.vue')).default
     const menu = mount(ControlBindMenu, { attachTo: document.body })
     await open()
     const targets: Array<[string, Element]> = [
@@ -648,6 +649,47 @@ describe('mapping the panel\'s own tiles to MIDI or a key', () => {
     vi.spyOn(pad, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 100, height: 100, right: 100, bottom: 100, x: 0, y: 0, toJSON() {} } as DOMRect)
     pad.dispatchEvent(pointer('pointerdown', { button: 2, clientX: 10, clientY: 10 }))
     expect([data(s.id).value, data(t.id).value, data(p.id).normalizedX]).toEqual([0.5, false, 0.5])
+  })
+})
+
+describe('the badge of a mapped tile', () => {
+  const cc = { kind: 'midi' as const, device: 'Launch Control', channel: 0, type: 'cc' as const, number: 21 }
+  const withValue = () => useNodesStore().register({ ...def('slider', 'Slider'), controls: [{ id: 'value', type: 'slider', label: 'Value', default: 0.5 }] } as unknown as NodeDefinition)
+  /** It comes with its own chunk. */
+  const badge = () => vi.waitFor(() => { const b = w!.find('.mapped'); expect(b.exists()).toBe(true); return b })
+
+  it('says what plays the tile, and opens the mapping menu to change it', async () => {
+    withValue()
+    const s = flows.addNode('slider', { x: 0, y: 0 }, { value: 0.5 })!
+    flows.addNode('slider', { x: 0, y: 0 }, { value: 0.5 })
+    const bindings = useBindingsStore()
+    bindings.add({ nodeId: s.id, controlId: 'value' }, cc)
+    bindings.add({ nodeId: s.id, controlId: 'value' }, { kind: 'key', code: 'KeyF', label: 'F' })
+    bindings.add({ nodeId: s.id, controlId: 'gone' }, { kind: 'key', code: 'KeyG', label: 'G' })
+    await open()
+    const b = await badge()
+    expect(w!.findAll('.mapped')).toHaveLength(1) // not on the other slider, nor for a control that's gone
+    expect(b.text()).toBe('CC 21 +1')
+    expect(b.attributes('title')).toBe('Value: CC 21 · ch 1 · Launch Control\nValue: Key F')
+    const menu = mount(ControlBindMenu, { attachTo: document.body })
+    await b.trigger('click')
+    expect(menu.find('[role="menu"]').text()).toContain('Remove CC 21')
+    menu.unmount()
+  })
+
+  it('an exposed control has its own, and a player none', async () => {
+    withValue()
+    useNodesStore().register({ ...def('noise', 'Noise'), controls: [{ id: 'frequency', type: 'number', label: 'Frequency' }, { id: 'seed', type: 'number', label: 'Seed' }] } as unknown as NodeDefinition)
+    const n = flows.addNode('noise', { x: 0, y: 0 })!
+    for (const c of ['frequency', 'seed']) useControlPanelStore().exposeControl(n.id, c, c)
+    useBindingsStore().add({ nodeId: n.id, controlId: 'seed' }, cc)
+    await open()
+    await badge()
+    expect(w!.findAll('.control-item').map((t) => [t.attributes('aria-label'), t.find('.mapped').exists()])).toEqual([['Noise · frequency', false], ['Noise · seed', true]])
+    w!.unmount()
+    await open({ player: true })
+    await flushPromises()
+    expect(w!.find('.mapped').exists()).toBe(false)
   })
 })
 

@@ -37,6 +37,8 @@ import { useOutputTiles } from '@/composables/useOutputTiles'
 // Only a tile with a layout of its own needs it, and it brings the previews and file pickers along: a
 // phone playing this panel (remote/) has neither.
 const NodeView = defineAsyncComponent(() => import('@/components/controls/NodeView.vue'))
+// The app's alone, and it brings MIDI along.
+const MappedBadge = defineAsyncComponent(() => import('@/components/controlPanel/MappedBadge.vue'))
 
 /**
  * `player`: the standalone player (roadmap decision 8′) shows this view without the editor: no
@@ -636,8 +638,16 @@ onUnmounted(() => {
               >
               <span
                 v-else
+                class="label-text"
                 :title="label"
               >{{ label }}</span>
+              <!-- What it's mapped to. Not in the player or on a phone: they have no mapping menu. -->
+              <MappedBadge
+                v-if="!player && !editMode"
+                :node-id="node.id"
+                :control-id="control?.id"
+                :label="label"
+              />
             </div>
 
             <!-- Control Widget -->
@@ -1319,6 +1329,16 @@ onUnmounted(() => {
   cursor: grabbing;
 }
 
+/* The name can be typed in: its field is over the overlay, and the row around it still drags the tile. */
+.edit-mode-item .control-label {
+  z-index: 11;
+  pointer-events: none;
+}
+
+.edit-mode-item .label-input {
+  pointer-events: auto;
+}
+
 .edit-hint {
   font-family: var(--font-mono, 'SF Mono', Monaco, monospace);
   font-size: 9px;
@@ -1328,6 +1348,10 @@ onUnmounted(() => {
 
 /* Control Label */
 .control-label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
   flex-shrink: 0; /* a tall widget used to squeeze it to nothing */
   font-family: var(--font-mono, 'SF Mono', Monaco, monospace);
   font-size: 9px;
@@ -1339,9 +1363,12 @@ onUnmounted(() => {
   text-align: center;
   z-index: 1;
   max-width: 100%;
+  white-space: nowrap;
+}
+
+.label-text {
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .label-input {

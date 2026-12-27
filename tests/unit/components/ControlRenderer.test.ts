@@ -170,18 +170,21 @@ describe('ControlRenderer accessibility', () => {
 })
 
 describe('ControlRenderer number drag-to-scrub', () => {
-  // Simulate a mousedown on the input then a window drag; the handler adds window mousemove/mouseup.
-  const drag = async (w: ReturnType<typeof render>, fromX: number, toX: number, opts: MouseEventInit = {}) => {
-    await w.get('input[type="number"]').trigger('mousedown', { clientX: fromX })
-    window.dispatchEvent(new MouseEvent('mousemove', { clientX: toX, ...opts }))
-    window.dispatchEvent(new MouseEvent('mouseup', { clientX: toX })) // complete the gesture → releases listeners
+  // A press on the input, then a drag anywhere in the window.
+  const field = (w: ReturnType<typeof render>) => w.get('input[type="number"]')
+  const down = (w: ReturnType<typeof render>, init: PointerEventInit) =>
+    field(w).element.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, ...init }))
+  const drag = async (w: ReturnType<typeof render>, fromX: number, toX: number, opts: PointerEventInit = {}) => {
+    down(w, { ...opts, clientX: fromX })
+    window.dispatchEvent(new PointerEvent('pointermove', { ...opts, clientX: toX }))
+    window.dispatchEvent(new PointerEvent('pointerup', { ...opts, clientX: toX })) // complete the gesture → releases listeners
   }
   const lastVal = (w: ReturnType<typeof render>) => w.emitted('update')?.at(-1)?.[0] as number | undefined
 
   it('a plain click (no horizontal travel) does NOT scrub — click-to-edit is preserved', async () => {
     const w = render({ id: 'n', type: 'number', props: { min: 0, max: 10 } }, 5)
-    await w.get('input[type="number"]').trigger('mousedown', { clientX: 100 })
-    window.dispatchEvent(new MouseEvent('mouseup', { clientX: 100 }))
+    down(w, { clientX: 100 })
+    window.dispatchEvent(new PointerEvent('pointerup', { clientX: 100 }))
     expect(w.emitted('update')).toBeUndefined()
   })
 
@@ -218,6 +221,54 @@ describe('ControlRenderer number drag-to-scrub', () => {
     expect(Math.abs(lastVal(fine)! - 5)).toBeLessThan(Math.abs(lastVal(coarse)! - 5))
   })
 
+  it('a right-click (which opens the mapping menu) does not scrub', async () => {
+    const w = render({ id: 'n', type: 'number' }, 5)
+    await drag(w, 100, 160, { button: 2 })
+    expect(w.emitted('update')).toBeUndefined()
+  })
+
+  describe('with a finger', () => {
+    const touch = { pointerType: 'touch', pointerId: 7 }
+    const inPanel = (props: Record<string, unknown>, value: unknown) =>
+      mount(ControlRenderer, { attachTo: document.body, props: { control: { id: 'n', type: 'number', props } as never, modelValue: value, context: 'panel' } })
+
+    it('scrubs in a panel, a big number in proportion; on the canvas it moves the node', async () => {
+      const w = inPanel({}, 440)
+      await drag(w, 100, 200, touch) // 100 px · 440/200
+      expect(lastVal(w)).toBe(660)
+      const canvas = render({ id: 'n', type: 'number' }, 440)
+      await drag(canvas, 100, 200, touch)
+      expect(canvas.emitted('update')).toBeUndefined()
+      w.unmount()
+    })
+
+    it('follows its own finger, not another', () => {
+      const w = inPanel({ min: 0, max: 10, step: 1 }, 5)
+      down(w, { ...touch, clientX: 100 })
+      window.dispatchEvent(new PointerEvent('pointermove', { pointerId: 8, clientX: 200 }))
+      window.dispatchEvent(new PointerEvent('pointerup', { pointerId: 8, clientX: 200 }))
+      expect(w.emitted('update')).toBeUndefined()
+      window.dispatchEvent(new PointerEvent('pointermove', { ...touch, clientX: 140 }))
+      expect(lastVal(w)).toBe(7)
+      w.unmount()
+    })
+
+    it('a tap opens the keyboard, the end of a drag does not, and a field being typed in is left alone', async () => {
+      const w = inPanel({}, 5)
+      const lift = () => { const e = new Event('touchend', { bubbles: true, cancelable: true }); field(w).element.dispatchEvent(e); return e.defaultPrevented }
+      await drag(w, 100, 100, touch)
+      expect(lift()).toBe(false)
+      await drag(w, 100, 160, touch)
+      expect(lift()).toBe(true)
+      expect(lift()).toBe(false)
+      const before = w.emitted('update')!.length
+      ;(field(w).element as HTMLInputElement).focus()
+      await drag(w, 100, 160, touch)
+      expect(w.emitted('update')).toHaveLength(before)
+      w.unmount()
+    })
+  })
+
   it('tears down window listeners if unmounted mid-scrub (no leak across ~566 instances)', async () => {
     const removed: string[] = []
     const orig = window.removeEventListener.bind(window)
@@ -226,10 +277,9 @@ describe('ControlRenderer number drag-to-scrub', () => {
     }) as typeof window.removeEventListener
     try {
       const w = render({ id: 'n', type: 'number' }, 5)
-      await w.get('input[type="number"]').trigger('mousedown', { clientX: 100 }) // arm
+      down(w, { clientX: 100 }) // arm
       w.unmount()
-      expect(removed).toContain('mousemove')
-      expect(removed).toContain('mouseup')
+      expect(removed).toEqual(expect.arrayContaining(['pointermove', 'pointerup', 'pointercancel']))
     } finally {
       window.removeEventListener = orig
     }

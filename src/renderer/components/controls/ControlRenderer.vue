@@ -92,9 +92,11 @@ function clampNumberControl(control: ControlDefinition, el: HTMLInputElement) {
 /**
  * Drag-to-scrub on the number input (Phase 3 bullet 3). A HORIZONTAL drag past a small threshold scrubs
  * the value; a plain click still focuses + edits normally (the hot-path invariant, shared by ~566
- * controls). Safe-by-design: mousedown NEVER preventDefaults (that would kill focus/caret) — we only
- * preventDefault once the threshold proves scrub intent. Value maps ABSOLUTELY from the mousedown value +
+ * controls). Safe-by-design: the press NEVER preventDefaults (that would kill focus/caret) — we only
+ * preventDefault once the threshold proves scrub intent. Value maps ABSOLUTELY from the pressed value +
  * total dx, snapped to step and clamped only against DECLARED (finite) min/max (both are optional here).
+ * A finger scrubs too, in a panel: on the canvas it moves the node. Each field follows only the pointer
+ * that pressed it, so two can be moved at once.
  */
 const SCRUB_THRESHOLD = 4 // px of horizontal travel before a drag counts as a scrub, not a click
 const isScrubbing = ref(false)
@@ -102,24 +104,36 @@ let scrubArmed = false
 let scrubStartX = 0
 let scrubStartValue = 0
 let scrubControl: ControlDefinition | null = null
+let scrubPointer = -1
+let scrubTouch = false
+/** A finger just scrubbed: its lift isn't a tap, which would open the keyboard. */
+let swallowTap = false
 
 function scrubUnitsPerPx(c: ControlDefinition): number {
   const min = c.props?.min, max = c.props?.max
   // bounded: whole range over ~200px; unbounded (the common case): one step per 4px.
   if (typeof min === 'number' && typeof max === 'number' && max > min) return (max - min) / 200
-  return guardedStep(c) / 4
+  // A finger has a phone's width to move in, not a desk's: a big number moves in proportion.
+  return Math.max(guardedStep(c) / 4, scrubTouch ? Math.abs(scrubStartValue) / 200 : 0)
 }
 
 function endScrub() {
   scrubArmed = false
   isScrubbing.value = false
   scrubControl = null
-  window.removeEventListener('mousemove', onScrubMove)
-  window.removeEventListener('mouseup', endScrub)
+  window.removeEventListener('pointermove', onScrubMove)
+  window.removeEventListener('pointerup', onScrubEnd)
+  window.removeEventListener('pointercancel', onScrubEnd)
 }
 
-function onScrubMove(e: MouseEvent) {
-  if (!scrubArmed || !scrubControl) return
+function onScrubEnd(e: PointerEvent) {
+  if (e.pointerId !== scrubPointer) return
+  swallowTap = scrubTouch && isScrubbing.value
+  endScrub()
+}
+
+function onScrubMove(e: PointerEvent) {
+  if (!scrubArmed || !scrubControl || e.pointerId !== scrubPointer) return
   const dx = e.clientX - scrubStartX
   if (!isScrubbing.value) {
     if (Math.abs(dx) < SCRUB_THRESHOLD) return // still could be a click — don't scrub, don't preventDefault
@@ -130,16 +144,26 @@ function onScrubMove(e: MouseEvent) {
   emit('update', snapClamp(scrubControl, scrubStartValue + dx * scrubUnitsPerPx(scrubControl) * fine))
 }
 
-function onNumberMousedown(e: MouseEvent, control: ControlDefinition) {
-  onControlMousedown(e) // preserve the canvas node-drag guard
-  if (scrubArmed) return // ignore a second button while armed
+function onNumberPointerdown(e: PointerEvent, control: ControlDefinition) {
+  swallowTap = false
+  if (scrubArmed || e.button > 0) return // a second button while armed; a right-click opens the mapping menu
+  scrubTouch = e.pointerType === 'touch'
+  // A field being typed in keeps its finger for the caret.
+  if (scrubTouch && (props.context !== 'panel' || e.target === document.activeElement)) return
   scrubArmed = true
+  scrubPointer = e.pointerId
   scrubStartX = e.clientX
   scrubStartValue = (props.modelValue as number) ?? (control.default as number) ?? 0
   scrubControl = control
   // NOTE: no preventDefault here — a plain click must still focus the input + place the caret.
-  window.addEventListener('mousemove', onScrubMove)
-  window.addEventListener('mouseup', endScrub)
+  window.addEventListener('pointermove', onScrubMove)
+  window.addEventListener('pointerup', onScrubEnd)
+  window.addEventListener('pointercancel', onScrubEnd)
+}
+
+function onNumberTouchend(e: TouchEvent) {
+  if (swallowTap) e.preventDefault()
+  swallowTap = false
 }
 
 onUnmounted(() => {
@@ -233,7 +257,9 @@ onUnmounted(() => {
     :step="(control.props?.step as number) ?? 1"
     @input="onNumberInput(($event.target as HTMLInputElement).value)"
     @blur="clampNumberControl(control, ($event.target as HTMLInputElement))"
-    @mousedown="onNumberMousedown($event, control)"
+    @mousedown="onControlMousedown"
+    @pointerdown="onNumberPointerdown($event, control)"
+    @touchend="onNumberTouchend"
   >
 
   <!-- Multi-line text (`props.multiline`), e.g. Cue List's cues: one entry per line (prose such as a
@@ -586,6 +612,11 @@ onUnmounted(() => {
 .control-select.ctx-panel:focus {
   outline: none;
   border-color: var(--color-primary-400);
+}
+
+/* A finger's sideways drag scrubs; up and down still scrolls. */
+.control-number.ctx-panel:not(:focus) {
+  touch-action: pan-y;
 }
 
 /* Number + text share PropertiesPanel's original .control-input styling. */

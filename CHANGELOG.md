@@ -17,6 +17,12 @@
 - **Play the Control Panel from a phone.** **Phone** on the panel's bar shows a code to scan; say yes to
   the phone and it has your sliders, pads and keys in its browser, from anywhere, with nothing to
   install. It never sees the rest of the flow, and what it sends is encrypted.
+- **Numbers move under a finger.** On the Control Panel and in Properties, drag a number sideways to
+  change it, as a mouse already could; tap it to type.
+- **A tile says what plays it.** A mapped tile shows its MIDI control or key beside its name; press that
+  to change it.
+- **Tiles can be renamed with the mouse in Edit Layout.** The name's field was under the tile's cover, so
+  only the Tab key reached it.
 - **A Knob with its own Min and Max works on the Control Panel.** Turning it there set a value far
   outside its range; it now turns as it does on the node, and shows what the node gives.
 - **Switching tabs no longer loses wires.** It happened between flows whose wires had the same ids,

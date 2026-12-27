@@ -34,7 +34,8 @@ another.
 ## MIDI and keys
 
 Right-click a control and choose **Learn MIDI** or **Learn key**, then move something on your
-controller or press the key. It works on the panel and in the editor.
+controller or press the key. It works on the panel and in the editor. A mapped tile shows what plays it
+beside its name, such as `CC 21`; press that to change or remove it.
 
 ## From a phone
 
