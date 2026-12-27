@@ -571,6 +571,8 @@ describe('HTTP Executor', () => {
 
       expect(outputs.get('error')).toBe('No connection selected')
       expect(outputs.get('status')).toBe(0)
+      ctx.inputs.set('trigger', false)
+      expect((await httpExecutor(ctx)).get('error')).toBe('No connection selected') // not for one frame only
     })
   })
 
