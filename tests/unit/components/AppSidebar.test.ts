@@ -250,7 +250,7 @@ describe('your subflows', () => {
     await flushPromises()
     await open('Subflows')
     expect(items('Subflows')).toEqual(['Subflow', 'Echo', 'Hall'])
-    expect(item('Hall').get('.node-item-desc').text()).toBe('0 in, 0 out · 1 nodes inside')
+    expect(item('Hall').get('.node-item-desc').text()).toBe('0 in, 0 out · 1 node inside')
     await item('Echo').trigger('click')
     expect(ui.pendingNodeAdds).toEqual([{ nodeType: 'subflow', data: { subflowId: inner.id, label: 'Echo' } }])
     flows.setActiveFlow(inner.id)

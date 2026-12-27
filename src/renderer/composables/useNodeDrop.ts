@@ -37,8 +37,8 @@ export function useNodeDrop(deps: NodeDropDeps) {
     addNodeAtClientPoint(nodeType, event.clientX, event.clientY)
   }
 
-  // Add a node at a client (viewport) point over the canvas: sidebar drags (pointer-driven, see
-  // AppSidebar) and any HTML5 drop land here.
+  // Add a node at a client (viewport) point over the canvas: drags out of the palette
+  // (usePaletteDrag) and any HTML5 drop land here.
   function addNodeAtClientPoint(nodeType: string, clientX: number, clientY: number, extra: Record<string, unknown> = {}) {
     const definition = nodesStore.getDefinition(nodeType)
     if (!definition) return
