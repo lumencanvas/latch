@@ -15,6 +15,8 @@
 - **The desktop app is about 70 MB smaller.** It carried a copy of ONNX Runtime that nothing used.
 - **A Knob with its own Min and Max works on the Control Panel.** Turning it there set a value far
   outside its range; it now turns as it does on the node, and shows what the node gives.
+- **Opening the desktop app twice shows the one that's open.** The second copy used to start with an
+  empty library, since the first had it open. `--kiosk` with LATCH already open starts kiosk mode there.
 - **Switching tabs no longer loses wires.** It happened between flows whose wires had the same ids,
   as in files written by a language model (`e1`, `e2`): going back to a flow found its wires gone,
   and the change was saved.
