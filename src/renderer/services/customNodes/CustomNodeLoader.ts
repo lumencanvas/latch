@@ -1,9 +1,10 @@
 import { useNodesStore, type NodeDefinition } from '@/stores/nodes'
+import { useUIStore } from '@/stores/ui'
 import type { NodeExecutorFn } from '@/engine/ExecutionEngine'
 import { getExecutionEngine } from '@/services/engine'
 import { defineNode } from '@/engine/defineNode'
 import { validateDefinition, validateSpecExtras, ValidationError, type NodeSpecExtras } from './validator'
-import { compileExecutor, CompilationError } from './compiler'
+import { compileExecutor } from './compiler'
 import { compileWasmExecutor } from './wasmExecutor'
 
 /**
@@ -39,307 +40,114 @@ export interface CustomNodePackage {
   loadedAt: number
 }
 
-export interface LoadError {
-  packageName: string
-  error: string
-  type: 'validation' | 'compilation' | 'load'
-}
-
+/**
+ * Custom nodes from the desktop app's custom-nodes folder: loaded at the start, and again whenever
+ * their files change. A package that doesn't load says why, in the app: whoever is writing it is
+ * looking at the canvas, not at the console.
+ */
 class CustomNodeLoaderService {
   private loadedNodes: Map<string, CustomNodePackage> = new Map()
-  private loadErrors: LoadError[] = []
-  private watcherCleanup: (() => void) | null = null
   private initialized = false
-  private onReloadCallbacks: Set<(packageName: string) => void> = new Set()
   private pendingReloads: Map<string, ReturnType<typeof setTimeout>> = new Map()
+  /** The notice up for a package that didn't load, taken down at its next try. */
+  private notices: Map<string, number> = new Map()
 
-  /**
-   * Check if running in Electron environment
-   */
-  private isElectron(): boolean {
-    return typeof window !== 'undefined' && !!window.electronAPI?.isElectron
+  /** The desktop app's bridge to the folder; the browser has none. */
+  private get files() {
+    return typeof window !== 'undefined' && window.electronAPI?.isElectron ? window.electronAPI.customNodes : undefined
   }
 
-  /**
-   * Initialize the custom node loader
-   * Should be called once when the app starts
-   */
+  /** Load every package and watch for changes. Once, when the app starts. */
   async initialize(): Promise<void> {
-    if (this.initialized) {
-      console.warn('CustomNodeLoader already initialized')
-      return
-    }
-
+    if (this.initialized || !this.files) return
     this.initialized = true
-
-    if (!this.isElectron()) {
-      console.log('CustomNodeLoader: Running in web mode, file-based custom nodes disabled')
-      return
-    }
-
-    // Load all custom nodes
     await this.loadAllNodes()
-
-    // Start watching for changes
     await this.startWatching()
   }
 
-  /**
-   * Load all custom nodes from the custom-nodes directory
-   */
   async loadAllNodes(): Promise<CustomNodePackage[]> {
-    if (!this.isElectron()) {
+    const scan = await this.files?.scanDirectory()
+    if (!scan) return []
+    if (!scan.success) {
+      console.warn('Failed to scan custom-nodes directory:', scan.error)
       return []
     }
-
-    const api = window.electronAPI!.customNodes
-    this.loadErrors = []
-
-    // Scan directory for packages
-    const scanResult = await api.scanDirectory()
-    if (!scanResult.success) {
-      console.warn('Failed to scan custom-nodes directory:', scanResult.error)
-      return []
+    const loaded: CustomNodePackage[] = []
+    for (const packageName of scan.packages) {
+      const pkg = await this.loadNode(packageName)
+      if (pkg) loaded.push(pkg)
     }
-
-    const loadedPackages: CustomNodePackage[] = []
-
-    for (const packageName of scanResult.packages) {
-      try {
-        const pkg = await this.loadNode(packageName)
-        if (pkg) {
-          loadedPackages.push(pkg)
-        }
-      } catch (error) {
-        // Error already recorded in loadNode
-        console.error(`Failed to load custom node "${packageName}":`, error)
-      }
-    }
-
-    console.log(`CustomNodeLoader: Loaded ${loadedPackages.length} custom nodes`)
-    return loadedPackages
+    return loaded
   }
 
-  /**
-   * Load a single custom node package
-   */
+  /** Load one package, in place of the node it was before. One that doesn't load changes nothing. */
   async loadNode(packageName: string): Promise<CustomNodePackage | null> {
-    if (!this.isElectron()) {
-      throw new Error('Custom node loading only supported in Electron')
-    }
-
-    const api = window.electronAPI!.customNodes
-
-    // Read definition
-    const defResult = await api.readDefinition(packageName)
-    if (!defResult.success || !defResult.definition) {
-      this.recordError(packageName, defResult.error ?? 'Failed to read definition', 'load')
-      return null
-    }
-
-    // Validate definition + the optional defineNode-level fields (deferred/models)
-    let definition: NodeDefinition
-    let extras: NodeSpecExtras
+    if (!this.files) throw new Error('Custom node loading only supported in Electron')
+    const notice = this.notices.get(packageName)
+    if (notice !== undefined) useUIStore().dismissNotification(notice)
+    this.notices.delete(packageName)
     try {
-      definition = validateDefinition(defResult.definition)
-      extras = validateSpecExtras(defResult.definition)
+      return await this.load(this.files, packageName)
     } catch (error) {
-      const message = error instanceof ValidationError ? error.message : String(error)
-      this.recordError(packageName, message, 'validation')
+      const why = error instanceof Error ? error.message : String(error)
+      this.notices.set(packageName, useUIStore().notify(`Custom node “${packageName}” didn't load: ${why}`, 'error', 0))
       return null
     }
+  }
 
-    // Read executor
-    const execResult = await api.readExecutor(packageName)
-    if (!execResult.success || (execResult.code === undefined && execResult.wasm === undefined)) {
-      this.recordError(packageName, execResult.error ?? 'Failed to read executor', 'load')
-      return null
-    }
+  private async load(files: NonNullable<typeof this.files>, packageName: string): Promise<CustomNodePackage> {
+    const def = await files.readDefinition(packageName)
+    if (!def.success || !def.definition) throw new Error(def.error ?? "definition.json can't be read")
+    const definition = validateDefinition(def.definition)
+    const extras = validateSpecExtras(def.definition)
 
-    // Compile executor (executor.js, executor.ts as stripped, or executor.wasm)
-    let executor: NodeExecutorFn
-    try {
-      executor = execResult.wasm
-        ? await compileWasmExecutor(execResult.wasm, definition.id)
-        : compileExecutor(execResult.code ?? '', definition.id)
-    } catch (error) {
-      const message = error instanceof CompilationError ? error.message : String(error)
-      this.recordError(packageName, message, 'compilation')
-      return null
-    }
+    // executor.js, executor.ts (its types already stripped) or executor.wasm.
+    const exec = await files.readExecutor(packageName)
+    if (!exec.success || (exec.code === undefined && exec.wasm === undefined)) throw new Error(exec.error ?? "its executor can't be read")
+    const executor = exec.wasm
+      ? await compileWasmExecutor(exec.wasm, definition.id)
+      : compileExecutor(exec.code ?? '', definition.id)
 
-    // Unload existing node with same ID if any
-    if (this.loadedNodes.has(definition.id)) {
-      this.unloadNode(definition.id)
-    }
+    for (const [id, pkg] of this.loadedNodes) if (id === definition.id || pkg.packageName === packageName) this.unloadNode(id)
 
-    // Assemble the defineNode NodeSpec + register. Trust tier is stamped by ORIGIN
-    // (SECURITY_MODEL step 3): file-dropped custom nodes are user-authored-local (trusted, not
-    // gated) — never read from the author's definition.json (the validator strips it).
+    // Trust is stamped by origin (SECURITY_MODEL step 3): a file dropped in the folder is the user's
+    // own (`local`, not gated), whatever its definition.json says (the validator strips it).
     const registered = registerCustomSpec(definition, executor, extras, 'local')
-
-    // Store loaded package
-    const pkg: CustomNodePackage = {
-      packageName,
-      definition: registered.definition,
-      executor: registered.executor,
-      loadedAt: Date.now(),
-    }
+    const pkg: CustomNodePackage = { packageName, ...registered, loadedAt: Date.now() }
     this.loadedNodes.set(registered.definition.id, pkg)
-
-    console.log(`CustomNodeLoader: Loaded "${registered.definition.name}" (${registered.definition.id})`)
     return pkg
   }
 
-  /**
-   * Unload a custom node by its ID
-   */
   unloadNode(nodeId: string): void {
-    const pkg = this.loadedNodes.get(nodeId)
-    if (!pkg) {
-      return
-    }
-
-    const nodesStore = useNodesStore()
-    nodesStore.unregister(nodeId)
-
-    const engine = getExecutionEngine()
-    engine.unregisterExecutor(nodeId)
-
-    this.loadedNodes.delete(nodeId)
-    console.log(`CustomNodeLoader: Unloaded "${nodeId}"`)
+    if (!this.loadedNodes.delete(nodeId)) return
+    useNodesStore().unregister(nodeId)
+    getExecutionEngine().unregisterExecutor(nodeId)
   }
 
   /**
-   * Reload a custom node package
+   * A package's files changed. With a mistake in them the node goes on as it was, and the notice says
+   * what's wrong; once the folder is gone, so is the node.
    */
   async reloadNode(packageName: string): Promise<void> {
-    console.log(`CustomNodeLoader: Reloading "${packageName}"`)
-
-    // Find existing node with this package name
-    for (const [nodeId, pkg] of this.loadedNodes) {
-      if (pkg.packageName === packageName) {
-        this.unloadNode(nodeId)
-        break
-      }
-    }
-
-    // Remove old errors for this package
-    this.loadErrors = this.loadErrors.filter(e => e.packageName !== packageName)
-
-    // Reload
-    const newPkg = await this.loadNode(packageName)
-
-    // Notify listeners
-    if (newPkg) {
-      this.notifyReload(packageName)
-    }
+    const scan = await this.files?.scanDirectory()
+    if (scan?.packages.includes(packageName)) await this.loadNode(packageName)
+    else for (const [id, pkg] of this.loadedNodes) if (pkg.packageName === packageName) this.unloadNode(id)
   }
 
-  /**
-   * Start watching for file changes
-   */
   private async startWatching(): Promise<void> {
-    if (!this.isElectron()) return
-
-    const api = window.electronAPI!.customNodes
-
-    // Start the watcher
-    const watchResult = await api.watchDirectory()
-    if (!watchResult.success) {
-      console.warn('Failed to start custom-nodes watcher:', watchResult.error)
+    const watching = await this.files?.watchDirectory()
+    if (!watching?.success) {
+      console.warn('Failed to start custom-nodes watcher:', watching?.error)
       return
     }
-
-    // Listen for file changes
-    this.watcherCleanup = api.onFileChange(async (data) => {
-      // Debounce rapid changes using proper Map
-      const debounceKey = data.packageName
-
-      // Clear existing timeout if any
-      const existingTimeout = this.pendingReloads.get(debounceKey)
-      if (existingTimeout) {
-        clearTimeout(existingTimeout)
-      }
-
-      // Set new debounced reload
-      const timeoutId = setTimeout(async () => {
-        this.pendingReloads.delete(debounceKey)
-        // Reload the package
-        await this.reloadNode(data.packageName)
-      }, 300)
-
-      this.pendingReloads.set(debounceKey, timeoutId)
+    // One save can touch a folder several times: reload once it's quiet.
+    this.files?.onFileChange(({ packageName }) => {
+      clearTimeout(this.pendingReloads.get(packageName))
+      this.pendingReloads.set(packageName, setTimeout(() => {
+        this.pendingReloads.delete(packageName)
+        void this.reloadNode(packageName)
+      }, 300))
     })
-
-    console.log('CustomNodeLoader: File watcher started')
-  }
-
-  /**
-   * Stop watching for file changes
-   */
-  async stopWatching(): Promise<void> {
-    // Clear all pending reload timeouts
-    for (const timeoutId of this.pendingReloads.values()) {
-      clearTimeout(timeoutId)
-    }
-    this.pendingReloads.clear()
-
-    if (this.watcherCleanup) {
-      this.watcherCleanup()
-      this.watcherCleanup = null
-    }
-
-    if (this.isElectron()) {
-      await window.electronAPI!.customNodes.stopWatching()
-    }
-  }
-
-  /**
-   * Record a load error
-   */
-  private recordError(packageName: string, error: string, type: LoadError['type']): void {
-    this.loadErrors.push({ packageName, error, type })
-  }
-
-  /**
-   * Get all loaded custom node packages
-   */
-  getLoadedNodes(): CustomNodePackage[] {
-    return Array.from(this.loadedNodes.values())
-  }
-
-  /**
-   * Get all load errors
-   */
-  getLoadErrors(): LoadError[] {
-    return [...this.loadErrors]
-  }
-
-  /**
-   * Check if a node is a custom node
-   */
-  isCustomNode(nodeId: string): boolean {
-    return this.loadedNodes.has(nodeId)
-  }
-
-  /**
-   * Register a callback for when a node is reloaded
-   */
-  onReload(callback: (packageName: string) => void): () => void {
-    this.onReloadCallbacks.add(callback)
-    return () => {
-      this.onReloadCallbacks.delete(callback)
-    }
-  }
-
-  /**
-   * Notify reload listeners
-   */
-  private notifyReload(packageName: string): void {
-    for (const callback of this.onReloadCallbacks) {
-      callback(packageName)
-    }
   }
 
   /**
@@ -381,20 +189,6 @@ class CustomNodeLoaderService {
     this.loadedNodes.set(registered.definition.id, pkg)
 
     return pkg
-  }
-
-  /**
-   * Cleanup when the service is no longer needed
-   */
-  async dispose(): Promise<void> {
-    await this.stopWatching()
-
-    // Unload all custom nodes
-    for (const nodeId of this.loadedNodes.keys()) {
-      this.unloadNode(nodeId)
-    }
-
-    this.initialized = false
   }
 }
 

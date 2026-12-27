@@ -39,6 +39,7 @@ import { useExecutionEngine } from './composables/useExecutionEngine'
 import { playRequestFor } from './composables/useNativePlayer'
 import { installAgentTools } from './services/agentTools'
 import { initializeNodeRegistry } from './registry'
+import { getCustomNodeLoader } from './services/customNodes'
 import { aiInference } from './services/ai/AIInference'
 
 const route = useRoute()
@@ -174,6 +175,9 @@ onMounted(async () => {
   // Wait for router to be ready before rendering route-dependent content
   await router.isReady()
   isRouterReady.value = true
+
+  // Before the flows, which may use them, and whatever view opens first.
+  await getCustomNodeLoader().initialize().catch((error) => console.error('Failed to load custom nodes:', error))
 
   try {
     await initialize()
