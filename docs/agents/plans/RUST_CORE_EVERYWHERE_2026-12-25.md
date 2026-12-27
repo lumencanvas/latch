@@ -270,12 +270,28 @@ round (`tests/unit/engine/hybrid-three.test.ts`).
 
 ### Phase 3: desktop (M)
 
-- The Electron editor runs the wasm core, as the web app does: one code path for editing.
-- The app bundles `latch` and its runtimes (decided 12-20). **Play natively** and kiosk mode
-  hand the flow to it, with its window, GPU, ONNX, FFmpeg and Bluetooth.
-- **Export standalone** writes the flow beside a copy of `latch` per OS.
-- A signed app with the camera, microphone and location strings; permanent homes for the
-  MediaPipe, FFmpeg and emulator builds before the CI artifacts expire (2027-03-21).
+One thing carries it: a **show**, a folder with a flow and what it plays with (its settings,
+connections, assets and custom nodes). The app writes one, `latch play` plays it, and the same folder
+serves all three uses, so there is one format to keep and one way to test it.
+
+| Slice | What | State |
+|---|---|---|
+| 1. The editor on the core | CI and releases put the wasm core in the desktop build | Built; to be checked in a packaged app |
+| 2. `latch play <show>` | Windows, events on stdout, a clean stop | Built 2026-12-26 |
+| 3. **Play natively** | The app writes a show into its own folder (the asset library and custom nodes by path, not copied), starts `latch`, shows its errors on the nodes, and stops it | |
+| 4. `latch` in the app | A build per OS in the app's Resources, with the runtimes it opens (ONNX Runtime, MediaPipe, FFmpeg, the emulator's cores) | |
+| 5. **Kiosk on `latch`** | The kiosk's own screen, exit chord and watchdog, over slice 2's beat | |
+| 6. **Export standalone** | A copy of `latch` with the show beside it, per OS; only what the flow uses | |
+| 7. Release | Signing with the camera, microphone and location strings; permanent homes for the MediaPipe, FFmpeg and emulator builds before the CI artifacts expire (2027-03-21) | |
+
+What the slices settle:
+
+- **`latch` is a process, not a library in the app.** A flow that crashes a driver takes `latch` down and
+  not the editor, a kiosk can restart it, and an exported show is the same program.
+- **The app talks to it over its pipes** (events out, `stop` in): no port to open, and it ends when the app
+  does.
+- **Secrets:** a connection's key goes in `connections.json`, readable by the user alone, removed when the
+  show ends. An exported show leaves keys out unless asked.
 
 ### Alongside: not blocked by the phases
 
@@ -293,9 +309,8 @@ round (`tests/unit/engine/hybrid-three.test.ts`).
   - three-0.187.0 fetched by hash;
   - `llms-full.txt` generated;
   - `docs/agents` archived older than a month.
-  - the first download: 2.22 MB gzipped on 2026-12-26, over 1 MB of it Monaco, which the Function
-    node's face and the two editor windows import statically. Load it when one opens (a PR to `main`,
-    where it's the same).
+  - the first download: Monaco, over 1 MB of it, loads when a code editor opens since #55. What's left to
+    look at: the node definitions with their help text, and three.js.
 - **Structure:**
   - inject the stores into the engine, and move `NodeDefinition` to `engine/types.ts`;
   - split the big Vue files;

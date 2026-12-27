@@ -469,6 +469,29 @@ Known differences, all documented where they live:
 4. Record and replay. Fix differences on the Rust side; a difference that looks like a TypeScript
    bug gets fixed there first, with a test, and recorded again.
 
+## Play a show
+
+`latch play` plays a flow as a visitor sees it: its Main Output in a window, on the wall clock, until the
+window closes. It takes a flow file, or a *show*: a folder with the flow and what it plays with.
+
+```text
+my-show/
+  flow.latch
+  show.json          { "fullscreen": true, "serial": "/dev/ttyUSB0" }    optional
+  connections.json   the app's connections export                       optional
+  assets/  nodes/    its asset library, its custom nodes                 optional
+```
+
+```bash
+./target/release/latch play my-show            # built with --features window,audio,…
+./target/release/latch play my-show --fps 30   # run's options, over the show's own
+```
+
+A copy of `latch` with a `show/` folder beside it plays that when it's opened. `crates/latch-cli/src/show.rs`
+lists the settings; `events.rs` what it says on stdout (playing, each node's errors, a beat a second), which
+is what a program that starts it reads. `stop` on its stdin, Ctrl-C or a service manager's stop end it as
+the Stop button does.
+
 ## Layout
 
 | Crate | Holds |

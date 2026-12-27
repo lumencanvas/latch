@@ -1,4 +1,4 @@
-//! `latch run --window`: outputs shown in windows (winit), on the wall clock.
+//! `latch play`, and `latch run --window`: outputs shown in windows (winit), on the wall clock.
 //!
 //! The renderer is made for the windows before the flow starts, so its device can draw into them;
 //! each shown output's surface ([`latch_core::net::Net::output_surface`]) is presented each frame,
@@ -25,7 +25,7 @@
 //! renderer only draws, learning each window's state through a [`WindowSlot`]. winit is never
 //! called with the host's state locked (a call can deliver an event, which would lock it again).
 
-use crate::{Prepared, RunArgs, finish, prepare, step};
+use crate::{Prepared, RunArgs, begin, finish, prepare, step, stopping};
 use latch_core::flow::Flow;
 use latch_core::input::KeyEvent;
 use latch_core::window_host::{MAIN_OUTPUT_AREA, OUTPUT_WINDOW_AREA, SharedWindowHost, TouchPhase, WindowHost};
@@ -335,8 +335,7 @@ impl ApplicationHandler for App<'_> {
         }
         match prepare(self.flow, self.subflows, self.args, Some(Box::new(renderer)), Some(self.host.clone())) {
             Ok(mut p) => {
-                p.engine.start(0.0);
-                self.began = Instant::now();
+                self.began = begin(&mut p, self.flow);
                 self.running = Some(p);
             }
             Err(e) => {
@@ -465,6 +464,10 @@ impl ApplicationHandler for App<'_> {
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        if stopping() {
+            self.stop(event_loop);
+            return;
+        }
         // An Output Window's cursor hides after resting 2 s.
         for s in self.shown.iter_mut().filter(|s| !s.page() && !s.idle) {
             if s.moved.elapsed() > Duration::from_secs(2) {

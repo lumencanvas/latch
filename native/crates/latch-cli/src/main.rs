@@ -1,6 +1,7 @@
-//! `latch`: run a LATCH flow headless.
+//! `latch`: play a LATCH flow without the app, or run it headless.
 //!
 //! ```text
+//! latch play [<show>] [run's options]           plays a show, its outputs in windows
 //! latch check <flow.latch>                     what would run, what can't, and why
 //! latch run <flow.latch> [--frames N] [--fps F] [--seed N] [--only id,id] [--allow-missing]
 //!                         [--realtime] [--connections <file>] [--serial <port>] [--ble <device>]
@@ -9,6 +10,13 @@
 //!                         [--screen main|<n>] [--press <node>:<button>] [--position <lat>,<lon>]
 //!                         [--window [node,...]] [--fullscreen]
 //! ```
+//!
+//! `play` plays a show: a folder with a flow and what it plays with (`show.rs` lists what's in one),
+//! or a flow file alone; given none, the `show/` folder that came beside this `latch`. It shows the
+//! flow's Main Output in a window, or the windows its `show.json` names; a flow without one plays
+//! with none. It runs on the wall clock until its window closes, a `stop` line comes on stdin, or
+//! it's asked to end (Ctrl-C, a system shutdown), and says on stdout what happens, not each frame's
+//! outputs (`events.rs`). `run`'s options go after the show, and win over what it says.
 //!
 //! `run` prints one JSON line per frame: `{"frame":1,"t":0.016…,"outputs":{node:{port:value}}}`,
 //! values written as `JSON.stringify` would write them, plus `"errors":{node:message}` for nodes
@@ -109,6 +117,9 @@
 //! window, stops the flow; `--frames N` stops it after N frames (0, the default with a window,
 //! runs until closed). `window.rs` lists how this differs from the app.
 //!
+//! Ctrl-C (and a service manager's stop) ends a run as Stop does, so a motor or a strip is switched
+//! off; a second one ends it there and then.
+//!
 //! TLS trusts the system's certificates, or `SSL_CERT_FILE`'s (a private CA).
 
 use latch_core::Rng;
@@ -118,13 +129,17 @@ use latch_net::live;
 use latch_value::{Map, Value, json};
 use std::process::ExitCode;
 
+mod events;
 #[cfg(feature = "gpu")]
 mod png;
+mod show;
 #[cfg(feature = "window")]
 mod window;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 const USAGE: &str = "usage:
+  latch play [<show folder | flow.latch>] [run's options]
   latch check <flow.latch> [--nodes <dir>]
   latch run <flow.latch> [--nodes <dir>] [--frames N] [--fps F] [--seed N] [--only id,id] [--allow-missing]
                          [--realtime] [--connections <file>] [--serial <port>] [--ble <device>]
@@ -165,6 +180,38 @@ struct RunArgs {
     /// first Main Output).
     window: Option<Vec<String>>,
     fullscreen: bool,
+    /// `latch play`: say what happens (`events`), not each frame's outputs.
+    events: bool,
+}
+
+/// Whether the run was asked to end: Ctrl-C, a service manager's stop, or `stop` on stdin.
+static STOPPING: AtomicBool = AtomicBool::new(false);
+
+pub(crate) fn stopping() -> bool {
+    STOPPING.load(Ordering::Relaxed)
+}
+
+/// Ends the run as Stop does when the system asks; asked twice, at once.
+fn stop_when_asked() -> Result<(), String> {
+    ctrlc::set_handler(|| {
+        if STOPPING.swap(true, Ordering::Relaxed) {
+            std::process::exit(130);
+        }
+    })
+    .map_err(|e| format!("couldn't listen for Ctrl-C: {e}"))
+}
+
+/// `stop` on stdin ends the show, for a program that started it: the one way that works alike on
+/// every system. Nothing to read (started from a desktop) is no stop.
+fn stop_when_told() {
+    std::thread::spawn(|| {
+        for line in std::io::stdin().lines() {
+            if line.is_ok_and(|l| l.trim() == "stop") {
+                STOPPING.store(true, Ordering::Relaxed);
+                return;
+            }
+        }
+    });
 }
 
 fn main() -> ExitCode {
@@ -187,6 +234,11 @@ fn main() -> ExitCode {
 }
 
 fn run_cli(args: &[String]) -> Result<ExitCode, String> {
+    let play_with = args.split_first().filter(|(cmd, _)| *cmd == "play").map(|(_, rest)| rest);
+    // A copy of `latch` with a show beside it plays that when it's opened.
+    if let Some(rest) = play_with.or((args.is_empty() && show::beside().is_some()).then_some(args)) {
+        return play(rest);
+    }
     let (Some(cmd), Some(path)) = (args.first(), args.get(1)) else {
         return Err(USAGE.into());
     };
@@ -198,6 +250,33 @@ fn run_cli(args: &[String]) -> Result<ExitCode, String> {
         "run" => run(&flow, &subflows, &parse_run_args(&rest)?),
         _ => Err(USAGE.into()),
     }
+}
+
+/// `latch play [<show>] [run's options]`.
+fn play(args: &[String]) -> Result<ExitCode, String> {
+    let (at, given) = match args.split_first() {
+        Some((at, rest)) if !at.starts_with("--") => (std::path::PathBuf::from(at), rest),
+        _ => (show::beside().ok_or("play what? Give a show's folder or a flow file")?, args),
+    };
+    let show = show::read(&at)?;
+    let rest = load_custom_nodes(&[show.args.as_slice(), given].concat())?;
+    let (flow, subflows) = load(&show.flow.to_string_lossy())?;
+    let mut args = parse_run_args(&rest)?;
+    args.realtime = true;
+    args.frames = if rest.iter().any(|a| a == "--frames") { args.frames } else { 0 };
+    args.events = true;
+    // A node of a type this `latch` hasn't does nothing, as in the app; `prepare` says which.
+    args.allow_missing = true;
+    if args.out.is_none() {
+        args.out = show::downloads().map(|p| p.to_string_lossy().into_owned());
+    }
+    // The first Main Output unless the show names its windows; with neither, no window.
+    if args.window.as_ref().is_none_or(Vec::is_empty) {
+        let shows = cfg!(feature = "window") && flow.nodes.iter().any(|n| n.ty == "main-output");
+        args.window = shows.then(Vec::new);
+    }
+    stop_when_told();
+    run(&flow, &subflows, &args)
 }
 
 /// The custom nodes `--nodes <dir>` loaded (each folder in it a package, as the app's
@@ -267,6 +346,7 @@ fn parse_run_args(rest: &[String]) -> Result<RunArgs, String> {
         presses: Vec::new(),
         window: None,
         fullscreen: false,
+        events: false,
     };
     let mut frames_given = false;
     let mut it = rest.iter();
@@ -493,6 +573,8 @@ fn retro_helper() -> latch_host_retro::HelperCommand {
 pub(crate) struct Prepared {
     engine: Engine,
     ids: Vec<String>,
+    /// What's said of the show (`latch play`), in place of each frame's outputs.
+    events: Option<events::Events>,
 }
 
 fn prepare(
@@ -555,11 +637,14 @@ fn prepare(
         engine.set_net(Box::new(latch_core::net::Offline(gfx)));
     }
     let missing = engine.missing_executors();
-    if !missing.is_empty() && !args.allow_missing {
-        return Err(format!(
-            "these node types aren't ported yet: {} (--allow-missing runs the rest)",
-            missing.join(", ")
-        ));
+    if !missing.is_empty() {
+        let missing = missing.join(", ");
+        if !args.allow_missing {
+            return Err(format!("these node types aren't ported yet: {missing} (--allow-missing runs the rest)"));
+        }
+        if args.events {
+            eprintln!("latch: these nodes do nothing, for this latch has none of their type: {missing}");
+        }
     }
     if let Some(only) = &args.only
         && let Some(bad) = only.iter().find(|id| engine.visible().all(|n| n != id.as_str()))
@@ -579,13 +664,27 @@ fn prepare(
     }
     let ids: Vec<String> =
         engine.visible().map(str::to_owned).filter(|id| args.only.as_ref().is_none_or(|o| o.contains(id))).collect();
-    Ok(Prepared { engine, ids })
+    Ok(Prepared { engine, ids, events: args.events.then(events::Events::default) })
 }
 
-/// Frame `k` at `now_ms`, and its JSON line; false when the reader went away (`| head`).
+/// Starts the flow; the clock runs from what it returns.
+fn begin(p: &mut Prepared, flow: &Flow) -> Instant {
+    p.engine.start(0.0);
+    if let Some(events) = &p.events {
+        // Nobody reading ends the run at its first beat.
+        events.playing(&flow.name, p.ids.len(), &mut std::io::stdout().lock());
+    }
+    Instant::now()
+}
+
+/// Frame `k` at `now_ms`, and its JSON line (or what happened in it); false when the reader went
+/// away (`| head`).
 fn step(p: &mut Prepared, k: u64, now_ms: f64, out: &mut impl std::io::Write) -> bool {
     let engine = &mut p.engine;
     engine.frame(now_ms);
+    if let Some(events) = &mut p.events {
+        return events.frame(engine, &p.ids, k, now_ms, out);
+    }
     let mut outputs = Map::new();
     let mut errors = Map::new();
     for id in &p.ids {
@@ -629,6 +728,7 @@ fn finish(p: &mut Prepared, args: &RunArgs, began: Instant) -> Result<(), String
 }
 
 fn run(flow: &Flow, subflows: &[Flow], args: &RunArgs) -> Result<ExitCode, String> {
+    stop_when_asked()?;
     #[cfg(feature = "window")]
     if args.window.is_some() {
         return window::run(flow, subflows, args);
@@ -639,16 +739,14 @@ fn run(flow: &Flow, subflows: &[Flow], args: &RunArgs) -> Result<ExitCode, Strin
     #[cfg(not(feature = "gpu"))]
     let gfx: Option<Box<dyn latch_core::gfx::Gfx>> = None;
     let mut p = prepare(flow, subflows, args, gfx, None)?;
-    let mut stdout = std::io::stdout().lock();
-    p.engine.start(0.0);
-    let began = Instant::now();
+    let began = begin(&mut p, flow);
     let period = Duration::from_secs_f64(1.0 / args.fps);
-    for k in (1..).take_while(|&k| args.frames == 0 || k <= args.frames) {
+    for k in (1..).take_while(|&k| !stopping() && (args.frames == 0 || k <= args.frames)) {
         let now_ms = if args.realtime {
             // Until the frame is due, hand what arrives to the flow (a board's replies), as the
             // browser does between frames.
             let due = began + period.mul_f64(k as f64);
-            while let Some(wait) = due.checked_duration_since(Instant::now()) {
+            while let Some(wait) = due.checked_duration_since(Instant::now()).filter(|_| !stopping()) {
                 std::thread::sleep(wait.min(Duration::from_millis(1)));
                 p.engine.between_frames(began.elapsed().as_secs_f64() * 1000.0);
             }
@@ -656,7 +754,7 @@ fn run(flow: &Flow, subflows: &[Flow], args: &RunArgs) -> Result<ExitCode, Strin
         } else {
             k as f64 * 1000.0 / args.fps
         };
-        if !step(&mut p, k, now_ms, &mut stdout) {
+        if !step(&mut p, k, now_ms, &mut std::io::stdout().lock()) {
             break;
         }
     }
