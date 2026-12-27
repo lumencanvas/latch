@@ -1,5 +1,5 @@
 /**
- * The Control Panel: exposed controls, their groups, and the tile layout. Saved in each flow
+ * The Control Panel: exposed controls and the tile layout. Saved in each flow
  * (`FlowState.controlPanel`, E4) through `persistControlPanel`; this store holds the working set
  * across all flows. Moved out of the ui store (refactor 3.3), which keeps the UI chrome.
  */
@@ -10,8 +10,6 @@ import {
   collides as layoutCollides,
   findFirstValidPosition as layoutFirstFit,
   findNearestFreePosition,
-  defaultSize,
-  typePriority,
   placeItem,
   autoLayout,
   clampRect,
@@ -72,7 +70,6 @@ function entryAlive(e: { flowId?: string; nodeId: string }, live: ReadonlySet<st
 // Exposed controls and tile layouts used to live here, global to the browser; since E4 they are
 // saved in each flow (FlowState.controlPanel). These keys are only read once, to import them.
 const STORAGE_KEY_EXPOSED_CONTROLS = 'clasp-exposed-controls'
-const STORAGE_KEY_CONTROL_GROUPS = 'clasp-control-groups'
 const STORAGE_KEY_CONTROL_LAYOUT = 'latch-control-layout'
 /** Set once the old localStorage panel entries have been imported into flows (E4). */
 const STORAGE_KEY_CONTROL_PANEL_IN_FLOWS = 'latch-control-panel-in-flows'
@@ -96,15 +93,6 @@ function loadFromStorage<T>(key: string, defaultValue: T): T {
   return defaultValue
 }
 
-// Helper to save to localStorage
-function saveToStorage<T>(key: string, value: T): void {
-  try {
-    localStorage.setItem(key, JSON.stringify(value))
-  } catch (e) {
-    console.warn(`Failed to save ${key} to localStorage:`, e)
-  }
-}
-
 /**
  * Exposed control for the control panel
  */
@@ -113,8 +101,8 @@ export interface ExposedControl {
   nodeId: string // ID of the node containing the control
   controlId: string // ID of the control within the node
   label: string // Display label (can be customized)
-  group: string // Group name for organizing controls
-  order: number // Sort order within group
+  group: string // 'default': the panel has no groups, but saved flows and older versions carry one
+  order: number
   size: 'small' | 'medium' | 'large' // Control size in the panel
   /**
    * The flow holding the node. Entries belong to a flow, not only to a node id: two flows can
@@ -127,35 +115,16 @@ export interface ExposedControl {
 /** A tile's place on the grid, and (in memory) the flow it belongs to, as for exposed controls. */
 export type PanelTile = ControlLayout & { flowId?: string }
 
-/**
- * Control panel group
- */
-export interface ControlPanelGroup {
-  id: string
-  name: string
-  order: number
-  collapsed: boolean
-  color?: string
-}
-
 interface ControlPanelState {
   exposedControls: ExposedControl[]
-  controlPanelGroups: ControlPanelGroup[]
-  controlPanelEditMode: boolean
   controlPanelLayout: PanelTile[] // Positions/sizes for control nodes
-  controlPanelGridSize: number // Grid cell size in pixels
 }
 
 export const useControlPanelStore = defineStore('controlPanel', {
   state: (): ControlPanelState => ({
     // The working set across all flows; each flow saves its own share (persistControlPanel).
     exposedControls: [],
-    controlPanelGroups: loadFromStorage<ControlPanelGroup[]>(STORAGE_KEY_CONTROL_GROUPS, [
-      { id: 'default', name: 'Controls', order: 0, collapsed: false },
-    ]),
-    controlPanelEditMode: false,
     controlPanelLayout: [],
-    controlPanelGridSize: 20, // 20px grid cells
   }),
 
   getters: {
@@ -319,13 +288,6 @@ export const useControlPanelStore = defineStore('controlPanel', {
         return existing
       }
 
-      // Ensure default group exists
-      if (!this.controlPanelGroups.some(g => g.id === 'default')) {
-        this.controlPanelGroups.push({ id: 'default', name: 'Controls', order: 0, collapsed: false })
-        saveToStorage(STORAGE_KEY_CONTROL_GROUPS, this.controlPanelGroups)
-      }
-
-      // Get the highest order in the target group
       const group = options.group ?? 'default'
       const groupControls = this.exposedControls.filter((c) => c.group === group)
       const maxOrder = groupControls.length > 0
@@ -420,105 +382,6 @@ export const useControlPanelStore = defineStore('controlPanel', {
     },
 
     /**
-     * Reorder controls within a group
-     */
-    reorderControls(groupId: string, orderedIds: string[]) {
-      orderedIds.forEach((id, index) => {
-        const control = this.exposedControls.find((c) => c.id === id && c.group === groupId)
-        if (control) {
-          control.order = index
-        }
-      })
-      this.persistControlPanel()
-    },
-
-    /**
-     * Add a control panel group
-     */
-    addControlPanelGroup(name: string, color?: string): ControlPanelGroup {
-      const maxOrder = this.controlPanelGroups.length > 0
-        ? Math.max(...this.controlPanelGroups.map((g) => g.order))
-        : -1
-
-      const group: ControlPanelGroup = {
-        id: `group-${Date.now()}`,
-        name,
-        order: maxOrder + 1,
-        collapsed: false,
-        color,
-      }
-
-      this.controlPanelGroups.push(group)
-      saveToStorage(STORAGE_KEY_CONTROL_GROUPS, this.controlPanelGroups)
-      return group
-    },
-
-    /**
-     * Remove a control panel group (moves controls to default)
-     */
-    removeControlPanelGroup(groupId: string) {
-      if (groupId === 'default') return // Can't remove default group
-
-      // Move controls from this group to default
-      this.exposedControls.forEach((c) => {
-        if (c.group === groupId) {
-          c.group = 'default'
-        }
-      })
-
-      this.controlPanelGroups = this.controlPanelGroups.filter((g) => g.id !== groupId)
-      this.persistControlPanel()
-      saveToStorage(STORAGE_KEY_CONTROL_GROUPS, this.controlPanelGroups)
-    },
-
-    /**
-     * Update a control panel group
-     */
-    updateControlPanelGroup(
-      groupId: string,
-      updates: Partial<Pick<ControlPanelGroup, 'name' | 'order' | 'collapsed' | 'color'>>
-    ) {
-      const group = this.controlPanelGroups.find((g) => g.id === groupId)
-      if (group) {
-        Object.assign(group, updates)
-        saveToStorage(STORAGE_KEY_CONTROL_GROUPS, this.controlPanelGroups)
-      }
-    },
-
-    /**
-     * Toggle control panel edit mode
-     */
-    toggleControlPanelEditMode() {
-      this.controlPanelEditMode = !this.controlPanelEditMode
-    },
-
-    /**
-     * Get exposed controls grouped by group ID
-     */
-    getControlsByGroup(): Map<string, ExposedControl[]> {
-      const map = new Map<string, ExposedControl[]>()
-
-      // Initialize with all groups
-      for (const group of this.controlPanelGroups) {
-        map.set(group.id, [])
-      }
-
-      // Add controls to their groups
-      for (const control of this.exposedControls) {
-        const groupControls = map.get(control.group) ?? []
-        groupControls.push(control)
-        map.set(control.group, groupControls)
-      }
-
-      // Sort controls within each group by order
-      for (const [, controls] of map) {
-        controls.sort((a, b) => a.order - b.order)
-      }
-
-      return map
-    },
-
-    /**
      * Clean up exposed controls (and their panel tiles) for deleted nodes.
      *
      * A control is kept while its node is still in its own flow (deleting a node in flow A used to
@@ -540,13 +403,6 @@ export const useControlPanelStore = defineStore('controlPanel', {
     // =========================================================================
     // Control Panel Layout (drag-drop grid)
     // =========================================================================
-
-    /**
-     * Check if a position collides with any existing layout
-     */
-    checkCollision(x: number, y: number, w: number, h: number, excludeNodeId?: string): boolean {
-      return layoutCollides(this.controlPanelLayout, { x, y, w, h }, excludeNodeId)
-    },
 
     /**
      * Hide a tile from its flow's panel, or show it again (Edit Layout's × and Add menu). A hidden
@@ -574,45 +430,6 @@ export const useControlPanelStore = defineStore('controlPanel', {
         }
       }
       this.persistControlPanel()
-    },
-
-    /**
-     * Find first valid position for a control using bin packing. `scope`
-     * restricts collision to those tile keys (the active flow's tiles) — the
-     * layout list is global, so other flows' tiles must not block placement.
-     */
-    findFirstValidPosition(w: number, h: number, gridCols: number = 12, scope?: ReadonlySet<string>): { x: number; y: number } {
-      const layouts = scope ? this.controlPanelLayout.filter(l => scope.has(l.nodeId)) : this.controlPanelLayout
-      return layoutFirstFit(layouts, w, h, gridCols)
-    },
-
-    /**
-     * Get default size for a node type
-     */
-    getDefaultSize(nodeType: string): { w: number; h: number } {
-      return defaultSize(nodeType)
-    },
-
-    /**
-     * Get priority for a node type (higher = placed first)
-     */
-    getNodeTypePriority(nodeType: string): number {
-      return typePriority(nodeType)
-    },
-
-    /**
-     * Get layout for a tile, creating (and persisting) a default if missing.
-     * Prefer {@link ensureControlLayouts} from views — it batches the writes and
-     * keeps mutation out of computed getters.
-     */
-    getControlLayout(nodeId: string, nodeType?: string, gridCols: number = 12, flowId: string | undefined = flowOf(tileNodeId(nodeId))): PanelTile {
-      const existing = this.controlPanelLayout.find(l => flowOfEntry(l) === flowId && l.nodeId === nodeId)
-      if (existing) return existing
-      const mates = this.controlPanelLayout.filter(l => flowOfEntry(l) === flowId)
-      const layout: PanelTile = { ...placeItem(mates, { key: nodeId, nodeType: nodeType ?? 'unknown' }, gridCols), ...flowField(flowId) }
-      this.controlPanelLayout.push(layout)
-      this.persistControlPanel()
-      return layout
     },
 
     /**
@@ -757,13 +574,6 @@ export const useControlPanelStore = defineStore('controlPanel', {
       if (this.controlPanelLayout.length !== before) {
         this.persistControlPanel()
       }
-    },
-
-    /**
-     * Snap value to grid
-     */
-    snapToControlGrid(value: number): number {
-      return Math.round(value / this.controlPanelGridSize) * this.controlPanelGridSize
     },
   },
 })

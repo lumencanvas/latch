@@ -1,6 +1,6 @@
 /**
  * What the Control Panel actions do, pinned before they move out of the ui store (refactor 3.3):
- * exposed controls, groups, tile layout, and how each writes into the flows. Snapshots record the
+ * exposed controls, tile layout, and how each writes into the flows. Snapshots record the
  * state after each step; ids and dates are made deterministic.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
@@ -35,14 +35,13 @@ function state() {
   return {
     exposed: JSON.parse(JSON.stringify(cp.exposedControls)),
     layout: JSON.parse(JSON.stringify(cp.controlPanelLayout)),
-    groups: JSON.parse(JSON.stringify(cp.controlPanelGroups)),
     flows: flows.flows.map((f) => ({ id: f.id, dirty: f.dirty, controlPanel: JSON.parse(JSON.stringify(f.controlPanel ?? null)) })),
     storage: Object.fromEntries(Object.keys(localStorage).sort().map((k) => [k, localStorage.getItem(k)])),
   }
 }
 
 describe('exposed controls', () => {
-  it('expose, expose again, update, reorder, unexpose', () => {
+  it('expose, expose again, update, unexpose', () => {
     flows.createFlow('A')
     const a = flows.addNode('constant', { x: 0, y: 0 })!
     const b = flows.addNode('slider', { x: 0, y: 100 })!
@@ -57,60 +56,29 @@ describe('exposed controls', () => {
 
     cp.updateExposedControl(`${b.id}:min`, { label: 'Lowest', order: 7 })
     cp.updateExposedControl('missing', { label: 'x' })
-    cp.reorderControls('fx', [`${b.id}:min`, `${b.id}:value`, `${a.id}:value`])
     expect(cp.isControlExposed(b.id, 'min')).toBe(true)
     expect(cp.isControlExposed(b.id, 'max')).toBe(false)
-    expect([...cp.getControlsByGroup()].map(([g, list]) => [g, list.map((c) => c.id)])).toMatchSnapshot('by group')
 
     cp.unexposeControl(b.id, 'min')
     cp.unexposeControl(b.id, 'nothing')
     expect(state()).toMatchSnapshot('after unexpose')
   })
-
-  it('groups: add, update, remove (controls go back to default), default kept', () => {
-    flows.createFlow('A')
-    const a = flows.addNode('constant', { x: 0, y: 0 })!
-    cp.exposeControl(a.id, 'value', 'Value')
-    const g = cp.addControlPanelGroup('Lights', '#f00')
-    vi.setSystemTime(new Date('2026-12-03T12:00:01Z'))
-    const g2 = cp.addControlPanelGroup('Sound')
-    cp.updateExposedControl(`${a.id}:value`, { group: g.id })
-    cp.updateControlPanelGroup(g2.id, { collapsed: true, name: 'Audio' })
-    cp.updateControlPanelGroup('missing', { name: 'x' })
-    expect(state()).toMatchSnapshot('groups added')
-    cp.removeControlPanelGroup(g.id)
-    cp.removeControlPanelGroup('default')
-    cp.toggleControlPanelEditMode()
-    expect(cp.controlPanelEditMode).toBe(true)
-    expect(state()).toMatchSnapshot('group removed')
-  })
 })
 
 describe('tile layout', () => {
-  it('get (creates once), update (manual on move), remove, prune, replace, first fit, collision, snap', () => {
+  it('ensure (creates once), update (manual on move), remove, prune, replace', () => {
     flows.createFlow('A')
     const a = flows.addNode('slider', { x: 0, y: 0 })!
     const b = flows.addNode('xy-pad', { x: 0, y: 100 })!
-    const la = cp.getControlLayout(a.id, 'slider')
-    expect(cp.getControlLayout(a.id, 'slider')).toEqual(la)
+    expect(cp.ensureControlLayouts([{ key: a.id, nodeType: 'slider' }], 12)).toBe(true)
+    expect(cp.ensureControlLayouts([{ key: a.id, nodeType: 'slider' }], 12)).toBe(false)
     expect(cp.controlPanelLayout).toHaveLength(1)
-    cp.getControlLayout(b.id)
+    cp.ensureControlLayouts([{ key: b.id, nodeType: 'unknown' }], 12)
     cp.updateControlLayout(a.id, { x: 6 })
     cp.updateControlLayout(b.id, { w: 5 }, true)
     cp.updateControlLayout('new-tile', { x: 1, y: 9 })
     cp.updateControlLayout('other-tile', { w: 2 })
     expect(state()).toMatchSnapshot('after get and update')
-
-    // update doesn't resolve overlaps: b (x 2–6) and a (x 6–7) now share column 6.
-    expect(cp.checkCollision(6, 0, 1, 1)).toBe(true)
-    expect(cp.checkCollision(10, 0, 1, 1)).toBe(false)
-    expect(cp.checkCollision(1, 9, 1, 1)).toBe(true)
-    expect(cp.checkCollision(1, 9, 1, 1, 'new-tile')).toBe(false)
-    expect(cp.findFirstValidPosition(3, 2)).toMatchSnapshot('first fit, all tiles')
-    expect(cp.findFirstValidPosition(3, 2, 12, new Set([b.id]))).toMatchSnapshot('first fit, scoped')
-    expect(cp.getDefaultSize('xy-pad')).toEqual(expect.objectContaining({ w: expect.any(Number), h: expect.any(Number) }))
-    expect(cp.getNodeTypePriority('slider')).toBeTypeOf('number')
-    expect([cp.snapToControlGrid(0), cp.snapToControlGrid(cp.controlPanelGridSize * 1.6)]).toEqual([0, cp.controlPanelGridSize * 2])
 
     cp.replaceControlLayouts([{ nodeId: b.id, x: 0, y: 4, w: 2, h: 2 }, { nodeId: 'third', x: 2, y: 4, w: 2, h: 2 }])
     cp.removeControlLayout('new-tile')
