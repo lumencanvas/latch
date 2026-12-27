@@ -98,9 +98,8 @@ interface UIState {
   // Help / keyboard-shortcuts modal
   helpOpen: boolean
 
-  // Canvas state
+  /** The canvas's zoom, as the editor last had it. The editor writes it; setting it moves nothing. */
   zoom: number
-  pan: { x: number; y: number }
 
   // Selection
   selectedNodes: string[]
@@ -188,7 +187,6 @@ export const useUIStore = defineStore('ui', {
 
     // Canvas
     zoom: 1,
-    pan: { x: 0, y: 0 },
 
     // Selection
     selectedNodes: [],
@@ -384,26 +382,6 @@ export const useUIStore = defineStore('ui', {
 
     toggleHelp() {
       this.helpOpen = !this.helpOpen
-    },
-
-    setZoom(zoom: number) {
-      this.zoom = Math.max(0.1, Math.min(4, zoom))
-    },
-
-    zoomIn() {
-      this.setZoom(this.zoom * 1.2)
-    },
-
-    zoomOut() {
-      this.setZoom(this.zoom / 1.2)
-    },
-
-    resetZoom() {
-      this.zoom = 1
-    },
-
-    setPan(pan: { x: number; y: number }) {
-      this.pan = pan
     },
 
     selectNodes(nodeIds: string[]) {
