@@ -3,9 +3,10 @@
 import { computed, ref, useId, watch } from 'vue'
 import { Globe, Trash2 } from '@lucide/vue'
 import type { HttpConnectionConfig, HttpEndpointTemplate, HttpTemplateParameter } from '@/services/connections/types'
-import { headerRow, parameterRow, useHttpTemplateForm } from '@/composables/useHttpTemplateForm'
+import { parameterRow, useHttpTemplateForm } from '@/composables/useHttpTemplateForm'
 import ConfirmDialog from '@/components/modals/ConfirmDialog.vue'
 import DialogFrame from '@/components/modals/DialogFrame.vue'
+import HeadersField from './HeadersField.vue'
 import RowList from './RowList.vue'
 import TemplateTest from './TemplateTest.vue'
 
@@ -111,29 +112,10 @@ watch(() => props.open, () => {
         >
       </div>
 
-      <RowList
-        v-slot="{ row }"
+      <HeadersField
         v-model="form.headers"
         title="Headers"
-        what="header"
-        empty="No custom headers"
-        :make="headerRow"
-      >
-        <input
-          v-model="row.name"
-          type="text"
-          class="input input-sm name"
-          aria-label="Header name"
-          placeholder="Header name"
-        >
-        <input
-          v-model="row.value"
-          type="text"
-          class="input input-sm value"
-          aria-label="Header value"
-          placeholder="Value"
-        >
-      </RowList>
+      />
 
       <div
         v-if="form.method !== 'GET'"

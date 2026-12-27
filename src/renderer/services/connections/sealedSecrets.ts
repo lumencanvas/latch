@@ -5,8 +5,7 @@
  */
 import { scrubTextSecrets } from '@/utils/secretControls'
 import { getConnectionManager } from '.' // its entry, which knows the protocols (and so which fields are secret)
-import { secretsOf } from './exportSecrets'
-import { isEntries } from './redactSecrets'
+import { eachItem, isEntries, secretPlaces, valueAt, withValueAt } from './secretPlaces'
 import type { BaseConnectionConfig } from './types'
 
 interface SecretsApi {
@@ -18,10 +17,22 @@ const api = (): SecretsApi | undefined => (globalThis.window as { electronAPI?: 
 /** `without` is what's left of a text with its login taken out: what to go on with if it can't be opened. */
 interface Sealed { $sealed: string; without: string }
 const isSealed = (v: unknown): v is Sealed => isEntries(v) && typeof v.$sealed === 'string'
+interface SealedPlace { path: string[]; sealed: Sealed }
 
-type Fields = Record<string, unknown>
-/** One value, in a copy that can be written to. */
-interface Place { key: string; holder: Fields; name: string }
+function sealedPlaces(value: unknown, path: string[] = []): SealedPlace[] {
+  if (isSealed(value)) return [{ path, sealed: value }]
+  if (isEntries(value)) return Object.entries(value).flatMap(([key, v]) => sealedPlaces(v, [...path, key]))
+  const found: SealedPlace[] = []
+  eachItem(value, (item, key) => found.push(...sealedPlaces(item, [...path, key])))
+  return found
+}
+
+const textPlaces = (config: BaseConnectionConfig) =>
+  secretPlaces(config, getConnectionManager().getType(config.protocol)).filter(({ path }) => typeof valueAt(config, path) === 'string')
+
+/** Those this computer couldn't open (a profile from another one), by flow and connection: a save keeps them. */
+const unopened = new Map<string, SealedPlace[]>()
+const keyOf = (flowId: string, config: BaseConnectionConfig) => JSON.stringify([flowId, config.id]) // a copied flow's have the same ids
 
 /** The answers, or none of them: a save goes on without the key, as it does where there is none. */
 const answers = (asked: Promise<(string | null)[]>) => asked.catch((e: unknown) => {
@@ -29,71 +40,54 @@ const answers = (asked: Promise<(string | null)[]>) => asked.catch((e: unknown) 
   return [] as (string | null)[]
 })
 
-const secretsIn = (config: BaseConnectionConfig) => secretsOf(config, getConnectionManager().getType(config.protocol))
-
-const copy = (configs: readonly BaseConnectionConfig[]) => structuredClone(configs) as unknown as Fields[]
-const place = (config: Fields, holder: Fields, ...path: string[]): Place => ({ key: JSON.stringify([config.id, ...path]), holder, name: path.at(-1)! })
-
-/** Sealed values this computer couldn't open (a profile from another one), so that a save doesn't lose them. */
-const unopened = new Map<string, Sealed>()
-
-/** Copies of `configs` to store, each secret sealed where it can be. */
-export async function sealConnections(configs: BaseConnectionConfig[]): Promise<BaseConnectionConfig[]> {
+/** A flow's `configs` to store, each secret sealed where it can be. */
+export async function sealConnections(flowId: string, configs: BaseConnectionConfig[]): Promise<BaseConnectionConfig[]> {
   const secrets = api()
   if (!secrets) return configs
-  const out = copy(configs)
-  const places = out.flatMap((config) => {
-    const typed = config as unknown as BaseConnectionConfig
-    return secretsIn(typed).map(({ field, header, kind }) => ({
-      ...(header ? place(config, config[field] as Fields, field, header) : place(config, config, field)),
-      kind,
-    }))
-  })
-  const sealed = places.length ? await answers(secrets.seal(places.map((p) => String(p.holder[p.name])))) : []
-  places.forEach(({ holder, name, kind }, i) => {
-    const text = sealed[i]
-    if (text) holder[name] = { $sealed: text, without: kind === 'field' ? '' : scrubTextSecrets(String(holder[name])).text } satisfies Sealed
-  })
-  // One that couldn't be opened goes back as it was, unless something else was put there since.
-  for (const config of out) {
-    for (const [field, value] of Object.entries(config)) {
-      const at = isEntries(value) && !isSealed(value) ? Object.keys(value).map((name) => place(config, value, field, name)) : [place(config, config, field)]
-      for (const p of at) {
-        const kept = unopened.get(p.key)
-        if (kept && p.holder[p.name] === kept.without) p.holder[p.name] = kept
-      }
+  const places = configs.map(textPlaces)
+  const texts = places.flatMap((list, i) => list.map(({ path }) => valueAt(configs[i], path) as string))
+  const sealed = texts.length ? await answers(secrets.seal(texts)) : []
+  let next = 0
+  return configs.map((config, i) => {
+    let out = config
+    for (const { path, kind } of places[i]) {
+      const text = texts[next]
+      const $sealed = sealed[next++]
+      if ($sealed) out = withValueAt(out, path, { $sealed, without: kind === 'field' ? '' : scrubTextSecrets(text).text } satisfies Sealed)
     }
-  }
-  return out as unknown as BaseConnectionConfig[]
+    // One that couldn't be opened goes back as it was, unless something else was put there since.
+    for (const { path, sealed: kept } of unopened.get(keyOf(flowId, config)) ?? []) {
+      if (valueAt(out, path) === kept.without) out = withValueAt(out, path, kept)
+    }
+    return out
+  })
 }
 
 /** Whether stored connections still have a secret as it was typed: from before they were sealed. */
 export function hasUnsealed(stored: readonly BaseConnectionConfig[]): boolean {
-  return !!api() && stored.some((config) => secretsIn(config).some(({ field, header }) => {
-    const value = (config as unknown as Fields)[field]
-    return !isSealed(value) && !(header && isSealed((value as Fields)[header]))
-  }))
+  return !!api() && stored.some((config) => textPlaces(sealedPlaces(config).reduce((out, { path }) => withValueAt(out, path, ''), config)).length > 0)
 }
 
-/** Copies of stored connections with their secrets as they were typed. */
-export async function openConnections(configs: BaseConnectionConfig[]): Promise<BaseConnectionConfig[]> {
+/** A flow's stored connections with their secrets as they were typed. */
+export async function openConnections(flowId: string, configs: BaseConnectionConfig[]): Promise<BaseConnectionConfig[]> {
   const secrets = api()
   if (!secrets) return configs
-  const out = copy(configs)
-  const places = out.flatMap((config) => Object.entries(config).flatMap(([field, value]): Place[] => {
-    if (isSealed(value)) return [place(config, config, field)]
-    return isEntries(value) ? Object.keys(value).filter((name) => isSealed(value[name])).map((name) => place(config, value, field, name)) : []
-  }))
-  if (!places.length) return configs
-  const opened = await answers(secrets.open(places.map((p) => (p.holder[p.name] as Sealed).$sealed)))
-  places.forEach(({ key, holder, name }, i) => {
-    const sealed = holder[name] as Sealed
-    if (typeof opened[i] === 'string') unopened.delete(key)
-    else {
-      unopened.set(key, sealed)
-      console.warn(`[Connections] A saved secret can't be opened on this computer: ${key}. Type it again.`)
-    }
-    holder[name] = opened[i] ?? sealed.without
+  const places = configs.map((config) => sealedPlaces(config))
+  const all = places.flat()
+  if (!all.length) return configs
+  const opened = await answers(secrets.open(all.map((p) => p.sealed.$sealed)))
+  let next = 0
+  return configs.map((config, i) => {
+    const failed: SealedPlace[] = []
+    const out = places[i].reduce((o, place) => {
+      const text = opened[next++]
+      if (typeof text !== 'string') failed.push(place)
+      return withValueAt(o, place.path, text ?? place.sealed.without)
+    }, config)
+    if (failed.length) {
+      unopened.set(keyOf(flowId, config), failed)
+      console.warn(`[Connections] “${config.name}” has secrets this computer can't open. Type them again: ${failed.map((p) => p.path.at(-1)).join(', ')}`)
+    } else unopened.delete(keyOf(flowId, config))
+    return out
   })
-  return out as unknown as BaseConnectionConfig[]
 }

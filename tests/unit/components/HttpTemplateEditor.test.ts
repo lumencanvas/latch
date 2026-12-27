@@ -56,7 +56,7 @@ describe('the form', () => {
     await type(fields('Get User, Create Order...')[0], ' Make ')
     await type(fields('/users/{{userId}}')[0], '/things/{{kind}}')
     for (const what of ['Add header', 'Add parameter', 'Add parameter']) await press(what)
-    await type(fields('Header name')[0], 'X-Kind')
+    await type(fields('Authorization')[0], 'X-Kind')
     await type(fields('Value')[0], '{{kind}}')
     await type(fields('name').at(-1)!, 'kind')
     await type(fields('default').at(-1)!, 'small')
@@ -181,7 +181,7 @@ describe('the dialog', () => {
   it('keeps the focus when a row comes or goes', async () => {
     await openEditor('Get user')
     await press('Add header')
-    expect(document.activeElement).toBe(fields('Header name')[0])
+    expect(document.activeElement).toBe(fields('Authorization')[0])
     await press('Remove header 1')
     expect(document.activeElement).toBe(button('Add header'))
     await press('Remove parameter id')

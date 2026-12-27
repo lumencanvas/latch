@@ -31,6 +31,16 @@ describe('testing a template', () => {
     expect(connection().templates).toBeUndefined() // nothing is saved by trying it
   })
 
+  it("sends a template's saved header, which is hidden from the editor too", async () => {
+    getConnectionManager().updateConnection('api', { templates: [{ id: 't', name: 'User', method: 'GET', path: '/me', headers: { 'X-Two': 'b' } }] } as never)
+    form.load(connection().templates![0])
+    expect(form.form.headers['X-Two']).not.toBe('b')
+    await form.test(connection())
+    expect(fetched.mock.calls.at(-1)![1].headers).toEqual({ 'X-Key': 'k', 'X-Two': 'b' })
+    getConnectionManager().updateConnection('api', { templates: [form.toTemplate()] } as never)
+    expect(getConnectionManager().exportConnections()[0]).toMatchObject({ templates: [{ headers: { 'X-Two': 'b' } }] })
+  })
+
   it('says what went wrong, and drops an answer that comes too late', async () => {
     await form.test(connection())
     expect(form.result.value).toMatchObject({ error: expect.stringContaining('id') })

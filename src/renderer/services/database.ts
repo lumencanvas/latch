@@ -141,7 +141,17 @@ export const db = new LatchDatabase()
 
 /** A stored flow with its connections' secrets as they were typed (desktop: sealedSecrets.ts). */
 async function opened(flow: PersistedFlow): Promise<PersistedFlow> {
-  return flow.connections ? { ...flow, connections: await openConnections(flow.connections) } : flow
+  return flow.connections ? { ...flow, connections: await openConnections(flow.id, flow.connections) } : flow
+}
+
+/** Seals a stored flow's secrets from before they were sealed. Flows load all the same if it can't. */
+async function sealStored({ id, connections }: PersistedFlow): Promise<void> {
+  if (!connections || !hasUnsealed(connections)) return
+  try {
+    await db.flows.update(id, { connections: await sealConnections(id, connections) })
+  } catch (e) {
+    console.warn('[Database] Stored secrets could not be sealed:', e)
+  }
 }
 
 /**
@@ -153,9 +163,7 @@ export const flowStorage = {
    */
   async getAll(): Promise<PersistedFlow[]> {
     const stored = await db.flows.toArray()
-    for (const { id, connections } of stored) {
-      if (connections && hasUnsealed(connections)) await db.flows.update(id, { connections: await sealConnections(connections) })
-    }
+    for (const flow of stored) await sealStored(flow)
     return Promise.all(stored.map(opened))
   },
 
@@ -171,7 +179,7 @@ export const flowStorage = {
    * Save a flow (create or update)
    */
   async save(flow: PersistedFlow): Promise<void> {
-    await db.flows.put(flow.connections ? { ...flow, connections: await sealConnections(flow.connections) } : flow)
+    await db.flows.put(flow.connections ? { ...flow, connections: await sealConnections(flow.id, flow.connections) } : flow)
   },
 
   /**

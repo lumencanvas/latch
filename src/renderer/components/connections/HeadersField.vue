@@ -1,10 +1,11 @@
 <script setup lang="ts">
 /**
- * A connection's own headers. A saved one that can be a key shows only its name (redactSecrets.ts),
+ * Headers to send, a connection's own or a template's. A saved one that can be a key shows only its name (redactSecrets.ts),
  * and keeps its value until another is typed or it gets another name.
  */
 import { ref, watch } from 'vue'
-import { isSecretHeader, REDACTED_SECRET } from '@/services/connections/redactSecrets'
+import { REDACTED_SECRET } from '@/services/connections/redactSecrets'
+import { isSecretHeader } from '@/services/connections/secretPlaces'
 import RowList from './RowList.vue'
 
 interface Row { key: number; name: string; value: string }
@@ -54,7 +55,7 @@ function rename(r: Row, name: string): void {
         @input="rename(header, ($event.target as HTMLInputElement).value)"
       >
       <input
-        :type="isSecretHeader(header.name) ? 'password' : 'text'"
+        :type="isSecretHeader(header.name, header.value || '?') ? 'password' : 'text'"
         class="input input-sm value"
         :aria-label="`Value of ${header.name || 'the header'}`"
         :placeholder="isKept(header) ? 'Saved. Type here to replace it' : 'Value'"

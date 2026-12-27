@@ -7,7 +7,6 @@ import { getConnectionManager } from '@/services/connections'
 import type { HttpAdapterImpl } from '@/services/connections/adapters/HttpAdapter'
 import type { HttpConnectionConfig, HttpEndpointTemplate, HttpTemplateParameter } from '@/services/connections/types'
 
-export interface HeaderRow { key: number; name: string; value: string }
 export interface ParameterRow {
   key: number
   name: string
@@ -22,7 +21,6 @@ export interface ParameterRow {
 export type TestResult = { body: unknown } | { error: string }
 
 let nextKey = 0
-export const headerRow = (name = '', value = ''): HeaderRow => ({ key: nextKey++, name, value })
 export const parameterRow = (saved?: HttpTemplateParameter): ParameterRow => ({
   key: nextKey++, name: saved?.name ?? '', type: saved?.type ?? 'string', required: saved?.required ?? false, own: asText(saved?.default), trial: '', saved,
 })
@@ -50,7 +48,7 @@ function toParameter({ name, type, required, own, saved }: ParameterRow): HttpTe
 export function useHttpTemplateForm() {
   const form = reactive({
     id: '', name: '', method: 'GET' as HttpEndpointTemplate['method'], path: '', description: '', bodyTemplate: '',
-    headers: [] as HeaderRow[], parameters: [] as ParameterRow[],
+    headers: {} as Record<string, string>, parameters: [] as ParameterRow[],
   })
   const testing = ref(false)
   const result = ref<TestResult | null>(null)
@@ -73,13 +71,12 @@ export function useHttpTemplateForm() {
       path: template?.path ?? '',
       description: template?.description ?? '',
       bodyTemplate: template?.bodyTemplate ?? '',
-      headers: Object.entries(template?.headers ?? {}).map(([name, value]) => headerRow(name, value)),
+      headers: { ...template?.headers },
       parameters: (template?.parameters ?? []).map(parameterRow),
     })
   }
 
   function toTemplate(): HttpEndpointTemplate {
-    const headers = form.headers.filter((h) => h.name.trim()).map((h) => [h.name.trim(), h.value])
     const parameters = form.parameters.filter((p) => p.name.trim()).map(toParameter)
     const bodyTemplate = form.bodyTemplate.trim()
     const description = form.description.trim()
@@ -88,7 +85,7 @@ export function useHttpTemplateForm() {
       name: form.name.trim() || 'Untitled Template',
       method: form.method,
       path: form.path,
-      ...(headers.length ? { headers: Object.fromEntries(headers) } : {}),
+      ...(Object.keys(form.headers).length ? { headers: { ...form.headers } } : {}),
       ...(bodyTemplate ? { bodyTemplate } : {}),
       ...(parameters.length ? { parameters } : {}),
       ...(description ? { description } : {}),
