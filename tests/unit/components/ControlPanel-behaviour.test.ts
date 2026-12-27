@@ -32,6 +32,10 @@ vi.mock('@/services/output/surface', () => ({
 vi.mock('@/services/input/pointer', () => ({ attachPointerSurface: h.attach }))
 
 import ControlPanelView from '@/views/ControlPanelView.vue'
+// The panel loads these when first needed. Compiled here, so the waits below aren't for that.
+import '@/components/controls/NodeView.vue'
+import '@/components/controlPanel/MappedBadge.vue'
+import '@/components/controlPanel/MapLayer.vue'
 import { __setMidiAccessForTest } from '@/services/midi/midi'
 import { registerPanelNodes } from '../../helpers/panelNodes'
 

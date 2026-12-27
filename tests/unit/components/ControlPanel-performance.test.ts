@@ -6,6 +6,8 @@ import { useNodesStore, type NodeDefinition } from '@/stores/nodes'
 import { useUIStore } from '@/stores/ui'
 import { useRuntimeStore } from '@/stores/runtime'
 import ControlPanelView from '@/views/ControlPanelView.vue'
+// The panel loads this when a tile first needs it. Compiled here, so the wait below isn't for that.
+import '@/components/controls/NodeView.vue'
 
 /**
  * E4 (b): a node that declares `performance` shows in the Control Panel without being on the
