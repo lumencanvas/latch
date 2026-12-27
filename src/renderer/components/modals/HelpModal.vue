@@ -3,10 +3,10 @@ import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { HelpCircle, MousePointerClick, Cable, Play, ExternalLink, Scale } from '@lucide/vue'
 import { useUIStore } from '@/stores/ui'
+import { isMac } from '@/utils/platform'
 import DialogFrame from '@/components/modals/DialogFrame.vue'
 
 const uiStore = useUIStore()
-
 
 function close() {
   uiStore.closeHelp()
@@ -21,8 +21,7 @@ function openLicences() {
 }
 
 // Show the platform-correct modifier glyph so the cheat sheet matches the real bindings.
-const isMac = typeof navigator !== 'undefined' && navigator.platform.toUpperCase().indexOf('MAC') >= 0
-const mod = isMac ? '⌘' : 'Ctrl'
+const mod = isMac() ? '⌘' : 'Ctrl'
 
 const quickstart = [
   { icon: MousePointerClick, title: 'Add a node', text: 'Drag one from the sidebar, or open the node library (the Boxes icon in the header) and pick.' },
@@ -35,6 +34,7 @@ const groups = computed(() => [
   {
     title: 'Editing',
     rows: [
+      { keys: [mod, 'S'], label: 'Save all flows (they save by themselves too)' },
       { keys: [mod, 'Z'], label: 'Undo' },
       { keys: [mod, 'Shift', 'Z'], label: 'Redo' },
       { keys: [mod, 'A'], label: 'Select all' },

@@ -6,6 +6,7 @@ import { useFlowLibrary, looksLikeFlowText } from '@/composables/useFlowLibrary'
 import { atPointer, underButton, type MenuPlace } from '@/components/menus/menu'
 import DialogFrame from '@/components/modals/DialogFrame.vue'
 import FlowMenu from './FlowMenu.vue'
+import { plural } from '@/utils/plural'
 
 /**
  * The flow library: every saved flow, open as a tab or not. Open one with a click; share one with
@@ -38,7 +39,6 @@ function ago(d: Date | string): string {
   if (s < 86400 * 30) return `${Math.floor(s / 86400)}d ago`
   return new Date(d).toLocaleDateString()
 }
-const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
 
 const menu = ref<{ id: string; at: MenuPlace } | null>(null)
 function toggleMenu(id: string, e: MouseEvent): void {

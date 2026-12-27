@@ -6,9 +6,10 @@
  * no library (8′e): this page never installs WebMCP tools or loads saved flows, and its storage is
  * the flow's own.
  */
-import { computed, onUnmounted, provide, ref } from 'vue'
+import { computed, onUnmounted, ref } from 'vue'
 import { Play } from '@lucide/vue'
 import { initializeNodeRegistry } from '@/registry'
+import { provideExecutionControls } from '@/composables/useExecutionControls'
 import { useExecutionEngine } from '@/composables/useExecutionEngine'
 import { usePresetsStore } from '@/stores/presets'
 import { useBindingsStore } from '@/stores/bindings'
@@ -24,13 +25,7 @@ const props = defineProps<{ json: string }>()
 initializeNodeRegistry()
 usePresetsStore().connect()
 const engine = useExecutionEngine()
-provide('executionControls', {
-  start: engine.start,
-  stop: engine.stop,
-  pause: engine.pause,
-  resume: engine.resume,
-  toggle: engine.toggle,
-})
+provideExecutionControls(engine)
 
 const problem = ref('')
 let flow: PlayerFlow | null = null

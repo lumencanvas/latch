@@ -132,11 +132,11 @@ const isElectron = computed(() => {
 
     <div class="status-right">
       <span class="status-item">
-        <span class="status-value">{{ nodeCount }}</span> nodes
+        <span class="status-value">{{ nodeCount }}</span> {{ nodeCount === 1 ? 'node' : 'nodes' }}
       </span>
 
       <span class="status-item">
-        <span class="status-value">{{ edgeCount }}</span> connections
+        <span class="status-value">{{ edgeCount }}</span> {{ edgeCount === 1 ? 'connection' : 'connections' }}
       </span>
 
       <span class="status-item">

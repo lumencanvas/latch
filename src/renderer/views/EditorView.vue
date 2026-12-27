@@ -16,6 +16,7 @@ import { useUIStore } from '@/stores/ui'
 import { useNodesStore } from '@/stores/nodes'
 import { nodeTypes } from '@/registry'
 import { nodeTypeColor } from '@/utils/nodeColor'
+import { plural } from '@/utils/plural'
 import AnimatedEdge from '@/components/edges/AnimatedEdge.vue'
 import CanvasControls from '@/components/canvas/CanvasControls.vue'
 import CanvasMessage from '@/components/canvas/CanvasMessage.vue'
@@ -155,7 +156,7 @@ onUnmounted(() => {
     role="application"
     tabindex="0"
     aria-roledescription="node canvas"
-    :aria-label="`Node canvas, ${flowsStore.activeNodes.length} nodes`"
+    :aria-label="`Node canvas, ${plural(flowsStore.activeNodes.length, 'node')}`"
     :aria-valuetext="canvasAnnounce"
     @focus="onCanvasFocus"
     @blur="onCanvasBlur"
@@ -220,8 +221,8 @@ onUnmounted(() => {
         class="canvas-panel"
       >
         <div class="panel-info">
-          <span>{{ flowsStore.activeNodes.length }} nodes</span>
-          <span>{{ flowsStore.activeEdges.length }} connections</span>
+          <span>{{ plural(flowsStore.activeNodes.length, 'node') }}</span>
+          <span>{{ plural(flowsStore.activeEdges.length, 'connection') }}</span>
         </div>
       </Panel>
     </VueFlow>

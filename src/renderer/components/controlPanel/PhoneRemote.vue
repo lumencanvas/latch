@@ -3,16 +3,17 @@
  * Phone Remote's button on the Control Panel's bar, and its dialog: turn it on, scan the code, say
  * which phones may play. It stays on when the dialog closes (stores/remote).
  */
-import { computed, inject, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { Check, Copy, Smartphone } from '@lucide/vue'
 import DialogFrame from '@/components/modals/DialogFrame.vue'
+import { useExecutionControls } from '@/composables/useExecutionControls'
 import { useRemoteStore } from '@/stores/remote'
 import { qrCode } from '@/utils/qrCode'
 import PanelButton from './PanelButton.vue'
 import type { RemotePhone } from '@/services/remote/host'
 
 const remote = useRemoteStore()
-const execution = inject<{ start: () => unknown; stop: () => void }>('executionControls')
+const execution = useExecutionControls()
 
 const close = () => { remote.dialog = false }
 

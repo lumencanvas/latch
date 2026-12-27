@@ -5,8 +5,8 @@
  */
 import { useFlowsStore } from '@/stores/flows'
 import { useFlowHistory } from '@/composables/useFlowHistory'
+import { plural } from '@/utils/plural'
 
-const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
 
 export function useGraphEdits() {
   const flows = useFlowsStore()

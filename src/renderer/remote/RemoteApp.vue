@@ -4,7 +4,8 @@
  * `mirror.ts` keeps, and the few screens around it. It never opens this browser's library: a phone
  * is a visitor's as often as not.
  */
-import { computed, onMounted, onUnmounted, provide, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { provideExecutionControls } from '@/composables/useExecutionControls'
 import ControlPanelView from '@/views/ControlPanelView.vue'
 import { RemoteClient, type PhoneState } from '@/services/remote/phone'
 import { openRelay } from '@/services/remote/relay'
@@ -36,7 +37,7 @@ const client: RemoteClient = new RemoteClient({
     set: (t) => sessionStorage.setItem(TOKEN, t),
   },
 })
-provide('executionControls', {
+provideExecutionControls({
   start: () => client.put(null, { t: 'play', on: true }),
   stop: () => client.put(null, { t: 'play', on: false }),
 })

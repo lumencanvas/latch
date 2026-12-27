@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, provide, watch } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { PanelLeft, PanelRight } from '@lucide/vue'
 import { useUIStore } from './stores/ui'
@@ -30,7 +30,9 @@ import LoadingScreen from './components/branding/LoadingScreen.vue'
 import NotificationToasts from './components/layout/NotificationToasts.vue'
 import ControlBindMenu from './components/controls/ControlBindMenu.vue'
 import PhoneAsks from './components/controlPanel/PhoneAsks.vue'
+import { provideExecutionControls } from './composables/useExecutionControls'
 import { usePersistence } from './composables/usePersistence'
+import { useSaveAll } from './composables/useSaveAll'
 import { onAppChunkFailure } from './services/appUpdate'
 import { watchDesktopUpdates, type UpdateWatch } from './services/desktopUpdates'
 import { watchKiosk } from './services/kiosk'
@@ -58,6 +60,7 @@ watch(() => flowsStore.subflowPortsSignature, () => {
   if (pruned) uiStore.notify(`${pruned} wire${pruned > 1 ? 's' : ''} to a subflow port that no longer exists ${pruned > 1 ? 'were' : 'was'} removed.`, 'warning')
 }, { immediate: true })
 const { initialize, isLoading, saveDirtyFlows } = usePersistence()
+const { onKeydown: onSaveKey } = useSaveAll()
 
 // Guard against losing unsaved edits on reload/close/crash. Autosave is debounced
 // 2s, so recent edits may not have reached IndexedDB yet. Fire a best-effort flush
@@ -87,14 +90,7 @@ let stopKiosk: (() => void) | null = null
 const executionEngine = useExecutionEngine()
 
 // Provide execution controls to all child components
-const executionControls = {
-  start: executionEngine.start,
-  stop: executionEngine.stop,
-  pause: executionEngine.pause,
-  resume: executionEngine.resume,
-  toggle: executionEngine.toggle,
-}
-provide('executionControls', executionControls)
+provideExecutionControls(executionEngine)
 
 // Someone playing from a phone isn't looking at this window: hidden, it plays on while they're in.
 const remote = useRemoteStore()
@@ -109,7 +105,7 @@ onUnmounted(() => releaseForPhones?.())
 initializeNodeRegistry()
 
 // AI agent tools (WebMCP), on every route: registered only while the person has agent access on.
-const uninstallAgentTools = installAgentTools({ execution: executionControls })
+const uninstallAgentTools = installAgentTools({ execution: executionEngine })
 onUnmounted(uninstallAgentTools)
 
 // A node to add or an example to open, asked for from the Control Panel: only the editor can.
@@ -152,6 +148,7 @@ onMounted(async () => {
   }
 
   window.addEventListener('beforeunload', handleBeforeUnload)
+  window.addEventListener('keydown', onSaveKey)
 
   // LATCH was deployed while this tab was open: parts it hasn't loaded yet are gone. Say so, with
   // Reload; never reload by itself, since the tab may hold work.
@@ -226,6 +223,7 @@ onMounted(async () => {
 onUnmounted(() => {
   breakpointMql?.removeEventListener('change', onBreakpointChange)
   window.removeEventListener('beforeunload', handleBeforeUnload)
+  window.removeEventListener('keydown', onSaveKey)
   stopWatchingUpdates?.()
   desktopUpdates?.stop()
   stopWatchingPerform?.()

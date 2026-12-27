@@ -70,6 +70,7 @@ On Windows and Linux, ⌘ is Ctrl. The **?** button in the header has this list 
 
 | Keys | |
 |---|---|
+| ⌘S | Save every flow now (they save by themselves too) |
 | ⌘Z, ⌘⇧Z | Undo, redo |
 | ⌘C, ⌘X, ⌘V, ⌘D | Copy, cut, paste, duplicate |
 | ⌘A | Select all |

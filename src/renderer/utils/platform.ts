@@ -292,3 +292,10 @@ export function resolveNodeRequirement(requirement: NodeRequirement): Capability
   if (spec.satisfiedBy.some((cap) => caps[cap])) return { available: true }
   return { available: false, reason: spec.reason, suggestion: spec.suggestion }
 }
+
+/** A Mac's keyboard: ⌘ where others have Ctrl. */
+export const isMac = (): boolean => typeof navigator !== 'undefined' && /mac/i.test(navigator.platform)
+
+/** A shortcut as its keys are marked here: ⇧⌘Z, or Ctrl+Shift+Z. */
+export const shortcut = (key: string, { shift = false } = {}): string =>
+  isMac() ? `${shift ? '⇧' : ''}⌘${key}` : `Ctrl+${shift ? 'Shift+' : ''}${key}`

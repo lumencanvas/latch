@@ -357,10 +357,10 @@ export function usePersistence() {
    * own copy of every flow: writing them all brought back flows deleted in the other tab and could
    * overwrite its newer edits. Imports mark their flows dirty, so they are written here.
    */
-  async function saveChangedFlows(): Promise<void> {
+  async function saveChangedFlows(): Promise<boolean> {
     isSaving.value = true
     try {
-      await saveDirtyFlows()
+      return await saveDirtyFlows()
     } finally {
       isSaving.value = false
     }

@@ -1,13 +1,13 @@
 <script setup lang="ts">
 /** Play, Stop and the frame rate under a panel with no app header over it: the player's, a phone's, perform mode's. */
-import { inject } from 'vue'
+import { useExecutionControls } from '@/composables/useExecutionControls'
 import { useRuntimeStore } from '@/stores/runtime'
 
 defineProps<{ count: number; reflowed: boolean }>()
 
 const runtime = useRuntimeStore()
 // Play has to start the engine (App.vue gives this), not just say it's running: that showed LIVE at 0 fps.
-const execution = inject<{ start: () => unknown; stop: () => void } | null>('executionControls', null)
+const execution = useExecutionControls()
 function play(): void {
   if (execution) void execution.start()
   else runtime.start()
