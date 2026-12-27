@@ -1,14 +1,15 @@
 import { app, type WebContents } from 'electron'
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { lastPicked, rememberedDevices } from './devices'
 import { handleTrusted } from './security'
+import { removeShow, showRequest, writeShow, type ShowFolders } from './show'
 
 /**
  * Play natively: a flow played by `latch`, the program without the editor (`native/`), in its own
- * window. The page hands over the flow and its connections; this writes them as a show (a folder,
- * `native/crates/latch-cli/src/show.rs`), starts `latch play` on it and tells the page how it goes.
+ * window. The page hands over the flow and its connections; this writes them as a show (show.ts),
+ * starts `latch play` on it and tells the page how it goes.
  *
  * - `latch` is a process of its own: a driver that takes it down leaves the editor standing.
  * - They talk over its pipes: what happens comes on its stdout (`events.rs`), `stop` goes in on its
@@ -19,15 +20,6 @@ import { handleTrusted } from './security'
  * - A connection's keys are in the show's `connections.json`: this user alone can read it, and it's
  *   removed when the show ends (or at the next launch, if the app went down first).
  */
-
-export interface PlayRequest {
-  flowId: string
-  name: string
-  /** The flow file (`exportFlowJson`), its subflows in it. */
-  flow: string
-  /** Its connections (`exportConnections`), as JSON. */
-  connections: string
-}
 
 export interface PlayerState {
   /** This app has a `latch` to play with. */
@@ -53,15 +45,10 @@ export interface KioskShow {
 
 /** How long it has to end after `stop` before it's killed: its hardware is switched off meanwhile. */
 export const STOP_MS = 5_000
-/** A flow with its media inline is a few MB; more than this isn't a flow. */
-const MAX_BYTES = 256 * 1024 * 1024
 
-interface Deps {
+interface Deps extends ShowFolders {
   /** The window told how it goes (the editor). */
   target: () => WebContents | null
-  /** The asset library's folder, and the custom nodes'. */
-  assets: () => string
-  nodes: () => string
 }
 
 let deps: Deps | null = null
@@ -89,35 +76,14 @@ function publish(patch: Partial<typeof state>): void {
 
 const showFolder = () => join(app.getPath('userData'), 'player')
 
-function removeShow(): void {
-  rmSync(showFolder(), { recursive: true, force: true })
-}
-
-/** The show's folder, written: the flow, its connections, and where the rest is. */
-function writeShow(request: PlayRequest, assets: string, nodes: string, kiosk?: KioskShow): string {
-  const folder = showFolder()
-  removeShow()
-  mkdirSync(folder, { recursive: true, mode: 0o700 })
-  const write = (name: string, text: string) => writeFileSync(join(folder, name), text, { mode: 0o600 })
-  write('flow.latch', request.flow)
-  write('connections.json', request.connections)
-  // Folders not made yet (nothing uploaded, no custom node) are left out: `latch` wants the ones named.
-  const present = Object.entries({ assets, nodes }).filter(([, path]) => existsSync(path))
-  write('show.json', JSON.stringify({
-    ...Object.fromEntries(present),
+/** What this computer plays it with, by a show's settings. */
+function settings(kiosk?: KioskShow): Record<string, unknown> {
+  return {
     // Only a kiosk opens a device again unasked (devices.ts).
     ...(kiosk ? rememberedDevices() : {}),
     ...lastPicked(),
     ...(kiosk ? { kiosk: true, display: `${kiosk.display.x},${kiosk.display.y}` } : {}),
-  }))
-  return folder
-}
-
-function playRequest(raw: unknown): PlayRequest | null {
-  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
-  const text = (v: unknown, most: number): v is string => typeof v === 'string' && v.length > 0 && v.length <= most
-  if (!text(r.flowId, 128) || !text(r.flow, MAX_BYTES) || !text(r.connections, MAX_BYTES)) return null
-  return { flowId: r.flowId, name: typeof r.name === 'string' ? r.name.slice(0, 200) : '', flow: r.flow, connections: r.connections }
+  }
 }
 
 /** One event from `latch play` (`events.rs`), kept; says which it was. */
@@ -150,7 +116,7 @@ function eachLine(stream: NodeJS.ReadableStream, take: (line: string) => void): 
 }
 
 export async function play(raw: unknown, kiosk?: KioskShow): Promise<PlayerState> {
-  const request = playRequest(raw)
+  const request = showRequest(raw)
   const path = playerPath()
   if (!deps || !request || !path) {
     const failed = path ? "That flow can't be played." : 'This LATCH came without its native player.'
@@ -162,9 +128,10 @@ export async function play(raw: unknown, kiosk?: KioskShow): Promise<PlayerState
   while (playing) await stop()
   let child: ChildProcessWithoutNullStreams
   try {
-    child = spawn(path, ['play', writeShow(request, deps.assets(), deps.nodes(), kiosk)], { stdio: 'pipe' })
+    writeShow(showFolder(), request, deps, settings(kiosk))
+    child = spawn(path, ['play', showFolder()], { stdio: 'pipe' })
   } catch (e) {
-    removeShow()
+    removeShow(showFolder())
     const failed = e instanceof Error ? e.message : String(e)
     publish({ failed })
     kiosk?.onEnd(failed)
@@ -188,7 +155,7 @@ export async function play(raw: unknown, kiosk?: KioskShow): Promise<PlayerState
   const ended = (why: string | null) => {
     if (playing !== child) return
     playing = null
-    removeShow()
+    removeShow(showFolder())
     // A kiosk says it itself, once it stops trying.
     publish({ flowId: null, fps: null, failed: kiosk ? null : why })
     kiosk?.onEnd(why)
@@ -223,7 +190,7 @@ export const isPlaying = (): boolean => playing !== null
 
 export function registerPlayerIpc(d: Deps): void {
   deps = d
-  removeShow()
+  removeShow(showFolder())
   handleTrusted('player:get', () => playerState())
   handleTrusted('player:play', (_event, request: unknown) => play(request))
   handleTrusted('player:stop', async () => {
@@ -233,6 +200,6 @@ export function registerPlayerIpc(d: Deps): void {
   // Quitting: told to stop, it ends by itself (and would anyway, with nobody reading it).
   app.on('will-quit', () => {
     playing?.stdin.write('stop\n')
-    removeShow()
+    removeShow(showFolder())
   })
 }

@@ -16,9 +16,9 @@
 //! [`latch_core::window_host::WindowHost`] as the browser would deliver them.
 //!
 //! Known differences from the app: windows named open at the start, not on a click; screens are
-//! placed by their whole area, not the part free of menu bars; no "press F" hint; Keep Screen
-//! Awake isn't held yet; a press before the mouse first moves in a window isn't heard (winit
-//! doesn't say where the mouse is until it moves); a pen is a mouse (winit has no pens).
+//! placed by their whole area, not the part free of menu bars; no "press F" hint; a press before the
+//! mouse first moves in a window isn't heard (winit doesn't say where the mouse is until it moves);
+//! a pen is a mouse (winit has no pens).
 //!
 //! Who knows what: this module turns winit's events into the host's state and places windows;
 //! the host's state ([`latch_core::window_host`]) is what the flow reads, through `LiveNet`; the
@@ -30,6 +30,7 @@ use latch_core::flow::Flow;
 use latch_core::input::KeyEvent;
 use latch_core::window_host::{MAIN_OUTPUT_AREA, OUTPUT_WINDOW_AREA, SharedWindowHost, TouchPhase, WindowHost};
 use latch_gfx::gpu::{Renderer, WindowSlot, WindowState};
+use latch_net::awake::Awake;
 use latch_value::Value;
 use std::process::ExitCode;
 use std::sync::{Arc, Mutex};
@@ -49,7 +50,7 @@ enum Want {
     Main(String),
     /// An Output Window, opened as its controls say (`open` in its node file), or a further Main
     /// Output popped out (`openOutputWindow(id)`: in a window, here).
-    Popup { id: String, other_screen: bool, fullscreen: bool },
+    Popup { id: String, other_screen: bool, fullscreen: bool, awake: bool },
 }
 
 impl Want {
@@ -77,13 +78,14 @@ fn wanted(flow: &Flow, named: &[String]) -> Result<Vec<Want>, String> {
         .map(|id| match flow.nodes.iter().find(|n| &n.id == id) {
             Some(n) if n.ty == "main-output" && !std::mem::replace(&mut page, true) => Ok(Want::Main(id.clone())),
             Some(n) if n.ty == "main-output" => {
-                Ok(Want::Popup { id: id.clone(), other_screen: false, fullscreen: false })
+                Ok(Want::Popup { id: id.clone(), other_screen: false, fullscreen: false, awake: false })
             }
             Some(n) if n.ty == "output-window" => Ok(Want::Popup {
                 id: id.clone(),
                 // `controls.display === 'other'`, `controls.fullscreen !== false`.
                 other_screen: matches!(n.controls.get("display"), Some(Value::Str(s)) if s.as_str() == "other"),
                 fullscreen: !matches!(n.controls.get("fullscreen"), Some(Value::Bool(false))),
+                awake: !matches!(n.controls.get("keepAwake"), Some(Value::Bool(false))),
             }),
             Some(n) => Err(format!("--window: {id} is a {}, not a Main Output or an Output Window", n.ty)),
             None => Err(format!("--window: no node {id} in the flow")),
@@ -160,6 +162,9 @@ struct Shown {
     moved: Instant,
     idle: bool,
     clicks: Clicks,
+    /// The display, held awake while the window is open: a kiosk's, and an Output Window's Keep
+    /// Screen Awake. (Main Output's is its node's.)
+    _awake: Option<Awake>,
 }
 
 /// Left clicks in a row (`MouseEvent.detail`), with the last press's time and place.
@@ -265,7 +270,7 @@ impl App<'_> {
                     None => attrs,
                 }
             }
-            Want::Popup { id, other_screen, fullscreen } => {
+            Want::Popup { id, other_screen, fullscreen, .. } => {
                 let here = self.here(event_loop);
                 // Another screen: the first that isn't the editor's (`screens.others[0]`).
                 let other = if *other_screen {
@@ -335,6 +340,7 @@ impl ApplicationHandler for App<'_> {
                 kiosk::fill(&window);
             }
             let pinned = self.args.kiosk || matches!(want, Want::Popup { fullscreen: true, .. });
+            let awake = self.args.kiosk || matches!(want, Want::Popup { awake: true, .. });
             self.shown.push(Shown {
                 window,
                 want,
@@ -344,6 +350,7 @@ impl ApplicationHandler for App<'_> {
                 moved: Instant::now(),
                 idle: false,
                 clicks: Clicks::default(),
+                _awake: awake.then(Awake::hold),
             });
         }
         match prepare(self.flow, self.subflows, self.args, Some(Box::new(renderer)), Some(self.host.clone())) {
@@ -597,7 +604,11 @@ mod tests {
                 node(
                     "ow2",
                     "output-window",
-                    &[("display", Value::Str("other".into())), ("fullscreen", Value::Bool(false))],
+                    &[
+                        ("display", Value::Str("other".into())),
+                        ("fullscreen", Value::Bool(false)),
+                        ("keepAwake", Value::Bool(false)),
+                    ],
                 ),
                 node("mo", "main-output", &[]),
                 node("mo2", "main-output", &[]),
@@ -613,17 +624,18 @@ mod tests {
         assert_eq!(
             wanted(&flow, &names(&["ow", "ow2", "mo"])),
             Ok(vec![
-                Want::Popup { id: "ow".into(), other_screen: false, fullscreen: true },
-                Want::Popup { id: "ow2".into(), other_screen: true, fullscreen: false },
+                Want::Popup { id: "ow".into(), other_screen: false, fullscreen: true, awake: true },
+                Want::Popup { id: "ow2".into(), other_screen: true, fullscreen: false, awake: false },
                 Want::Main("mo".into()),
             ])
         );
         // One Main Output is the page; another pops out, in a window.
         assert_eq!(
             wanted(&flow, &names(&["mo2", "mo"])),
-            Ok(
-                vec![Want::Main("mo2".into()), Want::Popup { id: "mo".into(), other_screen: false, fullscreen: false },]
-            )
+            Ok(vec![
+                Want::Main("mo2".into()),
+                Want::Popup { id: "mo".into(), other_screen: false, fullscreen: false, awake: false },
+            ])
         );
         assert!(wanted(&flow, &names(&["sh"])).unwrap_err().contains("is a shader"));
         assert!(wanted(&flow, &names(&["nope"])).unwrap_err().contains("no node nope"));

@@ -21,7 +21,7 @@ use latch_value::number::to_number;
 use std::collections::HashMap;
 use std::io::Read;
 use std::path::PathBuf;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::{Receiver, SyncSender, TryRecvError, channel, sync_channel};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -147,7 +147,7 @@ impl Speaker {
             none(&self.state);
             return;
         };
-        let mut cmd = Command::new(binary);
+        let mut cmd = latch_cache::command(binary);
         cmd.args(["-nostdin", "-hide_banner", "-loglevel", "error"]);
         if at > 0.0 {
             cmd.args(["-ss", &format!("{at:.6}")]);
@@ -225,7 +225,7 @@ struct Decoder {
 impl Decoder {
     fn start(input: &Input, from: f64, meta: Meta) -> Result<Decoder, String> {
         let binary = crate::binary()?;
-        let mut cmd = Command::new(binary);
+        let mut cmd = latch_cache::command(binary);
         cmd.args(["-nostdin", "-hide_banner", "-loglevel", "error"]);
         if from > 0.0 {
             cmd.args(["-ss", &format!("{from:.6}")]);
@@ -483,7 +483,7 @@ fn input(n: u32, source: VideoSource) -> Result<Input, String> {
 /// stops.
 fn probe(input: &Input) -> Result<Meta, String> {
     let binary = crate::binary()?;
-    let out = Command::new(binary)
+    let out = latch_cache::command(binary)
         .args(["-nostdin", "-hide_banner", "-i", &input.arg])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -627,6 +627,7 @@ impl VideoHost for Videos {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::process::Command;
 
     #[test]
     fn reads_what_ffmpeg_says_of_a_video() {

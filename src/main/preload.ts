@@ -45,6 +45,9 @@ export interface PlayerState {
   errors: Record<string, string>
   failed: string | null
 }
+/** Export App (main: exportApp.ts): how its window shows, and what came of it. */
+export type AppWindow = 'window' | 'fullscreen' | 'kiosk'
+export interface AppExport { path?: string; cancelled?: boolean; error?: string }
 export interface RememberedDevice { type: 'serial' | 'hid'; vendorId: number; productId: number; serialNumber?: string; name: string }
 
 contextBridge.exposeInMainWorld('electronAPI', {
@@ -143,6 +146,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     get: () => ipcRenderer.invoke('player:get'),
     play: (request: PlayRequest) => ipcRenderer.invoke('player:play', request),
     stop: () => ipcRenderer.invoke('player:stop'),
+    exportApp: (request: PlayRequest, window: AppWindow) => ipcRenderer.invoke('player:export', request, window),
     onChange: (callback: (state: PlayerState) => void) => {
       const subscription = (_: Electron.IpcRendererEvent, state: PlayerState) => callback(state)
       ipcRenderer.on('player:changed', subscription)
@@ -214,6 +218,7 @@ declare global {
         get: () => Promise<PlayerState>
         play: (request: PlayRequest) => Promise<PlayerState>
         stop: () => Promise<PlayerState>
+        exportApp: (request: PlayRequest, window: AppWindow) => Promise<AppExport>
         onChange: (callback: (state: PlayerState) => void) => () => void
       }
       devices?: {

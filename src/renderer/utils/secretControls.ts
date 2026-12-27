@@ -128,7 +128,7 @@ export interface DocSecret {
   preview: string
 }
 
-const MASK = '•••'
+export const MASK = '•••'
 type GetDef = (type: string) => NodeDefinition | undefined
 type CodeKeyOf = (type: string) => string | undefined
 type SecretValue = Omit<DocSecret, 'preview'> & { values: Record<string, unknown>; id: string }

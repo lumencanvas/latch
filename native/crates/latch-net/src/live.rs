@@ -267,6 +267,8 @@ pub struct LiveNet {
     #[cfg(feature = "screen")]
     screens: crate::live_screen::Screens,
     geo: crate::live_geo::Geo,
+    /// Each node's hold of the display.
+    awake: Vec<crate::awake::Awake>,
     /// The Emulator nodes' surfaces, and each one's stream number (its picture's `video#<n>`).
     emulators: Option<Box<dyn latch_core::host::EmulatorHost>>,
     emulator_streams: HashMap<String, u32>,
@@ -356,6 +358,7 @@ impl LiveNet {
             #[cfg(feature = "screen")]
             screens: crate::live_screen::Screens::default(),
             geo: crate::live_geo::Geo::default(),
+            awake: Vec::new(),
             emulators: None,
             emulator_streams: HashMap::new(),
             #[cfg(feature = "speech")]
@@ -1635,6 +1638,14 @@ impl Net for LiveNet {
             && let Some(g) = self.gfx.as_mut()
         {
             g.camera_gone(n);
+        }
+    }
+
+    fn screen_awake(&mut self, hold: bool) {
+        if hold {
+            self.awake.push(crate::awake::Awake::hold());
+        } else {
+            self.awake.pop();
         }
     }
 

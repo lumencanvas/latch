@@ -31,6 +31,9 @@ pub mod zip;
 /// The files a flow names and the pictures it loads, for a host (the `live` feature).
 #[cfg(feature = "live")]
 pub mod assets;
+/// The display held awake, for a host (the `live` feature).
+#[cfg(feature = "live")]
+pub mod awake;
 /// Real connections for a host (the `live` feature).
 #[cfg(feature = "live")]
 pub mod live;

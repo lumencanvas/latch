@@ -7,6 +7,8 @@
  */
 import { useFlowsStore, type ExportOptions } from '@/stores/flows'
 import { useUIStore } from '@/stores/ui'
+import { leaveOutConnectionSecrets, listConnectionSecrets, type ConnectionTypeOf } from '@/services/connections/exportSecrets'
+import type { BaseConnectionConfig } from '@/services/connections/types'
 import type { DocSecret } from '@/utils/secretControls'
 
 /** The answer: Cancel, or the keys of the listed values to include (none: all left out). */
@@ -27,18 +29,19 @@ export function resetSecretsAsker(): void {
   asker = leaveAllOut
 }
 
-interface Chosen { secrets: ExportOptions['secrets']; kept: number; total: number }
+interface Chosen { secrets: ExportOptions['secrets']; keep: ReadonlySet<string>; kept: number; total: number }
 
-async function choose(flowId: string | null, action: SecretsAsk['action']): Promise<Chosen | null> {
+/** Asks about a flow's secrets (every flow's, with none named), and about `more` that go with it. */
+async function choose(flowId: string | null, action: SecretsAsk['action'], more: DocSecret[] = []): Promise<Chosen | null> {
   const flows = useFlowsStore()
-  const items = flows.secretsInExport(flowId)
-  if (!items.length) return { secrets: 'keep', kept: 0, total: 0 }
+  const items = [...flows.secretsInExport(flowId), ...more]
+  if (!items.length) return { secrets: 'keep', keep: new Set(), kept: 0, total: 0 }
   const flowName = flowId ? (flows.getFlowById(flowId)?.name ?? 'This flow') : 'Your flows'
   const choice = await asker({ flowName, items, action })
   if (choice === 'cancel') return null
   // Only what was listed and ticked: a secret added since the list was made is left out.
   const keep = new Set(items.map((i) => i.key).filter((k) => choice.keep.has(k)))
-  return { secrets: keep.size ? { keep } : 'remove', kept: keep.size, total: items.length }
+  return { secrets: keep.size ? { keep } : 'remove', keep, kept: keep.size, total: items.length }
 }
 
 /** Download a flow as a file, asking about its secrets first. */
@@ -51,6 +54,26 @@ export async function exportFlowFile(flowId: string): Promise<void> {
 export async function exportAllFlows(): Promise<void> {
   const c = await choose(null, 'export-all')
   if (c) useFlowsStore().exportAllFlows({ secrets: c.secrets })
+}
+
+/**
+ * A flow and those of `connections` it uses, for an app of its own (Export App), asking about the
+ * secrets of both first. Null when the person cancels.
+ */
+export async function flowForApp(
+  flowId: string,
+  connections: readonly BaseConnectionConfig[],
+  typeOf: ConnectionTypeOf,
+): Promise<{ flow: string; connections: BaseConnectionConfig[] } | null> {
+  const flows = useFlowsStore()
+  const text = flows.exportFlow(flowId)
+  // A node names its connection by id.
+  const used = connections.filter((c) => text.includes(JSON.stringify(c.id)))
+  const c = await choose(flowId, 'export', listConnectionSecrets(used, typeOf, flows.getFlowById(flowId)?.name ?? ''))
+  return c && {
+    flow: flows.exportFlow(flowId, { secrets: c.secrets }),
+    connections: leaveOutConnectionSecrets(used, typeOf, c.keep),
+  }
 }
 
 const PASTE_HINT = 'Paste it into LATCH (⌘V / Ctrl+V)'

@@ -493,6 +493,19 @@ lists the settings; `events.rs` what it says on stdout (playing, each node's err
 is what a program that starts it reads. `stop` on its stdin, Ctrl-C or a service manager's stop end it as
 the Stop button does.
 
+### Export it
+
+```bash
+./target/release/latch export my-show --to ~/Desktop --name "Lobby Wall"
+./target/release/latch export my-show --to dist --player player-linux   # that system's latch and runtime/
+```
+
+makes a copy of `latch` with the show beside it: an app on a Mac, a folder on Windows and Linux. Of the
+asset library, the custom nodes and `runtime/`, only what the flow uses goes along
+(`crates/latch-cli/src/export.rs`, which names the nodes each library is for; a test finds one missing).
+`--player` takes another system's player, as `stage-player.sh` lays one out. A Mac's can only be made on a
+Mac, where it's signed. The app's **Export App…** runs this ([docs/EXPORT_APP.md](../docs/EXPORT_APP.md)).
+
 ## Layout
 
 | Crate | Holds |

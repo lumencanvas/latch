@@ -281,7 +281,7 @@ serves all three uses, so there is one format to keep and one way to test it.
 | 3. **Play natively** | The app writes a show into its own folder (the asset library and custom nodes by path, not copied), starts `latch`, shows its errors on the nodes, and stops it | Built 2026-12-26 (`src/main/player.ts`, the button beside Stop); it gets the serial interface, Stream Deck and Bluetooth device picked this session |
 | 4. `latch` in the app | A build per OS in the app's Resources, with the runtimes it opens (ONNX Runtime, MediaPipe, FFmpeg, the emulator's cores) | Built for a Mac with Apple Silicon (207 MB) and checked in a packaged app; `player.yml` builds the others |
 | 5. **Kiosk on `latch`** | The kiosk's own screen, exit chord and watchdog, over slice 2's beat | Built 2026-12-27: a setting, off by default; checked in a packaged app |
-| 6. **Export standalone** | A copy of `latch` with the show beside it, per OS; only what the flow uses | |
+| 6. **Export standalone** | A copy of `latch` with the show beside it, per OS; only what the flow uses | Built 2026-12-27: `latch export`, and **Export App…** on a flow's tab for the system it runs on. Other systems from the app wait for releases that carry their players |
 | 7. Release | Signing with the camera, microphone and location strings; permanent homes for the MediaPipe, FFmpeg and emulator builds before the CI artifacts expire (2027-03-21) | |
 
 What the slices settle:

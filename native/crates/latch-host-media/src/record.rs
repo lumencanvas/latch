@@ -22,7 +22,7 @@ use latch_value::Blob;
 use std::collections::{HashMap, HashSet};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, SyncSender, TrySendError, channel, sync_channel};
@@ -130,7 +130,9 @@ impl Recorder {
     fn encoders(&mut self) -> &HashSet<String> {
         self.encoders.get_or_insert_with(|| {
             let Ok(binary) = crate::binary() else { return HashSet::new() };
-            let Ok(out) = Command::new(binary).args(["-hide_banner", "-encoders"]).stdin(Stdio::null()).output() else {
+            let Ok(out) =
+                latch_cache::command(binary).args(["-hide_banner", "-encoders"]).stdin(Stdio::null()).output()
+            else {
                 return HashSet::new();
             };
             encoder_names(&String::from_utf8_lossy(&out.stdout))
@@ -185,7 +187,7 @@ fn sound_args(s: &Sound, rate: f64, format: &str, file: &str) -> Vec<String> {
 /// file, or why it failed.
 fn run(args: &[String], file: PathBuf, feed: impl FnOnce(&mut dyn Write) -> bool) -> Result<PathBuf, String> {
     let binary = crate::binary()?;
-    let mut child = Command::new(binary)
+    let mut child = latch_cache::command(binary)
         .args(args)
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
@@ -500,6 +502,7 @@ impl RecorderHost for Recorder {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::process::Command;
 
     #[test]
     fn reads_the_encoder_list() {

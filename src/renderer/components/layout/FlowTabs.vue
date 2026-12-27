@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, nextTick, onUnmounted } from 'vue'
+import { ref, computed, nextTick, onMounted, onUnmounted } from 'vue'
 import { Plus, X } from '@lucide/vue'
 import { useFlowsStore } from '@/stores/flows'
 import { useControlPanelStore } from '@/stores/controlPanel'
@@ -7,6 +7,7 @@ import { usePersistence } from '@/composables/usePersistence'
 import { useDialogA11y } from '@/composables/useDialogA11y'
 import { copyFlow, exportFlowFile } from '@/services/security/exportSecrets'
 import { copyPlayerLink, exportPlayerFile } from '@/services/player/share'
+import ExportAppModal from '@/components/modals/ExportAppModal.vue'
 
 const flowsStore = useFlowsStore()
 const controlPanel = useControlPanelStore()
@@ -276,6 +277,23 @@ function exportPlayerFileFromMenu() {
   if (flowId) exportPlayerFile(flowId)
 }
 
+// Export App (desktop, when it came with the native player the app is a copy of). It needs a window
+// to show, or nobody could close it.
+const canExportApps = ref(false)
+onMounted(async () => { canExportApps.value = (await window.electronAPI?.player?.get())?.available === true })
+const menuFlowIsAnApp = computed(() => {
+  const flow = contextMenu.value.flowId ? flowsStore.getFlowById(contextMenu.value.flowId) : null
+  return canExportApps.value && !!flow?.nodes.some((n) => n.data?.nodeType === 'main-output')
+})
+const exportingApp = ref<{ id: string; name: string } | null>(null)
+
+function exportAppFromMenu() {
+  const flow = contextMenu.value.flowId ? flowsStore.getFlowById(contextMenu.value.flowId) : null
+  // Closed first, as for Delete: the dialog gives the focus back to the tab.
+  contextMenu.value.visible = false
+  if (flow) nextTick(() => { exportingApp.value = { id: flow.id, name: flow.name } })
+}
+
 function deleteFlowFromMenu() {
   const flowId = contextMenu.value.flowId
   // Close the menu first (restores focus to the tab), then open the modal next
@@ -457,6 +475,14 @@ const { onKeydown: onContextMenuKeydown } = useDialogA11y({
           >
             Export Player File…
           </button>
+          <button
+            v-if="menuFlowIsAnApp"
+            class="menu-item"
+            title="A program that plays this flow by itself, with nothing else installed"
+            @click="exportAppFromMenu"
+          >
+            Export App…
+          </button>
         </template>
         <div class="menu-divider" />
         <button
@@ -473,6 +499,11 @@ const { onKeydown: onContextMenuKeydown } = useDialogA11y({
         </button>
       </div>
     </Teleport>
+
+    <ExportAppModal
+      :flow="exportingApp"
+      @close="exportingApp = null"
+    />
 
     <!-- Rename Modal -->
     <Teleport to="body">

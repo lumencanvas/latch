@@ -144,6 +144,19 @@ pub fn runtime_file(names: &[&str]) -> Option<PathBuf> {
     runtime_dirs().into_iter().find_map(|d| names.iter().map(|n| d.join(n)).find(|p| p.is_file()))
 }
 
+/// One of those programs, to run out of sight: Windows opens a console for a program that wants one
+/// when its parent has none (an exported show), unless it's told not to.
+pub fn command(program: impl AsRef<std::ffi::OsStr>) -> std::process::Command {
+    #[allow(unused_mut)]
+    let mut command = std::process::Command::new(program);
+    #[cfg(windows)]
+    {
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        std::os::windows::process::CommandExt::creation_flags(&mut command, CREATE_NO_WINDOW);
+    }
+    command
+}
+
 /// This platform's folder name in `native/runtime/<library>/` (`macos-arm64`, `linux-x86_64`,
 /// `linux-arm64`, `windows-x86_64`).
 pub fn platform() -> &'static str {

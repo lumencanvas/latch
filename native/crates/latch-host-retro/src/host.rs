@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use std::ffi::OsString;
 use std::io::{BufReader, BufWriter, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, Command, Stdio};
+use std::process::{Child, ChildStdin, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::SyncSender;
 use std::sync::{Arc, Mutex};
@@ -164,7 +164,7 @@ impl Retro {
         let ext = Path::new(name).extension().and_then(|e| e.to_str()).unwrap_or("bin");
         let rom = std::env::temp_dir().join(format!("latch-retro-{}-{}.{ext}", std::process::id(), self.made));
         std::fs::write(&rom, bytes.as_slice()).map_err(|e| format!("the ROM can't be written: {e}"))?;
-        let mut child = Command::new(&self.helper.program)
+        let mut child = latch_cache::command(&self.helper.program)
             .args(&self.helper.args)
             .arg(&library)
             .arg(&rom)

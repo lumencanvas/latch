@@ -10,6 +10,8 @@ These are the docs for people using it, writing nodes for it, and building on it
 - [Subflows](nodes/subflows.md) and [port types](nodes/node-types.md).
 - [Kiosk mode](KIOSK.md): play one flow fullscreen for an installation, restarted if it stops
   (desktop app).
+- [Export App](EXPORT_APP.md): make a flow a program of its own, to hand over or leave at a venue
+  (desktop app).
 - [Driving LATCH from an AI agent (WebMCP)](AGENT_ACCESS.md): let an agent read and build flows in
   your open tab, with the access you choose.
 

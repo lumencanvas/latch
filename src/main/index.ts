@@ -19,6 +19,7 @@ import { registerUpdatesIpc, startUpdates } from './updates'
 import { attachKiosk, kioskHidesEditor, registerKioskIpc } from './kiosk'
 import { registerDevicesIpc } from './devices'
 import { registerPlayerIpc } from './player'
+import { registerExportIpc } from './exportApp'
 
 let mainWindow: BrowserWindow | null = null
 let customNodesWatcher: FSWatcher | null = null
@@ -95,7 +96,9 @@ app.whenReady().then(async () => {
   registerUpdatesIpc()
   registerKioskIpc()
   registerDevicesIpc()
-  registerPlayerIpc({ target: () => mainWindow?.webContents ?? null, assets: getAssetsPath, nodes: customNodesDir })
+  const showFolders = { assets: getAssetsPath, nodes: customNodesDir }
+  registerPlayerIpc({ target: () => mainWindow?.webContents ?? null, ...showFolders })
+  registerExportIpc(showFolders)
 
   // Default open or close DevTools by F12 in dev mode
   // and ignore CommandOrControl + R in production

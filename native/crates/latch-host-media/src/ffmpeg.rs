@@ -16,7 +16,7 @@ use latch_core::net::FfmpegAnswer;
 use std::collections::HashMap;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -125,8 +125,12 @@ pub fn path_in(dir: &Path, name: &str) -> Result<PathBuf, String> {
 
 /// Whether the binary runs at all (`ffmpeg -version`).
 fn check(binary: &Path) -> Result<(), String> {
-    let status =
-        Command::new(binary).arg("-version").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
+    let status = latch_cache::command(binary)
+        .arg("-version")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
     match status {
         Ok(s) if s.success() => Ok(()),
         Ok(s) => Err(format!("{} -version failed ({s})", binary.display())),
@@ -204,7 +208,7 @@ pub fn clock(s: &str) -> Option<f64> {
 
 /// One run, on its own thread: the process's output read as it comes, then how it ended.
 fn run(ff: u32, binary: PathBuf, dir: PathBuf, args: Vec<String>, slot: Arc<Mutex<Run>>, out: Sender<(u32, Event)>) {
-    let mut cmd = Command::new(&binary);
+    let mut cmd = latch_cache::command(&binary);
     cmd.arg("-nostdin")
         .args(&args)
         .current_dir(&dir)
