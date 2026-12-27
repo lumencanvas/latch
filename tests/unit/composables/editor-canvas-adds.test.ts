@@ -118,22 +118,24 @@ describe('wire-drop suggestions', () => {
 })
 
 describe('example flows', () => {
-  const vf = () => ({ project, fitView: vi.fn(), fitBounds: vi.fn(), onNodesInitialized: vi.fn(() => ({ off: vi.fn() })), viewport: { value: { x: 0, y: 0, zoom: 1 } } })
+  const showWhole = vi.fn()
+  const vf = () => ({ project, viewport: { value: { x: 0, y: 0, zoom: 1 } } })
 
   it('the starter cards are the curated ones; inserting one is one step and shows its steps', () => {
-    const p = run(() => useSnippetPlacement(vf() as never))
+    const p = run(() => useSnippetPlacement(vf() as never, showWhole))
     const h = run(() => useFlowHistory())
     expect(p.starterTemplates.value.map((t) => t.id)).toEqual(STARTER_FLOW_IDS.filter((id) => flowSnippets.some((s) => s.id === id)))
     const first = p.starterTemplates.value[0]
     p.insertStarterTemplate(first.id)
     expect(flows.activeFlow!.nodes.length).toBe(first.nodes.length)
+    expect(showWhole).toHaveBeenCalledOnce()
     expect(ui.selectedNodes).toHaveLength(first.nodes.length)
     h.undo()
     expect(flows.activeFlow!.nodes).toEqual([])
   })
 
   it('a "wire" step does not tick itself when the example lands in a flow that had wires', () => {
-    const p = run(() => useSnippetPlacement(vf() as never))
+    const p = run(() => useSnippetPlacement(vf() as never, showWhole))
     const t = flows.insertSubgraph(
       [{ id: 'x1', nodeType: 'trigger', position: { x: 0, y: 0 }, data: {} }, { id: 'x2', nodeType: 'counter', position: { x: 300, y: 0 }, data: {} }],
       [{ id: 'xe', source: 'x1', sourceHandle: 'trigger', target: 'x2', targetHandle: 'increment' }],
@@ -146,7 +148,7 @@ describe('example flows', () => {
   })
 
   it('placement: the outline follows the example; a click on the canvas drops it there; Esc cancels', async () => {
-    const p = run(() => useSnippetPlacement(vf() as never))
+    const p = run(() => useSnippetPlacement(vf() as never, showWhole))
     const snip = flowSnippets[0]
     ui.placingSnippetId = snip.id
     await nextTick()
@@ -160,7 +162,7 @@ describe('example flows', () => {
   })
 
   it('open as a new flow: a tab named after the example, holding it', async () => {
-    run(() => useSnippetPlacement(vf() as never))
+    run(() => useSnippetPlacement(vf() as never, showWhole))
     const snip = flowSnippets[0]
     ui.requestOpenSnippet(snip.id)
     await nextTick()

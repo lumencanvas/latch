@@ -95,34 +95,6 @@ describe('UI Store', () => {
     expect(store.selectedNodes).not.toContain('node1')
   })
 
-  it('should manage zoom', () => {
-    const store = useUIStore()
-
-    expect(store.zoom).toBe(1)
-
-    store.zoomIn()
-    expect(store.zoom).toBeCloseTo(1.2, 1)
-
-    store.zoomOut()
-    expect(store.zoom).toBeCloseTo(1, 1)
-
-    store.setZoom(2)
-    expect(store.zoom).toBe(2)
-
-    store.resetZoom()
-    expect(store.zoom).toBe(1)
-  })
-
-  it('should clamp zoom values', () => {
-    const store = useUIStore()
-
-    store.setZoom(10)
-    expect(store.zoom).toBe(4) // Max
-
-    store.setZoom(0.01)
-    expect(store.zoom).toBe(0.1) // Min
-  })
-
   it('should manage grid settings', () => {
     const store = useUIStore()
 

@@ -6,10 +6,10 @@ import { ControlButton, Controls } from '@vue-flow/controls'
 import { Eye, Maximize, Minus, Network, Plus } from '@lucide/vue'
 import { useUIStore } from '@/stores/ui'
 
-const emit = defineEmits<{ tidy: [] }>()
+const emit = defineEmits<{ fit: []; tidy: [] }>()
 
 const ui = useUIStore()
-const { viewport, minZoom, maxZoom, zoomIn, zoomOut, fitView } = useVueFlow()
+const { viewport, minZoom, maxZoom, zoomIn, zoomOut } = useVueFlow()
 const closest = computed(() => viewport.value.zoom >= maxZoom.value)
 const farthest = computed(() => viewport.value.zoom <= minZoom.value)
 </script>
@@ -41,7 +41,7 @@ const farthest = computed(() => viewport.value.zoom <= minZoom.value)
     <ControlButton
       title="Fit the flow in view"
       aria-label="Fit the flow in view"
-      @click="fitView()"
+      @click="emit('fit')"
     >
       <Maximize />
     </ControlButton>

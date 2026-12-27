@@ -32,7 +32,8 @@ import { useClipboardActions } from '@/composables/useClipboardActions'
 import { useSubflowActions } from '@/composables/useSubflowActions'
 import { useWireSuggestions } from '@/composables/useWireSuggestions'
 import { useNodeDrop } from '@/composables/useNodeDrop'
-import { useSnippetPlacement, PLACE_NODE } from '@/composables/useSnippetPlacement'
+import { useSnippetPlacement } from '@/composables/useSnippetPlacement'
+import { MAX_ZOOM, MIN_ZOOM, useCanvasViews } from '@/composables/useCanvasViews'
 import { useEditorShortcuts } from '@/composables/useEditorShortcuts'
 import { setAgentEditorEnv } from '@/services/agentTools'
 import { useCanvasKeyboard } from '@/composables/useCanvasKeyboard'
@@ -43,9 +44,6 @@ import { getCustomNodeLoader } from '@/services/customNodes'
 // Import node registry
 import { initializeNodeRegistry, nodeTypes } from '@/registry'
 import { hostsSubflow } from '@/engine/expandGraph'
-
-/** The farthest out the canvas zooms, by hand or to show an agent's change. */
-const MIN_ZOOM = 0.1
 
 // History for undo/redo
 const { startBatch, endBatch } = useFlowHistory()
@@ -73,13 +71,14 @@ const {
   onNodeClick,
   onNodeDoubleClick,
   project,
-  fitView,
   setCenter,
-  setViewport,
   getViewport,
   flowToScreenCoordinate,
   getSelectedEdges,
 } = vueFlow
+
+// Each flow's own view, and bringing things into view.
+const { showWhole, reveal, restore } = useCanvasViews(vueFlow)
 
 // The canvas keyboard model (navigate / move / wire, WCAG 2.1.1) lives in a
 // composable; EditorView just binds it to the host and the live region.
@@ -104,8 +103,7 @@ const {
 // node sizes where available; reframes the canvas after a whole-flow tidy.
 const { arrange: tidyGraph } = useAutoArrange({
   getDimensions: (id) => vueFlow.findNode(id)?.dimensions,
-  // Vue Flow syncs v-model positions a tick later; frame after it has them.
-  onArranged: (_ids, scope) => { if (scope === 'all') setTimeout(() => fitView({ padding: 0.2, duration: 200 }), 60) },
+  onArranged: (_ids, scope) => { if (scope === 'all') showWhole(200) },
 })
 
 // Window shortcuts (Ctrl/Cmd + Z, C, X, D, G, E, A; Delete; ?; Shift+Alt+L).
@@ -194,7 +192,7 @@ const { onDragOver, onDrop } = useNodeDrop({ project })
 const {
   starterTemplates, templateNodeColor, starterRequirements, insertStarterTemplate,
   placingSnippet, placePointer, placementGhost, stopPlacementListeners, openStarterFlow,
-} = useSnippetPlacement(vueFlow)
+} = useSnippetPlacement(vueFlow, showWhole)
 
 // Handle connections
 onConnect((connection: Connection) => {
@@ -234,31 +232,10 @@ watch(
   },
 )
 
-// Stepping into or out of a subflow shows the whole of it: the canvas keeps one viewport for every
-// flow, so a subflow would otherwise open wherever the parent was panned to.
-watch(
-  () => flowsStore.activeFlowId,
-  (id, prev) => {
-    const subflow = (fid: string | null | undefined) => !!fid && !!flowsStore.getFlowById(fid)?.isSubflow
-    if (subflow(id) || subflow(prev)) setTimeout(() => fitView({ padding: 0.3, duration: 150 }), 60)
-  },
-)
+// The status bar shows the canvas's zoom, and it's outside Vue Flow.
+watch(() => vueFlow.viewport.value.zoom, (zoom) => { uiStore.zoom = zoom }, { immediate: true })
 
-// Sync zoom with UI store
-watch(
-  () => uiStore.zoom,
-  (zoom) => {
-    const viewport = getViewport()
-    setViewport({ ...viewport, zoom })
-  }
-)
-
-// Fit view on pane ready
-onPaneReady(() => {
-  if (flowsStore.activeNodes.length > 0) {
-    fitView({ padding: 0.2 })
-  }
-})
+onPaneReady(restore)
 
 // Watch for selection changes from Vue Flow
 watch(
@@ -329,30 +306,8 @@ onMounted(async () => {
       const rect = pane?.getBoundingClientRect()
       return project(rect ? { x: rect.width / 2, y: rect.height / 2 } : { x: 400, y: 300 })
     },
-    // Keep an agent's change in view without zooming in on it: nothing moves when it is already on
-    // screen; otherwise the view pans to it, zooming out only as far as it takes to fit. (Fitting the
-    // bounds of one small new node used to zoom to 400%, out of sight of the rest of the flow.)
-    frame: (ids) => {
-      setTimeout(() => {
-        const nodes = flowsStore.activeFlow?.nodes.filter((n) => !ids?.length || ids.includes(n.id)) ?? []
-        const pane = (document.querySelector('.vue-flow__pane') as HTMLElement | null)?.getBoundingClientRect()
-        // A collapsed pane (a phone's keyboard, a docked panel) has no room to fit anything in.
-        if (nodes.length === 0 || !pane || pane.width < 120 || pane.height < 120) return
-        const size = (id: string) => vueFlow.findNode(id)?.dimensions ?? PLACE_NODE
-        const x0 = Math.min(...nodes.map((n) => n.position.x))
-        const y0 = Math.min(...nodes.map((n) => n.position.y))
-        const x1 = Math.max(...nodes.map((n) => n.position.x + size(n.id).width))
-        const y1 = Math.max(...nodes.map((n) => n.position.y + size(n.id).height))
-        const { x, y, zoom } = vueFlow.viewport.value
-        const margin = 24
-        const onScreen = x0 * zoom + x >= margin && y0 * zoom + y >= margin &&
-          x1 * zoom + x <= pane.width - margin && y1 * zoom + y <= pane.height - margin
-        if (onScreen) return
-        const fit = Math.min((pane.width - 2 * margin) / (x1 - x0), (pane.height - 2 * margin) / (y1 - y0))
-        // No further out than the canvas lets you zoom by hand: past that, centre on them.
-        void vueFlow.setCenter((x0 + x1) / 2, (y0 + y1) / 2, { zoom: Math.max(MIN_ZOOM, Math.min(zoom, fit)), duration: 200 })
-      }, 80)
-    },
+    // Vue Flow has the change's nodes, and their sizes, a moment later.
+    frame: (ids) => { setTimeout(() => reveal(ids), 80) },
   })
 
   // Initialize custom node loader (loads custom nodes from custom-nodes folder)
@@ -425,8 +380,7 @@ onUnmounted(() => {
       :selectable-edges="true"
       :only-render-visible-elements="true"
       :min-zoom="MIN_ZOOM"
-      :max-zoom="4"
-      fit-view-on-init
+      :max-zoom="MAX_ZOOM"
       class="flow-canvas"
       @dragover="onDragOver"
       @drop="onDrop"
@@ -439,7 +393,10 @@ onUnmounted(() => {
         pattern-color="var(--color-neutral-300)"
       />
 
-      <CanvasControls @tidy="tidyGraph()" />
+      <CanvasControls
+        @fit="showWhole(200)"
+        @tidy="tidyGraph()"
+      />
 
       <MiniMap
         v-if="uiStore.showMinimap && flowsStore.activeNodes.length > 0"

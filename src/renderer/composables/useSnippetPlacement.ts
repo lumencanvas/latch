@@ -15,16 +15,17 @@ import { nodeTypeColor } from '@/utils/nodeColor'
 import { stepCheck, trackSnippetSteps } from '@/utils/snippetSteps'
 
 /** A placed node's size, as snippetOffsetToCenter assumes it. */
-export const PLACE_NODE = { width: 200, height: 120 } // matches snippetOffsetToCenter's node size
+const PLACE_NODE = { width: 200, height: 120 } // matches snippetOffsetToCenter's node size
 
 type VueFlowApi = ReturnType<typeof useVueFlow>
 
-export function useSnippetPlacement(vueFlow: Pick<VueFlowApi, 'project' | 'fitView' | 'fitBounds' | 'onNodesInitialized' | 'viewport'>) {
+/** `showWhole` brings the whole open flow into view. */
+export function useSnippetPlacement(vueFlow: Pick<VueFlowApi, 'project' | 'viewport'>, showWhole: () => void) {
   const flowsStore = useFlowsStore()
   const uiStore = useUIStore()
   const nodesStore = useNodesStore()
   const { startBatch, endBatch } = useFlowHistory()
-  const { project, fitView } = vueFlow
+  const { project } = vueFlow
 
   // A handful of beginner-friendly starter flows offered on the empty canvas so a
   // blank document is an actionable starting point, not a dead end. Curated by id
@@ -74,14 +75,7 @@ export function useSnippetPlacement(vueFlow: Pick<VueFlowApi, 'project' | 'fitVi
     endBatch(before, `Insert ${snippet.name}`)
     uiStore.selectNodes(nodeIds)
     showSteps(snippet, inserted)
-    // The nodes are inserted at world coordinates that may fall outside the empty
-    // canvas's viewport, so frame them — but only once Vue Flow has ingested the
-    // v-model:nodes change and measured them (a bare nextTick fires too early, before
-    // the nodes exist in the pane, and fitView would frame nothing).
-    const stop = vueFlow.onNodesInitialized(() => {
-      fitView({ padding: 0.2 })
-      stop.off()
-    })
+    showWhole()
   }
 
   // ── Example flows: place under the cursor, or open as a new flow ─────────────
@@ -185,12 +179,6 @@ export function useSnippetPlacement(vueFlow: Pick<VueFlowApi, 'project' | 'fitVi
       const inserted = flowsStore.insertSubgraph(nodes, snippet.edges, { x: 0, y: 0 })
       if (inserted.nodeIds.length === 0) return
       showSteps(snippet, inserted)
-      // Frame from the stored positions: with only-render-visible-elements, nodes outside the view
-      // are never measured, so fitView would frame only what is already on screen.
-      const xs = nodes.map((n) => n.position.x)
-      const ys = nodes.map((n) => n.position.y)
-      const rect = { x: Math.min(...xs), y: Math.min(...ys), width: Math.max(...xs) - Math.min(...xs) + PLACE_NODE.width, height: Math.max(...ys) - Math.min(...ys) + PLACE_NODE.height }
-      setTimeout(() => { vueFlow.fitBounds(rect, { padding: 0.12 }) }, 150)
     },
   )
 
@@ -202,12 +190,7 @@ export function useSnippetPlacement(vueFlow: Pick<VueFlowApi, 'project' | 'fitVi
       const response = await fetch('./sample-flow.json')
       if (!response.ok) return
       // First-party bundled file — same trust as loadSampleFlow.
-      const result = flowsStore.importFlows(await response.text(), { replace: false, codePolicy: 'trust' })
-      if (!result.success) return
-      const stop = vueFlow.onNodesInitialized(() => {
-        fitView({ padding: 0.2 })
-        stop.off()
-      })
+      flowsStore.importFlows(await response.text(), { replace: false, codePolicy: 'trust' })
     } catch (error) {
       console.warn('[Editor] Failed to open Starter Flow:', error)
     }
