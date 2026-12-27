@@ -17,6 +17,8 @@ const { made, FakeGain, toneConnect } = vi.hoisted(() => {
   return { made, FakeGain, toneConnect: vi.fn() }
 })
 
+// What joins a kernel's node to Tone's (services/audio/native.ts).
+vi.mock('tone', () => ({ connect: (from: unknown, to: unknown) => toneConnect(from, to) }))
 vi.mock('@/services/audio/AudioManager', () => ({
   audioManager: { initialize: vi.fn(async () => {}), getMasterOutput: vi.fn(() => ({})) },
   Tone: {
@@ -26,7 +28,6 @@ vi.mock('@/services/audio/AudioManager', () => ({
       connect() { return this }
       dispose() { made.liveSignals-- }
     },
-    connect: (...a: unknown[]) => toneConnect(...a),
   },
 }))
 

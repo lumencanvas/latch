@@ -1,6 +1,7 @@
 /** Depth to 3D, on the real wasm core (read from disk in place of the app's URL load). */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import * as THREE from 'three'
+import { createPinia, setActivePinia } from 'pinia'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
 import { runNodeAction } from '@/engine/nodeActions'
 import { isLive } from '../liveObjects'
@@ -52,6 +53,7 @@ const frame = (inputs: Record<string, unknown>, controls: Record<string, unknown
 const state = () => depthMeshStates.get('dm1')!
 
 beforeEach(() => {
+  setActivePinia(createPinia()) // Export asks whether the flow plays
   resetNodeState()
   downloads.length = 0
 })
