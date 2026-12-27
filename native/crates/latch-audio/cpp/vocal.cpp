@@ -4,7 +4,6 @@
  * I/O buffer, since a native caller hands the kernel's block buffers straight in. Built as the
  * module builds it: BELLOWS_REAL=double, BELLOWS_VOICE_MAX_RATE 192000, musl's libm.
  */
-#include <new>
 #include <stdlib.h>
 
 #include "bellows_voice/config.h"
@@ -14,6 +13,10 @@
 using bellows::real;
 using bellows::voice::kVocalParamCount;
 using bellows::voice::VocalVoice;
+
+/** Placement new, as <new> has it: that header brings in the C++ library, and Windows' wants a newer
+ *  clang and more of <math.h> than ours declares. */
+inline void* operator new(__SIZE_TYPE__, void* at) noexcept { return at; }
 
 namespace {
 /** The lowest rate a voice is made at: the lowest an AudioContext runs at (voice.cpp's kMinRate). */
