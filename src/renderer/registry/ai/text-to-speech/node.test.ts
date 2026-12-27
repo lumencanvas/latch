@@ -49,6 +49,7 @@ vi.mock('@/services/ai/TextToSpeechService', () => ({
   },
 }))
 
+import { openQuestion } from '@/services/ask'
 import spec from '@latch/engine-ts/nodes/ai/text-to-speech'
 import { runNode } from '../../../../../tests/helpers/testNode'
 import { agreeToKokoro } from '@/services/ai/kokoro'
@@ -149,17 +150,17 @@ describe('Text to Speech with Kokoro', () => {
 
   it('Allow Kokoro asks with the whole notice before agreeing', async () => {
     const allow = spec.actions!.allowKokoro
-    // happy-dom 21 has no window.confirm to spy on: stand one in.
-    const confirm = vi.fn((_message?: string) => false)
-    vi.stubGlobal('confirm', confirm)
-    expect(await allow('k4')).toMatch(/not loaded/)
-    expect(confirm.mock.calls[0][0]).toMatch(/GPL-3\.0[\s\S]*jsDelivr/)
+    const answer = async (yes: boolean) => {
+      const said = allow('k4')
+      await vi.waitFor(() => expect(openQuestion.value?.text).toMatch(/GPL-3\.0[\s\S]*jsDelivr/))
+      openQuestion.value!.answer(yes)
+      return said
+    }
+    expect(await answer(false)).toMatch(/not loaded/)
     expect(localStorage.length).toBe(0)
-    confirm.mockReturnValueOnce(true)
-    expect(await allow('k4')).toMatch(/allowed/)
+    expect(await answer(true)).toMatch(/allowed/)
     expect(await allow('k4')).toMatch(/is allowed/) // asked once
-    expect(confirm).toHaveBeenCalledTimes(2)
-    vi.unstubAllGlobals()
+    expect(openQuestion.value).toBeNull()
   })
 })
 })

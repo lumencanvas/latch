@@ -6,7 +6,7 @@ import type { HttpConnectionConfig, HttpEndpointTemplate, HttpTemplateParameter 
 import { headerRow, parameterRow, useHttpTemplateForm } from '@/composables/useHttpTemplateForm'
 import ConfirmDialog from '@/components/modals/ConfirmDialog.vue'
 import DialogFrame from '@/components/modals/DialogFrame.vue'
-import TemplateRows from './TemplateRows.vue'
+import RowList from './RowList.vue'
 import TemplateTest from './TemplateTest.vue'
 
 const props = defineProps<{
@@ -111,7 +111,7 @@ watch(() => props.open, () => {
         >
       </div>
 
-      <TemplateRows
+      <RowList
         v-slot="{ row }"
         v-model="form.headers"
         title="Headers"
@@ -133,7 +133,7 @@ watch(() => props.open, () => {
           aria-label="Header value"
           placeholder="Value"
         >
-      </TemplateRows>
+      </RowList>
 
       <div
         v-if="form.method !== 'GET'"
@@ -152,7 +152,7 @@ watch(() => props.open, () => {
         />
       </div>
 
-      <TemplateRows
+      <RowList
         v-slot="{ row }"
         v-model="form.parameters"
         title="Parameters"
@@ -193,7 +193,7 @@ watch(() => props.open, () => {
           >
           Required
         </label>
-      </TemplateRows>
+      </RowList>
 
       <TemplateTest
         v-model:parameters="form.parameters"

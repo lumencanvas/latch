@@ -6,6 +6,9 @@ import {
   secretFieldIds,
   REDACTED_SECRET,
 } from '@/services/connections/redactSecrets'
+import { httpConnectionType } from '@/services/connections/adapters/HttpAdapter'
+import { leaveOutConnectionSecrets, listConnectionSecrets } from '@/services/connections/exportSecrets'
+import { MASK } from '@/utils/secretControls'
 import type {
   BaseConnectionConfig,
   ConnectionTypeDefinition,
@@ -54,6 +57,32 @@ describe('redactSecrets helpers', () => {
     expect(mergePreservingSecrets(existing, { password: REDACTED_SECRET } as never, secretType).password).toBe('real')
     expect(mergePreservingSecrets(existing, { password: 'new' } as never, secretType).password).toBe('new')
     expect(mergePreservingSecrets(existing, { password: '' } as never, secretType).password).toBe('') // explicit clear
+  })
+})
+
+describe("an HTTP connection's own headers", () => {
+  const config = (headers: Record<string, string>) => ({ ...makeConfig(), protocol: 'http', headers }) as unknown as BaseConnectionConfig
+  const headers = (c: BaseConnectionConfig) => (c as unknown as { headers: unknown }).headers
+  const kept = config({ Authorization: 'Bearer abc', Accept: 'text/plain', 'X-Key': 'k' })
+
+  it('show their names, and a value only when it says how to talk', () => {
+    expect(headers(redactConfig(kept, httpConnectionType as never))).toEqual({ Authorization: REDACTED_SECRET, Accept: 'text/plain', 'X-Key': REDACTED_SECRET })
+    expect(headers(kept)).toMatchObject({ Authorization: 'Bearer abc' })
+  })
+
+  it('keep each hidden value until another is given, and go when they are taken out', () => {
+    const merge = (given: Record<string, string>) => headers(mergePreservingSecrets(kept, { headers: given } as never, httpConnectionType as never))
+    expect(merge({ Authorization: REDACTED_SECRET, 'X-Key': 'new', 'X-Two': 'b' })).toEqual({ Authorization: 'Bearer abc', 'X-Key': 'new', 'X-Two': 'b' })
+    expect(merge({ 'X-Other': REDACTED_SECRET })).toEqual({}) // nothing kept by that name: the placeholder is never sent
+    expect(headers(mergePreservingSecrets(kept, { name: 'Renamed' }, httpConnectionType as never))).toEqual(headers(kept))
+  })
+
+  it('are each asked about when the connection leaves with a flow', () => {
+    const typeOf = () => httpConnectionType as never
+    const listed = listConnectionSecrets([kept], typeOf, 'Show')
+    expect(listed.map((s) => [s.control, s.preview])).toEqual([['Authorization', MASK], ['X-Key', MASK]])
+    expect(headers(leaveOutConnectionSecrets([kept], typeOf, new Set())[0])).toEqual({ Accept: 'text/plain' })
+    expect(headers(leaveOutConnectionSecrets([kept], typeOf, new Set([listed[1].key]))[0])).toEqual({ Accept: 'text/plain', 'X-Key': 'k' })
   })
 })
 

@@ -1,5 +1,5 @@
 <script setup lang="ts" generic="Row extends { key: number; name: string }">
-/** A list in the template editor that rows are added to and removed from; the focus stays with it. */
+/** A list that rows are added to and removed from; the focus stays with it. */
 import { nextTick, useTemplateRef } from 'vue'
 import { Plus, Trash2 } from '@lucide/vue'
 
@@ -30,7 +30,9 @@ function remove(index: number) {
 <template>
   <section>
     <div class="head">
-      <h3>{{ title }}</h3>
+      <h3 class="input-label">
+        {{ title }}
+      </h3>
       <button
         ref="addButton"
         type="button"
@@ -81,10 +83,6 @@ function remove(index: number) {
 
 h3 {
   margin: 0;
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-semibold);
-  text-transform: uppercase;
-  letter-spacing: var(--letter-spacing-wide);
 }
 
 .empty {

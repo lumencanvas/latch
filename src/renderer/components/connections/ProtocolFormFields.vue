@@ -4,6 +4,7 @@ import { computed, useId } from 'vue'
 import { evaluateWhen } from '@/composables/useControlHelpers'
 import { REDACTED_SECRET } from '@/services/connections/redactSecrets'
 import type { ControlDefinition } from '@/stores/nodes'
+import HeadersField from './HeadersField.vue'
 
 const props = defineProps<{ controls: ControlDefinition[]; values: Record<string, unknown> }>()
 const emit = defineEmits<{ 'update:values': [values: Record<string, unknown>] }>()
@@ -56,6 +57,15 @@ function onBlur(c: ControlDefinition, el: HTMLInputElement): void {
           >{{ control.description }}</span>
         </span>
       </label>
+
+      <HeadersField
+        v-else-if="control.type === 'headers'"
+        class="is-wide"
+        :title="control.label"
+        :description="control.description"
+        :model-value="(values[control.id] as Record<string, string> | undefined)"
+        @update:model-value="set(control, $event)"
+      />
 
       <div
         v-else

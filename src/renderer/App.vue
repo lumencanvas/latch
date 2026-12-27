@@ -25,6 +25,7 @@ import CustomNodes from './components/customNodes/CustomNodes.vue'
 import ImportTrustModal from './components/modals/ImportTrustModal.vue'
 import ExportSecretsModal from './components/modals/ExportSecretsModal.vue'
 import AgentConsentModal from './components/agent/AgentConsentModal.vue'
+import AskModal from './components/modals/AskModal.vue'
 import RuntimeStatus from './components/layout/RuntimeStatus.vue'
 import ElectronDeviceChooser from './components/modals/ElectronDeviceChooser.vue'
 import LoadingScreen from './components/branding/LoadingScreen.vue'
@@ -316,6 +317,7 @@ onUnmounted(() => {
       <ImportTrustModal />
       <ExportSecretsModal />
       <AgentConsentModal />
+      <AskModal />
       <RuntimeStatus v-if="isEditorView" />
     </template>
   </div>

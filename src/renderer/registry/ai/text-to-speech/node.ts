@@ -1,5 +1,6 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
+import { ask } from '@/services/ask'
 import { KOKORO_NOTICE, KOKORO_VOICES, agreeToKokoro, kokoroAgreed } from '@/services/ai/kokoro'
 import { press } from '@/engine/nodePresses'
 
@@ -86,9 +87,9 @@ export default defineNode({
     speak: (nodeId) => press(nodeId, 'trigger'),
     stop: (nodeId) => press(nodeId, 'stop'),
     // The notice is shown, and agreed to, before anything of kokoro-js is fetched.
-    allowKokoro: () => {
+    allowKokoro: async () => {
       if (kokoroAgreed()) return 'Kokoro is allowed in this browser'
-      if (typeof window === 'undefined' || !window.confirm(`${KOKORO_NOTICE}\n\nLoad Kokoro in this browser?`)) return 'Kokoro was not loaded'
+      if (!await ask({ title: 'Load Kokoro in this browser?', text: KOKORO_NOTICE, yes: 'Load Kokoro' })) return 'Kokoro was not loaded'
       agreeToKokoro()
       return 'Kokoro allowed in this browser: press Speak'
     },

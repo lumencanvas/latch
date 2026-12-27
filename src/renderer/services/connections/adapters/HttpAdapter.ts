@@ -284,6 +284,13 @@ export const httpConnectionType: ConnectionTypeDefinition<HttpConnectionConfig> 
       default: 'https://api.example.com',
     },
     {
+      id: 'headers',
+      type: 'headers',
+      label: 'Headers',
+      description: 'Sent with every request, but only to the Base URL’s own server. Kept with this connection, never in flows',
+      default: {},
+    },
+    {
       id: 'timeout',
       type: 'number',
       label: 'Timeout (ms)',

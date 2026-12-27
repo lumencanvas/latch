@@ -3,7 +3,8 @@
  * into a template and can be tried on its connection first. Nothing saved changes until it's saved.
  */
 import { onScopeDispose, reactive, ref } from 'vue'
-import { HttpAdapterImpl } from '@/services/connections/adapters/HttpAdapter'
+import { getConnectionManager } from '@/services/connections'
+import type { HttpAdapterImpl } from '@/services/connections/adapters/HttpAdapter'
 import type { HttpConnectionConfig, HttpEndpointTemplate, HttpTemplateParameter } from '@/services/connections/types'
 
 export interface HeaderRow { key: number; name: string; value: string }
@@ -53,12 +54,11 @@ export function useHttpTemplateForm() {
   })
   const testing = ref(false)
   const result = ref<TestResult | null>(null)
-  let running: HttpAdapterImpl | null = null
+  let tests = 0
 
   /** Forget the last test, and the answer to one still running. */
   function stopTest(): void {
-    running?.dispose()
-    running = null
+    tests++
     testing.value = false
     result.value = null
   }
@@ -101,18 +101,20 @@ export function useHttpTemplateForm() {
       result.value = { error: 'Connection not found' }
       return
     }
-    // An adapter of its own, that knows only this template: the connection's stays as it is.
-    const adapter = running = new HttpAdapterImpl({ ...connection, id: `${connection.id}:test`, templates: [toTemplate()] })
+    const mine = tests
     testing.value = true
     let answer: TestResult
     try {
-      await adapter.connect()
       const params = Object.fromEntries(form.parameters.map((p) => [p.name.trim(), trialValue(p)]))
-      answer = { body: await adapter.executeTemplate(form.id, params) }
+      const body = await getConnectionManager().trial({ ...connection, templates: [toTemplate()] } as HttpConnectionConfig, async (adapter) => {
+        await adapter.connect()
+        return (adapter as HttpAdapterImpl).executeTemplate(form.id, params)
+      })
+      answer = { body }
     } catch (e) {
       answer = { error: e instanceof Error ? e.message : String(e) }
     }
-    if (running !== adapter) return
+    if (mine !== tests) return
     stopTest()
     result.value = answer
   }

@@ -333,6 +333,7 @@ export interface IConnectionManager {
   getAdapter(connectionId: string): ConnectionAdapter | undefined
   connect(connectionId: string): Promise<void>
   test(config: BaseConnectionConfig): Promise<void>
+  trial<T>(config: BaseConnectionConfig, use: (adapter: ConnectionAdapter) => Promise<T>): Promise<T>
   disconnect(connectionId: string): Promise<void>
   connectAll(): Promise<void>
   disconnectAll(): Promise<void>

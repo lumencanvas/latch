@@ -47,6 +47,11 @@ export default tseslint.config(
     },
   },
   {
+    // A browser's own box stops the frames and the sound until it's answered: `ask()` (services/ask.ts).
+    files: ['src/**/*.{ts,vue}', 'packages/**/*.ts'],
+    rules: { 'no-alert': 'error' },
+  },
+  {
     // The TypeScript engine's nodes are a package the app fetches only when an engine needs one: an
     // import anywhere else would put them all in the first download.
     files: ['src/**/*.{ts,vue}'],

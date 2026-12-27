@@ -69,6 +69,37 @@ describe('changing one', () => {
     expect(kept('llm')!.apiKey).toBe('')
   })
 
+  it('keeps an HTTP connection\'s headers, and shows only the names of those that can be a key', async () => {
+    const named = (name: string) => [...document.querySelectorAll<HTMLInputElement>('input')].filter((i) => i.getAttribute('aria-label') === name)
+    const put = async (input: HTMLInputElement, text: string) => { input.value = text; input.dispatchEvent(new Event('input', { bubbles: true })); await flushPromises() }
+    const add = async (name: string, value: string) => {
+      await click('Add header')
+      expect(document.activeElement).toBe(named('Header name').at(-1))
+      await put(named('Header name').at(-1)!, name)
+      await put(named(`Value of ${name}`)[0], value)
+    }
+    await open('api')
+    await add('Authorization', 'Bearer abc')
+    await add('Accept', 'text/plain')
+    expect([named('Value of Authorization')[0].type, named('Value of Accept')[0].type]).toEqual(['password', 'text'])
+    await click('Save')
+    expect(kept('api')!.headers).toEqual({ Authorization: 'Bearer abc', Accept: 'text/plain' })
+    expect(button('Save')!.disabled).toBe(true)
+    expect([named('Value of Authorization')[0].value, named('Value of Accept')[0].value]).toEqual(['', 'text/plain'])
+    expect(named('Value of Authorization')[0].placeholder).toContain('Saved')
+
+    await type('Base URL', 'https://two.test')
+    await click('Test')
+    expect(fetched.mock.calls.at(-1)![1].headers).toEqual({ Authorization: 'Bearer abc', Accept: 'text/plain' })
+
+    // Under another name there's nothing kept, so it's asked for again.
+    await put(named('Header name')[0], 'X-Key')
+    expect(named('Value of X-Key')[0].placeholder).toBe('Value')
+    await click('Remove header Accept')
+    await click('Save')
+    expect(kept('api')!.headers).toEqual({ 'X-Key': '' })
+  })
+
   it('a number left empty stays what it was', async () => {
     await open('api')
     await type('Timeout (ms)', '')
