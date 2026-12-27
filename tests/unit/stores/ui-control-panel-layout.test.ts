@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import { useFlowsStore } from '@/stores/flows'
 import { useControlPanelStore } from '@/stores/controlPanel'
+import { collides } from '@/utils/controlPanelLayout'
 
 /**
  * Control Panel layout. The working list spans every flow (keyed by tile id; each flow saves its
@@ -38,7 +39,7 @@ describe('ui store — control panel layout', () => {
     const scope = new Set(['a', 'b'])
     const a = ui.controlPanelLayout.find(l => l.nodeId === 'a')!
     const placed = ui.placeControlTile('b', { x: a.x, y: a.y, w: 3, h: 3 }, 12, scope, 'move')!
-    expect(ui.checkCollision(placed.x, placed.y, placed.w, placed.h, 'b')).toBe(false)
+    expect(collides(ui.controlPanelLayout, placed, 'b')).toBe(false)
     expect(placed.manuallyPlaced).toBe(true)
   })
 
