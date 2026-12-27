@@ -260,6 +260,13 @@ function updateControlValue(nodeId: string, controlId: string, value: unknown) {
   flowsStore.updateNodeData(nodeId, { [controlId]: value })
 }
 
+/** What a Knob at `v` (0–1) gives, across its own Min and Max. */
+function knobOutput(nodeId: string, v: number): number {
+  const min = getControlValue(nodeId, 'min', 0) as number
+  const max = getControlValue(nodeId, 'max', 1) as number
+  return min + v * (max - min)
+}
+
 // Get live output value
 function getLiveValue(nodeId: string): string {
   const metrics = runtimeStore.nodeMetrics.get(nodeId)
@@ -694,13 +701,16 @@ onUnmounted(() => {
 
               <!-- Knob node - uses RotaryKnob -->
               <template v-else-if="nodeType === 'knob'">
+                <!-- Its value is 0–1, which the node maps to its Min and Max: turned as on the node,
+                     read as what comes out. -->
                 <RotaryKnob
                   :data-bind-node="node.id"
                   data-bind-control="value"
                   :model-value="(getControlValue(node.id, 'value', 0.5) as number)"
-                  :min="(getControlValue(node.id, 'min', 0) as number)"
-                  :max="(getControlValue(node.id, 'max', 1) as number)"
+                  :min="0"
+                  :max="1"
                   :step="0.01"
+                  :value-format="(v: number) => knobOutput(node.id, v).toFixed(2)"
                   :accent-color="accentColor"
                   size="large"
                   @update:model-value="updateControlValue(node.id, 'value', $event)"

@@ -650,3 +650,20 @@ describe('mapping the panel\'s own tiles to MIDI or a key', () => {
     expect([data(s.id).value, data(t.id).value, data(p.id).normalizedX]).toEqual([0.5, false, 0.5])
   })
 })
+
+describe('ControlPanelView: Knob', () => {
+  it("turns 0–1, as the node's value is, and shows what the node gives across its Min and Max", async () => {
+    useNodesStore().register(def('knob', 'Knob'))
+    const n = flows.addNode('knob', { x: 0, y: 0 }, { value: 0.5, min: 100, max: 800 })!
+    await open()
+    const knob = w!.get(`[data-bind-node="${n.id}"][data-bind-control="value"]`)
+    expect(knob.get('.knob-value').text()).toBe('450.00')
+    const dial = knob.get('canvas').element
+    dial.dispatchEvent(pointer('pointerdown', { clientY: 200 }))
+    dial.dispatchEvent(pointer('pointermove', { clientY: 0 })) // past the top of its range
+    dial.dispatchEvent(pointer('pointerup', { clientY: 0 }))
+    await flushPromises()
+    expect(data(n.id).value).toBe(1) // it was 800, and the node gave 560,100
+    expect(knob.get('.knob-value').text()).toBe('800.00')
+  })
+})
