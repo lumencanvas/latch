@@ -6,6 +6,34 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 
 ---
 
+## 2026-12-26: everything but 3D and Agent (branch `rust-rework`)
+
+`native/browser-types.json`: **364 of 408 types** run in Rust in the browser, from 239 the night
+before. Left: 3D (33), the avatar nodes (9), XR Input, and Agent, which was never ported.
+
+- **What moved:** the audio category, connections, language models, sockets, MIDI, serial, DMX,
+  CONDUYT, Bluetooth, CLASP, Stream Deck, files, screen sharing, both recorders, FFmpeg, the
+  emulator, Live2D, and the nodes that need JavaScript.
+- **JavaScript is a host's too.** Function, Expression, CSV, XML, YAML, Schedule and LLM → JSON run
+  on QuickJS natively and on the page's own engine in the browser (`Net::script_host`,
+  `host/scripts.ts`); Format Number, Array Sort and HTML Select on its `Intl` and `DOMParser`. The
+  nodes are written once: only `latch-code`'s `quickjs/` and `page.rs` differ. QuickJS, ICU and
+  html5ever no longer reach the wasm (13.1 → 12.0 MB).
+- **Buttons:** an action stays in the page, on the app's own service, whether the flow plays or not.
+  The Rust node follows that service (`deck_held`, `display_held`, `file_service`) or hands it its
+  frame (`take_frame`, the recorders).
+- **Big files stay in the page:** FFmpeg's jobs pass Blobs by handle.
+- **Mixing engines, the limits:** set all bellows types, or all CONDUYT types, to one engine
+  together, since each engine keeps its own transport or board; FFmpeg on both loads FFmpeg twice.
+- **Adding a domain:** one `host/<name>.ts`, one `page_net/<name>.rs`, a line per call in `mod.rs`.
+  `npm run build:core -- --no-opt` for the edit loop; a normal build before measuring or replaying
+  flows.
+- **Differences from the recordings that are the harness's, not the nodes':** listed in the plan
+  under phase 1.
+- **Not tried on hardware:** MIDI, serial, DMX, CONDUYT, Bluetooth and Stream Deck through the core.
+- **Next:** 3D. The nodes keep a scene in Rust (`latch-core/src/three`); the page needs a mirror of
+  it in three.js. Then the avatars, XR Input and Agent.
+
 ## 2026-12-25 (late night): the browser's host, domain by domain (branch `rust-rework`)
 
 He asked for an audit, the handoff, then as much of phase 1 as possible, with the concerns kept

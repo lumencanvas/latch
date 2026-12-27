@@ -19,10 +19,6 @@ latch-intl = { path = "../latch-intl" }
 miniz_oxide = "0.9"
 # HTTP connections: whether a URL is the connection's own origin (WHATWG URL parsing).
 url = "2"
-# Gaussian Splat's readers (PLY, SPZ, .splat, .ksplat, SOG, RAD): Spark's own, the Rust its wasm
-# is built from, at the version the app bundles (@sparkjsdev/spark 2.4.0, MIT).
-spark-lib = { git = "https://github.com/sparkjsdev/spark", rev = "ffe210dc0a45d0515a06c9235878108112827d61" }
-anyhow = "1"
 # Character Chat's cards (V1 to V3, JSON, PNG and CHARX): his crate, as the app's wasm.
 hackbuild-character.workspace = true
 # Alive's springs, samplers and seeded random numbers: his crate, as @hackbuild/organic.
@@ -60,6 +56,12 @@ web-audio-api = { version = "1.8", optional = true, default-features = false, fe
 # Shared screens (`screen`): ScreenCaptureKit on macOS 13 and later, Windows Graphics Capture or
 # DXGI, PipeWire's portal or X11 on Linux.
 xcap = { version = "0.11", optional = true }
+
+# Gaussian Splat's readers (PLY, SPZ, .splat, .ksplat, SOG, RAD): Spark's own, the Rust its wasm
+# is built from, at the version the app bundles (@sparkjsdev/spark 2.4.0, MIT). A page has Spark.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+spark-lib = { git = "https://github.com/sparkjsdev/spark", rev = "ffe210dc0a45d0515a06c9235878108112827d61" }
+anyhow = "1"
 
 # Cameras (`camera`): AVFoundation on macOS, frames asked for as BGRA (no decoding).
 [target.'cfg(target_os = "macos")'.dependencies]

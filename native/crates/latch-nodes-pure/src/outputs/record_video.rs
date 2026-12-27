@@ -435,7 +435,9 @@ impl Node for RecordVideo {
             let frame = TakeFrame { record, stop, audio: &audio_in, controls: &controls, video: Some(video) };
             let take = net.take_frame(&id, &frame).map_err(NodeError::new)?;
             let mut out = take.outputs();
-            out.insert("take".into(), take.take);
+            // The take itself, after its file's name.
+            let at = out.get_index_of("file").map_or(out.len(), |i| i + 1);
+            out.shift_insert(at, "take".into(), take.take);
             return Ok(out);
         }
         module.zone = Some(clock.time_zone().clone());

@@ -42,6 +42,8 @@ function near(a, b, { ulps = 0, relative = 0 } = {}) {
 /** Where `a` and `b` first differ, as a path and the two values; null when they don't. */
 function differ(a, b, at, allow) {
   if (typeof a === 'number' && typeof b === 'number') return near(a, b, allow) ? null : [at, a, b]
+  // The core's own object (a board, a physics world) is its name to a page.
+  if (typeof b === 'string' && a?.$handle !== undefined) return b === `handle:${a.$handle}` ? null : [at, a, b]
   if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return a === b ? null : [at, a, b]
   if (Array.isArray(a) !== Array.isArray(b)) return [at, a, b]
   const keys = new Set([...Object.keys(a), ...Object.keys(b)])

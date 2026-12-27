@@ -35,6 +35,7 @@ import { SerialHost } from './serial'
 import { SocketsHost } from './sockets'
 import { SpeechHost } from './speech'
 import { StoreHost } from './store'
+import { ThreeHost } from './three'
 import { VideoHost } from './video'
 
 export class PageHost {
@@ -69,9 +70,10 @@ export class PageHost {
   readonly speech = new SpeechHost()
   readonly outputs = new OutputsHost()
   readonly page = new PageItself()
-  readonly kindOf = kindOf
   /** For what crosses between page nodes and the core's (the engine's own, not a call's). */
   readonly canvases = new CanvasTextures()
+  readonly three = new ThreeHost(this.canvases)
+  readonly kindOf = (v: unknown): string => this.three.objects.handleOf(v) ?? kindOf(v)
 
   /**
    * `flowInApp`: the app's id for a flow of the core's (null: the app has none). `arrived`: something
@@ -100,5 +102,6 @@ export class PageHost {
     this.codecs.stop()
     this.audio.stop()
     this.canvases.stop()
+    this.three.stop()
   }
 }

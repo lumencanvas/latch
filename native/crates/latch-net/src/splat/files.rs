@@ -1,6 +1,5 @@
-//! Gaussian Splat (`splat-3d`, registry/3d/splat-3d/node.ts): a splat scan (PLY, SPZ, .splat,
-//! .ksplat, SOG, RAD) from a URL or the library, read by Spark's own readers (`spark-lib`, the
-//! Rust Spark's wasm is built from), its group in [`Three`] ([`latch_core::three::splats`]).
+//! Gaussian Splat's files where the host has no reader of its own: read by Spark's own readers
+//! (`spark-lib`, the Rust Spark's wasm is built from).
 //!
 //! A load runs as the app's does, between frames. A URL is fetched by one of Spark's four
 //! workers (`SplatWorkerPool`): a fifth load waits for one to come free, and a load the node has
@@ -8,18 +7,13 @@
 //! `data:` URL is read where it is, as the page answers its own data. A library file is looked
 //! up (`getAssetUrl`) and fetched first, then read by a worker. Requests go to the host's page
 //! (`Net::page_url`): a relative URL is the site's.
-//!
-//! Natively the load reports no progress (the app's "Loading… 40%"). The splats are kept on the
-//! splat object (`buffers.splats`, not described) as Spark's packed encoding rounds them, for the
-//! GPU host's draw.
 
+use super::SPLAT_FLOATS;
 use crate::data_url::data_url;
+use latch_core::Ctx;
 use latch_core::net::{Fetched, Net, Request, Ticket};
-use latch_core::registry::{Parity, Ported};
 use latch_core::shared::Shared;
-use latch_core::three::splats::SplatLook;
-use latch_core::three::{Three, handle};
-use latch_core::{Ctx, Node, NodeError, Outputs};
+use latch_core::three::Three;
 use latch_value::number::number_to_string;
 use latch_value::{Map, Value};
 use spark_lib::decoder::{
@@ -67,9 +61,6 @@ pub struct Read {
     pub sh_degree: usize,
     pub splats: Vec<f32>,
 }
-
-/// Numbers per kept splat: centre 3, scales 3, quaternion 4, rgba 4.
-pub const SPLAT_FLOATS: usize = 14;
 
 /// A decoder's receiver that keeps what `PackedSplats` would: the file's numbers and encoding.
 #[derive(Default)]
@@ -416,7 +407,7 @@ impl Splats {
 
 /// The loads moved on, and those that ended handed to their nodes: shown if the node still wants
 /// that load (`gen === st.gen`), else let go of.
-fn pump(ctx: &mut Ctx<'_>) {
+pub(super) fn pump(ctx: &mut Ctx<'_>) {
     let done = {
         let (splats, net, _) = ctx.shared_net::<Splats>();
         splats.pump(net);
@@ -429,9 +420,9 @@ fn pump(ctx: &mut Ctx<'_>) {
     for (node, token, result) in done {
         let Some(mut st) = three.splats.remove(&node) else { continue };
         if st.generation == token {
-            st.loading = false;
             match result {
                 Ok(read) => {
+                    st.loading = false;
                     let mesh = three.splat_mesh(read.count as f64);
                     if let Some(m) = three.get_mut(mesh) {
                         let mut kept = Map::new();
@@ -441,108 +432,27 @@ fn pump(ctx: &mut Ctx<'_>) {
                     }
                     three.splat_show(&mut st, mesh);
                 }
-                // The old splats stay up while a new source loads; if it fails, what shows matches.
-                Err(m) => {
-                    three.splat_clear(&mut st);
-                    st.error = Some(format!("Couldn't load the splat: {m}"));
-                }
+                Err(m) => three.splat_failed(&mut st, &m),
             }
         }
         three.splats.insert(node, st);
     }
 }
 
-/// `splat-3d`: its group and load in the flow's [`Three`] (`splatStates`), freed with the node.
-#[derive(Default)]
-pub struct Splat3d;
-
-impl Node for Splat3d {
-    fn run(&mut self, ctx: &mut Ctx<'_>) -> Result<Outputs, NodeError> {
-        pump(ctx);
-        let node = ctx.node_id.to_owned();
-        // An empty wired URL (a cleared Textbox) leaves the typed one.
-        let url = ctx.wired_or_typed("url", "");
-        let file = match ctx.control("file") {
-            Value::Str(f) if url.is_empty() => f.clone(),
-            _ => String::new(),
-        };
-        let chosen = ctx.str("format", "auto");
-        let format = spark_file_type(&chosen);
-        let key = if !url.is_empty() {
-            format!("url:{url}|{chosen}")
-        } else if !file.is_empty() {
-            format!("file:{file}|{chosen}")
-        } else {
-            String::new()
-        };
-        let look = (ctx.bool("flip", true), ctx.num("scale", 1.0), ctx.num("opacity", 1.0), ctx.str("tint", "#ffffff"));
-
-        let mut st = {
-            let three = ctx.shared::<Three>();
-            match three.splats.remove(&node) {
-                Some(st) => st,
-                None => three.splat_node(),
-            }
-        };
-        if key != st.key {
-            st.key.clone_from(&key);
-            st.error = None;
-            st.loading = !key.is_empty();
-            let (splats, net, _) = ctx.shared_net::<Splats>();
-            st.generation = splats.token();
-            if !url.is_empty() {
-                let file_type = format.or_else(|| splat_format_of(&url).and_then(spark_file_type));
-                splats.start_url(&node, st.generation, file_type, &url);
-            } else if !file.is_empty() {
-                splats.start_file(net, &node, st.generation, format, &file);
-            }
-            if key.is_empty() {
-                ctx.shared::<Three>().splat_clear(&mut st);
-            }
-        }
-        let three = ctx.shared::<Three>();
-        if let Some(mesh) = st.mesh {
-            three.splat_look(mesh, SplatLook { flip: look.0, scale: look.1, opacity: look.2, tint: &look.3 });
-        }
-        let count = three.splat_count(&st);
-        let status = match (&st.error, key.is_empty(), st.loading) {
-            (Some(e), _, _) => e.clone(),
-            (None, true, _) => "Paste a URL or pick a file (try the Galaxy sample)".to_owned(),
-            (None, false, true) => "Loading…".to_owned(),
-            (None, false, false) => format!("{} splats", grouped(count)),
-        };
-        let mut out = vec![("object", handle(st.group)), ("count", Value::Num(count)), ("status", Value::Str(status))];
-        if let Some(e) = &st.error {
-            out.insert(1, ("_error", Value::Str(e.clone())));
-        }
-        three.splats.insert(node, st);
-        // A `data:` file is read before the next frame, as the browser's promises do.
-        pump(ctx);
-        Ok(out.into_iter().map(|(k, v)| (k.to_owned(), v)).collect())
+/// A new load of `url`, or else of a library `file`, read as `chosen` (the Format control) says: its
+/// number.
+pub(super) fn start(ctx: &mut Ctx<'_>, node: &str, url: &str, file: &str, chosen: &str) -> u64 {
+    let format = spark_file_type(chosen);
+    let (splats, net, _) = ctx.shared_net::<Splats>();
+    let token = splats.token();
+    if !url.is_empty() {
+        let file_type = format.or_else(|| splat_format_of(url).and_then(spark_file_type));
+        splats.start_url(node, token, file_type, url);
+    } else if !file.is_empty() {
+        splats.start_file(net, node, token, format, file);
     }
+    token
 }
-
-/// `count.toLocaleString()` in en-US: digits grouped by threes with commas.
-fn grouped(n: f64) -> String {
-    let digits = number_to_string(n);
-    let (int, frac) = digits.split_once('.').map_or((digits.as_str(), None), |(i, f)| (i, Some(f)));
-    let mut out = String::new();
-    for (i, c) in int.chars().enumerate() {
-        if i > 0 && (int.len() - i).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(c);
-    }
-    if let Some(f) = frac {
-        out.push('.');
-        out.push_str(f);
-    }
-    out
-}
-
-/// Its group is turned by the nodes after it (Transform 3D, through `Math.sin`, which V8 takes
-/// from the platform), and the replay describes it as they leave it: a few ulps, as the 3D nodes.
-pub const NODES: &[Ported] = &[Ported::new::<Splat3d>("splat-3d").parity(Parity::Ulps(4))];
 
 #[cfg(test)]
 mod tests {
@@ -554,13 +464,6 @@ mod tests {
         assert_eq!(splat_format_of("a/b.sog#frag"), Some("sog"));
         assert_eq!(splat_format_of("noext"), None);
         assert_eq!(splat_format_of("x.png"), None);
-    }
-
-    #[test]
-    fn counts_group_by_threes() {
-        assert_eq!(grouped(31060.0), "31,060");
-        assert_eq!(grouped(5.0), "5");
-        assert_eq!(grouped(1_234_567.0), "1,234,567");
     }
 
     #[test]

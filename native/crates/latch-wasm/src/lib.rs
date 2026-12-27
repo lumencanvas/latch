@@ -19,7 +19,9 @@ use bridge::{map_from_js, map_to_js, to_js, to_value};
 use js_sys::{Array, Object, Reflect};
 use latch_core::engine::{Call, Engine, OverrideChange, Turn};
 use latch_core::flow::Flow;
+use latch_core::host::SceneHost;
 use latch_core::registry::{Executors, Migrate, Registry};
+use latch_core::three::Three;
 use latch_core::{Clock, Foreign, Node, NodeError, Outputs, RandomSource, TimeZone};
 use page_net::{PageHost, PageNet};
 use std::collections::HashSet;
@@ -143,6 +145,7 @@ pub struct Core {
     host: Option<PageNet>,
     /// See [`Core::wait_for_answers`].
     patient: bool,
+    frames: u64,
 }
 
 #[wasm_bindgen]
@@ -152,7 +155,15 @@ impl Core {
     #[wasm_bindgen(constructor)]
     pub fn new(zone: Option<String>, locale: Option<String>, host: PageHost) -> Core {
         log_panics();
-        Core { engine: None, foreign: Arc::default(), zone, locale, host: Some(PageNet::new(&host)), patient: false }
+        Core {
+            engine: None,
+            foreign: Arc::default(),
+            zone,
+            locale,
+            host: Some(PageNet::new(&host)),
+            patient: false,
+            frames: 0,
+        }
     }
 
     /// The node types the engine runs itself here.
@@ -214,6 +225,31 @@ impl Core {
         }
     }
 
+    /// The page's three.js objects with the flow's 3D ones.
+    fn scene(&mut self, f: impl FnOnce(&mut dyn SceneHost, &mut Three)) {
+        if let Some(e) = self.engine.as_mut() {
+            e.scene(f);
+        }
+    }
+
+    /// The 3D objects among `node`'s outputs as they are now, for the page to read.
+    fn show(&mut self, node: &str) {
+        let mut ids = Vec::new();
+        if let Some(o) = self.engine.as_ref().and_then(|e| e.outputs(node)) {
+            o.values().for_each(|v| bridge::three_in(v, &mut ids));
+        }
+        if !ids.is_empty() {
+            self.scene(|page, three| page.show(three));
+        }
+    }
+
+    /// The page's 3D objects that nothing of the engine's has any more are let go of.
+    fn sweep_scene(&mut self) {
+        let mut held = Vec::new();
+        self.engine.iter().flat_map(Engine::held_values).for_each(|v| bridge::three_in(v, &mut held));
+        self.scene(|page, three| page.sweep(three, held));
+    }
+
     fn engine(&mut self) -> Result<&mut Engine, JsError> {
         self.engine.as_mut().ok_or_else(|| JsError::new("no flow loaded"))
     }
@@ -227,6 +263,7 @@ impl Core {
         if let Some(e) = self.engine.as_mut() {
             e.stop();
         }
+        self.scene(|page, three| page.stop(three));
         bridge::reset();
     }
 
@@ -274,7 +311,10 @@ impl Core {
     /// [`Core::wait_for_answers`]), or null at the frame's end.
     pub fn resume(&mut self) -> JsValue {
         match self.engine.as_mut().and_then(Engine::resume) {
-            Some(Turn::Foreign(c)) => call_to_js(&c),
+            Some(Turn::Foreign(c)) => {
+                self.scene(|page, three| page.lend(three, &c.inputs));
+                call_to_js(&c)
+            }
             Some(Turn::Waiting) => JsValue::from_str("waiting"),
             None => JsValue::NULL,
         }
@@ -282,14 +322,17 @@ impl Core {
 
     /// What the call [`Core::resume`] gave returned (a `Map` of outputs), or the message it threw.
     pub fn give(&mut self, outputs: JsValue, error: Option<String>) {
+        let given = result(&outputs, error);
+        self.scene(|page, three| page.back(three));
         if let Some(e) = self.engine.as_mut() {
-            e.give(result(&outputs, error));
+            e.give(given);
         }
     }
 
     /// The call [`Core::resume`] gave isn't run (no executor, or a deferred one in flight): its
     /// outputs and badge stay as they were.
     pub fn skip(&mut self) {
+        self.scene(|page, three| page.back(three));
         if let Some(e) = self.engine.as_mut() {
             e.skip();
         }
@@ -297,7 +340,9 @@ impl Core {
 
     /// A deferred node's result, landing between frames.
     pub fn late(&mut self, node: &str, outputs: JsValue, error: Option<String>) -> bool {
-        self.engine.as_mut().is_some_and(|e| e.late(node, result(&outputs, error)))
+        let given = result(&outputs, error);
+        self.scene(|page, three| page.back(three));
+        self.engine.as_mut().is_some_and(|e| e.late(node, given))
     }
 
     pub fn end(&mut self) {
@@ -305,6 +350,10 @@ impl Core {
             e.end_frame();
         }
         bridge::end_frame(self.engine.iter().flat_map(Engine::held_values));
+        self.frames += 1;
+        if self.frames.is_multiple_of(bridge::SWEEP) {
+            self.sweep_scene();
+        }
     }
 
     #[wasm_bindgen(js_name = inFrame)]
@@ -313,12 +362,14 @@ impl Core {
     }
 
     /// A node's outputs (`getNodeOutputs`), a `Map`; undefined for none.
-    pub fn outputs(&self, node: &str) -> JsValue {
+    pub fn outputs(&mut self, node: &str) -> JsValue {
+        self.show(node);
         self.engine.as_ref().and_then(|e| e.outputs(node)).map_or(JsValue::UNDEFINED, |o| map_to_js(o).into())
     }
 
     /// One of a node's outputs (`getOutputValue`); undefined for none.
-    pub fn output(&self, node: &str, port: &str) -> JsValue {
+    pub fn output(&mut self, node: &str, port: &str) -> JsValue {
+        self.show(node);
         self.engine.as_ref().and_then(|e| e.outputs(node)).and_then(|o| o.get(port)).map_or(JsValue::UNDEFINED, to_js)
     }
 

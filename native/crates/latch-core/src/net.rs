@@ -174,6 +174,10 @@ pub trait Net: Send {
     fn file_service(&mut self) -> Option<&mut dyn crate::host::FileService> {
         None
     }
+    /// The host's own three.js objects: a page's.
+    fn scene_host(&mut self) -> Option<&mut dyn crate::host::SceneHost> {
+        None
+    }
     /// The host's own JavaScript engine: a page's.
     fn script_host(&mut self) -> Option<&mut dyn crate::host::ScriptHost> {
         None
@@ -1023,6 +1027,12 @@ pub trait Net: Send {
     /// Input's window listener would have heard.
     fn key_events(&mut self) -> Vec<crate::input::KeyEvent> {
         Vec::new()
+    }
+
+    /// `latestXRInput()` (services/visual/xrSession.ts): the head, hands and controllers of the VR or
+    /// AR session Render 3D entered, as its last frame had them. `None` without headsets.
+    fn xr_input(&mut self) -> Option<Map> {
+        None
     }
 
     /// `navigator.getGamepads()`: a slot per entry, a controller or empty. Empty when the page

@@ -9,13 +9,15 @@
 //! runs to its end and is let go of, as the TypeScript's superseded token is. Requests go to the
 //! host's page (`Net::page_url`): a relative URL like `/samples/clip-demo.gltf` is the site's.
 //!
-//! Natively only glTF: an OBJ, FBX or USD file is fetched as the app fetches it, then says it
+//! A page reads every format with three.js' own loaders instead (`SceneHost::load`). Natively only
+//! glTF: an OBJ, FBX or USD file is fetched as the app fetches it, then says it
 //! isn't read natively yet. A library file's format is taken as glTF (the library's file name
 //! isn't known here).
 
 pub mod gltf;
 
 use crate::data_url::data_url;
+use latch_core::host::{SceneFile, SceneLoad};
 use latch_core::net::{Fetched, Net, Picture, Request, Ticket};
 use latch_core::registry::{Parity, Ported};
 use latch_core::shared::Shared;
@@ -475,11 +477,48 @@ fn either(ctx: &Ctx<'_>, id: &str, fallback: f64) -> Value {
 }
 
 #[derive(Default)]
-pub struct Model3d;
+pub struct Model3d {
+    /// The load the host's own reader does (a page's three.js loaders): its number and ticket.
+    hosted: Option<(u64, Ticket)>,
+}
+
+impl Model3d {
+    /// The host's load, if it ended, taken as [`pump`] takes these.
+    fn pump_hosted(&mut self, ctx: &mut Ctx<'_>) {
+        let Some((token, ticket)) = self.hosted else { return };
+        let node = ctx.node_id.to_owned();
+        let (three, net, _) = ctx.shared_net::<Three>();
+        let Some(scene) = net.and_then(|n| n.scene_host()) else { return };
+        let end = scene.loaded(ticket, three);
+        if matches!(end, SceneLoad::Waiting(_)) {
+            return;
+        }
+        self.hosted = None;
+        let Some(load) = three.model_loads.get_mut(&node).filter(|l| l.token == token) else { return };
+        match end {
+            SceneLoad::Here(root) => {
+                let key = load.key.clone();
+                three.models.insert(node.clone(), (root, key));
+                three.node_objects.insert(node, root);
+            }
+            SceneLoad::Failed(m) => load.error = Some(m),
+            SceneLoad::Waiting(_) => {}
+        }
+    }
+}
 
 impl Node for Model3d {
+    fn dispose(&mut self, net: &mut dyn Net) {
+        if let Some((_, ticket)) = self.hosted.take()
+            && let Some(scene) = net.scene_host()
+        {
+            scene.unload(ticket);
+        }
+    }
+
     fn run(&mut self, ctx: &mut Ctx<'_>) -> Result<Outputs, NodeError> {
         pump(ctx);
+        self.pump_hosted(ctx);
         let node = ctx.node_id.to_owned();
         // `inputs.url || controls.url || ''`; a file only without one.
         let url = [ctx.input("url"), ctx.control("url")].into_iter().find(|v| v.truthy()).cloned();
@@ -550,7 +589,17 @@ impl Node for Model3d {
                 Some(three.begin_load(&node, &key))
             }
         };
-        if let Some(token) = start {
+        if let Some(token) = start
+            && let (_, Some(net), _) = ctx.shared_net::<Three>()
+            && let Some(scene) = net.scene_host()
+        {
+            let (file, format) = file.as_deref().map_or(("", format.as_str()), |f| (f, chosen.as_str()));
+            if let Some((_, old)) = self.hosted.take() {
+                scene.unload(old);
+            }
+            let url = url.as_ref().unwrap_or(&Value::Undefined);
+            self.hosted = Some((token, scene.load(&SceneFile { kind: "model", url, file, format })));
+        } else if let Some(token) = start {
             // `loadModel(href, f)`: glTF, OBJ, FBX, and USD for anything else (a library file is
             // taken as glTF when the format is Auto).
             let loader = match &file {

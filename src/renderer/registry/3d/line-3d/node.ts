@@ -4,6 +4,7 @@ import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
 import { THREE } from '@/services/visual/ThreeRenderer'
 import { nodeMaterials, nodeObjects, primitiveGeoKeys, updatePrimitiveMesh } from '../shared'
 import { parsePoints } from '../points'
+import { curveOf } from './curve'
 
 /**
  * Line 3D (parity plan 5.6): a path through points. Thickness 0 draws a thin line (WebGL lines
@@ -50,14 +51,6 @@ const definition: NodeDefinition = {
     ],
     pairsWith: ['material-3d', 'scene-3d', 'transform-3d', 'point-stream-3d'],
   },
-}
-
-function curveOf(points: THREE.Vector3[], smooth: boolean, closed: boolean): THREE.Curve<THREE.Vector3> {
-  if (smooth) return new THREE.CatmullRomCurve3(points, closed)
-  const path = new THREE.CurvePath<THREE.Vector3>()
-  const pts = closed ? [...points, points[0]] : points
-  for (let i = 0; i < pts.length - 1; i++) path.add(new THREE.LineCurve3(pts[i], pts[i + 1]))
-  return path
 }
 
 /** Drop whatever object this node had (a tube when it turns thin, a line when it turns thick). */

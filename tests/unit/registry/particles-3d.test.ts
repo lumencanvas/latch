@@ -5,7 +5,8 @@ import { makeContext } from '../_helpers/executionContext'
 
 vi.mock('@/services/visual/ThreeRenderer', async () => ({ THREE: await import('three'), getThreeRenderer: () => ({}), peekThreeRenderer: () => null }))
 
-import particles, { loadQuarks, particleRigs } from '@/registry/3d/particles-3d/node'
+import particles, { particleRigs } from '@/registry/3d/particles-3d/node'
+import { quarks } from '@/services/visual/quarks'
 import { TRIGGER } from '@/engine/trigger'
 import { resetNodeState } from '../../helpers/testNode'
 
@@ -27,7 +28,7 @@ const run = (seconds: number, controls: Record<string, unknown> = {}) => {
   return out
 }
 
-beforeAll(() => loadQuarks())
+beforeAll(() => quarks.load())
 beforeEach(() => { resetNodeState(); scene = new THREE.Scene() })
 
 describe('Particles 3D', () => {

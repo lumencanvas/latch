@@ -5,19 +5,8 @@ import type { ExecutionContext } from '@/engine/ExecutionEngine'
 import { defineNodeState } from '@/engine/nodeState'
 import { wiredOrTyped } from '@/engine/wiredOrTyped'
 import { markLive } from '../liveObjects'
-import { assetStorageManager } from '@/services/assets/AssetStorage'
-import { assetStorage } from '@/services/database'
-import { isSampleId, sampleById } from '@/services/assets/samples'
-import {
-  loadSplat,
-  releaseSparkRenderers,
-  spark,
-  sparkHook,
-  splatFormatOf,
-  type SplatFormat,
-  type SplatMesh,
-  type SplatSource,
-} from '@/services/visual/splats'
+import { loadSplatFile } from '@/services/visual/sceneFiles'
+import { releaseSparkRenderers, spark, sparkHook, type SplatMesh } from '@/services/visual/splats'
 
 /**
  * Gaussian Splat (parity plan 5.10): a Gaussian splat scene or object (.ply, .spz, .splat, .ksplat,
@@ -71,26 +60,12 @@ function create(): SplatState {
   }
 }
 
-/** A library file or sample, read here and named, so Spark can tell its type. */
-async function readFile(id: string): Promise<SplatSource> {
-  const href = await assetStorageManager.getAssetUrl(id)
-  if (!href) throw new Error("the file isn't in this browser's library")
-  const fileName = isSampleId(id)
-    ? (sampleById(id)?.file ?? '')
-    : ((await assetStorage.getById(id))?.name ?? '')
-  const res = await fetch(href)
-  if (!res.ok) throw new Error(`the file didn't load (${res.status})`)
-  return { bytes: new Uint8Array(await res.arrayBuffer()), fileName }
-}
-
 function clearMesh(st: SplatState): void {
   if (!st.mesh) return
   st.group.remove(st.mesh)
   st.mesh.dispose()
   st.mesh = null
 }
-
-const FORMATS = ['auto', 'ply', 'spz', 'splat', 'ksplat', 'sog'] as const
 
 const definition: NodeDefinition = {
   id: 'splat-3d',
@@ -235,10 +210,6 @@ const executor = (ctx: ExecutionContext) => {
   const picked = ctx.controls.get('file')
   const file = !url && typeof picked === 'string' ? picked : ''
   const chosen = ctx.str('format', 'auto')
-  const format =
-    (FORMATS as readonly string[]).includes(chosen) && chosen !== 'auto'
-      ? (chosen as SplatFormat)
-      : undefined
   const key = url ? `url:${url}|${chosen}` : file ? `file:${file}|${chosen}` : ''
 
   if (key !== st.key) {
@@ -249,11 +220,7 @@ const executor = (ctx: ExecutionContext) => {
     st.loading = !!key
     if (!key) clearMesh(st)
     else {
-      const source: Promise<SplatSource> = url
-        ? Promise.resolve({ url, format: format ?? (splatFormatOf(url) || undefined) })
-        : readFile(file).then((s) => ({ ...s, format }))
-      source
-        .then((src) => loadSplat(lib, src, (f) => gen === st.gen && (st.progress = f)))
+      loadSplatFile(lib, { url, file, format: chosen }, (f) => gen === st.gen && (st.progress = f))
         .then((mesh) => {
           if (st.disposed || gen !== st.gen) {
             mesh.dispose()

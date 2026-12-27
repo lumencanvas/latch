@@ -13,9 +13,11 @@ use crate::page_net::{PageHost, PageNet};
 use crate::{PageClock, PageRandom, error, log_panics, nodes, page_clock, set};
 use js_sys::{Array, Object, Reflect};
 use latch_core::errors::{CurrentError, ErrorEvent, ErrorEvents};
+use latch_core::host::SceneHost;
 use latch_core::net::Net;
 use latch_core::registry::{Executors, Registry};
 use latch_core::shared::SharedState;
+use latch_core::three::Three;
 use latch_core::trigger::EdgeState;
 use latch_core::{Ctx, Env, Node, Request};
 use latch_value::{Map, Value};
@@ -142,6 +144,8 @@ impl NodeRunner {
         let inputs = map_from_js(&get(call, "inputs"));
         let controls = map_from_js(&get(call, "controls"));
         let overrides: Option<Map> = Some(map_from_js(&get(call, "overrides"))).filter(|m| !m.is_empty());
+        // The 3D objects the page gave.
+        self.net.three().back(self.shared.get::<Three>());
         for p in strings(&get(call, "presses")) {
             held.edges.press(&p);
         }
@@ -169,6 +173,7 @@ impl NodeRunner {
         if let Some(e) = fault {
             return Err(JsError::new(&e));
         }
+        self.net.three().show(self.shared.get::<Three>());
         let o = Object::new();
         set(&o, "outputs", &map_to_js(&outputs));
         set(&o, "requests", &requests);
@@ -232,6 +237,7 @@ impl NodeRunner {
         let kept = flow.zip(node);
         self.shared.gc_places(&|f, n| kept.as_ref().is_some_and(|(kf, kn)| kf == f && kn == n), &mut self.net);
         self.shared.on_start();
+        self.net.three().stop(self.shared.get::<Three>());
         bridge::reset();
     }
 }

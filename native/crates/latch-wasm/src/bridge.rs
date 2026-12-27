@@ -16,6 +16,9 @@
 //!   Constant's list stays `===` itself, frame after frame);
 //! - the same object given twice in a frame is the same value to Rust (`same_ref`).
 //!
+//! A three.js object, material or geometry is neither data nor a handle of these: it is one of the
+//! flow's 3D items, `three#<n>`, which [`crate::page_net`]'s mirror keeps in step with the page's.
+//!
 //! What's kept for that is let go once unused for [`KEEP`] frames. A value the engine holds (on a
 //! wire, an override: `Engine::held_values`) is in use whether or not it crossed; one only a node's
 //! state holds (a Value Delay's) comes back as an equal copy.
@@ -27,6 +30,7 @@
 //! new 8 MB `ImageData` every frame would have the page hold a minute of them.
 
 use js_sys::{Array, Float32Array, Function, Object, Reflect, Uint8Array, WeakMap, WeakRef};
+use latch_core::three;
 use latch_value::{Map, Value};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -35,7 +39,7 @@ use wasm_bindgen::{JsCast, JsValue};
 
 pub const KEEP: u64 = 2;
 /// Frames between looks for handles whose object is gone.
-const SWEEP: u64 = 600;
+pub const SWEEP: u64 = 600;
 
 struct Kept {
     /// Holds the `Arc` the key points at, so the address stays this value's.
@@ -70,6 +74,10 @@ struct Bridge {
     names: HashMap<String, u32>,
     /// The page's word for an object's kind (`kindOf`).
     kinds: Option<Function>,
+    /// The page's object for one of the flow's 3D items (`ThreeObjects.object`).
+    scene: Option<Function>,
+    /// A 3D object of the page's came since [`take_crossed`].
+    crossed: bool,
     /// An object given a handle → its number.
     numbered: WeakMap,
     next: u32,
@@ -85,6 +93,8 @@ thread_local! {
         handles: HashMap::new(),
         names: HashMap::new(),
         kinds: None,
+        scene: None,
+        crossed: false,
         numbered: WeakMap::new(),
         next: 0,
         own: HashSet::new(),
@@ -184,6 +194,26 @@ pub fn set_kinds(kinds: Function) {
     BRIDGE.with_borrow_mut(|b| b.kinds = Some(kinds));
 }
 
+/// How the page finds its object for a 3D item (`host/three/`).
+pub fn set_scene(object: Function) {
+    BRIDGE.with_borrow_mut(|b| b.scene = Some(object));
+}
+
+/// Whether a 3D object came from the page since this was last asked.
+pub fn take_crossed() -> bool {
+    BRIDGE.with_borrow_mut(|b| std::mem::take(&mut b.crossed))
+}
+
+/// The 3D items in `v`.
+pub fn three_in(v: &Value, found: &mut Vec<u32>) {
+    match v {
+        Value::Opaque(_) => found.extend(three::id_of(v)),
+        Value::Array(a) => a.iter().for_each(|x| three_in(x, found)),
+        Value::Object(o) => o.values().for_each(|x| three_in(x, found)),
+        _ => {}
+    }
+}
+
 /// A handle's number; `None` for one of another form (`handle:image-data-1-of#texture#a`).
 fn find(handle: &str, names: &HashMap<String, u32>) -> Option<u32> {
     names.get(handle).copied().or_else(|| handle.rsplit_once('#')?.1.parse().ok())
@@ -243,6 +273,10 @@ fn handle(js: &JsValue) -> Value {
     let kinds = if known.is_none() { BRIDGE.with_borrow(|b| b.kinds.clone()) } else { None };
     let kind = kinds.and_then(|k| k.call1(&JsValue::UNDEFINED, js).ok()?.as_string());
     let kind = kind.as_deref().unwrap_or("js");
+    if kind.starts_with("three#") {
+        BRIDGE.with_borrow_mut(|b| b.crossed = true);
+        return Value::Opaque(kind.to_owned());
+    }
     if known.is_none() && kind.contains('#') {
         let handle = format!("handle:{kind}");
         name(js, &handle);
@@ -250,6 +284,14 @@ fn handle(js: &JsValue) -> Value {
     }
     let n = number(js, kind);
     Value::Opaque(known.unwrap_or_else(|| format!("handle:{kind}#{n}")))
+}
+
+/// The page's object for a 3D item.
+fn scene_object(v: &Value) -> Option<JsValue> {
+    let n = three::id_of(v)?;
+    // Called outside the borrow: it is the page's code.
+    let scene = BRIDGE.with_borrow(|b| b.scene.clone())?;
+    scene.call1(&JsValue::UNDEFINED, &JsValue::from(n)).ok().filter(|o| !o.is_undefined())
 }
 
 /// The page object a handle names; undefined when it's gone, or no page object's.
@@ -355,7 +397,7 @@ pub fn to_js(v: &Value) -> JsValue {
         Value::Num(n) => JsValue::from(*n),
         Value::Str(s) => JsValue::from_str(s),
         // Else a native handle or a constructor's name: nothing a page holds.
-        Value::Opaque(s) => object(s).unwrap_or_else(|| {
+        Value::Opaque(s) => scene_object(v).or_else(|| object(s)).unwrap_or_else(|| {
             BRIDGE.with_borrow_mut(|b| {
                 if !b.own.contains(s) {
                     b.own.insert(s.clone());
@@ -385,6 +427,21 @@ pub fn to_js(v: &Value) -> JsValue {
             });
             js
         }
+    }
+}
+
+/// `v` as JavaScript has it, made for this once: nothing is kept for it to come back by.
+pub fn fresh_js(v: &Value) -> JsValue {
+    match v {
+        Value::Array(a) => a.iter().map(fresh_js).collect::<Array>().into(),
+        Value::Object(m) => {
+            let o = Object::new();
+            for (k, v) in m.iter() {
+                let _ = Reflect::set(&o, &JsValue::from_str(k), &fresh_js(v));
+            }
+            o.into()
+        }
+        _ => make_js(v),
     }
 }
 

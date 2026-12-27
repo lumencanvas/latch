@@ -396,9 +396,6 @@ impl Node for Transform3d {
 
 // ── Render 3D ──────────────────────────────────────────────────────────────────────────────────
 
-/// `xrStatus` with no XR device (a native host has none yet).
-const NO_XR: &str = "No VR or AR here: open LATCH in a headset\u{2019}s browser";
-
 /// A canvas side as a browser takes `canvas.width = v` (WebIDL's unsigned long, then the
 /// reflection's default past 2^31 - 1), after the renderer's `Math.floor(v * pixelRatio)`.
 fn canvas_side(v: &Value, default: f64) -> f64 {
@@ -481,19 +478,41 @@ fn post_effects(ctx: &Ctx<'_>, width: &Value, height: &Value) -> Option<latch_co
     })
 }
 
+fn xr_status(ctx: &mut Ctx<'_>, node: &str) -> Value {
+    let said = ctx.net().and_then(|n| n.gfx()).map(|g| g.three_xr(node));
+    Value::Str(said.unwrap_or_else(|| latch_core::gfx::NO_XR.to_owned()))
+}
+
 /// `render-3d`: the scene through the camera, into the node's texture (or a render target that
 /// keeps depth, for Include Depth).
 #[derive(Default)]
-pub struct Render3d;
+pub struct Render3d {
+    /// Its id once it has run: what the host keeps its draws by.
+    owner: String,
+}
 
 impl Node for Render3d {
+    fn dispose(&mut self, net: &mut dyn latch_core::net::Net) {
+        if let Some(gfx) = net.gfx() {
+            gfx.three_end(&self.owner);
+        }
+    }
+
     fn run(&mut self, ctx: &mut Ctx<'_>) -> Result<Outputs, NodeError> {
         let id = ctx.node_id.to_owned();
+        self.owner.clone_from(&id);
         let scene = ctx.input("scene").clone();
         let camera = ctx.input("camera").clone();
-        let xr = Value::Str(NO_XR.into());
+        // Asked after the draw: a headset's session starts from what is drawn.
+        let nothing = |ctx: &mut Ctx<'_>| {
+            if let Some(gfx) = ctx.net().and_then(|n| n.gfx()) {
+                gfx.three_end(&id);
+            }
+            let xr = xr_status(ctx, &id);
+            Ok(latch_core::outputs([("texture", Value::Null), ("depth", Value::Null), ("xr", xr)]))
+        };
         if !scene.truthy() || !camera.truthy() {
-            return Ok(latch_core::outputs([("texture", Value::Null), ("depth", Value::Null), ("xr", xr)]));
+            return nothing(ctx);
         }
         let width = ctx.control_or("width", num(512.0));
         let height = ctx.control_or("height", num(512.0));
@@ -513,11 +532,9 @@ impl Node for Render3d {
         let gfx = net.and_then(|n| n.gfx());
         let (Some(s), Some(c)) = (three.object(&scene), three.object(&camera)) else {
             // three draws nothing for what isn't a scene and a camera.
-            return Ok(latch_core::outputs([("texture", Value::Null), ("depth", Value::Null), ("xr", xr)]));
+            return nothing(ctx);
         };
-        let Some(gfx) = gfx else {
-            return Ok(latch_core::outputs([("texture", Value::Null), ("depth", Value::Null), ("xr", xr)]));
-        };
+        let Some(gfx) = gfx else { return nothing(ctx) };
 
         three.draw_updates_matrices(s, c);
         // `ThreeRenderer.render`: into the node's render target, which keeps depth.
@@ -532,6 +549,7 @@ impl Node for Render3d {
                 camera: c,
                 target: Some((name, width.clone(), height.clone(), true)),
                 size: [width.clone(), height.clone()],
+                asked: [width.clone(), height.clone()],
                 tone_mapping: 0.0,
                 exposure: 1.0,
                 effects: None,
@@ -560,6 +578,7 @@ impl Node for Render3d {
                 camera: c,
                 target: None,
                 size,
+                asked: [width, height],
                 tone_mapping: tone,
                 exposure,
                 effects: fx,
@@ -570,7 +589,7 @@ impl Node for Render3d {
                 out.push(("depth", Value::Null));
             }
         }
-        out.push(("xr", xr));
+        out.push(("xr", xr_status(ctx, &id)));
         Ok(out.into_iter().map(|(k, v)| (k.to_owned(), v)).collect())
     }
 }

@@ -1,0 +1,262 @@
+/**
+ * The three.js objects of the core's 3D nodes, and the core's numbers for the page's own. The core
+ * keeps its scene as data (`latch-core/src/three`); here each of its items is a real three.js
+ * object, made when it is first drawn or handed to a page node and written as it changes
+ * (`latch-wasm/src/three.rs` says when). A page node's own object gets a number too, so a Rust Scene
+ * 3D holds a TypeScript node's mesh as it holds a Rust one's.
+ */
+import * as THREE from 'three'
+import { releaseSparkRenderers } from '@/services/visual/splats'
+import { clipOf, plainClip, type PlainClip } from './clips'
+import { buildGeometry, writeGeometry } from './geometry'
+import { buildMaterial, buildTexture, portable, writeMaterial, writeTexture } from './look'
+import { arrange, buildObject, writeObject, writeSkeleton } from './object3d'
+import { geometryVersion, readGeometry, readMaterial, readObject, type Read } from './read'
+import type { Props } from './values'
+
+/** Numbers from here on are the page's to give (`latch-core/src/three/mod.rs`, `PAGE_ITEMS`). */
+const PAGE = 0x8000_0000
+
+type Ours = THREE.Object3D | THREE.Material | THREE.BufferGeometry | THREE.Texture
+
+export const isScenes = (v: object): v is THREE.Object3D | THREE.Material | THREE.BufferGeometry => {
+  const t = v as { isObject3D?: true; isMaterial?: true; isBufferGeometry?: true }
+  return !!(t.isObject3D || t.isMaterial || t.isBufferGeometry)
+}
+
+/** What changed of an object: its number, the props now different, its children if they are. */
+type Change = [number, Props, THREE.Object3D[] | undefined]
+
+function same(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false
+  if (isScenes(a) || isScenes(b) || a instanceof THREE.Texture) return false
+  const [x, y] = [a as ArrayLike<unknown> & Props, b as ArrayLike<unknown> & Props]
+  if (ArrayBuffer.isView(a)) return x.length === y.length && Array.prototype.every.call(x, (v, i) => Object.is(v, y[i]))
+  const keys = Object.keys(x)
+  return keys.length === Object.keys(y).length && keys.every((k) => same(x[k], y[k]))
+}
+
+export class ThreeObjects {
+  private readonly items = new Map<number, Ours>()
+  private readonly numbers = new WeakMap<object, number>()
+  /** Items standing for an object that is someone else's: never let go of here. */
+  private readonly borrowed = new Set<number>()
+  /** Page objects the core has instead of a node of the page's, and what frees each. */
+  private readonly owned = new WeakMap<object, () => void>()
+  private pages = PAGE
+  /** Page objects that crossed since the core last read them, and those it has read this time. */
+  private readonly crossed = new Set<object>()
+  private readonly landed = new Set<object>()
+  private readonly versions = new WeakMap<THREE.BufferGeometry, string>()
+  private readonly clips = new Map<number, THREE.AnimationClip>()
+  private readonly clipNumbers = new WeakMap<THREE.AnimationClip, number>()
+  private lent = new Map<object, Read>()
+
+  constructor(private readonly environment: (n: number) => THREE.Texture) {}
+
+  /** The object for one of the core's numbers. */
+  readonly find = (n: number): Ours | undefined => this.items.get(n)
+
+  // ── the core's, made and written ──────────────────────────────────────────────────────────────
+
+  make(n: number, kind: string, p: Props): void {
+    if (kind === 'PMREMTexture') {
+      this.borrow(n, this.environment(p.environment as number))
+      return
+    }
+    let made: Ours
+    // A copy of a page's own object, which three knows how to copy.
+    if (p.page) made = (p.page as THREE.Object3D).clone(false)
+    else if (kind.endsWith('Texture')) made = buildTexture(kind, p)
+    else if (kind.endsWith('Geometry')) made = buildGeometry(kind, p)
+    else if (kind.endsWith('Material')) made = buildMaterial(kind, p)
+    else made = buildObject(kind, p)
+    this.pair(n, made)
+    if (!kind.endsWith('Geometry')) this.write(n, p)
+  }
+
+  write(n: number, p: Props): void {
+    const item = this.items.get(n)
+    if (item instanceof THREE.Texture) this.writeTexture(n, item, p)
+    else if (item instanceof THREE.BufferGeometry) writeGeometry(item, p)
+    else if (item instanceof THREE.Material) writeMaterial(item, p)
+    else if (item) writeObject(item, Array.isArray(p.animations) ? { ...p, animations: p.animations.map((c) => this.clip(c as { n: number })) } : p)
+  }
+
+  /** Once everything is made: what's under it, and the bones it moves with. */
+  arrange(n: number, children: THREE.Object3D[] | undefined, skeleton: Parameters<typeof writeSkeleton>[1] | undefined, bind: number[] | undefined): void {
+    const o = this.items.get(n) as THREE.Object3D
+    if (children) arrange(o, children, (c) => this.numbers.has(c))
+    if (skeleton) writeSkeleton(o, skeleton, bind)
+  }
+
+  /** Gone from the core: what's ours is freed. */
+  drop(ns: Uint32Array, clips: Float64Array): void {
+    for (const c of clips) this.clips.delete(c)
+    let splats = false
+    for (const n of ns) {
+      const item = this.items.get(n)
+      this.items.delete(n)
+      // (read whole again if it comes back)
+      if (item instanceof THREE.BufferGeometry) this.versions.delete(item)
+      if (!item || this.borrowed.delete(n)) continue
+      splats ||= 'numSplats' in item
+      if (n >= PAGE) {
+        this.owned.get(item)?.()
+        this.owned.delete(item)
+        continue
+      }
+      this.numbers.delete(item)
+      if (item instanceof THREE.Object3D) item.removeFromParent()
+      ;(item as Partial<{ dispose(): void }>).dispose?.()
+    }
+    if (splats) releaseSparkRenderers()
+  }
+
+  /** `item` was made for the core: `free` runs when the core lets go of it. */
+  own(item: THREE.Object3D, free: () => void): void {
+    this.owned.set(item, free)
+  }
+
+  private pair(n: number, item: Ours): void {
+    this.items.set(n, item)
+    this.numbers.set(item, n)
+  }
+
+  private borrow(n: number, item: Ours): void {
+    this.items.set(n, item)
+    this.borrowed.add(n)
+  }
+
+  private writeTexture(n: number, texture: THREE.Texture, p: Props): void {
+    const theirs = portable(p)
+    if (theirs) {
+      if (theirs === texture) return
+      if (!this.borrowed.has(n)) texture.dispose()
+      this.borrow(n, theirs)
+      this.swap(texture, theirs)
+    } else if (this.borrowed.has(n) && 'image' in p) {
+      const own = buildTexture('CanvasTexture', p)
+      this.borrowed.delete(n)
+      this.pair(n, own)
+      writeTexture(own, p)
+      this.swap(texture, own)
+    } else if (!this.borrowed.has(n)) writeTexture(texture, p)
+  }
+
+  /** The materials showing `old` show `now`. */
+  private swap(old: THREE.Texture, now: THREE.Texture): void {
+    for (const m of this.items.values()) {
+      if (!(m instanceof THREE.Material)) continue
+      for (const [key, v] of Object.entries(m)) {
+        if (v !== old) continue
+        ;(m as unknown as Props)[key] = now
+        m.needsUpdate = true
+      }
+      for (const u of Object.values((m as Partial<THREE.ShaderMaterial>).uniforms ?? {})) if (u.value === old) u.value = now
+    }
+  }
+
+  private clip({ n, clip }: { n: number; clip?: PlainClip }): THREE.AnimationClip | undefined {
+    if (clip) {
+      const made = clipOf(clip)
+      this.clips.set(n, made)
+      this.clipNumbers.set(made, n)
+    }
+    return this.clips.get(n)
+  }
+
+  // ── the page's own, read ──────────────────────────────────────────────────────────────────────
+
+  /** `three#<n>` for a scene's object, material or geometry; undefined for anything else. */
+  handleOf(v: unknown): string | undefined {
+    if (typeof v !== 'object' || v === null || !isScenes(v)) return undefined
+    let n = this.numbers.get(v)
+    if (n === undefined) this.numbers.set(v, (n = this.pages++))
+    if (n >= PAGE) {
+      this.items.set(n, v)
+      if (!this.landed.has(v)) this.crossed.add(v)
+    }
+    return `three#${n}`
+  }
+
+  /**
+   * What crossed since this last gave nothing, each as it is now: `[n, kind, props, children]`. What an
+   * object holds crosses as these do, so ask until there is none.
+   */
+  read(): [number, string, Props, THREE.Object3D[]][] {
+    const out: [number, string, Props, THREE.Object3D[]][] = []
+    for (const v of this.crossed) {
+      this.landed.add(v)
+      const n = this.numbers.get(v)!
+      if (v instanceof THREE.BufferGeometry) {
+        const version = geometryVersion(v)
+        if (this.versions.get(v) === version) continue
+        this.versions.set(v, version)
+        const { kind, props, children } = readGeometry(v)
+        out.push([n, kind, props, children])
+      } else {
+        const { kind, props, children } = this.readItem(v as THREE.Object3D | THREE.Material)
+        out.push([n, kind, props, children])
+      }
+    }
+    this.crossed.clear()
+    if (!out.length) this.landed.clear()
+    return out
+  }
+
+  private readItem(v: THREE.Object3D | THREE.Material): Read {
+    if (v instanceof THREE.Material) return readMaterial(v)
+    const read = readObject(v)
+    if (v.animations.length) read.props.animations = v.animations.map((c) => this.numbered(c))
+    return read
+  }
+
+  /** A clip by number, whole the first time. */
+  private numbered(c: THREE.AnimationClip): { n: number; clip?: PlainClip } {
+    const known = this.clipNumbers.get(c)
+    if (known !== undefined) return { n: known }
+    const n = this.pages++
+    this.clipNumbers.set(c, n)
+    this.clips.set(n, c)
+    return { n, clip: plainClip(c) }
+  }
+
+  // ── lent to the page's code ───────────────────────────────────────────────────────────────────
+
+  /** These, and what's in them, go to code that may change them: a page node, a script. */
+  lend(ns: Uint32Array): void {
+    this.lent = new Map()
+    for (const n of ns) this.look(this.items.get(n), (v) => {
+      if (this.lent.has(v)) return false
+      const read = this.readItem(v)
+      this.lent.set(v, { ...read, children: [...read.children], props: { ...read.props, ...(read.props.userData ? { userData: { ...(read.props.userData as Props) } } : {}) } })
+      return true
+    })
+  }
+
+  /** What that code changed of them. */
+  changes(): Change[] {
+    const out: Change[] = []
+    for (const [v, before] of this.lent) {
+      const n = this.numbers.get(v)
+      if (n === undefined) continue
+      const { props, children } = this.readItem(v as THREE.Object3D | THREE.Material)
+      const changed = Object.fromEntries(Object.entries(props).filter(([key, x]) => !same(x, before.props[key])))
+      const moved = children.length !== before.children.length || children.some((c, i) => c !== before.children[i])
+      if (Object.keys(changed).length || moved) out.push([n, changed, moved ? children : undefined])
+    }
+    this.lent.clear()
+    return out
+  }
+
+  private look(v: Ours | undefined, visit: (v: THREE.Object3D | THREE.Material) => boolean): void {
+    if (v instanceof THREE.Material) visit(v)
+    else if (v instanceof THREE.Object3D && visit(v)) {
+      const { material } = v as THREE.Mesh
+      if (material) for (const m of Array.isArray(material) ? material : [material]) visit(m)
+      for (const c of v.children) this.look(c, visit)
+    }
+  }
+}

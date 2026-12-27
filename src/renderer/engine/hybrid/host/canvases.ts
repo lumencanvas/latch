@@ -40,7 +40,8 @@ export class CanvasTextures {
     return out
   }
 
-  private textureOf(canvas: HTMLCanvasElement): THREE.Texture {
+  /** The canvas as a texture, uploaded again if it was drawn on since. */
+  textureOf(canvas: HTMLCanvasElement): THREE.Texture {
     const renderer = getThreeShaderRenderer()
     let held = this.textures.get(canvas)
     if (held) {

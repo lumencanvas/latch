@@ -12,6 +12,7 @@ use crate::net::{
     AiModel, AudioCategory, DepthMap, Detector, FaceResult, FfmpegAnswer, GestureResult, HandResult, Live2DDrive,
     Live2DInfo, ModelFiles, MpDetection, PoseResult, SegmentAsk, Ticket,
 };
+use crate::three::Three;
 use latch_value::{Map, Value};
 use std::sync::Arc;
 
@@ -35,6 +36,54 @@ impl Frame {
         let rgba = rgba.into();
         (rgba.len() == width as usize * height as usize * 4).then_some(Frame { width, height, rgba })
     }
+}
+
+/// A file the host's own readers make a 3D object of: what 3D Model and Gaussian Splat open.
+#[derive(Debug)]
+pub struct SceneFile<'a> {
+    /// `model` or `splat`.
+    pub kind: &'static str,
+    /// Loaded when there is no `file`; as it's on the wire.
+    pub url: &'a Value,
+    /// A library file's id, or a sample's.
+    pub file: &'a str,
+    /// The Format control's.
+    pub format: &'a str,
+}
+
+/// How a load stands ([`SceneHost::loaded`]).
+#[derive(Debug)]
+pub enum SceneLoad {
+    /// On its way: how much of it is here, 0 to 1.
+    Waiting(f64),
+    /// One of the flow's 3D objects now, which the host frees once the flow lets go of it. Told once.
+    Here(u32),
+    /// Told once.
+    Failed(String),
+}
+
+/// A host with three.js objects of its own: a page, whose TypeScript nodes and scripts take and
+/// give them, and whose renderer draws them. Each of the flow's 3D objects ([`Three`]) has one there,
+/// and an object the page made is one of the flow's once it's on a wire of the core's.
+pub trait SceneHost: Send {
+    /// The host's objects as the flow's are now: made, changed and let go of. For a value about to
+    /// be read there, or a draw.
+    fn show(&mut self, three: &Three);
+    /// `values` go to code of the host's, which may change the objects in them. Whenever its code has
+    /// run, [`SceneHost::back`] follows.
+    fn lend(&mut self, three: &Three, values: &Map);
+    /// The flow's objects as that code left them, with those it gave.
+    fn back(&mut self, three: &mut Three);
+    /// The host's own objects in the flow that nothing there has any more are let go of. `held`: those
+    /// on a wire.
+    fn sweep(&mut self, three: &mut Three, held: Vec<u32>);
+    /// Stop: the host's own objects are its code's again.
+    fn stop(&mut self, three: &mut Three);
+    /// Read a file, answered through [`SceneHost::loaded`].
+    fn load(&mut self, file: &SceneFile<'_>) -> Ticket;
+    fn loaded(&mut self, ticket: Ticket, three: &mut Three) -> SceneLoad;
+    /// A load nobody wants any more.
+    fn unload(&mut self, ticket: Ticket);
 }
 
 /// What a host without MediaPipe answers.

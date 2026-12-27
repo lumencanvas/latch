@@ -4,13 +4,7 @@ import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
 import { THREE } from '@/services/visual/ThreeRenderer'
 import { defineNodeState } from '@/engine/nodeState'
 import type { BatchedRenderer, ParticleSystem, Vector3 as QVector3 } from 'three.quarks'
-import { lazyModule } from '@/engine/lazyModule'
-
-/** three.quarks is imported on first use, so flows without particles don't load it. */
-const quarks = lazyModule('the particle library (three.quarks)', () => import('three.quarks'))
-export function loadQuarks() {
-  return quarks.load()
-}
+import { quarks } from '@/services/visual/quarks'
 
 /**
  * Particles 3D (parity plan 5.8), on three.quarks: sparks, embers, smoke, snow, fountains. The node

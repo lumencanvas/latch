@@ -40,6 +40,7 @@ mod serial;
 mod sockets;
 mod speech;
 mod store;
+mod three;
 mod video;
 
 use crate::bridge::{self, to_js};
@@ -63,18 +64,18 @@ use input::InputHost;
 use latch_core::canvas::CanvasId;
 use latch_core::canvas::ImageData;
 use latch_core::gfx::Gfx;
-use latch_core::host::{FileService, ScriptHost};
+use latch_core::host::{FileService, SceneHost, ScriptHost};
 use latch_core::input::{KeyEvent, PointerState};
 use latch_core::net::{
     AiModel, AudioCategory, BleDevice, BleEvent, BleValue, BleWrite, Camera, CameraAsk, ChatStep, CodecState, Coded,
     Connection, CvAnswer, CvStatus, DeckEvent, DeckInfo, DecodedAudio, DepthMap, DetectAsk, Display, DomError,
     Emulator, FaceResult, Fetched, FfmpegAnswer, Gamepad, GeoEvent, GestureResult, GpuLlm, HandResult, KokoroAsk,
     KokoroNow, Lingering, Listener, Live2DDrive, Live2DInfo, Made, Media, Message, MidiEvent, MidiPort, ModelFiles,
-    MotionEvent, MpDetection, Net, PickedFolder, PictureLoad, PoseResult, Reply, Request, SegmentAsk, SerialEvent,
-    SerialIo, SerialList, SerialOpen, SerialPortInfo, Settled, SharedStore, SocketEvent, SpeechEvent, SpeechOptions,
-    TakeFrame, TakeNow, Ticket, VideoFile, VideoProps,
+    MotionEvent, MpDetection, Net, PickedFolder, Picture, PictureLoad, PoseResult, Reply, Request, SegmentAsk,
+    SerialEvent, SerialIo, SerialList, SerialOpen, SerialPortInfo, Settled, SharedStore, SocketEvent, SpeechEvent,
+    SpeechOptions, TakeFrame, TakeNow, Ticket, VideoFile, VideoProps,
 };
-use latch_value::Value;
+use latch_value::{Map, Value};
 use live2d::Live2dHost;
 use mediapipe::MediaPipeHost;
 use midi::MidiHost;
@@ -88,6 +89,8 @@ use serial::SerialHost;
 use sockets::SocketsHost;
 use speech::SpeechHost;
 use store::{PageStore, StoreHost};
+pub use three::PageThree;
+use three::ThreeHost;
 use video::VideoHost;
 use wasm_bindgen::prelude::*;
 
@@ -102,6 +105,8 @@ extern "C" {
     fn store(this: &PageHost) -> StoreHost;
     #[wasm_bindgen(method, getter)]
     fn gfx(this: &PageHost) -> GfxHost;
+    #[wasm_bindgen(method, getter)]
+    fn three(this: &PageHost) -> ThreeHost;
     #[wasm_bindgen(method, getter)]
     fn chat(this: &PageHost) -> ChatHost;
     #[wasm_bindgen(method, getter)]
@@ -216,7 +221,7 @@ impl PageNet {
         PageNet {
             input: host.input(),
             store: PageStore::new(host.store()),
-            gfx: PageGfx::new(host.gfx()),
+            gfx: PageGfx::new(host.gfx(), host.three()),
             chat: host.chat(),
             connections: PageConnections::new(host.connections()),
             bluetooth: host.bluetooth(),
@@ -249,6 +254,11 @@ impl PageNet {
             lingering: Vec::new(),
             fault: None,
         }
+    }
+
+    /// The page's three.js objects.
+    pub fn three(&mut self) -> &mut PageThree {
+        &mut self.gfx.three
     }
 
     fn awaited<T>(&mut self, answer: Option<T>) -> Option<T> {
@@ -508,6 +518,15 @@ impl Net for PageNet {
     }
     fn image_loaded(&mut self, ticket: Ticket) -> Option<PictureLoad> {
         self.pictures.loaded(ticket)
+    }
+    fn bitmap_decode(&mut self, kind: &str, bytes: &[u8]) -> Ticket {
+        self.pictures.decode(kind, bytes)
+    }
+    fn bitmap_decoded(&mut self, ticket: Ticket) -> Option<Option<Picture>> {
+        self.pictures.decoded(ticket)
+    }
+    fn xr_input(&mut self) -> Option<Map> {
+        Some(self.gfx.three.xr_input())
     }
     fn image_cancel(&mut self, ticket: Ticket) {
         self.pictures.cancel(ticket);
@@ -1064,6 +1083,9 @@ impl Net for PageNet {
 
     // JavaScript of the page's own, and the page kept running.
 
+    fn scene_host(&mut self) -> Option<&mut dyn SceneHost> {
+        Some(self.three())
+    }
     fn script_host(&mut self) -> Option<&mut dyn ScriptHost> {
         Some(&mut self.scripts)
     }

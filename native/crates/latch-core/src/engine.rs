@@ -19,10 +19,12 @@ use crate::flow::{Flow, LoadError};
 use crate::graph::{Graph, NodeState, Slot, is_blank_number};
 #[cfg(test)]
 use crate::graph::{assemble_controls, coerce_to_port_type};
+use crate::host::SceneHost;
 use crate::net::{Net, NoNet};
 use crate::registry::Executors;
 use crate::shared::SharedState;
 use crate::store::{Store, patch};
+use crate::three::Three;
 use crate::{Clock, Ctx, Env, Node, NodeError, Outputs, RandomSource, Request, Rng, SystemClock};
 use latch_value::{Map, Value};
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -586,6 +588,12 @@ impl Engine {
             self.apply_data_updates();
         }
         true
+    }
+
+    /// The host's three.js objects with the flow's 3D ones, for a host that has any
+    /// ([`crate::host::SceneHost`]).
+    pub fn scene<R>(&mut self, f: impl FnOnce(&mut dyn SceneHost, &mut Three) -> R) -> Option<R> {
+        Some(f(self.net.scene_host()?, self.shared.get::<Three>()))
     }
 
     /// Keep a [`Journal`] of what the engine's own nodes do that a host keeping the same state

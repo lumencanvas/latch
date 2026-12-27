@@ -3,6 +3,7 @@ import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
 import { getThreeRenderer, THREE } from '@/services/visual/ThreeRenderer'
 import { nodeObjects, primitiveDefaultMaterials, primitiveGeoKeys } from '../shared'
+import { glowPerCopy } from './glow'
 
 /**
  * Instances 3D: one shape drawn hundreds of times in a single draw call (THREE.InstancedMesh).
@@ -161,16 +162,7 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   let mat = primitiveDefaultMaterials.get(ctx.nodeId) as THREE.MeshStandardMaterial | undefined
   if (!mat) {
     mat = getThreeRenderer().createMaterial({ color: 0xffffff }) as THREE.MeshStandardMaterial
-    // Glow takes each copy's own colour: the emissive term is multiplied by the instance colour
-    // (a shared emissive colour washed every copy toward the same tint). three.js defines USE_COLOR
-    // in the fragment shader for instance colours.
-    mat.onBeforeCompile = (shader) => {
-      shader.fragmentShader = shader.fragmentShader.replace(
-        'vec3 totalEmissiveRadiance = emissive;',
-        '#if defined( USE_COLOR ) || defined( USE_INSTANCING_COLOR )\n  vec3 totalEmissiveRadiance = emissive * vColor.rgb;\n#else\n  vec3 totalEmissiveRadiance = emissive;\n#endif',
-      )
-    }
-    mat.customProgramCacheKey = () => 'latch-instance-glow'
+    glowPerCopy(mat)
     primitiveDefaultMaterials.set(ctx.nodeId, mat)
   }
   const matIn = ctx.inputs.get('material')

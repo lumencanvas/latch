@@ -212,23 +212,32 @@ the page has `Intl`), and Schedule, XML and YAML (QuickJS): give each a host cal
 | 1g | AI, MediaPipe, OpenCV, FFmpeg, recorder, Live2D, emulator | ~45 | Forward to the existing workers and services; frames go as video/canvas handles, not pixels | M |
 | 1h | Code: Function, Expression, Audio Code | ~5 | The page runs the code with its own JavaScript, as the TypeScript nodes do now. QuickJS stays native-only | S |
 
-**What the types still on the page wait for:**
+**What the types still on the page wait for** (2026-12-26, 44 of 408):
 
 | Waits for | Types |
 |---|---|
-| The audio host (Tone, bellows, the mic, decoding, capture) | the audio category, Audio Input, Equalizer, Oscilloscope, Lip Sync, Video Player, Audio Classifier, Speech Recognition, Record Audio and Video |
-| Connections and sockets | CLASP, MQTT, HTTP, WebSocket, OSC, Character Chat, LLM, the nodes that can ask an AI endpoint |
-| Devices | BLE, MIDI, serial, CONDUYT, Stream Deck, DMX Out, Thermal Printer |
-| Its own host | FFmpeg, Emulator, Live2D, picked files (File Open and Save), Screen Capture |
-| The three.js builder | 3D, XR Input, Avatar and what drives it, Look At |
-| A call to what the browser has built in | CSV, XML, YAML, HTML Select, Format Number, Array Sort, Schedule, Expression, Function |
+| The three.js mirror | 3D (33), Avatar and what drives it (Face, Motion, Pose, Presence), Character Chat, Lip Sync, Look At, Reach, XR Input |
+| A port | Agent |
+
+**Where the core's recordings differ from the TypeScript nodes', and why it's the harness:**
+
+| Node | Differences | Cause |
+|---|---|---|
+| Audio to MIDI, Video Player, Texture to Data | 8, 9, 1 | An answer lands a frame apart: a Rust node asks and looks again, a TypeScript one is awaited |
+| MIDI File Recorder, DMX Out | 6, 9 | Extra readings of the clock; one port's close and the listing in the other order |
+| BLE Characteristic | 1 | A value read in the frame of a write shows that frame, not the next |
+| Emulator | 2 | At Stop the game is torn down before its sound is let go of; the app's own lifecycle does the first |
+
+**Mixing engines, the limits.** Bellows types share one transport and CONDUYT types one board, and
+each engine keeps its own: set all of a kind to one engine together. FFmpeg types on both engines
+load FFmpeg twice.
 
 **Size of the core** as groups were linked (raw / brotli, budget 4 MB compressed): the pure nodes
 5.9 / 1.6 MB, with latch-net 10.0 / 2.7, with latch-gfx 11.0 / 3.0, with physics 13.0 / 3.6.
-Physics is Rapier, which lets the app's JavaScript copy go when 3D moves.
+Physics is Rapier, which lets the app's JavaScript copy go when 3D moves. With every type but 3D
+and Agent moved: 12.0 MB raw.
 
-Order: audio next (the most types, and nine in other categories wait on it), then
-connections and devices, the single hosts, the built-ins, and 3D last.
+Order: 3D and the avatars, then Agent.
 
 ### Phase 2: the TypeScript engine as a package (M)
 

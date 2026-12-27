@@ -37,6 +37,10 @@ use std::sync::{Arc, OnceLock};
 const EULER: &str = "_euler";
 const EULER_FOR: &str = "_eulerFor";
 
+/// Numbers from here on are a host's to give, for objects of its own the flow holds
+/// ([`crate::host::SceneHost`]).
+pub const HOST_ITEMS: u32 = 0x8000_0000;
+
 /// One three.js object, material or geometry.
 #[derive(Debug, Clone)]
 pub struct Item {
@@ -131,12 +135,7 @@ impl Item {
     /// quaternion is still the one that set, else the quaternion's (`setFromQuaternion`, as
     /// three's `onChange` makes it). A fresh object's is `(0, 0, 0)`.
     pub fn rotation(&self) -> [Value; 3] {
-        if let (Value::Array(e), Value::Array(at), Value::Array(q)) =
-            (self.get(EULER), self.get(EULER_FOR), self.get("quaternion"))
-            && e.len() == 3
-            && at.len() == q.len()
-            && at.iter().zip(q.iter()).all(|(a, b)| latch_value::strict_eq(a, b))
-        {
+        if let Some(e) = self.set_as_euler() {
             return [e[0].clone(), e[1].clone(), e[2].clone()];
         }
         let q = self.quat();
@@ -144,6 +143,27 @@ impl Item {
             return [Value::Num(0.0), Value::Num(0.0), Value::Num(0.0)];
         }
         math::euler_xyz_from_quat(q).map(Value::Num)
+    }
+
+    /// The angles `rotation` was last set by, while the quaternion is still the one they made.
+    pub fn set_as_euler(&self) -> Option<&Arc<Vec<Value>>> {
+        match (self.get(EULER), self.get(EULER_FOR), self.get("quaternion")) {
+            (Value::Array(e), Value::Array(at), Value::Array(q))
+                if e.len() == 3
+                    && at.len() == q.len()
+                    && at.iter().zip(q.iter()).all(|(a, b)| latch_value::strict_eq(a, b)) =>
+            {
+                Some(e)
+            }
+            _ => None,
+        }
+    }
+
+    /// three's `quaternion` and `rotation` as an object of a host's has them.
+    pub fn set_turn(&mut self, quaternion: Value, rotation: Value) {
+        self.set("quaternion", quaternion.clone());
+        self.set(EULER, rotation);
+        self.set(EULER_FOR, quaternion);
     }
 
     /// `rotation.set(x, y, z)` (kept as given): the quaternion set from it (`setFromEuler`).
@@ -223,11 +243,48 @@ pub struct GroupNode {
     pub clones: Vec<u32>,
 }
 
+/// The items by number, each with when it last changed: a host that keeps objects of its own for
+/// them (a page's three.js) reads what changed since it last looked ([`Three::changed_since`]).
+#[derive(Debug, Default)]
+struct Items {
+    map: HashMap<u32, (Item, u64)>,
+    revision: u64,
+}
+
+impl Items {
+    fn get(&self, id: &u32) -> Option<&Item> {
+        self.map.get(id).map(|(item, _)| item)
+    }
+    /// Counted as a change, whatever the caller does with it.
+    fn get_mut(&mut self, id: &u32) -> Option<&mut Item> {
+        self.revision += 1;
+        let now = self.revision;
+        self.map.get_mut(id).map(|(item, at)| {
+            *at = now;
+            item
+        })
+    }
+    fn insert(&mut self, id: u32, item: Item) {
+        self.revision += 1;
+        self.map.insert(id, (item, self.revision));
+    }
+    fn remove(&mut self, id: &u32) -> Option<Item> {
+        self.revision += 1;
+        self.map.remove(id).map(|(item, _)| item)
+    }
+    fn contains_key(&self, id: &u32) -> bool {
+        self.map.contains_key(id)
+    }
+    fn keys(&self) -> impl Iterator<Item = &u32> {
+        self.map.keys()
+    }
+}
+
 /// The flow's three.js objects, and what the 3D nodes keep of them by node (`registry/3d/shared.ts`'s
 /// maps and `ThreeRenderer`'s pools), disposed as its `3d` lifecycle disposes them.
 #[derive(Debug, Default)]
 pub struct Three {
-    items: HashMap<u32, Item>,
+    items: Items,
     next: u32,
     /// `nodeObjects`: a node's own object (a primitive's mesh, a light).
     pub node_objects: HashMap<String, u32>,
@@ -348,8 +405,23 @@ impl Three {
         self.next
     }
 
+    /// A host's own object, by the number the host gave it ([`HOST_ITEMS`]).
+    pub fn put(&mut self, id: u32, item: Item) {
+        self.items.insert(id, item);
+    }
+
     pub fn get(&self, id: u32) -> Option<&Item> {
         self.items.get(&id)
+    }
+
+    /// How far the store's changes are counted: what [`Three::changed_since`] takes next time.
+    pub fn revision(&self) -> u64 {
+        self.items.revision
+    }
+
+    /// The items written since the store was at `revision` (a write of what was there counts).
+    pub fn changed_since(&self, revision: u64) -> impl Iterator<Item = (u32, &Item)> {
+        self.items.map.iter().filter(move |(_, (_, at))| *at > revision).map(|(id, (item, _))| (*id, item))
     }
 
     pub fn get_mut(&mut self, id: u32) -> Option<&mut Item> {
@@ -706,7 +778,7 @@ impl Three {
 }
 
 impl Three {
-    fn quat_of(items: &HashMap<u32, Item>, id: u32) -> math::Quat {
+    fn quat_of(items: &Items, id: u32) -> math::Quat {
         items.get(&id).map_or([f64::NAN; 4], Item::quat)
     }
 

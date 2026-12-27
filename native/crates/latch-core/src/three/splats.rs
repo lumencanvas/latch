@@ -19,6 +19,8 @@ pub struct SplatNode {
     /// Bumped per load: a load finishing after a newer one, or after Stop, is let go of.
     pub generation: u64,
     pub loading: bool,
+    /// How much of it is here, 0 to 1, where the host says.
+    pub progress: f64,
     pub error: Option<String>,
 }
 
@@ -104,6 +106,13 @@ impl Three {
             self.remove(st.group, m);
             self.free(m);
         }
+    }
+
+    /// A load that failed. The old splats stay up while a new source loads; now what shows matches.
+    pub fn splat_failed(&mut self, st: &mut SplatNode, why: &str) {
+        st.loading = false;
+        self.splat_clear(st);
+        st.error = Some(format!("Couldn't load the splat: {why}"));
     }
 
     /// The splats' look, set each frame: Flip Upright turns them half round x, Scale (at least

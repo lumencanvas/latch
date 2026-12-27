@@ -8,12 +8,12 @@
  * Fountain, where Scene 3D holds them.
  */
 import { defineVectors, type Step } from '../../../../../tests/helpers/vectorScenarios'
-import { loadQuarks } from './node'
+import { quarks } from '@/services/visual/quarks'
 
 const at = (controls: Record<string, unknown>, inputs: Record<string, unknown> = {}): Step => ({ inputs, controls })
 
 export default defineVectors({
-  prepare: () => loadQuarks(),
+  prepare: () => quarks.load(),
   sequences: [
     // Glow off makes a second batch; back on, the first takes the system again.
     [at({}), at({ glow: false }), at({ glow: false }), at({ glow: true }), at({ glow: false, rate: 5 })],

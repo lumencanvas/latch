@@ -79,6 +79,8 @@ pub struct ThreeDraw<'a> {
     pub target: Option<(String, Value, Value, bool)>,
     /// The target's size as given, or the canvas's.
     pub size: [Value; 2],
+    /// The width and height Render 3D was given: what a host with three's own renderer sizes by.
+    pub asked: [Value; 2],
     /// `renderer.toneMapping` (three's constant) and `toneMappingExposure`.
     pub tone_mapping: f64,
     pub exposure: f64,
@@ -144,6 +146,9 @@ impl PostEffects {
         p
     }
 }
+
+/// What Render 3D says of a headset where there can be none (`xrStatus`).
+pub const NO_XR: &str = "No VR or AR here: open LATCH in a headset\u{2019}s browser";
 
 /// The renderer's calls the effect nodes make, and the host's own.
 pub trait Gfx: Send {
@@ -226,6 +231,12 @@ pub trait Gfx: Send {
     /// 3D renderer (native policy: the browser always has one), and Render 3D outputs no texture.
     fn three_render(&mut self, _draw: &ThreeDraw<'_>) -> Option<(Value, Option<Value>)> {
         None
+    }
+    /// A Render 3D has no scene to draw, or is gone: what was kept for its draws is let go.
+    fn three_end(&mut self, _owner: &str) {}
+    /// What a Render 3D says of VR and AR (`xrStatus`).
+    fn three_xr(&mut self, _owner: &str) -> String {
+        NO_XR.to_owned()
     }
     /// A PMREM made for Environment 3D (the cube render, blur and prefilter three's generator
     /// runs): the host's number for it, which the scene's environment texture stands for. 0

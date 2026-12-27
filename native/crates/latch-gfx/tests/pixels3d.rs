@@ -163,6 +163,7 @@ fn render_3d_matches_the_app() {
             scene,
             camera,
             target: None,
+            asked: size.clone(),
             size,
             tone_mapping: json["toneMapping"].as_f64().unwrap(),
             exposure: json["exposure"].as_f64().unwrap(),

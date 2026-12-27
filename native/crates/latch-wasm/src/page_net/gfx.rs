@@ -1,10 +1,11 @@
 //! The page's shader renderer and 2D canvases (`host/gfx.ts`).
 
 use super::js::{message, pair};
+use super::three::{PageThree, ThreeHost};
 use crate::bridge::{to_js, to_value};
 use js_sys::{Array, Object, Reflect, Uint8Array};
 use latch_core::canvas::{CanvasId, ImageData, Op};
-use latch_core::gfx::{EffectCanvases, Gfx, Reader, Shader, Uniform, UniformDef, UniformValue};
+use latch_core::gfx::{EffectCanvases, Gfx, Reader, Shader, ThreeDraw, ThreeEnv, Uniform, UniformDef, UniformValue};
 use latch_core::net::{Camera, Picture};
 use latch_value::Value;
 use wasm_bindgen::prelude::*;
@@ -88,6 +89,7 @@ extern "C" {
 pub struct PageGfx {
     host: GfxHost,
     effect_canvases: EffectCanvases,
+    pub three: PageThree,
 }
 
 fn texture(js: JsValue) -> Option<Value> {
@@ -144,8 +146,8 @@ impl PageGfx {
         self.host.canvas_element(canvas.0 as f64)
     }
 
-    pub fn new(host: GfxHost) -> PageGfx {
-        PageGfx { host, effect_canvases: EffectCanvases::new() }
+    pub fn new(host: GfxHost, three: ThreeHost) -> PageGfx {
+        PageGfx { host, effect_canvases: EffectCanvases::new(), three: PageThree::new(three) }
     }
 }
 
@@ -331,5 +333,41 @@ impl Gfx for PageGfx {
 
     fn is_render_target(&self, v: &Value) -> bool {
         self.host.is_render_target(&to_js(v))
+    }
+
+    fn three_render(&mut self, draw: &ThreeDraw<'_>) -> Option<(Value, Option<Value>)> {
+        self.three.render(draw)
+    }
+
+    fn three_end(&mut self, owner: &str) {
+        self.three.end(owner);
+    }
+
+    fn three_xr(&mut self, owner: &str) -> String {
+        self.three.xr(owner)
+    }
+
+    fn three_environment(&mut self, env: &ThreeEnv) -> u64 {
+        self.three.environment(env)
+    }
+
+    fn three_environment_free(&mut self, env: u64) {
+        self.three.environment_free(env);
+    }
+
+    fn three_hdr_load(&mut self, url: &str) -> u64 {
+        self.three.picture_load(url)
+    }
+
+    fn three_hdr_loaded(&mut self, load: u64) -> Option<Result<[f64; 2], String>> {
+        self.three.picture_loaded(load)
+    }
+
+    fn three_hdr_free(&mut self, load: u64) {
+        self.three.picture_free(load);
+    }
+
+    fn three_hdr_forget(&mut self, load: u64) {
+        self.three.picture_free(load);
     }
 }

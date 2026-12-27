@@ -1,12 +1,10 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
 import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
-import { getThreeRenderer, THREE } from '@/services/visual/ThreeRenderer'
+import { THREE } from '@/services/visual/ThreeRenderer'
 import { modelFormatOf, type ModelFormat } from '@/services/visual/modelFormat'
+import { loadModelFile } from '@/services/visual/sceneFiles'
 import { nodeObjects, loadedGLTFs, loadedGLTFUrls, disposeGLTFGroup, gltfLoadState } from '../shared'
-import { assetStorageManager } from '@/services/assets/AssetStorage'
-import { assetStorage } from '@/services/database'
-import { isSampleId, sampleById } from '@/services/assets/samples'
 
 const definition: NodeDefinition = {
   id: 'gltf-loader',
@@ -66,14 +64,6 @@ function applyTransform(ctx: ExecutionContext, group: THREE.Object3D): void {
 // duration, and a failing URL re-requested (and re-froze) every frame. Now the load runs in
 // the background (one per URL), errors latch until the URL changes, and pos/scale track their
 // inputs every frame (they were applied only once, at load).
-/** A library file or sample as a URL to load, and its format when Auto (from its file name). */
-async function resolveFile(id: string, chosen: string): Promise<{ href: string; format: ModelFormat }> {
-  const href = await assetStorageManager.getAssetUrl(id)
-  if (!href) throw new Error("the file isn't in this browser's library")
-  const name = isSampleId(id) ? sampleById(id)?.file ?? '' : (await assetStorage.getById(id))?.name ?? ''
-  return { href, format: chosen === 'auto' ? modelFormatOf(name) || 'gltf' : (chosen as ModelFormat) }
-}
-
 const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
   const url = (ctx.inputs.get('url') as string) || (ctx.controls.get('url') as string) || ''
   const picked = ctx.controls.get('file')
@@ -115,8 +105,7 @@ const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
     req = token
     gltfLoadState.set(ctx.nodeId, token)
     const nodeId = ctx.nodeId
-    ;(file ? resolveFile(file, chosen) : Promise.resolve({ href: url, format }))
-      .then(({ href, format: f }) => getThreeRenderer().loadModel(href, f))
+    loadModelFile({ url, file, format: file ? chosen : format })
       .then((group) => {
         // Superseded by a newer URL, or the node was deleted / engine stopped meanwhile
         if (gltfLoadState.get(nodeId) !== token) {
