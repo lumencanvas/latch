@@ -7,8 +7,9 @@ vi.mock('@/services/visual/ThreeShaderRenderer', () => ({ getThreeShaderRenderer
 
 import {
   disposeOutputSurface, drawOutputSurface, gcOutputSurfaces, getOutputSurface, peekOutputSurface,
-  subscribeOutputSurface, updateOutputSurface,
+  subscribeOutputSurface,
 } from '@/services/output/surface'
+import { updateOutputSurface } from '@/services/output/frames'
 import { makeContext } from '../../_helpers/executionContext'
 import mainOutput from '@latch/engine-ts/nodes/outputs/main-output'
 

@@ -69,7 +69,10 @@ beforeEach(async () => {
   phones = []
   open = false
   played.mockReset()
-  host = new RemoteHost({ secret, relay: relay.connect(), open: () => open, play: played, changed: (p) => { phones = p } })
+  host = new RemoteHost({
+    secret, relay: relay.connect(), open: () => open, play: played, changed: (p) => { phones = p },
+    clock: (hz, tick) => { const t = setInterval(tick, 1000 / hz); return () => clearInterval(t) },
+  })
   await host.start()
 })
 afterEach(async () => {
@@ -119,6 +122,8 @@ describe('joining', () => {
     await settle(() => expect(again.at()).toBe('in'))
     expect(again.states.map((s) => s.at)).not.toContain('waiting')
     expect(phones).toHaveLength(1)
+    const twin = await phone('iPhone', token) // its tab, duplicated: one of them has it, and the other knows
+    await settle(() => expect([again.at(), twin.at()]).toEqual(['out', 'in']))
     const guess = await phone('Guess', { value: '0'.repeat(32) })
     await settle(() => expect(guess.at()).toBe('waiting'))
     open = true

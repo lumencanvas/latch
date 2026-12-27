@@ -9,7 +9,7 @@
  * differ per component), so behavior is preserved exactly.
  */
 
-import { useDeviceEnumeration, refreshMidiDevices, type DeviceType, type DeviceOption } from './useDeviceEnumeration'
+import { getDeviceOptions, type DeviceType, type DeviceOption } from './useDeviceEnumeration'
 import type { WhenSchema } from '@/stores/nodes'
 import { useFlowsStore } from '@/stores/flows'
 
@@ -89,26 +89,9 @@ export function clampControlNumber(
  * it reads the reactive device lists.
  */
 export function useControlSelectOptions() {
-  const { audioInputDevices, audioOutputDevices, videoInputDevices, midiInputDevices, midiOutputDevices } = useDeviceEnumeration()
-
   function getSelectOptions(control: { props?: Record<string, unknown> }): DeviceOption[] | string[] {
     const deviceType = control.props?.deviceType as DeviceType | undefined
-    if (deviceType) {
-      switch (deviceType) {
-        case 'audio-input':
-          return audioInputDevices.value
-        case 'audio-output':
-          return audioOutputDevices.value
-        case 'video-input':
-          return videoInputDevices.value
-        case 'midi-input':
-          refreshMidiDevices()
-          return midiInputDevices.value
-        case 'midi-output':
-          refreshMidiDevices()
-          return midiOutputDevices.value
-      }
-    }
+    if (deviceType) return getDeviceOptions(deviceType)
     // The project's subflows (the Subflow node's picker), except the one being edited (a subflow
     // can't contain itself).
     if (control.props?.optionsFrom === 'subflows') {

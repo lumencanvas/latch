@@ -8,7 +8,7 @@
  */
 import { computed } from 'vue'
 import RotaryKnob from '@/components/controls/RotaryKnob.vue'
-import { SYNTH_SOUNDS } from '@/registry/audio/synth/node'
+import { SYNTH_SOUNDS } from '@/registry/audio/synth/sounds'
 import type { ControlDefinition } from '@/stores/nodes'
 
 const props = defineProps<{

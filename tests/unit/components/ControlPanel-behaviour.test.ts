@@ -565,7 +565,7 @@ describe('the Synth tile', () => {
   })
 
   it('offers every sound the node has, and its knobs set the controls the node reads', async () => {
-    const { SYNTH_SOUNDS } = await import('@/registry/audio/synth/node')
+    const { SYNTH_SOUNDS } = await import('@/registry/audio/synth/sounds')
     const s = flows.addNode('synth', { x: 0, y: 0 }, { instrument: 'moog' })!
     await open()
     const options = w!.findAll('.synth-instrument option').map((o) => o.attributes('value'))

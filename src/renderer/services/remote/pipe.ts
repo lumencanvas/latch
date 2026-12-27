@@ -20,7 +20,7 @@ interface Envelope {
   c: Change[]
 }
 
-/** Changes wait this long to go together. */
+/** Messages with changes go at least this far apart, so changes go together. */
 const GATHER_MS = 33
 /** Sent again when not confirmed by then: a relay's round trip is about 200 ms. */
 const AGAIN_MS = 500
@@ -48,6 +48,7 @@ export class Pipe {
   private owesReply = false
   private timer: ReturnType<typeof setTimeout> | null = null
   private timerAt = 0
+  private flushedAt = 0
   private busy: Promise<unknown> = Promise.resolve()
   private closed = false
   /** When the other side was last heard. */
@@ -70,7 +71,7 @@ export class Pipe {
     }
     if (key !== null) this.waiting = this.waiting.filter((w) => w.change[1] !== key)
     this.waiting.push({ change, size, sentAt: 0 })
-    this.flushIn(key === null ? 0 : GATHER_MS)
+    this.flushIn(key === null ? 0 : Math.max(0, this.flushedAt + GATHER_MS - Date.now()))
   }
 
   /** Say something even with nothing new, so the other side knows this one is there. */
@@ -101,6 +102,11 @@ export class Pipe {
         this.o.take(value)
       }
     })
+  }
+
+  /** Send what's due. In a hidden page the pipe's own timers run late: whoever has a better clock calls this. */
+  tick(): void {
+    if (this.timer && Date.now() >= this.timerAt) this.flush()
   }
 
   close(): void {
@@ -149,6 +155,7 @@ export class Pipe {
     // With none of its own, what's said is only that this side is here.
     const before = from > 0 ? this.waiting[from - 1].change[0] : this.confirmed
     this.owesReply = false
+    this.flushedAt = now
     void this.inTurn(async () => {
       const e: Envelope = { a: this.taken, p: before, c: group }
       const bytes = await this.o.channel.seal(encoder.encode(JSON.stringify(e)))

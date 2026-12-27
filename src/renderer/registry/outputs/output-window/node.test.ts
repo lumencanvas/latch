@@ -12,7 +12,7 @@ vi.mock('@/services/output/windows', () => ({
   isOutputWindowOpen: () => false,
   getScreens: async () => h.screens,
 }))
-vi.mock('@/services/output/surface', () => ({ updateOutputSurface: (_id: string, t: unknown) => h.surfaces.push(t) }))
+vi.mock('@/services/output/frames', () => ({ updateOutputSurface: (_id: string, t: unknown) => h.surfaces.push(t) }))
 vi.mock('@/services/visual/ThreeShaderRenderer', () => ({ getThreeShaderRenderer: () => ({ createTexture: () => ({}), updateTexture: () => {} }) }))
 
 import spec from '@latch/engine-ts/nodes/outputs/output-window'

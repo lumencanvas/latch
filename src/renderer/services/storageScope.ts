@@ -5,9 +5,11 @@
  * your library, and two shared flows can't read each other's Store values.
  *
  * On the player page the name is unset until the player has hashed its flow: opening the database
- * before then throws (fails closed) instead of falling back to the library.
+ * before then throws (fails closed) instead of falling back to the library. A phone remote's page
+ * keeps nothing, so there it always throws.
  */
 import { isPlayerPage } from '@/player/route'
+import { isRemotePage } from '@/remote/route'
 
 export const LIBRARY_DATABASE = 'latch'
 export const PLAYER_DATABASE_PREFIX = 'latch-play-'
@@ -18,10 +20,10 @@ export const PLAYER_DATABASE_PREFIX = 'latch-play-'
  */
 export const MEMORY_DATABASE_PREFIX = 'hackbuild-memory:'
 
-let name: string | null = isPlayerPage() ? null : LIBRARY_DATABASE
+let name: string | null = isPlayerPage() || isRemotePage() ? null : LIBRARY_DATABASE
 
 export function databaseName(): string {
-  if (name === null) throw new Error('The player opened storage before it was scoped to its flow')
+  if (name === null) throw new Error('Storage opened before it was scoped: the library is the editor’s alone')
   return name
 }
 

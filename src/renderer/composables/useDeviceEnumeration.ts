@@ -5,9 +5,7 @@
  * Used by node controls to populate device selection dropdowns.
  */
 
-import { ref, onMounted } from 'vue'
-import { audioManager } from '@/services/audio/AudioManager'
-import { webcamCapture } from '@/services/visual/WebcamCapture'
+import { ref } from 'vue'
 import { midiPortNames } from '@/services/midi/midi'
 
 export interface DeviceOption {
@@ -103,7 +101,7 @@ function initialize() {
   }
 
   // Also subscribe to service updates (subscriptions persist for app lifetime)
-  audioManager.subscribe(() => {
+  void import('@/services/audio/AudioManager').then(({ audioManager }) => audioManager.subscribe(() => {
     const state = audioManager.getState()
     if (state.inputDevices.length > 0) {
       audioInputDevices.value = [
@@ -123,9 +121,9 @@ function initialize() {
         })),
       ]
     }
-  })
+  }))
 
-  webcamCapture.subscribe(() => {
+  void import('@/services/visual/WebcamCapture').then(({ webcamCapture }) => webcamCapture.subscribe(() => {
     const state = webcamCapture.getState()
     if (state.devices.length > 0) {
       videoInputDevices.value = [
@@ -136,28 +134,10 @@ function initialize() {
         })),
       ]
     }
-  })
+  }))
 }
 
-export function useDeviceEnumeration() {
-  onMounted(() => {
-    initialize()
-  })
-
-  return {
-    audioInputDevices,
-    audioOutputDevices,
-    videoInputDevices,
-    midiInputDevices,
-    midiOutputDevices,
-    refreshDevices,
-  }
-}
-
-/**
- * Get device options for a specific device type
- * Can be called without a component context
- */
+/** The devices of a type to choose from. Reactive: the lists fill in once they're known. */
 export function getDeviceOptions(deviceType: DeviceType): DeviceOption[] {
   // Ensure initialized
   if (!isInitialized) {
@@ -179,32 +159,5 @@ export function getDeviceOptions(deviceType: DeviceType): DeviceOption[] {
       return midiOutputDevices.value
     default:
       return []
-  }
-}
-
-/**
- * Get reactive device options ref for a specific device type
- */
-export function getDeviceOptionsRef(deviceType: DeviceType) {
-  // Ensure initialized
-  if (!isInitialized) {
-    initialize()
-  }
-
-  switch (deviceType) {
-    case 'audio-input':
-      return audioInputDevices
-    case 'audio-output':
-      return audioOutputDevices
-    case 'midi-input':
-      refreshMidiDevices()
-      return midiInputDevices
-    case 'midi-output':
-      refreshMidiDevices()
-      return midiOutputDevices
-    case 'video-input':
-      return videoInputDevices
-    default:
-      return ref<DeviceOption[]>([])
   }
 }

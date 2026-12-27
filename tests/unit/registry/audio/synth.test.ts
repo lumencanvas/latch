@@ -17,7 +17,7 @@ vi.mock('@/registry/audio/bellows-instrument/bellowsManager', () => ({
 import '@/stores/nodes'
 import '@/stores/flows'
 import node, { synthVoiceConfig } from '@latch/engine-ts/nodes/audio/synth'
-import { SYNTH_SOUNDS } from '@/registry/audio/synth/node'
+import { SYNTH_SOUNDS } from '@/registry/audio/synth/sounds'
 import { isPreset } from '@/registry/audio/bellows-instrument/engineParams'
 
 const cfgOf = (c: Record<string, unknown>) => synthVoiceConfig(new Map(Object.entries(c)))

@@ -11,29 +11,22 @@ const MIN_MS = 50
 const latest = new Map<string, number>()
 let presses = 0
 
-/**
- * Call `then` once a whole frame has run from now (at once with nothing running), and at least
- * `minMs` have passed; not at all once `wanted` says no.
- */
-export function afterAFrame(then: () => void, minMs = 0, wanted: () => boolean = () => true): void {
+/** Call `clear` once `key`'s press has been seen by a frame, unless a later press took over. */
+export function clearAfterAFrame(key: string, clear: () => void): void {
   const runtime = useRuntimeStore()
+  const press = ++presses
+  latest.set(key, press)
   const from = runtime.frameCount
   const at = performance.now()
   const check = () => {
-    if (!wanted()) return
+    if (latest.get(key) !== press) return
     const seen = !runtime.isRunning || runtime.frameCount >= from + 2
-    if (seen && performance.now() - at >= minMs) then()
-    else setTimeout(check, 16)
+    if (seen && performance.now() - at >= MIN_MS) {
+      latest.delete(key)
+      clear()
+    } else {
+      setTimeout(check, 16)
+    }
   }
-  setTimeout(check, minMs)
-}
-
-/** Call `clear` once `key`'s press has been seen by a frame, unless a later press took over. */
-export function clearAfterAFrame(key: string, clear: () => void): void {
-  const press = ++presses
-  latest.set(key, press)
-  afterAFrame(() => {
-    latest.delete(key)
-    clear()
-  }, MIN_MS, () => latest.get(key) === press)
+  setTimeout(check, MIN_MS)
 }

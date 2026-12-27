@@ -1,12 +1,11 @@
 <script setup lang="ts">
-import { computed, ref, onMounted, onUnmounted, watch, inject } from 'vue'
+import { computed, defineAsyncComponent, ref, onMounted, onUnmounted, watch, inject } from 'vue'
 import { useUIStore } from '@/stores/ui'
 import { useControlPanelStore, type ControlLayout, type ExposedControl } from '@/stores/controlPanel'
 import { needsReflow, reflow, exposedControlSize, type LayoutItem } from '@/utils/controlPanelLayout'
 import { CONTROL_TILE_TYPES, MONITOR_TILE_TYPES } from '@/utils/controlPanelTiles'
 import ControlRenderer from '@/components/controls/ControlRenderer.vue'
 import type { ControlDefinition, NodeDefinition } from '@/stores/nodes'
-import NodeView from '@/components/controls/NodeView.vue'
 import ScenesBar from '@/components/presets/ScenesBar.vue'
 import type { Node } from '@vue-flow/core'
 import { useFlowsStore } from '@/stores/flows'
@@ -24,6 +23,7 @@ import XYPadTile from '@/components/controlPanel/XYPadTile.vue'
 import TriggerTile from '@/components/controlPanel/TriggerTile.vue'
 import SynthTile from '@/components/controlPanel/SynthTile.vue'
 import PanelAddMenu, { type AddMenuNode } from '@/components/controlPanel/PanelAddMenu.vue'
+import PhoneRemote from '@/components/controlPanel/PhoneRemote.vue'
 import { emptyControllerState, type ControllerState } from '@/services/input/controllerState'
 import { useRouter } from 'vue-router'
 import { showOutputFullscreen } from '@/services/output/fullscreen'
@@ -33,6 +33,10 @@ import { useTileLayout } from '@/composables/useTileLayout'
 import { usePerformMode } from '@/composables/usePerformMode'
 import { useScopeTiles } from '@/composables/useScopeTiles'
 import { useOutputTiles } from '@/composables/useOutputTiles'
+
+// Only a tile with a layout of its own needs it, and it brings the previews and file pickers along: a
+// phone playing this panel (remote/) has neither.
+const NodeView = defineAsyncComponent(() => import('@/components/controls/NodeView.vue'))
 
 /**
  * `player`: the standalone player (roadmap decision 8′) shows this view without the editor: no
@@ -487,6 +491,7 @@ onUnmounted(() => {
           class="reflow-note"
           title="This layout was made on a wider screen"
         >Re-packed for this screen</span>
+        <PhoneRemote v-if="!editMode" />
         <PanelAddMenu
           v-if="editMode"
           :hidden="hiddenTiles"

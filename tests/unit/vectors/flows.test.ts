@@ -279,7 +279,7 @@ vi.mock('@/registry/characters/live2d/runtime', () => ({
 vi.mock('@/services/visual/readback', () => ({
   createAsyncReader: (webgl: { reader(w: number, h: number): unknown }, w: number, h: number) => webgl.reader(w, h),
 }))
-vi.mock('@/services/output/surface', async (importOriginal) => ({
+vi.mock('@/services/output/frames', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   updateOutputSurface: () => {},
 }))

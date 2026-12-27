@@ -161,7 +161,7 @@ vi.mock('@/services/database', async (importOriginal) => ({
 vi.mock('@/services/debugPrint', () => ({
   printToConsole: (line: string, value: unknown) => output.fake?.consoleLog(line, value),
 }))
-vi.mock('@/services/output/surface', async (importOriginal) => ({
+vi.mock('@/services/output/frames', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   updateOutputSurface: (id: string, texture: unknown) => output.fake?.outputSurface(id, texture),
 }))

@@ -6,6 +6,7 @@ import { useUIStore } from './stores/ui'
 import { usePresetsStore } from '@/stores/presets'
 import { useBindingsStore } from '@/stores/bindings'
 import { useMotionsStore } from '@/stores/motions'
+import { useRemoteStore } from '@/stores/remote'
 import { useFlowsStore } from './stores/flows'
 import { isElectron } from './utils/platform'
 import AppHeader from './components/layout/AppHeader.vue'
@@ -28,6 +29,7 @@ import ElectronDeviceChooser from './components/modals/ElectronDeviceChooser.vue
 import LoadingScreen from './components/branding/LoadingScreen.vue'
 import NotificationToasts from './components/layout/NotificationToasts.vue'
 import ControlBindMenu from './components/controls/ControlBindMenu.vue'
+import PhoneAsks from './components/controlPanel/PhoneAsks.vue'
 import { usePersistence } from './composables/usePersistence'
 import { onAppChunkFailure } from './services/appUpdate'
 import { watchDesktopUpdates, type UpdateWatch } from './services/desktopUpdates'
@@ -92,6 +94,15 @@ const executionControls = {
   toggle: executionEngine.toggle,
 }
 provide('executionControls', executionControls)
+
+// Someone playing from a phone isn't looking at this window: hidden, it plays on while they're in.
+const remote = useRemoteStore()
+let releaseForPhones: (() => void) | null = null
+watch(() => remote.phones.some((p) => p.state === 'in'), (playing) => {
+  releaseForPhones?.()
+  releaseForPhones = playing ? executionEngine.engine.keepAwake('phone remote') : null
+})
+onUnmounted(() => releaseForPhones?.())
 
 // Node catalog first: the Controls view and agent tools need it even on a direct /controls load.
 initializeNodeRegistry()
@@ -223,6 +234,7 @@ onUnmounted(() => {
     <!-- Transient toast notifications (import results, etc.) -->
     <NotificationToasts />
     <ControlBindMenu />
+    <PhoneAsks />
 
     <!-- Electron-only Web Bluetooth / Web Serial device picker -->
     <ElectronDeviceChooser />

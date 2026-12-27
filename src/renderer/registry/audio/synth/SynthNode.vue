@@ -6,7 +6,7 @@ import { ChevronDown, ChevronRight, Music } from '@lucide/vue'
 import { categoryMeta, dataTypeMeta, type NodeDefinition, useNodesStore } from '@/stores/nodes'
 import { useFlowsStore } from '@/stores/flows'
 import RotaryKnob from '@/components/controls/RotaryKnob.vue'
-import { SYNTH_SOUNDS } from './node'
+import { SYNTH_SOUNDS } from './sounds'
 
 const props = defineProps<NodeProps>()
 const flowsStore = useFlowsStore()

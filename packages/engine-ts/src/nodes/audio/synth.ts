@@ -8,7 +8,8 @@ import {
   getVoice,
 } from '@/registry/audio/bellows-instrument/bellowsManager'
 import { readMacros, type VoiceConfig } from '@/registry/audio/bellows-instrument/engineParams'
-import declaration, { SYNTH_SOUNDS } from '@/registry/audio/synth/node'
+import declaration from '@/registry/audio/synth/node'
+import { SYNTH_SOUNDS } from '@/registry/audio/synth/sounds'
 
 const SOUND_BY_VALUE = new Map(SYNTH_SOUNDS.map((s) => [s.value, s]))
 

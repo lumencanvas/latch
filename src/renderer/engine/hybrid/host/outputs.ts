@@ -1,6 +1,7 @@
 /** What the flow shows: its output surfaces, their windows, and keeping the screen on. */
 import * as THREE from 'three'
-import { disposeOutputSurface, updateOutputSurface } from '@/services/output/surface'
+import { updateOutputSurface } from '@/services/output/frames'
+import { disposeOutputSurface } from '@/services/output/surface'
 import { holdScreenAwake } from '@/services/output/wakeLock'
 import { isOutputWindowOpen } from '@/services/output/windows'
 

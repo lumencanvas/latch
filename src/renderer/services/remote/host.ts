@@ -5,11 +5,14 @@
  * it in. Then it's sent the panel and whatever changes on it, except its own changes coming back,
  * which would pull a fader out from under the finger. What it sends is checked (share.ts) and written
  * the way the Control Panel writes it. A phone that goes quiet lets go of what it was holding.
+ *
+ * LATCH's window may well be hidden while someone's holding the phone, and a hidden page's timers
+ * run once a second at best, so everything here goes by a worker's clock (hiddenTicker).
  */
 import { useFlowsStore } from '@/stores/flows'
 import { usePresetsStore } from '@/stores/presets'
 import { useRuntimeStore } from '@/stores/runtime'
-import { afterAFrame } from '@/services/input/notePulse'
+import { startHiddenTicker, type TickerFactory } from '@/engine/hiddenTicker'
 import { joinSeal, newHalf, roomOf, type Half } from './keys'
 import { Pipe } from './pipe'
 import type { Relay } from './relay'
@@ -33,10 +36,13 @@ export interface HostOptions {
   open: () => boolean
   play: (on: boolean) => void
   changed: (phones: RemotePhone[]) => void
+  /** Tests: a clock of their own. */
+  clock?: TickerFactory
 }
 
+const TICKS_PER_SECOND = 60
 /** Values are looked at this often, */
-const LOOK_MS = 50
+const LOOK_MS = 45
 /** the outputs tiles show this often, */
 const LIVE_MS = 125
 /** and which tiles there are this often. */
@@ -78,11 +84,12 @@ const nothing = (): Phone['has'] => ({ panel: '', playing: '', definitions: new 
 export class RemoteHost {
   private readonly phones = new Map<string, Phone>()
   /** Presses waiting for the ones before them to be seen, by node. */
-  private readonly presses = new Map<string, Array<{ flow: string; values: Values }>>()
+  private readonly presses = new Map<string, { frame: number; waiting: Array<{ flow: string; values: Values }> }>()
   private room = ''
   private stops: Array<() => void> = []
-  private timers: Array<ReturnType<typeof setInterval>> = []
   private shownFlow: string | undefined
+  private beatAt = 0
+  private lookAt = 0
   private panelAt = 0
   private liveAt = 0
   private stopped = false
@@ -100,18 +107,29 @@ export class RemoteHost {
       this.o.relay.listen(addresses.up(this.room, '*'), (bytes, address) => {
         void this.phones.get(address.slice(address.lastIndexOf('/') + 1))?.pipe?.receive(bytes)
       }),
+      (this.o.clock ?? startHiddenTicker)(TICKS_PER_SECOND, () => this.tick()),
     )
-    this.timers.push(
-      setInterval(() => this.look(), LOOK_MS),
-      setInterval(() => this.beat(), BEAT_MS),
-    )
+  }
+
+  private tick(): void {
+    if (this.stopped) return
+    const now = Date.now()
+    this.nextPresses()
+    if (now - this.beatAt >= BEAT_MS) {
+      this.beatAt = now
+      this.beat(now)
+    }
+    if (now - this.lookAt >= LOOK_MS) {
+      this.lookAt = now
+      this.look(now)
+    }
+    for (const p of this.phones.values()) p.pipe?.tick()
   }
 
   /** Turn the remote off: every phone lets go and is told. */
   async stop(): Promise<void> {
     if (this.stopped) return
     this.stopped = true
-    for (const t of this.timers) clearInterval(t)
     for (const s of this.stops) s()
     await Promise.all([...this.phones.values()].map(async (p) => {
       this.release(p)
@@ -120,6 +138,11 @@ export class RemoteHost {
       p.pipe?.close()
     }))
     this.phones.clear()
+    // Nothing is left to take turns: what was let go of goes in now.
+    for (const [nodeId, { waiting }] of this.presses) {
+      for (const w of waiting) this.write(w.flow, nodeId, w.values)
+    }
+    this.presses.clear()
     this.o.relay.close()
     this.report()
   }
@@ -138,11 +161,15 @@ export class RemoteHost {
   remove(id: string): void {
     const p = this.phones.get(id)
     if (!p) return
+    this.putOut(p)
+    this.report()
+  }
+
+  private putOut(p: Phone): void {
     this.release(p)
-    this.phones.delete(id)
+    this.phones.delete(p.id)
     this.tell(p, null, { t: 'state', state: 'out' })
     void p.pipe?.flushed().then(() => p.pipe?.close())
-    this.report()
   }
 
   /** Let in every phone that's waiting (phones were just let in without asking). */
@@ -196,9 +223,9 @@ export class RemoteHost {
       // It was in before: the page was reloaded, or the phone slept too long.
       const before = typeof m.token === 'string' ? [...this.phones.values()].find((q) => q !== p && q.state !== 'asking' && q.token === m.token) : undefined
       if (before) {
-        this.release(before)
-        before.pipe?.close()
-        this.phones.delete(before.id)
+        // Told, in case it's still there: a tab that was duplicated has the token too, and the two
+        // would otherwise take turns at finding the computer gone.
+        this.putOut(before)
         p.token = before.token
       }
       if (before || this.o.open()) return this.allow(p.id)
@@ -264,24 +291,32 @@ export class RemoteHost {
    * held until a frame has seen it, or a tap's press and release would leave no trace.
    */
   private press(flow: string, nodeId: string, values: Values): void {
-    const waiting = this.presses.get(nodeId)
-    if (waiting) {
-      waiting.push({ flow, values })
-      if (waiting.length > MAX_WAITING) {
-        const [a, b] = waiting.splice(0, 2)
-        waiting.unshift({ flow: b.flow, values: { ...a.values, ...b.values } })
+    const before = this.presses.get(nodeId)
+    if (!before) {
+      this.presses.set(nodeId, { frame: useRuntimeStore().frameCount, waiting: [] })
+      return this.write(flow, nodeId, values)
+    }
+    const { waiting } = before
+    waiting.push({ flow, values })
+    if (waiting.length > MAX_WAITING) {
+      const [a, b] = waiting.splice(0, 2)
+      waiting.unshift({ flow: b.flow, values: { ...a.values, ...b.values } })
+    }
+  }
+
+  /** Each node's next press, once a whole frame has run since the last (the count moves at a frame's end). */
+  private nextPresses(): void {
+    const runtime = useRuntimeStore()
+    for (const [nodeId, p] of this.presses) {
+      if (runtime.isRunning && runtime.frameCount < p.frame + 2) continue
+      const next = p.waiting.shift()
+      if (!next) {
+        this.presses.delete(nodeId)
+        continue
       }
-      return
+      p.frame = runtime.frameCount
+      this.write(next.flow, nodeId, next.values)
     }
-    this.presses.set(nodeId, [])
-    this.write(flow, nodeId, values)
-    const next = () => {
-      const then = this.presses.get(nodeId)?.shift()
-      if (!then) return void this.presses.delete(nodeId)
-      this.write(then.flow, nodeId, then.values)
-      afterAFrame(next)
-    }
-    afterAFrame(next)
   }
 
   private write(flow: string, nodeId: string, values: Values): void {
@@ -309,8 +344,7 @@ export class RemoteHost {
     this.o.changed([...this.phones.values()].filter((p) => p.code).map(({ id, name, code, state }) => ({ id, name, code, state })))
   }
 
-  private beat(): void {
-    const now = Date.now()
+  private beat(now: number): void {
     let changed = false
     for (const p of [...this.phones.values()]) {
       const silent = now - (p.pipe?.heardAt ?? now)
@@ -333,8 +367,7 @@ export class RemoteHost {
     if (changed) this.report()
   }
 
-  private look(): void {
-    const now = Date.now()
+  private look(now: number): void {
     for (const p of this.phones.values()) {
       if (p.state !== 'away' || (p.pipe?.heardAt ?? 0) <= p.leftAt) continue
       p.state = 'in' // back; what changed meanwhile is sent below
