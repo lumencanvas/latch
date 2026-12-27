@@ -179,7 +179,7 @@ export function useClipboardActions(deps: ClipboardDeps) {
   async function onPaste(e: ClipboardEvent) {
     const t = e.target as HTMLElement | null
     if (t && (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t.isContentEditable)) return
-    if (t?.closest('.modal-overlay, .monaco-editor')) return
+    if (t?.closest('[aria-modal="true"], .monaco-editor')) return
     const text = e.clipboardData?.getData('text/plain') ?? ''
     if (text && looksLikeFlowText(text)) {
       e.preventDefault()

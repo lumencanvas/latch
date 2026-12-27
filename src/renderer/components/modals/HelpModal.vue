@@ -1,18 +1,12 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { computed } from 'vue'
 import { useRouter } from 'vue-router'
-import { X, HelpCircle, MousePointerClick, Cable, Play, ExternalLink, Scale } from '@lucide/vue'
+import { HelpCircle, MousePointerClick, Cable, Play, ExternalLink, Scale } from '@lucide/vue'
 import { useUIStore } from '@/stores/ui'
-import { useDialogA11y } from '@/composables/useDialogA11y'
+import DialogFrame from '@/components/modals/DialogFrame.vue'
 
 const uiStore = useUIStore()
 
-const dialogRef = ref<HTMLElement | null>(null)
-const { onKeydown } = useDialogA11y({
-  isOpen: () => uiStore.helpOpen,
-  container: dialogRef,
-  onClose: close,
-})
 
 function close() {
   uiStore.closeHelp()
@@ -74,195 +68,91 @@ const groups = computed(() => [
 </script>
 
 <template>
-  <Teleport to="body">
-    <Transition name="modal">
-      <div
-        v-if="uiStore.helpOpen"
-        class="modal-overlay"
-        @click.self="close"
-        @keydown="onKeydown"
-      >
-        <div
-          ref="dialogRef"
-          class="modal-container"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="help-modal-title"
+  <DialogFrame
+    :open="uiStore.helpOpen"
+    title="Help &amp; shortcuts"
+    :icon="HelpCircle"
+    :width="620"
+    close-label="Close help"
+    @close="close"
+  >
+    <!-- Quickstart -->
+    <section class="qs">
+      <h3 class="section-title">
+        Quickstart
+      </h3>
+      <ol class="qs-steps">
+        <li
+          v-for="(step, i) in quickstart"
+          :key="i"
+          class="qs-step"
         >
-          <!-- Header -->
-          <div class="modal-header">
-            <div class="modal-title-group">
-              <HelpCircle :size="18" />
-              <h2
-                id="help-modal-title"
-                class="modal-title"
-              >
-                HELP &amp; SHORTCUTS
-              </h2>
-            </div>
-            <button
-              class="close-btn"
-              aria-label="Close help"
-              data-autofocus
-              @click="close"
-            >
-              <X :size="16" />
-            </button>
+          <span class="qs-num">{{ i + 1 }}</span>
+          <component
+            :is="step.icon"
+            :size="18"
+            class="qs-icon"
+          />
+          <div class="qs-text">
+            <p class="qs-step-title">
+              {{ step.title }}
+            </p>
+            <p class="qs-step-desc">
+              {{ step.text }}
+            </p>
           </div>
+        </li>
+      </ol>
+    </section>
 
-          <!-- Body -->
-          <div class="modal-body">
-            <!-- Quickstart -->
-            <section class="qs">
-              <h3 class="section-title">
-                Quickstart
-              </h3>
-              <ol class="qs-steps">
-                <li
-                  v-for="(step, i) in quickstart"
-                  :key="i"
-                  class="qs-step"
-                >
-                  <span class="qs-num">{{ i + 1 }}</span>
-                  <component
-                    :is="step.icon"
-                    :size="18"
-                    class="qs-icon"
-                  />
-                  <div class="qs-text">
-                    <p class="qs-step-title">
-                      {{ step.title }}
-                    </p>
-                    <p class="qs-step-desc">
-                      {{ step.text }}
-                    </p>
-                  </div>
-                </li>
-              </ol>
-            </section>
+    <!-- Shortcuts -->
+    <section
+      v-for="group in groups"
+      :key="group.title"
+      class="shortcuts"
+    >
+      <h3 class="section-title">
+        {{ group.title }}
+      </h3>
+      <ul class="shortcut-list">
+        <li
+          v-for="row in group.rows"
+          :key="row.label"
+          class="shortcut-row"
+        >
+          <span class="shortcut-keys">
+            <kbd
+              v-for="k in row.keys"
+              :key="k"
+            >{{ k }}</kbd>
+          </span>
+          <span class="shortcut-label">{{ row.label }}</span>
+        </li>
+      </ul>
+    </section>
 
-            <!-- Shortcuts -->
-            <section
-              v-for="group in groups"
-              :key="group.title"
-              class="shortcuts"
-            >
-              <h3 class="section-title">
-                {{ group.title }}
-              </h3>
-              <ul class="shortcut-list">
-                <li
-                  v-for="row in group.rows"
-                  :key="row.label"
-                  class="shortcut-row"
-                >
-                  <span class="shortcut-keys">
-                    <kbd
-                      v-for="k in row.keys"
-                      :key="k"
-                    >{{ k }}</kbd>
-                  </span>
-                  <span class="shortcut-label">{{ row.label }}</span>
-                </li>
-              </ul>
-            </section>
-
-            <!-- Docs -->
-            <a
-              class="docs-link"
-              href="https://latch.design/docs/"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <ExternalLink :size="14" />
-              <span>Guides and node reference at latch.design/docs</span>
-            </a>
-            <button
-              type="button"
-              class="docs-link"
-              @click="openLicences"
-            >
-              <Scale :size="14" />
-              <span>Open-source licences</span>
-            </button>
-          </div>
-        </div>
-      </div>
-    </Transition>
-  </Teleport>
+    <!-- Docs -->
+    <a
+      class="docs-link"
+      href="https://latch.design/docs/"
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      <ExternalLink :size="14" />
+      <span>Guides and node reference at latch.design/docs</span>
+    </a>
+    <button
+      type="button"
+      class="docs-link"
+      @click="openLicences"
+    >
+      <Scale :size="14" />
+      <span>Open-source licences</span>
+    </button>
+  </DialogFrame>
 </template>
 
 <style scoped>
-.modal-overlay {
-  position: fixed;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(0, 0, 0, 0.5);
-  z-index: 9999;
-}
-
-.modal-container {
-  width: 90vw;
-  max-width: 620px;
-  max-height: 85vh;
-  display: flex;
-  flex-direction: column;
-  background: var(--color-neutral-0);
-  border: 2px solid var(--color-neutral-800);
-  box-shadow: 6px 6px 0 0 var(--color-neutral-800);
-  font-family: var(--font-mono);
-}
-
-.modal-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: var(--space-3) var(--space-4);
-  border-bottom: 2px solid var(--color-neutral-800);
-  background: var(--color-neutral-50);
-  color: var(--color-neutral-800);
-}
-.modal-title-group {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-.modal-title {
-  font-size: 14px;
-  font-weight: var(--font-weight-bold);
-  text-transform: uppercase;
-  letter-spacing: var(--letter-spacing-wider);
-  margin: 0;
-}
-.close-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  background: none;
-  border: 1px solid var(--color-neutral-300);
-  cursor: pointer;
-  color: var(--color-neutral-600);
-}
-.close-btn:hover {
-  background: var(--color-neutral-200);
-  color: var(--color-neutral-800);
-}
-.close-btn:focus-visible {
-  outline: 2px solid var(--color-protocol-ble);
-  outline-offset: 2px;
-}
-
-.modal-body {
-  flex: 1;
-  overflow-y: auto;
-  padding: var(--space-4);
-  color: var(--color-neutral-800);
-}
-
 .section-title {
   margin: 0 0 var(--space-2) 0;
   font-size: var(--font-size-xs);
@@ -387,22 +277,4 @@ button.docs-link {
 }
 
 /* Transitions (match the app's modal shell) */
-.modal-enter-active,
-.modal-leave-active {
-  transition: opacity 0.15s ease;
-}
-.modal-enter-active .modal-container,
-.modal-leave-active .modal-container {
-  transition: transform 0.15s ease;
-}
-.modal-enter-from,
-.modal-leave-to {
-  opacity: 0;
-}
-.modal-enter-from .modal-container {
-  transform: translateY(20px);
-}
-.modal-leave-to .modal-container {
-  transform: translateY(20px);
-}
 </style>
