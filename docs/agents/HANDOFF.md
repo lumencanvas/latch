@@ -29,6 +29,10 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 - **The biggest Vue files are being split**, each with tests written against the old one first:
   - Local AI Models (1,694 lines) is `components/aiModels/`, the Properties panel (1,325) is
     `components/properties/`, a file a section, and `BaseNode` (1,186) is its parts in `components/nodes/`.
+  - The Control Panel (1,333) is `components/controlPanel/`: the view is the frame, `TileFrame` one tile,
+    `TileWidget` what's in it. `usePanelTiles` says which tiles there are and where.
+  - The sidebar (1,120) is its tabs, and the palette is `components/palette/`, with `usePaletteSections`
+    and `usePaletteDrag`.
   - `useServiceState(service, read)` is how a component follows a plain service that has `subscribe`.
   - `effectiveControls` is the one place a node's own controls join its definition's.
 - **Every node's ports are drawn by `PortHandle` and `NodePorts`** (`components/nodes/`). Twenty faces had
@@ -37,7 +41,11 @@ and what's open. Detailed analysis lives in the dated docs under `docs/` (esp.
 - **`component`, `requires` and `connections` beside a definition were read by nobody.** `defineNode` puts
   them on it, so Phone Motion, Location and Screen Capture say when they can't work here, and
   `new-node --component` makes a face that appears.
-- Merged to `main` and back here: #59 (the panel's dead store code), #60, #61.
+- **Each flow has its own view of the canvas** (`useCanvasViews`): found as it was left, whole the first
+  time, 100% for a new one. All framing goes through it, by stored positions. Don't use Vue Flow's
+  `fitView`: it leaves out nodes it never drew.
+- Merged to `main` and back here: #59 (the panel's dead store code), #60, #61, #62 (what a node needs).
+  Open there: #63 (the canvas's views) and #64 (dark tiles), both in this branch already.
 - **Checked in Chrome:** a flow with all 15 kinds of tile, each worked by hand while it played; both engines
   at 60 fps; map mode with a pretend MIDI device and with a key. The phone's page is 162 KB gzipped.
   Every node type's size and port places were measured before and after `BaseNode` was split (408, open and
