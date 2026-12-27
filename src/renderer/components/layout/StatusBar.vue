@@ -239,6 +239,11 @@ const isElectron = computed(() => {
   outline-offset: 2px;
 }
 
+/* A phone has room for what's running, not for the counts. */
+@media (max-width: 640px) {
+  .status-right { display: none; }
+}
+
 @media (pointer: coarse) {
   .enable-audio-btn,
   .save-error-btn,

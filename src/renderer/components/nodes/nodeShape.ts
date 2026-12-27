@@ -29,6 +29,10 @@ export const hasTexture = (definition: NodeDefinition): boolean => definition.ou
 const INLINE = new Set(['slider', 'toggle', 'select', 'number', 'text', 'color'])
 export const showsControls = (controls: readonly ControlDefinition[]): boolean => controls.some((c) => INLINE.has(c.type))
 
+/** Those a node can only name, not draw: they're chosen in the Properties panel. */
+const PICKED_IN_PROPERTIES = new Set(['connection', 'connection-select', 'template-select', 'asset-picker', 'ble-pair', 'data', 'tracks'])
+export const drawnInNode = (control: ControlDefinition): boolean => !PICKED_IN_PROPERTIES.has(control.type)
+
 /** Categories whose nodes are an icon, their controls left to the Properties panel... */
 const COMPACT_CATEGORIES = new Set(['math', 'logic', '3d', 'audio'])
 /** ...except these, which are there to be turned and watched. */

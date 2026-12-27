@@ -379,8 +379,9 @@ describe('BaseNode in-node control auto-layout', () => {
     }
   }
 
-  function mountMany(n: number, data: Record<string, unknown> = {}) {
-    useNodesStore().register(manyControlsDef(n))
+  function mountMany(n: number, data: Record<string, unknown> = {}, types: string[] = []) {
+    const def = manyControlsDef(n)
+    useNodesStore().register({ ...def, controls: [...types.map((type) => ({ id: type, type, label: type })), ...def.controls] } as NodeDefinition)
     return mount(BaseNode as unknown as Record<string, unknown>, {
       props: {
         id: 'node-many', type: 'test-many', data: { nodeType: 'test-many', ...data },
@@ -408,6 +409,12 @@ describe('BaseNode in-node control auto-layout', () => {
     const wrapper = mountMany(3)
     expect(wrapper.findAll('.inline-control')).toHaveLength(3)
     expect(wrapper.find('.more-controls-btn').exists()).toBe(false)
+  })
+
+  it('leaves what it can only name to the Properties panel', () => {
+    const wrapper = mountMany(1, {}, ['connection', 'template-select', 'asset-picker'])
+    expect(wrapper.findAll('.inline-control')).toHaveLength(1)
+    expect(wrapper.find('.more-controls-btn').text()).toBe('+3 more in Properties')
   })
 
   it('collapsed state comes from node data (survives remounts / save / undo)', async () => {

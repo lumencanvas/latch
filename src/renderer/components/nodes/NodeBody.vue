@@ -8,7 +8,7 @@ import { useFlowHistory } from '@/composables/useFlowHistory'
 import ControlRenderer from '@/components/controls/ControlRenderer.vue'
 import NodeView from '@/components/controls/NodeView.vue'
 import TexturePreview from '@/components/preview/TexturePreview.vue'
-import { bodyPreview, hasTexture } from './nodeShape'
+import { bodyPreview, drawnInNode, hasTexture } from './nodeShape'
 
 const props = defineProps<{
   nodeId: string
@@ -22,7 +22,7 @@ const props = defineProps<{
 
 /** A node with more than this many (a Shader's uniforms, a light) would be as tall as the screen. */
 const MOST_CONTROLS = 8
-const shown = computed(() => props.controls.slice(0, MOST_CONTROLS))
+const shown = computed(() => props.controls.filter(drawnInNode).slice(0, MOST_CONTROLS))
 const left = computed(() => props.controls.length - shown.value.length)
 
 const preview = computed(() => bodyPreview(props.definition.id))
@@ -106,7 +106,7 @@ function openInProperties(): void {
         :aria-label="`${left} more controls — open ${label} in the Properties panel`"
         @click.stop="openInProperties"
       >
-        +{{ left }} more in Properties
+        {{ shown.length ? `+${left} more` : left }} in Properties
       </button>
     </div>
   </div>
