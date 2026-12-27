@@ -16,7 +16,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import type { NodeSpec } from '@/engine/defineNode'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
-import type { CoreModule, NodeRequest, NodeRunner } from '@/engine/hybrid/core'
+import type { CoreWasm, NodeRequest, NodeRunner } from '@/engine/hybrid/core'
 import type { PageHost } from '@/engine/hybrid/host'
 import type { CoreHook } from './testNode'
 
@@ -28,7 +28,7 @@ const BELLOWS = /^(bellows-|synth$|poly-voice$|sfz-instrument$)/
 
 export function installCoreNodes(): void {
   const only = process.env.LATCH_CORE_NODES?.split(',').map((s) => s.trim())
-  let mod: CoreModule | null = null
+  let mod: CoreWasm | null = null
   let types: ReadonlySet<string> = new Set()
   let runner: NodeRunner | null = null
   let host: PageHost | null = null
@@ -136,8 +136,8 @@ export function installCoreNodes(): void {
 
   const hook: CoreHook = {
     async load() {
-      const { loadCore } = await import('@/engine/hybrid/core')
-      mod = await loadCore(fs.readFileSync(WASM))
+      const { loadWasm } = await import('@/engine/hybrid/core')
+      mod = await loadWasm(fs.readFileSync(WASM))
       if (!mod) throw new Error('LATCH_ENGINE=core needs the core built: npm run build:core')
       types = new Set(only ?? mod.Core.types())
     },

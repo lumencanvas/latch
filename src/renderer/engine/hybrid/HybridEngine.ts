@@ -24,7 +24,7 @@ import { useFlowsStore, type FlowState } from '@/stores/flows'
 import type { NodeDefinition } from '@/stores/nodes'
 import type { Core, CoreCall, CoreJournal, CoreModule } from './core'
 import { loadCore } from './core'
-import { PageHost } from './host'
+import type { PageHost } from './host'
 import { coreTypes, engineInUse } from './status'
 import { typesInTypeScript } from './placement'
 
@@ -56,8 +56,8 @@ interface FrameRun {
 export class HybridEngine extends ExecutionEngine {
   private mod: CoreModule | null = null
   private core: Core | null = null
-  /** The page's services, for the Rust nodes. */
-  readonly host = new PageHost((flow) => this.flowInApp(flow), () => this.betweenFrames())
+  /** The page's services, for the Rust nodes: there once `mod` is. */
+  private host!: PageHost
   /** Which flow the core's running one is. */
   private runningFlow: string | null = null
   /** The types the core runs itself: all it has, less those chosen to run in TypeScript. */
@@ -102,6 +102,7 @@ export class HybridEngine extends ExecutionEngine {
       (mod) => {
         if (!mod) return false
         this.mod = mod
+        this.host = new mod.PageHost((flow) => this.flowInApp(flow), () => this.betweenFrames())
         coreTypes.value = new Set(mod.Core.types())
         this.native = coreTypes.value
         // A run started meanwhile stays on the TypeScript engine until Stop; the next is on the core.
@@ -121,11 +122,11 @@ export class HybridEngine extends ExecutionEngine {
   /** The core is gone from here: nothing is read from it. */
   private leaveCore(keepShown: boolean): void {
     this.runtimeStore.nodeMetrics.dropSource(keepShown)
+    if (this.core) this.host.stop()
     this.core = null
     this.inCore = new Set()
     this.readOutputs.clear()
     this.badges.clear()
-    this.host.stop()
     this.loaded = null
     this.pendingDoc = null
     engineInUse.value = 'ts'

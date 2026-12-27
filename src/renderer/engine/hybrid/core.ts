@@ -107,7 +107,8 @@ export interface NodeRunner {
   free(): void
 }
 
-export interface CoreModule {
+/** The core's wasm, compiled: what makes an engine, and a runner of single nodes. */
+export interface CoreWasm {
   Core: {
     new (zone: string | undefined, locale: string | undefined, host: PageHost): Core
     /** The node types the core runs itself. */
@@ -117,19 +118,34 @@ export interface CoreModule {
   NodeRunner: { new (zone: string | undefined, locale: string | undefined, host: PageHost): NodeRunner }
 }
 
-type Built = CoreModule & { default: (input?: { module_or_path: unknown }) => Promise<unknown> }
+/** The core with the page as its host (host/), which an engine is made with. */
+export interface CoreModule extends CoreWasm {
+  PageHost: typeof PageHost
+}
+
+type Built = CoreWasm & { default: (input?: { module_or_path: unknown }) => Promise<unknown> }
 
 // A glob, not an import: a checkout that hasn't built the core still builds the app.
 const built = import.meta.glob<Built>('./pkg/core.js')
 
 /**
- * The core, compiled and ready; null if it isn't built. `wasm`: its bytes (a test has no fetch of
- * the page's files), else fetched from beside the module.
+ * The core's wasm, ready; null if it isn't built. `wasm`: its bytes (a test has no fetch of the
+ * page's files), else fetched from beside the module.
  */
-export async function loadCore(wasm?: BufferSource): Promise<CoreModule | null> {
+export async function loadWasm(wasm?: BufferSource): Promise<CoreWasm | null> {
   const load = built['./pkg/core.js']
   if (!load) return null
   const mod = await load()
   await mod.default(wasm ? { module_or_path: wasm } : undefined)
   return mod
+}
+
+/**
+ * The core and its host. The host reaches every service the nodes use (three.js, Tone.js), so it
+ * comes with the core and not with the app's first download.
+ */
+export async function loadCore(bytes?: BufferSource): Promise<CoreModule | null> {
+  if (!built['./pkg/core.js']) return null
+  const [wasm, { PageHost }] = await Promise.all([loadWasm(bytes), import('./host')])
+  return wasm && { Core: wasm.Core, NodeRunner: wasm.NodeRunner, PageHost }
 }
