@@ -315,8 +315,9 @@ What the slices settle:
     node is, is in `engine/nodeDefinition.ts`; the page's one engine is in `services/engine.ts`. The Control
     Panel's dead group code is gone (#59);
   - split the big Vue files: Local AI Models, the Properties panel, `BaseNode`, `ControlPanelView`,
-    `AppSidebar` and `EditorView` are done (2026-12-27). The next biggest are the Bluetooth manager (992),
-    the HTTP template editor (953) and the Shader editor (896);
+    `AppSidebar`, `EditorView`, the Bluetooth manager, the flow tabs, and the template, shader, function and
+    connection editors are done (2026-12-27). Every dialog is on `DialogFrame` and every menu on `PopupMenu`.
+    The next biggest are `AppHeader` (761) and `NodeExplorer` (741);
   - unused files and exports: done 2026-12-27, and `unreached-files.test.ts` keeps the files so.
 - **Custom nodes:** finished on the desktop 2026-12-27 (`docs/guide/custom-nodes.md`). Next, in the browser
   app: a way to add one, and a prompt to approve one that someone else wrote.

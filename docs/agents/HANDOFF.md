@@ -6,6 +6,42 @@ and what's open. The dated audits are beside this file; the ones from before Dec
 
 ---
 
+## 2026-12-27 (evening): one dialog, one menu, and edits that aren't lost (branch `rust-rework`)
+
+**Use these for anything new.** Every dialog and menu in the app is on them now.
+
+| For | Use |
+|---|---|
+| a dialog | `modals/DialogFrame.vue` (buttons in `actions`, more in the title bar in `tools`, `layer` 1 for a question over another dialog) |
+| deleting something | `modals/ConfirmDialog.vue`, with `usesText(nodeUses(nodes, id))` when nodes can use it |
+| leaving edits behind | `modals/UnsavedDialog.vue`, inside the dialog that asks |
+| asking for a name | `modals/NameDialog.vue` |
+| a menu | `menus/PopupMenu.vue` and `menus/menu.ts` |
+| writing code | `editors/CodeDialog.vue`, with `useNodeCode` for the draft |
+| selecting nodes | `ui.selectNodes(ids)`, the only way |
+| adding a node from outside the canvas | `ui.requestNodeAdd`, `ui.requestNodeGroupAdd` |
+
+- **Shader and Function editors:** closing with changes asks. The shader editor threw them away on Escape;
+  the function one's Cancel did. Cmd+S saves and stays. A shader error names the author's own line. The
+  preview uses the node's vertex code and what its controls hold.
+- **A Shader's `vec2` and `vec3` uniforms have number fields.** They had no control at all. The color picker
+  of a `vec4` did nothing, in both engines; it does now, and 4 new recorded frames hold them to it.
+- **A connection is tested as it's typed**, by `ConnectionManager.test`, on an adapter of its own. It used to
+  test the saved settings and hide the reason. For HTTP it said Connected for any address. An adapter can
+  have a `check()` for what connecting doesn't show (HTTP and AI Endpoint do).
+- **A saved password's field is empty and says it's saved.** It held the placeholder, so typing at its end
+  saved the placeholder with it.
+- **HTTP request templates:** a parameter's own value and Required did nothing, in the app and natively.
+  Cancel, and a test, changed the saved template.
+- **Flow tabs:** renaming one that wasn't open in front was lost on reload.
+- **Split:** the Bluetooth manager, the template, connection, shader and function editors, and the flow tabs.
+  Tests for each were written first or beside it.
+- `main` still has the bugs above. They are fixed on this branch only, with no pull request.
+- **Missing, noticed on the way:** an HTTP connection's own headers (a key for every request) can't be set in
+  the app, though the adapter sends them. They'd have to be hidden like a password (`redactSecrets.ts`).
+- **Not checked:** dialogs and menus over the desktop app's title bar; pairing a real Bluetooth device since
+  the split; a test of a real AI server.
+
 ## 2026-12-27 (later still): custom nodes finished, and what nothing used removed (branch `rust-rework`)
 
 - **Custom nodes** (the desktop's `custom-nodes` folder; the guide is `docs/guide/custom-nodes.md`):
