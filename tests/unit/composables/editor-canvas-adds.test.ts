@@ -119,22 +119,24 @@ describe('wire-drop suggestions', () => {
 
 describe('example flows', () => {
   const showWhole = vi.fn()
+  const selectOnCanvas = vi.fn()
+  beforeEach(() => { vi.clearAllMocks() })
   const vf = () => ({ project, viewport: { value: { x: 0, y: 0, zoom: 1 } } })
 
   it('starting an empty flow from one is one step, shown whole, with its steps', () => {
-    const p = run(() => useSnippetPlacement(vf() as never, showWhole))
+    const p = run(() => useSnippetPlacement(vf() as never, { showWhole, selectOnCanvas }))
     const h = run(() => useFlowHistory())
     const first = flowSnippets.find((s) => s.id === STARTER_FLOW_IDS[0])!
     p.startFrom(first.id)
     expect(flows.activeFlow!.nodes.length).toBe(first.nodes.length)
     expect(showWhole).toHaveBeenCalledOnce()
-    expect(ui.selectedNodes).toHaveLength(first.nodes.length)
+    expect(selectOnCanvas).not.toHaveBeenCalled()
     h.undo()
     expect(flows.activeFlow!.nodes).toEqual([])
   })
 
   it('a "wire" step does not tick itself when the example lands in a flow that had wires', () => {
-    const p = run(() => useSnippetPlacement(vf() as never, showWhole))
+    const p = run(() => useSnippetPlacement(vf() as never, { showWhole, selectOnCanvas }))
     const t = flows.insertSubgraph(
       [{ id: 'x1', nodeType: 'trigger', position: { x: 0, y: 0 }, data: {} }, { id: 'x2', nodeType: 'counter', position: { x: 300, y: 0 }, data: {} }],
       [{ id: 'xe', source: 'x1', sourceHandle: 'trigger', target: 'x2', targetHandle: 'increment' }],
@@ -146,8 +148,8 @@ describe('example flows', () => {
     expect(ui.snippetSteps!.tracking!.edgeIds).toContain(t.edgeIds[0])
   })
 
-  it('placement: the outline follows the example; a click on the canvas drops it there; Esc cancels', async () => {
-    const p = run(() => useSnippetPlacement(vf() as never, showWhole))
+  it('placement: the outline follows the example, and Esc cancels', async () => {
+    const p = run(() => useSnippetPlacement(vf() as never, { showWhole, selectOnCanvas }))
     const snip = flowSnippets[0]
     ui.placingSnippetId = snip.id
     await nextTick()
@@ -160,8 +162,45 @@ describe('example flows', () => {
     expect(flows.activeFlow!.nodes).toEqual([])
   })
 
+  it('the placing press drops it there, selected, and nothing of that press reaches the canvas', async () => {
+    const p = run(() => useSnippetPlacement(vf() as never, { showWhole, selectOnCanvas }))
+    const canvas = document.querySelector('.flow-canvas')!, reached: string[] = []
+    document.elementFromPoint = () => canvas
+    for (const type of ['click', 'contextmenu', 'pointerdown']) canvas.addEventListener(type, () => reached.push(type))
+    const send = async (type: string, button = 0) => {
+      const e = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: 400, clientY: 300, button })
+      canvas.dispatchEvent(e)
+      await nextTick()
+      return e.defaultPrevented
+    }
+
+    ui.placingSnippetId = flowSnippets[0].id
+    await nextTick()
+    await send('pointermove')
+    expect(p.placePointer.value).toEqual({ x: 400, y: 300 })
+    await send('pointerdown')
+    expect(p.placingSnippet.value).toBeNull()
+    expect(selectOnCanvas).toHaveBeenCalledWith(flows.activeFlow!.nodes.map((n) => n.id))
+    await send('click')
+    expect(reached).toEqual([])
+    await send('click')
+    expect(reached).toEqual(['click'])
+
+    // A right press cancels, without the browser's menu; the next press is the canvas's again.
+    const count = flows.activeFlow!.nodes.length
+    ui.placingSnippetId = flowSnippets[0].id
+    await nextTick()
+    await send('pointerdown', 2)
+    expect(await send('contextmenu', 2)).toBe(true)
+    expect(p.placingSnippet.value).toBeNull()
+    expect(flows.activeFlow!.nodes).toHaveLength(count)
+    await send('pointerdown', 2)
+    expect(await send('contextmenu', 2)).toBe(false)
+    expect(reached).toEqual(['click', 'pointerdown', 'contextmenu'])
+  })
+
   it('open as a new flow: a tab named after the example, holding it', async () => {
-    run(() => useSnippetPlacement(vf() as never, showWhole))
+    run(() => useSnippetPlacement(vf() as never, { showWhole, selectOnCanvas }))
     const snip = flowSnippets[0]
     ui.requestOpenSnippet(snip.id)
     await nextTick()

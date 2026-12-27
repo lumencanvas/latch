@@ -96,7 +96,7 @@ const { arrange: tidyGraph } = useAutoArrange({
 // Drops from the sidebar, queued pointer drags, tap-to-add from the palette.
 const { onDragOver, onDrop } = useNodeDrop({ project })
 
-const { startFrom, placingSnippet, placePointer, placementGhost, openStarterFlow } = useSnippetPlacement(vueFlow, showWhole)
+const { startFrom, placingSnippet, placePointer, placementGhost, openStarterFlow } = useSnippetPlacement(vueFlow, { showWhole, selectOnCanvas })
 
 // Window shortcuts (Ctrl/Cmd + Z, C, X, D, G, E, A; Delete; ?; Shift+Alt+L).
 // Kept alive on the Control Panel: the shortcuts work only while this view is on screen.

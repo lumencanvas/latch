@@ -25,8 +25,16 @@ export interface SnippetOutline {
 
 type VueFlowApi = ReturnType<typeof useVueFlow>
 
-/** `showWhole` brings the whole open flow into view. */
-export function useSnippetPlacement(vueFlow: Pick<VueFlowApi, 'project' | 'viewport'>, showWhole: () => void) {
+function swallow(e: Event) {
+  e.preventDefault()
+  e.stopPropagation()
+}
+
+/** `showWhole` brings the whole open flow into view; `selectOnCanvas` selects nodes there and in the store. */
+export function useSnippetPlacement(
+  vueFlow: Pick<VueFlowApi, 'project' | 'viewport'>,
+  { showWhole, selectOnCanvas }: { showWhole: () => void; selectOnCanvas: (nodeIds: string[]) => void },
+) {
   const flowsStore = useFlowsStore()
   const uiStore = useUIStore()
   const nodesStore = useNodesStore()
@@ -46,15 +54,14 @@ export function useSnippetPlacement(vueFlow: Pick<VueFlowApi, 'project' | 'viewp
   }
 
   /** Put an example in the open flow, centred on a point of the canvas, as one undoable step. */
-  function insert(snippet: (typeof flowSnippets)[number], center: { x: number; y: number }): boolean {
+  function insert(snippet: (typeof flowSnippets)[number], center: { x: number; y: number }): string[] {
     const nodes = snippetToInsertableNodes(snippet, (type) => nodesStore.getDefinition(type))
     const before = startBatch()
     const inserted = flowsStore.insertSubgraph(nodes, snippet.edges, snippetOffsetToCenter(snippet, center, PLACE_NODE))
-    if (inserted.nodeIds.length === 0) return false
+    if (inserted.nodeIds.length === 0) return []
     endBatch(before, `Insert ${snippet.name}`)
-    uiStore.selectNodes(inserted.nodeIds)
     showSteps(snippet, inserted)
-    return true
+    return inserted.nodeIds
   }
 
   /** Start an empty flow from an example: put in the middle, and shown whole. */
@@ -62,7 +69,7 @@ export function useSnippetPlacement(vueFlow: Pick<VueFlowApi, 'project' | 'viewp
     const snippet = flowSnippets.find(s => s.id === snippetId)
     if (!snippet || !flowsStore.activeFlow) return
     const rect = document.querySelector('.vue-flow__pane')?.getBoundingClientRect()
-    if (insert(snippet, project(rect ? { x: rect.width / 2, y: rect.height / 2 } : { x: 400, y: 300 }))) showWhole()
+    if (insert(snippet, project(rect ? { x: rect.width / 2, y: rect.height / 2 } : { x: 400, y: 300 })).length) showWhole()
   }
 
   // ── Example flows: place under the cursor, or open as a new flow ─────────────
@@ -108,46 +115,50 @@ export function useSnippetPlacement(vueFlow: Pick<VueFlowApi, 'project' | 'viewp
     const canvas = document.querySelector('.flow-canvas')
     if (!canvas) return
     const { left, top } = canvas.getBoundingClientRect()
-    insert(snippet, project({ x: clientX - left, y: clientY - top }))
+    // Selected, as a paste is: it can be moved as one.
+    selectOnCanvas(insert(snippet, project({ x: clientX - left, y: clientY - top })))
   }
 
-  function onPlaceMove(e: PointerEvent) { placePointer.value = { x: e.clientX, y: e.clientY } }
+  /** The listeners of the placement under way. */
+  let placing: AbortController | null = null
+
   function onPlaceDown(e: PointerEvent) {
-    e.preventDefault()
-    e.stopPropagation()
+    swallow(e)
+    // Nor is what the browser makes of this press for the canvas: a click there clears the selection.
+    const press = new AbortController()
+    const { signal } = press
+    window.addEventListener('click', (click) => { swallow(click); press.abort() }, { capture: true, signal })
+    window.addEventListener('contextmenu', swallow, { capture: true, signal })
+    for (const next of ['pointerdown', 'keydown']) window.addEventListener(next, () => press.abort(), { capture: true, signal })
+
     if (e.button === 0 && overCanvas(e.clientX, e.clientY)) placeSnippetAt(e.clientX, e.clientY)
     else uiStore.cancelSnippetPlacement()
   }
-  function onPlaceKey(e: KeyboardEvent) {
-    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); uiStore.cancelSnippetPlacement() }
-  }
-  function onPlaceContext(e: MouseEvent) { e.preventDefault() }
-  // A click that started the placement (or the pointerup of the placing click) must not reach the canvas.
-  function swallowClick(e: MouseEvent) { e.preventDefault(); e.stopPropagation() }
 
-  function stopPlacementListeners() {
-    window.removeEventListener('pointermove', onPlaceMove, true)
-    window.removeEventListener('pointerdown', onPlaceDown, true)
-    window.removeEventListener('keydown', onPlaceKey, true)
-    window.removeEventListener('contextmenu', onPlaceContext, true)
-    window.removeEventListener('click', swallowClick, true)
+  function stopPlacing() {
+    placing?.abort()
+    placing = null
+    placePointer.value = null
     document.body.classList.remove('latch-placing-snippet')
   }
 
   watch(placingSnippet, (snip) => {
-    stopPlacementListeners()
-    if (!snip) { placePointer.value = null; return }
-    window.addEventListener('pointermove', onPlaceMove, true)
-    window.addEventListener('pointerdown', onPlaceDown, true)
-    window.addEventListener('keydown', onPlaceKey, true)
-    window.addEventListener('contextmenu', onPlaceContext, true)
-    // Arm the click swallow after the current (button) click has finished dispatching.
-    setTimeout(() => { if (placingSnippet.value) window.addEventListener('click', swallowClick, true) }, 0)
+    stopPlacing()
+    if (!snip) return
+    placing = new AbortController()
+    const on = { capture: true, signal: placing.signal }
+    window.addEventListener('pointermove', (e) => { placePointer.value = { x: e.clientX, y: e.clientY } }, on)
+    window.addEventListener('pointerdown', onPlaceDown, on)
+    window.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return
+      swallow(e)
+      uiStore.cancelSnippetPlacement()
+    }, on)
     document.body.classList.add('latch-placing-snippet')
   })
 
   onScopeDispose(() => {
-    stopPlacementListeners()
+    stopPlacing()
     uiStore.cancelSnippetPlacement()
   })
 
