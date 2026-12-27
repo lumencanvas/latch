@@ -1,9 +1,6 @@
-import type * as Tone from 'tone'
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import type { ExecutionContext } from '@/engine/ExecutionEngine'
-import { TRIGGER } from '@/engine/trigger'
-import { audioTakeActions, DEFAULT_NAME, recordAudioFrame } from '@/services/capture/audioTakes'
+import { audioTakeActions, DEFAULT_NAME } from '@/services/capture/audioTakes'
 
 const definition: NodeDefinition = {
   id: 'record-audio',
@@ -63,20 +60,4 @@ const definition: NodeDefinition = {
   },
 }
 
-const executor = (ctx: ExecutionContext) => {
-  const t = recordAudioFrame(ctx.nodeId, {
-    record: ctx.trig('record'),
-    stop: ctx.trig('stop'),
-    audio: (ctx.inputs.get('audio') as Tone.ToneAudioNode | undefined) ?? null,
-    controls: ctx.controls,
-  })
-  return new Map<string, unknown>([
-    ['recording', t.recording],
-    ['seconds', t.seconds],
-    ['file', t.file],
-    ['done', t.done ? TRIGGER : 0],
-    ['status', t.status],
-  ])
-}
-
-export default defineNode({ definition, executor, actions: audioTakeActions })
+export default defineNode({ definition, actions: audioTakeActions })

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import { mount } from '@vue/test-utils'
-import parametricEqSpec from '@/registry/audio/parametric-eq/node'
+import parametricEqSpec from '@latch/engine-ts/nodes/audio/parametric-eq'
 import { CUSTOM_NODE_TYPE_IDS } from '@/registry/components'
 
 const parametricEqNode = parametricEqSpec.definition

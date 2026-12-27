@@ -1,4 +1,4 @@
-//! `spring`: src/renderer/engine/executors/spring.ts.
+//! `spring`: packages/engine-ts/src/executors/spring.ts.
 
 use latch_core::is_high;
 use latch_core::registry::Ported;

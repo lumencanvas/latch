@@ -14,7 +14,7 @@ import { describe, it, expect } from 'vitest'
  * footgun is an editor auto-import of an ExecutionEngine VALUE (e.g. `coerceToPortType`)
  * merging into the existing `import type { ExecutionContext }` line and silently
  * dropping `type`. This test makes the convention a gate: a co-located `node.ts` may only VALUE-import
- * `@/engine/defineNode`, `@/engine/executors/*`, `vue`, and its own `./*.vue`; anything reaching the
+ * `@/engine/defineNode`, `@/engine/nodePresses`, services, `vue`, and its own `./*.vue`; anything reaching the
  * stores/registry/ExecutionEngine values must be `import type`.
  */
 

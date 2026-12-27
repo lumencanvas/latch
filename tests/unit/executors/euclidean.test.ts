@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { createExecutionContext, type ExecutionContext } from '@/engine/ExecutionEngine'
-import { euclideanExecutor, bjorklund } from '@/engine/executors/euclidean'
+import euclideanNode from '@latch/engine-ts/nodes/timing/euclidean'
+import { bjorklund } from '@/utils/euclidean'
 
 function createContext(
   inputs: Record<string, unknown> = {},
@@ -56,9 +57,9 @@ describe('bjorklund', () => {
   })
 })
 
-describe('euclideanExecutor', () => {
+describe('euclideanNode.executor', () => {
   const run = (inputs: Record<string, unknown>, controls: Record<string, unknown> = {}) =>
-    euclideanExecutor(createContext(inputs, controls)) as Map<string, unknown>
+    euclideanNode.executor(createContext(inputs, controls)) as Map<string, unknown>
 
   it('reports the gate/value for the current step of E(3,8)', () => {
     const ctrls = { steps: 8, pulses: 3, rotation: 0 }

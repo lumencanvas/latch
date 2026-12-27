@@ -25,7 +25,7 @@ import {
   debounceState,
   throttleState,
   matchValueExecutor,
-} from '@/engine/executors/utility'
+} from '@latch/engine-ts/executors/utility'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
 
 /** Reset every utility state store between cases (replaces disposeAllUtilityState). */

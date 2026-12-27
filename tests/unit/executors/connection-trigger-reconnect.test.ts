@@ -26,8 +26,8 @@ vi.mock('@/stores/connections', () => {
   return { useConnectionsStore: () => store }
 })
 
-import { mqttExecutor, disposeAllMqttNodes } from '@/engine/executors/mqtt'
-import { websocketExecutor, disposeAllWebSocketNodes } from '@/engine/executors/websocket'
+import { mqttExecutor, disposeAllMqttNodes } from '@latch/engine-ts/executors/mqtt'
+import { websocketExecutor, disposeAllWebSocketNodes } from '@latch/engine-ts/executors/websocket'
 import { useConnectionsStore } from '@/stores/connections'
 import { createExecutionContext } from '@/engine/ExecutionEngine'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'

@@ -1,6 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { consoleExecutor } from '@/engine/executors/debug'
 
 const definition: NodeDefinition = {
   id: 'console',
@@ -26,4 +25,4 @@ const definition: NodeDefinition = {
   },
 }
 
-export default defineNode({ definition, executor: consoleExecutor })
+export default defineNode({ definition })

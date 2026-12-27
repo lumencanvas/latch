@@ -1,10 +1,10 @@
 /** EEG Classify against the real biosignal wasm core, fed synthetic EEG frame by frame. */
 import { describe, it, expect, beforeAll, beforeEach } from 'vitest'
-import type { EegBlock } from '@/services/eeg/eegBlock'
+import type { EegBlock } from '@latch/engine-ts/services/eeg/eegBlock'
 
 // The node loads the core from a URL; under Node tests/setup.ts has it read the package's file.
 
-const { default: spec, biosignal } = await import('./node')
+const { default: spec, biosignal } = await import('@latch/engine-ts/nodes/ai/eeg-classify')
 const { runNode, resetNodeState } = await import('../../../../../tests/helpers/testNode')
 
 const FS = 256

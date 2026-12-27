@@ -443,6 +443,8 @@ impl Node for Buzz {
         let min = clamp01(&or(ctx.control("minIntensity"), Value::Num(0.12)));
         let max = clamp01(&or(ctx.control("maxIntensity"), Value::Num(1.0)));
         let closed_loop = or(ctx.control("closedLoop"), Value::Bool(false)).truthy();
+        // The panel's Test button.
+        let tested = ctx.take_press("test");
         let input = |k: &str| ctx.inputs.get(k).cloned().unwrap_or(Value::Undefined);
         let master = clamp01(&or(&input("intensity"), Value::Num(1.0)));
         let led = input("led");
@@ -479,7 +481,7 @@ impl Node for Buzz {
             Value::Num(n) => n > 0.0,
             _ => false,
         };
-        let pulse_edge = pulse_high && !self.last_pulse_high;
+        let pulse_edge = tested || pulse_high && !self.last_pulse_high;
         self.last_pulse_high = pulse_high;
 
         let Some(net) = net.filter(|n| n.ble_supported()) else {

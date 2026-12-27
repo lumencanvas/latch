@@ -14,10 +14,10 @@ vi.mock('@/services/media/ffmpeg', async (orig) => ({
   },
 }))
 
-import spec from './node'
-import trimSpec, { trimArgs } from '../ffmpeg-trim/node'
+import spec from '@latch/engine-ts/nodes/ffmpeg/ffmpeg-convert'
+import trimSpec, { trimArgs } from '@latch/engine-ts/nodes/ffmpeg/ffmpeg-trim'
 import { convertArgs } from './logic'
-import { extOf } from '../shared'
+import { extOf } from '@latch/engine-ts/shared/ffmpeg/shared'
 import { lastError, parseProbe } from '@/services/media/ffmpeg'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
 import { __setFlowsForTest } from '@/services/flowOfNode'

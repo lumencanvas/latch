@@ -12,10 +12,10 @@ vi.mock('tone', () => ({
   connect: vi.fn(),
 }))
 vi.mock('@/services/visual/ThreeShaderRenderer', () => ({ getThreeShaderRenderer: () => ({}) }))
-vi.mock('../../visual/shared', () => ({ resolveEffectSource: vi.fn(() => ({ tex: 'frame', w: 1920, h: 1080 })) }))
+vi.mock('@latch/engine-ts/shared/visual/shared', () => ({ resolveEffectSource: vi.fn(() => ({ tex: 'frame', w: 1920, h: 1080 })) }))
 
 import { screenShareState } from '@/services/capture/screenShare'
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/inputs/screen-capture'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
 
 // It mocks Tone, so its runs aren't the app's: the vector stories' (on tests/helpers/fakeAudio.ts)

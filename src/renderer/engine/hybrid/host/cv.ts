@@ -3,7 +3,7 @@
  * picture held in a canvas and a texture as the TypeScript nodes hold theirs.
  */
 import type * as THREE from 'three'
-import { sourceToImageData } from '@/engine/executors/opencv'
+import { sourceToImageData } from '@/services/visual/cvSource'
 import { openCVService, type OpenCVExtra } from '@/services/visual/OpenCVService'
 import { getThreeShaderRenderer } from '@/services/visual/ThreeShaderRenderer'
 import { Tickets } from './tickets'

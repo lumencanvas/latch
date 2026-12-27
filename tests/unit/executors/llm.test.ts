@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest'
-import { llmExecutor } from '@/engine/executors'
+import { llmExecutor } from '@latch/engine-ts/executors/webllm'
 import { webLLMService } from '@/services/ai/WebLLMService'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
 

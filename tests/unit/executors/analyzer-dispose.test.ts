@@ -24,15 +24,7 @@ vi.mock('tone', async (importOriginal) => {
   return { ...actual, Waveform: MockAnalyzer, FFT: MockAnalyzer }
 })
 
-import {
-  oscilloscopeExecutor,
-  equalizerExecutor,
-  disposeAnalyzer,
-  consolePrevValues,
-  monitorLastValue,
-  scopeAnalyzers,
-  eqAnalyzers,
-} from '@/engine/executors'
+import { oscilloscopeExecutor, equalizerExecutor, disposeAnalyzer, consolePrevValues, monitorLastValue, scopeAnalyzers, eqAnalyzers } from '@latch/engine-ts/executors/debug'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
 
 // debug state migrated to defineNodeState; the scope/eq stores carry a dispose

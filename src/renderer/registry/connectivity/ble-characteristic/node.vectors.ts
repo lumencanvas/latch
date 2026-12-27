@@ -194,5 +194,16 @@ export default defineVectors({
       { inputs: { device: L }, t: 3.3 },
       { inputs: { device: L }, t: 3.4 },
     ]),
+    // The panel's Read button: one read; none with no characteristic chosen, and not twice with the
+    // wire's trigger in the same frame.
+    story([
+      { controls: { enableNotifications: false }, net: [sensor], inputs: { device: S }, t: 1 },
+      { inputs: { device: S }, t: 1.1, action: 'read' },
+      { controls: { characteristicUUID: TEMP }, inputs: { device: S }, t: 1.2 },
+      { inputs: { device: S }, t: 1.3, action: 'read' },
+      { inputs: { device: S }, t: 1.4 },
+      { controls: { characteristicUUID: HUM }, inputs: { device: S, read: true }, t: 1.5, action: 'read' },
+      { inputs: { device: S, read: true }, t: 1.6 },
+    ]),
   ],
 })

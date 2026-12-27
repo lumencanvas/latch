@@ -5,7 +5,7 @@
  */
 import type * as THREE from 'three'
 import { getThreeShaderRenderer } from '@/services/visual/ThreeShaderRenderer'
-import { convertToImageData } from '../ai/shared'
+import { convertToImageData } from '@/services/visual/imageData'
 
 export interface OverlaySurface {
   /** The node drawing on it, which names its texture (`texture.name`). */

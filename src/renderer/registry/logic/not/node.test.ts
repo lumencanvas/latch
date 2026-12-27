@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/logic/not'
 import { runNode } from '../../../../../tests/helpers/testNode'
 
 const not = async (value: unknown) => (await runNode(spec, { inputs: { value } })).get('result')

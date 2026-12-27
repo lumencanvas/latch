@@ -48,7 +48,7 @@ vi.mock('tone', () => ({
   },
 }))
 
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/audio/wavetable'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
 
 // It mocks Tone, so its runs aren't the app's: the vector stories' (on tests/helpers/fakeAudio.ts)

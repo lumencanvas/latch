@@ -6,8 +6,8 @@ import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
 import { runNodeAction } from '@/engine/nodeActions'
 import { pendingPresses } from '@/engine/nodePresses'
 import { useRuntimeStore } from '@/stores/runtime'
-import { isLive } from '../liveObjects'
-import { cloudFrame, cloudUvs, pointColors, readDepth, reliefUvs } from './build'
+import { isLive } from '@latch/engine-ts/shared/3d/liveObjects'
+import { cloudFrame, cloudUvs, pointColors, readDepth, reliefUvs } from '@latch/engine-ts/nodes/3d/depth-mesh-3d/build'
 
 // It mocks the core (holding relief builds back) and the download, so its runs aren't the app's:
 // the vector stories' are what the native replay checks.
@@ -21,7 +21,7 @@ vi.mock('@/utils/download', () => ({
   downloadBlob: (blob: Blob, name: string) => downloads.push({ blob, name }),
 }))
 
-vi.mock('./core', async () => {
+vi.mock('@latch/engine-ts/nodes/3d/depth-mesh-3d/core', async () => {
   const { readFileSync } = await import('node:fs')
   const { createRequire } = await import('node:module')
   const mod = await import('@hackbuild/depth-mesh')
@@ -36,7 +36,7 @@ vi.mock('./core', async () => {
   return { depthMeshCore: { get: () => core, error: () => null, load: async () => core } }
 })
 
-const { default: spec, depthMeshStates } = await import('./node')
+const { default: spec, depthMeshStates } = await import('@latch/engine-ts/nodes/3d/depth-mesh-3d')
 const { registerNodeActions } = await import('@/engine/nodeActions')
 registerNodeActions('depth-mesh-3d', spec.actions!)
 

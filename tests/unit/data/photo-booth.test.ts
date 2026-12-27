@@ -5,7 +5,7 @@ import { useFlowsStore } from '@/stores/flows'
 import { useNodesStore } from '@/stores/nodes'
 import { allNodes } from '@/registry'
 import { ExecutionEngine } from '@/engine/ExecutionEngine'
-import { builtinExecutors } from '@/engine/executors'
+import { builtinExecutors } from '../../helpers/builtins'
 import { collectedLifecycles } from '@/engine/nodeState'
 import { flowSnippets } from '@/data/flow-snippets'
 

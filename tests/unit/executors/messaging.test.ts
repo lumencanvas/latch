@@ -5,8 +5,8 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { messageBus } from '@/services/messaging/MessageBus'
-import { sendExecutor, receiveExecutor, disposeAllMessagingState } from '@/engine/executors/messaging'
+import { messageBus } from '@latch/engine-ts/services/messaging/MessageBus'
+import { sendExecutor, receiveExecutor, disposeAllMessagingState } from '@latch/engine-ts/executors/messaging'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
 
 // Helper to create a mock execution context

@@ -4,12 +4,12 @@
  */
 import { describe, it, expect } from 'vitest'
 import { createExecutionContext, type ExecutionContext } from '@/engine/ExecutionEngine'
-import smoothstepNode from '@/registry/math/smoothstep/node'
-import divideNode from '@/registry/math/divide/node'
-import wrapNode from '@/registry/math/wrap/node'
-import selectNode from '@/registry/logic/select/node'
-import stringMatchNode from '@/registry/string/string-match/node'
-import { setByPath, getByPath } from '@/registry/data/pathHelpers'
+import smoothstepNode from '@latch/engine-ts/nodes/math/smoothstep'
+import divideNode from '@latch/engine-ts/nodes/math/divide'
+import wrapNode from '@latch/engine-ts/nodes/math/wrap'
+import selectNode from '@latch/engine-ts/nodes/logic/select'
+import stringMatchNode from '@latch/engine-ts/nodes/string/string-match'
+import { setByPath, getByPath } from '@latch/engine-ts/shared/data/pathHelpers'
 
 function ctx(inputs: Record<string, unknown> = {}, controls: Record<string, unknown> = {}): ExecutionContext {
   return createExecutionContext({

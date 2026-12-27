@@ -5,7 +5,7 @@
  */
 import { parseLooseJSON } from '@hackbuild/structured'
 import { defineNodeState } from '@/engine/nodeState'
-import { runExpression, runFunction } from '@/engine/executors/userCode'
+import { runExpression, runFunction } from '@/services/userCode'
 import { problems, toSchema, type Schema } from '@/registry/ai/llm-json/shape'
 import * as formats from '@/services/data/formats'
 import { numberFormat, orderOf, type NumberStyle } from '@/services/data/intl'

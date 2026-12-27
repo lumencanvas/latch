@@ -1,4 +1,4 @@
-//! `engine/executors/messaging.ts`: Send and Receive, over a flow-wide [`MessageBus`].
+//! `packages/engine-ts/src/executors/messaging.ts`: Send and Receive, over a flow-wide [`MessageBus`].
 //!
 //! What the nodes share is [`Messaging`]: the bus, and which receivers took each channel's change
 //! this frame (`receiveProcessed`). What each node last sent or saw is its own state. The

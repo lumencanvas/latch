@@ -1,4 +1,4 @@
-//! `latch`: src/renderer/engine/executors/utility.ts (latchExecutor)
+//! `latch`: packages/engine-ts/src/executors/utility.ts (latchExecutor)
 
 use latch_core::registry::Ported;
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};

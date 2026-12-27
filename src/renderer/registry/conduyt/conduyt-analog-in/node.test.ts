@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/conduyt/conduyt-analog-in'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
 import { fakeBoard } from '../../../../../tests/helpers/fakeConduytBoard'
 

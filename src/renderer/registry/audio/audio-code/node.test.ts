@@ -18,8 +18,9 @@ vi.mock('./AudioCodeNode.vue', () => ({ default: {} }))
 // node.vectors.ts are what the native replay checks.
 ;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
 
-import spec, { AUDIO_CODE_STARTER } from './node'
-import { CODE_DISABLED_MESSAGE } from '@/engine/executors/code'
+import spec from '@latch/engine-ts/nodes/audio/audio-code'
+import { AUDIO_CODE_STARTER } from './node'
+import { CODE_DISABLED_MESSAGE } from '@latch/engine-ts/executors/code'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
 
 const flush = () => new Promise((r) => setTimeout(r, 0))

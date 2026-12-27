@@ -1,7 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { graphExecutor } from '@/engine/executors/debug'
-
 import { markRaw } from 'vue'
 import GraphNode from './GraphNode.vue'
 
@@ -36,4 +34,4 @@ const definition: NodeDefinition = {
   },
 }
 
-export default defineNode({ definition, executor: graphExecutor })
+export default defineNode({ definition })

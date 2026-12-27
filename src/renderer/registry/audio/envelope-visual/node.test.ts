@@ -2,16 +2,16 @@
 import { describe, it, expect, vi } from 'vitest'
 
 const h = vi.hoisted(() => ({ seen: [] as unknown[] }))
-vi.mock('../shared', async (orig) => ({
-  ...(await orig<typeof import('../shared')>()),
+vi.mock('@latch/engine-ts/shared/audio/shared', async (orig) => ({
+  ...(await orig<typeof import('@latch/engine-ts/shared/audio/shared')>()),
   envelopeExecutor: (ctx: unknown) => {
     h.seen.push(ctx)
     return new Map([['value', 0.5]])
   },
 }))
 
-import spec from './node'
-import envelope from '../envelope/node'
+import spec from '@latch/engine-ts/nodes/audio/envelope-visual'
+import envelope from '@latch/engine-ts/nodes/audio/envelope'
 import { runNode } from '../../../../../tests/helpers/testNode'
 
 // It mocks the shared executor, so its runs aren't the node's: the vector stories' (on

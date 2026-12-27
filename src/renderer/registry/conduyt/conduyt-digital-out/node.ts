@@ -1,9 +1,6 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import type { ExecutionContext } from '@/engine/ExecutionEngine'
-import { BOARD_INPUT, ERROR_OUTPUT, COMMON, COMMON_TAGS, attach, conduytNodeState, ensureSetup, sendFor, changedFor, shownError } from '../shared'
-
-const state = conduytNodeState<null>('conduyt-digital-out')
+import { BOARD_INPUT, ERROR_OUTPUT, COMMON, COMMON_TAGS } from '../shared'
 
 const definition: NodeDefinition = {
   ...COMMON,
@@ -26,16 +23,4 @@ const definition: NodeDefinition = {
   },
 }
 
-const executor = (ctx: ExecutionContext) => {
-  const { st, board } = attach(ctx, state, () => null)
-  if (board) {
-    const pin = Math.max(0, Math.round(ctx.num('pin', 13)))
-    if (ensureSetup(st, board, `out:${pin}`, null, (d) => d.pin(pin).mode('output'))) {
-      const v = ctx.bool('value', false) !== ctx.bool('invert', false) ? 1 : 0
-      if (changedFor(st, board, 'v', [pin, v])) sendFor(st, board, 'v', (d) => d.pin(pin).write(v))
-    }
-  }
-  return new Map<string, unknown>([['error', shownError(st, board, ctx)]])
-}
-
-export default defineNode({ definition, executor })
+export default defineNode({ definition })

@@ -5,13 +5,7 @@
  */
 
 import { describe, it, expect } from 'vitest'
-import {
-  intervalExecutor,
-  delayExecutor,
-  timerExecutor,
-  metronomeExecutor,
-  stepSequencerExecutor,
-} from '@/engine/executors/index'
+import { intervalExecutor, delayExecutor, timerExecutor, metronomeExecutor, stepSequencerExecutor } from '@latch/engine-ts/executors/timing'
 import { createExecutionContext, type ExecutionContext } from '@/engine/ExecutionEngine'
 
 // Helper: a FAITHFUL context via the engine's own factory, so ctx.num/bool/trig behave as at

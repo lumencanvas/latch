@@ -4,7 +4,7 @@
  * names, note names and numbers, the ones `Scale` rejects, and transposes past the MIDI range.
  */
 import { defineVectors, steps } from '../../../../../tests/helpers/vectorScenarios'
-import { __loadTheoryForTest } from '@/services/audio/bellowsTheory'
+import { __loadTheoryForTest } from '@latch/engine-ts/services/audio/bellowsTheory'
 
 const SCALES = [
   'major', 'minor', 'dorian', 'phrygian', 'lydian', 'mixolydian', 'locrian', 'harmonic minor', 'melodic minor', 'blues',

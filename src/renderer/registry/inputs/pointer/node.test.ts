@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/inputs/pointer'
 import { attachPointerSurface, getPagePointer, resetPointer } from '@/services/input/pointer'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
 

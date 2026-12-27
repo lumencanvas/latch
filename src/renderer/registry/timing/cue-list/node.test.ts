@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import spec from './node'
-import { cueAt, parseCues, parseTime } from './logic'
+import spec from '@latch/engine-ts/nodes/timing/cue-list'
+import { cueAt, parseCues, parseTime } from '@latch/engine-ts/nodes/timing/cue-list/logic'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
 
 let now = 0

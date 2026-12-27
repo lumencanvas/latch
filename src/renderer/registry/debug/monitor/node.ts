@@ -1,7 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { monitorExecutor } from '@/engine/executors/debug'
-
 import { markRaw } from 'vue'
 import MonitorNode from './MonitorNode.vue'
 
@@ -27,4 +25,4 @@ const definition: NodeDefinition = {
   },
 }
 
-export default defineNode({ definition, executor: monitorExecutor })
+export default defineNode({ definition })

@@ -4,7 +4,7 @@
  * triad when nothing is held, random mode's seeds, and notes, mode and seed changed mid-pattern.
  */
 import { defineVectors, timed, on } from '../../../../../tests/helpers/vectorScenarios'
-import { __loadTheoryForTest } from '@/services/audio/bellowsTheory'
+import { __loadTheoryForTest } from '@latch/engine-ts/services/audio/bellowsTheory'
 
 const MODES = ['up', 'down', 'updown', 'downup', 'random', 'order']
 const base = { mode: 'up', octaves: 1, velocity: 100, root: 'C', scaleName: 'major', seed: 0 }

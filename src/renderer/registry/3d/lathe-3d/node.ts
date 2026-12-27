@@ -1,15 +1,11 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
-import { THREE } from '@/services/visual/ThreeRenderer'
-import { updatePrimitiveMesh } from '../shared'
-import { parsePoints } from '../points'
 
 /**
  * Lathe 3D (parity plan 5.6): a profile of (radius, height) points spun around the Y axis, like
  * a pot on a wheel: vases, bottles, bowls, chess pieces, columns.
  */
-const DEFAULT_PROFILE = '0, 0; 0.4, 0; 0.5, 0.3; 0.3, 0.7; 0.25, 1; 0.35, 1.2'
+export const DEFAULT_PROFILE = '0, 0; 0.4, 0; 0.5, 0.3; 0.3, 0.7; 0.25, 1; 0.35, 1.2'
 
 const definition: NodeDefinition = {
   id: 'lathe-3d',
@@ -47,23 +43,4 @@ const definition: NodeDefinition = {
   },
 }
 
-const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
-  const wired = ctx.inputs.get('profile')
-  const points = parsePoints(wired !== undefined ? wired : ctx.str('profile', DEFAULT_PROFILE), 2)
-  const segments = Math.round(Math.min(128, Math.max(3, ctx.num('segments', 32) || 3)))
-  const angle = Math.min(360, Math.max(1, ctx.num('angle', 360) || 360))
-  // Fewer than two points can't make a surface: a flat disc keeps the node visible and wired.
-  const profile = points.length >= 2 ? points : [[0, 0, 0], [0.5, 0, 0]] as Array<[number, number, number]>
-  const key = `${JSON.stringify(profile)}|${segments}|${angle}`
-  const mesh = updatePrimitiveMesh(
-    ctx,
-    key,
-    () => new THREE.LatheGeometry(profile.map(([r, h]) => new THREE.Vector2(Math.abs(r), h)), segments, 0, (angle / 180) * Math.PI),
-    { side: 'double' },
-  )
-  const out = new Map<string, unknown>([['object', mesh]])
-  if (points.length < 2) out.set('_error', 'Profile needs at least two points (radius, height; radius, height)')
-  return out
-}
-
-export default defineNode({ definition, executor })
+export default defineNode({ definition })

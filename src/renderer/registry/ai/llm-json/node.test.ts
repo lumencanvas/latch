@@ -37,7 +37,7 @@ vi.mock('@/services/ai/WebLLMService', async (orig) => {
   }
 })
 
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/ai/llm-json'
 import { runNode } from '../../../../../tests/helpers/testNode'
 
 const flush = () => new Promise((r) => setTimeout(r, 0))

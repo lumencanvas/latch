@@ -7,8 +7,8 @@ vi.mock('@/services/ai/AIInference', () => ({
 
 vi.mock('@/services/visual/ThreeShaderRenderer', () => ({ getThreeShaderRenderer: () => ({ createTexture: () => ({ dispose() {} }), updateTexture() {} }) }))
 
-import { easedBoxes, setCached, pendingOperations } from '@/registry/ai/shared'
-import segmentSpec, { segmentAnythingExecutor } from '@/registry/ai/segment-anything/node'
+import { easedBoxes, setCached, pendingOperations } from '@latch/engine-ts/shared/ai/shared'
+import segmentSpec, { segmentAnythingExecutor } from '@latch/engine-ts/nodes/ai/segment-anything'
 import { modelNeeds } from '@/services/ai/modelNeeds'
 
 /** AI models plan, Phase 3: eased detection boxes and the Segment Anything node. */

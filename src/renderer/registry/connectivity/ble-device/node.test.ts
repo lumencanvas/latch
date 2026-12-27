@@ -73,7 +73,7 @@ vi.mock('@/services/connections/adapters/BleAdapter', async (orig) => ({
   },
 }))
 
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/connectivity/ble-device'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
 import { getCharacteristicName, getServiceName } from '@/services/ble/BleProfileRegistry'
 

@@ -1,6 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { retrieveExecutor } from '@/engine/executors/rag'
 
 const definition: NodeDefinition = {
   id: 'retrieve',
@@ -33,4 +32,4 @@ const definition: NodeDefinition = {
   },
 }
 
-export default defineNode({ definition, executor: retrieveExecutor })
+export default defineNode({ definition })

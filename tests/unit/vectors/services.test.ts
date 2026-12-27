@@ -11,7 +11,7 @@ import path from 'node:path'
 import { createExecutionContext } from '@/engine/ExecutionEngine'
 import { sunEventAt, sunTimes } from '@/services/time/sun'
 import { __setWakeDepsForTest } from '@/services/time/schedule'
-import schedule from '@/registry/timing/schedule/node'
+import schedule from '@latch/engine-ts/nodes/timing/schedule'
 import { encodeValue, VECTOR_FORMAT } from '../../helpers/vectorRecorder'
 
 const dir = process.env.LATCH_VECTORS

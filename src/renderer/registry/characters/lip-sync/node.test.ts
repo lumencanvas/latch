@@ -23,7 +23,7 @@ vi.mock('tone', () => ({
   }),
 }))
 
-import spec, { loadLipSync } from './node'
+import spec, { loadLipSync } from '@latch/engine-ts/nodes/characters/lip-sync'
 import { registerAvatar, unregisterAvatar, type AvatarHandle } from '@/services/visual/avatars'
 import { registerVoiceOutput } from '@/services/audio/voiceMouths'
 import type { Avatar } from '@hackbuild/avatar/three'

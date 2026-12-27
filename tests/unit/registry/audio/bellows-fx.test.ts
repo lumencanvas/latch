@@ -102,9 +102,9 @@ vi.mock('@/services/audio/AudioManager', () => ({
   },
 }))
 
-import { runFx, getFxError, __resetFxForTest, __gcFxForTest } from '@/registry/audio/bellows-fx/fxManager'
+import { runFx, getFxError, __resetFxForTest, __gcFxForTest } from '@latch/engine-ts/nodes/audio/bellows-fx/fxManager'
 import { __resetBellowsForTest, __setKernelForTest } from '@/registry/audio/bellows-instrument/bellowsManager'
-import filterNode from '@/registry/audio/bellows-filter/node'
+import filterNode from '@latch/engine-ts/nodes/audio/bellows-filter'
 
 function makeKernel(inputs = 2) {
   const channels: { input: number; fx: ReturnType<typeof vi.fn>; fxParam: ReturnType<typeof vi.fn>; gain: ReturnType<typeof vi.fn>; route: ReturnType<typeof vi.fn>; dispose: ReturnType<typeof vi.fn> }[] = []

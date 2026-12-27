@@ -3,7 +3,7 @@
  * asks), kept for that node in that flow for the session, and read by whichever engine runs it.
  */
 import { resourceAlive, resourceKey, resourceKeyAsync } from '@/services/flowOfNode'
-import type { WebSerial, WebSerialPort } from '../../connectivity/shared'
+import type { WebSerial, WebSerialPort } from '@/services/hardware/webSerial'
 
 export type Port = WebSerialPort & { setSignals?(signals: { break?: boolean }): Promise<void> }
 

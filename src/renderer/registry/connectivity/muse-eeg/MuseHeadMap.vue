@@ -5,7 +5,7 @@ import NodePorts from '@/components/nodes/NodePorts.vue'
 import { Brain } from '@lucide/vue'
 import { useRuntimeStore } from '@/stores/runtime'
 import { useNodesStore } from '@/stores/nodes'
-import type { MuseSnapshot } from '@/services/connections/adapters/MuseAdapter'
+import type { MuseSnapshot } from '@/services/ble/muse/museSignal'
 import { MUSE_CHANNELS, type MuseChannel } from '@/services/ble/muse/museSignal'
 import PairDeviceButton from '../PairDeviceButton.vue'
 

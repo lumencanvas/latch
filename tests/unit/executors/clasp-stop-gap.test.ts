@@ -40,9 +40,9 @@ vi.mock('@clasp-to/core', () => {
 vi.mock('@/stores/connections', () => ({ useConnectionsStore: () => ({ connections: [] }) }))
 
 import { collectedLifecycles } from '@/engine/nodeState'
-import { getClaspConnectionStatus } from '@/engine/executors/claspRuntime'
-import connectionNode from '@/registry/clasp/clasp-connection/node'
-import videoSendNode from '@/registry/clasp/clasp-video-send/node'
+import { getClaspConnectionStatus } from '@latch/engine-ts/executors/claspRuntime'
+import connectionNode from '@latch/engine-ts/nodes/clasp/clasp-connection'
+import videoSendNode from '@latch/engine-ts/nodes/clasp/clasp-video-send'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))

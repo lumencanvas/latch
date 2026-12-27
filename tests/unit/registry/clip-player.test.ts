@@ -5,8 +5,8 @@ import { makeContext } from '../_helpers/executionContext'
 
 vi.mock('@/services/visual/ThreeRenderer', async () => ({ THREE: await import('three'), getThreeRenderer: () => ({}), peekThreeRenderer: () => null }))
 
-import clipPlayer, { clipRigs } from '@/registry/3d/clip-player/node'
-import { pickClip } from '@/services/visual/animation'
+import clipPlayer, { clipRigs } from '@latch/engine-ts/nodes/3d/clip-player'
+import { pickClip } from '@latch/engine-ts/services/visual/animation'
 import { TRIGGER } from '@/engine/trigger'
 import { resetNodeState } from '../../helpers/testNode'
 

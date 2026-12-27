@@ -29,8 +29,8 @@ vi.mock('@/services/assets', () => ({
 }))
 vi.mock('bellowsjs', () => ({}))
 
-import spec from './node'
-import { __resetGranularForTest } from './granularManager'
+import spec from '@latch/engine-ts/nodes/audio/bellows-granular'
+import { __resetGranularForTest } from '@latch/engine-ts/nodes/audio/bellows-granular/granularManager'
 import {
   __resetBellowsForTest,
   __setKernelForTest,

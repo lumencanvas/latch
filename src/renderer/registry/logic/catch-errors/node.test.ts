@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import spec from './node'
-import { errorFilter } from './logic'
+import spec from '@latch/engine-ts/nodes/logic/catch-errors'
+import { errorFilter } from '@latch/engine-ts/nodes/logic/catch-errors/logic'
 import { reportNodeError } from '@/engine/errorEvents'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
 

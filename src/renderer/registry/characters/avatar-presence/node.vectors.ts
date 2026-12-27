@@ -4,7 +4,7 @@
  * loaded before a recorded flow runs, as a running flow has it after its first frame with Alive.
  */
 import { defineVectors } from '../../../../../tests/helpers/vectorScenarios'
-import { loadPresence } from './node'
+import { loadPresence } from '@latch/engine-ts/nodes/characters/avatar-presence'
 
 export default defineVectors({
   prepare: () => loadPresence(),

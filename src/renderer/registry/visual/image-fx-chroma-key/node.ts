@@ -1,7 +1,6 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
 import { getPresetById, generateModulationInputs } from '@/services/visual/ShaderPresets'
-import { makeImageFxExecutor } from '../shared'
 
 /**
  * Chroma-key controls are written explicitly (rather than auto-generated from the
@@ -40,6 +39,4 @@ const definition: NodeDefinition = {
   },
 }
 
-const executor = makeImageFxExecutor('chroma-key')
-
-export default defineNode({ definition, executor })
+export default defineNode({ definition })

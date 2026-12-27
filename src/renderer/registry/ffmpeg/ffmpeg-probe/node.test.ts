@@ -8,7 +8,7 @@ vi.mock('@/services/media/ffmpeg', async (orig) => ({
   runJob: () => ({ cancel: () => {}, result: Promise.resolve({ data: null, exitCode: 1, log: ['  Duration: 00:00:10.00, start: 0', '  Stream #0:0: Video: h264 (High), yuv420p, 640x360, 25 fps', '  Stream #0:1: Audio: aac, 44100 Hz'] }) }),
 }))
 
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/ffmpeg/ffmpeg-probe'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
 
 beforeEach(() => resetNodeState())

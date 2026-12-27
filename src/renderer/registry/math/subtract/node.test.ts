@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/math/subtract'
 import { runNode } from '../../../../../tests/helpers/testNode'
 
 const sub = async (a: unknown, b: unknown) =>

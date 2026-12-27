@@ -1,4 +1,4 @@
-//! `easing`: src/renderer/engine/executors/easing.ts (registry/math/easing/node.ts)
+//! `easing`: packages/engine-ts/src/nodes/math/easing.ts (registry/math/easing/node.ts)
 
 use latch_core::registry::{Parity, Ported};
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};

@@ -14,9 +14,9 @@ import {
   disposeAllConnectivityNodes,
   bleCharacteristicState,
   bleAdapters,
-} from '@/registry/connectivity/shared'
-import oscNode from '@/registry/connectivity/osc/node'
-import bleScannerNode from '@/registry/connectivity/ble-scanner/node'
+} from '@latch/engine-ts/shared/connectivity/shared'
+import oscNode from '@latch/engine-ts/nodes/connectivity/osc'
+import bleScannerNode from '@latch/engine-ts/nodes/connectivity/ble-scanner'
 import { BleAdapter } from '@/services/connections/adapters/BleAdapter'
 
 function ctx(nodeId: string, inputs: Record<string, unknown> = {}, controls: Record<string, unknown> = {}): ExecutionContext {
@@ -112,7 +112,7 @@ describe('ble-scanner', () => {
 describe('ble-characteristic notified latch', () => {
   it('a notification that landed between frames reads `notified` true for one frame', async () => {
     vi.stubGlobal('navigator', { ...navigator }) // no `bluetooth` → early 'unsupported' return
-    const { default: node } = await import('@/registry/connectivity/ble-characteristic/node')
+    const { default: node } = await import('@latch/engine-ts/nodes/connectivity/ble-characteristic')
     await node.executor(ctx('bc1'))
     bleCharacteristicState.get('bc1')!.notified = true // as the notification callback does
     const out = await node.executor(ctx('bc1'))
@@ -125,7 +125,7 @@ describe('ble-characteristic notified latch', () => {
 describe('ble-characteristic off-frame read after an adapter swap', () => {
   it('a stale read result does not write into the node state (or clear the new read flag)', async () => {
     vi.stubGlobal('navigator', { ...navigator, bluetooth: {} })
-    const { default: node } = await import('@/registry/connectivity/ble-characteristic/node')
+    const { default: node } = await import('@latch/engine-ts/nodes/connectivity/ble-characteristic')
     const device = { id: 'dev1' } as unknown as BluetoothDevice
     let resolveRead!: (v: DataView) => void
     const fake = (readImpl: () => Promise<DataView>) => ({

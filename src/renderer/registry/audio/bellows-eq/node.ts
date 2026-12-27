@@ -1,11 +1,14 @@
 import { makeFxNode } from '../bellows-fx/makeFxNode'
 
+/** The bellows effects it offers, the default first. */
+export const effects = ['eq']
+
 export default makeFxNode({
   id: 'bellows-eq',
   name: 'Bellows EQ',
   description: "Six-band parametric EQ (low shelf, four bells, high shelf) from bellowsjs",
   icon: 'sliders',
-  effects: ['eq'],
+  effects,
   modInputs: [],
   info: {
     overview:

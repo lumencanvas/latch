@@ -15,7 +15,7 @@ vi.mock('@/services/visual/ThreeShaderRenderer', async (importOriginal) => {
   return { ...actual, getThreeShaderRenderer: () => r }
 })
 
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/visual/image-fx-color-map'
 import { describeFxNode } from '../../../../../tests/helpers/fxNodeTest'
 import { runNode } from '../../../../../tests/helpers/testNode'
 

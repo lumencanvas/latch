@@ -1,4 +1,4 @@
-//! CLASP Video Send and Receive (`engine/executors/clasp/video.ts`).
+//! CLASP Video Send and Receive (`packages/engine-ts/src/executors/clasp/video.ts`).
 //!
 //! Receive: a peer's frames, chunked on a stream address (`services/clasp/videoChunker.ts`), put
 //! back together and decoded by the host's H.264 decoder ([`Net::codec_new`]) onto a 2D canvas,

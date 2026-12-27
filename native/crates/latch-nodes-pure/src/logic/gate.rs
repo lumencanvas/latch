@@ -1,4 +1,4 @@
-//! `gate`: src/renderer/engine/executors/logic.ts (gateExecutor)
+//! `gate`: packages/engine-ts/src/executors/logic.ts (gateExecutor)
 
 use latch_core::registry::Ported;
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};

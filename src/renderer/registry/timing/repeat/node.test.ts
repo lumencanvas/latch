@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/timing/repeat'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
 
 let now = 0

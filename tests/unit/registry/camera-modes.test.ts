@@ -21,9 +21,9 @@ vi.mock('@/services/visual/ThreeRenderer', async () => {
     }),
   }
 })
-vi.mock('@/services/audio/listener', () => ({ resetListener: () => {}, setListenerPose: () => {} }))
+vi.mock('@latch/engine-ts/services/audio/listener', () => ({ resetListener: () => {}, setListenerPose: () => {} }))
 
-import camera from '@/registry/3d/camera-3d/node'
+import camera from '@latch/engine-ts/nodes/3d/camera-3d'
 import { TRIGGER } from '@/engine/trigger'
 import { resetNodeState } from '../../helpers/testNode'
 

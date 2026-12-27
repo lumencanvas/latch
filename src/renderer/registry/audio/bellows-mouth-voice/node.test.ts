@@ -34,7 +34,7 @@ const IPA = [
   'ð',
   'ʃ',
 ]
-vi.mock('../bellows-singer/singerManager', () => ({
+vi.mock('@latch/engine-ts/nodes/audio/bellows-singer/singerManager', () => ({
   configureSinger: () => {},
   routeSinger: () => 'voice',
   vocalIndex: (ipa: string) => IPA.indexOf(ipa),
@@ -51,13 +51,13 @@ vi.mock('../bellows-singer/singerManager', () => ({
     void h.shapes.push({ ipa: IPA[i], shape }),
 }))
 
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/audio/bellows-mouth-voice'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
 
 // It mocks the singer manager, so its runs aren't the app's: the stories' are what the native
 // replay checks.
 ;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
-import { buildCalibration, mouthFeatures } from './mouthFeatures'
+import { buildCalibration, mouthFeatures } from '@latch/engine-ts/nodes/audio/bellows-mouth-voice/mouthFeatures'
 
 let now = 1000
 const face = (

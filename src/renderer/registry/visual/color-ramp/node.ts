@@ -1,6 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { colorRampExecutor } from '@/engine/executors/color-ramp'
 
 const definition: NodeDefinition = {
   id: 'color-ramp',
@@ -27,7 +26,7 @@ const definition: NodeDefinition = {
       type: 'select',
       label: 'Palette',
       default: 'viridis',
-      // Keep in sync with PALETTES in engine/executors/color-ramp.ts (+ 'custom').
+      // Keep in sync with PALETTES in utils/colorRamp.ts (+ 'custom').
       props: { options: ['viridis', 'rainbow', 'heat', 'fire', 'ice', 'cool', 'grayscale', 'custom'] },
     },
     { id: 'reverse', type: 'toggle', label: 'Reverse', default: false },
@@ -46,4 +45,4 @@ const definition: NodeDefinition = {
   },
 }
 
-export default defineNode({ definition, executor: colorRampExecutor })
+export default defineNode({ definition })

@@ -1,4 +1,4 @@
-//! `websocket`: src/renderer/engine/executors/websocket.ts (its definition is
+//! `websocket`: packages/engine-ts/src/executors/websocket.ts (its definition is
 //! src/renderer/registry/connectivity/websocket/node.ts).
 
 use latch_core::inbox::{Deliver, Inbox};

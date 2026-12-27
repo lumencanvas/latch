@@ -4,7 +4,7 @@
  * values a control can hold; a repeat penalty bellows refuses; resets and settings changed mid-walk.
  */
 import { defineVectors, timed, on } from '../../../../../tests/helpers/vectorScenarios'
-import { __loadTheoryForTest } from '@/services/audio/bellowsTheory'
+import { __loadTheoryForTest } from '@latch/engine-ts/services/audio/bellowsTheory'
 
 const base = { root: 'C', scaleName: 'major', octaveRange: 2, leapChance: 0.25, repeatPenalty: 0.5, gravity: 0.3, velocity: 100, seed: 0 }
 

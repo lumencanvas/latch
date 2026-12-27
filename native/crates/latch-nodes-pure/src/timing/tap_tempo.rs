@@ -1,4 +1,4 @@
-//! `tap-tempo`: `tapTempoExecutor` in src/renderer/engine/executors/signal.ts
+//! `tap-tempo`: `tapTempoExecutor` in packages/engine-ts/src/executors/signal.ts
 
 use latch_core::registry::Ported;
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};

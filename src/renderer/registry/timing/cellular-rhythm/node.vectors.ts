@@ -4,7 +4,7 @@
  * control, and resets, including one on the frame a setting changes (which isn't read then).
  */
 import { defineVectors, timed, on } from '../../../../../tests/helpers/vectorScenarios'
-import { __loadTheoryForTest } from '@/services/audio/bellowsTheory'
+import { __loadTheoryForTest } from '@latch/engine-ts/services/audio/bellowsTheory'
 
 const base = { rule: 110, width: 16, start: 'single', seed: 0 }
 

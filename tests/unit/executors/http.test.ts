@@ -15,7 +15,7 @@ vi.mock('@/stores/connections', () => ({
 }))
 
 // Import after mocking
-import { httpExecutor, disposeHttpNode, disposeAllHttpNodes, gcHttpState } from '@/engine/executors/http'
+import { httpExecutor, disposeHttpNode, disposeAllHttpNodes, gcHttpState } from '@latch/engine-ts/executors/http'
 import { ExecutionEngine } from '@/engine/ExecutionEngine'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
 import { collectedLifecycles } from '@/engine/nodeState'

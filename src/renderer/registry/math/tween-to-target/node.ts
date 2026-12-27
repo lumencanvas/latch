@@ -1,6 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { tweenToTargetExecutor } from '@/engine/executors/signal'
 
 const definition: NodeDefinition = {
   id: 'tween-to-target',
@@ -34,4 +33,4 @@ const definition: NodeDefinition = {
   },
 }
 
-export default defineNode({ definition, executor: tweenToTargetExecutor })
+export default defineNode({ definition })

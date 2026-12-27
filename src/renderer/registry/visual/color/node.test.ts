@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/visual/color'
 import { runNode } from '../../../../../tests/helpers/testNode'
 
 describe('color (Color)', () => {

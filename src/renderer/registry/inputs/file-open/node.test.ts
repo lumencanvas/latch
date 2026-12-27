@@ -10,7 +10,7 @@ vi.mock('browser-fs-access', () => ({
   },
 }))
 
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/inputs/file-open'
 import { __resetFileAccessForTest } from '@/services/files/fileAccess'
 import { collectedLifecycles } from '@/engine/nodeState'
 import { __setFlowsForTest } from '@/services/flowOfNode'

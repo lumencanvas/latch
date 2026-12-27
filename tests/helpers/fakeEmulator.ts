@@ -12,7 +12,7 @@
  * game). Its canvas is the handle `emulator#1` (fakeCanvas draws it as itself) and its sound a
  * stream of the same handle (fakeAudio's `MediaStreamSource` logs it).
  */
-import { registerEmulatorNode, unregisterEmulator } from '@/engine/executors/emulation'
+import { registerEmulatorNode, unregisterEmulator } from '@/services/emulation/emulators'
 import type { EmulatorJSLoader } from '@/services/emulation/emulatorjs'
 import { drawnAsThemselves } from './fakeCanvas'
 import type { NetCall, NetEvent } from './vectorFormat'

@@ -1,6 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { easingExecutor } from '@/engine/executors/easing'
 
 const definition: NodeDefinition = {
   id: 'easing',
@@ -22,7 +21,7 @@ const definition: NodeDefinition = {
       type: 'select',
       label: 'Curve',
       default: 'in-out-cubic',
-      // Keep in sync with EASINGS in engine/executors/easing.ts.
+      // Keep in sync with EASINGS in utils/easings.ts.
       props: {
         options: [
           'linear',
@@ -52,4 +51,4 @@ const definition: NodeDefinition = {
   },
 }
 
-export default defineNode({ definition, executor: easingExecutor })
+export default defineNode({ definition })

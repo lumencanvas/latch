@@ -5,7 +5,7 @@
  * applied: the flows that play through a tuning (rule-110-garden) check that.
  */
 import { defineVectors, type Step } from '../../../../../tests/helpers/vectorScenarios'
-import { __loadTheoryForTest } from '@/services/audio/bellowsTheory'
+import { __loadTheoryForTest } from '@latch/engine-ts/services/audio/bellowsTheory'
 
 const NOTES = [69, 60, 61, 60.5, 0, -13, 127, 200, 1e6, 1e17, -0.25, NaN]
 const each = (controls: Record<string, unknown>): Step[] => NOTES.map((note) => ({ inputs: { note }, controls }))

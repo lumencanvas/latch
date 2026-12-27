@@ -1,7 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { equalizerExecutor } from '@/engine/executors/debug'
-
 import { markRaw } from 'vue'
 import EqualizerNode from './EqualizerNode.vue'
 
@@ -32,4 +30,4 @@ const definition: NodeDefinition = {
   },
 }
 
-export default defineNode({ definition, executor: equalizerExecutor })
+export default defineNode({ definition })

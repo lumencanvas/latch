@@ -4,13 +4,13 @@
  * (engine/expandGraph.ts; the engine-level tests are in tests/unit/engine/subflow-runtime.test.ts).
  */
 import { describe, it, expect } from 'vitest'
-import { subflowInputExecutor } from '@/registry/subflows/subflow-input/node'
+import { subflowInputExecutor } from '@latch/engine-ts/nodes/subflows/subflow-input'
 import { subflowDefault } from '@/utils/subflowDefault'
-import { subflowOutputExecutor } from '@/registry/subflows/subflow-output/node'
-import subflowSpec from '@/registry/subflows/subflow/node'
+import { subflowOutputExecutor } from '@latch/engine-ts/nodes/subflows/subflow-output'
+import subflowSpec from '@latch/engine-ts/nodes/subflows/subflow'
 import { runNode } from '../../helpers/testNode'
-import inputSpec from '@/registry/subflows/subflow-input/node'
-import outputSpec from '@/registry/subflows/subflow-output/node'
+import inputSpec from '@latch/engine-ts/nodes/subflows/subflow-input'
+import outputSpec from '@latch/engine-ts/nodes/subflows/subflow-output'
 
 describe('subflow boundary nodes', () => {
   it('Subflow Input passes the wired value through, else its Default as the port type, else nothing', async () => {

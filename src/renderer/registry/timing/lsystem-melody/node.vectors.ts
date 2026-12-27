@@ -5,7 +5,7 @@
  * settings changed or rejected mid-run.
  */
 import { defineVectors, timed, on } from '../../../../../tests/helpers/vectorScenarios'
-import { __loadTheoryForTest } from '@/services/audio/bellowsTheory'
+import { __loadTheoryForTest } from '@latch/engine-ts/services/audio/bellowsTheory'
 
 const base = { axiom: 'A', rules: 'A=AB, B=CA, C=B-', generations: 4, mapping: 'A=0, B=2, C=4, -=rest', root: 'C', scaleName: 'minor pentatonic', octave: 4 }
 

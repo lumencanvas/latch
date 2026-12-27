@@ -1,6 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { textureToDataExecutor } from '../../visual/shared'
 
 const definition: NodeDefinition = {
   id: 'texture-to-data',
@@ -33,4 +32,4 @@ const definition: NodeDefinition = {
   },
 }
 
-export default defineNode({ definition, executor: textureToDataExecutor })
+export default defineNode({ definition })

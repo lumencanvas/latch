@@ -5,7 +5,7 @@
  * broken, and readers that change under it. The node test covers a model trained, saved and used.
  */
 import { defineVectors, type Step } from '../../../../../tests/helpers/vectorScenarios'
-import { biosignal } from './node'
+import { biosignal } from '@latch/engine-ts/nodes/ai/eeg-classify'
 
 const FS = 256
 const CH = ['TP9', 'AF7', 'AF8', 'TP10']

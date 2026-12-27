@@ -1,6 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { noiseExecutor } from '@/engine/executors/noise'
 
 const definition: NodeDefinition = {
   id: 'noise',
@@ -38,4 +37,4 @@ const definition: NodeDefinition = {
   },
 }
 
-export default defineNode({ definition, executor: noiseExecutor })
+export default defineNode({ definition })

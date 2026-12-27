@@ -1,11 +1,14 @@
 import { makeFxNode } from '../bellows-fx/makeFxNode'
 
+/** The bellows effects it offers, the default first. */
+export const effects = ['compressor', 'limiter', 'gate', 'transient']
+
 export default makeFxNode({
   id: 'bellows-dynamics',
   name: 'Bellows Dynamics',
   description: "Compressor, limiter, noise gate and transient shaper from bellowsjs",
   icon: 'activity',
-  effects: ['compressor', 'limiter', 'gate', 'transient'],
+  effects,
   modInputs: [],
   info: {
     overview:

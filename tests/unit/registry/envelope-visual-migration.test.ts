@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import { mount } from '@vue/test-utils'
-import envelopeVisualSpec from '@/registry/audio/envelope-visual/node'
+import envelopeVisualSpec from '@latch/engine-ts/nodes/audio/envelope-visual'
 import { CUSTOM_NODE_TYPE_IDS } from '@/registry/components'
 
 const envelopeVisualNode = envelopeVisualSpec.definition

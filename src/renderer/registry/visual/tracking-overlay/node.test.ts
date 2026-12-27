@@ -46,7 +46,7 @@ vi.mock('../overlayCanvas', () => {
   }
 })
 
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/visual/tracking-overlay'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
 
 // It mocks the canvas helpers whole: the stories in node.vectors.ts, drawn on the recorders' 2D

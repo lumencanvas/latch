@@ -38,7 +38,8 @@ vi.mock('tone', async (orig) => {
   return { ...(await orig<typeof import('tone')>()), FFT, Meter }
 })
 
-import spec, { migrate } from './node'
+import spec from '@latch/engine-ts/nodes/audio/audio-analyzer'
+import { migrate } from './node'
 import { presetPatch, presetValues } from '@/utils/presets'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
 

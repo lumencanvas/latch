@@ -7,7 +7,7 @@
  * A 2D canvas is drawn by the calls a node lists (`latch_core::canvas::Op`, as `[name, ...args]`).
  */
 import * as THREE from 'three'
-import { convertToImageData } from '@/registry/ai/shared'
+import { convertToImageData } from '@/services/visual/imageData'
 import { drawableOf } from '@/registry/visual/overlayCanvas'
 import { createAsyncReader, type AsyncReader } from '@/services/visual/readback'
 import { getThreeShaderRenderer, type CompiledShaderMaterial } from '@/services/visual/ThreeShaderRenderer'

@@ -1,4 +1,4 @@
-//! `time`: `timeExecutor` in src/renderer/engine/executors/input.ts
+//! `time`: `timeExecutor` in packages/engine-ts/src/executors/input.ts
 
 use latch_core::registry::Ported;
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};

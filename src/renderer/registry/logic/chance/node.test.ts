@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest'
-import spec, { rollsYes } from './node'
+import spec, { rollsYes } from '@latch/engine-ts/nodes/logic/chance'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
 
 beforeEach(() => resetNodeState())

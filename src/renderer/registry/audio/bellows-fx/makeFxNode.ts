@@ -1,8 +1,6 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition, NodeInfo } from '@/stores/nodes'
-import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
-import { buildFxControls, fxModInputs, resolveFxConfig } from './fxParams'
-import { runFx } from './fxManager'
+import { buildFxControls, fxModInputs } from './fxParams'
 
 export interface FxNodeSpec {
   id: string
@@ -18,8 +16,8 @@ export interface FxNodeSpec {
 }
 
 /**
- * A bellows effect node: Audio in → one bellows insert effect → Audio out, a normal LATCH audio
- * source (silent until Audio out is wired, like every bellows node).
+ * A bellows effect node's declaration: Audio in → one bellows insert effect → Audio out, a normal
+ * LATCH audio source (silent until Audio out is wired, like every bellows node).
  */
 export function makeFxNode(spec: FxNodeSpec) {
   const definition: NodeDefinition = {
@@ -43,12 +41,5 @@ export function makeFxNode(spec: FxNodeSpec) {
     tags: ['bellows', 'effect', 'fx', 'audio', ...(spec.tags ?? [])],
   }
 
-  const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
-    const read = (id: string) => ctx.inputs.get(id) ?? ctx.controls.get(id)
-    const cfg = resolveFxConfig(spec.effects, read)
-    const audio = runFx(ctx.nodeId, cfg, ctx.inputs.get('audio') ?? null, !!ctx.connectedOutputs?.has('audio'))
-    return new Map<string, unknown>([['audio', audio]])
-  }
-
-  return defineNode({ definition, executor })
+  return defineNode({ definition })
 }

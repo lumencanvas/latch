@@ -7,10 +7,10 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import type { Node, Edge } from '@vue-flow/core'
 import { ExecutionEngine } from '@/engine/ExecutionEngine'
-import { builtinExecutors } from '@/engine/executors'
+import { builtinExecutors } from '../../helpers/builtins'
 import { collectedLifecycles } from '@/engine/nodeState'
-import { smoothState } from '@/registry/math/smooth/node'
-import { CODE_DISABLED_MESSAGE } from '@/engine/executors/code'
+import { smoothState } from '@latch/engine-ts/nodes/math/smooth'
+import { CODE_DISABLED_MESSAGE } from '@latch/engine-ts/executors/code'
 import { expandGraph, type SubflowSource } from '@/engine/expandGraph'
 import { useRuntimeStore } from '@/stores/runtime'
 import { risingEdge } from '@/engine/trigger'
@@ -279,27 +279,29 @@ describe('instance-qualified ids (SUBFLOW_RUNTIME §3)', () => {
   })
 
   it("no code splits a node id on '/' (only topics, paths and model names)", () => {
-    const root = join(__dirname, '../../../src/renderer')
+    const app = join(__dirname, '../../../src/renderer')
+    const kit = join(__dirname, '../../../packages/engine-ts/src')
     const allowed = new Set([
-      'components/modals/AIModelManagerModal.vue', 'registry/timing/chord-detect/node.ts', 'registry/audio/sfz-instrument/sfzManager.ts',
-      'engine/executors/mqtt.ts', 'engine/executors/clasp/video.ts', 'services/ai/AIInference.ts', 'services/ai/modelInventory.ts', 'services/assets/AssetStorage.ts',
+      'components/modals/AIModelManagerModal.vue', 'nodes/timing/chord-detect.ts', 'nodes/audio/sfz-instrument/sfzManager.ts',
+      'executors/mqtt.ts', 'executors/clasp/video.ts', 'services/ai/AIInference.ts', 'services/ai/modelInventory.ts', 'services/assets/AssetStorage.ts',
       'utils/renewNodeIds.ts', // splits a Watch entry's `instance/inner` path into its node ids, on purpose
       'registry/characters/live2d/files.ts', // paths of the files in a Live2D model's folder
-      'registry/ffmpeg/ffmpeg-frames-to-video/node.ts', // paths of the images in a zip of frames
+      'nodes/ffmpeg/ffmpeg-frames-to-video.ts', // paths of the images in a zip of frames
     ])
     const hits: string[] = []
-    const walk = (dir: string) => {
+    const walk = (root: string, dir = root) => {
       for (const name of readdirSync(dir)) {
         const path = join(dir, name)
         if (relative(root, path) === 'vendor') continue // upstream libraries, copied as they are: they never see a node id
-        if (statSync(path).isDirectory()) walk(path)
+        if (statSync(path).isDirectory()) walk(root, path)
         else if (/\.(ts|vue)$/.test(name) && !name.endsWith('.test.ts') && /\.split\(\s*['"]\/['"]\s*\)/.test(readFileSync(path, 'utf8'))) {
           const rel = relative(root, path)
           if (!allowed.has(rel)) hits.push(rel)
         }
       }
     }
-    walk(root)
+    walk(app)
+    walk(kit)
     // A new hit: make sure it doesn't split a node id (subflow nodes run as `instance/inner`), then allow it here.
     expect(hits).toEqual([])
   })

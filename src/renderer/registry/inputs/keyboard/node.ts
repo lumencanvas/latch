@@ -1,7 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { keyboardExecutor } from '@/engine/executors/input'
-
 import { markRaw } from 'vue'
 import KeyboardNode from './KeyboardNode.vue'
 
@@ -68,4 +66,4 @@ const definition: NodeDefinition = {
   },
 }
 
-export default defineNode({ definition, executor: keyboardExecutor })
+export default defineNode({ definition })

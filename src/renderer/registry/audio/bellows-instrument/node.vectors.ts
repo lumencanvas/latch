@@ -5,7 +5,7 @@
  * first-frame trigger is queued and replayed on boot, and the first routing lands a frame later.
  */
 import { defineVectors, type Step } from '../../../../../tests/helpers/vectorScenarios'
-import { __loadTheoryForTest } from '@/services/audio/bellowsTheory'
+import { __loadTheoryForTest } from '@latch/engine-ts/services/audio/bellowsTheory'
 
 type Frame = { inputs?: Record<string, unknown>; controls?: Record<string, unknown>; wired?: string[]; stop?: boolean; t?: number; before?: Step['before'] }
 

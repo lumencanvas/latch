@@ -1,6 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { isNullExecutor } from '@/engine/executors/utility'
 
 const definition: NodeDefinition = {
   id: 'is-null',
@@ -24,4 +23,4 @@ const definition: NodeDefinition = {
   },
 }
 
-export default defineNode({ definition, executor: isNullExecutor })
+export default defineNode({ definition })

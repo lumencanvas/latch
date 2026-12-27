@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { smoothExecutor, smoothState } from '@/engine/executors'
+import { smoothExecutor, smoothState } from '@latch/engine-ts/nodes/math/smooth'
 import { createExecutionContext, type ExecutionContext } from '@/engine/ExecutionEngine'
 
 // smooth state migrated to defineNodeState; reset the store between tests.

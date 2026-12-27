@@ -4,7 +4,7 @@
  * waits its first frame for it otherwise).
  */
 import { defineVectors } from '../../../../../tests/helpers/vectorScenarios'
-import { loadLipSync } from './node'
+import { loadLipSync } from '@latch/engine-ts/nodes/characters/lip-sync'
 
 export default defineVectors({
   prepare: () => loadLipSync(),

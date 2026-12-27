@@ -21,7 +21,7 @@
  */
 import * as THREE from 'three'
 import { getThreeRenderer } from '@/services/visual/ThreeRenderer'
-import { EnvironmentState, readEnv } from '@/services/visual/environment'
+import { EnvironmentState, readEnv } from '@latch/engine-ts/services/visual/environment'
 import { PostFx, readPostFx } from '@/services/visual/postfx'
 import { ThreeIds, describeThree } from '../helpers/threeDescribe'
 

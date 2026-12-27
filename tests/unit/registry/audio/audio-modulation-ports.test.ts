@@ -32,13 +32,13 @@ vi.mock('tone', async (importOriginal) => {
   }
 })
 
-import { disposeAllAudioNodes } from '@/registry/audio/shared'
-import delay from '@/registry/audio/audio-delay/node'
-import crusher from '@/registry/audio/audio-bitcrusher/node'
-import distortion from '@/registry/audio/audio-distortion/node'
-import reverb from '@/registry/audio/reverb/node'
-import filter from '@/registry/audio/filter/node'
-import compressor from '@/registry/audio/audio-compressor/node'
+import { disposeAllAudioNodes } from '@latch/engine-ts/shared/audio/shared'
+import delay from '@latch/engine-ts/nodes/audio/audio-delay'
+import crusher from '@latch/engine-ts/nodes/audio/audio-bitcrusher'
+import distortion from '@latch/engine-ts/nodes/audio/audio-distortion'
+import reverb from '@latch/engine-ts/nodes/audio/reverb'
+import filter from '@latch/engine-ts/nodes/audio/filter'
+import compressor from '@latch/engine-ts/nodes/audio/audio-compressor'
 
 const source = { connect() {}, disconnect() {} }
 beforeEach(() => {

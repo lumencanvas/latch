@@ -29,9 +29,10 @@ vi.mock('@/services/ai/AIInference', () => ({
   },
 }))
 
-import { textGenerationExecutor, imageClassificationExecutor } from '@/engine/executors/ai'
-import * as aiShared from '@/registry/ai/shared'
-import { depthEstimationExecutor } from '@/registry/ai/depth-estimation/node'
+import { textGenerationExecutor } from '@latch/engine-ts/nodes/ai/text-generation'
+import { imageClassificationExecutor } from '@latch/engine-ts/nodes/ai/image-classification'
+import * as aiShared from '@latch/engine-ts/shared/ai/shared'
+import { depthEstimationExecutor } from '@latch/engine-ts/nodes/ai/depth-estimation'
 
 const flush = () => new Promise((r) => setTimeout(r, 0))
 

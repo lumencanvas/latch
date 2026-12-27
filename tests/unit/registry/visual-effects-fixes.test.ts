@@ -31,10 +31,10 @@ vi.mock('@/services/visual/ThreeShaderRenderer', async (importOriginal) => {
   return { ...actual, getThreeShaderRenderer: () => r }
 })
 
-import { resolveEffectSource, disposeEffectVideoState, effectCanvasTextures, effectWebGLTextures, disposeAllVisualNodes, shaderCacheKeyOwned, gcVisualState } from '@/registry/visual/shared'
-import colorCorrection from '@/registry/visual/color-correction/node'
-import blur from '@/registry/visual/blur/node'
-import displacement from '@/registry/visual/displacement/node'
+import { resolveEffectSource, disposeEffectVideoState, effectCanvasTextures, effectWebGLTextures, disposeAllVisualNodes, shaderCacheKeyOwned, gcVisualState } from '@latch/engine-ts/shared/visual/shared'
+import colorCorrection from '@latch/engine-ts/nodes/visual/color-correction'
+import blur from '@latch/engine-ts/nodes/visual/blur'
+import displacement from '@latch/engine-ts/nodes/visual/displacement'
 import { ThreeShaderRenderer } from '@/services/visual/ThreeShaderRenderer'
 import { ThreeRenderer } from '@/services/visual/ThreeRenderer'
 
@@ -145,7 +145,7 @@ describe('render targets are freed on resize', () => {
   })
 })
 
-import videoPlayer from '@/registry/visual/video-player/node'
+import videoPlayer from '@latch/engine-ts/nodes/visual/video-player'
 
 describe('video-player triggers', () => {
   it('a held Play input calls play() once (rising edge), not every frame', () => {

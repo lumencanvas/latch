@@ -1,6 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { cvBackgroundSubtractionExecutor } from '@/engine/executors/opencv'
 
 const definition: NodeDefinition = {
   id: 'cv-background-subtraction',
@@ -35,4 +34,4 @@ const definition: NodeDefinition = {
   },
 }
 
-export default defineNode({ definition, executor: cvBackgroundSubtractionExecutor })
+export default defineNode({ definition })

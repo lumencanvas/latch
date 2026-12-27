@@ -1,4 +1,4 @@
-//! `default-value`: src/renderer/engine/executors/utility.ts (defaultValueExecutor)
+//! `default-value`: packages/engine-ts/src/executors/utility.ts (defaultValueExecutor)
 
 use latch_core::registry::Ported;
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};

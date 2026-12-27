@@ -1,5 +1,5 @@
 //! Inputs whose executors only read their own controls (the UI writes them):
-//! src/renderer/engine/executors/input.ts; Key Input and Mouse & Touch, which read the host's
+//! packages/engine-ts/src/executors/input.ts; Key Input and Mouse & Touch, which read the host's
 //! window; Clock, which reads the clock; File Open, which reads a picked file; and XR Input, which reads
 //! no session (none runs natively yet). Location waits for its service.
 

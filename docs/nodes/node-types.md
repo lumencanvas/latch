@@ -644,4 +644,4 @@ const categoryMeta: Record<NodeCategory, { label: string; icon: string; color: s
 | Custom UI Components | `src/renderer/registry/{category}/{node}/` |
 | Base Node Component | `src/renderer/components/nodes/BaseNode.vue` |
 | Component Registry | `src/renderer/registry/components.ts` |
-| Execution Handlers | `src/renderer/engine/executors/` |
+| Executors | `packages/engine-ts/src/nodes/{category}/{node}.ts`, or the node's own `node.ts` |

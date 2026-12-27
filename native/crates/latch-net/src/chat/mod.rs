@@ -3,7 +3,7 @@
 //! the reply ([`latch_core::net::AiEndpoint`]). This GPU (WebLLM) and Chrome's built-in model
 //! answer as they do in a browser without them.
 //!
-//! One file per TypeScript file: `engines` (engine/executors/chatEngines.ts), `runs`
+//! One file per TypeScript file: `engines` (packages/engine-ts/src/executors/chatEngines.ts), `runs`
 //! (services/ai/chatRuns.ts), `webllm` (the WebLLM service without WebGPU), the LLM node, and
 //! Character Chat (`character`) with its card library's macros and lorebook matcher (`lore`).
 //! `agent` is the Agent node, whose runs are the host's.

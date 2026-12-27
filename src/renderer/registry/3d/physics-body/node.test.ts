@@ -4,9 +4,9 @@
  */
 import { describe, it, expect, beforeAll, beforeEach } from 'vitest'
 import * as THREE from 'three'
-import worldSpec from '../physics-world/node'
-import spec from './node'
-import { rapier, STEP, type PhysicsWorld } from '../physics'
+import worldSpec from '@latch/engine-ts/nodes/3d/physics-world'
+import spec from '@latch/engine-ts/nodes/3d/physics-body'
+import { rapier, STEP, type PhysicsWorld } from '@latch/engine-ts/shared/3d/physics'
 
 const R = () => rapier.get()!
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'

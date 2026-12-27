@@ -16,8 +16,8 @@ vi.mock('@/services/audio/looper', () => ({
 // node.vectors.ts are what the native replay checks.
 ;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
 
-import spec from './node'
-import { barLength, barSecondsFrom, countBar, newBarClock, nextAction } from './logic'
+import spec from '@latch/engine-ts/nodes/audio/looper'
+import { barLength, barSecondsFrom, countBar, newBarClock, nextAction } from '@latch/engine-ts/nodes/audio/looper/logic'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
 
 const flush = () => new Promise((r) => setTimeout(r, 0))

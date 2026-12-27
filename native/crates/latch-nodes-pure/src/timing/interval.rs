@@ -1,4 +1,4 @@
-//! `interval`: `intervalExecutor` in src/renderer/engine/executors/timing.ts
+//! `interval`: `intervalExecutor` in packages/engine-ts/src/executors/timing.ts
 
 use latch_core::registry::Ported;
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};

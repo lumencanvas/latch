@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, watch, onMounted } from 'vue'
-import { PALETTES, sampleStops } from '@/engine/executors/color-ramp'
+import { PALETTES, sampleStops } from '@/utils/colorRamp'
 
 const props = defineProps<{ data: Record<string, unknown> }>()
 const canvas = ref<HTMLCanvasElement | null>(null)

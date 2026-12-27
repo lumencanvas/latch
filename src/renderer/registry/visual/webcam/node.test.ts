@@ -13,7 +13,7 @@ vi.mock('@/services/visual/ThreeShaderRenderer', () => ({
   getThreeShaderRenderer: () => ({ createTexture: () => ({ dispose: () => {} }), updateTexture: () => {} }),
 }))
 
-import spec, { webcamUseState } from './node'
+import spec, { webcamUseState } from '@latch/engine-ts/nodes/visual/webcam'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
 
 // Its camera and renderer are mocks standing in for nothing the native side has: the vectors

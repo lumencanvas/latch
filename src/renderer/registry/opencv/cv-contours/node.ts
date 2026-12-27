@@ -1,6 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { cvContoursExecutor } from '@/engine/executors/opencv'
 
 const definition: NodeDefinition = {
   id: 'cv-contours',
@@ -36,4 +35,4 @@ const definition: NodeDefinition = {
   },
 }
 
-export default defineNode({ definition, executor: cvContoursExecutor })
+export default defineNode({ definition })

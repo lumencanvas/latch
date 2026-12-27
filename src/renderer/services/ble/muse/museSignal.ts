@@ -165,3 +165,23 @@ export class ClenchDetector {
     return Math.sqrt(this.acc)
   }
 }
+
+/** A power per band. */
+export type BandRecord = Record<MuseBand, number>
+
+/** What a Muse has measured, as the node reads it each frame. */
+export interface MuseSnapshot {
+  /** Latest µV sample per channel. */
+  channels: Record<MuseChannel, number>
+  /** Band powers averaged across channels (absolute µV²). */
+  bands: BandRecord
+  /** Per-channel band powers. */
+  perChannel: Record<MuseChannel, BandRecord>
+  /** Signal-quality heuristic per channel, 0 (no contact) … 1 (good). */
+  contact: Record<MuseChannel, number>
+  /** β/α focus index and α/θ calm index (averaged across channels). */
+  focus: number
+  calm: number
+  /** Battery 0…1 (from telemetry), or null until the first telemetry packet. */
+  battery: number | null
+}

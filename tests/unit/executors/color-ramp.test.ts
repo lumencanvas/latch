@@ -1,9 +1,8 @@
 import { describe, it, expect } from 'vitest'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
 import { createExecutionContext } from '@/engine/context'
-import { colorRampExecutor, sampleStops, PALETTES } from '@/engine/executors/color-ramp'
-import colorRampSpec from '@/registry/visual/color-ramp/node'
-const colorRampNode = colorRampSpec.definition
+import colorRampNode from '@latch/engine-ts/nodes/visual/color-ramp'
+import { sampleStops, PALETTES } from '@/utils/colorRamp'
 
 function createContext(
   inputs: Record<string, unknown> = {},
@@ -15,7 +14,7 @@ function createContext(
     nodeId,
     inputs: new Map(Object.entries(inputs)),
     controls: new Map(Object.entries(controls)),
-    definition: colorRampNode,
+    definition: colorRampNode.definition,
     deltaTime: 0.016,
     totalTime: 0,
     frameCount: 0,
@@ -23,9 +22,9 @@ function createContext(
 }
 
 const run = (inputs: Record<string, unknown>, controls: Record<string, unknown> = {}) =>
-  colorRampExecutor(createContext(inputs, controls)) as Map<string, unknown>
+  colorRampNode.executor(createContext(inputs, controls)) as Map<string, unknown>
 
-describe('colorRampExecutor', () => {
+describe('colorRampNode.executor', () => {
   it('outputs an [r,g,b,a] colour matching the Color node shape, alpha 1', () => {
     const color = run({ t: 0.5 }, { preset: 'grayscale' }).get('color') as number[]
     expect(Array.isArray(color)).toBe(true)
@@ -96,7 +95,7 @@ describe('colorRampExecutor', () => {
   })
 
   it('every preset option in the definition (except custom) exists in PALETTES', () => {
-    const preset = colorRampNode.controls.find(c => c.id === 'preset')
+    const preset = colorRampNode.definition.controls.find(c => c.id === 'preset')
     const options = (preset?.props as { options?: string[] } | undefined)?.options ?? []
     expect(options.length).toBeGreaterThan(0)
     for (const opt of options) {

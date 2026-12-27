@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import spec from './node'
-import random from '../random/node'
-import { binOf } from './logic'
+import spec from '@latch/engine-ts/nodes/math/histogram'
+import random from '@latch/engine-ts/nodes/math/random'
+import { binOf } from '@latch/engine-ts/nodes/math/histogram/logic'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
 
 beforeEach(() => resetNodeState())

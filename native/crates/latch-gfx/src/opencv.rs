@@ -1,5 +1,5 @@
 //! The OpenCV nodes: src/renderer/registry/opencv/, their executors in
-//! src/renderer/engine/executors/opencv.ts (`runCvNode`).
+//! packages/engine-ts/src/executors/opencv.ts (`runCvNode`).
 //!
 //! Each frame a node serves what it last got, and sends the worker a new frame when one is due:
 //! the source read back (at most 1280 a side), the op and its params, through the host's OpenCV

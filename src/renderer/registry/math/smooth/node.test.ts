@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import smoothSpec from './node'
+import smoothSpec from '@latch/engine-ts/nodes/math/smooth'
 import { runNode, runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
 
 /**

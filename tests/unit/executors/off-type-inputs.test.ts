@@ -4,13 +4,13 @@
  */
 import { describe, it, expect, beforeEach } from 'vitest'
 import { runNode, resetNodeState } from '../../helpers/testNode'
-import objectSet from '@/registry/data/object-set/node'
-import objectGet from '@/registry/data/object-get/node'
-import colorRamp from '@/registry/visual/color-ramp/node'
-import gamepadVisual from '@/registry/inputs/gamepad-visual/node'
-import featureExtraction from '@/registry/ai/feature-extraction/node'
-import sentimentAnalysis from '@/registry/ai/sentiment-analysis/node'
-import textTransformation from '@/registry/ai/text-transformation/node'
+import objectSet from '@latch/engine-ts/nodes/data/object-set'
+import objectGet from '@latch/engine-ts/nodes/data/object-get'
+import colorRamp from '@latch/engine-ts/nodes/visual/color-ramp'
+import gamepadVisual from '@latch/engine-ts/nodes/inputs/gamepad-visual'
+import featureExtraction from '@latch/engine-ts/nodes/ai/feature-extraction'
+import sentimentAnalysis from '@latch/engine-ts/nodes/ai/sentiment-analysis'
+import textTransformation from '@latch/engine-ts/nodes/ai/text-transformation'
 
 beforeEach(resetNodeState)
 

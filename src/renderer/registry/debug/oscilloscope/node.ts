@@ -1,7 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { oscilloscopeExecutor } from '@/engine/executors/debug'
-
 import { markRaw } from 'vue'
 import OscilloscopeNode from './OscilloscopeNode.vue'
 
@@ -35,4 +33,4 @@ const definition: NodeDefinition = {
   },
 }
 
-export default defineNode({ definition, executor: oscilloscopeExecutor })
+export default defineNode({ definition })

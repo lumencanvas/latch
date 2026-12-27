@@ -1,9 +1,6 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import type { ExecutionContext } from '@/engine/ExecutionEngine'
-import { BOARD_INPUT, ERROR_OUTPUT, COMMON, COMMON_TAGS, attach, conduytNodeState, shownError } from '../shared'
-
-const state = conduytNodeState<{ smooth: number | null }>('conduyt-analog-in')
+import { BOARD_INPUT, ERROR_OUTPUT, COMMON, COMMON_TAGS } from '../shared'
 
 const definition: NodeDefinition = {
   ...COMMON,
@@ -30,22 +27,4 @@ const definition: NodeDefinition = {
   },
 }
 
-const executor = (ctx: ExecutionContext) => {
-  const { st, board } = attach(ctx, state, () => ({ smooth: null }))
-  let raw: number | null = null
-  if (board) {
-    board.watch(st.owner, ctx.str('pin', 'A0').trim() || 'A0', 'analog')
-    raw = board.value(st.owner)
-  }
-  const full = Number(ctx.controls.get('resolution')) || 1023
-  let value = st.extra.smooth ?? 0
-  if (raw !== null) {
-    const v = Math.max(0, Math.min(1, raw / full))
-    const k = Math.max(0, Math.min(0.98, ctx.num('smoothing', 0.5)))
-    value = st.extra.smooth === null ? v : st.extra.smooth * k + v * (1 - k)
-    st.extra.smooth = value
-  }
-  return new Map<string, unknown>([['value', value], ['raw', raw ?? 0], ['error', shownError(st, board, ctx) || board?.readError(st.owner) || '']])
-}
-
-export default defineNode({ definition, executor })
+export default defineNode({ definition })

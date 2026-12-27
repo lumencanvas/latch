@@ -2,12 +2,16 @@
 
 > How to author a node, a nodeset, or a whole category in LATCH.
 
-Since **Phase 6 (co-location)**, a node is **one self-contained folder** —
+A node is **one self-contained folder** —
 `src/renderer/registry/<category>/<id>/node.ts` — that pairs the node's
 *definition* (ports/controls/metadata) with its *executor* (runtime behavior) via
 `defineNode(...)`, and is **auto-discovered by a glob**. There is no central
-registration file, no separate executor file, and no barrel to edit. Drop the
-folder in and it appears.
+registration file and no barrel to edit. Drop the folder in and it appears.
+
+Most built-in nodes also run in the Rust core. Theirs is only the declaration:
+the TypeScript executor is in `packages/engine-ts/src/nodes/<category>/<id>.ts`
+([why, and what goes where](../../packages/engine-ts/README.md)). Your node needs
+none of that: it runs in the page, beside the Rust ones.
 
 The exhaustive schema reference is
 [`docs/architecture/NODE_SPEC.md`](../architecture/NODE_SPEC.md) (v2.0) — this
@@ -528,7 +532,8 @@ A handful of invariants keep the eager-discovery model safe. CI enforces them �
 
 Other guards you may trip: `registry-integrity.test.ts` (executor outputs match the
 def's ports), `custom-node-components.test.ts` (`component` derivation),
-`public-exports.test.ts` (the governed `@/engine/executors` surface).
+`public-exports.test.ts` (the exports others depend on), `engine-kit.test.ts` (an
+executor in one place).
 
 ---
 

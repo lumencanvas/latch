@@ -19,25 +19,25 @@ import { SHADER_PRESETS, getPresetById, injectUniformDeclarations, parseUniforms
 import { FX_PRESETS } from '@/services/visual/fx'
 import { glslUniformDefs } from '@/services/visual/fxUniforms'
 import { ThreeShaderRenderer, hasOwnMain } from '@/services/visual/ThreeShaderRenderer'
-import { PICK, PICK_UNIFORMS } from '@/registry/visual/pixel-at/node'
-import { DOWNSAMPLE } from '@/registry/visual/analyze-image/node'
-import { PASS as STREAM_DECK_PASS } from '@/registry/inputs/stream-deck/node'
+import { PICK, PICK_UNIFORMS } from '@latch/engine-ts/nodes/visual/pixel-at'
+import { DOWNSAMPLE } from '@latch/engine-ts/nodes/visual/analyze-image'
+import { PASS as STREAM_DECK_PASS } from '@latch/engine-ts/nodes/inputs/stream-deck'
 import { FACE_CONTOURS, HAND_CONNECTIONS, POSE_CONNECTIONS } from '@/registry/ai/utils/mediapipe-drawing'
-import { DETECTION_PALETTE } from '@/registry/ai/shared'
+import { DETECTION_PALETTE } from '@latch/engine-ts/shared/ai/shared'
 import { COCO_LABELS } from '@/services/ai/yolo'
 import { AI_MODELS } from '@/services/ai/AIInference'
 import { modelSpecs } from '@/services/ai/modelRegistry'
 import { ladderOf } from '@/services/ai/modelRecords'
 import { withSessionKeys } from '@/services/ai/sessionKeys'
-import { FRAGMENT as CORNER_PIN_FRAGMENT, UNIFORMS as CORNER_PIN_UNIFORMS } from '@/registry/projection/corner-pin/node'
-import { FRAGMENT as MESH_WARP_FRAGMENT, UNIFORMS as MESH_WARP_UNIFORMS } from '@/registry/projection/mesh-warp/node'
+import { FRAGMENT as CORNER_PIN_FRAGMENT, UNIFORMS as CORNER_PIN_UNIFORMS } from '@latch/engine-ts/nodes/projection/corner-pin'
+import { FRAGMENT as MESH_WARP_FRAGMENT, UNIFORMS as MESH_WARP_UNIFORMS } from '@latch/engine-ts/nodes/projection/mesh-warp'
 import {
   BLEND_FRAGMENT_THREE,
   BLUR_FRAGMENT_THREE,
   COLOR_CORRECT_FRAGMENT_THREE,
   DISPLACEMENT_FRAGMENT_THREE,
   TRANSFORM_FRAGMENT_THREE,
-} from '@/registry/visual/shared'
+} from '@latch/engine-ts/shared/visual/shared'
 
 /**
  * Node definitions as data for the native core (docs/agents/plans/RUST_REWORK_PLAN_2026-12.md

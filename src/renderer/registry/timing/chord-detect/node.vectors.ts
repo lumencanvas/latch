@@ -4,7 +4,7 @@
  * notes, and Roman numerals in each key and scale, including roots no scale degree is near.
  */
 import { defineVectors } from '../../../../../tests/helpers/vectorScenarios'
-import { __loadTheoryForTest } from '@/services/audio/bellowsTheory'
+import { __loadTheoryForTest } from '@latch/engine-ts/services/audio/bellowsTheory'
 
 const TYPES: number[][] = [
   [0, 4, 7], [0, 3, 7], [0, 4, 7, 10], [0, 4, 7, 11], [0, 3, 7, 10], [0, 3, 6], [0, 4, 8], [0, 2, 7], [0, 5, 7],

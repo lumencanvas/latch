@@ -11,7 +11,7 @@ vi.mock('@/services/audio/tap', async (orig) => {
 // stories in node.vectors.ts are what the native replay checks.
 ;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
 
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/audio/key-detect'
 import { runFrames } from '../../../../../tests/helpers/testNode'
 
 const midi = (n: number) => 440 * 2 ** ((n - 69) / 12)

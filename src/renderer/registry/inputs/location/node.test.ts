@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import spec from './node'
-import clock from '../clock/node'
+import spec from '@latch/engine-ts/nodes/inputs/location'
+import clock from '@latch/engine-ts/nodes/inputs/clock'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
 
 type Ok = (p: { coords: Partial<GeolocationCoordinates> }) => void

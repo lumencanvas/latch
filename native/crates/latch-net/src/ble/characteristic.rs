@@ -189,7 +189,7 @@ impl Node for Characteristic {
         let data_format = text(ctx, "dataFormat", "auto");
         let notifications = flag(ctx, "enableNotifications", true);
         let continuous = flag(ctx, "continuous", false);
-        let read_edge = ctx.rising_edge("read", &read_trigger);
+        let read_edge = ctx.take_press("read") | ctx.rising_edge("read", &read_trigger);
         let write_edge = ctx.rising_edge("write", &write_trigger);
         let now_ms = ctx.total_time * 1000.0;
 

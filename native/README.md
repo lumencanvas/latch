@@ -449,7 +449,7 @@ Known differences, all documented where they live:
 
 1. Write `crates/latch-nodes-pure/src/<category>/<id_with_underscores>.rs` from the node's
    `node.ts`, line for line. The rule is one Rust file per TypeScript source file: a node whose
-   executor lives in a shared file (`engine/executors/input.ts`, `debug.ts`, `signal.ts`) joins
+   executor lives in a shared file (`packages/engine-ts/src/executors/input.ts`, `debug.ts`, `signal.ts`) joins
    that file's Rust counterpart (`inputs/mod.rs`, `debug/mod.rs`, `math/signal.rs`). Use `ctx.num/bool/str/trig` where the TypeScript does, and
    `ctx.control_or` / `latch_value` for raw `(ctx.controls.get(x) as number) ?? d` reads, so a
    string control takes part in JavaScript's `-` and `+` as it does in the browser.

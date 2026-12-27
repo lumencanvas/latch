@@ -1,9 +1,9 @@
 //! The code nodes, Function and Expression: `functionExecutor` and `expressionExecutor` in
-//! src/renderer/engine/executors/code.ts. (Template, Counter, Toggle and
+//! packages/engine-ts/src/executors/code.ts. (Template, Counter, Toggle and
 //! Value Delay run no code and live in `latch-nodes-pure`.)
 //!
 //! Natively each node has a QuickJS runtime of its own, with limits ([`crate::quickjs::code`], which
-//! lists what differs from V8); a page runs the code itself, as `engine/executors/userCode.ts`.
+//! lists what differs from V8); a page runs the code itself, as `services/userCode.ts`.
 //!
 //! The `_codeDisabled` trust flag works as in the browser: a node imported with its code
 //! disabled never compiles it.

@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 const h = vi.hoisted(() => ({ running: true }))
 vi.mock('@/stores/runtime', () => ({ useRuntimeStore: () => ({ isRunning: h.running }) }))
 
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/timing/schedule'
 import { TRIGGER } from '@/engine/trigger'
 import { __setWakeDepsForTest } from '@/services/time/schedule'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'

@@ -1,7 +1,6 @@
 import { markRaw } from 'vue'
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { knobExecutor } from '@/engine/executors/input'
 import KnobNode from './KnobNode.vue'
 
 const definition: NodeDefinition = {
@@ -31,4 +30,4 @@ const definition: NodeDefinition = {
   },
 }
 
-export default defineNode({ definition, executor: knobExecutor })
+export default defineNode({ definition })

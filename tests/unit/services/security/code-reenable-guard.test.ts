@@ -3,9 +3,9 @@ import { setActivePinia, createPinia } from 'pinia'
 import { useFlowsStore } from '@/stores/flows'
 import { useNodesStore } from '@/stores/nodes'
 import { CODE_DISABLED_KEY, safeDynamicControls, setImportTrustResolver } from '@/services/security/flowTrust'
-import { functionExecutor } from '@/engine/executors/code'
+import { functionExecutor } from '@latch/engine-ts/executors/code'
 import { createExecutionContext } from '@/engine/ExecutionEngine'
-import fnNode from '@/registry/code/function/node'
+import fnNode from '@latch/engine-ts/nodes/code/function'
 
 /**
  * Someone else's flow must not be able to get its own disabled code running past the import trust

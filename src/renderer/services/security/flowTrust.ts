@@ -2,7 +2,7 @@
  * Import trust-prompt (SECURITY_MODEL — the boundary for UNTRUSTED flow files).
  *
  * Function / Expression nodes run their stored source IN-PROCESS via `new Function`
- * (engine/executors/code.ts). The preamble there is defense-in-depth, not a sandbox, so a
+ * (packages/engine-ts/src/executors/code.ts). The preamble there is defense-in-depth, not a sandbox, so a
  * `.latch`/`.json` file someone sent you could carry code that reads your storage or talks
  * to the network. Before such a file is imported, the user is shown what it contains and
  * chooses:

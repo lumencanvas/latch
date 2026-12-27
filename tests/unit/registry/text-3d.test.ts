@@ -15,13 +15,13 @@ vi.mock('@/services/visual/ThreeRenderer', async () => {
 })
 // The font file comes from disk here (no dev server to fetch it from).
 const loads = vi.hoisted(() => ({ urls: [] as string[] }))
-vi.mock('@/services/visual/fonts', async (orig) => {
-  const real = await orig<typeof import('@/services/visual/fonts')>()
+vi.mock('@latch/engine-ts/services/visual/fonts', async (orig) => {
+  const real = await orig<typeof import('@latch/engine-ts/services/visual/fonts')>()
   return { ...real, loadFont: async (url: string) => { loads.urls.push(url); if (url) throw new Error('Font not found (404)'); return real.typefaceFor(parse(bytes())) } }
 })
 
-import { typefaceFor } from '@/services/visual/fonts'
-import text3d, { text3DReady } from '@/registry/3d/text-3d/node'
+import { typefaceFor } from '@latch/engine-ts/services/visual/fonts'
+import text3d, { text3DReady } from '@latch/engine-ts/nodes/3d/text-3d'
 import { resetNodeState } from '../../helpers/testNode'
 
 // It mocks the 3D renderer, so its runs aren't the app's: the vector grid's are what the native

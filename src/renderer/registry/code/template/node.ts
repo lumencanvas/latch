@@ -1,6 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { templateExecutor } from '@/engine/executors/code'
 
 const definition: NodeDefinition = {
   id: 'template',
@@ -33,4 +32,4 @@ const definition: NodeDefinition = {
   },
 }
 
-export default defineNode({ definition, executor: templateExecutor })
+export default defineNode({ definition })

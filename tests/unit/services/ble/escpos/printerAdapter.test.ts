@@ -1,7 +1,7 @@
 /** EscPosPrinterAdapter against fake GATT: which service and protocol it picks, and cat flow control. */
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { BleAdapter, type BleServiceInfo } from '@/services/connections/adapters/BleAdapter'
-import { EscPosPrinterAdapter } from '@/services/connections/adapters/EscPosPrinterAdapter'
+import { EscPosPrinterAdapter } from '@latch/engine-ts/services/connections/adapters/EscPosPrinterAdapter'
 import { catPacket } from '@/services/ble/escpos/printerProtocols'
 
 const full = (short: number) => `0000${short.toString(16).padStart(4, '0')}-0000-1000-8000-00805f9b34fb`

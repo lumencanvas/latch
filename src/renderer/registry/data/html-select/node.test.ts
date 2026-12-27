@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/data/html-select'
 import { runFrames } from '../../../../../tests/helpers/testNode'
 
 describe('html-select (HTML Select)', () => {

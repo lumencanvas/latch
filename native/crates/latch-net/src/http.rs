@@ -1,4 +1,4 @@
-//! `http-request`: src/renderer/engine/executors/http.ts (its definition is
+//! `http-request`: packages/engine-ts/src/executors/http.ts (its definition is
 //! src/renderer/registry/connectivity/http-request/node.ts).
 //!
 //! The TypeScript starts a request and returns (fire-and-latch); its promise writes the result

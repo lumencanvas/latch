@@ -31,7 +31,7 @@ vi.mock('@/stores/connections', () => {
   return { useConnectionsStore: () => store }
 })
 
-import { mqttExecutor, disposeAllMqttNodes, gcMqttState, nodeSubscriptions } from '@/engine/executors/mqtt'
+import { mqttExecutor, disposeAllMqttNodes, gcMqttState, nodeSubscriptions } from '@latch/engine-ts/executors/mqtt'
 import { useConnectionsStore } from '@/stores/connections'
 import { createExecutionContext } from '@/engine/ExecutionEngine'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'

@@ -1,29 +1,13 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
-import {
-  routeSinger,
-  configureSinger,
-  performLine,
-  stopLine,
-  readSinger,
-} from '@/registry/audio/bellows-singer/singerManager'
-import {
-  MOUTH_OUTPUTS,
-  LINE_OUTPUTS,
-  voiceControls,
-  mixControls,
-  resolveSingerConfig,
-  writeVoiceOutputs,
-} from '@/registry/audio/bellows-singer/voiceNodeShared'
+import { MOUTH_OUTPUTS, LINE_OUTPUTS, voiceControls, mixControls } from '@/registry/audio/bellows-singer/voiceNodeShared'
 
-const DEFAULT_VOICE = 'narrator-female'
-const BREATH_OPTIONS = [
+export const DEFAULT_VOICE = 'narrator-female'
+export const BREATH_OPTIONS = [
   { value: 'between', label: 'Between phrases' },
   { value: 'all', label: 'Before every phrase' },
   { value: 'none', label: 'Never' },
 ]
-const BREATHS = new Set(BREATH_OPTIONS.map((o) => o.value))
 
 const definition: NodeDefinition = {
   id: 'bellows-speak',
@@ -62,34 +46,4 @@ const definition: NodeDefinition = {
   tags: ['bellows', 'voice', 'speech', 'speak', 'tts', 'text-to-speech', 'accent', 'lip-sync', 'articulator'],
 }
 
-const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
-  const cfg = resolveSingerConfig(ctx.controls, DEFAULT_VOICE)
-  const wired = !!ctx.connectedOutputs?.has('audio')
-  cfg.send = 0 // sound only down the wire (the shared reverb bus returns into master)
-  configureSinger(ctx.nodeId, cfg)
-
-  if (ctx.trig('stop')) stopLine(ctx.nodeId, cfg)
-  if (ctx.trig('trigger')) {
-    const text = ctx.str('text', '').trim()
-    if (text) {
-      const rate = Math.min(2, Math.max(0.5, ctx.num('rate', 1)))
-      const pitch = ctx.num('pitch', 0)
-      const breathRaw = ctx.str('breath', 'between')
-      const breath = (BREATHS.has(breathRaw) ? breathRaw : 'between') as 'between' | 'all' | 'none'
-      performLine(ctx.nodeId, {
-        kind: 'speak',
-        text,
-        rate,
-        hz: pitch > 0 ? Math.min(400, Math.max(40, pitch)) : undefined,
-        breath,
-      })
-    }
-  }
-
-  const out = new Map<string, unknown>()
-  writeVoiceOutputs(out, readSinger(ctx.nodeId))
-  out.set('audio', routeSinger(ctx.nodeId, wired))
-  return out
-}
-
-export default defineNode({ definition, executor })
+export default defineNode({ definition })

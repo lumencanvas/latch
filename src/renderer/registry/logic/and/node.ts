@@ -1,6 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
 
 const definition: NodeDefinition = {
   id: 'and',
@@ -29,11 +28,4 @@ const definition: NodeDefinition = {
   },
 }
 
-const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
-  // ctx.bool: the string "false" / "0" from an `any` source is false (Boolean("false") is true).
-  const a = ctx.bool('a')
-  const b = ctx.bool('b')
-  return new Map([['result', a && b ? 1 : 0]])
-}
-
-export default defineNode({ definition, executor })
+export default defineNode({ definition })

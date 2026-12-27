@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import type { Node, Edge } from '@vue-flow/core'
 import { ExecutionEngine } from '@/engine/ExecutionEngine'
-import { builtinExecutors } from '@/engine/executors'
+import { builtinExecutors } from '../../helpers/builtins'
 import { collectedLifecycles } from '@/engine/nodeState'
 import { expandGraph, MAX_EXPANDED_NODES, type SubflowSource } from '@/engine/expandGraph'
 import { useFlowsStore } from '@/stores/flows'
@@ -141,7 +141,7 @@ describe('Replicator (pre-release review fixes)', () => {
   })
 
   it("Copies and Split lists can't be mapped or recorded", async () => {
-    const { default: spec } = await import('@/registry/subflows/replicator/node')
+    const { default: spec } = await import('@latch/engine-ts/nodes/subflows/replicator')
     const { isBindableControl } = await import('@/services/input/bindings')
     for (const id of ['count', 'spread']) expect(isBindableControl(spec.definition.controls.find((c) => c.id === id)!, 'replicator')).toBe(false)
   })

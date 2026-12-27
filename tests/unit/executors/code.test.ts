@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { createExecutionContext, type ExecutionContext } from '@/engine/ExecutionEngine'
-import { functionExecutor, expressionExecutor, counterExecutor, toggleExecutor, valueDelayExecutor, templateExecutor } from '@/engine/executors/code'
+import { functionExecutor, expressionExecutor, counterExecutor, toggleExecutor, valueDelayExecutor, templateExecutor } from '@latch/engine-ts/executors/code'
 
 function ctx(
   code: string,

@@ -34,7 +34,7 @@ vi.mock('@/services/visual/postfx', async (orig) => {
 })
 
 import * as THREE from 'three'
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/3d/render-3d'
 import { readPostFx, passPlan, hasEffects, withToneMapping } from '@/services/visual/postfx'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
 import { registerAvatar, unregisterAvatar } from '@/services/visual/avatars'

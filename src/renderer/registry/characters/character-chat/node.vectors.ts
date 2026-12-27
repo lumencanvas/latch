@@ -8,7 +8,7 @@
  */
 import { defineVectors, type Step } from '../../../../../tests/helpers/vectorScenarios'
 import type { NetEvent } from '../../../../../tests/helpers/vectorFormat'
-import { characterLib } from './node'
+import { characterLib } from '@latch/engine-ts/nodes/characters/character-chat'
 
 const BOXY = '/samples/boxy-card.json'
 const BASE = { engine: 'endpoint', endpoint: 'ai', file: null, url: BOXY, user: 'Ann', remember: false, message: '', maxTokens: 256, temperature: 0.8 }

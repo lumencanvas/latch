@@ -1,6 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { passIfExecutor } from '@/engine/executors/utility'
 
 const definition: NodeDefinition = {
   id: 'pass-if',
@@ -35,4 +34,4 @@ const definition: NodeDefinition = {
   },
 }
 
-export default defineNode({ definition, executor: passIfExecutor })
+export default defineNode({ definition })

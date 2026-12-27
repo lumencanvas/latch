@@ -1,4 +1,4 @@
-//! `value-delay`: `valueDelayExecutor` in src/renderer/engine/executors/code.ts
+//! `value-delay`: `valueDelayExecutor` in packages/engine-ts/src/executors/code.ts
 
 use latch_core::registry::Ported;
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};

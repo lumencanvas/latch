@@ -9,8 +9,8 @@ vi.mock('@/services/visual/ThreeRenderer', async () => {
 })
 
 import * as THREE from 'three'
-import spec from './node'
-import { ENV_BACKGROUND, ENV_LIGHT } from '@/services/visual/environment'
+import spec from '@latch/engine-ts/nodes/3d/scene-3d'
+import { ENV_BACKGROUND, ENV_LIGHT } from '@latch/engine-ts/services/visual/environment'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
 
 // It mocks the 3D renderer, so its runs aren't the app's: the vector grid's are what the native

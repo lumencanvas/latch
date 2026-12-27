@@ -1,9 +1,9 @@
 /** Physics World against real Rapier: how it steps, its floor and gravity, Reset and Stop. */
 import { describe, it, expect, beforeAll, beforeEach } from 'vitest'
 import * as THREE from 'three'
-import spec from './node'
-import bodySpec from '../physics-body/node'
-import { rapier, STEP, type PhysicsWorld } from '../physics'
+import spec from '@latch/engine-ts/nodes/3d/physics-world'
+import bodySpec from '@latch/engine-ts/nodes/3d/physics-body'
+import { rapier, STEP, type PhysicsWorld } from '@latch/engine-ts/shared/3d/physics'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
 
 // The world and its bodies run here as separate nodes, each recorded as its own case, and a

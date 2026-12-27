@@ -1,0 +1,10 @@
+{
+  "name": "@latch/engine-ts",
+  "private": true,
+  "type": "module",
+  "description": "LATCH's built-in nodes in TypeScript, for an engine to run in place of the Rust core's",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts"
+  }
+}

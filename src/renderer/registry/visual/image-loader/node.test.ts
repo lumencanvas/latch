@@ -27,7 +27,7 @@ vi.mock('@/services/assets/AssetStorage', () => ({
   assetStorageManager: { getAssetUrl: vi.fn(async (id: string) => h.urls.get(id) ?? null) },
 }))
 
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/visual/image-loader'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
 import { assetStorageManager } from '@/services/assets/AssetStorage'
 

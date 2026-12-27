@@ -1,7 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { functionExecutor } from '@/engine/executors/code'
-
 import { markRaw } from 'vue'
 import FunctionNode from './FunctionNode.vue'
 
@@ -43,4 +41,4 @@ return inputs.a + inputs.b;` },
   },
 }
 
-export default defineNode({ definition, executor: functionExecutor })
+export default defineNode({ definition })

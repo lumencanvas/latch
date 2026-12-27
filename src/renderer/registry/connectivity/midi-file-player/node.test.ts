@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { writeMidi, type MidiFileEvent } from 'bellowsjs'
-import spec, { __clearSongCacheForTest } from './node'
+import spec, { __clearSongCacheForTest } from '@latch/engine-ts/nodes/connectivity/midi-file-player'
 import { TRIGGER } from '@/engine/trigger'
 import { __setMidiAccessForTest } from '@/services/midi/midi'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'

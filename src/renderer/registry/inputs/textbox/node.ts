@@ -1,7 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { textboxExecutor } from '@/engine/executors/input'
-
 import { markRaw } from 'vue'
 import TextboxNode from './TextboxNode.vue'
 
@@ -34,4 +32,4 @@ const definition: NodeDefinition = {
   },
 }
 
-export default defineNode({ definition, executor: textboxExecutor })
+export default defineNode({ definition })

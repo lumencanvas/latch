@@ -20,7 +20,7 @@ vi.mock('@/services/emulation/emulatorjs', () => ({
     setVolume() {}
   },
 }))
-vi.mock('@/engine/executors/emulation', () => ({ registerEmulatorNode: vi.fn(), unregisterEmulator: vi.fn(), getEmulatorLoader: () => null }))
+vi.mock('@/services/emulation/emulators', () => ({ registerEmulatorNode: vi.fn(), unregisterEmulator: vi.fn(), getEmulatorLoader: () => null }))
 
 // Stores before the component (circular markRaw import otherwise).
 import { useAssetsStore } from '@/stores/assets'

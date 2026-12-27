@@ -560,7 +560,7 @@ describe('kiosk mode (a flow with no Main Output fills the screen with its panel
 
 describe('the Synth tile', () => {
   beforeEach(async () => {
-    const synth = (await import('@/registry/audio/synth/node')).default
+    const synth = (await import('@latch/engine-ts/nodes/audio/synth')).default
     useNodesStore().register(synth.definition)
   })
 
@@ -607,7 +607,7 @@ describe('mapping the panel\'s own tiles to MIDI or a key', () => {
       { id: 'normalizedX', type: 'number', label: 'X', default: 0.5 },
       { id: 'normalizedY', type: 'number', label: 'Y', default: 0.5 },
     ])
-    const synth = (await import('@/registry/audio/synth/node')).default
+    const synth = (await import('@latch/engine-ts/nodes/audio/synth')).default
     nodes.register(synth.definition)
     const ids = {
       slider: flows.addNode('slider', { x: 0, y: 0 })!.id,

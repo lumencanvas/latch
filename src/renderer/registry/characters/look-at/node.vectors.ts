@@ -1,6 +1,6 @@
 /** This node's own scenarios for the vector grid (see tests/helpers/vectorScenarios.ts). */
 import { defineVectors } from '../../../../../tests/helpers/vectorScenarios'
-import { loadIk } from '../ikLib'
+import { loadIk } from '@latch/engine-ts/shared/characters/ikLib'
 
 const mesh = { $grid3d: 'object3d' }
 const mesh2 = { $grid3d: 'object3d:2' }

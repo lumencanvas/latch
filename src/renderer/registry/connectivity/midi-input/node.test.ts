@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/connectivity/midi-input'
 import { TRIGGER } from '@/engine/trigger'
 import { __setMidiAccessForTest } from '@/services/midi/midi'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'

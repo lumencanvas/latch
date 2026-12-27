@@ -1,4 +1,4 @@
-//! `color-ramp`: `colorRampExecutor` in src/renderer/engine/executors/color-ramp.ts
+//! `color-ramp`: `colorRampExecutor` in packages/engine-ts/src/nodes/visual/color-ramp.ts
 
 use latch_core::registry::Ported;
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};

@@ -6,7 +6,7 @@ vi.mock('conduyt-js/modules/dht', async () => {
   return { ConduytDHT: fakeModule('dht', h.log) }
 })
 
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/conduyt/conduyt-dht'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
 import { fakeBoard } from '../../../../../tests/helpers/fakeConduytBoard'
 

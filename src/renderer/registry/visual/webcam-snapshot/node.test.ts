@@ -3,7 +3,7 @@
  * can land while the camera is being asked for (a permission prompt).
  */
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { initWebcamSnapshot, disposeWebcamSnapshotNode, webcamSnapshotState } from '../shared'
+import { initWebcamSnapshot, disposeWebcamSnapshotNode, webcamSnapshotState } from '@latch/engine-ts/shared/visual/shared'
 
 // Its camera is a stand-in of its own, not the recorders' fake: the stories in node.vectors.ts
 // are what the native replay checks.

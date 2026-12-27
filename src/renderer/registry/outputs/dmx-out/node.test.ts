@@ -11,12 +11,12 @@ vi.mock('@/services/engineAwake', () => ({
   },
 }))
 
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/outputs/dmx-out'
 import { chosen, type Port } from './interface'
 import { frameFor, universeFrom, parseLayout, layoutWidth, writeFixture, CHANNELS } from './dmx'
 import { __setFlowsForTest } from '@/services/flowOfNode'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
-import fixture from '../dmx-fixture/node'
+import fixture from '@latch/engine-ts/nodes/outputs/dmx-fixture'
 
 // Its ports, kiosk mode and engine are mocks of its own, not the scripted network: the stories in
 // node.vectors.ts are what the native replay checks.

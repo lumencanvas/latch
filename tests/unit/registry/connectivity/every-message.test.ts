@@ -19,10 +19,10 @@ vi.mock('@/stores/connections', () => {
   return { useConnectionsStore: () => store }
 })
 
-import oscNode from '@/registry/connectivity/osc/node'
-import { takeLines } from '@/registry/connectivity/serial/node'
-import { encodeOSCMessage, disposeConnectivityNode } from '@/registry/connectivity/shared'
-import { websocketExecutor } from '@/engine/executors/websocket'
+import oscNode from '@latch/engine-ts/nodes/connectivity/osc'
+import { takeLines } from '@latch/engine-ts/nodes/connectivity/serial'
+import { encodeOSCMessage, disposeConnectivityNode } from '@latch/engine-ts/shared/connectivity/shared'
+import { websocketExecutor } from '@latch/engine-ts/executors/websocket'
 import { createExecutionContext, type ExecutionContext } from '@/engine/ExecutionEngine'
 
 function ctx(nodeId: string, controls: Record<string, unknown>): ExecutionContext {

@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-unused-expressions -- QuickJS evaluates this file for its value */
-// The code nodes' executors as they are in src/renderer/engine/executors/code.ts, run inside the
+// The code nodes' executors as they are in packages/engine-ts/src/executors/code.ts, run inside the
 // node's own QuickJS runtime. Evaluated once per runtime, after bridge.js and clock.js (the
 // frame's clock, random source and zone); `math` is the shared libm functions. Returns the two
 // executors' makers, which code.rs calls.

@@ -9,8 +9,10 @@
  * What the editor reads stays where it was: outputs (`getNodeOutputs`), the runtime store's
  * metrics and badges, the errors log, overrides, node data. The core's nodes' outputs stay in the
  * core and are read from it when something shows them (`stores/nodeMetrics.ts`); after each frame
- * only the page nodes' own, and the badges that changed, are written. Until the core is loaded, or with none built, this is the TypeScript engine;
- * if the core fails (a flow it can't load, a panic), it says so and the TypeScript engine runs on.
+ * only the page nodes' own, and the badges that changed, are written.
+ *
+ * Play pressed before the core has loaded waits for it. With none built, or once it fails (a flow it
+ * can't load, a panic), it says so and this is the TypeScript engine, whose nodes are fetched then.
  */
 import type { Node, Edge } from '@vue-flow/core'
 import { ExecutionEngine, clampDelta, errorInfo, type ExecutorOutcome } from '../ExecutionEngine'
@@ -86,6 +88,7 @@ export class HybridEngine extends ExecutionEngine {
   private syncedOverrides = -1
   /** Resolves once the core has loaded (true), or with none to load (false). */
   readonly ready: Promise<boolean>
+  private loading = true
   private windingDown: ReturnType<typeof setInterval> | undefined
 
   /**
@@ -100,19 +103,20 @@ export class HybridEngine extends ExecutionEngine {
     super()
     this.ready = load().then(
       (mod) => {
+        this.loading = false
         if (!mod) return false
         this.mod = mod
         this.host = new mod.PageHost((flow) => this.flowInApp(flow), () => this.betweenFrames())
         coreTypes.value = new Set(mod.Core.types())
         this.native = coreTypes.value
-        // A run started meanwhile stays on the TypeScript engine until Stop; the next is on the core.
-        if (!this.runtimeStore.isRunning && !this.runtimeStore.isPaused) {
-          engineInUse.value = 'rust'
-          if (this.graph) this.attach()
-        }
+        engineInUse.value = 'rust'
+        this.attach()
+        // Played meanwhile: its first frame has waited for this.
+        if (this.runtimeStore.isRunning || this.runtimeStore.isPaused) this.startCore()
         return true
       },
       (e) => {
+        this.loading = false
         console.warn('[LATCH] The Rust core did not load; running on the TypeScript engine.', e)
         return false
       },
@@ -261,7 +265,7 @@ export class HybridEngine extends ExecutionEngine {
     super.updateGraph(visibleNodes, visibleEdges)
     this.graph = { nodes: visibleNodes, edges: visibleEdges }
     if (!this.core) {
-      // Not mid-run: a run started on the TypeScript engine stays on it until Stop.
+      // Not mid-run: one the core failed in stays on the TypeScript engine until Stop.
       if (this.mod && !this.runtimeStore.isRunning && !this.runtimeStore.isPaused) this.attach()
       return
     }
@@ -351,6 +355,10 @@ export class HybridEngine extends ExecutionEngine {
     if (fresh.length) core.addForeign(fresh)
   }
 
+  private *pageNodes(): Iterable<Node> {
+    for (const n of this.nodes) if (this.foreign.has(n.data?.nodeType)) yield n
+  }
+
   /** Whether a node's executor is the page's (a subflow instance, which has none, is the core's). */
   private onPage(id: string): boolean {
     const type = this.nodeById.get(id)?.data?.nodeType
@@ -385,6 +393,11 @@ export class HybridEngine extends ExecutionEngine {
       this.attach()
     }
     super.start()
+    this.startCore()
+  }
+
+  /** The run begins on the core. */
+  private startCore(): void {
     if (!this.core) return
     // Stop let go of the page's objects the core held: its overrides go again with the first frame.
     this.syncedOverrides = -1
@@ -419,8 +432,17 @@ export class HybridEngine extends ExecutionEngine {
   }
 
   override async executeFrame(gen = this.runGeneration): Promise<void> {
+    if (this.loading) {
+      await this.ready
+      if (gen !== this.runGeneration) return
+    }
     const core = this.core
     if (!core) return super.executeFrame(gen)
+    const fetching = this.foreign.size ? this.fetchExecutors(this.pageNodes()) : undefined
+    if (fetching) {
+      await fetching
+      if (gen !== this.runGeneration || this.core !== core) return
+    }
     const now = performance.now()
     const deltaTime = clampDelta(this.lastFrameTime > 0 ? (now - this.lastFrameTime) / 1000 : 1 / 60)
     this.lastFrameTime = now

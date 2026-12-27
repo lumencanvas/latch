@@ -15,7 +15,7 @@ use crate::smooth::{gaussian_blur, median_blur};
 use crate::thresh::{Kind, adaptive_gaussian, threshold};
 use std::collections::HashMap;
 
-/// An op and its params, as the executors send them (engine/executors/opencv.ts).
+/// An op and its params, as the executors send them (packages/engine-ts/src/executors/opencv.ts).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Op {
     Grayscale,

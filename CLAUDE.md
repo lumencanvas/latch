@@ -28,10 +28,14 @@ LumenCanvas protocol).
 
 ## Architecture map
 
-- `src/renderer/registry/<category>/<id>/node.ts` — one node: **definition + executor** together
-  (Phase 6 co-location), with `node.test.ts` beside it. Scaffold: `npm run new-node -- <cat> <id>`.
-- `src/renderer/engine/executors/` — what's left of the shared executors (barrel, subflow, a few
-  shared helpers)
+- `src/renderer/registry/<category>/<id>/node.ts` — one node's **declaration**: definition, buttons
+  (`actions`), `migrate`, with `node.test.ts` and `node.vectors.ts` beside it. A new or custom node
+  has its executor here too. Scaffold: `npm run new-node -- <cat> <id>`.
+- `packages/engine-ts/` — the built-ins' **TypeScript executors** (`src/nodes/<category>/<id>.ts`),
+  a chunk the app fetches only when it runs one. Its README says what goes where. Only
+  `engine/tsNodes.ts` and tests import it.
+- `src/renderer/engine/hybrid/` — the Rust core in the page: the engine, and one host class a domain
+  in `host/`.
 - `src/renderer/engine/ExecutionEngine.ts` — graph execution (topo sort, per-frame rAF loop)
 - `src/renderer/components/nodes/BaseNode.vue` — generic node UI shell
 - `src/renderer/services/` — audio / visual / ai / connections / clasp services
@@ -66,6 +70,9 @@ npm run docs:llm     # regenerate docs/LLM_REFERENCE.md + public/llms*.txt
 - Changing what a node saves (renaming or removing a control, changing a value's meaning or a
   default): bump the spec's `version` and add `migrate(data, from)` in its `node.ts`. Both load
   paths (file import, IndexedDB restore) run it; see `services/nodeMigrations.ts`.
+- A button (`actions` in `node.ts`) only presses (`press`, or `pressWhilePlaying`), and the executor
+  takes the press (`takePress`; `ctx.take_press` in Rust). It must not touch the TypeScript
+  executor's state: on the core that's empty, and the button would do nothing.
 - Changing what a ported node does (`native/ported.json` lists them) changes its vectors, and
   CI's Native Replay fails until the Rust executor matches. Re-record with
   `LATCH_VECTORS=$PWD/native/vectors npm run test:unit`, then `cd native && cargo test`.

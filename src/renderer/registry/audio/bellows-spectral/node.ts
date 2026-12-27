@@ -1,11 +1,14 @@
 import { makeFxNode } from '../bellows-fx/makeFxNode'
 
+/** The bellows effects it offers, the default first. */
+export const effects = ['pitchshift', 'freeze', 'blur', 'robot', 'whisper', 'denoise']
+
 export default makeFxNode({
   id: 'bellows-spectral',
   name: 'Bellows Spectral',
   description: "Pitch shift, spectral freeze, blur, robotize, whisper and denoise from bellowsjs",
   icon: 'layers',
-  effects: ['pitchshift', 'freeze', 'blur', 'robot', 'whisper', 'denoise'],
+  effects,
   modInputs: ['semitones'],
   info: {
     overview:

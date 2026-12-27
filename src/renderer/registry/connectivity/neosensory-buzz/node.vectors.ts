@@ -162,5 +162,16 @@ export default defineVectors({
       { t: 3.4 },
       { t: 3.5 },
     ]),
+    // The panel's Test button: a tap once connected; pressed with no band, nothing (it isn't kept).
+    story([
+      { controls: { deviceId: '' }, net: [buzz], t: 1, action: 'test' },
+      { controls: { deviceId: 'buzz' }, t: 1.1 },
+      ...Array.from({ length: 8 }, (_, i) => ({ t: 1.14 + i * 0.04 })),
+      { t: 1.5, action: 'test' },
+      { t: 1.55 },
+      { t: 1.75 },
+      { t: 1.8, inputs: { pulse: 1 }, action: 'test' },
+      { t: 2.1, inputs: { pulse: 1 } },
+    ]),
   ],
 })

@@ -47,6 +47,15 @@ export default tseslint.config(
     },
   },
   {
+    // The TypeScript engine's nodes are a package the app fetches only when an engine needs one: an
+    // import anywhere else would put them all in the first download.
+    files: ['src/**/*.{ts,vue}'],
+    ignores: ['src/renderer/engine/tsNodes.ts', '**/*.test.ts', '**/*.vectors.ts'],
+    rules: {
+      'no-restricted-imports': ['error', { patterns: [{ group: ['@latch/engine-ts', '@latch/engine-ts/*', '**/packages/engine-ts/**'], message: 'Only engine/tsNodes.ts imports the TypeScript engine. Move what the app shares with it to src/renderer.' }] }],
+    },
+  },
+  {
     // opencv.worker.ts is a CLASSIC worker: it relies on `importScripts()` to load opencv.js. A
     // single ES `import`/`export` makes Vite emit it as a MODULE worker, which silently drops
     // `importScripts` and breaks it at runtime. Forbid module syntax here.

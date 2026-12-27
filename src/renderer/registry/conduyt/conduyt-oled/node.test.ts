@@ -6,7 +6,7 @@ vi.mock('conduyt-js/modules/oled', async () => {
   return { ConduytOLED: fakeModule('oled', h.log) }
 })
 
-import spec, { fitLines } from './node'
+import spec, { fitLines } from '@latch/engine-ts/nodes/conduyt/conduyt-oled'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
 import { fakeBoard } from '../../../../../tests/helpers/fakeConduytBoard'
 

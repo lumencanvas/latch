@@ -1,5 +1,5 @@
 //! CLASP, as the app speaks it through `@clasp-to/core` 4.3.2: the wire codec ([`codec`]), one
-//! client ([`client`]), and the eight signal nodes of `engine/executors/clasp/` (Connection,
+//! client ([`client`]), and the eight signal nodes of `packages/engine-ts/src/executors/clasp/` (Connection,
 //! Subscribe, Set, Emit, Get, Stream, Bundle, Gesture) with the connection pool they share
 //! (`connections.ts`): named connections any node can use, connecting with a timeout, reconnecting
 //! with backoff, and the state kept per node; and Video Send and Receive ([`video`]).

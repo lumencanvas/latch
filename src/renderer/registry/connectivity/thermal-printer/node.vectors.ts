@@ -135,6 +135,14 @@ export default defineVectors({
       { t: 7, controls: { deviceId: '' }, inputs: { text: 'f' } },
       { t: 7.1, inputs: { text: 'f' } },
     ]),
+    // The preview's Print button prints once, as the wire's trigger does; with no printer it's spent.
+    story([
+      { net: [pos], controls: { deviceId: '' }, inputs: { text: 'none' }, action: 'print' },
+      { t: 1.1, controls: { deviceId: 'pos' }, inputs: { text: 'b' } },
+      ...run(6, 1.15, { text: 'b' }),
+      { t: 1.4, inputs: { text: 'button' }, action: 'print' },
+      ...run(12, 1.43, { text: 'button' }),
+    ]),
     // A picture: a shader's output (a render target: read ten times a second), at the print width
     // (here 24, so 18 rows from 32 × 24) with smoothing; a picture beats text; Web Bluetooth
     // refusing a write mid-print. Last, as a throw ends a story: a width the browser can't read

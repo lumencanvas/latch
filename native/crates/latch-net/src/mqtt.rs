@@ -1,4 +1,4 @@
-//! `mqtt`: src/renderer/engine/executors/mqtt.ts (its definition is
+//! `mqtt`: packages/engine-ts/src/executors/mqtt.ts (its definition is
 //! src/renderer/registry/connectivity/mqtt/node.ts).
 
 use latch_core::inbox::{Deliver, Inbox};

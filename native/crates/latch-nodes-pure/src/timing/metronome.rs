@@ -1,4 +1,4 @@
-//! `metronome`: `metronomeExecutor` in src/renderer/engine/executors/timing.ts
+//! `metronome`: `metronomeExecutor` in packages/engine-ts/src/executors/timing.ts
 
 use latch_core::registry::Ported;
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};

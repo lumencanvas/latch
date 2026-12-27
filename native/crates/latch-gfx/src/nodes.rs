@@ -72,7 +72,7 @@ impl<const P: usize> Node for Fx<P> {
     }
 }
 
-/// Color Ramp's palettes (`PALETTES` in `engine/executors/color-ramp.ts`).
+/// Color Ramp's palettes (`PALETTES` in `packages/engine-ts/src/nodes/visual/color-ramp.ts`).
 const PALETTES: &[(&str, &[[f64; 3]])] = &[
     ("viridis", &[[0.27, 0.0, 0.33], [0.23, 0.32, 0.55], [0.13, 0.57, 0.55], [0.37, 0.79, 0.38], [0.99, 0.91, 0.15]]),
     (

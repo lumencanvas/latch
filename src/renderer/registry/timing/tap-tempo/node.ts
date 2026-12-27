@@ -1,6 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { tapTempoExecutor } from '@/engine/executors/signal'
 
 const definition: NodeDefinition = {
   id: 'tap-tempo',
@@ -33,4 +32,4 @@ const definition: NodeDefinition = {
   },
 }
 
-export default defineNode({ definition, executor: tapTempoExecutor })
+export default defineNode({ definition })

@@ -28,7 +28,7 @@ vi.mock('@/services/ai/MediaPipeService', () => ({
       new Promise((done, fail) => h.classify.push({ samples: buf.length, rate, done, fail })),
   },
 }))
-vi.mock('@/services/audio/AudioBufferService', () => ({
+vi.mock('@latch/engine-ts/services/audio/AudioBufferService', () => ({
   AudioBufferServiceImpl: class {
     connected = false
     connectSource(source: unknown, opts: unknown) {
@@ -53,8 +53,8 @@ vi.mock('@/services/audio/AudioBufferService', () => ({
   },
 }))
 
-import spec from './node'
-import { disposeAllAINodes, resetAINodeDisposal } from '../shared'
+import spec from '@latch/engine-ts/nodes/ai/mediapipe-audio'
+import { disposeAllAINodes, resetAINodeDisposal } from '@latch/engine-ts/shared/ai/shared'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
 
 const tone = () => ({ connect: () => {}, disconnect: () => {} })

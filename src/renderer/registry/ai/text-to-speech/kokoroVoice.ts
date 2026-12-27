@@ -8,7 +8,7 @@ import * as Tone from 'tone'
 import { createSpeaker, kokoroEngine, type AudioContextLike, type Speaker } from '@hackbuild/speak'
 import { defineNodeState } from '@/engine/nodeState'
 import { kokoroModule } from '@/services/ai/kokoro'
-import { setParam } from '@/registry/audio/shared'
+import { setParam } from '@/services/audio/params'
 import { audioManager } from '@/services/audio/AudioManager'
 
 export interface KokoroState {

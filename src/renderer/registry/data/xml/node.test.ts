@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll } from 'vitest'
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/data/xml'
 import { loadFormat } from '@/services/data/formats'
 import { runFrames } from '../../../../../tests/helpers/testNode'
 

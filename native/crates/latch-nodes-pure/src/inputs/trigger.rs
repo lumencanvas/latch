@@ -1,4 +1,4 @@
-//! `trigger`: `triggerExecutor` in src/renderer/engine/executors/input.ts
+//! `trigger`: `triggerExecutor` in packages/engine-ts/src/executors/input.ts
 
 use latch_core::registry::Ported;
 use latch_core::{Ctx, Node, NodeError, Outputs};

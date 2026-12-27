@@ -10,7 +10,7 @@ import {
   subscribeOutputSurface, updateOutputSurface,
 } from '@/services/output/surface'
 import { makeContext } from '../../_helpers/executionContext'
-import mainOutput from '@/registry/outputs/main-output/node'
+import mainOutput from '@latch/engine-ts/nodes/outputs/main-output'
 
 function fakeCanvas() {
   const ops: string[] = []

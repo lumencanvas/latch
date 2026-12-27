@@ -4,7 +4,7 @@
  */
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
-import { llmExecutor } from '@/engine/executors/webllm'
+import { llmExecutor } from '@latch/engine-ts/executors/webllm'
 import { press } from '@/engine/nodePresses'
 import { disposeChat } from '@/services/ai/chatRuns'
 

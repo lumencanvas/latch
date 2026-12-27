@@ -29,7 +29,7 @@ const h = vi.hoisted(() => ({
   feedProtocols: [] as string[],
   renderFails: false,
 }))
-vi.mock('@/services/connections/adapters/EscPosPrinterAdapter', () => ({
+vi.mock('@latch/engine-ts/services/connections/adapters/EscPosPrinterAdapter', () => ({
   EscPosPrinterAdapter: class {
     status = 'disconnected'
     ready = false
@@ -91,8 +91,8 @@ vi.mock('@/services/visual/ThreeShaderRenderer', () => ({
 }))
 
 import * as THREE from 'three'
-import spec from './node'
-import { requestPrint } from './printerState'
+import spec from '@latch/engine-ts/nodes/connectivity/thermal-printer'
+import { press } from '@/engine/nodePresses'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
 
 // Its adapter and canvas are mocks of its own, not the scripted network: the stories in
@@ -287,7 +287,7 @@ describe('thermal-printer (Thermal Printer)', () => {
     const img = picture(4)
     h.holdConnects = true
     await frame({}, { image: img })
-    requestPrint('tp')
+    press('tp', 'print')
     await frame({}, { image: img }) // still connecting
     expect(h.jobs).toEqual([])
     h.slow[0]()
@@ -305,7 +305,7 @@ describe('thermal-printer (Thermal Printer)', () => {
     h.renderFails = true
     await connected({}, { image: tex })
     h.renders = 0
-    requestPrint('tp')
+    press('tp', 'print')
     for (let i = 0; i < 5; i++) {
       now += 16
       await frame({}, { image: tex })

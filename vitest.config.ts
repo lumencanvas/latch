@@ -27,6 +27,7 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': resolve(import.meta.dirname, 'src/renderer'),
+      '@latch/engine-ts': resolve(import.meta.dirname, 'packages/engine-ts/src'),
       '@engine': resolve(import.meta.dirname, 'src/engine'),
       '@nodes': resolve(import.meta.dirname, 'src/nodes'),
       '@platform': resolve(import.meta.dirname, 'src/platform'),

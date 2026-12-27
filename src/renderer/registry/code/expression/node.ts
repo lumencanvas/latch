@@ -1,6 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { expressionExecutor } from '@/engine/executors/code'
 
 const definition: NodeDefinition = {
   id: 'expression',
@@ -34,4 +33,4 @@ const definition: NodeDefinition = {
   },
 }
 
-export default defineNode({ definition, executor: expressionExecutor })
+export default defineNode({ definition })

@@ -1,26 +1,12 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import {
-  smoothExecutor,
-  gateExecutor,
-  startExecutor,
-  monitorExecutor,
-  triggerPrevPressed,
-  smoothState,
-  gateLastValue,
-  intervalState,
-  delayState,
-  timerState,
-  metronomeState,
-  stepSequencerState,
-  startFiredNodes,
-  consolePrevValues,
-  monitorLastValue,
-  scopeAnalyzers,
-  eqAnalyzers,
-  gcMqttState,
-  gcWebSocketState,
-  gcHttpState,
-} from '@/engine/executors'
+import { smoothExecutor, smoothState } from '@latch/engine-ts/nodes/math/smooth'
+import { gateExecutor, gateLastValue } from '@latch/engine-ts/executors/logic'
+import { startExecutor, intervalState, delayState, timerState, metronomeState, stepSequencerState, startFiredNodes } from '@latch/engine-ts/executors/timing'
+import { monitorExecutor, consolePrevValues, monitorLastValue, scopeAnalyzers, eqAnalyzers } from '@latch/engine-ts/executors/debug'
+import { triggerPrevPressed } from '@latch/engine-ts/executors/input'
+import { gcMqttState } from '@latch/engine-ts/executors/mqtt'
+import { gcWebSocketState } from '@latch/engine-ts/executors/websocket'
+import { gcHttpState } from '@latch/engine-ts/executors/http'
 
 // input + timing + debug state migrated to defineNodeState; drive cleanup via the stores.
 const inputStores = [triggerPrevPressed, smoothState, gateLastValue]
@@ -32,11 +18,11 @@ const disposeAllTimingState = () => timingStores.forEach((s) => s.disposeAll())
 const gcTimingState = (ids: Set<string>) => timingStores.forEach((s) => s.gc(ids))
 const disposeAllDebugState = () => debugStores.forEach((s) => s.disposeAll())
 const gcDebugState = (ids: Set<string>) => debugStores.forEach((s) => s.gc(ids))
-import { gcClaspState } from '@/engine/executors/clasp'
-import { changedExecutor, changedPrevValue } from '@/engine/executors/utility'
-import { springExecutor, springState } from '@/engine/executors/spring'
-import { sendExecutor, gcMessagingState, disposeAllMessagingState } from '@/engine/executors/messaging'
-import { messageBus } from '@/services/messaging/MessageBus'
+import { gcClaspState } from '@latch/engine-ts/executors/clasp'
+import { changedExecutor, changedPrevValue } from '@latch/engine-ts/executors/utility'
+import { springExecutor, springState } from '@latch/engine-ts/executors/spring'
+import { sendExecutor, gcMessagingState, disposeAllMessagingState } from '@latch/engine-ts/executors/messaging'
+import { messageBus } from '@latch/engine-ts/services/messaging/MessageBus'
 import { createExecutionContext, type ExecutionContext } from '@/engine/ExecutionEngine'
 
 /**

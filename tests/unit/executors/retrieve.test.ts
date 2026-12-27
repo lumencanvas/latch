@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { retrieveExecutor } from '@/engine/executors'
+import { retrieveExecutor } from '@latch/engine-ts/executors/rag'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
 
 function ctx(inputs: Record<string, unknown>, controls: Record<string, unknown> = {}): ExecutionContext {

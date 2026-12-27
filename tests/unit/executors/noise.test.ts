@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
-import { noiseExecutor, fbmNoise } from '@/engine/executors/noise'
+import noiseNode from '@latch/engine-ts/nodes/math/noise'
+import { fbmNoise } from '@/utils/noise'
 
 function createContext(
   inputs: Record<string, unknown> = {},
@@ -19,9 +20,9 @@ function createContext(
 }
 
 const valueAt = (inputs: Record<string, unknown>, controls: Record<string, unknown> = {}) =>
-  noiseExecutor(createContext(inputs, controls)) as Map<string, unknown>
+  noiseNode.executor(createContext(inputs, controls)) as Map<string, unknown>
 
-describe('noiseExecutor', () => {
+describe('noiseNode.executor', () => {
   it('is deterministic for the same coordinates', () => {
     const a = valueAt({ x: 1.5, y: -2.25, z: 0.5 })
     const b = valueAt({ x: 1.5, y: -2.25, z: 0.5 })

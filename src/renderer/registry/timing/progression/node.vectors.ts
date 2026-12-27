@@ -4,7 +4,7 @@
  * voice ranges from wide to too narrow, with resets and settings changed mid-phrase.
  */
 import { defineVectors, timed, on } from '../../../../../tests/helpers/vectorScenarios'
-import { __loadTheoryForTest } from '@/services/audio/bellowsTheory'
+import { __loadTheoryForTest } from '@latch/engine-ts/services/audio/bellowsTheory'
 
 const base = { root: 'C', scaleName: 'major', bars: 4, cadence: true, octave: 4, voiceLow: 48, voiceHigh: 84, seed: 0 }
 

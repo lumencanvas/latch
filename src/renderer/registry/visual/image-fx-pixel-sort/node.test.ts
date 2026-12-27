@@ -19,10 +19,10 @@ vi.mock('@/services/visual/ThreeShaderRenderer', async (importOriginal) => {
   return { ...actual, getThreeShaderRenderer: () => r, peekThreeShaderRenderer: () => r }
 })
 
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/visual/image-fx-pixel-sort'
 import { describeFxNode } from '../../../../../tests/helpers/fxNodeTest'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
-import { disposeAllVisualNodes } from '../shared'
+import { disposeAllVisualNodes } from '@latch/engine-ts/shared/visual/shared'
 
 describeFxNode(spec, 'pixel-sort')
 

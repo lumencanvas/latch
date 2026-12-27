@@ -23,8 +23,8 @@ vi.mock('@/services/visual/ThreeRenderer', async () => {
 })
 
 import * as THREE from 'three'
-import spec from './node'
-import inputSpec from '../../inputs/xr-input/node'
+import spec from '@latch/engine-ts/nodes/3d/render-3d'
+import inputSpec from '@latch/engine-ts/nodes/inputs/xr-input'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
 import { __setXREnvForTest, HAND_JOINTS, xrPresenting, type XREnv } from '@/services/visual/xrSession'
 

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/inputs/device-motion'
 import { resetMotion } from '@/services/input/motion'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
 

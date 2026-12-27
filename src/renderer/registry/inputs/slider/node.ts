@@ -1,6 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { sliderExecutor } from '@/engine/executors/input'
 
 const definition: NodeDefinition = {
   id: 'slider',
@@ -27,4 +26,4 @@ const definition: NodeDefinition = {
   },
 }
 
-export default defineNode({ definition, executor: sliderExecutor })
+export default defineNode({ definition })

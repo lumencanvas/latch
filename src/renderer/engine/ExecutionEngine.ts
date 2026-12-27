@@ -91,6 +91,17 @@ function numericControlIds(def: NodeDefinition): ReadonlySet<string> {
 const isBlankNumber = (def: NodeDefinition | undefined, key: string, value: unknown): boolean =>
   typeof value === 'string' && value.trim() === '' && !!def?.controls && numericControlIds(def).has(key)
 
+/** Built-ins' executors that aren't in the app: fetched together when a graph first needs one. */
+export interface ExecutorSource {
+  has(type: string): boolean
+  /** The types whose executor doesn't hold the frame up. */
+  readonly deferred: ReadonlySet<string>
+  load(): Promise<Readonly<Record<string, NodeExecutorFn>>>
+}
+
+/** On each node whose executor couldn't be fetched. */
+const NOT_FETCHED = "Not running: its TypeScript code couldn't be fetched. Check the connection, then press Stop and Play."
+
 /**
  * Execution engine for running flow graphs
  */
@@ -135,6 +146,11 @@ export class ExecutionEngine {
   protected acceptAsyncResults: boolean = true
   protected nodeOutputs: Map<string, Map<string, unknown>> = new Map()
   protected executors: Map<string, NodeExecutorFn> = new Map()
+  /** Where the rest of the built-ins' executors come from; null once they're here. */
+  private source: ExecutorSource | null = null
+  private fetching: Promise<void> | null = null
+  /** The run in which fetching them failed: tried again in the next. */
+  private fetchFailedIn = -1
   protected startTime: number = 0
   protected lastFrameTime: number = 0
   protected frameCount: number = 0
@@ -179,6 +195,41 @@ export class ExecutionEngine {
   unregisterExecutor(nodeType: string): void {
     this.executors.delete(nodeType)
     this.dynamicDeferredNodeTypes.delete(nodeType)
+  }
+
+  /** The built-ins' executors that are fetched when needed. One registered here already is kept. */
+  provideExecutors(source: ExecutorSource): void {
+    this.source = source
+  }
+
+  /**
+   * Before a frame: fetches the executors, if a node of `nodes` needs one of them. Undefined when
+   * there is nothing to wait for.
+   */
+  protected fetchExecutors(nodes: Iterable<Node>): Promise<void> | undefined {
+    const source = this.source
+    if (!source || this.fetchFailedIn === this.runGeneration) return undefined
+    const wanting: string[] = []
+    for (const n of nodes) if (this.awaitsExecutor(n.data?.nodeType)) wanting.push(n.id)
+    if (!wanting.length) return undefined
+    this.fetching ??= source.load().then(
+      (executors) => {
+        for (const [type, executor] of Object.entries(executors)) {
+          if (!this.executors.has(type)) this.registerExecutor(type, executor, { deferred: source.deferred.has(type) })
+        }
+        this.source = null
+      },
+      (e) => {
+        console.error("[LATCH] The TypeScript engine's nodes couldn't be fetched.", e)
+        this.fetchFailedIn = this.runGeneration
+        for (const id of wanting) this.runtimeStore.nodeMetrics.setError(id, NOT_FETCHED)
+      },
+    ).finally(() => { this.fetching = null })
+    return this.fetching
+  }
+
+  private awaitsExecutor(type: unknown): boolean {
+    return typeof type === 'string' && !this.executors.has(type) && !!this.source?.has(type)
   }
 
   /**
@@ -490,6 +541,11 @@ export class ExecutionEngine {
    * Execute one frame of the graph
    */
   async executeFrame(gen = this.runGeneration): Promise<void> {
+    const fetching = this.fetchExecutors(this.nodes)
+    if (fetching) {
+      await fetching
+      if (gen !== this.runGeneration) return
+    }
     const now = performance.now()
     const rawDelta = this.lastFrameTime > 0 ? (now - this.lastFrameTime) / 1000 : 1 / 60
     const deltaTime = clampDelta(rawDelta)

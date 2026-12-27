@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { frameMuseCommand, batteryFromTelemetry, contactFromRms } from '@/services/connections/adapters/MuseAdapter'
+import { frameMuseCommand, batteryFromTelemetry, contactFromRms } from '@latch/engine-ts/services/connections/adapters/MuseAdapter'
 
 describe('frameMuseCommand', () => {
   it('prefixes the byte length (command + newline) and appends \\n', () => {

@@ -4,7 +4,7 @@ import { type NodeProps } from '@vue-flow/core'
 import { Vibrate, BatteryMedium, Play } from '@lucide/vue'
 import { useRuntimeStore } from '@/stores/runtime'
 import { useNodesStore } from '@/stores/nodes'
-import { requestTestBuzz } from './buzzState'
+import { runNodeAction } from '@/engine/nodeActions'
 import PairDeviceButton from '../PairDeviceButton.vue'
 import NodePorts from '@/components/nodes/NodePorts.vue'
 
@@ -45,7 +45,7 @@ function stop() {
 }
 
 function test() {
-  requestTestBuzz(props.id)
+  void runNodeAction('neosensory-buzz', 'test', props.id)
 }
 
 onMounted(() => {

@@ -7,7 +7,8 @@ import { describe, it, expect } from 'vitest'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 
-const ROOT = join(__dirname, '../../../src/renderer/registry')
+const ROOT = join(__dirname, '../../..')
+const DIRS = ['src/renderer/registry', ...['nodes', 'shared', 'executors'].map((d) => `packages/engine-ts/src/${d}`)].map((d) => join(ROOT, d))
 const PARAMS = 'gain|volume|frequency|Q|detune|pan|wet|feedback|delayTime|threshold|ratio|attack|release|knee|playbackRate|width|depth|octaves|harmonicity|modulationIndex|portamento'
 const DIRECT = new RegExp(`\\.(${PARAMS})\\.value\\s*=(?!=)`)
 
@@ -22,7 +23,7 @@ function nodeFiles(dir: string): string[] {
 describe('audio params are written only on a change (D5)', () => {
   it('no node assigns a Tone param .value directly; setParam does', () => {
     const offenders: string[] = []
-    for (const f of nodeFiles(ROOT)) {
+    for (const f of DIRS.flatMap(nodeFiles)) {
       readFileSync(f, 'utf8').split('\n').forEach((line, i) => {
         if (/^\s*(\/\/|\*)/.test(line)) return
         if (DIRECT.test(line)) offenders.push(`${f.slice(ROOT.length + 1)}:${i + 1}: ${line.trim()}`)

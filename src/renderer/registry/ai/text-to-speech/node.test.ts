@@ -49,7 +49,7 @@ vi.mock('@/services/ai/TextToSpeechService', () => ({
   },
 }))
 
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/ai/text-to-speech'
 import { runNode } from '../../../../../tests/helpers/testNode'
 import { agreeToKokoro } from '@/services/ai/kokoro'
 import { kokoroStates } from './kokoroVoice'

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
-import { lfoExecutor, lfoPhase } from '@/registry/timing/lfo/node'
+import { lfoExecutor, lfoPhase } from '@latch/engine-ts/nodes/timing/lfo'
 import {
   constantExecutor,
   sliderExecutor,
@@ -10,7 +10,7 @@ import {
   keyboardExecutor,
   timeExecutor,
   triggerExecutor,
-} from '@/engine/executors/input'
+} from '@latch/engine-ts/executors/input'
 
 function ctx(
   controls: Record<string, unknown> = {},

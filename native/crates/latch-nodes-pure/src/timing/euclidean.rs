@@ -1,4 +1,4 @@
-//! `euclidean`: src/renderer/engine/executors/euclidean.ts
+//! `euclidean`: packages/engine-ts/src/nodes/timing/euclidean.ts
 
 use latch_core::registry::Ported;
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};

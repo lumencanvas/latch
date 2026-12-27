@@ -32,12 +32,12 @@ vi.mock('@/services/ai/MediaPipeService', async (orig) => {
   }
 })
 
-import hand from '@/registry/ai/mediapipe-hand/node'
-import face from '@/registry/ai/mediapipe-face/node'
-import pose from '@/registry/ai/mediapipe-pose/node'
-import gesture from '@/registry/ai/mediapipe-gesture/node'
-import object from '@/registry/ai/mediapipe-object/node'
-import segmentation from '@/registry/ai/mediapipe-segmentation/node'
+import hand from '@latch/engine-ts/nodes/ai/mediapipe-hand'
+import face from '@latch/engine-ts/nodes/ai/mediapipe-face'
+import pose from '@latch/engine-ts/nodes/ai/mediapipe-pose'
+import gesture from '@latch/engine-ts/nodes/ai/mediapipe-gesture'
+import object from '@latch/engine-ts/nodes/ai/mediapipe-object'
+import segmentation from '@latch/engine-ts/nodes/ai/mediapipe-segmentation'
 import {
   calculateFaceBox,
   extractFingerTips,

@@ -21,7 +21,7 @@ vi.mock('@/stores/connections', () => {
   return { useConnectionsStore: () => store }
 })
 
-import { mqttExecutor, disposeAllMqttNodes } from '@/engine/executors/mqtt'
+import { mqttExecutor, disposeAllMqttNodes } from '@latch/engine-ts/executors/mqtt'
 import { createExecutionContext } from '@/engine/ExecutionEngine'
 
 async function frame(nodeId: string, deliver: 'latest' | 'every') {

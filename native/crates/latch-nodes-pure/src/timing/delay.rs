@@ -1,4 +1,4 @@
-//! `delay`: `delayExecutor` in src/renderer/engine/executors/timing.ts
+//! `delay`: `delayExecutor` in packages/engine-ts/src/executors/timing.ts
 
 use latch_core::is_high;
 use latch_core::registry::Ported;

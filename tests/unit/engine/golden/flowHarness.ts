@@ -13,7 +13,7 @@ import { vi } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import type { Node, Edge } from '@vue-flow/core'
 import { ExecutionEngine } from '@/engine/ExecutionEngine'
-import { builtinExecutors } from '@/engine/executors'
+import { builtinExecutors } from '../../../helpers/builtins'
 
 export interface FlowDef {
   nodes: Node[]

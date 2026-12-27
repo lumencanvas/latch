@@ -40,11 +40,13 @@ Useful scripts:
 
 ## Project structure
 
-LATCH separates a node's **definition** (its ports, controls, and metadata) from
+LATCH separates a node's **declaration** (its ports, controls, and metadata) from
 its **runtime behavior** (its executor):
 
-- `src/renderer/registry/<category>/<node-id>/node.ts` — one node: its **definition** and its
-  **behavior** (executor) together, with a co-located `node.test.ts`
+- `src/renderer/registry/<category>/<node-id>/node.ts` — one node's declaration, with its
+  `node.test.ts` beside it. A new node's executor is in the same file
+- `packages/engine-ts/` — the built-in nodes' TypeScript executors, fetched only when they run; the
+  Rust ones are in `native/` ([README](packages/engine-ts/README.md))
 - `src/renderer/engine/` — the engine (`ExecutionEngine.ts`), `defineNode`, per-node state helpers
 - `src/renderer/engine/ExecutionEngine.ts` — graph execution (topo sort, per-frame rAF loop)
 - `src/renderer/components/nodes/BaseNode.vue` — generic node UI shell

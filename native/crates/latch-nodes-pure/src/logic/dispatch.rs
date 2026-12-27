@@ -1,4 +1,4 @@
-//! `dispatch`: src/renderer/engine/executors/utility.ts (dispatchExecutor, getNestedValue,
+//! `dispatch`: packages/engine-ts/src/executors/utility.ts (dispatchExecutor, getNestedValue,
 //! evaluateCondition)
 
 use latch_core::registry::Ported;

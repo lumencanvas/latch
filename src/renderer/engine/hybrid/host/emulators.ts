@@ -4,7 +4,7 @@
  * and when the node goes.
  */
 import * as Tone from 'tone'
-import { emulatorControls } from '@/engine/executors/emulation'
+import { emulatorControls } from '@/services/emulation/emulators'
 import { setExcludedAudioContext } from '@/services/emulation/emulatorjs'
 
 const CALLS = { start: 'onStart', stop: 'onStop', reset: 'onReset' } as const

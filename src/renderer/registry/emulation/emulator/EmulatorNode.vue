@@ -8,7 +8,7 @@ import { useFlowsStore } from '@/stores/flows'
 import { useAssetsStore } from '@/stores/assets'
 import { coreSpec, detectCoreFromFilename } from '@/services/emulation/coreMap'
 import { EmulatorJSLoader, DEFAULT_EJS_DATA } from '@/services/emulation/emulatorjs'
-import { registerEmulatorNode, unregisterEmulator, getEmulatorLoader } from '@/engine/executors/emulation'
+import { registerEmulatorNode, unregisterEmulator, getEmulatorLoader } from '@/services/emulation/emulators'
 
 const props = defineProps<NodeProps>()
 const flowsStore = useFlowsStore()

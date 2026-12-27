@@ -10,7 +10,7 @@ import type { Node, Edge } from '@vue-flow/core'
 import '@/registry/components'
 import { initializeNodeRegistry } from '@/registry'
 import { ExecutionEngine, type NodeExecutorFn } from '@/engine/ExecutionEngine'
-import { builtinExecutors } from '@/engine/executors'
+import { builtinExecutors } from '../../helpers/builtins'
 import { collectedLifecycles } from '@/engine/nodeState'
 import { flowSnippets } from '@/data/flow-snippets'
 

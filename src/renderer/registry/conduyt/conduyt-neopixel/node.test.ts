@@ -6,7 +6,7 @@ vi.mock('conduyt-js/modules/neopixel', async () => {
   return { ConduytNeoPixel: fakeModule('px', h.log) }
 })
 
-import spec, { stripColors } from './node'
+import spec, { stripColors } from '@latch/engine-ts/nodes/conduyt/conduyt-neopixel'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
 import { fakeBoard } from '../../../../../tests/helpers/fakeConduytBoard'
 

@@ -1,4 +1,4 @@
-//! The stateful signal executors: src/renderer/engine/executors/signal.ts (slew limiter,
+//! The stateful signal executors: packages/engine-ts/src/executors/signal.ts (slew limiter,
 //! derivative, integral, tween to target). Spring is `spring.rs`.
 
 use latch_core::is_high;

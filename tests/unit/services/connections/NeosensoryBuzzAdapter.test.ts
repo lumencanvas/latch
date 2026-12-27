@@ -14,7 +14,7 @@ vi.mock('@/services/connections/MessageBuffer', () => ({
   }),
 }))
 
-import { NeosensoryBuzzAdapter } from '@/services/connections/adapters/NeosensoryBuzzAdapter'
+import { NeosensoryBuzzAdapter } from '@latch/engine-ts/services/connections/adapters/NeosensoryBuzzAdapter'
 
 const CFG = {
   id: 'buzz',

@@ -9,7 +9,7 @@ import { useFlowsStore } from '@/stores/flows'
 import { useFlowHistory } from '@/composables/useFlowHistory'
 import { getServiceName, getCharacteristicName } from '@/services/ble/BleProfileRegistry'
 import type { BleServiceInfo, BleCharacteristicInfo } from '@/services/connections/adapters/BleAdapter'
-import { requestBleRead } from '../shared'
+import { runNodeAction } from '@/engine/nodeActions'
 import PairDeviceButton from '../PairDeviceButton.vue'
 
 const props = defineProps<NodeProps>()
@@ -70,7 +70,7 @@ function onCharChange(e: Event) {
   set({ characteristicUUID: uuid, serviceUUID: owner?.uuid ?? serviceUUID.value }, 'Select BLE characteristic')
 }
 function read() {
-  requestBleRead(props.id)
+  void runNodeAction('ble-characteristic', 'read', props.id)
 }
 </script>
 

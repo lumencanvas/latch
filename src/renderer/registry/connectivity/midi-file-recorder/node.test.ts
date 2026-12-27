@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { parseMidi } from 'bellowsjs'
-import spec, { midiRecorderState } from './node'
+import spec, { midiRecorderState } from '@latch/engine-ts/nodes/connectivity/midi-file-recorder'
 import { TRIGGER } from '@/engine/trigger'
 import { __setMidiAccessForTest } from '@/services/midi/midi'
 import { setSaveFile } from '@/services/capture/recorder'

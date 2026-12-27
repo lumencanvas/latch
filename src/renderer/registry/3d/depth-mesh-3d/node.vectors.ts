@@ -17,7 +17,7 @@
  * data array, and a replay knows an object given again (`same`), not an array inside a new one.
  */
 import { defineVectors, type Step } from '../../../../../tests/helpers/vectorScenarios'
-import { depthMeshCore } from './core'
+import { depthMeshCore } from '@latch/engine-ts/nodes/3d/depth-mesh-3d/core'
 
 /** Depth Estimation's shape: 0–255, a nearer disc (200) on a far wall (40). */
 function disc(w: number, h: number): { width: number; height: number; data: Uint8Array } {

@@ -11,11 +11,15 @@
 ## Overview
 
 Nodes are LATCH's fundamental building blocks — operations that transform, generate, or consume
-data on a per-frame execution graph. Since **Phase 6 (co-location)**, every built-in node is a
-**single self-contained module** at `src/renderer/registry/<category>/<id>/node.ts` that pairs the
-node's *definition* (ports/controls/metadata) with its *executor* (runtime behavior) via
-`defineNode(...)`, and is **auto-discovered by a glob** — there is no central registration file to
-edit. Every built-in node (315 as of 2026-11-29) follows this shape.
+data on a per-frame execution graph. A node is declared in one module,
+`src/renderer/registry/<category>/<id>/node.ts`, with `defineNode(...)`, and is **auto-discovered by a
+glob** — there is no central registration file to edit.
+
+The module can hold the whole node, its *definition* (ports/controls/metadata) and its *executor*
+(runtime behavior), as below: a new node starts that way, and a custom one always is. The built-ins
+that also run in the Rust core leave the executor out. Their TypeScript one is in
+[`packages/engine-ts`](../../packages/engine-ts/README.md), by the same `<category>/<id>`, and is
+fetched only when something runs it.
 
 ---
 
@@ -298,13 +302,12 @@ every `node.ts` and assembles the registry, failing loudly at import (CI-caught)
 default export or a duplicate id:
 
 ```ts
-const modules = import.meta.glob<NodeSpec>('./**/node.ts', { eager: true, import: 'default' })
-// → nodeSpecs, colocatedDefinitions, colocatedExecutors
+const modules = import.meta.glob<NodeDeclaration>('./**/node.ts', { eager: true, import: 'default' })
+// → nodeSpecs, colocatedDefinitions
 ```
 
-`src/renderer/engine/executors/index.ts` then exposes `builtinExecutors = { ...colocatedExecutors,
-...subflowExecutors }` — the glob plus the one dynamically-instantiated `subflow` instance node
-(which has no `NodeDefinition`, so it isn't glob-discovered). A `models` declaration auto-appends standardized `loading/progress/done/error` outputs
+`src/renderer/engine/tsNodes.ts` gives an engine the executors: those in a `node.ts` at once, the rest
+from `packages/engine-ts` when a graph first needs one. A `models` declaration auto-appends standardized `loading/progress/done/error` outputs
 plus a populated `model` select.
 
 **Adding a built-in node** = drop one folder `registry/<cat>/<id>/node.ts` (+ an optional `.vue` if
@@ -314,7 +317,8 @@ using `component`). Nothing else. CI guard tests enforce the invariants:
 - `node-import-hygiene.test.ts` — no `node.ts` may value-import a store/registry/ExecutionEngine-value (would close the eager-glob load-time cycle; use `import type` or a lazy dynamic import).
 - `registry-integrity.test.ts` — the historically dual-id `counter`/`sample-hold` are each served by the executor whose outputs match their def.
 - `custom-node-components.test.ts` — `nodeTypes`/`CUSTOM_NODE_TYPE_IDS` derive correctly from `component`.
-- `public-exports.test.ts` (+ `tests/contracts/public-exports.ts`) — the governed `@/engine/executors` export surface still resolves.
+- `engine-kit.test.ts` — each built-in's executor is in its `node.ts` or in `packages/engine-ts`, not both and not neither.
+- `public-exports.test.ts` (+ `tests/contracts/public-exports.ts`) — the exports others depend on still resolve.
 
 ---
 

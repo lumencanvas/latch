@@ -6,7 +6,7 @@
  */
 import { defineVectors, type Step } from '../../../../../tests/helpers/vectorScenarios'
 import type { NetEvent } from '../../../../../tests/helpers/vectorFormat'
-import { encodeOSCMessage } from '../shared'
+import { encodeOSCMessage } from '@latch/engine-ts/shared/connectivity/shared'
 
 const BASE = { host: 'localhost', port: 8080, address: '/clasp', deliver: 'latest', connect: true }
 

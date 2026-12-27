@@ -1,6 +1,6 @@
 //! The debug nodes that run without a screen: `monitorExecutor`, `oscilloscopeExecutor`,
 //! `equalizerExecutor`, `graphExecutor` and `consoleExecutor` in
-//! src/renderer/engine/executors/debug.ts. Their views draw from these outputs; Console prints
+//! packages/engine-ts/src/executors/debug.ts. Their views draw from these outputs; Console prints
 //! through the host.
 
 use latch_core::net::Net;
@@ -102,7 +102,7 @@ fn audio_like(audio: &Value) -> Option<Option<&str>> {
     }
 }
 
-/// `oscilloscope` (engine/executors/debug.ts): a number signal for its view to plot, or an audio
+/// `oscilloscope` (packages/engine-ts/src/executors/debug.ts): a number signal for its view to plot, or an audio
 /// input's waveform, read from an analyser (`Tone.Waveform(256)`) it keeps on that input.
 #[derive(Default)]
 pub struct Oscilloscope {
@@ -133,7 +133,7 @@ impl Node for Oscilloscope {
     }
 }
 
-/// `equalizer` (engine/executors/debug.ts): its audio input's spectrum, for its view's bars, from
+/// `equalizer` (packages/engine-ts/src/executors/debug.ts): its audio input's spectrum, for its view's bars, from
 /// a 1024-bin FFT it keeps on that input.
 #[derive(Default)]
 pub struct Equalizer {

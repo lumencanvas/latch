@@ -1,7 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { triggerExecutor } from '@/engine/executors/input'
-
 import { markRaw } from 'vue'
 import TriggerNode from './TriggerNode.vue'
 
@@ -34,4 +32,4 @@ const definition: NodeDefinition = {
   },
 }
 
-export default defineNode({ definition, executor: triggerExecutor })
+export default defineNode({ definition })

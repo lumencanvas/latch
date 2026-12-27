@@ -666,7 +666,7 @@ impl Node for Printer {
         }
 
         let print_high = high(&print);
-        let print_edge = print_high && !self.last_print_high;
+        let print_edge = ctx.take_press("print") || print_high && !self.last_print_high;
         self.last_print_high = print_high;
         let feed_high = high(&feed);
         let feed_edge = feed_high && !self.last_feed_high;

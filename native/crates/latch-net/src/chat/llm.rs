@@ -1,4 +1,4 @@
-//! LLM (registry/ai/llm/node.ts, its executor in engine/executors/webllm.ts): streams a reply into
+//! LLM (registry/ai/llm/node.ts, its executor in packages/engine-ts/src/executors/webllm.ts): streams a reply into
 //! Text on its engine. A page has all three; natively only your endpoint answers: this GPU loads and
 //! finds no WebGPU, and Chrome's built-in model is unsupported.
 

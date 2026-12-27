@@ -1,4 +1,4 @@
-//! `noise`: src/renderer/engine/executors/noise.ts (registry/math/noise/node.ts)
+//! `noise`: packages/engine-ts/src/nodes/math/noise.ts (registry/math/noise/node.ts)
 
 use latch_core::registry::Ported;
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};

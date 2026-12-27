@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { consoleExecutor, consolePrevValues } from '@/engine/executors'
+import { consoleExecutor, consolePrevValues } from '@latch/engine-ts/executors/debug'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
 
 // console state migrated to defineNodeState; reset its store between cases.

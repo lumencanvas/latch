@@ -2,7 +2,6 @@ import { markRaw } from 'vue'
 import GamepadVisualNode from './GamepadVisualNode.vue'
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { gamepadVisualExecutor } from '@/engine/executors/gamepad'
 
 const definition: NodeDefinition = {
   id: 'gamepad-visual',
@@ -36,4 +35,4 @@ const definition: NodeDefinition = {
   },
 }
 
-export default defineNode({ definition, executor: gamepadVisualExecutor })
+export default defineNode({ definition })

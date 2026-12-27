@@ -10,7 +10,7 @@
 import { unzlibSync } from 'three/examples/jsm/libs/fflate.module.js'
 import builtin from '@fontsource/jetbrains-mono/files/jetbrains-mono-latin-400-normal.woff?inline'
 import { defineVectors, type Step } from '../../../../../tests/helpers/vectorScenarios'
-import { text3DReady } from './node'
+import { text3DReady } from '@latch/engine-ts/nodes/3d/text-3d'
 
 /** The built-in font's file, as the app fetches it. */
 const woff = Uint8Array.from(atob(builtin.slice(builtin.indexOf(',') + 1)), (c) => c.charCodeAt(0))

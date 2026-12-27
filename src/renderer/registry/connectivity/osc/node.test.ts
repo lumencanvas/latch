@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import spec from './node'
-import { encodeOSCMessage, decodeOSCMessage, decodeOSCPacket, disposeConnectivityNode } from '../shared'
+import spec from '@latch/engine-ts/nodes/connectivity/osc'
+import { encodeOSCMessage, decodeOSCMessage, decodeOSCPacket, disposeConnectivityNode } from '@latch/engine-ts/shared/connectivity/shared'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
 import { installFakeNet } from '../../../../../tests/helpers/fakeNet'
 import type { NetEvent } from '../../../../../tests/helpers/vectorFormat'

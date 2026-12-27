@@ -5,7 +5,7 @@ import { makeContext } from '../_helpers/executionContext'
 
 vi.mock('@/services/visual/ThreeRenderer', async () => ({ THREE: await import('three'), getThreeRenderer: () => ({}), peekThreeRenderer: () => null }))
 
-import particles, { particleRigs } from '@/registry/3d/particles-3d/node'
+import particles, { particleRigs } from '@latch/engine-ts/nodes/3d/particles-3d'
 import { quarks } from '@/services/visual/quarks'
 import { TRIGGER } from '@/engine/trigger'
 import { resetNodeState } from '../../helpers/testNode'

@@ -20,9 +20,9 @@ vi.mock('@/services/visual/ThreeShaderRenderer', async (importOriginal) => {
   return { ...actual, getThreeShaderRenderer: () => r, peekThreeShaderRenderer: () => r }
 })
 
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/visual/feedback'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
-import { disposeAllVisualNodes, shaderCacheKeyOwned } from '../shared'
+import { disposeAllVisualNodes, shaderCacheKeyOwned } from '@latch/engine-ts/shared/visual/shared'
 
 function canvas(w = 200, h = 100) {
   const c = document.createElement('canvas')

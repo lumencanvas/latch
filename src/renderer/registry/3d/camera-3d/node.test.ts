@@ -1,13 +1,13 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 
 const h = vi.hoisted(() => ({ poses: [] as unknown[], resets: 0 }))
-vi.mock('@/services/audio/listener', () => ({
+vi.mock('@latch/engine-ts/services/audio/listener', () => ({
   setListenerPose: (p: unknown, t: unknown) => h.poses.push([p, t]),
   resetListener: () => { h.resets++ },
 }))
 vi.mock('@/services/visual/ThreeRenderer', () => ({ getThreeRenderer: () => ({ getOrCreateCamera: () => ({}) }) }))
 
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/3d/camera-3d'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
 
 // It mocks the 3D renderer, so its runs aren't the app's: the vector grid's are what the native

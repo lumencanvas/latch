@@ -1,4 +1,4 @@
-//! `src/renderer/engine/executors/rag.ts`: Retrieve and Vector Memory.
+//! `packages/engine-ts/src/executors/rag.ts`: Retrieve and Vector Memory.
 
 use super::vector_store::{VectorStore, cosine_similarity};
 use latch_core::registry::Ported;

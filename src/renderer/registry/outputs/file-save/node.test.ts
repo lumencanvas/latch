@@ -9,7 +9,7 @@ vi.mock('browser-fs-access', () => ({
   },
 }))
 
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/outputs/file-save'
 import { __resetFileAccessForTest } from '@/services/files/fileAccess'
 import { setSaveFile } from '@/services/capture/recorder'
 import { __setFlowsForTest } from '@/services/flowOfNode'

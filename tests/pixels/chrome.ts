@@ -30,7 +30,7 @@ import { SHADER_PRESETS, getPresetById, injectUniformDeclarations } from '@/serv
 import { FX_PRESETS } from '@/services/visual/fx'
 import { fxUniformValues, glslUniformDefs } from '@/services/visual/fxUniforms'
 import { getThreeShaderRenderer } from '@/services/visual/ThreeShaderRenderer'
-import shaderSpec from '@/registry/visual/shader/node'
+import shaderSpec from '@latch/engine-ts/nodes/visual/shader'
 import { createExecutionContext, type ExecutionContextData } from '@/engine/context'
 import {
   BLEND_FRAGMENT_THREE,
@@ -40,13 +40,13 @@ import {
   TRANSFORM_FRAGMENT_THREE,
   compiledShaderMaterials,
   compileFxMaterial,
-} from '@/registry/visual/shared'
+} from '@latch/engine-ts/shared/visual/shared'
 import type { ThreeShaderUniform } from '@/services/visual/ThreeShaderRenderer'
 import type { UniformDefinition } from '@/services/visual/ShaderPresets'
-import { PICK, PICK_UNIFORMS } from '@/registry/visual/pixel-at/node'
-import { DOWNSAMPLE } from '@/registry/visual/analyze-image/node'
-import { FRAGMENT as CORNER_PIN, UNIFORMS as CORNER_PIN_UNIFORMS } from '@/registry/projection/corner-pin/node'
-import { FRAGMENT as MESH_WARP, UNIFORMS as MESH_WARP_UNIFORMS } from '@/registry/projection/mesh-warp/node'
+import { PICK, PICK_UNIFORMS } from '@latch/engine-ts/nodes/visual/pixel-at'
+import { DOWNSAMPLE } from '@latch/engine-ts/nodes/visual/analyze-image'
+import { FRAGMENT as CORNER_PIN, UNIFORMS as CORNER_PIN_UNIFORMS } from '@latch/engine-ts/nodes/projection/corner-pin'
+import { FRAGMENT as MESH_WARP, UNIFORMS as MESH_WARP_UNIFORMS } from '@latch/engine-ts/nodes/projection/mesh-warp'
 import { invert3, resampleGrid, squareToQuad, type Pt } from '@/services/output/warp'
 
 /** Not square and not a multiple of 64 wide, so a transposed or row-padded read shows. */

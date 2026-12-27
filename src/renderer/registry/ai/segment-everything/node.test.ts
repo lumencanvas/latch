@@ -12,8 +12,8 @@ const { ai, renderer } = vi.hoisted(() => ({
 vi.mock('@/services/ai/AIInference', () => ({ aiInference: ai }))
 vi.mock('@/services/visual/ThreeShaderRenderer', () => ({ getThreeShaderRenderer: () => renderer }))
 
-import spec, { segmentEverythingExecutor, segmentList, segmentPixels, segmentColor, everythingStates, fingerprint, type SegmentResult } from './node'
-import { pendingOperations, setCached } from '../shared'
+import spec, { segmentEverythingExecutor, segmentList, segmentPixels, segmentColor, everythingStates, fingerprint, type SegmentResult } from '@latch/engine-ts/nodes/ai/segment-everything'
+import { pendingOperations, setCached } from '@latch/engine-ts/shared/ai/shared'
 import { modelNeeds } from '@/services/ai/modelNeeds'
 import { makeContext } from '../../../../../tests/unit/_helpers/executionContext'
 

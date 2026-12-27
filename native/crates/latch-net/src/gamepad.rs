@@ -1,4 +1,4 @@
-//! Gamepad and Visual Gamepad (`src/renderer/engine/executors/gamepad.ts`), on the unified
+//! Gamepad and Visual Gamepad (`packages/engine-ts/src/executors/gamepad.ts`), on the unified
 //! ControllerState (`src/renderer/services/input/controllerState.ts`): named buttons 0..1, sticks
 //! -1..1.
 //!

@@ -1,6 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { delayExecutor } from '@/engine/executors/timing'
 
 const definition: NodeDefinition = {
   id: 'delay',
@@ -29,4 +28,4 @@ const definition: NodeDefinition = {
   },
 }
 
-export default defineNode({ definition, executor: delayExecutor })
+export default defineNode({ definition })

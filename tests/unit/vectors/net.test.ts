@@ -20,6 +20,7 @@
 import { afterAll, beforeAll, describe, it, vi } from 'vitest'
 import { BleAdapter } from '@/services/connections/adapters/BleAdapter'
 import type { NodeSpec } from '@/engine/defineNode'
+import { nodeModules } from '../../helpers/nodeModules'
 import { runNode, freshNodeState, betweenCoreFrames, landCore, onCore, recordedLanding, settleCore, stopNodes, watchActions, type Readings } from '../../helpers/testNode'
 import { collectedLifecycles } from '@/engine/nodeState'
 import { type FakeNet, installFakeNet, settle } from '../../helpers/fakeNet'
@@ -35,12 +36,12 @@ import { __resetStoreForTest } from '@/services/data/store'
 import { __resetDecksForTest } from '@/services/hardware/streamDeck'
 import type { VectorRecorder } from '../../helpers/vectorRecorder'
 import { setSaveFile } from '@/services/capture/recorder'
-import { __clearSongCacheForTest } from '@/registry/connectivity/midi-file-player/node'
+import { __clearSongCacheForTest } from '@latch/engine-ts/nodes/connectivity/midi-file-player'
 import { __resetFileAccessForTest } from '@/services/files/fileAccess'
 import { resetMotion } from '@/services/input/motion'
 import type { NodeVectors } from '../../helpers/vectorScenarios'
 // Loaded up front, as in grid.test.ts: the first story would record the module's own draws.
-import '@/engine/executors/clasp'
+import '@latch/engine-ts/executors/clasp'
 import 'conduyt-js'
 import 'conduyt-js/transports/web-serial'
 import 'conduyt-js/modules/servo'
@@ -49,14 +50,14 @@ import 'conduyt-js/modules/encoder'
 import 'conduyt-js/modules/dht'
 import 'conduyt-js/modules/oled'
 import 'conduyt-js/modules/stepper'
-import boardSpec from '@/registry/conduyt/conduyt-board/node'
+import boardSpec from '@latch/engine-ts/nodes/conduyt/conduyt-board'
 import { installFakeCanvas } from '../../helpers/fakeCanvas'
 import { installFakeVideo, setCameraClock } from '../../helpers/fakeCamera'
 import { installFakeImage } from '../../helpers/fakeImage'
 import { Objects3d } from '../../helpers/grid3d'
 import { installBlobBytes } from '../../helpers/fakeBlob'
 import { __resetEngineForTest, __setCoreFetchForTest } from '@/services/media/ffmpeg'
-import { __resetFfmpegRunsForTest } from '@/registry/ffmpeg/shared'
+import { __resetFfmpegRunsForTest } from '@latch/engine-ts/shared/ffmpeg/shared'
 
 const net = vi.hoisted(() => ({ store: undefined as unknown }))
 vi.mock('@/stores/connections', () => ({ useConnectionsStore: () => net.store }))
@@ -328,7 +329,6 @@ const VECTORS: Record<string, NodeVectors> = Object.fromEntries(
     ([file, m]) => [file.split('/').at(-2) ?? '', m.default],
   ),
 )
-const mods = import.meta.glob<{ default: NodeSpec }>('/src/renderer/registry/**/node.ts')
 
 /** A story whose node keeps a port across frames (a CONDUYT board, DMX Out's interface): its
  *  promises settle fully around frames, and it runs in a flow, for the node's resource key. */
@@ -490,12 +490,12 @@ describe.skipIf(!recorder)('network stories', () => {
   })
   // Downloads: the fake's, which logs each file.
   setSaveFile((blob, name) => fake.saveFile(blob, name))
-  const ids = Object.keys(mods)
-    .map((file) => ({ file, id: file.split('/').at(-2) ?? '' }))
+  const ids = Object.keys(nodeModules)
+    .map((id) => ({ id }))
     .filter(({ id }) => VECTORS[id]?.net?.length && recorder?.wants(id))
   let epoch = 1_800_000_000_000
 
-  it.each(ids)('$id', async ({ file, id }) => {
+  it.each(ids)('$id', async ({ id }) => {
     vi.stubGlobal('fetch', fake.fetch)
     // A glTF's textures (three's ImageBitmapLoader): decoded between frames, logged.
     vi.stubGlobal('createImageBitmap', fake.bitmaps.create)
@@ -511,16 +511,15 @@ describe.skipIf(!recorder)('network stories', () => {
     // A browser's, which happy-dom lacks: a 3D node given a story's texture tests `instanceof
     // WebGLTexture` before the canvas it reads the texture into (as the grid stubs it).
     vi.stubGlobal('WebGLTexture', class WebGLTexture {})
-    const spec = onCore((await mods[file]()).default)
+    const spec = onCore(await nodeModules[id]())
     const stories = VECTORS[id].net ?? []
     // The nodes the stories run first (`before`), by type.
     const befores = new Map<string, NodeSpec>()
     for (const step of stories.flat()) {
       const other = step.before?.node
       if (other && !befores.has(other)) {
-        const at = Object.keys(mods).find((f) => f.split('/').at(-2) === other)
-        if (!at) throw new Error(`${id}: no node ${other} to run before it`)
-        befores.set(other, onCore((await mods[at]()).default))
+        if (!nodeModules[other]) throw new Error(`${id}: no node ${other} to run before it`)
+        befores.set(other, onCore(await nodeModules[other]()))
       }
     }
     // Whether the last story put its node in a flow of its own (`{ flow }`), to take it out.
@@ -553,11 +552,11 @@ describe.skipIf(!recorder)('network stories', () => {
       const audio = AUDIO_NODES.has(id)
       bellows.current = audio ? await import(/* @vite-ignore */ `/node_modules/bellowsjs/dist/bellows.js?story=${++bellows.cases}`) : bellows.loaded
       // A voice node's story starts on a fresh page too: the pronouncing dictionary not loaded yet.
-      if (VOICE_NODES.has(id)) (await import('@/registry/audio/bellows-singer/singerManager')).__resetSingersForTest()
+      if (VOICE_NODES.has(id)) (await import('@latch/engine-ts/nodes/audio/bellows-singer/singerManager')).__resetSingersForTest()
       // Bellows SoundFont's fonts are the page's (kept across Stop), so each story's start without.
-      if (id === 'bellows-soundfont') (await import('@/registry/audio/bellows-soundfont/soundfontManager')).__resetSoundfontsForTest()
-      if (id === 'bellows-granular') (await import('@/registry/audio/bellows-granular/granularManager')).__resetGranularForTest()
-      if (id === 'sfz-instrument') (await import('@/registry/audio/sfz-instrument/sfzManager')).__resetSfzForTest()
+      if (id === 'bellows-soundfont') (await import('@latch/engine-ts/nodes/audio/bellows-soundfont/soundfontManager')).__resetSoundfontsForTest()
+      if (id === 'bellows-granular') (await import('@latch/engine-ts/nodes/audio/bellows-granular/granularManager')).__resetGranularForTest()
+      if (id === 'sfz-instrument') (await import('@latch/engine-ts/nodes/audio/sfz-instrument/sfzManager')).__resetSfzForTest()
       // Web MIDI is the fake's, a fresh page's access each story.
       __setMidiAccessForTest(() => fake.requestMidi() as never)
       fake.midiOn()

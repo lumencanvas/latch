@@ -1,6 +1,6 @@
 /** Files the page's own readers make 3D objects of: models by three.js' loaders, splat scans by Spark, characters by three-vrm. */
 import type * as THREE from 'three'
-import { disposeGLTFGroup } from '@/registry/3d/shared'
+import { disposeGLTFGroup } from '@/services/visual/disposeModel'
 import { loadAvatarFile } from '@/registry/characters/avatar/load'
 import { statusLine } from '@/registry/characters/avatar/logic'
 import { loadModelFile, loadSplatFile, type SceneFile } from '@/services/visual/sceneFiles'

@@ -4,7 +4,7 @@ import type { ExecutionContext } from '@/engine/ExecutionEngine'
 const detectPose = vi.hoisted(() => vi.fn(async () => ({ landmarks: [], worldLandmarks: [], segmentationMasks: [] })))
 vi.mock('@/services/ai/MediaPipeService', () => ({ mediaPipeService: { detectPose, isLoading: () => false } }))
 
-import { mediapipePoseExecutor, poseNodeStates } from './node'
+import { mediapipePoseExecutor, poseNodeStates } from '@latch/engine-ts/nodes/ai/mediapipe-pose'
 
 const video = { currentTime: 0, readyState: 4, videoWidth: 640 }
 const run = (time: number, maxPeople: number) =>

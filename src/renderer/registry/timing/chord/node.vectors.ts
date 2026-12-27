@@ -4,7 +4,7 @@
  * and types the app's guard lets through to fail in bellows.
  */
 import { defineVectors, steps } from '../../../../../tests/helpers/vectorScenarios'
-import { __loadTheoryForTest } from '@/services/audio/bellowsTheory'
+import { __loadTheoryForTest } from '@latch/engine-ts/services/audio/bellowsTheory'
 
 const TYPES = [
   'maj', 'min', '7', 'maj7', 'm7', 'dim', 'aug', 'sus2', 'sus4', 'dim7', 'm7b5', 'mMaj7', '6', 'm6', 'add9', 'maj9', 'm9', '9',

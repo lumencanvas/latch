@@ -15,14 +15,14 @@
  *   changing values, once with defaults and once per option of each select control.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import type { NodeSpec } from '@/engine/defineNode'
+import { nodeModules } from '../../helpers/nodeModules'
 import type { NodeDefinition } from '@/stores/nodes'
 import { runNode, freshNodeState, onCore, settleCore, type RunNodeOptions } from '../../helpers/testNode'
 import { type FakeNet, installFakeNet, settle } from '../../helpers/fakeNet'
 import { landWorkletModules } from '../../helpers/fakeAudio'
 import { clearAllOverrides } from '@/engine/overrides'
 import { __resetStoreForTest } from '@/services/data/store'
-import { __clearSongCacheForTest } from '@/registry/connectivity/midi-file-player/node'
+import { __clearSongCacheForTest } from '@latch/engine-ts/nodes/connectivity/midi-file-player'
 import { __resetFileAccessForTest } from '@/services/files/fileAccess'
 import { setSaveFile } from '@/services/capture/recorder'
 import type { NodeVectors, Step } from '../../helpers/vectorScenarios'
@@ -35,10 +35,10 @@ import { installFakeImage } from '../../helpers/fakeImage'
 import { Objects3d } from '../../helpers/grid3d'
 // Loaded up front: a lazily imported module draws random numbers and reads the clocks as it
 // evaluates, and the first case to load it would record those as the node's.
-import '@/engine/executors/clasp'
+import '@latch/engine-ts/executors/clasp'
 import { installBlobBytes } from '../../helpers/fakeBlob'
 import { __resetEngineForTest, __setCoreFetchForTest } from '@/services/media/ffmpeg'
-import { __resetFfmpegRunsForTest } from '@/registry/ffmpeg/shared'
+import { __resetFfmpegRunsForTest } from '@latch/engine-ts/shared/ffmpeg/shared'
 
 // The connections panel, empty: a node looking up a connection finds none (with no store at all it
 // throws, and the console line it logs reads the clock).
@@ -463,14 +463,12 @@ function gridCases(def: NodeDefinition): Frame[][] {
   return cases
 }
 
-const mods = import.meta.glob<{ default: NodeSpec }>('/src/renderer/registry/**/node.ts')
 
 // Always runs: a misspelled node, input or control id in a node.vectors.ts would run nothing (an
 // unknown input is never read, an unknown control is never looked at) and pass. Private keys
 // (`_expandError`, `_dynamicOutputs`) are the engine's and aren't declared.
 describe('vector grid tables', () => {
   it('name real nodes, inputs and controls', async () => {
-    const byId = new Map(Object.keys(mods).map((file) => [file.split('/').at(-2) ?? '', file]))
     const problems: string[] = []
     // Wired on purpose though undeclared (a file can wire any port id): template's built-in
     // {{time}} and {{frame}} win over inputs of those names; Graph's points past the first, ports
@@ -504,12 +502,12 @@ describe('vector grid tables', () => {
       id !== 'shader' ? [] : [...presetUniforms, ...(typeof f.controls?.code === 'string' ? parseUniformsFromCode(f.controls.code).map((u) => u.name) : [])]
     const tables: Array<[string, Step[]]> = Object.entries(VECTORS).map(([id, v]) => [id, [...(v.extra ?? []), ...(v.sequences ?? []).flat(), ...(v.net ?? []).flat()]])
     for (const [id, frames] of tables) {
-      const file = byId.get(id)
-      if (!file) {
+      const load = nodeModules[id]
+      if (!load) {
         problems.push(`${id}: no such node`)
         continue
       }
-      const def = (await mods[file]()).default.definition
+      const def = (await load()).definition
       const inputs = new Set((def.inputs ?? []).map((p) => p.id))
       const controls = new Set((def.controls ?? []).map((c) => c.id))
       for (const f of frames) {
@@ -603,12 +601,12 @@ describe.skipIf(!recorder)('vector grid', () => {
     for (let i = 0; i < 3; i++) await new Promise((r) => setImmediate(r))
     fake.reset()
   }
-  const ids = Object.keys(mods)
-    .map((file) => ({ file, id: file.split('/').at(-2) ?? '' }))
+  const ids = Object.keys(nodeModules)
+    .map((id) => ({ id }))
     .filter(({ id }) => recorder?.wants(id))
 
-  it.each(ids)('$id', async ({ file, id }) => {
-    const loaded = onCore((await mods[file]()).default)
+  it.each(ids)('$id', async ({ id }) => {
+    const loaded = onCore(await nodeModules[id]())
     // A node on a worklet of LATCH's own makes it after its first call: settled within the frame,
     // as the native port makes it then.
     const spec = WORKLET_NODES.has(id) || MODEL_NODES.has(id) ? { ...loaded, executor: async (ctx: Parameters<typeof loaded.executor>[0]) => {

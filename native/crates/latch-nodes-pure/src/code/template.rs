@@ -1,4 +1,4 @@
-//! `template`: `templateExecutor` in src/renderer/engine/executors/code.ts
+//! `template`: `templateExecutor` in packages/engine-ts/src/executors/code.ts
 
 use latch_core::registry::Ported;
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};

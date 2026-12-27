@@ -1,6 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { mqttExecutor } from '@/engine/executors/mqtt'
 import { DELIVER_CONTROL, INBOX_OUTPUTS } from '@/engine/inbox'
 
 const definition: NodeDefinition = {
@@ -60,4 +59,4 @@ const definition: NodeDefinition = {
   },
 }
 
-export default defineNode({ definition, executor: mqttExecutor })
+export default defineNode({ definition })

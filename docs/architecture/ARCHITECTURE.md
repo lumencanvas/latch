@@ -26,30 +26,33 @@ Key libraries: Vue Flow (node editor), Pinia (state), Three.js (3D/shaders), Ton
 
 ```
 src/renderer/
-├── registry/            # Node DEFINITIONS (ports/controls/metadata) + the auto-discovery glob
-│   ├── <category>/<id>/node.ts   # a co-located node: defineNode({ definition, executor, … })
+├── registry/            # Node DECLARATIONS (ports/controls/metadata) + the auto-discovery glob
+│   ├── <category>/<id>/node.ts   # defineNode({ definition, actions, migrate, … }); a new node's executor too
 │   ├── <category>/<id>/XNode.vue  # optional bespoke SFC (component escape hatch)
 │   ├── nodeRegistry.ts   # import.meta.glob('./**/node.ts', { eager, import:'default' }) → the registry
 │   ├── allNodes.ts       # legacy category barrels (now all empty) ++ colocatedDefinitions
 │   ├── components.ts      # derives Vue Flow nodeTypes + CUSTOM_NODE_TYPE_IDS from `component`
 │   ├── nodeTypeIds.ts     # leaf that breaks the flows→components→registry cycle (see below)
 │   └── types.ts
-├── engine/              # Node BEHAVIOR + the execution engine
+├── engine/              # What runs a flow
 │   ├── ExecutionEngine.ts # the per-frame rAF graph executor (topo sort, coercion, lifecycle drain)
+│   ├── hybrid/            # the same engine with the Rust core running the frame, and its hosts
+│   ├── engines.ts         # the engines a page can choose from
+│   ├── tsNodes.ts         # gives an engine the built-ins' TypeScript executors, fetched when needed
 │   ├── defineNode.ts      # the NodeSpec contract + `models` derivation
 │   ├── nodeState.ts       # defineNodeState / defineLifecycle (self-registering cleanup)
+│   ├── nodePresses.ts     # a node's buttons, for whichever engine runs it
 │   ├── trigger.ts         # canonical TRIGGER value + rising-edge helper
-│   ├── connection.ts
-│   └── executors/         # index.ts (barrel + builtin assembly), components.ts (nodeTypes), clasp/
-│   │                      # (store-coupled shared module), visual.ts/ai.ts (re-export shims), + standalone
-│   │                      # files (websocket/mqtt/http/subflow/opencv…). Category behavior now lives in
-│   │                      # registry/<cat>/shared.ts + each node.ts (Workstream B).
+│   └── connection.ts
 ├── services/            # audio · visual · ai · connections · clasp · ble · emulation · messaging
 │   │                      # security · input · assets · worker · database.ts · fileFormat.ts
 ├── stores/              # Pinia: flows · nodes · runtime · ui · history · connections · assets · node-explorer
 ├── components/          # Vue UI: nodes/BaseNode.vue, controls/NodeView.vue, editor, layout, panels
 ├── composables/         # useExecutionEngine (wires executors + lifecycles into the engine), …
 ├── views/  router/  assets/  utils/  data/
+
+packages/engine-ts/      # The built-ins' executors in TypeScript: nodes/<category>/<id>.ts
+native/                  # The Rust core, its nodes, and the desktop player's hosts
 ```
 
 **The acyclic rule (the spine of the design):** the **engine never imports the registry, stores, or
@@ -59,11 +62,12 @@ keeps the dependency graph acyclic and HMR fan-out bounded. The one place this t
 the eager glob + Vue components — handled by the `nodeTypeIds` leaf (below) and enforced by the
 `node-import-hygiene` guard test.
 
-Concern separation: **definition** (`registry/`) is deliberately co-located with **behavior** — since
-Workstream B, each `node.ts` *defines* its executor inline via `defineNode(...)`, with any state/helpers
-shared across a category in `registry/<cat>/shared.ts` (locality of behavior for node authoring) — while the
-**engine** that runs them stays a separate, injected layer. (The `clasp` category is the one documented
-exception: its store-coupled executors stay in `engine/executors/clasp/` and its node.ts lazy-import them.)
+**Declaration and behaviour are apart.** What the editor, the files and the panels need of a node is
+its declaration, in the app. What it does is written twice: in Rust (`native/`), which is what runs,
+and in TypeScript (`packages/engine-ts`), which the app fetches only when it has to run one: on the
+TypeScript engine, for a type set to run in TypeScript, or when the core couldn't load. The vectors the
+TypeScript tests record keep the two the same. A new node, and any custom one, has its executor in its
+`node.ts` and runs in the page beside the Rust ones.
 
 ---
 
@@ -74,16 +78,17 @@ registration list.
 
 ```ts
 // registry/nodeRegistry.ts
-const modules = import.meta.glob<NodeSpec>('./**/node.ts', { eager: true, import: 'default' })
+const modules = import.meta.glob<NodeDeclaration>('./**/node.ts', { eager: true, import: 'default' })
 // Fails LOUDLY at import (CI-caught) on a missing default export or a duplicate id.
-export const nodeSpecs, colocatedNodeIds, colocatedDefinitions, colocatedExecutors
+export const nodeSpecs, colocatedNodeIds, colocatedDefinitions
 ```
 
 - **`allNodes.ts`** merges the (now-empty) legacy category barrels with `colocatedDefinitions`
   (dedup: co-located wins) → the flat definition list the palette/stores read.
-- **`engine/executors/index.ts`** exposes `builtinExecutors = { ...colocatedExecutors,
-  ...subflowExecutors }` — the glob plus the ONE dynamically-instantiated `subflow` instance node
-  (no `NodeDefinition`, so not glob-discovered).
+- **`engine/tsNodes.ts`** (`provideBuiltins`) registers the executors that are in a `node.ts`, and tells
+  the engine where the rest are: `packages/engine-ts`, a chunk of its own, imported the first time a
+  graph needs one of its nodes. The frame waits for it. If it can't be fetched, those nodes say so and
+  the next Play tries again.
 - **`registry/components.ts`** derives the Vue Flow `nodeTypes` map and the `CUSTOM_NODE_TYPE_IDS`
   set from the definitions that carry a `component`.
 

@@ -18,7 +18,7 @@ vi.mock('@/services/media/ffmpeg', async (orig) => ({
 }))
 
 import { zipSync } from 'fflate'
-import spec, { sequenceArgs, sequenceFiles } from './node'
+import spec, { sequenceArgs, sequenceFiles } from '@latch/engine-ts/nodes/ffmpeg/ffmpeg-frames-to-video'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
 import { __setFlowsForTest } from '@/services/flowOfNode'
 

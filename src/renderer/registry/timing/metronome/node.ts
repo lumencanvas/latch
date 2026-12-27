@@ -1,6 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { metronomeExecutor } from '@/engine/executors/timing'
 
 const definition: NodeDefinition = {
   id: 'metronome',
@@ -47,4 +46,4 @@ const definition: NodeDefinition = {
   },
 }
 
-export default defineNode({ definition, executor: metronomeExecutor })
+export default defineNode({ definition })

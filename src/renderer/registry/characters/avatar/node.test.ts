@@ -30,7 +30,7 @@ vi.mock('@/services/assets/AssetStorage', () => ({
   assetStorageManager: { getAssetUrl: vi.fn(async () => h.assetUrl) },
 }))
 
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/characters/avatar'
 import { licenceLine, namesToHide, statusLine, vrmInfo } from './logic'
 import { avatarOf, liveAvatarCount } from '@/services/visual/avatars'
 import { collectedLifecycles } from '@/engine/nodeState'

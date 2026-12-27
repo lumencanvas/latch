@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { landmarkSets, noteName } from '@/registry/visual/tracking-overlay/node'
+import { landmarkSets, noteName } from '@latch/engine-ts/nodes/visual/tracking-overlay'
 
 const pts = (n: number) => Array.from({ length: n }, (_, i) => ({ x: i / n, y: 0.5, z: 0 }))
 

@@ -15,9 +15,9 @@ vi.mock('@/services/visual/ThreeShaderRenderer', async (importOriginal) => {
   return { ...actual, getThreeShaderRenderer: () => r }
 })
 
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/visual/blend'
 import { runNode } from '../../../../../tests/helpers/testNode'
-import { BLEND_FRAGMENT_THREE } from '../shared'
+import { BLEND_FRAGMENT_THREE } from '@latch/engine-ts/shared/visual/shared'
 
 const canvas = () => Object.assign(document.createElement('canvas'), { width: 32, height: 16 })
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { HOLD_SECONDS, PeopleTracker } from './people'
+import { HOLD_SECONDS, PeopleTracker } from '@latch/engine-ts/nodes/ai/mediapipe-pose/people'
 
 /** A body whose torso is centred on x, 0.2 tall. */
 const body = (x: number, y = 0.5) =>

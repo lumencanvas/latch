@@ -1,7 +1,10 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { getPresetById, generateControlsFromUniforms, generateModulationInputs } from '@/services/visual/ShaderPresets'
-import { makeImageFxExecutor } from '../../visual/shared'
+import {
+  getPresetById,
+  generateControlsFromUniforms,
+  generateModulationInputs,
+} from '@/services/visual/ShaderPresets'
 
 const preset = getPresetById('edge-blend')!
 
@@ -31,6 +34,4 @@ const definition: NodeDefinition = {
   },
 }
 
-const executor = makeImageFxExecutor('edge-blend')
-
-export default defineNode({ definition, executor })
+export default defineNode({ definition })

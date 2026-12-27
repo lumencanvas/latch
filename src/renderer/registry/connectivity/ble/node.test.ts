@@ -1,6 +1,6 @@
 /** The all-in-one BLE node against a stand-in Web Bluetooth device. */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/connectivity/ble'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
 
 // Its Web Bluetooth is a mock of its own, not the scripted network: the stories in

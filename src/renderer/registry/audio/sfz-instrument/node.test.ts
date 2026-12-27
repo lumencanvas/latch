@@ -21,9 +21,9 @@ vi.mock('@/registry/audio/bellows-instrument/bellowsManager', () => {
   }
 })
 
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/audio/sfz-instrument'
 import { addFolder, setPickedFolder } from '@/services/files/pickedFolders'
-import { joinPath } from './sfzManager'
+import { joinPath } from '@latch/engine-ts/nodes/audio/sfz-instrument/sfzManager'
 import { collectedLifecycles } from '@/engine/nodeState'
 import { runFrames } from '../../../../../tests/helpers/testNode'
 

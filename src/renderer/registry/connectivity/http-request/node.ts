@@ -1,6 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { httpExecutor } from '@/engine/executors/http'
 
 const definition: NodeDefinition = {
   id: 'http-request',
@@ -76,4 +75,4 @@ const definition: NodeDefinition = {
   },
 }
 
-export default defineNode({ definition, executor: httpExecutor })
+export default defineNode({ definition })

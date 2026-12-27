@@ -4,7 +4,7 @@ const release = vi.fn()
 const hold = vi.fn(() => release)
 vi.mock('@/services/output/wakeLock', () => ({ holdScreenAwake: () => hold() }))
 
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/outputs/main-output'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
 
 // Its wake lock is a mock of its own, not the scripted network: the stories in node.vectors.ts are

@@ -6,7 +6,7 @@ vi.mock('conduyt-js/modules/stepper', async () => {
   return { ConduytStepper: fakeModule('step', h.log) }
 })
 
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/conduyt/conduyt-stepper'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
 import { fakeBoard } from '../../../../../tests/helpers/fakeConduytBoard'
 

@@ -4,7 +4,7 @@
  * of this host's own.
  */
 import { holdBreak, type Port } from '@/registry/outputs/dmx-out/interface'
-import type { WebSerial } from '@/registry/connectivity/shared'
+import type { WebSerial } from '@/services/hardware/webSerial'
 import { holdEngineAwake } from '@/services/engineAwake'
 import { isKioskRunning } from '@/services/kiosk'
 import { Tickets } from './tickets'

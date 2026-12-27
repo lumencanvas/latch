@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, watch, onMounted } from 'vue'
-import { EASINGS } from '@/engine/executors/easing'
+import { EASINGS } from '@/utils/easings'
 
 const props = defineProps<{ data: Record<string, unknown> }>()
 const canvas = ref<HTMLCanvasElement | null>(null)

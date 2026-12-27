@@ -1,11 +1,14 @@
 import { makeFxNode } from '../bellows-fx/makeFxNode'
 
+/** The bellows effects it offers, the default first. */
+export const effects = ['filter']
+
 export default makeFxNode({
   id: 'bellows-filter',
   name: 'Bellows Filter',
   description: "Studio filter from bellowsjs: low/high/band-pass, notch, shelves and a Moog-style ladder, 12 or 24 dB",
   icon: 'filter',
-  effects: ['filter'],
+  effects,
   modInputs: ['cutoff', 'resonance'],
   info: {
     overview:

@@ -3,7 +3,7 @@
  * the person, run by ticket. A picture goes from the page to the worker as it is; the nodes only
  * name it.
  */
-import { convertToImageData } from '@/registry/ai/shared'
+import { convertToImageData } from '@/services/visual/imageData'
 import { aiInference as ai } from '@/services/ai/AIInference'
 import { clearModelNeed, reportModelNeed } from '@/services/ai/modelNeeds'
 import { Tickets } from './tickets'

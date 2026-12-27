@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import * as THREE from 'three'
 import { ARKIT_COMPOSITES } from '@hackbuild/rig/expressions'
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/characters/avatar-face'
 import { FACE_PRESETS, FaceSolver, ease, mirrorShapes } from './logic'
 import { unregisterAvatar, type AvatarHandle } from '@/services/visual/avatars'
 import { collectedLifecycles } from '@/engine/nodeState'

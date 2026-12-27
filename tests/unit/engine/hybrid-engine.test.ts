@@ -5,7 +5,7 @@
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
-import { builtinExecutors } from '@/engine/executors'
+import { builtinExecutors } from '../../helpers/builtins'
 import { HybridEngine, runInTypeScript, rustCoreChosen } from '@/engine/hybrid'
 import { coreTypes, engineInUse } from '@/engine/hybrid/status'
 import type { CoreModule } from '@/engine/hybrid/core'

@@ -1,4 +1,4 @@
-//! `is-empty`: src/renderer/engine/executors/utility.ts (isEmptyExecutor)
+//! `is-empty`: packages/engine-ts/src/executors/utility.ts (isEmptyExecutor)
 
 use latch_core::registry::Ported;
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};

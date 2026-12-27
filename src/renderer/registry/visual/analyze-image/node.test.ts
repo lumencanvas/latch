@@ -5,10 +5,10 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 ;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
 
 const { probe } = vi.hoisted(() => ({ probe: vi.fn() }))
-vi.mock('../probe', () => ({ probeTexture: probe }))
+vi.mock('@latch/engine-ts/shared/visual/probe', () => ({ probeTexture: probe }))
 
-import spec from './node'
-import { analyzePixels } from './logic'
+import spec from '@latch/engine-ts/nodes/visual/analyze-image'
+import { analyzePixels } from '@latch/engine-ts/nodes/visual/analyze-image/logic'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
 
 beforeEach(() => {

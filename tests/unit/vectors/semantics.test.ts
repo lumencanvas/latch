@@ -10,8 +10,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createExecutionContext } from '@/engine/ExecutionEngine'
 import { isHigh } from '@/engine/trigger'
-import { functionExecutor } from '@/engine/executors/code'
-import { toStr } from '@/registry/string/strHelpers'
+import { functionExecutor } from '@latch/engine-ts/executors/code'
+import { toStr } from '@latch/engine-ts/shared/string/strHelpers'
 import { encodeValue, VECTOR_FORMAT, wellFormed } from '../../helpers/vectorRecorder'
 
 const dir = process.env.LATCH_VECTORS

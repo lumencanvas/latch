@@ -17,9 +17,9 @@ const h = vi.hoisted(() => {
   return { deck, calls, listeners, probe: null as Uint8Array | null }
 })
 vi.mock('@elgato-stream-deck/webhid', () => ({ requestStreamDecks: async () => [h.deck], getStreamDecks: async () => [] }))
-vi.mock('../../visual/probe', () => ({ probeTexture: () => ({ data: h.probe, hasSource: true }) }))
+vi.mock('@latch/engine-ts/shared/visual/probe', () => ({ probeTexture: () => ({ data: h.probe, hasSource: true }) }))
 
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/inputs/stream-deck'
 import { __resetDecksForTest } from '@/services/hardware/streamDeck'
 import { __setFlowsForTest } from '@/services/flowOfNode'
 import { collectedLifecycles } from '@/engine/nodeState'

@@ -59,7 +59,7 @@ import {
   claspSubscribeExecutor,
   disposeClaspNode,
   disposeAllClaspConnections,
-} from '@/engine/executors/clasp'
+} from '@latch/engine-ts/executors/clasp'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
@@ -135,16 +135,6 @@ describe('CLASP reconnect bookkeeping', () => {
     const out = await claspConnectionExecutor(ctx('conn-node', { connect: 1 }, CONN))
     expect(clients()).toHaveLength(2)
     expect(out.get('connected')).toBe(true)
-  })
-})
-
-describe('executor barrel does not statically import executors/clasp', () => {
-  it('index.ts re-exports the CLASP helpers from the lightweight facade', async () => {
-    const fs = await import('node:fs')
-    const path = await import('node:path')
-    const src = fs.readFileSync(path.resolve(__dirname, '../../../src/renderer/engine/executors/index.ts'), 'utf8')
-    expect(src).not.toMatch(/from '\.\/clasp'/)
-    expect(src).toMatch(/from '\.\/claspRuntime'/)
   })
 })
 

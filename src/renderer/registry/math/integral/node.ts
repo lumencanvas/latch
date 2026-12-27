@@ -1,6 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { integralExecutor } from '@/engine/executors/signal'
 
 const definition: NodeDefinition = {
   id: 'integral',
@@ -31,4 +30,4 @@ const definition: NodeDefinition = {
   },
 }
 
-export default defineNode({ definition, executor: integralExecutor })
+export default defineNode({ definition })

@@ -1,6 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
 
 const definition: NodeDefinition = {
   id: 'object-values',
@@ -27,20 +26,4 @@ const definition: NodeDefinition = {
   },
 }
 
-const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
-  const obj = ctx.inputs.get('object')
-  const outputs = new Map<string, unknown>()
-
-  if (obj === null || obj === undefined || typeof obj !== 'object' || Array.isArray(obj)) {
-    outputs.set('values', [])
-    outputs.set('count', 0)
-    return outputs
-  }
-
-  const values = Object.values(obj)
-  outputs.set('values', values)
-  outputs.set('count', values.length)
-  return outputs
-}
-
-export default defineNode({ definition, executor })
+export default defineNode({ definition })

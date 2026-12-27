@@ -1,7 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { stepSequencerExecutor } from '@/engine/executors/timing'
-
 import { markRaw } from 'vue'
 import StepSequencerNode from './StepSequencerNode.vue'
 
@@ -47,4 +45,4 @@ const definition: NodeDefinition = {
   },
 }
 
-export default defineNode({ definition, executor: stepSequencerExecutor })
+export default defineNode({ definition })

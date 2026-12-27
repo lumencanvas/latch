@@ -1,4 +1,4 @@
-//! Emulator (`registry/emulation/emulator/node.ts`, `engine/executors/emulation.ts`): drives the
+//! Emulator (`registry/emulation/emulator/node.ts`, `services/emulation/emulators.ts`): drives the
 //! emulator the node's own surface runs ([`Net::emulator`]; the app's is its Vue component's
 //! EmulatorJS loader). Start, Stop and Reset act on their rises; each player's pad is mapped to
 //! the system's inputs (`services/emulation/coreMap.ts`) and only changes are injected; the game's

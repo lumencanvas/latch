@@ -1,4 +1,4 @@
-//! engine/executors/chatEngines.ts: the LLM nodes' engines besides WebLLM. **Your endpoint** is an
+//! packages/engine-ts/src/executors/chatEngines.ts: the LLM nodes' engines besides WebLLM. **Your endpoint** is an
 //! AI Endpoint connection (a server such as Ollama or llama-server, or a hosted API), whose host
 //! holds the key; **Chrome's built-in model** (the Prompt API) is the page's: no native host has one.
 

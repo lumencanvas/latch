@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { AudioBufferServiceImpl } from '@/services/audio/AudioBufferService'
+import { AudioBufferServiceImpl } from '@latch/engine-ts/services/audio/AudioBufferService'
 
 /** Feeds chunks as the capture callback does (its handler needs a real AudioContext). */
 function feed(svc: AudioBufferServiceImpl, chunks: Float32Array[]) {

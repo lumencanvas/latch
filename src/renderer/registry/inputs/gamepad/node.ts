@@ -1,6 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { gamepadExecutor } from '@/engine/executors/gamepad'
 
 const definition: NodeDefinition = {
   id: 'gamepad',
@@ -53,4 +52,4 @@ const definition: NodeDefinition = {
   },
 }
 
-export default defineNode({ definition, executor: gamepadExecutor })
+export default defineNode({ definition })

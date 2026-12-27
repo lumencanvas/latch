@@ -1,8 +1,11 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import type { ExecutionContext } from '@/engine/ExecutionEngine'
-import { getPresetById, generateControlsFromUniforms, generateModulationInputs } from '@/services/visual/ShaderPresets'
-import { GENERATOR_SIZE_CONTROLS, runImageFx } from '../shared'
+import {
+  getPresetById,
+  generateControlsFromUniforms,
+  generateModulationInputs,
+} from '@/services/visual/ShaderPresets'
+import { GENERATOR_SIZE_CONTROLS } from '@/registry/visual/generator'
 
 export const preset = getPresetById('shape-texture')!
 
@@ -33,6 +36,4 @@ const definition: NodeDefinition = {
   },
 }
 
-const executor = (ctx: ExecutionContext) => runImageFx(ctx, preset)
-
-export default defineNode({ definition, executor })
+export default defineNode({ definition })

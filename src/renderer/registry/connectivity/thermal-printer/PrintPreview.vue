@@ -6,7 +6,7 @@ import { Printer, Play } from '@lucide/vue'
 import { useRuntimeStore } from '@/stores/runtime'
 import { useNodesStore } from '@/stores/nodes'
 import { monochrome, type DitherMode } from '@/services/ble/escpos/escpos'
-import { requestPrint } from './printerState'
+import { runNodeAction } from '@/engine/nodeActions'
 import PairDeviceButton from '../PairDeviceButton.vue'
 
 const props = defineProps<NodeProps>()
@@ -80,7 +80,7 @@ function loop() { draw(); raf = requestAnimationFrame(loop) }
 function start() { if (raf === null) loop() }
 function stop() { if (raf !== null) { cancelAnimationFrame(raf); raf = null } }
 
-function print() { requestPrint(props.id) }
+function print() { void runNodeAction('thermal-printer', 'print', props.id) }
 
 onMounted(() => { cctx = canvas.value?.getContext('2d') ?? null; draw(true); if (runtimeStore.isRunning) start() })
 onUnmounted(stop)

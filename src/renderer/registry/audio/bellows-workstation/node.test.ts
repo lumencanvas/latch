@@ -24,7 +24,7 @@ vi.mock('@/services/audio/AudioManager', () => ({
 }))
 vi.mock('@/services/capture/recorder', () => ({ saveFile: () => {} }))
 
-import spec, { nextSeed } from './node'
+import spec, { nextSeed } from '@latch/engine-ts/nodes/audio/bellows-workstation'
 import { defaultTracks, trackPorts } from '@/services/audio/workstation/tracks'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
 

@@ -41,7 +41,7 @@ import { allNodes } from '@/registry'
 import { nodeSpecs } from '@/registry/nodeRegistry'
 import { ExecutionEngine } from '@/engine/ExecutionEngine'
 import { HybridEngine, loadCore } from '@/engine/hybrid'
-import { builtinExecutors } from '@/engine/executors'
+import { builtinExecutors } from '../../helpers/builtins'
 import { collectedLifecycles } from '@/engine/nodeState'
 import { useNodesStore } from '@/stores/nodes'
 import { useRuntimeStore } from '@/stores/runtime'
@@ -63,7 +63,7 @@ import { encodeValue, freshThreeIds, fromThreeUuid, VECTOR_FORMAT } from '../../
 import { FakeGfx } from '../../helpers/fakeGfx'
 import { FakeCv } from '../../helpers/fakeCv'
 import { FakeMediaPipe } from '../../helpers/fakeMediaPipe'
-import { resetOpenCVNodeDisposal } from '@/engine/executors/opencv'
+import { resetOpenCVNodeDisposal } from '@latch/engine-ts/executors/opencv'
 import { installFakeCanvas } from '../../helpers/fakeCanvas'
 import { FakeCameras, installFakeVideo, setCameraClock } from '../../helpers/fakeCamera'
 import { FakeImages, installFakeImage } from '../../helpers/fakeImage'
@@ -76,7 +76,7 @@ import { FakeFfmpeg } from '../../helpers/fakeFfmpeg'
 import { FakeRecorder } from '../../helpers/fakeRecorder'
 import { FakeFiles } from '../../helpers/fakeFiles'
 import { __resetEngineForTest, __setCoreFetchForTest } from '@/services/media/ffmpeg'
-import { __resetFfmpegRunsForTest } from '@/registry/ffmpeg/shared'
+import { __resetFfmpegRunsForTest } from '@latch/engine-ts/shared/ffmpeg/shared'
 import { setSaveFile } from '@/services/capture/recorder'
 import type { FlowFrame, FlowVectorFile, RecordedStep, ScriptStep } from '../../helpers/vectorFormat'
 import { installBlobBytes } from '../../helpers/fakeBlob'
@@ -584,7 +584,7 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
     }
     // A flow of voice nodes starts on a fresh page too: the pronouncing dictionary not loaded yet.
     if (flows.some((f) => f.nodes.some((n) => VOICE_NODES.has(n.data?.nodeType as string)))) {
-      (await import('@/registry/audio/bellows-singer/singerManager')).__resetSingersForTest()
+      (await import('@latch/engine-ts/nodes/audio/bellows-singer/singerManager')).__resetSingersForTest()
     }
 
     // A fresh page's recorder and FFmpeg: nothing loaded, no runs kept, takes counted from 1.

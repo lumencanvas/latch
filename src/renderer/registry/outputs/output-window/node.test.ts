@@ -15,7 +15,7 @@ vi.mock('@/services/output/windows', () => ({
 vi.mock('@/services/output/surface', () => ({ updateOutputSurface: (_id: string, t: unknown) => h.surfaces.push(t) }))
 vi.mock('@/services/visual/ThreeShaderRenderer', () => ({ getThreeShaderRenderer: () => ({ createTexture: () => ({}), updateTexture: () => {} }) }))
 
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/outputs/output-window'
 import { runFrames } from '../../../../../tests/helpers/testNode'
 
 beforeEach(() => {

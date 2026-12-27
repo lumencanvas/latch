@@ -4,7 +4,7 @@
  * waits its first frame for it otherwise).
  */
 import { defineVectors } from '../../../../../tests/helpers/vectorScenarios'
-import { loadAct } from './node'
+import { loadAct } from '@latch/engine-ts/nodes/characters/speech-actions'
 
 export default defineVectors({
   prepare: () => loadAct(),

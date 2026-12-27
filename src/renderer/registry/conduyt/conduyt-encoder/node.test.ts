@@ -6,7 +6,7 @@ vi.mock('conduyt-js/modules/encoder', async () => {
   return { ConduytEncoder: fakeModule('enc', h.log) }
 })
 
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/conduyt/conduyt-encoder'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
 import { fakeBoard } from '../../../../../tests/helpers/fakeConduytBoard'
 

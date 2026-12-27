@@ -19,7 +19,7 @@ vi.mock('@/services/assets/AssetStorage', () => ({
 }))
 vi.mock('@/services/database', () => ({ assetStorage: { getById: async (id: string) => h.db.get(id) } }))
 
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/3d/gltf-loader'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
 
 // It mocks the 3D renderer, so its runs aren't the app's: the vector grid's are what the native

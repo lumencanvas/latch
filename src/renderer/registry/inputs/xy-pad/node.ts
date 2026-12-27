@@ -1,6 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { xyPadExecutor } from '@/engine/executors/input'
 
 const definition: NodeDefinition = {
   id: 'xy-pad',
@@ -58,4 +57,4 @@ const definition: NodeDefinition = {
   },
 }
 
-export default defineNode({ definition, executor: xyPadExecutor })
+export default defineNode({ definition })

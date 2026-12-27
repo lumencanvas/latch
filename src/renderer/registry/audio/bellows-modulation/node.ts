@@ -1,11 +1,14 @@
 import { makeFxNode } from '../bellows-fx/makeFxNode'
 
+/** The bellows effects it offers, the default first. */
+export const effects = ['chorus', 'flanger', 'phaser', 'tremolo', 'autopan', 'ringmod', 'freqshift']
+
 export default makeFxNode({
   id: 'bellows-modulation',
   name: 'Bellows Modulation',
   description: "Chorus, flanger, phaser, tremolo, auto-pan, ring modulator and frequency shifter from bellowsjs",
   icon: 'git-merge',
-  effects: ['chorus', 'flanger', 'phaser', 'tremolo', 'autopan', 'ringmod', 'freqshift'],
+  effects,
   modInputs: ['mix'],
   info: {
     overview:

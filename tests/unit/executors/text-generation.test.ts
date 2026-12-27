@@ -18,7 +18,7 @@ vi.mock('@/services/ai/AIInference', () => ({
   },
 }))
 
-import { textGenerationExecutor } from '@/engine/executors/ai'
+import { textGenerationExecutor } from '@latch/engine-ts/nodes/ai/text-generation'
 
 const flush = () => new Promise((r) => setTimeout(r, 0))
 

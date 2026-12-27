@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { VectorStore, cosineSimilarity } from '@/services/ai/VectorStore'
+import { VectorStore, cosineSimilarity } from '@latch/engine-ts/services/ai/VectorStore'
 
 describe('cosineSimilarity', () => {
   it('is 1 for identical direction, 0 for orthogonal, -1 for opposite', () => {

@@ -1,7 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
-import { envelopeExecutor } from '../shared'
 
 const definition: NodeDefinition = {
   id: 'envelope-visual',
@@ -44,9 +42,4 @@ const definition: NodeDefinition = {
   },
 }
 
-const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
-  // Uses the same logic as envelopeExecutor
-  return envelopeExecutor(ctx)
-}
-
-export default defineNode({ definition, executor })
+export default defineNode({ definition })

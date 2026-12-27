@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import spec from './node'
-import { dealShuffle, parseWeights, pickWeighted, seededStream, walkStep } from './logic'
+import spec from '@latch/engine-ts/nodes/math/random'
+import { dealShuffle, parseWeights, pickWeighted, seededStream, walkStep } from '@latch/engine-ts/nodes/math/random/logic'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
 
 beforeEach(() => resetNodeState())

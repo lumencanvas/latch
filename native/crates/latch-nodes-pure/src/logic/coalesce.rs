@@ -1,4 +1,4 @@
-//! `coalesce`: src/renderer/engine/executors/utility.ts (coalesceExecutor)
+//! `coalesce`: packages/engine-ts/src/executors/utility.ts (coalesceExecutor)
 
 use latch_core::registry::Ported;
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};

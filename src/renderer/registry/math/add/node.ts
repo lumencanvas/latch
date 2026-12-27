@@ -1,13 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
-
-/**
- * `add` — the first co-located node (ROADMAP Phase 6). Definition + executor live
- * together here; the `nodeRegistry` glob discovers this `node.ts` and merges it
- * into the live registry (see `registry/allNodes.ts` + `engine/executors/index.ts`),
- * winning over any legacy copy of the same id.
- */
 
 const definition: NodeDefinition = {
   id: 'add',
@@ -33,11 +25,4 @@ const definition: NodeDefinition = {
   },
 }
 
-const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
-  const a = ctx.num('a', 0)
-  const b = ctx.num('b', 0)
-  const r = a + b
-  return new Map([['result', Number.isFinite(r) ? r : 0]])
-}
-
-export default defineNode({ definition, executor })
+export default defineNode({ definition })

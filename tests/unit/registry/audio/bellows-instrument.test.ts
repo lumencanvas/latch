@@ -19,7 +19,7 @@ vi.mock('@/registry/audio/bellows-instrument/bellowsManager', () => ({
 }))
 
 // Import AFTER the mock is registered (vi.mock is hoisted, so this is fine).
-import node from '@/registry/audio/bellows-instrument/node'
+import node from '@latch/engine-ts/nodes/audio/bellows-instrument'
 
 const def = node.definition
 const run = node.executor

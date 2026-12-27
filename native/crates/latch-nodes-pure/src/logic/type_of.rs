@@ -1,4 +1,4 @@
-//! `type-of`: src/renderer/engine/executors/utility.ts (typeOfExecutor)
+//! `type-of`: packages/engine-ts/src/executors/utility.ts (typeOfExecutor)
 
 use latch_core::registry::Ported;
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { EegAligner, isEegBlock } from '@/services/eeg/eegBlock'
+import { EegAligner, isEegBlock } from '@latch/engine-ts/services/eeg/eegBlock'
 
 const pkt = (counter: number, base: number) => Array.from({ length: 3 }, (_, i) => base + counter * 10 + i)
 const arr = (a: Float32Array) => Array.from(a)
