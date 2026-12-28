@@ -18,7 +18,9 @@ and what's open. The dated audits are beside this file; the ones from before Dec
 - **Bugs found on the way, fixed here:** spotlights aimed at the origin whatever their Target (native only); maps that
   mirror, or repeat on one axis only, weren't drawn (three.c fork, `6a87367`); a flow file whose wires have no
   ids froze the canvas (`main` still has this one).
-- **Open:** the picture stops for 0.9 to 1.7 s (release build) when a toon avatar first appears. The test avatars are
+- **A new kind of material stops the picture less:** three.c's builder parsed three.js again for every program, and
+  keeps its bytecode now (fork). When a toon avatar first appears that's 0.48 s, from 0.91 (release build).
+- **Open:** those 0.48 s are building the programs and Metal compiling them; less needs doing it off the frame. The test avatars are
   Boxy with the parts added; no VRoid file of a real person's has been played natively yet.
 
 ## 2026-12-27 (night): every example plays natively (branch `rust-rework`)
