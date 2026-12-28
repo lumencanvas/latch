@@ -6,6 +6,7 @@
   "audio-features": { "ulps": 4 },
   "audio-noise": { "ulps": 4 },
   "audio-output": { "ulps": 4 },
+  "avatar": { "relative": 1e-9 },
   "avatar-face": { "relative": 1e-12 },
   "avatar-pose": { "relative": 1e-12 },
   "avatar-presence": { "relative": 1e-12 },
