@@ -31,7 +31,8 @@ the TypeScript executor a port follows is `packages/engine-ts/src/nodes/<categor
    `tests/unit/vectors/semantics.test.ts` writes a table of JavaScript conversions (`Number(v)`,
    `parseFloat`, `String(v)`, `JSON.stringify`, `+`, `ctx.num/bool/str`) and of `Date`'s local
    time in 16 zones (and a Function node's dates in six); `services.test.ts` tables of the
-   services nodes share (sunrise and sunset) and of Schedule's next time in eight zones.
+   services nodes share (sunrise and sunset) and of Schedule's next time in eight zones;
+   `motions.test.ts` what Motion makes of a file of every format, with the files.
    `tests/unit/vectors/flows.test.ts` runs whole flows (`native/flows/*.latch`, and any gallery
    snippet made only of ported nodes) through the real `ExecutionEngine` on a mocked clock (and a
    wall clock moving with it, from a few seconds before a new year in UTC, noted in the file with its
@@ -211,6 +212,11 @@ An OBJ, FBX or USD model is read by three's own loaders (`latch-code/src/model_f
 the file, on a thread of its own. `model_files.entry.js` says the scene they build as `threeDescribe.ts` would, and
 the store takes that (`Three::load`). Their pictures are asked for as the page's `<img>`s are, so an FBX shows up
 at once and its textures follow, and a USD waits for all of its own.
+An Avatar's file is read the same way (`latch-net/src/avatar/files.rs`, through `model/files.rs`), then made a
+character in `avatar/load/`: a VRM by what its file says, a GLB, glTF or FBX by its bones' names
+(`hackbuild-rig`, as the app's `@hackbuild/avatar` does).
+Motion's files are read in `avatar/motion_files/`: BVH and VMD by `hackbuild-retarget`; a VRMA, FBX or glTF through
+`model/files.rs` too, its clips played on its own skeleton and measured on the humanoid.
 Schedule's cron patterns go the same way: the app's `services/time/cron.ts` and croner, bundled
 into `cron.js`, in a runtime every Schedule shares, on the frame's `Date`; its times and sun
 events are Rust.

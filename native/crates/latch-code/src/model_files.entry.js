@@ -209,10 +209,6 @@ class Describer {
 /** `file` (text for an OBJ, else its bytes) read as `format`; `path` is where it was, for its pictures. */
 function read(format, file, path, fields) {
   const root = LOADERS[format](file, path)
-  // `withShadows`: a model's meshes cast and catch shadows, like the primitives.
-  root.traverse((o) => {
-    if (o.isMesh) o.castShadow = o.receiveShadow = true
-  })
   const d = new Describer(fields)
   const scene = d.once(root, d.object)
   const aims = d.aims.map((pair) => pair.map((o) => d.ids.get(o)))

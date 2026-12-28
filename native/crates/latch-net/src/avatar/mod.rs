@@ -4,8 +4,8 @@
 //! the end of the frame ([`latch_core::three::vrm`]).
 //!
 //! A page loads the file with that library and runs the avatar with three-vrm (`SceneHost::load`):
-//! the nodes pose the skeleton it gives and say the rest to it (`three::vrm::Cue`). [`files`] loads
-//! a VRM where there is no page, and it runs here.
+//! the nodes pose the skeleton it gives and say the rest to it (`three::vrm::Cue`). Where there is no
+//! page, [`files`] loads the character (a VRM, GLB, glTF or FBX) and it runs here.
 
 pub mod alive;
 pub mod face;
@@ -17,7 +17,7 @@ pub mod lipsync;
 pub mod load;
 pub mod motion;
 #[cfg(not(target_arch = "wasm32"))]
-mod motion_files;
+pub mod motion_files;
 pub mod pose;
 pub mod presence;
 pub mod reach;
@@ -69,6 +69,13 @@ impl Info {
             expressions: texts("expressions"),
         }
     }
+}
+
+/// `statusLine` for a model that's here: its format, and whose naming its bones follow.
+#[cfg(not(target_arch = "wasm32"))]
+fn status_of(format: &str, dialect: &str) -> String {
+    let kind = format.to_uppercase();
+    if dialect == format { kind } else { format!("{kind} · {dialect}") }
 }
 
 /// The node's rig (`AvatarRig`).
@@ -160,12 +167,10 @@ impl Avatar {
             #[cfg(target_arch = "wasm32")]
             None => None,
             #[cfg(not(target_arch = "wasm32"))]
-            None => {
-                self.files.pump(net);
-                self.files.settle(three)
-            }
+            None => self.files.settle(ctx),
         };
         let Some(ended) = ended else { return };
+        let three = ctx.shared::<Three>();
         self.hosted = None;
         self.loading = false;
         match ended {

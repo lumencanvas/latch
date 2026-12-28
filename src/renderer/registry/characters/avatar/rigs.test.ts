@@ -5,6 +5,7 @@ import { loadAvatar } from '@hackbuild/avatar/three'
 import { toVrm, vrmBones, vrmExpressionSink, vrmHook } from '@hackbuild/avatar/vrm'
 import { buildBoxy } from '../../../../../scripts/avatar-glb.mjs'
 import { unifyRig } from './load'
+import { expressionNames } from './logic'
 import face from '@latch/engine-ts/nodes/characters/avatar-face'
 import lookAt from '@latch/engine-ts/nodes/characters/look-at'
 import { loadIk } from '@latch/engine-ts/shared/characters/ikLib'
@@ -71,7 +72,9 @@ describe('a Mixamo-style rig', () => {
     expect(2 * Math.acos(Math.min(1, Math.abs(delta.w)))).toBeCloseTo((25 * Math.PI) / 180, 2)
     expect(Math.abs(new THREE.Vector3(delta.x, delta.y, delta.z).normalize().x)).toBeGreaterThan(0.98)
 
-    // Its expressions come from its morph names (Smile, Blink_L…), through the same sink.
+    // Its expressions come from its morph names (Smile, Blink_L…), through the same sink, and the
+    // node can list them.
+    expect(expressionNames(avatar)).toEqual(['happy', 'aa', 'ee', 'oh', 'blink', 'blinkLeft', 'blinkRight'])
     avatar.expressions.setValue('happy', 1)
     avatar.update(1 / 60)
     const morph = (mesh: string, target: string) => {

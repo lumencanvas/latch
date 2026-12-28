@@ -209,7 +209,6 @@ mod tests {
         assert_eq!((root.kind.as_str(), root.children.len()), ("Group", 1));
         let mesh = three.get(root.children[0]).unwrap();
         assert_eq!(mesh.get("name"), &Value::Str("Tri".into()));
-        assert_eq!(mesh.get("castShadow"), &Value::Bool(true));
     }
 
     #[test]

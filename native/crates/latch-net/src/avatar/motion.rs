@@ -2,8 +2,7 @@
 //! avatar's normalized skeleton, from a file (a URL, the library's) or the avatar's own clips. Each
 //! frame writes it onto the bones, crossfading on a clip change, with a gesture played once over it.
 //!
-//! A page reads the files (`SceneHost::read_motions`); [`super::motion_files`] reads BVH where there
-//! is none.
+//! A page reads the files (`SceneHost::read_motions`); `motion_files` reads them where there is none.
 
 use latch_core::host::MotionClip;
 use latch_core::net::{Fetched, Net, Request, Ticket};
@@ -16,8 +15,13 @@ use latch_core::{Ctx, Node, NodeError, Outputs};
 use latch_value::Value;
 use latch_value::jsstr::to_lower;
 use latch_value::number::{js_max, js_min, js_round, js_trim, number_to_string, to_fixed};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
+#[cfg(not(target_arch = "wasm32"))]
+use {
+    super::motion_files::{Begun, Model, begin, finish},
+    crate::model::files::{self as models, Held, Models},
+};
 
 const TRIGGER: f64 = 1.0;
 const IDENTITY: Quat = [0.0, 0.0, 0.0, 1.0];
@@ -32,6 +36,12 @@ enum FileJob {
     Hosts(Ticket),
     /// `fetch(url)`, and the name the format is told by.
     Fetch(Ticket, Option<String>),
+    /// Fetched: the file, and that name.
+    #[cfg(not(target_arch = "wasm32"))]
+    Arrived(Vec<u8>, Option<String>),
+    /// A model's file, being read with 3D Model's loads.
+    #[cfg(not(target_arch = "wasm32"))]
+    Reading(Held, Model),
     Done(Result<Motions, String>),
 }
 
@@ -42,11 +52,21 @@ enum FileJob {
 pub struct MotionFiles {
     /// The cache's keys, oldest first, each with its load.
     map: Vec<(String, u64)>,
-    jobs: HashMap<u64, FileJob>,
+    jobs: BTreeMap<u64, FileJob>,
     next: u64,
 }
 
 impl Shared for MotionFiles {}
+
+/// A file fetched, to be read by [`MotionFiles::read`].
+#[cfg(not(target_arch = "wasm32"))]
+fn arrived(file: Vec<u8>, name: Option<String>) -> FileJob {
+    FileJob::Arrived(file, name)
+}
+#[cfg(target_arch = "wasm32")]
+fn arrived(_: Vec<u8>, _: Option<String>) -> FileJob {
+    FileJob::Done(Err("a page reads its own motion files".into()))
+}
 
 impl MotionFiles {
     /// `motionsFrom(key, url, name)`.
@@ -77,12 +97,10 @@ impl MotionFiles {
         n
     }
 
-    /// What arrived: parsed, and a failure out of the cache.
-    fn pump(&mut self, net: &mut dyn Net) {
-        let mut failed = Vec::new();
-        for (&n, job) in &mut self.jobs {
+    /// What arrived since the last look: what the host read, and files to be read.
+    fn hear(&mut self, net: &mut dyn Net) {
+        for job in self.jobs.values_mut() {
             let result = match job {
-                FileJob::Done(_) => continue,
                 FileJob::Hosts(t) => {
                     let Some(r) = net.scene_host().and_then(|scene| scene.motions(*t)) else { continue };
                     r
@@ -90,7 +108,8 @@ impl MotionFiles {
                 FileJob::Fetch(t, name) => match net.fetched(*t) {
                     None => continue,
                     Some(Fetched::Response { status, body, .. }) if (200.0..300.0).contains(&status) => {
-                        read(&body, name.as_deref())
+                        *job = arrived(body, name.take());
+                        continue;
                     }
                     Some(Fetched::Response { status, .. }) => {
                         Err(format!("the file didn't load ({})", number_to_string(status)))
@@ -98,29 +117,57 @@ impl MotionFiles {
                     Some(Fetched::Failed(m)) => Err(m),
                     Some(Fetched::TimedOut) => Err("The operation was aborted.".into()),
                 },
+                _ => continue,
             };
-            if result.is_err() {
-                failed.push(n);
-            }
             *job = FileJob::Done(result.map(Arc::new));
         }
-        self.map.retain(|(_, n)| !failed.contains(n));
+    }
+
+    /// The files that arrived, read (`loadMotions`): a model's with 3D Model's loads.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn read(&mut self, ctx: &mut Ctx<'_>) {
+        let (loads, _, _) = ctx.shared_net::<Models>();
+        for job in self.jobs.values_mut() {
+            if let FileJob::Arrived(bytes, name) = job {
+                *job = match begin(loads, std::mem::take(bytes), name.as_deref()) {
+                    Begun::Done(end) => FileJob::Done(end.map(Arc::new)),
+                    Begun::Reading(held, model) => FileJob::Reading(held, model),
+                };
+            }
+        }
+        if !self.jobs.values().any(|job| matches!(job, FileJob::Reading(..))) {
+            return;
+        }
+        models::pump(ctx);
+        let (loads, Some(net), _) = ctx.shared_net::<Models>() else { return };
+        for job in self.jobs.values_mut() {
+            if let FileJob::Reading(held, model) = job
+                && let Some(end) = loads.take(held, Some(net))
+            {
+                *job = FileJob::Done(end.and_then(|built| finish(built, model, net)).map(Arc::new));
+            }
+        }
+    }
+
+    /// What arrived: read, and a failure out of the cache.
+    fn pump(ctx: &mut Ctx<'_>) {
+        let mut files = std::mem::take(ctx.shared::<MotionFiles>());
+        if let (_, Some(net), _) = ctx.shared_net::<MotionFiles>() {
+            files.hear(net);
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        files.read(ctx);
+        let jobs = &files.jobs;
+        files.map.retain(|(_, n)| !matches!(jobs.get(n), Some(FileJob::Done(Err(_)))));
+        *ctx.shared::<MotionFiles>() = files;
     }
 
     fn result(&self, n: u64) -> Option<&Result<Motions, String>> {
         match self.jobs.get(&n)? {
             FileJob::Done(r) => Some(r),
-            FileJob::Hosts(_) | FileJob::Fetch(..) => None,
+            _ => None,
         }
     }
-}
-
-/// `loadMotions(buffer, name)`, where the host doesn't read them.
-#[cfg(not(target_arch = "wasm32"))]
-use super::motion_files::read;
-#[cfg(target_arch = "wasm32")]
-fn read(_: &[u8], _: Option<&str>) -> Result<Vec<MotionClip>, String> {
-    Err("a page reads its own motion files".into())
 }
 
 /// `frameAt(times, t)`: the two frames around `t` (clamped) and how far between them.
@@ -456,8 +503,8 @@ impl Motion {
             w => w,
         };
         if let Wait::File(n) = wait {
-            files.pump(net);
-            if let Some(r) = files.result(n) {
+            MotionFiles::pump(ctx);
+            if let Some(r) = ctx.shared::<MotionFiles>().result(n) {
                 st.finish(load_no, r.clone());
                 return;
             }

@@ -1,19 +1,28 @@
-//! `loadAvatar(url, { vrm: vrmHook() })` for a VRM once its bytes are here: GLTFLoader with
-//! three-vrm's `VRMLoaderPlugin` (its `afterRoot`: meta, humanoid, expressions, look-at, spring
-//! bones, node constraints, each in a file here, a VRM 0.x's together in `vrm0`), `fromVrm`
-//! (`removeUnnecessaryVertices`, `combineSkeletons`, a 0.x turned round, the world matrices), then
-//! `repairMaterials` and the wardrobe, and LATCH's `unifyRig` for a 0.x (`body_aligned`).
+//! `loadAvatar(url, { vrm: vrmHook() })` once a character's file is read, and LATCH's `unifyRig`.
+//!
+//! A VRM ([`build`]): GLTFLoader with three-vrm's `VRMLoaderPlugin` (its `afterRoot`: meta, humanoid,
+//! expressions, look-at, spring bones, node constraints, each in a file here, a VRM 0.x's together in
+//! `vrm0`), `fromVrm` (`removeUnnecessaryVertices`, `combineSkeletons`, a 0.x turned round, the world
+//! matrices), then `repairMaterials` and the wardrobe.
+//!
+//! A GLB, glTF or FBX character ([`plain`]): `repairMaterials`, then the model placed as a VRM is
+//! (`normalize`: its bones found by name, its units and its floor), and the wardrobe.
+//!
+//! What isn't in the body's frame then (all but a VRM 1.0) gets a skeleton that is (`to_vrm`).
 
-mod body_aligned;
 mod constraints;
 mod expressions;
 mod faces;
+pub(super) mod hidden;
 mod humanoid;
 mod look_at;
 mod material_binds;
 mod meta;
+mod normalize;
 mod repair;
 mod springs;
+mod to_vrm;
+mod units;
 mod vrm0;
 
 use super::wardrobe::Wardrobe;
@@ -25,13 +34,15 @@ use latch_value::number::{to_js_string, to_number};
 use latch_value::{Map, Value};
 use std::collections::HashMap;
 
-/// A loaded VRM: what three-vrm made of it, its metadata (`vrm.meta`), its wardrobe and its
-/// clips' names.
+/// A loaded character: what three-vrm runs of it, a VRM's metadata (`vrm.meta`), its wardrobe, its
+/// clips' names, whose naming its bones follow, and what its loader had to say.
 pub struct Loaded {
     pub vrm: Vrm,
-    pub meta: Map,
+    pub meta: Option<Map>,
     pub wardrobe: Wardrobe,
     pub clips: Vec<String>,
+    pub dialect: &'static str,
+    pub warnings: Vec<String>,
 }
 
 fn not_native(what: &str) -> String {
@@ -192,15 +203,21 @@ fn finish(three: &mut Three, mw: &mut Matrices, parts: &Parts<'_>, version: &Ver
     }
     mw.update_matrix_world(three, parts.scene, true);
     let meshes = meshes_under(three, parts.scene);
-    repair::repair_materials(three, &meshes)?;
+    repair::repair_materials(three, &meshes);
     let wardrobe = Wardrobe::from(three, &meshes);
-    let clips = match three.get(parts.scene).map(|i| i.get("animations").clone()) {
-        Some(Value::Array(hs)) => hs.iter().filter_map(|h| three.clip(h)).map(|c| c.name.clone()).collect(),
-        _ => Vec::new(),
-    };
+    let clips = clip_names(three, parts.scene);
     let materials = parts.mtoon.clone();
     let vrm = Vrm { root: parts.scene, humanoid, expressions, look_at, constraints, springs, materials };
-    Ok(Loaded { vrm: if turned { body_aligned::body_aligned(three, mw, vrm) } else { vrm }, meta, wardrobe, clips })
+    let vrm = if turned { to_vrm::body_aligned(three, mw, vrm) } else { vrm };
+    Ok(Loaded { vrm, meta: Some(meta), wardrobe, clips, dialect: "vrm", warnings: Vec::new() })
+}
+
+/// The names of the clips an object holds.
+fn clip_names(three: &Three, o: u32) -> Vec<String> {
+    match three.get(o).map(|i| i.get("animations")) {
+        Some(Value::Array(hs)) => hs.iter().filter_map(|h| three.clip(h)).map(|c| c.name.clone()).collect(),
+        _ => Vec::new(),
+    }
 }
 
 /// The VRM in `doc`, built (see the module's note).
@@ -226,6 +243,53 @@ pub fn build(
     }
     three.avatars.matrices = mw;
     built
+}
+
+/// A model that isn't a VRM, read by GLTFLoader or FBXLoader, made a character. `fbx`, for an FBX,
+/// names the meshes its file switches off, which FBXLoader shows.
+///
+/// # Errors
+/// A model without a body's bones; it is let go of.
+pub fn plain(three: &mut Three, model: u32, fbx: Option<&[String]>) -> Result<Loaded, String> {
+    let mut mw = std::mem::take(&mut three.avatars.matrices);
+    let built = character(three, &mut mw, model, fbx);
+    if built.is_err() {
+        mw.forget(&subtree(three, model));
+        three.free_model(model);
+    }
+    three.avatars.matrices = mw;
+    built
+}
+
+fn character(three: &mut Three, mw: &mut Matrices, model: u32, fbx: Option<&[String]>) -> Result<Loaded, String> {
+    let mut warnings = Vec::new();
+    if fbx.is_some_and(|hidden| hidden::hide(three, model, hidden)) {
+        warnings.push("meshes the file stores hidden start hidden. show them from the wardrobe.".to_owned());
+    }
+    // (The maps a standard material has no use for go with the ones they were on.)
+    expressions::freeing_textures(three, model, |three| {
+        let meshes = meshes_under(three, model);
+        repair::repair_materials(three, &meshes);
+        Ok(())
+    })?;
+    let humanoid = normalize::normalize(three, mw, model)?;
+    warnings.extend(humanoid.warnings);
+    let meshes = meshes_under(three, humanoid.root);
+    let wardrobe = Wardrobe::from(three, &meshes);
+    let clips = clip_names(three, model);
+    let vrm = to_vrm::to_vrm(three, mw, humanoid.root, humanoid.bones);
+    // Clip Player finds a model's clips on the avatar's object. (FBXLoader puts them on the model
+    // too; GLTFLoader hands them over beside it.)
+    let handles = three.get(model).map(|m| m.get("animations").clone()).unwrap_or(Value::Undefined);
+    if fbx.is_none()
+        && let Some(m) = three.get_mut(model)
+    {
+        m.set("animations", Value::array(Vec::new()));
+    }
+    if let Some(group) = three.get_mut(vrm.root) {
+        group.set("animations", handles);
+    }
+    Ok(Loaded { vrm, meta: None, wardrobe, clips, dialect: humanoid.dialect, warnings })
 }
 
 /// The handle an avatar's root goes out as.

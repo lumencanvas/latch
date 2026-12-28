@@ -348,9 +348,12 @@ What the slices settle:
     `xformOpOrder` (exporters write the order). Comparing them with Chrome (`objModel`, `fbxModel`, `usdModel`,
     `twoSided`) also got bump maps drawn (`extensions/bump.mjs`), a mesh without normals shaded flat, and
     see-through double-sided materials lit on both sides, back faces first (three.c fork, `da928c7`);
+  - characters that are GLB, glTF or FBX files, and VRMs with files beside them: done 2026-12-27 (`avatar/load/normalize.rs`,
+    `to_vrm.rs`), with the bones, units, faces and materials the app gives them;
+  - Motion's VMD, VRMA, FBX and glTF files, and an avatar's own clips: done 2026-12-27 (`avatar/motion_files/`);
   - still missing in the native 3D: ambient occlusion, a USD's rectangular lights, lines and points lit by a mesh's
     material, light, env, specular, gradient and the physical materials' maps, splats' spherical harmonics, Render 3D's depth
-    texture, custom vertex shaders, characters that are GLB or FBX files, and motions in VMD, FBX and glTF;
+    texture and custom vertex shaders;
   - Windows/Linux location and camera;
   - FFmpeg for Intel Macs;
   - the hardware checks.

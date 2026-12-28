@@ -65,9 +65,11 @@ xcap = { version = "0.11", optional = true }
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 spark-lib = { git = "https://github.com/sparkjsdev/spark", rev = "ffe210dc0a45d0515a06c9235878108112827d61" }
 anyhow = "1"
-# Motion's BVH files: his crate, as the app's wasm. A page reads its own.
+# Motion's files onto the humanoid, and an avatar's bones found by their names: the crates the app's
+# wasm is built from. A VMD's names are Shift-JIS. A page reads its own files.
 hackbuild-retarget.workspace = true
 hackbuild-rig.workspace = true
+encoding_rs = "0.8"
 
 # Cameras (`camera`): AVFoundation on macOS, frames asked for as BGRA (no decoding).
 [target.'cfg(target_os = "macos")'.dependencies]

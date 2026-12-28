@@ -1456,6 +1456,15 @@ impl Mixer {
         }
     }
 
+    /// `mixer.setTime(time)`: every action from its start, played to `time`.
+    pub fn set_time(&mut self, three: &mut Three, time: f64) -> Vec<Event> {
+        self.time = 0.0;
+        for a in self.actions.clone() {
+            self.all_actions[a].time = 0.0;
+        }
+        self.update(three, time)
+    }
+
     /// `mixer.update(deltaTime)`: what the mixer dispatched while it ran.
     pub fn update(&mut self, three: &mut Three, delta_time: f64) -> Vec<Event> {
         let delta_time = delta_time * self.time_scale;

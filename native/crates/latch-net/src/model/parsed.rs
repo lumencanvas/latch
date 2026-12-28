@@ -21,7 +21,7 @@ struct Asked {
 }
 
 /// A model read, its pictures on their way.
-pub(super) struct Parsed {
+pub(crate) struct Parsed {
     scene: Value,
     aims: Vec<(u32, u32)>,
     waits: bool,
@@ -29,7 +29,7 @@ pub(super) struct Parsed {
 }
 
 /// A model in the store whose pictures are still loading.
-pub(super) struct Late {
+pub(crate) struct Late {
     ids: Ids,
     pictures: Vec<Asked>,
 }
@@ -41,6 +41,16 @@ fn look(pictures: &mut [Asked], net: &mut dyn Net) {
         if p.end.is_some()
             && let Some(url) = p.blob.take()
         {
+            net.object_url_revoke(&url);
+        }
+    }
+}
+
+/// Pictures nobody wants any more, let go of with the URLs made for them.
+fn cancel(pictures: Vec<Asked>, net: &mut dyn Net) {
+    for p in pictures.into_iter().filter(|p| p.end.is_none()) {
+        net.image_cancel(p.ticket);
+        if let Some(url) = p.blob {
             net.object_url_revoke(&url);
         }
     }
@@ -100,7 +110,7 @@ impl Parsed {
     }
 
     /// The model in the store: its root, and what fills in its textures later.
-    pub(super) fn build(mut self, three: &mut Three, net: &mut dyn Net) -> Result<(u32, Option<Late>), String> {
+    pub(crate) fn build(mut self, three: &mut Three, net: &mut dyn Net) -> Result<(u32, Option<Late>), String> {
         let mut ids = Ids::default();
         let root = three.load(&self.scene, &mut ids)?;
         for (light, target) in self.aims {
@@ -115,14 +125,15 @@ impl Parsed {
         Ok((root, late))
     }
 
+    /// The model in a store nobody sees, without its pictures (Motion wants only its clips).
+    pub(crate) fn build_bare(mut self, three: &mut Three, net: &mut dyn Net) -> Result<u32, String> {
+        cancel(std::mem::take(&mut self.pictures), net);
+        self.build(three, net).map(|(root, _)| root)
+    }
+
     /// The model no longer wanted: its pictures with it.
     pub(super) fn drop_pictures(self, net: &mut dyn Net) {
-        for p in self.pictures.into_iter().filter(|p| p.end.is_none()) {
-            net.image_cancel(p.ticket);
-            if let Some(url) = p.blob {
-                net.object_url_revoke(&url);
-            }
-        }
+        cancel(self.pictures, net);
     }
 }
 

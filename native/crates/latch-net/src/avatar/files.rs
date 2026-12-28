@@ -1,26 +1,24 @@
-//! Avatar's files where the host has no three-vrm of its own: fetched, sniffed, and a VRM read
-//! and built ([`super::load::build`]) once its pictures have decoded.
+//! Avatar's files where the host has no three-vrm of its own: fetched, sniffed, read as 3D Model's
+//! are ([`Models::open`]: the files beside a glTF, the pictures), then made a character
+//! ([`super::load`]).
 //!
 //! The load runs as the browser's promises do, between frames: the library's URL for a file, the
-//! library's `fetch(src)`, then the file. GLB, glTF and FBX characters are fetched as the app
-//! fetches them, then say they aren't loaded natively yet, as does a VRM with separate files.
+//! library's `fetch(src)`, then the file.
 
+use super::load::{self, hidden};
 use super::wardrobe::Wardrobe;
-use super::{Info, load};
-use crate::data_url::data_url;
+use super::{Info, status_of};
+use crate::model::files::{Built, Held, Models, Reader};
 use crate::model::gltf;
-use latch_core::net::{Fetched, Net, Picture, Request, Ticket};
+use latch_core::Ctx;
+use latch_core::model_file::ModelFormat;
+use latch_core::net::{Fetched, Net, NoNet, Request, Ticket};
 use latch_core::three::Three;
-use latch_value::number::{number_to_string, to_js_string};
+use latch_value::number::number_to_string;
 use latch_value::{Map, Value};
-use std::collections::HashMap;
 
 /// What the library answers for a file it doesn't have.
 const NOT_IN_LIBRARY: &str = "the file isn't in this browser's library";
-
-fn not_native(what: &str) -> String {
-    format!("Avatar: {what} aren't loaded natively yet")
-}
 
 /// Where a load is.
 enum Stage {
@@ -28,23 +26,18 @@ enum Stage {
     Asset(Ticket),
     /// Waiting for `fetch(url)`: the URL, and the name the format is sniffed with.
     Fetch(Ticket, String, String),
-    /// Read; waiting for its pictures to decode (by image index).
-    Pictures {
-        doc: gltf::Doc,
-        have: HashMap<usize, Vec<u8>>,
-        pictures: Vec<(usize, PicState)>,
-    },
-    Ready {
-        doc: gltf::Doc,
-        have: HashMap<usize, Vec<u8>>,
-        pictures: HashMap<usize, Option<Picture>>,
-    },
+    /// Being read, with 3D Model's loads.
+    Reading(Held, Sort),
     Failed(String),
 }
 
-enum PicState {
-    Decode(Ticket),
-    Done(Option<Picture>),
+/// What sort of character the file is.
+enum Sort {
+    /// `glb` or `gltf`.
+    Gltf(&'static str),
+    Vrm,
+    /// The meshes it switches off.
+    Fbx(Vec<String>),
 }
 
 struct Job {
@@ -104,18 +97,10 @@ impl Files {
         self.job = Some(Job { source: source.to_owned(), stage, fetched });
     }
 
-    /// What arrived since the last frame, taken as the browser's callbacks take it.
-    pub(super) fn pump(&mut self, net: &mut dyn Net) {
+    /// What arrived since the last frame, taken as the browser's callbacks take it: the library's
+    /// answer, then the file, handed on to be read.
+    fn pump(&mut self, models: &mut Models, net: &mut dyn Net) {
         let Some(job) = &mut self.job else { return };
-        if let Stage::Pictures { pictures, .. } = &mut job.stage {
-            for (_, p) in pictures.iter_mut() {
-                if let PicState::Decode(t) = *p
-                    && let Some(end) = net.bitmap_decoded(t)
-                {
-                    *p = PicState::Done(end);
-                }
-            }
-        }
         if let Stage::Asset(t) = job.stage
             && let Some(answer) = net.asset_answer(t)
         {
@@ -131,9 +116,12 @@ impl Files {
         if let Stage::Fetch(t, ref src, ref name) = job.stage
             && let Some(f) = net.fetched(t)
         {
-            let (src, name) = (src.clone(), name.clone());
             job.stage = match f {
-                Fetched::Response { status, body, .. } if (200.0..300.0).contains(&status) => read(&body, &name, net),
+                Fetched::Response { status, body, .. } if (200.0..300.0).contains(&status) => {
+                    // `src.replace(/[^/]*$/, '')`: where the files beside it are.
+                    let base = src[..src.rfind('/').map_or(0, |i| i + 1)].to_owned();
+                    read(models, body, name, base).map_or_else(Stage::Failed, |(held, sort)| Stage::Reading(held, sort))
+                }
                 Fetched::Response { status, .. } => {
                     Stage::Failed(format!("avatar: fetch failed with {} for {src}.", number_to_string(status)))
                 }
@@ -141,39 +129,64 @@ impl Files {
                 Fetched::TimedOut => Stage::Failed("The operation was aborted.".into()),
             };
         }
-        if let Stage::Pictures { pictures, .. } = &job.stage
-            && pictures.iter().all(|(_, p)| matches!(p, PicState::Done(_)))
-        {
-            let Stage::Pictures { doc, have, pictures } =
-                std::mem::replace(&mut job.stage, Stage::Failed(String::new()))
-            else {
-                unreachable!("matched above")
-            };
-            let pictures = pictures
-                .into_iter()
-                .map(|(s, p)| match p {
-                    PicState::Done(end) => (s, end),
-                    PicState::Decode(_) => unreachable!("all done"),
-                })
-                .collect();
-            job.stage = Stage::Ready { doc, have, pictures };
-        }
     }
 
-    /// A load that has ended taken: the model built and registered, or why not.
-    pub(super) fn settle(&mut self, three: &mut Three) -> Option<Result<(u32, Info), String>> {
-        let job = self.job.take_if(|j| matches!(j.stage, Stage::Ready { .. } | Stage::Failed(_)))?;
-        let built = match job.stage {
-            Stage::Ready { doc, have, pictures } => load::build(three, &doc, &have, &pictures),
+    /// The load moved on, and one that has ended taken: the character built and registered, or why
+    /// not.
+    pub(super) fn settle(&mut self, ctx: &mut Ctx<'_>) -> Option<Result<(u32, Info), String>> {
+        let (models, net, _) = ctx.shared_net::<Models>();
+        if let Some(net) = net {
+            self.pump(models, net);
+        }
+        crate::model::files::pump(ctx);
+        let job = self.job.take()?;
+        let (models, net, _) = ctx.shared_net::<Models>();
+        let read = match job.stage {
             Stage::Failed(m) => Err(m),
-            _ => unreachable!("matched above"),
+            Stage::Reading(ref held, ref sort) => match models.take(held, net) {
+                Some(end) => end.map(|built| (built, sort)),
+                None => {
+                    self.job = Some(job);
+                    return None;
+                }
+            },
+            _ => {
+                self.job = Some(job);
+                return None;
+            }
         };
-        Some(built.map(|loaded| {
+        let (three, net, _) = ctx.shared_net::<Three>();
+        let mut no_net = NoNet;
+        let mut late = None;
+        let built = read.and_then(|(built, sort)| {
+            let loaded = match built {
+                Built::Gltf(doc, have, pictures) if matches!(sort, Sort::Vrm) => {
+                    load::build(three, &doc, &have, &pictures)
+                }
+                Built::Gltf(doc, have, pictures) => {
+                    let model = gltf::build(three, &doc, &have, &pictures)?;
+                    load::plain(three, model, None)
+                }
+                Built::Parsed(parsed) => {
+                    let (model, more) = parsed.build(three, net.unwrap_or(&mut no_net))?;
+                    late = more;
+                    let hidden = if let Sort::Fbx(hidden) = sort { hidden.as_slice() } else { &[] };
+                    load::plain(three, model, Some(hidden))
+                }
+            }?;
             let root = loaded.vrm.root;
+            let format = match sort {
+                Sort::Gltf(format) => format,
+                Sort::Vrm => "vrm",
+                Sort::Fbx(_) => "fbx",
+            };
             let info = Info {
-                status: "VRM".into(),
-                licence: licence_line(&loaded.meta),
-                warnings: String::new(),
+                status: status_of(format, loaded.dialect),
+                licence: loaded
+                    .meta
+                    .as_ref()
+                    .map_or_else(|| "No licence in this file: use it as its source allows.".to_owned(), licence_line),
+                warnings: loaded.warnings.join(" "),
                 clips: loaded.clips.clone(),
                 parts: loaded.wardrobe.parts.iter().map(|p| p.name.clone()).collect(),
                 expressions: loaded.vrm.expression_names().into_iter().filter(|n| !n.is_empty()).collect(),
@@ -183,8 +196,10 @@ impl Files {
             // `registerAvatar(avatar, { url, name })`: the URL fetched, named by the node's URL.
             let name = if looks_like_url(&job.source) { name_from_url(&job.source) } else { None };
             three.avatars.register(loaded.vrm, job.fetched.map(|url| (url, name)));
-            (root, info)
-        }))
+            Ok((root, info))
+        });
+        ctx.shared::<Models>().fill_later(late);
+        Some(built)
     }
 
     /// `applyHide(avatar, shown, text)`.
@@ -211,48 +226,16 @@ fn fetch(net: &mut dyn Net, url: &str) -> Ticket {
     })
 }
 
-/// The bytes arrived: sniffed, and a VRM read with its pictures asked to decode.
-fn read(bytes: &[u8], name: &str, net: &mut dyn Net) -> Stage {
-    match sniff(bytes, name) {
-        "vrm" => {}
-        "fbx" => return Stage::Failed(not_native("FBX characters")),
-        "glb" | "gltf" => return Stage::Failed(not_native("GLB and glTF characters")),
-        "vrma" => return Stage::Failed("avatar: a vrma file is an animation. load it with a clip loader.".into()),
-        _ => return Stage::Failed("avatar: unknown model format.".into()),
-    }
-    let read = gltf::read(bytes).map(gltf::Doc::with_vrm_plugins);
-    let read = read.and_then(|doc| gltf::plan(&doc).map(|plan| (doc, plan)));
-    let (doc, (buffers, asks)) = match read {
-        Ok(r) => r,
-        Err(m) => return Stage::Failed(m),
+/// The bytes arrived: sniffed, and handed to what reads them.
+fn read(models: &mut Models, bytes: Vec<u8>, name: &str, base: String) -> Result<(Held, Sort), String> {
+    let (reader, sort) = match sniff(&bytes, name) {
+        "vrm" => (Reader::Vrm, Sort::Vrm),
+        "fbx" => (Reader::Three(ModelFormat::Fbx), Sort::Fbx(hidden::hidden_in_file(&bytes))),
+        format @ ("glb" | "gltf") => (Reader::Gltf, Sort::Gltf(format)),
+        "vrma" => return Err("avatar: a vrma file is an animation. load it with a clip loader.".into()),
+        _ => return Err("avatar: unknown model format.".into()),
     };
-    let mut have = HashMap::new();
-    for (b, uri) in buffers {
-        match data_url(&to_js_string(&uri)) {
-            Some((_, bytes)) => {
-                have.insert(b, bytes);
-            }
-            None => return Stage::Failed(not_native("VRMs with separate files")),
-        }
-    }
-    let mut pictures = Vec::new();
-    for ask in asks {
-        let state = match &ask.from {
-            gltf::PictureFrom::View { view, mime, .. } => match gltf::view_bytes(&doc, &have, *view) {
-                Ok(bytes) => {
-                    let kind = if matches!(mime, Value::Undefined) { String::new() } else { to_js_string(mime) };
-                    PicState::Decode(net.bitmap_decode(&gltf::blob_type(&kind), &bytes))
-                }
-                Err(_) => PicState::Done(None),
-            },
-            gltf::PictureFrom::Uri(uri) => match data_url(&to_js_string(uri)) {
-                Some((mime, bytes)) => PicState::Decode(net.bitmap_decode(&gltf::blob_type(&mime), &bytes)),
-                None => return Stage::Failed(not_native("VRMs with separate files")),
-            },
-        };
-        pictures.push((ask.source, state));
-    }
-    Stage::Pictures { doc, have, pictures }
+    Ok((models.open(reader, bytes, base), sort))
 }
 
 /// `sniffFormat(bytes, name)`.

@@ -3612,6 +3612,7 @@ dependencies = [
  "block2 0.6.2",
  "btleplug",
  "dispatch2",
+ "encoding_rs",
  "futures",
  "gilrs",
  "hackbuild-character",

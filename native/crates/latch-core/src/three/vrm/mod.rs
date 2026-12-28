@@ -26,7 +26,7 @@ pub use humanoid::{HUMAN_BONES, Humanoid, bone_parent};
 pub use ik::{look_at_chain, rotate_world, solve_two_bone};
 pub use limits::{Limit, Reach};
 pub use look_at::LookAt;
-pub use matrices::Matrices;
+pub use matrices::{Matrices, set_quat};
 pub use springs::{Joint, JointSettings, Springs};
 
 use super::Three;

@@ -39,7 +39,7 @@ impl Host {
 
     /// Texture item `id` as three.c's texture: the renderer's texture its `image` is, sampled
     /// as the item says (wrap, filters, repeat, offset, colour space). `None` for an item that
-    /// isn't one (said once) or a texture the renderer hasn't got (blank, as an unloaded image).
+    /// isn't one (said once) or a texture that's still loading or that the renderer hasn't got (blank).
     pub(super) fn texture(&mut self, three: &Three, id: u32) -> Option<*mut t3_texture> {
         let item = three.get(id)?;
         if matches!(item.get("buffers"), Value::Object(b)
@@ -54,6 +54,10 @@ impl Host {
             Value::Object(_) => item.get("picture"),
             image => image,
         };
+        // A picture still on its way (an FBX shows before its pictures land).
+        if image.is_nullish() {
+            return None;
+        }
         let Some(name) = image_name(image) else {
             self.say(format!("a {} that isn't a picture from a wire isn't drawn natively yet", item.kind));
             return None;

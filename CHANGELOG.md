@@ -20,6 +20,11 @@
   for one of these materials, or for a light in the file. A texture that shapes one of these effects isn't
   drawn there yet, so the effect is even over the surface.
 - **OBJ, FBX and USD models play natively**, with their textures, skeletons, morph targets and animations.
+- **Characters from Mixamo, Blender and the like play natively**, as GLB, glTF or FBX files, not only VRMs.
+- **Motion plays every kind of motion file natively**: VMD, VRMA, FBX and GLB as well as BVH, and an avatar's own
+  clips.
+- **Avatar lists the expressions of a GLB or FBX character.** The `expressions` output was empty, so Speech
+  Actions had no moods to offer.
 - **Bump maps are drawn natively**, and see-through surfaces with two sides are lit on both.
 - **LATCH has a docs site**, at latch.design/docs.
 - **An HTTP connection has its own headers**, so an API key is typed once. It's sent only to that API's own

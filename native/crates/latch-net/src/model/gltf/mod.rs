@@ -467,8 +467,7 @@ pub fn view_bytes(doc: &Doc, buffers: &HashMap<usize, Vec<u8>>, view: usize) -> 
 }
 
 /// The loaded model, as `loadGLTF` hands it on: the file's scene (`scenes[json.scene || 0]`)
-/// with the file's clips (`gltf.scene.animations = gltf.animations`), every mesh casting and
-/// taking shadows (`withShadows`). What the parser made that the scene doesn't hold (other
+/// with the file's clips (`gltf.scene.animations = gltf.animations`). What the parser made that the scene doesn't hold (other
 /// scenes, a shared mesh's original) is let go of.
 ///
 /// # Errors
@@ -489,7 +488,7 @@ pub fn build(
 /// work on the scene. `fromVrm`'s `removeUnnecessaryVertices` and `combineSkeletons` are done here,
 /// while the parts are at hand: nothing the plugins make depends on them.
 pub struct Plain {
-    /// The scene as GLTFLoader hands it (LATCH's `withShadows` not run).
+    /// The scene as GLTFLoader hands it.
     pub scene: u32,
     /// Each glTF node's object (`parser.getDependency('node', i)`), `None` for one the scenes
     /// don't hold.
@@ -619,16 +618,6 @@ fn build_parts(
     if doc.vrm_plugins {
         p.drop_unused_vertices(three, scene)?;
         p.combine_skeletons(three, scene)?;
-    } else {
-        // `withShadows`: every `Mesh` (a skinned one too).
-        for id in subtree(three, scene) {
-            if let Some(item) = three.get_mut(id)
-                && matches!(item.kind.as_str(), "Mesh" | "SkinnedMesh" | "InstancedMesh")
-            {
-                item.set("castShadow", Value::Bool(true));
-                item.set("receiveShadow", Value::Bool(true));
-            }
-        }
     }
     p.describe_geometries(three);
     let nodes = (0..json_list(doc, "nodes").len()).map(|n| p.nodes.get(&n).copied()).collect();

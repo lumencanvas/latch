@@ -6,7 +6,38 @@ and what's open. The dated audits are beside this file; the ones from before Dec
 
 ---
 
-## 2026-12-27 (latest): OBJ, FBX and USD models play natively (branch `rust-rework`)
+## 2026-12-27 (latest): every motion file plays natively (branch `rust-rework`)
+
+- **Motion reads VMD, VRMA, FBX, glTF, GLB and VRM files in the native player**, as well as BVH, and an avatar's own
+  clips. The code is `latch-net/src/avatar/motion_files/`: `mod.rs` tells the formats apart and measures a motion on
+  the humanoid, `sample.rs` plays a clip on the file's own skeleton 30 times a second (`@hackbuild/retarget`'s
+  three.js half). A model's file is read by the loads 3D Model and Avatar use (`Models::open`), and built in a store
+  of its own that is dropped afterwards.
+- **Checked against the app:** `tests/unit/vectors/motions.test.ts` records 16 files (`tests/helpers/motionFiles.ts` makes
+  a VMD and a VRMA) and `latch-nodes/tests/motions.rs` replays them; `native/flows/motion-clips.latch` plays
+  `robot.glb`'s clips on Boxy. Clips that three samples may be 1e-15 off: V8's `Math.sin` isn't `libm`'s in the last digit.
+- **Open:** the clips are sampled on the frame, as in the app, so a file with many stops the picture for a moment
+  (0.2 to 0.4 s when `robot.glb`'s 21 clips load, release build). No VMD, VRMA or Mixamo FBX made by another program has been tried.
+
+## 2026-12-27 (later again): characters that aren't VRMs play natively (branch `rust-rework`)
+
+- **An Avatar can be a GLB, glTF or FBX in the native player**, and a VRM can keep its files beside it. Bones are found
+  by name (Mixamo, Unreal and the rest, by his `hackbuild-rig` crate), arms resting in an A pose are lifted, centimetres
+  become metres, faces come from the morph targets' names (ARKit's and Oculus's too), and an FBX's Phong and Lambert
+  materials become standard ones.
+- **Avatar and 3D Model read files the same way.** `latch-net/src/model/files.rs` has both: `Models::open` gives a
+  `Held`, and letting go of that lets go of the load and its pictures.
+- **Where the rest is:** `latch-net/src/avatar/load/`: `normalize.rs` (bones, floor, which way it faces), `units.rs`,
+  `faces.rs`, `repair.rs`, `hidden.rs` (meshes an FBX switches off), `to_vrm.rs` (the skeleton in the body's frame,
+  which a VRM 0.x gets too; it was `body_aligned.rs`).
+- **Fixed in the app too:** the Avatar's `expressions` output was empty for a GLB or FBX, so Speech Actions had no moods
+  to offer. `main` still has this.
+- **Checked:** recorded from the app and replayed (`tests/helpers/plainBoxy.ts`, `fbxBoxy.ts`), and `robot.glb`, a GLB
+  and an FBX looked at in the player beside Chrome. No character exported by Mixamo or Blender itself has been tried.
+- **A flow's recording can be spoiled by the one before it.** `gallery-live2d-talks` failed its replay because the flow
+  recorded before it had timed out. If one flow differs, record it alone (`-t "gallery-live2d-talks$"`) before looking for a bug.
+
+## 2026-12-27 (later still): OBJ, FBX and USD models play natively (branch `rust-rework`)
 
 - **three's own loaders read them**, in QuickJS on a thread, one runtime a file: `latch-code/src/model_files.rs`, its
   JavaScript in `model_files.entry.js` and `model_files.page.js` (`npm run native:bundles` after changing either).

@@ -10,6 +10,8 @@
 //!
 //! An OBJ, FBX or USD file is fetched the same way, read off the frame, and its pictures asked for
 //! as its loader asks ([`Parsed`]).
+//!
+//! Avatar and Motion, which fetch their files themselves, have them read here too ([`Models::open`]).
 
 use super::parsed::{Late, Parsed};
 use super::{gltf, model_format_of};
@@ -22,6 +24,7 @@ use latch_core::three::Three;
 use latch_value::number::{number_to_string, to_js_string};
 use latch_value::{Map, Value};
 use std::collections::HashMap;
+use std::sync::{Arc, Weak};
 
 /// What the library answers for a file it doesn't have (`resolveFile`).
 const NOT_IN_LIBRARY: &str = "the file isn't in this browser's library";
@@ -74,11 +77,42 @@ enum PicState {
     Done(Option<Picture>),
 }
 
+/// Whose load it is.
+enum Whose {
+    /// A 3D Model's: handed to the node as it ends, if it still wants this one.
+    Model { node: String, token: u64 },
+    /// One [`Models::open`] gave out: kept for its holder to take, for as long as there is one.
+    Held(Weak<()>),
+}
+
+/// A load its holder takes itself ([`Models::take`]). Letting go of it lets go of the load.
+pub(crate) struct Held(Arc<()>);
+
+impl Whose {
+    fn is(&self, held: &Held) -> bool {
+        matches!(self, Whose::Held(w) if std::ptr::eq(w.as_ptr(), Arc::as_ptr(&held.0)))
+    }
+
+    /// Whether its holder has moved on.
+    fn gone(&self) -> bool {
+        matches!(self, Whose::Held(w) if w.strong_count() == 0)
+    }
+}
+
+/// What reads a file.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Reader {
+    /// GLTFLoader.
+    Gltf,
+    /// GLTFLoader with three-vrm's plugins.
+    Vrm,
+    /// One of three.js's others, run by the host.
+    Three(ModelFormat),
+}
+
 struct Job {
-    node: String,
-    token: u64,
-    /// The loader's format when it isn't glTF.
-    other: Option<ModelFormat>,
+    whose: Whose,
+    reader: Reader,
     /// The path buffers resolve against (`extractUrlBase(url)`).
     base: String,
     stage: Stage,
@@ -91,8 +125,8 @@ struct Settled {
     result: Result<Built, String>,
 }
 
-/// A model's parts.
-enum Built {
+/// A model's parts, all here.
+pub(crate) enum Built {
     /// The file, its buffers, its pictures' bitmaps.
     Gltf(Box<gltf::Doc>, HashMap<usize, Vec<u8>>, HashMap<usize, Option<Picture>>),
     Parsed(Box<Parsed>),
@@ -185,8 +219,8 @@ impl Models {
     }
 
     /// A load of a URL: `loadGLTF(url)`.
-    fn start_url(&mut self, net: Option<&mut dyn Net>, job: (&str, u64, Option<ModelFormat>), url: &str, base: String) {
-        let (node, token, other) = job;
+    fn start_url(&mut self, net: Option<&mut dyn Net>, job: (Whose, Reader), url: &str, base: String) {
+        let (whose, reader) = job;
         let stage = if is_data(url) {
             match data_url(url) {
                 Some((_, bytes)) => Stage::Arrived(bytes),
@@ -201,29 +235,61 @@ impl Models {
                 None => Stage::Failed(FAILED_FETCH.into()),
             }
         };
-        self.jobs.push(Job { node: node.to_owned(), token, other, base, stage });
+        self.jobs.push(Job { whose, reader, base, stage });
     }
 
     /// A load that fails before it fetches anything (GLTFLoader's `load` throwing).
-    fn fail(&mut self, node: &str, token: u64, message: &str) {
+    fn fail(&mut self, (whose, reader): (Whose, Reader), message: &str) {
         let stage = Stage::Failed(message.into());
-        self.jobs.push(Job { node: node.to_owned(), token, other: None, base: String::new(), stage });
+        self.jobs.push(Job { whose, reader, base: String::new(), stage });
+    }
+
+    /// `loader.parse(bytes, base)`: a file its holder fetched, read like the others, the files beside
+    /// it fetched from `base`.
+    pub(crate) fn open(&mut self, reader: Reader, bytes: Vec<u8>, base: String) -> Held {
+        let held = Arc::new(());
+        let whose = Whose::Held(Arc::downgrade(&held));
+        self.jobs.push(Job { whose, reader, base, stage: Stage::Arrived(bytes) });
+        Held(held)
+    }
+
+    /// `held`'s load, if it has ended.
+    pub(crate) fn take(&mut self, held: &Held, net: Option<&mut dyn Net>) -> Option<Result<Built, String>> {
+        let i = self.jobs.iter().position(|j| j.whose.is(held))?;
+        match ended(self.jobs.remove(i), net) {
+            Ok((_, result)) => Some(result),
+            Err(job) => {
+                self.jobs.insert(i, *job);
+                None
+            }
+        }
+    }
+
+    /// A model in the store whose pictures are still on their way: filled in as they come.
+    pub(crate) fn fill_later(&mut self, late: Option<Late>) {
+        self.late.extend(late);
     }
 
     /// A load of a library file: its URL asked for first (`resolveFile`).
-    fn start_file(&mut self, net: Option<&mut dyn Net>, job: (&str, u64, Option<ModelFormat>), file: &str) {
-        let (node, token, other) = job;
+    fn start_file(&mut self, net: Option<&mut dyn Net>, (whose, reader): (Whose, Reader), file: &str) {
         let stage = match net {
             Some(net) => Stage::Asset(net.asset_ask(file)),
             None => Stage::Failed(NOT_IN_LIBRARY.into()),
         };
-        self.jobs.push(Job { node: node.to_owned(), token, other, base: String::new(), stage });
+        self.jobs.push(Job { whose, reader, base: String::new(), stage });
     }
 
     /// What arrived since the last pump, taken as the browser's callbacks take it: the bitmaps
     /// decoded since the last frame first (so one asked for now is told next frame, as Chrome
     /// decodes between frames).
-    fn pump(&mut self, net: &mut dyn Net) {
+    pub(crate) fn pump(&mut self, net: &mut dyn Net) {
+        self.jobs.retain_mut(|job| {
+            let gone = job.whose.gone();
+            if gone && let Stage::Parsed(parsed) = std::mem::replace(&mut job.stage, Stage::Failed(String::new())) {
+                parsed.drop_pictures(net);
+            }
+            !gone
+        });
         for job in &mut self.jobs {
             if let Stage::Buffers { pictures, .. } = &mut job.stage {
                 for p in pictures.iter_mut() {
@@ -322,13 +388,15 @@ impl Models {
 
     /// The file arrived: read, and its buffers asked for.
     fn read(&mut self, i: usize, file: Result<Vec<u8>, String>, net: &mut dyn Net) {
-        if let Some(format) = self.jobs[i].other {
+        let reader = self.jobs[i].reader;
+        if let Reader::Three(format) = reader {
             let parse = |bytes| Stage::Parsing(net.model_parse(format, bytes, &self.jobs[i].base));
             self.jobs[i].stage = file.map_or_else(Stage::Failed, parse);
             return;
         }
         let read = file.and_then(|bytes| {
             let doc = gltf::read(&bytes)?;
+            let doc = if reader == Reader::Vrm { doc.with_vrm_plugins() } else { doc };
             let (buffers, pictures) = gltf::plan(&doc)?;
             Ok((doc, buffers, pictures))
         });
@@ -408,34 +476,57 @@ impl Models {
         }
     }
 
-    /// The loads that have ended, out of the table.
+    /// 3D Model's loads that have ended, out of the table.
     fn take_settled(&mut self, mut net: Option<&mut dyn Net>) -> Vec<Settled> {
         let mut out = Vec::new();
         let mut kept = Vec::new();
-        for mut job in self.jobs.drain(..) {
-            let here = match (&mut job.stage, net.as_deref_mut()) {
-                (Stage::Parsed(parsed), Some(net)) => parsed.ready(net),
-                _ => true,
-            };
-            let result = match job.stage {
-                Stage::Ready { doc, have, pictures } => Ok(Built::Gltf(Box::new(doc), have, pictures)),
-                Stage::Parsed(parsed) if here => Ok(Built::Parsed(parsed)),
-                Stage::Failed(m) => Err(m),
-                stage => {
-                    kept.push(Job { stage, ..job });
-                    continue;
-                }
-            };
-            out.push(Settled { node: job.node, token: job.token, result });
+        for job in self.jobs.drain(..) {
+            if matches!(job.whose, Whose::Held(_)) {
+                kept.push(job);
+                continue;
+            }
+            match ended(job, net.as_deref_mut()) {
+                Ok((Whose::Model { node, token }, result)) => out.push(Settled { node, token, result }),
+                Ok((Whose::Held(_), _)) => unreachable!("kept above"),
+                Err(job) => kept.push(*job),
+            }
         }
         self.jobs = kept;
         out
     }
 }
 
+/// How a load ended, or the load back while it hasn't.
+fn ended<'n>(mut job: Job, net: Option<&mut (dyn Net + 'n)>) -> Result<(Whose, Result<Built, String>), Box<Job>> {
+    let here = match (&mut job.stage, net) {
+        (Stage::Parsed(parsed), Some(net)) => parsed.ready(net),
+        _ => true,
+    };
+    let result = match job.stage {
+        Stage::Ready { doc, have, pictures } => Ok(Built::Gltf(Box::new(doc), have, pictures)),
+        Stage::Parsed(parsed) if here => Ok(Built::Parsed(parsed)),
+        Stage::Failed(m) => Err(m),
+        stage => return Err(Box::new(Job { stage, ..job })),
+    };
+    Ok((job.whose, result))
+}
+
+/// `withShadows` (services/visual/gltf.ts): every mesh casts and takes shadows, like the primitives.
+fn with_shadows(three: &mut Three, root: u32) {
+    let mut stack = vec![root];
+    while let Some(o) = stack.pop() {
+        let Some(item) = three.get_mut(o) else { continue };
+        stack.extend(item.children.iter().copied());
+        if matches!(item.kind.as_str(), "Mesh" | "SkinnedMesh" | "InstancedMesh") {
+            item.set("castShadow", Value::Bool(true));
+            item.set("receiveShadow", Value::Bool(true));
+        }
+    }
+}
+
 /// The loads under way moved on, and those that ended handed to their nodes: built if the node
 /// still wants that load (`gltfLoadState.get(nodeId) === token`), else let go of.
-pub(super) fn pump(ctx: &mut Ctx<'_>) {
+pub(crate) fn pump(ctx: &mut Ctx<'_>) {
     let (mut settled, mut late) = {
         let (models, mut net, _) = ctx.shared_net::<Models>();
         if let Some(net) = net.as_deref_mut() {
@@ -468,6 +559,7 @@ pub(super) fn pump(ctx: &mut Ctx<'_>) {
         });
         match built {
             Ok(root) => {
+                with_shadows(three, root);
                 three.models.insert(s.node.clone(), (root, key));
                 three.node_objects.insert(s.node, root);
             }
@@ -502,13 +594,13 @@ pub(super) fn start(
         (Some(_), _) => chosen,
         (None, _) => of_url,
     };
-    let other = match named {
-        "gltf" => None,
-        "obj" => Some(ModelFormat::Obj),
-        "fbx" => Some(ModelFormat::Fbx),
-        _ => Some(ModelFormat::Usd),
+    let reader = match named {
+        "gltf" => Reader::Gltf,
+        "obj" => Reader::Three(ModelFormat::Obj),
+        "fbx" => Reader::Three(ModelFormat::Fbx),
+        _ => Reader::Three(ModelFormat::Usd),
     };
-    let job = (node.as_str(), token, other);
+    let job = (Whose::Model { node, token }, reader);
     match file {
         Some(f) => models.start_file(net, job, f),
         // OBJLoader hands the URL to FileLoader, whose `path + url` makes a string of anything.
@@ -516,7 +608,9 @@ pub(super) fn start(
         // only a string or an array has the `lastIndexOf` for (an array's finds an element `'/'`).
         None => match url {
             Some(Value::Str(s)) => models.start_url(net, job, s, gltf::extract_url_base(s)),
-            Some(_) if other == Some(ModelFormat::Obj) => models.start_url(net, job, &url_text, String::new()),
+            Some(_) if reader == Reader::Three(ModelFormat::Obj) => {
+                models.start_url(net, job, &url_text, String::new())
+            }
             Some(Value::Array(xs)) => {
                 let base = match xs.iter().rposition(|x| matches!(x, Value::Str(s) if s == "/")) {
                     None => "./".to_owned(),
@@ -524,7 +618,7 @@ pub(super) fn start(
                 };
                 models.start_url(net, job, &url_text, base);
             }
-            _ => models.fail(&node, token, "url.lastIndexOf is not a function"),
+            _ => models.fail(job, "url.lastIndexOf is not a function"),
         },
     }
 }

@@ -62,7 +62,8 @@ export function unifyRig(avatar: Avatar, lib: Pick<AvatarLib, 'toVrm' | 'vrmBone
     ...avatar,
     root: group,
     bones: lib.vrmBones(vrm),
-    expressions: lib.vrmExpressionSink(vrm),
+    // (with the presets its morphs were matched to, which the node lists)
+    expressions: { ...lib.vrmExpressionSink(vrm), found: avatar.expressions.found },
     update: (dt: number) => vrm.update(dt),
     dispose: () => {
       avatar.dispose()
