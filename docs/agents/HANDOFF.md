@@ -26,8 +26,7 @@ builds for macOS (both chips), Windows and Linux. All 111 examples play in the p
 credit; Kokoro natively; a voice cloning node and ZONOS3 Mini (`Zyphra/ZONOS3-Mini`: MIT, weights Apache-2.0).
 
 **Open, in the plan** (`plans/RUST_CORE_EVERYWHERE_2026-12-25.md`, "Remaining native work" and "Alongside"): the
-rarer materials and lights in the native 3D, `gltf::build` still on the frame, and splitting `TrackListEditor` and
-`AgentAccessMenu`.
+rarer materials and lights in the native 3D, and the checks below.
 
 **Nobody has tried:**
 - on real hardware: cameras, location and speech on Windows and Linux; a Raspberry Pi's own camera; the phone remote
@@ -55,6 +54,19 @@ macOS arm64 job cancelled with 0 steps had no machine: run it again.
 
 ## 2026-12-28 (latest): the packaged Mac app, no reports to Google, linked folders (branch `rust-rework`)
 
+- **A glTF is built beside the frame.** `gltf::make` fills a store of its own on a worker, and `Three::adopt`
+  (`latch-core/src/three/adopt.rs`) moves it into the flow's, renumbered. In a release build `robot.glb` (3 MB, 21 clips)
+  as an avatar drops no frame; a made-up model of 490,000 vertices (27 MB) takes one of about 40 ms, most likely
+  its copy to the GPU (not profiled). The 3D nodes' and avatars' vectors replay as before.
+- **A native fetch gave up at 10 MB**: ureq's own limit, which `live.rs`'s `send` never lifted, so a bigger model, avatar
+  or answer ended as "Failed to fetch". It's 2 GB now. Found because the timing above came out too good: nothing had loaded.
+- **An exported app brings the engine each voice speaks with.** One with Kokoro went without ONNX Runtime, and one with
+  Zonos3 mini or Clone Voice without its server: `export.rs` went by a node's type, and Text to Speech's needs go by its
+  Engine. Not tried in an exported app yet.
+- **The biggest interface files are split**: `TrackListEditor` (`controls/tracks/`), `AgentAccessMenu` (`AgentRelay`,
+  `AgentActivity`), `DebugPanel` (a section a file, `useConsoleCapture`) and `NodeView` (`AggregateWidget`,
+  `useNodeActions`), each looked at in Chrome afterwards. On the way: the debug console shows an `Error`'s text, where it
+  showed `{}`, and the Workstation's tracks fill the node.
 - **ZONOS3 Mini speaks, and Clone Voice takes a voice for it** (409 nodes). In the browser it's Zyphra's own WebGPU
   engine, built from a pinned commit into `public/vendor/zonos3/` (`scripts/build-zonos.mjs`) and driven by
   `services/ai/zonos.ts`. Natively it's their server, one 23 MB program (`native/build-zonos.sh`), started by
@@ -151,8 +163,7 @@ macOS arm64 job cancelled with 0 steps had no machine: run it again.
   `robot.glb`'s 21 clips stopped the picture for 0.2 to 0.4 s in a release build, and 0.03 s now.
 - **So is any model's file read, and its pictures decoded.** The live host decoded every picture on the frame, though
   `Net::bitmap_decode` lets it answer later, and the glTF's JSON was parsed there, twice for Avatar and Motion. The
-  slowest frame while `dog.glb` loads went from 289 ms to 76, `moheeb.glb` from 141 to 58 (as an avatar 136 to 57). What's
-  left is building the scene (`gltf::build`), which writes to the flow's own 3D objects. Work asked for this way is an
+  slowest frame while `dog.glb` loads went from 289 ms to 76, `moheeb.glb` from 141 to 58 (as an avatar 136 to 57). (Building the scene followed: see the top.) Work asked for this way is an
   `Aside` (`latch-net/src/aside.rs`); the live host's threads are `latch-workers`, which was `latch-three`'s own. A replay
   does it at once, so its frames are as recorded.
 - **Looked at the app and the docs site at a phone's width** (390 px, in a frame of a page of my own). Fixed: the status

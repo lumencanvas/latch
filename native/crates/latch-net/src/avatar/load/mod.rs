@@ -26,8 +26,7 @@ mod units;
 mod vrm0;
 
 use super::wardrobe::Wardrobe;
-use crate::model::gltf::{self, Doc, field, index, list, obj, text};
-use latch_core::net::Picture;
+use crate::model::gltf::{self, field, index, list, obj, text};
 use latch_core::three::vrm::{Matrices, Vrm};
 use latch_core::three::{Three, handle};
 use latch_value::number::{to_js_string, to_number};
@@ -220,19 +219,14 @@ fn clip_names(three: &Three, o: u32) -> Vec<String> {
     }
 }
 
-/// The VRM in `doc`, built (see the module's note).
+/// The VRM in a file GLTFLoader's part of which is built, in the flow's store (see the module's note).
 ///
 /// # Errors
 /// What GLTFLoader or three-vrm throws, or a part that isn't native yet.
-pub fn build(
-    three: &mut Three,
-    doc: &Doc,
-    buffers: &gltf::Buffers,
-    pictures: &HashMap<usize, Option<Picture>>,
-) -> Result<Loaded, String> {
-    let json = doc.json();
+pub fn build(three: &mut Three, made: gltf::Made) -> Result<Loaded, String> {
+    let json = made.doc.json();
     let version = Version::of(json)?;
-    let gltf::Plain { scene, nodes, associations, mtoon } = gltf::build_vrm(three, doc, buffers, pictures)?;
+    let gltf::Plain { scene, nodes, associations, mtoon } = made.model?.place(three);
     let parts = Parts { json, scene, nodes, associations, mtoon };
     let mut mw = std::mem::take(&mut three.avatars.matrices);
     let built = finish(three, &mut mw, &parts, &version);

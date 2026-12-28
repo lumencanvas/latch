@@ -54,8 +54,10 @@
 - **Text to Speech speaks natively on Windows and Linux**, as it did on a Mac, with the system's own voices. Linux needs
   Speech Dispatcher and a voice for it, which most desktops have for their screen reader (`speech-dispatcher` and
   `speech-dispatcher-espeak-ng`).
-- **Opening a model, a character or a motion file hardly stops the native player's picture.** Its pictures are decoded and
-  its file read in the background: a big model that stopped the show for 0.3 s takes a quarter of that.
+- **Opening a model, a character or a motion file hardly stops the native player's picture.** Its pictures are decoded,
+  its file read and a glTF's parts built in the background. A big model used to stop the show for 0.3 s.
+- **Files over 10 MB open from a web address natively.** The native player gave up on a model, a character or an answer
+  bigger than that with "Failed to fetch".
 - **Shader's own vertex code plays natively.** A flow with any used to show an error in the native player instead of a
   picture.
 - **Splats shine natively as they do in the app.** A scan's colours that change as you move around it are drawn.
@@ -90,6 +92,8 @@
   them away.
 - **A Shader's color, vec2 and vec3 controls work.**
 - **Graph plots every point it shows**, not only the first.
+- **The debug panel's console says what an error is.** It showed `{}`.
+- **The Workstation's tracks fill the node's width.**
 - **A renamed node shows its name** on every kind of node, and double-clicking a title renames it. Port names
   no longer cover the code in Function and Audio Code.
 - **A character with Remember on brings back up to three notes** for a message, as it said. It stopped at two.

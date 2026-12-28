@@ -189,20 +189,20 @@ fn vmd(bytes: &[u8], name: String) -> Motions {
 
 /// `loadMotions` once a model's file is read: it's built where nobody sees it, for its clips.
 pub(super) fn finish(built: Built, model: Model, net: &mut dyn Net) -> Measure {
-    let mut three = Three::default();
     match (built, model) {
-        (Built::Gltf(doc, have, pictures), Model::Vrma(name)) => Box::new(move || {
-            let parts = gltf::build_vrm(&mut three, &doc, &have, &pictures)?;
-            let bones = human_bones(doc.json())?;
-            Ok(vec![named(&vrma(&mut three, &parts, &bones)?, name)])
+        (Built::Gltf(made), Model::Vrma(name)) => Box::new(move || {
+            let mut model = made.model?;
+            let bones = human_bones(made.doc.json())?;
+            Ok(vec![named(&vrma(&mut model.three, &model.plain, &bones)?, name)])
         }),
-        (Built::Gltf(doc, have, pictures), Model::Clips) => Box::new(move || {
-            let root = gltf::build(&mut three, &doc, &have, &pictures)?;
-            clips(&mut three, root)
+        (Built::Gltf(made), Model::Clips) => Box::new(move || {
+            let mut model = made.model?;
+            clips(&mut model.three, model.plain.scene)
         }),
         (Built::Parsed(parsed), _) => {
             let parsed = parsed.without_pictures(net);
             Box::new(move || {
+                let mut three = Three::default();
                 let root = parsed.build_bare(&mut three)?;
                 clips(&mut three, root)
             })

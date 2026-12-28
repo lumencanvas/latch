@@ -1,6 +1,7 @@
 //! three's `GLTFLoader` (examples/jsm/loaders/GLTFLoader.js, three 0.187), as 3D Model loads a
 //! glTF or GLB: the file read ([`read`]), the buffers it names found ([`plan`]), then the scene
-//! built into the flow's [`Three`] ([`build`]) as the parser's promises build it.
+//! built as the parser's promises build it ([`make`]), and moved into the flow's [`Three`]
+//! ([`Model::place`]).
 //!
 //! The order three does things in shows in what it makes. Names are made unique as they're met
 //! (`createUniqueName`): the scenes', nodes' and cameras' while the parser walks the file, each
@@ -42,6 +43,7 @@ use latch_value::number::{to_js_string, to_number};
 use latch_value::{Map, UNDEFINED, Value};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 use textures::MapSlot;
 use typed::{Attrs, Geometry};
 
@@ -180,6 +182,8 @@ const PROTOTYPE_NAMES: [&str; 12] = [
 ];
 
 struct Parser<'a> {
+    /// A number no other file built has.
+    file: u32,
     doc: &'a Doc,
     buffers: &'a Buffers,
     /// `nodeNamesUsed`: a name's count, `None` once it's NaN.
@@ -263,7 +267,9 @@ fn def<'a>(doc: &'a Doc, k: &str, i: usize) -> Result<&'a Map, String> {
 
 impl<'a> Parser<'a> {
     fn new(doc: &'a Doc, buffers: &'a Buffers, pictures: &'a HashMap<usize, Option<Picture>>) -> Parser<'a> {
+        static FILES: AtomicU32 = AtomicU32::new(0);
         let mut p = Parser {
+            file: FILES.fetch_add(1, Ordering::Relaxed),
             doc,
             buffers,
             material_order: Vec::new(),
@@ -426,8 +432,8 @@ fn add_unknown(three: &mut Three, known: &HashSet<String>, id: u32, d: &Map) {
 }
 
 /// `object.name || object.uuid`: three's uuid is random, so an unnamed object is given one of its
-/// own natively, kept where a binding finds it.
-fn object_name(three: &mut Three, id: u32) -> String {
+/// own natively (`file` is a number no other file has), kept where a binding finds it.
+fn object_name(three: &mut Three, file: u32, id: u32) -> String {
     let Some(item) = three.get_mut(id) else { return String::new() };
     if item.get("name").truthy() {
         return to_js_string(item.get("name"));
@@ -435,7 +441,7 @@ fn object_name(three: &mut Three, id: u32) -> String {
     if let Value::Str(u) = item.get("uuid") {
         return u.clone();
     }
-    let uuid = format!("{id:08x}-0000-4000-8000-000000000000");
+    let uuid = format!("{file:08x}-0000-4000-8000-{id:012x}");
     item.set("uuid", Value::Str(uuid.clone()));
     uuid
 }
@@ -487,27 +493,10 @@ pub fn view_bytes(doc: &Doc, buffers: &Buffers, view: usize) -> Result<Vec<u8>, 
     Parser::new(doc, &all, &none).buffer_view(view)
 }
 
-/// The loaded model, as `loadGLTF` hands it on: the file's scene (`scenes[json.scene || 0]`)
-/// with the file's clips (`gltf.scene.animations = gltf.animations`). What the parser made that the scene doesn't hold (other
-/// scenes, a shared mesh's original) is let go of.
-///
-/// # Errors
-/// What three throws as the parts arrive.
-pub fn build(
-    three: &mut Three,
-    doc: &Doc,
-    buffers: &Buffers,
-    pictures: &HashMap<usize, Option<Picture>>,
-) -> Result<u32, String> {
-    let first = three.last_id() + 1;
-    let built = build_parts(three, doc, buffers, pictures).map(|b| b.scene);
-    prune(three, first, &built);
-    built
-}
-
-/// What `loadAvatar` gets of a VRM's file ([`Doc::with_vrm_plugins`]) before three-vrm's plugins
-/// work on the scene. `fromVrm`'s `removeUnnecessaryVertices` and `combineSkeletons` are done here,
-/// while the parts are at hand: nothing the plugins make depends on them.
+/// What a file's build makes: `gltf.scene` (the file's `scenes[json.scene || 0]`) with its clips
+/// (`gltf.scene.animations = gltf.animations`), and what three-vrm's plugins go by
+/// ([`Doc::with_vrm_plugins`]). `fromVrm`'s `removeUnnecessaryVertices` and `combineSkeletons` are
+/// done here, while the parts are at hand: nothing the plugins make depends on them.
 pub struct Plain {
     /// The scene as GLTFLoader hands it.
     pub scene: u32,
@@ -520,33 +509,49 @@ pub struct Plain {
     pub mtoon: Vec<u32>,
 }
 
-/// [`build`] for a VRM: see [`Plain`].
-///
-/// # Errors
-/// What three throws as the parts arrive, or a part the native loader can't load yet.
-pub fn build_vrm(
-    three: &mut Three,
-    doc: &Doc,
-    buffers: &Buffers,
-    pictures: &HashMap<usize, Option<Picture>>,
-) -> Result<Plain, String> {
-    let first = three.last_id() + 1;
-    let built = build_parts(three, doc, buffers, pictures);
-    prune(three, first, &built.as_ref().map(|b| b.scene).map_err(Clone::clone));
-    built.map(|mut plain| {
-        plain.mtoon.retain(|m| three.get(*m).is_some());
-        plain
-    })
+/// A file built, or why it can't be: what three throws as its parts arrive, or a part the native
+/// loader can't load yet.
+pub struct Made {
+    pub doc: Doc,
+    pub model: Result<Model, String>,
 }
 
-/// What a build made that its scene doesn't hold let go of (all of it when it failed).
-fn prune(three: &mut Three, first: u32, built: &Result<u32, String>) {
-    let last = three.last_id();
-    let keep = match built {
-        Ok(scene) => reachable(three, *scene),
-        Err(_) => HashSet::new(),
-    };
-    for id in first..=last {
+/// A file's model, in a store of its own.
+pub struct Model {
+    pub three: Three,
+    pub plain: Plain,
+}
+
+/// `doc` built, with its buffers and its pictures: too long for a frame. What the parser made that
+/// the scene doesn't hold (other scenes, a shared mesh's original) is let go of.
+pub fn make(doc: Doc, buffers: &Buffers, pictures: &HashMap<usize, Option<Picture>>) -> Made {
+    let mut three = Three::default();
+    let model = build(&mut three, &doc, buffers, pictures).map(|mut plain| {
+        prune(&mut three, plain.scene);
+        plain.mtoon.retain(|m| three.get(*m).is_some());
+        Model { three, plain }
+    });
+    Made { doc, model }
+}
+
+impl Model {
+    /// The model moved into the flow's store.
+    pub fn place(self, three: &mut Three) -> Plain {
+        let by = three.adopt(self.three);
+        let Plain { scene, nodes, associations, mtoon } = self.plain;
+        Plain {
+            scene: scene + by,
+            nodes: nodes.into_iter().map(|n| n.map(|n| n + by)).collect(),
+            associations: associations.into_iter().map(|(m, of)| (m + by, of)).collect(),
+            mtoon: mtoon.into_iter().map(|m| m + by).collect(),
+        }
+    }
+}
+
+/// What a build made that its scene doesn't hold let go of.
+fn prune(three: &mut Three, scene: u32) {
+    let keep = reachable(three, scene);
+    for id in three.item_ids() {
         if !keep.contains(&id) {
             let lost = three.get(id).map(|i| list(i.get("animations")).to_vec()).unwrap_or_default();
             three.free(id);
@@ -579,7 +584,7 @@ fn reachable(three: &Three, root: u32) -> HashSet<u32> {
     out
 }
 
-fn build_parts(
+fn build(
     three: &mut Three,
     doc: &Doc,
     buffers: &Buffers,

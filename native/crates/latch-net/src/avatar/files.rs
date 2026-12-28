@@ -10,7 +10,6 @@ use super::wardrobe::Wardrobe;
 use super::{Info, status_of};
 use crate::aside::{Aside, Lost};
 use crate::model::files::{Built, Held, Models, Reader};
-use crate::model::gltf;
 use latch_core::Ctx;
 use latch_core::model_file::ModelFormat;
 use latch_core::net::{Fetched, Net, NoNet, Request, Ticket};
@@ -183,11 +182,9 @@ impl Files {
         let mut late = None;
         let built = read.and_then(|(built, sort)| {
             let loaded = match built {
-                Built::Gltf(doc, have, pictures) if matches!(sort, Sort::Vrm) => {
-                    load::build(three, &doc, &have, &pictures)
-                }
-                Built::Gltf(doc, have, pictures) => {
-                    let model = gltf::build(three, &doc, &have, &pictures)?;
+                Built::Gltf(made) if matches!(sort, Sort::Vrm) => load::build(three, *made),
+                Built::Gltf(made) => {
+                    let model = made.model?.place(three).scene;
                     load::plain(three, model, None)
                 }
                 Built::Parsed(parsed) => {

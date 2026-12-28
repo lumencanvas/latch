@@ -9,6 +9,7 @@
 //! it: three stores what it's given (`position.set('2', …)` holds a string), and converts only
 //! where it computes. The host's renderer reads the bag to draw ([`crate::gfx::Gfx::three_render`]).
 
+mod adopt;
 pub mod animation;
 pub mod color;
 pub mod depth_mesh;

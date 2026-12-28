@@ -4,8 +4,8 @@
 //! The load runs as the browser's promises do, between frames: FileLoader's fetch (`loading`,
 //! three's module-level table, shared by every load of a URL and kept across Stop), then
 //! [`gltf::read`] and the buffers it names (fetched the same way, or a `data:` one decoded where
-//! it is), then the meshes packed with Draco, then [`gltf::build`]. The reading and the unpacking
-//! are done beside the frame, as the host decodes the pictures. A load the node has moved on from
+//! it is), then the meshes packed with Draco, then [`gltf::make`]. The reading, the unpacking and
+//! the building are done beside the frame, as the host decodes the pictures. A load the node has moved on from
 //! (a new URL, Stop, delete) still runs to its end and is let go of, as the TypeScript's superseded
 //! token is. Requests go to the host's page (`Net::page_url`): a relative URL like
 //! `/samples/clip-demo.gltf` is the site's.
@@ -52,26 +52,25 @@ enum Stage {
     Arrived(Vec<u8>),
     /// A glTF being read, beside the frame.
     Reading(Aside<Result<(gltf::Doc, gltf::Plan), String>>),
-    /// Read; waiting for the buffers it names (each one's number, URL and `uri`) and its
-    /// pictures.
-    Buffers {
-        doc: gltf::Doc,
-        have: gltf::Buffers,
-        waiting: Vec<(usize, String, Value)>,
-        pictures: Vec<Pic>,
-        packed: Unpacking,
-    },
-    /// Everything here, to be built: the buffers, and how each picture's decode ended.
-    Ready {
-        doc: gltf::Doc,
-        have: gltf::Buffers,
-        pictures: HashMap<usize, Option<Picture>>,
-    },
+    /// Read; waiting for what it names.
+    Gathering(Box<Gathering>),
+    /// Everything here, being built beside the frame.
+    Building(Aside<gltf::Made>),
     /// Being read by three.js's own loader.
     Parsing(Ticket),
     /// Read by it; waiting for its pictures, if its loader does.
     Parsed(Box<Parsed>),
     Failed(String),
+}
+
+/// A glTF that's read, and what it names so far.
+struct Gathering {
+    doc: gltf::Doc,
+    have: gltf::Buffers,
+    /// The buffers still to come: each one's number, URL and `uri`.
+    waiting: Vec<(usize, String, Value)>,
+    pictures: Vec<Pic>,
+    packed: Unpacking,
 }
 
 /// A picture of the model's (`loadImageSource`): fetched (ImageBitmapLoader's `fetch`, not
@@ -141,8 +140,7 @@ struct Settled {
 
 /// A model's parts, all here.
 pub(crate) enum Built {
-    /// The file, its buffers, its pictures' bitmaps.
-    Gltf(Box<gltf::Doc>, gltf::Buffers, HashMap<usize, Option<Picture>>),
+    Gltf(Box<gltf::Made>),
     Parsed(Box<Parsed>),
 }
 
@@ -211,10 +209,10 @@ fn unpack(doc: &mut gltf::Doc, have: &gltf::Buffers, packed: &mut Unpacking, net
     }
 }
 
-/// A read load with every buffer here, its meshes unpacked and every picture's decode ended: ready to
-/// build.
+/// A read load with every buffer here, its meshes unpacked and every picture's decode ended: built.
 fn ready(stage: &mut Stage, net: &mut dyn Net) {
-    let Stage::Buffers { doc, have, waiting, pictures, packed } = stage else { return };
+    let Stage::Gathering(gathering) = stage else { return };
+    let Gathering { doc, have, waiting, pictures, packed } = &mut **gathering;
     if !waiting.is_empty() {
         return;
     }
@@ -222,17 +220,18 @@ fn ready(stage: &mut Stage, net: &mut dyn Net) {
     if !matches!(packed, Unpacking::Done) || pictures.iter().any(|p| !matches!(p.state, PicState::Done(_))) {
         return;
     }
-    let Stage::Buffers { doc, have, pictures, .. } = std::mem::replace(stage, Stage::Failed(String::new())) else {
+    let Stage::Gathering(gathering) = std::mem::replace(stage, Stage::Failed(String::new())) else {
         unreachable!("matched above")
     };
-    let pictures = pictures
+    let Gathering { doc, have, pictures, .. } = *gathering;
+    let pictures: HashMap<_, _> = pictures
         .into_iter()
         .map(|p| match p.state {
             PicState::Done(end) => (p.ask.source, end),
             _ => unreachable!("all done"),
         })
         .collect();
-    *stage = Stage::Ready { doc, have, pictures };
+    *stage = Stage::Building(Aside::start(net, move || gltf::make(doc, &have, &pictures)));
 }
 
 /// `GLTFLoader.parse`'s message for a buffer that didn't load.
@@ -331,8 +330,8 @@ impl Models {
             !gone
         });
         for job in &mut self.jobs {
-            if let Stage::Buffers { pictures, .. } = &mut job.stage {
-                for p in pictures.iter_mut() {
+            if let Stage::Gathering(gathering) = &mut job.stage {
+                for p in &mut gathering.pictures {
                     if let PicState::Decode(t) = p.state
                         && let Some(end) = net.bitmap_decoded(t)
                     {
@@ -394,7 +393,7 @@ impl Models {
             for i in 0..self.jobs.len() {
                 match &self.jobs[i].stage {
                     Stage::File(k) if *k == key => self.read(i, result.clone(), net),
-                    Stage::Buffers { waiting, .. } if waiting.iter().any(|w| w.1 == key) => {
+                    Stage::Gathering(gathering) if gathering.waiting.iter().any(|w| w.1 == key) => {
                         self.buffer_arrived(i, &key, result.clone(), net);
                     }
                     _ => {}
@@ -404,8 +403,8 @@ impl Models {
         // The pictures fetched: each response's blob decoded (an error page too: the decode
         // fails), a failed fetch's texture null.
         for job in &mut self.jobs {
-            let Stage::Buffers { pictures, .. } = &mut job.stage else { continue };
-            for p in pictures.iter_mut() {
+            let Stage::Gathering(gathering) = &mut job.stage else { continue };
+            for p in &mut gathering.pictures {
                 if let PicState::Fetch(t) = p.state
                     && let Some(f) = net.fetched(t)
                 {
@@ -509,14 +508,16 @@ impl Models {
         }
         // (Fetches are logged in the order made, so the `data:` decodes, unlogged, can follow.)
         decode_views(&doc, &have, &mut pictures, net);
-        let mut stage = Stage::Buffers { doc, have, waiting, pictures, packed: Unpacking::Buffers };
+        let packed = Unpacking::Buffers;
+        let mut stage = Stage::Gathering(Box::new(Gathering { doc, have, waiting, pictures, packed }));
         ready(&mut stage, net);
         self.jobs[i].stage = stage;
     }
 
     /// A buffer arrived (or didn't: the load fails with its `uri`).
     fn buffer_arrived(&mut self, i: usize, key: &str, file: Result<Vec<u8>, String>, net: &mut dyn Net) {
-        let Stage::Buffers { doc, waiting, have, pictures, .. } = &mut self.jobs[i].stage else { return };
+        let Stage::Gathering(gathering) = &mut self.jobs[i].stage else { return };
+        let Gathering { doc, waiting, have, pictures, .. } = &mut **gathering;
         match file {
             Err(_) => {
                 let uri = waiting.iter().find(|w| w.1 == key).map(|w| w.2.clone()).unwrap_or(Value::Undefined);
@@ -560,7 +561,11 @@ fn ended<'n>(mut job: Job, net: Option<&mut (dyn Net + 'n)>) -> Result<(Whose, R
         _ => true,
     };
     let result = match job.stage {
-        Stage::Ready { doc, have, pictures } => Ok(Built::Gltf(Box::new(doc), have, pictures)),
+        Stage::Building(ref building) => match building.answer() {
+            None => return Err(Box::new(job)),
+            Some(Ok(made)) => Ok(Built::Gltf(Box::new(made))),
+            Some(Err(Lost)) => Err("the model couldn't be built".into()),
+        },
         Stage::Parsed(parsed) if here => Ok(Built::Parsed(parsed)),
         Stage::Failed(m) => Err(m),
         stage => return Err(Box::new(Job { stage, ..job })),
@@ -630,8 +635,10 @@ pub(crate) fn pump(ctx: &mut Ctx<'_>) {
         };
         let key = load.key.clone();
         let built = s.result.and_then(|built| match built {
-            Built::Gltf(doc, have, pictures) => {
-                gltf::build(three, &doc, &have, &pictures).inspect(|root| with_weights(three, *root))
+            Built::Gltf(made) => {
+                let root = made.model?.place(three).scene;
+                with_weights(three, root);
+                Ok(root)
             }
             Built::Parsed(parsed) => {
                 let (root, more) = parsed.build(three, net)?;

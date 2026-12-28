@@ -320,8 +320,8 @@ What the slices settle:
     `AppSidebar`, `EditorView`, the Bluetooth manager, the flow tabs, and the template, shader, function and
     connection editors are done (2026-12-27). Every dialog is on `DialogFrame` and every menu on `PopupMenu`.
     The header, the runtime status and the node explorer too, and `ControlRenderer` (2026-12-28: a widget a
-    file, the number field's drag in `useScrub`). The next biggest are `TrackListEditor` (726) and
-    `AgentAccessMenu` (693). The asset library's samples are their own part;
+    file, the number field's drag in `useScrub`), and `TrackListEditor`, `AgentAccessMenu`, `DebugPanel` and
+    `NodeView`. What's over 500 lines still is one thing each. The asset library's samples are their own part;
   - unused files and exports: done 2026-12-27, and `unreached-files.test.ts` keeps the files so.
 - **Custom nodes:** finished on the desktop and in the browser app 2026-12-27 (`docs/guide/custom-nodes.md`).
   In the browser, a person sees the code and what it uses before any of it runs. A linked folder in Chrome and

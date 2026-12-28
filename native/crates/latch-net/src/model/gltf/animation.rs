@@ -49,9 +49,9 @@ impl<'a> Parser<'a> {
                         }
                     }
                 }
-                morphed.into_iter().map(|o| object_name(three, o)).collect()
+                morphed.into_iter().map(|o| object_name(three, self.file, o)).collect()
             } else {
-                vec![object_name(three, node)]
+                vec![object_name(three, self.file, node)]
             };
             let kind = match property {
                 "morphTargetInfluences" => TrackKind::Number,
