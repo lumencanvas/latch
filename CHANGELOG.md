@@ -25,6 +25,8 @@
 - **HTTP Request works on a connection that isn't set to connect by itself.** It did nothing, and showed
   why for one frame. The first request goes out at once, and an error stays until the next one. MQTT,
   WebSocket and AI Endpoint connections are connected by the node that uses them as well.
+- **A flow file whose wires have no ids opens.** One written by hand or by a language model can leave them
+  out or repeat them, and the canvas froze on the flow that was open before.
 
 ## 1.20.1: More printers, and a way to turn a print over
 
