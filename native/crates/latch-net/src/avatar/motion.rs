@@ -19,14 +19,17 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 #[cfg(not(target_arch = "wasm32"))]
 use {
-    super::motion_files::{Begun, Measure, Model, begin, finish},
+    super::motion_files::{Model, Sorted, finish, open, sort},
+    crate::aside::{Aside, Lost},
     crate::model::files::{self as models, Held, Models},
-    std::sync::mpsc::{Receiver, TryRecvError, channel},
 };
 
 const TRIGGER: f64 = 1.0;
 const IDENTITY: Quat = [0.0, 0.0, 0.0, 1.0];
 const NOT_IN_LIBRARY: &str = "the file isn't in this browser's library";
+/// What a file whose reading broke off fails with. (Out of the cache with it: the next load tries again.)
+#[cfg(not(target_arch = "wasm32"))]
+const UNREADABLE: &str = "the file couldn't be read";
 /// `CACHE`: parsed files kept.
 const CACHE: usize = 8;
 
@@ -40,23 +43,16 @@ enum FileJob {
     /// Fetched: the file, and that name.
     #[cfg(not(target_arch = "wasm32"))]
     Arrived(Vec<u8>, Option<String>),
+    /// Being sorted, beside the frame.
+    #[cfg(not(target_arch = "wasm32"))]
+    Sorting(Aside<Sorted>),
     /// A model's file, being read with 3D Model's loads.
     #[cfg(not(target_arch = "wasm32"))]
     Reading(Held, Model),
     /// Its motions being made, beside the frame.
     #[cfg(not(target_arch = "wasm32"))]
-    Measuring(Receiver<Result<Vec<MotionClip>, String>>),
+    Measuring(Aside<Result<Vec<MotionClip>, String>>),
     Done(Result<Motions, String>),
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-impl FileJob {
-    fn measuring(measure: Measure, net: &mut dyn Net) -> FileJob {
-        let (done, going) = channel();
-        // (A run that ended meanwhile isn't listening.)
-        net.aside(Box::new(move || drop(done.send(measure()))));
-        FileJob::Measuring(going)
-    }
 }
 
 /// The module's `cache`: parsed files by where they came from, so a Stop and Play doesn't fetch
@@ -143,9 +139,15 @@ impl MotionFiles {
         let (loads, Some(net), _) = ctx.shared_net::<Models>() else { return };
         for job in self.jobs.values_mut() {
             if let FileJob::Arrived(bytes, name) = job {
-                *job = match begin(loads, std::mem::take(bytes), name.as_deref()) {
-                    Begun::Ready(measure) => FileJob::measuring(measure, net),
-                    Begun::Reading(held, model) => FileJob::Reading(held, model),
+                let (bytes, name) = (std::mem::take(bytes), name.take());
+                *job = FileJob::Sorting(Aside::start(net, move || sort(bytes, name.as_deref())));
+            }
+            if let FileJob::Sorting(sorting) = job {
+                *job = match sorting.answer() {
+                    None => continue,
+                    Some(Ok(Sorted::Alone(measure))) => FileJob::Measuring(Aside::start(net, measure)),
+                    Some(Ok(Sorted::Of(bytes, reader, model))) => FileJob::Reading(open(loads, bytes, reader), model),
+                    Some(Err(Lost)) => FileJob::Done(Err(UNREADABLE.into())),
                 };
             }
         }
@@ -158,16 +160,17 @@ impl MotionFiles {
                 && let Some(end) = loads.take(held, Some(net))
             {
                 *job = match end {
-                    Ok(built) => FileJob::measuring(finish(built, std::mem::replace(model, Model::Clips), net), net),
+                    Ok(built) => {
+                        let measure = finish(built, std::mem::replace(model, Model::Clips), net);
+                        FileJob::Measuring(Aside::start(net, measure))
+                    }
                     Err(e) => FileJob::Done(Err(e)),
                 };
             }
             if let FileJob::Measuring(going) = job {
-                *job = match going.try_recv() {
-                    Ok(end) => FileJob::Done(end.map(Arc::new)),
-                    Err(TryRecvError::Empty) => continue,
-                    // Out of the cache with it, so the next load tries again.
-                    Err(TryRecvError::Disconnected) => FileJob::Done(Err("the file couldn't be read".into())),
+                *job = match going.answer() {
+                    None => continue,
+                    Some(end) => FileJob::Done(end.unwrap_or_else(|Lost| Err(UNREADABLE.into())).map(Arc::new)),
                 };
             }
         }

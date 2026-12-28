@@ -14,8 +14,6 @@ mod builder;
 /// Where three.c's renderer gets the programs its tables lack: other threads, and the last run.
 #[cfg(feature = "gpu")]
 pub mod programs;
-#[cfg(feature = "gpu")]
-mod workers;
 
 /// three.c's API (`three.h`).
 #[cfg(feature = "gpu")]

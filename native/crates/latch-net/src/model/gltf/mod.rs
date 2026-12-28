@@ -41,8 +41,12 @@ use latch_core::three::{Three, id_of, math};
 use latch_value::number::{to_js_string, to_number};
 use latch_value::{Map, UNDEFINED, Value};
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 use textures::MapSlot;
 use typed::{Attrs, Geometry};
+
+/// The buffers of a file that are here, by number.
+pub type Buffers = HashMap<usize, Arc<Vec<u8>>>;
 
 /// The extensions three's loader always knows (its plugins'): an object's `extensions` of other
 /// names go into its `userData.gltfExtensions`.
@@ -72,7 +76,7 @@ const PLUGINS: [&str; 19] = [
 pub struct Doc {
     json: Map,
     glb: bool,
-    body: Option<Vec<u8>>,
+    body: Option<Arc<Vec<u8>>>,
     /// The parser's `extensions`: the plugins', those `extensionsUsed` turned on, the binary one.
     known: HashSet<String>,
     /// three-vrm's plugins are on the parser ([`Doc::with_vrm_plugins`]).
@@ -90,6 +94,15 @@ impl Doc {
     /// A GLB with a binary chunk: buffer 0 is its own.
     pub fn has_body(&self) -> bool {
         self.body.is_some()
+    }
+
+    /// `buffers`, and the file's own.
+    fn with_body(&self, buffers: &Buffers) -> Buffers {
+        let mut all = buffers.clone();
+        if let Some(b) = &self.body {
+            all.entry(0).or_insert_with(|| b.clone());
+        }
+        all
     }
 }
 
@@ -168,7 +181,7 @@ const PROTOTYPE_NAMES: [&str; 12] = [
 
 struct Parser<'a> {
     doc: &'a Doc,
-    buffers: &'a HashMap<usize, Vec<u8>>,
+    buffers: &'a Buffers,
     /// `nodeNamesUsed`: a name's count, `None` once it's NaN.
     names_used: HashMap<String, Option<u32>>,
     // The walk: what the parser asks for before anything arrives, in its order.
@@ -249,11 +262,7 @@ fn def<'a>(doc: &'a Doc, k: &str, i: usize) -> Result<&'a Map, String> {
 }
 
 impl<'a> Parser<'a> {
-    fn new(
-        doc: &'a Doc,
-        buffers: &'a HashMap<usize, Vec<u8>>,
-        pictures: &'a HashMap<usize, Option<Picture>>,
-    ) -> Parser<'a> {
+    fn new(doc: &'a Doc, buffers: &'a Buffers, pictures: &'a HashMap<usize, Option<Picture>>) -> Parser<'a> {
         let mut p = Parser {
             doc,
             buffers,
@@ -472,11 +481,8 @@ pub fn plan(doc: &Doc) -> Result<Plan, String> {
 ///
 /// # Errors
 /// What three throws slicing it.
-pub fn view_bytes(doc: &Doc, buffers: &HashMap<usize, Vec<u8>>, view: usize) -> Result<Vec<u8>, String> {
-    let mut all = buffers.clone();
-    if let Some(b) = &doc.body {
-        all.entry(0).or_insert_with(|| b.clone());
-    }
+pub fn view_bytes(doc: &Doc, buffers: &Buffers, view: usize) -> Result<Vec<u8>, String> {
+    let all = doc.with_body(buffers);
     let none = HashMap::new();
     Parser::new(doc, &all, &none).buffer_view(view)
 }
@@ -490,7 +496,7 @@ pub fn view_bytes(doc: &Doc, buffers: &HashMap<usize, Vec<u8>>, view: usize) -> 
 pub fn build(
     three: &mut Three,
     doc: &Doc,
-    buffers: &HashMap<usize, Vec<u8>>,
+    buffers: &Buffers,
     pictures: &HashMap<usize, Option<Picture>>,
 ) -> Result<u32, String> {
     let first = three.last_id() + 1;
@@ -521,7 +527,7 @@ pub struct Plain {
 pub fn build_vrm(
     three: &mut Three,
     doc: &Doc,
-    buffers: &HashMap<usize, Vec<u8>>,
+    buffers: &Buffers,
     pictures: &HashMap<usize, Option<Picture>>,
 ) -> Result<Plain, String> {
     let first = three.last_id() + 1;
@@ -576,13 +582,10 @@ fn reachable(three: &Three, root: u32) -> HashSet<u32> {
 fn build_parts(
     three: &mut Three,
     doc: &Doc,
-    buffers: &HashMap<usize, Vec<u8>>,
+    buffers: &Buffers,
     pictures: &HashMap<usize, Option<Picture>>,
 ) -> Result<Plain, String> {
-    let mut all = buffers.clone();
-    if let Some(b) = &doc.body {
-        all.entry(0).or_insert_with(|| b.clone());
-    }
+    let all = doc.with_body(buffers);
     let mut p = Parser::new(doc, &all, pictures);
     p.walk()?;
     p.textures(three);

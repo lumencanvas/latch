@@ -67,6 +67,8 @@ spark-lib = { git = "https://github.com/sparkjsdev/spark", rev = "ffe210dc0a45d0
 anyhow = "1"
 # glTF's meshes packed with Draco, by the decoder the app's loader runs.
 latch-draco = { path = "../latch-draco" }
+# Work beside the frame, for a host (`live`).
+latch-workers = { path = "../latch-workers", optional = true }
 # Motion's files onto the humanoid, and an avatar's bones found by their names: the crates the app's
 # wasm is built from. A VMD's names are Shift-JIS. A page reads its own files.
 hackbuild-retarget.workspace = true
@@ -104,7 +106,7 @@ serde_json.workspace = true
 [features]
 # The real network for a host (latch-cli): MQTT (TCP, WebSocket), HTTP (fetch, connections),
 # WebSocket connections, nodes' own sockets (OSC); TLS for mqtts and wss. Off for wasm32.
-live = ["dep:midir", "dep:serialport", "dep:rumqttc", "dep:serde_json", "dep:ureq", "dep:tungstenite", "dep:rustls", "dep:rustls-native-certs", "dep:image"]
+live = ["dep:latch-workers", "dep:midir", "dep:serialport", "dep:rumqttc", "dep:serde_json", "dep:ureq", "dep:tungstenite", "dep:rustls", "dep:rustls-native-certs", "dep:image"]
 # Bluetooth for a host (`latch run --ble`). Off by default: on Linux btleplug reaches BlueZ over
 # D-Bus, which needs libdbus (and pkg-config) to build.
 ble = ["live", "dep:btleplug", "dep:tokio", "dep:futures"]

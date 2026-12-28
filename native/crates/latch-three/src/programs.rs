@@ -11,7 +11,6 @@
 //! - a host whose frames must be whole (a test, a run that takes its time over each) has both done there and then.
 
 use crate::sys::*;
-use crate::workers;
 use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
 use std::ffi::{CStr, CString, c_char, c_void};
@@ -103,7 +102,7 @@ impl Programs {
         }
         self.asked.insert(state.to_owned());
         let (building, folder, state) = (self.building.clone(), self.folder.clone(), state.to_owned());
-        workers::run(move || {
+        latch_workers::run(move || {
             if !building.over.load(Ordering::Relaxed) {
                 let model = build(&state, folder.as_deref());
                 lock(&building.ready).insert(state, model);

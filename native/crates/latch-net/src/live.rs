@@ -330,8 +330,8 @@ pub struct LiveNet {
     /// Each picture loading: its number, and its pixels or failure, filed when decoded.
     pictures: Tickets<(u32, Slot<Decoded>)>,
     pictures_made: u32,
-    /// `createImageBitmap` decodes, done when asked: the bitmap's number and size, or none.
-    bitmaps: Tickets<Option<Picture>>,
+    /// `createImageBitmap` decodes: the pixels or failure, filed when decoded.
+    bitmaps: Tickets<Slot<Decoded>>,
     bitmaps_made: u32,
 }
 
@@ -1879,9 +1879,8 @@ impl Net for LiveNet {
         }
     }
 
-    /// (A thread that couldn't start drops the work, and its channel with it, which says so.)
     fn aside(&mut self, work: Box<dyn FnOnce() + Send>) {
-        let _ = std::thread::Builder::new().name("latch-aside".into()).spawn(work);
+        latch_workers::run(work);
     }
 
     fn model_parse(&mut self, format: ModelFormat, file: Vec<u8>, path: &str) -> Ticket {
@@ -1911,8 +1910,8 @@ impl Net for LiveNet {
         take_filed(&mut self.model_files, ticket)
     }
 
-    /// A `data:` URL or the library's file decodes now, so it's there by the next frame; a network
-    /// picture on a thread of its own. Cross Origin isn't checked: a native host has no origin.
+    /// Decoded beside the frame: a `data:` URL or the library's file by the workers, a network picture on
+    /// a thread of its own, which waits. Cross Origin isn't checked: a native host has no origin.
     fn image_load(&mut self, url: &str, _cross_origin: Option<&str>) -> Ticket {
         self.pictures_made += 1;
         let slot: Slot<Decoded> = Arc::new(Mutex::new(None));
@@ -1922,7 +1921,10 @@ impl Net for LiveNet {
         // (A picture named without its site is on the page's, as the app's samples are.)
         let absolute = url::Url::parse(&self.page_url()).and_then(|page| page.join(url)).map(String::from);
         match (self.assets.local(url), absolute) {
-            (Some(bytes), _) => *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(decode(bytes)),
+            (Some(bytes), _) => latch_workers::run(move || {
+                let picture = decode(bytes);
+                *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(picture);
+            }),
             (None, Ok(absolute)) if !url.is_empty() && absolute.starts_with("http") => {
                 std::thread::spawn(move || {
                     let picture = decode(get_bytes(&absolute));
@@ -1956,9 +1958,19 @@ impl Net for LiveNet {
         self.pictures.remove(ticket);
     }
 
-    /// Decoded now (the type isn't looked at: Chrome goes by the bytes), told at the next look.
+    /// By the workers (the type isn't looked at: Chrome goes by the bytes).
     fn bitmap_decode(&mut self, _kind: &str, bytes: &[u8]) -> Ticket {
-        let picture = crate::assets::decode_picture(bytes).ok().map(|(width, height, rgba)| {
+        let slot: Slot<Decoded> = Arc::default();
+        let (bytes, filed) = (bytes.to_vec(), slot.clone());
+        latch_workers::run(move || {
+            let picture = crate::assets::decode_picture(&bytes).map_err(drop);
+            *filed.lock().unwrap_or_else(|e| e.into_inner()) = Some(picture);
+        });
+        self.bitmaps.add(slot)
+    }
+
+    fn bitmap_decoded(&mut self, ticket: Ticket) -> Option<Option<Picture>> {
+        let picture = take_filed(&mut self.bitmaps, ticket)?.ok().map(|(width, height, rgba)| {
             self.bitmaps_made += 1;
             let n = self.bitmaps_made;
             if let Some(g) = self.gfx.as_deref_mut() {
@@ -1966,11 +1978,7 @@ impl Net for LiveNet {
             }
             Picture { n, width, height }
         });
-        self.bitmaps.add(picture)
-    }
-
-    fn bitmap_decoded(&mut self, ticket: Ticket) -> Option<Option<Picture>> {
-        self.bitmaps.remove(ticket)
+        Some(picture)
     }
 
     fn store_get(&mut self, id: &str) -> Ticket {

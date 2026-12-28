@@ -29,11 +29,12 @@ type Motions = Result<Vec<MotionClip>, String>;
 /// The motions of a file whose parts are all here, to be made on any thread.
 pub(super) type Measure = Box<dyn FnOnce() -> Motions + Send>;
 
-/// A motion file begun.
-pub(super) enum Begun {
-    Ready(Measure),
-    /// A model's file, being read with 3D Model's loads ([`finish`] once it is).
-    Reading(Held, Model),
+/// A motion file, by what it takes to read it.
+pub(super) enum Sorted {
+    /// All there.
+    Alone(Measure),
+    /// A model's, read with 3D Model's loads ([`open`]), then finished ([`finish`]).
+    Of(Vec<u8>, Reader, Model),
 }
 
 /// A model's file whose clips are wanted.
@@ -143,24 +144,29 @@ fn travel(skeleton: Skeleton, clip: &Clip, unit: Option<f64>) -> Result<Humanoid
     Ok(m)
 }
 
-/// `loadMotions(buffer, name)`, as far as the file alone goes.
-pub(super) fn begin(models: &mut Models, bytes: Vec<u8>, name: Option<&str>) -> Begun {
-    // (`parse(buffer, '')`: what a file names beside it is looked for beside the page)
-    let mut open = |bytes, reader, model| Begun::Reading(models.open(reader, bytes, String::new()), model);
+/// `loadMotions(buffer, name)`, as far as the file alone goes. Work for beside the frame too: a glTF
+/// is told by its JSON, parsed whole.
+pub(super) fn sort(bytes: Vec<u8>, name: Option<&str>) -> Sorted {
     match motion_format(&bytes, name) {
         "bvh" => {
             let name = stem(name);
-            Begun::Ready(Box::new(move || bvh(&bytes, name)))
+            Sorted::Alone(Box::new(move || bvh(&bytes, name)))
         }
         "vmd" => {
             let name = stem(name);
-            Begun::Ready(Box::new(move || vmd(&bytes, name)))
+            Sorted::Alone(Box::new(move || vmd(&bytes, name)))
         }
-        "vrma" => open(bytes, Reader::Gltf, Model::Vrma(stem(name))),
-        "fbx" => open(bytes, Reader::Three(ModelFormat::Fbx), Model::Clips),
-        "glb" | "gltf" | "vrm" => open(bytes, Reader::Gltf, Model::Clips),
-        _ => Begun::Ready(Box::new(|| Err("not a motion file (BVH, VMD, VRMA, FBX or GLB)".into()))),
+        "vrma" => Sorted::Of(bytes, Reader::Gltf, Model::Vrma(stem(name))),
+        "fbx" => Sorted::Of(bytes, Reader::Three(ModelFormat::Fbx), Model::Clips),
+        "glb" | "gltf" | "vrm" => Sorted::Of(bytes, Reader::Gltf, Model::Clips),
+        _ => Sorted::Alone(Box::new(|| Err("not a motion file (BVH, VMD, VRMA, FBX or GLB)".into()))),
     }
+}
+
+/// A model's file handed to 3D Model's loads.
+pub(super) fn open(models: &mut Models, bytes: Vec<u8>, reader: Reader) -> Held {
+    // (`parse(buffer, '')`: what a file names beside it is looked for beside the page)
+    models.open(reader, bytes, String::new())
 }
 
 fn bvh(bytes: &[u8], name: String) -> Motions {
@@ -275,9 +281,10 @@ fn vrma(three: &mut Three, parts: &gltf::Plain, bones: &[(String, Value)]) -> Re
 #[doc(hidden)]
 pub fn read_now(bytes: Vec<u8>, name: Option<&str>, net: &mut dyn Net) -> Option<Motions> {
     let mut models = Models::default();
-    match begin(&mut models, bytes, name) {
-        Begun::Ready(measure) => Some(measure()),
-        Begun::Reading(held, model) => {
+    match sort(bytes, name) {
+        Sorted::Alone(measure) => Some(measure()),
+        Sorted::Of(bytes, reader, model) => {
+            let held = open(&mut models, bytes, reader);
             // Read, then its pictures looked at.
             let end = (0..4).find_map(|_| {
                 models.pump(net);

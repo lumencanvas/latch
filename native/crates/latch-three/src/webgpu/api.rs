@@ -669,7 +669,7 @@ pub unsafe extern "C" fn wgpuDeviceCreateRenderPipelineAsync(
     }
     let parts = unsafe { PipelineParts::read(device, &*desc) };
     let (gpu, theirs) = (device.device.clone(), Theirs(info.userdata1, info.userdata2));
-    crate::workers::run(move || {
+    latch_workers::run(move || {
         let theirs = theirs;
         let pipeline = into_handle(RenderPipeline(parts.make(&gpu)));
         if let Some(callback) = info.callback {

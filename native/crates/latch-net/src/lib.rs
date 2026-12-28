@@ -7,6 +7,8 @@
 
 use latch_core::registry::{Ported, Registry};
 
+#[cfg(not(target_arch = "wasm32"))]
+mod aside;
 pub mod avatar;
 pub mod ble;
 pub mod chat;

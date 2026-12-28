@@ -3638,6 +3638,7 @@ dependencies = [
  "latch-intl",
  "latch-nodes-pure",
  "latch-value",
+ "latch-workers",
  "meshopt-pure",
  "midir",
  "miniz_oxide 0.9.1",
@@ -3723,6 +3724,7 @@ version = "0.0.0"
 dependencies = [
  "cc",
  "latch-value",
+ "latch-workers",
  "png",
  "pollster",
  "wgpu",
@@ -3766,6 +3768,10 @@ dependencies = [
  "serde_json",
  "wasm-bindgen",
 ]
+
+[[package]]
+name = "latch-workers"
+version = "0.0.0"
 
 [[package]]
 name = "lazy_static"

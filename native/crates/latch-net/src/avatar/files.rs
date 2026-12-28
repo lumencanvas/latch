@@ -8,6 +8,7 @@
 use super::load::{self, hidden};
 use super::wardrobe::Wardrobe;
 use super::{Info, status_of};
+use crate::aside::{Aside, Lost};
 use crate::model::files::{Built, Held, Models, Reader};
 use crate::model::gltf;
 use latch_core::Ctx;
@@ -26,6 +27,8 @@ enum Stage {
     Asset(Ticket),
     /// Waiting for `fetch(url)`: the URL, and the name the format is sniffed with.
     Fetch(Ticket, String, String),
+    /// Being sorted, beside the frame; and where the files beside it are.
+    Sorting(Aside<Result<(Vec<u8>, Sort), String>>, String),
     /// Being read, with 3D Model's loads.
     Reading(Held, Sort),
     Failed(String),
@@ -38,6 +41,16 @@ enum Sort {
     Vrm,
     /// The meshes it switches off.
     Fbx(Vec<String>),
+}
+
+impl Sort {
+    fn reader(&self) -> Reader {
+        match self {
+            Sort::Gltf(_) => Reader::Gltf,
+            Sort::Vrm => Reader::Vrm,
+            Sort::Fbx(_) => Reader::Three(ModelFormat::Fbx),
+        }
+    }
 }
 
 struct Job {
@@ -120,13 +133,23 @@ impl Files {
                 Fetched::Response { status, body, .. } if (200.0..300.0).contains(&status) => {
                     // `src.replace(/[^/]*$/, '')`: where the files beside it are.
                     let base = src[..src.rfind('/').map_or(0, |i| i + 1)].to_owned();
-                    read(models, body, name, base).map_or_else(Stage::Failed, |(held, sort)| Stage::Reading(held, sort))
+                    let name = name.clone();
+                    Stage::Sorting(Aside::start(net, move || sorted(body, &name)), base)
                 }
                 Fetched::Response { status, .. } => {
                     Stage::Failed(format!("avatar: fetch failed with {} for {src}.", number_to_string(status)))
                 }
                 Fetched::Failed(m) => Stage::Failed(m),
                 Fetched::TimedOut => Stage::Failed("The operation was aborted.".into()),
+            };
+        }
+        if let Stage::Sorting(sorting, base) = &mut job.stage
+            && let Some(end) = sorting.answer()
+        {
+            job.stage = match end {
+                Ok(Ok((bytes, sort))) => Stage::Reading(models.open(sort.reader(), bytes, std::mem::take(base)), sort),
+                Ok(Err(m)) => Stage::Failed(m),
+                Err(Lost) => Stage::Failed("the file couldn't be read".into()),
             };
         }
     }
@@ -226,16 +249,16 @@ fn fetch(net: &mut dyn Net, url: &str) -> Ticket {
     })
 }
 
-/// The bytes arrived: sniffed, and handed to what reads them.
-fn read(models: &mut Models, bytes: Vec<u8>, name: &str, base: String) -> Result<(Held, Sort), String> {
-    let (reader, sort) = match sniff(&bytes, name) {
-        "vrm" => (Reader::Vrm, Sort::Vrm),
-        "fbx" => (Reader::Three(ModelFormat::Fbx), Sort::Fbx(hidden::hidden_in_file(&bytes))),
-        format @ ("glb" | "gltf") => (Reader::Gltf, Sort::Gltf(format)),
+/// A file's bytes, and what sort of character they are.
+fn sorted(bytes: Vec<u8>, name: &str) -> Result<(Vec<u8>, Sort), String> {
+    let sort = match sniff(&bytes, name) {
+        "vrm" => Sort::Vrm,
+        "fbx" => Sort::Fbx(hidden::hidden_in_file(&bytes)),
+        format @ ("glb" | "gltf") => Sort::Gltf(format),
         "vrma" => return Err("avatar: a vrma file is an animation. load it with a clip loader.".into()),
         _ => return Err("avatar: unknown model format.".into()),
     };
-    Ok((models.open(reader, bytes, base), sort))
+    Ok((bytes, sort))
 }
 
 /// `sniffFormat(bytes, name)`.

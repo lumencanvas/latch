@@ -6,7 +6,7 @@
 
 use super::geometry::{attributes_key, three_name};
 use super::typed::{Attr, Comp, Data, Geometry, Interleaved, Typed};
-use super::{Doc, Parser, def, field, index, key_part, list, obj};
+use super::{Buffers, Doc, Parser, def, field, index, key_part, list, obj};
 use latch_draco::{Failure, Kind, Mesh};
 use latch_value::{Map, Value};
 use std::collections::HashMap;
@@ -93,14 +93,11 @@ const KINDS: [(Comp, Kind); 6] = [
 impl Doc {
     /// The packed meshes the file's scenes show, once its buffers are here. What's wrong with one is
     /// said when it's built.
-    pub fn packed(&self, buffers: &HashMap<usize, Vec<u8>>) -> Packed {
+    pub fn packed(&self, buffers: &Buffers) -> Packed {
         if !self.known.contains(NAME) {
             return Packed(Vec::new());
         }
-        let (mut all, none) = (buffers.clone(), HashMap::new());
-        if let Some(b) = &self.body {
-            all.entry(0).or_insert_with(|| b.clone());
-        }
+        let (all, none) = (self.with_body(buffers), HashMap::new());
         let mut p = Parser::new(self, &all, &none);
         let mut out: Vec<(Ask, Vec<u8>)> = Vec::new();
         if p.walk().is_ok() {

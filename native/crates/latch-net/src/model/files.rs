@@ -4,9 +4,11 @@
 //! The load runs as the browser's promises do, between frames: FileLoader's fetch (`loading`,
 //! three's module-level table, shared by every load of a URL and kept across Stop), then
 //! [`gltf::read`] and the buffers it names (fetched the same way, or a `data:` one decoded where
-//! it is), then, off the frame, the meshes packed with Draco, then [`gltf::build`]. A load the node has moved on from (a new URL, Stop, delete) still
-//! runs to its end and is let go of, as the TypeScript's superseded token is. Requests go to the
-//! host's page (`Net::page_url`): a relative URL like `/samples/clip-demo.gltf` is the site's.
+//! it is), then the meshes packed with Draco, then [`gltf::build`]. The reading and the unpacking
+//! are done beside the frame, as the host decodes the pictures. A load the node has moved on from
+//! (a new URL, Stop, delete) still runs to its end and is let go of, as the TypeScript's superseded
+//! token is. Requests go to the host's page (`Net::page_url`): a relative URL like
+//! `/samples/clip-demo.gltf` is the site's.
 //!
 //! An OBJ, FBX or USD file is fetched the same way, read off the frame, and its pictures asked for
 //! as its loader asks ([`Parsed`]).
@@ -15,6 +17,7 @@
 
 use super::parsed::{Late, Parsed};
 use super::{gltf, model_format_of};
+use crate::aside::{Aside, Lost};
 use crate::data_url::data_url;
 use latch_core::Ctx;
 use latch_core::model_file::ModelFormat;
@@ -24,7 +27,6 @@ use latch_core::three::{Three, id_of};
 use latch_value::number::{number_to_string, to_js_string};
 use latch_value::{Map, Value};
 use std::collections::HashMap;
-use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::sync::{Arc, Weak};
 
 /// What the library answers for a file it doesn't have (`resolveFile`).
@@ -36,7 +38,7 @@ const FAILED_FETCH: &str = "Failed to fetch";
 enum Unpacking {
     /// Waiting for the buffers they're in.
     Buffers,
-    Going(Receiver<gltf::Unpacked>),
+    Going(Aside<gltf::Unpacked>),
     Done,
 }
 
@@ -48,11 +50,13 @@ enum Stage {
     File(String),
     /// Here already (a `data:` URL): read at the next pump.
     Arrived(Vec<u8>),
+    /// A glTF being read, beside the frame.
+    Reading(Aside<Result<(gltf::Doc, gltf::Plan), String>>),
     /// Read; waiting for the buffers it names (each one's number, URL and `uri`) and its
     /// pictures.
     Buffers {
         doc: gltf::Doc,
-        have: HashMap<usize, Vec<u8>>,
+        have: gltf::Buffers,
         waiting: Vec<(usize, String, Value)>,
         pictures: Vec<Pic>,
         packed: Unpacking,
@@ -60,7 +64,7 @@ enum Stage {
     /// Everything here, to be built: the buffers, and how each picture's decode ended.
     Ready {
         doc: gltf::Doc,
-        have: HashMap<usize, Vec<u8>>,
+        have: gltf::Buffers,
         pictures: HashMap<usize, Option<Picture>>,
     },
     /// Being read by three.js's own loader.
@@ -138,7 +142,7 @@ struct Settled {
 /// A model's parts, all here.
 pub(crate) enum Built {
     /// The file, its buffers, its pictures' bitmaps.
-    Gltf(Box<gltf::Doc>, HashMap<usize, Vec<u8>>, HashMap<usize, Option<Picture>>),
+    Gltf(Box<gltf::Doc>, gltf::Buffers, HashMap<usize, Option<Picture>>),
     Parsed(Box<Parsed>),
 }
 
@@ -170,7 +174,7 @@ fn is_data(url: &str) -> bool {
 
 /// The pictures in a buffer view whose buffer is here, decoded (a blob of the picture's
 /// `mimeType`); a view three can't slice leaves its texture null.
-fn decode_views(doc: &gltf::Doc, have: &HashMap<usize, Vec<u8>>, pictures: &mut [Pic], net: &mut dyn Net) {
+fn decode_views(doc: &gltf::Doc, have: &gltf::Buffers, pictures: &mut [Pic], net: &mut dyn Net) {
     for p in pictures.iter_mut().filter(|p| matches!(p.state, PicState::Buffer)) {
         let gltf::PictureFrom::View { view, buffer, mime } = &p.ask.from else { continue };
         if !(have.contains_key(buffer) || (*buffer == 0 && doc.has_body())) {
@@ -187,26 +191,21 @@ fn decode_views(doc: &gltf::Doc, have: &HashMap<usize, Vec<u8>>, pictures: &mut 
 }
 
 /// A read load's packed meshes moved on: begun once every buffer is here, and handed to the file.
-fn unpack(doc: &mut gltf::Doc, have: &HashMap<usize, Vec<u8>>, packed: &mut Unpacking, net: &mut dyn Net) {
+fn unpack(doc: &mut gltf::Doc, have: &gltf::Buffers, packed: &mut Unpacking, net: &mut dyn Net) {
     if matches!(packed, Unpacking::Buffers) {
         let meshes = doc.packed(have);
         *packed = if meshes.is_empty() {
             Unpacking::Done
         } else {
-            let (done, going) = channel();
-            net.aside(Box::new(move || {
-                // (A load let go of meanwhile isn't listening.)
-                let _ = done.send(meshes.unpack());
-            }));
-            Unpacking::Going(going)
+            Unpacking::Going(Aside::start(net, move || meshes.unpack()))
         };
     }
     if let Unpacking::Going(going) = packed {
-        match going.try_recv() {
-            Ok(meshes) => doc.unpacked(meshes),
-            Err(TryRecvError::Empty) => return,
-            // It couldn't be done there: the build does it.
-            Err(TryRecvError::Disconnected) => {}
+        match going.answer() {
+            None => return,
+            Some(Ok(meshes)) => doc.unpacked(meshes),
+            // The build does it, and says why it can't.
+            Some(Err(Lost)) => {}
         }
         *packed = Unpacking::Done;
     }
@@ -369,6 +368,8 @@ impl Models {
                     unreachable!("matched above")
                 };
                 self.read(i, Ok(bytes), net);
+            } else {
+                self.planned(i, net);
             }
         }
         let mut arrived = Vec::new();
@@ -427,7 +428,7 @@ impl Models {
         }
     }
 
-    /// The file arrived: read, and its buffers asked for.
+    /// The file arrived: read beside the frame.
     fn read(&mut self, i: usize, file: Result<Vec<u8>, String>, net: &mut dyn Net) {
         let reader = self.jobs[i].reader;
         if let Reader::Three(format) = reader {
@@ -435,16 +436,30 @@ impl Models {
             self.jobs[i].stage = file.map_or_else(Stage::Failed, parse);
             return;
         }
-        let read = file.and_then(|bytes| {
-            let doc = gltf::read(&bytes)?;
-            let doc = if reader == Reader::Vrm { doc.with_vrm_plugins() } else { doc };
-            let (buffers, pictures) = gltf::plan(&doc)?;
-            Ok((doc, buffers, pictures))
-        });
-        let (doc, buffers, asks) = match read {
-            Ok(r) => r,
-            Err(m) => {
+        self.jobs[i].stage = match file {
+            Err(m) => Stage::Failed(m),
+            Ok(bytes) => Stage::Reading(Aside::start(net, move || {
+                let doc = gltf::read(&bytes)?;
+                let doc = if reader == Reader::Vrm { doc.with_vrm_plugins() } else { doc };
+                let plan = gltf::plan(&doc)?;
+                Ok((doc, plan))
+            })),
+        };
+        self.planned(i, net);
+    }
+
+    /// A glTF that's been read: its buffers and its pictures asked for.
+    fn planned(&mut self, i: usize, net: &mut dyn Net) {
+        let Stage::Reading(reading) = &self.jobs[i].stage else { return };
+        let (doc, (buffers, asks)) = match reading.answer() {
+            None => return,
+            Some(Ok(Ok(read))) => read,
+            Some(Ok(Err(m))) => {
                 self.jobs[i].stage = Stage::Failed(m);
+                return;
+            }
+            Some(Err(Lost)) => {
+                self.jobs[i].stage = Stage::Failed("the file couldn't be read".into());
                 return;
             }
         };
@@ -455,7 +470,7 @@ impl Models {
             if is_data(&key) {
                 match data_url(&key) {
                     Some((_, bytes)) => {
-                        have.insert(b, bytes);
+                        have.insert(b, Arc::new(bytes));
                     }
                     None => failed = failed.or(Some(buffer_failed(&uri))),
                 }
@@ -508,6 +523,7 @@ impl Models {
                 self.jobs[i].stage = Stage::Failed(buffer_failed(&uri));
             }
             Ok(bytes) => {
+                let bytes = Arc::new(bytes);
                 for w in waiting.iter().filter(|w| w.1 == key) {
                     have.insert(w.0, bytes.clone());
                 }

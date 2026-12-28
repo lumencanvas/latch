@@ -227,7 +227,7 @@ fn clip_names(three: &Three, o: u32) -> Vec<String> {
 pub fn build(
     three: &mut Three,
     doc: &Doc,
-    buffers: &HashMap<usize, Vec<u8>>,
+    buffers: &gltf::Buffers,
     pictures: &HashMap<usize, Option<Picture>>,
 ) -> Result<Loaded, String> {
     let json = doc.json();

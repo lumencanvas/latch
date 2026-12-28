@@ -6,6 +6,7 @@ use latch_value::jsstr::text_decode;
 use latch_value::number::to_number;
 use latch_value::{Map, UNDEFINED, Value, json};
 use std::collections::HashSet;
+use std::sync::Arc;
 
 /// `GLTFLoader.parse(data)`: the container read (`GLTFBinaryExtension` for a GLB), the JSON
 /// parsed and its asset version checked, the parser's extensions made.
@@ -44,7 +45,7 @@ pub fn read(data: &[u8]) -> Result<Doc, String> {
             } else if kind == 0x004E_4942 {
                 // `data.slice(start, start + length)`: clamped to the file.
                 let start = (12 + at).min(data.len());
-                body = Some(data[start..(start + len).min(data.len())].to_vec());
+                body = Some(Arc::new(data[start..(start + len).min(data.len())].to_vec()));
             }
             at += len;
         }

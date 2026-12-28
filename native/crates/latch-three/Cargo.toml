@@ -8,6 +8,8 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+# Where programs are built and compiled, beside the frame (`gpu`).
+latch-workers = { path = "../latch-workers", optional = true }
 # The renderer (`gpu`): three.c's WebGPU backend, on the wgpu crate through `webgpu` (webgpu.h).
 wgpu = { version = "31.0.1", optional = true, default-features = false, features = ["std", "metal", "vulkan", "gles", "dx12", "wgsl"] }
 
@@ -24,4 +26,4 @@ cc = "1"
 
 [features]
 # three.c and its device. Off by default: it builds wgpu and three.c, and needs a GPU (or a software one) to run.
-gpu = ["dep:wgpu"]
+gpu = ["dep:wgpu", "dep:latch-workers"]

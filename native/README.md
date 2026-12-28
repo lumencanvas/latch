@@ -557,13 +557,14 @@ Mac, where it's signed. The app's **Export App…** runs this ([docs/EXPORT_APP.
 | `latch-voice` | bellows-voice 0.9.0's text layer (`third_party/bellows-voice`): text, lyrics and beat patterns to syllables in 31 accents (the English reader with CMUdict, IPA between slashes, numbers as words, allophones), sung and spoken timing, and the kernel events that sing a plan on the vocal engine. JavaScript's regular expressions through `regress`, NFC/NFD through ICU4X. `gen/data.mjs` writes `src/data.rs` (accents, voices, the engine's phonemes and params) from the package. `_voice/*.json` (tests/unit/vectors/voice.test.ts) is the package's own results over a corpus; `tests/vectors.rs` replays them |
 | `latch-nodes` | Every native node, gathered for a host; its tests are the replay (nodes, flows, the semantics table, the math survey) and the registry checks |
 | `latch-physics` | Physics World and Physics Body on Rapier, built as the app's rapier.js builds it, so the numbers match bit for bit |
-| `latch-three` | three.c (three.js r187's API in C, from our fork, a submodule) on `latch-gfx`'s wgpu device, with LATCH's own shaders for it in `extensions/`; `programs` builds the shader programs three.c's tables lack on other threads (`workers`) and keeps them between runs. `latch-gfx`'s `gpu3d` draws the store's 3D objects with it |
+| `latch-three` | three.c (three.js r187's API in C, from our fork, a submodule) on `latch-gfx`'s wgpu device, with LATCH's own shaders for it in `extensions/`; `programs` builds the shader programs three.c's tables lack on other threads (`latch-workers`) and keeps them between runs. `latch-gfx`'s `gpu3d` draws the store's 3D objects with it |
 | `latch-host-ai` | The app's ONNX models on ONNX Runtime, a thread a model |
 | `latch-host-mediapipe` | MediaPipe's tasks through its C API |
 | `latch-host-media` | FFmpeg's command line, for the FFmpeg nodes, recording and video files, and `camera`, the cameras of Linux (`v4l2`) and Windows (`dshow`) |
 | `latch-host-retro` | The Emulator: a libretro frontend, each game in a helper process |
 | `latch-host-live2d` | Live2D's models on Mocari (`third_party/mocari`), an open runtime |
 | `latch-draco` | glTF's meshes packed with Draco, by Google's decoder (the app's own `.wasm`, in an interpreter) |
+| `latch-workers` | A few threads, one set a program, for what a frame shouldn't wait for: 3D programs, and the pictures and meshes of files being opened (`Net::aside`) |
 | `latch-cache` | Where a fetched model is kept, and where the libraries above are found |
 | `latch-custom` | Custom nodes from a folder, in JavaScript, TypeScript or WebAssembly |
 | `latch-node-sdk` | What a custom node written in Rust is built on |
