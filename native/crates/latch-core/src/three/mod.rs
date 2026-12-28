@@ -39,6 +39,9 @@ const EULER: &str = "_euler";
 /// own); never described. `null` once cloned: three's copy aims at an object in no scene, whose world
 /// matrix is never made, so at the origin.
 pub const AIM: &str = "_aim";
+/// An InstancedMesh's colours as they're drawn, three numbers a copy, when `instanceColor` holds them
+/// another way (a glTF's bytes, or with an alpha); never described.
+pub const INSTANCE_COLORS: &str = "_instanceColors";
 const EULER_FOR: &str = "_eulerFor";
 
 /// Numbers from here on are a host's to give, for objects of its own the flow holds

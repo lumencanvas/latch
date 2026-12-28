@@ -11,12 +11,13 @@
 //! do: indices are a `Uint16Array` (hashed by their bytes), a quantized normal an `Int8Array`, a
 //! skin's weights normalized back into their bytes.
 //!
-//! Not loaded natively yet, each with its own error: GPU instancing and AVIF images. A Basis image is
-//! refused as the app refuses it.
+//! Not loaded natively yet, with an error of its own: AVIF images. A Basis image is refused as the app
+//! refuses it.
 
 mod animation;
 mod draco;
 mod geometry;
+mod instances;
 mod lights;
 mod materials;
 mod meshopt;
@@ -235,7 +236,16 @@ fn json_list<'a>(doc: &'a Doc, k: &str) -> &'a [Value] {
 
 /// `json[k][i]`, which must be there.
 fn def<'a>(doc: &'a Doc, k: &str, i: usize) -> Result<&'a Map, String> {
-    json_list(doc, k).get(i).and_then(obj).ok_or_else(|| format!("Cannot read properties of undefined ({k}[{i}])"))
+    // (What three reads of one first, for those a file is likely to miss.)
+    let first = match k {
+        "meshes" => Some("primitives"),
+        "accessors" => Some("bufferView"),
+        _ => None,
+    };
+    json_list(doc, k).get(i).and_then(obj).ok_or_else(|| match first {
+        Some(property) => format!("Cannot read properties of undefined (reading '{property}')"),
+        None => format!("Cannot read properties of undefined ({k}[{i}])"),
+    })
 }
 
 impl<'a> Parser<'a> {
@@ -351,6 +361,7 @@ impl<'a> Parser<'a> {
                     k,
                     lights::LIGHTS
                         | draco::NAME
+                        | instances::NAME
                         | "KHR_mesh_quantization"
                         | "KHR_materials_unlit"
                         | "KHR_binary_glTF"

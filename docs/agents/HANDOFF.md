@@ -54,6 +54,24 @@ and what's open. The dated audits are beside this file; the ones from before Dec
   (0.05 to 0.08 s in V8), so a load does it off the frame: `Net::aside`, new, is any host's way to do work too long for
   one, and a replay's does it on the spot. Nothing here writes Draco, so `tests/helpers/dracoGltf.ts` writes its plainest
   form by hand. **Not tried: a file from Blender or glTF Transform**, whose meshes use the format's other form (edgebreaker).
+- **A glTF's instanced meshes are read natively** (`EXT_mesh_gpu_instancing`, `model/gltf/instances.rs`): the drawing,
+  picking and describing were there for Instances 3D. As three does it, down to its odd parts: a material is cloned for
+  its geometry a second time (which turns its normal scale back over), and copies of a mesh with morph targets have no
+  weights. Colours come in bytes or with an alpha, so what's drawn is kept beside what's described
+  (`three::INSTANCE_COLORS`). A shared mesh of several parts was also named `undefined_instance_1` natively. **In the
+  app**, copies of a mesh with morph targets stopped Render 3D (three's `WebGLMorphtargets` reads weights they don't
+  have), so both engines give them some, all 0 (`withWeights`). three.c drew no such copies and cast them no shadow:
+  both added to the fork (`ebe8b09`), and the pixel case `copies` holds them to Chrome with the weights up.
+- **A draw three.js throws at is Render 3D's error, not the end of the core** (found with the model above, in the
+  browser). A host call that throws goes through the core's own frames and leaves it unusable, so `HybridEngine` drops
+  it and the run goes on in TypeScript, every node's state lost. `Net::fault` was there for this, for sound; drawing
+  goes through it too now (3D, shaders, 2D canvases, pictures up and down, Live2D's frame), by `Faults` in
+  `page_net/js.rs`. **An import there that can throw at what a person made has to be a `catch` one, its answer given
+  to `Faults`.**
+- **The flow recorder could save errors as answers.** A flow past its 120 seconds goes on, and the next one took that
+  flow's `Math.random` for the real one: endless recursion, caught by the Function node and recorded. The next flow now
+  waits for it to end. The one that ran out was Merry Main Street: Draco's `prepare` ran after the flow's fake blob URLs
+  were in, so its worker never started (`prepareNodes` runs first now). CI would have failed on it.
 - **A glTF's soap-film thickness was lost natively** (`iridescenceThicknessMinimum` and `Maximum`), and an earlier note
   here said wrongly that the app loses it too. CI's replay of `8ea82856` fails on it. The suite here passed because it
   replayed recordings older than a change to `threeDescribe.ts`: **after changing a describing helper, record again.**
@@ -184,7 +202,7 @@ and what's open. The dated audits are beside this file; the ones from before Dec
 - **Models packed with meshopt** open in the app and natively (`model/gltf/meshopt.rs`, `visual/gltf.ts`).
 - **`gpu3d/` is a file a concern:** `materials`, `geometry`, `textures`, `scene`, `points`, `quads`, `mtoon`, `values`.
 - **Open:** the extensions' own maps aren't drawn (three.c has no fields for them; the player says so once),
-  nor is dispersion. `EXT_mesh_gpu_instancing` and AVIF textures are still refused.
+  nor is dispersion. `EXT_mesh_gpu_instancing` and AVIF textures are still refused (the first until 2026-12-28).
 
 ## 2026-12-27 (last): avatars people make play natively (branch `rust-rework`)
 

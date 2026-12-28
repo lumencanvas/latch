@@ -18,6 +18,10 @@
   natively. 3D Model used to say it had no decoder.
 - **Models packed with Draco open too**, in the app and natively. It was the other way files are made small, and 3D
   Model, Avatar and Motion refused them. The browser fetches the decoder the first time it needs it.
+- **One model that can't be drawn no longer stops the whole flow's engine.** Render 3D shows the error, and everything
+  else carries on where it was. (Its error used to end the Rust core, and the flow started over in TypeScript.)
+- **Models that draw one mesh many times play natively** (glTF's GPU instancing: forests, crowds, bricks), with each
+  copy's place, turn, size and colour. The native player used to refuse the file.
 - **Models with glass, lacquer, velvet and lights play natively.** The native player used to refuse a whole glTF
   for one of these materials, or for a light in the file. The textures that
   shape these effects are drawn too, and glass that splits its colours.

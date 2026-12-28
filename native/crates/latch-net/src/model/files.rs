@@ -20,7 +20,7 @@ use latch_core::Ctx;
 use latch_core::model_file::ModelFormat;
 use latch_core::net::{Fetched, Net, NoNet, Picture, Request, Ticket};
 use latch_core::shared::Shared;
-use latch_core::three::Three;
+use latch_core::three::{Three, id_of};
 use latch_value::number::{number_to_string, to_js_string};
 use latch_value::{Map, Value};
 use std::collections::HashMap;
@@ -552,7 +552,7 @@ fn ended<'n>(mut job: Job, net: Option<&mut (dyn Net + 'n)>) -> Result<(Whose, R
     Ok((job.whose, result))
 }
 
-/// `withShadows` (services/visual/gltf.ts): every mesh casts and takes shadows, like the primitives.
+/// `withShadows` (services/visual/ThreeRenderer.ts): every mesh casts and takes shadows, like the primitives.
 fn with_shadows(three: &mut Three, root: u32) {
     let mut stack = vec![root];
     while let Some(o) = stack.pop() {
@@ -562,6 +562,29 @@ fn with_shadows(three: &mut Three, root: u32) {
             item.set("castShadow", Value::Bool(true));
             item.set("receiveShadow", Value::Bool(true));
         }
+    }
+}
+
+/// `withWeights` (services/visual/ThreeRenderer.ts): copies of a mesh with morph targets get weights, all 0.
+fn with_weights(three: &mut Three, root: u32) {
+    let mut stack = vec![root];
+    while let Some(o) = stack.pop() {
+        let Some(item) = three.get(o) else { continue };
+        stack.extend(item.children.iter().copied());
+        if item.kind != "InstancedMesh" {
+            continue;
+        }
+        let morphs = id_of(item.get("geometry")).and_then(|g| three.get(g)).map(|g| g.get("morphAttributes"));
+        let targets = match morphs {
+            Some(Value::Object(kinds)) => {
+                kinds.values().next().map(|t| if let Value::Array(t) = t { t.len() } else { 0 })
+            }
+            _ => None,
+        };
+        let (Some(n), Some(item)) = (targets, three.get_mut(o)) else { continue };
+        item.set("morphTargetInfluences", Value::array(vec![Value::Num(0.0); n]));
+        let names = (0..n).map(|i| (i.to_string(), Value::Num(i as f64))).collect();
+        item.set("morphTargetDictionary", Value::object(names));
     }
 }
 
@@ -591,7 +614,9 @@ pub(crate) fn pump(ctx: &mut Ctx<'_>) {
         };
         let key = load.key.clone();
         let built = s.result.and_then(|built| match built {
-            Built::Gltf(doc, have, pictures) => gltf::build(three, &doc, &have, &pictures),
+            Built::Gltf(doc, have, pictures) => {
+                gltf::build(three, &doc, &have, &pictures).inspect(|root| with_weights(three, *root))
+            }
             Built::Parsed(parsed) => {
                 let (root, more) = parsed.build(three, net)?;
                 late.extend(more);

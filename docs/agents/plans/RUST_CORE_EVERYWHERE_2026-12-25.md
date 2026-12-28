@@ -340,8 +340,9 @@ What the slices settle:
   - glTF packed with meshopt: done 2026-12-27, in the app too, which had no decoder for it either;
   - glTF packed with Draco: done 2026-12-28, in the app too (`services/visual/draco.ts`, `latch-draco`);
   - glTF material extensions and lights: done 2026-12-27 (`model/gltf/physical.rs`, `lights.rs`), drawn as Chrome draws
-    them (`finishes`, `glass`, `gltfLights` in `pixels3d.rs`), and WebP textures. Still refused whole:
-    `EXT_mesh_gpu_instancing` and AVIF textures. Those extensions' own maps, dispersion and Phong's specular map
+    them (`finishes`, `glass`, `gltfLights` in `pixels3d.rs`), and WebP textures, and
+    `EXT_mesh_gpu_instancing` since 2026-12-28 (`model/gltf/instances.rs`). Still refused whole: AVIF textures, which
+    need an AV1 decoder (none of the crates here has one). Those extensions' own maps, dispersion and Phong's specular map
     are drawn since 2026-12-28 (`finishMaps`, `specularMap`; fields added to the three.c fork);
   - OBJ, FBX and USD models: done 2026-12-27, read by three's own loaders in QuickJS (`latch-code/src/model_files.rs`).
     Not carried over: `Object3D.pivot`, which USDLoader sets only for a prim that has a pivot but no

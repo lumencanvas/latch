@@ -98,6 +98,9 @@ impl<'a> Parser<'a> {
             Some(s) => self.unique_name(s),
             None => String::new(),
         };
+        for (_, a) in self.instancing(node)?.into_iter().flatten() {
+            self.walk_accessor(index(a).ok_or("a copy's accessor isn't one")?)?;
+        }
         let mesh = index(field(node, "mesh"));
         if let Some(m) = mesh
             && !self.mesh_order.contains(&m)

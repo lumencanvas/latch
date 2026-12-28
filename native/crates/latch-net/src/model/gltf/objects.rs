@@ -189,7 +189,7 @@ impl<'a> Parser<'a> {
             return object;
         }
         let Some(copy) = three.clone_object(object) else { return object };
-        let name = three.get(copy).map(|c| to_js_string(c.get("name"))).unwrap_or_default();
+        let name = three.get(copy).and_then(|c| text(c.get("name")).map(str::to_owned)).unwrap_or_default();
         if let Some(item) = three.get_mut(copy) {
             item.set("name", Value::Str(format!("{name}_instance_{uses}")));
         }
@@ -213,7 +213,6 @@ impl<'a> Parser<'a> {
             let refs = self.mesh_refs.get(&m).copied().unwrap_or(0);
             let uses = self.mesh_uses.entry(m).or_default();
             let object = Self::node_ref(three, refs, uses, object);
-            objects.push(object);
             let weights = list(field(nd, "weights"));
             if !matches!(field(nd, "weights"), Value::Undefined) {
                 // The node's weights over each mesh's (`o.morphTargetInfluences[i] = w`).
@@ -236,6 +235,10 @@ impl<'a> Parser<'a> {
                     item.set("morphTargetInfluences", Value::array(influences));
                 }
             }
+            objects.push(match self.instancing(nd)? {
+                Some(attributes) => self.instanced(three, attributes, object)?,
+                None => object,
+            });
         }
         if let Some(c) = camera {
             match self.camera(three, c)? {

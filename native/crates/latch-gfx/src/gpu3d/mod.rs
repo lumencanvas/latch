@@ -48,7 +48,7 @@ mod values;
 
 use geometry::{unfilled, write_morphs};
 use latch_core::gfx::ThreeDraw;
-use latch_core::three::{Item, Three, id_of};
+use latch_core::three::{INSTANCE_COLORS, Item, Three, id_of};
 use latch_three::programs::{How, Programs};
 use latch_three::sys::*;
 use latch_three::webgpu::{DeviceHandle, ffi, release_texture_view, texture_view_handle};
@@ -843,7 +843,10 @@ impl Host {
                     let im = &mut *(ptr as *mut t3_instanced_mesh);
                     match id_of(item.get("geometry")).and_then(|g| three.get(g).map(|i| (g, i))) {
                         Some((g, gi)) if gi.kind == "InstancedBufferGeometry" => self.write_batch(g, gi, im),
-                        _ => self.write_instances(three, item, im),
+                        _ => {
+                            self.write_instances(three, item, im);
+                            write_morphs(item, &mut *(ptr as *mut t3_mesh))
+                        }
                     }
                 }
                 t if t == T3_MESH || t == T3_SKINNED_MESH => {
@@ -976,7 +979,7 @@ impl Host {
             std::ptr::copy_nonoverlapping(matrix.as_ptr(), a.array as *mut f32, n);
             a.version = a.version.wrapping_add(1);
             im.count = (num(item.get("count"), a.count as f64) as i32).clamp(0, a.count);
-            if let Some(colors) = floats(item.get("instanceColor")) {
+            if let Some(colors) = floats(item.get(INSTANCE_COLORS)).or_else(|| floats(item.get("instanceColor"))) {
                 if im.instance_color.is_null() {
                     t3_instanced_mesh_set_color_at(im, 0, t3_color { r: 1.0, g: 1.0, b: 1.0 });
                 }

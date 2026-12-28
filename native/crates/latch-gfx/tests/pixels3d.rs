@@ -47,6 +47,7 @@ const CASES: &[(&str, Held)] = &[
     ("sky", Held { past1: 37.0, past8: 7.0 }),
     ("effects", Held { past1: 15.0, past8: 0.5 }),
     ("glow", Held { past1: 7.5, past8: 7.0 }),
+    ("copies", Held { past1: 11.0, past8: 4.8 }),
     // Inside, every texel as Chrome samples it; the plane's edges lie on pixel boundaries, where the two MSAAs split
     // a pixel differently (all of it past 8 is the plane's and the box's outlines).
     ("maps", Held { past1: 7.0, past8: 7.0 }),
@@ -182,6 +183,9 @@ fn render_3d_matches_the_app() {
     let mut r = Renderer::default();
     let mut failed = Vec::new();
     let only = std::env::var("LATCH_PIXELS3D_CASE").ok();
+    if let Some(o) = &only {
+        assert!(CASES.iter().any(|(name, _)| name == o), "no case is called {o}");
+    }
     for (name, held) in CASES {
         if only.as_deref().is_some_and(|o| o != *name) {
             continue;

@@ -33,6 +33,14 @@ function withShadows<T extends THREE.Object3D>(root: T): T {
   return root
 }
 
+/** Copies (a glTF's instances) of a mesh with morph targets come with no weights, and drawing them reads some. */
+function withWeights<T extends THREE.Object3D>(root: T): T {
+  root.traverse((child) => {
+    if (child instanceof THREE.InstancedMesh) THREE.Mesh.prototype.updateMorphTargets.call(child)
+  })
+  return root
+}
+
 export class ThreeRenderer {
   private renderer: THREE.WebGLRenderer
   private canvas: HTMLCanvasElement
@@ -506,7 +514,7 @@ export class ThreeRenderer {
         (gltf) => {
           // Keep the animations (a Clip Player plays them); the scene would otherwise drop them.
           gltf.scene.animations = gltf.animations
-          resolve(withShadows(gltf.scene))
+          resolve(withWeights(withShadows(gltf.scene)))
         },
         undefined,
         (error) => reject(error)

@@ -507,6 +507,79 @@ const lit = (lights?: unknown[], nodes?: unknown[]) =>
     ],
   })
 
+/**
+ * `copies.gltf`: nodes whose mesh is drawn many times (`EXT_mesh_gpu_instancing`). Copies placed by all three
+ * of its attributes (a turn in normalized shorts), coloured in bytes with an alpha and numbered by an attribute
+ * of the file's own; a mesh of two parts that two nodes share, one placed by a turn alone; moved and scaled
+ * from one interleaved buffer, with colours in it too, on a mesh with morph targets. Drawn once all the same:
+ * a mesh of lines, and one with no attributes given. The last has fewer turns than places.
+ */
+function copies(edit: (json: { nodes: Array<Record<string, unknown>> }) => void = () => {}): string {
+  const b = new Bytes()
+  const q = quadParts(b)
+  const half = Math.round(Math.SQRT1_2 * 32767)
+  const views = [
+    q.pos,
+    q.uv0,
+    q.idx,
+    b.add('f32', [0, 0, 0, 2, 0.1, 0, 0, 3, -1]), // 3: places
+    b.add('i16', [0, 0, 0, 32767, 0, half, 0, half, half, 0, 0, -half]), // 4: turns
+    b.add('f32', [1, 1, 1, 0.5, 2, 0.3, -1, 1, 1]), // 5: sizes
+    b.add('u8', [255, 0, 0, 255, 0, 128, 64, 10, 1, 2, 3, 4]), // 6: colours
+    b.add('u16', [7, 8, 9]), // 7: numbers
+    b.add('f32', [0, 0, 1, 1, 2, 3, 0.1, 0.2, 0.3, 4, 0, 1, 0.5, 0.5, 0.5, 1, 0.9, 0.8]), // 8: place, size, colour
+    b.add('f32', [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1]), // 9: normals
+  ]
+  const data = b.bytes()
+  const accessor = (bufferView: number, componentType: number, count: number, type: string, more = {}) => ({ bufferView, componentType, count, type, ...more })
+  const many = (attributes?: Record<string, number>) => ({ extensions: { EXT_mesh_gpu_instancing: attributes ? { attributes } : {} } })
+  const quad = { attributes: { POSITION: 0, NORMAL: 12, TEXCOORD_0: 1 }, indices: 2 }
+  const json = {
+    asset: { version: '2.0' },
+    extensionsUsed: ['EXT_mesh_gpu_instancing'],
+    extensionsRequired: ['EXT_mesh_gpu_instancing'],
+    scenes: [{ nodes: [0, 1, 2, 3, 4, 5, 6] }],
+    nodes: [
+      { name: 'Herd', mesh: 0, translation: [0, 1, 0], extras: { kind: 'sheep' }, children: [7], ...many({ TRANSLATION: 3, ROTATION: 4, SCALE: 5, _COLOR_0: 6, _NUMBER: 7 }) },
+      { name: 'Pair', mesh: 1, ...many({ TRANSLATION: 3 }) },
+      { mesh: 1, ...many({ ROTATION: 4 }) },
+      { name: 'Mixed', mesh: 2, weights: [0.75], ...many({ SCALE: 9, TRANSLATION: 8, _COLOR_0: 10 }) },
+      { name: 'Lines', mesh: 3, ...many({ TRANSLATION: 3 }) },
+      { name: 'Once', mesh: 0, ...many() },
+      { name: 'Short', mesh: 0, ...many({ TRANSLATION: 3, ROTATION: 11 }) },
+      { name: 'Child', mesh: 0 },
+    ],
+    meshes: [
+      { name: 'Quad', primitives: [{ ...quad, material: 0 }], extras: { sides: 4 } },
+      { name: 'Two', primitives: [{ ...quad, material: 1 }, { attributes: { POSITION: 0 }, mode: 5 }] },
+      { name: 'Soft', weights: [0.5], primitives: [{ ...quad, targets: [{ POSITION: 0 }] }] },
+      { name: 'Edge', primitives: [{ attributes: { POSITION: 0 }, mode: 3 }] },
+    ],
+    materials: [{ name: 'Wool', normalTexture: { index: 0, scale: 0.5 } }, { name: 'Tin' }],
+    textures: [{ source: 0 }],
+    images: [{ uri: `data:image/png;base64,${base64(png(1, 1, [128, 128, 255, 255]))}` }],
+    accessors: [
+      accessor(0, 5126, 4, 'VEC3'),
+      accessor(1, 5126, 4, 'VEC2'),
+      accessor(2, 5123, 6, 'SCALAR'),
+      accessor(3, 5126, 3, 'VEC3'),
+      accessor(4, 5122, 3, 'VEC4', { normalized: true }),
+      accessor(5, 5126, 3, 'VEC3'),
+      accessor(6, 5121, 3, 'VEC4', { normalized: true }),
+      accessor(7, 5123, 3, 'SCALAR'),
+      accessor(8, 5126, 2, 'VEC3'),
+      accessor(8, 5126, 2, 'VEC3', { byteOffset: 12 }),
+      accessor(8, 5126, 2, 'VEC3', { byteOffset: 24 }),
+      accessor(4, 5122, 2, 'VEC4', { normalized: true }),
+      accessor(9, 5126, 4, 'VEC3'),
+    ],
+    bufferViews: views.map((v, i) => ({ buffer: 0, ...v, ...(i === 8 ? { byteStride: 36 } : {}) })),
+    buffers: [{ byteLength: data.length, uri: `data:application/octet-stream;base64,${base64(data)}` }],
+  }
+  edit(json as never)
+  return JSON.stringify(json)
+}
+
 const site = (path: string) => `/samples/${path}`
 
 /** Frames from `t`: the URL typed (fetch `n` out), then answered with `answer`. */
@@ -579,6 +652,14 @@ export default defineVectors({
       { t: 2.2, inputs: {}, controls: { url: 'https://models.test/lit.gltf' } },
       ...load(3, 'https://models.test/area.gltf', 2, { body: lit([{ type: 'area' }], [{ extensions: { KHR_lights_punctual: { light: 0 } } }]) }),
       ...load(4, 'https://models.test/dark.gltf', 3, { body: lit([], [{ extensions: { KHR_lights_punctual: { light: 3 } } }]) }),
+    ],
+    // One mesh drawn many times; then copies of a mesh that isn't there, and an accessor that isn't.
+    [
+      ...load(1, 'https://models.test/copies.gltf', 0, { body: copies() }),
+      { t: 1.2, inputs: {}, controls: { url: 'https://models.test/copies.gltf' } },
+      { t: 1.3, inputs: {}, controls: { url: 'https://models.test/copies.gltf', scale: 0.5 } },
+      ...load(2, 'https://models.test/no-mesh.gltf', 1, { body: copies(({ nodes }) => { nodes[0].mesh = 9 }) }),
+      ...load(3, 'https://models.test/no-places.gltf', 2, { body: copies(({ nodes }) => { nodes[0].extensions = { EXT_mesh_gpu_instancing: { attributes: { TRANSLATION: 99 } } } }) }),
     ],
     // A VRM read as a plain glTF (its extensions aren't three's): a skinned body with morph
     // targets for its face, then morph targets each way.

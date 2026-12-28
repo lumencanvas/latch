@@ -393,6 +393,34 @@ const CASES: Record<string, () => Case> = {
     scene.add(copies, r().createDirectionalLight(0xffffff, 1.5, [2, 3, 4], false), new THREE.AmbientLight(0xffffff, 0.3))
     return { scene, camera: camera([0, 0, 4]), glow: true }
   },
+  // A glTF's copies of a mesh with a morph target, each in its own colour, on the floor their shadows fall on.
+  copies: () => {
+    const scene = scene3d('#1f2d3d', true)
+    // (a file's shapes are plain buffers)
+    const ball = new THREE.BufferGeometry().copy(new THREE.SphereGeometry(0.28, 32, 16))
+    // Its upper half drawn up into a point.
+    const at = ball.attributes.position, up = new Float32Array(at.count * 3)
+    for (let i = 0; i < at.count; i++) up[i * 3 + 1] = Math.max(0, at.getY(i)) ** 2 * 6
+    ball.morphAttributes.position = [new THREE.BufferAttribute(up, 3)]
+    ball.morphTargetsRelative = true
+    const copies = new THREE.InstancedMesh(ball, material({ color: 0xffffff, roughness: 0.6 }), 6)
+    copies.morphTargetInfluences = [0.7]
+    const place = new THREE.Object3D(), c = new THREE.Color()
+    for (let i = 0; i < 6; i++) {
+      place.position.set((i % 3) * 0.9 - 0.9, 0.3, Math.floor(i / 3) * -1)
+      place.rotation.set(0, 0, (i - 2.5) * 0.2)
+      place.scale.setScalar(0.8 + i * 0.08)
+      place.updateMatrix()
+      copies.setMatrixAt(i, place.matrix)
+      copies.setColorAt(i, c.setHSL(i / 6, 0.7, 0.55))
+    }
+    copies.castShadow = copies.receiveShadow = true
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(6, 6), material({ color: 0x8899aa }))
+    floor.rotation.x = -Math.PI / 2
+    floor.receiveShadow = true
+    scene.add(copies, floor, r().createDirectionalLight(0xffffff, 1.5, [2, 3, 2], true), new THREE.AmbientLight(0xffffff, 0.3))
+    return { scene, camera: camera([0.4, 1.8, 3.2], [0, 0.3, -0.4]) }
+  },
   // No background: the canvas is clear where nothing is drawn; a see-through plane over a box.
   // Heightfield 3D's wireframe (Neon Hills): a flat grid and a sphere, lit, their triangles' edges drawn as lines; the
   // sphere without an index, so both of three's wireframe indexes are drawn.
