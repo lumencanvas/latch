@@ -815,33 +815,17 @@ export class ThreeShaderRenderer {
       }
     }
 
-    // For regular textures (images, video, canvas), use MeshBasicMaterial approach
-    if (!this.displayMaterial) {
-      this.displayMaterial = new THREE.MeshBasicMaterial()
-    }
+    // For regular textures (images, canvas), use MeshBasicMaterial approach
+    if (!this.displayMaterial) this.displayMaterial = new THREE.MeshBasicMaterial({ map: texture })
     this.displayMaterial.map = texture
-    this.displayMaterial.needsUpdate = true
-    this.quad.material = this.displayMaterial
-
-    if (this.canvas.width !== width || this.canvas.height !== height) {
-      this.canvas.width = width
-      this.canvas.height = height
-      this.renderer.setSize(width, height)
-    }
-
-    this.renderer.setRenderTarget(null)
-    this.renderer.render(this.scene, this.camera)
-
-    // Copy to target canvas
-    ctx.drawImage(this.canvas, 0, 0)
+    this.drawThroughCanvas(this.displayMaterial, ctx, width, height)
   }
 
   /**
    * Copy a texture into a 2D canvas at the texture's own size, on the GPU (the output surface,
    * E9): DOM-backed sources draw straight across; anything else is drawn into this renderer's
-   * canvas and copied with drawImage. No readPixels, so no GPU→CPU stall. The canvas only
-   * grows, and a viewport picks the area, so outputs of different sizes don't reallocate it.
-   * Returns false when the texture has nothing to show yet.
+   * canvas and copied with drawImage. No readPixels, so no GPU→CPU stall. Returns false when the
+   * texture has nothing to show yet.
    */
   blitToCanvas(texture: THREE.Texture, target: HTMLCanvasElement): boolean {
     if (this._contextLost || !texture) return false
@@ -892,7 +876,7 @@ export class ThreeShaderRenderer {
     return canvas
   }
 
-  /** Draws a texture into this renderer's own canvas at w × h, then into a 2D canvas. No readPixels. */
+  /** Copies a texture into a 2D canvas on the GPU, its alpha kept. No readPixels. */
   private copyViaCanvas(texture: THREE.Texture, ctx: CanvasRenderingContext2D, w: number, h: number): void {
     if (!this.blitMaterial) {
       this.blitMaterial = new THREE.ShaderMaterial({
@@ -907,16 +891,25 @@ export class ThreeShaderRenderer {
     }
     this.blitMaterial.uniforms.map.value = texture
 
+    this.drawThroughCanvas(this.blitMaterial, ctx, w, h)
+    this.blitMaterial.uniforms.map.value = null
+  }
+
+  /**
+   * Draws a material into this renderer's own canvas at w × h, then into a 2D canvas. The canvas only
+   * grows, and a viewport picks the area: a small preview and a full output taking turns would
+   * otherwise have its drawing buffer made anew twice a frame.
+   */
+  private drawThroughCanvas(material: THREE.Material, ctx: CanvasRenderingContext2D, w: number, h: number): void {
     const cw = Math.max(this.canvas.width, w)
     const ch = Math.max(this.canvas.height, h)
     if (cw !== this.canvas.width || ch !== this.canvas.height) this.renderer.setSize(cw, ch, false)
 
-    this.quad.material = this.blitMaterial
+    this.quad.material = material
     this.renderer.setRenderTarget(null)
     this.renderer.setViewport(0, 0, w, h)
     this.renderer.render(this.scene, this.camera)
     this.renderer.setViewport(0, 0, cw, ch)
-    this.blitMaterial.uniforms.map.value = null
 
     ctx.clearRect(0, 0, w, h)
     // GL's viewport sits at the bottom left; the canvas copy reads top-down.
