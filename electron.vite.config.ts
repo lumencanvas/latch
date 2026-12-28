@@ -49,7 +49,7 @@ export default defineConfig({
       ...licenses.plugins, // THIRD_PARTY_LICENSES.txt, see vite.config.ts
       pinnedFiles(__dirname), // the runtimes and models a browser downloads
     ],
-    worker: { plugins: licenses.workerPlugins },
+    worker: { plugins: () => [...licenses.workerPlugins(), noUsageReports()] }, // see vite.config.ts
     // Same cross-origin isolation as vite.config.ts / netlify.toml (and the app://
     // protocol in production) so `electron-vite dev` matches the packaged app.
     server: {

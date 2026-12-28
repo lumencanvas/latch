@@ -4,10 +4,9 @@
  * Tests gesture recognition, face mesh helpers, and data extraction
  */
 
-import { describe, it, expect, vi, afterEach } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import * as THREE from 'three'
 import {
-  mediaPipeService,
   pickAudioChunk,
   extractFingerTips,
   recognizeGesture,
@@ -201,36 +200,7 @@ describe('MediaPipeService - extractHeadRotation', () => {
   })
 })
 
-describe('MediaPipeService - results in the shapes tasks-vision and tasks-audio give them', () => {
-  type Internals = { faceLandmarker: unknown; audioClassifier: unknown }
-  const internals = mediaPipeService as unknown as Internals
-  afterEach(() => {
-    internals.faceLandmarker = null
-    internals.audioClassifier = null
-  })
-
-  it("passes on each face's matrix data, so its head rotation is real, not NaN", async () => {
-    const data = [1, 0.015, -0.017, 0, -0.012, 0.982, 0.188, 0, 0.02, -0.188, 0.982, 0, 1.242, -4.3, -23.119, 1]
-    internals.faceLandmarker = {
-      detectForVideo: () => ({ faceLandmarks: [[point(0.5, 0.5)]], faceBlendshapes: [], facialTransformationMatrixes: [{ rows: 4, columns: 4, data }] }),
-    }
-    const face = await mediaPipeService.detectFace({ readyState: 4 } as HTMLVideoElement, 1000)
-    expect(face!.transformationMatrixes).toHaveLength(1)
-    expect(extractHeadRotation(face!.transformationMatrixes[0]).pitch).toBeCloseTo(10.84, 1)
-  })
-
-  it('classifies audio at its own sample rate and reports the first chunk with categories', async () => {
-    const classify = vi.fn(() => [
-      { classifications: [{ categories: [{ categoryName: 'Speech', score: 0.9, index: 0, displayName: '' }], headIndex: 0, headName: '' }], timestampMs: 0 },
-      { classifications: [{ categories: [], headIndex: 0, headName: '' }], timestampMs: 975 },
-    ])
-    internals.audioClassifier = { classify }
-    const buffer = new Float32Array(16000)
-    const result = await mediaPipeService.classifyAudio(buffer, 16000)
-    expect(classify).toHaveBeenCalledWith(buffer, 16000)
-    expect(result).toEqual({ categories: [{ categoryName: 'Speech', score: 0.9 }], timestampMs: 0 })
-  })
-
+describe('MediaPipeService - pickAudioChunk', () => {
   it('reports nothing when no chunk has categories', () => {
     expect(pickAudioChunk([{ classifications: [{ categories: [] }] }])).toBeNull()
     expect(pickAudioChunk([])).toBeNull()

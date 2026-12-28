@@ -12,9 +12,9 @@ const licenses = thirdPartyLicenses(import.meta.dirname)
 // https://vitejs.dev/config/
 export default defineConfig({
   // Writes dist/web/THIRD_PARTY_LICENSES.txt (shown under Settings → About); workers are
-  // separate Rollup builds, so they get the collector too.
+  // separate Rollup builds, so they get the collector too, and MediaPipe's reports stay off there.
   plugins: [vue(), noUnusedDracoFiles(), noUsageReports(), llmReference(import.meta.dirname), ...licenses.plugins],
-  worker: { plugins: licenses.workerPlugins },
+  worker: { plugins: () => [...licenses.workerPlugins(), noUsageReports()] },
   resolve: {
     conditions: RESOLVE_CONDITIONS,
     alias: {

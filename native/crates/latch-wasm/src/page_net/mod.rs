@@ -627,6 +627,9 @@ impl Net for PageNet {
         self.waiting |= ready == Ok(false);
         ready
     }
+    fn mp_paces_itself(&mut self, task: &str) -> bool {
+        self.mediapipe.paces_itself(task)
+    }
     fn mp_detect_pose(&mut self, video: &Value, at_ms: f64, people: u32) -> Result<Option<PoseResult>, String> {
         Ok(self.mediapipe.pose(video, at_ms, people))
     }

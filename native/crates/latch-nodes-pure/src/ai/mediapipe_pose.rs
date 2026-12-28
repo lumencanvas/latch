@@ -5,7 +5,8 @@
 //! [`PeopleTracker`].
 //!
 //! Looking for several people costs far more than one, so a look then waits for a new camera frame,
-//! comes at most 15 times a second and takes at most half the time. What it last found is the AI
+//! comes at most 15 times a second and takes at most half the time; a host that looks beside the
+//! frame keeps that pace itself ([`Net::mp_paces_itself`]). What it last found is the AI
 //! module's (`nodeCache`), cleared on Stop; each node's tracker and pacing are `poseNodeStates`.
 
 use super::mediapipe_audio::AiModule;
@@ -205,6 +206,7 @@ impl Node for MediapipePose {
         let state = states.get(&id);
         let since = total - state.looked_at.unwrap_or(-1.0);
         let wait = most > 1.0
+            && !net.mp_paces_itself("pose")
             && state.last.is_some()
             && since >= 0.0
             && (since < js_max(1.0 / GROUP_RATE, 2.0 * state.cost.unwrap_or(0.0))

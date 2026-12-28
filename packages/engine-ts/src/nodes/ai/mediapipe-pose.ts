@@ -79,9 +79,10 @@ export const mediapipePoseExecutor: NodeExecutorFn = async (ctx: ExecutionContex
     const most = Math.max(...Array.from(poseNodeStates.entries(), ([, s]) => s.maxPeople))
     // Looking for several people costs far more than one, so it waits for a new camera frame, runs at
     // most GROUP_RATE times a second, and takes at most half the time: a slow machine would look on
-    // every frame and draw nothing else. One person is looked for on every frame, as before.
+    // every frame and draw nothing else. One person is looked for on every frame, as before. A service
+    // that looks beside the frame keeps that pace itself, and what it saw last is had by asking.
     const since = ctx.totalTime - (state.lookedAt ?? -1)
-    const wait = most > 1 && state.last && since >= 0 && (since < Math.max(1 / GROUP_RATE, 2 * (state.cost ?? 0)) || videoInput.currentTime === state.videoTime)
+    const wait = most > 1 && !mediaPipeService.pacesItself('pose') && state.last && since >= 0 && (since < Math.max(1 / GROUP_RATE, 2 * (state.cost ?? 0)) || videoInput.currentTime === state.videoTime)
     const began = performance.now()
     const result = wait ? state.last : await mediaPipeService.detectPose(videoInput, ctx.totalTime * 1000, most)
     if (!wait) {

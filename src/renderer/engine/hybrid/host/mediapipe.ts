@@ -1,7 +1,6 @@
 /**
- * MediaPipe for the Rust nodes, on the app's service. The look itself is made within the node's
- * frame, as a TypeScript node's is; only a task's load is waited for, over as many frames as it
- * takes. Landmarks cross flat, five numbers each: a face is 478 of them, every frame.
+ * MediaPipe for the Rust nodes, on the app's service. A look is answered within the node's frame,
+ * as a TypeScript node's is; only a task's load is waited for, over as many frames as it takes. Landmarks cross flat, five numbers each: a face is 478 of them, every frame.
  */
 import { mediaPipeService, type Point3D, type VisionTask } from '@/services/ai/MediaPipeService'
 import { Tickets } from './tickets'
@@ -28,6 +27,10 @@ export class MediaPipeHost {
 
   loading(task: VisionTask | 'audio'): boolean {
     return mediaPipeService.isLoading(task)
+  }
+
+  pacesItself(task: VisionTask): boolean {
+    return mediaPipeService.pacesItself(task)
   }
 
   /** True once `task` can look at time `asked`, false while it loads, or why its load failed. */

@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
 
 const detectPose = vi.hoisted(() => vi.fn(async () => ({ landmarks: [], worldLandmarks: [], segmentationMasks: [] })))
-vi.mock('@/services/ai/MediaPipeService', () => ({ mediaPipeService: { detectPose, isLoading: () => false } }))
+const pacesItself = vi.hoisted(() => vi.fn(() => false))
+vi.mock('@/services/ai/MediaPipeService', () => ({ mediaPipeService: { detectPose, isLoading: () => false, pacesItself } }))
 
 import { mediapipePoseExecutor, poseNodeStates } from '@latch/engine-ts/nodes/ai/mediapipe-pose'
 
@@ -27,5 +28,12 @@ describe('how often Pose looks', () => {
     detectPose.mockClear()
     for (let i = 0; i < 60; i++) await run(2 + i / 60, 4) // the camera froze
     expect(detectPose.mock.calls.length).toBeLessThanOrEqual(1)
+  })
+
+  it('asks every frame of a service that keeps that pace itself', async () => {
+    pacesItself.mockReturnValue(true)
+    for (let i = 0; i < 6; i++) await run(i / 60, 4)
+    expect(detectPose).toHaveBeenCalledTimes(6)
+    pacesItself.mockReturnValue(false)
   })
 })

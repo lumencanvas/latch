@@ -1670,6 +1670,11 @@ pub trait Net: Send {
     fn mp_ready(&mut self, _kind: &str, _timestamp_ms: f64, _max_people: u32) -> Result<bool, String> {
         Ok(true)
     }
+    /// Whether vision task `kind` keeps its own pace: it looks beside the frame, so it can be asked
+    /// every frame and answers with what it saw last.
+    fn mp_paces_itself(&mut self, _kind: &str) -> bool {
+        false
+    }
     /// `classifyAudio(samples, rate)`: the audio classifier asked (and loaded first, if it isn't).
     fn mp_classify_audio(&mut self, samples: &[f32], rate: f64) -> Ticket {
         self.mediapipe_host().map_or(0, |h| h.classify_audio(samples, rate))

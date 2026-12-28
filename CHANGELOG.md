@@ -56,6 +56,13 @@
   `speech-dispatcher-espeak-ng`).
 - **Opening a model, a character or a motion file hardly stops the native player's picture.** Its pictures are decoded,
   its file read and a glTF's parts built in the background. A big model used to stop the show for 0.3 s.
+- **Big flows play faster in the editor.** Zoomed out, the dashes that move along the wires took up to half the frame
+  rate though each was too small to see. They hold still there now, and for anyone whose system asks for less motion.
+- **Hands, faces, poses, gestures and objects are found beside the picture**, not in its way. Each look used to stop
+  the browser's drawing for 10 to 20 ms, every frame. Now what's found comes a frame or two after the camera. The Audio
+  Classifier listens there too.
+- **Code that builds a 3D scene plays faster in the browser**: comparing the scene with the last frame's takes about a
+  third as long.
 - **Files over 10 MB open from a web address natively.** The native player gave up on a model, a character or an answer
   bigger than that with "Failed to fetch".
 - **Shader's own vertex code plays natively.** A flow with any used to show an error in the native player instead of a

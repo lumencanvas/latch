@@ -44,6 +44,7 @@ beforeEach(async () => {
   tamper = false
   tamperModel = false
   vi.stubGlobal('caches', undefined)
+  vi.stubGlobal('Worker', undefined) // the page runs it: a worker's own fetches can't be stood in for
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
     requested.push(url)
     if (url.endsWith('.task')) {
@@ -67,7 +68,7 @@ describe('MediaPipe WASM, pinned', () => {
   it('hands MediaPipe blob: URLs of the pinned SIMD files', async () => {
     vi.resetModules()
     const { mediaPipeService, MEDIAPIPE_VISION_VERSION } = await import('@/services/ai/MediaPipeService')
-    await mediaPipeService.loadHandLandmarker()
+    await mediaPipeService.load('hand')
     expect(created).toHaveLength(1)
     expect(created[0].wasmLoaderPath).toMatch(/^blob:pinned-/)
     expect(created[0].wasmBinaryPath).toMatch(/^blob:pinned-/)
@@ -81,7 +82,7 @@ describe('MediaPipe WASM, pinned', () => {
   it('hands MediaPipe the numbered model\'s checked bytes, never a URL', async () => {
     vi.resetModules()
     const { mediaPipeService } = await import('@/services/ai/MediaPipeService')
-    await mediaPipeService.loadHandLandmarker()
+    await mediaPipeService.load('hand')
     expect(options[0].baseOptions.modelAssetPath).toBeUndefined()
     expect(options[0].baseOptions.modelAssetBuffer).toEqual(model)
   })
@@ -90,7 +91,7 @@ describe('MediaPipe WASM, pinned', () => {
     vi.resetModules()
     tamperModel = true
     const { mediaPipeService } = await import('@/services/ai/MediaPipeService')
-    await expect(mediaPipeService.loadHandLandmarker()).rejects.toThrow(/MediaPipe's model hand_landmarker.task's download .* not run/)
+    await expect(mediaPipeService.load('hand')).rejects.toThrow(/MediaPipe's model hand_landmarker.task's download .* not run/)
     expect(created).toHaveLength(0)
   })
 
@@ -98,7 +99,7 @@ describe('MediaPipe WASM, pinned', () => {
     vi.resetModules()
     vi.spyOn(WebAssembly, 'validate').mockReturnValue(false)
     const { mediaPipeService, NO_SIMD } = await import('@/services/ai/MediaPipeService')
-    await expect(mediaPipeService.loadHandLandmarker()).rejects.toThrow(NO_SIMD)
+    await expect(mediaPipeService.load('hand')).rejects.toThrow(NO_SIMD)
     expect(requested).toEqual([])
   })
 
@@ -106,7 +107,7 @@ describe('MediaPipe WASM, pinned', () => {
     vi.resetModules()
     tamper = true
     const { mediaPipeService } = await import('@/services/ai/MediaPipeService')
-    await expect(mediaPipeService.loadHandLandmarker()).rejects.toThrow(/MediaPipe's vision runtime's download .* not run/)
+    await expect(mediaPipeService.load('hand')).rejects.toThrow(/MediaPipe's vision runtime's download .* not run/)
     expect(created).toHaveLength(0)
   })
 })

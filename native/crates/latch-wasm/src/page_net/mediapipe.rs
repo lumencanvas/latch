@@ -15,6 +15,8 @@ extern "C" {
 
     #[wasm_bindgen(method)]
     pub fn loading(this: &MediaPipeHost, task: &str) -> bool;
+    #[wasm_bindgen(method, js_name = pacesItself)]
+    pub fn paces_itself(this: &MediaPipeHost, task: &str) -> bool;
     #[wasm_bindgen(method, js_name = ready)]
     fn js_ready(this: &MediaPipeHost, task: &str, asked: f64, max_people: u32) -> JsValue;
     #[wasm_bindgen(method, js_name = pose)]

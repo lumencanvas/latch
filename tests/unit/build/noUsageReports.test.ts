@@ -11,6 +11,13 @@ describe('MediaPipe reports nothing', () => {
     expect(built).toContain('url:"data:,"')
   })
 
+  // Vite builds a worker without the page's plugins, and MediaPipe runs in one.
+  it.each(['vite.config.ts', 'electron.vite.config.ts'])('%s builds its workers without them too', async (file) => {
+    const config = (await import(/* @vite-ignore */ `../../../${file}`)).default
+    const { worker } = config.renderer ?? config
+    expect(worker.plugins().map((p: { name: string }) => p.name)).toContain('latch:no-usage-reports')
+  })
+
   it('stops the build when the address has moved', () => {
     expect(() => withoutReports('url:"https://elsewhere"', 'x')).toThrow('usage reports')
   })

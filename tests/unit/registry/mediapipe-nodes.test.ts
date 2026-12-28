@@ -22,6 +22,7 @@ vi.mock('@/services/ai/MediaPipeService', async (orig) => {
     ...real,
     mediaPipeService: {
       isLoading: () => h.loading,
+      pacesItself: () => false,
       detectHands: detect('hands'),
       detectFace: detect('face'),
       detectPose: detect('pose'),

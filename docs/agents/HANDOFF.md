@@ -19,7 +19,8 @@ builds for macOS (both chips), Windows and Linux. All 111 examples play in the p
 1. A second public runtimes release, for FFmpeg on Intel Macs, for Export App to make apps for other systems, and for
    ZONOS3 Mini's server (`zonos.yml` builds it). Until then a desktop app someone downloads speaks with Zonos3 mini in
    the editor, but Play natively says its engine isn't installed.
-2. Merging PR #67 (MediaPipe's reports to Google) into `main`: it puts it on the live site.
+2. Merging PRs #67 (MediaPipe's reports to Google) and #68 (a big flow zoomed out: 17 fps to 46) into `main`: each puts it
+   on the live site.
 3. Any review of https://github.com/monteslu/three.c/pull/4. LATCH already runs that code, from his fork.
 
 **He asked for** (2026-12-28), and it's done: the three.c fork's commits as a PR to `monteslu/three.c`, with no AI
@@ -44,6 +45,7 @@ rarer materials and lights in the native 3D, and the checks below.
   defaults and "required" do nothing; a connection's Test loses edits; a shader's vec2, vec3 and vec4 color controls.
 - Flows: renaming a tab that isn't the open one is lost on reload; Save says saved when it failed; shortcuts act behind
   dialogs; nodes of a missing type have no ports.
+- MediaPipe: a look stops the page for 10 to 20 ms; two tasks loading at once can fail with "ModuleFactory not set".
 - Smaller: a GLB or FBX avatar's empty `expressions`; Graph plots only its first point; Remember's two notes; Function's
   port names over its code; renamed faces keep their old title; the status bar on a phone.
 
@@ -54,6 +56,19 @@ macOS arm64 job cancelled with 0 steps had no machine: run it again.
 
 ## 2026-12-28 (latest): the packaged Mac app, no reports to Google, linked folders (branch `rust-rework`)
 
+- **Merry Main Street in a page: 18 fps to 34**, in a production build on his M1 with other builds running. Three things:
+  - *The wires' moving dashes.* 125 of them, each repainted every frame: 20 fps with them, 37 to 44 without, at 10% zoom.
+    At 50% they cost 2 fps. They hold still below `FAR_ZOOM` (0.4, `useCanvasViews.ts`), where a dash is under 3 px. This was
+    the biggest part, and the profiler couldn't show it: it's paint, not script. Hiding parts of the page with CSS did.
+  - *MediaPipe's looks*, 11 to 20 ms each waiting for the GPU. `services/ai/mediapipe/` has the tasks (`tasks.ts`, no DOM),
+    their worker, and the page's end of it (`besideThePage.ts`): a look sends the newest frame as an `ImageBitmap` and
+    gives back what the last one saw. Landmarks match the page's own to the last digit. Segmentation stays on the page (a
+    mask has to fit its picture), and so does everything where a worker has no WebGL (Safari before 17) or fails.
+    With several people, the service keeps its own pace, so Pose asks every frame (`Net::mp_paces_itself`).
+  - *Comparing the objects lent to code* (`host/three/read.ts`): 12 ms to 3.5 ms for 400 meshes.
+  - Two traps on the way: Vite builds workers without the page's plugins, so MediaPipe's reports to Google would have come
+    back (`noUsageReports` is in `worker.plugins` of both configs, and a test holds it there); and MediaPipe hands each
+    task its runtime through one global, so two loading at once could fail (`MediaPipeTasks` makes them in turn).
 - **A glTF is built beside the frame.** `gltf::make` fills a store of its own on a worker, and `Three::adopt`
   (`latch-core/src/three/adopt.rs`) moves it into the flow's, renumbered. In a release build `robot.glb` (3 MB, 21 clips)
   as an avatar drops no frame; a made-up model of 490,000 vertices (27 MB) takes one of about 40 ms, most likely
