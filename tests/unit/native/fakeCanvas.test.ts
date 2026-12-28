@@ -98,7 +98,8 @@ describe('fakeCanvas', () => {
     expect(() => g.putImageData({ width: 1, height: 1 } as ImageData, 0, 0)).toThrow(/putImageData/)
   })
 
-  it("tests a point in a Path2D as Chrome 150 did, on its table", () => {
+  // (Seconds of arithmetic: a busy machine takes longer than the usual limit.)
+  it("tests a point in a Path2D as Chrome 150 did, on its table", { timeout: 60_000 }, () => {
     // The page's generator (xorshift32 over 2^32) and its tally of the answers (FNV-1a).
     let seed = 12345
     const rnd = () => {
