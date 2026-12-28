@@ -2,12 +2,13 @@
  * CLASP Video Send drew a texture input's `image` straight onto its capture canvas. A render
  * target's image (any shader's or effect's output) is only `{ width, height, depth }`, which
  * Chrome's drawImage refuses with a TypeError: the error was caught and logged, and nothing was
- * ever sent. It now reads such a texture back, as the overlay nodes do (`overlayCanvas.drawableOf`).
+ * ever sent. It now copies such a texture to a canvas, as the overlay nodes do (`overlayCanvas.drawableOf`).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import * as THREE from 'three'
 
 const h = vi.hoisted(() => ({ clients: [] as Array<{ connected: boolean }> }))
+const drawable = vi.hoisted(() => vi.fn((_texture: unknown, canvas: unknown) => canvas))
 
 vi.mock('@clasp-to/core', () => {
   class ClaspBuilder {
@@ -33,6 +34,7 @@ vi.mock('@clasp-to/core', () => {
   return { ClaspBuilder, Clasp: class {} }
 })
 vi.mock('@/stores/connections', () => ({ useConnectionsStore: () => ({ connections: [] }) }))
+vi.mock('@/services/visual/ThreeShaderRenderer', () => ({ getThreeShaderRenderer: () => ({ drawable }) }))
 vi.mock('@/registry/ai/shared', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   // The GPU readback: a render's pixels.
@@ -93,10 +95,9 @@ afterEach(() => {
 })
 
 describe('CLASP Video Send and a texture input', () => {
-  it("sends a render target's texture, read back, since its image is no picture", async () => {
+  it("sends a render target's texture, copied to a canvas, since its image is no picture", async () => {
     await connectionNode.executor!(context('conn', new Map(), new Map<string, unknown>([['connectionId', 'c1'], ['url', 'ws://x']])))
-    const render = Object.create(THREE.Texture.prototype) as THREE.Texture
-    Object.defineProperty(render, 'image', { value: { width: 4, height: 2, depth: 1 } })
+    const render = new THREE.WebGLRenderTarget(4, 2).texture
 
     const out = await videoSendNode.executor!(context(
       'send',
@@ -105,7 +106,8 @@ describe('CLASP Video Send and a texture input', () => {
     ))
 
     expect(out.get('broadcasting')).toBe(true)
-    expect(convertToImageData).toHaveBeenCalledWith(render)
+    expect(drawable).toHaveBeenCalledWith(render, drawn[0])
+    expect(convertToImageData).not.toHaveBeenCalled()
     expect(drawn).toHaveLength(1)
     expect(drawn[0]).toBeInstanceOf(HTMLCanvasElement)
     expect(encoded).toHaveLength(1)
