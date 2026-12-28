@@ -9,7 +9,8 @@
 
 import type { ModelFormat } from './modelFormat'
 import * as THREE from 'three'
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import type { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { gltfLoader } from './gltf'
 
 export interface ThreeRenderOutput {
   texture: WebGLTexture
@@ -72,7 +73,7 @@ export class ThreeRenderer {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace
 
     // Initialize GLTF loader
-    this.gltfLoader = new GLTFLoader()
+    this.gltfLoader = gltfLoader()
   }
 
   /**

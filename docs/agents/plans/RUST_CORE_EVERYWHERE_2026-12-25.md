@@ -337,8 +337,12 @@ What the slices settle:
     as Chrome draws them (`latch-three/extensions/mtoon.mjs`, `gpu3d/mtoon.rs`; 0.x in `avatar/load/vrm0.rs`);
   - the picture stops for about half a second when a toon avatar first appears (its programs are built then, on the
     frame; it was 0.9 s until the builder kept three.js as bytecode);
+  - glTF packed with meshopt: done 2026-12-27, in the app too, which had no decoder for it either. Draco has none in
+    either (`KHR_draco_mesh_compression` is refused by both alike), so it's a feature to add, not a native gap;
+  - **next:** a glTF whose materials use `KHR_materials_specular`, `ior`, `emissive_strength`, `clearcoat` and the like, or
+    that has lights (`KHR_lights_punctual`), is refused whole natively (`refuse`, `model/gltf/mod.rs`). Blender writes these;
   - still missing in the native 3D: ambient occlusion, light, env, specular, gradient and clearcoat maps, splats' spherical harmonics,
-    Render 3D's depth texture, custom vertex shaders, Draco and meshopt glTF, model formats other than glTF, and motions in VMD, FBX and glTF;
+    Render 3D's depth texture, custom vertex shaders, model formats other than glTF, and motions in VMD, FBX and glTF;
   - Windows/Linux location and camera;
   - FFmpeg for Intel Macs;
   - the hardware checks.

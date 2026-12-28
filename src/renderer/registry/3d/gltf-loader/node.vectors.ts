@@ -1,6 +1,7 @@
 /** This node's own scenarios for the vector grid (see tests/helpers/vectorScenarios.ts). */
 import { defineVectors, type Step } from '../../../../../tests/helpers/vectorScenarios'
 import { png } from '../../../../../tests/helpers/png'
+import { packedGltf } from '../../../../../tests/helpers/packedGltf'
 
 /**
  * A glTF's binary data, written as it's laid out: each part at the next multiple of 4 (a glTF
@@ -455,6 +456,15 @@ export default defineVectors({
       ...load(1, site('robot.glb'), 0, { file: 'public/samples/robot.glb' }),
       ...load(2, 'https://models.test/kit.gltf', 1, { body: kit(), contentType: 'model/gltf+json' }),
       { t: 2.2, inputs: {}, controls: { url: 'https://models.test/kit.gltf', format: 'gltf', scale: 0.5 } },
+    ],
+    // Buffers packed with meshopt, by both of its names; then broken ones: a vertex view's header, a
+    // triangle view's, and one cut short.
+    [
+      ...load(1, 'https://models.test/packed.gltf', 0, { body: packedGltf() }),
+      ...load(2, 'https://models.test/packed-khr.gltf', 1, { body: packedGltf({ extension: 'KHR_meshopt_compression' }) }),
+      ...load(3, 'https://models.test/vertices.gltf', 2, { body: packedGltf({ spoil: (b, i) => { if (i === 0) b[0] = 0 } }) }),
+      ...load(4, 'https://models.test/triangles.gltf', 3, { body: packedGltf({ spoil: (b, i) => { if (i === 4) b[0] = 0 } }) }),
+      ...load(5, 'https://models.test/tail.gltf', 4, { body: packedGltf({ spoil: (b, i) => { if (i === 9) b.fill(255, 1) } }) }),
     ],
     // A VRM read as a plain glTF (its extensions aren't three's): a skinned body with morph
     // targets for its face, then morph targets each way.

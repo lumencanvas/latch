@@ -11,13 +11,14 @@
 //! do: indices are a `Uint16Array` (hashed by their bytes), a quantized normal an `Int8Array`, a
 //! skin's weights normalized back into their bytes.
 //!
-//! Not loaded natively yet, each with its own error: Draco and meshopt compression, and what
+//! Not loaded natively yet, each with its own error: Draco compression (nor in the app), and what
 //! three's plugins add (lights, the material extensions, GPU instancing, WebP, AVIF and Basis
 //! images).
 
 mod animation;
 mod geometry;
 mod materials;
+mod meshopt;
 mod mtoon;
 mod objects;
 mod read;
@@ -109,6 +110,11 @@ pub(crate) fn text(v: &Value) -> Option<&str> {
         Value::Str(s) => Some(s),
         _ => None,
     }
+}
+
+/// The buffer a buffer view's bytes are in: its own, or where they're packed the packed ones'.
+fn view_buffer(view: &Map) -> Option<usize> {
+    index(field(meshopt::packed(view).unwrap_or(view), "buffer"))
 }
 
 /// `v` as an index into a list (`json.nodes[i]`): a whole number.
@@ -321,7 +327,8 @@ impl<'a> Parser<'a> {
     /// A part three's plugins would make something of that the native loader can't.
     fn refuse(&self, d: &Map) -> Result<(), String> {
         for k in obj(field(d, "extensions")).into_iter().flat_map(|e| e.keys()) {
-            let handled = matches!(k.as_str(), "KHR_mesh_quantization" | "KHR_materials_unlit" | "KHR_binary_glTF");
+            let handled = meshopt::NAMES.contains(&k.as_str())
+                || matches!(k.as_str(), "KHR_mesh_quantization" | "KHR_materials_unlit" | "KHR_binary_glTF");
             if self.doc.known.contains(k) && !handled {
                 return Err(format!("3D Model: {k} isn't loaded natively yet"));
             }

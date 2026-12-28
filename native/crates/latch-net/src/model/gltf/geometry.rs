@@ -3,7 +3,7 @@
 //! few promise steps later in three, which shows only in a unique name two meshes share).
 
 use super::typed::{Attr, Comp, Data, Geometry, Interleaved, Typed, index_array, type_size};
-use super::{Parser, def, field, index, key_part, list, nums, obj};
+use super::{Parser, def, field, index, key_part, list, meshopt, nums, obj, view_buffer};
 use latch_core::three::{Item, Three};
 use latch_value::number::{number_to_string, to_number};
 use latch_value::{Map, UNDEFINED, Value};
@@ -34,7 +34,7 @@ impl<'a> Parser<'a> {
             return Ok((0, (0, 0), 0));
         }
         let wave = |v: usize| -> u8 {
-            let b = def(self.doc, "bufferViews", v).ok().and_then(|d| index(field(d, "buffer")));
+            let b = def(self.doc, "bufferViews", v).ok().and_then(view_buffer);
             let uri = b.and_then(|b| def(self.doc, "buffers", b).ok()).map_or(&UNDEFINED, |d| field(d, "uri"));
             match uri {
                 Value::Undefined => 0,
@@ -50,12 +50,15 @@ impl<'a> Parser<'a> {
     /// `loadBufferView(i)`: `buffer.slice(byteOffset, byteOffset + byteLength)`.
     pub(super) fn buffer_view(&self, v: usize) -> Result<Vec<u8>, String> {
         let view = def(self.doc, "bufferViews", v)?;
-        let b = index(field(view, "buffer")).ok_or("a buffer view's buffer isn't one")?;
+        let b = view_buffer(view).ok_or("a buffer view's buffer isn't one")?;
         let buffer = match self.buffers.get(&b) {
             Some(bytes) => bytes.as_slice(),
             // A GLB with no binary chunk: its body is null.
             None => return Err("Cannot read properties of null (reading 'slice')".into()),
         };
+        if let Some(packed) = meshopt::packed(view) {
+            return meshopt::unpack(buffer, packed);
+        }
         let off = if field(view, "byteOffset").truthy() { to_number(field(view, "byteOffset")) } else { 0.0 };
         let len = to_number(field(view, "byteLength"));
         // `slice(start, end)`: relative indices clamped to the buffer.

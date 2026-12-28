@@ -17,6 +17,9 @@ latch-nodes-pure = { path = "../latch-nodes-pure" }
 latch-intl = { path = "../latch-intl" }
 # Live2D's zipped models: deflate, as fflate's inflateSync.
 miniz_oxide = "0.9"
+# glTF's compressed buffers (EXT_meshopt_compression), as three's MeshoptDecoder: pure Rust.
+# Without `simd`, whose normals on ARM are an estimate and so differ from the app's by one.
+meshopt-pure = { version = "1.3", default-features = false }
 # The OpenCV nodes' operations, for a host (`live_cv`) and the replay (`cv::run_op`).
 latch-cv = { path = "../latch-cv" }
 # HTTP connections: whether a URL is the connection's own origin (WHATWG URL parsing).

@@ -14,6 +14,8 @@
   VRM 1.0 files and the older 0.x ones.
 - **Your own nodes, in the browser too.** **Custom nodes…** in the sidebar takes a folder or a zip with a node
   in JavaScript, TypeScript or Rust. You see its code and what it uses before any of it runs.
+- **Models packed with meshopt open** (glTF and GLB, as gltfpack and glTF Transform make them), in the app and
+  natively. 3D Model used to say it had no decoder.
 - **LATCH has a docs site**, at latch.design/docs.
 - **An HTTP connection has its own headers**, so an API key is typed once. It's sent only to that API's own
   address, and is hidden once saved, as is one in a request template.

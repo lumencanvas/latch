@@ -3,7 +3,7 @@
 
 use super::geometry::primitive_key;
 use super::textures::{MapSlot, PictureAsk, PictureFrom, Srgb};
-use super::{Parser, Shallow, def, field, index, json_list, list, obj, text};
+use super::{Parser, Shallow, def, field, index, json_list, list, obj, text, view_buffer};
 use latch_value::number::to_js_string;
 use latch_value::{Map, Value};
 
@@ -177,7 +177,7 @@ impl<'a> Parser<'a> {
         self.view_rank.insert(v, rank);
         let view = def(self.doc, "bufferViews", v)?;
         self.refuse(view)?;
-        let b = index(field(view, "buffer")).ok_or("a buffer view's buffer isn't one")?;
+        let b = view_buffer(view).ok_or("a buffer view's buffer isn't one")?;
         if !self.buffer_asks.contains(&b) {
             let buffer = def(self.doc, "buffers", b)?;
             if let Some(t) = text(field(buffer, "type")).filter(|t| !t.is_empty() && *t != "arraybuffer") {
@@ -295,7 +295,7 @@ impl<'a> Parser<'a> {
             Some(v) => {
                 self.walk_view(v)?;
                 let view = def(self.doc, "bufferViews", v)?;
-                let buffer = index(field(view, "buffer")).ok_or("a buffer view's buffer isn't one")?;
+                let buffer = view_buffer(view).ok_or("a buffer view's buffer isn't one")?;
                 PictureFrom::View { view: v, buffer, mime: field(sd, "mimeType").clone() }
             }
             None if matches!(field(sd, "bufferView"), Value::Undefined)

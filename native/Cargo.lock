@@ -3628,6 +3628,7 @@ dependencies = [
  "latch-intl",
  "latch-nodes-pure",
  "latch-value",
+ "meshopt-pure",
  "midir",
  "miniz_oxide 0.9.1",
  "objc2 0.6.5",
@@ -4004,6 +4005,12 @@ checksum = "488016bfae457b036d996092f6cb448677611ce4449e970ceaf42695203f218a"
 dependencies = [
  "autocfg",
 ]
+
+[[package]]
+name = "meshopt-pure"
+version = "1.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "442047e34b8a2b5bde280628982846bb867daafd034257a8bf12f83d3f64bacb"
 
 [[package]]
 name = "metrics"

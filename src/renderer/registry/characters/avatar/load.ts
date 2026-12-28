@@ -4,6 +4,7 @@ import type { Avatar } from '@hackbuild/avatar/three'
 import type * as THREE from 'three'
 import { assetStorageManager } from '@/services/assets/AssetStorage'
 import type { AvatarHandle } from '@/services/visual/avatars'
+import { packedBuffers } from '@/services/visual/gltf'
 import { expressionNames, licenceLine, namesToHide, vrmInfo } from './logic'
 
 type VrmModule = typeof import('@hackbuild/avatar/vrm')
@@ -139,7 +140,8 @@ export async function loadAvatarFile(source: string, wanted: () => boolean = () 
   if (!url) throw new Error("the file isn't in this browser's library")
   if (!wanted()) return null
   const name = isUrl ? nameFromUrl(source) : undefined
-  const loaded: Avatar = await loadAvatar(url, { name, vrm: vrmHook() })
+  const hook = vrmHook()
+  const loaded: Avatar = await loadAvatar(url, { name, vrm: { ...hook, register: (loader) => hook.register(packedBuffers(loader)) } })
   if (!wanted()) {
     loaded.dispose()
     return null

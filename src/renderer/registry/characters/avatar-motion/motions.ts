@@ -95,8 +95,8 @@ export async function loadMotions(buffer: ArrayBuffer, name?: string): Promise<N
       root = new FBXLoader().parse(buffer, '')
       clips = root.animations
     } else {
-      const { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js')
-      const gltf = await new GLTFLoader().parseAsync(buffer, '')
+      const { gltfLoader } = await import('@/services/visual/gltf')
+      const gltf = await gltfLoader().parseAsync(buffer, '')
       root = gltf.scene
       clips = gltf.animations
     }

@@ -114,7 +114,15 @@ describe('avatar (Avatar)', () => {
     expect([first.get('object'), first.get('ready'), first.get('status')]).toEqual([null, false, 'Loading…'])
     const pending = await nextLoad(1)
     expect(pending.url).toBe('https://models.test/chars/alicia%20b.vrm')
-    expect(vi.mocked(loadAvatar).mock.calls[0][1]).toEqual({ name: 'alicia b.vrm', vrm: h.hook })
+    const options = vi.mocked(loadAvatar).mock.calls[0][1]!
+    expect(options.name).toBe('alicia b.vrm')
+    // The VRM's plugins go on a loader that reads packed buffers.
+    const register = vi.spyOn(h.hook, 'register')
+    const loader = { setMeshoptDecoder: vi.fn() }
+    options.vrm!.register(loader as never)
+    expect(loader.setMeshoptDecoder).toHaveBeenCalledOnce()
+    expect(register).toHaveBeenCalledWith(loader)
+    expect(options.vrm!.finish).toBe(h.hook.finish)
     const av = fakeAvatar()
     pending.resolve(av)
     await settle()
