@@ -14,6 +14,8 @@ use std::ffi::c_void;
 /// (`pointUv`, Depth to 3D's aUv, read by its `depthpoints` extension only.)
 pub(super) const POINTS_LAYOUT: [(&std::ffi::CStr, usize, usize); 4] =
     [(c"pointPosition", 3, 0), (c"pointSize", 1, 3), (c"pointAttenuate", 1, 4), (c"pointUv", 2, 5)];
+/// Each point's own colour (the `points` extension's), white unless its material has `vertexColors`.
+pub(super) const POINT_COLOR: &std::ffi::CStr = c"pointColor";
 
 /// Depth to 3D's point shader's uniforms, by three.c material (what `fill_depth_points` sets).
 #[derive(Clone, Copy)]
@@ -49,6 +51,8 @@ pub(super) unsafe extern "C" fn fill_depth_points(c: *mut t3_extension_ctx, user
 pub(super) struct PointsDraw {
     pub(super) geometry: *mut t3_geometry,
     pub(super) capacity: usize,
+    /// Whether its points' colours were written, and so aren't all white.
+    pub(super) coloured: bool,
 }
 
 /// A 64 × 64 white sprite whose alpha is a radial gradient through `stops` (at a fraction of the
@@ -146,6 +150,35 @@ pub(super) fn points_of(g: &Item) -> (Vec<f32>, usize, usize) {
     (array, count, stride)
 }
 
+/// Each point's colour and alpha, for a material with `vertexColors`: white for one without, black for a geometry
+/// that has none (what WebGL reads where there's no attribute), opaque where a colour is three numbers.
+pub(super) fn colours_of(g: &Item, count: usize) -> Vec<[f32; 4]> {
+    let attribute = match g.get("attributes") {
+        Value::Object(m) => m.get("color").cloned().unwrap_or(Value::Undefined),
+        _ => Value::Undefined,
+    };
+    let array = match g.get("buffers") {
+        Value::Object(m) => m.get("color").and_then(floats),
+        _ => None,
+    }
+    .or_else(|| floats(&attribute))
+    .unwrap_or_default();
+    let size = match &attribute {
+        Value::Object(a) => a.get("itemSize").map_or(3.0, to_number),
+        _ => 3.0,
+    };
+    let size = if size == 4.0 { 4 } else { 3 };
+    (0..count)
+        .map(|i| {
+            let mut c = [0.0, 0.0, 0.0, 1.0];
+            if let Some(from) = array.get(i * size..(i + 1) * size) {
+                c[..size].copy_from_slice(from);
+            }
+            c
+        })
+        .collect()
+}
+
 impl Host {
     /// Depth to 3D's point material: a basic one with the `depthpoints` extension (opaque, depth
     /// tested and written, as a ShaderMaterial is by default), its uniforms this draw read from
@@ -231,9 +264,13 @@ impl Host {
                 t3_geometry_set_named_attribute(geometry, name.as_ptr(), a);
                 t3_release(a as *mut c_void);
             }
+            let white = vec![1.0f32; capacity * 4];
+            let a = t3_instanced_buffer_attribute_new(T3_FLOAT32, white.as_ptr() as *const c_void, capacity as i32, 4);
+            t3_geometry_set_named_attribute(geometry, POINT_COLOR.as_ptr(), a);
+            t3_release(a as *mut c_void);
             geometry
         };
-        self.points.insert(id, PointsDraw { geometry, capacity });
+        self.points.insert(id, PointsDraw { geometry, capacity, coloured: false });
         Made::Points { geometry, material, capacity }
     }
 }

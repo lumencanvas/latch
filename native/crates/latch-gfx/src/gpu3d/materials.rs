@@ -215,8 +215,8 @@ impl Host {
                 (*ptr).flat_shading = true;
                 key.push(1);
             }
-            if toon {
-                // (three-vrm's `ignoreVertexColor`)
+            if toon || kind == "PointsMaterial" {
+                // (three-vrm's `ignoreVertexColor`; a point's colour is its copy's, `POINT_COLOR`)
                 (*ptr).vertex_colors = false;
             }
             key

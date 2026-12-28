@@ -42,6 +42,7 @@
 - **Audio Input's Beat fires.** The output was there, and nothing was ever sent to it.
 - **Webcams work in the native player on Linux and Windows**, not only on a Mac. A camera or microphone is found by its
   name on another computer, and the flow plays on while the system asks whether it may use one.
+- **A point cloud's own colours are drawn natively**, so a scan opened as a model looks as it does in the editor.
 - **Bump maps, light maps and toon gradient maps are drawn natively**, and see-through surfaces with two sides are lit on both.
 - **LATCH has a docs site**, at latch.design/docs.
 - **An HTTP connection has its own headers**, so an API key is typed once. It's sent only to that API's own

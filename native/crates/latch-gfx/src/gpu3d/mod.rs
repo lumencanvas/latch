@@ -56,8 +56,8 @@ use latch_value::number::to_number;
 use materials::{Heights, fill_height};
 use passes::Shot;
 use points::{
-    DOT_STOPS, DepthPointsByMaterial, POINTS_LAYOUT, PointsDraw, fill_depth_points, fill_sprite, is_depth_points,
-    points_of, radial_sprite,
+    DOT_STOPS, DepthPointsByMaterial, POINT_COLOR, POINTS_LAYOUT, PointsDraw, colours_of, fill_depth_points,
+    fill_sprite, is_depth_points, points_of, radial_sprite,
 };
 use quads::{BATCH_LAYOUT, BATCH_STRIDE};
 use scene::{write_camera, write_light};
@@ -853,7 +853,7 @@ impl Host {
     /// # Safety
     /// `im` is live, made by `points_made` for this item.
     unsafe fn write_points(&mut self, three: &Three, id: u32, item: &Item, im: &mut t3_instanced_mesh) {
-        let Some(draw) = self.points.get(&id) else { return };
+        let Some(draw) = self.points.get_mut(&id) else { return };
         let geometry = draw.geometry;
         let Some(g) = id_of(item.get("geometry")).and_then(|g| three.get(g)) else { return };
         let Some(m) = id_of(item.get("material")).and_then(|m| three.get(m)) else { return };
@@ -866,9 +866,9 @@ impl Host {
             _ => None,
         })
         .unwrap_or_default();
-        if flag(m.get("vertexColors"), false) {
-            self.say("a PointsMaterial's vertex colours aren't drawn natively yet".into());
-        }
+        let coloured = flag(m.get("vertexColors"), false);
+        let write_colours = coloured || draw.coloured;
+        draw.coloured = coloured;
         let (array, count, stride) = points_of(g);
         let (start, range) = match g.get("drawRange") {
             Value::Array(r) if r.len() == 2 => (to_number(&r[0]), to_number(&r[1])),
@@ -902,6 +902,19 @@ impl Host {
                         }
                     }
                     drawn = slot + 1;
+                }
+                a.version = a.version.wrapping_add(1);
+            }
+            let a = t3_geometry_get_named_attribute(geometry, POINT_COLOR.as_ptr());
+            if write_colours && !a.is_null() {
+                let a = &mut *a;
+                let out = std::slice::from_raw_parts_mut(a.array as *mut [f32; 4], a.count as usize);
+                if coloured {
+                    for (o, c) in out.iter_mut().zip(&colours_of(g, count)[start.min(end)..end]) {
+                        *o = *c;
+                    }
+                } else {
+                    out.fill([1.0; 4]);
                 }
                 a.version = a.version.wrapping_add(1);
             }

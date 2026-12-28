@@ -63,6 +63,8 @@ const CASES: &[(&str, Held)] = &[
     // mipmapped and its levels averaged in linear light, and read through an sRGB view, as WebGL 2
     // does.
     ("points", Held { past1: 11.0, past8: 5.0 }),
+    // A cloud whose points have their own colours, and one with an alpha each.
+    ("colourPoints", Held { past1: 6.0, past8: 6.0 }),
     // Depth to 3D's point cloud (its node's point shader): the picture-coloured sheet as Chrome's;
     // the scattered one differs, because its hash (fract(sin(x) * 43758.5453) at x near 10^5)
     // follows the GPU's sin, which Chrome's GPU gets wrong by up to 0.025 there (measured), so its

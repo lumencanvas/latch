@@ -918,6 +918,27 @@ const CASES: Record<string, () => Case> = {
     cloud(dust, new THREE.PointsMaterial({ size: 0.0005, color: 0xffffff }))
     return { scene, camera: camera([0, 0.4, 3]), picture }
   },
+  // Clouds whose points have colours of their own, as a scan's do: solid ones, tinted by the material, and ones with an
+  // alpha each.
+  colourPoints: () => {
+    const scene = scene3d('#203040', false)
+    const cloud = (size: number, z: number, m: THREE.PointsMaterialParameters) => {
+      const [xyz, colours]: number[][] = [[], []]
+      for (let i = 0; i < 96; i++) {
+        xyz.push((i % 12) * 0.22 - 1.2, Math.floor(i / 12) * 0.22 - 0.75 + z * 0.1, z)
+        colours.push(...[(i % 12) / 11, Math.floor(i / 12) / 7, 1 - (i % 12) / 11, (i % 5) / 4].slice(0, size))
+      }
+      const geometry = new THREE.BufferGeometry()
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(xyz, 3))
+      geometry.setAttribute('color', new THREE.Float32BufferAttribute(colours, size))
+      const p = new THREE.Points(geometry, new THREE.PointsMaterial({ vertexColors: true, ...m }))
+      p.frustumCulled = false
+      scene.add(p)
+    }
+    cloud(3, -1, { size: 0.2, color: 0xffe0a0 })
+    cloud(4, 0.4, { size: 9, sizeAttenuation: false, transparent: true })
+    return { scene, camera: camera([0, 0, 3]) }
+  },
   // Depth to 3D's point cloud: the node's own point shader (copied from its node.ts), a wavy sheet
   // of points coloured by a picture (decoded, as the node sets uDecode for a raw canvas), and a
   // second sheet in the Color control's colour, scattered and swaying at a moment of its clock.
