@@ -12,6 +12,8 @@ import { useFlowsStore } from '@/stores/flows'
 /** The farthest out and in the canvas zooms, by hand or to show something. */
 export const MIN_ZOOM = 0.1
 export const MAX_ZOOM = 4
+/** Below this a wire's moving dashes are too small to see, and moving them is most of what drawing a big flow costs. */
+export const FAR_ZOOM = 0.4
 
 /** How big a node is taken to be until it's been measured: rather too big than cut off. */
 const UNMEASURED = { width: 240, height: 200 }

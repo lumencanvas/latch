@@ -30,7 +30,7 @@ import { useAutoArrange } from '@/composables/useAutoArrange'
 import { useCanvasEvents } from '@/composables/useCanvasEvents'
 import { useCanvasKeyboard } from '@/composables/useCanvasKeyboard'
 import { useCanvasMessage } from '@/composables/useCanvasMessage'
-import { MAX_ZOOM, MIN_ZOOM, useCanvasViews } from '@/composables/useCanvasViews'
+import { FAR_ZOOM, MAX_ZOOM, MIN_ZOOM, useCanvasViews } from '@/composables/useCanvasViews'
 import { useClipboardActions } from '@/composables/useClipboardActions'
 import { useEditorShortcuts } from '@/composables/useEditorShortcuts'
 import { useFlowHistory } from '@/composables/useFlowHistory'
@@ -192,6 +192,7 @@ onUnmounted(() => {
       :min-zoom="MIN_ZOOM"
       :max-zoom="MAX_ZOOM"
       class="flow-canvas"
+      :class="{ far: vueFlow.viewport.value.zoom < FAR_ZOOM }"
       @dragover="onDragOver"
       @drop="onDrop"
       @nodes-change="onNodesChange"
