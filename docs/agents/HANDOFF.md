@@ -55,6 +55,11 @@ and what's open. The dated audits are beside this file; the ones from before Dec
   build has a real Speech Dispatcher say a line, and asks a Windows runner's voice. **Nobody has heard either yet.**
 - **A motion file is measured beside the frame** (`Measure` in `avatar/motion_files/mod.rs`, by `Net::aside`).
   `robot.glb`'s 21 clips stopped the picture for 0.2 to 0.4 s in a release build, and 0.06 s now: reading the file.
+- **Looked at the app and the docs site at a phone's width** (390 px, in a frame of a page of my own). Fixed: the status
+  bar's phone rule never applied (a later rule weighed the same), the starter's ends were out of reach, the AI models'
+  switches were crushed, and an empty Control Panel's message sat under its empty grid. At any width: Agent Access had
+  no colour of its own since the header was split, near-black on near-black (a parent's scoped style doesn't reach into
+  a child component). The docs site, Settings, Custom nodes, Connections, Bluetooth and the Node Explorer were fine.
 - **Models packed with Draco**, in both engines (both refused them). In the app it's three's `DRACOLoader`
   (`services/visual/draco.ts`), fetched with Google's decoder the first time a file has such a mesh; a build plugin
   (`scripts/dracoFiles.ts`) keeps out the 1 MB of decoders nothing asks for. Natively the crate `latch-draco` runs that

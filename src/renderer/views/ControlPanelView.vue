@@ -119,7 +119,7 @@ function goToEditor(): void {
           :style="{
             '--grid-cols': cols,
             '--cell-size': `${cellSize}px`,
-            minHeight: `${gridHeight}px`,
+            minHeight: tiles.length ? `${gridHeight}px` : 0,
           }"
         >
           <div class="grid-dots" />

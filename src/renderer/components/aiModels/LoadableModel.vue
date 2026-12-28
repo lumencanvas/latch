@@ -148,15 +148,17 @@ defineSlots<{ description(): unknown; default(): unknown }>()
 <style scoped>
 .model-selector {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
   margin-bottom: var(--space-2);
 }
 
 .model-select {
-  flex: 1;
+  flex: 1 1 140px;
   min-width: 0;
-  padding: var(--space-1) var(--space-2);
+  padding: var(--space-1) 20px var(--space-1) var(--space-2); /* clear of the arrow */
+  text-overflow: ellipsis;
   font-size: var(--font-size-xs);
   font-family: var(--font-mono);
   color: var(--color-neutral-700);

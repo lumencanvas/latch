@@ -306,7 +306,13 @@ onUnmounted(() => {
   display: flex;
 }
 
-.agent-btn { position: relative; }
+/* As the header's other buttons are, whose own styles don't reach into this component. */
+.agent-btn {
+  position: relative;
+  color: var(--color-neutral-400);
+}
+.agent-btn.btn-ghost:hover { background: var(--color-neutral-700); }
+.agent-btn:not(.agent-on, .agent-paused):hover { color: var(--color-neutral-0); }
 .agent-btn.agent-on { color: var(--color-primary-400); }
 .agent-btn.agent-paused { color: var(--color-warning-400); }
 

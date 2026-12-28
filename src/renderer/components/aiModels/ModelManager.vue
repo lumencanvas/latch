@@ -219,6 +219,7 @@ async function clearCache(): Promise<void> {
 
 .settings {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-4);
 }

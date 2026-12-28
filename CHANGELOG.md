@@ -60,6 +60,9 @@
   name on another computer, and the flow plays on while the system asks whether it may use one.
 - **A point cloud's own colours are drawn natively**, so a scan opened as a model looks as it does in the editor.
 - **Bump maps, light maps and toon gradient maps are drawn natively**, and see-through surfaces with two sides are lit on both.
+- **LATCH fits a phone better.** The starter flows scroll, where their heading and last button were out of reach. The
+  status bar keeps to one line, and the AI models' switches and pickers have their full size. The agent button in the
+  header can be seen again at any width.
 - **LATCH has a docs site**, at latch.design/docs.
 - **An HTTP connection has its own headers**, so an API key is typed once. It's sent only to that API's own
   address, and is hidden once saved, as is one in a request template.

@@ -48,7 +48,7 @@ const emit = defineEmits<{ editor: [] }>()
 }
 
 .empty-icon {
-  margin-bottom: 16px;
+  margin: 0 auto 16px;
   opacity: 0.3;
 }
 

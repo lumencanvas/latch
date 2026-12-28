@@ -164,6 +164,7 @@ const isElectron = computed(() => {
   border-top: 1px solid var(--color-neutral-300);
   font-size: var(--font-size-xs);
   color: var(--color-neutral-700); /* WCAG AA: neutral-500 was 3.6:1 on the neutral-200 bar */
+  white-space: nowrap;
   flex-shrink: 0;
 }
 
@@ -239,11 +240,6 @@ const isElectron = computed(() => {
   outline-offset: 2px;
 }
 
-/* A phone has room for what's running, not for the counts. */
-@media (max-width: 640px) {
-  .status-right { display: none; }
-}
-
 @media (pointer: coarse) {
   .enable-audio-btn,
   .save-error-btn,
@@ -308,5 +304,13 @@ const isElectron = computed(() => {
   text-transform: uppercase;
   letter-spacing: var(--letter-spacing-wide);
   color: var(--color-neutral-600); /* was neutral-400 = 2.3:1 on the bar */
+}
+
+/* A phone has room for what's running, not for the counts, and what needs a person comes first.
+   (After the rules it overrides: they weigh the same.) */
+@media (max-width: 640px) {
+  .status-right { display: none; }
+  .status-left { overflow-x: auto; }
+  .background-toggle { order: 1; }
 }
 </style>

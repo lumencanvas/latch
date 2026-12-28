@@ -203,7 +203,9 @@ onUnmounted(() => {
         pattern-color="var(--color-neutral-300)"
       />
 
+      <!-- (an empty canvas has nothing to zoom or count, and its starter needs the room) -->
       <CanvasControls
+        v-if="flowsStore.activeNodes.length > 0"
         @fit="showWhole(200)"
         @tidy="tidyGraph()"
       />
@@ -217,6 +219,7 @@ onUnmounted(() => {
       />
 
       <Panel
+        v-if="flowsStore.activeNodes.length > 0"
         position="top-right"
         class="canvas-panel"
       >

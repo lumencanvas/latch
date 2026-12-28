@@ -60,6 +60,7 @@ const emit = defineEmits<{ toggle: [] }>()
 
 .track {
   position: relative;
+  flex-shrink: 0;
   width: var(--track);
   height: calc(var(--thumb) + 4px);
   background: var(--color-neutral-300);

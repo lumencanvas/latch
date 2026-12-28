@@ -83,6 +83,10 @@ const colorOf = (nodeType: string) => nodeTypeColor(nodeType, (t) => nodes.getDe
   align-items: center;
   gap: var(--space-3);
   width: min(720px, 90vw);
+  /* Taller than a phone's canvas: it scrolls, or its ends would be out of reach. */
+  max-height: 100%;
+  padding-block: var(--space-3);
+  overflow-y: auto;
   text-align: center;
   color: var(--color-neutral-400);
   font-size: var(--font-size-base);
