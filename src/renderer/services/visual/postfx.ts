@@ -158,6 +158,8 @@ export class PostFx {
     }
     if (s.dof) {
       built.dof = new BokehPass(scene, camera, { focus: s.focus, aperture: s.aperture / 1000, maxblur: s.maxBlur })
+      // BokehPass leaves this at 1 whatever the camera, which focuses an orthographic one far too near.
+      built.dof.materialBokeh.defines.PERSPECTIVE_CAMERA = camera instanceof THREE.PerspectiveCamera ? 1 : 0
       composer.addPass(built.dof)
     }
     if (s.bloom) {

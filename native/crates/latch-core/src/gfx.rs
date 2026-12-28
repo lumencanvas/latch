@@ -74,10 +74,7 @@ pub struct ThreeDraw<'a> {
     pub owner: &'a str,
     pub scene: u32,
     pub camera: u32,
-    /// The render target drawn into (`rt-<n>`, numbered as made, its size as given and whether it
-    /// keeps depth), or `None` for the 3D canvas.
-    pub target: Option<(String, Value, Value, bool)>,
-    /// The target's size as given, or the canvas's.
+    /// The canvas's size.
     pub size: [Value; 2],
     /// The width and height Render 3D was given: what a host with three's own renderer sizes by.
     pub asked: [Value; 2],
@@ -86,6 +83,9 @@ pub struct ThreeDraw<'a> {
     pub exposure: f64,
     /// Render 3D's post effects, when the draw goes through them.
     pub effects: Option<PostEffects>,
+    /// Its depth wanted as a picture too (`DepthPicture`, services/visual/depthPicture.ts): white at
+    /// the camera, black at this distance and beyond.
+    pub depth: Option<f64>,
 }
 
 /// What a PMREM (`PMREMGenerator`, Environment 3D's light) is made from.
@@ -227,7 +227,7 @@ pub trait Gfx: Send {
     /// `uniforms[name].value.set(...v)` (a vector's components). The `TypeError` the browser throws
     /// when the material has no `name`.
     fn set_uniform(&mut self, shader: Shader, name: &str, v: &[Value]) -> Result<(), String>;
-    /// A 3D draw: the texture it drew, and its depth when the target keeps one. `None` without a
+    /// A 3D draw: the texture it drew, and its depth's when asked for. `None` without a
     /// 3D renderer (native policy: the browser always has one), and Render 3D outputs no texture.
     fn three_render(&mut self, _draw: &ThreeDraw<'_>) -> Option<(Value, Option<Value>)> {
         None

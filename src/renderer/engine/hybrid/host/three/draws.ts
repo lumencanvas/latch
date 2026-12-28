@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js'
 import { Sky } from 'three/examples/jsm/objects/Sky.js'
+import { DepthPicture } from '@/services/visual/depthPicture'
 import { PostFx, TONE_MAPPINGS, withToneMapping, type PostFxSettings } from '@/services/visual/postfx'
 import { getThreeRenderer } from '@/services/visual/ThreeRenderer'
 import { messageOf } from '../messages'
@@ -17,8 +18,8 @@ interface Effects {
 export interface Draw {
   width: number
   height: number
-  /** Into the node's render target, which keeps the depth; else its canvas. */
-  depth: boolean
+  /** The distance its depth picture reads black at, when it wants one. */
+  depth?: number
   toneMapping: number
   exposure: number
   effects?: Effects
@@ -27,11 +28,12 @@ export interface Draw {
 interface Held {
   canvas: HTMLCanvasElement
   fx?: PostFx
+  depth?: DepthPicture
 }
 
 export interface Drawn {
-  texture: WebGLTexture | HTMLCanvasElement
-  depth?: WebGLTexture
+  texture: HTMLCanvasElement
+  depth?: HTMLCanvasElement
 }
 
 /** The effects as `PostFx` takes them. */
@@ -63,11 +65,7 @@ export class Draws {
   draw(owner: string, scene: THREE.Scene, camera: THREE.Camera, d: Draw): Drawn {
     const renderer = getThreeRenderer()
     const { width, height } = d
-    if (d.depth) {
-      const { texture, depthTexture } = renderer.render(scene, camera, owner, width, height, true)
-      return { texture, depth: depthTexture }
-    }
-    const node = this.held.get(owner) ?? { canvas: document.createElement('canvas') }
+    const node: Held = this.held.get(owner) ?? { canvas: document.createElement('canvas') }
     this.held.set(owner, node)
     const fx = settings(d)
     if (d.effects) {
@@ -84,14 +82,22 @@ export class Draws {
     if (canvas.width !== drawn.width) canvas.width = drawn.width
     if (canvas.height !== drawn.height) canvas.height = drawn.height
     const g = canvas.getContext('2d')
-    if (!g) return { texture: drawn }
-    g.clearRect(0, 0, canvas.width, canvas.height)
-    g.drawImage(drawn, 0, 0)
-    return { texture: canvas }
+    g?.clearRect(0, 0, canvas.width, canvas.height)
+    g?.drawImage(drawn, 0, 0)
+    const texture = g ? canvas : drawn
+    if (d.depth === undefined) {
+      node.depth?.dispose()
+      node.depth = undefined
+      return { texture }
+    }
+    const picture = (node.depth ??= new DepthPicture(renderer))
+    return { texture, depth: picture.draw(scene, camera, width, height, d.depth) }
   }
 
   free(owner: string): void {
-    this.held.get(owner)?.fx?.dispose()
+    const node = this.held.get(owner)
+    node?.fx?.dispose()
+    node?.depth?.dispose()
     this.held.delete(owner)
     getThreeRenderer().disposeNode(owner)
   }

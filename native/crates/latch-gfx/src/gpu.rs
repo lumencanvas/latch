@@ -774,6 +774,54 @@ impl Renderer {
         read
     }
 
+    /// A 3D draw's picture (`from`, rows top first) as texture `name`, as the app's canvas of it
+    /// uploads: rows bottom first, its alpha divided out if it is `premultiplied`.
+    fn keep_drawn(&mut self, name: &str, from: &wgpu::Texture, premultiplied: bool) -> Option<Value> {
+        let Renderer { gpu, textures, targets, flips, .. } = self;
+        let gpu = gpu.as_ref()?;
+        let (w, h) = (from.width(), from.height());
+        targets.outside(name, f64::from(w), f64::from(h));
+        if textures.get(name).is_none_or(|t| (t.texture.width(), t.texture.height()) != (w, h)) {
+            let t = gpu.device.create_texture(&texture_desc(
+                w,
+                h,
+                wgpu::TextureUsages::RENDER_ATTACHMENT
+                    | wgpu::TextureUsages::TEXTURE_BINDING
+                    | wgpu::TextureUsages::COPY_SRC,
+            ));
+            let view = t.create_view(&Default::default());
+            textures.insert(name.to_owned(), Tex { texture: t, view });
+        }
+        let flips = flips.get_or_insert_with(|| Flips::new(&gpu.device));
+        let from = from.create_view(&Default::default());
+        let bg = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: None,
+            layout: &flips.layout,
+            entries: &[wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&from) }],
+        });
+        let mut enc = gpu.device.create_command_encoder(&Default::default());
+        {
+            let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: None,
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &textures[name].view,
+                    resolve_target: None,
+                    depth_slice: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                ..Default::default()
+            });
+            pass.set_pipeline(if premultiplied { &flips.unpremultiply } else { &flips.copy });
+            pass.set_bind_group(0, &bg, &[]);
+            pass.draw(0..3, 0..1);
+        }
+        gpu.queue.submit([enc.finish()]);
+        Some(texture(name))
+    }
+
     /// Drop the GPU textures of targets the bookkeeping freed.
     fn prune(&mut self) {
         let targets = &self.targets;
@@ -1182,6 +1230,7 @@ impl Gfx for Renderer {
         let gone: Vec<String> = self.three_owners.iter().filter(|o| !owned(o)).cloned().collect();
         for owner in gone {
             self.targets.outside_freed(&format!("three-{owner}"));
+            self.targets.outside_freed(&format!("threedepth-{owner}"));
             self.three_owners.remove(&owner);
         }
         self.prune();
@@ -1253,21 +1302,17 @@ impl Gfx for Renderer {
         }
     }
 
-    /// Render 3D's draw (`gpu3d`): into its target's texture, or into the node's own canvas
-    /// texture (`three-<node>`). No depth texture yet.
+    /// Render 3D's draw (`gpu3d`): into the node's own canvas texture (`three-<node>`), and its depth,
+    /// when wanted, into another (`threedepth-<node>`).
     fn three_render(&mut self, d: &ThreeDraw<'_>) -> Option<(Value, Option<Value>)> {
-        // A canvas's or a target's side: a whole number of pixels, at least 1.
+        // A canvas's side: a whole number of pixels, at least 1.
         let side = |v: &Value| {
             let x = latch_value::number::to_number(v);
             if x.is_finite() && x >= 1.0 { x.floor() } else { 1.0 }
         };
         let (w, h) = (side(&d.size[0]), side(&d.size[1]));
         self.gpu()?;
-        let name = match &d.target {
-            Some((target, ..)) => target.clone(),
-            None => format!("three-{}", d.owner),
-        };
-        let Renderer { gpu, three, textures, targets, flips, three_owners, bitmaps, .. } = self;
+        let Renderer { gpu, three, textures, bitmaps, .. } = self;
         let gpu = gpu.as_ref()?;
         let max = f64::from(gpu.device.limits().max_texture_dimension_2d);
         if w > max || h > max {
@@ -1287,50 +1332,19 @@ impl Gfx for Renderer {
             *seen |= now;
             keep
         });
-        let drawn = drawn?;
-        if d.target.is_none() {
-            three_owners.insert(d.owner.to_owned());
-        }
-        targets.outside(&name, w, h);
-        if textures.get(&name).is_none_or(|t| (f64::from(t.texture.width()), f64::from(t.texture.height())) != (w, h)) {
-            let t = gpu.device.create_texture(&texture_desc(
-                w as u32,
-                h as u32,
-                wgpu::TextureUsages::RENDER_ATTACHMENT
-                    | wgpu::TextureUsages::TEXTURE_BINDING
-                    | wgpu::TextureUsages::COPY_SRC,
-            ));
-            let view = t.create_view(&Default::default());
-            textures.insert(name.clone(), Tex { texture: t, view });
-        }
-        let flips = flips.get_or_insert_with(|| Flips::new(&gpu.device));
-        let from = drawn.create_view(&Default::default());
-        let bg = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: None,
-            layout: &flips.layout,
-            entries: &[wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&from) }],
-        });
-        let mut enc = gpu.device.create_command_encoder(&Default::default());
-        {
-            let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: None,
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &textures[&name].view,
-                    resolve_target: None,
-                    depth_slice: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                ..Default::default()
-            });
-            pass.set_pipeline(if d.target.is_none() { &flips.unpremultiply } else { &flips.copy });
-            pass.set_bind_group(0, &bg, &[]);
-            pass.draw(0..3, 0..1);
-        }
-        gpu.queue.submit([enc.finish()]);
-        Some((texture(&name), None))
+        let crate::gpu3d::Drawn { picture, depth } = drawn?;
+        self.three_owners.insert(d.owner.to_owned());
+        let shown = self.keep_drawn(&format!("three-{}", d.owner), &picture, true)?;
+        let name = format!("threedepth-{}", d.owner);
+        let depth = match depth {
+            Some(depth) => Some(self.keep_drawn(&name, &depth, false)?),
+            None => {
+                self.targets.outside_freed(&name);
+                self.textures.remove(&name);
+                None
+            }
+        };
+        Some((shown, depth))
     }
 
     fn delete_render_target(&mut self, id: &str) {

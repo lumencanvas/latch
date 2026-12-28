@@ -6,7 +6,26 @@ and what's open. The dated audits are beside this file; the ones from before Dec
 
 ---
 
-## 2026-12-27 (latest): every motion file plays natively (branch `rust-rework`)
+## 2026-12-28 (latest): Render 3D's depth and ambient occlusion (branch `rust-rework`)
+
+- **Include Depth blanked both of Render 3D's outputs in the app**, on either engine: it handed out raw textures of the
+  3D renderer's WebGL context, which no other renderer in LATCH can read (`main` still has this). The picture is now the
+  same with it on or off. Depth is a picture of its own (`services/visual/depthPicture.ts`): white at the camera,
+  black at the new **Depth Range** (10), nearer is brighter as in Depth Estimation. It costs a second draw of the scene.
+  `ThreeRenderer`'s render targets had no other user and are gone.
+- **The native player draws both.** `ThreeDraw.depth` asks for the picture; `gpu3d/passes.rs` has the draws that go into
+  textures of our own. `ao3d.rs` is three's `GTAOPass`; its normals come from drawing the visible meshes with a normal
+  material in place of theirs (three.c has no `overrideMaterial`).
+- **Checked against Chrome:** depth has no pixel more than a level off (`depth`, `depthFlat`). Occlusion is as far from
+  Chrome as Chrome is from itself, since its denoise's noise is random each time (`occlusion`, `occlusionFlat`).
+- **Depth of Field was wrong through an orthographic camera in the app** (three's `BokehPass` always reads depth as a
+  perspective camera's). Fixed in `postfx.ts`; `main` has it too.
+- **The recorder gave a resized 3D picture its first size** (`tests/helpers/fakeGfx.ts`), so a node after it would have
+  been recorded at the wrong one. `native/flows/render-depth.latch` changes the size partway.
+- **As in the app:** occlusion shows through a double-sided sheet seen from behind, and a Heightfield occludes as if it
+  were flat, because the normals are drawn with a plain material.
+
+## 2026-12-27: every motion file plays natively (branch `rust-rework`)
 
 - **Motion reads VMD, VRMA, FBX, glTF, GLB and VRM files in the native player**, as well as BVH, and an avatar's own
   clips. The code is `latch-net/src/avatar/motion_files/`: `mod.rs` tells the formats apart and measures a motion on

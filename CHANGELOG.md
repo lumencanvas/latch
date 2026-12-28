@@ -25,6 +25,10 @@
   clips.
 - **Avatar lists the expressions of a GLB or FBX character.** The `expressions` output was empty, so Speech
   Actions had no moods to offer.
+- **Render 3D's Depth output works.** Turning on Include Depth blanked both of its outputs. Depth is a picture now, white
+  at the camera and black at the new **Depth Range**, that any node can take.
+- **Ambient Occlusion is drawn natively**, and Depth too.
+- **Depth of Field focuses where you set it through an orthographic camera.** It took the distance for a perspective one's.
 - **Bump maps, light maps and toon gradient maps are drawn natively**, and see-through surfaces with two sides are lit on both.
 - **LATCH has a docs site**, at latch.design/docs.
 - **An HTTP connection has its own headers**, so an API key is typed once. It's sent only to that API's own

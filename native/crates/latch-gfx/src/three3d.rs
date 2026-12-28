@@ -436,15 +436,15 @@ fn apply_aspect(three: &mut Three, camera: u32, width: &Value, height: &Value) {
 }
 
 /// three's tone mapping constants, by Render 3D's names (`TONE_MAPPINGS`).
-fn tone_mapping(mode: &Value) -> (&'static str, f64) {
+fn tone_mapping(mode: &Value) -> f64 {
     // `String(get('toneMapping') ?? 'none')`, then `mode in TONE_MAPPINGS` (an object's inherited
     // names count there, and give a value no recording can hold: those are taken as none).
     let mode = if mode.is_nullish() { "none".to_owned() } else { to_js_string(mode) };
     match mode.as_str() {
-        "aces" => ("aces", 4.0),
-        "agx" => ("agx", 6.0),
-        "neutral" => ("neutral", 7.0),
-        _ => ("none", 0.0),
+        "aces" => 4.0,
+        "agx" => 6.0,
+        "neutral" => 7.0,
+        _ => 0.0,
     }
 }
 
@@ -483,8 +483,8 @@ fn xr_status(ctx: &mut Ctx<'_>, node: &str) -> Value {
     Value::Str(said.unwrap_or_else(|| latch_core::gfx::NO_XR.to_owned()))
 }
 
-/// `render-3d`: the scene through the camera, into the node's texture (or a render target that
-/// keeps depth, for Include Depth).
+/// `render-3d`: the scene through the camera, into the node's texture, and its depth into another
+/// with Include Depth on.
 #[derive(Default)]
 pub struct Render3d {
     /// Its id once it has run: what the host keeps its draws by.
@@ -518,13 +518,17 @@ impl Node for Render3d {
         let height = ctx.control_or("height", num(512.0));
         let include_depth = ctx.control_or("includeDepth", Value::Bool(false)).truthy();
         // `readPostFx`: the tone mapping, its exposure, and the effects (Effects on, and one of them).
-        let (mode, tone) = tone_mapping(ctx.control("toneMapping"));
+        let tone = tone_mapping(ctx.control("toneMapping"));
         let exposure = {
             let v = to_number(ctx.control("exposure"));
             latch_value::number::js_max(0.0, if v.is_finite() { v } else { 1.0 })
         };
-        let fx = post_effects(ctx, &width, &height);
-        let effects = fx.is_some();
+        let effects = post_effects(ctx, &width, &height);
+        // `depthRange(value)`: a distance, or 10.
+        let depth = include_depth.then(|| {
+            let range = to_number(ctx.control("depthRange"));
+            if range.is_finite() && range > 0.0 { range } else { 10.0 }
+        });
         // Characters apply this frame's pose and face now, not after the draw.
         ctx.shared::<Three>().update_avatars();
 
@@ -537,60 +541,25 @@ impl Node for Render3d {
         let Some(gfx) = gfx else { return nothing(ctx) };
 
         three.draw_updates_matrices(s, c);
-        // `ThreeRenderer.render`: into the node's render target, which keeps depth.
-        let target_draw = |three: &mut Three, gfx: &mut dyn latch_core::gfx::Gfx| {
-            let key = format!("{id}_{}_{}_true", to_js_string(&width), to_js_string(&height));
-            let name = three.render_target(&id, &key);
-            apply_aspect(three, c, &width, &height);
-            let draw = ThreeDraw {
-                three,
-                owner: &id,
-                scene: s,
-                camera: c,
-                target: Some((name, width.clone(), height.clone(), true)),
-                size: [width.clone(), height.clone()],
-                asked: [width.clone(), height.clone()],
-                tone_mapping: 0.0,
-                exposure: 1.0,
-                effects: None,
-            };
-            gfx.three_render(&draw)
+        // `renderToCanvas`: the shared canvas sized to the output; the draw copied into the node's own
+        // canvas, which is the draw's texture here; through the effects if any are on.
+        let size = [num(canvas_side(&width, 300.0)), num(canvas_side(&height, 150.0))];
+        apply_aspect(three, c, &width, &height);
+        let draw = ThreeDraw {
+            three,
+            owner: &id,
+            scene: s,
+            camera: c,
+            size,
+            asked: [width, height],
+            tone_mapping: tone,
+            exposure,
+            effects,
+            depth,
         };
-
-        let mut out: Vec<(&str, Value)> = Vec::new();
-        if include_depth && (effects || mode != "none") {
-            let drawn = target_draw(three, gfx);
-            out.push(("depth", drawn.and_then(|(_, d)| d).unwrap_or(Value::Null)));
-        }
-        if include_depth && !effects && mode == "none" {
-            let drawn = target_draw(three, gfx);
-            out.push(("texture", drawn.as_ref().map_or(Value::Null, |(t, _)| t.clone())));
-            out.push(("depth", drawn.and_then(|(_, d)| d).unwrap_or(Value::Null)));
-        } else {
-            // `renderToCanvas`: the shared canvas sized to the output; the draw copied into the
-            // node's own canvas, which is the draw's texture here; through the effects if any are on.
-            let size = [num(canvas_side(&width, 300.0)), num(canvas_side(&height, 150.0))];
-            apply_aspect(three, c, &width, &height);
-            let draw = ThreeDraw {
-                three,
-                owner: &id,
-                scene: s,
-                camera: c,
-                target: None,
-                size,
-                asked: [width, height],
-                tone_mapping: tone,
-                exposure,
-                effects: fx,
-            };
-            let drawn = gfx.three_render(&draw);
-            out.push(("texture", drawn.map_or(Value::Null, |(t, _)| t)));
-            if !include_depth {
-                out.push(("depth", Value::Null));
-            }
-        }
-        out.push(("xr", xr_status(ctx, &id)));
-        Ok(out.into_iter().map(|(k, v)| (k.to_owned(), v)).collect())
+        let (texture, depth) = gfx.three_render(&draw).unwrap_or((Value::Null, None));
+        let xr = xr_status(ctx, &id);
+        Ok(latch_core::outputs([("texture", texture), ("depth", depth.unwrap_or(Value::Null)), ("xr", xr)]))
     }
 }
 

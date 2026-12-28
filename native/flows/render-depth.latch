@@ -1,0 +1,149 @@
+{
+  "format": "latch-flow",
+  "formatVersion": 2,
+  "flow": {
+    "id": "render-depth",
+    "name": "Render depth",
+    "description": "Render 3D's Depth, softened and mixed into its picture; its range changed, then off and on again.",
+    "nodes": [
+      {
+        "id": "ball",
+        "type": "sphere-3d",
+        "controls": {
+          "radius": 0.8
+        }
+      },
+      {
+        "id": "move",
+        "type": "transform-3d",
+        "controls": {
+          "posX": -0.8,
+          "posZ": -2
+        }
+      },
+      {
+        "id": "box",
+        "type": "box-3d",
+        "controls": {}
+      },
+      {
+        "id": "scene",
+        "type": "scene-3d",
+        "controls": {}
+      },
+      {
+        "id": "cam",
+        "type": "camera-3d",
+        "controls": {
+          "posZ": 5
+        }
+      },
+      {
+        "id": "render",
+        "type": "render-3d",
+        "controls": {
+          "width": 320,
+          "height": 180,
+          "includeDepth": true,
+          "depthRange": 8
+        }
+      },
+      {
+        "id": "soft",
+        "type": "blur",
+        "controls": {}
+      },
+      {
+        "id": "fog",
+        "type": "blend",
+        "controls": {}
+      },
+      {
+        "id": "out",
+        "type": "main-output",
+        "controls": {}
+      }
+    ],
+    "edges": [
+      {
+        "id": "e1",
+        "from": "ball:object",
+        "to": "move:object"
+      },
+      {
+        "id": "e2",
+        "from": "move:object",
+        "to": "scene:objects"
+      },
+      {
+        "id": "e3",
+        "from": "box:object",
+        "to": "scene:objects"
+      },
+      {
+        "id": "e4",
+        "from": "scene:scene",
+        "to": "render:scene"
+      },
+      {
+        "id": "e5",
+        "from": "cam:camera",
+        "to": "render:camera"
+      },
+      {
+        "id": "e6",
+        "from": "render:depth",
+        "to": "soft:texture"
+      },
+      {
+        "id": "e7",
+        "from": "render:texture",
+        "to": "fog:a"
+      },
+      {
+        "id": "e8",
+        "from": "soft:texture",
+        "to": "fog:b"
+      },
+      {
+        "id": "e9",
+        "from": "fog:texture",
+        "to": "out:texture"
+      }
+    ]
+  },
+  "testScript": [
+    {
+      "frame": 10,
+      "set": [
+        "render",
+        "depthRange",
+        3
+      ]
+    },
+    {
+      "frame": 20,
+      "set": [
+        "render",
+        "includeDepth",
+        false
+      ]
+    },
+    {
+      "frame": 30,
+      "set": [
+        "render",
+        "includeDepth",
+        true
+      ]
+    },
+    {
+      "frame": 40,
+      "set": [
+        "render",
+        "width",
+        200
+      ]
+    }
+  ]
+}

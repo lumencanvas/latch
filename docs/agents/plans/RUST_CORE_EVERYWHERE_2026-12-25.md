@@ -351,10 +351,10 @@ What the slices settle:
   - characters that are GLB, glTF or FBX files, and VRMs with files beside them: done 2026-12-27 (`avatar/load/normalize.rs`,
     `to_vrm.rs`), with the bones, units, faces and materials the app gives them;
   - Motion's VMD, VRMA, FBX and glTF files, and an avatar's own clips: done 2026-12-27 (`avatar/motion_files/`);
-  - still missing in the native 3D: ambient occlusion, a USD's rectangular lights, lines and points lit by a mesh's
-    material, env, specular and the physical materials' maps, gradient maps with smoothing (light maps and stepped gradient
-    maps are drawn since 2026-12-27), splats' spherical harmonics, Render 3D's depth
-    texture and custom vertex shaders;
+  - Render 3D's ambient occlusion and depth: done 2026-12-28 (`ao3d.rs`, `gpu3d/passes.rs`), depth fixed in the app too;
+  - still missing in the native 3D: a USD's rectangular lights, lines and points lit by a mesh's material, env, specular
+    and the physical materials' maps, gradient maps with smoothing (light maps and stepped gradient maps are drawn since
+    2026-12-27), splats' spherical harmonics and custom vertex shaders;
   - Windows/Linux location and camera;
   - FFmpeg for Intel Macs;
   - the hardware checks.

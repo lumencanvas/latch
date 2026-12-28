@@ -456,7 +456,11 @@ export class FakeGfx {
     updateTexture: (texture: THREE.Texture, source: unknown): void => {
       if (isFakeVideo(source)) return this.uploadVideo(texture, source)
       if (!isFakeCanvas(source)) throw new Error('fakeGfx: only an overlay canvas or a camera updates a texture here')
-      if (copyOf(source) !== null) return // a 3D draw's canvas: its texture follows it (createTexture)
+      if (copyOf(source) !== null) {
+        // a 3D draw's canvas: its texture follows it (createTexture), at the size it is now
+        Object.assign(texture.image as object, { width: source.width, height: source.height })
+        return
+      }
       this.uploadCanvas(texture, source)
     },
     /**

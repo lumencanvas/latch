@@ -13,8 +13,8 @@ export class ThreeHost {
   readonly avatars = new Avatars(this.objects)
   readonly files = new SceneFiles((object, free) => this.objects.own(object, free), this.avatars)
   private readonly draws = new Draws()
-  /** What each Render 3D drew last, to its canvas and to its target: what it shows while a headset has the renderer. */
-  private readonly last = new Map<string, { canvas?: Drawn; target?: Drawn }>()
+  /** What each Render 3D drew last: what it shows while a headset has the renderer. */
+  private readonly last = new Map<string, Drawn | null>()
 
   constructor(private readonly canvases: CanvasTextures) {}
 
@@ -23,14 +23,12 @@ export class ThreeHost {
     const c = this.objects.find(camera) as THREE.Camera
     setXRView(owner, s, c)
     // The session draws the scene from its own loop, and the shared renderer is its meanwhile.
-    const last = this.last.get(owner) ?? {}
-    this.last.set(owner, last)
-    const into = draw.depth ? 'target' : 'canvas'
-    if (!xrPresenting()) last[into] = this.draws.draw(owner, s, c, draw)
-    const drawn = last[into]
+    if (!xrPresenting()) this.last.set(owner, this.draws.draw(owner, s, c, draw))
+    else if (!this.last.has(owner)) this.last.set(owner, null)
+    const drawn = this.last.get(owner)
     if (!drawn) return null
     const { texture, depth } = drawn
-    return { texture: texture instanceof HTMLCanvasElement ? this.canvases.textureOf(texture) : texture, depth }
+    return { texture: this.canvases.textureOf(texture), depth: depth && this.canvases.textureOf(depth) }
   }
 
   /** What the node says of a headset. */

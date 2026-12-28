@@ -254,11 +254,16 @@ vi.mock('three/examples/jsm/loaders/HDRLoader.js', () => ({
     }
   },
 }))
-// Render 3D's post effects: the fake renderer's draw with the effects logged (fakeThree.ts).
+// Render 3D's post effects and depth: the fake renderer's draw with them logged (fakeThree.ts).
 vi.mock('@/services/visual/postfx', async (importOriginal) => {
   const fx = await importOriginal<typeof import('@/services/visual/postfx')>()
   const { fakePostFx } = await import('../../helpers/fakeThree')
   return { ...fx, PostFx: fakePostFx(fx) }
+})
+vi.mock('@/services/visual/depthPicture', async (importOriginal) => {
+  const depth = await importOriginal<typeof import('@/services/visual/depthPicture')>()
+  const { fakeDepthPicture } = await import('../../helpers/fakeThree')
+  return { ...depth, DepthPicture: fakeDepthPicture() }
 })
 vi.mock('tone', async (importOriginal) => {
   const tone = await importOriginal<Record<string, unknown>>()

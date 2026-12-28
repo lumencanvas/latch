@@ -19,13 +19,14 @@ const definition: NodeDefinition = {
   ],
   outputs: [
     { id: 'texture', type: 'texture', label: 'Texture' },
-    { id: 'depth', type: 'texture', label: 'Depth' },
+    { id: 'depth', type: 'texture', label: 'Depth', description: 'With Include Depth on: white at the camera, black at Depth Range and beyond' },
     { id: 'xr', type: 'string', label: 'VR / AR' },
   ],
   controls: [
     { id: 'width', type: 'number', label: 'Width', default: 512, props: { min: 64, max: 2048 } },
     { id: 'height', type: 'number', label: 'Height', default: 512, props: { min: 64, max: 2048 } },
-    { id: 'includeDepth', type: 'toggle', label: 'Include Depth', default: false },
+    { id: 'includeDepth', type: 'toggle', label: 'Include Depth', default: false, description: 'Draws how far away everything is, out of Depth. It costs a second draw of the scene' },
+    { id: 'depthRange', type: 'number', label: 'Depth Range', default: 10, props: { min: 0.01, max: 10000, step: 0.1 }, when: { includeDepth: true }, description: 'The distance from the camera at which Depth turns black' },
     {
       id: 'toneMapping', type: 'select', label: 'Tone Mapping', default: 'none',
       props: { options: [
@@ -55,6 +56,7 @@ const definition: NodeDefinition = {
       { widgets: [{ type: 'button', bind: 'enterVR', label: 'Enter VR' }, { type: 'button', bind: 'enterAR', label: 'Enter AR' }] },
       { widgets: [{ type: 'readout', bind: 'xr', source: 'output', label: 'VR / AR' }] },
       { surfaces: ['panel'], widgets: [{ type: 'toggle', bind: 'includeDepth', label: 'Include Depth' }] },
+      { surfaces: ['panel'], when: { includeDepth: true }, widgets: [{ type: 'number', bind: 'depthRange', label: 'Depth Range' }] },
       { surfaces: ['panel'], widgets: [{ type: 'select', bind: 'toneMapping', label: 'Tone Mapping' }] },
       { surfaces: ['panel'], when: { toneMapping: { ne: 'none' } }, widgets: [{ type: 'slider', bind: 'exposure', label: 'Exposure' }] },
       { surfaces: ['panel'], widgets: [{ type: 'toggle', bind: 'effects', label: 'Effects' }] },
@@ -75,10 +77,10 @@ const definition: NodeDefinition = {
   },
   tags: ['render', '3d', 'output', 'rasterize', 'draw', 'camera', 'scene', 'vr', 'ar', 'xr', 'webxr', 'headset', 'quest', 'vision pro'],
   info: {
-    overview: 'Takes a scene and a camera and produces a rendered texture output. This is the final step in any 3D pipeline. It can also output a depth buffer for post-processing effects.',
+    overview: 'Takes a scene and a camera and produces a rendered texture output. This is the final step in any 3D pipeline. It can also output its depth: a picture of how far away everything is.',
     tips: [
       'Increase width and height for sharper output, but watch performance on complex scenes.',
-      'Enable Include Depth to get a depth texture for fog, DOF, or edge-detection effects.',
+      'Turn on Include Depth for a second picture out of Depth, where nearer is brighter: mix it in as fog, find edges in it, or drive a Displacement. Set Depth Range to about how far your scene reaches, so its greys are spread over it.',
       'Connect the texture output to an image display or further processing nodes.',
       'Tone Mapping (ACES, AgX, Neutral) squeezes bright lights into range; Exposure brightens or darkens before it.',
       'Turn on Effects for Bloom, Depth of Field, Ambient Occlusion and Vignette. They run on the GPU next to the scene, so they can read its depth; each costs frame time, so turn on only what you use.',

@@ -674,6 +674,8 @@ export type NetCall =
    * exposure, shadow map and output colour space, and the scene and camera described.
    */
   | ['threeRender', unknown, Record<string, unknown>]
+  /** The last draw's depth as a picture (`DepthPicture`): its texture, its size, and the distance it is black at. */
+  | ['threeDepth', unknown, { size: [number, number]; range: number }]
   /**
    * A PMREM (Environment 3D's light) made from a scene or an HDRI (fakeThree.ts), numbered from 1
    * in the case, and let go of; an HDRI asked for, numbered from 0, and its texture let go of.

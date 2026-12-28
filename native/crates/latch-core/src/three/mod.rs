@@ -330,10 +330,6 @@ pub struct Three {
     /// Instances 3D's `colA` and `colB`: the module's, shared by every Instances 3D node (a colour
     /// three can't read keeps the last one any of them set). White until one is set.
     pub instance_colors: Option<[color::Rgb; 2]>,
-    /// `ThreeRenderer`'s render targets: name by key, and each node's key.
-    targets: HashMap<String, String>,
-    target_keys: HashMap<String, String>,
-    n_targets: u32,
     /// Environment 3D's `envs`, in the order made (as the app's map lets go of them).
     pub environments: Vec<(String, environment::EnvironmentState)>,
     /// Animation clips, by the number in their handles (`clip#<n>`): what an object's
@@ -621,24 +617,6 @@ impl Three {
         (p, q)
     }
 
-    /// `getOrCreateRenderTarget(nodeId, w, h, depth)`'s target for `key`: its name, `rt-<n>`
-    /// numbered as made. A node's new key frees its old target.
-    pub fn render_target(&mut self, node: &str, key: &str) -> String {
-        if let Some(name) = self.targets.get(key) {
-            return name.clone();
-        }
-        if let Some(prev) = self.target_keys.get(node)
-            && prev != key
-        {
-            self.targets.remove(prev);
-        }
-        self.n_targets += 1;
-        let name = format!("rt-{}", self.n_targets);
-        self.targets.insert(key.to_owned(), name.clone());
-        self.target_keys.insert(node.to_owned(), key.to_owned());
-        name
-    }
-
     /// A new load's token (`{ url: key, error: null }`).
     pub fn begin_load(&mut self, node: &str, key: &str) -> u64 {
         self.next_load += 1;
@@ -777,9 +755,6 @@ impl Three {
         if let Some((camera, _)) = self.cameras.remove(node) {
             self.free(camera);
         }
-        if let Some(key) = self.target_keys.remove(node) {
-            self.targets.remove(&key);
-        }
         let materials = self.node_materials.remove(node).map(|(m, _)| m);
         for m in materials.into_iter().chain(self.retired_materials.remove(node).unwrap_or_default()) {
             self.free(m);
@@ -802,7 +777,6 @@ impl Three {
             .chain(self.groups.keys())
             .chain(self.scenes.keys())
             .chain(self.cameras.keys())
-            .chain(self.target_keys.keys())
             .chain(self.node_materials.keys())
             .chain(self.retired_materials.keys())
             .chain(self.node_textures.keys())

@@ -31,12 +31,13 @@
 //! A VRM's toon materials and their outlines are the `mtoon` extension's ([`mtoon`]). A mesh with
 //! several materials draws each of its geometry's groups in the one it names, as three.js does.
 //! Not drawn yet, each said once: a material three.c has no program for (other
-//! `ShaderMaterial`s), textures not from a wire, light, env, specular, gradient and clearcoat
-//! maps, a splat's spherical harmonics, ambient occlusion, and Render 3D's depth texture.
+//! `ShaderMaterial`s), textures not from a wire, env and specular maps, smoothed gradient maps, and a
+//! splat's spherical harmonics.
 
 mod geometry;
 mod materials;
 mod mtoon;
+mod passes;
 mod points;
 mod quads;
 mod scene;
@@ -51,6 +52,7 @@ use latch_three::webgpu::{DeviceHandle, ffi, release_texture_view, texture_view_
 use latch_value::Value;
 use latch_value::number::to_number;
 use materials::{Heights, fill_height};
+use passes::Shot;
 use points::{
     DOT_STOPS, DepthPointsByMaterial, POINTS_LAYOUT, PointsDraw, fill_depth_points, fill_sprite, is_depth_points,
     points_of, radial_sprite,
@@ -79,6 +81,12 @@ struct Out {
     texture: wgpu::Texture,
     handle: ffi::WGPUTextureView,
     view: wgpu::TextureView,
+}
+
+/// A draw's pictures, rows top first: the scene's, and its depth's when asked for.
+pub(crate) struct Drawn {
+    pub picture: wgpu::Texture,
+    pub depth: Option<wgpu::Texture>,
 }
 
 /// What a mirrored object was made as: a mesh-like one with the three.c geometry and material it
@@ -122,6 +130,23 @@ enum Made {
 unsafe fn draw_capacity(im: &t3_instanced_mesh) -> usize {
     // Safety: as the caller promises.
     unsafe { if im.instance_matrix.is_null() { 0 } else { (*im.instance_matrix).count as usize } }
+}
+
+/// A texture three.c or a pass draws a picture into (RGBA8).
+fn picture_texture(device: &wgpu::Device, w: u32, h: u32) -> wgpu::Texture {
+    device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("latch 3D"),
+        size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8Unorm,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+            | wgpu::TextureUsages::TEXTURE_BINDING
+            | wgpu::TextureUsages::COPY_SRC,
+        view_formats: &[],
+        texture_binding_view_dimension: None,
+    })
 }
 
 struct Obj {
@@ -219,6 +244,8 @@ pub(crate) struct Host {
     white: *mut t3_texture,
     /// An invisible material: one of a mesh's several that can't be drawn.
     unseen: *mut t3_material,
+    /// What every mesh is drawn with for the ambient occlusion.
+    normal: *mut t3_material,
     /// Each splat object's quad and material, by item.
     splats: HashMap<u32, SplatDraw>,
     /// What each skinned mesh is bound to, by item.
@@ -234,6 +261,8 @@ pub(crate) struct Host {
     envs: crate::env3d::Envs,
     /// Render 3D's post effects, made on the first draw with them.
     fx: Option<crate::fx3d::Fx>,
+    /// The last depth picture's texture, drawn into again while its size holds.
+    depth_out: Option<wgpu::Texture>,
     /// The mip chains' generator, and the device and queue this draw has (for a map's chain).
     mips: Option<crate::mips::Mips>,
     gpu: Option<(wgpu::Device, wgpu::Queue)>,
@@ -322,6 +351,8 @@ impl Host {
             toons,
             white,
             unseen,
+            // Safety: a new material.
+            normal: unsafe { t3_mesh_normal_material_new() },
             splats: HashMap::new(),
             skins: HashMap::new(),
             render_size,
@@ -330,6 +361,7 @@ impl Host {
             said: HashSet::new(),
             envs: crate::env3d::Envs::new(),
             fx: None,
+            depth_out: None,
             mips: None,
             gpu: None,
         }
@@ -375,8 +407,8 @@ impl Host {
         }
     }
 
-    /// Draws `d` at `w` × `h`: three.c's picture, rows top first, colours as drawn (premultiplied
-    /// by their alpha, as a WebGL canvas holds them). `None` when the scene or camera isn't one.
+    /// Draws `d` at `w` × `h`: three.c's picture, colours as drawn (premultiplied by their alpha, as a
+    /// WebGL canvas holds them), and its depth's when `d` asks. `None` when the scene or camera isn't one.
     pub(crate) fn draw(
         &mut self,
         device: &wgpu::Device,
@@ -385,14 +417,10 @@ impl Host {
         w: u32,
         h: u32,
         pictures: Pictures,
-    ) -> Option<wgpu::Texture> {
+    ) -> Option<Drawn> {
         let _one = THREE_C.lock().unwrap_or_else(|e| e.into_inner());
         self.pictures = pictures;
         self.gpu = Some((device.clone(), queue.clone()));
-        if d.effects.as_ref().is_some_and(|e| e.ao.is_some()) {
-            self.say("Render 3D's ambient occlusion isn't drawn natively yet".into());
-        }
-        let fx = d.effects.as_ref().filter(|e| e.dof.is_some() || e.bloom.is_some() || e.vignette.is_some());
         self.output(device, w, h);
         self.sweep(d.three);
         *self.render_size = [w as f32, h as f32];
@@ -421,60 +449,19 @@ impl Host {
             if cam.type_ != T3_PERSPECTIVE_CAMERA && cam.type_ != T3_ORTHOGRAPHIC_CAMERA {
                 return None;
             }
-            match fx {
+            let shot = Shot { scene: scene as *mut t3_scene, camera: camera as *mut t3_camera, size: (w, h) };
+            match &d.effects {
                 None => {
                     t3_renderer_set_tone_mapping(self.r, d.tone_mapping as t3_tone_mapping, d.exposure as f32);
-                    t3_renderer_render(self.r, scene as *mut t3_scene, camera as *mut t3_camera);
+                    t3_renderer_render(self.r, shot.scene, shot.camera);
+                    self.say_problems();
                 }
-                Some(e) => {
-                    // The composer's render pass: into its half-float target in linear light, not
-                    // tone mapped (three tone maps only on the way to the screen), then the passes.
-                    let post = self.fx.get_or_insert_with(|| crate::fx3d::Fx::new(device));
-                    let (color, depth) = post.scene(device, w, h);
-                    let (color, depth) = (texture_view_handle(color), texture_view_handle(depth));
-                    let mut target: t3_external_target = std::mem::zeroed();
-                    target.color = color as usize;
-                    target.depth = depth as usize;
-                    target.color_format = ffi::WGPUTextureFormat_RGBA16Float as i32;
-                    target.depth_format = ffi::WGPUTextureFormat_Depth32Float as i32;
-                    target.samples = 1;
-                    target.clear_depth = 1.0;
-                    (target.w, target.h) = (w as i32, h as i32);
-                    t3_renderer_set_tone_mapping(self.r, T3_NO_TONE_MAPPING, 1.0);
-                    t3_renderer_set_output_color_space(self.r, T3_LINEAR_SRGB_COLOR_SPACE);
-                    t3_renderer_set_external_target(self.r, &target);
-                    t3_renderer_render(self.r, scene as *mut t3_scene, camera as *mut t3_camera);
-                    t3_renderer_set_external_target(self.r, std::ptr::null());
-                    t3_renderer_set_output_color_space(self.r, T3_SRGB_COLOR_SPACE);
-                    release_texture_view(color);
-                    release_texture_view(depth);
-                    let cam = &*(camera as *const t3_camera);
-                    let perspective = if cam.base.type_ == T3_PERSPECTIVE_CAMERA { 1.0 } else { 0.0 };
-                    let settings = crate::fx3d::Settings {
-                        dof: e.dof.map(|v| (v.map(|x| x as f32), [cam.near, cam.far, perspective])),
-                        bloom: e.bloom.map(|v| v.map(|x| x as f32)),
-                        vignette: e.vignette.map(|v| v as f32),
-                        tone_mapping: d.tone_mapping as i32,
-                        exposure: d.exposure as f32,
-                    };
-                    if let (Some(post), Some(out)) = (self.fx.as_mut(), self.out.as_ref()) {
-                        post.run(device, queue, &out.view, &settings);
-                    }
-                }
+                Some(e) => self.draw_effects((device, queue), d, e, shot),
             }
-            // three.c keeps the first problem it noted (a material it has no program for, say) for
-            // good: the draw went on without what it names.
-            let error = t3_renderer_last_error(self.r);
-            if !error.is_null() {
-                let e = std::ffi::CStr::from_ptr(error).to_string_lossy().into_owned();
-                self.say(format!("three.c: {e}"));
-            }
-            let skipped = (*t3_renderer_info(self.r)).skipped;
-            if skipped > 0 {
-                self.say(format!("{skipped} draws had no program in three.c's tables"));
-            }
+            let depth = d.depth.and_then(|range| self.draw_depth((device, queue), range, d.effects.is_some(), shot));
+            let picture = self.out.as_ref()?.texture.clone();
+            Some(Drawn { picture, depth })
         }
-        self.out.as_ref().map(|o| o.texture.clone())
     }
 
     /// The output at `w` × `h`, made anew when the size changes.
@@ -482,19 +469,7 @@ impl Host {
         if self.out.is_some() && self.size == (w, h) {
             return;
         }
-        let texture = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("latch 3D"),
-            size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba8Unorm,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
-                | wgpu::TextureUsages::TEXTURE_BINDING
-                | wgpu::TextureUsages::COPY_SRC,
-            view_formats: &[],
-            texture_binding_view_dimension: None,
-        });
+        let texture = picture_texture(device, w, h);
         let view = texture.create_view(&Default::default());
         let handle = texture_view_handle(&view);
         // Safety: the renderer is ours; the view handle lives until replaced (below) or dropped.
@@ -1067,6 +1042,7 @@ impl Drop for Host {
             t3_release(self.dot as *mut c_void);
             t3_release(self.white as *mut c_void);
             t3_release(self.unseen as *mut c_void);
+            t3_release(self.normal as *mut c_void);
             for (_, p) in self.points.drain() {
                 t3_release(p.geometry as *mut c_void);
             }

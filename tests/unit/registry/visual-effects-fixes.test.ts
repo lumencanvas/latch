@@ -122,17 +122,6 @@ describe('render targets are freed on resize', () => {
     expect(get.call(self, 'n_h', 256, 256)).toBe(h)
   })
 
-  it('ThreeRenderer drops the previous-size target (and depth texture)', () => {
-    const self = { renderTargets: new Map(), renderTargetKeyByNode: new Map(), defaultSize: { width: 512, height: 512 } }
-    const get = (ThreeRenderer.prototype as unknown as Record<string, (...a: unknown[]) => THREE.WebGLRenderTarget>)
-      .getOrCreateRenderTarget
-    const a = get.call(self, 'r', 512, 512, true)
-    const depthSpy = vi.spyOn(a.depthTexture!, 'dispose')
-    get.call(self, 'r', 800, 600, true)
-    expect(depthSpy).toHaveBeenCalled()
-    expect([...self.renderTargets.keys()]).toEqual(['r_800_600_true'])
-  })
-
   it('ThreeRenderer matches the camera aspect to the output size', () => {
     const applyAspect = (ThreeRenderer.prototype as unknown as Record<string, (...a: unknown[]) => void>).applyAspect
     const cam = new THREE.PerspectiveCamera(50, 1)

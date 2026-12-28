@@ -572,7 +572,7 @@ impl PageThree {
         let draw = object([
             ("width", to_js(&d.asked[0])),
             ("height", to_js(&d.asked[1])),
-            ("depth", d.target.is_some().into()),
+            ("depth", d.depth.map_or(JsValue::UNDEFINED, JsValue::from)),
             ("toneMapping", d.tone_mapping.into()),
             ("exposure", d.exposure.into()),
             ("effects", effects),

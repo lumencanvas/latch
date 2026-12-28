@@ -6,10 +6,13 @@ const camera = { $grid3d: 'camera3d' }
 
 export default defineVectors({
   sequences: [
-    // Include Depth's render target: a new size makes a new one and frees the old, so going back
-    // to a size makes another.
-    [512, 256, 256, 512, '256', 512].map((width) => ({ inputs: { scene, camera }, controls: { width, height: 128, includeDepth: true } })),
-    // Tone mapping with Include Depth: the depth from the target, the picture from the canvas.
+    // Include Depth: the depth is the picture's size, and black at Depth Range, or 10 if that isn't
+    // a distance.
+    [512, 256, '256', 0].map((width) => ({ inputs: { scene, camera }, controls: { width, height: 128, includeDepth: true } })),
+    [10, 2.5, '40', 0, -3, NaN, 'far', null, 0.01].map((depthRange) => ({ inputs: { scene, camera }, controls: { includeDepth: true, depthRange } })),
+    // It goes and comes back.
+    [true, false, true].map((includeDepth) => ({ inputs: { scene, camera }, controls: { includeDepth } })),
+    // Tone mapping with Include Depth: the picture is tone mapped, the depth never.
     ['aces', 'none', 'agx', 'neutral'].map((toneMapping) => ({ inputs: { scene, camera }, controls: { toneMapping, exposure: 2, includeDepth: true } })),
     // Post effects: each pass alone, all of them, then none on; Effects off (or a string 'true')
     // keeps them all out.
@@ -37,7 +40,7 @@ export default defineVectors({
       [400, 0],
       [null, 200],
     ].map(([width, height]) => ({ inputs: { scene, camera }, controls: { effects: true, dof: true, width, height } })),
-    // Include Depth with effects: the depth from its target, the picture through the effects.
+    // Include Depth with effects: the picture through the effects, the depth as it was.
     [true, true, false].map((includeDepth) => ({ inputs: { scene, camera }, controls: { effects: true, bloom: true, includeDepth } })),
   ],
 })

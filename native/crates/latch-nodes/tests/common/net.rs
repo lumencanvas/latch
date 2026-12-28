@@ -3823,21 +3823,15 @@ impl Gfx for RecordedNet {
     }
 
     /// A 3D draw as tests/helpers/fakeThree.ts logs it (`threeRender`): the texture it made
-    /// (`three-<n>`, numbered by draws in the case), the target or the canvas, the renderer's
-    /// state, and the scene and camera described afresh.
+    /// (`three-<n>`, numbered by draws in the case), the renderer's state, and the scene and camera
+    /// described afresh; then its depth's picture, when it wants one (`threeDepth`).
     fn three_render(&mut self, d: &ThreeDraw<'_>) -> Option<(Value, Option<Value>)> {
         self.three_draws += 1;
         let n = self.three_draws;
         let texture = Value::Opaque(format!("handle:texture#three-{n}"));
         let mut ids = Ids::default();
-        let target = match &d.target {
-            Some((name, w, h, depth)) => {
-                Value::array(vec![Value::Str(name.clone()), w.clone(), h.clone(), Value::Bool(*depth)])
-            }
-            None => Value::Null,
-        };
         let mut m = Map::new();
-        m.insert("target".into(), target);
+        m.insert("target".into(), Value::Null);
         m.insert("size".into(), Value::array(d.size.to_vec()));
         m.insert("toneMapping".into(), Value::Num(d.tone_mapping));
         m.insert("exposure".into(), Value::Num(d.exposure));
@@ -3865,12 +3859,17 @@ impl Gfx for RecordedNet {
             m.insert("effects".into(), Value::object(fx));
         }
         self.calls.push(Value::array(vec!["threeRender".into(), texture.clone(), Value::object(m)]));
-        // Sized as fakeThree.ts's `named`: the target's size, else the canvas's.
+        // Sized as fakeThree.ts's `named`.
         let [w, h] = [latch_value::number::to_number(&d.size[0]), latch_value::number::to_number(&d.size[1])];
         self.gfx.outside(&format!("three-{n}"), w, h);
-        let depth = d.target.as_ref().filter(|t| t.3).map(|_| {
+        let depth = d.depth.map(|range| {
             self.gfx.outside(&format!("three-{n}-depth"), w, h);
-            Value::Opaque(format!("handle:texture#three-{n}-depth"))
+            let depth = Value::Opaque(format!("handle:texture#three-{n}-depth"));
+            let mut m = Map::new();
+            m.insert("size".into(), Value::array(d.size.to_vec()));
+            m.insert("range".into(), Value::Num(range));
+            self.calls.push(Value::array(vec!["threeDepth".into(), depth.clone(), Value::object(m)]));
+            depth
         });
         Some((texture, depth))
     }

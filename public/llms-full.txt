@@ -8539,19 +8539,20 @@ Draws many points at once (one draw call): wire GPU Particles' Positions in for 
 
 ### `render-3d` (Render 3D)
 
-Takes a scene and a camera and produces a rendered texture output. This is the final step in any 3D pipeline. It can also output a depth buffer for post-processing effects.
+Takes a scene and a camera and produces a rendered texture output. This is the final step in any 3D pipeline. It can also output its depth: a picture of how far away everything is.
 
 - Inputs:
   - `scene` scene3d
   - `camera` camera3d
 - Outputs:
   - `texture` texture
-  - `depth` texture
+  - `depth` texture: With Include Depth on: white at the camera, black at Depth Range and beyond
   - `xr` string
 - Controls:
   - `width` (number; default `512`; 64 to 2048)
   - `height` (number; default `512`; 64 to 2048)
-  - `includeDepth` (toggle; default `false`)
+  - `includeDepth` (toggle; default `false`): Draws how far away everything is, out of Depth. It costs a second draw of the scene
+  - `depthRange` (number; default `10`; 0.01 to 10000; used when includeDepth = true): The distance from the camera at which Depth turns black
   - `toneMapping` (select; default `none`; one of `none` (None), `aces` (ACES Filmic), `agx` (AgX), `neutral` (Neutral))
   - `exposure` (slider; default `1`; 0 to 4; used when toneMapping is not none)
   - `effects` (toggle; default `false`)
@@ -8570,7 +8571,7 @@ Takes a scene and a camera and produces a rendered texture output. This is the f
   - `vignetteAmount` (slider; default `1`; 0 to 2; used when effects = true and vignette = true)
 - Tips:
   - Increase width and height for sharper output, but watch performance on complex scenes.
-  - Enable Include Depth to get a depth texture for fog, DOF, or edge-detection effects.
+  - Turn on Include Depth for a second picture out of Depth, where nearer is brighter: mix it in as fog, find edges in it, or drive a Displacement. Set Depth Range to about how far your scene reaches, so its greys are spread over it.
   - Connect the texture output to an image display or further processing nodes.
   - Tone Mapping (ACES, AgX, Neutral) squeezes bright lights into range; Exposure brightens or darkens before it.
   - Turn on Effects for Bloom, Depth of Field, Ambient Occlusion and Vignette. They run on the GPU next to the scene, so they can read its depth; each costs frame time, so turn on only what you use.

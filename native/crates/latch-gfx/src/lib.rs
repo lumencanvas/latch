@@ -4,6 +4,8 @@
 //! projection warps, LUT FX with its table of pixels, the overlays drawn on a 2D canvas (Text
 //! Overlay, Tracking Overlay, Blob Track), the cameras, and Image Loader's pictures.
 
+#[cfg(feature = "gpu")]
+mod ao3d;
 pub mod blob_track;
 pub mod characters;
 pub mod clips3d;

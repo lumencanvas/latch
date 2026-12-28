@@ -11,18 +11,20 @@
  * 3. `cd native && LATCH_PIXELS3D=$PWD/pixels/three cargo test -p latch-gfx --features gpu --test pixels3d`
  *
  * Each case `<name>` gets `<name>.rgba` (the texture Render 3D hands on: RGBA8, rows bottom first) and
- * `<name>.json`: `{ size, toneMapping, exposure, scene, camera, env, fx }`, the scene and the camera as
+ * `<name>.json`: `{ size, toneMapping, exposure, scene, camera, env, fx, depth }`, the scene and the camera as
  * the vector files describe them (tests/helpers/threeDescribe.ts, numbers tagged as `encodeValue`
  * tags them), after the draw set the camera's aspect, and Environment 3D's controls when the case
  * lights the scene with one (applied as the node applies them: the app's `EnvironmentState`). A
  * native host loads them into its store, applies the environment through its own, and draws them
- * (through its post effects when `fx`, Render 3D's controls for them, is set);
+ * (through its post effects when `fx`, Render 3D's controls for them, is set; its depth's picture
+ * instead when `depth`, its Depth Range, is);
  * `tests/pixels3d.rs` in latch-gfx compares.
  */
 import * as THREE from 'three'
 import { MToonMaterial, MToonMaterialOutlineWidthMode, type MToonMaterialParameters } from '@pixiv/three-vrm'
 import { getThreeRenderer } from '@/services/visual/ThreeRenderer'
 import { EnvironmentState, readEnv } from '@latch/engine-ts/services/visual/environment'
+import { DepthPicture } from '@/services/visual/depthPicture'
 import { PostFx, readPostFx } from '@/services/visual/postfx'
 import { binaryFbx } from '../helpers/fbx'
 import { fbx, OBJ, usdz } from '../helpers/modelFiles'
@@ -51,6 +53,8 @@ interface Case {
   env?: Record<string, unknown>
   /** Render 3D's controls for its post effects: the draw goes through the app's `PostFx`. */
   fx?: Record<string, unknown>
+  /** Render 3D's Depth Range: what is checked is the depth's picture. */
+  depth?: number
   /** The scene's standard material glows in each copy's colour (Instances 3D's shader patch), which
    * the native store marks `instanceGlow`. */
   glow?: boolean
@@ -86,6 +90,39 @@ function rgbeFile(w: number, h: number, at: (u: number, v: number) => [number, n
 }
 
 const r = () => getThreeRenderer()
+
+/** An orthographic camera as Camera 3D makes one, `size` high from its middle. */
+function flat(at: [number, number, number], look: [number, number, number], size: number) {
+  const c = new THREE.OrthographicCamera(-size, size, size, -size, 0.1, 60)
+  c.userData.orthoSize = size
+  c.position.set(...at)
+  c.lookAt(...look)
+  return c
+}
+
+/** A corner with things standing in it: what occludes, and what mustn't (a line, a hidden box and its
+ * shown child, a sheet seen from behind). */
+function corner(): THREE.Scene {
+  const scene = scene3d('#203040', true)
+  const wall = material({ color: 0xd8d2c8, roughness: 0.9 })
+  const floor = mesh(new THREE.BoxGeometry(6, 0.2, 6), wall, [0, -0.1, 0])
+  const back = mesh(new THREE.BoxGeometry(6, 4, 0.2), wall, [0, 1.9, -1.6])
+  const side = mesh(new THREE.BoxGeometry(0.2, 4, 6), wall, [-1.9, 1.9, 0])
+  const box = mesh(new THREE.BoxGeometry(0.9, 0.9, 0.9), material({ color: 0xc8643c }), [-1.1, 0.45, -0.8])
+  box.rotation.y = 0.3
+  const ball = mesh(new THREE.SphereGeometry(0.5, 48, 24), material({ color: 0x3c8cc8 }), [0.2, 0.5, -0.6])
+  const posts = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.12, 0.12, 0.8, 24), material({ color: 0x9ac83c }), 3)
+  for (let i = 0; i < 3; i++) posts.setMatrixAt(i, new THREE.Matrix4().makeTranslation(1 + i * 0.32, 0.4, -0.9 + i * 0.4))
+  posts.castShadow = posts.receiveShadow = true
+  const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-1.5, 0.05, 0.8), new THREE.Vector3(1.5, 0.05, 0.8)]), new THREE.LineBasicMaterial({ color: 0xffffff }))
+  const hidden = mesh(new THREE.BoxGeometry(1, 1, 1), wall, [0.5, 0.5, 0.6])
+  hidden.visible = false
+  hidden.add(mesh(new THREE.BoxGeometry(0.5, 0.5, 0.5), wall))
+  const sheet = mesh(new THREE.PlaneGeometry(0.8, 0.8), material({ color: 0xc83c8c, side: 'double' }), [0.1, 0.4, 0.5])
+  sheet.rotation.y = Math.PI + 0.5
+  scene.add(floor, back, side, box, ball, posts, line, hidden, sheet, new THREE.AmbientLight(0xffffff, 1.6), r().createDirectionalLight(0xffffff, 1.2, [3, 5, 4], false))
+  return scene
+}
 
 /** A Scene 3D's scene: its background, and its two lights when nothing wired lights it. */
 function scene3d(background: string | null, lit: boolean): THREE.Scene {
@@ -259,6 +296,18 @@ const CASES: Record<string, () => Case> = {
       fx: { effects: true, toneMapping: 'aces', exposure: 1.1, bloom: true, bloomStrength: 1.1, bloomRadius: 0.6, bloomThreshold: 0.35, dof: true, focus: 4.5, aperture: 4, maxBlur: 0.02, vignette: true, vignetteAmount: 1.1 },
     }
   },
+  // Render 3D's Ambient Occlusion alone, at its defaults.
+  occlusion: () => ({ scene: corner(), camera: camera([1.4, 1.8, 3.4], [-0.2, 0.5, -0.5]), fx: { effects: true, ao: true } }),
+  // And through a flat camera, wide and half strong, before depth of field.
+  occlusionFlat: () => ({
+    scene: corner(),
+    camera: flat([1.6, 2.2, 3.6], [-0.1, 0.6, -0.4], 1.7),
+    toneMapping: THREE.ACESFilmicToneMapping,
+    fx: { effects: true, toneMapping: 'aces', ao: true, aoRadius: 1.2, aoIntensity: 0.6, dof: true, focus: 4.5, aperture: 3, maxBlur: 0.01 },
+  }),
+  // Render 3D's Depth: near things light, black at Depth Range.
+  depth: () => ({ scene: corner(), camera: camera([1.4, 1.8, 3.4], [-0.2, 0.5, -0.5]), depth: 6 }),
+  depthFlat: () => ({ scene: corner(), camera: flat([1.6, 2.2, 3.6], [-0.1, 0.6, -0.4], 1.7), depth: 5 }),
   // Instances 3D's copies: one white standard material whose glow takes each copy's colour (its
   // onBeforeCompile, copied from instances-3d/node.ts), Glow 1.6 as `emissive * 0.5`.
   glow: () => {
@@ -1058,10 +1107,14 @@ export async function run(url = 'http://127.0.0.1:5298', only?: string[]): Promi
       renderer.renderToCanvas(c.scene, c.camera, WIDTH, HEIGHT, () => post.render(c.scene, c.camera, WIDTH, HEIGHT, s))
       post.dispose()
     } else renderer.renderToCanvas(c.scene, c.camera, WIDTH, HEIGHT)
+    let shown = renderer.getCanvas()
+    const depth = c.depth === undefined ? null : new DepthPicture(renderer)
+    if (depth) shown = depth.draw(c.scene, c.camera, WIDTH, HEIGHT, c.depth!)
     // As Render 3D copies the draw into its own canvas (`clearRect`, `drawImage`), which three
     // then uploads: the canvas's colours un-premultiplied. Rows bottom first, as a texture holds them.
     copy.clearRect(0, 0, WIDTH, HEIGHT)
-    copy.drawImage(renderer.getCanvas(), 0, 0)
+    copy.drawImage(shown, 0, 0)
+    depth?.dispose()
     const top = copy.getImageData(0, 0, WIDTH, HEIGHT).data
     const px = new Uint8Array(WIDTH * HEIGHT * 4)
     for (let y = 0; y < HEIGHT; y++) px.set(top.subarray((HEIGHT - 1 - y) * WIDTH * 4, (HEIGHT - y) * WIDTH * 4), y * WIDTH * 4)
@@ -1143,6 +1196,7 @@ export async function run(url = 'http://127.0.0.1:5298', only?: string[]): Promi
       camera: describeThree(c.camera, ids, enc),
       env: c.env ?? null,
       fx: c.fx ?? null,
+      depth: c.depth ?? null,
       picture: c.picture ? [c.picture.width, c.picture.height] : null,
     }
     if (c.picture) {

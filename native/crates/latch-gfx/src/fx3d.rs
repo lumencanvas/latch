@@ -3,6 +3,7 @@
 //!
 //! - **render** (`RenderPass`): three.c draws the scene into a half-float target in linear light,
 //!   with no tone mapping (three tone maps only on the way to the screen), and a depth buffer;
+//! - **ao** (`GTAOPass`): [`crate::ao3d`];
 //! - **dof** (`BokehPass`, `BokehShader`): 41 taps around each pixel, spread by how far the
 //!   pixel's depth is from the focus. three draws the depth again with `MeshDepthMaterial` (RGBA
 //!   packed); the depth buffer of the render holds the same window depth, and every 3D node's
@@ -13,16 +14,19 @@
 //! - **vignette** (`VignetteShader`, offset 1): after the output, towards `1 - darkness`.
 //!
 //! The composer's targets are half float, linearly filtered and clamped, without MSAA, as here.
-//! **ao** (`GTAOPass`) isn't ported: no shipped flow uses it (the host says so once).
+//!
+//! And the depth picture Render 3D puts out with Include Depth on ([`Fx::depth_picture`]): the app's
+//! `DepthPicture` (services/visual/depthPicture.ts).
 //!
 //! Rows are top first throughout (three.c's), and every pass is symmetric top to bottom, so
 //! nothing is flipped until the host's copy into the node's texture.
 
+use crate::ao3d::Ao;
 use std::collections::HashMap;
 use wgpu::util::DeviceExt;
 
 /// The composer's targets' format (`HalfFloatType`).
-const HALF: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
+pub(crate) const HALF: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 /// The render's depth buffer.
 pub(crate) const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 
@@ -36,6 +40,9 @@ struct U {
   b: vec4<f32>,
   w: array<vec4<f32>, 3>,
   o: array<vec4<f32>, 3>,
+  // The camera's projection and its inverse (the occlusion's).
+  project: mat4x4<f32>,
+  unproject: mat4x4<f32>,
 }
 @group(0) @binding(0) var t0: texture_2d<f32>;
 @group(0) @binding(1) var t1: texture_2d<f32>;
@@ -90,22 +97,29 @@ fn lerp_bloom(f: f32) -> f32 { return mix(f, 1.2 - f, u.a.y); }
   return at(t0, p.xy * u.px);
 }
 
-// BokehShader: a = focus, aperture, maxblur, aspect; b = near, far, perspective (1) or not.
+// A depth's distance in front of the camera, negated (perspectiveDepthToViewZ and
+// orthographicDepthToViewZ): b = near, far, perspective (1) or not.
+fn view_z(d: f32) -> f32 {
+  let near = u.b.x;
+  let far = u.b.y;
+  if (u.b.z > 0.5) { return (near * far) / ((far - near) * d - far); }
+  return d * (near - far) - near;
+}
+
+// DepthPicture: a = the distance that is black.
+@fragment fn distance_grey(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> {
+  let d = textureLoad(depth, vec2<i32>(p.xy), 0);
+  let grey = select(1.0 - clamp(-view_z(d) / u.a.x, 0.0, 1.0), 0.0, d >= 1.0);
+  return vec4<f32>(vec3<f32>(grey), 1.0);
+}
+
+// BokehShader: a = focus, aperture, maxblur, aspect; b as `view_z` reads it.
 fn bk(uv: vec2<f32>, o: vec2<f32>, blur: vec2<f32>) -> vec4<f32> {
   return at(t0, uv + (o * vec2<f32>(1.0, u.a.w)) * blur);
 }
 @fragment fn bokeh(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> {
   let uv = p.xy * u.px;
-  let d = textureLoad(depth, vec2<i32>(p.xy), 0);
-  let near = u.b.x;
-  let far = u.b.y;
-  var view_z: f32;
-  if (u.b.z > 0.5) {
-    view_z = (near * far) / ((far - near) * d - far);
-  } else {
-    view_z = d * (near - far) - near;
-  }
-  let factor = u.a.x + view_z;
+  let factor = u.a.x + view_z(textureLoad(depth, vec2<i32>(p.xy), 0));
   let b = vec2<f32>(clamp(factor * u.a.y, -u.a.z, u.a.z));
   let b9 = b * 0.9;
   let b7 = b * 0.7;
@@ -271,24 +285,60 @@ fn srgb(c: vec3<f32>) -> vec3<f32> {
 
 /// The passes' settings for one draw.
 pub(crate) struct Settings {
-    /// `BokehPass`: focus, aperture, max blur, aspect; the camera's near, far and whether it is a
-    /// perspective one.
-    pub dof: Option<([f32; 4], [f32; 3])>,
+    /// `GTAOPass`: radius and blend intensity ([`Fx::normals`]'s targets drawn into first).
+    pub ao: Option<[f32; 2]>,
+    /// `BokehPass`: focus, aperture, max blur, aspect.
+    pub dof: Option<[f32; 4]>,
     /// `UnrealBloomPass`: strength, radius, threshold.
     pub bloom: Option<[f32; 3]>,
     pub vignette: Option<f32>,
     /// three's tone mapping constant and the exposure (`OutputPass` reads the renderer's).
     pub tone_mapping: i32,
     pub exposure: f32,
+    pub camera: Lens,
 }
 
-struct Tex {
+/// What the passes that read depth need of the camera.
+#[derive(Clone, Copy)]
+pub(crate) struct Lens {
+    pub near: f32,
+    pub far: f32,
+    pub perspective: bool,
+    /// Its projection (three.js's, WebGL's depth) and the inverse, column by column.
+    pub project: [f32; 16],
+    pub unproject: [f32; 16],
+}
+
+impl Lens {
+    /// `view_z`'s `b`.
+    fn planes(&self) -> [f32; 4] {
+        [self.near, self.far, if self.perspective { 1.0 } else { 0.0 }, 0.0]
+    }
+}
+
+pub(crate) struct Tex {
     texture: wgpu::Texture,
-    view: wgpu::TextureView,
+    pub view: wgpu::TextureView,
 }
 
 impl Tex {
-    fn new(device: &wgpu::Device, w: u32, h: u32, format: wgpu::TextureFormat) -> Tex {
+    pub(crate) fn new(device: &wgpu::Device, w: u32, h: u32, format: wgpu::TextureFormat) -> Tex {
+        Tex::with(device, w, h, format, wgpu::TextureUsages::RENDER_ATTACHMENT)
+    }
+
+    /// `side` × `side` RGBA8 texels.
+    pub(crate) fn filled(device: &wgpu::Device, queue: &wgpu::Queue, side: u32, rgba: &[u8]) -> Tex {
+        let t = Tex::with(device, side, side, wgpu::TextureFormat::Rgba8Unorm, wgpu::TextureUsages::COPY_DST);
+        queue.write_texture(
+            t.texture.as_image_copy(),
+            rgba,
+            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(side * 4), rows_per_image: None },
+            t.texture.size(),
+        );
+        t
+    }
+
+    fn with(device: &wgpu::Device, w: u32, h: u32, format: wgpu::TextureFormat, usage: wgpu::TextureUsages) -> Tex {
         let texture = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("latch 3D effects"),
             size: wgpu::Extent3d { width: w.max(1), height: h.max(1), depth_or_array_layers: 1 },
@@ -296,7 +346,7 @@ impl Tex {
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            usage: usage | wgpu::TextureUsages::TEXTURE_BINDING,
             view_formats: &[],
             texture_binding_view_dimension: None,
         });
@@ -375,11 +425,13 @@ struct Uni {
     b: [f32; 4],
     w: Vec<f32>,
     o: Vec<f32>,
+    project: [f32; 16],
+    unproject: [f32; 16],
 }
 
 impl Uni {
     fn bytes(&self) -> Vec<u8> {
-        let mut f = Vec::with_capacity(36);
+        let mut f = Vec::with_capacity(68);
         f.extend_from_slice(&self.px);
         f.extend_from_slice(&self.dir);
         f.extend_from_slice(&self.a);
@@ -389,8 +441,21 @@ impl Uni {
             l.resize(12, 0.0);
             f.extend_from_slice(&l);
         }
+        f.extend_from_slice(&self.project);
+        f.extend_from_slice(&self.unproject);
         f.iter().flat_map(|x| x.to_le_bytes()).collect()
     }
+}
+
+/// One pass: `entry` into `target` from `inputs` (t0 to t4; the first repeated for the rest) and a
+/// depth buffer, `add`ed on or in place of what is there.
+struct Pass<'a> {
+    entry: &'static str,
+    target: (&'a wgpu::TextureView, wgpu::TextureFormat),
+    add: bool,
+    inputs: &'a [&'a wgpu::TextureView],
+    depth: &'a wgpu::TextureView,
+    u: Uni,
 }
 
 pub(crate) struct Fx {
@@ -400,6 +465,8 @@ pub(crate) struct Fx {
     sampler: wgpu::Sampler,
     pipelines: HashMap<(&'static str, wgpu::TextureFormat, bool), wgpu::RenderPipeline>,
     targets: Option<Targets>,
+    /// The ambient occlusion's, made on the first draw with it.
+    ao: Option<Ao>,
     kernels: Vec<(f32, Vec<f32>, Vec<f32>)>,
 }
 
@@ -407,7 +474,7 @@ impl Fx {
     pub(crate) fn new(device: &wgpu::Device) -> Fx {
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("latch 3D effects"),
-            source: wgpu::ShaderSource::Wgsl(FX.into()),
+            source: wgpu::ShaderSource::Wgsl(format!("{FX}{}", crate::ao3d::WGSL).into()),
         });
         let tex = |binding| wgpu::BindGroupLayoutEntry {
             binding,
@@ -467,7 +534,7 @@ impl Fx {
             ..Default::default()
         });
         let kernels = [6, 10, 14, 18, 22].into_iter().map(kernel).collect();
-        Fx { module, layout, pipeline_layout, sampler, pipelines: HashMap::new(), targets: None, kernels }
+        Fx { module, layout, pipeline_layout, sampler, pipelines: HashMap::new(), targets: None, ao: None, kernels }
     }
 
     /// The render's colour and depth targets at `w` × `h`, for three.c to draw into.
@@ -477,6 +544,21 @@ impl Fx {
         }
         let t = self.targets.as_ref().expect("made above");
         (&t.scene.view, &t.depth.view)
+    }
+
+    /// The occlusion's normals and depth at `w` × `h`, for three.c to draw into.
+    pub(crate) fn normals(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        w: u32,
+        h: u32,
+    ) -> (&wgpu::TextureView, &wgpu::TextureView) {
+        if self.ao.as_ref().is_none_or(|a| a.size != (w, h)) {
+            self.ao = Some(Ao::new(device, queue, w, h));
+        }
+        let a = self.ao.as_ref().expect("made above");
+        (&a.normal.view, &a.depth.view)
     }
 
     fn pipeline(
@@ -524,72 +606,113 @@ impl Fx {
             .clone()
     }
 
+    fn pass(&mut self, device: &wgpu::Device, enc: &mut wgpu::CommandEncoder, p: Pass<'_>) {
+        let pipeline = self.pipeline(device, p.entry, p.target.1, p.add);
+        let buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: None,
+            contents: &p.u.bytes(),
+            usage: wgpu::BufferUsages::UNIFORM,
+        });
+        let view = |k: usize| wgpu::BindingResource::TextureView(p.inputs.get(k).unwrap_or(&p.inputs[0]));
+        let bg = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: None,
+            layout: &self.layout,
+            entries: &[
+                wgpu::BindGroupEntry { binding: 0, resource: view(0) },
+                wgpu::BindGroupEntry { binding: 1, resource: view(1) },
+                wgpu::BindGroupEntry { binding: 2, resource: view(2) },
+                wgpu::BindGroupEntry { binding: 3, resource: view(3) },
+                wgpu::BindGroupEntry { binding: 4, resource: view(4) },
+                wgpu::BindGroupEntry { binding: 5, resource: wgpu::BindingResource::TextureView(p.depth) },
+                wgpu::BindGroupEntry { binding: 6, resource: wgpu::BindingResource::Sampler(&self.sampler) },
+                wgpu::BindGroupEntry { binding: 7, resource: buffer.as_entire_binding() },
+            ],
+        });
+        let load = if p.add { wgpu::LoadOp::Load } else { wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT) };
+        let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some(p.entry),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: p.target.0,
+                resolve_target: None,
+                depth_slice: None,
+                ops: wgpu::Operations { load, store: wgpu::StoreOp::Store },
+            })],
+            ..Default::default()
+        });
+        pass.set_pipeline(&pipeline);
+        pass.set_bind_group(0, &bg, &[]);
+        pass.draw(0..3, 0..1);
+    }
+
+    /// The depth of three.c's render into [`Fx::scene`]'s targets as greys, into `out` (RGBA8): white
+    /// at the camera, black at `range` and beyond.
+    pub(crate) fn depth_picture(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        out: &wgpu::TextureView,
+        range: f32,
+        camera: &Lens,
+    ) {
+        let Some(t) = self.targets.take() else { return };
+        let mut enc = device.create_command_encoder(&Default::default());
+        let u = Uni { a: [range, 0.0, 0.0, 0.0], b: camera.planes(), ..Default::default() };
+        let target = (out, wgpu::TextureFormat::Rgba8Unorm);
+        let inputs = &[&t.ping.view];
+        self.pass(
+            device,
+            &mut enc,
+            Pass { entry: "distance_grey", target, add: false, inputs, depth: &t.depth.view, u },
+        );
+        queue.submit([enc.finish()]);
+        self.targets = Some(t);
+    }
+
     /// The passes after three.c's render into [`Fx::scene`]'s targets, ending in `out` (RGBA8,
     /// `w` × `h`, as the screen the composer's last pass draws to).
     pub(crate) fn run(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, out: &wgpu::TextureView, s: &Settings) {
         let Some(t) = self.targets.take() else { return };
         let mut enc = device.create_command_encoder(&Default::default());
         let px = |tex: &Tex| [1.0 / tex.texture.width() as f32, 1.0 / tex.texture.height() as f32];
-        // One pass: `entry` into `target` from `inputs` (t0 to t4; the first repeated for the rest).
-        let pass = |fx: &mut Fx,
-                    enc: &mut wgpu::CommandEncoder,
-                    entry: &'static str,
-                    target: (&wgpu::TextureView, wgpu::TextureFormat),
-                    add: bool,
-                    inputs: &[&wgpu::TextureView],
-                    u: Uni| {
-            let pipeline = fx.pipeline(device, entry, target.1, add);
-            let buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: None,
-                contents: &u.bytes(),
-                usage: wgpu::BufferUsages::UNIFORM,
-            });
-            let view = |k: usize| wgpu::BindingResource::TextureView(inputs.get(k).unwrap_or(&inputs[0]));
-            let bg = device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: None,
-                layout: &fx.layout,
-                entries: &[
-                    wgpu::BindGroupEntry { binding: 0, resource: view(0) },
-                    wgpu::BindGroupEntry { binding: 1, resource: view(1) },
-                    wgpu::BindGroupEntry { binding: 2, resource: view(2) },
-                    wgpu::BindGroupEntry { binding: 3, resource: view(3) },
-                    wgpu::BindGroupEntry { binding: 4, resource: view(4) },
-                    wgpu::BindGroupEntry { binding: 5, resource: wgpu::BindingResource::TextureView(&t.depth.view) },
-                    wgpu::BindGroupEntry { binding: 6, resource: wgpu::BindingResource::Sampler(&fx.sampler) },
-                    wgpu::BindGroupEntry { binding: 7, resource: buffer.as_entire_binding() },
-                ],
-            });
-            let mut p = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some(entry),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: target.0,
-                    resolve_target: None,
-                    depth_slice: None,
-                    ops: wgpu::Operations {
-                        load: if add { wgpu::LoadOp::Load } else { wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT) },
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                ..Default::default()
-            });
-            p.set_pipeline(&pipeline);
-            p.set_bind_group(0, &bg, &[]);
-            p.draw(0..3, 0..1);
-        };
         let full = px(&t.scene);
+        let ao = self.ao.take();
+        let kernels = self.kernels.clone();
+        let mut pass = |entry: &'static str,
+                        target: (&wgpu::TextureView, wgpu::TextureFormat),
+                        add: bool,
+                        inputs: &[&wgpu::TextureView],
+                        u: Uni| {
+            // (the occlusion's passes read the depth its normals were drawn with)
+            let of_normals = ao.as_ref().filter(|_| matches!(entry, "gtao" | "denoise"));
+            let depth = of_normals.map_or(&t.depth.view, |a| &a.depth.view);
+            self.pass(device, &mut enc, Pass { entry, target, add, inputs, depth, u });
+        };
         // The composer's read buffer: the render's, then each swapping pass's.
         let mut cur = &t.scene;
-        if let Some((a, b)) = s.dof {
-            let u = Uni { px: full, a, b: [b[0], b[1], b[2], 0.0], ..Default::default() };
-            pass(self, &mut enc, "bokeh", (&t.ping.view, HALF), false, &[&t.scene.view], u);
+        if let (Some([radius, intensity]), Some(ao)) = (s.ao, &ao) {
+            let Lens { project, unproject, .. } = s.camera;
+            let [.., perspective, _] = s.camera.planes();
+            let u = Uni { px: full, a: [radius, perspective, 0.0, 0.0], project, unproject, ..Default::default() };
+            pass("gtao", (&ao.open.view, HALF), false, &[&ao.normal.view, &ao.square.view], u);
+            let u = Uni { px: full, unproject, ..Default::default() };
+            pass("denoise", (&ao.soft.view, HALF), false, &[&ao.open.view, &ao.normal.view, &ao.noise.view], u);
+            let u = Uni { px: full, a: [intensity, 0.0, 0.0, 0.0], ..Default::default() };
+            pass("ao_blend", (&t.ping.view, HALF), false, &[&cur.view, &ao.soft.view], u);
             cur = &t.ping;
+        }
+        // A pass's own target: the buffer the picture isn't in.
+        let other = |cur: &Tex| if std::ptr::eq(cur, &t.ping) { &t.pong } else { &t.ping };
+        if let Some(a) = s.dof {
+            let u = Uni { px: full, a, b: s.camera.planes(), ..Default::default() };
+            let next = other(cur);
+            pass("bokeh", (&next.view, HALF), false, &[&cur.view], u);
+            cur = next;
         }
         if let Some([strength, radius, threshold]) = s.bloom {
             let u = Uni { px: px(&t.bright), a: [threshold, 0.01, 0.0, 0.0], ..Default::default() };
-            pass(self, &mut enc, "high_pass", (&t.bright.view, HALF), false, &[&cur.view], u);
+            pass("high_pass", (&t.bright.view, HALF), false, &[&cur.view], u);
             let mut input = &t.bright;
-            for i in 0..5 {
-                let (center, offsets, weights) = self.kernels[i].clone();
+            for (i, (center, offsets, weights)) in kernels.into_iter().enumerate() {
                 let inv = px(&t.h[i]);
                 let pairs = offsets.len() as f32;
                 let u = |dir: [f32; 2]| Uni {
@@ -600,32 +723,33 @@ impl Fx {
                     o: offsets.clone(),
                     ..Default::default()
                 };
-                pass(self, &mut enc, "blur", (&t.h[i].view, HALF), false, &[&input.view], u([1.0, 0.0]));
-                pass(self, &mut enc, "blur", (&t.v[i].view, HALF), false, &[&t.h[i].view], u([0.0, 1.0]));
+                pass("blur", (&t.h[i].view, HALF), false, &[&input.view], u([1.0, 0.0]));
+                pass("blur", (&t.v[i].view, HALF), false, &[&t.h[i].view], u([0.0, 1.0]));
                 input = &t.v[i];
             }
             let blurs: Vec<&wgpu::TextureView> = t.v.iter().map(|v| &v.view).collect();
             let u = Uni { px: px(&t.h[0]), a: [strength, radius, 0.0, 0.0], ..Default::default() };
-            pass(self, &mut enc, "composite", (&t.h[0].view, HALF), false, &blurs, u);
+            pass("composite", (&t.h[0].view, HALF), false, &blurs, u);
             let u = Uni { px: full, ..Default::default() };
-            pass(self, &mut enc, "copy", (&cur.view, HALF), true, &[&t.h[0].view], u);
+            pass("copy", (&cur.view, HALF), true, &[&t.h[0].view], u);
         }
         let tone = [s.exposure, s.tone_mapping as f32, 1.0, 0.0];
         match s.vignette {
             Some(darkness) => {
-                let next = if std::ptr::eq(cur, &t.ping) { &t.pong } else { &t.ping };
+                let next = other(cur);
                 let u = Uni { px: full, a: tone, ..Default::default() };
-                pass(self, &mut enc, "output", (&next.view, HALF), false, &[&cur.view], u);
+                pass("output", (&next.view, HALF), false, &[&cur.view], u);
                 let u = Uni { px: full, a: [1.0, darkness, 0.0, 0.0], ..Default::default() };
-                pass(self, &mut enc, "vignette", (out, wgpu::TextureFormat::Rgba8Unorm), false, &[&next.view], u);
+                pass("vignette", (out, wgpu::TextureFormat::Rgba8Unorm), false, &[&next.view], u);
             }
             None => {
                 let u = Uni { px: full, a: tone, ..Default::default() };
-                pass(self, &mut enc, "output", (out, wgpu::TextureFormat::Rgba8Unorm), false, &[&cur.view], u);
+                pass("output", (out, wgpu::TextureFormat::Rgba8Unorm), false, &[&cur.view], u);
             }
         }
         queue.submit([enc.finish()]);
         self.targets = Some(t);
+        self.ao = ao;
     }
 }
 

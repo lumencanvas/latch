@@ -19,6 +19,10 @@
  * them (`dof: [focus, aperture / 1000, maxBlur, width / height]`, `bloom: [strength, radius,
  * threshold]`, `ao: [radius, intensity]`, `vignette: darkness`), the pixels being the host's.
  *
+ * Render 3D's depth picture (`DepthPicture`, services/visual/depthPicture.ts) is the last draw's, so
+ * it is logged as what it adds to it ([`fakeDepthPicture`]): `['threeDepth', texture, { size, range }]`,
+ * `texture` being `texture#three-<n>-depth` of draw n.
+ *
  * Environment 3D's light (`PMREMGenerator`, [`FakeThree.pmrem`]) is three's own generator, its
  * target made as three makes it (the scene describes it), with its passes (a cube render, a blur,
  * the prefilter: the host's) one logged call:
@@ -36,7 +40,9 @@
  * up as unrecorded rather than recorded wrong.
  */
 import type * as THREE from 'three'
+import type * as DepthPictureModule from '@/services/visual/depthPicture'
 import type * as PostFxModule from '@/services/visual/postfx'
+import type { ThreeRenderer } from '@/services/visual/ThreeRenderer'
 import type { NetCall } from './vectorFormat'
 import { holdTexture } from './fakeCanvas'
 import { ThreeIds, describeThree } from './threeDescribe'
@@ -221,6 +227,13 @@ export class FakeThree {
       },
       getContext: unrecorded('the GL context'),
       dispose() {},
+      /** The last draw's depth as a picture ([`fakeDepthPicture`]). */
+      renderDepth: (range: number) => {
+        const size: [number, number] = [canvas.width, canvas.height]
+        const texture = named(`three-${this.draws}-depth`, ...size)
+        this.log(['threeDepth', texture, { size, range }])
+        return texture
+      },
       /** A draw through post effects ([`fakePostFx`]). */
       renderEffects(scene: THREE.Scene, camera: THREE.Camera, fx: unknown) {
         effects = fx
@@ -259,4 +272,23 @@ export function fakePostFx(fx: typeof PostFxModule): typeof PostFxModule.PostFx 
     dispose(): void {}
   }
   return PostFx as unknown as typeof PostFxModule.PostFx
+}
+
+/** `DepthPicture` for the recorders: the fake renderer's last draw's depth. */
+export function fakeDepthPicture(): typeof DepthPictureModule.DepthPicture {
+  class DepthPicture {
+    private readonly canvas = document.createElement('canvas')
+    constructor(private readonly three: ThreeRenderer) {}
+
+    draw(_scene: THREE.Scene, _camera: THREE.Camera, _width: number, _height: number, range: number): HTMLCanvasElement {
+      const r = this.three.getRenderer() as unknown as { renderDepth(range: number): object }
+      const { width, height } = this.three.getCanvas()
+      Object.assign(this.canvas, { width, height })
+      holdTexture(this.canvas, r.renderDepth(range))
+      return this.canvas
+    }
+
+    dispose(): void {}
+  }
+  return DepthPicture as unknown as typeof DepthPictureModule.DepthPicture
 }

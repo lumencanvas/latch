@@ -120,6 +120,14 @@ const CASES: &[(&str, Held)] = &[
     ("twoSided", Held { past1: 35.0, past8: 17.0 }),
     // Light maps, and toon steps from a gradient map: outlines.
     ("bakedAndToon", Held { past1: 22.0, past8: 17.5 }),
+    // Render 3D's ambient occlusion: the speckle along the corners is the denoise's noise, random each time in
+    // three.js (two runs of the app differ by as much: 100.46‰ past 1, 8.85‰ past 8, mean 0.53). Through a flat
+    // camera, then depth of field, which blurs it.
+    ("occlusion", Held { past1: 115.0, past8: 11.0 }),
+    ("occlusionFlat", Held { past1: 100.0, past8: 3.0 }),
+    // Its depth's picture: no pixel more than a level apart.
+    ("depth", Held { past1: 0.5, past8: 0.1 }),
+    ("depthFlat", Held { past1: 0.5, past8: 0.1 }),
     ("clear", Held { past1: 120.0, past8: 100.0 }),
 ];
 
@@ -128,10 +136,11 @@ fn post_effects(json: &serde_json::Value) -> Option<PostEffects> {
     let fx = json.get("fx").filter(|f| f.is_object())?;
     let on = |k: &str| fx[k].as_bool() == Some(true);
     let n = |k: &str| fx[k].as_f64().unwrap();
+    let or = |k: &str, default: f64| fx[k].as_f64().unwrap_or(default);
     let (w, h) = (json["size"][0].as_f64().unwrap(), json["size"][1].as_f64().unwrap());
     Some(PostEffects {
         size: [Value::Num(w), Value::Num(h)],
-        ao: None,
+        ao: on("ao").then(|| [or("aoRadius", 0.5), or("aoIntensity", 1.0)]),
         dof: on("dof").then(|| [n("focus"), n("aperture") / 1000.0, n("maxBlur"), w / h]),
         bloom: on("bloom").then(|| [n("bloomStrength"), n("bloomRadius"), n("bloomThreshold")]),
         vignette: on("vignette").then(|| n("vignetteAmount")),
@@ -215,18 +224,19 @@ fn render_3d_matches_the_app() {
             three: &three,
             scene,
             camera,
-            target: None,
             asked: size.clone(),
             size,
             tone_mapping: json["toneMapping"].as_f64().unwrap(),
             exposure: json["exposure"].as_f64().unwrap(),
             effects: post_effects(&json),
+            depth: json["depth"].as_f64(),
             owner: "px",
         };
-        let Some((texture, _)) = r.three_render(&draw) else {
+        let Some((picture, depth)) = r.three_render(&draw) else {
             eprintln!("no GPU adapter: the 3D pixel check skipped");
             return;
         };
+        let texture = depth.unwrap_or(picture);
         let (_, _, got) = r.read(&texture).expect("the draw's pixels");
         if let Ok(out) = std::env::var("LATCH_PIXELS3D_OUT") {
             std::fs::write(PathBuf::from(out).join(format!("{name}.rgba")), &got).unwrap();
