@@ -31,7 +31,7 @@ Only what the flow uses:
 - its custom nodes and its connections
 - the serial interface, Stream Deck or Bluetooth device you picked this session. A USB interface is
   found wherever it's plugged in.
-- the libraries its nodes run on: FFmpeg, MediaPipe, ONNX Runtime, the emulator's cores
+- the libraries its nodes run on: FFmpeg, MediaPipe, ONNX Runtime, the emulator's cores, Zonos3 mini's engine
 
 A small flow makes an app of about 60 MB, and one that uses all of those about 200 MB.
 

@@ -10,6 +10,7 @@
 //! It is made under another name and renamed when whole, and never takes the place of anything.
 
 use crate::show;
+use latch_value::number::to_js_string;
 use serde_json::{Map, Value};
 use std::collections::BTreeSet;
 use std::fs;
@@ -38,17 +39,23 @@ const ONNX: &[&str] = &[
 /// The nodes that run FFmpeg, besides `ffmpeg-…`.
 const FFMPEG: &[&str] = &["record-audio", "record-video", "video-player"];
 
-/// The run-time libraries (folders of `runtime/`) a flow with these nodes needs.
-fn libraries<'a>(types: impl Iterator<Item = &'a str>) -> BTreeSet<&'static str> {
-    types
-        .filter_map(|t| match t {
-            _ if t.starts_with("mediapipe-") => Some("libmediapipe"),
-            _ if t.starts_with("ffmpeg-") || FFMPEG.contains(&t) => Some("ffmpeg"),
-            _ if ONNX.contains(&t) => Some("onnxruntime"),
-            "emulator" => Some("retro"),
-            _ => None,
-        })
-        .collect()
+/// The run-time libraries (folders of `runtime/`) a node of this type needs. What a Text to Speech
+/// needs goes by its `engine`.
+fn libraries(node: &str, engine: &str) -> &'static [&'static str] {
+    match node {
+        // ZONOS3 Mini reads the recording with FFmpeg.
+        "clone-voice" => &["zonos3", "ffmpeg"],
+        "emulator" => &["retro"],
+        "text-to-speech" => match engine {
+            "kokoro" => &["onnxruntime"],
+            "zonos" => &["zonos3"],
+            _ => &[],
+        },
+        _ if node.starts_with("mediapipe-") => &["libmediapipe"],
+        _ if node.starts_with("ffmpeg-") || FFMPEG.contains(&node) => &["ffmpeg"],
+        _ if ONNX.contains(&node) => &["onnxruntime"],
+        _ => &[],
+    }
 }
 
 /// What a program is built for, by its first bytes.
@@ -151,7 +158,8 @@ pub fn export(args: &[String]) -> Result<PathBuf, String> {
     let file = folder.join(settings.get("flow").and_then(Value::as_str).ok_or("flow takes a path")?);
     let text = fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
     let (flow, subflows) = crate::load(&file.to_string_lossy())?;
-    let types: BTreeSet<&str> = std::iter::once(&flow).chain(&subflows).flat_map(|f| f.node_types()).collect();
+    let nodes = || std::iter::once(&flow).chain(&subflows).flat_map(|f| &f.nodes);
+    let types: BTreeSet<&str> = nodes().map(|n| n.ty.as_str()).collect();
 
     let name = file_name(o.name.unwrap_or(&flow.name));
     fs::create_dir_all(o.to).map_err(|e| format!("{}: {e}", o.to.display()))?;
@@ -168,7 +176,8 @@ pub fn export(args: &[String]) -> Result<PathBuf, String> {
     });
     copy(&player.program, &program)?;
     gather(&folder, settings, &text, &types, &resources.join("show"))?;
-    let mut needs = libraries(types.iter().copied());
+    let mut needs: BTreeSet<&str> =
+        nodes().flat_map(|n| libraries(&n.ty, &to_js_string(n.control("engine")))).copied().collect();
     if fs::read_to_string(resources.join("show/show.json")).is_ok_and(|s| s.contains("\"camera\"")) {
         needs.insert("ffmpeg");
     }
@@ -382,8 +391,8 @@ mod tests {
             }
             for registered in source.split("Ported::new::<").skip(1) {
                 let id = registered.split('"').nth(1).unwrap();
-                assert!(ONNX.contains(&id), "{id} runs a model: name it in ONNX");
-                found += 1;
+                assert!(!libraries(id, "").is_empty(), "{id} runs a model: name its library");
+                found += usize::from(ONNX.contains(&id));
             }
         }
         assert_eq!(found, ONNX.len());
@@ -391,12 +400,23 @@ mod tests {
 
     #[test]
     fn a_flow_brings_the_libraries_its_nodes_run_on() {
-        let of = |types: &[&'static str]| libraries(types.iter().copied()).into_iter().collect::<Vec<_>>();
-        assert_eq!(of(&["lfo", "main-output", "tracking-overlay"]), [""; 0]);
-        assert_eq!(
-            of(&["mediapipe-hand", "video-player", "ffmpeg-trim", "emulator", "vla"]),
-            ["ffmpeg", "libmediapipe", "onnxruntime", "retro"]
-        );
+        for plain in ["lfo", "main-output", "tracking-overlay"] {
+            assert!(libraries(plain, "").is_empty());
+        }
+        assert_eq!(libraries("mediapipe-hand", ""), ["libmediapipe"]);
+        assert_eq!(libraries("video-player", ""), ["ffmpeg"]);
+        assert_eq!(libraries("ffmpeg-trim", ""), ["ffmpeg"]);
+        assert_eq!(libraries("emulator", ""), ["retro"]);
+        assert_eq!(libraries("vla", ""), ["onnxruntime"]);
+        assert_eq!(libraries("clone-voice", ""), ["zonos3", "ffmpeg"]);
+    }
+
+    #[test]
+    fn a_voice_brings_the_engine_it_speaks_with() {
+        assert!(libraries("text-to-speech", "").is_empty());
+        assert!(libraries("text-to-speech", "system").is_empty());
+        assert_eq!(libraries("text-to-speech", "kokoro"), ["onnxruntime"]);
+        assert_eq!(libraries("text-to-speech", "zonos"), ["zonos3"]);
     }
 
     #[test]
