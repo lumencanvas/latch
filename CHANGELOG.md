@@ -16,6 +16,8 @@
   in JavaScript, TypeScript or Rust. You see its code and what it uses before any of it runs.
 - **Models packed with meshopt open** (glTF and GLB, as gltfpack and glTF Transform make them), in the app and
   natively. 3D Model used to say it had no decoder.
+- **Models packed with Draco open too**, in the app and natively. It was the other way files are made small, and 3D
+  Model, Avatar and Motion refused them. The browser fetches the decoder the first time it needs it.
 - **Models with glass, lacquer, velvet and lights play natively.** The native player used to refuse a whole glTF
   for one of these materials, or for a light in the file. The textures that
   shape these effects are drawn too, and glass that splits its colours.

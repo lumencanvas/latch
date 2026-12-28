@@ -24,7 +24,7 @@ and what's open. The dated audits are beside this file; the ones from before Dec
 - **The physical materials' maps are drawn** (clear coat, sheen, soap film, brushed metal, glass, thickness, highlight,
   clay), with dispersion and Phong's specular map. three.c had no fields for them; its feature word was full, so
   programs have a second one. Cases `finishMaps` (a ball a map, a third on the second UVs) and `specularMap`: outlines
-  alone differ. A glTF's soap-film thickness range is lost by three's own loader, in the app too.
+  alone differ.
 - **A PointsMaterial's vertex colours are drawn**, three numbers a point or four (case `colourPoints`): a copy's
   attribute `pointColor`, white and left alone for a cloud without them.
 - **A new material doesn't stop the picture any more** (it was 0.48 s for a toon avatar, 1.1 s the first time a computer
@@ -46,6 +46,17 @@ and what's open. The dated audits are beside this file; the ones from before Dec
   as the desktop file `latch`; with no desktop agent it refuses, unless `/etc/geoclue/geoclue.conf` allows `[latch]`,
   and the player says so. Neither adds a crate to the lock file. The player's build now asks a stand-in for GeoClue
   (`latch-net/tests/fake_geoclue.py`), allowed and refused, and a Windows runner's own.
+- **Models packed with Draco**, in both engines (both refused them). In the app it's three's `DRACOLoader`
+  (`services/visual/draco.ts`), fetched with Google's decoder the first time a file has such a mesh; a build plugin
+  (`scripts/dracoFiles.ts`) keeps out the 1 MB of decoders nothing asks for. Natively the crate `latch-draco` runs that
+  same decoder in `wasmi`, custom nodes' interpreter, so a mesh is the same to the bit, and
+  `tests/unit/native/draco.test.ts` holds its copy to three's. Half a million triangles take 0.31 s in a release build
+  (0.05 to 0.08 s in V8), so a load does it off the frame: `Net::aside`, new, is any host's way to do work too long for
+  one, and a replay's does it on the spot. Nothing here writes Draco, so `tests/helpers/dracoGltf.ts` writes its plainest
+  form by hand. **Not tried: a file from Blender or glTF Transform**, whose meshes use the format's other form (edgebreaker).
+- **A glTF's soap-film thickness was lost natively** (`iridescenceThicknessMinimum` and `Maximum`), and an earlier note
+  here said wrongly that the app loses it too. CI's replay of `8ea82856` fails on it. The suite here passed because it
+  replayed recordings older than a change to `threeDescribe.ts`: **after changing a describing helper, record again.**
 - **Not checked:** a real training run's scan, how fast a scan of a million splats draws, and location on a real Windows
   or Linux desktop.
 

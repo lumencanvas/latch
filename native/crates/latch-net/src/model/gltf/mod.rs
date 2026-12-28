@@ -11,11 +11,11 @@
 //! do: indices are a `Uint16Array` (hashed by their bytes), a quantized normal an `Int8Array`, a
 //! skin's weights normalized back into their bytes.
 //!
-//! Not loaded natively yet, each with its own error: Draco compression (nor in the app), and what
-//! three's plugins add (lights, the material extensions, GPU instancing, WebP, AVIF and Basis
-//! images).
+//! Not loaded natively yet, each with its own error: GPU instancing and AVIF images. A Basis image is
+//! refused as the app refuses it.
 
 mod animation;
+mod draco;
 mod geometry;
 mod lights;
 mod materials;
@@ -30,6 +30,7 @@ mod vrm0_materials;
 mod vrm_utils;
 mod walk;
 
+pub use draco::{Packed, Unpacked};
 pub use read::{extract_url_base, read, resolve_url};
 pub use textures::{PictureAsk, PictureFrom, blob_type};
 
@@ -75,6 +76,8 @@ pub struct Doc {
     known: HashSet<String>,
     /// three-vrm's plugins are on the parser ([`Doc::with_vrm_plugins`]).
     vrm_plugins: bool,
+    /// Its Draco meshes, those unpacked before the build ([`Doc::unpacked`]).
+    unpacked: Unpacked,
 }
 
 impl Doc {
@@ -347,6 +350,7 @@ impl<'a> Parser<'a> {
                 || matches!(
                     k,
                     lights::LIGHTS
+                        | draco::NAME
                         | "KHR_mesh_quantization"
                         | "KHR_materials_unlit"
                         | "KHR_binary_glTF"

@@ -38,6 +38,14 @@ export const EXTRA_NOTICES: readonly ExtraNotice[] = [
     file: 'scripts/licenses/Apache-2.0.txt', // OpenCV 4.5+ is Apache-2.0 with the standard text
   },
   {
+    // three's package has it, and no licence file for it.
+    name: "Draco (glTF's decoder, from three.js)",
+    version: '',
+    license: 'Apache-2.0',
+    homepage: 'https://github.com/google/draco',
+    file: 'scripts/licenses/Apache-2.0.txt',
+  },
+  {
     name: 'bellows-voice (notices for CHIMERA and the CMU Pronouncing Dictionary)',
     version: '',
     license: 'MIT, BSD-2-Clause',

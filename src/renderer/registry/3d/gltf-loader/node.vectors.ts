@@ -2,6 +2,8 @@
 import { defineVectors, type Step } from '../../../../../tests/helpers/vectorScenarios'
 import { png } from '../../../../../tests/helpers/png'
 import { packedGltf } from '../../../../../tests/helpers/packedGltf'
+import { draco, dracoGltf } from '../../../../../tests/helpers/dracoGltf'
+import { prepareDraco } from '../../../../../tests/helpers/fakeWorker'
 import { asciiFbx, binaryFbx } from '../../../../../tests/helpers/fbx'
 import { fbx, OBJ, usda, usdz } from '../../../../../tests/helpers/modelFiles'
 
@@ -508,12 +510,17 @@ const lit = (lights?: unknown[], nodes?: unknown[]) =>
 const site = (path: string) => `/samples/${path}`
 
 /** Frames from `t`: the URL typed (fetch `n` out), then answered with `answer`. */
+/** A change to the Draco file's first primitive. */
+const ofCard = (change: (primitive: { mode?: number; attributes: Record<string, number> }) => void) => (json: Record<string, unknown>) =>
+  change((json.meshes as Array<{ primitives: never[] }>)[0].primitives[0])
+
 const load = (t: number, url: string, n: number, answer: Record<string, unknown>, controls: Record<string, unknown> = {}): Step[] => [
   { t, inputs: {}, controls: { url, ...controls } },
   { t: t + 0.1, inputs: {}, controls: { url, ...controls }, net: [{ respond: n, status: 200, ...answer } as never] },
 ]
 
 export default defineVectors({
+  prepare: prepareDraco,
   net: [
     // The clip demo, as the Animated Model example loads it: loading, then the model and its
     // clips; placed by its inputs (a string, a null falling back to the control) and scaled; the
@@ -548,6 +555,19 @@ export default defineVectors({
       ...load(3, 'https://models.test/vertices.gltf', 2, { body: packedGltf({ spoil: (b, i) => { if (i === 0) b[0] = 0 } }) }),
       ...load(4, 'https://models.test/triangles.gltf', 3, { body: packedGltf({ spoil: (b, i) => { if (i === 4) b[0] = 0 } }) }),
       ...load(5, 'https://models.test/tail.gltf', 4, { body: packedGltf({ spoil: (b, i) => { if (i === 9) b.fill(255, 1) } }) }),
+    ],
+    // Meshes packed with Draco: the lot; then a strip. Then what goes wrong: one that isn't Draco, one
+    // cut short, a cloud of points (glTF's decoder reads none), one whose file doesn't say it uses
+    // Draco, and an attribute the mesh itself doesn't name.
+    [
+      ...load(1, 'https://models.test/draco.gltf', 0, { body: dracoGltf() }),
+      { t: 1.2, inputs: {}, controls: { url: 'https://models.test/draco.gltf' } },
+      ...load(2, 'https://models.test/strip.gltf', 1, { body: dracoGltf({ edit: ofCard((p) => { p.mode = 5 }) }) }),
+      ...load(3, 'https://models.test/not-draco.gltf', 2, { body: dracoGltf({ spoil: (b) => b.fill(0, 0, 5) }) }),
+      ...load(4, 'https://models.test/short.gltf', 3, { body: dracoGltf({ spoil: (b) => b.slice(0, 60) }) }),
+      ...load(5, 'https://models.test/cloud.gltf', 4, { body: dracoGltf({ spoil: () => draco([{ kind: 'POSITION', id: 0, size: 3, values: new Float32Array(9) }]) }) }),
+      ...load(6, 'https://models.test/unsaid.gltf', 5, { body: dracoGltf({ edit: (json) => { delete json.extensionsUsed } }) }),
+      ...load(7, 'https://models.test/unnamed.gltf', 6, { body: dracoGltf({ edit: ofCard((p) => { delete p.attributes.NORMAL }) }) }),
     ],
     // The materials' extensions, each with everything given and with nothing; a texture that is a
     // WebP, and one only a Basis decoder could read. Then the lights; one of no kind three has; one

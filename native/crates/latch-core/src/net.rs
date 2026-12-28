@@ -1241,6 +1241,14 @@ pub trait Net: Send {
     /// Load `ticket` no longer wanted (its node stopped): whatever it ends with is dropped.
     fn image_cancel(&mut self, _ticket: Ticket) {}
 
+    // ── Work off the frame ─────────────────────────────────────────────────────────────────
+
+    /// `work` too long for a frame, done beside it. What it makes comes back by a channel of its own.
+    /// Here and now unless the host has threads to spare, so a replay's answer is there at once.
+    fn aside(&mut self, work: Box<dyn FnOnce() + Send>) {
+        work();
+    }
+
     // ── Model files (OBJ, FBX, USD) ──────────────────────────────────────────────────────────
 
     /// A model file for three.js's own loader to read, where the host has no page

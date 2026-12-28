@@ -107,6 +107,19 @@ opt-level = 3
 [profile.dev.package.hackbuild-biosignal]
 overflow-checks = false
 
+# The WebAssembly interpreter (custom nodes, Draco's decoder): unoptimised, it's forty times slower.
+[profile.dev.package.wasmi]
+opt-level = 3
+
+[profile.dev.package.wasmi_core]
+opt-level = 3
+
+[profile.dev.package.wasmi_ir]
+opt-level = 3
+
+[profile.dev.package.wasmi_collections]
+opt-level = 3
+
 # The same for hackbuild-depth-mesh: a release wasm in the browser, with no checks to stop on.
 [profile.dev.package.hackbuild-depth-mesh]
 debug-assertions = false

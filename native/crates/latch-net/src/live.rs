@@ -1879,6 +1879,11 @@ impl Net for LiveNet {
         }
     }
 
+    /// (A thread that couldn't start drops the work, and its channel with it, which says so.)
+    fn aside(&mut self, work: Box<dyn FnOnce() + Send>) {
+        let _ = std::thread::Builder::new().name("latch-aside".into()).spawn(work);
+    }
+
     fn model_parse(&mut self, format: ModelFormat, file: Vec<u8>, path: &str) -> Ticket {
         let slot: Slot<Result<ModelFile, String>> = Arc::default();
         let ticket = self.model_files.add(slot.clone());

@@ -563,6 +563,7 @@ Mac, where it's signed. The app's **Export App…** runs this ([docs/EXPORT_APP.
 | `latch-host-media` | FFmpeg's command line, for the FFmpeg nodes, recording and video files, and `camera`, the cameras of Linux (`v4l2`) and Windows (`dshow`) |
 | `latch-host-retro` | The Emulator: a libretro frontend, each game in a helper process |
 | `latch-host-live2d` | Live2D's models on Mocari (`third_party/mocari`), an open runtime |
+| `latch-draco` | glTF's meshes packed with Draco, by Google's decoder (the app's own `.wasm`, in an interpreter) |
 | `latch-cache` | Where a fetched model is kept, and where the libraries above are found |
 | `latch-custom` | Custom nodes from a folder, in JavaScript, TypeScript or WebAssembly |
 | `latch-node-sdk` | What a custom node written in Rust is built on |

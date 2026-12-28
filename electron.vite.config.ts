@@ -1,6 +1,7 @@
 import { defineConfig } from 'electron-vite'
 import vue from '@vitejs/plugin-vue'
 import { resolve } from 'path'
+import { noUnusedDracoFiles } from './scripts/dracoFiles'
 import { pinnedFiles, RESOLVE_CONDITIONS } from './scripts/pinnedFiles'
 import { thirdPartyLicenses } from './scripts/thirdPartyLicenses'
 
@@ -42,6 +43,7 @@ export default defineConfig({
     publicDir: resolve(__dirname, 'public'),
     plugins: [
       vue(),
+      noUnusedDracoFiles(),
       ...licenses.plugins, // THIRD_PARTY_LICENSES.txt, see vite.config.ts
       pinnedFiles(__dirname), // the runtimes and models a browser downloads
     ],

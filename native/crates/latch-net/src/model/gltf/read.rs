@@ -1,7 +1,7 @@
 //! The file read: a GLB's chunks or a `.gltf`'s text, its JSON parsed, and three's `LoaderUtils`
 //! for the URLs in it.
 
-use super::{Doc, PLUGINS, field, key_part, list, obj, text};
+use super::{Doc, PLUGINS, Unpacked, draco, field, key_part, list, obj, text};
 use latch_value::jsstr::text_decode;
 use latch_value::number::to_number;
 use latch_value::{Map, UNDEFINED, Value, json};
@@ -78,19 +78,14 @@ pub fn read(data: &[u8]) -> Result<Doc, String> {
         return Err(unsupported());
     }
     for e in list(field(&json, "extensionsUsed")) {
-        match text(e) {
-            Some("KHR_draco_mesh_compression") => {
-                // LATCH's loader has no DRACOLoader.
-                return Err("THREE.GLTFLoader: No DRACOLoader instance provided.".into());
-            }
-            Some(n @ ("KHR_materials_unlit" | "KHR_texture_transform" | "KHR_mesh_quantization")) => {
-                known.insert(n.to_owned());
-            }
-            // Any other, even a required one, is only warned of.
-            _ => {}
+        // Any other, even a required one, is only warned of.
+        if let Some(n @ (draco::NAME | "KHR_materials_unlit" | "KHR_texture_transform" | "KHR_mesh_quantization")) =
+            text(e)
+        {
+            known.insert(n.to_owned());
         }
     }
-    Ok(Doc { json, glb, body, known, vrm_plugins: false })
+    Ok(Doc { json, glb, body, known, vrm_plugins: false, unpacked: Unpacked::default() })
 }
 
 /// `LoaderUtils.extractUrlBase(url)`: up to and including its last `/`, or `./`.

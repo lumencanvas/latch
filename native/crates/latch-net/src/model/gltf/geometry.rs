@@ -3,7 +3,7 @@
 //! few promise steps later in three, which shows only in a unique name two meshes share).
 
 use super::typed::{Attr, Comp, Data, Geometry, Interleaved, Typed, index_array, type_size};
-use super::{Parser, def, field, index, key_part, list, meshopt, nums, obj, view_buffer};
+use super::{Parser, def, draco, field, index, key_part, list, meshopt, nums, obj, view_buffer};
 use latch_core::three::{Item, Three};
 use latch_value::number::{number_to_string, to_number};
 use latch_value::{Map, UNDEFINED, Value};
@@ -179,27 +179,22 @@ impl<'a> Parser<'a> {
         if let Some(&g) = self.primitives.get(&key) {
             return Ok(g);
         }
+        // Draco's mesh, if it's packed; then what isn't in that.
+        let mut geo = match draco::packed(p) {
+            Some(packed) => self.packed_geometry(p, packed)?,
+            None => Geometry::default(),
+        };
         let mut set = Vec::new();
         for (name, a) in obj(field(p, "attributes")).into_iter().flatten() {
-            let three_name = match name.as_str() {
-                "POSITION" => "position".to_owned(),
-                "NORMAL" => "normal".into(),
-                "TANGENT" => "tangent".into(),
-                "TEXCOORD_0" => "uv".into(),
-                "TEXCOORD_1" => "uv1".into(),
-                "TEXCOORD_2" => "uv2".into(),
-                "TEXCOORD_3" => "uv3".into(),
-                "COLOR_0" => "color".into(),
-                "WEIGHTS_0" => "skinWeight".into(),
-                "JOINTS_0" => "skinIndex".into(),
-                n => n.to_lowercase(),
-            };
+            let name = three_name(name);
+            if geo.attributes.iter().any(|(n, _)| *n == name) {
+                continue;
+            }
             let a = index(a).ok_or("an attribute's accessor isn't one")?;
-            set.push((self.arrival(a)?, three_name, a));
+            set.push((self.arrival(a)?, name, a));
         }
         // Set as each arrives (a stable sort: at once in the order asked for).
         set.sort_by_key(|(when, _, _)| *when);
-        let mut geo = Geometry::default();
         for (_, name, a) in set {
             let id = self.accessor(a)?;
             match geo.attributes.iter_mut().find(|(n, _)| *n == name) {
@@ -207,7 +202,9 @@ impl<'a> Parser<'a> {
                 None => geo.attributes.push((name, id)),
             }
         }
-        if let Some(i) = index(field(p, "indices")) {
+        if geo.index.is_none()
+            && let Some(i) = index(field(p, "indices"))
+        {
             let id = self.accessor(i)?;
             geo.index = Some(self.attrs.array(id).clone());
         }
@@ -363,10 +360,32 @@ impl<'a> Parser<'a> {
     }
 }
 
+/// `ATTRIBUTES[name] || name.toLowerCase()`: a glTF attribute's name in three.
+pub(super) fn three_name(name: &str) -> String {
+    match name {
+        "POSITION" => "position".to_owned(),
+        "NORMAL" => "normal".into(),
+        "TANGENT" => "tangent".into(),
+        "TEXCOORD_0" => "uv".into(),
+        "TEXCOORD_1" => "uv1".into(),
+        "TEXCOORD_2" => "uv2".into(),
+        "TEXCOORD_3" => "uv3".into(),
+        "COLOR_0" => "color".into(),
+        "WEIGHTS_0" => "skinWeight".into(),
+        "JOINTS_0" => "skinIndex".into(),
+        n => n.to_lowercase(),
+    }
+}
+
 /// `createPrimitiveKey(primitive)`.
 pub(super) fn primitive_key(p: &Map) -> String {
-    let attrs = attributes_key(field(p, "attributes"));
-    let mut key = format!("{}:{attrs}:{}", key_part(field(p, "indices")), key_part(field(p, "mode")));
+    let mut key = match draco::packed(p) {
+        Some(packed) => draco::key(packed),
+        None => {
+            let attrs = attributes_key(field(p, "attributes"));
+            format!("{}:{attrs}:{}", key_part(field(p, "indices")), key_part(field(p, "mode")))
+        }
+    };
     for t in list(field(p, "targets")) {
         key.push(':');
         key.push_str(&attributes_key(t));

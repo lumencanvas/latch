@@ -4,7 +4,7 @@
 //! The load runs as the browser's promises do, between frames: FileLoader's fetch (`loading`,
 //! three's module-level table, shared by every load of a URL and kept across Stop), then
 //! [`gltf::read`] and the buffers it names (fetched the same way, or a `data:` one decoded where
-//! it is), then [`gltf::build`]. A load the node has moved on from (a new URL, Stop, delete) still
+//! it is), then, off the frame, the meshes packed with Draco, then [`gltf::build`]. A load the node has moved on from (a new URL, Stop, delete) still
 //! runs to its end and is let go of, as the TypeScript's superseded token is. Requests go to the
 //! host's page (`Net::page_url`): a relative URL like `/samples/clip-demo.gltf` is the site's.
 //!
@@ -24,12 +24,21 @@ use latch_core::three::Three;
 use latch_value::number::{number_to_string, to_js_string};
 use latch_value::{Map, Value};
 use std::collections::HashMap;
+use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::sync::{Arc, Weak};
 
 /// What the library answers for a file it doesn't have (`resolveFile`).
 const NOT_IN_LIBRARY: &str = "the file isn't in this browser's library";
 /// What a fetch that couldn't be made fails with.
 const FAILED_FETCH: &str = "Failed to fetch";
+
+/// A file's Draco meshes, unpacked off the frame.
+enum Unpacking {
+    /// Waiting for the buffers they're in.
+    Buffers,
+    Going(Receiver<gltf::Unpacked>),
+    Done,
+}
 
 /// Where a load is.
 enum Stage {
@@ -46,6 +55,7 @@ enum Stage {
         have: HashMap<usize, Vec<u8>>,
         waiting: Vec<(usize, String, Value)>,
         pictures: Vec<Pic>,
+        packed: Unpacking,
     },
     /// Everything here, to be built: the buffers, and how each picture's decode ended.
     Ready {
@@ -176,10 +186,41 @@ fn decode_views(doc: &gltf::Doc, have: &HashMap<usize, Vec<u8>>, pictures: &mut 
     }
 }
 
-/// A read load with every buffer here and every picture's decode ended: ready to build.
-fn ready(stage: &mut Stage) {
-    let Stage::Buffers { waiting, pictures, .. } = stage else { return };
-    if !waiting.is_empty() || pictures.iter().any(|p| !matches!(p.state, PicState::Done(_))) {
+/// A read load's packed meshes moved on: begun once every buffer is here, and handed to the file.
+fn unpack(doc: &mut gltf::Doc, have: &HashMap<usize, Vec<u8>>, packed: &mut Unpacking, net: &mut dyn Net) {
+    if matches!(packed, Unpacking::Buffers) {
+        let meshes = doc.packed(have);
+        *packed = if meshes.is_empty() {
+            Unpacking::Done
+        } else {
+            let (done, going) = channel();
+            net.aside(Box::new(move || {
+                // (A load let go of meanwhile isn't listening.)
+                let _ = done.send(meshes.unpack());
+            }));
+            Unpacking::Going(going)
+        };
+    }
+    if let Unpacking::Going(going) = packed {
+        match going.try_recv() {
+            Ok(meshes) => doc.unpacked(meshes),
+            Err(TryRecvError::Empty) => return,
+            // It couldn't be done there: the build does it.
+            Err(TryRecvError::Disconnected) => {}
+        }
+        *packed = Unpacking::Done;
+    }
+}
+
+/// A read load with every buffer here, its meshes unpacked and every picture's decode ended: ready to
+/// build.
+fn ready(stage: &mut Stage, net: &mut dyn Net) {
+    let Stage::Buffers { doc, have, waiting, pictures, packed } = stage else { return };
+    if !waiting.is_empty() {
+        return;
+    }
+    unpack(doc, have, packed, net);
+    if !matches!(packed, Unpacking::Done) || pictures.iter().any(|p| !matches!(p.state, PicState::Done(_))) {
         return;
     }
     let Stage::Buffers { doc, have, pictures, .. } = std::mem::replace(stage, Stage::Failed(String::new())) else {
@@ -382,7 +423,7 @@ impl Models {
             {
                 job.stage = end.map_or_else(Stage::Failed, |file| Stage::Parsed(Box::new(Parsed::ask(file, net))));
             }
-            ready(&mut job.stage);
+            ready(&mut job.stage, net);
         }
     }
 
@@ -453,14 +494,14 @@ impl Models {
         }
         // (Fetches are logged in the order made, so the `data:` decodes, unlogged, can follow.)
         decode_views(&doc, &have, &mut pictures, net);
-        let mut stage = Stage::Buffers { doc, have, waiting, pictures };
-        ready(&mut stage);
+        let mut stage = Stage::Buffers { doc, have, waiting, pictures, packed: Unpacking::Buffers };
+        ready(&mut stage, net);
         self.jobs[i].stage = stage;
     }
 
     /// A buffer arrived (or didn't: the load fails with its `uri`).
     fn buffer_arrived(&mut self, i: usize, key: &str, file: Result<Vec<u8>, String>, net: &mut dyn Net) {
-        let Stage::Buffers { doc, waiting, have, pictures } = &mut self.jobs[i].stage else { return };
+        let Stage::Buffers { doc, waiting, have, pictures, .. } = &mut self.jobs[i].stage else { return };
         match file {
             Err(_) => {
                 let uri = waiting.iter().find(|w| w.1 == key).map(|w| w.2.clone()).unwrap_or(Value::Undefined);

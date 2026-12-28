@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { resolve } from 'path'
+import { noUnusedDracoFiles } from './scripts/dracoFiles'
 import { RESOLVE_CONDITIONS } from './scripts/pinnedFiles'
 import { thirdPartyLicenses } from './scripts/thirdPartyLicenses'
 
@@ -10,7 +11,7 @@ const licenses = thirdPartyLicenses(import.meta.dirname)
 export default defineConfig({
   // Writes dist/web/THIRD_PARTY_LICENSES.txt (shown under Settings → About); workers are
   // separate Rollup builds, so they get the collector too.
-  plugins: [vue(), ...licenses.plugins],
+  plugins: [vue(), noUnusedDracoFiles(), ...licenses.plugins],
   worker: { plugins: licenses.workerPlugins },
   resolve: {
     conditions: RESOLVE_CONDITIONS,

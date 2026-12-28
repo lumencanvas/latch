@@ -337,8 +337,8 @@ What the slices settle:
     as Chrome draws them (`latch-three/extensions/mtoon.mjs`, `gpu3d/mtoon.rs`; 0.x in `avatar/load/vrm0.rs`);
   - the picture stopping when a new kind of material first appears: done 2026-12-28. Its program is built and compiled on
     other threads and kept for the next run (`latch-three/src/programs.rs`), and the 3D holds its last whole picture;
-  - glTF packed with meshopt: done 2026-12-27, in the app too, which had no decoder for it either. Draco has none in
-    either (`KHR_draco_mesh_compression` is refused by both alike), so it's a feature to add, not a native gap;
+  - glTF packed with meshopt: done 2026-12-27, in the app too, which had no decoder for it either;
+  - glTF packed with Draco: done 2026-12-28, in the app too (`services/visual/draco.ts`, `latch-draco`);
   - glTF material extensions and lights: done 2026-12-27 (`model/gltf/physical.rs`, `lights.rs`), drawn as Chrome draws
     them (`finishes`, `glass`, `gltfLights` in `pixels3d.rs`), and WebP textures. Still refused whole:
     `EXT_mesh_gpu_instancing` and AVIF textures. Those extensions' own maps, dispersion and Phong's specular map

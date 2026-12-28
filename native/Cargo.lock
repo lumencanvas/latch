@@ -3478,6 +3478,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "latch-draco"
+version = "0.0.0"
+dependencies = [
+ "wasmi",
+]
+
+[[package]]
 name = "latch-gfx"
 version = "0.0.0"
 dependencies = [
@@ -3627,6 +3634,7 @@ dependencies = [
  "latch-audio",
  "latch-core",
  "latch-cv",
+ "latch-draco",
  "latch-intl",
  "latch-nodes-pure",
  "latch-value",

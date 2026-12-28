@@ -118,9 +118,10 @@ describe('avatar (Avatar)', () => {
     expect(options.name).toBe('alicia b.vrm')
     // The VRM's plugins go on a loader that reads packed buffers.
     const register = vi.spyOn(h.hook, 'register')
-    const loader = { setMeshoptDecoder: vi.fn() }
+    const loader = { setMeshoptDecoder: vi.fn(), setDRACOLoader: vi.fn() }
     options.vrm!.register(loader as never)
     expect(loader.setMeshoptDecoder).toHaveBeenCalledOnce()
+    expect(loader.setDRACOLoader).toHaveBeenCalledOnce()
     expect(register).toHaveBeenCalledWith(loader)
     expect(options.vrm!.finish).toBe(h.hook.finish)
     const av = fakeAvatar()

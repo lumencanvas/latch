@@ -3,7 +3,7 @@
 
 use super::geometry::primitive_key;
 use super::textures::{MapSlot, PictureAsk, PictureFrom, Srgb};
-use super::{Parser, Shallow, def, field, index, json_list, list, obj, text, view_buffer};
+use super::{Parser, Shallow, def, draco, field, index, json_list, list, obj, text, view_buffer};
 use latch_value::number::to_js_string;
 use latch_value::{Map, Value};
 
@@ -137,10 +137,23 @@ impl<'a> Parser<'a> {
             if !self.walked_primitives.insert(primitive_key(p)) {
                 continue;
             }
-            for (_, a) in obj(field(p, "attributes")).into_iter().flatten() {
-                self.walk_accessor(index(a).ok_or("an attribute's accessor isn't one")?)?;
+            let packed = draco::packed(p);
+            if let Some(d) = packed {
+                if !self.doc.known.contains(draco::NAME) {
+                    return Err("Cannot read properties of undefined (reading 'decodePrimitive')".into());
+                }
+                self.walk_view(draco::view(d)?)?;
             }
-            if let Some(i) = index(field(p, "indices")) {
+            let has =
+                |name: &str| packed.and_then(|d| obj(field(d, "attributes"))).is_some_and(|m| m.contains_key(name));
+            for (_, a) in obj(field(p, "attributes")).into_iter().flatten().filter(|(n, _)| !has(n)) {
+                let a = index(a).ok_or("an attribute's accessor isn't one")?;
+                // (What isn't in a packed mesh is asked for once that's unpacked.)
+                if packed.is_some() { self.late_accessors.push(a) } else { self.walk_accessor(a)? }
+            }
+            if packed.is_none()
+                && let Some(i) = index(field(p, "indices"))
+            {
                 self.walk_accessor(i)?;
             }
             // `addMorphTargets`, once the attributes are in: each target's, kind by kind.
