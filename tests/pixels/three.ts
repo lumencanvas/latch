@@ -930,6 +930,34 @@ void main() {
     scene.add(new THREE.AmbientLight(0xffffff, 0.3), r().createDirectionalLight(0xffffff, 2, [2, 3, 4], false))
     return { scene, camera: camera([0, 0, 3.6]), picture }
   },
+  // Light maps on each kind of material that has one, one moved and repeated, and toon steps from a gradient map.
+  bakedAndToon: () => {
+    const { picture, map } = toonPicture()
+    const scene = scene3d('#26303c', true)
+    const ball = new THREE.SphereGeometry(0.55, 32, 20)
+    const baked = map('srgb', (t) => (t.flipY = true))
+    const moved = map('srgb', (t) => {
+      t.repeat.set(2, 3)
+      t.offset.set(0.2, 0.1)
+    })
+    const steps = map('', (t) => {
+      t.flipY = true
+      t.minFilter = t.magFilter = THREE.NearestFilter
+      t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping
+      t.generateMipmaps = false
+    })
+    const looks = [
+      new THREE.MeshStandardMaterial({ color: 0xffffff, lightMap: baked, lightMapIntensity: 2 }),
+      new THREE.MeshLambertMaterial({ color: 0xffc080, lightMap: moved }),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, lightMap: baked, lightMapIntensity: 3 }),
+      new THREE.MeshPhongMaterial({ color: 0x80c0ff, lightMap: moved, lightMapIntensity: 1.5 }),
+      new THREE.MeshToonMaterial({ color: 0xf0a050, gradientMap: steps }),
+      new THREE.MeshToonMaterial({ color: 0x50c0a0, gradientMap: steps, lightMap: baked }),
+    ]
+    looks.forEach((m, i) => scene.add(mesh(ball, m, [(i % 3) * 1.3 - 1.3, i < 3 ? 0.65 : -0.65, 0])))
+    scene.add(new THREE.AmbientLight(0xffffff, 0.2), r().createDirectionalLight(0xffffff, 2, [2, 3, 4], false))
+    return { scene, camera: camera([0, 0, 3.6]), picture }
+  },
   objModel: () => modelled(MODELS!.obj),
   fbxModel: () => modelled(MODELS!.fbx, 0.25, [0.3, 1.5, 6]),
   usdModel: () => modelled(MODELS!.usd, 0.7, [0.4, 1.4, 4]),

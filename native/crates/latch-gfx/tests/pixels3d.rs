@@ -118,6 +118,8 @@ const CASES: &[(&str, Held)] = &[
     // Transparent double-sided materials in two passes and in one, a normal map seen from behind, and a bump map:
     // outlines, and the faces' edges where they cross.
     ("twoSided", Held { past1: 35.0, past8: 17.0 }),
+    // Light maps, and toon steps from a gradient map: outlines.
+    ("bakedAndToon", Held { past1: 22.0, past8: 17.5 }),
     ("clear", Held { past1: 120.0, past8: 100.0 }),
 ];
 

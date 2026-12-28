@@ -30,6 +30,11 @@ pub(super) struct Height {
 /// Materials with one, by their address: what the extensions' hook fills.
 pub(super) type Heights = HashMap<usize, Height>;
 
+/// Whether three.c can shade a toon material by this gradient: its program reads the nearest step.
+fn steps(t: &t3_texture) -> bool {
+    [t.mag_filter, t.min_filter] == [T3_NEAREST; 2] && [t.wrap_s, t.wrap_t] == [T3_CLAMP_TO_EDGE; 2]
+}
+
 /// Those extensions' hook. (A name one hasn't got sets nothing.)
 ///
 /// # Safety
@@ -269,7 +274,12 @@ impl Host {
         let mut key = key;
         for (k, slot) in MAP_SLOTS {
             // (a toon material's maps are its extension's)
-            let t = id_of(item.get(k)).filter(|_| !toon && !thin).and_then(|t| self.texture(three, t));
+            let mut t = id_of(item.get(k)).filter(|_| !toon && !thin).and_then(|t| self.texture(three, t));
+            // Safety: a live texture of ours.
+            if slot == T3_GRADIENT_MAP && t.is_some_and(|t| !unsafe { steps(&*t) }) {
+                self.say("a gradientMap is only drawn natively with NearestFilter and without wrapping".into());
+                t = None;
+            }
             if let Some(t) = id_of(item.get(k)).filter(|_| !toon && !thin).and_then(|t| three.get(t)) {
                 self.check_turn(t);
             }
@@ -284,6 +294,8 @@ impl Host {
                     T3_ROUGHNESS_MAP => (*ptr).roughness_map,
                     T3_METALNESS_MAP => (*ptr).metalness_map,
                     T3_CLEARCOAT_NORMAL_MAP => (*ptr).clearcoat_normal_map,
+                    T3_LIGHT_MAP => (*ptr).light_map,
+                    T3_GRADIENT_MAP => (*ptr).gradient_map,
                     _ => (*ptr).alpha_map,
                 };
                 let t = t.unwrap_or(std::ptr::null_mut());
@@ -292,11 +304,9 @@ impl Host {
                 }
             }
         }
-        const OTHER_MAPS: [&str; 16] = [
+        const OTHER_MAPS: [&str; 14] = [
             "envMap",
-            "lightMap",
             "specularMap",
-            "gradientMap",
             "clearcoatMap",
             "clearcoatRoughnessMap",
             "sheenColorMap",

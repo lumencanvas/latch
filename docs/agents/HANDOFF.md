@@ -19,6 +19,9 @@ and what's open. The dated audits are beside this file; the ones from before Dec
 - **Open:** the clips are sampled on the frame, as in the app, so a file with many stops the picture for a moment
   (0.2 to 0.4 s when `robot.glb`'s 21 clips load, release build). No VMD, VRMA or Mixamo FBX made by another program has been tried.
 
+- **Light maps and toon gradient maps are drawn** (`MAP_SLOTS` in `gpu3d/mod.rs`; case `bakedAndToon`). A gradient map
+  must use `NearestFilter`, which three.c's program assumes; one that smooths is left out, and the player says so.
+
 ## 2026-12-27 (later again): characters that aren't VRMs play natively (branch `rust-rework`)
 
 - **An Avatar can be a GLB, glTF or FBX in the native player**, and a VRM can keep its files beside it. Bones are found

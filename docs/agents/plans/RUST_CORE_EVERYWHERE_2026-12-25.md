@@ -352,7 +352,8 @@ What the slices settle:
     `to_vrm.rs`), with the bones, units, faces and materials the app gives them;
   - Motion's VMD, VRMA, FBX and glTF files, and an avatar's own clips: done 2026-12-27 (`avatar/motion_files/`);
   - still missing in the native 3D: ambient occlusion, a USD's rectangular lights, lines and points lit by a mesh's
-    material, light, env, specular, gradient and the physical materials' maps, splats' spherical harmonics, Render 3D's depth
+    material, env, specular and the physical materials' maps, gradient maps with smoothing (light maps and stepped gradient
+    maps are drawn since 2026-12-27), splats' spherical harmonics, Render 3D's depth
     texture and custom vertex shaders;
   - Windows/Linux location and camera;
   - FFmpeg for Intel Macs;

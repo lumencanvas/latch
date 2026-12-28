@@ -170,7 +170,7 @@ struct Tx {
 pub(crate) type Pictures = HashMap<String, (wgpu::Texture, wgpu::TextureView)>;
 
 /// The material maps three.c samples: the item's key, three.c's slot.
-const MAP_SLOTS: [(&str, t3_map_slot); 8] = [
+const MAP_SLOTS: [(&str, t3_map_slot); 10] = [
     ("map", T3_MAP),
     ("normalMap", T3_NORMAL_MAP),
     ("aoMap", T3_AO_MAP),
@@ -179,6 +179,8 @@ const MAP_SLOTS: [(&str, t3_map_slot); 8] = [
     ("metalnessMap", T3_METALNESS_MAP),
     ("alphaMap", T3_ALPHA_MAP),
     ("clearcoatNormalMap", T3_CLEARCOAT_NORMAL_MAP),
+    ("lightMap", T3_LIGHT_MAP),
+    ("gradientMap", T3_GRADIENT_MAP),
 ];
 
 /// A skinned mesh's binding: its item's skeleton and bind matrix as they were, the bones' objects,

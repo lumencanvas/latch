@@ -25,7 +25,7 @@
   clips.
 - **Avatar lists the expressions of a GLB or FBX character.** The `expressions` output was empty, so Speech
   Actions had no moods to offer.
-- **Bump maps are drawn natively**, and see-through surfaces with two sides are lit on both.
+- **Bump maps, light maps and toon gradient maps are drawn natively**, and see-through surfaces with two sides are lit on both.
 - **LATCH has a docs site**, at latch.design/docs.
 - **An HTTP connection has its own headers**, so an API key is typed once. It's sent only to that API's own
   address, and is hidden once saved, as is one in a request template.
