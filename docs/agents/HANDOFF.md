@@ -22,6 +22,10 @@ and what's open. The dated audits are beside this file; the ones from before Dec
 - **Light maps and toon gradient maps are drawn** (`MAP_SLOTS` in `gpu3d/mod.rs`; case `bakedAndToon`). A gradient map
   must use `NearestFilter`, which three.c's program assumes; one that smooths is left out, and the player says so.
 
+- **The Windows player was built without ONNX Runtime and FFmpeg, and CI said success.** GitHub's Windows machines have
+  no `unzip` any more, and `stage-player.sh` took the failure for "no build for this system". `fetch-runtime.sh` now
+  unpacks with Windows' own `tar`, and ends with 3 only when there's no build; anything else stops the player's build.
+
 ## 2026-12-27 (later again): characters that aren't VRMs play natively (branch `rust-rework`)
 
 - **An Avatar can be a GLB, glTF or FBX in the native player**, and a VRM can keep its files beside it. Bones are found

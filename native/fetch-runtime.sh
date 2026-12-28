@@ -32,6 +32,9 @@
 # The emulator's libretro cores (latch-host-retro): native/build-cores.sh's builds
 # (.github/workflows/cores.yml), for macOS arm64, Linux x86_64 and Linux arm64. To
 # runtime/retro/<platform>/.
+#
+# It ends with 3 when a library has no build for this system, and 1 or another code when one didn't
+# arrive. `all` goes on past a library with no build.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -39,6 +42,15 @@ WHAT=${1:-all}
 
 sha256() {
   if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1
+}
+
+# unpack_zip <file> <folder>. (Windows' own tar reads a zip, and GitHub's Windows machines have no unzip.)
+unpack_zip() {
+  if command -v unzip >/dev/null; then
+    unzip -q "$1" -d "$2"
+  else
+    "$(cygpath -u "$SYSTEMROOT")/System32/tar.exe" -xf "$(cygpath -w "$1")" -C "$(cygpath -w "$2")"
+  fi
 }
 
 RUNTIMES=https://github.com/lumencanvas/latch/releases/download/runtimes-1
@@ -63,7 +75,7 @@ fetch_ours() {
   sum=$(awk -v name="$name" '$2 == name { print $1 }' <<< "$SUMS")
   if [ -z "$sum" ]; then
     echo "fetch-runtime: no $library build for $platform" >&2
-    return 1
+    return 3
   fi
   tmp=$(mktemp -d)
   echo "fetch-runtime: $name"
@@ -102,7 +114,7 @@ fetch_onnxruntime() {
       sum=6ebe99b5564bf4d029b6e93eac9ff423682b6212eade769e9ca3f685eaf500b4 ;;
     *)
       echo "fetch-runtime: no ONNX Runtime build for $(uname -s) $(uname -m) here" >&2
-      return 1 ;;
+      return 3 ;;
   esac
   local dest=runtime/onnxruntime/$platform tmp
   tmp=$(mktemp -d)
@@ -117,7 +129,7 @@ fetch_onnxruntime() {
   fi
   local root
   case "$asset" in
-    *.zip) unzip -q "$tmp/$asset" -d "$tmp"; root=$tmp/${asset%.zip} ;;
+    *.zip) unpack_zip "$tmp/$asset" "$tmp"; root=$tmp/${asset%.zip} ;;
     *) tar xzf "$tmp/$asset" -C "$tmp"; root=$tmp/${asset%.tgz} ;;
   esac
   rm -rf "$dest"
@@ -159,7 +171,7 @@ fetch_ffmpeg() {
       sum=2c33782b84f6f6693a6a850a0905cfe570cc49016514c72c4c20b71ae52bfdd8 ;;
     *)
       echo "fetch-runtime: no FFmpeg build for $(uname -s) $(uname -m) here: put ffmpeg on the PATH" >&2
-      return 1 ;;
+      return 3 ;;
   esac
   local dest=runtime/ffmpeg/$platform tmp
   tmp=$(mktemp -d)
@@ -174,7 +186,7 @@ fetch_ffmpeg() {
   fi
   local root
   case "$asset" in
-    *.zip) unzip -q "$tmp/$asset" -d "$tmp"; root=$tmp/${asset%.zip} ;;
+    *.zip) unpack_zip "$tmp/$asset" "$tmp"; root=$tmp/${asset%.zip} ;;
     *) tar xJf "$tmp/$asset" -C "$tmp"; root=$tmp/${asset%.tar.xz} ;;
   esac
   rm -rf "$dest"
@@ -192,9 +204,10 @@ case "$WHAT" in
   ffmpeg) fetch_ffmpeg ;;
   retro) fetch_ours retro ;;
   all)
-    fetch_ours libmediapipe
-    fetch_onnxruntime
-    fetch_ffmpeg
-    fetch_ours retro ;;
+    for library in mediapipe onnxruntime ffmpeg retro; do
+      code=0
+      ./fetch-runtime.sh "$library" || code=$?
+      if [ "$code" != 0 ] && [ "$code" != 3 ]; then exit "$code"; fi
+    done ;;
   *) echo "fetch-runtime: mediapipe, onnxruntime, ffmpeg, retro or all, not $WHAT" >&2; exit 1 ;;
 esac

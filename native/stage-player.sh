@@ -45,11 +45,14 @@ for library in onnxruntime mediapipe ffmpeg retro; do
   # The folders under runtime/ are named for the library.
   folder=$library
   [ "$library" = mediapipe ] && folder=libmediapipe
-  if [ -d "runtime/$folder" ] || ./fetch-runtime.sh "$library"; then
-    cp -R "runtime/$folder" player/runtime/
-  else
-    echo "stage-player: without $library" >&2
-  fi
+  code=0
+  [ -d "runtime/$folder" ] || ./fetch-runtime.sh "$library" || code=$?
+  case $code in
+    0) cp -R "runtime/$folder" player/runtime/ ;;
+    3) echo "stage-player: without $library" >&2 ;;
+    # A player must not ship without a library there is a build of.
+    *) echo "stage-player: $library didn't arrive" >&2; exit 1 ;;
+  esac
 done
 # Headers are for building against it.
 rm -rf player/runtime/libmediapipe/*/include
