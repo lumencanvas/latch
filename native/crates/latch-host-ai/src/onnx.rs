@@ -100,7 +100,17 @@ impl Graph {
     /// If ONNX Runtime can't optimise it, it loads again with the QDQ fusions off: 1.26's
     /// rewrite of DequantizeLinear into MatMulNBits fails on some of the q8 exports the browser's
     /// newer runtime takes (Whisper's merged decoder, its tied embedding).
+    ///
+    /// A q8 model's convolutions along a line are made fast as it loads ([`crate::quantised`]).
     pub fn file(path: &Path) -> Result<Graph, String> {
+        if std::fs::metadata(path).is_ok_and(|m| m.len() <= crate::quantised::LARGEST)
+            && let Ok(bytes) = std::fs::read(path)
+            && let Some(fast) = crate::quantised::fast(&bytes)
+            // (If it won't load, the file as it is may.)
+            && let Ok(graph) = Graph::bytes(&fast)
+        {
+            return Ok(graph);
+        }
         let env = crate::runtime::environment()?;
         let first = Session::builder(env).and_then(|mut b| b.commit_from_file(path));
         let session = match first {

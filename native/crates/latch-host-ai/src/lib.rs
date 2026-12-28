@@ -19,6 +19,7 @@ mod onnx;
 // Every op transformers.js has, those no task here uses yet with the rest.
 #[allow(dead_code)]
 mod ops_graphs;
+mod quantised;
 mod runtime;
 mod sam;
 mod seq2seq;
@@ -31,6 +32,9 @@ mod vlm;
 mod whisper;
 mod yolo;
 
+// What another host of models loads its own with (latch-host-voice).
+pub use hub::{Fetch, Progress};
+pub use onnx::{Graph, Tensorish};
 pub use runtime::VERSION as ONNX_RUNTIME;
 
 use latch_core::host::{AiHost, Frame};
