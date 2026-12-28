@@ -138,9 +138,10 @@ pub(super) fn params(material: &Map, params: &mut Vec<(&'static str, Value)>) {
                 params.push(("specularColor", color("specularColorFactor", 1.0)));
             }
             "KHR_materials_iridescence" => {
-                // (its thicknesses go to names the material doesn't have, so three leaves them out)
                 params.push(("iridescence", given("iridescenceFactor")));
                 params.push(("iridescenceIOR", given("iridescenceIor")));
+                let thickness = [or("iridescenceThicknessMinimum", 100.0), or("iridescenceThicknessMaximum", 400.0)];
+                params.push(("iridescenceThicknessRange", Value::array(thickness.to_vec())));
             }
             "KHR_materials_anisotropy" => {
                 params.push(("anisotropy", given("anisotropyStrength")));

@@ -323,6 +323,12 @@ impl Three {
                     out.insert(k.into(), m);
                 }
             }
+            // (written only when it isn't what a physical material starts with)
+            if let v @ Value::Array(range) = it.get("iridescenceThicknessRange")
+                && **range != [Value::Num(100.0), Value::Num(400.0)]
+            {
+                put(&mut out, "iridescenceThicknessRange", v);
+            }
             if it.kind == "MToonMaterial" {
                 pick(&mut out, &MTOON_NUMBERS);
                 for k in ["outlineWidthMode"].iter().chain(&MTOON_COLORS) {

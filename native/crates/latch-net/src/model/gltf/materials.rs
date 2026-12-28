@@ -76,8 +76,10 @@ impl<'a> Parser<'a> {
         });
         if let Some(item) = three.get_mut(id) {
             for (k, v) in params {
-                // `setValues`: an `undefined` value, or a key the material doesn't have, is skipped.
-                if !matches!(v, Value::Undefined) && item.props.contains_key(k) {
+                // `setValues`: an `undefined` value, or a key the material doesn't have, is skipped. (Only a
+                // physical one is given a range; what a new one has of it isn't written down.)
+                let has = item.props.contains_key(k) || k == "iridescenceThicknessRange";
+                if !matches!(v, Value::Undefined) && has {
                     item.set(k, v);
                 }
             }
