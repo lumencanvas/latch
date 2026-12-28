@@ -22,7 +22,7 @@ import EnvelopeEditor, { type EnvelopeData } from '@/components/controls/Envelop
 import EQEditor, { type EQBand, type EQData } from '@/components/controls/EQEditor.vue'
 import WaveformEditor, { type WaveformData } from '@/components/controls/WaveformEditor.vue'
 import XYPad, { type XYValue } from '@/components/controls/XYPad.vue'
-import TrackListEditor from '@/components/controls/TrackListEditor.vue'
+import TrackListEditor from '@/components/controls/tracks/TrackListEditor.vue'
 import { useFlowsStore } from '@/stores/flows'
 import { useControlPanelStore } from '@/stores/controlPanel'
 import { normalizeTracks, trackPorts, type Track } from '@/services/audio/workstation/tracks'
