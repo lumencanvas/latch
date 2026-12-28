@@ -3813,6 +3813,7 @@ unsafe extern "C" {
 }
 unsafe extern "C" {
     pub fn t3_renderer_set_exact_output(r: *mut t3_renderer, on: bool);
+    pub fn t3_renderer_set_encoded_blending(r: *mut t3_renderer, on: bool);
 }
 #[repr(C)]
 #[derive(Copy, Clone)]

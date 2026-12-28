@@ -9,8 +9,8 @@
 //           height (the node's onBeforeRender), clamped to Chrome's 1 to 511.
 //   fragment: round (outside half the point's width discarded); the Color picture at the
 //           point's aUv (decoded from sRGB when uDecode), else uColor; opaque. The node's
-//           shader ends in colorspace_fragment, so it writes linear colour as r187's output
-//           pass does.
+//           shader ends in colorspace_fragment, so it writes linear colour, which three.c
+//           encodes.
 //
 // Filled at run time by the host's hook, per material: renderSize (the draw's size in pixels),
 // uSize, uScatter, uTime, uHasMap, uDecode, uColor and the uMap texture.

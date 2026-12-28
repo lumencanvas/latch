@@ -52,21 +52,31 @@ fn splat_format_of(name: &str) -> Option<&'static str> {
     known.filter(|_| path.contains('.'))
 }
 
-/// A read splat file: how many splats (`PackedSplatsData`'s `numSplats`, as the file says), its
-/// spherical-harmonics degree, and each splat as [`SPLAT_FLOATS`] numbers (centre, scales,
-/// quaternion x y z w, rgba) as Spark's packed encoding rounds them.
+/// A read splat file: how many splats (`PackedSplatsData`'s `numSplats`, as the file says), and each
+/// as [`SPLAT_FLOATS`] numbers (centre, scales, quaternion x y z w, rgba) as Spark's packed encoding
+/// rounds them.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Read {
     pub count: usize,
-    pub sh_degree: usize,
     pub splats: Vec<f32>,
+    /// How each splat's colour changes with where it is seen from: a [`BANDS`] entry for each degree
+    /// of spherical harmonics the file has (0 to 3), its numbers as signed bytes.
+    pub sh: Vec<Vec<u8>>,
+    /// What each band's largest packed integer stands for (`sh1Max` to `sh3Max`).
+    pub sh_max: [f32; 3],
 }
+
+/// Spark's bands of spherical harmonics (`sh1` to `sh3`): a splat's numbers in each (its terms by red,
+/// green and blue), and the largest integer Spark packs one as (7, 8 and 6 bits).
+const BANDS: [(usize, f32); 3] = [(9, 63.0), (15, 127.0), (21, 31.0)];
 
 /// A decoder's receiver that keeps what `PackedSplats` would: the file's numbers and encoding.
 #[derive(Default)]
 struct Keep {
     count: usize,
-    sh_degree: usize,
+    /// The bands the file has, and the ones its splats pick from by number (a RAD file's `Sh1Code`…).
+    sh: Vec<Vec<u8>>,
+    codes: [Vec<u8>; 3],
     encoding: SplatEncoding,
     center: Vec<f32>,
     opacity: Vec<f32>,
@@ -76,7 +86,7 @@ struct Keep {
 }
 
 /// `to[base * n ..]` from `from`, as much as both hold.
-fn put(to: &mut [f32], n: usize, base: usize, count: usize, from: &[f32]) {
+fn put<T: Copy>(to: &mut [T], n: usize, base: usize, count: usize, from: &[T]) {
     let start = (base * n).min(to.len());
     let end = ((base + count) * n).min(to.len()).min(start + from.len());
     to[start..end].copy_from_slice(&from[..end - start]);
@@ -104,7 +114,30 @@ impl Keep {
             splats.extend_from_slice(&decode_packed_splat_quat(&p));
             splats.extend_from_slice(&decode_packed_splat_rgba(&p, &self.encoding));
         }
-        Read { count: self.count, sh_degree: self.sh_degree, splats }
+        let e = &self.encoding;
+        Read { count: self.count, splats, sh: self.sh, sh_max: [e.sh1_max, e.sh2_max, e.sh3_max] }
+    }
+
+    /// A band's numbers as the integers Spark packs them into (`encode_sh1` to `encode_sh3`), a byte each.
+    fn packed(&self, band: usize, from: &[f32]) -> Vec<u8> {
+        let e = &self.encoding;
+        let (max, (_, most)) = ([e.sh1_max, e.sh2_max, e.sh3_max][band], BANDS[band]);
+        let scale = most / max;
+        from.iter().map(|v| (v * scale).clamp(-most, most).round() as i8 as u8).collect()
+    }
+
+    fn set_band(&mut self, band: usize, base: usize, count: usize, from: &[f32]) {
+        if band < self.sh.len() {
+            let packed = self.packed(band, from);
+            put(&mut self.sh[band], BANDS[band].0, base, count, &packed);
+        }
+    }
+
+    fn set_codes(&mut self, band: usize, base: usize, count: usize, from: &[f32]) {
+        let packed = self.packed(band, from);
+        let (n, to) = (BANDS[band].0, &mut self.codes[band]);
+        to.resize(to.len().max((base + count) * n), 0);
+        put(to, n, base, count, &packed);
     }
 }
 
@@ -112,7 +145,7 @@ impl SplatReceiver for Keep {
     fn init_splats(&mut self, init: &SplatInit) -> anyhow::Result<()> {
         let n = init.num_splats;
         self.count = n;
-        self.sh_degree = init.max_sh_degree;
+        self.sh = BANDS.iter().take(init.max_sh_degree).map(|(each, _)| vec![0; n * each]).collect();
         self.center = vec![0.0; n * 3];
         self.opacity = vec![0.0; n];
         self.rgb = vec![0.0; n * 3];
@@ -147,6 +180,7 @@ impl SplatReceiver for Keep {
         put(&mut self.rgb, 3, base, count, b.rgb);
         put(&mut self.scale, 3, base, count, b.scale);
         put(&mut self.quat, 4, base, count, b.quat);
+        self.set_sh(base, count, b.sh1, b.sh2, b.sh3);
     }
     fn set_center(&mut self, base: usize, count: usize, v: &[f32]) {
         put(&mut self.center, 3, base, count, v);
@@ -168,6 +202,37 @@ impl SplatReceiver for Keep {
     }
     fn set_quat(&mut self, base: usize, count: usize, v: &[f32]) {
         put(&mut self.quat, 4, base, count, v);
+    }
+    fn set_sh(&mut self, base: usize, count: usize, sh1: &[f32], sh2: &[f32], sh3: &[f32]) {
+        for (band, from) in [sh1, sh2, sh3].into_iter().enumerate() {
+            self.set_band(band, base, count, from);
+        }
+    }
+    fn set_sh1(&mut self, base: usize, count: usize, v: &[f32]) {
+        self.set_band(0, base, count, v);
+    }
+    fn set_sh2(&mut self, base: usize, count: usize, v: &[f32]) {
+        self.set_band(1, base, count, v);
+    }
+    fn set_sh3(&mut self, base: usize, count: usize, v: &[f32]) {
+        self.set_band(2, base, count, v);
+    }
+    fn set_sh1_codes(&mut self, base: usize, count: usize, v: &[f32]) {
+        self.set_codes(0, base, count, v);
+    }
+    fn set_sh2_codes(&mut self, base: usize, count: usize, v: &[f32]) {
+        self.set_codes(1, base, count, v);
+    }
+    fn set_sh3_codes(&mut self, base: usize, count: usize, v: &[f32]) {
+        self.set_codes(2, base, count, v);
+    }
+    fn set_sh_labels(&mut self, base: usize, count: usize, labels: &[u32]) {
+        for ((to, codes), (n, _)) in self.sh.iter_mut().zip(&self.codes).zip(BANDS) {
+            for (i, label) in labels.iter().take(count).enumerate() {
+                let label = *label as usize;
+                put(to, n, base + i, 1, &codes[label * n..(label + 1) * n]);
+            }
+        }
     }
 }
 
@@ -427,7 +492,11 @@ pub(super) fn pump(ctx: &mut Ctx<'_>) {
                     if let Some(m) = three.get_mut(mesh) {
                         let mut kept = Map::new();
                         kept.insert("splats".into(), Value::f32s(read.splats));
-                        kept.insert("shDegree".into(), Value::Num(read.sh_degree as f64));
+                        if !read.sh.is_empty() {
+                            let max = read.sh_max.map(|v| Value::Num(f64::from(v)));
+                            kept.insert("sh".into(), Value::array(read.sh.into_iter().map(Value::bytes).collect()));
+                            kept.insert("shMax".into(), Value::array(max.to_vec()));
+                        }
                         m.set("buffers", Value::object(kept));
                     }
                     three.splat_show(&mut st, mesh);
@@ -464,6 +533,58 @@ mod tests {
         assert_eq!(splat_format_of("a/b.sog#frag"), Some("sog"));
         assert_eq!(splat_format_of("noext"), None);
         assert_eq!(splat_format_of("x.png"), None);
+    }
+
+    /// A training run's PLY of two splats with every degree: the numbers Spark's packing keeps.
+    #[test]
+    fn a_file_s_view_dependent_colours_are_kept_as_spark_packs_them() {
+        use spark_lib::splat_encode::{
+            decode_sh1_internal_words, decode_sh2_internal_words, decode_sh3_internal_words, encode_sh1, encode_sh2,
+            encode_sh3, get_decode_sh1_scale, get_decode_sh2_scale, get_decode_sh3_scale,
+        };
+        let rest: Vec<String> = (0..45).map(|i| format!("f_rest_{i}")).collect();
+        let names = ["x", "y", "z", "f_dc_0", "f_dc_1", "f_dc_2"].into_iter().chain(rest.iter().map(String::as_str));
+        let names = names.chain(["opacity", "scale_0", "scale_1", "scale_2", "rot_0", "rot_1", "rot_2", "rot_3"]);
+        let mut file = String::from("ply\nformat binary_little_endian 1.0\nelement vertex 2\n");
+        for name in names {
+            file += &format!("property float {name}\n");
+        }
+        let mut file = (file + "end_header\n").into_bytes();
+        // A term's red, green and blue are fifteen apart in the file, and together here.
+        let term = |splat: usize, i: usize| ((splat * 45 + i) as f32 * 0.7).sin() * 1.2;
+        for splat in 0..2 {
+            let own = (0..45).map(|i| term(splat, i));
+            let head = [splat as f32, 0.0, 0.0, 0.1, 0.2, 0.3];
+            for v in head.into_iter().chain(own).chain([2.0, -3.0, -3.0, -3.0, 1.0, 0.0, 0.0, 0.0]) {
+                file.extend_from_slice(&v.to_le_bytes());
+            }
+        }
+        let read = decode(&file, Some("scan.ply"), None).expect("a PLY");
+        assert_eq!((read.count, read.sh.len(), read.sh_max), (2, 3, [1.0; 3]));
+        let whole = |band: usize, splat: usize| -> Vec<f32> {
+            let (n, most) = BANDS[band];
+            read.sh[band][splat * n..(splat + 1) * n].iter().map(|b| f32::from(*b as i8) / most).collect()
+        };
+        for splat in 0..2 {
+            let given: Vec<f32> = (0..45).map(|i| term(splat, i % 3 * 15 + i / 3)).collect();
+            let sh1 = decode_sh1_internal_words(encode_sh1(&given[..9], 1.0), get_decode_sh1_scale(1.0));
+            let sh2 = decode_sh2_internal_words(encode_sh2(&given[9..24], 1.0), get_decode_sh2_scale(1.0));
+            let sh3 = decode_sh3_internal_words(encode_sh3(&given[24..], 1.0), get_decode_sh3_scale(1.0));
+            assert_eq!(whole(0, splat), sh1);
+            assert_eq!(whole(1, splat), sh2);
+            assert_eq!(whole(2, splat), sh3);
+        }
+    }
+
+    /// A RAD file's splats pick their harmonics from a table by number.
+    #[test]
+    fn harmonics_are_picked_from_a_file_s_table() {
+        let mut keep = Keep { sh: vec![vec![0; 18]], ..Keep::default() };
+        let table: Vec<f32> = (0..27).map(|i| i as f32 / 27.0).collect();
+        keep.set_sh1_codes(0, 3, &table);
+        keep.set_sh_labels(0, 2, &[2, 0]);
+        let packed = keep.packed(0, &table);
+        assert_eq!(keep.sh[0], [&packed[18..27], &packed[0..9]].concat());
     }
 
     #[test]

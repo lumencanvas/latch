@@ -7,12 +7,11 @@
 //!
 //! three.c draws r187's node renderer's programs and the app the classic WebGLRenderer's, so a
 //! case is held to what those two differ by (§2): within 1 a channel wherever they agree, and a
-//! measured share of pixels past that where they don't. Measured 2026-12-19 (Apple M-series,
-//! Metal): the edges, where Chrome's and Metal's 4x MSAA cover a pixel differently (0.4 to 0.8%
-//! of the frame past 1, mean difference 0.07 to 0.24 levels), PCF shadow edges, and translucent
-//! surfaces: the node renderer blends in linear light before its output pass encodes sRGB, the
-//! classic one blends the encoded colours (`clear`'s box behind a half-transparent plane, 9% of
-//! the frame, up to 19 levels on a channel). Native follows the node renderer there.
+//! measured share of pixels past that where they don't. Measured 2026-12-28 (Apple M-series,
+//! Metal): the edges, where Chrome's and Metal's 4x MSAA cover a pixel differently (0.2 to 0.6%
+//! of the frame past 1, mean difference 0.04 to 0.13 levels), and PCF shadow edges. Colours blend
+//! as WebGL's do, encoded (three.c's `t3_renderer_set_encoded_blending`); mixed as linear light,
+//! as the node renderer does, `splats` was off in a third of the frame, by 9 levels on average.
 //! Environment 3D's sky: native draws it into an equirect that three.c's PMREM resamples, where
 //! the app renders the cube's faces directly (3% of the frame past 1, 0.7% past 8).
 //! `LATCH_PIXELS3D_OUT` writes native's pictures; `LATCH_PIXELS3D_CASE` runs one case.
@@ -37,89 +36,91 @@ struct Held {
 
 /// Each a little above what was measured (in the module's doc).
 const CASES: &[(&str, Held)] = &[
-    ("default-lights", Held { past1: 5.0, past8: 4.0 }),
-    ("torus", Held { past1: 8.5, past8: 6.0 }),
-    ("shadows", Held { past1: 10.0, past8: 6.5 }),
-    ("group", Held { past1: 9.5, past8: 6.5 }),
-    ("aces", Held { past1: 9.0, past8: 6.0 }),
-    ("room", Held { past1: 9.0, past8: 3.5 }),
-    ("sky", Held { past1: 38.0, past8: 8.0 }),
-    ("effects", Held { past1: 14.0, past8: 0.5 }),
-    ("glow", Held { past1: 12.5, past8: 10.5 }),
-    // Every line where Chrome's is, at its colour (159 at its centre in both), but WebGL's lines (ANGLE) and wgpu's
-    // (Metal) cover a multisampled pixel differently (85/159/85 across a line against 116/140/84), and the grid is
-    // mostly line edges.
+    ("default-lights", Held { past1: 3.0, past8: 2.0 }),
+    ("torus", Held { past1: 5.5, past8: 4.0 }),
+    ("shadows", Held { past1: 6.5, past8: 4.5 }),
+    ("group", Held { past1: 5.0, past8: 4.0 }),
+    ("aces", Held { past1: 6.0, past8: 4.5 }),
+    ("agx", Held { past1: 5.5, past8: 4.0 }),
+    ("neutral", Held { past1: 5.5, past8: 4.0 }),
+    ("room", Held { past1: 8.0, past8: 3.5 }),
+    ("sky", Held { past1: 37.0, past8: 7.0 }),
+    ("effects", Held { past1: 15.0, past8: 0.5 }),
+    ("glow", Held { past1: 7.5, past8: 7.0 }),
     // Inside, every texel as Chrome samples it; the plane's edges lie on pixel boundaries, where the two MSAAs split
     // a pixel differently (all of it past 8 is the plane's and the box's outlines).
-    ("maps", Held { past1: 22.5, past8: 15.5 }),
+    ("maps", Held { past1: 7.0, past8: 7.0 }),
     // Lifted as the app lifts it (the latch-three `heightfield` extension: r187's displacement and bump code), the
     // differences on the outline. As a wireframe (`heightwire`, no bump: r187 leaves it out of a wireframe, WebGL
     // doesn't), each row's brightest line pixel as Chrome's, the rest the lines' coverage as in `wireframe`.
-    ("heightfield", Held { past1: 9.5, past8: 7.5 }),
-    ("heightfield-wire", Held { past1: 225.0, past8: 200.0 }),
-    // Spark Fountain's sparks (three.quarks' SpriteBatch): the same particles in the same places;
-    // additive sprites blend in linear light here and encoded in WebGL (N9 §2), so each is a
-    // little brighter and its soft edge a little wider.
-    // Splat Galaxy's galaxy (Spark's splat shaders as the `splat` extension): every splat where
-    // Chrome's is, in its order; the faint ones sum brighter, as translucent surfaces blend in
-    // linear light here and encoded in WebGL (N9 §2), so a quarter of the pixels differ, mean 9.
+    ("heightfield", Held { past1: 4.5, past8: 3.5 }),
+    ("heightfield-wire", Held { past1: 110.0, past8: 110.0 }),
     // Environment 3D's HDRI (a small RGBE sky with a bright sun, read by the HDRLoader port):
     // light and background match; the differences are the spheres' outlines.
-    ("hdri", Held { past1: 10.0, past8: 4.5 }),
+    ("hdri", Held { past1: 8.5, past8: 4.5 }),
     // Points 3D's look (PointsMaterial, its dot; attenuated and added, fixed and blended, under a
-    // pixel): every point where and as large as Chrome's; translucent edges brighter (N9 §2).
-    // The dot is an sRGB CanvasTexture, mipmapped and its levels averaged in linear light, and read
-    // through an sRGB view, as WebGL 2 does (76.45‰ / 71.93‰; 73.46‰ / 63.63‰ with no mips and no
-    // decode, the blend difference dominating).
-    ("points", Held { past1: 80.0, past8: 75.0 }),
+    // pixel): every point where and as large as Chrome's. The dot is an sRGB CanvasTexture,
+    // mipmapped and its levels averaged in linear light, and read through an sRGB view, as WebGL 2
+    // does.
+    ("points", Held { past1: 11.0, past8: 5.0 }),
     // Depth to 3D's point cloud (its node's point shader): the picture-coloured sheet as Chrome's;
     // the scattered one differs, because its hash (fract(sin(x) * 43758.5453) at x near 10^5)
     // follows the GPU's sin, which Chrome's GPU gets wrong by up to 0.025 there (measured), so its
     // scatter is that GPU's own and no emulation reproduces it.
     // A fine checker shown small (a floor into the distance, a small card): drawn from the map's
     // mips as WebGL's are (182.85‰ past 1 without them).
-    ("mipmaps", Held { past1: 7.0, past8: 6.5 }),
+    ("mipmaps", Held { past1: 2.5, past8: 2.5 }),
     // Maps wrapping mirrored or each axis its own way, smooth and nearest: the panels' edges alone
     // differ (none of these was drawn while three.c's programs took one wrapping for both axes).
-    ("wraps", Held { past1: 19.0, past8: 19.0 }),
+    ("wraps", Held { past1: 0.5, past8: 0.5 }),
     // A glTF's maps (3D Model's textures: a decoded bitmap, `flipY` off): an sRGB map moved and
     // scaled, one turned by glTF's matrix, metal-roughness, occlusion and an emissive map on the
     // second UVs, as Chrome's (426.95‰ past 8 before sRGB maps were read through sRGB views).
-    ("gltfMaps", Held { past1: 13.0, past8: 11.0 }),
+    ("gltfMaps", Held { past1: 3.5, past8: 2.5 }),
     // A rigged glTF's meshes (3D Model, Avatar): two posts on one bent skeleton, one swollen by a morph target, each
     // casting its bent shadow (no shadow, 70.62‰ past 8, before three.c's casters took both at once).
-    ("skinned", Held { past1: 20.5, past8: 7.5 }),
+    ("skinned", Held { past1: 15.5, past8: 5.5 }),
     // A script's canvas behind the scene (upside down, 866.55‰, before its rows were read bottom
     // first), and a plain light made before a casting one: the box's outline alone.
-    ("picture-background", Held { past1: 4.5, past8: 4.0 }),
-    ("plain-then-casting", Held { past1: 9.0, past8: 6.5 }),
+    ("picture-background", Held { past1: 3.0, past8: 2.0 }),
+    ("plain-then-casting", Held { past1: 6.0, past8: 5.0 }),
     // A VRM's toon materials (three-vrm's MToon shader as the `mtoon` extension) under four kinds of lamp, with every
     // map: the differences are outlines and shadow edges alone.
-    ("toon", Held { past1: 28.5, past8: 11.0 }),
-    // Their outlines, thin dark lines whose edges two MSAAs cover differently (linear light here, encoded in WebGL),
+    ("toon", Held { past1: 25.5, past8: 6.5 }),
+    // Their outlines, thin dark lines whose edges two MSAAs cover differently,
     // round surfaces speckled by the shadow map in both (an outline casts with its front faces): the same speckle.
-    ("toon-outlines", Held { past1: 220.0, past8: 42.5 }),
-    ("depthPoints", Held { past1: 18.0, past8: 17.0 }),
-    ("splats", Held { past1: 320.0, past8: 260.0 }),
-    ("particles", Held { past1: 17.5, past8: 16.5 }),
-    ("wireframe", Held { past1: 260.0, past8: 225.0 }),
+    ("toon-outlines", Held { past1: 214.0, past8: 27.0 }),
+    ("depthPoints", Held { past1: 10.0, past8: 10.0 }),
+    // Splat Galaxy's galaxy (Spark's splat shaders as the `splat` extension): every splat where Chrome's is, in its
+    // order, no pixel more than five levels off.
+    ("splats", Held { past1: 51.0, past8: 0.5 }),
+    // A scan with every degree of spherical harmonics: each splat its colour seen from here.
+    ("shinySplats", Held { past1: 155.5, past8: 4.0 }),
+    // Spark Fountain's sparks (three.quarks' SpriteBatch): the same particles in the same places.
+    ("particles", Held { past1: 2.0, past8: 1.0 }),
+    // Every line where Chrome's is, at its colour, but WebGL's lines (ANGLE) and wgpu's (Metal) cover a multisampled
+    // pixel differently, and the grid is mostly line edges.
+    ("wireframe", Held { past1: 133.0, past8: 131.5 }),
     // A glTF's finishes (clear coat, sheen, iridescence, anisotropy, specular, rough diffuse, a stronger glow) and its
     // glass: the outlines, a few speckles on the brushed metal, and the stripes' edges bent through the clear ball.
-    ("finishes", Held { past1: 30.0, past8: 18.0 }),
-    ("glass", Held { past1: 28.5, past8: 13.5 }),
+    ("finishes", Held { past1: 25.0, past8: 12.5 }),
+    ("glass", Held { past1: 20.5, past8: 5.5 }),
+    // Glass with nothing behind part of it (half-transparent white shows through, as in WebGL), and a translucent pane
+    // before it, tone mapped: outlines.
+    ("glassClear", Held { past1: 14.0, past8: 8.0 }),
     // Its lights, each aimed along its own -Z by a target that is its child, one under a turned node: outlines alone.
-    ("gltfLights", Held { past1: 7.0, past8: 6.5 }),
+    ("gltfLights", Held { past1: 3.5, past8: 3.0 }),
     // Models from three.js's OBJ, FBX and USD loaders: outlines and lines; on the FBX's bumpy side, most pixels two
-    // levels off (a bump map's slopes are differences between neighbouring pixels); on the stage, a translucent strip
-    // brighter (N9 §2).
-    ("objModel", Held { past1: 7.5, past8: 7.5 }),
-    ("fbxModel", Held { past1: 95.0, past8: 7.0 }),
-    ("usdModel", Held { past1: 21.0, past8: 7.5 }),
+    // levels off (a bump map's slopes are differences between neighbouring pixels); on the stage,
+    // outlines.
+    ("objModel", Held { past1: 4.5, past8: 4.5 }),
+    ("fbxModel", Held { past1: 96.0, past8: 4.5 }),
+    ("usdModel", Held { past1: 20.5, past8: 3.0 }),
     // Transparent double-sided materials in two passes and in one, a normal map seen from behind, and a bump map:
     // outlines, and the faces' edges where they cross.
-    ("twoSided", Held { past1: 35.0, past8: 17.0 }),
+    ("twoSided", Held { past1: 23.5, past8: 13.5 }),
     // Light maps, and toon steps from a gradient map: outlines.
-    ("bakedAndToon", Held { past1: 22.0, past8: 17.5 }),
+    ("bakedAndToon", Held { past1: 14.0, past8: 9.5 }),
     // Render 3D's ambient occlusion: the speckle along the corners is the denoise's noise, random each time in
     // three.js (two runs of the app differ by as much: 100.46‰ past 1, 8.85‰ past 8, mean 0.53). Through a flat
     // camera, then depth of field, which blurs it.
@@ -128,7 +129,7 @@ const CASES: &[(&str, Held)] = &[
     // Its depth's picture: no pixel more than a level apart.
     ("depth", Held { past1: 0.5, past8: 0.1 }),
     ("depthFlat", Held { past1: 0.5, past8: 0.1 }),
-    ("clear", Held { past1: 120.0, past8: 100.0 }),
+    ("clear", Held { past1: 2.0, past8: 2.0 }),
 ];
 
 /// Render 3D's effects as `readPostFx` reads the case's controls (`fx`), numbers as given.

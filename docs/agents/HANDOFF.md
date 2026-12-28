@@ -6,7 +6,24 @@ and what's open. The dated audits are beside this file; the ones from before Dec
 
 ---
 
-## 2026-12-28 (latest): cameras and microphones (branch `rust-rework`)
+## 2026-12-28 (latest): splats' colours and WebGL's blending (branch `rust-rework`)
+
+- **Splats' view-dependent colours are drawn natively** (spherical harmonics, every degree). `latch-net`'s readers keep
+  the bands packed as Spark packs them; `gpu3d/splats.rs` (everything about drawing splats, out of `quads.rs`) adds them
+  to each splat's colour before it's drawn, rounded where Spark rounds. Nothing is written again while the splats, the
+  camera and the node's settings are the same, and a big scan is written on several threads.
+- **The native player blends as the app does.** three.c mixed linear light and encoded it in a last pass, as three's node
+  renderer does; the app's WebGL renderer mixes encoded colours, so glows, glass, points and splats came out brighter
+  natively, and multisampled edges differed. The fork has `t3_renderer_set_encoded_blending`: each program tone maps and
+  encodes its own colour into the output texture, and what glass lets through is drawn first, as light. LATCH turns it
+  on (`gpu3d/mod.rs`). Post effects still draw linear light into a target, as the app's do.
+- **Checked against Chrome:** 43 cases, five of them new or redrawn (`shinySplats`, `agx`, `neutral`, `glassClear`,
+  `splats`). The galaxy went from 253‰ of its pixels past 8 levels to none, `points` from 72‰ to 4‰, `clear` from 92‰
+  to 1‰. What's left is outlines and lines, where two GPUs' multisampling differ. The limits in `pixels3d.rs` are
+  tightened to match.
+- **Not checked:** a real training run's scan, and how fast a scan of a million splats draws.
+
+## 2026-12-28 (earlier): cameras and microphones (branch `rust-rework`)
 
 - **Audio Input had three faults in both engines** (`main` still has them): Source was never read, nothing closed the
   microphone (it stayed open after Stop), and Beat was declared and never sent. **Webcam** ignored Device in the same way
@@ -35,7 +52,7 @@ and what's open. The dated audits are beside this file; the ones from before Dec
   **Not checked:** a real microphone or camera natively since the change (macOS hasn't given this terminal either), and
   a real camera on Linux or Windows.
 
-## 2026-12-28 (earlier): Render 3D's depth and ambient occlusion (branch `rust-rework`)
+## 2026-12-28 (earlier still): Render 3D's depth and ambient occlusion (branch `rust-rework`)
 
 - **Include Depth blanked both of Render 3D's outputs in the app**, on either engine: it handed out raw textures of the
   3D renderer's WebGL context, which no other renderer in LATCH can read (`main` still has this). The picture is now the

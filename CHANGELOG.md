@@ -27,6 +27,9 @@
   Actions had no moods to offer.
 - **Render 3D's Depth output works.** Turning on Include Depth blanked both of its outputs. Depth is a picture now, white
   at the camera and black at the new **Depth Range**, that any node can take.
+- **See-through things look the same natively as in the app**: glass, glows, particles, points, splats and smooth edges.
+  They came out brighter in the native player where they overlapped.
+- **Splats shine natively as they do in the app.** A scan's colours that change as you move around it are drawn.
 - **Ambient Occlusion is drawn natively**, and Depth too.
 - **Depth of Field focuses where you set it through an orthographic camera.** It took the distance for a perspective one's.
 - **Audio Input hears the microphone you pick.** Source did nothing: every node had the system's own. Two nodes can

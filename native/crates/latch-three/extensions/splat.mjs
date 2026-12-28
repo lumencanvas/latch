@@ -11,7 +11,7 @@
 // splat first: the same numbers but for f16 rounding of the transformed centre.
 //
 // Spark writes its colour with no colour-space step (encodeLinear is false for an sRGB canvas),
-// so the canvas holds the numbers as they are; r187's output pass encodes sRGB, so the colour is
+// so the canvas holds the numbers as they are; three.c encodes every colour as sRGB, so this one is
 // decoded here first. Spark blends premultiplied (ONE, ONE_MINUS_SRC_ALPHA); three.c's normal
 // blending of the straight colour gives the same.
 //

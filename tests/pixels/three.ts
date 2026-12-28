@@ -209,8 +209,64 @@ const material = (o: Mat) => r().createMaterial(o)
 
 /** three.quarks, loaded by `run` for the particle case. */
 let Q: typeof import('three.quarks') | null = null
-/** Spark, and the galaxy sample read by it, loaded by `run` for the splat case. */
-let SPARK: { lib: typeof import('@sparkjsdev/spark'); galaxy: import('@sparkjsdev/spark').SplatMesh } | null = null
+type SplatMesh = import('@sparkjsdev/spark').SplatMesh
+/** Spark, the galaxy sample and `shinySplats` read by it, loaded by `run` for the splat cases. */
+let SPARK: { lib: typeof import('@sparkjsdev/spark'); galaxy: SplatMesh; shiny: SplatMesh } | null = null
+
+/**
+ * A training run's PLY with every degree of spherical harmonics: a ball of 800 splats, each a flat disc facing out,
+ * its colour changing with where it is seen from.
+ */
+function shinySplats(): Uint8Array {
+  const rest = Array.from({ length: 45 }, (_, i) => `f_rest_${i}`)
+  const names = ['x', 'y', 'z', 'f_dc_0', 'f_dc_1', 'f_dc_2', ...rest, 'opacity', 'scale_0', 'scale_1', 'scale_2', 'rot_0', 'rot_1', 'rot_2', 'rot_3']
+  const count = 800
+  const head = `ply\nformat binary_little_endian 1.0\nelement vertex ${count}\n${names.map((n) => `property float ${n}\n`).join('')}end_header\n`
+  const values = new Float32Array(count * names.length)
+  const out = new THREE.Vector3()
+  const turn = new THREE.Quaternion()
+  for (let i = 0; i < count; i++) {
+    const y = 1 - (2 * (i + 0.5)) / count
+    const around = i * Math.PI * (3 - Math.sqrt(5))
+    out.set(Math.cos(around) * Math.sqrt(1 - y * y), y, Math.sin(around) * Math.sqrt(1 - y * y))
+    turn.setFromUnitVectors(new THREE.Vector3(0, 0, 1), out)
+    const sh = rest.map((_, k) => Math.sin(k * 1.7 + out.x * 3 + out.y * 2) * (k % 15 < 3 ? 0.5 : k % 15 < 8 ? 0.35 : 0.25))
+    values.set([out.x, out.y, out.z, out.x * 0.8, out.y * 0.8, out.z * 0.8, ...sh, 3, -2.6, -2.6, -5, turn.w, turn.x, turn.y, turn.z], i * names.length)
+  }
+  const start = new TextEncoder().encode(head)
+  const file = new Uint8Array(start.length + values.byteLength)
+  file.set(start)
+  file.set(new Uint8Array(values.buffer), start.length)
+  return file
+}
+
+/** A splat object's spherical harmonics as the native store keeps them (`buffers.sh`, a signed byte a number, and
+ * `buffers.shMax`), unpacked from the words Spark's shader reads: 7, 8 and 6 bits a number. */
+function harmonics(m: SplatMesh): Record<string, unknown> {
+  const { extra, splatEncoding: e } = m.packedSplats!
+  const words = [extra.sh1, extra.sh2, extra.sh3] as (Uint32Array | undefined)[]
+  const bands = [[2, 9, 7], [4, 15, 8], [4, 21, 6]].flatMap(([each, n, bits], band) => {
+    const from = words[band]
+    if (!from) return []
+    const bytes: number[] = []
+    for (let i = 0; i < m.packedSplats!.numSplats; i++) {
+      const all = Array.from(from.subarray(i * each, (i + 1) * each)).reduceRight((sum, w) => (sum << 32n) | BigInt(w), 0n)
+      for (let k = 0; k < n; k++) bytes.push(Number(BigInt.asUintN(8, BigInt.asIntN(bits, all >> BigInt(k * bits)))))
+    }
+    return [{ $bytes: bytes }]
+  })
+  return bands.length ? { sh: bands, shMax: [e?.sh1Max ?? 1, e?.sh2Max ?? 1, e?.sh3Max ?? 1] } : {}
+}
+
+/** `mesh` drawn by Spark's SparkRenderer (its defaults, as the app makes it), its splats sorted once the draws settle. */
+function splatScene(lib: typeof import('@sparkjsdev/spark'), mesh: SplatMesh, at: THREE.Camera): Case {
+  const scene = scene3d('#05050a', false)
+  scene.add(mesh)
+  const spark = new lib.SparkRenderer({ renderer: r().getRenderer() })
+  spark.name = 'spark-renderer'
+  scene.add(spark)
+  return { scene, camera: at, settle: true }
+}
 
 const CASES: Record<string, () => Case> = {
   // Scene 3D's own lights, a standard box: the plainest flow.
@@ -263,6 +319,9 @@ const CASES: Record<string, () => Case> = {
     ;(c.scene.background as THREE.Color).set('#000000')
     return { ...c, toneMapping: THREE.ACESFilmicToneMapping, exposure: 1.3 }
   },
+  // Render 3D's other two tone mappings, over a coloured background, which WebGL doesn't tone map.
+  agx: () => ({ ...CASES.torus(), toneMapping: THREE.AgXToneMapping, exposure: 1.6 }),
+  neutral: () => ({ ...CASES.torus(), toneMapping: THREE.NeutralToneMapping, exposure: 1.6 }),
   // Environment 3D's room (three's RoomEnvironment through the PMREM), its blurred background, a
   // mirror-like ball and a rough one.
   room: () => {
@@ -547,6 +606,17 @@ const CASES: Record<string, () => Case> = {
     scene.add(new THREE.AmbientLight(0xffffff, 1), r().createDirectionalLight(0xffffff, 1.5, [2, 3, 4], false))
     return { scene, camera: camera([0, 0, 3.2]) }
   },
+  // Glass where nothing is drawn behind part of it, seen from both its sides, with a translucent pane before it, tone
+  // mapped: what it lets through is drawn on its own first, as light, and the pane blends over the encoded picture.
+  glassClear: () => {
+    const scene = scene3d(null, false)
+    scene.add(mesh(new THREE.BoxGeometry(0.8, 3, 0.1), material({ type: 'standard', color: 0xd04030, roughness: 1 }), [-0.7, 0, -1]))
+    const glass = new THREE.MeshPhysicalMaterial({ roughness: 0.1, transmission: 1, thickness: 0.4, ior: 1.4, side: THREE.DoubleSide })
+    scene.add(mesh(new THREE.SphereGeometry(0.7, 48, 32), glass))
+    const pane = material({ type: 'basic', color: 0x40a0ff, opacity: 0.4, transparent: true })
+    scene.add(mesh(new THREE.PlaneGeometry(0.8, 2.4), pane, [0.5, 0, 1]))
+    return { scene, camera: camera([0, 0, 3.2]), toneMapping: THREE.ACESFilmicToneMapping, exposure: 1.2 }
+  },
   // A glTF's lights: a sun and a spot, each shining along its own -Z (its target a child of its own), turned by the
   // node that has it; and a bare lamp.
   gltfLights: () => {
@@ -715,17 +785,20 @@ const CASES: Record<string, () => Case> = {
     for (let i = 0; i < 60; i++) batch.update(1 / 60)
     return { scene, camera: camera([0, 1.5, 5], [0, 1.2, 0]) }
   },
-  // Gaussian Splat as Splat Galaxy sets it: the galaxy sample, turned 25° about x, drawn by Spark's
-  // SparkRenderer (its defaults, as the app makes it); its splats sorted once the draws settle.
+  // Gaussian Splat as Splat Galaxy sets it: the galaxy sample, turned 25° about x.
   splats: () => {
     const { lib, galaxy } = SPARK!
-    const scene = scene3d('#05050a', false)
     galaxy.rotation.set((25 * Math.PI) / 180, 0.4, 0)
-    scene.add(galaxy)
-    const spark = new lib.SparkRenderer({ renderer: r().getRenderer() })
-    spark.name = 'spark-renderer'
-    scene.add(spark)
-    return { scene, camera: camera([0, 0.4, 2.6], [0, 0, 0]), settle: true }
+    return splatScene(lib, galaxy, camera([0, 0.4, 2.6], [0, 0, 0]))
+  },
+  // A scan whose colours change with where they are seen from, turned, scaled, tinted and moved.
+  shinySplats: () => {
+    const { lib, shiny } = SPARK!
+    shiny.rotation.set(Math.PI, 0.6, 0.2)
+    shiny.scale.setScalar(0.8)
+    shiny.position.set(0.2, 0.1, 0)
+    shiny.recolor.set(1, 0.9, 0.8)
+    return splatScene(lib, shiny, camera([1.2, 0.8, 2.4], [0, 0, 0]))
   },
   // Environment 3D's HDRI: a small sky (blue overhead, a warm horizon, a sun many times brighter
   // than white) as light and background, on a mirror-like ball and a rough one.
@@ -1077,11 +1150,12 @@ export async function run(url = 'http://127.0.0.1:5298', only?: string[]): Promi
     if (only && !only.includes(name)) continue
     if (name === 'particles') Q ??= await import('three.quarks')
     if (name.endsWith('Model')) MODELS ??= await loadModels()
-    if (name === 'splats' && !SPARK) {
+    if (/splats$/i.test(name) && !SPARK) {
       const lib = await import('@sparkjsdev/spark')
       const galaxy = new lib.SplatMesh({ url: '/samples/galaxy.spz' })
-      await galaxy.initialized
-      SPARK = { lib, galaxy }
+      const shiny = new lib.SplatMesh({ fileBytes: shinySplats(), fileName: 'shiny.ply' })
+      await Promise.all([galaxy.initialized, shiny.initialized])
+      SPARK = { lib, galaxy, shiny }
     }
     const c = make()
     if (c.settle) {
@@ -1123,14 +1197,14 @@ export async function run(url = 'http://127.0.0.1:5298', only?: string[]): Promi
     if (spark) c.scene.remove(spark)
     const ids = new ThreeIds()
     const scene = describeThree(c.scene, ids, enc)
-    // A splat object's splats, kept whole as the native store keeps them (`buffers.splats`).
-    const splatData: number[][] = []
+    // A splat object's splats, kept whole as the native store keeps them (`buffers`).
+    const splatData: Record<string, unknown>[] = []
     c.scene.traverse((o) => {
       const m = o as THREE.Object3D & { forEachSplat?: (f: (i: number, c: THREE.Vector3, s: THREE.Vector3, q: THREE.Quaternion, a: number, col: THREE.Color) => void) => void; numSplats?: number }
       if (typeof m.numSplats !== 'number' || !m.forEachSplat) return
       const out: number[] = []
       m.forEachSplat((_i, ce, sc, q, a, col) => out.push(ce.x, ce.y, ce.z, sc.x, sc.y, sc.z, q.x, q.y, q.z, q.w, col.r, col.g, col.b, a))
-      splatData.push(out)
+      splatData.push({ splats: out, ...harmonics(o as SplatMesh) })
     })
     // A native host draws the copies, so their matrices and colours are written out whole (the
     // vector files hash long arrays): the scene's instanced meshes in order, as the walk meets them.
@@ -1150,7 +1224,7 @@ export async function run(url = 'http://127.0.0.1:5298', only?: string[]): Promi
         if (c.picture && o.kind === 'CanvasTexture') o.image = { $handle: `texture#px-${name}` }
         // A Texture of the picture stands for a glTF's decoded bitmap, or, flipped, for another model's `<img>`.
         if (c.picture && o.kind === 'Texture') o.image = { $handle: o.flipY ? 'image#1' : 'bitmap#1' }
-        if (o.splats && typeof o.splats === 'object' && !Array.isArray(o.splats)) o.buffers = { splats: splatData.shift(), shDegree: 0 }
+        if (o.splats && typeof o.splats === 'object' && !Array.isArray(o.splats)) o.buffers = splatData.shift()
         if ('instanceMatrix' in o) {
           const m = copies.shift()!
           o.instanceMatrix = Array.from(m.instanceMatrix.array)

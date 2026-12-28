@@ -8,7 +8,7 @@
 //           count 1), its alpha the colour's (r187 multiplies a colour node's alpha by the
 //           material's opacity, 1).
 // quarks' fragment shader writes its colour without three's colour-space step, so the canvas
-// holds the linear numbers as they are; r187's output pass encodes sRGB, so the colour is decoded
+// holds the linear numbers as they are; three.c encodes every colour as sRGB, so it is decoded
 // here first and comes out as the same bytes.
 //
 // Filled at run time by the host's hook: `sprite` (the module's sprite).

@@ -2,10 +2,12 @@
 //! store ([`Three`]) mirrored into three.c objects (`latch-three`) and drawn by three.c's WebGPU
 //! renderer on the shader renderer's own device. three.c draws three.js r187's node renderer's
 //! programs; the app draws with the classic WebGLRenderer, and the two agree within 1 a channel
-//! except where §2 of the plan says (PCF shadow edges, a tone-mapped clear colour, translucent
-//! blending), which `tests/pixels3d.rs` measures against the app's own pictures. Sized points,
-//! which r187's node renderer draws a pixel wide, are drawn as WebGL draws them (the `points`
-//! extension on an instanced quad).
+//! except where §2 of the plan says (PCF shadow edges, multisampled outlines), which
+//! `tests/pixels3d.rs` measures against the app's own pictures. Sized points, which r187's node
+//! renderer draws a pixel wide, are drawn as WebGL draws them (the `points` extension on an
+//! instanced quad), and colours are mixed as WebGL mixes them: each program tone maps and encodes
+//! its own (`t3_renderer_set_encoded_blending`), except into a target of ours (post effects, whose
+//! passes read linear light, as the app's do).
 //!
 //! The mirror: a three.c object for each store item reached, made on first sight and written
 //! whole on every draw (transform, visibility, shadows, a light's or a camera's numbers, every
@@ -31,8 +33,7 @@
 //! A VRM's toon materials and their outlines are the `mtoon` extension's ([`mtoon`]). A mesh with
 //! several materials draws each of its geometry's groups in the one it names, as three.js does.
 //! Not drawn yet, each said once: a material three.c has no program for (other
-//! `ShaderMaterial`s), textures not from a wire, env and specular maps, smoothed gradient maps, and a
-//! splat's spherical harmonics.
+//! `ShaderMaterial`s), textures not from a wire, env and specular maps, and smoothed gradient maps.
 
 mod geometry;
 mod materials;
@@ -41,6 +42,7 @@ mod passes;
 mod points;
 mod quads;
 mod scene;
+mod splats;
 mod textures;
 mod values;
 
@@ -57,8 +59,9 @@ use points::{
     DOT_STOPS, DepthPointsByMaterial, POINTS_LAYOUT, PointsDraw, fill_depth_points, fill_sprite, is_depth_points,
     points_of, radial_sprite,
 };
-use quads::{BATCH_LAYOUT, BATCH_STRIDE, SPLAT_FLOATS, SPLAT_LAYOUT, SplatDraw, fill_render_size};
+use quads::{BATCH_LAYOUT, BATCH_STRIDE};
 use scene::{write_camera, write_light};
+use splats::{SplatDraw, fill_render_size};
 use std::collections::{HashMap, HashSet};
 use std::ffi::c_void;
 use std::sync::Mutex;
@@ -308,6 +311,8 @@ impl Host {
             t3_renderer_set_shadow_map(r, true, T3_PCF_SHADOW_MAP);
             t3_renderer_set_output_color_space(r, T3_SRGB_COLOR_SPACE);
             t3_renderer_set_clear_color(r, 0x000000, 0.0);
+            // Colours tone mapped and encoded by each program and mixed as sRGB, as on the app's canvas.
+            t3_renderer_set_encoded_blending(r, true);
             // LATCH's generator extensions (latch-three/extensions, built by three.c's builder on
             // first use): none declares values, so their hooks fill nothing.
             for name in EXTENSIONS {
@@ -888,75 +893,6 @@ impl Host {
                 a.version = a.version.wrapping_add(1);
             }
             im.count = drawn as i32;
-            (*(im as *mut t3_instanced_mesh as *mut t3_object)).frustum_culled = false;
-        }
-    }
-
-    /// A splat object's splats this frame, in Spark's order (back to front by distance from the
-    /// camera, `sortRadial`), recoloured and faded as its SplatMesh is, rounded as Spark's
-    /// accumulator packs them (8-bit colour, alpha halved into 8 bits), never culled.
-    ///
-    /// # Safety
-    /// `im` is live, made by `splat_made` for this item.
-    unsafe fn write_splats(&mut self, three: &Three, id: u32, item: &Item, im: &mut t3_instanced_mesh) {
-        let Some(draw) = self.splats.get(&id) else { return };
-        let geometry = draw.geometry;
-        let data = match item.get("buffers") {
-            Value::Object(m) => {
-                if m.get("shDegree").and_then(Value::as_num).is_some_and(|d| d > 0.0) {
-                    self.say("a splat's view-dependent colour (spherical harmonics) isn't drawn natively yet".into());
-                }
-                m.get("splats").and_then(floats).unwrap_or_default()
-            }
-            _ => Vec::new(),
-        };
-        let look = item.get("splats");
-        let get = |k: &str| match look {
-            Value::Object(m) => m.get(k).cloned().unwrap_or(Value::Undefined),
-            _ => Value::Undefined,
-        };
-        let opacity = num(&get("opacity"), 1.0) as f32;
-        let recolor = floats(&get("recolor")).filter(|c| c.len() == 3).unwrap_or_else(|| vec![1.0; 3]);
-        let n = data.len() / SPLAT_FLOATS;
-        let world = three.world_matrix(id);
-        let eye = self.eye;
-        let distance = |s: &[f32]| {
-            let (x, y, z) = (f64::from(s[0]), f64::from(s[1]), f64::from(s[2]));
-            let p = [
-                world[0] * x + world[4] * y + world[8] * z + world[12] - eye[0],
-                world[1] * x + world[5] * y + world[9] * z + world[13] - eye[1],
-                world[2] * x + world[6] * y + world[10] * z + world[14] - eye[2],
-            ];
-            p[0] * p[0] + p[1] * p[1] + p[2] * p[2]
-        };
-        let mut order: Vec<(f64, usize)> =
-            data.chunks_exact(SPLAT_FLOATS).enumerate().map(|(i, s)| (distance(s), i)).collect();
-        order.sort_by(|a, b| b.0.total_cmp(&a.0));
-        let byte = |x: f32| (x.clamp(0.0, 1.0) * 255.0).round() / 255.0;
-        // Safety: as the caller promises; attributes `splat_made` made with the capacity.
-        unsafe {
-            for (name, size, at) in SPLAT_LAYOUT {
-                let a = t3_geometry_get_named_attribute(geometry, name.as_ptr());
-                if a.is_null() {
-                    return;
-                }
-                let a = &mut *a;
-                let out = std::slice::from_raw_parts_mut(a.array as *mut f32, a.count as usize * size);
-                for (slot, (_, i)) in order.iter().enumerate().take(a.count as usize) {
-                    let s = &data[i * SPLAT_FLOATS..(i + 1) * SPLAT_FLOATS];
-                    let o = &mut out[slot * size..(slot + 1) * size];
-                    if name == c"splatRgba" {
-                        for c in 0..3 {
-                            o[c] = byte(s[at + c] * recolor[c]);
-                        }
-                        o[3] = byte(s[at + 3] * opacity / 2.0) * 2.0;
-                    } else {
-                        o.copy_from_slice(&s[at..at + size]);
-                    }
-                }
-                a.version = a.version.wrapping_add(1);
-            }
-            im.count = n.min(draw_capacity(im)) as i32;
             (*(im as *mut t3_instanced_mesh as *mut t3_object)).frustum_culled = false;
         }
     }
