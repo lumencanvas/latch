@@ -36,8 +36,7 @@ function update(id: string, value: unknown): void {
 }
 
 function openInProperties(): void {
-  ui.selectNodes([props.nodeId])
-  ui.setInspectedNode(props.nodeId)
+  ui.inspectNode(props.nodeId)
   ui.openPropertiesPanel()
 }
 </script>

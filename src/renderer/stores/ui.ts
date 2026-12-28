@@ -448,6 +448,12 @@ export const useUIStore = defineStore('ui', {
       this.inspectedNode = nodeId
     },
 
+    /** Select a node, and show its properties. */
+    inspectNode(nodeId: string) {
+      this.selectNodes([nodeId])
+      this.setInspectedNode(nodeId)
+    },
+
     setTheme(theme: Theme) {
       this.theme = theme
       document.documentElement.setAttribute('data-theme', this.effectiveTheme)

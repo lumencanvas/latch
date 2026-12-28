@@ -10,6 +10,7 @@ import { useRuntimeStore } from '@/stores/runtime'
 import { useFlowsStore } from '@/stores/flows'
 import { useUIStore } from '@/stores/ui'
 import { costReport, formatMs, type CostReport } from '@/services/perf/nodeCosts'
+import DebugSection from './DebugSection.vue'
 
 const runtime = useRuntimeStore()
 const flows = useFlowsStore()
@@ -39,21 +40,14 @@ onMounted(() => {
 onUnmounted(() => {
   if (timer) clearInterval(timer)
 })
-
-function select(nodeId: string) {
-  ui.selectNodes([nodeId])
-  ui.setInspectedNode(nodeId)
-}
 </script>
 
 <template>
-  <div
-    class="section perf"
-    aria-label="Performance"
-  >
-    <div class="section-header">
+  <DebugSection title="Performance">
+    <template #icon>
       <Gauge :size="12" />
-      <span class="section-title">Performance</span>
+    </template>
+    <template #actions>
       <label class="on-nodes">
         <input
           type="checkbox"
@@ -62,7 +56,7 @@ function select(nodeId: string) {
         >
         On nodes
       </label>
-    </div>
+    </template>
     <p
       v-if="!report || runtime.status !== 'running'"
       class="perf-empty"
@@ -90,7 +84,7 @@ function select(nodeId: string) {
             type="button"
             class="row"
             :title="`Select ${r.label}`"
-            @click="select(r.nodeId)"
+            @click="ui.inspectNode(r.nodeId)"
           >
             <span class="name">{{ r.label }}</span>
             <span class="bar"><i :style="{ width: `${Math.min(100, r.share * 100)}%` }" /></span>
@@ -102,30 +96,10 @@ function select(nodeId: string) {
         The time in each node's own step; work it hands to a worker or the GPU isn't counted.
       </p>
     </template>
-  </div>
+  </DebugSection>
 </template>
 
 <style scoped>
-.perf {
-  font-size: var(--font-size-xs);
-}
-
-.section-header {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  background: var(--color-neutral-50);
-}
-
-.section-title {
-  flex: 1;
-  font-weight: var(--font-weight-semibold);
-  text-transform: uppercase;
-  letter-spacing: var(--letter-spacing-wide);
-  color: var(--color-neutral-600);
-}
-
 .on-nodes {
   display: flex;
   align-items: center;
