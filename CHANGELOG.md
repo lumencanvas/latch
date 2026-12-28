@@ -63,7 +63,8 @@
 - **Switching tabs no longer loses wires.** It happened between flows whose wires had the same ids,
   as in files written by a language model (`e1`, `e2`): going back to a flow found its wires gone,
   and the change was saved.
-- **A flow file whose wires have no ids opens.** One written by hand, or by an LLM, could freeze the canvas.
+- **A flow file whose wires have no ids opens.** One written by hand or by a language model can leave them
+  out or repeat them, and the canvas froze on the flow that was open before.
 
 ## 1.20.1: More printers, and a way to turn a print over
 
