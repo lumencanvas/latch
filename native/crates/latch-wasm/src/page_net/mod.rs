@@ -70,13 +70,13 @@ use latch_core::gfx::Gfx;
 use latch_core::host::{AgentHost, FileService, MemoryHost, SceneHost, ScriptHost};
 use latch_core::input::{KeyEvent, PointerState};
 use latch_core::net::{
-    AiModel, AudioCategory, BleDevice, BleEvent, BleValue, BleWrite, Camera, CameraAsk, ChatStep, Cloning, CodecState, Coded,
-    Connection, CvAnswer, CvStatus, DeckEvent, DeckInfo, DecodedAudio, DepthMap, DetectAsk, Display, DomError,
-    Emulator, FaceResult, Fetched, FfmpegAnswer, Gamepad, GeoEvent, GestureResult, GpuLlm, HandResult,
-    Lingering, Listener, Live2DDrive, Live2DInfo, Made, Media, Message, MidiEvent, MidiPort, ModelFiles,
-    MotionEvent, MpDetection, Net, PickedFolder, Picture, PictureLoad, PoseResult, Reply, Request, SegmentAsk,
-    SerialEvent, SerialIo, SerialList, SerialOpen, SerialPortInfo, Settled, SharedStore, SocketEvent, SpeechEvent,
-    SpeechOptions, TakeFrame, TakeNow, Ticket, VideoFile, VideoProps, VoiceAsk, VoiceNow,
+    AiModel, AudioCategory, BleDevice, BleEvent, BleValue, BleWrite, Camera, CameraAsk, ChatStep, Cloning, CodecState,
+    Coded, Connection, CvAnswer, CvStatus, DeckEvent, DeckInfo, DecodedAudio, DepthMap, DetectAsk, Display, DomError,
+    Emulator, FaceResult, Fetched, FfmpegAnswer, Gamepad, GeoEvent, GestureResult, GpuLlm, HandResult, Lingering,
+    Listener, Live2DDrive, Live2DInfo, Made, Media, Message, MidiEvent, MidiPort, ModelFiles, MotionEvent, MpDetection,
+    Net, PickedFolder, Picture, PictureLoad, PoseResult, Reply, Request, SegmentAsk, SerialEvent, SerialIo, SerialList,
+    SerialOpen, SerialPortInfo, Settled, SharedStore, SocketEvent, SpeechEvent, SpeechOptions, TakeFrame, TakeNow,
+    Ticket, VideoFile, VideoProps, VoiceAsk, VoiceNow,
 };
 use latch_value::{Map, Value};
 use live2d::Live2dHost;

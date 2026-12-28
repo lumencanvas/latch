@@ -126,13 +126,7 @@ impl Node for TextToSpeech {
             };
             let id = ctx.node_id.to_owned();
             let ask = VoiceAsk {
-                manner: VoiceManner {
-                    engine,
-                    voice: &voice,
-                    language: &language,
-                    mood: &mood,
-                    rate: to_number(&rate),
-                },
+                manner: VoiceManner { engine, voice: &voice, language: &language, mood: &mood, rate: to_number(&rate) },
                 volume: to_number(&volume),
                 stop: stopped,
                 say: (should_speak && !stopped).then_some(text.as_str()),

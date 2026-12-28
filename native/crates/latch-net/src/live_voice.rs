@@ -442,7 +442,12 @@ mod tests {
         host.events.clear();
         let v = voices.0.get_mut("n").unwrap();
         (v.making, v.part) = (Some(2), None);
-        voices.frame("n", &VoiceAsk { manner: VoiceManner { rate: f64::NAN, voice: "bf_emma", ..HEART }, ..ask(None) }, &mut host, &mut audio);
+        voices.frame(
+            "n",
+            &VoiceAsk { manner: VoiceManner { rate: f64::NAN, voice: "bf_emma", ..HEART }, ..ask(None) },
+            &mut host,
+            &mut audio,
+        );
         assert_eq!(host.tuned, [("bf_emma".to_owned(), 1.0)]);
         let now = voices.frame("n", &VoiceAsk { stop: true, ..ask(None) }, &mut host, &mut audio).unwrap();
         assert_eq!((now.speaking, host.stopped.as_slice()), (false, [2].as_slice()));
