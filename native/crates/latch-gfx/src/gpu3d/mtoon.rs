@@ -3,7 +3,8 @@
 //! uniforms and maps are read from the item each draw and set by [`fill`], the extension's hook. An
 //! outline is a material of its own (`isOutline`), a mesh's second.
 
-use super::{Host, comps, f, flag, num, rgb};
+use super::Host;
+use super::values::{comps, f, flag, num, rgb};
 use latch_core::three::{Item, Three, id_of};
 use latch_three::sys::*;
 use latch_value::{Value, math};
