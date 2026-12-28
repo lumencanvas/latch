@@ -1,7 +1,7 @@
 //! `text-to-speech` (registry/ai/text-to-speech/node.ts): speaks text with the system voice, or
 //! with Kokoro once agreed to. The voice is the host's ([`Net::speech_speak`]); a host with none
 //! says so, as a browser without `speechSynthesis` does (the recorder has none). Kokoro is the
-//! host's too ([`Net::kokoro`]); no native host loads it yet, so there it reads as not agreed to.
+//! host's too ([`Net::kokoro`]), once it was agreed to.
 
 use latch_core::net::{KokoroAsk, Net, SpeechEvent, SpeechOptions};
 use latch_core::registry::Ported;
@@ -34,8 +34,8 @@ pub struct TextToSpeech {
     spoken_text: String,
     boundaries: bool,
     started_at: Option<f64>,
-    /// Its Kokoro voice was made, and not let go of since.
-    on_kokoro: bool,
+    /// This node's id while it has a Kokoro voice.
+    on_kokoro: Option<String>,
 }
 
 impl TextToSpeech {
@@ -121,10 +121,10 @@ impl Node for TextToSpeech {
             };
             let Some(now) = ctx.net().and_then(|n| n.kokoro(&id, &ask)) else {
                 out.insert("speaking".into(), Value::Bool(false));
-                out.insert("_error".into(), Value::from("Kokoro isn't available natively yet"));
+                out.insert("_error".into(), Value::from("Kokoro has nothing to play through here"));
                 return Ok(out);
             };
-            self.on_kokoro = true;
+            self.on_kokoro = Some(id);
             out.insert("speaking".into(), Value::Bool(now.speaking));
             out.insert("level".into(), Value::Num(now.level));
             out.insert("status".into(), Value::Str(now.status));
@@ -133,11 +133,10 @@ impl Node for TextToSpeech {
             return Ok(out);
         }
 
-        if std::mem::take(&mut self.on_kokoro) {
-            let id = ctx.node_id.to_owned();
-            if let Some(net) = ctx.net() {
-                net.kokoro_drop(&id);
-            }
+        if let Some(id) = self.on_kokoro.take()
+            && let Some(net) = ctx.net()
+        {
+            net.kokoro_drop(&id);
         }
         let supported = ctx.net().is_some_and(|n| n.speech_supported());
         let Some(net) = ctx.net().filter(|_| supported) else {
@@ -189,6 +188,9 @@ impl Node for TextToSpeech {
     fn dispose(&mut self, net: &mut dyn Net) {
         if self.speaking {
             net.speech_cancel();
+        }
+        if let Some(id) = self.on_kokoro.take() {
+            net.kokoro_drop(&id);
         }
     }
 }

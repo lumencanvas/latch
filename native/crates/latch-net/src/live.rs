@@ -273,6 +273,10 @@ pub struct LiveNet {
     emulator_streams: HashMap<String, u32>,
     #[cfg(feature = "speech")]
     speech: crate::live_speech::Speech,
+    /// What makes voices as samples, if the host gave one (`latch-host-voice`), and the nodes' own.
+    voice_host: Option<Box<dyn latch_core::host::VoiceHost>>,
+    #[cfg(feature = "audio")]
+    voices: crate::live_voice::Voices,
     #[cfg(feature = "audio")]
     audio: crate::live_audio::Audio,
     /// Work gone nodes left going (a Bluetooth chain), run on between frames.
@@ -365,6 +369,9 @@ impl LiveNet {
             emulator_streams: HashMap::new(),
             #[cfg(feature = "speech")]
             speech: crate::live_speech::Speech::default(),
+            voice_host: None,
+            #[cfg(feature = "audio")]
+            voices: crate::live_voice::Voices::default(),
             #[cfg(feature = "audio")]
             audio: crate::live_audio::Audio::default(),
             lingering: Vec::new(),
@@ -458,6 +465,12 @@ impl LiveNet {
     /// The AI service the nodes' models run on.
     pub fn with_ai(mut self, host: Box<dyn latch_core::host::AiHost>) -> LiveNet {
         self.ai = Some(host);
+        self
+    }
+
+    /// What makes voices as samples (Text to Speech's Kokoro).
+    pub fn with_voices(mut self, host: Box<dyn latch_core::host::VoiceHost>) -> LiveNet {
+        self.voice_host = Some(host);
         self
     }
 
@@ -1462,6 +1475,22 @@ impl Net for LiveNet {
     #[cfg(feature = "speech")]
     fn speech_events(&mut self, id: u64) -> Vec<latch_core::net::SpeechEvent> {
         self.speech.events(id)
+    }
+
+    fn kokoro_agreed(&mut self) -> bool {
+        self.voice_host.as_mut().is_some_and(|h| h.agreed())
+    }
+
+    #[cfg(feature = "audio")]
+    fn kokoro(&mut self, node: &str, ask: &latch_core::net::KokoroAsk<'_>) -> Option<latch_core::net::KokoroNow> {
+        self.voices.frame(node, ask, self.voice_host.as_mut()?.as_mut(), &mut self.audio)
+    }
+
+    #[cfg(feature = "audio")]
+    fn kokoro_drop(&mut self, node: &str) {
+        if let Some(host) = &mut self.voice_host {
+            self.voices.drop_node(node, host.as_mut());
+        }
     }
 
     fn between_frames(&mut self, now_ms: f64) {

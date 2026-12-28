@@ -7599,7 +7599,7 @@ Needs WebGPU (Chrome, Edge, or the desktop app).
 
 ### `text-to-speech` (Text to Speech)
 
-Speaks text aloud. The System voice is the browser's own: offline, no download, but the browser plays it, so recordings don't hear it. Kokoro is a natural-sounding voice model that plays through LATCH's master (so Record Audio and Main Output's recording hear it) and gives a Level for a mouth. Kokoro is opt in: its text-to-sound step is GPL-licensed, so LATCH doesn't include it; press Allow Kokoro to load it in this browser (about 92 MB, once). Trigger to speak once, or turn on Auto Speak to read the text whenever it changes.
+Speaks text aloud. The System voice is the browser's own: offline, no download, but the browser plays it, so recordings don't hear it. Kokoro is a natural-sounding voice model that plays through LATCH's master (so Record Audio and Main Output's recording hear it) and gives a Level for a mouth. Kokoro is opt in: its text-to-sound step is GPL-licensed, so LATCH doesn't include it; press Allow Kokoro to load it (about 92 MB, once), in this browser and in flows played natively. Trigger to speak once, or turn on Auto Speak to read the text whenever it changes.
 
 - Inputs:
   - `text` string

@@ -558,7 +558,8 @@ Mac, where it's signed. The app's **Export App…** runs this ([docs/EXPORT_APP.
 | `latch-nodes` | Every native node, gathered for a host; its tests are the replay (nodes, flows, the semantics table, the math survey) and the registry checks |
 | `latch-physics` | Physics World and Physics Body on Rapier, built as the app's rapier.js builds it, so the numbers match bit for bit |
 | `latch-three` | three.c (three.js r187's API in C, from our fork, a submodule) on `latch-gfx`'s wgpu device, with LATCH's own shaders for it in `extensions/`; `programs` builds the shader programs three.c's tables lack on other threads (`latch-workers`) and keeps them between runs. `latch-gfx`'s `gpu3d` draws the store's 3D objects with it |
-| `latch-host-ai` | The app's ONNX models on ONNX Runtime, a thread a model |
+| `latch-host-ai` | The app's ONNX models on ONNX Runtime, a thread a model. A q8 model's convolutions along a line are done in floats, to the same answer (`quantised.rs`) |
+| `latch-host-voice` | Voices made as samples, off the frame: Kokoro 82M, opt in (`--allow-kokoro`). `reading.rs` runs the app's own cutting and phonemes in QuickJS, with eSpeak NG (GPL-3.0-or-later) fetched and checked, never included; `latch-net`'s `live_voice.rs` plays the samples through the audio graph and follows them by its clock |
 | `latch-host-mediapipe` | MediaPipe's tasks through its C API |
 | `latch-host-media` | FFmpeg's command line, for the FFmpeg nodes, recording and video files, and `camera`, the cameras of Linux (`v4l2`) and Windows (`dshow`) |
 | `latch-host-retro` | The Emulator: a libretro frontend, each game in a helper process |

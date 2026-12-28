@@ -16,9 +16,12 @@ as a package that drops in (`packages/engine-ts`). The native player (`latch pla
 builds for macOS (both chips), Windows and Linux. All 111 examples play in the packaged Mac app.
 
 **Waiting for him.** None of these stops other work:
-1. Sending the three.c fork's 12 commits upstream (`monteslu/three.c`): public, under his name.
-2. Kokoro voices natively: 92 MB of weights to download, and its GPL phonemizer run outside the browser.
-3. A second public runtimes release, for FFmpeg on Intel Macs, and for Export App to make apps for other systems.
+1. A second public runtimes release, for FFmpeg on Intel Macs, and for Export App to make apps for other systems.
+2. Merging PR #67 (MediaPipe's reports to Google) into `main`: it puts it on the live site.
+
+**He said yes to** (2026-12-28), in this order: the three.c fork's commits as a PR to `monteslu/three.c`, with no AI
+credit; Kokoro natively (done); then a voice cloning node and ZONOS3 Mini (`Zyphra/ZONOS3-Mini`: MIT, weights Apache-2.0;
+a page of it running in a browser is his `~/Downloads/reed.html`).
 
 **Open, in the plan** (`plans/RUST_CORE_EVERYWHERE_2026-12-25.md`, "Remaining native work" and "Alongside"): the
 rarer materials and lights in the native 3D, `gltf::build` still on the frame, and splitting `TrackListEditor` and
@@ -48,8 +51,17 @@ macOS arm64 job cancelled with 0 steps had no machine: run it again.
 
 ---
 
-## 2026-12-28 (latest): the packaged Mac app, nothing sent to Google, linked folders (branch `rust-rework`)
+## 2026-12-28 (latest): the packaged Mac app, no reports to Google, linked folders (branch `rust-rework`)
 
+- **Kokoro speaks natively** (`latch-host-voice`, a `VoiceHost` in `latch-core`). The text is cut and turned into phonemes
+  by the app's own code in QuickJS (`reading.js`, a bundle like latch-code's), eSpeak NG being `phonemizer` 1.2.1,
+  fetched and checked by its SHA-256. `latch-net/src/live_voice.rs` plays the samples into the master and moves Speaking
+  and Spoken by the audio clock. Checked: phonemes and tokens the same as V8's for seven awkward sentences, and Whisper
+  hears them back. Opt in: `--allow-kokoro`, `"kokoro": true` in a show, and Allow Kokoro on the node, which an older
+  agreement has to be given again for (it was for the browser alone).
+- **A q8 model's convolutions along a line are 2 to 3 times as fast**, with the same answer to the bit
+  (`latch-host-ai/src/quantised.rs`). ONNX Runtime does integer ones slowly along a line and quickly over a picture, so
+  pictures' are left: as floats ResNet took three times as long.
 - **Checked the packaged Mac app** (2026-12-28, scratch profile, network blocked, pretend camera and microphone): all
   111 examples play and stop. What failed is what needs the internet, a model nobody loaded, or a device, and each
   node says so. A TypeScript custom node loads from its folder and again when saved; Play natively runs it, and Store's
@@ -57,7 +69,8 @@ macOS arm64 job cancelled with 0 steps had no machine: run it again.
   Clash at 13. Not tried: Export App's save dialog, kiosk mode.
 - **MediaPipe reported its use to Google every minute**, and has no switch for it. `scripts/noUsageReports.ts` takes
   the address out in both builds and stops a build when a new version has moved it. The font is LATCH's own copy now
-  (`@fontsource/jetbrains-mono`, in `base.css`), so neither build names a Google address for it.
+  (`@fontsource/jetbrains-mono`, in `base.css`), so neither build names a Google address for it. **Google still hosts MediaPipe's
+  models** (`runtimePins.ts`), which a browser downloads the first time a node needs one; the desktop app carries them.
 - **A custom node's folder can be linked in the browser** (Chrome and Edge: `showDirectoryPicker`). `linkedFolders.ts`
   looks at each linked node's files once a second (dates and sizes), and the loader reads a changed one as it does the
   desktop's folder. What last loaded is kept in the browser with the folder's handle, so the node works while the

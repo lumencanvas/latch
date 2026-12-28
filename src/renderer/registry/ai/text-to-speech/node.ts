@@ -1,7 +1,7 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
 import { ask } from '@/services/ask'
-import { KOKORO_NOTICE, KOKORO_VOICES, agreeToKokoro, kokoroAgreed } from '@/services/ai/kokoro'
+import { KOKORO_NOTICE, KOKORO_VOICES, agreeToKokoro, kokoroAgreed, kokoroAgreedNatively } from '@/services/ai/kokoro'
 import { press } from '@/engine/nodePresses'
 
 const definition: NodeDefinition = {
@@ -68,7 +68,7 @@ const definition: NodeDefinition = {
   tags: ['text to speech', 'tts', 'speech', 'voice', 'synthesis', 'speak', 'ai', 'audio', 'kokoro'],
   info: {
     overview:
-      "Speaks text aloud. The System voice is the browser's own: offline, no download, but the browser plays it, so recordings don't hear it. Kokoro is a natural-sounding voice model that plays through LATCH's master (so Record Audio and Main Output's recording hear it) and gives a Level for a mouth. Kokoro is opt in: its text-to-sound step is GPL-licensed, so LATCH doesn't include it; press Allow Kokoro to load it in this browser (about 92 MB, once). Trigger to speak once, or turn on Auto Speak to read the text whenever it changes.",
+      "Speaks text aloud. The System voice is the browser's own: offline, no download, but the browser plays it, so recordings don't hear it. Kokoro is a natural-sounding voice model that plays through LATCH's master (so Record Audio and Main Output's recording hear it) and gives a Level for a mouth. Kokoro is opt in: its text-to-sound step is GPL-licensed, so LATCH doesn't include it; press Allow Kokoro to load it (about 92 MB, once), in this browser and in flows played natively. Trigger to speak once, or turn on Auto Speak to read the text whenever it changes.",
     tips: [
       'Pair with Speech to Text or LLM for a full voice loop.',
       'Auto Speak re-reads only when the text actually changes, so it will not repeat every frame.',
@@ -88,7 +88,7 @@ export default defineNode({
     stop: (nodeId) => press(nodeId, 'stop'),
     // The notice is shown, and agreed to, before anything of kokoro-js is fetched.
     allowKokoro: async () => {
-      if (kokoroAgreed()) return 'Kokoro is allowed in this browser'
+      if (kokoroAgreed() && kokoroAgreedNatively()) return 'Kokoro is allowed in this browser'
       if (!await ask({ title: 'Load Kokoro in this browser?', text: KOKORO_NOTICE, yes: 'Load Kokoro' })) return 'Kokoro was not loaded'
       agreeToKokoro()
       return 'Kokoro allowed in this browser: press Speak'

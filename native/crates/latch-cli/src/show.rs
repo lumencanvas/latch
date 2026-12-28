@@ -48,6 +48,7 @@ const SETTINGS: &[(&str, &str, As)] = &[
     ("streamDeck", "--stream-deck", As::Text),
     ("screen", "--screen", As::Text),
     ("position", "--position", As::Text),
+    ("kokoro", "--allow-kokoro", As::Switch),
 ];
 
 /// What is read when `show.json` doesn't name it and it's there.

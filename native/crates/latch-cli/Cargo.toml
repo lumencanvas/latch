@@ -51,6 +51,8 @@ latch-host-mediapipe = { path = "../latch-host-mediapipe" }
 latch-host-ai = { path = "../latch-host-ai" }
 # Store's values and characters' memories, in files (`--data`).
 latch-host-data = { path = "../latch-host-data" }
+# Voices made as samples: Text to Speech's Kokoro (`--allow-kokoro`).
+latch-host-voice = { path = "../latch-host-voice" }
 # FFmpeg's command line for the FFmpeg nodes, recording and video files.
 latch-host-media = { path = "../latch-host-media" }
 # The Emulator node's libretro frontend; `latch __retro` is its helper process.

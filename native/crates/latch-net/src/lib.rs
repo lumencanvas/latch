@@ -71,6 +71,8 @@ mod live_serial;
 #[cfg(feature = "speech")]
 mod live_speech;
 #[cfg(feature = "audio")]
+mod live_voice;
+#[cfg(feature = "audio")]
 mod throws;
 
 /// This crate's nodes, file by file (the directories of them apart).

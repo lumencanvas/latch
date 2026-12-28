@@ -25,6 +25,11 @@ pub fn js_trim(s: &str) -> &str {
     s.trim_matches(is_js_space)
 }
 
+/// `s.trimEnd()`.
+pub fn js_trim_end(s: &str) -> &str {
+    s.trim_end_matches(is_js_space)
+}
+
 /// `Number#toString()` / `String(n)`: shortest round-trip digits, `1e+21`, `1e-7`, `-0` → `0`.
 pub fn number_to_string(n: f64) -> String {
     ryu_js::Buffer::new().format(n).to_owned()

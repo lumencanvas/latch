@@ -9,6 +9,7 @@
 //!                         [--stream-deck <serial|model|any>] [--assets <dir>] [--out <dir>] [--data <dir>]
 //!                         [--pick <node>=<path>] [--png <dir>] [--wav <file>] [--camera <file>]
 //!                         [--screen main|<n>] [--press <node>:<button>] [--position <lat>,<lon>]
+//!                         [--allow-kokoro]
 //!                         [--window [node,...]] [--fullscreen] [--kiosk] [--display <x>,<y>]
 //! ```
 //!
@@ -103,6 +104,12 @@
 //! `--position <lat>,<lon>[,<accuracy m>]` gives every watch that fix instead, in any build.
 //! It implies `--realtime`.
 //!
+//! Text to Speech speaks with the system's voice in a `latch` built with `--features speech`. Its
+//! Kokoro voice plays through the audio graph (`--features audio`), and is opt in: it turns text into
+//! sounds with eSpeak NG, licensed GPL-3.0-or-later, which `latch` (MIT) doesn't include.
+//! `--allow-kokoro` agrees to fetching that (checked against a known fingerprint) and the voice
+//! (Apache-2.0, 92 MB), the first time a node speaks with it. It implies `--realtime`.
+//!
 //! `--press <node>:<button>` presses a node's button at the start, as a click in the editor
 //! would (Screen Capture's `pick`, a Trigger's `trigger`). Give it once per press.
 //!
@@ -170,6 +177,7 @@ const USAGE: &str = "usage:
                          [--stream-deck <serial|model|any>] [--assets <dir>] [--out <dir>] [--data <dir>]
                          [--pick <node>=<path>] [--png <dir>] [--wav <file>] [--camera <file>]
                          [--screen main|<n>] [--press <node>:<button>] [--position <lat>,<lon>]
+                         [--allow-kokoro]
                          [--window [node,...]] [--fullscreen] [--kiosk] [--display <x>,<y>]";
 
 struct RunArgs {
@@ -200,6 +208,8 @@ struct RunArgs {
     screen: Option<Option<usize>>,
     /// `--position`: every position watch's fix.
     position: Option<latch_core::net::GeoFix>,
+    /// `--allow-kokoro`: what Text to Speech's Kokoro loads was agreed to.
+    kokoro: bool,
     /// `--press`: each node's button pressed at the start.
     presses: Vec<(String, String)>,
     /// `--window`: the outputs shown (Main Output and Output Window ids; none for the flow's
@@ -393,6 +403,7 @@ fn parse_run_args(rest: &[String]) -> Result<RunArgs, String> {
         camera: None,
         screen: None,
         position: None,
+        kokoro: false,
         presses: Vec::new(),
         window: None,
         fullscreen: false,
@@ -523,6 +534,10 @@ fn parse_run_args(rest: &[String]) -> Result<RunArgs, String> {
                 out.position = Some(fix);
                 out.realtime = true;
             }
+            "--allow-kokoro" => {
+                out.kokoro = true;
+                out.realtime = true;
+            }
             "--press" => {
                 let v = value()?;
                 let Some((node, button)) = v.split_once(':').filter(|(n, b)| !n.is_empty() && !b.is_empty()) else {
@@ -644,6 +659,12 @@ pub(crate) struct Prepared {
     events: Option<events::Events>,
 }
 
+/// Whether a Text to Speech node in it is set to Kokoro.
+fn speaks_with_kokoro(flow: &Flow) -> bool {
+    let kokoro = latch_value::Value::from("kokoro");
+    flow.nodes.iter().any(|n| n.ty == "text-to-speech" && n.controls.get("engine") == Some(&kokoro))
+}
+
 fn prepare(
     flow: &Flow,
     subflows: &[Flow],
@@ -668,11 +689,15 @@ fn prepare(
                 );
             }
         }
+        if !args.kokoro && std::iter::once(flow).chain(subflows).any(speaks_with_kokoro) {
+            eprintln!("latch: this flow speaks with Kokoro, which is opt in: --allow-kokoro");
+        }
         let net = live::LiveNet::new(configs)
             .with_serial(args.serial.clone())
             .with_assets(args.assets.as_ref().map(std::path::PathBuf::from))
             .with_out(args.out.as_ref().map(std::path::PathBuf::from))
             .with_store(latch_host_data::values(args.data.as_deref()))
+            .with_voices(Box::new(latch_host_voice::Voices::new(args.kokoro)))
             .with_memories(Box::new(latch_host_data::Memories::new(args.data.clone())))
             .with_picks(args.picks.clone())
             .with_gfx(gfx)

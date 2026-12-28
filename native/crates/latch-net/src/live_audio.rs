@@ -1259,6 +1259,15 @@ impl Audio {
         self.ctx.as_ref()
     }
 
+    /// The context and the master gain, for what plays into it from beside the nodes' graph.
+    pub(crate) fn master(&mut self) -> Option<(&AudioContext, &GainNode)> {
+        self.context()?;
+        match (&self.ctx, self.nodes.get("master")) {
+            (Some(ctx), Some(Built::Gain(master))) => Some((ctx, master)),
+            _ => None,
+        }
+    }
+
     pub(crate) fn time(&self) -> f64 {
         self.ctx.as_ref().map_or(0.0, |c| c.current_time())
     }

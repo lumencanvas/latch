@@ -120,6 +120,10 @@ opt-level = 3
 [profile.dev.package.wasmi_collections]
 opt-level = 3
 
+# QuickJS (its C is built at its crate's level): five times slower unoptimised.
+[profile.dev.package.rquickjs-sys]
+opt-level = 3
+
 # The same for hackbuild-depth-mesh: a release wasm in the browser, with no checks to stop on.
 [profile.dev.package.hackbuild-depth-mesh]
 debug-assertions = false

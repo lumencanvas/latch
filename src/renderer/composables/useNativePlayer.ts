@@ -1,5 +1,6 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { connectionsOf } from '@/composables/usePersistence'
+import { kokoroAgreedNatively } from '@/services/ai/kokoro'
 import { deviceNames } from '@/services/deviceNames'
 import { useFlowsStore } from '@/stores/flows'
 import { useRuntimeStore } from '@/stores/runtime'
@@ -19,6 +20,7 @@ export async function playRequestFor(flowId: string): Promise<Request | null> {
     name: flow.name,
     flow: flows.exportFlow(flowId, { deviceNames: await deviceNames() }),
     connections: JSON.stringify(await connectionsOf(flowId)),
+    kokoro: kokoroAgreedNatively(),
   }
 }
 

@@ -1,4 +1,5 @@
 import { connectionsOf } from '@/composables/usePersistence'
+import { kokoroAgreedNatively } from '@/services/ai/kokoro'
 import { flowForApp } from '@/services/security/exportSecrets'
 import { useConnectionsStore } from '@/stores/connections'
 import { useFlowsStore } from '@/stores/flows'
@@ -19,7 +20,8 @@ export async function exportApp(flowId: string, window: AppWindow): Promise<bool
   const ui = useUIStore()
   const show = await flowForApp(flowId, await connectionsOf(flowId), useConnectionsStore().getType)
   if (!show) return false
-  const made = await api.exportApp({ flowId, name: flow.name, flow: show.flow, connections: JSON.stringify(show.connections) }, window)
+  const request = { flowId, name: flow.name, flow: show.flow, connections: JSON.stringify(show.connections), kokoro: kokoroAgreedNatively() }
+  const made = await api.exportApp(request, window)
   if (made.error) ui.notify(`Export App: ${made.error}`, 'error', 0)
   else if (made.path) ui.notify(`Exported ${made.path}`, 'success', 8000)
   return !!made.path

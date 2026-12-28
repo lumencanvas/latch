@@ -68,6 +68,15 @@ afterEach(async () => {
 describe.skipIf(process.platform === 'win32')('play natively', () => {
   const show = () => join(h.userData, 'player')
 
+  it("lets the show speak with Kokoro only once the person agreed to what it loads", async () => {
+    fakeLatch(PLAYS)
+    const settings = () => JSON.parse(readFileSync(join(show(), 'show.json'), 'utf8'))
+    await call('player:play', { ...FLOW, kokoro: 'yes' }) // nothing but `true` says so
+    expect(settings()).not.toHaveProperty('kokoro')
+    await call('player:play', { ...FLOW, kokoro: true })
+    expect(settings().kokoro).toBe(true)
+  })
+
   it('writes the show, plays it, and removes it when stopped', async () => {
     fakeLatch(PLAYS)
     expect((await call('player:play', FLOW)).flowId).toBe('f1')

@@ -15,7 +15,7 @@ export interface KioskState {
 }
 
 /** What main plays natively (main: `player.ts`). */
-export interface KioskShowRequest { flowId: string; name: string; flow: string; connections: string }
+export interface KioskShowRequest { flowId: string; name: string; flow: string; connections: string; kokoro?: boolean }
 
 export interface KioskApi {
   get: () => Promise<KioskState>

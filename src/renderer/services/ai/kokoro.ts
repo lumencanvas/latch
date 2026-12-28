@@ -18,22 +18,37 @@ export const KOKORO_JS = {
 export const KOKORO_NOTICE =
   'Kokoro speaks through kokoro-js, which turns text into sounds with eSpeak NG, licensed GPL-3.0. ' +
   "LATCH doesn't include it: agreeing loads kokoro-js 1.2.1 from jsDelivr (checked against a known " +
-  'fingerprint) and the voice weights (Apache-2.0, about 92 MB) from Hugging Face, in this browser only.'
+  'fingerprint) and the voice weights (Apache-2.0, about 92 MB) from Hugging Face, in this browser. ' +
+  'On the desktop it also lets flows you play natively, and apps you export, load the same voice and ' +
+  "eSpeak NG's own build (phonemizer 1.2.1), each on the computer it plays on."
 
 const KEY = 'latch.kokoro.agreed'
+/** Agreed to for the native player too: what it runs instead of kokoro-js, by its SHA-256 (latch-host-voice's `ESPEAK`). */
+const NATIVE_KEY = 'latch.kokoro.agreed.native'
+const PHONEMIZER = '193481f474f7c1ea81df3195d18b45df8ef7254dbdccb3f193d60215c4897bec'
 
-export function kokoroAgreed(): boolean {
+function agreed(key: string, sha256: string): boolean {
   try {
-    return globalThis.localStorage?.getItem(KEY) === KOKORO_JS.sha256
+    return globalThis.localStorage?.getItem(key) === sha256
   } catch {
     return false
   }
 }
 
-/** The person agreed in this browser (for this exact build: a new pin asks again). */
+export function kokoroAgreed(): boolean {
+  return agreed(KEY, KOKORO_JS.sha256)
+}
+
+/** Whether flows played natively may speak with it. An older agreement was for the browser alone. */
+export function kokoroAgreedNatively(): boolean {
+  return agreed(NATIVE_KEY, PHONEMIZER)
+}
+
+/** The person agreed in this browser (for these exact builds: a new pin asks again). */
 export function agreeToKokoro(): void {
   try {
     globalThis.localStorage?.setItem(KEY, KOKORO_JS.sha256)
+    globalThis.localStorage?.setItem(NATIVE_KEY, PHONEMIZER)
   } catch {
     /* storage blocked: it asks again next time */
   }

@@ -646,11 +646,11 @@ pub trait Net: Send {
     fn speech_events(&mut self, _id: u64) -> Vec<SpeechEvent> {
         Vec::new()
     }
-    /// Whether Kokoro was agreed to (`kokoroAgreed()`). No native host loads it yet.
+    /// Whether Kokoro was agreed to (`kokoroAgreed()`): natively, by `latch`'s `--allow-kokoro`.
     fn kokoro_agreed(&mut self) -> bool {
         false
     }
-    /// `node`'s frame of Kokoro (`playKokoro`). `None` from a host that doesn't have it.
+    /// `node`'s frame of Kokoro (`playKokoro`). `None` from a host with nothing to play it through.
     fn kokoro(&mut self, _node: &str, _ask: &KokoroAsk<'_>) -> Option<KokoroNow> {
         None
     }

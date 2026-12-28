@@ -432,6 +432,61 @@ pub trait AiHost: Send {
     fn vad_release(&mut self, _key: &str) {}
 }
 
+/// A text for a voice to say.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct VoiceSay<'a> {
+    pub text: &'a str,
+    pub voice: &'a str,
+    /// 1 is its own pace.
+    pub rate: f64,
+}
+
+/// What comes of a text being said, in order.
+#[derive(Debug, Clone, PartialEq)]
+pub enum VoiceEvent {
+    /// The voice is loading, this far in percent once it's known.
+    Loading(Option<f64>),
+    Ready,
+    /// The next part of the text, from `start` to `end` (UTF-16 units): where each of its words is,
+    /// and when it's said, as a share of the part's length. Its samples follow.
+    Segment {
+        start: usize,
+        end: usize,
+        words: Vec<(usize, f64)>,
+    },
+    /// One channel, `rate` a second.
+    Samples {
+        samples: Arc<[f32]>,
+        rate: u32,
+    },
+    SegmentEnd,
+    /// It stopped there: why.
+    Failed(String),
+    /// Nothing more comes.
+    Done,
+}
+
+/// Voices made as samples off the frame (Text to Speech's Kokoro), which the host plays through its
+/// audio graph. The defaults are a host with none.
+pub trait VoiceHost: Send {
+    /// Whether the person agreed to what the voice loads.
+    fn agreed(&mut self) -> bool {
+        false
+    }
+    /// Starts on a text, after what's asked already.
+    fn say(&mut self, _say: &VoiceSay<'_>) -> Ticket {
+        0
+    }
+    /// Its voice and rate, for the parts not made yet.
+    fn tune(&mut self, _ticket: Ticket, _voice: &str, _rate: f64) {}
+    /// Makes no more of it, and forgets it.
+    fn stop(&mut self, _ticket: Ticket) {}
+    /// What has come of it since last asked.
+    fn events(&mut self, _ticket: Ticket) -> Vec<VoiceEvent> {
+        vec![VoiceEvent::Done]
+    }
+}
+
 /// What a host without Live2D answers.
 pub const NO_LIVE2D: &str = crate::net::NO_LIVE2D;
 

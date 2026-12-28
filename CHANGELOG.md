@@ -15,9 +15,11 @@
 - **Your own nodes, in the browser too.** **Custom nodes…** in the sidebar takes a folder or a zip with a node
   in JavaScript, TypeScript or Rust. You see its code and what it uses before any of it runs. In Chrome and Edge,
   **Link a folder** reads a node you're writing again each time you save it, as the desktop app does.
-- **LATCH tells Google nothing.** MediaPipe, which finds hands, faces and poses, reported how it was used once a
-  minute (never what it saw). LATCH's copy no longer does. The app's font comes with it too, instead of from Google
-  each visit, so it looks right offline.
+- **Text to Speech's Kokoro voices play natively**, and in apps you export. Press **Allow Kokoro…** once more to
+  agree to it there: like the browser, the native player fetches the voice and its GPL part the first time.
+- **MediaPipe's usage reports to Google are off.** It finds hands, faces and poses, and reported how it was used once
+  a minute (never what it saw). LATCH's copy no longer does. The app's font comes with LATCH too, instead of from
+  Google each visit, so it looks right offline.
 - **Models packed with meshopt open** (glTF and GLB, as gltfpack and glTF Transform make them), in the app and
   natively. 3D Model used to say it had no decoder.
 - **Models packed with Draco open too**, in the app and natively. It was the other way files are made small, and 3D

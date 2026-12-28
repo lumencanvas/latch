@@ -54,7 +54,9 @@ network. In a browser each one is fetched the first time a node needs it, then k
 checks it against a known hash before running it.
 
 Other models (Hugging Face's, for instance) are larger and yours to choose, so both download those when
-you load them, and keep them. Kokoro's voice asks first: it includes GPL code.
+you load them, and keep them. Text to Speech's Kokoro voice asks first, since part of it is GPL code:
+**Allow Kokoro…** on the node covers the browser, flows you play natively and apps you export. From the
+command line, `--allow-kokoro` agrees to it.
 
 ## Without a window
 

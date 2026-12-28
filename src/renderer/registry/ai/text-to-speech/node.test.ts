@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 const h = vi.hoisted(() => {
@@ -52,7 +53,7 @@ vi.mock('@/services/ai/TextToSpeechService', () => ({
 import { openQuestion } from '@/services/ask'
 import spec from '@latch/engine-ts/nodes/ai/text-to-speech'
 import { runNode } from '../../../../../tests/helpers/testNode'
-import { agreeToKokoro } from '@/services/ai/kokoro'
+import { agreeToKokoro, kokoroAgreed, kokoroAgreedNatively } from '@/services/ai/kokoro'
 import { kokoroStates } from './kokoroVoice'
 
 // It mocks Tone, so its runs aren't the app's: the vector stories' (on tests/helpers/fakeAudio.ts)
@@ -161,6 +162,24 @@ describe('Text to Speech with Kokoro', () => {
     expect(await answer(true)).toMatch(/allowed/)
     expect(await allow('k4')).toMatch(/is allowed/) // asked once
     expect(openQuestion.value).toBeNull()
+  })
+
+  it('an agreement from before the native player had Kokoro holds in the browser, and Allow Kokoro asks again for the rest', async () => {
+    agreeToKokoro()
+    localStorage.removeItem('latch.kokoro.agreed.native')
+    expect([kokoroAgreed(), kokoroAgreedNatively()]).toEqual([true, false])
+    const said = spec.actions!.allowKokoro('k5')
+    await vi.waitFor(() => expect(openQuestion.value?.text).toMatch(/play natively/))
+    openQuestion.value!.answer(true)
+    expect(await said).toMatch(/allowed/)
+    expect(kokoroAgreedNatively()).toBe(true)
+  })
+
+  it('what is agreed to for the native player is the eSpeak NG it fetches', () => {
+    const rust = readFileSync('native/crates/latch-host-voice/src/reading.rs', 'utf8')
+    const pinned = /ESPEAK[^=]*= \(\s*"[^"]+",\s*"([0-9a-f]{64})"/.exec(rust)?.[1]
+    agreeToKokoro()
+    expect(localStorage.getItem('latch.kokoro.agreed.native')).toBe(pinned)
   })
 })
 })

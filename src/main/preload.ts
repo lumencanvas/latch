@@ -37,7 +37,7 @@ export interface KioskState {
   canPlayNatively: boolean
 }
 /** Play natively (main: player.ts). */
-export interface PlayRequest { flowId: string; name: string; flow: string; connections: string }
+export interface PlayRequest { flowId: string; name: string; flow: string; connections: string; kokoro?: boolean }
 export interface PlayerState {
   available: boolean
   flowId: string | null

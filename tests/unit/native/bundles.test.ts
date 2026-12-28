@@ -13,15 +13,18 @@ import { STANDARD_TEXT_FILES, formatThirdPartyLicenses, isLicenseAllowed } from 
  * services/time/cron.ts and croner (cron.js, for cron.rs), LLM → JSON's shape checks
  * (structured.js, for llm_json.rs), an AI Endpoint's chat (ai_endpoint.js, for ai_endpoint.rs),
  * the three.js classes whose methods a script's scene objects have (three_classes.js, for
- * three.rs), and three.js's OBJ, FBX and USD loaders (model_files.js, for model_files.rs). A failure means the app's code or a library changed without its bundle: run
+ * three.rs), three.js's OBJ, FBX and USD loaders (model_files.js, for model_files.rs), and what a voice
+ * reads of a text (latch-host-voice's reading.js, for its reading.rs). A failure means the app's code or a library changed without its bundle: run
  * `npm run native:bundles` (this file with `-u`) and commit the result. The binary embeds the
  * bundles, so each carries its packages' licences, in the form the app's THIRD_PARTY_LICENSES.txt
  * has them (scripts/thirdPartyLicenses.ts).
  */
 const ROOT = resolve(__dirname, '../../..')
-const DIR = resolve(ROOT, 'native/crates/latch-code/src')
+const CRATES = resolve(ROOT, 'native/crates')
 
 interface Bundle {
+  /** The crate it's in: latch-code, unless it says. */
+  crate?: string
   /** The entry beside the bundle, and the bundle. */
   entry: string
   out: string
@@ -71,7 +74,16 @@ const BUNDLES: Bundle[] = [
     minify: true,
     about: ["three.js's OBJ, FBX and USD loaders, bundled from model_files.entry.js", 'for model_files.rs, which the native binary embeds.'],
   },
+  {
+    crate: 'latch-host-voice',
+    entry: 'reading.entry.js',
+    out: 'reading.js',
+    name: 'latchReading',
+    about: ["@hackbuild/speak's cutting and cleaning of a text, and kokoro-js's phonemes (kokoro_text.js), bundled from reading.entry.js", 'for reading.rs, which the native binary embeds.'],
+  },
 ]
+
+const dirOf = (b: Bundle) => resolve(CRATES, b.crate ?? 'latch-code', 'src')
 
 /** A bundled file's package, as rollup-plugin-license describes one: the nearest package.json above it that names one. */
 function packageOf(file: string): Dependency | null {
@@ -116,7 +128,7 @@ async function bundle(b: Bundle): Promise<string> {
       minify: b.minify ?? false,
       sourcemap: false,
       copyPublicDir: false,
-      lib: { entry: resolve(DIR, b.entry), formats: ['iife'], name: b.name, fileName: b.out.replace(/\.js$/, '') },
+      lib: { entry: resolve(dirOf(b), b.entry), formats: ['iife'], name: b.name, fileName: b.out.replace(/\.js$/, '') },
     },
   })
   const outputs = (Array.isArray(built) ? built : [built]) as Rolldown.RolldownOutput[]
@@ -144,7 +156,7 @@ async function bundle(b: Bundle): Promise<string> {
 describe('native bundles', () => {
   for (const b of BUNDLES) {
     it(`${b.out} is its entry and libraries as installed`, async () => {
-      await expect(await bundle(b)).toMatchFileSnapshot(resolve(DIR, b.out))
+      await expect(await bundle(b)).toMatchFileSnapshot(resolve(dirOf(b), b.out))
     }, 60_000)
   }
 })
