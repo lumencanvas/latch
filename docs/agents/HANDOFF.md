@@ -6,7 +6,70 @@ and what's open. The dated audits are beside this file; the ones from before Dec
 
 ---
 
-## 2026-12-28 (latest): splats, blending, material maps, and no stop for a new material (branch `rust-rework`)
+## Where it stands (keep this current; last written 2026-12-28)
+
+**The branch.** Everything is on `rust-rework` (draft PR #33, never merged; he decides when it's done). `main` is the
+shipping app, and its fixes go there as small PRs of their own.
+
+**What works.** All 408 nodes run on the Rust core, in the browser and on the desktop, with the TypeScript executors kept
+as a package that drops in (`packages/engine-ts`). The native player (`latch play`, Play natively, kiosk mode, Export App)
+builds for macOS (both chips), Windows and Linux. All 111 examples play in the packaged Mac app.
+
+**Waiting for him.** None of these stops other work:
+1. Sending the three.c fork's 12 commits upstream (`monteslu/three.c`): public, under his name.
+2. Kokoro voices natively: 92 MB of weights to download, and its GPL phonemizer run outside the browser.
+3. A second public runtimes release, for FFmpeg on Intel Macs, and for Export App to make apps for other systems.
+
+**Open, in the plan** (`plans/RUST_CORE_EVERYWHERE_2026-12-25.md`, "Remaining native work" and "Alongside"): the
+rarer materials and lights in the native 3D, `gltf::build` still on the frame, and splitting `TrackListEditor` and
+`AgentAccessMenu`.
+
+**Nobody has tried:**
+- on real hardware: cameras, location and speech on Windows and Linux; a Raspberry Pi's own camera; the phone remote
+  on a phone; Map mode with a controller; his thermal printer on the Rust core; an exported app on another computer;
+- with real files: a VRoid avatar, a Mixamo or Blender character, a Draco file from Blender, a `.usdc`, a real splat scan;
+- the browser's own folder dialog for a linked node, Export App's save dialog, and Character Chat, Remember and Agent
+  with real models on the core.
+
+**Fixed here, still wrong on `main`** (no PR yet unless one is named):
+- Audio Input: Source ignored, Beat never sent, the microphone left open after Stop. Webcam: Device ignored while another
+  camera is on. Device pickers without names until a reload.
+- Render 3D: Include Depth blanks both outputs; Depth of Field through an orthographic camera; instanced glTFs with
+  morph targets.
+- Editors: the shader and code editors lose edits; the template editor's Cancel and Test change what's saved; template
+  defaults and "required" do nothing; a connection's Test loses edits; a shader's vec2, vec3 and vec4 color controls.
+- Flows: renaming a tab that isn't the open one is lost on reload; Save says saved when it failed; shortcuts act behind
+  dialogs; nodes of a missing type have no ports.
+- Smaller: a GLB or FBX avatar's empty `expressions`; Graph plots only its first point; Remember's two notes; Function's
+  port names over its code; renamed faces keep their old title; the status bar on a phone.
+
+**Checks.** `cargo test` replays what the TypeScript records; CI's Browser Core runs the flows on the core in a page. A
+macOS arm64 job cancelled with 0 steps had no machine: run it again.
+
+---
+
+## 2026-12-28 (latest): the packaged Mac app, nothing sent to Google, linked folders (branch `rust-rework`)
+
+- **Checked the packaged Mac app** (2026-12-28, scratch profile, network blocked, pretend camera and microphone): all
+  111 examples play and stop. What failed is what needs the internet, a model nobody loaded, or a device, and each
+  node says so. A TypeScript custom node loads from its folder and again when saved; Play natively runs it, and Store's
+  value lands in `played/` and goes when the flow is deleted. Slowest there: Merry Main Street at 9 fps, Cookie
+  Clash at 13. Not tried: Export App's save dialog, kiosk mode.
+- **MediaPipe reported its use to Google every minute**, and has no switch for it. `scripts/noUsageReports.ts` takes
+  the address out in both builds and stops a build when a new version has moved it. The font is LATCH's own copy now
+  (`@fontsource/jetbrains-mono`, in `base.css`), so neither build names a Google address for it.
+- **A custom node's folder can be linked in the browser** (Chrome and Edge: `showDirectoryPicker`). `linkedFolders.ts`
+  looks at each linked node's files once a second (dates and sizes), and the loader reads a changed one as it does the
+  desktop's folder. What last loaded is kept in the browser with the folder's handle, so the node works while the
+  folder can't be read, and a mistake changes nothing. The review says that later changes run without asking. A node
+  can't change its id this way. After a reload the browser may want to be asked again: a notice has the button, since
+  only a click may ask. Tried in Chrome with a folder of the page's own file system; **the browser's own folder dialog and
+  its permission prompt have only been tried with a made-up folder** (`tests/helpers/fakeFolder.ts`).
+- **`ControlRenderer` only picks the widget now**: slider, switch, number and colour are a file each, and a number
+  field's sideways drag is `useScrub`. Every style rule is as it was.
+- **YOLO names the model it couldn't get.** The browser's own error is only "Failed to fetch".
+
+## 2026-12-28 (before that): splats, blending, material maps, and no stop for a new material (branch `rust-rework`)
 
 - **Splats' view-dependent colours are drawn natively** (spherical harmonics, every degree). `latch-net`'s readers keep
   the bands packed as Spark packs them; `gpu3d/splats.rs` (everything about drawing splats, out of `quads.rs`) adds them
@@ -62,21 +125,6 @@ and what's open. The dated audits are beside this file; the ones from before Dec
   left is building the scene (`gltf::build`), which writes to the flow's own 3D objects. Work asked for this way is an
   `Aside` (`latch-net/src/aside.rs`); the live host's threads are `latch-workers`, which was `latch-three`'s own. A replay
   does it at once, so its frames are as recorded.
-- **Checked the packaged Mac app** (2026-12-28, scratch profile, network blocked, pretend camera and microphone): all
-  111 examples play and stop. What failed is what needs the internet, a model nobody loaded, or a device, and each
-  node says so. A TypeScript custom node loads from its folder and again when saved; Play natively runs it, and Store's
-  value lands in `played/` and goes when the flow is deleted. Slowest there: Merry Main Street at 9 fps, Cookie
-  Clash at 13. Not tried: Export App's save dialog, kiosk mode.
-- **MediaPipe reported its use to Google every minute**, and has no switch for it. `scripts/noUsageReports.ts` takes
-  the address out in both builds and stops a build when a new version has moved it. The font is LATCH's own copy now
-  (`@fontsource/jetbrains-mono`, in `base.css`), so neither build names a Google address for it.
-- **A custom node's folder can be linked in the browser** (Chrome and Edge: `showDirectoryPicker`). `linkedFolders.ts`
-  looks at each linked node's files once a second (dates and sizes), and the loader reads a changed one as it does the
-  desktop's folder. What last loaded is kept in the browser with the folder's handle, so the node works while the
-  folder can't be read, and a mistake changes nothing. The review says that later changes run without asking. A node
-  can't change its id this way. After a reload the browser may want to be asked again: a notice has the button, since
-  only a click may ask. Tried in Chrome with a folder of the page's own file system; **the browser's own folder dialog and
-  its permission prompt have only been tried with a made-up folder** (`tests/helpers/fakeFolder.ts`).
 - **Looked at the app and the docs site at a phone's width** (390 px, in a frame of a page of my own). Fixed: the status
   bar's phone rule never applied (a later rule weighed the same), the starter's ends were out of reach, the AI models'
   switches were crushed, and an empty Control Panel's message sat under its empty grid. At any width: Agent Access had
