@@ -12,6 +12,8 @@
 - **Big flows run faster in the editor.** Picture previews are shrunk on the GPU instead of being
   read back at full size, and a node's display wakes for that node only. Merry Main Street, 85
   nodes, went from 8 to 17 frames a second while following two people.
+- **A flow that draws on a canvas and has an output plays faster.** The canvas's preview and the output
+  resized one shared picture back and forth every frame, which took 12 ms in Cookie Clash.
 - **The desktop app is about 70 MB smaller.** It carried a copy of ONNX Runtime that nothing used.
 - **Tiles can be renamed with the mouse in Edit Layout.** The name's field was under the tile's cover, so
   only the Tab key reached it.
