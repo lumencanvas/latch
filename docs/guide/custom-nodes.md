@@ -27,6 +27,18 @@ once you say so.
 It's kept in that browser. After you change its files, add it again: it takes the place of the old one, and
 the nodes you have placed go on with the new code.
 
+### While you're writing one
+
+In Chrome and Edge, **Link a folder** saves you adding it again. LATCH shows you the node once, as above, and
+from then on reads its folder again whenever you save. You can link one node's folder, or a folder of them.
+
+- Whatever is saved in a linked folder runs without LATCH asking again. Only link one that nobody else can
+  change.
+- After you reload the page, the browser may want to be asked before LATCH can read the folder again. LATCH
+  tells you so, with a button. Until you press it, the node works as it last did, and what you save isn't seen.
+  Some browsers offer to allow it on every visit.
+- To unlink one, delete it, or add it again with **Choose a folder**.
+
 ## A first node
 
 This one follows a number slowly, so a jump becomes a glide. Make a folder `my-smooth` in
@@ -70,7 +82,7 @@ export default function (ctx) {
 }
 ```
 
-Save both (and in the browser, add the folder), and **My Smooth** is in the node library, under Math. `"performance": {}` gives it a tile on the
+Save both (and in the browser, add or link the folder), and **My Smooth** is in the node library, under Math. `"performance": {}` gives it a tile on the
 Control Panel; leave it out if you don't want one.
 
 ## What the code gets

@@ -13,7 +13,8 @@
   toon (MToon) materials with their outlines, swaying hair with its colliders, and eyes that look, in
   VRM 1.0 files and the older 0.x ones.
 - **Your own nodes, in the browser too.** **Custom nodes…** in the sidebar takes a folder or a zip with a node
-  in JavaScript, TypeScript or Rust. You see its code and what it uses before any of it runs.
+  in JavaScript, TypeScript or Rust. You see its code and what it uses before any of it runs. In Chrome and Edge,
+  **Link a folder** reads a node you're writing again each time you save it, as the desktop app does.
 - **Models packed with meshopt open** (glTF and GLB, as gltfpack and glTF Transform make them), in the app and
   natively. 3D Model used to say it had no decoder.
 - **Models packed with Draco open too**, in the app and natively. It was the other way files are made small, and 3D

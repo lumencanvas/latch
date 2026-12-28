@@ -8,10 +8,11 @@ import { useUIStore } from '@/stores/ui'
 import { getCustomNodeLoader } from '@/services/customNodes'
 import { fromDrop } from '@/utils/pickedFiles'
 import CustomNodes from '@/components/customNodes/CustomNodes.vue'
+import { FakeFolder } from '../../helpers/fakeFolder'
 
 vi.mock('@/services/database', async (original) => ({
   ...await original<object>(),
-  customNodeStorage: { ids: async () => [], save: async () => {}, delete: async () => {} },
+  customNodeStorage: { ids: async () => [], all: async () => [], get: async () => undefined, save: async () => {}, delete: async () => {} },
 }))
 
 const definition = (id: string, extra: object = {}) => JSON.stringify({
@@ -107,4 +108,42 @@ it('a dropped folder is read whole, without what a build left in it', async () =
   const entry = folder('n', file('definition.json'), file('executor.js'), folder('target', file('definition.json')), folder('src', file('lib.rs')))
   const files = await fromDrop({ items: [{ webkitGetAsEntry: () => entry }, { webkitGetAsEntry: () => null }] } as unknown as DataTransfer)
   expect(files.map((f) => f.path)).toEqual(['n/definition.json', 'n/executor.js', 'n/src/lib.rs'])
+})
+
+describe('linking a folder', () => {
+  const button = () => [...top().querySelectorAll('button')].find((b) => b.textContent!.includes('Link a folder'))
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('is offered only where the browser can', () => {
+    expect(button()).toBeUndefined()
+  })
+
+  it('says that later changes run without asking, and shows when the browser has to be asked again', async () => {
+    const disk = new FakeFolder('work', { 'mine/definition.json': definition('mine'), 'mine/executor.js': CODE, 'old.zip': 'x' })
+    const picked = vi.fn(async () => disk.handle)
+    vi.stubGlobal('showDirectoryPicker', picked)
+    w.unmount()
+    w = mount(CustomNodes, { attachTo: document.body })
+    await flushPromises()
+
+    picked.mockRejectedValueOnce(new DOMException('', 'AbortError')) // Cancel, in the browser's own dialog
+    await press('Link a folder')
+    expect(dialogs()).toHaveLength(1)
+    expect(document.querySelector('.problem')).toBeNull()
+
+    await press('Link a folder')
+    await vi.waitFor(() => { if (dialogs().length < 2) throw new Error('not read yet') })
+    expect(top().textContent).toContain('Whatever is saved there later runs too, without')
+    expect(top().querySelector('pre')!.textContent).toBe(CODE)
+    expect(ran()).toBeUndefined()
+    await press('Link it')
+    expect(ran()).toBe(true)
+    expect(top().querySelector('.linked')!.textContent).toContain('Read again whenever you save it')
+
+    disk.permission = 'prompt'
+    await vi.waitFor(() => { if (!top().querySelector('.linked button')) throw new Error('not looked at yet') }, 2000)
+    await press('Read it again')
+    expect(disk.asked).toBe(1)
+    expect(top().querySelector('.linked button')).toBeNull()
+  })
 })

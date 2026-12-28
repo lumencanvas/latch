@@ -2,7 +2,7 @@
 import type { PickedFile } from '@/services/customNodes/packages'
 
 const picked = (file: File, path: string): PickedFile =>
-  ({ path, size: file.size, bytes: async () => new Uint8Array(await file.arrayBuffer()) })
+  ({ path, size: file.size, modified: file.lastModified, bytes: async () => new Uint8Array(await file.arrayBuffer()) })
 
 export const fromInput = (files: FileList): PickedFile[] =>
   [...files].map((f) => picked(f, f.webkitRelativePath || f.name))
@@ -22,6 +22,19 @@ async function under(entry: FileSystemEntry, folder: string): Promise<PickedFile
     if (!some.length) return found
     for (const e of some) found.push(...await under(e, `${path}/`))
   }
+}
+
+export const fileIn = async (folder: FileSystemDirectoryHandle, name: string, path = name): Promise<PickedFile> =>
+  picked(await (await folder.getFileHandle(name)).getFile(), path)
+
+/** A folder the browser was let read. */
+export async function fromFolder(folder: FileSystemDirectoryHandle, path = `${folder.name}/`): Promise<PickedFile[]> {
+  const found: PickedFile[] = []
+  for await (const [name, entry] of folder.entries()) {
+    if (entry.kind === 'file') found.push(await fileIn(folder, name, path + name))
+    else if (!SKIPPED.test(name)) found.push(...await fromFolder(entry as FileSystemDirectoryHandle, `${path}${name}/`))
+  }
+  return found
 }
 
 export async function fromDrop(data: DataTransfer): Promise<PickedFile[]> {

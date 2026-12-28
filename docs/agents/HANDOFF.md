@@ -62,6 +62,13 @@ and what's open. The dated audits are beside this file; the ones from before Dec
   left is building the scene (`gltf::build`), which writes to the flow's own 3D objects. Work asked for this way is an
   `Aside` (`latch-net/src/aside.rs`); the live host's threads are `latch-workers`, which was `latch-three`'s own. A replay
   does it at once, so its frames are as recorded.
+- **A custom node's folder can be linked in the browser** (Chrome and Edge: `showDirectoryPicker`). `linkedFolders.ts`
+  looks at each linked node's files once a second (dates and sizes), and the loader reads a changed one as it does the
+  desktop's folder. What last loaded is kept in the browser with the folder's handle, so the node works while the
+  folder can't be read, and a mistake changes nothing. The review says that later changes run without asking. A node
+  can't change its id this way. After a reload the browser may want to be asked again: a notice has the button, since
+  only a click may ask. Tried in Chrome with a folder of the page's own file system; **the browser's own folder dialog and
+  its permission prompt have only been tried with a made-up folder** (`tests/helpers/fakeFolder.ts`).
 - **Looked at the app and the docs site at a phone's width** (390 px, in a frame of a page of my own). Fixed: the status
   bar's phone rule never applied (a later rule weighed the same), the starter's ends were out of reach, the AI models'
   switches were crushed, and an empty Control Panel's message sat under its empty grid. At any width: Agent Access had

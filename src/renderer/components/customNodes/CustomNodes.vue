@@ -4,15 +4,17 @@
  * files are saved. The browser app keeps the ones added here, each once someone has looked at it.
  */
 import { computed, ref, shallowRef, watch } from 'vue'
-import { ExternalLink, FolderOpen, Plus, Puzzle, Trash2 } from '@lucide/vue'
+import { ExternalLink, FolderOpen, FolderSync, Plus, Puzzle, Trash2 } from '@lucide/vue'
 import ConfirmDialog from '@/components/modals/ConfirmDialog.vue'
 import DialogFrame from '@/components/modals/DialogFrame.vue'
 import { getCustomNodeLoader } from '@/services/customNodes'
+import { linkedFolders, pickFolder } from '@/services/customNodes/linkedFolders'
 import { readPackages, type NodePackage, type PickedFile } from '@/services/customNodes/packages'
 import { useFlowsStore } from '@/stores/flows'
 import { categoryMeta, useNodesStore } from '@/stores/nodes'
 import { useUIStore } from '@/stores/ui'
 import { getCategoryIcon } from '@/utils/categoryIcons'
+import { fromFolder } from '@/utils/pickedFiles'
 import { plural } from '@/utils/plural'
 import AddNodes from './AddNodes.vue'
 import ReviewNode from './ReviewNode.vue'
@@ -40,13 +42,25 @@ async function openFolder(): Promise<void> {
 const toReview = shallowRef<NodePackage[]>([])
 const reviewing = computed(() => toReview.value[0] ?? null)
 const replaces = computed(() => reviewing.value && nodes.getDefinition(reviewing.value.checked.id)?.name)
+/** The folder that was picked to be linked, if they come from one. */
+const root = shallowRef<FileSystemDirectoryHandle | undefined>()
 const busy = ref(false)
 const failed = ref('')
 
-async function review(files: PickedFile[]): Promise<void> {
+async function review(files: PickedFile[], linked?: FileSystemDirectoryHandle): Promise<void> {
   const found = await readPackages(files)
+  root.value = linked
   problems.value = found.problems
   toReview.value = found.packages
+}
+async function link(): Promise<void> {
+  try {
+    const picked = await pickFolder()
+    // (What's in a zip can't be saved over.)
+    if (picked) await review((await fromFolder(picked)).filter((f) => !f.path.toLowerCase().endsWith('.zip')), picked)
+  } catch (error) {
+    problems.value = [`The folder can't be read: ${error instanceof Error ? error.message : String(error)}`]
+  }
 }
 function next(): void {
   failed.value = ''
@@ -56,7 +70,7 @@ async function add(): Promise<void> {
   if (!reviewing.value) return
   busy.value = true
   try {
-    await loader.add(reviewing.value)
+    await loader.add(reviewing.value, root.value)
     next()
   } catch (error) {
     failed.value = error instanceof Error ? error.message : String(error)
@@ -106,7 +120,8 @@ async function remove(): Promise<void> {
     </button>
     <AddNodes
       v-else
-      @picked="review"
+      @picked="review($event)"
+      @link="link"
     />
     <p
       v-for="problem in problems"
@@ -138,6 +153,25 @@ async function remove(): Promise<void> {
           >{{ definition.version }}</span>
           <div v-if="definition?.description">
             {{ definition.description }}
+          </div>
+          <div
+            v-if="linkedFolders.links.get(name)"
+            class="linked"
+          >
+            <FolderSync :size="12" />
+            <template v-if="linkedFolders.links.get(name)?.waiting">
+              Your browser asks before LATCH can read its folder again.
+              <button
+                type="button"
+                class="btn btn-secondary btn-sm"
+                @click="linkedFolders.wake(name)"
+              >
+                Read it again
+              </button>
+            </template>
+            <template v-else>
+              Read again whenever you save it
+            </template>
           </div>
           <div
             v-if="error"
@@ -182,6 +216,7 @@ async function remove(): Promise<void> {
   <ReviewNode
     :node="reviewing"
     :replaces="replaces ?? undefined"
+    :linked="root?.name"
     :busy="busy"
     :error="failed"
     @add="add"
@@ -226,6 +261,14 @@ async function remove(): Promise<void> {
 
 .version {
   margin-left: 1ch;
+  color: var(--color-neutral-500);
+}
+
+.linked {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
   color: var(--color-neutral-500);
 }
 

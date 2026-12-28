@@ -93,7 +93,18 @@ export interface StoredNode {
   code?: string
   /** …or as WebAssembly. */
   wasm?: Uint8Array
+  /** Its folder on this computer, when that's read again as it's saved (services/customNodes/linkedFolders.ts). */
+  link?: FolderLink
   addedAt: Date
+}
+
+export interface FolderLink {
+  /** The folder that was picked: the node's, or one it's in. */
+  root: FileSystemDirectoryHandle
+  /** The way from there to the node's: '' or 'my-smooth/'. */
+  path: string
+  /** Its files' dates and sizes when it last loaded (`stampOf`). */
+  stamp: string
 }
 
 /**
@@ -238,6 +249,7 @@ export const settingsStorage = {
 /** The custom nodes added in this browser. */
 export const customNodeStorage = {
   ids: (): Promise<string[]> => db.customNodes.toCollection().primaryKeys(),
+  all: (): Promise<StoredNode[]> => db.customNodes.toArray(),
   get: (id: string): Promise<StoredNode | undefined> => db.customNodes.get(id),
   save: (node: StoredNode): Promise<string> => db.customNodes.put(node),
   delete: (id: string): Promise<void> => db.customNodes.delete(id),

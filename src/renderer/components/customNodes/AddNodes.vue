@@ -1,11 +1,15 @@
 <script setup lang="ts">
-/** Where custom nodes are brought in, in the browser app: a folder, a zip or the two files, picked or dropped. */
+/**
+ * Where custom nodes are brought in, in the browser app: a folder, a zip or the two files, picked or
+ * dropped. Or, where the browser can, a folder to be read again as it's saved.
+ */
 import { ref } from 'vue'
-import { FileUp, FolderUp } from '@lucide/vue'
+import { FileUp, FolderSync, FolderUp } from '@lucide/vue'
+import { canLink } from '@/services/customNodes/linkedFolders'
 import type { PickedFile } from '@/services/customNodes/packages'
 import { fromDrop, fromInput } from '@/utils/pickedFiles'
 
-const emit = defineEmits<{ picked: [files: PickedFile[]] }>()
+const emit = defineEmits<{ picked: [files: PickedFile[]]; link: [] }>()
 
 const folder = ref<HTMLInputElement | null>(null)
 const files = ref<HTMLInputElement | null>(null)
@@ -46,7 +50,23 @@ async function drop(e: DragEvent): Promise<void> {
       >
         <FileUp :size="14" /> Choose files
       </button>
+      <button
+        v-if="canLink()"
+        type="button"
+        class="btn btn-secondary btn-sm"
+        aria-describedby="link-folder-note"
+        @click="emit('link')"
+      >
+        <FolderSync :size="14" /> Link a folder
+      </button>
     </div>
+    <p
+      v-if="canLink()"
+      id="link-folder-note"
+      class="note"
+    >
+      Writing one? Link its folder, and LATCH reads it again whenever you save.
+    </p>
     <input
       ref="folder"
       type="file"
@@ -85,6 +105,10 @@ async function drop(e: DragEvent): Promise<void> {
 
 .add p {
   margin: 0;
+}
+
+.add .note {
+  color: var(--color-neutral-500);
 }
 
 .buttons {

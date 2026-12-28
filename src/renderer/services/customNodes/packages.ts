@@ -9,8 +9,8 @@ import { useNodesStore, type NodeDefinition } from '@/stores/nodes'
 import { getPlatform } from '@/utils/platform'
 import { validateDefinition, validateSpecExtras } from './validator'
 
-const DEFINITION = 'definition.json'
-const EXECUTORS = ['executor.js', 'executor.ts', 'executor.wasm']
+export const DEFINITION = 'definition.json'
+export const EXECUTORS = ['executor.js', 'executor.ts', 'executor.wasm']
 /** An executor is some code, or a small module. */
 const MAX_BYTES = 32 * 1024 * 1024
 
@@ -18,11 +18,17 @@ export interface PickedFile {
   /** With the folders it's in. */
   path: string
   size: number
+  /** When it was last saved, in milliseconds, for one on the computer. */
+  modified?: number
   bytes(): Promise<Uint8Array>
 }
 
 /** One that can be added, once someone has looked at it. */
 export interface NodePackage {
+  /** The folder it was found in, `/` at its end. */
+  folder: string
+  /** What its files were when they were read (`stampOf`). */
+  stamp: string
   /** As its author wrote it: loading checks it again. */
   definition: unknown
   checked: NodeDefinition
@@ -63,19 +69,28 @@ async function unzipped(zip: PickedFile): Promise<PickedFile[]> {
   return Object.entries(files).map(([path, b]) => ({ path: `${zip.path}/${path}`, size: b.length, bytes: async () => b }))
 }
 
-async function readPackage(folder: string, files: PickedFile[]): Promise<NodePackage> {
+/** The dates and sizes of a node's files: another once one is saved. */
+export const stampOf = (files: PickedFile[]): string =>
+  files.map((f) => `${f.path.slice(slash(f.path))} ${f.modified} ${f.size}`).sort().join('\n')
+
+/** The node in one folder, `folder` being its path among `files`. */
+export async function readPackage(folder: string, files: PickedFile[]): Promise<NodePackage> {
   const inIt = (name: string) => files.find((f) => f.path === folder + name)
+  const written = inIt(DEFINITION)
+  if (!written) throw new Error(`there's no ${DEFINITION} in its folder`)
   const executors = EXECUTORS.map(inIt).filter((f) => f !== undefined)
   if (!executors.length) throw new Error(`it has no executor: add one of ${EXECUTORS.join(', ')}`)
   if (executors.length > 1) throw new Error(`it has more than one executor (${executors.map((f) => f.path.slice(folder.length)).join(', ')}): keep one`)
   const [executor] = executors
   if (executor.size > MAX_BYTES) throw new Error('its executor is over 32 MB')
-  const definition: unknown = JSON.parse(text(await inIt(DEFINITION)!.bytes()))
+  const definition: unknown = JSON.parse(text(await written.bytes()))
   const checked = readDefinition(definition)
   const { models } = validateSpecExtras(definition)
   const file = executor.path.slice(folder.length)
   const bytes = await executor.bytes()
   return {
+    folder,
+    stamp: stampOf([written, executor]),
     definition,
     checked,
     executor: file === 'executor.wasm' ? { file, wasm: bytes } : { file, source: text(bytes) },

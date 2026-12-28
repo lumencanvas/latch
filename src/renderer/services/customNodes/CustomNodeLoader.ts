@@ -3,7 +3,7 @@
  * folder, in the browser app from what was added there. One that doesn't load says why in the app:
  * whoever is writing it is looking at the canvas, not at the console.
  */
-import { shallowReactive } from 'vue'
+import { shallowReactive, watch } from 'vue'
 import { defineNode } from '@/engine/defineNode'
 import type { NodeExecutorFn } from '@/engine/ExecutionEngine'
 import { customNodeStorage } from '@/services/database'
@@ -13,8 +13,9 @@ import { useFlowsStore } from '@/stores/flows'
 import { useNodesStore, type NodeDefinition } from '@/stores/nodes'
 import { useUIStore } from '@/stores/ui'
 import { compileExecutor } from './compiler'
+import { linkedFolders } from './linkedFolders'
 import { readDefinition, type NodePackage } from './packages'
-import { folderSource, storedSource, type NodeFiles, type NodeSource } from './sources'
+import { filesOf, folderSource, storedSource, type NodeFiles, type NodeSource } from './sources'
 import { validateSpecExtras } from './validator'
 import { compileWasmExecutor } from './wasmExecutor'
 
@@ -53,16 +54,37 @@ class CustomNodeLoader {
         void this.reloadNode(name)
       }, SETTLE))
     })
+    this.askForFolders()
+  }
+
+  /** The browser may want to be asked again before a linked folder is read: say so, as edits would go unseen. */
+  private askForFolders(): void {
+    const waiting = [...linkedFolders.links].filter(([, link]) => link.waiting).map(([id]) => id)
+    if (!waiting.length) return
+    const names = waiting.map((id) => `“${this.nodes.get(id)?.definition?.name ?? id}”`).join(', ')
+    const ui = useUIStore()
+    const notice = ui.notify(`Your browser asks before LATCH can read the folder of ${names} again. Until then, what you save there isn't seen.`, 'info', 0, {
+      label: 'Read it again',
+      run: () => linkedFolders.wake(),
+    })
+    const stop = watch(() => [...linkedFolders.links.values()].some((link) => link.waiting), () => {
+      ui.dismissNotification(notice)
+      stop()
+    })
   }
 
   /** Load a package, in place of the node it was before. One that doesn't load changes nothing. */
-  private async loadNode(name: string): Promise<void> {
+  private async loadNode(name: string, changed = false): Promise<void> {
     const ui = useUIStore()
     const notice = this.notices.get(name)
     if (notice !== undefined) ui.dismissNotification(notice)
     this.notices.delete(name)
     try {
-      this.put(name, await this.source!.read(name).then((files) => this.prepare(files)))
+      const source = this.source!
+      const files = await (changed && source.readChanged ? source.readChanged(name) : source.read(name))
+      const ready = await this.prepare(files)
+      if (changed) await source.keepChanged?.(name, files)
+      this.put(name, ready)
     } catch (error) {
       const why = error instanceof Error ? error.message : String(error)
       this.nodes.set(name, { ...this.nodes.get(name), name, error: why })
@@ -109,25 +131,29 @@ class CustomNodeLoader {
 
   /** A package's files changed, or it's gone. */
   private async reloadNode(name: string): Promise<void> {
-    if ((await this.source!.list()).includes(name)) await this.loadNode(name)
+    if ((await this.source!.list()).includes(name)) await this.loadNode(name, true)
     else this.drop(name)
   }
 
   /**
    * In the browser: add a package that someone has looked at and said yes to, in place of any with its
-   * id. One that won't load, or can't be kept, changes nothing, and why is thrown.
+   * id. One that won't load, or can't be kept, changes nothing, and why is thrown. `root` links it: the
+   * folder it was found in, or one that folder is in.
    */
-  async add({ definition, checked, executor }: NodePackage): Promise<void> {
-    const { source = '', wasm } = executor
-    const code = wasm ? undefined : executor.file === 'executor.ts' ? await (await import('./stripTypes')).stripTypes(source) : source
-    const ready = await this.prepare({ definition, code, wasm })
-    await customNodeStorage.save({ id: checked.id, definition, code, wasm, addedAt: new Date() })
-    this.put(checked.id, ready)
+  async add(node: NodePackage, root?: FileSystemDirectoryHandle): Promise<void> {
+    const { id } = node.checked
+    const files = await filesOf(node)
+    const ready = await this.prepare(files)
+    const link = root && { root, path: node.folder.slice(root.name.length + 1), stamp: node.stamp }
+    await customNodeStorage.save({ id, ...files, link, addedAt: new Date() })
+    linkedFolders.set(id, link)
+    this.put(id, ready)
   }
 
   /** In the browser: remove one that was added. */
   async remove(id: string): Promise<void> {
     await customNodeStorage.delete(id)
+    linkedFolders.set(id)
     this.drop(id)
   }
 }

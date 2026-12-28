@@ -13,6 +13,8 @@ const props = defineProps<{
   node: NodePackage | null
   /** What it's called now, if one with its id is here already. */
   replaces?: string
+  /** The folder it's to be read from again as it's saved, if that's what was asked for. */
+  linked?: string
   busy: boolean
   /** Why it couldn't be added. */
   error?: string
@@ -51,6 +53,10 @@ const code = computed(() => props.node?.executor)
           Its code isn't confined: it can do anything LATCH can, such as read your flows and send them
           somewhere. Only add a node you wrote, or have read.
         </template>
+      </p>
+      <p v-if="linked">
+        You're linking its folder, <strong>{{ linked }}</strong>. Whatever is saved there later runs too, without
+        asking you again, so only link a folder that nobody else can change.
       </p>
       <template v-if="node.uses.length">
         <p>It says it will:</p>
@@ -101,7 +107,7 @@ const code = computed(() => props.node?.executor)
         :disabled="busy"
         @click="emit('add')"
       >
-        {{ replaces ? 'Replace it' : 'Add it' }}
+        {{ replaces ? 'Replace it' : linked ? 'Link it' : 'Add it' }}
       </button>
     </template>
   </DialogFrame>

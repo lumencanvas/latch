@@ -53,7 +53,7 @@ describe('validateSpecExtras', () => {
 
 vi.mock('@/services/database', async (original) => ({
   ...await original<object>(),
-  customNodeStorage: { ids: async () => [], save: async () => {} },
+  customNodeStorage: { all: async () => [], ids: async () => [], save: async () => {} },
 }))
 
 describe('CustomNodeLoader convergence on defineNode', () => {

@@ -3,14 +3,17 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import { useNodesStore } from '@/stores/nodes'
 import { useUIStore } from '@/stores/ui'
+import { FakeFolder } from '../../../helpers/fakeFolder'
 
 const kept = vi.hoisted(() => new Map<string, unknown>())
 vi.mock('@/services/database', async (original) => ({
   ...await original<object>(),
   customNodeStorage: {
     ids: async () => [...kept.keys()],
+    all: async () => [...kept.values()],
     get: async (id: string) => kept.get(id),
-    save: async (n: { id: string }) => { kept.set(n.id, structuredClone(n)) },
+    // (A folder's handle is one thing wherever it's kept: Node can't copy a made-up one.)
+    save: async ({ link, ...n }: { id: string; link?: object }) => { kept.set(n.id, { ...structuredClone(n), link: link && { ...link } }) },
     delete: async (id: string) => { kept.delete(id) },
   },
 }))
@@ -93,9 +96,10 @@ describe('custom nodes in the folder', () => {
   })
 })
 
+const pack = (id: string, source: string, file = 'executor.js', extra = {}) =>
+  ({ folder: '', stamp: '', definition: definition(id, extra), checked: definition(id, extra) as never, executor: { file, source }, uses: [], elsewhere: false })
+
 describe('custom nodes in the browser', () => {
-  const pack = (id: string, source: string, file = 'executor.js', extra = {}) =>
-    ({ definition: definition(id, extra), checked: definition(id, extra) as never, executor: { file, source }, uses: [], elsewhere: false })
   const loader = async () => (await import('@/services/customNodes')).getCustomNodeLoader()
 
   beforeEach(() => { vi.unstubAllGlobals(); kept.clear() })
@@ -150,5 +154,94 @@ describe('custom nodes in the browser', () => {
     expect(data(a.id)).toEqual({ nodeType: 'mine', label: 'Mine', speed: 3 })
     expect(data(b.id)).toEqual({ nodeType: 'mine', label: 'My name' })
     expect(flows.activeFlow!.edges).toHaveLength(1)
+  })
+})
+
+describe('a linked folder', () => {
+  let disk: FakeFolder
+  const loader = async () => (await import('@/services/customNodes')).getCustomNodeLoader()
+  const save = async (path: string, text: string) => { disk.write(path, text); await vi.advanceTimersByTimeAsync(1400) }
+  async function link() {
+    const { readPackages } = await import('@/services/customNodes/packages')
+    const { fromFolder } = await import('@/utils/pickedFiles')
+    const { packages } = await readPackages(await fromFolder(disk.handle))
+    for (const p of packages) await (await loader()).add(p, disk.handle)
+  }
+
+  beforeEach(async () => {
+    vi.unstubAllGlobals()
+    kept.clear()
+    disk = new FakeFolder('work', { 'mine/definition.json': JSON.stringify(definition('mine')), 'mine/executor.js': CODE })
+    await start()
+    await link()
+  })
+  afterEach(async () => { await (await loader()).remove('mine') })
+
+  it('is read again when it is saved, and what loaded is kept', async () => {
+    await save('mine/definition.json', JSON.stringify(definition('mine', { name: 'Better' })))
+    expect(useNodesStore().getDefinition('mine')!.name).toBe('Better')
+    await save('mine/executor.js', 'export default () => new Map([["out", 2]])')
+    expect((kept.get('mine') as { code: string }).code).toContain('"out", 2')
+    expect(notices()).toEqual([])
+  })
+
+  it('a mistake in it is told once, and changes neither the node nor what is kept', async () => {
+    const before = useNodesStore().getDefinition('mine')
+    await save('mine/executor.js', 'export default (')
+    expect(notices()).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(notices()).toHaveLength(1)
+    expect(useNodesStore().getDefinition('mine')).toBe(before)
+    expect(kept.get('mine')).toMatchObject({ code: CODE })
+    disk.files.delete('mine/executor.js')
+    await vi.advanceTimersByTimeAsync(1400)
+    expect(notices()).toEqual([expect.stringContaining('it has no executor')])
+    disk.files.clear()
+    await vi.advanceTimersByTimeAsync(1400)
+    expect(notices()).toEqual([expect.stringContaining("there's no definition.json in its folder")])
+    expect(useNodesStore().getDefinition('mine')).toBe(before)
+  })
+
+  it('can turn into no other node', async () => {
+    await save('mine/definition.json', JSON.stringify(definition('constant')))
+    expect(names()).toEqual(['mine'])
+    expect(notices()[0]).toContain('its id is “constant” now')
+  })
+
+  it('what was saved while the app was closed is there the next time', async () => {
+    disk.write('mine/definition.json', JSON.stringify(definition('mine', { name: 'Better' })))
+    setActivePinia(createPinia())
+    await start()
+    await vi.advanceTimersByTimeAsync(400)
+    expect(useNodesStore().getDefinition('mine')!.name).toBe('Better')
+  })
+
+  it('waits, still working, until the browser is let read it again, and only a click asks', async () => {
+    disk.permission = 'prompt'
+    disk.write('mine/definition.json', JSON.stringify(definition('mine', { name: 'Better' })))
+    setActivePinia(createPinia())
+    await start()
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(useNodesStore().getDefinition('mine')!.name).toBe('mine')
+    expect(disk.asked).toBe(0)
+    const [notice] = useUIStore().notifications
+    expect(notice.message).toContain('the folder of “mine”')
+    await notice.action!.run()
+    await vi.advanceTimersByTimeAsync(400)
+    expect(disk.asked).toBe(1)
+    expect(useNodesStore().getDefinition('mine')!.name).toBe('Better')
+    expect(notices()).toEqual([])
+  })
+
+  it('is let go of when the node is deleted, or added again without it', async () => {
+    const { linkedFolders } = await import('@/services/customNodes/linkedFolders')
+    await (await loader()).add({ ...pack('mine', CODE) })
+    await save('mine/definition.json', JSON.stringify(definition('mine', { name: 'Better' })))
+    expect(useNodesStore().getDefinition('mine')!.name).toBe('mine')
+    await link()
+    await (await loader()).remove('mine')
+    await save('mine/executor.js', CODE)
+    expect(names()).toEqual([])
+    expect(linkedFolders.links.size).toBe(0)
   })
 })

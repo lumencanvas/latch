@@ -322,8 +322,8 @@ What the slices settle:
     `TrackListEditor` (726) and `AgentAccessMenu` (693). The asset library's samples are their own part;
   - unused files and exports: done 2026-12-27, and `unreached-files.test.ts` keeps the files so.
 - **Custom nodes:** finished on the desktop and in the browser app 2026-12-27 (`docs/guide/custom-nodes.md`).
-  In the browser, a person sees the code and what it uses before any of it runs. Possible next: a linked
-  folder in Chrome, read again on each save.
+  In the browser, a person sees the code and what it uses before any of it runs. A linked folder in Chrome and
+  Edge, read again on each save, since 2026-12-28 (`services/customNodes/linkedFolders.ts`).
 - **Connection passwords:** encrypted on the desktop since 2026-12-27, with the system's key, request
   templates' included.
 - **Remaining native work:**
