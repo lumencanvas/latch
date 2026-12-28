@@ -208,6 +208,13 @@ function routeAIWorkerMessage(data: unknown, ops: MessageOps): void {
   }
 }
 
+/** A module worker (Transformers.js and onnxruntime-web need ES `import`), told first whether to keep what it downloads. */
+function startAIWorker(keepsDownloads: boolean): Worker {
+  const worker = new Worker(new URL('./ai.worker.ts', import.meta.url), { type: 'module' })
+  worker.postMessage({ type: 'setCache', enabled: keepsDownloads })
+  return worker
+}
+
 /**
  * Generative tasks (vision-language captions and answers, text generation) run for seconds per
  * call. In the one AI worker they blocked everything behind them: a 27 MB depth model sat at 0%
@@ -217,8 +224,11 @@ function routeAIWorkerMessage(data: unknown, ops: MessageOps): void {
 const GENERATIVE_TASKS = new Set(['text-generation', 'text2text-generation', 'image-text-to-text', 'image-to-text', 'text-to-image', 'stems', 'audio-to-midi'])
 
 class GenerativeLane extends WorkerFacade {
+  constructor(private keepsDownloads: () => boolean) {
+    super({ defaultTimeout: DEFAULT_REQUEST_TIMEOUT })
+  }
   protected createWorker(): Worker {
-    return new Worker(new URL('./ai.worker.ts', import.meta.url), { type: 'module' })
+    return startAIWorker(this.keepsDownloads())
   }
   protected get label(): string {
     return 'AIInference (generative)'
@@ -248,7 +258,7 @@ class GenerativeLane extends WorkerFacade {
 export interface TranscribedNote { t: number; dur: number; m: number; v: number; drum?: string }
 
 class AIInferenceService extends WorkerFacade {
-  private generative = new GenerativeLane({ defaultTimeout: DEFAULT_REQUEST_TIMEOUT })
+  private generative = new GenerativeLane(() => this._useBrowserCache)
   private _initialized = false
   private _modelInfo = new Map<string, ModelInfo>()
   private _listeners = new Set<() => void>()
@@ -264,8 +274,7 @@ class AIInferenceService extends WorkerFacade {
 
   constructor() {
     super({ defaultTimeout: DEFAULT_REQUEST_TIMEOUT })
-    // Spawn eagerly so the worker is warm before the first inference.
-    this.ensureWorker()
+    // The worker (1 MB) starts with the first model someone uses: most flows have none.
     this.checkWebGPU()
   }
 
@@ -273,9 +282,8 @@ class AIInferenceService extends WorkerFacade {
     return 'AIInference'
   }
 
-  // Module worker (Transformers.js / onnxruntime-web need ES `import`).
   protected createWorker(): Worker {
-    return new Worker(new URL('./ai.worker.ts', import.meta.url), { type: 'module' })
+    return startAIWorker(this._useBrowserCache)
   }
 
   // Route worker messages to the shared facade's pending-request bookkeeping.
@@ -558,11 +566,9 @@ class AIInferenceService extends WorkerFacade {
 
   // Clear cached models from IndexedDB
   async clearModelCache(): Promise<void> {
-    // Clear from worker (this disposes all pipelines)
-    if (this.worker) {
-      await this.sendToWorker({ type: 'clearCache' }, undefined, 30000)
-      if (this.generative.running) await this.generative.send({ type: 'clearCache' }, { timeout: 30000 }).catch(() => undefined)
-    }
+    // Clear from worker (this disposes all pipelines), started for it if no model has run: the files are its to delete
+    await this.sendToWorker({ type: 'clearCache' }, undefined, 30000)
+    if (this.generative.running) await this.generative.send({ type: 'clearCache' }, { timeout: 30000 }).catch(() => undefined)
 
     // Clear local state since models are now unloaded
     this._loadedModels.clear()

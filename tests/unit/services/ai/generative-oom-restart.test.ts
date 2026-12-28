@@ -42,8 +42,11 @@ async function freshService() {
   return aiInference
 }
 
-/** The workers a load went to: the generative one is any but the first (made at start). */
-const generativeWorkers = () => ScriptedWorker.made.slice(1)
+/** What a worker was asked, but for the setting each is started with. */
+const asked = (w: ScriptedWorker) => w.posted.filter((m) => m.type !== 'setCache').map((m) => m.task)
+const GENERATIVE = ['image-to-text', 'image-text-to-text', 'text-to-image']
+const generativeWorkers = () => ScriptedWorker.made.filter((w) => asked(w).some((t) => GENERATIVE.includes(t!)))
+const otherWorkers = () => ScriptedWorker.made.filter((w) => !generativeWorkers().includes(w))
 
 beforeEach(() => {
   ScriptedWorker.made = []
@@ -65,7 +68,7 @@ describe('a generative model load that runs out of memory', () => {
     await ai.loadModel('depth-estimation', DEPTH) // the other worker: untouched
     expect(ai.isModelLoaded('image-to-text', SMOL)).toBe(true)
     const [first] = generativeWorkers()
-    expect(first.posted.map((m) => m.task)).toEqual(['image-to-text'])
+    expect(asked(first)).toEqual(['image-to-text'])
 
     ScriptedWorker.reply = (msg) => (msg.type === 'load' ? { type: 'loaded', success: false, error: BAD_ALLOC } : null)
     const err = await ai.loadModel('image-text-to-text', JANUS).catch((e: Error) => e)
@@ -74,14 +77,14 @@ describe('a generative model load that runs out of memory', () => {
     expect(first.terminated).toBe(true)
     expect(ai.isModelLoaded('image-to-text', SMOL)).toBe(false)
     expect(ai.isModelLoaded('depth-estimation', DEPTH)).toBe(true)
-    expect(ScriptedWorker.made[0].terminated).toBe(false)
+    expect(otherWorkers().map((w) => w.terminated)).toEqual([false])
     expect(ai.getModelInfo('image-text-to-text', JANUS)?.error).toContain('restarted')
 
     // The next load goes to a new worker.
     ScriptedWorker.reply = (msg) => (msg.type === 'load' ? { type: 'loaded', success: true, used: null, failures: [] } : null)
     await ai.loadModel('text-to-image', JANUS)
     expect(generativeWorkers()).toHaveLength(2)
-    expect(generativeWorkers()[1].posted.map((m) => m.task)).toEqual(['text-to-image'])
+    expect(asked(generativeWorkers()[1])).toEqual(['text-to-image'])
   })
 
   it('other load failures leave the worker and its models alone', async () => {
@@ -117,5 +120,27 @@ describe('a run that runs out of memory', () => {
     ScriptedWorker.reply = (msg) => (msg.type === 'infer' ? { type: 'result', success: false, error: 'Prompt is empty' } : null)
     const err = await ai.generateImage('', JANUS).catch((e: Error) => e)
     expect((err as Error).message).toBe('Prompt is empty')
+  })
+})
+
+describe('the AI workers', () => {
+  const settings = (w: ScriptedWorker) => w.posted.filter((m) => m.type === 'setCache').map((m) => (m as unknown as { enabled: boolean }).enabled)
+
+  it('start with the first model used, each told whether to keep what it downloads', async () => {
+    const ai = await freshService()
+    ai.setUseBrowserCache(false)
+    expect(ScriptedWorker.made).toHaveLength(0)
+    await ai.loadModel('depth-estimation', DEPTH)
+    await ai.loadModel('image-to-text', SMOL)
+    expect(ScriptedWorker.made.map(settings)).toEqual([[false], [false]])
+    ai.setUseBrowserCache(true)
+    expect(ScriptedWorker.made.map(settings)).toEqual([[false, true], [false, true]])
+  })
+
+  it('clear what earlier visits downloaded, when no model has run in this one', async () => {
+    const ai = await freshService()
+    ScriptedWorker.reply = (msg) => (msg.type === 'clearCache' ? { type: 'loaded', success: true } : null)
+    await ai.clearModelCache()
+    expect(ScriptedWorker.made.map((w) => w.posted.map((m) => m.type))).toEqual([['setCache', 'clearCache']])
   })
 })
