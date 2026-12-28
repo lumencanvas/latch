@@ -31,6 +31,8 @@
   They came out brighter in the native player where they overlapped.
 - **The native player doesn't stop for a new material.** The first time an avatar or a glass model appeared, everything
   froze for up to a second. It's prepared in the background now, and kept for the next run.
+- **Location works natively on Windows and Linux**, as it did on a Mac. Windows has a switch for it in Settings. On Linux
+  your desktop asks you; for a computer without one, see `latch` in `/etc/geoclue/geoclue.conf`.
 - **Shader's own vertex code plays natively.** A flow with any used to show an error in the native player instead of a
   picture.
 - **Splats shine natively as they do in the app.** A scan's colours that change as you move around it are drawn.

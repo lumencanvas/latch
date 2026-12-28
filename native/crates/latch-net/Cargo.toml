@@ -89,6 +89,14 @@ objc2-core-location = { version = "0.3", optional = true, default-features = fal
 # The system voice (`speech`): AVSpeechSynthesizer.
 objc2-avf-audio = { version = "0.3", optional = true, default-features = false, features = ["std", "AVSpeechSynthesis"] }
 
+# Where the computer is (`location`) on the others: Windows.Devices.Geolocation, and GeoClue over
+# D-Bus. Both are here for other crates already (cpal and btleplug), at these versions.
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", optional = true, features = ["Devices_Geolocation", "Foundation"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+dbus = { version = "0.9", optional = true }
+
 [dev-dependencies]
 serde_json.workspace = true
 
@@ -114,10 +122,10 @@ audio = ["live", "dep:web-audio-api", "dep:latch-audio"]
 # Shared screens for a host's Screen Capture nodes. Off by default: on Linux xcap needs PipeWire,
 # Wayland and libxcb (their -dev packages) to build. macOS asks for screen recording the first time.
 screen = ["live", "dep:xcap", "dep:objc2", "dep:objc2-foundation", "dep:objc2-core-graphics", "dep:objc2-io-surface", "dep:block2", "dep:dispatch2"]
-# Location nodes' fixes from the system (CoreLocation; elsewhere `--position` only). macOS gives
-# them to an app: `latch` inside an app bundle (the desktop app's), not run bare from a terminal,
-# which macOS answers as refused.
-location = ["live", "dep:objc2", "dep:objc2-foundation", "dep:objc2-core-location"]
+# Location nodes' fixes from the system: CoreLocation, Windows.Devices.Geolocation, or GeoClue on
+# Linux, which needs libdbus (and pkg-config) to build. macOS gives them to an app: `latch` inside an
+# app bundle (the desktop app's), not run bare from a terminal, which macOS answers as refused.
+location = ["live", "dep:objc2", "dep:objc2-foundation", "dep:objc2-core-location", "dep:windows", "dep:dbus"]
 # Cameras for a host's Webcam nodes: AVFoundation on a Mac, which asks for camera access the first
 # time a flow opens one. Elsewhere the program gives what films (`LiveNet::with_cameras`).
 camera = ["live", "dep:objc2", "dep:objc2-foundation", "dep:objc2-av-foundation", "dep:objc2-core-foundation", "dep:objc2-core-media", "dep:objc2-core-video", "dep:block2", "dep:dispatch2"]

@@ -363,7 +363,8 @@ What the slices settle:
     isn't a plain V4L2 camera, and may need `libcamerify`;
   - picking a device: Audio Input's Source, Webcam's Device while another camera is on, letting go of one, and Audio Input's
     Beat, done 2026-12-28 in both engines (`latch-core/src/devices.rs`, `engine-ts/src/shared/devices.ts`);
-  - location on Windows and Linux;
+  - location on Windows and Linux: done 2026-12-28 (`latch-net/src/live_geo/system/`). The player's build asks a stand-in
+    for GeoClue, and a Windows runner's own; nobody has tried it on a desktop yet;
   - FFmpeg for Intel Macs;
   - the hardware checks.
 

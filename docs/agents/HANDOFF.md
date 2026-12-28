@@ -41,7 +41,13 @@ and what's open. The dated audits are beside this file; the ones from before Dec
   the rest of three's prefix now (`cameraPosition`, `texture2DLodEXT` and the like), and `gl_FrontFacing` is true in it,
   as in the app. Four new cases in `tests/pixels/chrome.ts` match Chrome to the byte, and the other 87 pictures
   are as they were. Not there: `#include <…>` of three's own shader chunks, and a matrix as a varying.
-- **Not checked:** a real training run's scan, and how fast a scan of a million splats draws.
+- **Location on Windows and Linux** (`latch-net/src/live_geo/system/`; the watches stay in `live_geo.rs`). Windows is called
+  as Chromium calls it: off in Settings is a refusal, no location service is "unavailable". Linux is GeoClue over D-Bus,
+  as the desktop file `latch`; with no desktop agent it refuses, unless `/etc/geoclue/geoclue.conf` allows `[latch]`,
+  and the player says so. Neither adds a crate to the lock file. The player's build now asks a stand-in for GeoClue
+  (`latch-net/tests/fake_geoclue.py`), allowed and refused, and a Windows runner's own.
+- **Not checked:** a real training run's scan, how fast a scan of a million splats draws, and location on a real Windows
+  or Linux desktop.
 
 ## 2026-12-28 (earlier): cameras and microphones (branch `rust-rework`)
 

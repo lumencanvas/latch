@@ -90,6 +90,38 @@ jobs:
           tail -1 camera.jsonl
           tail -1 camera.jsonl | grep -q '"width":640' && tail -1 camera.jsonl | grep -q '"height":480'
 
+      # A Location node, with GeoClue's stand-in on a bus of its own (a runner has no GeoClue, and no
+      # one to allow it): told where it is, then refused.
+      - name: Try location
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y --no-install-recommends dbus python3-dbus python3-gi
+          export DBUS_SYSTEM_BUS_ADDRESS="$(dbus-daemon --session --fork --print-address)"
+          echo '{"format": "latch-flow", "formatVersion": 2, "flow": {"id": "location", "name": "location", "edges": [],
+           "nodes": [{"id": "where", "type": "location", "controls": {}}]}}' > location.latch
+          ask() {
+            /usr/bin/python3 native/crates/latch-net/tests/fake_geoclue.py "$1" > geoclue.log &
+            geoclue=$!
+            for _ in $(seq 50); do grep -q ready geoclue.log && break; sleep 0.2; done
+            native/player/latch run location.latch --realtime --frames 120 > location.jsonl
+            kill "$geoclue"; wait "$geoclue" || true
+            tail -1 location.jsonl
+          }
+          ask allow | tee answer.json
+          grep -q '"latitude":51.5,"longitude":-0.12,"accuracy":25,"altitude":-1,"speed":1.5' answer.json
+          ask refuse | tee answer.json
+          grep -q '"status":"not allowed' answer.json
+
+      # Windows' own, whatever a runner's settings are: it answers, and lets go. Only what it said is
+      # printed, not where the runner is.
+      - name: Try location
+        if: runner.os == 'Windows'
+        run: |
+          echo '{"format": "latch-flow", "formatVersion": 2, "flow": {"id": "location", "name": "location", "edges": [],
+           "nodes": [{"id": "where", "type": "location", "controls": {}}]}}' > location.latch
+          native/player/latch run location.latch --realtime --frames 300 > location.jsonl
+          tail -1 location.jsonl | grep -o '"status":"[^"]*"'
+
       - name: Pack
         run: tar -czf player.tar.gz -C native player
 

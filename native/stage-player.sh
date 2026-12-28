@@ -14,11 +14,11 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 EXE=latch
-FEATURES=window,audio,ble,gamepad,hid,camera
+FEATURES=window,audio,ble,gamepad,hid,camera,location
 case "$(uname -s)" in
   Darwin)
-    # The speech and location hosts are macOS's so far.
-    FEATURES=$FEATURES,screen,speech,location
+    # The speech host is macOS's so far.
+    FEATURES=$FEATURES,screen,speech
     export MACOSX_DEPLOYMENT_TARGET=${MACOSX_DEPLOYMENT_TARGET:-12.0} ;;
   MINGW* | MSYS* | CYGWIN*)
     EXE=latch.exe

@@ -3611,6 +3611,7 @@ dependencies = [
  "anyhow",
  "block2 0.6.2",
  "btleplug",
+ "dbus",
  "dispatch2",
  "encoding_rs",
  "futures",
@@ -3653,6 +3654,7 @@ dependencies = [
  "ureq",
  "url",
  "web-audio-api",
+ "windows 0.62.2",
  "xcap",
 ]
 

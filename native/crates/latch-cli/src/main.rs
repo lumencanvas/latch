@@ -96,9 +96,11 @@
 //! each Screen Capture node's Pick screen is pressed at the start. macOS asks for screen recording
 //! the first time, and a share is refused until it's given. It implies `--realtime`.
 //!
-//! Location nodes hear the system's fixes in a `latch` built with `--features location` (macOS:
-//! for a `latch` inside an app bundle, which asks once; run bare from a terminal, macOS refuses
-//! it). `--position <lat>,<lon>[,<accuracy m>]` gives every watch that fix instead, in any build.
+//! Location nodes hear the system's fixes in a `latch` built with `--features location`. macOS gives
+//! them to a `latch` inside an app bundle, which asks once; run bare from a terminal, it's refused.
+//! Windows has a switch in Settings (Privacy & security, Location). On Linux they're GeoClue's, whose
+//! desktop agent asks; without a desktop, `/etc/geoclue/geoclue.conf` has to allow `[latch]`.
+//! `--position <lat>,<lon>[,<accuracy m>]` gives every watch that fix instead, in any build.
 //! It implies `--realtime`.
 //!
 //! `--press <node>:<button>` presses a node's button at the start, as a click in the editor
