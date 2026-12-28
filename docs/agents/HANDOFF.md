@@ -46,6 +46,15 @@ and what's open. The dated audits are beside this file; the ones from before Dec
   as the desktop file `latch`; with no desktop agent it refuses, unless `/etc/geoclue/geoclue.conf` allows `[latch]`,
   and the player says so. Neither adds a crate to the lock file. The player's build now asks a stand-in for GeoClue
   (`latch-net/tests/fake_geoclue.py`), allowed and refused, and a Windows runner's own.
+- **Text to Speech speaks natively on Windows and Linux** (`latch-net/src/live_speech/system/`, laid out as location's
+  is; the utterances stay in `live_speech.rs`). Both are asked as Chromium asks them, so a rate or a pitch means the
+  same. Windows is SAPI (`windows.rs`), which says each word as it's reached, so Spoken follows it; `said.rs` finds a
+  word's place in the text when the pitch has made it XML. Linux is Speech Dispatcher over its socket (`ssip.rs` is the
+  protocol, `linux.rs` the talk), started if it isn't running; it says only when a text ends. No new crate and no
+  library to link. The Linux half is tested on any Unix against a server made up in `linux/tests.rs`. The player's
+  build has a real Speech Dispatcher say a line, and asks a Windows runner's voice. **Nobody has heard either yet.**
+- **A motion file is measured beside the frame** (`Measure` in `avatar/motion_files/mod.rs`, by `Net::aside`).
+  `robot.glb`'s 21 clips stopped the picture for 0.2 to 0.4 s in a release build, and 0.06 s now: reading the file.
 - **Models packed with Draco**, in both engines (both refused them). In the app it's three's `DRACOLoader`
   (`services/visual/draco.ts`), fetched with Google's decoder the first time a file has such a mesh; a build plugin
   (`scripts/dracoFiles.ts`) keeps out the 1 MB of decoders nothing asks for. Natively the crate `latch-draco` runs that
@@ -137,7 +146,7 @@ and what's open. The dated audits are beside this file; the ones from before Dec
   a VMD and a VRMA) and `latch-nodes/tests/motions.rs` replays them; `native/flows/motion-clips.latch` plays
   `robot.glb`'s clips on Boxy. Clips that three samples may be 1e-15 off: V8's `Math.sin` isn't `libm`'s in the last digit.
 - **Open:** the clips are sampled on the frame, as in the app, so a file with many stops the picture for a moment
-  (0.2 to 0.4 s when `robot.glb`'s 21 clips load, release build). No VMD, VRMA or Mixamo FBX made by another program has been tried.
+  (0.2 to 0.4 s when `robot.glb`'s 21 clips load, release build; beside the frame natively since 2026-12-28). No VMD, VRMA or Mixamo FBX made by another program has been tried.
 
 - **Light maps and toon gradient maps are drawn** (`MAP_SLOTS` in `gpu3d/mod.rs`; case `bakedAndToon`). A gradient map
   must use `NearestFilter`, which three.c's program assumes; one that smooths is left out, and the player says so.

@@ -122,6 +122,38 @@ jobs:
           native/player/latch run location.latch --realtime --frames 300 > location.jsonl
           tail -1 location.jsonl | grep -o '"status":"[^"]*"'
 
+      # Text to Speech, by a real Speech Dispatcher and eSpeak, which it starts itself: into ALSA's null
+      # device, since a runner has no sound card. Its end is Speech Dispatcher's to say.
+      - name: Try the voice
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y --no-install-recommends speech-dispatcher speech-dispatcher-espeak-ng
+          echo 'pcm.!default { type null }' > ~/.asoundrc
+          echo 'AudioOutputMethod "alsa"' | sudo tee -a /etc/speech-dispatcher/speechd.conf
+          export XDG_RUNTIME_DIR="$RUNNER_TEMP/run"
+          mkdir -p -m 700 "$XDG_RUNTIME_DIR"
+          echo '{"format": "latch-flow", "formatVersion": 2, "flow": {"id": "voice", "name": "voice", "edges": [],
+           "nodes": [{"id": "say", "type": "text-to-speech", "controls": {"text": "One, two, three.", "autoSpeak": true}}]}}' > voice.latch
+          native/player/latch run voice.latch --realtime --frames 900 > voice.jsonl 2> voice.log
+          cat voice.log
+          head -1 voice.jsonl; tail -1 voice.jsonl
+          if grep -q 'no voice' voice.log; then exit 1; fi
+          head -1 voice.jsonl | grep -q '"speaking":true'
+          tail -1 voice.jsonl | grep -q '"speaking":false'
+
+      # Windows' own voice. A runner has no sound card, so it may only say that it can't speak: either
+      # way it answers.
+      - name: Try the voice
+        if: runner.os == 'Windows'
+        run: |
+          echo '{"format": "latch-flow", "formatVersion": 2, "flow": {"id": "voice", "name": "voice", "edges": [],
+           "nodes": [{"id": "say", "type": "text-to-speech", "controls": {"text": "One, two, three.", "autoSpeak": true}}]}}' > voice.latch
+          native/player/latch run voice.latch --realtime --frames 900 > voice.jsonl 2> voice.log
+          cat voice.log
+          grep -o '"spoken":[0-9]*' voice.jsonl | uniq -c
+          tail -1 voice.jsonl
+          tail -1 voice.jsonl | grep -q '"speaking":false'
+
       - name: Pack
         run: tar -czf player.tar.gz -C native player
 

@@ -91,10 +91,9 @@ objc2-core-location = { version = "0.3", optional = true, default-features = fal
 # The system voice (`speech`): AVSpeechSynthesizer.
 objc2-avf-audio = { version = "0.3", optional = true, default-features = false, features = ["std", "AVSpeechSynthesis"] }
 
-# Where the computer is (`location`) on the others: Windows.Devices.Geolocation, and GeoClue over
-# D-Bus. Both are here for other crates already (cpal and btleplug), at these versions.
+# Windows.Devices.Geolocation (`location`) and SAPI (`speech`), and GeoClue over D-Bus. Both are here for other crates already (cpal and btleplug), at these versions.
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.62", optional = true, features = ["Devices_Geolocation", "Foundation"] }
+windows = { version = "0.62", optional = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 dbus = { version = "0.9", optional = true }
@@ -115,9 +114,9 @@ gamepad = ["live", "dep:gilrs"]
 # Stream Decks for a host (`latch run --stream-deck`). Off by default: on Linux hidapi needs
 # libudev (and pkg-config) to build.
 hid = ["live", "dep:hidapi", "dep:jpeg-encoder"]
-# Text to Speech's system voice (macOS for now; elsewhere the node says there's none). Speaking
-# asks for no permission.
-speech = ["live", "dep:objc2", "dep:objc2-foundation", "dep:objc2-avf-audio"]
+# Text to Speech's system voice: AVSpeechSynthesizer, SAPI, or Speech Dispatcher on Linux (found at run
+# time, over its socket). Speaking asks for no permission.
+speech = ["live", "dep:objc2", "dep:objc2-foundation", "dep:objc2-avf-audio", "dep:windows", "windows/Win32_Media_Speech", "windows/Win32_System_Com"]
 # The audio graph plays (web-audio-api's context through cpal, docs/agents/plans/AUDIO_HOST_2026-12-23.md):
 # the default output, which asks for no permission.
 audio = ["live", "dep:web-audio-api", "dep:latch-audio"]
@@ -127,7 +126,7 @@ screen = ["live", "dep:xcap", "dep:objc2", "dep:objc2-foundation", "dep:objc2-co
 # Location nodes' fixes from the system: CoreLocation, Windows.Devices.Geolocation, or GeoClue on
 # Linux, which needs libdbus (and pkg-config) to build. macOS gives them to an app: `latch` inside an
 # app bundle (the desktop app's), not run bare from a terminal, which macOS answers as refused.
-location = ["live", "dep:objc2", "dep:objc2-foundation", "dep:objc2-core-location", "dep:windows", "dep:dbus"]
+location = ["live", "dep:objc2", "dep:objc2-foundation", "dep:objc2-core-location", "dep:windows", "windows/Devices_Geolocation", "windows/Foundation", "dep:dbus"]
 # Cameras for a host's Webcam nodes: AVFoundation on a Mac, which asks for camera access the first
 # time a flow opens one. Elsewhere the program gives what films (`LiveNet::with_cameras`).
 camera = ["live", "dep:objc2", "dep:objc2-foundation", "dep:objc2-av-foundation", "dep:objc2-core-foundation", "dep:objc2-core-media", "dep:objc2-core-video", "dep:block2", "dep:dispatch2"]

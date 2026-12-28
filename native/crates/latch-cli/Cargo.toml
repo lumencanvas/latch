@@ -27,7 +27,7 @@ screen = ["latch-net/screen"]
 # Location nodes hear the system's fixes (see latch-net's `location`; on a Mac, for a latch inside
 # an app bundle; on Linux it needs libdbus). `--position` gives a fixed one in any build.
 location = ["latch-net/location"]
-# Text to Speech speaks with the system voice (see latch-net's `speech`; macOS for now).
+# Text to Speech speaks with the system voice (see latch-net's `speech`; on Linux, Speech Dispatcher's).
 speech = ["latch-net/speech"]
 # The audio graph plays through the default output (see latch-net's `audio`).
 audio = ["latch-net/audio"]

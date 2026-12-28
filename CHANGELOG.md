@@ -39,6 +39,10 @@
   froze for up to a second. It's prepared in the background now, and kept for the next run.
 - **Location works natively on Windows and Linux**, as it did on a Mac. Windows has a switch for it in Settings. On Linux
   your desktop asks you; for a computer without one, see `latch` in `/etc/geoclue/geoclue.conf`.
+- **Text to Speech speaks natively on Windows and Linux**, as it did on a Mac, with the system's own voices. Linux needs
+  Speech Dispatcher and a voice for it, which most desktops have for their screen reader (`speech-dispatcher` and
+  `speech-dispatcher-espeak-ng`).
+- **Loading a motion file with many clips doesn't stop the native player's picture** any more.
 - **Shader's own vertex code plays natively.** A flow with any used to show an error in the native player instead of a
   picture.
 - **Splats shine natively as they do in the app.** A scan's colours that change as you move around it are drawn.

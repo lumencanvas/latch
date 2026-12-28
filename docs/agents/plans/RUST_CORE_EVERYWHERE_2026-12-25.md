@@ -305,7 +305,7 @@ What the slices settle:
 - **Repo diet:**
   - the samples (25 MB) and `opencv.js` (10 MB) stay in the repo: his decision, 2026-12-27;
   - three-0.187.0 fetched by hash;
-  - `llms-full.txt` generated;
+  - `llms-full.txt` generated: done 2026-12-28 (`scripts/llmReference.ts` serves `docs/LLM_REFERENCE.md` itself);
   - audits older than a month are in `docs/agents/archive/` (2026-12-27).
   - the first download: Monaco, over 1 MB of it, loads when a code editor opens since #55. What's left to
     look at: the node definitions with their help text, and three.js.
@@ -351,7 +351,8 @@ What the slices settle:
     see-through double-sided materials lit on both sides, back faces first (three.c fork, `da928c7`);
   - characters that are GLB, glTF or FBX files, and VRMs with files beside them: done 2026-12-27 (`avatar/load/normalize.rs`,
     `to_vrm.rs`), with the bones, units, faces and materials the app gives them;
-  - Motion's VMD, VRMA, FBX and glTF files, and an avatar's own clips: done 2026-12-27 (`avatar/motion_files/`);
+  - Motion's VMD, VRMA, FBX and glTF files, and an avatar's own clips: done 2026-12-27 (`avatar/motion_files/`),
+    measured beside the frame since 2026-12-28;
   - Render 3D's ambient occlusion and depth: done 2026-12-28 (`ao3d.rs`, `gpu3d/passes.rs`), depth fixed in the app too;
   - still missing in the native 3D: a USD's rectangular lights, lines and points lit by a mesh's material, a material's own
     env map (only an FBX brings one) and gradient maps with smoothing (only a Function sets one). Light maps and stepped
@@ -366,6 +367,9 @@ What the slices settle:
     Beat, done 2026-12-28 in both engines (`latch-core/src/devices.rs`, `engine-ts/src/shared/devices.ts`);
   - location on Windows and Linux: done 2026-12-28 (`latch-net/src/live_geo/system/`). The player's build asks a stand-in
     for GeoClue, and a Windows runner's own; nobody has tried it on a desktop yet;
+  - Text to Speech's system voice on Windows and Linux: done 2026-12-28 (`latch-net/src/live_speech/system/`: SAPI, and
+    Speech Dispatcher over its socket). The player's build has a real Speech Dispatcher say a line, and tries a Windows
+    runner's voice; nobody has heard either yet;
   - FFmpeg for Intel Macs;
   - the hardware checks.
 
