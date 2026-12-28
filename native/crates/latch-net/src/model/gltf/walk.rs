@@ -109,7 +109,11 @@ impl<'a> Parser<'a> {
         if let Some(c) = camera {
             self.walk_camera(c)?;
         }
-        self.shallow.insert(n, Shallow { name, mesh, camera });
+        let light = super::lights::of_node(node);
+        if let Some(l) = light {
+            self.walk_light(l)?;
+        }
+        self.shallow.insert(n, Shallow { name, mesh, camera, light });
         self.shallow_order.push(n);
         Ok(())
     }
@@ -217,6 +221,7 @@ impl<'a> Parser<'a> {
                 slots.push(("metalnessMap", t, Srgb::No));
                 slots.push(("roughnessMap", t, Srgb::No));
             }
+            slots.extend(super::physical::slots(md));
             for (k, name, srgb) in [
                 ("normalTexture", "normalMap", Srgb::No),
                 ("occlusionTexture", "aoMap", Srgb::No),
@@ -263,7 +268,15 @@ impl<'a> Parser<'a> {
             .and_then(obj)
             .ok_or("Cannot read properties of undefined (reading 'source')")?;
         self.refuse(td)?;
-        let source = index(field(td, "source"));
+        let extension = |k: &str| obj(field(td, "extensions")).and_then(|e| obj(field(e, k)));
+        if extension("KHR_texture_basisu").is_some()
+            && list(field(&self.doc.json, "extensionsRequired")).iter().any(|e| e.is_str("KHR_texture_basisu"))
+        {
+            // LATCH's loader has no KTX2Loader; one that isn't required has a plain picture beside it.
+            return Err("THREE.GLTFLoader: setKTX2Loader must be called before loading KTX2 textures".into());
+        }
+        // A WebP is asked for in place of the plain picture.
+        let source = index(field(extension("EXT_texture_webp").unwrap_or(td), "source"));
         let sd = source
             .and_then(|s| json_list(self.doc, "images").get(s))
             .and_then(obj)

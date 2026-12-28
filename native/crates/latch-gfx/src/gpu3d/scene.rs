@@ -2,7 +2,7 @@
 
 use super::Host;
 use super::values::{comps, f, rgb};
-use latch_core::three::{Item, Three, id_of};
+use latch_core::three::{AIM, Item, Three, id_of};
 use latch_three::sys::*;
 use latch_value::Value;
 use std::collections::HashSet;
@@ -39,7 +39,12 @@ pub(super) fn write_light(item: &Item, l: &mut t3_light) {
     l.decay = f(item.get("decay"), 2.0);
     l.angle = f(item.get("angle"), std::f64::consts::FRAC_PI_3);
     l.penumbra = f(item.get("penumbra"), 0.0);
-    let t = comps(item.get("target"));
+    // One in the scene is the light's child, set once it's mirrored (`aim`).
+    let t = match item.get(AIM) {
+        Value::Undefined => comps(item.get("target")),
+        Value::Null => vec![0.0; 3],
+        _ => Vec::new(),
+    };
     if t.len() == 3 && !l.target.is_null() {
         // Safety: the light's own target, in no scene: its world matrix is brought up to date here, as
         // Spot Light 3D does (without it, every light aims at the origin).
@@ -89,6 +94,23 @@ pub(super) fn write_light(item: &Item, l: &mut t3_light) {
 }
 
 impl Host {
+    /// A light aimed at an object of the scene's: three.c's own object for it.
+    ///
+    /// # Safety
+    /// `ptr` is the live object made for `item`.
+    pub(super) unsafe fn aim(&self, item: &Item, ptr: *mut t3_object) {
+        let Some(target) = id_of(item.get(AIM)).and_then(|t| self.objects.get(&t)) else { return };
+        // Safety: a light, by its kind; it holds its target, and lets go of the one it had.
+        unsafe {
+            let light = &mut *(ptr as *mut t3_light);
+            if light.target != target.ptr {
+                t3_retain(target.ptr as *mut c_void);
+                t3_release(light.target as *mut c_void);
+                light.target = target.ptr;
+            }
+        }
+    }
+
     /// The lights that cast shadows given the lower ids: three.c takes a type's lights by id, and
     /// its programs have the casting ones first (WebGLRenderer sorts them so too).
     pub(super) fn order_lights(&mut self, seen: &HashSet<u32>) {

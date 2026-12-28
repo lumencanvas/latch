@@ -37,6 +37,7 @@ const MATERIAL_NUMBERS = [
   'clearcoatRoughness', 'transmission', 'thickness', 'ior', 'iridescence', 'sheen', 'sheenRoughness',
   'specularIntensity', 'shininess', 'reflectivity', 'refractionRatio', 'size', 'linewidth', 'rotation',
   'aoMapIntensity', 'normalScale', 'bumpScale', 'displacementScale', 'displacementBias', 'lightMapIntensity',
+  'iridescenceIOR', 'anisotropy', 'anisotropyRotation', 'dispersion', 'diffuseRoughness', 'attenuationDistance', 'clearcoatNormalScale',
 ] as const
 const MATERIAL_FLAGS = [
   'transparent', 'wireframe', 'flatShading', 'depthTest', 'depthWrite', 'colorWrite', 'vertexColors',
@@ -47,6 +48,8 @@ const MATERIAL_COLORS = ['color', 'emissive', 'specular', 'specularColor', 'shee
 const MATERIAL_MAPS = [
   'map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'alphaMap', 'aoMap', 'envMap', 'bumpMap',
   'displacementMap', 'lightMap', 'specularMap', 'gradientMap', 'clearcoatMap', 'clearcoatNormalMap',
+  'clearcoatRoughnessMap', 'sheenColorMap', 'sheenRoughnessMap', 'transmissionMap', 'thicknessMap', 'specularIntensityMap',
+  'specularColorMap', 'iridescenceMap', 'iridescenceThicknessMap', 'anisotropyMap', 'diffuseRoughnessMap',
 ] as const
 /** What three-vrm's MToonMaterial has beside three's own fields (a shader material's: its uniforms, read by name). */
 const MTOON_NUMBERS = [

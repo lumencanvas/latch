@@ -15,7 +15,7 @@ const LIGHT_NUMBERS: [&str; 7] = ["intensity", "distance", "decay", "angle", "pe
 const CAMERA_NUMBERS: [&str; 12] =
     ["fov", "aspect", "near", "far", "zoom", "focus", "filmGauge", "filmOffset", "left", "right", "top", "bottom"];
 const SCENE_NUMBERS: [&str; 3] = ["backgroundBlurriness", "backgroundIntensity", "environmentIntensity"];
-const MATERIAL_NUMBERS: [&str; 27] = [
+const MATERIAL_NUMBERS: [&str; 34] = [
     "opacity",
     "alphaTest",
     "roughness",
@@ -43,6 +43,13 @@ const MATERIAL_NUMBERS: [&str; 27] = [
     "displacementScale",
     "displacementBias",
     "lightMapIntensity",
+    "iridescenceIOR",
+    "anisotropy",
+    "anisotropyRotation",
+    "dispersion",
+    "diffuseRoughness",
+    "attenuationDistance",
+    "clearcoatNormalScale",
 ];
 const MATERIAL_FLAGS: [&str; 14] = [
     "transparent",
@@ -66,7 +73,7 @@ const TEXTURE_NUMBERS: [&str; 9] =
     ["wrapS", "wrapT", "magFilter", "minFilter", "format", "type", "anisotropy", "rotation", "mapping"];
 const TEXTURE_FLAGS: [&str; 3] = ["flipY", "generateMipmaps", "premultiplyAlpha"];
 /// A material's texture slots (three's names), as a description writes them.
-pub const MATERIAL_MAPS: [&str; 15] = [
+pub const MATERIAL_MAPS: [&str; 26] = [
     "map",
     "normalMap",
     "roughnessMap",
@@ -82,6 +89,17 @@ pub const MATERIAL_MAPS: [&str; 15] = [
     "gradientMap",
     "clearcoatMap",
     "clearcoatNormalMap",
+    "clearcoatRoughnessMap",
+    "sheenColorMap",
+    "sheenRoughnessMap",
+    "transmissionMap",
+    "thicknessMap",
+    "specularIntensityMap",
+    "specularColorMap",
+    "iridescenceMap",
+    "iridescenceThicknessMap",
+    "anisotropyMap",
+    "diffuseRoughnessMap",
 ];
 
 /// What three-vrm's `MToonMaterial` has beside three's own fields, in the order written.
@@ -155,12 +173,12 @@ fn raw(v: &Value) -> Option<Value> {
 }
 
 /// `pick`: a number, a flag or a `Vector2` (an array here); three's other values aren't written.
-/// What `pick` writes: a number or a flag, or a `Vector2` (`normalScale`, the one of those named;
+/// What `pick` writes: a number or a flag, or a `Vector2` (`normalScale` and the clear coat's;
 /// an array written over a number isn't one).
 fn pickable(k: &str, v: &Value) -> bool {
     match v {
         Value::Num(_) | Value::Bool(_) => true,
-        Value::Array(_) => k == "normalScale",
+        Value::Array(_) => matches!(k, "normalScale" | "clearcoatNormalScale"),
         _ => false,
     }
 }

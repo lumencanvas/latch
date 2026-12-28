@@ -465,6 +465,60 @@ const CASES: Record<string, () => Case> = {
     scene.add(new THREE.AmbientLight(0xffffff, 0.6), r().createDirectionalLight(0xffffff, 1.2, [2, 3, 4], false))
     return { scene, camera: camera([0, 0, 3.2]), picture }
   },
+  // A glTF's finishes (its material extensions), in a lit room: lacquer, velvet, a soap film, brushed metal, a dim
+  // and a tinted highlight, clay, and a glow stronger than one.
+  finishes: () => {
+    const looks: THREE.MeshPhysicalMaterialParameters[] = [
+      { color: 0x992222, roughness: 0.7, clearcoat: 1, clearcoatRoughness: 0.1 },
+      { color: 0x222244, roughness: 0.9, sheen: 1, sheenRoughness: 0.4, sheenColor: new THREE.Color(0.9, 0.5, 0.7) },
+      { color: 0x888888, roughness: 0.2, metalness: 1, iridescence: 1, iridescenceIOR: 1.6 },
+      { color: 0xbb9955, roughness: 0.4, metalness: 1, anisotropy: 0.8, anisotropyRotation: 0.6 },
+      { color: 0x336633, roughness: 0.3, specularIntensity: 0.2 },
+      { color: 0x333333, roughness: 0.3, ior: 2, specularColor: new THREE.Color(1, 0.5, 0.2) },
+      { color: 0xaa7755, roughness: 1, diffuseRoughness: 1 },
+      { color: 0x111111, roughness: 1, emissive: new THREE.Color(0.1, 0.3, 0.2), emissiveIntensity: 2.5 },
+    ]
+    const scene = scene3d('#101018', false)
+    looks.forEach((look, i) => scene.add(mesh(new THREE.SphereGeometry(0.42, 48, 32), new THREE.MeshPhysicalMaterial(look), [(i % 4) - 1.5, i < 4 ? 0.5 : -0.5, 0])))
+    scene.add(r().createDirectionalLight(0xffffff, 2, [2, 3, 4], false))
+    return { scene, camera: camera([0, 0, 3.2]), env: { source: 'room', background: false } }
+  },
+  // Glass (transmission and volume) before a striped wall.
+  glass: () => {
+    const scene = scene3d('#203040', false)
+    for (let i = 0; i < 8; i++) {
+      const bar = material({ type: 'standard', color: i % 2 ? 0xd04030 : 0xe0e0d0, roughness: 1 })
+      scene.add(mesh(new THREE.BoxGeometry(0.3, 2, 0.1), bar, [i * 0.4 - 1.4, 0, -1]))
+    }
+    const clear = new THREE.MeshPhysicalMaterial({ roughness: 0, transmission: 1, thickness: 0.4, ior: 1.4 })
+    const tinted = new THREE.MeshPhysicalMaterial({ roughness: 0.3, transmission: 1, thickness: 0.8, attenuationDistance: 0.5, attenuationColor: new THREE.Color(0.2, 0.8, 0.5) })
+    scene.add(mesh(new THREE.SphereGeometry(0.5, 48, 32), clear, [-0.6, 0, 0.3]), mesh(new THREE.SphereGeometry(0.5, 48, 32), tinted, [0.6, 0, 0.3]))
+    scene.add(new THREE.AmbientLight(0xffffff, 1), r().createDirectionalLight(0xffffff, 1.5, [2, 3, 4], false))
+    return { scene, camera: camera([0, 0, 3.2]) }
+  },
+  // A glTF's lights: a sun and a spot, each shining along its own -Z (its target a child of its own), turned by the
+  // node that has it; and a bare lamp.
+  gltfLights: () => {
+    const scene = scene3d('#101018', false)
+    const white = material({ type: 'standard', color: 0xffffff, roughness: 0.8 })
+    const floor = mesh(new THREE.PlaneGeometry(6, 6), white, [0, -0.8, 0])
+    floor.rotation.x = -Math.PI / 2
+    scene.add(floor, mesh(new THREE.SphereGeometry(0.5, 32, 16), white, [0, -0.2, 0]))
+    const ahead = <T extends THREE.DirectionalLight | THREE.SpotLight>(l: T, at: [number, number, number], turn: [number, number, number]): T => {
+      l.target.position.set(0, 0, -1)
+      l.add(l.target)
+      l.position.set(...at)
+      l.rotation.set(...turn)
+      return l
+    }
+    const holder = new THREE.Group()
+    holder.rotation.y = 0.5
+    holder.add(ahead(new THREE.SpotLight(0x66aaff, 30, 0, 0.5, 0.4), [0.8, 2, 1], [-1.2, 0.3, 0]))
+    const lamp = new THREE.PointLight(0xff8844, 2, 4)
+    lamp.position.set(-1.2, 0, 0.6)
+    scene.add(ahead(new THREE.DirectionalLight(0xffffff, 0.6), [3, 0, 0], [-0.6, 0.9, 0]), holder, lamp)
+    return { scene, camera: camera([0, 0.4, 3.2]) }
+  },
   // A wired map shown far smaller than its size: a fine checker on a floor running into the distance and on a small
   // card, which WebGL draws from the map's mips (a CanvasTexture's LinearMipmapLinear) and which alias without them.
   mipmaps: () => {

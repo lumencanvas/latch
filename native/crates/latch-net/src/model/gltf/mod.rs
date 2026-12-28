@@ -17,10 +17,12 @@
 
 mod animation;
 mod geometry;
+mod lights;
 mod materials;
 mod meshopt;
 mod mtoon;
 mod objects;
+mod physical;
 mod read;
 mod textures;
 mod typed;
@@ -140,6 +142,7 @@ struct Shallow {
     name: String,
     mesh: Option<usize>,
     camera: Option<usize>,
+    light: Option<usize>,
 }
 
 /// The names Object.prototype has: `name in nodeNamesUsed` is true for them from the start, and
@@ -172,6 +175,7 @@ struct Parser<'a> {
     mesh_order: Vec<usize>,
     walked_primitives: HashSet<String>,
     camera_names: HashMap<usize, String>,
+    light_names: HashMap<usize, String>,
     skins: HashSet<usize>,
     /// Morph targets' accessors, asked once their primitive's attributes have arrived.
     late_accessors: Vec<usize>,
@@ -193,6 +197,7 @@ struct Parser<'a> {
     // `_markDefs`.
     mesh_refs: HashMap<usize, u32>,
     camera_refs: HashMap<usize, u32>,
+    light_refs: HashMap<usize, u32>,
     skinned_meshes: HashSet<usize>,
     bones: HashSet<usize>,
     // What's made as the parts arrive.
@@ -213,6 +218,8 @@ struct Parser<'a> {
     mesh_uses: HashMap<usize, u32>,
     camera_objects: HashMap<usize, Option<u32>>,
     camera_uses: HashMap<usize, u32>,
+    light_uses: HashMap<usize, u32>,
+    light_objects: HashMap<usize, u32>,
     nodes: HashMap<usize, u32>,
     nodes_done: HashSet<usize>,
     /// Each skin's `Skeleton` (`{ bones, boneInverses }`), made once and shared.
@@ -260,6 +267,10 @@ impl<'a> Parser<'a> {
             accessor_rank: HashMap::new(),
             mesh_refs: HashMap::new(),
             camera_refs: HashMap::new(),
+            light_refs: HashMap::new(),
+            light_names: HashMap::new(),
+            light_objects: HashMap::new(),
+            light_uses: HashMap::new(),
             skinned_meshes: HashSet::new(),
             bones: HashSet::new(),
             attrs: Attrs::default(),
@@ -301,6 +312,9 @@ impl<'a> Parser<'a> {
             if let Some(c) = index(field(n, "camera")) {
                 *self.camera_refs.entry(c).or_default() += 1;
             }
+            if let Some(l) = lights::of_node(n) {
+                *self.light_refs.entry(l).or_default() += 1;
+            }
         }
     }
 
@@ -327,8 +341,18 @@ impl<'a> Parser<'a> {
     /// A part three's plugins would make something of that the native loader can't.
     fn refuse(&self, d: &Map) -> Result<(), String> {
         for k in obj(field(d, "extensions")).into_iter().flat_map(|e| e.keys()) {
-            let handled = meshopt::NAMES.contains(&k.as_str())
-                || matches!(k.as_str(), "KHR_mesh_quantization" | "KHR_materials_unlit" | "KHR_binary_glTF");
+            let k = k.as_str();
+            let handled = meshopt::NAMES.contains(&k)
+                || physical::is_plugin(k)
+                || matches!(
+                    k,
+                    lights::LIGHTS
+                        | "KHR_mesh_quantization"
+                        | "KHR_materials_unlit"
+                        | "KHR_binary_glTF"
+                        | "KHR_texture_basisu"
+                        | "EXT_texture_webp"
+                );
             if self.doc.known.contains(k) && !handled {
                 return Err(format!("3D Model: {k} isn't loaded natively yet"));
             }

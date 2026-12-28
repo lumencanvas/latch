@@ -158,7 +158,7 @@ struct Tx {
 pub(crate) type Pictures = HashMap<String, (wgpu::Texture, wgpu::TextureView)>;
 
 /// The material maps three.c samples: the item's key, three.c's slot.
-const MAP_SLOTS: [(&str, t3_map_slot); 7] = [
+const MAP_SLOTS: [(&str, t3_map_slot); 8] = [
     ("map", T3_MAP),
     ("normalMap", T3_NORMAL_MAP),
     ("aoMap", T3_AO_MAP),
@@ -166,6 +166,7 @@ const MAP_SLOTS: [(&str, t3_map_slot); 7] = [
     ("roughnessMap", T3_ROUGHNESS_MAP),
     ("metalnessMap", T3_METALNESS_MAP),
     ("alphaMap", T3_ALPHA_MAP),
+    ("clearcoatNormalMap", T3_CLEARCOAT_NORMAL_MAP),
 ];
 
 /// A skinned mesh's binding: its item's skeleton and bind matrix as they were, the bones' objects,
@@ -656,6 +657,7 @@ impl Host {
                     t3_object_add(ptr, c as *mut c_void);
                 }
             }
+            self.aim(item, ptr);
         }
         Some(ptr)
     }

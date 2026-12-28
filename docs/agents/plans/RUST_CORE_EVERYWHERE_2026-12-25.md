@@ -339,9 +339,11 @@ What the slices settle:
     frame; it was 0.9 s until the builder kept three.js as bytecode);
   - glTF packed with meshopt: done 2026-12-27, in the app too, which had no decoder for it either. Draco has none in
     either (`KHR_draco_mesh_compression` is refused by both alike), so it's a feature to add, not a native gap;
-  - **next:** a glTF whose materials use `KHR_materials_specular`, `ior`, `emissive_strength`, `clearcoat` and the like, or
-    that has lights (`KHR_lights_punctual`), is refused whole natively (`refuse`, `model/gltf/mod.rs`). Blender writes these;
-  - still missing in the native 3D: ambient occlusion, light, env, specular, gradient and clearcoat maps, splats' spherical harmonics,
+  - glTF material extensions and lights: done 2026-12-27 (`model/gltf/physical.rs`, `lights.rs`), drawn as Chrome draws
+    them (`finishes`, `glass`, `gltfLights` in `pixels3d.rs`), and WebP textures. Still refused whole:
+    `EXT_mesh_gpu_instancing` and AVIF textures. Loaded but not drawn, and said so: those extensions' own maps (all but
+    the clear coat's normal map) and dispersion, which three.c has no fields for;
+  - still missing in the native 3D: ambient occlusion, light, env, specular, gradient and the physical materials' maps, splats' spherical harmonics,
     Render 3D's depth texture, custom vertex shaders, model formats other than glTF, and motions in VMD, FBX and glTF;
   - Windows/Linux location and camera;
   - FFmpeg for Intel Macs;

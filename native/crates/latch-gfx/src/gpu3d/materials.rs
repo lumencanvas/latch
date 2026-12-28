@@ -70,6 +70,11 @@ pub(super) unsafe fn write_material(item: &Item, m: &mut t3_material) -> Vec<i64
     m.thickness = f(g("thickness"), 0.0);
     m.ior = f(g("ior"), 1.5);
     m.iridescence = f(g("iridescence"), 0.0);
+    m.iridescence_ior = f(g("iridescenceIOR"), 1.3);
+    m.anisotropy = f(g("anisotropy"), 0.0);
+    m.anisotropy_rotation = f(g("anisotropyRotation"), 0.0);
+    m.diffuse_roughness = f(g("diffuseRoughness"), 0.0);
+    m.attenuation_distance = f(g("attenuationDistance"), f64::INFINITY);
     m.sheen = f(g("sheen"), 0.0);
     m.sheen_roughness = f(g("sheenRoughness"), 1.0);
     m.specular_intensity = f(g("specularIntensity"), 1.0);
@@ -85,6 +90,10 @@ pub(super) unsafe fn write_material(item: &Item, m: &mut t3_material) -> Vec<i64
     let ns = comps(g("normalScale"));
     if ns.len() == 2 {
         m.normal_scale = t3_vec2 { x: ns[0] as f32, y: ns[1] as f32 };
+    }
+    let ns = comps(g("clearcoatNormalScale"));
+    if ns.len() == 2 {
+        m.clearcoat_normal_scale = t3_vec2 { x: ns[0] as f32, y: ns[1] as f32 };
     }
     m.transparent = flag(g("transparent"), false);
     m.wireframe = flag(g("wireframe"), false);
@@ -117,6 +126,12 @@ pub(super) unsafe fn write_material(item: &Item, m: &mut t3_material) -> Vec<i64
         i64::from(m.premultiplied_alpha),
         i64::from(m.alpha_to_coverage),
         i64::from(m.alpha_test > 0.0),
+        i64::from(m.clearcoat > 0.0),
+        i64::from(m.diffuse_roughness > 0.0),
+        i64::from(m.sheen > 0.0),
+        i64::from(m.iridescence > 0.0),
+        i64::from(m.anisotropy > 0.0),
+        i64::from(m.transmission > 0.0),
         m.side as i64,
         i64::from(m.blending),
     ]
@@ -231,6 +246,7 @@ impl Host {
                     T3_EMISSIVE_MAP => (*ptr).emissive_map,
                     T3_ROUGHNESS_MAP => (*ptr).roughness_map,
                     T3_METALNESS_MAP => (*ptr).metalness_map,
+                    T3_CLEARCOAT_NORMAL_MAP => (*ptr).clearcoat_normal_map,
                     _ => (*ptr).alpha_map,
                 };
                 let t = t.unwrap_or(std::ptr::null_mut());
@@ -239,10 +255,29 @@ impl Host {
                 }
             }
         }
-        const OTHER_MAPS: [&str; 6] =
-            ["envMap", "lightMap", "specularMap", "gradientMap", "clearcoatMap", "clearcoatNormalMap"];
-        if OTHER_MAPS.iter().any(|k| item.get(k).truthy()) {
-            self.say("a material's light, env, specular, gradient or clearcoat map isn't drawn natively yet".into());
+        const OTHER_MAPS: [&str; 16] = [
+            "envMap",
+            "lightMap",
+            "specularMap",
+            "gradientMap",
+            "clearcoatMap",
+            "clearcoatRoughnessMap",
+            "sheenColorMap",
+            "sheenRoughnessMap",
+            "transmissionMap",
+            "thicknessMap",
+            "specularIntensityMap",
+            "specularColorMap",
+            "iridescenceMap",
+            "iridescenceThicknessMap",
+            "anisotropyMap",
+            "diffuseRoughnessMap",
+        ];
+        if let Some(k) = OTHER_MAPS.iter().find(|k| item.get(k).truthy()) {
+            self.say(format!("a material's {k} isn't drawn natively yet"));
+        }
+        if num(item.get("dispersion"), 0.0) > 0.0 {
+            self.say("a material's dispersion isn't drawn natively yet".into());
         }
         let m = self.materials.get_mut(&id).expect("made above");
         if m.key != key {

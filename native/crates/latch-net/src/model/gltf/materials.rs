@@ -65,10 +65,12 @@ impl<'a> Parser<'a> {
             params.push(("emissive", rgb(e)));
         }
         if !unlit {
+            super::physical::params(md, &mut params);
             self.vrm_params(md, &mut params);
         }
         let id = three.make(match (unlit, self.mtoon(md)) {
             (true, _) => "MeshBasicMaterial",
+            _ if super::physical::is_physical(md) => "MeshPhysicalMaterial",
             (_, Some(_)) => "MToonMaterial",
             _ => "MeshStandardMaterial",
         });
@@ -169,12 +171,14 @@ impl<'a> Parser<'a> {
                     if flat {
                         item.set("flatShading", Value::Bool(true));
                     }
-                    if derivative && let Value::Array(ns) = item.get("normalScale").clone() {
-                        let mut ns = ns.to_vec();
-                        if let Some(y) = ns.get_mut(1) {
-                            *y = Value::Num(-to_number(y));
+                    for k in ["normalScale", "clearcoatNormalScale"] {
+                        if derivative && let Value::Array(ns) = item.get(k).clone() {
+                            let mut ns = ns.to_vec();
+                            if let Some(y) = ns.get_mut(1) {
+                                *y = Value::Num(-to_number(y));
+                            }
+                            item.set(k, Value::array(ns));
                         }
-                        item.set("normalScale", Value::array(ns));
                     }
                     let m = three.insert(item);
                     self.derived_materials.insert(key, m);

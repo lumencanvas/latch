@@ -35,6 +35,10 @@ use std::sync::{Arc, OnceLock};
 /// Where an object keeps three's Euler (`rotation`), and the quaternion it goes with: never
 /// described.
 const EULER: &str = "_euler";
+/// Where a light keeps the object it aims at when that's one in the scene (a glTF's, a child of its
+/// own); never described. `null` once cloned: three's copy aims at an object in no scene, whose world
+/// matrix is never made, so at the origin.
+pub const AIM: &str = "_aim";
 const EULER_FOR: &str = "_eulerFor";
 
 /// Numbers from here on are a host's to give, for objects of its own the flow holds
@@ -213,6 +217,12 @@ fn defaults() -> &'static HashMap<String, Map> {
                 let Value::Object(d) = d else { panic!("{kind}'s defaults are an object") };
                 let mut props = (**d).clone();
                 props.shift_remove("kind");
+                // What JSON can't hold, as the recordings write it.
+                for v in props.values_mut() {
+                    if matches!(v, Value::Object(o) if o.get("$num").is_some_and(|n| n.is_str("Infinity"))) {
+                        *v = Value::Num(f64::INFINITY);
+                    }
+                }
                 (kind.clone(), props)
             })
             .collect()
@@ -487,6 +497,9 @@ impl Three {
         if let Some(u) = props.get("userData") {
             let copied = json::stringify(u).and_then(|s| json::parse(&s).ok()).unwrap_or(Value::Undefined);
             props.insert("userData".into(), copied);
+        }
+        if props.contains_key(AIM) {
+            props.insert(AIM.into(), Value::Null);
         }
         let mut made = Item { kind, props, parent: None, children: Vec::new() };
         // `this.quaternion.copy(source.quaternion)`, whose `onChange` sets the Euler from it.

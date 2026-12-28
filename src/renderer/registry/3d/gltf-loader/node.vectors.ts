@@ -422,6 +422,87 @@ const morphs = () => {
   })
 }
 
+/** A quad per material, for the material extensions: each with its numbers, some with textures. */
+function finishes(): string {
+  const b = new Bytes()
+  const q = quadParts(b)
+  const data = b.bytes()
+  const picture = (rgba: [number, number, number, number]) => ({ uri: `data:image/png;base64,${base64(png(1, 1, rgba))}` })
+  const x = (extensions: Record<string, unknown>, rest: Record<string, unknown> = {}) => ({ extensions, ...rest })
+  const materials = [
+    x({ KHR_materials_clearcoat: { clearcoatFactor: 0.8, clearcoatRoughnessFactor: 0.1, clearcoatTexture: { index: 0 }, clearcoatRoughnessTexture: { index: 1 }, clearcoatNormalTexture: { index: 0, scale: 0.5 } } }, { name: 'Lacquer', extras: { coat: 2 } }),
+    x({ KHR_materials_clearcoat: {} }),
+    x({ KHR_materials_diffuse_roughness: { diffuseRoughnessFactor: 0.6, diffuseRoughnessTexture: { index: 1 } }, KHR_materials_dispersion: { dispersion: 0.2 } }),
+    x({ KHR_materials_diffuse_roughness: {}, KHR_materials_dispersion: {} }),
+    x({ KHR_materials_sheen: { sheenColorFactor: [0.9, 0.1, 0.2], sheenRoughnessFactor: 0.4, sheenColorTexture: { index: 0 }, sheenRoughnessTexture: { index: 1, texCoord: 1 } } }),
+    x({ KHR_materials_sheen: {} }),
+    x({ KHR_materials_transmission: { transmissionFactor: 1, transmissionTexture: { index: 0 } }, KHR_materials_volume: { thicknessFactor: 0.3, thicknessTexture: { index: 1 }, attenuationDistance: 2, attenuationColor: [0.5, 1, 0.8] }, KHR_materials_ior: { ior: 1.33 } }),
+    x({ KHR_materials_transmission: {}, KHR_materials_volume: {}, KHR_materials_ior: {} }),
+    x({ KHR_materials_ior: { ior: 0 } }),
+    x({ KHR_materials_ior: { ior: 1.8 }, KHR_materials_specular: { specularFactor: 0.4, specularColorFactor: [1, 0.5, 0.25], specularTexture: { index: 0 }, specularColorTexture: { index: 1 } } }),
+    x({ KHR_materials_specular: {} }),
+    x({ KHR_materials_iridescence: { iridescenceFactor: 0.7, iridescenceIor: 1.6, iridescenceThicknessMinimum: 200, iridescenceThicknessMaximum: 500, iridescenceTexture: { index: 0 }, iridescenceThicknessTexture: { index: 1 } } }),
+    x({ KHR_materials_iridescence: {} }),
+    x({ KHR_materials_anisotropy: { anisotropyStrength: 0.6, anisotropyRotation: 1.2, anisotropyTexture: { index: 0 } } }),
+    x({ KHR_materials_anisotropy: {} }),
+    x({ EXT_materials_bump: { bumpFactor: 0.3, bumpTexture: { index: 1 } } }),
+    x({ EXT_materials_bump: {} }),
+    x({ KHR_materials_emissive_strength: { emissiveStrength: 5 } }, { emissiveFactor: [1, 0.5, 0] }),
+    x({ KHR_materials_emissive_strength: {} }),
+    x({ KHR_materials_unlit: {}, KHR_materials_clearcoat: { clearcoatFactor: 1, clearcoatTexture: { index: 0 } } }),
+    x({ EXT_who: { a: 1 }, KHR_materials_sheen: { sheenColorFactor: [1, 1, 1] } }, { alphaMode: 'BLEND', doubleSided: true, normalTexture: { index: 0, scale: 2 } }),
+  ]
+  return JSON.stringify({
+    asset: { version: '2.0' },
+    extensionsUsed: ['EXT_who', 'KHR_materials_unlit'],
+    scenes: [{ nodes: [0] }],
+    nodes: [{ mesh: 0 }],
+    meshes: [{ primitives: materials.map((_, material) => ({ attributes: { POSITION: 0, TEXCOORD_0: 1, TEXCOORD_1: 2 }, indices: 3, material })) }],
+    materials,
+    textures: [
+      { source: 0 },
+      // A WebP asked for in place of the plain picture; a Basis one passed over for it.
+      { source: 0, name: 'Swapped', extensions: { EXT_texture_webp: { source: 1 } } },
+      { source: 0, extensions: { KHR_texture_basisu: { source: 1 } } },
+    ],
+    images: [picture([200, 100, 50, 255]), picture([10, 20, 30, 255])],
+    accessors: [
+      { bufferView: 0, componentType: 5126, count: 4, type: 'VEC3' },
+      { bufferView: 1, componentType: 5126, count: 4, type: 'VEC2' },
+      { bufferView: 2, componentType: 5126, count: 4, type: 'VEC2' },
+      { bufferView: 3, componentType: 5123, count: 6, type: 'SCALAR' },
+    ],
+    bufferViews: [q.pos, q.uv0, q.uv1, q.idx].map((v) => ({ buffer: 0, ...v })),
+    buffers: [{ byteLength: data.length, uri: `data:application/octet-stream;base64,${base64(data)}` }],
+  })
+}
+
+/** Lights: each kind, one with nothing given, one that two nodes share, one on a mesh's own node. */
+const lit = (lights?: unknown[], nodes?: unknown[]) =>
+  triangle({
+    extensions: {
+      KHR_lights_punctual: {
+        lights: lights ?? [
+          { type: 'directional', name: 'Sun', color: [1, 0.9, 0.8], intensity: 3, extras: { hour: 9 } },
+          { type: 'point', range: 12, intensity: 40 },
+          { type: 'spot', name: 'Sun', spot: { innerConeAngle: 0.2, outerConeAngle: 0.5 }, range: 5 },
+          { type: 'spot' },
+          { type: 'directional', color: [0, 0, 1], intensity: 0 },
+        ],
+      },
+    },
+    scenes: [{ nodes: (nodes ?? [0, 1, 2, 3, 4, 5, 6]).map((_, i) => i) }],
+    nodes: nodes ?? [
+      { name: 'Key', translation: [1, 2, 3], rotation: [0, 0.7071068, 0, 0.7071068], extensions: { KHR_lights_punctual: { light: 0 } } },
+      { extensions: { KHR_lights_punctual: { light: 1 } }, translation: [0, 4, 0] },
+      { name: 'Lamp', mesh: 0, extensions: { KHR_lights_punctual: { light: 2 } } },
+      { name: 'Again', extensions: { KHR_lights_punctual: { light: 0 } } },
+      { matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 5, 6, 7, 1], extensions: { KHR_lights_punctual: { light: 3 } } },
+      { extensions: { KHR_lights_punctual: { light: 4 }, EXT_who: { b: 2 } } },
+      { name: 'Unlit', extensions: { KHR_lights_punctual: {} } },
+    ],
+  })
+
 const site = (path: string) => `/samples/${path}`
 
 /** Frames from `t`: the URL typed (fetch `n` out), then answered with `answer`. */
@@ -465,6 +546,17 @@ export default defineVectors({
       ...load(3, 'https://models.test/vertices.gltf', 2, { body: packedGltf({ spoil: (b, i) => { if (i === 0) b[0] = 0 } }) }),
       ...load(4, 'https://models.test/triangles.gltf', 3, { body: packedGltf({ spoil: (b, i) => { if (i === 4) b[0] = 0 } }) }),
       ...load(5, 'https://models.test/tail.gltf', 4, { body: packedGltf({ spoil: (b, i) => { if (i === 9) b.fill(255, 1) } }) }),
+    ],
+    // The materials' extensions, each with everything given and with nothing; a texture that is a
+    // WebP, and one only a Basis decoder could read. Then the lights; one of no kind three has; one
+    // the file doesn't have.
+    [
+      ...load(1, 'https://models.test/finishes.gltf', 0, { body: finishes() }),
+      ...[1.2, 1.3, 1.4].map((t) => ({ t, inputs: {}, controls: { url: 'https://models.test/finishes.gltf' } })),
+      ...load(2, 'https://models.test/lit.gltf', 1, { body: lit() }),
+      { t: 2.2, inputs: {}, controls: { url: 'https://models.test/lit.gltf' } },
+      ...load(3, 'https://models.test/area.gltf', 2, { body: lit([{ type: 'area' }], [{ extensions: { KHR_lights_punctual: { light: 0 } } }]) }),
+      ...load(4, 'https://models.test/dark.gltf', 3, { body: lit([], [{ extensions: { KHR_lights_punctual: { light: 3 } } }]) }),
     ],
     // A VRM read as a plain glTF (its extensions aren't three's): a skinned body with morph
     // targets for its face, then morph targets each way.

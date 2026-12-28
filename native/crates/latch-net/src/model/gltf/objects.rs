@@ -203,9 +203,9 @@ impl<'a> Parser<'a> {
             return Ok(id);
         }
         let nd = def(self.doc, "nodes", n)?;
-        let (name, mesh, camera) = {
+        let (name, mesh, camera, light) = {
             let s = self.shallow.get(&n).ok_or("a node the walk didn't meet")?;
-            (s.name.clone(), s.mesh, s.camera)
+            (s.name.clone(), s.mesh, s.camera, s.light)
         };
         let mut objects = Vec::new();
         if let Some(m) = mesh {
@@ -247,6 +247,12 @@ impl<'a> Parser<'a> {
                 // `getDependency('camera')` gave undefined: `.then` of it.
                 None => return Err("Cannot read properties of undefined (reading 'then')".into()),
             }
+        }
+        if let Some(l) = light {
+            let object = self.light(three, l)?;
+            let refs = self.light_refs.get(&l).copied().unwrap_or(0);
+            let uses = self.light_uses.entry(l).or_default();
+            objects.push(Self::node_ref(three, refs, uses, object));
         }
         let node = if self.bones.contains(&n) {
             three.make("Bone")

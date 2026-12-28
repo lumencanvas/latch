@@ -6,6 +6,20 @@ and what's open. The dated audits are beside this file; the ones from before Dec
 
 ---
 
+## 2026-12-27 (latest): more glTF files play natively (branch `rust-rework`)
+
+- **The material extensions and lights load and draw** (`latch-net/src/model/gltf/physical.rs`, `lights.rs`): clear
+  coat, sheen, transmission and volume, IOR, specular, iridescence, anisotropy, emissive strength, rough diffuse,
+  bump. One of these used to make the native player refuse the whole file. WebP textures load too.
+- **A glTF light aims at a child of its own.** The store keeps that object under `three::AIM`, which a description
+  never shows; `gpu3d/scene.rs` (`aim`) gives three.c the object itself.
+- **`threeDescribe.ts` writes every physical field and map now**, so all nodes' recordings with a
+  `MeshPhysicalMaterial` changed: an old `native/vectors/` fails until it's recorded again.
+- **Models packed with meshopt** open in the app and natively (`model/gltf/meshopt.rs`, `visual/gltf.ts`).
+- **`gpu3d/` is a file a concern:** `materials`, `geometry`, `textures`, `scene`, `points`, `quads`, `mtoon`, `values`.
+- **Open:** the extensions' own maps aren't drawn (three.c has no fields for them; the player says so once),
+  nor is dispersion. `EXT_mesh_gpu_instancing` and AVIF textures are still refused.
+
 ## 2026-12-27 (last): avatars people make play natively (branch `rust-rework`)
 
 - **VRM 1.0 and 0.x files load and draw in the native player**: MToon with its outlines, faces that recolour or
@@ -17,7 +31,7 @@ and what's open. The dated audits are beside this file; the ones from before Dec
   `latch-gfx/src/gpu3d/mtoon.rs`. A 0.x's materials become 1.0's before the parser reads them.
 - **Bugs found on the way, fixed here:** spotlights aimed at the origin whatever their Target (native only); maps that
   mirror, or repeat on one axis only, weren't drawn (three.c fork, `6a87367`); a flow file whose wires have no
-  ids froze the canvas (`main` still has this one).
+  ids froze the canvas (on `main` too, since #66).
 - **A new kind of material stops the picture less:** three.c's builder parsed three.js again for every program, and
   keeps its bytecode now (fork). When a toon avatar first appears that's 0.48 s, from 0.91 (release build).
 - **Open:** those 0.48 s are building the programs and Metal compiling them; less needs doing it off the frame. The test avatars are

@@ -20,9 +20,9 @@
 #![cfg(feature = "gpu")]
 
 use latch_core::gfx::{Gfx, PostEffects, ThreeDraw};
-use latch_core::three::Three;
 use latch_core::three::describe::Ids;
 use latch_core::three::environment::EnvSettings;
+use latch_core::three::{AIM, Three, handle};
 use latch_gfx::gpu::Renderer;
 use latch_value::Value;
 use std::path::PathBuf;
@@ -102,6 +102,12 @@ const CASES: &[(&str, Held)] = &[
     ("splats", Held { past1: 320.0, past8: 260.0 }),
     ("particles", Held { past1: 17.5, past8: 16.5 }),
     ("wireframe", Held { past1: 260.0, past8: 225.0 }),
+    // A glTF's finishes (clear coat, sheen, iridescence, anisotropy, specular, rough diffuse, a stronger glow) and its
+    // glass: the outlines, a few speckles on the brushed metal, and the stripes' edges bent through the clear ball.
+    ("finishes", Held { past1: 30.0, past8: 18.0 }),
+    ("glass", Held { past1: 28.5, past8: 13.5 }),
+    // Its lights, each aimed along its own -Z by a target that is its child, one under a turned node: outlines alone.
+    ("gltfLights", Held { past1: 7.0, past8: 6.5 }),
     ("clear", Held { past1: 120.0, past8: 100.0 }),
 ];
 
@@ -118,6 +124,21 @@ fn post_effects(json: &serde_json::Value) -> Option<PostEffects> {
         bloom: on("bloom").then(|| [n("bloomStrength"), n("bloomRadius"), n("bloomThreshold")]),
         vignette: on("vignette").then(|| n("vignetteAmount")),
     })
+}
+
+/// A light with a child aims at it, as a glTF's do: a description has only where the target is.
+fn aim_lights(three: &mut Three, id: u32) {
+    let item = three.get(id).expect("an object of the scene");
+    let (children, light) = (item.children.clone(), item.kind.ends_with("Light"));
+    if light
+        && let Some(target) = children.first()
+        && let Some(item) = three.get_mut(id)
+    {
+        item.set(AIM, handle(*target));
+    }
+    for c in children {
+        aim_lights(three, c);
+    }
 }
 
 fn tagged(j: &serde_json::Value) -> Value {
@@ -155,6 +176,7 @@ fn render_3d_matches_the_app() {
         let mut ids = Ids::default();
         let scene = three.load(&tagged(&json["scene"]), &mut ids).expect("the scene");
         let camera = three.load(&tagged(&json["camera"]), &mut ids).expect("the camera");
+        aim_lights(&mut three, scene);
         // Environment 3D's controls, applied as the node applies them, through this host.
         if let Some(env) = json.get("env").filter(|e| e.is_object()) {
             let get = |id: &str| env.get(id).map_or(Value::Undefined, tagged);
