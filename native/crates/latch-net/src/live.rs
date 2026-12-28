@@ -867,6 +867,10 @@ fn timeout_of(timeout: &Value) -> Option<Duration> {
     Some(Duration::from_millis(if ms > 0.0 { ms.min(u32::MAX as f64) as u64 } else { 0 }.max(1)))
 }
 
+/// The largest answer read. A page has no limit but its memory; ureq's own is 10 MB, which many a
+/// model is over.
+const LARGEST: u64 = 1 << 31;
+
 /// Send one request, as `fetch` would, and say how it ended.
 fn send(r: &Request) -> Fetched {
     // What the browser says for a request that never got a response.
@@ -889,7 +893,7 @@ fn send(r: &Request) -> Fetched {
             let status = f64::from(response.status().as_u16());
             let content_type =
                 response.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("").to_owned();
-            match response.body_mut().read_to_vec() {
+            match response.body_mut().with_config().limit(LARGEST).read_to_vec() {
                 Ok(body) => Fetched::Response { status, content_type, body },
                 Err(ureq::Error::Timeout(_)) => Fetched::TimedOut,
                 Err(_) => failed(),
@@ -923,7 +927,7 @@ fn file_fetch(page: String, blobs: crate::assets::Blobs) -> latch_core::gfx::Fet
                         status.canonical_reason().unwrap_or("")
                     ));
                 }
-                response.body_mut().with_config().limit(1 << 30).read_to_vec().map_err(|_| failed())
+                response.body_mut().with_config().limit(LARGEST).read_to_vec().map_err(|_| failed())
             }
             _ => Err(failed()),
         }
@@ -2708,6 +2712,30 @@ mod tests {
     /// AI Endpoints are kept from a connections file; one dialled is connecting until the next
     /// frame starts, then connected with a URL and a model or an error without (`doConnect`).
     /// Without a chat host, a reply fails saying so, once, and is forgotten.
+    #[test]
+    fn a_fetch_takes_a_file_of_any_size() {
+        const SIZE: usize = 11 << 20;
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/big.glb", listener.local_addr().unwrap());
+        let served = std::thread::spawn(move || {
+            use std::io::{Read, Write};
+            let (mut client, _) = listener.accept().unwrap();
+            let _ = client.read(&mut [0; 4096]).unwrap();
+            write!(client, "HTTP/1.1 200 OK\r\nContent-Length: {SIZE}\r\n\r\n").unwrap();
+            client.write_all(&vec![7; SIZE]).unwrap();
+        });
+        let request = Request {
+            url,
+            method: Value::Undefined,
+            headers: Value::object(latch_value::Map::new()),
+            body: None,
+            timeout: Value::Undefined,
+        };
+        let Fetched::Response { status, body, .. } = send(&request) else { panic!("no answer") };
+        assert_eq!((status, body.len()), (200.0, SIZE));
+        served.join().unwrap();
+    }
+
     #[test]
     fn an_ai_endpoint_connects_as_the_adapter_does() {
         let file = r#"[
