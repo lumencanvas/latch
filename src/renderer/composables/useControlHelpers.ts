@@ -89,9 +89,10 @@ export function clampControlNumber(
  * it reads the reactive device lists.
  */
 export function useControlSelectOptions() {
-  function getSelectOptions(control: { props?: Record<string, unknown> }): DeviceOption[] | string[] {
+  /** `value` is the control's own, for a device that was picked and isn't here now. */
+  function getSelectOptions(control: { props?: Record<string, unknown> }, value?: unknown): DeviceOption[] | string[] {
     const deviceType = control.props?.deviceType as DeviceType | undefined
-    if (deviceType) return getDeviceOptions(deviceType)
+    if (deviceType) return getDeviceOptions(deviceType, value)
     // The project's subflows (the Subflow node's picker), except the one being edited (a subflow
     // can't contain itself).
     if (control.props?.optionsFrom === 'subflows') {

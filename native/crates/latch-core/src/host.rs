@@ -592,6 +592,28 @@ pub trait VideoHost: Send {
     fn sound(&mut self, n: u32, sample_rate: f64) -> Option<VideoSound>;
 }
 
+/// One of the system's cameras.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CameraDevice {
+    /// What the system knows it by.
+    pub id: String,
+    /// What a person knows it by.
+    pub name: String,
+}
+
+/// Takes each picture a camera films: its size, and its pixels (RGBA, rows top first).
+pub type Filmed = Box<dyn FnMut(u32, u32, Vec<u8>) + Send>;
+
+/// The system's cameras. Which of them a flow means is `Net`'s to say ([`crate::net::pick_device`]),
+/// and it calls these off the frame's thread, since a camera can take seconds to answer.
+pub trait CameraHost: Send + Sync {
+    /// Those there are, the one it uses unless told otherwise first.
+    fn cameras(&self) -> Vec<CameraDevice>;
+    /// Films with `camera`, at `size` or the nearest it has, until what this gives is dropped. Else
+    /// why it can't, as `getUserMedia` words it: `(name, message)`.
+    fn open(&self, camera: &CameraDevice, size: (u32, u32), filmed: Filmed) -> Result<Box<dyn Send>, (String, String)>;
+}
+
 /// What an Emulator node's surface plays, from the node's saved controls: the system's key
 /// (`nes`, `snes`… as `coreMap.ts` has them, `auto` resolved by the ROM's name) and the ROM.
 #[derive(Debug, Clone)]

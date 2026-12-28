@@ -33,7 +33,7 @@ const definition: NodeDefinition = {
     overview: 'Streams live video from a camera and outputs it as a continuously updating texture. Also provides a raw video element and the current resolution. This is the primary node for getting real-time camera input into a visual flow.',
     tips: [
       'Disable the node when not in use to release the camera and free system resources.',
-      'If you have multiple cameras, use the device selector to pick a specific one rather than relying on the default.',
+      'With several cameras, pick one in Device. Two Webcam nodes with different Devices show both at once.',
       'The video element output can be fed into both shader and blend nodes simultaneously for parallel processing.',
     ],
     pairsWith: ['shader', 'blend', 'color-correction', 'displacement', 'texture-display'],

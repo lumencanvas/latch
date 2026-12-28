@@ -235,12 +235,12 @@ onUnmounted(() => {
     :class="ctxClass"
     :aria-label="control.label"
     :value="modelValue"
-    @change="emit('update', coerceSelectValue(($event.target as HTMLSelectElement).value, getSelectOptions(control)))"
+    @change="emit('update', coerceSelectValue(($event.target as HTMLSelectElement).value, getSelectOptions(control, modelValue)))"
     @mousedown="onControlMousedown"
   >
-    <template v-if="isDeviceOptions(getSelectOptions(control))">
+    <template v-if="isDeviceOptions(getSelectOptions(control, modelValue))">
       <option
-        v-for="option in getSelectOptions(control) as DeviceOption[]"
+        v-for="option in getSelectOptions(control, modelValue) as DeviceOption[]"
         :key="option.value"
         :value="option.value"
       >
@@ -249,7 +249,7 @@ onUnmounted(() => {
     </template>
     <template v-else>
       <option
-        v-for="option in getSelectOptions(control) as string[]"
+        v-for="option in getSelectOptions(control, modelValue) as string[]"
         :key="option"
         :value="option"
       >

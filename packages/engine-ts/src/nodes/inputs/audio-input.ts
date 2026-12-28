@@ -1,63 +1,44 @@
 import { defineNode } from '@/engine/defineNode'
 import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
 import * as Tone from 'tone'
-import { audioManager } from '@/services/audio/AudioManager'
-import { getOrCreateNode } from '../../shared/audio/shared'
+import { microphones } from '@/services/audio/microphones'
+import { findBeat } from '../../shared/audio/beats'
+import { audioNodes, getOrCreateNode } from '../../shared/audio/shared'
+import { shareDevices } from '../../shared/devices'
 import declaration from '@/registry/inputs/audio-input/node'
 
-// Last failed microphone request (ms). Permission is page-global, so one shared throttle:
-// a denied/dismissed prompt used to re-call getUserMedia on EVERY frame (re-prompting or
-// rejecting ~60×/s). Retry at most every MIC_RETRY_MS.
-let micFailedAt = 0
-const MIC_RETRY_MS = 3000
+const shared = shareDevices('audio-input', microphones)
+
+function silence(error?: string): Map<string, unknown> {
+  const outputs = new Map<string, unknown>([['audio', null], ['level', -Infinity], ['beat', false]])
+  if (error) outputs.set('_error', error)
+  return outputs
+}
 
 const executor: NodeExecutorFn = async (ctx: ExecutionContext) => {
-  const enabled = (ctx.controls.get('enabled') as boolean) ?? true
-
-  if (!enabled) {
-    const outputs = new Map<string, unknown>()
-    outputs.set('audio', null)
-    outputs.set('level', -Infinity)
-    return outputs
+  const id = ctx.nodeId
+  if (!((ctx.controls.get('enabled') as boolean) ?? true)) {
+    shared.release(id)
+    return silence()
   }
+  const mic = await shared.use(id, ctx.controls.get('source'))
+  if (!mic) return silence('Microphone access denied')
 
-  // Ensure microphone is available
-  if (!audioManager.hasMicrophone) {
-    try {
-      if (Date.now() - micFailedAt < MIC_RETRY_MS) throw new Error('throttled')
-      await audioManager.requestMicrophoneAccess()
-    } catch {
-      if (!audioManager.hasMicrophone && Date.now() - micFailedAt >= MIC_RETRY_MS) micFailedAt = Date.now()
-      const outputs = new Map<string, unknown>()
-      outputs.set('audio', null)
-      outputs.set('level', -Infinity)
-      outputs.set('_error', 'Microphone access denied')
-      return outputs
-    }
+  const meter = getOrCreateNode(`${id}_meter`, () => new Tone.Meter())
+  const fft = getOrCreateNode(`${id}_fft`, () => new Tone.FFT(256))
+  const before = audioNodes.get(`${id}_input`)
+  if (before !== mic) {
+    for (const to of [meter, fft]) before?.disconnect(to)
+    for (const to of [meter, fft]) mic.connect(to)
+    audioNodes.set(`${id}_input`, mic)
   }
-
-  const mic = audioManager.microphoneSource
-  if (!mic) {
-    const outputs = new Map<string, unknown>()
-    outputs.set('audio', null)
-    outputs.set('level', -Infinity)
-    return outputs
-  }
-
-  // Get or create meter for this node
-  const meter = getOrCreateNode(`${ctx.nodeId}_meter`, () => {
-    const m = new Tone.Meter()
-    mic.connect(m)
-    return m
-  })
 
   const level = meter.getValue()
-  const normalizedLevel = typeof level === 'number' ? level : level[0]
-
-  const outputs = new Map<string, unknown>()
-  outputs.set('audio', mic)
-  outputs.set('level', normalizedLevel)
-  return outputs
+  return new Map<string, unknown>([
+    ['audio', mic],
+    ['level', typeof level === 'number' ? level : level[0]],
+    ['beat', findBeat(id, fft.getValue()).beat],
+  ])
 }
 
 export default defineNode({ ...declaration, executor })

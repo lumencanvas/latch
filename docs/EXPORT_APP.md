@@ -47,6 +47,8 @@ them. Open it once with internet before you take it somewhere without.
 - **On Windows**, SmartScreen may ask: **More info → Run anyway**.
 - The first time the flow uses a camera, the microphone or Bluetooth, the system asks the person at
   that computer.
+- A camera or microphone you picked is looked for by its name. If it isn't there, the app uses that
+  computer's own.
 - Files it saves go to that person's Downloads.
 - What it keeps between runs (a **Store**'s values, what a **Character Chat** remembers) starts empty. It's
   kept for that person, under the flow's id in `latch-shows`, so a newer export of the same flow goes on

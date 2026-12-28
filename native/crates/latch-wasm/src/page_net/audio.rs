@@ -48,12 +48,10 @@ extern "C" {
     fn js_decode(this: &AudioHost, bytes: Uint8Array, rate: f64) -> f64;
     #[wasm_bindgen(method, js_name = takeDecoded)]
     fn js_take_decoded(this: &AudioHost, ticket: f64) -> JsValue;
-    #[wasm_bindgen(method, js_name = micLive)]
-    fn js_mic_live(this: &AudioHost) -> bool;
-    #[wasm_bindgen(method, js_name = mic)]
-    fn js_mic(this: &AudioHost) -> JsValue;
-    #[wasm_bindgen(method, js_name = micRequest)]
-    fn js_mic_request(this: &AudioHost) -> f64;
+    #[wasm_bindgen(method, js_name = micOpen)]
+    fn js_mic_open(this: &AudioHost, device: &str) -> f64;
+    #[wasm_bindgen(method, js_name = micClose)]
+    fn js_mic_close(this: &AudioHost, device: &str);
     #[wasm_bindgen(method, js_name = takeMic)]
     fn js_take_mic(this: &AudioHost, ticket: f64) -> JsValue;
 
@@ -253,21 +251,18 @@ impl PageAudio {
         Some(Ok(DecodedAudio { channels, sample_rate: num(&answer, "sampleRate") }))
     }
 
-    pub fn mic_live(&self) -> bool {
-        self.host.js_mic_live()
+    pub fn mic_open(&self, device: &str) -> Ticket {
+        self.host.js_mic_open(device) as Ticket
     }
 
-    pub fn mic_source(&self) -> Option<String> {
-        let mic = self.host.js_mic();
-        mic.is_object().then(|| Self::name(&mic))
+    pub fn mic_close(&self, device: &str) {
+        self.host.js_mic_close(device);
     }
 
-    pub fn mic_request(&self) -> Ticket {
-        self.host.js_mic_request() as Ticket
-    }
-
-    pub fn mic_opened(&self, ticket: Ticket) -> Option<Result<(), String>> {
+    pub fn mic_opened(&self, ticket: Ticket) -> Option<Result<String, String>> {
         let answer = self.host.js_take_mic(ticket as f64);
-        answer.is_object().then(|| get(&answer, "failed").as_string().map_or(Ok(()), Err))
+        answer
+            .is_object()
+            .then(|| get(&answer, "failed").as_string().map_or_else(|| Ok(Self::name(&get(&answer, "mic"))), Err))
     }
 }

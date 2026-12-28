@@ -9,6 +9,7 @@
 pub mod canvas;
 pub mod clock;
 pub mod colors;
+pub mod devices;
 pub mod engine;
 pub mod errors;
 mod expand;

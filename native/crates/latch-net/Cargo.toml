@@ -105,8 +105,6 @@ gamepad = ["live", "dep:gilrs"]
 # Stream Decks for a host (`latch run --stream-deck`). Off by default: on Linux hidapi needs
 # libudev (and pkg-config) to build.
 hid = ["live", "dep:hidapi", "dep:jpeg-encoder"]
-# Cameras for a host's Webcam nodes. Off by default: macOS only for now, and it asks for camera
-# access the first time a flow opens one.
 # Text to Speech's system voice (macOS for now; elsewhere the node says there's none). Speaking
 # asks for no permission.
 speech = ["live", "dep:objc2", "dep:objc2-foundation", "dep:objc2-avf-audio"]
@@ -120,4 +118,6 @@ screen = ["live", "dep:xcap", "dep:objc2", "dep:objc2-foundation", "dep:objc2-co
 # them to an app: `latch` inside an app bundle (the desktop app's), not run bare from a terminal,
 # which macOS answers as refused.
 location = ["live", "dep:objc2", "dep:objc2-foundation", "dep:objc2-core-location"]
+# Cameras for a host's Webcam nodes: AVFoundation on a Mac, which asks for camera access the first
+# time a flow opens one. Elsewhere the program gives what films (`LiveNet::with_cameras`).
 camera = ["live", "dep:objc2", "dep:objc2-foundation", "dep:objc2-av-foundation", "dep:objc2-core-foundation", "dep:objc2-core-media", "dep:objc2-core-video", "dep:block2", "dep:dispatch2"]

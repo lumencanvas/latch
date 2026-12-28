@@ -10,7 +10,7 @@ use latch_value::number::{js_max, js_min, js_pow, js_round, to_number};
 use latch_value::{Map, Value, math};
 
 /// The FFT's bins (`new Tone.FFT(256)`).
-const FFT_SIZE: usize = 256;
+pub(super) const FFT_SIZE: usize = 256;
 
 /// Musical's band edges, Hz: Bass from 20, Mid from 250, High from 4 k to 16 k.
 const MUSIC_EDGES: [f64; 4] = [20.0, 250.0, 4000.0, 16000.0];
@@ -146,7 +146,7 @@ impl Node for AudioAnalyzer {
 /// `beat-detect`'s `beatState` entry: made at its first frame with audio, cleared on Stop and
 /// on delete.
 #[derive(Default)]
-struct Beat {
+pub(super) struct Beat {
     last_energy: f64,
     threshold: f64,
     last_beat_time: f64,
@@ -154,20 +154,81 @@ struct Beat {
     beat_times: Vec<f64>,
 }
 
+/// `findBeat`'s settings (shared/audio/beats.ts): how far over the usual a beat's energy is, the
+/// least time between two (ms), and how slowly the usual follows the sound.
+pub(super) struct BeatSettings {
+    sensitivity: f64,
+    min_interval: f64,
+    decay: f64,
+}
+
+impl Default for BeatSettings {
+    fn default() -> Self {
+        BeatSettings { sensitivity: 1.5, min_interval: 200.0, decay: 0.95 }
+    }
+}
+
+impl Beat {
+    /// `findBeat(nodeId, bins, settings)`: whether a beat sounds, and how much bass there is.
+    pub(super) fn find(&mut self, bins: &[f64], now: f64, set: &BeatSettings) -> (bool, f64) {
+        // The bass's energy: each bin's dB above −100, quieter none, as an RMS over 100.
+        let bass_end = (bins.len() as f64 * 0.15).floor();
+        let mut energy = 0.0;
+        let mut i = 0.0;
+        while i < bass_end {
+            let val = js_max(0.0, bins[i as usize] + 100.0);
+            energy += val * val;
+            i += 1.0;
+        }
+        energy = (energy / js_max(1.0, bass_end)).sqrt() / 100.0;
+
+        self.threshold = self.threshold * set.decay + energy * (1.0 - set.decay);
+        let is_beat = energy > self.threshold * set.sensitivity
+            && energy > self.last_energy
+            && now - self.last_beat_time > set.min_interval;
+        if is_beat {
+            self.last_beat_time = now;
+            // After a gap longer than any beat (2 s) the tempo starts afresh.
+            if self.beat_times.last().is_some_and(|last| now - last > 2000.0) {
+                self.beat_times.clear();
+            }
+            self.beat_times.push(now);
+            if self.beat_times.len() > 10 {
+                self.beat_times.remove(0);
+            }
+            if self.beat_times.len() >= 2 {
+                let intervals: Vec<f64> = self.beat_times.windows(2).map(|w| w[1] - w[0]).collect();
+                let avg = intervals.iter().fold(0.0, |a, b| a + b) / intervals.len() as f64;
+                self.bpm = js_round(60000.0 / avg);
+                if self.bpm < 60.0 {
+                    self.bpm *= 2.0;
+                }
+                if self.bpm > 200.0 {
+                    self.bpm = js_round(self.bpm / 2.0);
+                }
+            }
+        }
+        self.last_energy = energy;
+        (is_beat, energy)
+    }
+}
+
 /// `beat-detect`: a beat where the bass's energy jumps over an adaptive threshold, and the tempo
 /// from the last ten beats.
 #[derive(Default)]
 pub struct BeatDetect {
-    state: Option<Beat>,
+    beat: Beat,
 }
 
 impl Node for BeatDetect {
     fn run(&mut self, ctx: &mut Ctx<'_>) -> Result<Outputs, NodeError> {
         let audio = ctx.input("audio").clone();
-        // Taken as they are: the arithmetic below coerces them as JS's does.
-        let sensitivity = to_number(&ctx.control_or("sensitivity", Value::Num(1.5)));
-        let min_interval = to_number(&ctx.control_or("minInterval", Value::Num(200.0)));
-        let decay = to_number(&ctx.control_or("decayRate", Value::Num(0.95)));
+        // Taken as they are: the arithmetic coerces them as JS's does.
+        let settings = BeatSettings {
+            sensitivity: to_number(&ctx.control_or("sensitivity", Value::Num(1.5))),
+            min_interval: to_number(&ctx.control_or("minInterval", Value::Num(200.0))),
+            decay: to_number(&ctx.control_or("decayRate", Value::Num(0.95))),
+        };
         if !audio.truthy() {
             return Ok(outputs([("beat", Value::Bool(false)), ("bpm", Value::Num(0.0)), ("energy", Value::Num(0.0))]));
         }
@@ -184,51 +245,12 @@ impl Node for BeatDetect {
             None if source.is_some() => vec![f64::NEG_INFINITY; FFT_SIZE],
             None => return Err(not_a_node("audio")),
         };
-        let now = ctx.performance_now();
-        let st = self.state.get_or_insert_with(Beat::default);
-
-        // The bass's energy: each bin's dB above −100, quieter none, as an RMS over 100.
-        let bass_end = (bins.len() as f64 * 0.15).floor();
-        let mut energy = 0.0;
-        let mut i = 0.0;
-        while i < bass_end {
-            let val = js_max(0.0, bins[i as usize] + 100.0);
-            energy += val * val;
-            i += 1.0;
-        }
-        energy = (energy / js_max(1.0, bass_end)).sqrt() / 100.0;
-
-        st.threshold = st.threshold * decay + energy * (1.0 - decay);
-        let is_beat =
-            energy > st.threshold * sensitivity && energy > st.last_energy && now - st.last_beat_time > min_interval;
-        if is_beat {
-            st.last_beat_time = now;
-            // After a gap longer than any beat (2 s) the tempo starts afresh.
-            if st.beat_times.last().is_some_and(|last| now - last > 2000.0) {
-                st.beat_times.clear();
-            }
-            st.beat_times.push(now);
-            if st.beat_times.len() > 10 {
-                st.beat_times.remove(0);
-            }
-            if st.beat_times.len() >= 2 {
-                let intervals: Vec<f64> = st.beat_times.windows(2).map(|w| w[1] - w[0]).collect();
-                let avg = intervals.iter().fold(0.0, |a, b| a + b) / intervals.len() as f64;
-                st.bpm = js_round(60000.0 / avg);
-                if st.bpm < 60.0 {
-                    st.bpm *= 2.0;
-                }
-                if st.bpm > 200.0 {
-                    st.bpm = js_round(st.bpm / 2.0);
-                }
-            }
-        }
-        st.last_energy = energy;
-        Ok(outputs([("beat", Value::Bool(is_beat)), ("bpm", Value::Num(st.bpm)), ("energy", Value::Num(energy))]))
+        let (beat, energy) = self.beat.find(&bins, ctx.performance_now(), &settings);
+        Ok(outputs([("beat", Value::Bool(beat)), ("bpm", Value::Num(self.beat.bpm)), ("energy", Value::Num(energy))]))
     }
 
     fn dispose(&mut self, _net: &mut dyn Net) {
-        self.state = None;
+        self.beat = Beat::default();
     }
 }
 

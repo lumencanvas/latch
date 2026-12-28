@@ -29,6 +29,16 @@
   at the camera and black at the new **Depth Range**, that any node can take.
 - **Ambient Occlusion is drawn natively**, and Depth too.
 - **Depth of Field focuses where you set it through an orthographic camera.** It took the distance for a perspective one's.
+- **Audio Input hears the microphone you pick.** Source did nothing: every node had the system's own. Two nodes can
+  hear two microphones now, and each is let go of when nothing hears it. It used to stay open after Stop, with the
+  browser saying so.
+- **Two Webcam nodes can show two cameras**, and picking another Device while the flow plays changes the picture. They
+  all had whichever camera opened first, until Stop.
+- **Device pickers name your cameras and microphones as soon as you allow one**, without a reload, and say so when the one
+  you picked isn't there.
+- **Audio Input's Beat fires.** The output was there, and nothing was ever sent to it.
+- **Webcams work in the native player on Linux and Windows**, not only on a Mac. A camera or microphone is found by its
+  name on another computer, and the flow plays on while the system asks whether it may use one.
 - **Bump maps, light maps and toon gradient maps are drawn natively**, and see-through surfaces with two sides are lit on both.
 - **LATCH has a docs site**, at latch.design/docs.
 - **An HTTP connection has its own headers**, so an API key is typed once. It's sent only to that API's own

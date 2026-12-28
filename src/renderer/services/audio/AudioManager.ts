@@ -3,7 +3,6 @@
  *
  * Handles:
  * - AudioContext initialization (requires user gesture)
- * - Microphone access
  * - Audio routing
  * - Master output
  */
@@ -17,19 +16,10 @@ import {
 
 export type AudioState = 'suspended' | 'running' | 'closed' | 'interrupted'
 
-export interface AudioDevice {
-  deviceId: string
-  label: string
-  kind: 'audioinput' | 'audiooutput'
-}
-
 export interface AudioManagerState {
   initialized: boolean
   state: AudioState
   sampleRate: number
-  inputDevices: AudioDevice[]
-  outputDevices: AudioDevice[]
-  currentInputDevice: string | null
   masterVolume: number
   muted: boolean
   /** True when audio is suspended/interrupted and a user gesture is required to (re)start it. */
@@ -38,13 +28,9 @@ export interface AudioManagerState {
 
 class AudioManagerService {
   private _initialized = false
-  private _micSource: Tone.UserMedia | null = null
   private _masterGain: Tone.Gain | null = null
   private _analyzer: Tone.Analyser | null = null
   private _meter: Tone.Meter | null = null
-  private _inputDevices: AudioDevice[] = []
-  private _outputDevices: AudioDevice[] = []
-  private _currentInputDevice: string | null = null
   private _masterVolume = 0.8
   private _muted = false
   private _listeners: Set<() => void> = new Set()
@@ -81,93 +67,12 @@ class AudioManagerService {
       this._masterGain.connect(this._analyzer)
       this._masterGain.connect(this._meter)
 
-      // Enumerate audio devices
-      await this.refreshDevices()
-
       this._initialized = true
       this.notifyListeners()
 
     } catch (error) {
       console.error('[AudioManager] Failed to initialize:', error)
       throw error
-    }
-  }
-
-  /**
-   * Refresh the list of available audio devices
-   */
-  async refreshDevices(): Promise<void> {
-    try {
-      const devices = await navigator.mediaDevices.enumerateDevices()
-
-      this._inputDevices = devices
-        .filter(d => d.kind === 'audioinput')
-        .map(d => ({
-          deviceId: d.deviceId,
-          label: d.label || `Microphone ${d.deviceId.slice(0, 8)}`,
-          kind: 'audioinput' as const,
-        }))
-
-      this._outputDevices = devices
-        .filter(d => d.kind === 'audiooutput')
-        .map(d => ({
-          deviceId: d.deviceId,
-          label: d.label || `Speaker ${d.deviceId.slice(0, 8)}`,
-          kind: 'audiooutput' as const,
-        }))
-
-      this.notifyListeners()
-    } catch (error) {
-      console.error('[AudioManager] Failed to enumerate devices:', error)
-    }
-  }
-
-  /**
-   * Request microphone access and create input source
-   */
-  async requestMicrophoneAccess(deviceId?: string): Promise<Tone.UserMedia> {
-    if (!this._initialized) {
-      throw new Error('AudioManager not initialized. Call initialize() first.')
-    }
-
-    try {
-      // Close existing mic if open
-      if (this._micSource) {
-        this._micSource.close()
-        this._micSource = null
-      }
-
-      // Create new UserMedia with optional device selection
-      this._micSource = new Tone.UserMedia()
-
-      if (deviceId) {
-        // Open with specific device
-        await this._micSource.open(deviceId)
-        this._currentInputDevice = deviceId
-      } else {
-        // Open with default device
-        await this._micSource.open()
-        this._currentInputDevice = 'default'
-      }
-
-      this.notifyListeners()
-
-      return this._micSource
-    } catch (error) {
-      console.error('[AudioManager] Failed to access microphone:', error)
-      throw error
-    }
-  }
-
-  /**
-   * Close microphone access
-   */
-  closeMicrophone(): void {
-    if (this._micSource) {
-      this._micSource.close()
-      this._micSource = null
-      this._currentInputDevice = null
-      this.notifyListeners()
     }
   }
 
@@ -307,27 +212,10 @@ class AudioManagerService {
       initialized: this._initialized,
       state: Tone.getContext().state as AudioState,
       sampleRate: Tone.getContext().sampleRate,
-      inputDevices: this._inputDevices,
-      outputDevices: this._outputDevices,
-      currentInputDevice: this._currentInputDevice,
       masterVolume: this._masterVolume,
       muted: this._muted,
       needsUserGesture: this._needsUserGesture,
     }
-  }
-
-  /**
-   * Check if microphone is currently open
-   */
-  get hasMicrophone(): boolean {
-    return this._micSource !== null && this._micSource.state === 'started'
-  }
-
-  /**
-   * Get the microphone source if available
-   */
-  get microphoneSource(): Tone.UserMedia | null {
-    return this._micSource
   }
 
   /**
@@ -348,8 +236,6 @@ class AudioManagerService {
    * Cleanup and dispose
    */
   dispose(): void {
-    this.closeMicrophone()
-
     if (this._ctxWatcher) {
       this._ctxWatcher()
       this._ctxWatcher = null

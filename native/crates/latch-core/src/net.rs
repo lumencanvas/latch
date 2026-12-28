@@ -668,25 +668,17 @@ pub trait Net: Send {
     fn audio_received(&mut self, _node: &str) -> Vec<Value> {
         Vec::new()
     }
-    /// `audioManager.hasMicrophone`: the microphone open and started.
-    fn mic_live(&mut self) -> bool {
-        false
-    }
-    /// `audioManager.requestMicrophoneAccess()`: the microphone (re)opened, as a new source node
-    /// (the open one closed first). [`Net::mic_opened`] says how it went.
-    fn mic_request(&mut self) -> Ticket {
+    /// `microphones.open(device)` (services/audio/microphones.ts). [`Net::mic_opened`] says how it went.
+    fn mic_open(&mut self, _device: &str) -> Ticket {
         0
     }
-    /// Request `ticket`'s answer, once it's there: [`Net::mic_source`] is it, or the error's name
-    /// when it can't be (refused, none there, no audio).
-    fn mic_opened(&mut self, _ticket: Ticket) -> Option<Result<(), String>> {
+    /// Ask `ticket`'s answer, once it's there: the microphone's node, or the error's name when it
+    /// can't be (refused, none there, no audio).
+    fn mic_opened(&mut self, _ticket: Ticket) -> Option<Result<String, String>> {
         Some(Err("NotSupportedError".into()))
     }
-    /// `audioManager.microphoneSource`: the microphone's node, started or not (a refused one stays
-    /// until the next request).
-    fn mic_source(&mut self) -> Option<String> {
-        None
-    }
+    /// `microphones.close(device)`: the one there, or being opened there, let go of.
+    fn mic_close(&mut self, _device: &str) {}
     /// `output.clear()`, where the port has it (false where it hasn't: Chrome, the stories' fake).
     fn midi_clear(&mut self, _id: &str) -> bool {
         false
@@ -1985,6 +1977,43 @@ pub struct CameraAsk {
     pub height: Value,
     pub device: Value,
     pub exact: bool,
+}
+
+impl CameraAsk {
+    /// The device asked for. A device id is a `DOMString`: Chrome takes `{ exact: 5 }` as "5".
+    pub fn device(&self) -> Option<String> {
+        match &self.device {
+            Value::Null | Value::Undefined => None,
+            d => Some(latch_value::number::to_js_string(d)),
+        }
+    }
+
+    /// The size asked for; a side that isn't one is Chrome's own default, 640 × 480.
+    pub fn size(&self) -> (u32, u32) {
+        let side = |v: &Value, or: u32| match latch_value::number::to_number(v) {
+            n if (1.0..=16384.0).contains(&n) => n as u32,
+            _ => or,
+        };
+        (side(&self.width, 640), side(&self.height, 480))
+    }
+}
+
+/// The device a flow asks for among the system's, given as `(id, name)`: by its id, else by its
+/// name. Chrome adds to a name what a system leaves out (`StreamCam (046d:0893)`, `FaceTime HD
+/// Camera (Built-in)`), so one that isn't there as written is looked for without it.
+pub fn pick_device<'a>(asked: &str, devices: impl Iterator<Item = (&'a str, &'a str)> + Clone) -> Option<usize> {
+    let plain = asked.strip_suffix(')').and_then(|a| a.rsplit_once(" (")).map_or(asked, |(name, _)| name);
+    devices
+        .clone()
+        .position(|(id, _)| id == asked)
+        .or_else(|| devices.clone().position(|(_, name)| name == asked))
+        .or_else(|| devices.clone().position(|(_, name)| name == plain))
+}
+
+/// Whether a device was picked in a browser and saved as its id there, which is made for one site on
+/// one computer: no system knows it, so nothing can be told of the device.
+pub fn is_browser_device(asked: &str) -> bool {
+    asked.len() == 64 && asked.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 /// A camera stream: the host's number for it and the size its frames come at (`videoWidth`,

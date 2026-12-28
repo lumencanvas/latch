@@ -84,9 +84,10 @@
 //! On the wall clock, Gamepad nodes read the system's controllers in a `latch` built with
 //! `--features gamepad` (frame by frame, or without it, they see none).
 //!
-//! Webcam nodes open the system's cameras in a `latch` built with `--features camera` (macOS
-//! only so far; the first open asks for camera access, and is refused until it's given). Without
-//! it they find none and say "Webcam access denied". Opening one waits for its first frame.
+//! Webcam nodes open the system's cameras in a `latch` built with `--features camera`. A Mac asks
+//! for camera access at the first one, and refuses it until that's given; on Linux and Windows
+//! FFmpeg films (`native/fetch-runtime.sh ffmpeg`). A node's `device` is a camera's name, or the id
+//! its system has for it. Without the feature they find none and say "Webcam access denied".
 //! `--camera <file>` makes every camera a video file instead, looping and muted, in any build: a
 //! kiosk, or a check with no camera. It implies `--realtime`.
 //!
@@ -685,6 +686,9 @@ fn prepare(
             .with_emulators(Box::new(latch_host_retro::Retro::new(retro_helper())))
             .with_camera_file(args.camera.clone())
             .with_position(args.position.clone());
+        // A Mac's cameras are the system's own (`latch-net`'s `live_camera`).
+        #[cfg(all(feature = "camera", any(target_os = "linux", windows)))]
+        let net = net.with_cameras(std::sync::Arc::new(latch_host_media::camera::FfmpegCameras));
         #[cfg(feature = "screen")]
         let net = net.with_screen(args.screen.flatten());
         #[cfg(feature = "gpu")]

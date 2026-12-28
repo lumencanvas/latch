@@ -172,12 +172,11 @@ pub struct RecordedNet {
     frame_stopped: bool,
     /// What each worklet posted back (the recording's `workletPost` events), not yet taken.
     worklet_posts: HashMap<String, Vec<Value>>,
-    /// `audioManager`'s microphone (fakeAudio.ts): its node, whether it started, and how the next
-    /// open goes (the story's `micRefuse`: an error's name, or granted).
-    mic: Option<String>,
-    mic_started: bool,
+    /// The microphones open, by device (fakeAudio.ts), and how the next open goes (the story's
+    /// `micRefuse`: an error's name, or granted).
+    mics: HashMap<String, String>,
     mic_refusal: Option<String>,
-    mic_answer: Option<Result<(), String>>,
+    mic_answer: Option<Result<String, String>>,
     /// Every connection the case declared, dropped ones too (their handles still reach them).
     conns: Vec<Conn>,
     /// Each id's connection now.
@@ -658,7 +657,7 @@ impl RecordedNet {
     /// fakeAudio.ts `captureChunk`: blocks 2c and 2c + 1 of what feeds stream `node` (the
     /// microphone itself), silence where nothing does.
     fn capture_chunk(&self, node: &str, c: f64) -> Vec<f32> {
-        let feeds: Vec<String> = if self.mic.as_deref() == Some(node) {
+        let feeds: Vec<String> = if self.mics.values().any(|m| m == node) {
             vec![node.to_owned()]
         } else {
             self.audio_feeds.get(node).map(|f| f.iter().cloned().collect()).unwrap_or_default()
@@ -2468,38 +2467,31 @@ impl Net for RecordedNet {
         self.audio_time
     }
 
-    fn mic_live(&mut self) -> bool {
-        self.mic.is_some() && self.mic_started
-    }
-
-    /// fakeAudio.ts's `requestMicrophoneAccess`.
-    fn mic_request(&mut self) -> Ticket {
-        if let Some(old) = self.mic.take() {
-            self.call("micClose", [old.as_str().into()]);
-        }
+    /// fakeAudio.ts's `microphones`.
+    fn mic_open(&mut self, device: &str) -> Ticket {
         let mic = self.audio_new("UserMedia", &Value::Null);
-        self.mic = Some(mic.clone());
-        self.mic_started = false;
         let refusal = self.mic_refusal.clone();
-        self.call("micOpen", [mic.as_str().into(), refusal.clone().map_or(Value::Null, Value::from)]);
+        self.call("micOpen", [mic.as_str().into(), device.into(), refusal.clone().map_or(Value::Null, Value::from)]);
         self.mic_answer = Some(match refusal {
             Some(name) => Err(name),
             None => {
-                self.mic_started = true;
+                self.mics.insert(device.into(), mic.clone());
                 // Tone's UserMedia keeps the stream it opened (`_stream`).
-                self.streams.insert(mic);
-                Ok(())
+                self.streams.insert(mic.clone());
+                Ok(mic)
             }
         });
         0
     }
 
-    fn mic_opened(&mut self, _ticket: Ticket) -> Option<Result<(), String>> {
+    fn mic_opened(&mut self, _ticket: Ticket) -> Option<Result<String, String>> {
         self.mic_answer.take()
     }
 
-    fn mic_source(&mut self) -> Option<String> {
-        self.mic.clone()
+    fn mic_close(&mut self, device: &str) {
+        if self.mics.remove(device).is_some() {
+            self.call("micClose", [device.into()]);
+        }
     }
 
     /// fakeAudio.ts `read`: silence when nothing but `silence…` sources feed the node, else noise

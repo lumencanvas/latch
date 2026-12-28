@@ -412,18 +412,15 @@ impl Net for PageNet {
     fn audio_received(&mut self, node: &str) -> Vec<Value> {
         self.audio.received(node)
     }
-    fn mic_live(&mut self) -> bool {
-        self.audio.mic_live()
+    fn mic_open(&mut self, device: &str) -> Ticket {
+        self.audio.mic_open(device)
     }
-    fn mic_request(&mut self) -> Ticket {
-        self.audio.mic_request()
-    }
-    fn mic_opened(&mut self, ticket: Ticket) -> Option<Result<(), String>> {
+    fn mic_opened(&mut self, ticket: Ticket) -> Option<Result<String, String>> {
         let answer = self.audio.mic_opened(ticket);
         self.awaited(answer)
     }
-    fn mic_source(&mut self) -> Option<String> {
-        self.audio.mic_source()
+    fn mic_close(&mut self, device: &str) {
+        self.audio.mic_close(device);
     }
     fn capture_new(&mut self) -> Result<(Ticket, f64), String> {
         self.capture.create()

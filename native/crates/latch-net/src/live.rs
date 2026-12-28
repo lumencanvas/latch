@@ -263,8 +263,6 @@ pub struct LiveNet {
     decks: crate::live_hid::LiveHid,
     #[cfg(feature = "camera")]
     cameras: crate::live_camera::Cameras,
-    /// How the last microphone request went, until it's asked for.
-    mic_answer: Option<Result<(), String>>,
     #[cfg(feature = "screen")]
     screens: crate::live_screen::Screens,
     geo: crate::live_geo::Geo,
@@ -327,8 +325,8 @@ pub struct LiveNet {
     /// Each library ask, answered as asked and taken by the next poll.
     asset_answers: Tickets<Option<String>>,
     assets_added: Tickets<Result<String, String>>,
-    /// Cameras opened, until their node takes them.
-    cameras_opened: Tickets<Result<latch_core::net::Camera, (String, String)>>,
+    /// Cameras asked for, until their node has its answer.
+    cameras_asked: Tickets<CameraAsked>,
     /// Each picture loading: its number, and its pixels or failure, filed when decoded.
     pictures: Tickets<(u32, Slot<Decoded>)>,
     pictures_made: u32,
@@ -359,7 +357,6 @@ impl LiveNet {
             decks: crate::live_hid::LiveHid::default(),
             #[cfg(feature = "camera")]
             cameras: crate::live_camera::Cameras::default(),
-            mic_answer: None,
             #[cfg(feature = "screen")]
             screens: crate::live_screen::Screens::default(),
             geo: crate::live_geo::Geo::default(),
@@ -396,7 +393,7 @@ impl LiveNet {
             picks: HashMap::new(),
             asset_answers: Tickets::default(),
             assets_added: Tickets::default(),
-            cameras_opened: Tickets::default(),
+            cameras_asked: Tickets::default(),
             pictures: Tickets::default(),
             pictures_made: 0,
             bitmaps: Tickets::default(),
@@ -506,8 +503,6 @@ impl LiveNet {
         self
     }
 
-    /// Every camera a video file instead, looping and muted (`--camera <file>`): a kiosk or a
-    /// check with no camera. It needs the video host.
     /// `--screen`: the screen a share gets (counting from 1, in the system's order), or None for
     /// the main one.
     #[cfg(feature = "screen")]
@@ -555,6 +550,15 @@ impl LiveNet {
         self
     }
 
+    /// What films the cameras, where that isn't the system's own API (see `live_camera`).
+    #[cfg(feature = "camera")]
+    pub fn with_cameras(mut self, host: std::sync::Arc<dyn latch_core::host::CameraHost>) -> LiveNet {
+        self.cameras.film_with(host);
+        self
+    }
+
+    /// Every camera a video file instead, looping and muted (`--camera <file>`): a kiosk or a
+    /// check with no camera. It needs the video host.
     pub fn with_camera_file(mut self, file: Option<std::path::PathBuf>) -> LiveNet {
         self.camera_file = file;
         self
@@ -578,29 +582,6 @@ impl LiveNet {
             g.camera_frame(n, first.width, first.height, &first.rgba);
         }
         Ok(latch_core::net::Camera { n, width: first.width, height: first.height })
-    }
-
-    /// The camera's first frame goes to the renderer at once: a node that opens a camera draws
-    /// it that frame, as the browser's `<video>` has a picture once `play()` resolves. With
-    /// `--camera <file>`, every camera is that file, looping.
-    fn open_camera(&mut self, ask: &latch_core::net::CameraAsk) -> Result<latch_core::net::Camera, (String, String)> {
-        if let Some(file) = self.camera_file.clone() {
-            return self.file_camera(file);
-        }
-        #[cfg(feature = "camera")]
-        {
-            let camera = self.cameras.open(ask, self.streams_made + 1)?;
-            self.streams_made = camera.n;
-            if let Some(g) = self.gfx.as_mut() {
-                self.cameras.fresh(|n, w, h, rgba| g.camera_frame(n, w, h, rgba));
-            }
-            Ok(camera)
-        }
-        #[cfg(not(feature = "camera"))]
-        {
-            let _ = ask;
-            Err(("NotFoundError".into(), "Requested device not found".into()))
-        }
     }
 
     /// Where a `<video>`'s `src` is read from: HTTP(S) by the video host itself (it streams and
@@ -722,6 +703,14 @@ impl<T> Tickets<T> {
     fn remove(&mut self, n: Ticket) -> Option<T> {
         self.open.remove(&n)
     }
+}
+
+/// A camera a node asked for.
+enum CameraAsked {
+    Answered(Result<latch_core::net::Camera, (String, String)>),
+    /// The stream it will be, once it's open (`live_camera`).
+    #[cfg(feature = "camera")]
+    Opening(u32),
 }
 
 /// Take what a ticket's thread filed; once there is something, the ticket is done.
@@ -1396,23 +1385,18 @@ impl Net for LiveNet {
     }
 
     #[cfg(feature = "audio")]
-    fn mic_live(&mut self) -> bool {
-        self.audio.mic_live()
+    fn mic_open(&mut self, device: &str) -> Ticket {
+        self.audio.mic_open(device)
     }
 
     #[cfg(feature = "audio")]
-    fn mic_request(&mut self) -> Ticket {
-        self.mic_answer = Some(self.audio.mic_request().map(drop));
-        0
-    }
-
-    fn mic_opened(&mut self, _ticket: Ticket) -> Option<Result<(), String>> {
-        self.mic_answer.take()
+    fn mic_opened(&mut self, ticket: Ticket) -> Option<Result<String, String>> {
+        self.audio.mic_opened(ticket)
     }
 
     #[cfg(feature = "audio")]
-    fn mic_source(&mut self) -> Option<String> {
-        self.audio.mic_source()
+    fn mic_close(&mut self, device: &str) {
+        self.audio.mic_close(device);
     }
 
     #[cfg(feature = "audio")]
@@ -1488,18 +1472,51 @@ impl Net for LiveNet {
     }
 
     /// At once: a camera here opens without a prompt of the host's own.
+    /// With `--camera <file>`, every camera is that file, looping.
     fn camera_open(&mut self, ask: &latch_core::net::CameraAsk) -> Ticket {
-        let opened = self.open_camera(ask);
-        self.cameras_opened.add(opened)
+        if let Some(file) = self.camera_file.clone() {
+            let opened = self.file_camera(file);
+            return self.cameras_asked.add(CameraAsked::Answered(opened));
+        }
+        #[cfg(feature = "camera")]
+        let asked = {
+            self.streams_made += 1;
+            self.cameras.open(ask, self.streams_made);
+            CameraAsked::Opening(self.streams_made)
+        };
+        #[cfg(not(feature = "camera"))]
+        let asked = {
+            let _ = ask;
+            CameraAsked::Answered(Err(("NotFoundError".into(), "Requested device not found".into())))
+        };
+        self.cameras_asked.add(asked)
     }
 
+    /// The camera's first frame goes to the renderer with the answer: the node draws it at once, as
+    /// the browser's `<video>` has a picture once `play()` resolves.
     fn camera_opened(&mut self, ticket: Ticket) -> Option<Result<latch_core::net::Camera, (String, String)>> {
-        self.cameras_opened.remove(ticket)
+        #[cfg(feature = "camera")]
+        if let CameraAsked::Opening(n) = *self.cameras_asked.get(ticket)? {
+            let opened = self.cameras.opened(n)?;
+            self.cameras_asked.remove(ticket);
+            if let Some(g) = self.gfx.as_mut() {
+                self.cameras.fresh(|n, w, h, rgba| g.camera_frame(n, w, h, rgba));
+            }
+            return Some(opened);
+        }
+        match self.cameras_asked.remove(ticket)? {
+            CameraAsked::Answered(opened) => Some(opened),
+            #[cfg(feature = "camera")]
+            CameraAsked::Opening(_) => None,
+        }
     }
 
     fn camera_forget(&mut self, ticket: Ticket) {
-        if let Some(Ok(c)) = self.cameras_opened.remove(ticket) {
-            self.camera_close(c.n);
+        match self.cameras_asked.remove(ticket) {
+            Some(CameraAsked::Answered(Ok(c))) => self.camera_close(c.n),
+            #[cfg(feature = "camera")]
+            Some(CameraAsked::Opening(n)) => self.cameras.close(n),
+            _ => {}
         }
     }
 

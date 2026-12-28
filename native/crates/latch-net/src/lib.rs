@@ -48,6 +48,8 @@ mod live_camera;
 pub mod live_chat;
 #[cfg(feature = "live")]
 mod live_cv;
+#[cfg(any(feature = "audio", feature = "camera"))]
+mod live_devices;
 #[cfg(any(feature = "camera", feature = "screen"))]
 mod live_frames;
 #[cfg(feature = "gamepad")]
@@ -56,6 +58,8 @@ mod live_gamepad;
 pub mod live_geo;
 #[cfg(feature = "hid")]
 mod live_hid;
+#[cfg(feature = "audio")]
+mod live_microphones;
 #[cfg(feature = "live")]
 mod live_midi;
 #[cfg(feature = "screen")]

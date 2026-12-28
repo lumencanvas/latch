@@ -220,7 +220,7 @@ export type NetEvent =
   | { midiUnplug: string }
   | { midiIn: string; bytes: number[]; timeStamp?: number }
   | { midiRefuse: string | null }
-  /** Whether the microphone's next open is refused (an error name) or granted (null; the default). */
+  /** Whether a microphone's next open is refused (an error name) or granted (null; the default). */
   | { micRefuse: string | null }
   /** AudioBufferService's next capture context is refused (an error name) or not (null; the default). */
   | { captureRefuse: string | null }
@@ -509,9 +509,9 @@ export type NetCall =
   | ['audioRead', string]
   /** A file handed to `decodeAudioData`: its length in bytes, their FNV-1a, the rate (fakeDecode.ts). */
   | ['audioDecode', number, number, number]
-  /** `audioManager`'s microphone closed, and opened (refused with the error named, or null). */
+  /** A microphone opened on a device (refused with the error named, or null), and a device's closed. */
+  | ['micOpen', string, string, string | null]
   | ['micClose', string]
-  | ['micOpen', string, string | null]
   | ['kernel', unknown]
   | ['dial', string]
   | ['subscribe', string, unknown, unknown]

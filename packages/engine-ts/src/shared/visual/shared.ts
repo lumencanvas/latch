@@ -1004,7 +1004,7 @@ export async function initWebcamSnapshot(
         width: { ideal: res.width },
         height: { ideal: res.height },
         // 'default' is the select's own "Default Camera", not a device: Chrome refuses it as an
-        // exact video deviceId (OverconstrainedError), as Webcam knows (WebcamCapture.start).
+        // exact video deviceId (OverconstrainedError), as `services/visual/cameras.ts` knows.
         deviceId: deviceId && deviceId !== 'default' ? { exact: deviceId } : undefined,
       },
     }

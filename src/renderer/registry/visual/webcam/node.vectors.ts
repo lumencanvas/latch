@@ -1,6 +1,6 @@
 /**
- * This node's own scenarios for the vector grid (see tests/helpers/vectorScenarios.ts): the shared
- * camera asked for, refused, held off, let go and asked for again, on the recorders' scripted
+ * This node's own scenarios for the vector grid (see tests/helpers/vectorScenarios.ts): a camera
+ * asked for, refused, held off, let go and asked for again, on the recorders' scripted
  * camera (tests/helpers/fakeCamera.ts). Each frame's texture is an upload of the camera's frame
  * (`gfxVideo`).
  */
@@ -38,7 +38,7 @@ export default defineVectors({
     ]),
     // A refused permission for a chosen camera, then another one asked for at once (another
     // device isn't held off), the default (no device asked for), '' and null (both '' to the
-    // back-off), Stop, granted; a device chosen while the camera runs isn't asked for.
+    // back-off), Stop, granted; a device chosen while the camera runs takes its place.
     story([
       { t: 1, controls: { device: 'cam-1' }, net: [{ camera: [1280, 720] }, { cameraFail: ['NotAllowedError', 'Permission denied'] }] },
       { t: 1.1, controls: { device: 'cam-2' } },

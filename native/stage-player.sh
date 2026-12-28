@@ -14,11 +14,11 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 EXE=latch
-FEATURES=window,audio,ble,gamepad,hid
+FEATURES=window,audio,ble,gamepad,hid,camera
 case "$(uname -s)" in
   Darwin)
-    # The camera, speech and location hosts are macOS's so far.
-    FEATURES=$FEATURES,screen,camera,speech,location
+    # The speech and location hosts are macOS's so far.
+    FEATURES=$FEATURES,screen,speech,location
     export MACOSX_DEPLOYMENT_TARGET=${MACOSX_DEPLOYMENT_TARGET:-12.0} ;;
   MINGW* | MSYS* | CYGWIN*)
     EXE=latch.exe
@@ -54,6 +54,22 @@ for library in onnxruntime mediapipe ffmpeg retro; do
     *) echo "stage-player: $library didn't arrive" >&2; exit 1 ;;
   esac
 done
+
+# Off a Mac, cameras are filmed by FFmpeg's input for the system's (latch-host-media's `camera`).
+input=
+case "$(uname -s)" in
+  Linux) input=v4l2 ;;
+  MINGW* | MSYS* | CYGWIN*) input=dshow ;;
+esac
+ffmpeg=$(find player/runtime -type f \( -name ffmpeg -o -name ffmpeg.exe \) | head -1)
+if [ -n "$input" ] && [ -n "$ffmpeg" ]; then
+  devices=$("$ffmpeg" -hide_banner -devices)
+  if ! grep -qw "$input" <<<"$devices"; then
+    echo "stage-player: this FFmpeg can't film with a camera: it has no $input" >&2
+    exit 1
+  fi
+fi
+
 # Headers are for building against it.
 rm -rf player/runtime/libmediapipe/*/include
 du -sh player | sed 's/^/stage-player: /'

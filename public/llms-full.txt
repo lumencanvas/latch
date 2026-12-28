@@ -1253,7 +1253,7 @@ Draws a scrolling waveform of a numeric signal or audio input over time. Use it 
 
 ### `audio-input` (Audio Input)
 
-Captures live audio from a microphone or other system input device. It provides a raw audio stream, a level envelope, and a beat trigger. The source selector lets you pick which input device to use when multiple are available.
+Listens to a microphone or another of the system's audio inputs. Audio is the sound itself, Level how loud it is in dB, and Beat fires on each beat of the bass. Source picks which input to hear; two of these nodes with different Sources hear two at once. The input is let go of when the flow stops.
 
 Needs a camera or microphone and permission to use it. Also listed under `audio` in the palette.
 
@@ -1265,9 +1265,9 @@ Needs a camera or microphone and permission to use it. Also listed under `audio`
 - Controls:
   - `source` (select; default `default`)
 - Tips:
-  - Connect the beat output to a counter or toggle for rhythm-reactive patches.
-  - Use the level output with a map-range node to scale microphone loudness to a useful parameter range.
-  - Grant microphone permissions before adding this node to avoid silent failures.
+  - Wire Beat to a Counter or Toggle for patches that follow the rhythm. For the tempo, or to set how easily a beat is found, use Beat Detect on Audio.
+  - Level is in dB: 0 is as loud as it gets, and quiet is far below it. Map Range turns it into a range another node wants.
+  - The names of the inputs show in Source once the browser has let LATCH listen.
 
 ### `clock` (Clock)
 
@@ -1638,7 +1638,7 @@ Needs a camera or microphone and permission to use it. Also listed under `visual
   - `device` (select; default `default`)
 - Tips:
   - Disable the node when not in use to release the camera and free system resources.
-  - If you have multiple cameras, use the device selector to pick a specific one rather than relying on the default.
+  - With several cameras, pick one in Device. Two Webcam nodes with different Devices show both at once.
   - The video element output can be fed into both shader and blend nodes simultaneously for parallel processing.
 
 ### `xr-input` (XR Input)

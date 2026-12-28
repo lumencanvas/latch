@@ -22,9 +22,10 @@
  *   `'stop'`, a Looper's commands).
  * - `['audioDispose', name]`.
  * - `['audioRead', name]`: an analysis node read (`getValue()`: an FFT's bins, a meter's level).
- * - `['micClose', name]`, `['micOpen', name, refusal]`: `audioManager`'s microphone (a `UserMedia`,
- *   made as `['audioNew', name, 'UserMedia', null]`) closed, and opened: refused with the error
- *   named, or not (null), as the story set (`{ micRefuse }`; granted unless it says).
+ * - `['micOpen', name, device, refusal]`, `['micClose', device]`: a microphone
+ *   (services/audio/microphones.ts; a `UserMedia`, made as `['audioNew', name, 'UserMedia', null]`)
+ *   opened on the device: refused with the error named, or not (null), as the story set
+ *   (`{ micRefuse }`; granted unless it says); and the one there closed.
  * - `['kernel', message]`: a message posted to bellows' kernel.
  * - `['captureNew', n, refusal]`, `['captureSource', n, stream]`, `['captureClose', n]`:
  *   AudioBufferService's own context (services/audio/AudioBufferService.ts's `new AudioContext()`)
@@ -1324,6 +1325,7 @@ export class FakeAudio {
   readonly sampleRate = SAMPLE_RATE
   readonly tone: Record<string, unknown>
   readonly audioManager: Record<string, unknown>
+  readonly microphones: Record<string, unknown>
   /** Every call, logged once its effect on the graph is noted. */
   readonly log: Log
   /** What feeds each node, by name; and how many times each has been read. */
@@ -1333,9 +1335,8 @@ export class FakeAudio {
   private captures = 0
   readonly pumps = new Set<CapturePump>()
   captureRefusal: string | null = null
-  /** `audioManager`'s microphone, whether it started, and how the next open goes (an error's name, or null). */
-  private mic: ToneNode | null = null
-  private micStarted = false
+  /** The microphones open, by device, and how the next open goes (an error's name, or null). */
+  private mics = new Map<string, ToneNode>()
   micRefusal: string | null = null
 
   /** What happened before a frame, for the recording (a Looper's reports); dropped if not given. */
@@ -1383,33 +1384,24 @@ export class FakeAudio {
       start: async () => {},
       now: () => this.now(),
     }
-    // eslint-disable-next-line @typescript-eslint/no-this-alias -- the getters' `this` is the manager
-    const self = this
     this.audioManager = {
       initialize: async () => {},
       getMasterOutput: () => this.master,
-      get hasMicrophone() {
-        return self.mic !== null && self.micStarted
-      },
-      get microphoneSource() {
-        return self.mic
-      },
-      // AudioManager's: the open one closed, a new `UserMedia` made and opened.
-      requestMicrophoneAccess: async () => {
-        if (this.mic) {
-          this.log(['micClose', this.mic.name])
-          this.mic = null
-        }
+    }
+    this.microphones = {
+      get: (device: string) => this.mics.get(device) ?? null,
+      open: async (device: string) => {
         const mic = new ToneNode(this, this.next())
         this.log(['audioNew', mic.name, 'UserMedia', null])
-        this.mic = mic
-        this.micStarted = false
-        this.log(['micOpen', mic.name, this.micRefusal])
+        this.log(['micOpen', mic.name, device, this.micRefusal])
         if (this.micRefusal !== null) throw new DOMException('Permission denied', this.micRefusal)
-        this.micStarted = true
+        this.mics.set(device, mic)
         // Tone's UserMedia keeps the stream it opened (`_stream`), which AudioBufferService takes.
         ;(mic as unknown as { _stream: MediaStream })._stream = fakeStream(mic.name)
         return mic
+      },
+      close: (device: string) => {
+        if (this.mics.delete(device)) this.log(['micClose', device])
       },
     }
     this.reset()
@@ -1500,7 +1492,7 @@ export class FakeAudio {
    * it, a `MediaStreamDestination`'s connections or the microphone itself; silence when nothing does.
    */
   captureChunk(node: string, c: number): Float32Array {
-    const feeds = node === this.mic?.name ? [node] : [...(this.feeds.get(node) ?? [])]
+    const feeds = [...this.mics.values()].some((m) => m.name === node) ? [node] : [...(this.feeds.get(node) ?? [])]
     const chunk = new Float32Array(CAPTURE_CHUNK)
     for (let k = 0; k < 2; k++) {
       const block = this.blockFrom([...feeds], 2 * c + k)
@@ -1526,8 +1518,7 @@ export class FakeAudio {
     this.sources.clear()
     this.feeds.clear()
     this.reads.clear()
-    this.mic = null
-    this.micStarted = false
+    this.mics.clear()
     this.micRefusal = null
     this.captures = 0
     this.pumps.clear()

@@ -355,7 +355,12 @@ What the slices settle:
   - still missing in the native 3D: a USD's rectangular lights, lines and points lit by a mesh's material, env, specular
     and the physical materials' maps, gradient maps with smoothing (light maps and stepped gradient maps are drawn since
     2026-12-27), splats' spherical harmonics and custom vertex shaders;
-  - Windows/Linux location and camera;
+  - cameras on Windows and Linux: done 2026-12-28 (`latch-host-media/src/camera/`, FFmpeg films). A real one hasn't been
+    tried on either; the player's build tries Linux's with the kernel's test camera. A Raspberry Pi's own camera module
+    isn't a plain V4L2 camera, and may need `libcamerify`;
+  - picking a device: Audio Input's Source, Webcam's Device while another camera is on, letting go of one, and Audio Input's
+    Beat, done 2026-12-28 in both engines (`latch-core/src/devices.rs`, `engine-ts/src/shared/devices.ts`);
+  - location on Windows and Linux;
   - FFmpeg for Intel Macs;
   - the hardware checks.
 

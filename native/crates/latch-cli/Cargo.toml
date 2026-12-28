@@ -18,8 +18,8 @@ ble = ["latch-net/ble"]
 gamepad = ["latch-net/gamepad"]
 # `--stream-deck`: Stream Decks over USB (see latch-net's `hid`; on Linux it needs libudev).
 hid = ["latch-net/hid"]
-# Webcam nodes open the system's cameras (see latch-net's `camera`; macOS for now). The first
-# open asks for camera access.
+# Webcam nodes open the system's cameras (see latch-net's `camera`; FFmpeg films off a Mac). A Mac
+# asks for camera access the first time.
 camera = ["latch-net/camera"]
 # Screen Capture nodes share a screen (see latch-net's `screen`): `--screen`. On Linux it needs
 # PipeWire's, Wayland's and libxcb's -dev packages to build; macOS asks for screen recording.

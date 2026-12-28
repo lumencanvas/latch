@@ -6,10 +6,12 @@
 //! - [`record`]: MediaRecorder for Record Video (services/capture/recorder.ts), a take an FFmpeg
 //!   encoding the canvas's pictures; and `toBlob`'s PNGs.
 //! - [`video`]: Video Player's `<video>`, an FFmpeg decoding from where it plays.
+//! - [`camera`]: `getUserMedia`'s cameras on Linux and Windows, an FFmpeg reading each.
 //!
 //! The binary is the desktop's bundled one, or one `native/fetch-runtime.sh` fetched
 //! (`runtime/ffmpeg/<platform>/`), else the first `ffmpeg` on the PATH ([`binary`]).
 
+pub mod camera;
 pub mod ffmpeg;
 pub mod record;
 pub mod video;

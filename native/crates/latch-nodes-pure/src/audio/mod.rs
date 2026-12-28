@@ -35,7 +35,7 @@ pub mod worker_job;
 pub mod workstation;
 
 use indexmap::IndexMap;
-use latch_core::net::{Net, Ticket};
+use latch_core::net::Net;
 use latch_core::registry::{Parity, Ported};
 use latch_core::shared::Shared;
 use latch_core::{Ctx, Node, NodeError, Outputs, outputs};
@@ -98,11 +98,6 @@ pub struct Audio {
     pub soundfonts: soundfont::Soundfonts,
     /// SFZ Instrument's nodes and instruments (sfzManager.ts), their hooks after SoundFont's.
     pub sfzs: sfz::Sfzs,
-    /// Audio Input's `micFailedAt`, the page's: when a microphone request was last refused (ms
-    /// since 1970). Stop leaves it.
-    mic_failed_at: f64,
-    /// A microphone request not answered yet, whichever node made it.
-    mic_asked: Option<Ticket>,
     /// The Audio Players' `playerState` (disposed after `audioNodes`, before the SVF filters) and
     /// `samplerState` (its own hooks, after the audio graph's and before bellows').
     players: player::Players,

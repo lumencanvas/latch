@@ -308,6 +308,10 @@ vi.mock('@/services/audio/AudioManager', async (importOriginal) => {
     }),
   }
 })
+vi.mock('@/services/audio/microphones', async (importOriginal) => {
+  const mod = await importOriginal<Record<string, unknown>>()
+  return { ...mod, microphones: new Proxy({}, { get: (_, key) => (output.fake!.audio.microphones as Record<string | symbol, unknown>)[key] }) }
+})
 // bellowsjs keeps a page's state in its module (the boot count its kernels' seeds number from, the
 // interned param names): each story gets a fresh copy, as a native run starts fresh.
 const bellows = vi.hoisted(() => ({ current: undefined as undefined | Record<string, unknown>, loaded: undefined as undefined | Record<string, unknown>, cases: 0 }))

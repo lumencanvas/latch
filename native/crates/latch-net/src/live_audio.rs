@@ -15,6 +15,7 @@
 //! listening.
 
 use crate::throws::caught;
+use latch_core::net::Ticket;
 use latch_value::Value;
 use latch_value::number::to_number;
 use std::collections::HashMap;
@@ -984,8 +985,7 @@ pub(crate) struct Audio {
     feeders: HashMap<String, std::collections::HashSet<String>>,
     /// Audio Code's engine, from the host.
     pub(crate) scripts: Option<latch_core::net::AudioScripts>,
-    /// The microphone's node (`microphoneSource`), opened or refused, and whether it's open.
-    mic: Option<(String, bool)>,
+    mics: crate::live_microphones::Microphones,
     /// The service's capture contexts, by number: the worklet listening, and the chunks it heard.
     captures: HashMap<u64, (Option<web_audio_api::worklet::AudioWorkletNode>, Chunks)>,
     captures_made: u64,
@@ -1532,7 +1532,7 @@ impl Audio {
                     reversed: get(arg, "reverse").is_some_and(Value::truthy),
                 }))
             }
-            // Sources not built yet: nothing comes out. (The microphone is `mic_request`'s.)
+            // Sources not built yet: nothing comes out. (A microphone is `mic_open`'s.)
             "UserMedia" | "MediaElementSource" | "MediaStreamSource" => Built::Silent(ctx.create_gain()),
             // Everything else passes what it's fed through, for now.
             _ => Built::Gain(ctx.create_gain()),
@@ -1543,59 +1543,36 @@ impl Audio {
         name
     }
 
-    /// `requestMicrophoneAccess()`: the open microphone closed, a new one opened (Tone's
-    /// `UserMedia`: the stream into its Volume); its node, or the error's name. A refused one
-    /// stays the microphone's node, playing nothing, until the next request.
-    pub(crate) fn mic_request(&mut self) -> Result<String, String> {
-        if let Some((old, _)) = self.mic.take() {
-            self.dispose(&old);
-        }
-        if self.context().is_none() {
-            return Err("NotSupportedError".into());
-        }
-        let has_input = caught(web_audio_api::media_devices::enumerate_devices_sync).is_some_and(|d| {
-            d.iter().any(|d| d.kind() == web_audio_api::media_devices::MediaDeviceInfoKind::AudioInput)
-        });
-        let opened = has_input
-            .then(|| {
-                caught(|| {
-                    web_audio_api::media_devices::get_user_media_sync(
-                        web_audio_api::media_devices::MediaStreamConstraints::Audio,
-                    )
-                })
-            })
-            .flatten();
-        let ctx = self.ctx.as_ref().expect("made above");
-        let (built, open, refusal) = match opened {
-            Some(stream) => {
-                let source = ctx.create_media_stream_source(&stream);
-                let volume = ctx.create_gain();
-                source.connect(&volume);
-                (Built::Mic { _stream: stream, source, volume }, true, None)
-            }
-            None => {
-                let name = if has_input { "NotAllowedError" } else { "NotFoundError" };
-                (Built::Silent(ctx.create_gain()), false, Some(name))
-            }
+    /// Starts opening the microphone on `device`, in place of one there.
+    pub(crate) fn mic_open(&mut self, device: &str) -> Ticket {
+        self.mic_close(device);
+        // Started now: it takes a moment, which would hold up the frame the microphone comes in.
+        self.context();
+        self.mics.open(device)
+    }
+
+    /// Ask `ticket`'s answer, once: the microphone joined to the graph as Tone's `UserMedia` is (the
+    /// stream into its Volume), or the error's name.
+    pub(crate) fn mic_opened(&mut self, ticket: Ticket) -> Option<Result<String, String>> {
+        let (device, stream) = match self.mics.opened(ticket)? {
+            Ok(opened) => opened,
+            Err(e) => return Some(Err(e)),
         };
+        let Some(ctx) = self.context() else { return Some(Err("NotSupportedError".into())) };
+        let source = ctx.create_media_stream_source(&stream);
+        let volume = ctx.create_gain();
+        source.connect(&volume);
         self.made += 1;
         let name = format!("a{}", self.made);
-        self.nodes.insert(name.clone(), built);
-        self.mic = Some((name.clone(), open));
-        match refusal {
-            None => Ok(name),
-            Some(e) => Err(e.into()),
+        self.nodes.insert(name.clone(), Built::Mic { _stream: stream, source, volume });
+        self.mics.joined(device, name.clone());
+        Some(Ok(name))
+    }
+
+    pub(crate) fn mic_close(&mut self, device: &str) {
+        if let Some(mic) = self.mics.close(device) {
+            self.dispose(&mic);
         }
-    }
-
-    /// `hasMicrophone`: the microphone open and started.
-    pub(crate) fn mic_live(&self) -> bool {
-        self.mic.as_ref().is_some_and(|(n, open)| *open && self.nodes.contains_key(n))
-    }
-
-    /// `microphoneSource`.
-    pub(crate) fn mic_source(&self) -> Option<String> {
-        self.mic.as_ref().filter(|(n, _)| self.nodes.contains_key(n)).map(|(n, _)| n.clone())
     }
 
     /// Whether `node` holds a stream of its own (an open microphone).

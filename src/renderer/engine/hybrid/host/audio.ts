@@ -4,6 +4,7 @@
  */
 import * as Tone from 'tone'
 import { audioManager } from '@/services/audio/AudioManager'
+import { microphones } from '@/services/audio/microphones'
 import { connectAudio, disconnectAudio } from '@/services/audio/native'
 import { registerVoiceOutput } from '@/services/audio/voiceMouths'
 import type { ArticulatorFrame } from 'bellows-voice'
@@ -22,6 +23,9 @@ interface Samples {
   count: number
   sampleRate: number
 }
+
+/** A microphone, or the name of why there's none. */
+type MicAnswer = { mic: Tone.UserMedia } | { failed: string }
 
 type Decoded = { channels: Float32Array[]; sampleRate: number } | { failed: string }
 
@@ -82,7 +86,7 @@ export class AudioHost {
   private readonly live = new Set<unknown>()
   private readonly made = new WeakSet<object>()
   private readonly decodes = new Tickets<Decoded>()
-  private readonly mics = new Tickets<{ failed?: string }>()
+  private readonly mics = new Tickets<MicAnswer>()
 
   // The graph.
 
@@ -216,22 +220,18 @@ export class AudioHost {
     return this.decodes.take(ticket)
   }
 
-  // The microphone: the app's one, which every node hears.
+  // The microphones: the app's own, one a device (services/audio/microphones.ts).
 
-  micLive(): boolean {
-    return audioManager.hasMicrophone
+  micOpen(device: string): number {
+    const failed = (e: unknown): MicAnswer => ({ failed: e instanceof Error ? e.name : String(e) })
+    return this.mics.start(microphones.open(device).then((mic): MicAnswer => ({ mic }), failed))
   }
 
-  mic(): Tone.UserMedia | null {
-    return audioManager.microphoneSource
+  micClose(device: string): void {
+    microphones.close(device)
   }
 
-  micRequest(): number {
-    const failed = (e: unknown): { failed: string } => ({ failed: e instanceof Error ? e.name : String(e) })
-    return this.mics.start(audioManager.requestMicrophoneAccess().then(() => ({}), failed))
-  }
-
-  takeMic(ticket: number): { failed?: string } | undefined {
+  takeMic(ticket: number): MicAnswer | undefined {
     return this.mics.take(ticket)
   }
 

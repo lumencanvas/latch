@@ -6,7 +6,36 @@ and what's open. The dated audits are beside this file; the ones from before Dec
 
 ---
 
-## 2026-12-28 (latest): Render 3D's depth and ambient occlusion (branch `rust-rework`)
+## 2026-12-28 (latest): cameras and microphones (branch `rust-rework`)
+
+- **Audio Input had three faults in both engines** (`main` still has them): Source was never read, nothing closed the
+  microphone (it stayed open after Stop), and Beat was declared and never sent. **Webcam** ignored Device in the same way
+  once any camera was on: two nodes with different Devices showed one camera, and a change did nothing until Stop.
+- **Nodes share cameras and microphones one a device, in one place an engine:** `engine-ts/src/shared/devices.ts` and
+  `latch-core/src/devices.rs`. The last node to let go (Stop, delete, switched off, another device) closes it, and a
+  refusal is asked for again after 3 s. The app's own are `OpenDevices` (`services/openDevices.ts`): `cameras` and
+  `microphones`. `WebcamCapture` is gone, and `AudioManager` has no microphone or device lists any more. A closed
+  microphone's node stays there, silent, because the nodes after it still have to disconnect from it.
+- **Device pickers** (`useDeviceEnumeration.ts`) read the list again when a device is allowed or plugged in, and show a
+  picked one that isn't there as "(not found)" instead of a blank.
+- **Beat is Beat Detect's own** (`engine-ts/src/shared/audio/beats.ts`; `Beat::find` in `audio/analyzer.rs`) at its
+  default settings, so the two agree.
+- **`Net`'s microphone calls take a device:** `mic_open`, `mic_opened` (its node), `mic_close`.
+- **Webcams play natively on Linux and Windows.** `CameraHost` (`latch-core/src/host.rs`) films, `live_camera` decides
+  which camera an ask means. On a Mac it's AVFoundation; elsewhere FFmpeg, from `latch-host-media/src/camera/`. The
+  player's build checks that its FFmpeg has the system's camera input, and tries one on Linux. Those two systems open a
+  camera only once, so asks for the same one share its pictures, at the size it was first asked for.
+- **A flow names its cameras and microphones when it leaves the browser** (`services/deviceNames.ts`), since a browser's
+  device id means nothing anywhere else. The player looks for the name, says once if it isn't there, and uses the
+  system's own.
+- **Opening either no longer stops the picture.** macOS held the frame for 60 seconds on this Mac while it decided about
+  the microphone. Each opens on a thread of its own.
+- **Checked:** the nodes, `native/flows/shared-devices.latch` and the 16 examples with a microphone replay exactly; two
+  pretend cameras and microphones in Chrome on both engines (picked, changed while playing, refused, all closed at Stop).
+  **Not checked:** a real microphone or camera natively since the change (macOS hasn't given this terminal either), and
+  a real camera on Linux or Windows.
+
+## 2026-12-28 (earlier): Render 3D's depth and ambient occlusion (branch `rust-rework`)
 
 - **Include Depth blanked both of Render 3D's outputs in the app**, on either engine: it handed out raw textures of the
   3D renderer's WebGL context, which no other renderer in LATCH can read (`main` still has this). The picture is now the

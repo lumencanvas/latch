@@ -257,6 +257,10 @@ vi.mock('@/services/audio/AudioManager', async (importOriginal) => {
     }),
   }
 })
+vi.mock('@/services/audio/microphones', async (importOriginal) => {
+  const mod = await importOriginal<Record<string, unknown>>()
+  return { ...mod, microphones: new Proxy({}, { get: (_, key) => (output.fake!.audio.microphones as Record<string | symbol, unknown>)[key] }) }
+})
 
 const recorder = (globalThis as { __latchVectors?: { wants(id: string): boolean } }).__latchVectors
 

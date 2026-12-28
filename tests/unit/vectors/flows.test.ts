@@ -192,6 +192,10 @@ vi.mock('@/services/audio/AudioManager', async (importOriginal) => {
     }),
   }
 })
+vi.mock('@/services/audio/microphones', async (importOriginal) => {
+  const mod = await importOriginal<Record<string, unknown>>()
+  return { ...mod, microphones: new Proxy({}, { get: (_, key) => (sound.fake.microphones as Record<string | symbol, unknown>)[key] }) }
+})
 vi.mock('bellowsjs', async (importOriginal) => {
   const mod = await importOriginal<Record<string, unknown>>()
   sound.current ??= mod
