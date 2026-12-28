@@ -9,7 +9,7 @@ use latch_core::three::{Three, handle};
 use latch_value::number::to_js_string;
 use latch_value::{Map, Value, js_add};
 
-const MTOON: &str = "VRMC_materials_mtoon";
+pub(super) const MTOON: &str = "VRMC_materials_mtoon";
 const HDR: &str = "VRMC_materials_hdr_emissiveMultiplier";
 const SPEC_VERSIONS: [&str; 2] = ["1.0", "1.0-beta"];
 
@@ -46,8 +46,8 @@ fn extension(material: &Map) -> Option<&Map> {
 }
 
 impl Doc {
-    /// The file as three-vrm's plugins leave it for the parser: texture transforms always on
-    /// (`VRMMaterialsV0CompatPlugin`), and no material both unlit and MToon (`beforeRoot`).
+    /// The file as three-vrm's plugins leave it for the parser (`beforeRoot`): texture transforms
+    /// always on, a VRM 0.x's materials as 1.0's, and no material both unlit and MToon.
     pub fn with_vrm_plugins(mut self) -> Doc {
         self.vrm_plugins = true;
         self.known.insert("KHR_texture_transform".into());
@@ -56,6 +56,9 @@ impl Doc {
             used.push(Value::Str("KHR_texture_transform".into()));
         }
         self.json.insert("extensionsUsed".into(), Value::array(used));
+        if let Some(materials) = super::vrm0_materials::converted(&self.json) {
+            self.json.insert("materials".into(), Value::array(materials));
+        }
         if let Value::Array(materials) = field(&self.json, "materials") {
             let lit = |m: &Value| {
                 let Some(material) = obj(m).filter(|m| extension(m).is_some()) else { return m.clone() };

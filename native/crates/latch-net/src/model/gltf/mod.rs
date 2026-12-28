@@ -23,6 +23,7 @@ mod objects;
 mod read;
 mod textures;
 mod typed;
+mod vrm0_materials;
 mod vrm_utils;
 mod walk;
 

@@ -1,7 +1,7 @@
 //! What an expression changes on materials: `VRMExpressionLoaderPlugin`'s `materialColorBinds` and
 //! `textureTransformBinds`.
 
-use super::{Parts, meshes_under, num};
+use super::{Parts, meshes_under, num, subtree};
 use crate::model::gltf::{field, index, list, obj, text};
 use latch_core::three::vrm::{Bind, ColorBind, TextureBind};
 use latch_core::three::{Three, id_of};
@@ -9,17 +9,15 @@ use latch_value::number::to_number;
 use latch_value::{Map, Value};
 use std::collections::HashSet;
 
-/// Every material on the scene's objects, one as often as it's used (`gltfMaterials`).
-fn on_scene(three: &Three, scene: u32) -> Vec<u32> {
+/// Every material on the scene's objects, one as often as it's used (`gltfMaterials`), and whether
+/// it's one of its mesh's several.
+pub(super) fn on_scene(three: &Three, scene: u32) -> Vec<(u32, bool)> {
     let mut out = Vec::new();
-    let mut stack = vec![scene];
-    while let Some(o) = stack.pop() {
-        let Some(item) = three.get(o) else { continue };
+    for item in subtree(three, scene).into_iter().filter_map(|o| three.get(o)) {
         match item.get("material") {
-            Value::Array(ms) => out.extend(ms.iter().filter_map(id_of)),
-            m => out.extend(id_of(m)),
+            Value::Array(ms) => out.extend(ms.iter().filter_map(id_of).map(|m| (m, true))),
+            m => out.extend(id_of(m).map(|m| (m, false))),
         }
-        stack.extend(item.children.iter().rev());
     }
     out
 }
@@ -44,7 +42,7 @@ pub fn material_binds(three: &mut Three, parts: &Parts<'_>, expression: &Map) ->
     let on_scene = on_scene(three, parts.scene);
     let named = |bind: &Map| -> Vec<u32> {
         let Some(at) = index(field(bind, "material")) else { return Vec::new() };
-        on_scene.iter().copied().filter(|m| parts.associations.get(m) == Some(&at)).collect()
+        on_scene.iter().map(|&(m, _)| m).filter(|m| parts.associations.get(m) == Some(&at)).collect()
     };
     let mut out = Vec::new();
     for bind in colors.iter().filter_map(obj) {

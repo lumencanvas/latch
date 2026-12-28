@@ -59,6 +59,16 @@ pub fn humanoid(three: &mut Three, mw: &mut Matrices, parts: &Parts<'_>, vrm: &M
             raw.insert(known, node);
         }
     }
+    over(three, mw, parts, raw)
+}
+
+/// The humanoid over the bones found (`_ensureRequiredBonesExist`), its rig in the scene.
+pub(super) fn over(
+    three: &mut Three,
+    mw: &mut Matrices,
+    parts: &Parts<'_>,
+    raw: HashMap<&'static str, u32>,
+) -> Result<Humanoid, String> {
     let missing: Vec<&str> = REQUIRED.iter().copied().filter(|b| !raw.contains_key(b)).collect();
     if !missing.is_empty() {
         return Err(format!(

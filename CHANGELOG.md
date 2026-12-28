@@ -10,8 +10,8 @@
   values and what a character remembers are kept from one time to the next, exported apps included.
 - **All of LATCH's examples play natively**, with the OpenCV nodes, the avatars that come with LATCH, moving
   models' shadows, and code that uses 3D objects or draws a scene's background. So do the avatars people make:
-  toon (MToon) materials with their outlines, swaying hair with its colliders, and eyes that look. A VRM 0.x
-  file still needs the editor or kiosk mode's page.
+  toon (MToon) materials with their outlines, swaying hair with its colliders, and eyes that look, in
+  VRM 1.0 files and the older 0.x ones.
 - **Your own nodes, in the browser too.** **Custom nodes…** in the sidebar takes a folder or a zip with a node
   in JavaScript, TypeScript or Rust. You see its code and what it uses before any of it runs.
 - **LATCH has a docs site**, at latch.design/docs.

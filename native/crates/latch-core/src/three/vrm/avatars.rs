@@ -83,7 +83,7 @@ impl Avatars {
 
     /// `registerAvatar`, of one that runs here.
     pub fn register(&mut self, vrm: Vrm, source: Source) {
-        let (root, bones) = (vrm.scene, vrm.humanoid.normalized.clone());
+        let (root, bones) = (vrm.root, vrm.humanoid.normalized.clone());
         self.live.push(Avatar { root, bones, source, body: Body::Ours(Box::new(vrm), 1.0 / 60.0) });
     }
 

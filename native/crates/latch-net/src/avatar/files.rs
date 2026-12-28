@@ -1,4 +1,4 @@
-//! Avatar's files where the host has no three-vrm of its own: fetched, sniffed, and a VRM 1.0 read
+//! Avatar's files where the host has no three-vrm of its own: fetched, sniffed, and a VRM read
 //! and built ([`super::load::build`]) once its pictures have decoded.
 //!
 //! The load runs as the browser's promises do, between frames: the library's URL for a file, the
@@ -169,7 +169,7 @@ impl Files {
             _ => unreachable!("matched above"),
         };
         Some(built.map(|loaded| {
-            let root = loaded.vrm.scene;
+            let root = loaded.vrm.root;
             let info = Info {
                 status: "VRM".into(),
                 licence: licence_line(&loaded.meta),
@@ -346,13 +346,28 @@ fn licence_line(meta: &Map) -> String {
         format!("{} by {authors}", if title.is_empty() { "Untitled" } else { &title })
     };
     let licence = if licence.is_empty() { "Licence: not stated.".to_owned() } else { format!("Licence: {licence}.") };
-    // A VRM 1.0's `metaVersion` is "1": shared only if `allowRedistribution` is true.
-    let share = if meta.get("allowRedistribution") == Some(&Value::Bool(true)) {
-        "May be shared.".to_owned()
-    } else {
-        "Not for sharing: the avatar licence does not allow redistribution.".to_owned()
-    };
-    format!("{who}. {licence} {share}")
+    format!("{who}. {licence} {}", sharing(meta))
+}
+
+/// `checkRedistribution(vrmMeta(vrm), { modified: false })`, as the line says it.
+fn sharing(meta: &Map) -> &'static str {
+    // A 1.0 says whether it may be; a 0.x names its licence.
+    if meta.get("metaVersion").is_some_and(|v| v.is_str("1")) {
+        return if meta.get("allowRedistribution") == Some(&Value::Bool(true)) {
+            "May be shared."
+        } else {
+            "Not for sharing: the avatar licence does not allow redistribution."
+        };
+    }
+    match meta.get("licenseName") {
+        Some(Value::Str(name)) => match name.as_str() {
+            "" => "Not for sharing: no licence name in the vrm metadata.",
+            "Redistribution_Prohibited" => "Not for sharing: the avatar licence prohibits redistribution.",
+            "Other" => "Check its licence before sharing.",
+            _ => "May be shared.",
+        },
+        _ => "Not for sharing: no licence name in the vrm metadata.",
+    }
 }
 
 /// `namesToHide(text)`.

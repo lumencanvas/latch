@@ -1,19 +1,20 @@
-//! `loadAvatar(url, { vrm: vrmHook() })` for a VRM 1.0 file once its bytes are here: GLTFLoader
-//! with three-vrm's `VRMLoaderPlugin` (its `afterRoot`: meta, humanoid, expressions, look-at,
-//! spring bones, node constraints, each in a file here), `fromVrm` (`removeUnnecessaryVertices`,
-//! `combineSkeletons`, the world matrices), then `repairMaterials` and the wardrobe.
-//!
-//! What three-vrm would do that isn't native yet fails the load, so a file never loads natively
-//! looking different: VRM 0.x.
+//! `loadAvatar(url, { vrm: vrmHook() })` for a VRM once its bytes are here: GLTFLoader with
+//! three-vrm's `VRMLoaderPlugin` (its `afterRoot`: meta, humanoid, expressions, look-at, spring
+//! bones, node constraints, each in a file here, a VRM 0.x's together in `vrm0`), `fromVrm`
+//! (`removeUnnecessaryVertices`, `combineSkeletons`, a 0.x turned round, the world matrices), then
+//! `repairMaterials` and the wardrobe, and LATCH's `unifyRig` for a 0.x (`body_aligned`).
 
+mod body_aligned;
 mod constraints;
 mod expressions;
+mod faces;
 mod humanoid;
 mod look_at;
 mod material_binds;
 mod meta;
 mod repair;
 mod springs;
+mod vrm0;
 
 use super::wardrobe::Wardrobe;
 use crate::model::gltf::{self, Doc, field, index, list, obj, text};
@@ -126,30 +127,69 @@ impl Parts<'_> {
     }
 }
 
-/// `object.traverse`'s meshes.
-fn meshes_under(three: &Three, root: u32) -> Vec<u32> {
+/// `object.traverse`: the object, then each child's subtree.
+pub fn subtree(three: &Three, root: u32) -> Vec<u32> {
     let mut out = Vec::new();
     let mut stack = vec![root];
     while let Some(o) = stack.pop() {
         let Some(item) = three.get(o) else { continue };
-        if matches!(item.kind.as_str(), "Mesh" | "SkinnedMesh" | "InstancedMesh") {
-            out.push(o);
-        }
+        out.push(o);
         stack.extend(item.children.iter().rev());
     }
     out
 }
 
-/// The VRM's plugins on the built scene, then `fromVrm` and the repair.
-fn finish(three: &mut Three, mw: &mut Matrices, parts: &Parts<'_>, vrm: &Map) -> Result<Loaded, String> {
-    let meta = meta::meta(vrm)?;
-    let humanoid = humanoid::humanoid(three, mw, parts, vrm)?;
-    let expressions = expressions::expressions(three, parts, vrm)?;
-    let look_at = look_at::look_at(three, mw, vrm, &humanoid, expressions.is_some());
-    let springs = springs::springs(three, mw, parts)?;
+/// `object.traverse`'s meshes.
+fn meshes_under(three: &Three, root: u32) -> Vec<u32> {
+    let mesh = |i: &latch_core::three::Item| matches!(i.kind.as_str(), "Mesh" | "SkinnedMesh" | "InstancedMesh");
+    subtree(three, root).into_iter().filter(|&o| three.get(o).is_some_and(mesh)).collect()
+}
+
+/// A file's VRM part, by its version.
+enum Version<'a> {
+    One(&'a Map),
+    Zero(&'a Map),
+}
+
+impl Version<'_> {
+    fn of(json: &Map) -> Result<Version<'_>, String> {
+        let part = |name: &str| obj(field(json, "extensions")).and_then(|e| obj(field(e, name)));
+        match (part("VRMC_vrm").filter(|_| uses(json, "VRMC_vrm")), part("VRM")) {
+            (Some(v), _) if text(field(v, "specVersion")).is_some_and(|v| SPEC_VERSIONS.contains(&v)) => {
+                Ok(Version::One(v))
+            }
+            (_, Some(v)) => Ok(Version::Zero(v)),
+            _ => Err(not_native("a VRM of another version")),
+        }
+    }
+}
+
+/// The VRM's plugins on the built scene, then `fromVrm`, the repair, and for a 0.x `unifyRig`.
+fn finish(three: &mut Three, mw: &mut Matrices, parts: &Parts<'_>, version: &Version<'_>) -> Result<Loaded, String> {
+    let (meta, humanoid, expressions, look_at, springs) = match version {
+        Version::One(vrm) => {
+            let meta = meta::meta(vrm)?;
+            let humanoid = humanoid::humanoid(three, mw, parts, vrm)?;
+            let expressions = expressions::expressions(three, parts, vrm)?;
+            let look_at = look_at::look_at(three, mw, vrm, &humanoid, expressions.is_some());
+            (meta, humanoid, expressions, look_at, springs::springs(three, mw, parts)?)
+        }
+        Version::Zero(vrm) => {
+            let meta = vrm0::meta(vrm)?;
+            let humanoid = vrm0::humanoid(three, mw, parts, vrm)?;
+            let expressions = vrm0::expressions(three, parts, vrm)?;
+            let look_at = vrm0::look_at(three, mw, vrm, &humanoid, expressions.is_some());
+            (meta, humanoid, expressions, look_at, vrm0::springs(three, mw, parts, vrm)?)
+        }
+    };
     let constraints = constraints::constraints(three, mw, parts)?;
-    // GLTFLoader's `scene.updateMatrixWorld()` once the plugins are done, then `fromVrm`'s.
+    // GLTFLoader's `scene.updateMatrixWorld()` once the plugins are done, then `fromVrm`'s, a 0.x
+    // turned round to face the camera first (`rotateVRM0`).
     mw.update_matrix_world(three, parts.scene, false);
+    let turned = matches!(version, Version::Zero(_));
+    if turned && let Some(scene) = three.get_mut(parts.scene) {
+        scene.set_rotation([0.0, std::f64::consts::PI, 0.0].map(Value::Num));
+    }
     mw.update_matrix_world(three, parts.scene, true);
     let meshes = meshes_under(three, parts.scene);
     repair::repair_materials(three, &meshes)?;
@@ -158,20 +198,9 @@ fn finish(three: &mut Three, mw: &mut Matrices, parts: &Parts<'_>, vrm: &Map) ->
         Some(Value::Array(hs)) => hs.iter().filter_map(|h| three.clip(h)).map(|c| c.name.clone()).collect(),
         _ => Vec::new(),
     };
-    Ok(Loaded {
-        vrm: Vrm {
-            scene: parts.scene,
-            humanoid,
-            expressions,
-            look_at,
-            constraints,
-            springs,
-            materials: parts.mtoon.clone(),
-        },
-        meta,
-        wardrobe,
-        clips,
-    })
+    let materials = parts.mtoon.clone();
+    let vrm = Vrm { root: parts.scene, humanoid, expressions, look_at, constraints, springs, materials };
+    Ok(Loaded { vrm: if turned { body_aligned::body_aligned(three, mw, vrm) } else { vrm }, meta, wardrobe, clips })
 }
 
 /// The VRM in `doc`, built (see the module's note).
@@ -185,37 +214,18 @@ pub fn build(
     pictures: &HashMap<usize, Option<Picture>>,
 ) -> Result<Loaded, String> {
     let json = doc.json();
-    let ext = obj(field(json, "extensions")).and_then(|e| obj(field(e, "VRMC_vrm")));
-    let vrm = match ext {
-        Some(v) if uses(json, "VRMC_vrm") => v,
-        _ => return Err(not_native("a VRM 0.x model")),
-    };
-    if !text(field(vrm, "specVersion")).is_some_and(|v| SPEC_VERSIONS.contains(&v)) {
-        return Err(not_native("a VRM of another version"));
-    }
+    let version = Version::of(json)?;
     let gltf::Plain { scene, nodes, associations, mtoon } = gltf::build_vrm(three, doc, buffers, pictures)?;
     let parts = Parts { json, scene, nodes, associations, mtoon };
     let mut mw = std::mem::take(&mut three.avatars.matrices);
-    let built = finish(three, &mut mw, &parts, vrm);
+    let built = finish(three, &mut mw, &parts, &version);
     if built.is_err() {
-        let ids = subtree_ids(three, parts.scene);
+        let ids = subtree(three, parts.scene);
         mw.forget(&ids);
         three.free_model(parts.scene);
     }
     three.avatars.matrices = mw;
     built
-}
-
-/// Every object under `root`, itself included.
-pub fn subtree_ids(three: &Three, root: u32) -> Vec<u32> {
-    let mut out = Vec::new();
-    let mut stack = vec![root];
-    while let Some(o) = stack.pop() {
-        let Some(item) = three.get(o) else { continue };
-        out.push(o);
-        stack.extend(item.children.iter().copied());
-    }
-    out
 }
 
 /// The handle an avatar's root goes out as.

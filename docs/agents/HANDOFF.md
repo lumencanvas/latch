@@ -6,6 +6,21 @@ and what's open. The dated audits are beside this file; the ones from before Dec
 
 ---
 
+## 2026-12-27 (last): avatars people make play natively (branch `rust-rework`)
+
+- **VRM 1.0 and 0.x files load and draw in the native player**: MToon with its outlines, faces that recolour or
+  slide a picture, look-at, spring colliders and limits, node constraints. Recorded from three-vrm and replayed
+  (`tests/helpers/richBoxy.ts`, `toonBoxy.ts`, `oldBoxy.ts`); the drawing is compared with Chrome in
+  `latch-gfx/tests/pixels3d.rs` (`toon`, `toon-outlines`, `wraps`). A 0.x was also compared with the page by eye.
+- **Where it is:** `latch-net/src/avatar/load/` (a file a concern; a 0.x's parts in `vrm0.rs`, its second skeleton in
+  `body_aligned.rs`), `model/gltf/mtoon.rs` and `vrm0_materials.rs`, `latch-three/extensions/mtoon.mjs`,
+  `latch-gfx/src/gpu3d/mtoon.rs`. A 0.x's materials become 1.0's before the parser reads them.
+- **Bugs found on the way, fixed here:** spotlights aimed at the origin whatever their Target (native only); maps that
+  mirror, or repeat on one axis only, weren't drawn (three.c fork, `6a87367`); a flow file whose wires have no
+  ids froze the canvas (`main` still has this one).
+- **Open:** the picture stops for 0.9 to 1.7 s (release build) when a toon avatar first appears. The test avatars are
+  Boxy with the parts added; no VRoid file of a real person's has been played natively yet.
+
 ## 2026-12-27 (night): every example plays natively (branch `rust-rework`)
 
 - **All 110 examples run in the native player**, with a made-up video as the camera. What failed is fixed: the
@@ -18,9 +33,6 @@ and what's open. The dated audits are beside this file; the ones from before Dec
 - **`lighter` and most other canvas operators drew the whole canvas for every shape.** Merry Main Street fell to
   3 frames a second; it holds 60 now. `sample latch` shows where a frame's time goes.
 - **`latch-gfx`'s GPU tests don't run in CI** (no GPU), so CI lints them. Run them here with `--features gpu`.
-- **Next:** avatars people make themselves. Most from VRoid use MToon, look-at and spring colliders, which
-  `latch-net/src/avatar/load.rs` refuses. pixiv's MToon in three's node language
-  (`@pixiv/three-vrm-materials-mtoon/nodes`) may work as a three.c extension; not tried.
 - **Not checked:** the page's core hasn't been rebuilt here since these changes (`npm run build:core`). Live2D's
   sample model loaded only in part: GitHub's raw host was answering 503.
 

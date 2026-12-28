@@ -135,8 +135,6 @@ pub struct Humanoid {
     pub rest: HashMap<&'static str, V3>,
     parent_world_rotations: HashMap<&'static str, Quat>,
     bone_rotations: HashMap<&'static str, Quat>,
-    /// `autoUpdateHumanBones`.
-    pub auto_update: bool,
 }
 
 impl Humanoid {
@@ -191,15 +189,12 @@ impl Humanoid {
             normalized.insert(name, node);
             rest.insert(name, local);
         }
-        Humanoid { raw, normalized, root, rest, parent_world_rotations, bone_rotations, auto_update: true }
+        Humanoid { raw, normalized, root, rest, parent_world_rotations, bone_rotations }
     }
 
     /// `VRMHumanoid.update()`: the normalized bones' rotations onto the model's (in the model's
     /// own frame), and the hips' world position onto the model's hips.
     pub fn update(&self, three: &mut Three, mw: &mut Matrices) {
-        if !self.auto_update {
-            return;
-        }
         for name in HUMAN_BONES {
             let Some(&bone) = self.raw.get(name) else { continue };
             let Some(&rig) = self.normalized.get(name) else { continue };

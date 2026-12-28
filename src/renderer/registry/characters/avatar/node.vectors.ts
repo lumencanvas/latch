@@ -5,11 +5,12 @@
  * end): an expression from the control, then wired (an empty wire meaning neutral), its amount
  * clamped, a change putting the last one back to 0; parts hidden by name and id; a URL that fails;
  * another source while one loads. Then what people's own VRMs carry and Boxy doesn't (see
- * tests/helpers/richBoxy.ts and toonBoxy.ts), and files that can't load.
+ * tests/helpers/richBoxy.ts, toonBoxy.ts and oldBoxy.ts), and files that can't load.
  */
 import { defineVectors, type Step } from '../../../../../tests/helpers/vectorScenarios'
 import { richBoxy } from '../../../../../tests/helpers/richBoxy'
 import { toonBoxy } from '../../../../../tests/helpers/toonBoxy'
+import { oldBoxy } from '../../../../../tests/helpers/oldBoxy'
 
 const BOXY = '/samples/avatar-demo.vrm'
 
@@ -76,5 +77,16 @@ export default defineVectors({
       ...run(1.6, 0.05, 2, { inputs: {}, controls: { url: RICH, expression: 'relaxed' } }),
       ...run(1.7, 0.05, 2, { inputs: {}, controls: { url: RICH, expression: 'relaxed', amount: 0 } }),
     ]),
+    // A VRM 0.x: turned round, its body-aligned skeleton beside it, its faces and springs its own.
+    load(oldBoxy(), [
+      ...run(1.3, 0.05, 6, { inputs: {}, controls: { url: RICH } }),
+      ...run(1.7, 0.05, 3, { inputs: {}, controls: { url: RICH, expression: 'angry', amount: 0.7 } }),
+      ...run(2, 0.05, 2, { inputs: {}, controls: { url: RICH, expression: 'lookUp', amount: 0.5, hide: 'hat' } }),
+      ...run(2.2, 0.1, 6, { inputs: {}, controls: { url: RICH, expression: 'happy' } }),
+      { t: 3, inputs: {}, controls: { url: RICH }, stop: true },
+    ]),
+    load(oldBoxy({ lookAt: 'BlendShape', licence: 'Other' }), run(1.3, 1 / 60, 2, { inputs: {}, controls: { url: RICH, expression: 'lookUp' } })),
+    load(oldBoxy({ licence: 'Redistribution_Prohibited' })),
+    load(oldBoxy({ licence: '' })),
   ],
 })

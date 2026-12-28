@@ -1,10 +1,8 @@
-//! A loaded VRM 1.0 as three-vrm 3.6.1 runs it (`@pixiv/three-vrm`, which `@hackbuild/avatar`'s
+//! A loaded VRM as three-vrm 3.6.1 runs it (`@pixiv/three-vrm`, which `@hackbuild/avatar`'s
 //! `vrmHook` registers): the normalized humanoid rig that drives the model's bones, the expression
 //! manager over its binds, the toon materials' moving textures, and the spring bones. The loader (latch-net's avatar module)
 //! builds one from the file; [`Avatars`] runs each live one at the end of the frame
 //! (`updateAvatars`, services/visual/avatars.ts).
-//!
-//! Natively not yet: VRM 0.x (the loader says so).
 
 mod avatars;
 mod binds;
@@ -36,8 +34,9 @@ use super::Three;
 /// `VRM`: what `vrm.update(dt)` runs, in its order.
 #[derive(Debug)]
 pub struct Vrm {
-    /// `vrm.scene`: the file's scene, holding the model, the rig and the expressions.
-    pub scene: u32,
+    /// The avatar's object: the file's scene (`vrm.scene`), holding the model, the rig and the
+    /// expressions, or for a 0.x the group that has it beside a rig of LATCH's.
+    pub root: u32,
     pub humanoid: Humanoid,
     pub expressions: Option<Expressions>,
     pub look_at: Option<LookAt>,

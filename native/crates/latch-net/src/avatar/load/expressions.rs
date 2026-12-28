@@ -56,61 +56,86 @@ pub fn expressions(three: &mut Three, parts: &Parts<'_>, vrm: &Map) -> Result<Op
             }
         }
     }
-    let mut loose = textures(three, parts.scene);
-    let first = three.last_id() + 1;
-    let mut manager = Expressions::default();
-    for (name, x) in named {
-        let Some(x) = obj(&x) else {
-            return Err(format!("Cannot read properties of {} (reading 'isBinary')", to_js_string(&x)));
-        };
-        let e = three.make("Object3D");
-        if let Some(item) = three.get_mut(e) {
-            item.kind = "VRMExpression".into();
-            item.set("name", Value::Str(format!("VRMExpression_{name}")));
-            item.set("visible", Value::Bool(false));
-        }
-        three.add(parts.scene, e);
-        let or_none = |k: &str| match field(x, k) {
-            v if v.is_nullish() => Override::None,
-            v => Override::of(v),
-        };
-        let mut expression = Expression {
-            name,
-            weight: 0.0,
-            is_binary: !field(x, "isBinary").is_nullish() && field(x, "isBinary").truthy(),
-            override_blink: or_none("overrideBlink"),
-            override_look_at: or_none("overrideLookAt"),
-            override_mouth: or_none("overrideMouth"),
-            binds: material_binds(three, parts, x),
-        };
-        for bind in list(field(x, "morphTargetBinds")) {
-            let Some(bind) = obj(bind) else { continue };
-            let (node, at) = (field(bind, "node"), field(bind, "index"));
-            if matches!(node, Value::Undefined) || matches!(at, Value::Undefined) {
-                continue;
-            }
-            // A node without a mesh: three-vrm's check throws inside a promise no one awaits.
-            let Some(primitives) = parts.primitives(three, node)? else { continue };
-            let index = to_number(at);
-            let fits = primitives.iter().all(|&p| match three.get(p).map(|i| i.get("morphTargetInfluences")) {
-                Some(Value::Array(xs)) => index < xs.len() as f64,
-                _ => false,
-            });
-            if !fits {
-                continue;
-            }
-            let weight = match field(bind, "weight") {
-                v if v.is_nullish() => 1.0,
-                v => to_number(v),
+    freeing_textures(three, parts.scene, |three| {
+        let mut manager = Expressions::default();
+        for (name, x) in named {
+            let Some(x) = obj(&x) else {
+                return Err(format!("Cannot read properties of {} (reading 'isBinary')", to_js_string(&x)));
             };
-            expression.binds.push(Bind::Morph(MorphBind { primitives, index, weight }));
+            object(three, parts.scene, &name);
+            let or_none = |k: &str| match field(x, k) {
+                v if v.is_nullish() => Override::None,
+                v => Override::of(v),
+            };
+            let mut expression = Expression {
+                name,
+                weight: 0.0,
+                is_binary: !field(x, "isBinary").is_nullish() && field(x, "isBinary").truthy(),
+                override_blink: or_none("overrideBlink"),
+                override_look_at: or_none("overrideLookAt"),
+                override_mouth: or_none("overrideMouth"),
+                binds: material_binds(three, parts, x),
+            };
+            for bind in list(field(x, "morphTargetBinds")) {
+                let Some(bind) = obj(bind) else { continue };
+                let (node, at) = (field(bind, "node"), field(bind, "index"));
+                if matches!(node, Value::Undefined) || matches!(at, Value::Undefined) {
+                    continue;
+                }
+                let weight = match field(bind, "weight") {
+                    v if v.is_nullish() => 1.0,
+                    v => to_number(v),
+                };
+                expression.binds.extend(morph(three, parts, node, at, weight)?);
+            }
+            manager.list.push(expression);
         }
-        manager.list.push(expression);
+        Ok(Some(manager))
+    })
+}
+
+/// `new VRMExpression(name)`, an object in `parent`.
+pub(super) fn object(three: &mut Three, parent: u32, name: &str) {
+    let e = three.make("Object3D");
+    if let Some(item) = three.get_mut(e) {
+        item.kind = "VRMExpression".into();
+        item.set("name", Value::Str(format!("VRMExpression_{name}")));
+        item.set("visible", Value::Bool(false));
     }
-    // A texture bind moves a copy of the material's: what no material holds now is let go of.
+    three.add(parent, e);
+}
+
+/// A bind on a node's morph target `at`; none where the node has no mesh (three-vrm's check throws
+/// inside a promise no one awaits) or no such target.
+pub(super) fn morph(
+    three: &Three,
+    parts: &Parts<'_>,
+    node: &Value,
+    at: &Value,
+    weight: f64,
+) -> Result<Option<Bind>, String> {
+    let Some(primitives) = parts.primitives(three, node)? else { return Ok(None) };
+    let index = to_number(at);
+    let fits = primitives.iter().all(|&p| match three.get(p).map(|i| i.get("morphTargetInfluences")) {
+        Some(Value::Array(xs)) => index < xs.len() as f64,
+        _ => false,
+    });
+    Ok(fits.then_some(Bind::Morph(MorphBind { primitives, index, weight })))
+}
+
+/// `import`, then the textures no material holds any more let go of: a texture bind moves a copy of
+/// the material's.
+pub(super) fn freeing_textures<T>(
+    three: &mut Three,
+    scene: u32,
+    import: impl FnOnce(&mut Three) -> Result<T, String>,
+) -> Result<T, String> {
+    let mut loose = textures(three, scene);
+    let first = three.last_id() + 1;
+    let made = import(three);
     loose.extend((first..=three.last_id()).filter(|&t| three.get(t).is_some_and(|i| i.is_texture())));
-    for t in loose.difference(&textures(three, parts.scene)) {
+    for t in loose.difference(&textures(three, scene)) {
         three.free(*t);
     }
-    Ok(Some(manager))
+    made
 }

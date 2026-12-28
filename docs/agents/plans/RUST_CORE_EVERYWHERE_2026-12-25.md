@@ -333,9 +333,10 @@ What the slices settle:
   - every example that ships, run natively on 2026-12-27 (110, with a made-up camera): what failed is fixed (OpenCV
     had no host, skinned meshes cast no shadow, code couldn't call three's methods, a canvas as a scene's
     background, lights in an order three.c has no program for, `lighter` drawing the whole canvas each time);
-  - toon avatars (VRM 1.0 with MToon, look-at, colliders, limits, constraints): done 2026-12-27, drawn as Chrome
-    draws them (`latch-three/extensions/mtoon.mjs`, `gpu3d/mtoon.rs`);
-  - still missing in the native 3D: VRM 0.x avatars, ambient occlusion, light, env, specular, gradient and clearcoat maps, splats' spherical harmonics,
+  - avatars people make (VRM 1.0 and 0.x, with MToon, look-at, colliders, limits, constraints): done 2026-12-27, drawn
+    as Chrome draws them (`latch-three/extensions/mtoon.mjs`, `gpu3d/mtoon.rs`; 0.x in `avatar/load/vrm0.rs`);
+  - the picture stops for about a second when a toon avatar first appears (its programs are built then);
+  - still missing in the native 3D: ambient occlusion, light, env, specular, gradient and clearcoat maps, splats' spherical harmonics,
     Render 3D's depth texture, custom vertex shaders, Draco and meshopt glTF, model formats other than glTF, and motions in VMD, FBX and glTF;
   - Windows/Linux location and camera;
   - FFmpeg for Intel Macs;

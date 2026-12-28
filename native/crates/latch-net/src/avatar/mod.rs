@@ -5,7 +5,7 @@
 //!
 //! A page loads the file with that library and runs the avatar with three-vrm (`SceneHost::load`):
 //! the nodes pose the skeleton it gives and say the rest to it (`three::vrm::Cue`). [`files`] loads
-//! a VRM 1.0 where there is no page, and it runs here.
+//! a VRM where there is no page, and it runs here.
 
 pub mod alive;
 pub mod face;
