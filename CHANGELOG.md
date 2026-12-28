@@ -15,6 +15,12 @@
 - **Your own nodes, in the browser too.** **Custom nodes…** in the sidebar takes a folder or a zip with a node
   in JavaScript, TypeScript or Rust. You see its code and what it uses before any of it runs. In Chrome and Edge,
   **Link a folder** reads a node you're writing again each time you save it, as the desktop app does.
+- **Text to Speech speaks with Zonos3 mini**, a third voice beside the system's and Kokoro: 27 voices, 44 languages
+  and six moods, starting to speak in a fraction of a second. It runs on your graphics card and needs WebGPU in a
+  browser. The first time, it downloads its model (0.9 GB; 1.2 GB natively).
+- **New node: Clone Voice.** Give it a recording of someone speaking, up to a minute, and Zonos3 mini speaks in their
+  voice. It does nothing until you turn on **They agreed to this**. The voice stays on your computer among the flow's
+  stored values: it isn't in the flow's file when you share it, and it goes when you delete the flow.
 - **Text to Speech's Kokoro voices play natively**, and in apps you export. Press **Allow Kokoro…** once more to
   agree to it there: like the browser, the native player fetches the voice and its GPL part the first time.
 - **MediaPipe's usage reports to Google are off.** It finds hands, faces and poses, and reported how it was used once

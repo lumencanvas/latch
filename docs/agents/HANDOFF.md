@@ -16,12 +16,14 @@ as a package that drops in (`packages/engine-ts`). The native player (`latch pla
 builds for macOS (both chips), Windows and Linux. All 111 examples play in the packaged Mac app.
 
 **Waiting for him.** None of these stops other work:
-1. A second public runtimes release, for FFmpeg on Intel Macs, and for Export App to make apps for other systems.
+1. A second public runtimes release, for FFmpeg on Intel Macs, for Export App to make apps for other systems, and for
+   ZONOS3 Mini's server (`zonos.yml` builds it). Until then a desktop app someone downloads speaks with Zonos3 mini in
+   the editor, but Play natively says its engine isn't installed.
 2. Merging PR #67 (MediaPipe's reports to Google) into `main`: it puts it on the live site.
+3. Any review of https://github.com/monteslu/three.c/pull/4. LATCH already runs that code, from his fork.
 
-**He said yes to** (2026-12-28), in this order: the three.c fork's commits as a PR to `monteslu/three.c`, with no AI
-credit; Kokoro natively (done); then a voice cloning node and ZONOS3 Mini (`Zyphra/ZONOS3-Mini`: MIT, weights Apache-2.0;
-a page of it running in a browser is his `~/Downloads/reed.html`).
+**He asked for** (2026-12-28), and it's done: the three.c fork's commits as a PR to `monteslu/three.c`, with no AI
+credit; Kokoro natively; a voice cloning node and ZONOS3 Mini (`Zyphra/ZONOS3-Mini`: MIT, weights Apache-2.0).
 
 **Open, in the plan** (`plans/RUST_CORE_EVERYWHERE_2026-12-25.md`, "Remaining native work" and "Alongside"): the
 rarer materials and lights in the native 3D, `gltf::build` still on the frame, and splitting `TrackListEditor` and
@@ -53,6 +55,21 @@ macOS arm64 job cancelled with 0 steps had no machine: run it again.
 
 ## 2026-12-28 (latest): the packaged Mac app, no reports to Google, linked folders (branch `rust-rework`)
 
+- **ZONOS3 Mini speaks, and Clone Voice takes a voice for it** (409 nodes). In the browser it's Zyphra's own WebGPU
+  engine, built from a pinned commit into `public/vendor/zonos3/` (`scripts/build-zonos.mjs`) and driven by
+  `services/ai/zonos.ts`. Natively it's their server, one 23 MB program (`native/build-zonos.sh`), started by
+  `latch-host-voice/src/zonos.rs` with a token only LATCH knows, on a port it picks, and gone when the player is.
+  LATCH's changes to it are `native/build-zonos.patch`; both builds forget a recording once its voice is given.
+  Measured on his M1: first sound in 0.13 s in Chrome and 0.05 to 0.2 s natively (2.9 s with its start; about 20 s the
+  first time ever, while Metal builds its programs). The same clip gives the same voice in both (likeness 1.0000, no
+  number off by more than 0.0003); a clone is 0.86 to 0.93 like its own voice and about 0 like another's.
+  A cloned voice is a wire value (`{type: 'voice', engine, embedding}`) kept in the flow's Store under its recording. The
+  "They agreed to this" switch is a reminder, not a lock: a flow file can arrive with it on.
+  Not tried: the packaged desktop app, Linux (its server is on the processor there, and may be slower than speech), and
+  the build script's last step on this Mac (it needs crates.io; `zonos.yml` runs it).
+- **What a node asks of its voice is in the vectors** (`voice`, `voiceDrop`; `voiceNow` scripts how it goes), for both engines.
+- **three.c is 0.187.94**, with LATCH's changes as they went upstream (monteslu/three.c#4). The old head is the fork's tag
+  `latch-0.187.85`.
 - **Kokoro speaks natively** (`latch-host-voice`, a `VoiceHost` in `latch-core`). The text is cut and turned into phonemes
   by the app's own code in QuickJS (`reading.js`, a bundle like latch-code's), eSpeak NG being `phonemizer` 1.2.1,
   fetched and checked by its SHA-256. `latch-net/src/live_voice.rs` plays the samples into the master and moves Speaking

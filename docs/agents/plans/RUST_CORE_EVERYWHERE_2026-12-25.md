@@ -374,8 +374,8 @@ What the slices settle:
     Speech Dispatcher over its socket). The player's build has a real Speech Dispatcher say a line, and tries a Windows
     runner's voice; nobody has heard either yet;
   - Text to Speech's Kokoro: done 2026-12-28 (`latch-host-voice`, `latch-net/src/live_voice.rs`), opt in;
-  - a voice cloning node, and ZONOS3 Mini as a voice (he asked for both 2026-12-28; its own C++/ggml build natively, its
-    WebGPU build in the browser);
+  - a voice cloning node, and ZONOS3 Mini as a voice: done 2026-12-28 (`services/ai/zonos.ts`; `latch-host-voice`'s
+    `zonos.rs`; `native/build-zonos.sh`). Shipping its server in the desktop app waits for the next runtimes release;
   - FFmpeg for Intel Macs;
   - the hardware checks.
 
