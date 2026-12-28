@@ -35,7 +35,7 @@ export function sizeOf(src: CanvasImageSource): { w: number; h: number } {
  * A drawable for a texture-port value: a video/canvas/image directly, a THREE texture's own image
  * when it has one, otherwise the texture copied onto the surface's scratch canvas. That copy stays
  * on the GPU for a texture that has a size (a render's): reading a 1280 × 720 one back held up the
- * page for 10 ms a frame.
+ * page for 6 ms a frame.
  */
 export function drawableOf(input: unknown, surface: Pick<OverlaySurface, 'scratch'>): CanvasImageSource | null {
   if (!input) return null

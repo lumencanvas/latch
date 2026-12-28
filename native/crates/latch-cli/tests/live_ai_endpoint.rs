@@ -209,12 +209,12 @@ fn a_run_goes_on_from_what_the_last_one_kept() {
             "edges": edges
         } })
     };
-    let run = |dir: &TempDir, flow: &str, conns: &str| {
+    let run = |dir: &TempDir, flow: &str, conns: &str, frames: u32| {
         let data = dir.0.join("data");
         let mut child = Running(
             Command::new(env!("CARGO_BIN_EXE_latch"))
                 .args(["run", flow, "--connections", conns, "--data", data.to_str().unwrap()])
-                .args(["--frames", "150", "--fps", "60"])
+                .args(["--frames", &frames.to_string(), "--fps", "60"])
                 .stdout(Stdio::piped())
                 .spawn()
                 .unwrap(),
@@ -226,13 +226,21 @@ fn a_run_goes_on_from_what_the_last_one_kept() {
         assert!(child.0.wait().unwrap().success());
         frames.last().expect("frames")["outputs"].clone()
     };
-    let (dir, path, conns) = show("remember", &flow("I play cello in an orchestra", true), &base);
-    let first = run(&dir, &path, &conns);
+    // A busy machine can take longer over the reply than the run lasts: then a longer one, from nothing.
+    let mut frames = 150;
+    let (dir, path, conns, first) = loop {
+        let (dir, path, conns) = show("remember", &flow("I play cello in an orchestra", true), &base);
+        let first = run(&dir, &path, &conns, frames);
+        if first["boxy"]["generating"] != json!(true) || frames >= 2400 {
+            break (dir, path, conns, first);
+        }
+        frames *= 4;
+    };
     assert_eq!(first["boxy"]["reply"], json!("Hello, I play cello in an orchestra"), "{first}");
     assert_eq!((&first["boxy"]["_error"], &first["boxy"]["recalled"]), (&J::Null, &json!([])));
 
     std::fs::write(&path, flow("what do I play in the orchestra", false).to_string()).unwrap();
-    let second = run(&dir, &path, &conns);
+    let second = run(&dir, &path, &conns, frames);
     let note = "They said: \"I play cello in an orchestra\" I answered: \"Hello, I play cello in an orchestra\"";
     assert_eq!(second["boxy"]["recalled"], json!([note]), "{second}");
     assert_eq!((&second["store"]["value"], &second["store"]["exists"]), (&json!(42), &json!(true)));

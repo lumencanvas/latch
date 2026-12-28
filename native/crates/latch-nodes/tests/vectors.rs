@@ -23,6 +23,7 @@ use latch_value::tagged::{decode, decode_map};
 use serde_json::{Value as J, json};
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
+use std::path::Path;
 
 /// The most cases one node may skip (dirty or opaque): this many per thousand, or
 /// [`MAX_SKIPPED_ANY`] for a node with few cases.
@@ -114,203 +115,151 @@ fn compare_outputs(expected: &J, got: &Outputs, p: &Ported) -> Result<Cmp, Strin
     if diffs.is_empty() { Ok(cmp) } else { Err(diffs.join("; ")) }
 }
 
-#[test]
-fn replay() {
-    let Some(dir) = vectors_dir() else { return };
-    let mut stats: BTreeMap<String, Stats> = BTreeMap::new();
-    let mut failures: Vec<String> = Vec::new();
-
-    // LATCH_REPLAY_ONLY=a,b replays just those nodes (while working on them); the checks that
-    // every node has vectors are skipped then.
-    let only: Option<Vec<String>> =
-        std::env::var("LATCH_REPLAY_ONLY").ok().map(|v| v.split(',').map(str::to_owned).collect());
-    let mut nodes: Vec<_> = fs::read_dir(&dir)
-        .unwrap()
-        .flatten()
-        .filter(|e| e.path().is_dir())
-        .filter(|e| only.as_ref().is_none_or(|o| o.iter().any(|n| e.file_name() == n.as_str())))
-        .collect();
-    nodes.sort_by_key(|e| e.file_name());
-    for node_dir in nodes {
-        let id = node_dir.file_name().to_string_lossy().into_owned();
-        if id.starts_with('_') {
-            continue; // _semantics and other tables, replayed elsewhere
+/// Every recording of node `id` in `dir` replayed: the counts, and each frame that differs.
+fn replay_node(id: &str, dir: &Path) -> (Stats, Vec<String>) {
+    let mut st = Stats::default();
+    let mut failures = Vec::new();
+    let ported = find(id);
+    let mut files: Vec<_> = fs::read_dir(dir).unwrap().flatten().map(|e| e.path()).collect();
+    files.sort();
+    for file in files.iter().filter(|p| p.extension().is_some_and(|x| x == "json")) {
+        let doc: J = serde_json::from_str(&fs::read_to_string(file).unwrap()).unwrap();
+        assert_eq!(doc["format"], json!(1), "{}: unknown vector format", file.display());
+        let source = doc["source"].as_str().unwrap_or("?").to_owned();
+        let zone = recorded_zone(&doc);
+        let locale = recorded_locale(&doc);
+        st.files += 1;
+        let cases = doc["cases"].as_array().cloned().unwrap_or_default();
+        let Some(p) = ported else {
+            st.unported_frames += cases.iter().map(|c| c["frames"].as_array().map_or(0, Vec::len)).sum::<usize>();
+            continue;
+        };
+        // Its unit tests fake the library it runs on: nothing of the real one to compare.
+        if p.faked_tests.is_some() && !source.starts_with("tests/unit/vectors/") {
+            st.faked += cases.len();
+            continue;
         }
-        let ported = find(&id);
-        let st = stats.entry(id.clone()).or_default();
-        let mut files: Vec<_> = fs::read_dir(node_dir.path()).unwrap().flatten().map(|e| e.path()).collect();
-        files.sort();
-        for file in files.iter().filter(|p| p.extension().is_some_and(|x| x == "json")) {
-            let doc: J = serde_json::from_str(&fs::read_to_string(file).unwrap()).unwrap();
-            assert_eq!(doc["format"], json!(1), "{}: unknown vector format", file.display());
-            let source = doc["source"].as_str().unwrap_or("?").to_owned();
-            let zone = recorded_zone(&doc);
-            let locale = recorded_locale(&doc);
-            st.files += 1;
-            let cases = doc["cases"].as_array().cloned().unwrap_or_default();
-            let Some(p) = ported else {
-                st.unported_frames += cases.iter().map(|c| c["frames"].as_array().map_or(0, Vec::len)).sum::<usize>();
-                continue;
-            };
-            // Its unit tests fake the library it runs on: nothing of the real one to compare.
-            if p.faked_tests.is_some() && !source.starts_with("tests/unit/vectors/") {
-                st.faked += cases.len();
+        // The modules' canvases the file's cases have made (see `RecordedNet::modules_made`).
+        let mut modules_made = HashSet::new();
+        for case in &cases {
+            st.cases += 1;
+            // Checked by the whole-flow recordings (flows.rs asserts one runs it).
+            if p.by_flows.is_some() {
                 continue;
             }
-            // The modules' canvases the file's cases have made (see `RecordedNet::modules_made`).
-            let mut modules_made = HashSet::new();
-            for case in &cases {
-                st.cases += 1;
-                // Checked by the whole-flow recordings (flows.rs asserts one runs it).
-                if p.by_flows.is_some() {
-                    continue;
+            if case["dirty"] == json!(true) {
+                st.skipped_dirty += 1;
+                continue;
+            }
+            if case["opaque"] == json!(true) {
+                st.skipped_opaque += 1;
+                continue;
+            }
+            let mut node = (p.create)();
+            let mut edges = EdgeState::default();
+            // A case starts after `resetNodeState()`, which disposes every lifecycle (the message
+            // bus too); its frames call the executor directly, so no frame hooks run.
+            let mut shared = SharedState::new();
+            // And a fresh network: net.test.ts resets its fake for each story.
+            let mut net = RecordedNet::default();
+            net.modules_made = std::mem::take(&mut modules_made);
+            // A node that runs first in each frame: a CONDUYT Board feeding this one, or one
+            // that only changes what's shared (a Bellows Tuning before an instrument).
+            let mut companion: Option<(Box<dyn latch_core::Node>, EdgeState)> = None;
+            // The node's overrides (`setOverride`), as net.test.ts leaves them: held across
+            // the case's frames, read only by a node asking for them (`getOverrides`; the
+            // runner doesn't lay them on the controls), and never committed (with no flow
+            // store, `commitControls` fails quietly there). The engine's own commit is
+            // latch-core's `a_node_sets_clears_and_commits_its_own_overrides`.
+            let mut held = latch_value::Map::new();
+            // three.js objects as the case numbers them (threeDescribe.ts's ids).
+            let mut three_ids = Ids::default();
+            // The last frame's inputs and controls, for what a frame gives again (`same`).
+            let mut last: Option<(latch_value::Map, latch_value::Map)> = None;
+            // The three.js objects the recording gave it (the rest are the node's own).
+            let mut given = HashSet::new();
+            for (fi, frame) in case["frames"].as_array().unwrap().iter().enumerate() {
+                st.frames += 1;
+                let mut inputs = decode_map(&frame["inputs"]).unwrap();
+                // A three.js object given: made (or set again) as the recording describes it.
+                if frame["inputs"].to_string().contains("\"$three\"") {
+                    let three = shared.get::<Three>();
+                    let before: HashSet<u32> = three.item_ids().into_iter().collect();
+                    for v in inputs.values_mut() {
+                        *v = three.load_value(v, &mut three_ids).unwrap();
+                    }
+                    given.extend(three.item_ids().into_iter().filter(|i| !before.contains(i)));
                 }
-                if case["dirty"] == json!(true) {
-                    st.skipped_dirty += 1;
-                    continue;
-                }
-                if case["opaque"] == json!(true) {
-                    st.skipped_opaque += 1;
-                    continue;
-                }
-                let mut node = (p.create)();
-                let mut edges = EdgeState::default();
-                // A case starts after `resetNodeState()`, which disposes every lifecycle (the message
-                // bus too); its frames call the executor directly, so no frame hooks run.
-                let mut shared = SharedState::new();
-                // And a fresh network: net.test.ts resets its fake for each story.
-                let mut net = RecordedNet::default();
-                net.modules_made = std::mem::take(&mut modules_made);
-                // A node that runs first in each frame: a CONDUYT Board feeding this one, or one
-                // that only changes what's shared (a Bellows Tuning before an instrument).
-                let mut companion: Option<(Box<dyn latch_core::Node>, EdgeState)> = None;
-                // The node's overrides (`setOverride`), as net.test.ts leaves them: held across
-                // the case's frames, read only by a node asking for them (`getOverrides`; the
-                // runner doesn't lay them on the controls), and never committed (with no flow
-                // store, `commitControls` fails quietly there). The engine's own commit is
-                // latch-core's `a_node_sets_clears_and_commits_its_own_overrides`.
-                let mut held = latch_value::Map::new();
-                // three.js objects as the case numbers them (threeDescribe.ts's ids).
-                let mut three_ids = Ids::default();
-                // The last frame's inputs and controls, for what a frame gives again (`same`).
-                let mut last: Option<(latch_value::Map, latch_value::Map)> = None;
-                // The three.js objects the recording gave it (the rest are the node's own).
-                let mut given = HashSet::new();
-                for (fi, frame) in case["frames"].as_array().unwrap().iter().enumerate() {
-                    st.frames += 1;
-                    let mut inputs = decode_map(&frame["inputs"]).unwrap();
-                    // A three.js object given: made (or set again) as the recording describes it.
-                    if frame["inputs"].to_string().contains("\"$three\"") {
-                        let three = shared.get::<Three>();
-                        let before: HashSet<u32> = three.item_ids().into_iter().collect();
-                        for v in inputs.values_mut() {
-                            *v = three.load_value(v, &mut three_ids).unwrap();
-                        }
-                        given.extend(three.item_ids().into_iter().filter(|i| !before.contains(i)));
-                    }
-                    let mut controls = decode_map(&frame["controls"]).unwrap();
-                    // The very objects the last frame had (an equal copy isn't `Object.is` them).
-                    if let (Some((li, lc)), Some(same)) = (&last, frame["same"].as_array()) {
-                        for s in same.iter().filter_map(|s| s.as_str()) {
-                            let (map, prev, port) = match s.split_once('.') {
-                                Some(("inputs", p)) => (&mut inputs, li, p),
-                                Some(("controls", p)) => (&mut controls, lc, p),
-                                _ => panic!("same: {s}"),
-                            };
-                            if let Some(v) = prev.get(port) {
-                                map.insert(port.into(), v.clone());
-                            }
-                        }
-                    }
-                    last = Some((inputs.clone(), controls.clone()));
-                    let mut draws = RecordedDraws::new(&frame["random"]);
-                    let mut clock = RecordedClock::new(frame).in_zone(&zone).in_locale(&locale);
-                    let errors = recorded_errors(&frame["errors"]);
-                    let node_id = case["nodeId"].as_str().unwrap_or("");
-                    // Stopped and played again before the frame (net.test.ts's `stop`), once the
-                    // timers due by then have fired: every node's state disposed, as the engine's
-                    // stop() does, the shared state's included; what that did is this frame's.
-                    // testNode's `stopNodes` then runs every GC with no node left, which the
-                    // engine's stop() doesn't (a node's render target goes with that: `gfxFree`).
-                    // The audio clock reads the frame's time from its start, Stop's teardown included
-                    // (net.test.ts sets the fake's before stopping).
-                    net.set_audio_time(num(&frame["t"]));
-                    // bellows' clock timer, once a frame from its start (fakeAudio.ts `tickClocks`),
-                    // after the timers due by then.
-                    shared.frame_start(&mut net, num(&frame["t"]) * 1000.0);
-                    if frame["stopped"] == json!(true) {
-                        net.stop_dates(frame);
-                        shared.between_frames(&mut net, num(&frame["t"]) * 1000.0);
-                        node.dispose(&mut net);
-                        if let Some((c, _)) = companion.as_mut() {
-                            c.dispose(&mut net);
-                        }
-                        shared.dispose_all(&mut net);
-                        shared.gc(&|_| false, &mut net);
-                        // What is kept by place goes only if the story's flow lost the node
-                        // (`resourceAlive` reads the flows store, which still holds it).
-                        let flow = net.flow.clone();
-                        shared.gc_places(&|f, n| flow.as_deref() == Some(f) && n == node_id, &mut net);
-                        // Then Play: the engine's start hooks (`stopNodes`).
-                        shared.on_start();
-                        node = (p.create)();
-                        edges = EdgeState::default();
-                        held.clear();
-                    }
-                    // The node's button presses waiting for the frame (those it didn't take last
-                    // frame are still waiting, and recorded again), and its actions run just
-                    // before it (a button that does its work at once in the app: Choose
-                    // interface…), which a native node takes as presses of the same name.
-                    for p in frame["presses"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .chain(frame["actions"].as_array().into_iter().flatten())
-                    {
-                        edges.press(p.as_str().expect("a press is a button's name"));
-                    }
-                    net.apply(frame);
-                    let mut fed: Option<String> = None;
-                    if let Some(c) = frame.get("companion") {
-                        let ty = c["node"].as_str().unwrap();
-                        let (node, edges) = companion.get_or_insert_with(|| {
-                            ((find(ty).unwrap_or_else(|| panic!("{ty} isn't ported")).create)(), EdgeState::default())
-                        });
-                        let none = latch_value::Map::new();
-                        let ccontrols = decode_map(&c["controls"]).unwrap();
-                        let env = Env {
-                            delta_time: num(&frame["dt"]),
-                            total_time: num(&frame["t"]),
-                            frame_count: num(&frame["frame"]),
-                            random: &mut draws,
-                            clock: &mut clock,
-                            errors: &errors,
-                            shared: &mut shared,
-                            net: &mut net,
+                let mut controls = decode_map(&frame["controls"]).unwrap();
+                // The very objects the last frame had (an equal copy isn't `Object.is` them).
+                if let (Some((li, lc)), Some(same)) = (&last, frame["same"].as_array()) {
+                    for s in same.iter().filter_map(|s| s.as_str()) {
+                        let (map, prev, port) = match s.split_once('.') {
+                            Some(("inputs", p)) => (&mut inputs, li, p),
+                            Some(("controls", p)) => (&mut controls, lc, p),
+                            _ => panic!("same: {s}"),
                         };
-                        let mut ctx = Ctx::running(c["id"].as_str().unwrap(), &none, &ccontrols, None, edges, env);
-                        let device = match node.run(&mut ctx) {
-                            Ok(out) => out.get("device").cloned().unwrap_or(Value::Undefined),
-                            Err(e) => panic!("{ty} (companion) failed: {e:?}"),
-                        };
-                        // A Board's output is wired into `board`: the input as recorded, a handle
-                        // of the same kind, or null.
-                        if ty == "conduyt-board" {
-                            let recorded = inputs.get("board").cloned().unwrap_or(Value::Undefined);
-                            if matches!(compare(&recorded, &device, 0), Cmp::Diff) {
-                                fed = Some(format!("the companion gave {device:?}, recorded {recorded:?}"));
-                            }
-                            inputs.insert("board".into(), device);
+                        if let Some(v) = prev.get(port) {
+                            map.insert(port.into(), v.clone());
                         }
                     }
-                    // The flow holding the node, as the story set the flows store (none: not reached).
+                }
+                last = Some((inputs.clone(), controls.clone()));
+                let mut draws = RecordedDraws::new(&frame["random"]);
+                let mut clock = RecordedClock::new(frame).in_zone(&zone).in_locale(&locale);
+                let errors = recorded_errors(&frame["errors"]);
+                let node_id = case["nodeId"].as_str().unwrap_or("");
+                // Stopped and played again before the frame (net.test.ts's `stop`), once the
+                // timers due by then have fired: every node's state disposed, as the engine's
+                // stop() does, the shared state's included; what that did is this frame's.
+                // testNode's `stopNodes` then runs every GC with no node left, which the
+                // engine's stop() doesn't (a node's render target goes with that: `gfxFree`).
+                // The audio clock reads the frame's time from its start, Stop's teardown included
+                // (net.test.ts sets the fake's before stopping).
+                net.set_audio_time(num(&frame["t"]));
+                // bellows' clock timer, once a frame from its start (fakeAudio.ts `tickClocks`),
+                // after the timers due by then.
+                shared.frame_start(&mut net, num(&frame["t"]) * 1000.0);
+                if frame["stopped"] == json!(true) {
+                    net.stop_dates(frame);
+                    shared.between_frames(&mut net, num(&frame["t"]) * 1000.0);
+                    node.dispose(&mut net);
+                    if let Some((c, _)) = companion.as_mut() {
+                        c.dispose(&mut net);
+                    }
+                    shared.dispose_all(&mut net);
+                    shared.gc(&|_| false, &mut net);
+                    // What is kept by place goes only if the story's flow lost the node
+                    // (`resourceAlive` reads the flows store, which still holds it).
                     let flow = net.flow.clone();
-                    // A story run with the engine's frame hooks (`hooks`): `beginFrame` before the
-                    // node, `endFrame` once its outputs are described.
-                    let hooks = frame["hooks"] == json!(true);
-                    if hooks {
-                        shared.begin_frame();
-                    }
+                    shared.gc_places(&|f, n| flow.as_deref() == Some(f) && n == node_id, &mut net);
+                    // Then Play: the engine's start hooks (`stopNodes`).
+                    shared.on_start();
+                    node = (p.create)();
+                    edges = EdgeState::default();
+                    held.clear();
+                }
+                // The node's button presses waiting for the frame (those it didn't take last
+                // frame are still waiting, and recorded again), and its actions run just
+                // before it (a button that does its work at once in the app: Choose
+                // interface…), which a native node takes as presses of the same name.
+                for p in frame["presses"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .chain(frame["actions"].as_array().into_iter().flatten())
+                {
+                    edges.press(p.as_str().expect("a press is a button's name"));
+                }
+                net.apply(frame);
+                let mut fed: Option<String> = None;
+                if let Some(c) = frame.get("companion") {
+                    let ty = c["node"].as_str().unwrap();
+                    let (node, edges) = companion.get_or_insert_with(|| {
+                        ((find(ty).unwrap_or_else(|| panic!("{ty} isn't ported")).create)(), EdgeState::default())
+                    });
+                    let none = latch_value::Map::new();
+                    let ccontrols = decode_map(&c["controls"]).unwrap();
                     let env = Env {
                         delta_time: num(&frame["dt"]),
                         total_time: num(&frame["t"]),
@@ -321,108 +270,166 @@ fn replay() {
                         shared: &mut shared,
                         net: &mut net,
                     };
-                    let overrides = (!held.is_empty()).then_some(&held);
-                    let place = flow.as_deref().map(|f| (f, node_id));
-                    // Its output ports with a wire, as the story said (`wired`).
-                    let wired: Vec<String> = frame["wired"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .map(|p| p.as_str().expect("a port id").to_owned())
-                        .collect();
-                    let mut ctx =
-                        Ctx::running(node_id, &inputs, &controls, overrides, &mut edges, env).at(place).wired(&wired);
-                    let got = node.run(&mut ctx);
-                    // Only the node's own overrides: a case runs no other node, and no flow to write.
-                    for r in ctx.take_requests() {
-                        match r {
-                            latch_core::Request::SetOverride { node, control, value } if node == node_id => {
-                                held.insert(control, value);
-                            }
-                            latch_core::Request::ClearOverride { node, control } if node == node_id => {
-                                held.shift_remove(&control);
-                            }
-                            _ => {}
-                        }
-                    }
-                    // What its promises finish, settled within the frame as the stories settle them.
-                    node.after_frame(&mut net);
-                    shared.after_frame(&mut net);
-                    // What it put out, three.js objects described as the recorder describes them.
-                    let got = got.map(|out| {
-                        if !out.values().any(holds_three) {
-                            return out;
-                        }
-                        let three = shared.get::<Three>();
-                        out.iter().map(|(k, v)| (k.clone(), three.describe_value(v, &mut three_ids))).collect()
-                    });
-                    let place = || {
-                        format!(
-                            "{id} | {source} | {} | {} frame {fi}",
-                            case["test"].as_str().unwrap_or(""),
-                            case["nodeId"].as_str().unwrap_or("")
-                        )
+                    let mut ctx = Ctx::running(c["id"].as_str().unwrap(), &none, &ccontrols, None, edges, env);
+                    let device = match node.run(&mut ctx) {
+                        Ok(out) => out.get("device").cloned().unwrap_or(Value::Undefined),
+                        Err(e) => panic!("{ty} (companion) failed: {e:?}"),
                     };
-                    let outcome = match (frame.get("error"), &got) {
-                        // The same message: it is what the node's error badge shows. (Opaque cases,
-                        // whose frames hold the recorder's `opaque:` note, were skipped above.)
-                        (Some(J::String(e)), Err(g)) if *e == g.0 => Ok(Cmp::Exact),
-                        (Some(e), Err(g)) => Err(format!("expected the error {e}, got {:?}", g.0)),
-                        (Some(e), Ok(out)) => Err(format!("expected an error ({e}), got {out:?}")),
-                        (None, Err(e)) => Err(format!("unexpected error {e:?}")),
-                        (None, Ok(out)) => compare_outputs(&frame["out"], out, p),
-                    };
-                    let calls = net.compare_calls(frame, p.parity);
-                    if hooks {
-                        shared.end_frame();
-                    }
-                    let outcome = match fed.or_else(|| draws.mismatch()).or_else(|| clock.mismatch()) {
-                        Some(m) => Err(m),
-                        None => match (outcome, calls) {
-                            (Err(m), _) | (_, Err(m)) => Err(m),
-                            (Ok(a), Ok(b)) => Ok(merge([a, b].into_iter())),
-                        },
-                    };
-                    match outcome {
-                        Ok(Cmp::Exact) => st.exact += 1,
-                        Ok(Cmp::Ulps(d)) => {
-                            st.within_ulps += 1;
-                            st.max_ulps = st.max_ulps.max(d);
+                    // A Board's output is wired into `board`: the input as recorded, a handle
+                    // of the same kind, or null.
+                    if ty == "conduyt-board" {
+                        let recorded = inputs.get("board").cloned().unwrap_or(Value::Undefined);
+                        if matches!(compare(&recorded, &device, 0), Cmp::Diff) {
+                            fed = Some(format!("the companion gave {device:?}, recorded {recorded:?}"));
                         }
-                        Ok(Cmp::Diff) => unreachable!("compare_outputs reports a Diff as an error"),
-                        Err(msg) => {
-                            st.mismatched += 1;
-                            failures
-                                .push(format!("{}: {msg}\n    inputs {inputs:?}\n    controls {controls:?}", place()));
-                        }
-                    }
-                    // A recorded error doesn't end the case (the engine runs the node again next
-                    // frame, and the grid records what it does); an error the TypeScript side
-                    // didn't have does, as the rest would only repeat it.
-                    if got.is_err() && frame.get("error").is_none() {
-                        break;
+                        inputs.insert("board".into(), device);
                     }
                 }
-                // Stop lets go of every three.js object the node made (`dispose3DNode`): what is
-                // left is a leak the app doesn't have (what a module keeps, it keeps there too).
-                node.dispose(&mut net);
-                shared.dispose_all(&mut net);
-                modules_made = std::mem::take(&mut net.modules_made);
-                if let Some(three) = shared.peek::<Three>() {
-                    let kept = three.module_items();
-                    let left: Vec<String> = three
-                        .item_ids()
-                        .into_iter()
-                        .filter(|i| !given.contains(i) && !kept.contains(i))
-                        .filter_map(|i| three.get(i).map(|it| it.kind.to_string()))
-                        .collect();
-                    if !left.is_empty() {
-                        st.mismatched += 1;
-                        failures.push(format!("{id} case {}: Stop left what the node made: {left:?}", st.cases));
+                // The flow holding the node, as the story set the flows store (none: not reached).
+                let flow = net.flow.clone();
+                // A story run with the engine's frame hooks (`hooks`): `beginFrame` before the
+                // node, `endFrame` once its outputs are described.
+                let hooks = frame["hooks"] == json!(true);
+                if hooks {
+                    shared.begin_frame();
+                }
+                let env = Env {
+                    delta_time: num(&frame["dt"]),
+                    total_time: num(&frame["t"]),
+                    frame_count: num(&frame["frame"]),
+                    random: &mut draws,
+                    clock: &mut clock,
+                    errors: &errors,
+                    shared: &mut shared,
+                    net: &mut net,
+                };
+                let overrides = (!held.is_empty()).then_some(&held);
+                let place = flow.as_deref().map(|f| (f, node_id));
+                // Its output ports with a wire, as the story said (`wired`).
+                let wired: Vec<String> = frame["wired"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|p| p.as_str().expect("a port id").to_owned())
+                    .collect();
+                let mut ctx =
+                    Ctx::running(node_id, &inputs, &controls, overrides, &mut edges, env).at(place).wired(&wired);
+                let got = node.run(&mut ctx);
+                // Only the node's own overrides: a case runs no other node, and no flow to write.
+                for r in ctx.take_requests() {
+                    match r {
+                        latch_core::Request::SetOverride { node, control, value } if node == node_id => {
+                            held.insert(control, value);
+                        }
+                        latch_core::Request::ClearOverride { node, control } if node == node_id => {
+                            held.shift_remove(&control);
+                        }
+                        _ => {}
                     }
+                }
+                // What its promises finish, settled within the frame as the stories settle them.
+                node.after_frame(&mut net);
+                shared.after_frame(&mut net);
+                // What it put out, three.js objects described as the recorder describes them.
+                let got = got.map(|out| {
+                    if !out.values().any(holds_three) {
+                        return out;
+                    }
+                    let three = shared.get::<Three>();
+                    out.iter().map(|(k, v)| (k.clone(), three.describe_value(v, &mut three_ids))).collect()
+                });
+                let place = || {
+                    format!(
+                        "{id} | {source} | {} | {} frame {fi}",
+                        case["test"].as_str().unwrap_or(""),
+                        case["nodeId"].as_str().unwrap_or("")
+                    )
+                };
+                let outcome = match (frame.get("error"), &got) {
+                    // The same message: it is what the node's error badge shows. (Opaque cases,
+                    // whose frames hold the recorder's `opaque:` note, were skipped above.)
+                    (Some(J::String(e)), Err(g)) if *e == g.0 => Ok(Cmp::Exact),
+                    (Some(e), Err(g)) => Err(format!("expected the error {e}, got {:?}", g.0)),
+                    (Some(e), Ok(out)) => Err(format!("expected an error ({e}), got {out:?}")),
+                    (None, Err(e)) => Err(format!("unexpected error {e:?}")),
+                    (None, Ok(out)) => compare_outputs(&frame["out"], out, p),
+                };
+                let calls = net.compare_calls(frame, p.parity);
+                if hooks {
+                    shared.end_frame();
+                }
+                let outcome = match fed.or_else(|| draws.mismatch()).or_else(|| clock.mismatch()) {
+                    Some(m) => Err(m),
+                    None => match (outcome, calls) {
+                        (Err(m), _) | (_, Err(m)) => Err(m),
+                        (Ok(a), Ok(b)) => Ok(merge([a, b].into_iter())),
+                    },
+                };
+                match outcome {
+                    Ok(Cmp::Exact) => st.exact += 1,
+                    Ok(Cmp::Ulps(d)) => {
+                        st.within_ulps += 1;
+                        st.max_ulps = st.max_ulps.max(d);
+                    }
+                    Ok(Cmp::Diff) => unreachable!("compare_outputs reports a Diff as an error"),
+                    Err(msg) => {
+                        st.mismatched += 1;
+                        failures.push(format!("{}: {msg}\n    inputs {inputs:?}\n    controls {controls:?}", place()));
+                    }
+                }
+                // A recorded error doesn't end the case (the engine runs the node again next
+                // frame, and the grid records what it does); an error the TypeScript side
+                // didn't have does, as the rest would only repeat it.
+                if got.is_err() && frame.get("error").is_none() {
+                    break;
+                }
+            }
+            // Stop lets go of every three.js object the node made (`dispose3DNode`): what is
+            // left is a leak the app doesn't have (what a module keeps, it keeps there too).
+            node.dispose(&mut net);
+            shared.dispose_all(&mut net);
+            modules_made = std::mem::take(&mut net.modules_made);
+            if let Some(three) = shared.peek::<Three>() {
+                let kept = three.module_items();
+                let left: Vec<String> = three
+                    .item_ids()
+                    .into_iter()
+                    .filter(|i| !given.contains(i) && !kept.contains(i))
+                    .filter_map(|i| three.get(i).map(|it| it.kind.to_string()))
+                    .collect();
+                if !left.is_empty() {
+                    st.mismatched += 1;
+                    failures.push(format!("{id} case {}: Stop left what the node made: {left:?}", st.cases));
                 }
             }
         }
+    }
+    (st, failures)
+}
+
+#[test]
+fn replay() {
+    let Some(dir) = vectors_dir() else { return };
+
+    // LATCH_REPLAY_ONLY=a,b replays just those nodes (while working on them); the checks that
+    // every node has vectors are skipped then.
+    let only: Option<Vec<String>> =
+        std::env::var("LATCH_REPLAY_ONLY").ok().map(|v| v.split(',').map(str::to_owned).collect());
+    let mut nodes: Vec<_> = fs::read_dir(&dir)
+        .unwrap()
+        .flatten()
+        .filter(|e| e.path().is_dir())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|id| !id.starts_with('_')) // _semantics and other tables, replayed elsewhere
+        .filter(|id| only.as_ref().is_none_or(|o| o.contains(id)))
+        .collect();
+    nodes.sort();
+    let replayed = common::side_by_side(&nodes, |id| replay_node(id, &dir.join(id)));
+    let mut failures: Vec<String> = Vec::new();
+    let mut stats: BTreeMap<String, Stats> = BTreeMap::new();
+    for (id, (st, differ)) in nodes.into_iter().zip(replayed) {
+        stats.insert(id, st);
+        failures.extend(differ);
     }
 
     // The coverage report (§4.5): what the planner's "has a native executor" flag will read.

@@ -19,8 +19,8 @@ builds for macOS (both chips), Windows and Linux. All 111 examples play in the p
 1. A second public runtimes release, for FFmpeg on Intel Macs, for Export App to make apps for other systems, and for
    ZONOS3 Mini's server (`zonos.yml` builds it). Until then a desktop app someone downloads speaks with Zonos3 mini in
    the editor, but Play natively says its engine isn't installed.
-2. Merging PRs #67 (MediaPipe's reports to Google) and #68 (a big flow zoomed out: 17 fps to 46) into `main`: each puts it
-   on the live site.
+2. Merging PRs #67 (MediaPipe's reports to Google), #68 (a big flow zoomed out: 17 fps to 46) and #69 (overlays over a
+   rendered picture: 6.4 ms a frame less) into `main`: each puts it on the live site.
 3. Any review of https://github.com/monteslu/three.c/pull/4. LATCH already runs that code, from his fork.
 
 **He asked for** (2026-12-28), and it's done: the three.c fork's commits as a PR to `monteslu/three.c`, with no AI

@@ -13,6 +13,7 @@ pub mod recorder;
 
 use latch_value::Value;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// Whether missing vectors may skip the replay: only when `LATCH_VECTORS_SKIP` is set. A replay
 /// that passes by finding nothing to compare is the worst kind of green (cargo-mutants copies the
@@ -37,6 +38,26 @@ pub fn vectors_dir() -> Option<PathBuf> {
     );
     eprintln!("skipped: no vectors at {} (LATCH_VECTORS_SKIP is set)", dir.display());
     None
+}
+
+/// `run` for each of `items`, a core to each, and what each gave, in the items' order. One that
+/// panics fails the test.
+pub fn side_by_side<T: Sync, R: Send>(items: &[T], run: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    let next = AtomicUsize::new(0);
+    let work = || {
+        let taken = || {
+            let i = next.fetch_add(1, Ordering::Relaxed);
+            items.get(i).map(|item| (i, item))
+        };
+        std::iter::from_fn(taken).map(|(i, item)| (i, run(item))).collect::<Vec<_>>()
+    };
+    let cores = std::thread::available_parallelism().map_or(1, usize::from);
+    let mut done: Vec<(usize, R)> = std::thread::scope(|s| {
+        let threads: Vec<_> = (0..cores.min(items.len())).map(|_| s.spawn(work)).collect();
+        threads.into_iter().flat_map(|t| t.join().expect("a replay panicked: its message is above")).collect()
+    });
+    done.sort_by_key(|(i, _)| *i);
+    done.into_iter().map(|(_, r)| r).collect()
 }
 
 pub enum Cmp {

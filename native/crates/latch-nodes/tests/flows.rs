@@ -16,8 +16,9 @@ use latch_core::three::describe::Ids;
 use latch_nodes::{BusEnd, Parity, create, find};
 use latch_value::tagged::decode_map;
 use serde_json::Value as J;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 #[test]
@@ -30,7 +31,8 @@ fn replay_flows() {
         .map(|e| e.path())
         .filter(|p| p.extension().is_some_and(|x| x == "json"))
         .collect();
-    files.sort();
+    // The longest first, so none is left running alone at the end.
+    files.sort_by_key(|p| std::cmp::Reverse(fs::metadata(p).map_or(0, |m| m.len())));
     assert!(!files.is_empty(), "no flow vectors in {}", flows.display());
     // `LATCH_FLOWS_ONLY=a,b`: replay just those flows (by name), skipping the check that every
     // flow-checked type ran.
@@ -41,170 +43,177 @@ fn replay_flows() {
         assert!(!files.is_empty(), "LATCH_FLOWS_ONLY matches no flow in {}", flows.display());
     }
 
-    let mut failures = Vec::new();
-    // Every node type some recorded flow runs.
-    let mut types_run = std::collections::HashSet::new();
     println!();
-    for file in &files {
-        let rec: J = serde_json::from_str(&fs::read_to_string(file).unwrap()).unwrap();
-        let name = rec["name"].as_str().unwrap_or("?");
-        let (flow, subflows) = Flow::from_file(&rec["doc"]).unwrap_or_else(|e| panic!("{name}: {e}"));
-        types_run.extend(flow.nodes.iter().chain(subflows.iter().flat_map(|f| &f.nodes)).map(|n| n.ty.clone()));
-        let mut engine = Engine::with_subflows(&flow, &subflows, create).unwrap_or_else(|e| panic!("{name}: {e}"));
-        // The renderer's bookkeeping, nothing scripted: texture names as the recorder's fake gives
-        // them, kept across Stop and Play.
-        // The site's own files, for three's loaders (a model's): public/, as the recorder answers
-        // them.
-        let mut net = common::net::RecordedNet::default();
-        net.site = Some(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../public"));
-        net.flow_scene();
-        let store_settled = std::sync::Arc::clone(&net.flow_store_settled);
-        let flow_date = std::sync::Arc::clone(&net.flow_date_bits);
-        let date_origin = rec["dateOrigin"].as_f64().unwrap_or(0.0);
-        engine.set_net(Box::new(net));
-        if let Some(origin) = rec["dateOrigin"].as_f64() {
-            engine.set_clock(Box::new(FlowClock {
-                origin,
-                frame_ms: 0.0,
-                zone: recorded_zone(&rec),
-                locale: recorded_locale(&rec),
-            }));
-        }
-        let missing = engine.missing_executors();
-        assert!(missing.is_empty(), "{name} uses types with no native executor: {missing:?}");
-        let mut tol = Tolerances::of(&engine, None);
-        let (mut values, mut exact, mut within, mut differ) = (0usize, 0usize, 0usize, 0usize);
-        let (mut badges, mut badges_differ) = (0usize, 0usize);
-        let frames = rec["frames"].as_array().unwrap();
-        // The browser run's random numbers, frame by frame, in the order its nodes drew them.
-        let draws = Arc::new(Mutex::new(RecordedDraws::default()));
-        // three.js objects numbered as the recorder numbers them: from 1 for the flow, in the
-        // order its outputs are written.
-        let mut three_ids = Ids::default();
-        engine.set_random(Box::new(SharedDraws(Arc::clone(&draws))));
-        for (fi, frame) in frames.iter().enumerate() {
-            *draws.lock().unwrap() = RecordedDraws::new(&frame["random"]);
-            // `Date.now()` as the frame begins: what lands then reads it.
-            let at = (date_origin + frame["now"].as_f64().unwrap()).floor();
-            flow_date.store(at.to_bits(), std::sync::atomic::Ordering::Relaxed);
-            // Store reads the recorder's (absent) database has failed by this frame.
-            if let Some(n) = frame["storeSettled"].as_u64() {
-                store_settled.store(n as usize, std::sync::atomic::Ordering::Relaxed);
-            }
-            // Overrides the browser run set or cleared, and Stop/Play, before this frame.
-            for step in frame["script"].as_array().map(Vec::as_slice).unwrap_or_default() {
-                match Step::parse(step).unwrap_or_else(|e| panic!("{name} frame {fi}: {e}")) {
-                    Step::Set(node, control, value) => engine.set_override(&node, &control, value),
-                    Step::Clear(node, control) => match control {
-                        Clears::All => engine.clear_override(&node, None),
-                        Clears::One(c) => engine.clear_override(&node, Some(&c)),
-                        Clears::Nothing => {}
-                    },
-                    Step::ClearAll => engine.clear_all_overrides(),
-                    Step::Graph(doc) => {
-                        // The running flow edited; the subflows stay as the store has them.
-                        let (next, _) = Flow::from_file(&doc).unwrap_or_else(|e| panic!("{name} frame {fi}: {e}"));
-                        engine.update_flow(&next).unwrap_or_else(|e| panic!("{name} frame {fi}: {e}"));
-                        tol = Tolerances::of(&engine, Some(&tol));
-                    }
-                    Step::Restart => {
-                        engine.stop();
-                        engine.start(frame["now"].as_f64().unwrap());
-                    }
-                }
-            }
-            engine.frame(frame["now"].as_f64().unwrap());
-            if let Some(m) = draws.lock().unwrap().mismatch() {
-                failures.push(format!("{name} frame {fi}: {m}"));
-            }
-            // Each recorded node's error badge: the one recorded, or none.
-            for id in frame["outputs"].as_object().unwrap().keys() {
-                let expected = frame["errors"][id].as_str();
-                let got = engine.last_error(id);
-                badges += 1;
-                if expected != got {
-                    badges_differ += 1;
-                    failures.push(format!("{name} frame {fi} {id}: error {expected:?}, got {got:?}"));
-                }
-            }
-            for (id, expected) in frame["outputs"].as_object().unwrap() {
-                // Its three.js objects described as the recorder describes them.
-                let described = engine.outputs(id).filter(|o| o.values().any(holds_three)).map(|o| {
-                    let three = engine.shared::<Three>().expect("a three.js object is in the store");
-                    o.iter()
-                        .map(|(k, v)| (k.clone(), three.describe_value(v, &mut three_ids)))
-                        .collect::<latch_core::Outputs>()
-                });
-                let got = described.as_ref().or(engine.outputs(id));
-                let outcome = match (expected, got) {
-                    (J::Null, None) => Cmp::Exact,
-                    (J::Null, Some(g)) => {
-                        failures.push(format!("{name} frame {fi} {id}: expected no outputs, got {g:?}"));
-                        Cmp::Diff
-                    }
-                    (e, None) => {
-                        failures.push(format!("{name} frame {fi} {id}: expected {e}, got no outputs"));
-                        Cmp::Diff
-                    }
-                    (e, Some(g)) => {
-                        let e = decode_map(e).unwrap();
-                        let mut keys_e: Vec<_> = e.keys().collect();
-                        let mut keys_g: Vec<_> = g.keys().collect();
-                        keys_e.sort();
-                        keys_g.sort();
-                        if keys_e != keys_g {
-                            failures.push(format!("{name} frame {fi} {id}: ports {keys_e:?} vs {keys_g:?}"));
-                            Cmp::Diff
-                        } else {
-                            let c = merge(e.iter().map(|(k, v)| tol.cmp(v, &g[k], id, k)));
-                            if matches!(c, Cmp::Diff) {
-                                failures.push(format!("{name} frame {fi} {id}: expected {e:?}, got {g:?}"));
-                            }
-                            c
-                        }
-                    }
-                };
-                values += 1;
-                // `LATCH_FLOWS_DEBUG=<flow>`: where each value within tolerance (not exact) differs.
-                if matches!(outcome, Cmp::Ulps(_))
-                    && std::env::var_os("LATCH_FLOWS_DEBUG").is_some_and(|f| f == name)
-                    && let (Ok(e), Some(g)) = (decode_map(expected), got)
-                {
-                    let mut out = Vec::new();
-                    for (k, v) in e.iter() {
-                        if let Some(w) = g.get(k) {
-                            drifts(v, w, k.clone(), &mut out);
-                        }
-                    }
-                    eprintln!("drift {name} frame {fi} {id}: {}", out.join("; "));
-                }
-                match outcome {
-                    Cmp::Exact => exact += 1,
-                    Cmp::Ulps(_) => within += 1,
-                    Cmp::Diff => differ += 1,
-                }
-            }
-        }
-        println!(
-            "flow {name:<20} {} frames, {values} node outputs: {exact} exact, {within} within tolerance ({} nodes downstream of one), {differ} differ; {badges} error badges, {badges_differ} differ; on a loop: {:?}",
-            frames.len(),
-            tol.loose.len(),
-            engine.on_a_loop()
-        );
-    }
+    let replayed = common::side_by_side(&files, |file| replay(file));
+    let failures: Vec<&String> = replayed.iter().flat_map(|r| &r.failures).collect();
     if !failures.is_empty() {
-        panic!(
-            "{} node outputs or error badges differ:\n{}",
-            failures.len(),
-            failures.iter().take(30).cloned().collect::<Vec<_>>().join("\n")
-        );
+        let first: Vec<&str> = failures.iter().take(30).map(|f| f.as_str()).collect();
+        panic!("{} node outputs or error badges differ:\n{}", failures.len(), first.join("\n"));
     }
     if only.is_some() {
         return;
     }
+    // Every node type some recorded flow runs.
+    let types_run: HashSet<&String> = replayed.iter().flat_map(|r| &r.types).collect();
     for p in latch_nodes::ported().filter(|p| p.by_flows.is_some()) {
-        assert!(types_run.contains(p.id), "no recorded flow runs {}, which only flows check", p.id);
+        assert!(types_run.contains(&p.id.to_owned()), "no recorded flow runs {}, which only flows check", p.id);
     }
+}
+
+/// A flow replayed: the node types it runs, and where it differs from the recording.
+struct Replayed {
+    types: Vec<String>,
+    failures: Vec<String>,
+}
+
+fn replay(file: &Path) -> Replayed {
+    let mut failures = Vec::new();
+    let rec: J = serde_json::from_str(&fs::read_to_string(file).unwrap()).unwrap();
+    let name = rec["name"].as_str().unwrap_or("?");
+    let (flow, subflows) = Flow::from_file(&rec["doc"]).unwrap_or_else(|e| panic!("{name}: {e}"));
+    let types = flow.nodes.iter().chain(subflows.iter().flat_map(|f| &f.nodes)).map(|n| n.ty.clone()).collect();
+    let mut engine = Engine::with_subflows(&flow, &subflows, create).unwrap_or_else(|e| panic!("{name}: {e}"));
+    // The renderer's bookkeeping, nothing scripted: texture names as the recorder's fake gives
+    // them, kept across Stop and Play.
+    // The site's own files, for three's loaders (a model's): public/, as the recorder answers
+    // them.
+    let mut net = common::net::RecordedNet::default();
+    net.site = Some(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../public"));
+    net.flow_scene();
+    let store_settled = std::sync::Arc::clone(&net.flow_store_settled);
+    let flow_date = std::sync::Arc::clone(&net.flow_date_bits);
+    let date_origin = rec["dateOrigin"].as_f64().unwrap_or(0.0);
+    engine.set_net(Box::new(net));
+    if let Some(origin) = rec["dateOrigin"].as_f64() {
+        engine.set_clock(Box::new(FlowClock {
+            origin,
+            frame_ms: 0.0,
+            zone: recorded_zone(&rec),
+            locale: recorded_locale(&rec),
+        }));
+    }
+    let missing = engine.missing_executors();
+    assert!(missing.is_empty(), "{name} uses types with no native executor: {missing:?}");
+    let mut tol = Tolerances::of(&engine, None);
+    let (mut values, mut exact, mut within, mut differ) = (0usize, 0usize, 0usize, 0usize);
+    let (mut badges, mut badges_differ) = (0usize, 0usize);
+    let frames = rec["frames"].as_array().unwrap();
+    // The browser run's random numbers, frame by frame, in the order its nodes drew them.
+    let draws = Arc::new(Mutex::new(RecordedDraws::default()));
+    // three.js objects numbered as the recorder numbers them: from 1 for the flow, in the
+    // order its outputs are written.
+    let mut three_ids = Ids::default();
+    engine.set_random(Box::new(SharedDraws(Arc::clone(&draws))));
+    for (fi, frame) in frames.iter().enumerate() {
+        *draws.lock().unwrap() = RecordedDraws::new(&frame["random"]);
+        // `Date.now()` as the frame begins: what lands then reads it.
+        let at = (date_origin + frame["now"].as_f64().unwrap()).floor();
+        flow_date.store(at.to_bits(), std::sync::atomic::Ordering::Relaxed);
+        // Store reads the recorder's (absent) database has failed by this frame.
+        if let Some(n) = frame["storeSettled"].as_u64() {
+            store_settled.store(n as usize, std::sync::atomic::Ordering::Relaxed);
+        }
+        // Overrides the browser run set or cleared, and Stop/Play, before this frame.
+        for step in frame["script"].as_array().map(Vec::as_slice).unwrap_or_default() {
+            match Step::parse(step).unwrap_or_else(|e| panic!("{name} frame {fi}: {e}")) {
+                Step::Set(node, control, value) => engine.set_override(&node, &control, value),
+                Step::Clear(node, control) => match control {
+                    Clears::All => engine.clear_override(&node, None),
+                    Clears::One(c) => engine.clear_override(&node, Some(&c)),
+                    Clears::Nothing => {}
+                },
+                Step::ClearAll => engine.clear_all_overrides(),
+                Step::Graph(doc) => {
+                    // The running flow edited; the subflows stay as the store has them.
+                    let (next, _) = Flow::from_file(&doc).unwrap_or_else(|e| panic!("{name} frame {fi}: {e}"));
+                    engine.update_flow(&next).unwrap_or_else(|e| panic!("{name} frame {fi}: {e}"));
+                    tol = Tolerances::of(&engine, Some(&tol));
+                }
+                Step::Restart => {
+                    engine.stop();
+                    engine.start(frame["now"].as_f64().unwrap());
+                }
+            }
+        }
+        engine.frame(frame["now"].as_f64().unwrap());
+        if let Some(m) = draws.lock().unwrap().mismatch() {
+            failures.push(format!("{name} frame {fi}: {m}"));
+        }
+        // Each recorded node's error badge: the one recorded, or none.
+        for id in frame["outputs"].as_object().unwrap().keys() {
+            let expected = frame["errors"][id].as_str();
+            let got = engine.last_error(id);
+            badges += 1;
+            if expected != got {
+                badges_differ += 1;
+                failures.push(format!("{name} frame {fi} {id}: error {expected:?}, got {got:?}"));
+            }
+        }
+        for (id, expected) in frame["outputs"].as_object().unwrap() {
+            // Its three.js objects described as the recorder describes them.
+            let described = engine.outputs(id).filter(|o| o.values().any(holds_three)).map(|o| {
+                let three = engine.shared::<Three>().expect("a three.js object is in the store");
+                o.iter()
+                    .map(|(k, v)| (k.clone(), three.describe_value(v, &mut three_ids)))
+                    .collect::<latch_core::Outputs>()
+            });
+            let got = described.as_ref().or(engine.outputs(id));
+            let outcome = match (expected, got) {
+                (J::Null, None) => Cmp::Exact,
+                (J::Null, Some(g)) => {
+                    failures.push(format!("{name} frame {fi} {id}: expected no outputs, got {g:?}"));
+                    Cmp::Diff
+                }
+                (e, None) => {
+                    failures.push(format!("{name} frame {fi} {id}: expected {e}, got no outputs"));
+                    Cmp::Diff
+                }
+                (e, Some(g)) => {
+                    let e = decode_map(e).unwrap();
+                    let mut keys_e: Vec<_> = e.keys().collect();
+                    let mut keys_g: Vec<_> = g.keys().collect();
+                    keys_e.sort();
+                    keys_g.sort();
+                    if keys_e != keys_g {
+                        failures.push(format!("{name} frame {fi} {id}: ports {keys_e:?} vs {keys_g:?}"));
+                        Cmp::Diff
+                    } else {
+                        let c = merge(e.iter().map(|(k, v)| tol.cmp(v, &g[k], id, k)));
+                        if matches!(c, Cmp::Diff) {
+                            failures.push(format!("{name} frame {fi} {id}: expected {e:?}, got {g:?}"));
+                        }
+                        c
+                    }
+                }
+            };
+            values += 1;
+            // `LATCH_FLOWS_DEBUG=<flow>`: where each value within tolerance (not exact) differs.
+            if matches!(outcome, Cmp::Ulps(_))
+                && std::env::var_os("LATCH_FLOWS_DEBUG").is_some_and(|f| f == name)
+                && let (Ok(e), Some(g)) = (decode_map(expected), got)
+            {
+                let mut out = Vec::new();
+                for (k, v) in e.iter() {
+                    if let Some(w) = g.get(k) {
+                        drifts(v, w, k.clone(), &mut out);
+                    }
+                }
+                eprintln!("drift {name} frame {fi} {id}: {}", out.join("; "));
+            }
+            match outcome {
+                Cmp::Exact => exact += 1,
+                Cmp::Ulps(_) => within += 1,
+                Cmp::Diff => differ += 1,
+            }
+        }
+    }
+    println!(
+        "flow {name:<20} {} frames, {values} node outputs: {exact} exact, {within} within tolerance ({} nodes downstream of one), {differ} differ; {badges} error badges, {badges_differ} differ; on a loop: {:?}",
+        frames.len(),
+        tol.loose.len(),
+        engine.on_a_loop()
+    );
+    Replayed { types, failures }
 }
 
 /// What a `clearOverride(node, control)` clears: no control clears all the node's; a control that
