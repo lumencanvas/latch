@@ -422,6 +422,24 @@ function migrateLegacyFlow(flow: AnyObj, app?: AppInfo): LatchFlowDoc {
 }
 
 /**
+ * The edges, each with an id of its own: a file written by hand or by an LLM can leave ids out or
+ * repeat them, and the canvas can't draw such a wire (it stops drawing altogether).
+ */
+function withEdgeIds(edges: EdgeRecord[]): EdgeRecord[] {
+  const given = new Set(edges.map((e) => e.id))
+  const used = new Set<string>()
+  let next = 1
+  return edges.map(({ id, from, to }) => {
+    if (typeof id !== 'string' || !id || used.has(id)) {
+      while (given.has(`e${next}`)) next++
+      id = `e${next++}`
+    }
+    used.add(id)
+    return { id, from, to }
+  })
+}
+
+/**
  * Normalize an already-v2 single document: fill defaults and guarantee the
  * canonical in-memory shape so re-serialization is idempotent.
  */
@@ -429,14 +447,14 @@ function normalizeV2Doc(raw: AnyObj): LatchFlowDoc {
   const flowRaw = isObj(raw.flow) ? raw.flow : {}
   const layoutRaw = isObj(raw.layout) ? raw.layout : {}
   const nodes = (Array.isArray(flowRaw.nodes) ? flowRaw.nodes : []) as NodeRecord[]
-  const edges = (Array.isArray(flowRaw.edges) ? flowRaw.edges : []) as EdgeRecord[]
+  const edges = (Array.isArray(flowRaw.edges) ? flowRaw.edges.filter(isObj) : []) as unknown as EdgeRecord[]
 
   const section: FlowSection = {
     id: (flowRaw.id as string) ?? '',
     name: (flowRaw.name as string) ?? 'Untitled Flow',
     kind: flowRaw.kind === 'subflow' ? 'subflow' : 'main',
     nodes: nodes.map((n) => ({ id: n.id, type: n.type, version: num(n.version, 1), controls: isObj(n.controls) ? n.controls : {} })),
-    edges: edges.map((e) => ({ id: e.id, from: e.from, to: e.to })),
+    edges: withEdgeIds(edges),
   }
   if (typeof flowRaw.description === 'string') section.description = flowRaw.description
   if (typeof flowRaw.icon === 'string') section.icon = flowRaw.icon

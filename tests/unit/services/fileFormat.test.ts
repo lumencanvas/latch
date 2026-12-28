@@ -242,6 +242,18 @@ describe('logic/layout isolation', () => {
 // Missing-node placeholder + validation
 // ---------------------------------------------------------------------------
 
+describe('edges written by hand', () => {
+  it('each get an id of their own, which stays theirs', () => {
+    const nodes = ['a', 'b', 'c'].map((id) => ({ id, type: 'add', version: 1, controls: {} }))
+    const edges = [{ from: 'a:result', to: 'b:a' }, { id: 'e1', from: 'a:result', to: 'c:a' }, { id: 'e1', from: 'b:result', to: 'c:b' }, null, { id: 7, from: 'a:result', to: 'gone:a' }]
+    const doc = migrateDocument({ format: FORMAT, formatVersion: FORMAT_VERSION, flow: { id: 'f', name: 'f', kind: 'main', nodes, edges }, layout: { nodes: {} } })
+    expect(doc.flow.edges.map((e) => e.id)).toEqual(['e2', 'e1', 'e3', 'e4'])
+    expect(migrateDocument(doc).flow.edges).toEqual(doc.flow.edges)
+    // One that leads nowhere is dropped alone, not with every other wire that had no id.
+    expect(validateDocument(doc).droppedEdgeIds).toEqual(['e4'])
+  })
+})
+
 describe('validateDocument', () => {
   function docWithUnknown(): LatchFlowDoc {
     return {
