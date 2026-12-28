@@ -2,14 +2,16 @@
 //! background, one load per URL (or library file) and format, its error latched until either
 //! changes; the model's place and size follow its inputs every frame.
 //!
-//! A page reads every format with three.js' own loaders (`SceneHost::load`); [`files`] reads glTF
-//! where there is no page.
+//! A page reads every format with three.js' own loaders (`SceneHost::load`). Where there is none,
+//! [`files`] reads glTF itself, and has the host run those loaders for the rest.
 
 // (a page never needs them, and they are not small)
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod files;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod gltf;
+#[cfg(not(target_arch = "wasm32"))]
+mod parsed;
 
 use latch_core::host::{SceneFile, SceneLoad};
 use latch_core::net::{Net, Ticket};
@@ -168,16 +170,8 @@ impl Node for Model3d {
             let url = url.as_ref().unwrap_or(&Value::Undefined);
             self.hosted = Some((token, scene.load(&SceneFile { kind: "model", url, file, format })));
         } else if let Some(token) = start {
-            // `loadModel(href, f)` (a library file is taken as glTF when the format is Auto).
             #[cfg(not(target_arch = "wasm32"))]
-            files::start(
-                ctx,
-                token,
-                url.as_ref(),
-                file.as_deref(),
-                if chosen == "auto" { "gltf" } else { &chosen },
-                &format,
-            );
+            files::start(ctx, token, url.as_ref(), file.as_deref(), &chosen, &format);
             #[cfg(target_arch = "wasm32")]
             let _ = token;
         }

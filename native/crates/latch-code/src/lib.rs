@@ -17,6 +17,7 @@
 //!   as the app's `compileExecutor` runs them, each node in its own runtime.
 //! - [`ai_endpoint`]: not a node, an AI Endpoint connection's chat for a live host (the app's
 //!   aiEndpointChat.ts and `@hackbuild/chat`), one runtime on its own thread per connection.
+//! - [`model_files`]: not a node, three.js's own OBJ, FBX and USD loaders for a host without a page.
 //! - [`canvas`] and [`three`]: a 2D canvas and three.js's objects for the code nodes' scripts, over
 //!   the host's canvases and the flow's 3D store.
 //! - `js`: what the runtimes share, their limits and how values cross into and out of them
@@ -40,6 +41,8 @@ mod js;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod limit;
 pub mod llm_json;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod model_files;
 #[cfg(target_arch = "wasm32")]
 mod page;
 #[cfg(not(target_arch = "wasm32"))]

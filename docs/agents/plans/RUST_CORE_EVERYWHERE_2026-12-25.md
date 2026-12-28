@@ -343,8 +343,14 @@ What the slices settle:
     them (`finishes`, `glass`, `gltfLights` in `pixels3d.rs`), and WebP textures. Still refused whole:
     `EXT_mesh_gpu_instancing` and AVIF textures. Loaded but not drawn, and said so: those extensions' own maps (all but
     the clear coat's normal map) and dispersion, which three.c has no fields for;
-  - still missing in the native 3D: ambient occlusion, light, env, specular, gradient and the physical materials' maps,
-    splats' spherical harmonics, Render 3D's depth texture, custom vertex shaders, model formats other than glTF, and motions in VMD, FBX and glTF;
+  - OBJ, FBX and USD models: done 2026-12-27, read by three's own loaders in QuickJS (`latch-code/src/model_files.rs`).
+    Not carried over: `Object3D.pivot`, which USDLoader sets only for a prim that has a pivot but no
+    `xformOpOrder` (exporters write the order). Comparing them with Chrome (`objModel`, `fbxModel`, `usdModel`,
+    `twoSided`) also got bump maps drawn (`extensions/bump.mjs`), a mesh without normals shaded flat, and
+    see-through double-sided materials lit on both sides, back faces first (three.c fork, `da928c7`);
+  - still missing in the native 3D: ambient occlusion, a USD's rectangular lights, lines and points lit by a mesh's
+    material, light, env, specular, gradient and the physical materials' maps, splats' spherical harmonics, Render 3D's depth
+    texture, custom vertex shaders, characters that are GLB or FBX files, and motions in VMD, FBX and glTF;
   - Windows/Linux location and camera;
   - FFmpeg for Intel Macs;
   - the hardware checks.

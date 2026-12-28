@@ -19,6 +19,8 @@
 - **Models with glass, lacquer, velvet and lights play natively.** The native player used to refuse a whole glTF
   for one of these materials, or for a light in the file. A texture that shapes one of these effects isn't
   drawn there yet, so the effect is even over the surface.
+- **OBJ, FBX and USD models play natively**, with their textures, skeletons, morph targets and animations.
+- **Bump maps are drawn natively**, and see-through surfaces with two sides are lit on both.
 - **LATCH has a docs site**, at latch.design/docs.
 - **An HTTP connection has its own headers**, so an API key is typed once. It's sent only to that API's own
   address, and is hidden once saved, as is one in a request template.

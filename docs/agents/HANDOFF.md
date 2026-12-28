@@ -6,7 +6,26 @@ and what's open. The dated audits are beside this file; the ones from before Dec
 
 ---
 
-## 2026-12-27 (latest): more glTF files play natively (branch `rust-rework`)
+## 2026-12-27 (latest): OBJ, FBX and USD models play natively (branch `rust-rework`)
+
+- **three's own loaders read them**, in QuickJS on a thread, one runtime a file: `latch-code/src/model_files.rs`, its
+  JavaScript in `model_files.entry.js` and `model_files.page.js` (`npm run native:bundles` after changing either).
+  They hand the store a description, as `threeDescribe.ts` writes one. The host trait is `ModelReader`
+  (`latch-core/src/model_file.rs`); what comes of its answer is `latch-net/src/model/parsed.rs`.
+- **Pictures arrive as the page's do**, through `<img>` loads (`Net::image_load`): an FBX shows at once and its
+  textures follow; a USD waits for its own.
+- **A USD stage's clips play on its joints, not on a prim of the same name before them.** This one was wrong in the
+  browser's Rust engine too (`three/animation.rs`, `host/three/read.ts`).
+- **Comparing with Chrome found older gaps in the native 3D**, fixed here: a script's canvas as a scene's background was
+  upside down; bump maps weren't drawn; a mesh without normals wasn't drawn; a see-through double-sided material was
+  unlit from behind, and drew its faces in any order (three.c fork, `da928c7`).
+- **`latch-three/build.rs` didn't watch three.c's `tools`**, so a change to its builder was only picked up by a clean
+  build. It does now.
+- **Record vectors with Node 24.** Node 22's `Math.pow` differs in the last digit, and a replay then fails by one.
+- **Open:** a USD's rectangular lights aren't drawn (three.c has none); lines and points that share a mesh's material are
+  drawn unlit; no binary USD (`.usdc`) has been tried, only text stages and a USDZ of one.
+
+## 2026-12-27 (later): more glTF files play natively (branch `rust-rework`)
 
 - **The material extensions and lights load and draw** (`latch-net/src/model/gltf/physical.rs`, `lights.rs`): clear
   coat, sheen, transmission and volume, IOR, specular, iridescence, anisotropy, emissive strength, rough diffuse,

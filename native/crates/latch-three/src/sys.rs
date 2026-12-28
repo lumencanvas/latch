@@ -1356,6 +1356,7 @@ pub struct t3_material {
     pub fog: bool,
     pub alpha_test: f32,
     pub alpha_to_coverage: bool,
+    pub force_single_pass: bool,
     pub blending: ::core::ffi::c_int,
     pub premultiplied_alpha: bool,
     pub blend_src: ::core::ffi::c_int,
@@ -1446,6 +1447,8 @@ const _: () = {
     ["Offset of field: t3_material::alpha_test"][::core::mem::offset_of!(t3_material, alpha_test) - 152usize];
     ["Offset of field: t3_material::alpha_to_coverage"]
         [::core::mem::offset_of!(t3_material, alpha_to_coverage) - 156usize];
+    ["Offset of field: t3_material::force_single_pass"]
+        [::core::mem::offset_of!(t3_material, force_single_pass) - 157usize];
     ["Offset of field: t3_material::blending"][::core::mem::offset_of!(t3_material, blending) - 160usize];
     ["Offset of field: t3_material::premultiplied_alpha"]
         [::core::mem::offset_of!(t3_material, premultiplied_alpha) - 164usize];

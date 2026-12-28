@@ -1,4 +1,5 @@
-//! 3D Model's files where the host has no three.js of its own: glTF and GLB.
+//! 3D Model's files where the host has no page: glTF and GLB read here, the rest by three.js's
+//! own loaders, which the host runs ([`Net::model_parse`]).
 //!
 //! The load runs as the browser's promises do, between frames: FileLoader's fetch (`loading`,
 //! three's module-level table, shared by every load of a URL and kept across Stop), then
@@ -7,14 +8,15 @@
 //! runs to its end and is let go of, as the TypeScript's superseded token is. Requests go to the
 //! host's page (`Net::page_url`): a relative URL like `/samples/clip-demo.gltf` is the site's.
 //!
-//! An OBJ, FBX or USD file is fetched as the app fetches it, then says it
-//! isn't read natively yet. A library file's format is taken as glTF (the library's file name
-//! isn't known here).
+//! An OBJ, FBX or USD file is fetched the same way, read off the frame, and its pictures asked for
+//! as its loader asks ([`Parsed`]).
 
-use super::gltf;
+use super::parsed::{Late, Parsed};
+use super::{gltf, model_format_of};
 use crate::data_url::data_url;
 use latch_core::Ctx;
-use latch_core::net::{Fetched, Net, Picture, Request, Ticket};
+use latch_core::model_file::ModelFormat;
+use latch_core::net::{Fetched, Net, NoNet, Picture, Request, Ticket};
 use latch_core::shared::Shared;
 use latch_core::three::Three;
 use latch_value::number::{number_to_string, to_js_string};
@@ -48,6 +50,10 @@ enum Stage {
         have: HashMap<usize, Vec<u8>>,
         pictures: HashMap<usize, Option<Picture>>,
     },
+    /// Being read by three.js's own loader.
+    Parsing(Ticket),
+    /// Read by it; waiting for its pictures, if its loader does.
+    Parsed(Box<Parsed>),
     Failed(String),
 }
 
@@ -71,8 +77,8 @@ enum PicState {
 struct Job {
     node: String,
     token: u64,
-    /// The loader's format when it isn't glTF (`OBJ`, `FBX`, `USD`): its file fails once here.
-    other: Option<&'static str>,
+    /// The loader's format when it isn't glTF.
+    other: Option<ModelFormat>,
     /// The path buffers resolve against (`extractUrlBase(url)`).
     base: String,
     stage: Stage,
@@ -85,8 +91,12 @@ struct Settled {
     result: Result<Built, String>,
 }
 
-/// A model's parts: the file, its buffers, its pictures' bitmaps.
-type Built = (gltf::Doc, HashMap<usize, Vec<u8>>, HashMap<usize, Option<Picture>>);
+/// A model's parts.
+enum Built {
+    /// The file, its buffers, its pictures' bitmaps.
+    Gltf(Box<gltf::Doc>, HashMap<usize, Vec<u8>>, HashMap<usize, Option<Picture>>),
+    Parsed(Box<Parsed>),
+}
 
 /// FileLoader's `loading` (each URL being fetched: as asked for, as requested, its ticket) and
 /// the loads under way. Stop leaves both: three's table is module-level, and a superseded load
@@ -95,6 +105,8 @@ type Built = (gltf::Doc, HashMap<usize, Vec<u8>>, HashMap<usize, Option<Picture>
 pub struct Models {
     files: Vec<(String, String, Ticket)>,
     jobs: Vec<Job>,
+    /// Models in the store whose pictures are still loading.
+    late: Vec<Late>,
 }
 
 impl Shared for Models {}
@@ -173,13 +185,7 @@ impl Models {
     }
 
     /// A load of a URL: `loadGLTF(url)`.
-    fn start_url(
-        &mut self,
-        net: Option<&mut dyn Net>,
-        job: (&str, u64, Option<&'static str>),
-        url: &str,
-        base: String,
-    ) {
+    fn start_url(&mut self, net: Option<&mut dyn Net>, job: (&str, u64, Option<ModelFormat>), url: &str, base: String) {
         let (node, token, other) = job;
         let stage = if is_data(url) {
             match data_url(url) {
@@ -205,7 +211,7 @@ impl Models {
     }
 
     /// A load of a library file: its URL asked for first (`resolveFile`).
-    fn start_file(&mut self, net: Option<&mut dyn Net>, job: (&str, u64, Option<&'static str>), file: &str) {
+    fn start_file(&mut self, net: Option<&mut dyn Net>, job: (&str, u64, Option<ModelFormat>), file: &str) {
         let (node, token, other) = job;
         let stage = match net {
             Some(net) => Stage::Asset(net.asset_ask(file)),
@@ -305,15 +311,20 @@ impl Models {
             }
         }
         for job in &mut self.jobs {
+            if let Stage::Parsing(t) = job.stage
+                && let Some(end) = net.model_parsed(t)
+            {
+                job.stage = end.map_or_else(Stage::Failed, |file| Stage::Parsed(Box::new(Parsed::ask(file, net))));
+            }
             ready(&mut job.stage);
         }
     }
 
     /// The file arrived: read, and its buffers asked for.
     fn read(&mut self, i: usize, file: Result<Vec<u8>, String>, net: &mut dyn Net) {
-        if let Some(name) = self.jobs[i].other {
-            let m = file.map_or_else(|m| m, |_| format!("3D Model: {name} files aren't loaded natively yet"));
-            self.jobs[i].stage = Stage::Failed(m);
+        if let Some(format) = self.jobs[i].other {
+            let parse = |bytes| Stage::Parsing(net.model_parse(format, bytes, &self.jobs[i].base));
+            self.jobs[i].stage = file.map_or_else(Stage::Failed, parse);
             return;
         }
         let read = file.and_then(|bytes| {
@@ -398,17 +409,24 @@ impl Models {
     }
 
     /// The loads that have ended, out of the table.
-    fn take_settled(&mut self) -> Vec<Settled> {
+    fn take_settled(&mut self, mut net: Option<&mut dyn Net>) -> Vec<Settled> {
         let mut out = Vec::new();
         let mut kept = Vec::new();
-        for job in self.jobs.drain(..) {
-            match job.stage {
-                Stage::Ready { doc, have, pictures } => {
-                    out.push(Settled { node: job.node, token: job.token, result: Ok((doc, have, pictures)) })
+        for mut job in self.jobs.drain(..) {
+            let here = match (&mut job.stage, net.as_deref_mut()) {
+                (Stage::Parsed(parsed), Some(net)) => parsed.ready(net),
+                _ => true,
+            };
+            let result = match job.stage {
+                Stage::Ready { doc, have, pictures } => Ok(Built::Gltf(Box::new(doc), have, pictures)),
+                Stage::Parsed(parsed) if here => Ok(Built::Parsed(parsed)),
+                Stage::Failed(m) => Err(m),
+                stage => {
+                    kept.push(Job { stage, ..job });
+                    continue;
                 }
-                Stage::Failed(m) => out.push(Settled { node: job.node, token: job.token, result: Err(m) }),
-                stage => kept.push(Job { stage, ..job }),
-            }
+            };
+            out.push(Settled { node: job.node, token: job.token, result });
         }
         self.jobs = kept;
         out
@@ -418,21 +436,37 @@ impl Models {
 /// The loads under way moved on, and those that ended handed to their nodes: built if the node
 /// still wants that load (`gltfLoadState.get(nodeId) === token`), else let go of.
 pub(super) fn pump(ctx: &mut Ctx<'_>) {
-    let settled = {
-        let (models, net, _) = ctx.shared_net::<Models>();
-        if let Some(net) = net {
+    let (mut settled, mut late) = {
+        let (models, mut net, _) = ctx.shared_net::<Models>();
+        if let Some(net) = net.as_deref_mut() {
             models.pump(net);
         }
-        models.take_settled()
+        (models.take_settled(net), std::mem::take(&mut models.late))
     };
-    if settled.is_empty() {
+    if settled.is_empty() && late.is_empty() {
         return;
     }
-    let three = ctx.shared::<Three>();
-    for s in settled {
-        let Some(load) = three.model_loads.get(&s.node).filter(|l| l.token == s.token) else { continue };
+    let (three, net, _) = ctx.shared_net::<Three>();
+    let mut no_net = NoNet;
+    let net = net.unwrap_or(&mut no_net);
+    late.retain_mut(|l| l.pump(three, net));
+    for s in settled.drain(..) {
+        let Some(load) = three.model_loads.get(&s.node).filter(|l| l.token == s.token) else {
+            if let Ok(Built::Parsed(parsed)) = s.result {
+                parsed.drop_pictures(net);
+            }
+            continue;
+        };
         let key = load.key.clone();
-        match s.result.and_then(|(doc, have, pictures)| gltf::build(three, &doc, &have, &pictures)) {
+        let built = s.result.and_then(|built| match built {
+            Built::Gltf(doc, have, pictures) => gltf::build(three, &doc, &have, &pictures),
+            Built::Parsed(parsed) => {
+                let (root, more) = parsed.build(three, net)?;
+                late.extend(more);
+                Ok(root)
+            }
+        });
+        match built {
             Ok(root) => {
                 three.models.insert(s.node.clone(), (root, key));
                 three.node_objects.insert(s.node, root);
@@ -444,27 +478,36 @@ pub(super) fn pump(ctx: &mut Ctx<'_>) {
             }
         }
     }
+    ctx.shared::<Models>().late = late;
 }
 
 /// `loadModel(href, f)` of a URL, or else of a library file: glTF, OBJ, FBX, and USD for anything
-/// else. `of_file` and `of_url`: the format each is taken as.
+/// else. `chosen` is the Format control's value, `of_url` the format a URL is taken as.
 pub(super) fn start(
     ctx: &mut Ctx<'_>,
     token: u64,
     url: Option<&Value>,
     file: Option<&str>,
-    of_file: &str,
+    chosen: &str,
     of_url: &str,
 ) {
     let node = ctx.node_id.to_owned();
-    let other = match if file.is_some() { of_file } else { of_url } {
-        "gltf" => None,
-        "obj" => Some("OBJ"),
-        "fbx" => Some("FBX"),
-        _ => Some("USD"),
-    };
     let url_text = url.map(to_js_string).unwrap_or_default();
-    let (models, net, _) = ctx.shared_net::<Models>();
+    let (models, mut net, _) = ctx.shared_net::<Models>();
+    // A library file's format, chosen or by its name (`modelFormatOf(name) || 'gltf'`).
+    let named = match (file, net.as_deref_mut()) {
+        (Some(f), Some(net)) if chosen == "auto" => {
+            net.asset_name(f).and_then(|name| model_format_of(&name)).unwrap_or("gltf")
+        }
+        (Some(_), _) => chosen,
+        (None, _) => of_url,
+    };
+    let other = match named {
+        "gltf" => None,
+        "obj" => Some(ModelFormat::Obj),
+        "fbx" => Some(ModelFormat::Fbx),
+        _ => Some(ModelFormat::Usd),
+    };
     let job = (node.as_str(), token, other);
     match file {
         Some(f) => models.start_file(net, job, f),
@@ -473,7 +516,7 @@ pub(super) fn start(
         // only a string or an array has the `lastIndexOf` for (an array's finds an element `'/'`).
         None => match url {
             Some(Value::Str(s)) => models.start_url(net, job, s, gltf::extract_url_base(s)),
-            Some(_) if other == Some("OBJ") => models.start_url(net, job, &url_text, String::new()),
+            Some(_) if other == Some(ModelFormat::Obj) => models.start_url(net, job, &url_text, String::new()),
             Some(Value::Array(xs)) => {
                 let base = match xs.iter().rposition(|x| matches!(x, Value::Str(s) if s == "/")) {
                     None => "./".to_owned(),

@@ -144,8 +144,8 @@ impl Host {
                 None => {
                     s.has_background = false;
                     // Environment 3D's, or a picture drawn over the whole view (a script's canvas).
-                    let backdrop = |s: &mut Self| s.texture_as(three, id_of(v)?, true);
-                    if let Some(t) = self.pmrem(three, v).or_else(|| backdrop(self)) {
+                    let picture = |s: &mut Self| s.texture(three, id_of(v)?);
+                    if let Some(t) = self.pmrem(three, v).or_else(|| picture(self)) {
                         background = t;
                     }
                 }

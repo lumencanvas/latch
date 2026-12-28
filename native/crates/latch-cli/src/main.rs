@@ -675,6 +675,7 @@ fn prepare(
             .with_gfx(gfx)
             .with_windows(windows)
             .with_chat(Some(std::sync::Arc::new(latch_code::ai_endpoint::QuickJsChat)))
+            .with_models(Some(std::sync::Arc::new(latch_code::model_files::QuickJsModels)))
             .with_mediapipe(Box::new(latch_host_mediapipe::MediaPipe::new()))
             // No editor to load a model from: each loads when a node needs it.
             .with_ai(Box::new(latch_host_ai::AiService::new(true)))

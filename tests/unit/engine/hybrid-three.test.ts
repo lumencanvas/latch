@@ -95,6 +95,22 @@ describe.skipIf(!coreBuilt)('3D across the two languages', () => {
     expect(engine.getOutputValue('p', 'name')).toBe('changed')
   })
 
+  it("plays a USD stage's clip on its joint, not on the prim of the same name before it", async () => {
+    const [stage, prim, joint] = [new THREE.Group(), new THREE.Object3D(), new THREE.Bone()]
+    prim.name = joint.name = 'Knee'
+    stage.add(prim, joint)
+    // As three.js's USDLoader leaves a stage of one skeleton.
+    Object.assign(stage, { skeleton: new THREE.Skeleton([joint]) })
+    stage.animations = [new THREE.AnimationClip('Bend', 1, [new THREE.VectorKeyframeTrack('Knee.position', [0, 1], [0, 1, 0, 0, 2, 0])])]
+    engine.registerExecutor('custom:make', () => new Map([['object', stage]]))
+    engine.updateGraph([node('m', 'custom:make'), node('c', 'clip-player'), node('v', 'custom:see')], [edge('m', 'object', 'c', 'object'), edge('c', 'object', 'v', 'it')])
+    engine.start()
+    await frames(3)
+    expect(engine.usingCore).toBe(true)
+    expect(joint.position.y).toBeGreaterThanOrEqual(1)
+    expect(prim.position.y).toBe(0)
+  })
+
   it('puts a Rust Box and a TypeScript Sphere in one scene, whichever language the scene is in', async () => {
     for (const types of [['sphere-3d'], ['sphere-3d', 'scene-3d'], ['scene-3d']]) {
       typeScript(...types)

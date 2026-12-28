@@ -56,6 +56,13 @@ pub(super) fn build_geometry(item: &Item) -> Result<*mut t3_geometry, String> {
                 segs(item, "heightSegments", 1.0, 1.0),
                 param(item, "openEnded", 0.0) != 0.0,
             ),
+            "CapsuleGeometry" => t3_capsule_geometry_new(
+                p("radius", 1.0),
+                p("height", 1.0),
+                segs(item, "capSegments", 4.0, 1.0),
+                segs(item, "radialSegments", 8.0, 3.0),
+                segs(item, "heightSegments", 1.0, 1.0),
+            ),
             "TorusGeometry" if full("thetaStart", "thetaLength", TAU) => t3_torus_geometry_new(
                 p("radius", 1.0),
                 p("tube", 0.4),
@@ -192,8 +199,9 @@ pub(super) fn buffer_geometry(item: &Item) -> Option<*mut t3_geometry> {
         ] {
             let data = match name {
                 "position" => Some(position.clone()),
-                // (none: WebGL reads zeros for a map's, and three.c draws nothing without)
+                // (none: WebGL reads zeros, and three.c draws nothing without)
                 "uv" => Some(kept(name).or_else(|| described(name)).unwrap_or_else(|| vec![0.0; positions * 2])),
+                "normal" => Some(kept(name).or_else(|| described(name)).unwrap_or_else(|| vec![0.0; positions * 3])),
                 _ => kept(name).or_else(|| described(name)),
             };
             let Some(data) = data else { continue };

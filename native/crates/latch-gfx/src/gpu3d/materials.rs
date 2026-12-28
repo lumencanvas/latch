@@ -1,25 +1,36 @@
 //! Materials, and what LATCH's extensions read of theirs.
 
-use super::mtoon::Toon;
+use super::mtoon::{IDENTITY, Toon, uv_transform};
 use super::values::{comps, f, flag, num, rgb};
-use super::{Host, MAP_SLOTS, Mat};
+use super::{Host, Look, MAP_SLOTS, Mat};
 use latch_core::three::{Item, Three, id_of};
 use latch_three::sys::*;
 use latch_value::Value;
 use std::collections::HashMap;
 use std::ffi::c_void;
 
-/// A Heightfield 3D material's values for the `heightfield` and `heightwire` extensions.
+/// The materials three.js shades flat where a mesh has no normals.
+const LIT: [&str; 4] = ["MeshLambertMaterial", "MeshPhongMaterial", "MeshStandardMaterial", "MeshPhysicalMaterial"];
+
+/// A geometry given its arrays, with no normals among them.
+fn without_normals(g: &Item) -> bool {
+    let has = |of: &str| matches!(g.get(of), Value::Object(m) if m.get("normal").is_some_and(Value::truthy));
+    g.kind == "BufferGeometry" && !has("attributes") && !has("buffers")
+}
+
+/// A height or bump map and its scales, for the `heightfield`, `heightwire` and `bump` extensions.
 pub(super) struct Height {
     pub(super) map: *mut t3_texture,
+    /// The map's transform, which `bump` reads it through.
+    pub(super) at: [f32; 9],
     pub(super) displacement: f32,
     pub(super) bump: f32,
 }
 
-/// Heightfield materials by their address: what the extensions' hook fills.
+/// Materials with one, by their address: what the extensions' hook fills.
 pub(super) type Heights = HashMap<usize, Height>;
 
-/// The heightfield extensions' hook: the material's height map and scales.
+/// Those extensions' hook. (A name one hasn't got sets nothing.)
 ///
 /// # Safety
 /// `user` is the host's `Heights`, alive while its renderer draws.
@@ -29,6 +40,7 @@ pub(super) unsafe extern "C" fn fill_height(c: *mut t3_extension_ctx, user: *mut
         let heights = &*(user as *const Heights);
         let Some(h) = heights.get(&(t3_extension_material(c) as usize)) else { return };
         t3_extension_set_texture(c, c"heightMap".as_ptr(), h.map);
+        t3_extension_set_uniform(c, c"heightTransform".as_ptr(), h.at.as_ptr(), 9);
         t3_extension_set_uniform(c, c"displacementScale".as_ptr(), &h.displacement, 1);
         t3_extension_set_uniform(c, c"bumpScale".as_ptr(), &h.bump, 1);
     }
@@ -96,6 +108,8 @@ pub(super) unsafe fn write_material(item: &Item, m: &mut t3_material) -> Vec<i64
         m.clearcoat_normal_scale = t3_vec2 { x: ns[0] as f32, y: ns[1] as f32 };
     }
     m.transparent = flag(g("transparent"), false);
+    // (three.js's shader materials, which LATCH's extensions stand for, draw both sides at once)
+    m.force_single_pass = flag(g("forceSinglePass"), item.kind == "MToonMaterial" || item.kind == "ShaderMaterial");
     m.wireframe = flag(g("wireframe"), false);
     m.flat_shading = flag(g("flatShading"), false);
     m.depth_test = flag(g("depthTest"), true);
@@ -140,20 +154,27 @@ pub(super) unsafe fn write_material(item: &Item, m: &mut t3_material) -> Vec<i64
 impl Host {
     /// Item `id`'s material, its fields written; `None` for a kind three.c has no programs for.
     pub(super) fn material(&mut self, three: &Three, id: u32) -> Option<*mut t3_material> {
+        self.material_as(three, id, Look::Own)
+    }
+
+    fn material_as(&mut self, three: &Three, id: u32, look: Look) -> Option<*mut t3_material> {
         let item = three.get(id)?;
+        let mine = (id, look);
         let kind = item.kind.as_str();
-        if self.materials.get(&id).is_some_and(|m| m.kind != kind)
-            && let Some(m) = self.materials.remove(&id)
+        if self.materials.get(&mine).is_some_and(|m| m.kind != kind)
+            && let Some(m) = self.materials.remove(&mine)
         {
             self.heights.remove(&(m.ptr as usize));
             self.toons.remove(&(m.ptr as usize));
             // Safety: our hold, given up once.
             unsafe { t3_release(m.ptr as *mut c_void) };
         }
-        if !self.materials.contains_key(&id) {
+        if !self.materials.contains_key(&mine) {
             // Safety: three.c constructors.
             let ptr = unsafe {
                 match kind {
+                    _ if look == Look::Lines => t3_line_basic_material_new(0xffffff),
+                    _ if look == Look::Points => t3_points_material_new(0xffffff),
                     "MeshBasicMaterial" => t3_mesh_basic_material_new(0xffffff),
                     "MeshLambertMaterial" => t3_mesh_lambert_material_new(0xffffff),
                     "MeshPhongMaterial" => t3_mesh_phong_material_new(0xffffff),
@@ -172,13 +193,18 @@ impl Host {
                     }
                 }
             };
-            self.materials.insert(id, Mat { kind: kind.to_owned(), ptr, key: Vec::new() });
+            self.materials.insert(mine, Mat { kind: kind.to_owned(), ptr, key: Vec::new() });
         }
-        let ptr = self.materials[&id].ptr;
+        let ptr = self.materials[&mine].ptr;
         let toon = kind == "MToonMaterial";
+        let thin = matches!(look, Look::Lines | Look::Points);
         // Safety: a live material of ours.
         let key = unsafe {
-            let key = write_material(item, &mut *ptr);
+            let mut key = write_material(item, &mut *ptr);
+            if look == Look::Flat {
+                (*ptr).flat_shading = true;
+                key.push(1);
+            }
             if toon {
                 // (three-vrm's `ignoreVertexColor`)
                 (*ptr).vertex_colors = false;
@@ -190,13 +216,22 @@ impl Host {
             self.toons.insert(ptr as usize, values);
         }
         // The material's extension: Instances 3D's glow taking each copy's colour (the app's
-        // `onBeforeCompile`), or Heightfield 3D's displacement and bump maps (one texture, which
-        // three.c's material hasn't: r187's code for them as an extension).
+        // `onBeforeCompile`); Heightfield 3D's displacement and bump maps (one texture), or a bump map
+        // alone, neither of which three.c's material has.
         let height = id_of(item.get("displacementMap")).and_then(|t| self.texture(three, t));
         let bump = item.get("bumpMap");
-        if bump.truthy() && (height.is_none() || id_of(bump) != id_of(item.get("displacementMap"))) {
+        if height.is_some() && bump.truthy() && id_of(bump) != id_of(item.get("displacementMap")) {
             self.say("a bump map other than a displacement map's texture isn't drawn natively yet".into());
         }
+        // (WebGL takes a normal map over a bump map, and no bumps on an unlit surface)
+        let bumps = height.is_none()
+            && kind.starts_with("Mesh")
+            && !thin
+            && kind != "MeshBasicMaterial"
+            && !item.get("normalMap").truthy()
+            && !flag(item.get("wireframe"), false);
+        let bumped =
+            id_of(bump).filter(|_| bumps).and_then(|t| Some((self.texture(three, t)?, uv_transform(three.get(t)?))));
         let extension = if kind == "PointsMaterial" {
             Some(c"points")
         } else if toon {
@@ -206,14 +241,16 @@ impl Host {
         } else if height.is_some() {
             // Safety: a live material of ours.
             Some(if unsafe { (*ptr).wireframe } { c"heightwire" } else { c"heightfield" })
+        } else if bumped.is_some() {
+            Some(c"bump")
         } else {
             None
         };
-        match height {
-            Some(map) => {
+        match height.map(|map| (map, IDENTITY)).or(bumped) {
+            Some((map, at)) => {
                 let bump = if bump.truthy() { f(item.get("bumpScale"), 1.0) } else { 0.0 };
                 let displacement = f(item.get("displacementScale"), 1.0);
-                self.heights.insert(ptr as usize, Height { map, displacement, bump });
+                self.heights.insert(ptr as usize, Height { map, at, displacement, bump });
             }
             None => {
                 self.heights.remove(&(ptr as usize));
@@ -232,8 +269,8 @@ impl Host {
         let mut key = key;
         for (k, slot) in MAP_SLOTS {
             // (a toon material's maps are its extension's)
-            let t = id_of(item.get(k)).filter(|_| !toon).and_then(|t| self.texture(three, t));
-            if let Some(t) = id_of(item.get(k)).filter(|_| !toon).and_then(|t| three.get(t)) {
+            let t = id_of(item.get(k)).filter(|_| !toon && !thin).and_then(|t| self.texture(three, t));
+            if let Some(t) = id_of(item.get(k)).filter(|_| !toon && !thin).and_then(|t| three.get(t)) {
                 self.check_turn(t);
             }
             key.push(i64::from(t.is_some()));
@@ -279,7 +316,7 @@ impl Host {
         if num(item.get("dispersion"), 0.0) > 0.0 {
             self.say("a material's dispersion isn't drawn natively yet".into());
         }
-        let m = self.materials.get_mut(&id).expect("made above");
+        let m = self.materials.get_mut(&mine).expect("made above");
         if m.key != key {
             // three.js's `needsUpdate`: the program's choices changed.
             // Safety: as above.
@@ -289,12 +326,35 @@ impl Host {
         Some(ptr)
     }
 
+    /// Material `id` as `item`, which draws it, needs it.
+    pub(super) fn material_on(&mut self, three: &Three, item: &Item, id: u32) -> Option<*mut t3_material> {
+        let material = three.get(id)?;
+        let look = match item.kind.as_str() {
+            _ if !material.kind.starts_with("Mesh") => Look::Own,
+            "Line" | "LineSegments" | "LineLoop" => Look::Lines,
+            "Points" => Look::Points,
+            _ if id_of(item.get("geometry")).and_then(|g| three.get(g)).is_some_and(without_normals)
+                && LIT.contains(&material.kind.as_str())
+                && !flag(material.get("wireframe"), false) =>
+            {
+                Look::Flat
+            }
+            _ => Look::Own,
+        };
+        if matches!(look, Look::Lines | Look::Points) && LIT.contains(&material.kind.as_str()) {
+            self.say(format!("{} with a {} aren't lit natively", item.kind, material.kind));
+        }
+        self.material_as(three, id, look)
+    }
+
     /// A mesh's several materials, each drawing the groups of its geometry that name it.
     pub(super) fn write_materials(&mut self, three: &Three, item: &Item, m: &mut t3_mesh) {
         let Value::Array(materials) = item.get("material") else { return };
         // (one that can't be drawn, said by `material`, keeps its place: the groups count by it)
-        let materials: Vec<*mut t3_material> =
-            materials.iter().map(|v| id_of(v).and_then(|id| self.material(three, id)).unwrap_or(self.unseen)).collect();
+        let materials: Vec<*mut t3_material> = materials
+            .iter()
+            .map(|v| id_of(v).and_then(|id| self.material_on(three, item, id)).unwrap_or(self.unseen))
+            .collect();
         // Safety: a live mesh and its own list; live materials of ours, which it holds from here.
         unsafe {
             if std::slice::from_raw_parts(m.materials, m.material_count as usize) != materials {

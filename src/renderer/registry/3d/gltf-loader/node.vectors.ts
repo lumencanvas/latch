@@ -2,6 +2,8 @@
 import { defineVectors, type Step } from '../../../../../tests/helpers/vectorScenarios'
 import { png } from '../../../../../tests/helpers/png'
 import { packedGltf } from '../../../../../tests/helpers/packedGltf'
+import { asciiFbx, binaryFbx } from '../../../../../tests/helpers/fbx'
+import { fbx, OBJ, usda, usdz } from '../../../../../tests/helpers/modelFiles'
 
 /**
  * A glTF's binary data, written as it's laid out: each part at the next multiple of 4 (a glTF
@@ -614,6 +616,41 @@ export default defineVectors({
       // A format chosen: the same URL as another format is another load.
       { t: 1.8, inputs: {}, controls: { url: 'https://models.test/b.gltf', format: 'gltf' } },
       { t: 1.9, inputs: {}, controls: { url: 'https://models.test/b.gltf', format: 'auto' } },
+    ],
+    // An OBJ; one that isn't there; one asked for as another format.
+    [
+      ...load(1, 'https://models.test/kit.obj', 0, { body: OBJ }),
+      ...load(1.5, 'https://models.test/none.obj', 1, { status: 404, body: '' }),
+      ...load(2, 'https://models.test/kit.txt', 2, { body: OBJ }, { format: 'obj' }),
+    ],
+    // An FBX as text: there before its pictures, which land after (one of them in the file), and
+    // one fails; swapped for another while it's still loading its own; then a file that isn't one.
+    [
+      ...load(1, 'https://models.test/art/kit.fbx', 0, { body: asciiFbx(fbx()) }),
+      { t: 1.2, inputs: {}, controls: { url: 'https://models.test/art/kit.fbx' }, net: [{ imageLoad: 1, size: [2, 2] }] },
+      { t: 1.3, inputs: {}, controls: { url: 'https://models.test/art/kit.fbx' }, net: [{ imageFail: 2 }, { imageLoad: 3, size: [2, 2] }] },
+      { t: 1.4, inputs: {}, controls: { url: 'https://models.test/art/kit.fbx' } },
+      ...load(2, 'https://models.test/not.fbx', 1, { body: 'Kaydara? no' }),
+      ...load(2.5, 'https://models.test/old.fbx', 2, { body: '; FBX 6.1.0 project file\nFBXHeaderExtension:  {\n\tFBXVersion: 6100\n}\n' }),
+    ],
+    // The same as a binary file, its arrays compressed; its node stopped before the pictures land.
+    [
+      ...load(1, 'https://models.test/kit.fbx', 0, { bytes: [...binaryFbx(fbx())] }),
+      { t: 1.2, inputs: {}, controls: { url: 'https://models.test/kit.fbx' }, net: [{ imageLoad: 2, size: [4, 4] }] },
+      { t: 1.3, inputs: {}, controls: { url: '' } },
+      { t: 1.4, inputs: {}, controls: { url: '' }, net: [{ imageLoad: 1, size: [2, 2] }, { imageLoad: 3, size: [2, 2] }] },
+    ],
+    // A USD stage waits for its pictures: one lands, one doesn't. The same in a package, its
+    // picture inside. Then a package whose first file isn't a stage.
+    [
+      ...load(1, 'https://models.test/set/stage.usda', 0, { body: usda({ paint: './art/paint.png', missing: 'art/bumps.png' }) }),
+      { t: 1.2, inputs: {}, controls: { url: 'https://models.test/set/stage.usda' }, net: [{ imageLoad: 1, size: [2, 2] }] },
+      { t: 1.3, inputs: {}, controls: { url: 'https://models.test/set/stage.usda' }, net: [{ imageFail: 2 }] },
+      { t: 1.4, inputs: {}, controls: { url: 'https://models.test/set/stage.usda' } },
+      ...load(2, 'https://models.test/stage.usdz', 1, { bytes: [...usdz()] }),
+      { t: 2.2, inputs: {}, controls: { url: 'https://models.test/stage.usdz' }, net: [{ imageFail: 4 }, { imageLoad: 3, size: [2, 2] }] },
+      { t: 2.3, inputs: {}, controls: { url: 'https://models.test/stage.usdz' } },
+      ...load(2.5, 'https://models.test/empty.usdz', 2, { bytes: [0x50, 0x4b, 5, 6, ...new Array<number>(18).fill(0)] }),
     ],
   ],
 })

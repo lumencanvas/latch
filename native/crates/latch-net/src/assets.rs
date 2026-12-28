@@ -28,21 +28,33 @@ use std::path::{Path, PathBuf};
 /// What a refused URL fails with, as a fetch the browser couldn't make does.
 pub const FAILED: &str = "Failed to fetch";
 
-/// The `blob:` URLs handed out, each a file and its type: shared, so that a renderer's own loads
-/// on its threads (an HDRI) read them as the host's fetches do.
+/// What a `blob:` URL reads: a file where it is, or bytes the host holds (a picture inside a model).
+#[derive(Clone)]
+enum Held {
+    File(PathBuf),
+    Bytes(std::sync::Arc<latch_value::Blob>),
+}
+
+/// The `blob:` URLs handed out, each what it reads and its type: shared, so that a renderer's own
+/// loads on its threads (an HDRI) read them as the host's fetches do.
 #[derive(Default, Clone)]
-pub struct Blobs(std::sync::Arc<std::sync::Mutex<HashMap<String, (PathBuf, String)>>>);
+pub struct Blobs(std::sync::Arc<std::sync::Mutex<HashMap<String, (Held, String)>>>);
 
 impl Blobs {
-    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, (PathBuf, String)>> {
+    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, (Held, String)>> {
         self.0.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     /// The file behind a `blob:` URL handed out, read (`Err`, as the browser's fetch fails: one
     /// not handed out, revoked, or unreadable).
     pub fn read(&self, url: &str) -> Result<Vec<u8>, String> {
-        let path = self.lock().get(url).map(|(path, _)| path.clone());
-        path.and_then(|p| std::fs::read(p).ok()).ok_or_else(|| FAILED.to_owned())
+        let held = self.lock().get(url).map(|(held, _)| held.clone());
+        match held {
+            Some(Held::File(path)) => std::fs::read(path).ok(),
+            Some(Held::Bytes(blob)) => Some(blob.bytes.clone()),
+            None => None,
+        }
+        .ok_or_else(|| FAILED.to_owned())
     }
 }
 
@@ -54,8 +66,9 @@ pub struct Assets {
     files: Blobs,
     /// Each id found, and its URL.
     urls: HashMap<String, String>,
-    /// How many picked files' URLs were handed out.
+    /// How many picked files' URLs were handed out, and how many of bytes.
     picked: u64,
+    made: u64,
 }
 
 impl Assets {
@@ -72,7 +85,7 @@ impl Assets {
         let sample = || latch_core::net::sample_file(id).map(|f| format!("/samples/{f}"));
         let Some(path) = self.dir.as_deref().and_then(|d| find(d, id)) else { return sample() };
         let url = format!("blob:latch-assets/{}", self.urls.len() + 1);
-        self.files.lock().insert(url.clone(), (path, String::new()));
+        self.files.lock().insert(url.clone(), (Held::File(path), String::new()));
         self.urls.insert(id.to_owned(), url.clone());
         Some(url)
     }
@@ -126,13 +139,22 @@ impl Assets {
     pub fn hand_out(&mut self, path: &Path, mime: &str) -> String {
         self.picked += 1;
         let url = format!("blob:latch-files/{}", self.picked);
-        self.files.lock().insert(url.clone(), (path.to_owned(), mime.to_owned()));
+        self.files.lock().insert(url.clone(), (Held::File(path.to_owned()), mime.to_owned()));
         url
     }
 
-    /// `URL.revokeObjectURL(url)` of a picked file's URL: a fetch of it fails from now on.
+    /// `URL.createObjectURL(blob)` of bytes: a `blob:` URL reading them, until revoked.
+    pub fn hold(&mut self, blob: &std::sync::Arc<latch_value::Blob>) -> String {
+        self.made += 1;
+        let url = format!("blob:latch-made/{}", self.made);
+        self.files.lock().insert(url.clone(), (Held::Bytes(blob.clone()), blob.mime.clone()));
+        url
+    }
+
+    /// `URL.revokeObjectURL(url)` of a picked file's URL, or of bytes': a fetch of it fails from now
+    /// on.
     pub fn revoke(&mut self, url: &str) {
-        if url.starts_with("blob:latch-files/") {
+        if url.starts_with("blob:latch-files/") || url.starts_with("blob:latch-made/") {
             self.files.lock().remove(url);
         }
     }

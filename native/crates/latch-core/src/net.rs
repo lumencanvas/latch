@@ -18,6 +18,7 @@ use std::sync::Arc;
 use latch_value::{Map, Value};
 
 use crate::canvas::CanvasId;
+use crate::model_file::{ModelFile, ModelFormat};
 use crate::shared::Shared;
 
 /// The audio a file decodes to (`decodeAudioData`'s `AudioBuffer`): one array a channel, at
@@ -240,7 +241,8 @@ pub trait Net: Send {
     fn object_url(&mut self, _blob: &Value) -> String {
         String::new()
     }
-    /// `URL.revokeObjectURL(url)` of a picked file's URL ([`PickedFile::url`]).
+    /// `URL.revokeObjectURL(url)` of a picked file's URL ([`PickedFile::url`]), or of
+    /// [`Net::object_url`]'s.
     fn object_url_revoke(&mut self, _url: &str) {}
 
     // ── FFmpeg (services/media/ffmpeg.ts: ffmpeg.wasm in a page, the bundled ffmpeg natively) ───
@@ -1246,6 +1248,22 @@ pub trait Net: Send {
     }
     /// Load `ticket` no longer wanted (its node stopped): whatever it ends with is dropped.
     fn image_cancel(&mut self, _ticket: Ticket) {}
+
+    // ── Model files (OBJ, FBX, USD) ──────────────────────────────────────────────────────────
+
+    /// A model file for three.js's own loader to read, where the host has no page
+    /// ([`crate::model_file`]): a ticket for it.
+    fn model_parse(&mut self, _format: ModelFormat, _file: Vec<u8>, _path: &str) -> Ticket {
+        0
+    }
+    /// Read `ticket`'s end once it has one, told once.
+    fn model_parsed(&mut self, _ticket: Ticket) -> Option<Result<ModelFile, String>> {
+        Some(Err("this player can't read OBJ, FBX and USD models".into()))
+    }
+    /// The name of the library's file `id`, which says its format (`None`: not known here).
+    fn asset_name(&mut self, _id: &str) -> Option<String> {
+        None
+    }
 
     /// `createImageBitmap(blob)` of a picture's bytes (`kind` the blob's type), as three's glTF
     /// loader decodes a model's textures: a decode started, ended between frames. A host that

@@ -18,6 +18,7 @@ mod graph;
 pub mod host;
 pub mod inbox;
 pub mod input;
+pub mod model_file;
 pub mod net;
 pub mod path2d;
 pub mod random;

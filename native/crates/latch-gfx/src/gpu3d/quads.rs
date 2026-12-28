@@ -2,7 +2,7 @@
 
 use super::geometry::arrays_geometry;
 use super::values::{flag, floats, num};
-use super::{Geo, Host, Made, Mat};
+use super::{Geo, Host, Look, Made, Mat};
 use latch_core::three::{Item, Three};
 use latch_three::sys::*;
 use latch_value::Value;
@@ -134,22 +134,23 @@ impl Host {
             }
         };
         let Some(m) = three.get(mid) else { return Made::Plain };
-        if self.materials.get(&mid).is_some_and(|k| k.kind != m.kind)
-            && let Some(k) = self.materials.remove(&mid)
+        if self.materials.get(&(mid, Look::Own)).is_some_and(|k| k.kind != m.kind)
+            && let Some(k) = self.materials.remove(&(mid, Look::Own))
         {
             // Safety: our hold, given up once.
             unsafe { t3_release(k.ptr as *mut c_void) };
         }
-        let material = match self.materials.get(&mid) {
+        let material = match self.materials.get(&(mid, Look::Own)) {
             Some(k) => k.ptr,
             None => {
                 // Safety: a three.c constructor; the extension the renderer has a hook for.
                 let ptr = unsafe {
                     let ptr = t3_mesh_basic_material_new(0xffffff);
+                    (*ptr).force_single_pass = true;
                     t3_material_set_extension(ptr, c"quarks".as_ptr());
                     ptr
                 };
-                self.materials.insert(mid, Mat { kind: m.kind.clone(), ptr, key: Vec::new() });
+                self.materials.insert((mid, Look::Own), Mat { kind: m.kind.clone(), ptr, key: Vec::new() });
                 ptr
             }
         };

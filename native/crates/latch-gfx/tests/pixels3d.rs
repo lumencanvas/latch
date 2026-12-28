@@ -20,6 +20,7 @@
 #![cfg(feature = "gpu")]
 
 use latch_core::gfx::{Gfx, PostEffects, ThreeDraw};
+use latch_core::net::Picture;
 use latch_core::three::describe::Ids;
 use latch_core::three::environment::EnvSettings;
 use latch_core::three::{AIM, Three, handle};
@@ -108,6 +109,15 @@ const CASES: &[(&str, Held)] = &[
     ("glass", Held { past1: 28.5, past8: 13.5 }),
     // Its lights, each aimed along its own -Z by a target that is its child, one under a turned node: outlines alone.
     ("gltfLights", Held { past1: 7.0, past8: 6.5 }),
+    // Models from three.js's OBJ, FBX and USD loaders: outlines and lines; on the FBX's bumpy side, most pixels two
+    // levels off (a bump map's slopes are differences between neighbouring pixels); on the stage, a translucent strip
+    // brighter (N9 §2).
+    ("objModel", Held { past1: 7.5, past8: 7.5 }),
+    ("fbxModel", Held { past1: 95.0, past8: 7.0 }),
+    ("usdModel", Held { past1: 21.0, past8: 7.5 }),
+    // Transparent double-sided materials in two passes and in one, a normal map seen from behind, and a bump map:
+    // outlines, and the faces' edges where they cross.
+    ("twoSided", Held { past1: 35.0, past8: 17.0 }),
     ("clear", Held { past1: 120.0, past8: 100.0 }),
 ];
 
@@ -170,7 +180,10 @@ fn render_3d_matches_the_app() {
             // And as a glTF's decoded bitmap (`bitmap#1`): rows top first.
             let row = w as usize * 4;
             let top: Vec<u8> = rgba.chunks(row).rev().flatten().copied().collect();
-            latch_core::gfx::Gfx::bitmap_pixels(&mut r, 1, w, h, top);
+            Gfx::bitmap_pixels(&mut r, 1, w, h, top.clone());
+            // And as an `<img>` (`image#1`).
+            Gfx::picture_pixels(&mut r, 1, w, h, top);
+            Gfx::picture_shown(&mut r, &Picture { n: 1, width: w, height: h });
         }
         let mut three = Three::default();
         let mut ids = Ids::default();

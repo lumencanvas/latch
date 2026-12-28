@@ -501,6 +501,10 @@ impl Three {
         if props.contains_key(AIM) {
             props.insert(AIM.into(), Value::Null);
         }
+        // A USD stage's root's, which `Object3D.copy` doesn't know of.
+        if kind != "SkinnedMesh" {
+            props.shift_remove("skeleton");
+        }
         let mut made = Item { kind, props, parent: None, children: Vec::new() };
         // `this.quaternion.copy(source.quaternion)`, whose `onChange` sets the Euler from it.
         if made.is_object() && made.props.contains_key("quaternion") {
@@ -930,18 +934,8 @@ pub fn f32_numbers(a: &[f32]) -> Value {
 /// `numbers(a)` for a `Uint32Array` (a geometry's index): written out up to 48, else its length
 /// and an FNV-1a hash of its bytes.
 pub fn u32_numbers(a: &[u32]) -> Value {
-    if a.len() <= 48 {
-        return Value::array(a.iter().map(|x| Value::Num(f64::from(*x))).collect());
-    }
-    let mut h: u32 = 0x811c_9dc5;
-    for b in a.iter().flat_map(|x| x.to_le_bytes()) {
-        h ^= u32::from(b);
-        h = h.wrapping_mul(0x0100_0193);
-    }
-    let mut m = Map::new();
-    m.insert("length".into(), Value::Num(a.len() as f64));
-    m.insert("hash".into(), Value::Str(format!("{h:08x}")));
-    Value::object(m)
+    let bytes: Vec<u8> = a.iter().flat_map(|x| x.to_le_bytes()).collect();
+    describe::whole_numbers(a.iter().map(|x| f64::from(*x)), &bytes)
 }
 
 /// A `BufferAttribute` as described: `{ itemSize, count, normalized, array }`.

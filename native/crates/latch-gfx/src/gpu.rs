@@ -294,10 +294,11 @@ pub struct Renderer {
     three: Option<crate::gpu3d::Host>,
     flips: Option<Flips>,
     three_owners: std::collections::HashSet<String>,
-    /// Decoded bitmaps (a glTF's pictures, `bitmap#<n>`), rows top first as three uploads them
-    /// (`flipY` off), each with whether a drawn texture has held it: one that has, once none
-    /// does, is let go of.
-    bitmaps: HashMap<u32, (Tex, bool)>,
+    /// A model's pictures, by the name its textures' `image` has: a glTF's `bitmap#<n>`, rows top
+    /// first as three uploads them (`flipY` off), and an FBX's or a USD's `image#<n>`, bottom
+    /// first. Each with whether a drawn texture has held it: one that has, once none does, is let
+    /// go of.
+    bitmaps: HashMap<String, (Tex, bool)>,
     /// How files this renderer loads itself are fetched (the host's), and the HDRIs loading or
     /// loaded (`HDRLoader`), by number: each filled by its load's thread.
     fetch: Option<latch_core::gfx::Fetch>,
@@ -748,6 +749,14 @@ impl Renderer {
             wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(w * 4), rows_per_image: None },
             wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
         );
+    }
+
+    /// A model's picture `name` uploaded, its rows as given.
+    fn keep_bitmap(&mut self, name: String, width: u32, height: u32, rgba: &[u8]) {
+        self.put_texture(&name, width, height, rgba);
+        if let Some(t) = self.textures.remove(&name) {
+            self.bitmaps.insert(name, (t, false));
+        }
     }
 
     /// A texture's pixels, RGBA8, rows bottom first (as WebGL's `readPixels` gives them).
@@ -1268,12 +1277,12 @@ impl Gfx for Renderer {
         let pictures = textures
             .iter()
             .map(|(k, t)| (k.clone(), (t.texture.clone(), t.view.clone())))
-            .chain(bitmaps.iter().map(|(n, (t, _))| (format!("bitmap#{n}"), (t.texture.clone(), t.view.clone()))))
+            .chain(bitmaps.iter().map(|(name, (t, _))| (name.clone(), (t.texture.clone(), t.view.clone()))))
             .collect();
         let drawn = host.draw(&gpu.device, &gpu.queue, d, w as u32, h as u32, pictures);
         let held = host.bitmaps_held(d.three);
-        bitmaps.retain(|n, (_, seen)| {
-            let now = held.contains(n);
+        bitmaps.retain(|name, (_, seen)| {
+            let now = held.contains(name);
             let keep = now || !*seen;
             *seen |= now;
             keep
@@ -1553,28 +1562,17 @@ impl Gfx for Renderer {
     }
 
     fn bitmap_pixels(&mut self, bitmap: u32, width: u32, height: u32, rgba: Vec<u8>) {
-        let Some(gpu) = self.gpu() else { return };
-        let max = gpu.device.limits().max_texture_dimension_2d;
-        if width == 0 || height == 0 || width > max || height > max {
-            return;
-        }
-        let t = gpu.device.create_texture(&texture_desc(
-            width,
-            height,
-            wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::COPY_SRC,
-        ));
-        gpu.queue.write_texture(
-            t.as_image_copy(),
-            &rgba,
-            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(width * 4), rows_per_image: None },
-            wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
-        );
-        let view = t.create_view(&Default::default());
-        self.bitmaps.insert(bitmap, (Tex { texture: t, view }, false));
+        self.keep_bitmap(format!("bitmap#{bitmap}"), width, height, &rgba);
     }
 
     fn picture_pixels(&mut self, picture: u32, width: u32, height: u32, rgba: Vec<u8>) {
         self.pictures.insert(picture, (width, height, flip_rows(&rgba, width)));
+    }
+
+    fn picture_shown(&mut self, picture: &latch_core::net::Picture) {
+        if let Some((width, height, rows)) = self.pictures.remove(&picture.n) {
+            self.keep_bitmap(format!("image#{}", picture.n), width, height, &rows);
+        }
     }
 
     /// Uploaded once, as three uploads an image texture (`needsUpdate`); the rows aren't kept.

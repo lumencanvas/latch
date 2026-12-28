@@ -102,6 +102,37 @@ pub const MATERIAL_MAPS: [&str; 26] = [
     "diffuseRoughnessMap",
 ];
 
+/// `numbers(a)` for a typed array of whole numbers: written out up to 48, else its length and an
+/// FNV-1a hash of its `bytes`.
+pub fn whole_numbers(a: impl ExactSizeIterator<Item = f64>, bytes: &[u8]) -> Value {
+    let length = a.len();
+    if length <= 48 {
+        return Value::array(a.map(Value::Num).collect());
+    }
+    let hash = bytes.iter().fold(0x811c_9dc5_u32, |h, b| (h ^ u32::from(*b)).wrapping_mul(0x0100_0193));
+    Value::object(Map::from_iter([
+        ("length".to_owned(), Value::Num(length as f64)),
+        ("hash".to_owned(), Value::Str(format!("{hash:08x}"))),
+    ]))
+}
+
+/// The names above, for a reader that describes three.js's own objects as this does
+/// (latch-code's `model_files.entry.js`).
+pub fn fields() -> Value {
+    let names = |xs: &[&str]| Value::array(xs.iter().map(|x| Value::Str((*x).into())).collect());
+    Value::object(Map::from_iter([
+        ("materialNumbers".to_owned(), names(&MATERIAL_NUMBERS)),
+        ("materialFlags".to_owned(), names(&MATERIAL_FLAGS)),
+        ("materialEnums".to_owned(), names(&MATERIAL_ENUMS)),
+        ("materialColors".to_owned(), names(&MATERIAL_COLORS)),
+        ("materialMaps".to_owned(), names(&MATERIAL_MAPS)),
+        ("textureNumbers".to_owned(), names(&TEXTURE_NUMBERS)),
+        ("textureFlags".to_owned(), names(&TEXTURE_FLAGS)),
+        ("lightNumbers".to_owned(), names(&LIGHT_NUMBERS)),
+        ("cameraNumbers".to_owned(), names(&CAMERA_NUMBERS)),
+    ]))
+}
+
 /// What three-vrm's `MToonMaterial` has beside three's own fields, in the order written.
 const MTOON_NUMBERS: [&str; 16] = [
     "shadingShiftFactor",
@@ -401,7 +432,7 @@ impl Three {
             out.insert("children".into(), Value::array(children));
         }
         // After the children, where its bones are usually written already: the skeleton it's
-        // bound to, `{ bones: [handles], boneInverses }`.
+        // bound to (or a USD stage's root has), `{ bones: [handles], boneInverses }`.
         if let Value::Object(sk) = it.get("skeleton") {
             let mut m = Map::new();
             let bones = match sk.get("bones") {
@@ -617,8 +648,11 @@ fn load_clip(d: &Value) -> Result<Clip, String> {
     let Value::Object(m) = d else { return Err(format!("a clip: {d:?}")) };
     let field = |k: &str| m.get(k).cloned().unwrap_or(Value::Undefined);
     let floats = |v: &Value, what: &str| -> Result<Vec<f32>, String> {
-        let Value::Array(xs) = v else { return Err(format!("a clip track's {what}, recorded hashed: {v:?}")) };
-        Ok(xs.iter().map(|x| x.as_num().unwrap_or(f64::NAN) as f32).collect())
+        match v {
+            Value::Array(xs) => Ok(xs.iter().map(|x| x.as_num().unwrap_or(f64::NAN) as f32).collect()),
+            Value::F32(xs) => Ok(xs.to_vec()),
+            _ => Err(format!("a clip track's {what}, recorded hashed: {v:?}")),
+        }
     };
     let Value::Array(ts) = field("tracks") else { return Err(format!("a clip's tracks: {d:?}")) };
     let mut tracks = Vec::new();

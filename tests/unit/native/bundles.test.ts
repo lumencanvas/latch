@@ -12,8 +12,8 @@ import { STANDARD_TEXT_FILES, formatThirdPartyLicenses, isLicenseAllowed } from 
  * nodes' services/data/formats.ts (formats.js, for formats.rs), Schedule's cron patterns,
  * services/time/cron.ts and croner (cron.js, for cron.rs), LLM → JSON's shape checks
  * (structured.js, for llm_json.rs), an AI Endpoint's chat (ai_endpoint.js, for ai_endpoint.rs),
- * and the three.js classes whose methods a script's scene objects have (three_classes.js, for
- * three.rs). A failure means the app's code or a library changed without its bundle: run
+ * the three.js classes whose methods a script's scene objects have (three_classes.js, for
+ * three.rs), and three.js's OBJ, FBX and USD loaders (model_files.js, for model_files.rs). A failure means the app's code or a library changed without its bundle: run
  * `npm run native:bundles` (this file with `-u`) and commit the result. The binary embeds the
  * bundles, so each carries its packages' licences, in the form the app's THIRD_PARTY_LICENSES.txt
  * has them (scripts/thirdPartyLicenses.ts).
@@ -27,6 +27,8 @@ interface Bundle {
   out: string
   /** The IIFE's name. */
   name: string
+  /** Minified: a big library whose code nobody reads here. */
+  minify?: boolean
   /** What it holds and what runs it, for its header. */
   about: string[]
 }
@@ -61,6 +63,13 @@ const BUNDLES: Bundle[] = [
     out: 'three_classes.js',
     name: 'latchThreeClasses',
     about: ["three.js's maths, its Object3D and its cameras, bundled from three_classes.entry.js", 'for three.rs, which the native binary embeds.'],
+  },
+  {
+    entry: 'model_files.entry.js',
+    out: 'model_files.js',
+    name: 'latchModelFiles',
+    minify: true,
+    about: ["three.js's OBJ, FBX and USD loaders, bundled from model_files.entry.js", 'for model_files.rs, which the native binary embeds.'],
   },
 ]
 
@@ -104,7 +113,7 @@ async function bundle(b: Bundle): Promise<string> {
     define: { 'process.env.NODE_ENV': '"production"' },
     build: {
       write: false,
-      minify: false,
+      minify: b.minify ?? false,
       sourcemap: false,
       copyPublicDir: false,
       lib: { entry: resolve(DIR, b.entry), formats: ['iife'], name: b.name, fileName: b.out.replace(/\.js$/, '') },

@@ -8,13 +8,20 @@ use latch_three::webgpu::{texture_handle, texture_view_handle};
 use latch_value::Value;
 use std::ffi::c_void;
 
-/// The renderer's name for a texture's `image`: a wired texture's, or a decoded bitmap's
-/// (`bitmap#<n>`).
-pub(super) fn image_name(image: &Value) -> Option<&str> {
+/// The renderer's name for a model's picture (a decoded bitmap, `bitmap#<n>`, or a loaded one,
+/// `image#<n>`), if `image` is one.
+pub(super) fn model_picture(image: &Value) -> Option<&str> {
     match image {
-        Value::Opaque(s) if s.starts_with("handle:bitmap#") => s.strip_prefix("handle:"),
-        v => latch_core::gfx::texture_name(v),
+        Value::Opaque(s) => {
+            s.strip_prefix("handle:").filter(|name| name.starts_with("bitmap#") || name.starts_with("image#"))
+        }
+        _ => None,
     }
+}
+
+/// The renderer's name for a texture's `image`: a wired texture's, or a model's picture.
+pub(super) fn image_name(image: &Value) -> Option<&str> {
+    model_picture(image).or_else(|| latch_core::gfx::texture_name(image))
 }
 
 impl Host {
@@ -34,12 +41,6 @@ impl Host {
     /// as the item says (wrap, filters, repeat, offset, colour space). `None` for an item that
     /// isn't one (said once) or a texture the renderer hasn't got (blank, as an unloaded image).
     pub(super) fn texture(&mut self, three: &Three, id: u32) -> Option<*mut t3_texture> {
-        self.texture_as(three, id, false)
-    }
-
-    /// [`Self::texture`], or as the scene's `backdrop`: a texture of its own, its `v` turned over
-    /// (three.c reads a background from its first row down; the renderer's rows are bottom first).
-    pub(super) fn texture_as(&mut self, three: &Three, id: u32, backdrop: bool) -> Option<*mut t3_texture> {
         let item = three.get(id)?;
         if matches!(item.get("buffers"), Value::Object(b)
             if matches!(b.get("sprite"), Some(Value::Str(s)) if s.as_str() == "points-dot"))
@@ -57,6 +58,7 @@ impl Host {
             self.say(format!("a {} that isn't a picture from a wire isn't drawn natively yet", item.kind));
             return None;
         };
+        let unflipped = name.starts_with("image#") && !flag(item.get("flipY"), true);
         let (src, view) = self.pictures.get(name)?.clone();
         // WebGL makes mips when the min filter reads them and `generateMipmaps` is on (three's
         // `textureNeedsGenerateMipmaps`; WebGL 2 any size): a canvas's map, not a video's.
@@ -64,15 +66,14 @@ impl Host {
             && flag(item.get("generateMipmaps"), true)
             && src.width().max(src.height()) > 1;
         let srgb = matches!(item.get("colorSpace"), Value::Str(s) if s == "srgb");
-        let key = (id, backdrop);
-        if self.textures.get(&key).is_some_and(|t| {
+        if self.textures.get(&id).is_some_and(|t| {
             t.src != src || t.srgb != srgb || t.mips.as_ref().map(|m| m.1) != mipmapped.then_some(srgb)
         }) {
-            let t = self.textures.remove(&key).expect("there");
+            let t = self.textures.remove(&id).expect("there");
             // Safety: our hold, given up once (three.c keeps it while a material holds it).
             unsafe { t3_release(t.ptr as *mut c_void) };
         }
-        if let std::collections::hash_map::Entry::Vacant(e) = self.textures.entry(key) {
+        if let std::collections::hash_map::Entry::Vacant(e) = self.textures.entry(id) {
             let mips = match (&self.gpu, mipmapped) {
                 (Some((device, _)), true) => {
                     Some((crate::mips::Mips::texture(device, src.width(), src.height()), srgb))
@@ -109,7 +110,7 @@ impl Host {
             }
             e.insert(Tx { src, ptr, mips, srgb });
         }
-        let ptr = self.textures[&key].ptr;
+        let ptr = self.textures[&id].ptr;
         let g = |k: &str| item.get(k);
         // Safety: a live texture of ours.
         unsafe {
@@ -126,7 +127,8 @@ impl Host {
             t.offset = two(g("offset"), 0.0);
             t.rotation = num(g("rotation"), 0.0) as f32;
             t.center = two(g("center"), 0.0);
-            if backdrop {
+            // (an `<img>`'s rows are kept bottom first, as `flipY` uploads them: one without it is turned)
+            if unflipped {
                 t.offset.y += t.repeat.y * (1.0 - 2.0 * t.center.y);
                 t.repeat.y = -t.repeat.y;
             }

@@ -111,11 +111,11 @@ impl Toon {
     }
 }
 
-const IDENTITY: [f32; 9] = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0];
+pub(super) const IDENTITY: [f32; 9] = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0];
 
 /// three.js's `texture.matrix`, column by column: its own when it's set by hand (a glTF's turned
 /// transform), else `Matrix3.setUvTransform` of its offset, repeat, rotation and centre.
-fn uv_transform(item: &Item) -> [f32; 9] {
+pub(super) fn uv_transform(item: &Item) -> [f32; 9] {
     if let Value::Array(_) = item.get("matrix")
         && let Ok(m) = <[f64; 9]>::try_from(comps(item.get("matrix")))
     {

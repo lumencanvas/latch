@@ -45,6 +45,7 @@ const EXTENSIONS: &[&str] = &[
     "points.mjs",
     "depthpoints.mjs",
     "mtoon.mjs",
+    "bump.mjs",
 ];
 
 /// C built without its warnings. Windows takes clang-cl (as latch-audio's does): three.c is written
@@ -72,8 +73,9 @@ fn main() {
         src.join("renderer.c").exists(),
         "three.c is a submodule: git submodule update --init native/third_party/three.c"
     );
-    println!("cargo:rerun-if-changed={}", three.join("src").display());
-    println!("cargo:rerun-if-changed={}", three.join("include").display());
+    for watched in ["src", "include", "tools"] {
+        println!("cargo:rerun-if-changed={}", three.join(watched).display());
+    }
     let include = manifest.join("include");
     let out = PathBuf::from(env::var("OUT_DIR").unwrap());
     let quickjs = manifest.join("../../third_party/quickjs");

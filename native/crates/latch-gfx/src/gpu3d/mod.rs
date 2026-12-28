@@ -21,9 +21,9 @@
 //! Environment 3D's PMREM (room, sky) is the host's (`env3d`), drawn as the scene's environment
 //! and background; Render 3D's post effects are `fx3d`'s, after three.c draws into their target;
 //! Line 3D's tube is built here (`latch_core::three::tube`). Instances 3D's glow in each copy's
-//! colour and Heightfield 3D's displacement and bump maps are LATCH's generator extensions
-//! (`latch-three/extensions`: `glow`, `heightfield`, `heightwire`), which three.c's builder makes
-//! programs with on first use. Particles 3D's three.quarks batches are InstancedMeshes of the
+//! colour, Heightfield 3D's displacement and bump maps, and any other material's bump map are LATCH's
+//! generator extensions (`latch-three/extensions`: `glow`, `heightfield`, `heightwire`, `bump`), which
+//! three.c's builder makes programs with on first use. Particles 3D's three.quarks batches are InstancedMeshes of the
 //! quad, each particle a copy, drawn by the `quarks` extension (quarks' `SpriteBatch` shader) with
 //! the node's sprite. A texture on a wire into a material is the renderer's own texture,
 //! wrapped for three.c (`t3_texture_from_wgpu`) and sampled as the app's `CanvasTexture`; one
@@ -130,6 +130,18 @@ struct Obj {
     ptr: *mut t3_object,
 }
 
+/// A material as what draws it needs it: a material item has one of three.c's for each.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum Look {
+    Own,
+    /// Flat shaded, for a mesh with no normals (three.js's `flatShading` parameter).
+    Flat,
+    /// A mesh's material on lines or points (OBJLoader shares one between a mesh and what comes after
+    /// it): its colour, unlit, since three.c lights meshes alone.
+    Lines,
+    Points,
+}
+
 struct Mat {
     kind: String,
     ptr: *mut t3_material,
@@ -184,11 +196,10 @@ pub(crate) struct Host {
     size: (u32, u32),
     out: Option<Out>,
     objects: HashMap<u32, Obj>,
-    materials: HashMap<u32, Mat>,
+    materials: HashMap<(u32, Look), Mat>,
     geometries: HashMap<u32, Geo>,
     /// Texture items by id.
-    /// By item, and whether it's the one a scene has as its background.
-    textures: HashMap<(u32, bool), Tx>,
+    textures: HashMap<u32, Tx>,
     /// What the heightfield extensions fill, at an address their hook keeps.
     heights: Box<Heights>,
     /// Particles 3D's sprite, which the `quarks` extension samples.
@@ -276,6 +287,8 @@ impl Host {
             let user = &*heights as *const Heights as *mut c_void;
             t3_renderer_set_extension(r, c"heightfield".as_ptr(), Some(fill_height), user);
             t3_renderer_set_extension(r, c"heightwire".as_ptr(), Some(fill_height), user);
+            // Any other bump map.
+            t3_renderer_set_extension(r, c"bump".as_ptr(), Some(fill_height), user);
             // Particles 3D's sprites (three.quarks' SpriteBatch shader).
             t3_renderer_set_extension(r, c"quarks".as_ptr(), Some(fill_sprite), sprite as *mut c_void);
             // Gaussian Splat's splats (Spark's splat shaders).
@@ -494,14 +507,11 @@ impl Host {
         self.size = (w, h);
     }
 
-    /// The bitmaps (`bitmap#<n>`'s n) the textures this host holds show.
-    pub(crate) fn bitmaps_held(&self, three: &Three) -> HashSet<u32> {
+    /// The models' pictures (`bitmap#<n>`, `image#<n>`) the textures this host holds show.
+    pub(crate) fn bitmaps_held(&self, three: &Three) -> HashSet<String> {
         self.textures
             .keys()
-            .filter_map(|(id, _)| match three.get(*id)?.get("image") {
-                Value::Opaque(s) => s.strip_prefix("handle:bitmap#")?.parse().ok(),
-                _ => None,
-            })
+            .filter_map(|id| textures::model_picture(three.get(*id)?.get("image")).map(str::to_owned))
             .collect()
     }
 
@@ -512,8 +522,8 @@ impl Host {
         for id in objects {
             self.drop_object(id);
         }
-        let materials: Vec<u32> =
-            self.materials.iter().filter(|(id, m)| gone(id, &m.kind)).map(|(id, _)| *id).collect();
+        let materials: Vec<(u32, Look)> =
+            self.materials.iter().filter(|((id, _), m)| gone(id, &m.kind)).map(|(key, _)| *key).collect();
         for id in materials {
             if let Some(m) = self.materials.remove(&id) {
                 self.heights.remove(&(m.ptr as usize));
@@ -523,11 +533,11 @@ impl Host {
                 unsafe { t3_release(m.ptr as *mut c_void) };
             }
         }
-        let textures: Vec<(u32, bool)> = self
+        let textures: Vec<u32> = self
             .textures
             .keys()
             .copied()
-            .filter(|(id, _)| three.get(*id).is_none_or(|i| !i.kind.ends_with("Texture")))
+            .filter(|id| three.get(*id).is_none_or(|i| !i.kind.ends_with("Texture")))
             .collect();
         for id in textures {
             if let Some(t) = self.textures.remove(&id) {
@@ -716,7 +726,7 @@ impl Host {
             self.say("an InstancedMesh whose matrices aren't kept isn't drawn".into());
             return Made::Plain;
         }
-        match (self.geometry(three, geometry), self.material(three, material)) {
+        match (self.geometry(three, geometry), self.material_on(three, item, material)) {
             (Some(geometry), Some(material)) => Made::Mesh { geometry, material, capacity },
             _ => Made::Plain,
         }

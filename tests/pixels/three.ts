@@ -24,6 +24,8 @@ import { MToonMaterial, MToonMaterialOutlineWidthMode, type MToonMaterialParamet
 import { getThreeRenderer } from '@/services/visual/ThreeRenderer'
 import { EnvironmentState, readEnv } from '@latch/engine-ts/services/visual/environment'
 import { PostFx, readPostFx } from '@/services/visual/postfx'
+import { binaryFbx } from '../helpers/fbx'
+import { fbx, OBJ, usdz } from '../helpers/modelFiles'
 import { ThreeIds, describeThree } from '../helpers/threeDescribe'
 
 const WIDTH = 320
@@ -901,6 +903,36 @@ void main() {
     scene.add(new THREE.AmbientLight(0xffffff, 0.5), r().createDirectionalLight(0xffffff, 2, [2, 3, 5], true))
     return { scene, camera: camera([0, 0, 3.8]), picture }
   },
+  // Models as three.js's other loaders make them, their clips part-way: an OBJ (Phong, vertex colours, lines and
+  // points), an FBX (Phong and Lambert on one skinned, morphing mesh; a curve; its own lights) and a USD stage
+  // (every shape it knows, a skinned leg, a turned map).
+  // Transparent and double sided, at full opacity (so no blending shows): a knot that writes no depth, its front faces
+  // over its back ones only if those were drawn first; a panel from behind, whose normal map leans the other way
+  // there; the same two in one pass. A plain bumpy ball beside them, its bump map moved and scaled.
+  twoSided: () => {
+    const { picture, map } = toonPicture()
+    const scene = scene3d('#26303c', true)
+    const look = (set: THREE.MeshStandardMaterialParameters) =>
+      new THREE.MeshStandardMaterial({ roughness: 0.6, transparent: true, side: THREE.DoubleSide, ...set })
+    const knot = new THREE.BufferGeometry().copy(new THREE.TorusKnotGeometry(0.45, 0.16, 48, 10))
+    const panel = new THREE.PlaneGeometry(0.9, 0.9)
+    for (const [y, forceSinglePass] of [[0.75, false], [-0.75, true]] as const) {
+      scene.add(mesh(knot, look({ color: 0xe89050, depthWrite: false, forceSinglePass }), [-1.2, y, 0]))
+      const back = mesh(panel, look({ color: 0xffffff, normalMap: map(''), normalScale: new THREE.Vector2(0.8, 0.8), forceSinglePass }), [0.15, y, 0])
+      back.rotation.y = Math.PI + 0.5
+      scene.add(back)
+    }
+    const bumps = map('', (t) => {
+      t.repeat.set(3, 2)
+      t.offset.set(0.2, 0.1)
+    })
+    scene.add(mesh(new THREE.SphereGeometry(0.6, 32, 20), new THREE.MeshStandardMaterial({ color: 0x70b0e0, roughness: 0.5, bumpMap: bumps, bumpScale: 6 }), [1.4, 0, 0]))
+    scene.add(new THREE.AmbientLight(0xffffff, 0.3), r().createDirectionalLight(0xffffff, 2, [2, 3, 4], false))
+    return { scene, camera: camera([0, 0, 3.6]), picture }
+  },
+  objModel: () => modelled(MODELS!.obj),
+  fbxModel: () => modelled(MODELS!.fbx, 0.25, [0.3, 1.5, 6]),
+  usdModel: () => modelled(MODELS!.usd, 0.7, [0.4, 1.4, 4]),
   clear: () => {
     const scene = scene3d(null, false)
     scene.add(mesh(new THREE.BoxGeometry(1, 1, 1), material({ type: 'standard', color: 0xff8844 })))
@@ -908,6 +940,48 @@ void main() {
     scene.add(glass)
     return { scene, camera: camera([0.5, 0.8, 3.5]) }
   },
+}
+
+/** three.js's OBJ, FBX and USD models of `tests/helpers/modelFiles.ts`, once a case needs them. */
+let MODELS: Record<'obj' | 'fbx' | 'usd', THREE.Group> | null = null
+async function loadModels(): Promise<typeof MODELS> {
+  const [{ OBJLoader }, { FBXLoader }, { USDLoader }] = await Promise.all([
+    import('three/examples/jsm/loaders/OBJLoader.js'),
+    import('three/examples/jsm/loaders/FBXLoader.js'),
+    import('three/examples/jsm/loaders/USDLoader.js'),
+  ])
+  const stage = usdz()
+  return {
+    obj: new OBJLoader().parse(OBJ),
+    fbx: new FBXLoader().parse(binaryFbx(fbx()).buffer as ArrayBuffer, '/'),
+    // (its textures are set up as their pictures land)
+    usd: await new Promise<THREE.Group>((done, fail) => new USDLoader().parse(stage.slice().buffer as ArrayBuffer, '/', done, fail)),
+  }
+}
+
+/** `model` in a lit scene, its clips `at` seconds in, its maps showing the shared picture. */
+function modelled(model: THREE.Group, at?: number, eye: [number, number, number] = [0.5, 1.5, 5]): Case {
+  const { picture } = toonPicture()
+  // (three.c has no light of this kind)
+  for (const o of model.getObjectsByProperty('isRectAreaLight', true)) o.removeFromParent()
+  model.traverse((o) => {
+    o.castShadow = o.receiveShadow = !!(o as THREE.Mesh).isMesh
+    for (const m of [(o as THREE.Mesh).material ?? []].flat()) {
+      for (const v of Object.values(m)) {
+        if (!(v instanceof THREE.Texture)) continue
+        v.image = picture
+        v.needsUpdate = true
+      }
+    }
+  })
+  if (at !== undefined) {
+    const mixer = new THREE.AnimationMixer(model)
+    for (const clip of model.animations) mixer.clipAction(clip).play()
+    mixer.update(at)
+  }
+  const scene = scene3d('#26303c', true)
+  scene.add(model, new THREE.AmbientLight(0xffffff, 0.4), r().createDirectionalLight(0xffffff, 1.6, [2, 4, 5], true))
+  return { scene, camera: camera(eye, [0.3, 1, 0]), picture }
 }
 
 export async function run(url = 'http://127.0.0.1:5298', only?: string[]): Promise<Record<string, string>> {
@@ -925,6 +999,7 @@ export async function run(url = 'http://127.0.0.1:5298', only?: string[]): Promi
   for (const [name, make] of Object.entries(CASES)) {
     if (only && !only.includes(name)) continue
     if (name === 'particles') Q ??= await import('three.quarks')
+    if (name.endsWith('Model')) MODELS ??= await loadModels()
     if (name === 'splats' && !SPARK) {
       const lib = await import('@sparkjsdev/spark')
       const galaxy = new lib.SplatMesh({ url: '/samples/galaxy.spz' })
@@ -985,15 +1060,15 @@ export async function run(url = 'http://127.0.0.1:5298', only?: string[]): Promi
       if ((o as THREE.InstancedMesh).isInstancedMesh) copies.push(o as THREE.InstancedMesh)
       const g = (o as THREE.Mesh).geometry as (THREE.BufferGeometry & { parameters?: unknown }) | undefined
       if ((o as THREE.Mesh).isMesh && g && (g as THREE.InstancedBufferGeometry).isInstancedBufferGeometry) batches.push(g as THREE.InstancedBufferGeometry)
-      else if (((o as THREE.Mesh).isMesh || (o as THREE.Points).isPoints) && g && !g.parameters) plain.push(g)
+      else if (((o as THREE.Mesh).isMesh || (o as THREE.Points).isPoints || (o as THREE.Line).isLine) && g && !g.parameters) plain.push(g)
     })
     const whole = (x: unknown): void => {
       if (Array.isArray(x)) x.forEach(whole)
       else if (x && typeof x === 'object') {
         const o = x as Record<string, unknown>
         if (c.picture && o.kind === 'CanvasTexture') o.image = { $handle: `texture#px-${name}` }
-        // A Texture of the picture stands for a glTF's decoded bitmap.
-        if (c.picture && o.kind === 'Texture') o.image = { $handle: 'bitmap#1' }
+        // A Texture of the picture stands for a glTF's decoded bitmap, or, flipped, for another model's `<img>`.
+        if (c.picture && o.kind === 'Texture') o.image = { $handle: o.flipY ? 'image#1' : 'bitmap#1' }
         if (o.splats && typeof o.splats === 'object' && !Array.isArray(o.splats)) o.buffers = { splats: splatData.shift(), shDegree: 0 }
         if ('instanceMatrix' in o) {
           const m = copies.shift()!

@@ -42,8 +42,9 @@ export function readObject(o: THREE.Object3D): Read {
   if (mesh.isSkinnedMesh) {
     p.bindMode = mesh.bindMode
     p.bindMatrix = [...mesh.bindMatrix.elements]
-    if (mesh.skeleton) p.skeleton = { bones: mesh.skeleton.bones, boneInverses: mesh.skeleton.boneInverses.map((m) => [...m.elements]) }
   }
+  // A USD stage's root has one too, where its clips find their bones first.
+  if (mesh.skeleton) p.skeleton = { bones: mesh.skeleton.bones, boneInverses: mesh.skeleton.boneInverses.map((m) => [...m.elements]) }
   const light = o as THREE.SpotLight & THREE.HemisphereLight
   if (light.isLight) {
     pick(light, LIGHT, p)

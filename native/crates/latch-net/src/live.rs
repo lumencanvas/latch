@@ -18,9 +18,10 @@ use std::time::Duration;
 
 use crate::chat::host::{ChatConnection, ChatHost, NoChat};
 use crate::http_conn;
+use latch_core::model_file::{ModelFile, ModelFormat, ModelReader};
 use latch_core::net::{
-    AiEndpoint, ChatStep, Connection, FILE_GONE, Fetched, Http, Listener, Message, Mqtt, Net, PickedFile, Picture,
-    PictureLoad, Request, Settled, Socket, SocketEvent, Status, StoreRead, Ticket,
+    AiEndpoint, ChatStep, Connection, FILE_GONE, Fetched, Http, Listener, Message, Mqtt, Net, NoNet, PickedFile,
+    Picture, PictureLoad, Request, Settled, Socket, SocketEvent, Status, StoreRead, Ticket,
 };
 use latch_value::number::{to_js_string, to_number};
 use latch_value::{Value, json};
@@ -284,6 +285,10 @@ pub struct LiveNet {
     windows: Option<latch_core::window_host::SharedWindowHost>,
     /// What runs AI Endpoints' chats, if the host gave one (none: their replies fail).
     chat_host: Option<Arc<dyn ChatHost>>,
+    /// What reads OBJ, FBX and USD models, if the host gave one (none: they fail), and the reads
+    /// under way, each on a thread.
+    model_reader: Option<Arc<dyn ModelReader>>,
+    model_files: Tickets<Slot<Result<ModelFile, String>>>,
     /// The MediaPipe service, if the host gave one (`latch-host-mediapipe`).
     mediapipe: Option<Box<dyn latch_core::host::MediaPipeHost>>,
     /// The AI service, if the host gave one (`latch-host-ai`).
@@ -369,6 +374,8 @@ impl LiveNet {
             gfx: None,
             windows: None,
             chat_host: None,
+            model_reader: None,
+            model_files: Tickets::default(),
             mediapipe: None,
             ai: None,
             cv: Default::default(),
@@ -633,6 +640,12 @@ impl LiveNet {
     /// What runs AI Endpoint connections' chats (none: every reply fails, saying the host can't).
     pub fn with_chat(mut self, chat: Option<Arc<dyn ChatHost>>) -> LiveNet {
         self.chat_host = chat;
+        self
+    }
+
+    /// What reads OBJ, FBX and USD models (none: they fail, saying the player can't).
+    pub fn with_models(mut self, reader: Option<Arc<dyn ModelReader>>) -> LiveNet {
+        self.model_reader = reader;
         self
     }
 
@@ -1821,6 +1834,13 @@ impl Net for LiveNet {
         crate::assets::write_picked(path, bytes, check)
     }
 
+    fn object_url(&mut self, blob: &Value) -> String {
+        match blob {
+            Value::Blob(b) => self.assets.hold(b),
+            _ => String::new(),
+        }
+    }
+
     fn object_url_revoke(&mut self, url: &str) {
         self.assets.revoke(url);
     }
@@ -1835,6 +1855,40 @@ impl Net for LiveNet {
         self.asset_answers.remove(ticket)
     }
 
+    fn asset_name(&mut self, id: &str) -> Option<String> {
+        match self.assets.file(id) {
+            Some(path) => Some(path.file_name()?.to_string_lossy().into_owned()),
+            None => latch_core::net::sample_file(id).map(str::to_owned),
+        }
+    }
+
+    fn model_parse(&mut self, format: ModelFormat, file: Vec<u8>, path: &str) -> Ticket {
+        let slot: Slot<Result<ModelFile, String>> = Arc::default();
+        let ticket = self.model_files.add(slot.clone());
+        let Some(reader) = self.model_reader.clone() else {
+            *slot.lock().unwrap_or_else(|e| e.into_inner()) = NoNet.model_parsed(0);
+            return ticket;
+        };
+        let path = path.to_owned();
+        let read = {
+            let slot = slot.clone();
+            move || {
+                let model = reader.read(format, &file, &path);
+                *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(model);
+            }
+        };
+        // (The loaders walk a deep scene, and a script engine's stack is the thread's.)
+        let thread = std::thread::Builder::new().name("latch-model".into()).stack_size(8 << 20).spawn(read);
+        if let Err(e) = thread {
+            *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(Err(e.to_string()));
+        }
+        ticket
+    }
+
+    fn model_parsed(&mut self, ticket: Ticket) -> Option<Result<ModelFile, String>> {
+        take_filed(&mut self.model_files, ticket)
+    }
+
     /// A `data:` URL or the library's file decodes now, so it's there by the next frame; a network
     /// picture on a thread of its own. Cross Origin isn't checked: a native host has no origin.
     fn image_load(&mut self, url: &str, _cross_origin: Option<&str>) -> Ticket {
@@ -1843,17 +1897,18 @@ impl Net for LiveNet {
         let ticket = self.pictures.add((self.pictures_made, slot.clone()));
         let decode =
             |bytes: Result<Vec<u8>, String>| bytes.ok().and_then(|b| crate::assets::decode_picture(&b).ok()).ok_or(());
-        match self.assets.local(url) {
-            Some(bytes) => *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(decode(bytes)),
-            None if url.starts_with("http:") || url.starts_with("https:") => {
-                let url = url.to_owned();
+        // (A picture named without its site is on the page's, as the app's samples are.)
+        let absolute = url::Url::parse(&self.page_url()).and_then(|page| page.join(url)).map(String::from);
+        match (self.assets.local(url), absolute) {
+            (Some(bytes), _) => *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(decode(bytes)),
+            (None, Ok(absolute)) if !url.is_empty() && absolute.starts_with("http") => {
                 std::thread::spawn(move || {
-                    let picture = decode(get_bytes(&url));
+                    let picture = decode(get_bytes(&absolute));
                     *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(picture);
                 });
             }
-            // An empty or relative URL, or one no host here serves: the `error` event.
-            None => *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(Err(())),
+            // An empty URL, or one no host here serves: the `error` event.
+            _ => *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(Err(())),
         }
         ticket
     }

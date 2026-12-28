@@ -13,6 +13,7 @@ use latch_core::gfx::{
     render_size, texture_name,
 };
 use latch_core::input::{KeyEvent, PointerFrame, PointerState, shadertoy_mouse};
+use latch_core::model_file::{ModelFile, ModelFormat, ModelReader};
 use latch_core::net::{
     AiEndpoint, AudioCategory, BleDevice, BleEvent, BleValue, BleWrite, ChatStep, Connection, DomError, FaceResult,
     Fetched, Gamepad, GeoEvent, GeoFix, GestureResult, HandResult, Http, Listener, Message, MidiEvent, MidiPort,
@@ -200,6 +201,8 @@ pub struct RecordedNet {
     asset_refusal: Option<String>,
     /// How each file added went, until it's asked for.
     assets_added: Vec<Option<Result<String, String>>>,
+    /// Model files read by three.js's own loaders, until taken.
+    models: Vec<Option<Result<ModelFile, String>>>,
     /// Picture loads by ticket (from 1): waiting, ended as the recording says (`imageLoad`,
     /// `imageFail`, before a frame), or told to the node (or dropped by it), after which what the
     /// recording says of it is dropped, as an `<img>`'s late event reaches nothing. An empty URL
@@ -2046,6 +2049,17 @@ impl Net for RecordedNet {
 
     fn answered(&mut self, ticket: Ticket) -> Option<Result<Value, String>> {
         self.answers.get_mut(ticket as usize).and_then(Option::take)
+    }
+
+    /// Read at once by the loaders a live host runs on a thread: the page's have, by the frame after
+    /// the file.
+    fn model_parse(&mut self, format: ModelFormat, file: Vec<u8>, path: &str) -> Ticket {
+        self.models.push(Some(latch_code::model_files::QuickJsModels.read(format, &file, path)));
+        (self.models.len() - 1) as Ticket
+    }
+
+    fn model_parsed(&mut self, ticket: Ticket) -> Option<Result<ModelFile, String>> {
+        self.models.get_mut(ticket as usize).and_then(Option::take)
     }
 
     /// As the fake logs it (`imgSrc`, numbered from 1); ended when the recording says.

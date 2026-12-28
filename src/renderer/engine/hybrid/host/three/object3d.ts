@@ -116,8 +116,9 @@ export function writeObject(o: THREE.Object3D, p: Props): void {
   if (projection && (o as THREE.Camera).isCamera) (o as THREE.PerspectiveCamera).updateProjectionMatrix()
 }
 
-/** A skinned mesh put on its bones, which are made by now. */
+/** A skinned mesh put on its bones, which are made by now. (A stage's root only names its own.) */
 export function writeSkeleton(o: THREE.Object3D, skeleton: { bones: THREE.Bone[]; boneInverses: number[][] }, bind: number[] | undefined): void {
+  if (!(o as THREE.SkinnedMesh).isSkinnedMesh) return
   const inverses = skeleton.boneInverses.map((m) => new THREE.Matrix4().fromArray(m))
   ;(o as THREE.SkinnedMesh).bind(new THREE.Skeleton(skeleton.bones, inverses), new THREE.Matrix4().fromArray(bind ?? new THREE.Matrix4().elements))
 }

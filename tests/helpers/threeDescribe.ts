@@ -191,9 +191,15 @@ export class ThreeIds {
   }
 }
 
-/** An object's `userData` but for what three-vrm keeps there of its own: a spring centre's inverse. */
+/**
+ * An object's `userData` but for what libraries keep there of their own: a spring centre's inverse
+ * (three-vrm), and the parent's matrices themselves (FBXLoader, beside an object's transform).
+ */
 function ownData(o: THREE.Object3D): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(o.userData).filter(([k]) => k !== 'inverseCacheProxy'))
+  const without = (data: Record<string, unknown>, ...own: string[]) => Object.fromEntries(Object.entries(data).filter(([k]) => !own.includes(k)))
+  const data = without(o.userData, 'inverseCacheProxy')
+  const t = data.transformData as Record<string, unknown> | undefined
+  return t ? { ...data, transformData: without(t, 'parentMatrix', 'parentMatrixWorld') } : data
 }
 
 /**
@@ -295,6 +301,8 @@ export function describeThree(v: object, ids: ThreeIds, enc: Enc, written = new 
     for (const k of MATERIAL_MAPS) if (m[k]) out[k] = d(m[k] as object)
     // A shader's own inputs (Depth to 3D's point size and colour, a particle batch's sprite).
     const sm = m as unknown as THREE.ShaderMaterial
+    // (written only when it isn't what its kind of material starts with)
+    if (sm.forceSinglePass !== !!sm.isShaderMaterial) out.forceSinglePass = sm.forceSinglePass
     if (m.isMToonMaterial) {
       out.kind = 'MToonMaterial'
       pick(m, MTOON_NUMBERS, enc, out)
@@ -369,8 +377,9 @@ export function describeThree(v: object, ids: ThreeIds, enc: Enc, written = new 
     pick(scene, SCENE_NUMBERS, enc, out)
   }
   if (o.children.length) out.children = o.children.map(d)
-  // After the children, where its bones are usually written already: the skeleton it's bound to.
-  if (skinned.isSkinnedMesh && skinned.skeleton) {
+  // After the children, where its bones are usually written already: the skeleton it's bound to, or
+  // the one a USD stage's root has (its clips find their bones there first).
+  if (skinned.skeleton) {
     out.skeleton = {
       bones: skinned.skeleton.bones.map(d),
       boneInverses: skinned.skeleton.boneInverses.map((m) => m.elements.map((x) => enc(x))),

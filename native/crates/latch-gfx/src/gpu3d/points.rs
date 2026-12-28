@@ -2,7 +2,7 @@
 
 use super::geometry::{arrays_geometry, unfilled};
 use super::values::{f, flag, floats, rgb};
-use super::{Host, Made, Mat};
+use super::{Host, Look, Made, Mat};
 use latch_core::three::{Item, Three, id_of};
 use latch_three::sys::*;
 use latch_value::Value;
@@ -152,14 +152,14 @@ impl Host {
     /// the store's for the hook.
     pub(super) fn depth_points_material(&mut self, three: &Three, mid: u32) -> Option<*mut t3_material> {
         let item = three.get(mid)?;
-        if self.materials.get(&mid).is_some_and(|m| m.kind != item.kind)
-            && let Some(m) = self.materials.remove(&mid)
+        if self.materials.get(&(mid, Look::Own)).is_some_and(|m| m.kind != item.kind)
+            && let Some(m) = self.materials.remove(&(mid, Look::Own))
         {
             self.depth_points.1.remove(&(m.ptr as usize));
             // Safety: our hold, given up once.
             unsafe { t3_release(m.ptr as *mut c_void) };
         }
-        let ptr = match self.materials.get(&mid) {
+        let ptr = match self.materials.get(&(mid, Look::Own)) {
             Some(m) => m.ptr,
             None => {
                 // Safety: a three.c constructor; the extension the renderer has a hook for.
@@ -168,7 +168,7 @@ impl Host {
                     t3_material_set_extension(ptr, c"depthpoints".as_ptr());
                     ptr
                 };
-                self.materials.insert(mid, Mat { kind: item.kind.clone(), ptr, key: Vec::new() });
+                self.materials.insert((mid, Look::Own), Mat { kind: item.kind.clone(), ptr, key: Vec::new() });
                 ptr
             }
         };

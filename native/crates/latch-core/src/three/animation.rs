@@ -642,6 +642,15 @@ fn find_node(three: &Three, root: u32, node_name: Option<&str>) -> Option<u32> {
         _ => {}
     }
     let name = node_name?;
+    // `root.skeleton.getBoneByName(name)`: a USD stage's root has one, so that a joint is found
+    // before a mesh of the same name.
+    if let Value::Object(skeleton) = root_item.get("skeleton")
+        && let Some(Value::Array(bones)) = skeleton.get("bones")
+        && let Some(bone) =
+            bones.iter().filter_map(id_of).find(|b| three.get(*b).is_some_and(|b| b.get("name").is_str(name)))
+    {
+        return Some(bone);
+    }
     fn search(three: &Three, children: &[u32], name: &str) -> Option<u32> {
         for &c in children {
             let item = three.get(c)?;
@@ -1798,6 +1807,26 @@ mod tests {
         assert_eq!(sanitize_node_name("Clip demo"), "Clip_demo");
         assert_eq!(sanitize_node_name("a.b:c/d[e]"), "abcde");
         assert_eq!(sanitize_node_name("tab\there\u{a0}"), "tab_here_");
+    }
+
+    #[test]
+    fn a_root_with_a_skeleton_finds_its_bones_before_its_other_objects() {
+        let mut three = Three::default();
+        let [root, prim, bone] = [("Group", ""), ("Object3D", "Knee"), ("Bone", "Knee")].map(|(kind, name)| {
+            let id = three.make(kind);
+            three.get_mut(id).unwrap().set("name", Value::Str(name.into()));
+            id
+        });
+        three.add(root, prim);
+        three.add(root, bone);
+        assert_eq!(find_node(&three, root, Some("Knee")), Some(prim));
+        let mut skeleton = latch_value::Map::new();
+        skeleton.insert("bones".into(), Value::array(vec![crate::three::handle(bone)]));
+        three.get_mut(root).unwrap().set("skeleton", Value::object(skeleton));
+        assert_eq!(find_node(&three, root, Some("Knee")), Some(bone));
+        // A copy is a plain group again.
+        let copy = three.clone_object(root).unwrap();
+        assert_eq!(find_node(&three, copy, Some("Knee")), Some(three.get(copy).unwrap().children[0]));
     }
 
     #[test]
