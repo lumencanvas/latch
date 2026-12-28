@@ -1,31 +1,26 @@
 <script setup lang="ts">
-import type { SampleKind } from '@/services/assets/samples'
 /**
  * NodeView — the single interpreter for the declarative `ui` schema (Phase 3 bullet 2). Renders a
  * node's `ui.rows` on either surface, evaluating the same `when` as everything else and delegating
- * primitive widgets to <ControlRenderer> (reuse), Tier-A rich widgets, and Tier-B AGGREGATE widgets
- * (one structured value ↔ several flat controls) to a closed registry private to this file.
- * Presentational: it reads `values` + runtime outputs and emits `update(controlId, value)` (aggregates
- * fan out one per changed field); the host owns the write/undo path. See the DECLARATIVE_UI design doc.
+ * primitive widgets to <ControlRenderer> (reuse), Tier-A rich widgets here, and Tier-B AGGREGATE widgets
+ * (one structured value ↔ several flat controls) to <AggregateWidget>.
+ * Presentational: it reads `values` + runtime outputs and emits `update(controlId, value)`; the host owns
+ * the write/undo path. See the DECLARATIVE_UI design doc.
  */
-import { computed, reactive } from 'vue'
+import { computed } from 'vue'
 import type { NodeDefinition, ControlDefinition, UIWidget, Surface } from '@/stores/nodes'
-import { runNodeAction } from '@/engine/nodeActions'
 import TexturePreview from '@/components/preview/TexturePreview.vue'
 import { evaluateWhen } from '@/composables/useControlHelpers'
+import { useNodeActions } from '@/composables/useNodeActions'
+import type { SampleKind } from '@/services/assets/samples'
 import { useRuntimeStore } from '@/stores/runtime'
+import AggregateWidget from '@/components/controls/AggregateWidget.vue'
+import { AGGREGATES } from '@/components/controls/aggregates'
 import ControlRenderer from '@/components/controls/ControlRenderer.vue'
 import RotaryKnob from '@/components/controls/RotaryKnob.vue'
 import AssetPickerControl from '@/components/controls/AssetPickerControl.vue'
 import ConnectionSelect from '@/components/connections/ConnectionSelect.vue'
-import EnvelopeEditor, { type EnvelopeData } from '@/components/controls/EnvelopeEditor.vue'
-import EQEditor, { type EQBand, type EQData } from '@/components/controls/EQEditor.vue'
-import WaveformEditor, { type WaveformData } from '@/components/controls/WaveformEditor.vue'
-import XYPad, { type XYValue } from '@/components/controls/XYPad.vue'
-import TrackListEditor from '@/components/controls/tracks/TrackListEditor.vue'
-import { useFlowsStore } from '@/stores/flows'
 import { useControlPanelStore } from '@/stores/controlPanel'
-import { normalizeTracks, trackPorts, type Track } from '@/services/audio/workstation/tracks'
 
 const props = defineProps<{
   nodeId: string
@@ -43,39 +38,14 @@ const runtimeStore = useRuntimeStore()
 /** Primitive widget types delegate to <ControlRenderer>; the rest dispatch below. */
 const PRIMITIVES = new Set(['slider', 'number', 'toggle', 'select', 'text', 'code', 'color', 'gradient', 'curve'])
 
-// ── button: runs a node action (E5) inside the click, so permission prompts, pickers, fullscreen
-// and windows get the user gesture they require. Works while the flow is stopped.
-const actionState = reactive({ pending: new Set<string>(), errors: {} as Record<string, string>, messages: {} as Record<string, string>, lastClicked: '' })
-
-function onAction(w: UIWidget): void {
-  const id = w.bind
-  delete actionState.errors[id]
-  delete actionState.messages[id]
-  actionState.lastClicked = id
-  actionState.pending.add(id)
-  // Called synchronously here, not after an await: the gesture only lasts for this task.
-  runNodeAction(props.definition.id, id, props.nodeId, props.values)
-    .then((message) => {
-      if (typeof message === 'string' && message) actionState.messages[id] = message
-    })
-    .catch((err: unknown) => {
-      actionState.errors[id] = err instanceof Error ? err.message : String(err)
-    })
-    .finally(() => actionState.pending.delete(id))
-}
+const actions = useNodeActions(() => ({ type: props.definition.id, nodeId: props.nodeId, values: props.values }))
 
 // A row of only buttons sits side by side, with the last-clicked button's message once below it,
 // so a message never pushes the other buttons out from under the pointer.
 function isButtonRow(row: { widgets: UIWidget[] }): boolean {
   return row.widgets.length > 1 && row.widgets.every((w) => w.type === 'button')
 }
-function rowFeedback(row: { widgets: UIWidget[] }): { text: string; error: boolean } | null {
-  const id = actionState.lastClicked
-  if (!id || !row.widgets.some((w) => w.bind === id)) return null
-  if (actionState.errors[id]) return { text: actionState.errors[id], error: true }
-  if (actionState.messages[id]) return { text: actionState.messages[id], error: false }
-  return null
-}
+const feedbackOf = (row: { widgets: UIWidget[] }) => actions.lastSaid(row.widgets.map((w) => w.bind))
 
 // ── image: a texture output (`source: 'output'`), or an image URL held in a control.
 function imageSrc(w: UIWidget): string | null {
@@ -182,137 +152,6 @@ function assetType(w: UIWidget): 'image' | 'video' | 'audio' | 'all' {
   const t = str(w, 'assetType', 'all')
   return t === 'image' || t === 'video' || t === 'audio' ? t : 'all'
 }
-
-// ── Tier-B aggregate widgets: one structured value ↔ several flat controls ──────────────────────
-// The widget's `props.fields` names the bound control ids, positionally matched to the widget's
-// structured keys. Aggregates are built-in only (validateUISchema forbids them for custom nodes), so
-// this trusted mapping never crosses the boundary. Each edit fans out one `update` per field — the
-// host's debounced recordParamEdit coalesces them into a single undo step.
-const ENV_ORDER: (keyof EnvelopeData)[] = ['attack', 'decay', 'sustain', 'release']
-
-function aggregateFields(w: UIWidget): string[] {
-  const f = w.props?.fields
-  return Array.isArray(f) ? f.map((x) => String(x)) : []
-}
-
-/**
- * One aggregate field, read as a number: bound value → the control's declared default → 0. Mirrors
- * each bespoke node's per-field defaults, so a missing field never collapses to a uniform 0. Shared
- * by the env and eq adapters (both fan positional scalar controls into a structured widget value).
- */
-function fieldNumber(fields: string[], i: number): number {
-  const v = props.values[fields[i]]
-  if (typeof v === 'number') return v
-  const def = controlFor(fields[i])?.default
-  return typeof def === 'number' ? def : 0
-}
-
-function envValue(w: UIWidget): EnvelopeData {
-  const fields = aggregateFields(w)
-  return {
-    attack: fieldNumber(fields, 0),
-    decay: fieldNumber(fields, 1),
-    sustain: fieldNumber(fields, 2),
-    release: fieldNumber(fields, 3),
-  }
-}
-
-function onEnv(w: UIWidget, data: EnvelopeData): void {
-  const fields = aggregateFields(w)
-  ENV_ORDER.forEach((k, i) => {
-    if (fields[i]) emit('update', fields[i], data[k])
-  })
-}
-
-// eq: 9 flat controls chunked by 3 ↔ { bands: [{frequency,gain,q}×3] } (mirrors bespoke _parametric-eq:
-// band b ← [freq_(b+1), gain_(b+1), q_(b+1)]). Positional, like env.
-const EQ_BAND_KEYS: (keyof EQBand)[] = ['frequency', 'gain', 'q']
-const EQ_BANDS = 3
-
-function eqValue(w: UIWidget): EQData {
-  const fields = aggregateFields(w)
-  const bands: EQBand[] = []
-  for (let b = 0; b < EQ_BANDS; b++) {
-    bands.push({
-      frequency: fieldNumber(fields, b * 3),
-      gain: fieldNumber(fields, b * 3 + 1),
-      q: fieldNumber(fields, b * 3 + 2),
-    })
-  }
-  return { bands }
-}
-
-function onEq(w: UIWidget, data: EQData): void {
-  const fields = aggregateFields(w)
-  data.bands.forEach((band, b) => {
-    EQ_BAND_KEYS.forEach((k, j) => {
-      const idx = b * 3 + j
-      if (fields[idx]) emit('update', fields[idx], band[k])
-    })
-  })
-}
-
-// wave: 2 heterogeneous fields ↔ { samples[], preset } (mirrors bespoke _wavetable: waveform↔samples,
-// preset↔preset). Unlike env/eq the fields are non-numeric, so fall back per-type: array default → [],
-// string default → 'sine'.
-function waveValue(w: UIWidget): WaveformData {
-  const fields = aggregateFields(w)
-  const rawSamples = props.values[fields[0]]
-  const defSamples = controlFor(fields[0])?.default
-  const samples = Array.isArray(rawSamples)
-    ? (rawSamples as number[])
-    : Array.isArray(defSamples)
-      ? (defSamples as number[])
-      : []
-  const rawPreset = props.values[fields[1]]
-  const defPreset = controlFor(fields[1])?.default
-  const preset = typeof rawPreset === 'string'
-    ? rawPreset
-    : typeof defPreset === 'string'
-      ? defPreset
-      : 'sine'
-  return { samples, preset: preset as WaveformData['preset'] }
-}
-
-function onWave(w: UIWidget, data: WaveformData): void {
-  const fields = aggregateFields(w)
-  if (fields[0]) emit('update', fields[0], data.samples)
-  if (fields[1]) emit('update', fields[1], data.preset)
-}
-
-// xy: 2 flat controls ↔ { x, y } (both 0..1). Positional, like env; mirrors bespoke xy-pad's
-// normalizedX/normalizedY (range min/max stays as separate primitive controls, per the design).
-function xyValue(w: UIWidget): XYValue {
-  const fields = aggregateFields(w)
-  return { x: fieldNumber(fields, 0), y: fieldNumber(fields, 1) }
-}
-
-function onXy(w: UIWidget, data: XYValue): void {
-  const fields = aggregateFields(w)
-  if (fields[0]) emit('update', fields[0], data.x)
-  if (fields[1]) emit('update', fields[1], data.y)
-}
-
-// tracks (Bellows Workstation): one list ↔ the strips. Each track has a level inlet, so the ports
-// change with the list (one undo step: the same burst), and wires to a removed track's inlet go.
-function tracksValue(w: UIWidget): Track[] {
-  return normalizeTracks(props.values[w.bind])
-}
-/** The Tracks input is wired: the band comes from the flow, and the strips only show the panel's. */
-function tracksWired(): boolean {
-  return !!props.nodeId && (useFlowsStore().activeFlow?.edges ?? []).some((e) => e.target === props.nodeId && e.targetHandle === 'tracks')
-}
-function onTracks(w: UIWidget, list: Track[]): void {
-  if (tracksWired()) return
-  const ports = trackPorts(list)
-  emit('update', w.bind, list)
-  emit('update', '_dynamicInputs', ports)
-  if (!props.nodeId) return
-  const valid = new Set([...props.definition.inputs.map((i) => i.id), ...ports.map((p) => p.id)])
-  const flows = useFlowsStore()
-  const stale = (flows.activeFlow?.edges ?? []).filter((e) => e.target === props.nodeId && !valid.has(e.targetHandle ?? ''))
-  if (stale.length) flows.removeEdges(stale.map((e) => e.id))
-}
 </script>
 
 <template>
@@ -414,43 +253,15 @@ function onTracks(w: UIWidget, list: Track[]): void {
               :title="surface === 'node' && readout(w).length > 40 ? readout(w) : undefined"
             >{{ nodeReadout(w) }}</span>
 
-            <!-- Envelope (Tier-B aggregate: ADSR ↔ 4 flat controls) -->
-            <EnvelopeEditor
-              v-else-if="w.type === 'env'"
-              :model-value="envValue(w)"
-              @update:model-value="(v: EnvelopeData) => onEnv(w, v)"
-            />
-
-            <!-- Parametric EQ (Tier-B aggregate: 3 bands ↔ 9 flat controls) -->
-            <EQEditor
-              v-else-if="w.type === 'eq'"
-              :model-value="eqValue(w)"
-              @update:model-value="(v: EQData) => onEq(w, v)"
-            />
-
-            <!-- Wavetable (Tier-B aggregate: samples[] + preset ↔ 2 flat controls) -->
-            <WaveformEditor
-              v-else-if="w.type === 'wave'"
-              :model-value="waveValue(w)"
-              @update:model-value="(v: WaveformData) => onWave(w, v)"
-            />
-
-            <!-- XY pad (Tier-B aggregate: {x,y} ↔ 2 flat controls) -->
-            <XYPad
-              v-else-if="w.type === 'xy'"
-              :model-value="xyValue(w)"
-              @update:model-value="(v: XYValue) => onXy(w, v)"
-            />
-
-            <!-- Tracks (Tier-B aggregate: the Workstation's track list) -->
-            <TrackListEditor
-              v-else-if="w.type === 'tracks'"
-              :model-value="tracksValue(w)"
+            <!-- One structured value over several flat controls (envelope, EQ, wavetable, XY pad, tracks) -->
+            <AggregateWidget
+              v-else-if="AGGREGATES.has(w.type)"
+              :widget="w"
               :node-id="nodeId"
-              :style-id="String(values.style ?? 'lofi')"
-              :compact="surface === 'node'"
-              :wired="tracksWired()"
-              @update:model-value="(v: Track[]) => onTracks(w, v)"
+              :definition="definition"
+              :values="values"
+              :surface="surface"
+              @update="(id, v) => emit('update', id, v)"
             />
 
             <!-- Button: a node action, run inside the click (E5) -->
@@ -458,23 +269,23 @@ function onTracks(w: UIWidget, list: Track[]): void {
               <button
                 type="button"
                 class="nv-button nodrag"
-                :disabled="actionState.pending.has(w.bind)"
-                :aria-busy="actionState.pending.has(w.bind)"
-                @click="onAction(w)"
+                :disabled="actions.pending.has(w.bind)"
+                :aria-busy="actions.pending.has(w.bind)"
+                @click="actions.run(w.bind)"
               >
                 {{ w.label ?? w.bind }}
               </button>
               <template v-if="!isButtonRow(row)">
                 <span
-                  v-if="actionState.errors[w.bind]"
+                  v-if="actions.errors[w.bind]"
                   class="nv-action-error"
                   role="alert"
-                >{{ actionState.errors[w.bind] }}</span>
+                >{{ actions.errors[w.bind] }}</span>
                 <span
-                  v-else-if="actionState.messages[w.bind]"
+                  v-else-if="actions.messages[w.bind]"
                   class="nv-action-message"
                   role="status"
-                >{{ actionState.messages[w.bind] }}</span>
+                >{{ actions.messages[w.bind] }}</span>
               </template>
             </template>
 
@@ -497,10 +308,10 @@ function onTracks(w: UIWidget, list: Track[]): void {
           </div>
         </template>
         <span
-          v-if="isButtonRow(row) && rowFeedback(row)"
-          :class="rowFeedback(row)!.error ? 'nv-action-error' : 'nv-action-message'"
-          :role="rowFeedback(row)!.error ? 'alert' : 'status'"
-        >{{ rowFeedback(row)!.text }}</span>
+          v-if="isButtonRow(row) && feedbackOf(row)"
+          :class="feedbackOf(row)!.error ? 'nv-action-error' : 'nv-action-message'"
+          :role="feedbackOf(row)!.error ? 'alert' : 'status'"
+        >{{ feedbackOf(row)!.text }}</span>
       </div>
     </template>
   </div>
