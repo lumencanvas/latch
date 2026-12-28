@@ -1,6 +1,6 @@
 //! The page's shader renderer and 2D canvases (`host/gfx.ts`).
 
-use super::js::{message, pair};
+use super::js::{Faults, message, pair};
 use super::three::{PageThree, ThreeHost};
 use crate::bridge::{to_js, to_value};
 use js_sys::{Array, Object, Reflect, Uint8Array};
@@ -22,8 +22,15 @@ extern "C" {
     fn effect(this: &GfxHost, key: &str, code: &str) -> JsValue;
     #[wasm_bindgen(method, catch, js_name = setUniform)]
     fn set_uniform(this: &GfxHost, shader: f64, name: &str, v: Array) -> Result<(), JsValue>;
-    #[wasm_bindgen(method)]
-    fn render(this: &GfxHost, shader: f64, uniforms: Array, id: &str, w: Option<f64>, h: Option<f64>) -> JsValue;
+    #[wasm_bindgen(method, catch)]
+    fn render(
+        this: &GfxHost,
+        shader: f64,
+        uniforms: Array,
+        id: &str,
+        w: Option<f64>,
+        h: Option<f64>,
+    ) -> Result<JsValue, JsValue>;
     #[wasm_bindgen(method)]
     fn free(this: &GfxHost, shader: f64);
     #[wasm_bindgen(method, js_name = gcRenderTargets)]
@@ -49,14 +56,14 @@ extern "C" {
     fn texture_version(this: &GfxHost, texture: &JsValue) -> f64;
     #[wasm_bindgen(method, js_name = isRenderTarget)]
     fn is_render_target(this: &GfxHost, texture: &JsValue) -> bool;
-    #[wasm_bindgen(method, js_name = texturePixels)]
-    fn texture_pixels(this: &GfxHost, texture: &JsValue) -> JsValue;
-    #[wasm_bindgen(method, js_name = textureData)]
-    fn texture_data(this: &GfxHost, texture: &JsValue, w: f64, h: f64) -> JsValue;
-    #[wasm_bindgen(method, js_name = dataTexture)]
-    fn data_texture(this: &GfxHost, owner: &str, w: u32, h: u32, rgba: Uint8Array) -> JsValue;
-    #[wasm_bindgen(method)]
-    fn upload(this: &GfxHost, owner: &str, texture: &JsValue, source: &JsValue) -> JsValue;
+    #[wasm_bindgen(method, catch, js_name = texturePixels)]
+    fn texture_pixels(this: &GfxHost, texture: &JsValue) -> Result<JsValue, JsValue>;
+    #[wasm_bindgen(method, catch, js_name = textureData)]
+    fn texture_data(this: &GfxHost, texture: &JsValue, w: f64, h: f64) -> Result<JsValue, JsValue>;
+    #[wasm_bindgen(method, catch, js_name = dataTexture)]
+    fn data_texture(this: &GfxHost, owner: &str, w: u32, h: u32, rgba: Uint8Array) -> Result<JsValue, JsValue>;
+    #[wasm_bindgen(method, catch)]
+    fn upload(this: &GfxHost, owner: &str, texture: &JsValue, source: &JsValue) -> Result<JsValue, JsValue>;
     #[wasm_bindgen(method, js_name = disposeTexture)]
     fn dispose_texture(this: &GfxHost, texture: &JsValue);
 
@@ -66,30 +73,31 @@ extern "C" {
     fn canvas_replace(this: &GfxHost, canvas: f64, element: &JsValue);
     #[wasm_bindgen(method, js_name = canvasNew)]
     fn canvas_new(this: &GfxHost, owner: &str) -> f64;
-    #[wasm_bindgen(method, js_name = canvasNewSized)]
-    fn canvas_new_sized(this: &GfxHost, owner: &str, w: f64, h: f64) -> f64;
+    #[wasm_bindgen(method, catch, js_name = canvasNewSized)]
+    fn canvas_new_sized(this: &GfxHost, owner: &str, w: f64, h: f64) -> Result<f64, JsValue>;
     #[wasm_bindgen(method, js_name = canvasNamed)]
     fn canvas_named(this: &GfxHost, key: &str, w: Option<f64>, h: Option<f64>) -> f64;
-    #[wasm_bindgen(method, js_name = canvasDraw)]
-    fn canvas_draw(this: &GfxHost, canvas: f64, calls: Array);
+    #[wasm_bindgen(method, catch, js_name = canvasDraw)]
+    fn canvas_draw(this: &GfxHost, canvas: f64, calls: Array) -> Result<(), JsValue>;
     #[wasm_bindgen(method, js_name = canvasMeasure)]
     fn canvas_measure(this: &GfxHost, canvas: f64, text: &str) -> f64;
-    #[wasm_bindgen(method, js_name = canvasPublish)]
-    fn canvas_publish(this: &GfxHost, canvas: f64) -> JsValue;
-    #[wasm_bindgen(method, js_name = canvasRepublish)]
-    fn canvas_republish(this: &GfxHost, canvas: f64) -> JsValue;
+    #[wasm_bindgen(method, catch, js_name = canvasPublish)]
+    fn canvas_publish(this: &GfxHost, canvas: f64) -> Result<JsValue, JsValue>;
+    #[wasm_bindgen(method, catch, js_name = canvasRepublish)]
+    fn canvas_republish(this: &GfxHost, canvas: f64) -> Result<JsValue, JsValue>;
     #[wasm_bindgen(method, js_name = canvasFree)]
     fn canvas_free(this: &GfxHost, canvas: f64);
-    #[wasm_bindgen(method, js_name = canvasRead)]
-    fn canvas_read(this: &GfxHost, canvas: f64, x: f64, y: f64, w: f64, h: f64) -> JsValue;
-    #[wasm_bindgen(method, js_name = canvasUrl)]
-    fn canvas_url(this: &GfxHost, canvas: f64, kind: &str, quality: Option<f64>) -> Option<String>;
+    #[wasm_bindgen(method, catch, js_name = canvasRead)]
+    fn canvas_read(this: &GfxHost, canvas: f64, x: f64, y: f64, w: f64, h: f64) -> Result<JsValue, JsValue>;
+    #[wasm_bindgen(method, catch, js_name = canvasUrl)]
+    fn canvas_url(this: &GfxHost, canvas: f64, kind: &str, quality: Option<f64>) -> Result<Option<String>, JsValue>;
 }
 
 pub struct PageGfx {
     host: GfxHost,
     effect_canvases: EffectCanvases,
     pub three: PageThree,
+    faults: Faults,
 }
 
 fn texture(js: JsValue) -> Option<Value> {
@@ -147,7 +155,26 @@ impl PageGfx {
     }
 
     pub fn new(host: GfxHost, three: ThreeHost) -> PageGfx {
-        PageGfx { host, effect_canvases: EffectCanvases::new(), three: PageThree::new(three) }
+        PageGfx {
+            host,
+            effect_canvases: EffectCanvases::new(),
+            three: PageThree::new(three),
+            faults: Faults::default(),
+        }
+    }
+
+    pub fn fault(&mut self) -> Option<String> {
+        self.faults.take().or_else(|| self.three.faults.take())
+    }
+
+    /// The texture a call answered with.
+    fn shown(&mut self, made: Result<JsValue, JsValue>) -> Option<Value> {
+        self.faults.answer(made).and_then(texture)
+    }
+
+    /// The `ImageData` a call answered with.
+    fn pixels(&mut self, read: Result<JsValue, JsValue>) -> Option<ImageData> {
+        self.faults.answer(read).filter(JsValue::is_object).map(|image| super::image_data(&image))
     }
 }
 
@@ -181,7 +208,8 @@ impl Gfx for PageGfx {
         width: Option<f64>,
         height: Option<f64>,
     ) -> Option<Value> {
-        texture(self.host.render(shader.0 as f64, uniforms.iter().map(uniform).collect(), id, width, height))
+        let drawn = self.host.render(shader.0 as f64, uniforms.iter().map(uniform).collect(), id, width, height);
+        self.shown(drawn)
     }
 
     fn texture_size(&self, v: &Value) -> Option<(f64, f64)> {
@@ -241,7 +269,8 @@ impl Gfx for PageGfx {
     }
 
     fn canvas_new_sized(&mut self, owner: &str, width: f64, height: f64) -> Option<CanvasId> {
-        Some(CanvasId(self.host.canvas_new_sized(owner, width, height) as u64))
+        let made = self.host.canvas_new_sized(owner, width, height);
+        self.faults.answer(made).map(|n| CanvasId(n as u64))
     }
 
     fn canvas_module(&mut self, key: &str, width: f64, height: f64) -> Option<CanvasId> {
@@ -253,7 +282,8 @@ impl Gfx for PageGfx {
     }
 
     fn canvas_draw(&mut self, canvas: CanvasId, ops: &[Op]) {
-        self.host.canvas_draw(canvas.0 as f64, ops.iter().map(call).collect());
+        let drawn = self.host.canvas_draw(canvas.0 as f64, ops.iter().map(call).collect());
+        self.faults.answer(drawn);
     }
 
     fn canvas_measure(&mut self, canvas: CanvasId, text: &str) -> f64 {
@@ -261,11 +291,13 @@ impl Gfx for PageGfx {
     }
 
     fn canvas_publish(&mut self, canvas: CanvasId, _width: u32, _height: u32) -> Option<Value> {
-        texture(self.host.canvas_publish(canvas.0 as f64))
+        let shown = self.host.canvas_publish(canvas.0 as f64);
+        self.shown(shown)
     }
 
     fn canvas_republish(&mut self, canvas: CanvasId, _width: u32, _height: u32) -> Option<Value> {
-        texture(self.host.canvas_republish(canvas.0 as f64))
+        let shown = self.host.canvas_republish(canvas.0 as f64);
+        self.shown(shown)
     }
 
     fn canvas_free(&mut self, canvas: CanvasId) {
@@ -273,7 +305,8 @@ impl Gfx for PageGfx {
     }
 
     fn data_texture(&mut self, owner: &str, width: u32, height: u32, rgba: &[u8]) -> Option<Value> {
-        texture(self.host.data_texture(owner, width, height, Uint8Array::from(rgba)))
+        let made = self.host.data_texture(owner, width, height, Uint8Array::from(rgba));
+        self.shown(made)
     }
 
     fn data_texture_free(&mut self, texture: &Value) {
@@ -282,7 +315,8 @@ impl Gfx for PageGfx {
 
     fn video_texture(&mut self, owner: &str, was: Option<&Value>, camera: &Camera) -> Option<Value> {
         let was = was.map_or(JsValue::NULL, to_js);
-        texture(self.host.upload(owner, &was, &to_js(&camera.video())))
+        let made = self.host.upload(owner, &was, &to_js(&camera.video()));
+        self.shown(made)
     }
 
     fn video_texture_free(&mut self, texture: &Value) {
@@ -291,7 +325,8 @@ impl Gfx for PageGfx {
 
     fn image_texture(&mut self, owner: &str, picture: &Picture) -> Option<Value> {
         let image = Value::Opaque(format!("handle:image#{}", picture.n));
-        texture(self.host.upload(owner, &JsValue::NULL, &to_js(&image)))
+        let made = self.host.upload(owner, &JsValue::NULL, &to_js(&image));
+        self.shown(made)
     }
 
     fn image_texture_free(&mut self, texture: &Value) {
@@ -302,7 +337,7 @@ impl Gfx for PageGfx {
     fn canvas_read(&mut self, canvas: CanvasId, rect: Result<[i64; 4], &str>) -> Option<ImageData> {
         let [x, y, w, h] = rect.ok()?.map(|n| n as f64);
         let image = self.host.canvas_read(canvas.0 as f64, x, y, w, h);
-        image.is_object().then(|| super::image_data(&image))
+        self.pixels(image)
     }
 
     fn image_data(&mut self, id: u64) -> Option<ImageData> {
@@ -312,19 +347,22 @@ impl Gfx for PageGfx {
 
     fn texture_pixels(&mut self, texture: &Value, _w: u32, _h: u32) -> Option<ImageData> {
         let image = self.host.texture_pixels(&to_js(texture));
-        image.is_object().then(|| super::image_data(&image))
+        self.pixels(image)
     }
 
     fn texture_data(&mut self, texture: &Value, width: f64, height: f64) -> Option<Value> {
-        Some(to_value(&self.host.texture_data(&to_js(texture), width, height)))
+        let image = self.host.texture_data(&to_js(texture), width, height);
+        self.faults.answer(image).map(|image| to_value(&image))
     }
 
     fn canvas_data_url(&mut self, canvas: CanvasId, _width: u32, _height: u32) -> Option<String> {
-        self.host.canvas_url(canvas.0 as f64, "image/png", None)
+        let url = self.host.canvas_url(canvas.0 as f64, "image/png", None);
+        self.faults.answer(url).flatten()
     }
 
     fn canvas_jpeg_url(&mut self, canvas: CanvasId, _width: u32, _height: u32, quality: f64) -> Option<String> {
-        self.host.canvas_url(canvas.0 as f64, "image/jpeg", Some(quality))
+        let url = self.host.canvas_url(canvas.0 as f64, "image/jpeg", Some(quality));
+        self.faults.answer(url).flatten()
     }
 
     fn texture_version(&self, v: &Value) -> f64 {

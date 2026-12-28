@@ -8,7 +8,10 @@ import { join } from 'node:path'
 import * as THREE from 'three'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
 import { runInTypeScript, type HybridEngine } from '@/engine/hybrid'
+import { GfxHost } from '@/engine/hybrid/host/gfx'
 import { useNodesStore } from '@/stores/nodes'
+import { useRuntimeStore } from '@/stores/runtime'
+import { getThreeRenderer } from '@/services/visual/ThreeRenderer'
 import { avatarOf, liveAvatarCount } from '@/services/visual/avatars'
 import { FakeThree } from '../../helpers/fakeThree'
 import { untextured } from '../../helpers/glb'
@@ -129,6 +132,32 @@ describe.skipIf(!coreBuilt)('3D across the two languages', () => {
       engine.stop()
       for (const t of types) runInTypeScript(t, false)
     }
+  })
+
+  it('gives a Render 3D whose draw throws that error, and the core runs on', async () => {
+    engine.updateGraph(
+      [node('b', 'box-3d'), node('s', 'scene-3d'), node('c', 'camera-3d'), node('r', 'render-3d')],
+      [edge('b', 'object', 's', 'objects'), edge('s', 'scene', 'r', 'scene'), edge('c', 'camera', 'r', 'camera')],
+    )
+    engine.start()
+    await frames(1)
+    vi.spyOn(getThreeRenderer(), 'renderToCanvas').mockImplementationOnce(() => { throw new TypeError('no weights') })
+    await frames(1)
+    expect(useRuntimeStore().errors.map((e) => [e.nodeId, e.message])).toEqual([['r', 'no weights']])
+    expect(engine.usingCore).toBe(true)
+    await frames(1)
+    expect(useRuntimeStore().errors).toHaveLength(1)
+    expect(engine.getOutputValue('r', 'texture')).toBeInstanceOf(THREE.Texture)
+  })
+
+  it('gives a node whose 2D drawing throws that error, and the core runs on', async () => {
+    vi.spyOn(GfxHost.prototype, 'canvasDraw').mockImplementation(() => { throw new TypeError('no context') })
+    engine.updateGraph([node('t', 'text-overlay'), node('n', 'constant', { value: 3 })], [])
+    engine.start()
+    await frames(2)
+    expect(useRuntimeStore().errors[0]).toMatchObject({ nodeId: 't', message: 'no context' })
+    expect(engine.usingCore).toBe(true)
+    expect(engine.getOutputValue('n', 'value')).toBe(3)
   })
 
   /** The robot, moved and given a face by two nodes, `types` of the three run in TypeScript. */

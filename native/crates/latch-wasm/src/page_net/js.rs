@@ -43,6 +43,24 @@ pub fn message(e: &JsValue) -> String {
     }
 }
 
+/// What a host's calls threw, where a call can't say so itself: the first since it was last taken. It
+/// becomes the error of the node that ran ([`latch_core::net::Net::fault`]). An import that can throw at
+/// what a person made (a scene, a picture) is a `catch` one and goes through here: thrown on through the
+/// core's own frames, it would leave the core unusable.
+#[derive(Default)]
+pub struct Faults(Option<String>);
+
+impl Faults {
+    /// A call's answer, or none if it threw.
+    pub fn answer<T>(&mut self, made: Result<T, JsValue>) -> Option<T> {
+        made.map_err(|e| self.0.get_or_insert_with(|| message(&e)).clone()).ok()
+    }
+
+    pub fn take(&mut self) -> Option<String> {
+        self.0.take()
+    }
+}
+
 /// A plain object of these fields.
 pub fn object<const N: usize>(fields: [(&str, JsValue); N]) -> JsValue {
     let o = Object::new();

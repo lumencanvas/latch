@@ -307,7 +307,7 @@ impl Net for PageNet {
         !self.lingering.is_empty()
     }
     fn fault(&mut self) -> Option<String> {
-        self.audio.fault().or_else(|| self.fault.take())
+        self.audio.faults.take().or_else(|| self.gfx.fault()).or_else(|| self.fault.take())
     }
 
     // Voices.
@@ -1088,7 +1088,9 @@ impl Net for PageNet {
         self.live2d.expression(view, name);
     }
     fn live2d_frame(&mut self, view: u32, dt: f64, drive: &Live2DDrive<'_>) {
-        self.live2d.frame(view, dt, drive);
+        if let Err(e) = self.live2d.frame(view, dt, drive) {
+            self.fault = Some(e);
+        }
     }
     fn live2d_unload(&mut self, view: u32) {
         self.live2d.unload(view);

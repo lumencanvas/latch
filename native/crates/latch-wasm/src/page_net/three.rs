@@ -5,7 +5,7 @@
 //! since the last time. What was last said of an item, by either side, is kept: only what differs
 //! from it crosses, and a page's object read again takes nothing back that the core has changed.
 
-use super::js::{get, items, num, object, text};
+use super::js::{Faults, get, items, num, object, text};
 use crate::bridge::{self, fresh_js, to_js, to_value};
 use js_sys::{Array, Object, Reflect};
 use latch_core::gfx::{EnvFrom, ThreeDraw, ThreeEnv};
@@ -31,8 +31,8 @@ extern "C" {
     fn files(this: &ThreeHost) -> FilesHost;
     #[wasm_bindgen(method, getter)]
     fn avatars(this: &ThreeHost) -> AvatarsHost;
-    #[wasm_bindgen(method, js_name = render)]
-    fn js_render(this: &ThreeHost, owner: &str, scene: u32, camera: u32, draw: &JsValue) -> JsValue;
+    #[wasm_bindgen(method, catch, js_name = render)]
+    fn js_render(this: &ThreeHost, owner: &str, scene: u32, camera: u32, draw: &JsValue) -> Result<JsValue, JsValue>;
     #[wasm_bindgen(method, js_name = renderEnd)]
     fn render_end(this: &ThreeHost, owner: &str);
     #[wasm_bindgen(method, js_name = xr)]
@@ -44,12 +44,18 @@ extern "C" {
     type ObjectsHost;
     #[wasm_bindgen(method, getter, js_name = find)]
     fn find(this: &ObjectsHost) -> js_sys::Function;
-    #[wasm_bindgen(method)]
-    fn make(this: &ObjectsHost, id: u32, kind: &str, props: &JsValue);
-    #[wasm_bindgen(method)]
-    fn write(this: &ObjectsHost, id: u32, props: &JsValue);
-    #[wasm_bindgen(method)]
-    fn arrange(this: &ObjectsHost, id: u32, children: &JsValue, skeleton: &JsValue, bind: &JsValue);
+    #[wasm_bindgen(method, catch)]
+    fn make(this: &ObjectsHost, id: u32, kind: &str, props: &JsValue) -> Result<(), JsValue>;
+    #[wasm_bindgen(method, catch)]
+    fn write(this: &ObjectsHost, id: u32, props: &JsValue) -> Result<(), JsValue>;
+    #[wasm_bindgen(method, catch)]
+    fn arrange(
+        this: &ObjectsHost,
+        id: u32,
+        children: &JsValue,
+        skeleton: &JsValue,
+        bind: &JsValue,
+    ) -> Result<(), JsValue>;
     #[wasm_bindgen(method, js_name = drop)]
     fn js_drop(this: &ObjectsHost, ids: &[u32], clips: &[f64]);
     #[wasm_bindgen(method)]
@@ -76,8 +82,8 @@ extern "C" {
     fn pace(this: &AvatarsHost, root: u32, dt: f64);
     #[wasm_bindgen(method)]
     fn hide(this: &AvatarsHost, root: u32, names: &str);
-    #[wasm_bindgen(method)]
-    fn update(this: &AvatarsHost);
+    #[wasm_bindgen(method, catch)]
+    fn update(this: &AvatarsHost) -> Result<(), JsValue>;
     #[wasm_bindgen(method)]
     fn moved(this: &AvatarsHost, roots: &[u32]) -> JsValue;
     #[wasm_bindgen(method, js_name = read)]
@@ -87,8 +93,8 @@ extern "C" {
 
     /// `Environments` (`host/three/draws.ts`).
     type EnvironmentsHost;
-    #[wasm_bindgen(method, js_name = make)]
-    fn env_make(this: &EnvironmentsHost, from: &JsValue, planes: &JsValue) -> f64;
+    #[wasm_bindgen(method, catch, js_name = make)]
+    fn env_make(this: &EnvironmentsHost, from: &JsValue, planes: &JsValue) -> Result<f64, JsValue>;
     #[wasm_bindgen(method, js_name = free)]
     fn env_free(this: &EnvironmentsHost, n: f64);
     #[wasm_bindgen(method)]
@@ -122,6 +128,7 @@ pub struct PageThree {
     loaded: HashSet<u32>,
     /// How much of what was said to the avatars was passed on.
     cued: usize,
+    pub faults: Faults,
 }
 
 // As `PageNet` is: a page's wasm has one thread.
@@ -309,6 +316,7 @@ impl PageThree {
             doubtful: HashSet::new(),
             loaded: HashSet::new(),
             cued: 0,
+            faults: Faults::default(),
         }
     }
 
@@ -354,7 +362,8 @@ impl PageThree {
             }
         }
         let props = self.props_to_js(three, &props);
-        self.objects.make(id, &item.kind, &props);
+        let made = self.objects.make(id, &item.kind, &props);
+        self.faults.answer(made);
         self.said.insert(id, Said { props: said, children: Vec::new() });
     }
 
@@ -378,10 +387,12 @@ impl PageThree {
         let skeleton = news.shift_remove("skeleton").map_or(JsValue::UNDEFINED, |s| fresh_js(&s));
         if !news.is_empty() {
             let props = self.props_to_js(three, &whole(item, &news));
-            self.objects.write(id, &props);
+            let written = self.objects.write(id, &props);
+            self.faults.answer(written);
         }
         if moved || skeleton.is_object() {
-            self.objects.arrange(id, &children, &skeleton, &fresh_js(item.get("bindMatrix")));
+            let arranged = self.objects.arrange(id, &children, &skeleton, &fresh_js(item.get("bindMatrix")));
+            self.faults.answer(arranged);
         }
     }
 
@@ -557,7 +568,8 @@ impl PageThree {
     pub fn render(&mut self, d: &ThreeDraw<'_>) -> Option<(Value, Option<Value>)> {
         self.show(d.three);
         if !d.three.avatars.hosted().is_empty() {
-            self.host.avatars().update();
+            let updated = self.host.avatars().update();
+            self.faults.answer(updated);
         }
         let numbers = |v: &[f64]| v.iter().map(|n| JsValue::from(*n)).collect::<Array>().into();
         let effects = d.effects.as_ref().map_or(JsValue::UNDEFINED, |e| {
@@ -578,6 +590,7 @@ impl PageThree {
             ("effects", effects),
         ]);
         let drawn = self.host.js_render(d.owner, d.scene, d.camera, &draw);
+        let drawn = self.faults.answer(drawn)?;
         let picture = |k: &str| Some(get(&drawn, k)).filter(JsValue::is_object).map(|t| to_value(&t));
         Some((picture("texture")?, picture("depth")))
     }
@@ -608,7 +621,8 @@ impl PageThree {
             EnvFrom::Equirect(n) => object([("equirect", (*n as f64).into())]),
         };
         let planes = env.planes.map_or(JsValue::UNDEFINED, |p| numbers(&p));
-        self.host.environments().env_make(&from, &planes) as u64
+        let made = self.host.environments().env_make(&from, &planes);
+        self.faults.answer(made).unwrap_or_default() as u64
     }
 
     pub fn environment_free(&mut self, n: u64) {
@@ -735,7 +749,8 @@ impl SceneHost for PageThree {
         }
         self.show(three);
         let avatars = self.host.avatars();
-        avatars.update();
+        let updated = avatars.update();
+        self.faults.answer(updated);
         for x in items(&avatars.moved(&roots)) {
             let x = Array::from(&x);
             self.land(three, x.get(0).as_f64().unwrap_or(0.0) as u32, None, &x.get(1), &x.get(2));

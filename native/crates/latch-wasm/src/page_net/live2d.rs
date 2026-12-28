@@ -1,6 +1,6 @@
 //! The Live2D renderer (`host/live2d.ts`).
 
-use super::js::{get, items, num, object, text};
+use super::js::{get, items, message, num, object, text};
 use js_sys::{Array, Object, Reflect, Uint8Array};
 use latch_core::net::{Live2DDrive, Live2DInfo, ModelFiles, ModelSource, Ticket};
 use wasm_bindgen::prelude::*;
@@ -29,8 +29,8 @@ extern "C" {
     fn js_loaded(this: &Live2dHost, ticket: f64) -> JsValue;
     #[wasm_bindgen(method, js_name = forget)]
     fn js_forget(this: &Live2dHost, ticket: f64);
-    #[wasm_bindgen(method, js_name = frame)]
-    fn js_frame(this: &Live2dHost, view: u32, dt: f64, drive: &JsValue, place: &JsValue);
+    #[wasm_bindgen(method, catch, js_name = frame)]
+    fn js_frame(this: &Live2dHost, view: u32, dt: f64, drive: &JsValue, place: &JsValue) -> Result<(), JsValue>;
 }
 
 fn strings(v: &JsValue) -> Vec<String> {
@@ -89,7 +89,7 @@ impl Live2dHost {
         self.js_forget(ticket as f64);
     }
 
-    pub fn frame(&self, view: u32, dt: f64, d: &Live2DDrive<'_>) {
+    pub fn frame(&self, view: u32, dt: f64, d: &Live2DDrive<'_>) -> Result<(), String> {
         let values: Array = d.values.iter().map(|(id, v)| Array::of2(&id.as_str().into(), &(*v).into())).collect();
         let drive = object([
             ("values", values.into()),
@@ -100,6 +100,6 @@ impl Live2dHost {
             ("idle", d.idle.into()),
         ]);
         let place = object([("zoom", d.zoom.into()), ("x", d.x.into()), ("y", d.y.into())]);
-        self.js_frame(view, dt, &drive, &place);
+        self.js_frame(view, dt, &drive, &place).map_err(|e| message(&e))
     }
 }
