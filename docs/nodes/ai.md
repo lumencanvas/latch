@@ -265,7 +265,7 @@ Listens to a recording of someone speaking and makes a voice of it, which Text t
 | **Version** | 1.0.0 |
 | **Platforms** | web, electron |
 | **Also listed in** | [audio](./audio.md) |
-| **Tags** | clone voice, voice cloning, voice, speaker, embedding, zonos, tts, text to speech, ai, audio |
+| **Tags** | clone voice, voice cloning, voice, speaker, embedding, zonos, ai, audio |
 
 ### Inputs
 
@@ -290,7 +290,7 @@ Listens to a recording of someone speaking and makes a voice of it, which Text t
 |---------|------|---------|-----------------|-------------|
 | `file` | `asset-picker` | — |  | Recording |
 | `url` | `text` | `""` |  | or URL |
-| `permission` | `toggle` | `false` |  | They agreed to this: The person speaking said yes to having their voice cloned, or it's your own. Clone does nothing until this is on |
+| `permission` | `toggle` | `false` |  | They Agreed to This: The person speaking said yes to having their voice cloned, or it's your own. Clone does nothing until this is on |
 
 ---
 

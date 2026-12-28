@@ -42,7 +42,7 @@ describe('Clone Voice', () => {
   it('does nothing until someone says the person agreed', async () => {
     const out = await run('c1', { file: 'ana' }, { clone: true })
     await settle()
-    expect(String(out.get('status'))).toMatch(/They agreed to this/)
+    expect(String(out.get('status'))).toMatch(/They Agreed to This/)
     expect(fetch).not.toHaveBeenCalled()
     expect(h.clone).not.toHaveBeenCalled()
     expect(out.get('voice')).toBeNull()

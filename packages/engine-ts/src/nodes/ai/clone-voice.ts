@@ -84,7 +84,7 @@ const executor = (ctx: ExecutionContext) => {
 
   if (ctx.trig('clone') && !st.busy) {
     if (!source) st.error = 'Choose a recording or give a URL'
-    else if (!ctx.bool('permission', false)) st.error = 'Turn on “They agreed to this” once the person speaking has said yes'
+    else if (!ctx.bool('permission', false)) st.error = 'Turn on “They Agreed to This” once the person speaking has said yes'
     else void clone(st, source)
   }
   if (ctx.trig('forget') && source && flow !== null) clearStored(flow, keyOf(source))

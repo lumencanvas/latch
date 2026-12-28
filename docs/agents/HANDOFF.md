@@ -64,7 +64,7 @@ macOS arm64 job cancelled with 0 steps had no machine: run it again.
   first time ever, while Metal builds its programs). The same clip gives the same voice in both (likeness 1.0000, no
   number off by more than 0.0003); a clone is 0.86 to 0.93 like its own voice and about 0 like another's.
   A cloned voice is a wire value (`{type: 'voice', engine, embedding}`) kept in the flow's Store under its recording. The
-  "They agreed to this" switch is a reminder, not a lock: a flow file can arrive with it on.
+  "They Agreed to This" switch is a reminder, not a lock: a flow file can arrive with it on.
   Not tried: the packaged desktop app, Linux (its server is on the processor there, and may be slower than speech), and
   the build script's last step on this Mac (it needs crates.io; `zonos.yml` runs it).
 - **What a node asks of its voice is in the vectors** (`voice`, `voiceDrop`; `voiceNow` scripts how it goes), for both engines.

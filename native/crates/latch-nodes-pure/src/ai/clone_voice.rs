@@ -172,7 +172,7 @@ impl Node for CloneVoice {
             if source.is_empty() {
                 st.error = "Choose a recording or give a URL".into();
             } else if !permission {
-                st.error = "Turn on “They agreed to this” once the person speaking has said yes".into();
+                st.error = "Turn on “They Agreed to This” once the person speaking has said yes".into();
             } else {
                 st.error.clear();
                 st.progress = 0.0;
