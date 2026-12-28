@@ -52,7 +52,8 @@ and what's open. The dated audits are beside this file; the ones from before Dec
   word's place in the text when the pitch has made it XML. Linux is Speech Dispatcher over its socket (`ssip.rs` is the
   protocol, `linux.rs` the talk), started if it isn't running; it says only when a text ends. No new crate and no
   library to link. The Linux half is tested on any Unix against a server made up in `linux/tests.rs`. The player's
-  build has a real Speech Dispatcher say a line, and asks a Windows runner's voice. **Nobody has heard either yet.**
+  build has a real Speech Dispatcher say a line (it did, on `de048b46`), and asks a Windows runner's voice, which loads but
+  can't speak there (`0x8004503A`, most likely for want of a sound card). **Nobody has heard either yet.**
 - **A motion file is measured beside the frame** (`Measure` in `avatar/motion_files/mod.rs`, by `Net::aside`).
   `robot.glb`'s 21 clips stopped the picture for 0.2 to 0.4 s in a release build, and 0.03 s now.
 - **So is any model's file read, and its pictures decoded.** The live host decoded every picture on the frame, though
