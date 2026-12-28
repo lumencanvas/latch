@@ -17,8 +17,8 @@
 - **Models packed with meshopt open** (glTF and GLB, as gltfpack and glTF Transform make them), in the app and
   natively. 3D Model used to say it had no decoder.
 - **Models with glass, lacquer, velvet and lights play natively.** The native player used to refuse a whole glTF
-  for one of these materials, or for a light in the file. A texture that shapes one of these effects isn't
-  drawn there yet, so the effect is even over the surface.
+  for one of these materials, or for a light in the file. The textures that
+  shape these effects are drawn too, and glass that splits its colours.
 - **OBJ, FBX and USD models play natively**, with their textures, skeletons, morph targets and animations.
 - **Characters from Mixamo, Blender and the like play natively**, as GLB, glTF or FBX files, not only VRMs.
 - **Motion plays every kind of motion file natively**: VMD, VRMA, FBX and GLB as well as BVH, and an avatar's own

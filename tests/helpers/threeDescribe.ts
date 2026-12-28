@@ -303,6 +303,8 @@ export function describeThree(v: object, ids: ThreeIds, enc: Enc, written = new 
     const sm = m as unknown as THREE.ShaderMaterial
     // (written only when it isn't what its kind of material starts with)
     if (sm.forceSinglePass !== !!sm.isShaderMaterial) out.forceSinglePass = sm.forceSinglePass
+    const range = (m as unknown as THREE.MeshPhysicalMaterial).iridescenceThicknessRange
+    if (range && (range[0] !== 100 || range[1] !== 400)) out.iridescenceThicknessRange = Array.from(range, (x) => enc(x))
     if (m.isMToonMaterial) {
       out.kind = 'MToonMaterial'
       pick(m, MTOON_NUMBERS, enc, out)

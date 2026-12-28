@@ -105,6 +105,10 @@ const CASES: &[(&str, Held)] = &[
     // glass: the outlines, a few speckles on the brushed metal, and the stripes' edges bent through the clear ball.
     ("finishes", Held { past1: 25.0, past8: 12.5 }),
     ("glass", Held { past1: 20.5, past8: 5.5 }),
+    // The maps that shape those finishes, each on a ball of its own, a third of them on the second UVs, and glass that
+    // splits its colours.
+    ("finishMaps", Held { past1: 34.0, past8: 14.0 }),
+    ("specularMap", Held { past1: 3.5, past8: 2.0 }),
     // Glass with nothing behind part of it (half-transparent white shows through, as in WebGL), and a translucent pane
     // before it, tone mapped: outlines.
     ("glassClear", Held { past1: 14.0, past8: 8.0 }),

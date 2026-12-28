@@ -85,9 +85,13 @@ pub(super) unsafe fn write_material(item: &Item, m: &mut t3_material) -> Vec<i64
     m.clearcoat_roughness = f(g("clearcoatRoughness"), 0.0);
     m.transmission = f(g("transmission"), 0.0);
     m.thickness = f(g("thickness"), 0.0);
+    m.dispersion = f(g("dispersion"), 0.0);
     m.ior = f(g("ior"), 1.5);
     m.iridescence = f(g("iridescence"), 0.0);
     m.iridescence_ior = f(g("iridescenceIOR"), 1.3);
+    if let [low, high] = comps(g("iridescenceThicknessRange"))[..] {
+        m.iridescence_thickness_range = [low as f32, high as f32];
+    }
     m.anisotropy = f(g("anisotropy"), 0.0);
     m.anisotropy_rotation = f(g("anisotropyRotation"), 0.0);
     m.diffuse_roughness = f(g("diffuseRoughness"), 0.0);
@@ -151,6 +155,7 @@ pub(super) unsafe fn write_material(item: &Item, m: &mut t3_material) -> Vec<i64
         i64::from(m.iridescence > 0.0),
         i64::from(m.anisotropy > 0.0),
         i64::from(m.transmission > 0.0),
+        i64::from(m.dispersion > 0.0),
         m.side as i64,
         i64::from(m.blending),
     ]
@@ -286,45 +291,15 @@ impl Host {
             key.push(i64::from(t.is_some()));
             // Safety: a live material; a live texture of ours, or none.
             unsafe {
-                let now = match slot {
-                    T3_MAP => (*ptr).map,
-                    T3_NORMAL_MAP => (*ptr).normal_map,
-                    T3_AO_MAP => (*ptr).ao_map,
-                    T3_EMISSIVE_MAP => (*ptr).emissive_map,
-                    T3_ROUGHNESS_MAP => (*ptr).roughness_map,
-                    T3_METALNESS_MAP => (*ptr).metalness_map,
-                    T3_CLEARCOAT_NORMAL_MAP => (*ptr).clearcoat_normal_map,
-                    T3_LIGHT_MAP => (*ptr).light_map,
-                    T3_GRADIENT_MAP => (*ptr).gradient_map,
-                    _ => (*ptr).alpha_map,
-                };
+                let now = t3_material_get_texture(ptr, slot);
                 let t = t.unwrap_or(std::ptr::null_mut());
                 if now != t {
                     t3_material_set_texture(ptr, slot, t);
                 }
             }
         }
-        const OTHER_MAPS: [&str; 14] = [
-            "envMap",
-            "specularMap",
-            "clearcoatMap",
-            "clearcoatRoughnessMap",
-            "sheenColorMap",
-            "sheenRoughnessMap",
-            "transmissionMap",
-            "thicknessMap",
-            "specularIntensityMap",
-            "specularColorMap",
-            "iridescenceMap",
-            "iridescenceThicknessMap",
-            "anisotropyMap",
-            "diffuseRoughnessMap",
-        ];
-        if let Some(k) = OTHER_MAPS.iter().find(|k| item.get(k).truthy()) {
-            self.say(format!("a material's {k} isn't drawn natively yet"));
-        }
-        if num(item.get("dispersion"), 0.0) > 0.0 {
-            self.say("a material's dispersion isn't drawn natively yet".into());
+        if item.get("envMap").truthy() {
+            self.say("a material's envMap isn't drawn natively yet".into());
         }
         let m = self.materials.get_mut(&mine).expect("made above");
         if m.key != key {

@@ -1403,6 +1403,20 @@ pub struct t3_material {
     pub thickness: f32,
     pub attenuation_distance: f32,
     pub attenuation_color: t3_color,
+    pub dispersion: f32,
+    pub clearcoat_map: *mut t3_texture,
+    pub clearcoat_roughness_map: *mut t3_texture,
+    pub sheen_color_map: *mut t3_texture,
+    pub sheen_roughness_map: *mut t3_texture,
+    pub iridescence_map: *mut t3_texture,
+    pub iridescence_thickness_map: *mut t3_texture,
+    pub anisotropy_map: *mut t3_texture,
+    pub transmission_map: *mut t3_texture,
+    pub thickness_map: *mut t3_texture,
+    pub specular_intensity_map: *mut t3_texture,
+    pub specular_color_map: *mut t3_texture,
+    pub diffuse_roughness_map: *mut t3_texture,
+    pub specular_map: *mut t3_texture,
     pub extension: u16,
     pub name: *const ::core::ffi::c_char,
     pub _sig_epoch: u32,
@@ -1410,7 +1424,7 @@ pub struct t3_material {
 }
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
-    ["Size of t3_material"][::core::mem::size_of::<t3_material>() - 440usize];
+    ["Size of t3_material"][::core::mem::size_of::<t3_material>() - 552usize];
     ["Alignment of t3_material"][::core::mem::align_of::<t3_material>() - 8usize];
     ["Offset of field: t3_material::_kind"][::core::mem::offset_of!(t3_material, _kind) - 0usize];
     ["Offset of field: t3_material::_refs"][::core::mem::offset_of!(t3_material, _refs) - 4usize];
@@ -1511,10 +1525,31 @@ const _: () = {
         [::core::mem::offset_of!(t3_material, attenuation_distance) - 392usize];
     ["Offset of field: t3_material::attenuation_color"]
         [::core::mem::offset_of!(t3_material, attenuation_color) - 396usize];
-    ["Offset of field: t3_material::extension"][::core::mem::offset_of!(t3_material, extension) - 408usize];
-    ["Offset of field: t3_material::name"][::core::mem::offset_of!(t3_material, name) - 416usize];
-    ["Offset of field: t3_material::_sig_epoch"][::core::mem::offset_of!(t3_material, _sig_epoch) - 424usize];
-    ["Offset of field: t3_material::_sig"][::core::mem::offset_of!(t3_material, _sig) - 432usize];
+    ["Offset of field: t3_material::dispersion"][::core::mem::offset_of!(t3_material, dispersion) - 408usize];
+    ["Offset of field: t3_material::clearcoat_map"][::core::mem::offset_of!(t3_material, clearcoat_map) - 416usize];
+    ["Offset of field: t3_material::clearcoat_roughness_map"]
+        [::core::mem::offset_of!(t3_material, clearcoat_roughness_map) - 424usize];
+    ["Offset of field: t3_material::sheen_color_map"][::core::mem::offset_of!(t3_material, sheen_color_map) - 432usize];
+    ["Offset of field: t3_material::sheen_roughness_map"]
+        [::core::mem::offset_of!(t3_material, sheen_roughness_map) - 440usize];
+    ["Offset of field: t3_material::iridescence_map"][::core::mem::offset_of!(t3_material, iridescence_map) - 448usize];
+    ["Offset of field: t3_material::iridescence_thickness_map"]
+        [::core::mem::offset_of!(t3_material, iridescence_thickness_map) - 456usize];
+    ["Offset of field: t3_material::anisotropy_map"][::core::mem::offset_of!(t3_material, anisotropy_map) - 464usize];
+    ["Offset of field: t3_material::transmission_map"]
+        [::core::mem::offset_of!(t3_material, transmission_map) - 472usize];
+    ["Offset of field: t3_material::thickness_map"][::core::mem::offset_of!(t3_material, thickness_map) - 480usize];
+    ["Offset of field: t3_material::specular_intensity_map"]
+        [::core::mem::offset_of!(t3_material, specular_intensity_map) - 488usize];
+    ["Offset of field: t3_material::specular_color_map"]
+        [::core::mem::offset_of!(t3_material, specular_color_map) - 496usize];
+    ["Offset of field: t3_material::diffuse_roughness_map"]
+        [::core::mem::offset_of!(t3_material, diffuse_roughness_map) - 504usize];
+    ["Offset of field: t3_material::specular_map"][::core::mem::offset_of!(t3_material, specular_map) - 512usize];
+    ["Offset of field: t3_material::extension"][::core::mem::offset_of!(t3_material, extension) - 520usize];
+    ["Offset of field: t3_material::name"][::core::mem::offset_of!(t3_material, name) - 528usize];
+    ["Offset of field: t3_material::_sig_epoch"][::core::mem::offset_of!(t3_material, _sig_epoch) - 536usize];
+    ["Offset of field: t3_material::_sig"][::core::mem::offset_of!(t3_material, _sig) - 544usize];
 };
 impl Default for t3_material {
     fn default() -> Self {
@@ -1570,9 +1605,23 @@ pub const T3_ENV_MAP: t3_map_slot = 7;
 pub const T3_LIGHT_MAP: t3_map_slot = 8;
 pub const T3_CLEARCOAT_NORMAL_MAP: t3_map_slot = 9;
 pub const T3_GRADIENT_MAP: t3_map_slot = 10;
+pub const T3_SPECULAR_MAP: t3_map_slot = 11;
+pub const T3_CLEARCOAT_MAP: t3_map_slot = 12;
+pub const T3_CLEARCOAT_ROUGHNESS_MAP: t3_map_slot = 13;
+pub const T3_SHEEN_COLOR_MAP: t3_map_slot = 14;
+pub const T3_SHEEN_ROUGHNESS_MAP: t3_map_slot = 15;
+pub const T3_IRIDESCENCE_MAP: t3_map_slot = 16;
+pub const T3_IRIDESCENCE_THICKNESS_MAP: t3_map_slot = 17;
+pub const T3_ANISOTROPY_MAP: t3_map_slot = 18;
+pub const T3_TRANSMISSION_MAP: t3_map_slot = 19;
+pub const T3_THICKNESS_MAP: t3_map_slot = 20;
+pub const T3_SPECULAR_INTENSITY_MAP: t3_map_slot = 21;
+pub const T3_SPECULAR_COLOR_MAP: t3_map_slot = 22;
+pub const T3_DIFFUSE_ROUGHNESS_MAP: t3_map_slot = 23;
 pub type t3_map_slot = ::core::ffi::c_uint;
 unsafe extern "C" {
     pub fn t3_material_set_texture(m: *mut t3_material, slot: t3_map_slot, t: *mut t3_texture);
+    pub fn t3_material_get_texture(m: *const t3_material, slot: t3_map_slot) -> *mut t3_texture;
 }
 unsafe extern "C" {
     pub fn t3_material_clone(m: *const t3_material) -> *mut t3_material;

@@ -198,7 +198,7 @@ struct Tx {
 pub(crate) type Pictures = HashMap<String, (wgpu::Texture, wgpu::TextureView)>;
 
 /// The material maps three.c samples: the item's key, three.c's slot.
-const MAP_SLOTS: [(&str, t3_map_slot); 10] = [
+const MAP_SLOTS: [(&str, t3_map_slot); 23] = [
     ("map", T3_MAP),
     ("normalMap", T3_NORMAL_MAP),
     ("aoMap", T3_AO_MAP),
@@ -209,6 +209,19 @@ const MAP_SLOTS: [(&str, t3_map_slot); 10] = [
     ("clearcoatNormalMap", T3_CLEARCOAT_NORMAL_MAP),
     ("lightMap", T3_LIGHT_MAP),
     ("gradientMap", T3_GRADIENT_MAP),
+    ("specularMap", T3_SPECULAR_MAP),
+    ("clearcoatMap", T3_CLEARCOAT_MAP),
+    ("clearcoatRoughnessMap", T3_CLEARCOAT_ROUGHNESS_MAP),
+    ("sheenColorMap", T3_SHEEN_COLOR_MAP),
+    ("sheenRoughnessMap", T3_SHEEN_ROUGHNESS_MAP),
+    ("iridescenceMap", T3_IRIDESCENCE_MAP),
+    ("iridescenceThicknessMap", T3_IRIDESCENCE_THICKNESS_MAP),
+    ("anisotropyMap", T3_ANISOTROPY_MAP),
+    ("transmissionMap", T3_TRANSMISSION_MAP),
+    ("thicknessMap", T3_THICKNESS_MAP),
+    ("specularIntensityMap", T3_SPECULAR_INTENSITY_MAP),
+    ("specularColorMap", T3_SPECULAR_COLOR_MAP),
+    ("diffuseRoughnessMap", T3_DIFFUSE_ROUGHNESS_MAP),
 ];
 
 /// A skinned mesh's binding: its item's skeleton and bind matrix as they were, the bones' objects,

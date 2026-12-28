@@ -341,8 +341,8 @@ What the slices settle:
     either (`KHR_draco_mesh_compression` is refused by both alike), so it's a feature to add, not a native gap;
   - glTF material extensions and lights: done 2026-12-27 (`model/gltf/physical.rs`, `lights.rs`), drawn as Chrome draws
     them (`finishes`, `glass`, `gltfLights` in `pixels3d.rs`), and WebP textures. Still refused whole:
-    `EXT_mesh_gpu_instancing` and AVIF textures. Loaded but not drawn, and said so: those extensions' own maps (all but
-    the clear coat's normal map) and dispersion, which three.c has no fields for;
+    `EXT_mesh_gpu_instancing` and AVIF textures. Those extensions' own maps, dispersion and Phong's specular map
+    are drawn since 2026-12-28 (`finishMaps`, `specularMap`; fields added to the three.c fork);
   - OBJ, FBX and USD models: done 2026-12-27, read by three's own loaders in QuickJS (`latch-code/src/model_files.rs`).
     Not carried over: `Object3D.pivot`, which USDLoader sets only for a prim that has a pivot but no
     `xformOpOrder` (exporters write the order). Comparing them with Chrome (`objModel`, `fbxModel`, `usdModel`,
@@ -352,8 +352,8 @@ What the slices settle:
     `to_vrm.rs`), with the bones, units, faces and materials the app gives them;
   - Motion's VMD, VRMA, FBX and glTF files, and an avatar's own clips: done 2026-12-27 (`avatar/motion_files/`);
   - Render 3D's ambient occlusion and depth: done 2026-12-28 (`ao3d.rs`, `gpu3d/passes.rs`), depth fixed in the app too;
-  - still missing in the native 3D: a USD's rectangular lights, lines and points lit by a mesh's material, env, specular
-    and the physical materials' maps, gradient maps with smoothing (light maps and stepped gradient maps are drawn since
+  - still missing in the native 3D: a USD's rectangular lights, lines and points lit by a mesh's material, a material's own
+    env map, gradient maps with smoothing (light maps and stepped gradient maps are drawn since
     2026-12-27) and custom vertex shaders;
   - splats' colours that change with the view (spherical harmonics), and blending as WebGL does: done 2026-12-28
     (`gpu3d/splats.rs`; the three.c fork's `t3_renderer_set_encoded_blending`);

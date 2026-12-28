@@ -21,6 +21,10 @@ and what's open. The dated audits are beside this file; the ones from before Dec
   `splats`). The galaxy went from 253‰ of its pixels past 8 levels to none, `points` from 72‰ to 4‰, `clear` from 92‰
   to 1‰. What's left is outlines and lines, where two GPUs' multisampling differ. The limits in `pixels3d.rs` are
   tightened to match.
+- **The physical materials' maps are drawn** (clear coat, sheen, soap film, brushed metal, glass, thickness, highlight,
+  clay), with dispersion and Phong's specular map. three.c had no fields for them; its feature word was full, so
+  programs have a second one. Cases `finishMaps` (a ball a map, a third on the second UVs) and `specularMap`: outlines
+  alone differ. A glTF's soap-film thickness range is lost by three's own loader, in the app too.
 - **Not checked:** a real training run's scan, and how fast a scan of a million splats draws.
 
 ## 2026-12-28 (earlier): cameras and microphones (branch `rust-rework`)

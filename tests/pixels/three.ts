@@ -593,6 +593,73 @@ const CASES: Record<string, () => Case> = {
     scene.add(r().createDirectionalLight(0xffffff, 2, [2, 3, 4], false))
     return { scene, camera: camera([0, 0, 3.2]), env: { source: 'room', background: false } }
   },
+  // The maps of those finishes, one a panel, from one picture whose quarters differ in every channel: the clear coat
+  // and its roughness, the sheen's colour and roughness, the soap film and its thickness, which way the metal is
+  // brushed, the highlight's strength and colour, clay's roughness; then glass that's clear in places, and glass
+  // thicker in places (which splits its colours). Every third reads the second UVs.
+  finishMaps: () => {
+    const picture = document.createElement('canvas')
+    picture.width = picture.height = 32
+    const g = picture.getContext('2d')!
+    const fills: [string, number, number][] = [['rgb(255,40,20)', 0, 0], ['rgb(30,230,90)', 16, 0], ['rgb(70,110,255)', 0, 16], ['rgb(240,220,200)', 16, 16]]
+    for (const [fill, x, y] of fills) {
+      g.fillStyle = fill
+      g.fillRect(x, y, 16, 16)
+    }
+    const map = (at: number, colorSpace: string = THREE.NoColorSpace): THREE.Texture => {
+      const t = new THREE.Texture(picture)
+      t.flipY = false
+      t.colorSpace = colorSpace
+      t.wrapS = t.wrapT = THREE.RepeatWrapping
+      t.channel = at % 3 === 2 ? 1 : 0
+      t.needsUpdate = true
+      return t
+    }
+    const srgb = THREE.SRGBColorSpace
+    const looks: THREE.MeshPhysicalMaterialParameters[] = [
+      { color: 0x992222, roughness: 0.7, clearcoat: 1, clearcoatRoughness: 0.1, clearcoatMap: map(0) },
+      { color: 0x992222, roughness: 0.7, clearcoat: 1, clearcoatRoughness: 0.8, clearcoatRoughnessMap: map(1) },
+      { color: 0x222244, roughness: 0.9, sheen: 1, sheenRoughness: 0.4, sheenColor: new THREE.Color(1, 1, 1), sheenColorMap: map(2, srgb) },
+      { color: 0x222244, roughness: 0.9, sheen: 1, sheenRoughness: 0.6, sheenColor: new THREE.Color(0.9, 0.5, 0.7), sheenRoughnessMap: map(3) },
+      { color: 0x888888, roughness: 0.3, metalness: 1, iridescence: 1, iridescenceIOR: 1.6, iridescenceMap: map(4) },
+      { color: 0x888888, roughness: 0.3, metalness: 1, iridescence: 1, iridescenceIOR: 1.6, iridescenceThicknessRange: [150, 600], iridescenceThicknessMap: map(5) },
+      { color: 0xbb9955, roughness: 0.4, metalness: 1, anisotropy: 0.8, anisotropyRotation: 0.6, anisotropyMap: map(6) },
+      { color: 0x336633, roughness: 0.3, specularIntensityMap: map(7) },
+      { color: 0x333333, roughness: 0.3, ior: 2, specularColor: new THREE.Color(1, 1, 1), specularColorMap: map(8, srgb) },
+      { color: 0xaa7755, roughness: 1, diffuseRoughness: 1, diffuseRoughnessMap: map(9) },
+      { roughness: 0.05, transmission: 1, transmissionMap: map(10) },
+      { roughness: 0.05, transmission: 1, thickness: 0.6, ior: 1.5, dispersion: 4, thicknessMap: map(11) },
+    ]
+    const scene = scene3d('#506070', false)
+    const uv = (geometry: THREE.BufferGeometry): THREE.BufferGeometry => {
+      const from = geometry.getAttribute('uv') as THREE.BufferAttribute
+      const second = new Float32Array(from.count * 2)
+      for (let i = 0; i < from.count; i++) second.set([1 - from.getY(i), from.getX(i)], i * 2)
+      // (arrays, as a glTF's geometry is, not one a native host builds from its parameters)
+      return new THREE.BufferGeometry().copy(geometry).setAttribute('uv1', new THREE.BufferAttribute(second, 2))
+    }
+    const ball = uv(new THREE.SphereGeometry(0.38, 48, 32))
+    looks.forEach((look, i) => {
+      const one = mesh(ball, new THREE.MeshPhysicalMaterial(look), [((i % 4) - 1.5) * 0.9, (1 - Math.floor(i / 4)) * 0.85, 0])
+      one.rotation.y = -0.6
+      scene.add(one)
+    })
+    for (let i = 0; i < 6; i++) scene.add(mesh(new THREE.BoxGeometry(0.12, 0.8, 0.05), material({ type: 'basic', color: i % 2 ? 0xffffff : 0x202020 }), [i * 0.3 + 0.1, -0.85, -0.8]))
+    scene.add(r().createDirectionalLight(0xffffff, 2, [2, 3, 4], false))
+    return { scene, camera: camera([0, 0, 3.4]), env: { source: 'room', background: false }, picture }
+  },
+  // A Phong material's specular map, its highlight showing through some of its quarters (an OBJ's `map_Ks`, an FBX's).
+  specularMap: () => {
+    const { picture } = toonPicture()
+    const map = new THREE.Texture(picture)
+    map.flipY = false
+    map.needsUpdate = true
+    const scene = scene3d('#101018', false)
+    const shiny = new THREE.MeshPhongMaterial({ color: 0x334455, specular: 0xffffff, shininess: 20, specularMap: map })
+    scene.add(mesh(new THREE.BufferGeometry().copy(new THREE.SphereGeometry(0.9, 48, 32)), shiny))
+    scene.add(r().createDirectionalLight(0xffffff, 2, [1, 1, 4], false), new THREE.AmbientLight(0xffffff, 0.4))
+    return { scene, camera: camera([0, 0, 3]), picture }
+  },
   // Glass (transmission and volume) before a striped wall.
   glass: () => {
     const scene = scene3d('#203040', false)
