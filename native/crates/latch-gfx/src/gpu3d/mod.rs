@@ -49,6 +49,7 @@ mod values;
 use geometry::{unfilled, write_morphs};
 use latch_core::gfx::ThreeDraw;
 use latch_core::three::{Item, Three, id_of};
+use latch_three::programs::{How, Programs};
 use latch_three::sys::*;
 use latch_three::webgpu::{DeviceHandle, ffi, release_texture_view, texture_view_handle};
 use latch_value::Value;
@@ -90,6 +91,8 @@ struct Out {
 pub(crate) struct Drawn {
     pub picture: wgpu::Texture,
     pub depth: Option<wgpu::Texture>,
+    /// Whether everything in the scene is in it: nothing waits for a program being built (`latch_three::programs`).
+    pub whole: bool,
 }
 
 /// What a mirrored object was made as: a mesh-like one with the three.c geometry and material it
@@ -235,6 +238,8 @@ struct Skin {
 
 pub(crate) struct Host {
     _device: DeviceHandle,
+    /// Where the renderer gets the programs its tables lack.
+    _programs: Box<Programs>,
     r: *mut t3_renderer,
     size: (u32, u32),
     out: Option<Out>,
@@ -289,7 +294,7 @@ pub(crate) struct Host {
 unsafe impl Send for Host {}
 
 impl Host {
-    pub(crate) fn new(device: &wgpu::Device, queue: &wgpu::Queue) -> Host {
+    pub(crate) fn new(device: &wgpu::Device, queue: &wgpu::Queue, programs: &How) -> Host {
         let _one = THREE_C.lock().unwrap_or_else(|e| e.into_inner());
         let handle = DeviceHandle::new(device, queue);
         let heights: Box<Heights> = Box::default();
@@ -352,7 +357,11 @@ impl Host {
             t3_renderer_set_extension(r, c"mtoon".as_ptr(), Some(mtoon::fill), user);
             r
         };
+        let mut programs = Box::new(Programs::new(programs));
+        // Safety: our renderer, which goes before the programs do (`Drop`).
+        unsafe { programs.install(r) };
         Host {
+            _programs: programs,
             _device: handle,
             r,
             size: (1, 1),
@@ -478,7 +487,7 @@ impl Host {
             }
             let depth = d.depth.and_then(|range| self.draw_depth((device, queue), range, d.effects.is_some(), shot));
             let picture = self.out.as_ref()?.texture.clone();
-            Some(Drawn { picture, depth })
+            Some(Drawn { picture, depth, whole: !Programs::take_pending(self.r) })
         }
     }
 

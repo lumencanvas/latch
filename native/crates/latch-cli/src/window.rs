@@ -311,6 +311,7 @@ impl ApplicationHandler for App<'_> {
             return;
         }
         let mut renderer = Renderer::default();
+        renderer.three_programs(crate::three_programs(true));
         // The page first: popups place themselves by its screen.
         let mut wants = self.wants.clone();
         wants.sort_by_key(|w| !matches!(w, Want::Main(_)));

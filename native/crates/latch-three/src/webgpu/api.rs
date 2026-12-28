@@ -468,135 +468,217 @@ pub unsafe extern "C" fn wgpuPipelineLayoutRelease(layout: WGPUPipelineLayout) {
     unsafe { release::<PipelineLayout, _>(layout) }
 }
 
+/// A shader stage: its module, entry point and constants.
+struct Stage {
+    module: wgpu::ShaderModule,
+    entry: Option<String>,
+    constants: Vec<(String, f64)>,
+}
+
+impl Stage {
+    /// Safety: live handles, and lists and strings as webgpu.h has them.
+    unsafe fn read(module: WGPUShaderModule, entry: WGPUStringView, list: *const WGPUConstantEntry, n: usize) -> Stage {
+        unsafe {
+            Stage {
+                module: of::<ShaderModule, _>(module).0.clone(),
+                entry: text(entry).map(str::to_owned),
+                constants: constants(list, n),
+            }
+        }
+    }
+
+    fn constants(&self) -> Vec<(&str, f64)> {
+        self.constants.iter().map(|(k, x)| (k.as_str(), *x)).collect()
+    }
+}
+
+/// A `WGPURenderPipelineDescriptor` in wgpu's terms, holding all it names: it can be made on another thread.
+struct PipelineParts {
+    label: Option<String>,
+    layout: Option<wgpu::PipelineLayout>,
+    vertex: Stage,
+    buffers: Vec<(u64, wgpu::VertexStepMode, Vec<wgpu::VertexAttribute>)>,
+    fragment: Option<(Stage, Vec<Option<wgpu::ColorTargetState>>)>,
+    primitive: wgpu::PrimitiveState,
+    depth_stencil: Option<wgpu::DepthStencilState>,
+    multisample: wgpu::MultisampleState,
+}
+
+impl PipelineParts {
+    /// Safety: a descriptor as webgpu.h has it, of live handles.
+    unsafe fn read(device: &Device, d: &WGPURenderPipelineDescriptor) -> PipelineParts {
+        let layout = (!d.layout.is_null()).then(|| unsafe { of::<PipelineLayout, _>(d.layout) }.0.clone());
+
+        let v = &d.vertex;
+        let mut buffers = Vec::new();
+        for b in unsafe { list(v.buffers, v.bufferCount) } {
+            let mut attrs = Vec::new();
+            for a in unsafe { list(b.attributes, b.attributeCount) } {
+                let Some(format) = conv::vertex_format(a.format) else {
+                    unsupported(device, &format!("vertex format {}", a.format))
+                };
+                attrs.push(wgpu::VertexAttribute { format, offset: a.offset, shader_location: a.shaderLocation });
+            }
+            let step = if b.stepMode == WGPUVertexStepMode_Instance {
+                wgpu::VertexStepMode::Instance
+            } else {
+                wgpu::VertexStepMode::Vertex
+            };
+            buffers.push((b.arrayStride, step, attrs));
+        }
+
+        let fragment = unsafe { d.fragment.as_ref() };
+        let mut targets = Vec::new();
+        for t in fragment.map(|f| unsafe { list(f.targets, f.targetCount) }).unwrap_or(&[]) {
+            if t.format == WGPUTextureFormat_Undefined {
+                targets.push(None);
+                continue;
+            }
+            let Some(format) = conv::texture_format(t.format) else {
+                unsupported(device, &format!("colour target format {}", t.format))
+            };
+            let blend = unsafe { t.blend.as_ref() }.map(|b| wgpu::BlendState {
+                color: conv::blend_component(&b.color),
+                alpha: conv::blend_component(&b.alpha),
+            });
+            targets.push(Some(wgpu::ColorTargetState { format, blend, write_mask: conv::color_writes(t.writeMask) }));
+        }
+
+        let depth_stencil = match unsafe { d.depthStencil.as_ref() } {
+            None => None,
+            Some(ds) => {
+                let Some(format) = conv::texture_format(ds.format) else {
+                    unsupported(device, &format!("depth format {}", ds.format))
+                };
+                Some(wgpu::DepthStencilState {
+                    format,
+                    depth_write_enabled: Some(ds.depthWriteEnabled == WGPUOptionalBool_True),
+                    depth_compare: conv::compare(ds.depthCompare),
+                    stencil: wgpu::StencilState {
+                        front: conv::stencil_face(&ds.stencilFront),
+                        back: conv::stencil_face(&ds.stencilBack),
+                        read_mask: ds.stencilReadMask,
+                        write_mask: ds.stencilWriteMask,
+                    },
+                    bias: wgpu::DepthBiasState {
+                        constant: ds.depthBias,
+                        slope_scale: ds.depthBiasSlopeScale,
+                        clamp: ds.depthBiasClamp,
+                    },
+                })
+            }
+        };
+
+        let p = &d.primitive;
+        let primitive = wgpu::PrimitiveState {
+            topology: conv::topology(p.topology),
+            strip_index_format: conv::index_format(p.stripIndexFormat),
+            front_face: if p.frontFace == WGPUFrontFace_CW { wgpu::FrontFace::Cw } else { wgpu::FrontFace::Ccw },
+            cull_mode: match p.cullMode {
+                WGPUCullMode_Front => Some(wgpu::Face::Front),
+                WGPUCullMode_Back => Some(wgpu::Face::Back),
+                _ => None,
+            },
+            unclipped_depth: p.unclippedDepth != 0,
+            polygon_mode: wgpu::PolygonMode::Fill,
+            conservative: false,
+        };
+
+        PipelineParts {
+            label: unsafe { text(d.label) }.map(str::to_owned),
+            layout,
+            vertex: unsafe { Stage::read(v.module, v.entryPoint, v.constants, v.constantCount) },
+            buffers,
+            fragment: fragment
+                .map(|f| (unsafe { Stage::read(f.module, f.entryPoint, f.constants, f.constantCount) }, targets)),
+            primitive,
+            depth_stencil,
+            multisample: wgpu::MultisampleState {
+                count: d.multisample.count.max(1),
+                mask: d.multisample.mask as u64,
+                alpha_to_coverage_enabled: d.multisample.alphaToCoverageEnabled != 0,
+            },
+        }
+    }
+
+    fn make(&self, device: &wgpu::Device) -> wgpu::RenderPipeline {
+        let buffers: Vec<_> = self
+            .buffers
+            .iter()
+            .map(|(array_stride, step_mode, attributes)| {
+                Some(wgpu::VertexBufferLayout { array_stride: *array_stride, step_mode: *step_mode, attributes })
+            })
+            .collect();
+        let vertex_constants = self.vertex.constants();
+        let fragment_constants = self.fragment.as_ref().map(|(f, _)| f.constants()).unwrap_or_default();
+        device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: self.label.as_deref(),
+            layout: self.layout.as_ref(),
+            vertex: wgpu::VertexState {
+                module: &self.vertex.module,
+                entry_point: self.vertex.entry.as_deref(),
+                compilation_options: wgpu::PipelineCompilationOptions {
+                    constants: &vertex_constants,
+                    ..Default::default()
+                },
+                buffers: &buffers,
+            },
+            primitive: self.primitive,
+            depth_stencil: self.depth_stencil.clone(),
+            multisample: self.multisample,
+            fragment: self.fragment.as_ref().map(|(f, targets)| wgpu::FragmentState {
+                module: &f.module,
+                entry_point: f.entry.as_deref(),
+                compilation_options: wgpu::PipelineCompilationOptions {
+                    constants: &fragment_constants,
+                    ..Default::default()
+                },
+                targets,
+            }),
+            multiview_mask: None,
+            cache: None,
+        })
+    }
+}
+
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn wgpuDeviceCreateRenderPipeline(
     device: WGPUDevice,
     desc: *const WGPURenderPipelineDescriptor,
 ) -> WGPURenderPipeline {
-    let (device, d) = unsafe { (of::<Device, _>(device), &*desc) };
-    let layout = (!d.layout.is_null()).then(|| &unsafe { of::<PipelineLayout, _>(d.layout) }.0);
+    let device = unsafe { of::<Device, _>(device) };
+    let parts = unsafe { PipelineParts::read(device, &*desc) };
+    into_handle(RenderPipeline(parts.make(&device.device)))
+}
 
-    let v = &d.vertex;
-    let mut attributes: Vec<Vec<wgpu::VertexAttribute>> = Vec::new();
-    for b in unsafe { list(v.buffers, v.bufferCount) } {
-        let mut attrs = Vec::new();
-        for a in unsafe { list(b.attributes, b.attributeCount) } {
-            let Some(format) = conv::vertex_format(a.format) else {
-                unsupported(device, &format!("vertex format {}", a.format))
-            };
-            attrs.push(wgpu::VertexAttribute { format, offset: a.offset, shader_location: a.shaderLocation });
-        }
-        attributes.push(attrs);
+/// Made on another thread, which calls back from there (`WGPUCallbackMode_AllowSpontaneous`, the one mode three.c
+/// asks for). One that's wrong goes where the device sends its errors, as one made here does.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn wgpuDeviceCreateRenderPipelineAsync(
+    device: WGPUDevice,
+    desc: *const WGPURenderPipelineDescriptor,
+    info: WGPUCreateRenderPipelineAsyncCallbackInfo,
+) -> WGPUFuture {
+    /// The caller's two pointers, for the callback alone.
+    struct Theirs(*mut c_void, *mut c_void);
+    // Safety: the caller lets the callback be called on any thread.
+    unsafe impl Send for Theirs {}
+    let device = unsafe { of::<Device, _>(device) };
+    if info.mode != WGPUCallbackMode_AllowSpontaneous {
+        unsupported(device, "a pipeline's callback at a time of its own")
     }
-    let buffers: Vec<Option<wgpu::VertexBufferLayout>> = unsafe { list(v.buffers, v.bufferCount) }
-        .iter()
-        .zip(&attributes)
-        .map(|(b, attrs)| {
-            Some(wgpu::VertexBufferLayout {
-                array_stride: b.arrayStride,
-                step_mode: if b.stepMode == WGPUVertexStepMode_Instance {
-                    wgpu::VertexStepMode::Instance
-                } else {
-                    wgpu::VertexStepMode::Vertex
-                },
-                attributes: attrs,
-            })
-        })
-        .collect();
-    let vertex_constants = unsafe { constants(v.constants, v.constantCount) };
-    let vertex_constants: Vec<(&str, f64)> = vertex_constants.iter().map(|(k, x)| (k.as_str(), *x)).collect();
-
-    let fragment = unsafe { d.fragment.as_ref() };
-    let fragment_constants = fragment.map(|f| unsafe { constants(f.constants, f.constantCount) }).unwrap_or_default();
-    let fragment_constants: Vec<(&str, f64)> = fragment_constants.iter().map(|(k, x)| (k.as_str(), *x)).collect();
-    let mut targets = Vec::new();
-    for t in fragment.map(|f| unsafe { list(f.targets, f.targetCount) }).unwrap_or(&[]) {
-        if t.format == WGPUTextureFormat_Undefined {
-            targets.push(None);
-            continue;
+    let parts = unsafe { PipelineParts::read(device, &*desc) };
+    let (gpu, theirs) = (device.device.clone(), Theirs(info.userdata1, info.userdata2));
+    crate::workers::run(move || {
+        let theirs = theirs;
+        let pipeline = into_handle(RenderPipeline(parts.make(&gpu)));
+        if let Some(callback) = info.callback {
+            let message = WGPUStringView { data: std::ptr::null(), length: 0 };
+            // Safety: the caller's function, given a pipeline that's its own from here.
+            unsafe { callback(WGPUCreatePipelineAsyncStatus_Success, pipeline, message, theirs.0, theirs.1) }
         }
-        let Some(format) = conv::texture_format(t.format) else {
-            unsupported(device, &format!("colour target format {}", t.format))
-        };
-        let blend = unsafe { t.blend.as_ref() }.map(|b| wgpu::BlendState {
-            color: conv::blend_component(&b.color),
-            alpha: conv::blend_component(&b.alpha),
-        });
-        targets.push(Some(wgpu::ColorTargetState { format, blend, write_mask: conv::color_writes(t.writeMask) }));
-    }
-
-    let depth_stencil = match unsafe { d.depthStencil.as_ref() } {
-        None => None,
-        Some(ds) => {
-            let Some(format) = conv::texture_format(ds.format) else {
-                unsupported(device, &format!("depth format {}", ds.format))
-            };
-            Some(wgpu::DepthStencilState {
-                format,
-                depth_write_enabled: Some(ds.depthWriteEnabled == WGPUOptionalBool_True),
-                depth_compare: conv::compare(ds.depthCompare),
-                stencil: wgpu::StencilState {
-                    front: conv::stencil_face(&ds.stencilFront),
-                    back: conv::stencil_face(&ds.stencilBack),
-                    read_mask: ds.stencilReadMask,
-                    write_mask: ds.stencilWriteMask,
-                },
-                bias: wgpu::DepthBiasState {
-                    constant: ds.depthBias,
-                    slope_scale: ds.depthBiasSlopeScale,
-                    clamp: ds.depthBiasClamp,
-                },
-            })
-        }
-    };
-
-    let p = &d.primitive;
-    let primitive = wgpu::PrimitiveState {
-        topology: conv::topology(p.topology),
-        strip_index_format: conv::index_format(p.stripIndexFormat),
-        front_face: if p.frontFace == WGPUFrontFace_CW { wgpu::FrontFace::Cw } else { wgpu::FrontFace::Ccw },
-        cull_mode: match p.cullMode {
-            WGPUCullMode_Front => Some(wgpu::Face::Front),
-            WGPUCullMode_Back => Some(wgpu::Face::Back),
-            _ => None,
-        },
-        unclipped_depth: p.unclippedDepth != 0,
-        polygon_mode: wgpu::PolygonMode::Fill,
-        conservative: false,
-    };
-
-    let pipeline = device.device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-        label: unsafe { text(d.label) },
-        layout,
-        vertex: wgpu::VertexState {
-            module: &unsafe { of::<ShaderModule, _>(v.module) }.0,
-            entry_point: unsafe { text(v.entryPoint) },
-            compilation_options: wgpu::PipelineCompilationOptions {
-                constants: &vertex_constants,
-                ..Default::default()
-            },
-            buffers: &buffers,
-        },
-        primitive,
-        depth_stencil,
-        multisample: wgpu::MultisampleState {
-            count: d.multisample.count.max(1),
-            mask: d.multisample.mask as u64,
-            alpha_to_coverage_enabled: d.multisample.alphaToCoverageEnabled != 0,
-        },
-        fragment: fragment.map(|f| wgpu::FragmentState {
-            module: &unsafe { of::<ShaderModule, _>(f.module) }.0,
-            entry_point: unsafe { text(f.entryPoint) },
-            compilation_options: wgpu::PipelineCompilationOptions {
-                constants: &fragment_constants,
-                ..Default::default()
-            },
-            targets: &targets,
-        }),
-        multiview_mask: None,
-        cache: None,
     });
-    into_handle(RenderPipeline(pipeline))
+    WGPUFuture { id: 0 }
 }
 
 #[unsafe(no_mangle)]

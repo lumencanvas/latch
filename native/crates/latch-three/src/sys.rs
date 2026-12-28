@@ -4212,6 +4212,42 @@ pub type t3_encoder_hook = ::core::option::Option<
 unsafe extern "C" {
     pub fn t3_renderer_set_encoder_hook(r: *mut t3_renderer, fn_: t3_encoder_hook, user: *mut ::core::ffi::c_void);
 }
+pub const T3_PROGRAM_BUILD: t3_program_answer = 0;
+pub const T3_PROGRAM_GIVEN: t3_program_answer = 1;
+pub const T3_PROGRAM_PENDING: t3_program_answer = 2;
+pub type t3_program_answer = ::core::ffi::c_uint;
+pub type t3_program_source_fn = ::core::option::Option<
+    unsafe extern "C" fn(
+        user: *mut ::core::ffi::c_void,
+        state: *const ::core::ffi::c_char,
+        wgpu: bool,
+        model: *mut *const ::core::ffi::c_char,
+    ) -> t3_program_answer,
+>;
+#[repr(C)]
+pub struct t3_program_builder {
+    _unused: [u8; 0],
+}
+unsafe extern "C" {
+    pub fn t3_renderer_set_program_source(
+        r: *mut t3_renderer,
+        source: t3_program_source_fn,
+        user: *mut ::core::ffi::c_void,
+    );
+    pub fn t3_renderer_set_async_pipelines(r: *mut t3_renderer, on: bool);
+    pub fn t3_renderer_take_pending(r: *mut t3_renderer) -> ::core::ffi::c_int;
+    pub fn t3_program_builder_new() -> *mut t3_program_builder;
+    pub fn t3_program_builder_free(b: *mut t3_program_builder);
+    pub fn t3_program_builder_model(
+        b: *mut t3_program_builder,
+        state: *const ::core::ffi::c_char,
+        wgpu: bool,
+        err: *mut ::core::ffi::c_char,
+        errcap: usize,
+    ) -> *mut ::core::ffi::c_char;
+    pub fn t3_program_model_free(model: *mut ::core::ffi::c_char);
+    pub fn t3_program_builder_version() -> u64;
+}
 pub type t3_missing_hook = ::core::option::Option<
     unsafe extern "C" fn(
         user: *mut ::core::ffi::c_void,

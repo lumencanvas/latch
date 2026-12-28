@@ -335,8 +335,8 @@ What the slices settle:
     background, lights in an order three.c has no program for, `lighter` drawing the whole canvas each time);
   - avatars people make (VRM 1.0 and 0.x, with MToon, look-at, colliders, limits, constraints): done 2026-12-27, drawn
     as Chrome draws them (`latch-three/extensions/mtoon.mjs`, `gpu3d/mtoon.rs`; 0.x in `avatar/load/vrm0.rs`);
-  - the picture stops for about half a second when a toon avatar first appears (its programs are built then, on the
-    frame; it was 0.9 s until the builder kept three.js as bytecode);
+  - the picture stopping when a new kind of material first appears: done 2026-12-28. Its program is built and compiled on
+    other threads and kept for the next run (`latch-three/src/programs.rs`), and the 3D holds its last whole picture;
   - glTF packed with meshopt: done 2026-12-27, in the app too, which had no decoder for it either. Draco has none in
     either (`KHR_draco_mesh_compression` is refused by both alike), so it's a feature to add, not a native gap;
   - glTF material extensions and lights: done 2026-12-27 (`model/gltf/physical.rs`, `lights.rs`), drawn as Chrome draws

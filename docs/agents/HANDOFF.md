@@ -6,7 +6,7 @@ and what's open. The dated audits are beside this file; the ones from before Dec
 
 ---
 
-## 2026-12-28 (latest): splats' colours and WebGL's blending (branch `rust-rework`)
+## 2026-12-28 (latest): splats, blending, material maps, and no stop for a new material (branch `rust-rework`)
 
 - **Splats' view-dependent colours are drawn natively** (spherical harmonics, every degree). `latch-net`'s readers keep
   the bands packed as Spark packs them; `gpu3d/splats.rs` (everything about drawing splats, out of `quads.rs`) adds them
@@ -27,6 +27,14 @@ and what's open. The dated audits are beside this file; the ones from before Dec
   alone differ. A glTF's soap-film thickness range is lost by three's own loader, in the app too.
 - **A PointsMaterial's vertex colours are drawn**, three numbers a point or four (case `colourPoints`): a copy's
   attribute `pointColor`, white and left alone for a cloud without them.
+- **A new material doesn't stop the picture any more** (it was 0.48 s for a toon avatar, 1.1 s the first time a computer
+  met it). three.c asks a host for a program its tables lack (`t3_renderer_set_program_source`) and makes pipelines
+  asynchronously (`t3_renderer_set_async_pipelines`), both in the fork. `latch-three/src/programs.rs` is the policy: read
+  it from `<cache>/programs/<this build>/`, or build it on another thread (`workers.rs`, three at most). Meanwhile
+  Render 3D shows its last whole picture (`gpu.rs`, `three_render`); with none yet, what there is. A run that isn't in
+  real time waits instead, so its frames are the same every time, and so do the tests.
+  Measured in a release build at 60 fps, the graphics driver's cache cold: the slowest frame was 787 ms with the
+  programs already kept, and is 18 ms now (the first frame, which opens the GPU, takes 82).
 - **Not checked:** a real training run's scan, and how fast a scan of a million splats draws.
 
 ## 2026-12-28 (earlier): cameras and microphones (branch `rust-rework`)
@@ -169,7 +177,7 @@ and what's open. The dated audits are beside this file; the ones from before Dec
   ids froze the canvas (on `main` too, since #66).
 - **A new kind of material stops the picture less:** three.c's builder parsed three.js again for every program, and
   keeps its bytecode now (fork). When a toon avatar first appears that's 0.48 s, from 0.91 (release build).
-- **Open:** those 0.48 s are building the programs and Metal compiling them; less needs doing it off the frame. The test avatars are
+- **Open:** (those 0.48 s are off the frame since 2026-12-28.) The test avatars are
   Boxy with the parts added; no VRoid file of a real person's has been played natively yet.
 
 ## 2026-12-27 (night): every example plays natively (branch `rust-rework`)

@@ -11,6 +11,12 @@ pub mod webgpu;
 #[allow(non_upper_case_globals)]
 mod builder;
 
+/// Where three.c's renderer gets the programs its tables lack: other threads, and the last run.
+#[cfg(feature = "gpu")]
+pub mod programs;
+#[cfg(feature = "gpu")]
+mod workers;
+
 /// three.c's API (`three.h`).
 #[cfg(feature = "gpu")]
 #[allow(non_camel_case_types, non_snake_case, non_upper_case_globals, dead_code, unsafe_op_in_unsafe_fn, clippy::all)]

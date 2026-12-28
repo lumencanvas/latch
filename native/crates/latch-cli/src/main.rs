@@ -798,6 +798,13 @@ fn finish(p: &mut Prepared, args: &RunArgs, began: Instant) -> Result<(), String
     Ok(())
 }
 
+/// 3D materials' programs are kept with what else LATCH fetches or makes once. A run in real time goes on while a new
+/// one is built; one that takes each frame's time as it comes waits, so its frames are the same every run.
+#[cfg(feature = "gpu")]
+fn three_programs(realtime: bool) -> latch_gfx::gpu::Programs {
+    latch_gfx::gpu::Programs { keep: Some(latch_cache::cache_dir().join("programs")), background: realtime }
+}
+
 fn run(flow: &Flow, subflows: &[Flow], args: &RunArgs) -> Result<ExitCode, String> {
     stop_when_asked()?;
     #[cfg(feature = "window")]
@@ -806,7 +813,11 @@ fn run(flow: &Flow, subflows: &[Flow], args: &RunArgs) -> Result<ExitCode, Strin
     }
     // The GPU opens when a node first compiles a shader.
     #[cfg(feature = "gpu")]
-    let gfx: Option<Box<dyn latch_core::gfx::Gfx>> = Some(Box::new(latch_gfx::gpu::Renderer::default()));
+    let gfx: Option<Box<dyn latch_core::gfx::Gfx>> = Some(Box::new({
+        let mut renderer = latch_gfx::gpu::Renderer::default();
+        renderer.three_programs(three_programs(args.realtime));
+        renderer
+    }));
     #[cfg(not(feature = "gpu"))]
     let gfx: Option<Box<dyn latch_core::gfx::Gfx>> = None;
     let mut p = prepare(flow, subflows, args, gfx, None)?;

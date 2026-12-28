@@ -1,4 +1,4 @@
-//! A webgpu.h on the wgpu crate: the 64 entry points three.c's WebGPU backend calls (and Dawn's
+//! A webgpu.h on the wgpu crate: the 65 entry points three.c's WebGPU backend calls (and Dawn's
 //! `wgpuDeviceGetAdapter` and `wgpuAdapterGetInstance`), so three.c draws on the same
 //! `wgpu::Device` as latch-gfx and hands it textures with no copy.
 //!

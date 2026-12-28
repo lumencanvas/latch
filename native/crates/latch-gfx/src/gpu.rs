@@ -28,6 +28,8 @@ use latch_core::gfx::{
     texture_name,
 };
 use latch_core::input::{PointerFrame, PointerState, shadertoy_mouse};
+/// How 3D programs are built and kept ([`Renderer::three_programs`]).
+pub use latch_three::programs::How as Programs;
 use latch_value::Value;
 use latch_value::number::to_int32;
 use std::collections::HashMap;
@@ -290,10 +292,12 @@ pub struct Renderer {
     /// uploads an image (`flipY`).
     pictures: HashMap<u32, (u32, u32, Vec<u8>)>,
     /// Render 3D's draws (three.c, made on the first), the pass that copies each into its
-    /// texture, and the nodes holding a canvas draw's texture (`three-<node>`).
+    /// texture, and the nodes holding a canvas draw's texture (`three-<node>`), each with whether that
+    /// picture was whole (nothing left out for a program still being built).
     three: Option<crate::gpu3d::Host>,
+    three_programs: latch_three::programs::How,
     flips: Option<Flips>,
-    three_owners: std::collections::HashSet<String>,
+    three_owners: HashMap<String, bool>,
     /// A model's pictures, by the name its textures' `image` has: a glTF's `bitmap#<n>`, rows top
     /// first as three uploads them (`flipY` off), and an FBX's or a USD's `image#<n>`, bottom
     /// first. Each with whether a drawn texture has held it: one that has, once none does, is let
@@ -421,6 +425,12 @@ fn configure(
 }
 
 impl Renderer {
+    /// How the 3D programs three.c's tables lack are built and kept, for a host that wants more than each where it's
+    /// first drawn. Said before the first 3D draw.
+    pub fn three_programs(&mut self, how: latch_three::programs::How) {
+        self.three_programs = how;
+    }
+
     /// The device, made on first use; `None` when the machine has none (said once).
     fn gpu(&mut self) -> Option<&Gpu> {
         if !self.tried {
@@ -1227,7 +1237,7 @@ impl Gfx for Renderer {
 
     fn gc_render_targets(&mut self, owned: &dyn Fn(&str) -> bool) {
         self.targets.gc(owned);
-        let gone: Vec<String> = self.three_owners.iter().filter(|o| !owned(o)).cloned().collect();
+        let gone: Vec<String> = self.three_owners.keys().filter(|o| !owned(o)).cloned().collect();
         for owner in gone {
             self.targets.outside_freed(&format!("three-{owner}"));
             self.targets.outside_freed(&format!("threedepth-{owner}"));
@@ -1248,9 +1258,9 @@ impl Gfx for Renderer {
             }),
             _ => None,
         };
-        let Renderer { gpu, three, .. } = self;
+        let Renderer { gpu, three, three_programs, .. } = self;
         let Some(gpu) = gpu.as_ref() else { return 0 };
-        let host = three.get_or_insert_with(|| crate::gpu3d::Host::new(&gpu.device, &gpu.queue));
+        let host = three.get_or_insert_with(|| crate::gpu3d::Host::new(&gpu.device, &gpu.queue, three_programs));
         host.environment(&gpu.device, &gpu.queue, env, hdr.as_ref())
     }
 
@@ -1312,13 +1322,13 @@ impl Gfx for Renderer {
         };
         let (w, h) = (side(&d.size[0]), side(&d.size[1]));
         self.gpu()?;
-        let Renderer { gpu, three, textures, bitmaps, .. } = self;
+        let Renderer { gpu, three, three_programs, textures, bitmaps, .. } = self;
         let gpu = gpu.as_ref()?;
         let max = f64::from(gpu.device.limits().max_texture_dimension_2d);
         if w > max || h > max {
             return None;
         }
-        let host = three.get_or_insert_with(|| crate::gpu3d::Host::new(&gpu.device, &gpu.queue));
+        let host = three.get_or_insert_with(|| crate::gpu3d::Host::new(&gpu.device, &gpu.queue, three_programs));
         let pictures = textures
             .iter()
             .map(|(k, t)| (k.clone(), (t.texture.clone(), t.view.clone())))
@@ -1332,10 +1342,18 @@ impl Gfx for Renderer {
             *seen |= now;
             keep
         });
-        let crate::gpu3d::Drawn { picture, depth } = drawn?;
-        self.three_owners.insert(d.owner.to_owned());
-        let shown = self.keep_drawn(&format!("three-{}", d.owner), &picture, true)?;
-        let name = format!("threedepth-{}", d.owner);
+        let crate::gpu3d::Drawn { picture, depth, whole } = drawn?;
+        let (shown, name) = (format!("three-{}", d.owner), format!("threedepth-{}", d.owner));
+        // Something in it waits for its program: the last whole picture stays until it's there. (With none yet, what
+        // there is shows.)
+        if !whole && self.three_owners.get(d.owner) == Some(&true) {
+            let has = |name: &String| self.textures.contains_key(name);
+            if has(&shown) && (depth.is_none() || has(&name)) {
+                return Some((texture(&shown), depth.map(|_| texture(&name))));
+            }
+        }
+        self.three_owners.insert(d.owner.to_owned(), whole);
+        let shown = self.keep_drawn(&shown, &picture, true)?;
         let depth = match depth {
             Some(depth) => Some(self.keep_drawn(&name, &depth, false)?),
             None => {
