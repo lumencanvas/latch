@@ -539,7 +539,11 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
   setSaveFile(() => {})
   // FFmpeg's core is the app's to fetch: a URL at once, as the stories have it.
   beforeAll(() => __setCoreFetchForTest(async () => 'blob:core'))
+  // When the flow before has ended. One whose time is up goes on: a flow starting beside it would take
+  // its clock and its Math.random for the real ones, and record what the nodes make of that.
+  let ended: Promise<void> = Promise.resolve()
   it.each(flowsToRecord())('$name', async ({ name, source, doc, frames: frameCount }) => {
+    await ended
     const recordedFile = path.join(dir!, '_flows', `${name}.json`)
     // Every flow the TypeScript run records is replayed: a missing recording is a gap, not a pass.
     if (hybrid && !fs.existsSync(recordedFile)) throw new Error(`${name}: no recording at ${recordedFile} (record with LATCH_VECTORS)`)
@@ -557,6 +561,10 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
       return f
     })
     let flow = flows.find((f) => f.id === file.activeFlowId) ?? flows[0]
+    // A lazily loaded library (YAML's) arrives some frames into a run in the app, and is there
+    // from the first natively: load it first, so the recording doesn't depend on when it lands. And
+    // before the page's blob URLs and fetch are taken over: Draco's worker starts from one.
+    await prepareNodes(flows.flatMap((f) => f.nodes.map((n) => n.data?.nodeType as string | undefined)))
     // Only subflows, as the app's resolver allows.
     const resolve = (id: string) => {
       const f = flows.find((x) => x.id === id)
@@ -700,9 +708,8 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
       () => engine.updateGraph(flow.nodes, flow.edges),
       { deep: true },
     )
-    // A lazily loaded library (YAML's) arrives some frames into a run in the app, and is there
-    // from the first natively: load it first, so the recording doesn't depend on when it lands.
-    await prepareNodes(flows.flatMap((f) => f.nodes.map((n) => n.data?.nodeType as string | undefined)))
+    let end = () => {}
+    ended = new Promise((resolve) => (end = resolve))
     try {
       for (const [type, fn] of Object.entries(builtinExecutors)) {
         engine.registerExecutor(type, AUDIO_NODES.has(type) || MODEL_NODES.has(type) || MEDIA_NODES.has(type) ? async (ctx) => {
@@ -856,6 +863,7 @@ describe.skipIf(!dir || !recorder)('flow vectors', () => {
       dateSpy.mockRestore()
       randomSpy.mockRestore()
       vi.unstubAllGlobals()
+      end()
     }
   }, 120_000) // the node-budget flow runs ~5,000 nodes a frame
 })
