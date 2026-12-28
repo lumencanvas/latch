@@ -3782,6 +3782,7 @@ dependencies = [
  "latch-nodes-pure",
  "latch-physics",
  "latch-value",
+ "latch-voice",
  "serde_json",
  "wasm-bindgen",
 ]

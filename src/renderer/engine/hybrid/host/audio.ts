@@ -80,6 +80,20 @@ const SET: Record<string, (node: never, value: never) => void> = {
   periodicWave: (oscillator: { _oscillator?: OscillatorNode }, wave: PeriodicWave) => oscillator._oscillator?.setPeriodicWave(wave),
 }
 
+/** The singers' pronouncing dictionary (570 KB): the core is given it once, however often a flow plays. */
+let dictionary: string | false | null | undefined
+
+async function loadDictionary(): Promise<void> {
+  dictionary = null
+  try {
+    const { cmudict } = await import('bellows-voice/dict')
+    dictionary = [...cmudict()].map(([word, phones]) => `${word}\t${phones}`).join('\n')
+  } catch (e) {
+    console.warn('[bellows-voice] pronouncing dictionary failed to load; using letter-to-sound rules:', e)
+    dictionary = false
+  }
+}
+
 export class AudioHost {
   readonly worklets = new Worklets()
   /** The nodes the core made that are in the graph: one that only its name holds could be collected. */
@@ -87,6 +101,12 @@ export class AudioHost {
   private readonly made = new WeakSet<object>()
   private readonly decodes = new Tickets<Decoded>()
   private readonly mics = new Tickets<MicAnswer>()
+
+  /** The dictionary as lines of `word⇥phones`: null while it loads, false when it can't. */
+  dictionary(): string | false | null {
+    if (dictionary === undefined) void loadDictionary()
+    return dictionary ?? null
+  }
 
   // The graph.
 

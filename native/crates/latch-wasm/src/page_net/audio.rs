@@ -6,6 +6,7 @@ use crate::bridge::{self, to_js, to_value};
 use js_sys::{Float32Array, Uint8Array};
 use latch_core::net::{DecodedAudio, Ticket};
 use latch_value::Value;
+use latch_voice::cmudict;
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
@@ -54,6 +55,9 @@ extern "C" {
     fn js_mic_close(this: &AudioHost, device: &str);
     #[wasm_bindgen(method, js_name = takeMic)]
     fn js_take_mic(this: &AudioHost, ticket: f64) -> JsValue;
+
+    #[wasm_bindgen(method, js_name = dictionary)]
+    fn js_dictionary(this: &AudioHost) -> JsValue;
 
     /// `host/worklets.ts`.
     type Worklets;
@@ -107,6 +111,16 @@ impl PageAudio {
     pub fn module(&self, name: &str) -> Result<bool, String> {
         let answer = self.worklets.js_ready(name);
         answer.as_string().map_or(Ok(answer.is_truthy()), Err)
+    }
+
+    /// The dictionary comes once, as text: null while it loads, false when it can't.
+    pub fn pronunciations(&self) -> Option<bool> {
+        if !cmudict::is_here() {
+            let answer = self.host.js_dictionary();
+            let Some(lines) = answer.as_string() else { return answer.as_bool() };
+            cmudict::give(&lines);
+        }
+        Some(cmudict::is_here())
     }
 
     pub fn create(&mut self, kind: &str, arg: &Value) -> String {

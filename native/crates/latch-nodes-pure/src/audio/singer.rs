@@ -268,13 +268,14 @@ struct Rec {
     frame: Option<Frame>,
 }
 
-/// `dict`, `dictLoading`: the pronouncing dictionary's import (it never fails here).
+/// `dict`, `dictLoading`, `dictFailed`: the pronouncing dictionary's import.
 #[derive(Clone, Copy, Default, PartialEq)]
 enum Dict {
     #[default]
     Unloaded,
     Loading,
     Loaded,
+    Failed,
 }
 
 /// `SingerReadout`.
@@ -317,7 +318,7 @@ impl Singers {
     }
 
     fn waiting_for_dict(&self, rec: &Rec) -> bool {
-        rec.want_dict && self.dict != Dict::Loaded
+        rec.want_dict && matches!(self.dict, Dict::Unloaded | Dict::Loading)
     }
 
     /// `ensureDictionary()`: its import, landing with the frame's loads.
@@ -905,8 +906,11 @@ impl Singers {
                 self.flush_pending(m, net, &id);
             }
         }
-        if self.dict == Dict::Loading {
-            self.dict = Dict::Loaded;
+        if self.dict == Dict::Loading
+            && let Some(here) = net.pronunciations()
+        {
+            // Without it, lines are read by the rules of spelling.
+            self.dict = if here { Dict::Loaded } else { Dict::Failed };
             if self.current_handle(m).is_none() {
                 return;
             }
@@ -914,7 +918,7 @@ impl Singers {
                 let rec = &mut self.recs[&id];
                 let want = rec.want_dict;
                 if let Some(s) = rec.singer.as_mut() {
-                    s.dictionary = want;
+                    s.dictionary = want && here;
                 }
                 self.flush_pending(m, net, &id);
             }

@@ -56,7 +56,8 @@ macOS arm64 job cancelled with 0 steps had no machine: run it again.
 
 ## 2026-12-28 (latest): the packaged Mac app, no reports to Google, linked folders (branch `rust-rework`)
 
-- **Merry Main Street in a page: 18 fps to 34**, in a production build on his M1 with other builds running. Four things:
+- **Every example plays at 60 fps in a page** (all 111 measured, his M1, a production build). Merry Main Street ran at 18, Inventory
+  of a Room at 32 and Cookie Clash at 43. Five things:
   - *The wires' moving dashes.* 125 of them, each repainted every frame: 20 fps with them, 37 to 44 without, at 10% zoom.
     At 50% they cost 2 fps. They hold still below `FAR_ZOOM` (0.4, `useCanvasViews.ts`), where a dash is under 3 px. This was
     the biggest part, and the profiler couldn't show it: it's paint, not script. Hiding parts of the page with CSS did.
@@ -67,10 +68,19 @@ macOS arm64 job cancelled with 0 steps had no machine: run it again.
     With several people, the service keeps its own pace, so Pose asks every frame (`Net::mp_paces_itself`).
   - *Overlays over a rendered picture* (found measuring the other examples): `drawableOf` read the render back and copied it
     five times, 6.4 ms at 1280 × 720. `ThreeShaderRenderer.drawable` copies it on the GPU: 0.07 ms, the same pixels.
+  - *Previews of 2D canvases beside an output*: `renderToCanvas` shrank the shader renderer's canvas to the preview's size
+    and `blitToCanvas` grew it back, so its drawing buffer was made anew twice a frame, 12 ms. One canvas that only grows
+    serves both now (`drawThroughCanvas`).
   - *Comparing the objects lent to code* (`host/three/read.ts`): 12 ms to 3.5 ms for 400 meshes.
   - Two traps on the way: Vite builds workers without the page's plugins, so MediaPipe's reports to Google would have come
     back (`noUsageReports` is in `worker.plugins` of both configs, and a test holds it there); and MediaPipe hands each
     task its runtime through one global, so two loading at once could fail (`MediaPipeTasks` makes them in turn).
+- **The page's core is 8.8 MB, from 10.9** (brotli: 2.84 MB, from 3.59), and as fast. It's built with link-time optimisation
+  (`latch-wasm/release.toml`; 1 min 40 on his Mac), and the CMU dictionary is out of it: `Net::pronunciations` asks the page,
+  which imports `bellows-voice/dict` the first time a Bellows voice speaks. The native player has it built in as before. What's
+  left is code: LATCH's nodes 3.1 MB, Rapier with Parry 1.6 MB. `npm run build:core:quick` is the build for the edit loop.
+- **The AI worker starts with the first model used**, not on every visit (283 KB gzipped), and each worker is told whether
+  to keep its downloads as it starts: the text generation one never was, so it kept them with the cache turned off.
 - **three.js is out of the first load** (1.19 to 0.97 MB gzipped): the texture preview, the agent's tools, the shader
   editor and Render 3D's VR button brought it. `services/visual/textures.ts` tells a texture and draws one without it;
   `xrEntry.ts` lets the button ask for its session inside the click, which a headset insists on.

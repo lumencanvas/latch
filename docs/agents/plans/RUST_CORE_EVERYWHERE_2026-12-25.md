@@ -311,7 +311,8 @@ What the slices settle:
   - the first download: Monaco, over 1 MB of it, loads when a code editor opens since #55, and three.js with the
     engine since 2026-12-28: 0.97 MB gzipped, from 1.19. `tests/unit/build/firstLoad.test.ts` keeps both out, and keeps
     the phone's page free of the engine. The most of what's left is the node definitions with their help text (336 KB),
-    which the node list, the search and every saved flow need at the start.
+    which the node list, the search and every saved flow need at the start. Behind it comes the core, the biggest
+    download: 2.84 MB with brotli since 2026-12-28, from 3.59 (link-time optimisation, the dictionary out of it).
   - 55 MB of ONNX Runtime that nothing loaded is out of both builds, and the desktop page is minified.
     10 MB of Monaco's scripts are out too (2026-12-27).
 - **Structure:**

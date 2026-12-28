@@ -11,6 +11,9 @@ many node types are native, which shipped flows are, and which port completes th
 What's left, and what each remaining flow waits on: `docs/agents/plans/RUST_REMAINING_2026-12-15.md`.
 The browser app runs it too, compiled to WebAssembly (`npm run build:core`, `src/renderer/engine/hybrid/`):
 every built-in runs in Rust there, custom nodes in TypeScript beside them; `?engine=ts` turns it off.
+Every visitor downloads it, so that build optimises all the crates together (`crates/latch-wasm/release.toml`);
+`npm run build:core:quick` skips that while you're working on it. What few flows use, and is big, the page fetches and
+hands over when a node asks, as the singers' pronouncing dictionary (`latch-voice/src/cmudict.rs`).
 The desktop app ships both: the core for its editor, and `latch` itself for
 **Play natively** (`npm run build:player` stages it for a local package; releases build it on each platform).
 

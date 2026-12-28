@@ -1,0 +1,5 @@
+# How `npm run build:core` builds the core for the page (cargo's --config): one that is downloaded, so every
+# crate is optimised together. It takes longer than the native player's release build, which stays as it is.
+[profile.release]
+lto = "fat"
+codegen-units = 1

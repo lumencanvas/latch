@@ -602,6 +602,11 @@ pub trait Net: Send {
     fn audio_module(&mut self, _processor: &str) -> Result<bool, String> {
         Ok(true)
     }
+    /// Whether the singers' pronouncing dictionary (`latch_voice::cmudict`) is here: none while it
+    /// loads, false when it can't. A page fetches it when first asked; a program has it built in.
+    fn pronunciations(&mut self) -> Option<bool> {
+        Some(true)
+    }
     /// Audio (N6, docs/agents/plans/N6_AUDIO_2026-12-17.md): a node of LATCH's audio graph made,
     /// as tests/helpers/fakeAudio.ts logs it. `kind` is Tone's `Gain` (`arg` its gain) or
     /// `Signal` (its value), the context's `gain` or `analyser`, bellows' `kernel` (`arg` its

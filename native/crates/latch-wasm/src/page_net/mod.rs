@@ -352,6 +352,9 @@ impl Net for PageNet {
     fn audio_module(&mut self, processor: &str) -> Result<bool, String> {
         self.audio.module(processor)
     }
+    fn pronunciations(&mut self) -> Option<bool> {
+        self.audio.pronunciations()
+    }
     fn audio_new(&mut self, kind: &str, arg: &Value) -> String {
         // A shared screen's sound comes by its `<video>`'s number.
         if let Value::Str(s) = arg

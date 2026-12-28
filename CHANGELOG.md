@@ -60,7 +60,11 @@
   rate though each was too small to see. They hold still there now, and for anyone whose system asks for less motion.
 - **Text Overlay, Tracking Overlay and Blob Tracker cost next to nothing over a shader or an effect.** Each used to read
   the whole picture back from the graphics card, 6 ms or more a frame. So did sending such a picture with CLASP Video Send.
-- **LATCH opens with a fifth less to download** (0.97 MB). The 3D library comes with the first flow you play.
+- **LATCH opens sooner, and downloads less.** The editor waits for a fifth less (0.97 MB), with the 3D library following
+  behind it, and the Rust core after that is a fifth smaller (2.8 MB). The Bellows voices' pronouncing dictionary comes
+  the first time one speaks, and the AI models' worker starts with the first model you use, not on every visit.
+- **Turning off the AI model cache works for text generation too.** Its models were kept in the browser either way.
+- **A flow that draws on a canvas and has an output plays faster**: Cookie Clash went from 43 frames a second to 60.
 - **Hands, faces, poses, gestures and objects are found beside the picture**, not in its way. Each look used to stop
   the browser's drawing for 10 to 20 ms, every frame. Now what's found comes a frame or two after the camera. The Audio
   Classifier listens there too.

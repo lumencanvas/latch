@@ -15,6 +15,7 @@ latch-core.workspace = true
 latch-value.workspace = true
 latch-defs.workspace = true
 latch-nodes-pure = { path = "../latch-nodes-pure" }
+latch-voice.workspace = true
 latch-net = { path = "../latch-net" }
 latch-gfx = { path = "../latch-gfx" }
 latch-physics = { path = "../latch-physics" }
