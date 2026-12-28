@@ -1,7 +1,8 @@
 //! Kokoro 82M as kokoro-js 1.2.1 runs it: the same phonemes, tokens and weights (Apache-2.0, 92 MB),
 //! on ONNX Runtime.
 
-use crate::reading::{ESPEAK, Reader};
+use crate::reading::{ESPEAK, Reader, Segment};
+use crate::{Engine, Manner};
 use latch_host_ai::{Fetch, Graph, Progress, Tensorish};
 use std::collections::HashMap;
 
@@ -12,7 +13,6 @@ const DTYPE: &str = "q8";
 const MAX_TOKENS: usize = 512;
 /// A voice's style has this many values, a row for each length of text.
 const STYLE: usize = 256;
-pub const RATE: u32 = 24_000;
 
 /// What a person running it is told once, as the app says before it loads.
 const NOTICE: &str = "latch: Kokoro turns text into sounds with eSpeak NG, licensed GPL-3.0-or-later; \
@@ -20,16 +20,20 @@ it's fetched, not part of latch (its source: https://github.com/xenova/phonemize
 https://github.com/espeak-ng/espeak-ng)";
 
 pub struct Kokoro {
+    reader: Reader,
     graph: Graph,
     vocab: HashMap<char, i64>,
     styles: HashMap<String, Vec<f32>>,
 }
 
-impl Kokoro {
-    /// Loads it, and starts `reader`'s eSpeak NG, fetching what isn't kept yet. `report` hears how
-    /// far it is, in percent.
-    pub fn load(reader: &Reader, report: &mut dyn FnMut(f64)) -> Result<Kokoro, String> {
+impl Engine for Kokoro {
+    const NAME: &'static str = "kokoro";
+    const RATE: u32 = 24_000;
+
+    /// Loads it, and starts its reader's eSpeak NG.
+    fn load(report: &mut dyn FnMut(f64)) -> Result<Kokoro, String> {
         eprintln!("{NOTICE}");
+        let reader = Reader::new()?;
         let source = latch_cache::fetch_pinned(ESPEAK.0, ESPEAK.1, &mut |_, _| ())?;
         let source = std::fs::read_to_string(&source).map_err(|e| format!("Can't read {}: {e}", source.display()))?;
         reader.start_espeak(&source)?;
@@ -41,18 +45,29 @@ impl Kokoro {
         let config = fetch.json("config.json")?;
         let mut fetch = Fetch { model: MODEL, progress: Progress::default(), report };
         let graph = Graph::file(&fetch.onnx(&config, "model", "model", DTYPE)?)?;
-        Ok(Kokoro { graph, vocab, styles: HashMap::new() })
+        Ok(Kokoro { reader, graph, vocab, styles: HashMap::new() })
     }
 
+    fn segments(&self, text: &str) -> Result<Vec<Segment>, String> {
+        self.reader.segments(text, None)
+    }
+
+    fn say(&mut self, text: &str, manner: &Manner, out: &mut dyn FnMut(&[f32]) -> bool) -> Result<(), String> {
+        out(&self.make(text, &manner.voice, manner.rate)?);
+        Ok(())
+    }
+}
+
+impl Kokoro {
     /// `text` said by `voice` at `speed`.
-    pub fn say(&mut self, reader: &Reader, text: &str, voice: &str, speed: f64) -> Result<Vec<f32>, String> {
+    fn make(&mut self, text: &str, voice: &str, speed: f64) -> Result<Vec<f32>, String> {
         // `KokoroTTS.generate`: the voice's first letter is its language.
         let known = voice.len() > 3
             && matches!(voice.as_bytes(), [b'a' | b'b', b'f' | b'm', b'_', name @ ..] if name.iter().all(u8::is_ascii_lowercase));
         if !known {
             return Err(format!("There's no Kokoro voice {voice:?}"));
         }
-        let tokens = self.tokens(&reader.kokoro(text, &voice[..1])?);
+        let tokens = self.tokens(&self.reader.kokoro(text, &voice[..1])?);
         let said = tokens.len();
         let style = self.style(voice)?;
         let row = STYLE * said.saturating_sub(2).min(509);
@@ -98,18 +113,17 @@ mod tests {
     fn it_says_lines() {
         let env = |n: &str| std::env::var(n).unwrap_or_else(|_| panic!("set {n}"));
         let out = std::path::PathBuf::from(env("LATCH_VOICE_OUT"));
-        let reader = Reader::new().unwrap();
-        let mut kokoro = Kokoro::load(&reader, &mut |_| ()).unwrap();
+        let mut kokoro = Kokoro::load(&mut |_| ()).unwrap();
         for (n, line) in std::fs::read_to_string(env("LATCH_VOICE_LINES")).unwrap().lines().enumerate() {
             let (voice, text) = line.split_once('\t').unwrap();
             let began = std::time::Instant::now();
-            let phonemes = reader.kokoro(text, &voice[..1]).unwrap();
+            let phonemes = kokoro.reader.kokoro(text, &voice[..1]).unwrap();
             let read = began.elapsed().as_secs_f64();
-            let samples = kokoro.say(&reader, text, voice, 1.0).unwrap();
+            let samples = kokoro.make(text, voice, 1.0).unwrap();
             let took = began.elapsed().as_secs_f64() - read;
             let said = serde_json::json!({
                 "phonemes": phonemes, "tokens": kokoro.tokens(&phonemes), "read": read, "said": took,
-                "seconds": samples.len() as f64 / f64::from(RATE),
+                "seconds": samples.len() as f64 / f64::from(Kokoro::RATE),
             });
             std::fs::write(out.join(format!("{n}.json")), said.to_string()).unwrap();
             let bytes: Vec<u8> = samples.iter().flat_map(|v| v.to_le_bytes()).collect();

@@ -5,6 +5,7 @@ import { defineNodeState } from '@/engine/nodeState'
 import { aiInference, type TranscribedNote } from '@/services/ai/AIInference'
 import { assetStorageManager } from '@/services/assets/AssetStorage'
 import { fileNameFor, saveFile } from '@/services/capture/recorder'
+import { decodeMono, isUrl, libraryUrl } from '../../shared/audio/recording'
 import declaration from '@/registry/audio/audio-to-midi/node'
 
 /**
@@ -41,22 +42,6 @@ export const audioToMidiStates = defineNodeState<A2MState>({
   },
 })
 
-const looksLikeUrl = (s: string) => /^(https?:|blob:|data:|\/)/.test(s)
-
-/** The file as mono at 22.05 kHz (an OfflineAudioContext at that rate resamples while decoding). */
-async function decodeMono(url: string): Promise<Float32Array> {
-  const res = await fetch(url)
-  if (!res.ok) throw new Error(`the file didn't load (${res.status})`)
-  const audio = await new OfflineAudioContext(1, 1, RATE).decodeAudioData(await res.arrayBuffer())
-  if (audio.duration > MAX_SECONDS) throw new Error(`recordings up to ${MAX_SECONDS / 60} minutes`)
-  const out = new Float32Array(audio.length)
-  for (let c = 0; c < audio.numberOfChannels; c++) {
-    const ch = audio.getChannelData(c)
-    for (let i = 0; i < out.length; i++) out[i] += ch[i] / audio.numberOfChannels
-  }
-  return out
-}
-
 const asItem = (n: TranscribedNote) => ({
   time: +n.t.toFixed(3),
   duration: +n.dur.toFixed(3),
@@ -74,9 +59,7 @@ async function convert(st: A2MState, source: string, c: Settings): Promise<void>
   st.progress = 0
   st.status = 'Reading the recording'
   try {
-    const url = looksLikeUrl(source) ? source : await assetStorageManager.getAssetUrl(source)
-    if (!url) throw new Error("the file isn't in this browser's library")
-    const mono = await decodeMono(url)
+    const mono = await decodeMono(isUrl(source) ? source : await libraryUrl(source), RATE, MAX_SECONDS)
     if (job !== st.job) return
     st.status = 'Listening'
     const res = await aiInference.audioToMidi(

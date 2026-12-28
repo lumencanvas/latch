@@ -1,9 +1,10 @@
 //! `text-to-speech` (registry/ai/text-to-speech/node.ts): speaks text with the system voice, or
-//! with Kokoro once agreed to. The voice is the host's ([`Net::speech_speak`]); a host with none
-//! says so, as a browser without `speechSynthesis` does (the recorder has none). Kokoro is the
-//! host's too ([`Net::kokoro`]), once it was agreed to.
+//! with one made as samples: Kokoro once agreed to, or Zonos3 mini. The voice is the host's
+//! ([`Net::speech_speak`]); a host with none says so, as a browser without `speechSynthesis` does
+//! (the recorder has none). Those made as samples are the host's too ([`Net::voice`]).
 
-use latch_core::net::{KokoroAsk, Net, SpeechEvent, SpeechOptions};
+use super::voices::zonos_voice_of;
+use latch_core::net::{Net, SpeechEvent, SpeechOptions, VoiceAsk, VoiceEngine, VoiceManner};
 use latch_core::registry::Ported;
 use latch_core::{Ctx, Node, NodeError, Outputs};
 use latch_value::number::{js_trim, to_js_string, to_number};
@@ -34,8 +35,8 @@ pub struct TextToSpeech {
     spoken_text: String,
     boundaries: bool,
     started_at: Option<f64>,
-    /// This node's id while it has a Kokoro voice.
-    on_kokoro: Option<String>,
+    /// This node's id while it has a voice made as samples.
+    voiced: Option<String>,
 }
 
 impl TextToSpeech {
@@ -83,7 +84,11 @@ impl Node for TextToSpeech {
         let pitch = ctx.control_or("pitch", Value::Num(1.0));
         let volume = ctx.control_or("volume", Value::Num(1.0));
         let voice = ctx.control_or("voice", Value::from(""));
-        let kokoro = matches!(ctx.control("engine"), Value::Str(e) if e == "kokoro");
+        let engine = match ctx.control("engine") {
+            Value::Str(e) if e == "kokoro" => Some(VoiceEngine::Kokoro),
+            Value::Str(e) if e == "zonos" => Some(VoiceEngine::Zonos),
+            _ => None,
+        };
         // Speak on a rising-edge trigger, or (when Auto Speak) whenever text changes. The press
         // is taken only when there's no edge (`||`).
         let trigger_high = has_trigger_value(ctx.input("trigger"));
@@ -96,35 +101,48 @@ impl Node for TextToSpeech {
         self.last_stop_high = stop_high;
         self.last_text.clone_from(&text);
 
-        if kokoro {
+        if let Some(engine) = engine {
             if self.speaking {
                 if let Some(net) = ctx.net() {
                     net.speech_cancel(); // switched from the system voice mid-sentence
                 }
                 self.speaking = false;
             }
-            if !ctx.net().is_some_and(|n| n.kokoro_agreed()) {
+            if engine == VoiceEngine::Kokoro && !ctx.net().is_some_and(|n| n.kokoro_agreed()) {
                 out.insert("speaking".into(), Value::Bool(false));
                 out.insert("status".into(), Value::from("Kokoro is opt in: press Allow Kokoro… to read what it loads"));
                 out.insert("_error".into(), Value::from("Kokoro needs your OK first: press Allow Kokoro… on the node"));
                 return Ok(out);
             }
-            let voice = ctx.control("kokoroVoice");
-            let voice = if voice.truthy() { to_js_string(voice) } else { "af_heart".to_owned() };
+            // `String(control || other)`.
+            let or = |v: &Value, other: &str| if v.truthy() { to_js_string(v) } else { other.to_owned() };
+            let (voice, language, mood) = match engine {
+                VoiceEngine::Kokoro => (or(ctx.control("kokoroVoice"), "af_heart"), String::new(), String::new()),
+                VoiceEngine::Zonos => (
+                    zonos_voice_of(ctx.input("cloned"), ctx.control("zonosVoice")),
+                    or(ctx.control("language"), "en_us"),
+                    or(ctx.control("mood"), ""),
+                ),
+            };
             let id = ctx.node_id.to_owned();
-            let ask = KokoroAsk {
-                voice: &voice,
-                rate: to_number(&rate),
+            let ask = VoiceAsk {
+                manner: VoiceManner {
+                    engine,
+                    voice: &voice,
+                    language: &language,
+                    mood: &mood,
+                    rate: to_number(&rate),
+                },
                 volume: to_number(&volume),
                 stop: stopped,
                 say: (should_speak && !stopped).then_some(text.as_str()),
             };
-            let Some(now) = ctx.net().and_then(|n| n.kokoro(&id, &ask)) else {
+            let Some(now) = ctx.net().and_then(|n| n.voice(&id, &ask)) else {
                 out.insert("speaking".into(), Value::Bool(false));
-                out.insert("_error".into(), Value::from("Kokoro has nothing to play through here"));
+                out.insert("_error".into(), Value::from("There's nothing to play this voice through here"));
                 return Ok(out);
             };
-            self.on_kokoro = Some(id);
+            self.voiced = Some(id);
             out.insert("speaking".into(), Value::Bool(now.speaking));
             out.insert("level".into(), Value::Num(now.level));
             out.insert("status".into(), Value::Str(now.status));
@@ -133,10 +151,10 @@ impl Node for TextToSpeech {
             return Ok(out);
         }
 
-        if let Some(id) = self.on_kokoro.take()
+        if let Some(id) = self.voiced.take()
             && let Some(net) = ctx.net()
         {
-            net.kokoro_drop(&id);
+            net.voice_drop(&id);
         }
         let supported = ctx.net().is_some_and(|n| n.speech_supported());
         let Some(net) = ctx.net().filter(|_| supported) else {
@@ -189,8 +207,8 @@ impl Node for TextToSpeech {
         if self.speaking {
             net.speech_cancel();
         }
-        if let Some(id) = self.on_kokoro.take() {
-            net.kokoro_drop(&id);
+        if let Some(id) = self.voiced.take() {
+            net.voice_drop(&id);
         }
     }
 }

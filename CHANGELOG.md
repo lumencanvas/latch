@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **Flows run on a Rust core**, in the browser too, and all 408 nodes are on it. Any node can run in TypeScript
+- **Flows run on a Rust core**, in the browser too, and all 409 nodes are on it. Any node can run in TypeScript
   instead (**Runs in** in Properties), and nodes you write in either language work beside them.
 - **Export App:** right-click a flow's tab in the desktop app to make it a program of its own, for a gallery
   computer or a friend. There's no editor, and nothing else to install.

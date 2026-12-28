@@ -54,6 +54,8 @@ extern "C" {
     fn js_audio_to_midi(this: &AiHost, mono: Float32Array, options: &JsValue) -> f64;
     #[wasm_bindgen(method, js_name = separateStems)]
     fn js_separate_stems(this: &AiHost, left: Float32Array, right: Float32Array, quality: &str) -> f64;
+    #[wasm_bindgen(method, js_name = cloneVoice)]
+    fn js_clone_voice(this: &AiHost, mono: Float32Array) -> f64;
     #[wasm_bindgen(method, js_name = vad)]
     fn js_vad(this: &AiHost, key: &str, frames: Float32Array) -> f64;
     #[wasm_bindgen(method, js_name = vadRelease)]
@@ -158,6 +160,10 @@ impl AiHost {
 
     pub fn separate_stems(&self, left: &[f32], right: &[f32], quality: &str) -> Ticket {
         self.js_separate_stems(Float32Array::from(left), Float32Array::from(right), quality) as Ticket
+    }
+
+    pub fn clone_voice(&self, mono: &[f32]) -> Ticket {
+        self.js_clone_voice(Float32Array::from(mono)) as Ticket
     }
 
     pub fn vad(&self, key: &str, frames: &[f32]) -> Ticket {

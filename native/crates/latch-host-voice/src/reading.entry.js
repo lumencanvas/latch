@@ -8,11 +8,12 @@ import { phonemize } from './kokoro_text.js'
 
 globalThis.__latchReading = {
   /**
-   * `text` as `Speaker.say` takes it apart: each segment's words as they're read, where in the text it
+   * `text` as `Speaker.say` takes it apart, for a voice whose `cutter` is this (madeVoice.ts's): each segment's words as they're read, where in the text it
    * starts and ends, and where each word is and when it's said, as a share of the segment's length.
    */
-  segments(text) {
-    return new SegmentCutter().take(text, true).flatMap((seg) => {
+  segments(text, firstClause, maxChars) {
+    const cutter = maxChars === undefined ? {} : { firstClause, maxChars }
+    return new SegmentCutter(cutter).take(text, true).flatMap((seg) => {
       const read = speakable(seg.text)
       if (!read.text) return []
       const at = (i) => seg.start + read.map[Math.min(i, read.map.length - 1)]

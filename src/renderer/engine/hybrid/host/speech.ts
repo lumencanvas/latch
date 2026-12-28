@@ -1,7 +1,7 @@
-/** Voices for the Rust nodes: the system's (`speechSynthesis`), and Kokoro once it's agreed to. */
+/** Voices for the Rust nodes: the system's (`speechSynthesis`), and those made as samples (Kokoro, once it's agreed to, and Zonos3 mini). */
 import { kokoroAgreed } from '@/services/ai/kokoro'
 import { textToSpeechService } from '@/services/ai/TextToSpeechService'
-import { kokoroStates, playKokoro, type KokoroAsk, type KokoroNow } from '@/registry/ai/text-to-speech/kokoroVoice'
+import { madeVoices, playVoice, type VoiceAsk, type VoiceNow } from '@/registry/ai/text-to-speech/madeVoice'
 
 type SpeechEvent = { start: number } | { word: number } | { ended: true } | { failed: true }
 
@@ -43,11 +43,11 @@ export class SpeechHost {
     return kokoroAgreed()
   }
 
-  kokoro(node: string, ask: KokoroAsk): KokoroNow {
-    return playKokoro(node, ask)
+  voice(node: string, ask: VoiceAsk): VoiceNow {
+    return playVoice(node, ask)
   }
 
-  kokoroDrop(node: string): void {
-    kokoroStates.delete(node)
+  voiceDrop(node: string): void {
+    madeVoices.delete(node)
   }
 }

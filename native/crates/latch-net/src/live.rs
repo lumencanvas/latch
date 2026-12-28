@@ -468,7 +468,7 @@ impl LiveNet {
         self
     }
 
-    /// What makes voices as samples (Text to Speech's Kokoro).
+    /// What makes voices as samples (Text to Speech's Kokoro and Zonos3 mini, Clone Voice).
     pub fn with_voices(mut self, host: Box<dyn latch_core::host::VoiceHost>) -> LiveNet {
         self.voice_host = Some(host);
         self
@@ -1478,18 +1478,32 @@ impl Net for LiveNet {
     }
 
     fn kokoro_agreed(&mut self) -> bool {
-        self.voice_host.as_mut().is_some_and(|h| h.agreed())
+        self.voice_host.as_mut().is_some_and(|h| h.kokoro_agreed())
     }
 
     #[cfg(feature = "audio")]
-    fn kokoro(&mut self, node: &str, ask: &latch_core::net::KokoroAsk<'_>) -> Option<latch_core::net::KokoroNow> {
+    fn voice(&mut self, node: &str, ask: &latch_core::net::VoiceAsk<'_>) -> Option<latch_core::net::VoiceNow> {
         self.voices.frame(node, ask, self.voice_host.as_mut()?.as_mut(), &mut self.audio)
     }
 
     #[cfg(feature = "audio")]
-    fn kokoro_drop(&mut self, node: &str) {
+    fn voice_drop(&mut self, node: &str) {
         if let Some(host) = &mut self.voice_host {
             self.voices.drop_node(node, host.as_mut());
+        }
+    }
+
+    fn voice_clone(&mut self, mono: &[f32]) -> Ticket {
+        self.voice_host.as_mut().map_or(0, |h| h.clone_voice(mono))
+    }
+
+    fn voice_cloned(&mut self, ticket: Ticket) -> latch_core::net::Cloning {
+        match &mut self.voice_host {
+            Some(h) => h.cloned(ticket),
+            None => latch_core::net::Cloning {
+                progress: None,
+                ended: Some(Err("this build has no voices of its own".into())),
+            },
         }
     }
 

@@ -28,8 +28,8 @@
  *
  * A model's inference by its worker method (`analyzeSentiment`, `generateText`, `extractFeatures`,
  * `text2text`, `classifyImage`, `visionAction`, `captionImage`, `generateImage`, `segment` and
- * `segmentEverything` (their picture logged by size and hash), `transcribe`, `audioToMidi` and
- * `separateStems` (their samples logged by count and hash), whose picture is logged by its texture and size) answers what a
+ * `segmentEverything` (their picture logged by size and hash), `transcribe`, `audioToMidi`,
+ * `separateStems` and `cloneVoice` (their samples logged by count and hash), whose picture is logged by its texture and size) answers what a
  * story says (`{ aiAnswer }`, kept for the requests after it) or fails as it says
  * (`{ aiInferFail }`); a story that asks one without either is wrong. Each is logged with what was
  * asked and the answer (`['aiInfer', n, task, model, method, args, answer]`) and lands as an
@@ -131,7 +131,7 @@ export class FakeAi {
   inferAnswer: unknown = undefined
   /** A story's: inferences fail with this message from now on (null: they answer). */
   inferFail: string | null = null
-  /** The newest progress callback: a YOLO detection's, a picture's (`generateImage`) or a recording's (`audioToMidi`, `separateStems`). */
+  /** The newest progress callback: a YOLO detection's, a picture's (`generateImage`) or a recording's (`audioToMidi`, `separateStems`, `cloneVoice`). */
   private onProgress: ((percent: number) => void) | null = null
   /** A story's: Silero fails with this message from now on (null: it answers). */
   vadFail: string | null = null
@@ -289,6 +289,12 @@ export class FakeAi {
     signal?.addEventListener('abort', () => this.log(['aiCancel', n]), { once: true })
     const stems = await this.infer<number[][][]>('stems', `htdemucs-${quality}`, 'separateStems', [soundArg(left), soundArg(right), quality], false)
     return stems.map((stem) => stem.map((ch) => new Float32Array(ch)))
+  }
+
+  /** Clone Voice's numbers (ZONOS3 Mini's speaker encoder): as `audioToMidi`, the story's to give. */
+  async cloneVoice(mono: Float32Array, onProgress?: (percent: number) => void): Promise<number[]> {
+    this.onProgress = onProgress ?? null
+    return this.infer('voice', 'zonos3-mini', 'cloneVoice', [soundArg(mono)], false)
   }
 
   /** Text to Image's picture: a story's `aiProgress` reports to it while it's the newest. */

@@ -62,13 +62,40 @@ pub fn fetch(url: &str, progress: &mut dyn FnMut(u64, Option<u64>)) -> Result<Pa
 pub fn fetch_pinned(url: &str, sha256: &str, progress: &mut dyn FnMut(u64, Option<u64>)) -> Result<PathBuf, String> {
     let path = model_path(url).ok_or_else(|| format!("Can't keep {url}: not an http(s) URL"))?;
     if path.is_file() {
-        let bytes = std::fs::read(&path).map_err(|e| format!("Can't read {}: {e}", path.display()))?;
-        if hex(&Sha256::digest(&bytes)) == sha256 {
+        if hash_file(&path).map_err(|e| format!("Can't read {}: {e}", path.display()))? == sha256 {
             return Ok(path);
         }
         std::fs::remove_file(&path).map_err(|e| format!("Can't replace {}: {e}", path.display()))?;
     }
     download(url, &path, Some(sha256), progress)
+}
+
+/// [`fetch_pinned`] of a model's weights, `size` bytes of them: a kept copy is only checked for its
+/// length. What's kept was hashed before it got its name, and hashing a gigabyte again would hold up
+/// every start.
+pub fn fetch_weights(
+    url: &str,
+    sha256: &str,
+    size: u64,
+    progress: &mut dyn FnMut(u64, Option<u64>),
+) -> Result<PathBuf, String> {
+    match model_path(url) {
+        Some(path) if path.metadata().is_ok_and(|m| m.is_file() && m.len() == size) => Ok(path),
+        _ => fetch_pinned(url, sha256, progress),
+    }
+}
+
+/// A file's SHA-256, a piece at a time.
+fn hash_file(path: &Path) -> std::io::Result<String> {
+    let mut file = std::fs::File::open(path)?;
+    let mut hasher = Sha256::new();
+    let mut buf = vec![0u8; 1 << 20];
+    loop {
+        match file.read(&mut buf)? {
+            0 => return Ok(hex(&hasher.finalize())),
+            n => hasher.update(&buf[..n]),
+        }
+    }
 }
 
 fn hex(bytes: &[u8]) -> String {

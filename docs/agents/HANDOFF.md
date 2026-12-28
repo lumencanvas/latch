@@ -11,7 +11,7 @@ and what's open. The dated audits are beside this file; the ones from before Dec
 **The branch.** Everything is on `rust-rework` (draft PR #33, never merged; he decides when it's done). `main` is the
 shipping app, and its fixes go there as small PRs of their own.
 
-**What works.** All 408 nodes run on the Rust core, in the browser and on the desktop, with the TypeScript executors kept
+**What works.** All 409 nodes run on the Rust core, in the browser and on the desktop, with the TypeScript executors kept
 as a package that drops in (`packages/engine-ts`). The native player (`latch play`, Play natively, kiosk mode, Export App)
 builds for macOS (both chips), Windows and Linux. All 111 examples play in the packaged Mac app.
 

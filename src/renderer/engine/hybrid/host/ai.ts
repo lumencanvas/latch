@@ -167,6 +167,10 @@ export class AiHost {
     return ticket
   }
 
+  cloneVoice(mono: Float32Array<ArrayBuffer>): number {
+    return this.run((report) => ai.cloneVoice(mono, report))
+  }
+
   cancel(ticket: number): void {
     this.aborts.get(ticket)?.abort()
     this.answers.drop(ticket)

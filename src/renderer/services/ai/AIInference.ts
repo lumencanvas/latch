@@ -979,6 +979,15 @@ class AIInferenceService extends WorkerFacade {
   }
 
   /**
+   * The voice in a recording (mono, 44.1 kHz, a minute at most), as ZONOS3 Mini's 192 numbers. Its
+   * engine has workers of its own (`zonos.ts`), and downloads 0.9 GB the first time: onProgress.
+   */
+  async cloneVoice(mono: Float32Array<ArrayBuffer>, onProgress?: ProgressCallback): Promise<number[]> {
+    const { cloneVoice } = await import('./zonos')
+    return cloneVoice(mono, onProgress)
+  }
+
+  /**
    * Silero VAD: the speech probability of each 512-sample frame (16 kHz) in `frames`, for stream
    * `key` (one per node: Silero carries its state between frames). The first call downloads the
    * 2.2 MB model. `frames` is sent as is (and may be transferred): pass a copy you don't need.

@@ -12,7 +12,7 @@ in `native/README.md`.
 
 LATCH is a node-based creative-coding environment — Vue 3 + TypeScript + Vite, packaged for web and
 desktop (Electron Forge). This document describes the *current* module structure, the execution
-model, and the extensibility architecture. The 408 built-in nodes, in 22 categories, are each declared in
+model, and the extensibility architecture. The 409 built-in nodes, in 22 categories, are each declared in
 one folder: `registry/<cat>/<id>/`.
 
 Key libraries: Vue Flow (node editor), Pinia (state), Three.js (3D/shaders), Tone.js + Meyda

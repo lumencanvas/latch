@@ -6,6 +6,7 @@
 #   native/fetch-runtime.sh onnxruntime   ONNX Runtime only
 #   native/fetch-runtime.sh ffmpeg        FFmpeg only
 #   native/fetch-runtime.sh retro         the emulator's libretro cores only
+#   native/fetch-runtime.sh zonos3        ZONOS3 Mini's server only
 #
 # What LATCH builds itself is on its `runtimes-1` release, each archive pinned below by its sha256.
 # native/publish-runtimes.sh makes the next one, from runs of the workflows that build them.
@@ -32,6 +33,10 @@
 # The emulator's libretro cores (latch-host-retro): native/build-cores.sh's builds
 # (.github/workflows/cores.yml), for macOS arm64, Linux x86_64 and Linux arm64. To
 # runtime/retro/<platform>/.
+#
+# ZONOS3 Mini's server (latch-host-voice: Text to Speech's Zonos3 mini, Clone Voice):
+# native/build-zonos.sh's build (.github/workflows/zonos.yml). No release has it yet, so for now it's
+# built here: native/build-zonos.sh <work dir> native/runtime/zonos3/<platform>.
 #
 # It ends with 3 when a library has no build for this system, and 1 or another code when one didn't
 # arrive. `all` goes on past a library with no build.
@@ -203,11 +208,12 @@ case "$WHAT" in
   onnxruntime) fetch_onnxruntime ;;
   ffmpeg) fetch_ffmpeg ;;
   retro) fetch_ours retro ;;
+  zonos3) fetch_ours zonos3 ;;
   all)
-    for library in mediapipe onnxruntime ffmpeg retro; do
+    for library in mediapipe onnxruntime ffmpeg retro zonos3; do
       code=0
       ./fetch-runtime.sh "$library" || code=$?
       if [ "$code" != 0 ] && [ "$code" != 3 ]; then exit "$code"; fi
     done ;;
-  *) echo "fetch-runtime: mediapipe, onnxruntime, ffmpeg, retro or all, not $WHAT" >&2; exit 1 ;;
+  *) echo "fetch-runtime: mediapipe, onnxruntime, ffmpeg, retro, zonos3 or all, not $WHAT" >&2; exit 1 ;;
 esac

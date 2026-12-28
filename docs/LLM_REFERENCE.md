@@ -5,7 +5,7 @@ sound, interaction and devices. It runs in the browser at https://latch.design a
 *flow* is a graph of nodes joined by wires; pressing Play runs it every frame.
 
 This document is generated from LATCH's own node definitions. It describes the flow file format,
-how wires and values behave, all 408 built-in nodes, and complete example flows. With it, a
+how wires and values behave, all 409 built-in nodes, and complete example flows. With it, a
 model can write a flow that someone pastes into LATCH and plays.
 
 ## How to hand a flow to someone
@@ -1156,7 +1156,7 @@ Geometry + physical material, rotated by time, rendered through a camera to the 
 - **Visual** (`visual`): `analyze-image`, `blend`, `blob-track`, `blur`, `color`, `color-correction`, `color-ramp`, `displacement`, `emulator`, `feedback`, `frame-delay`, `gradient-texture`, `image-fx-chroma-key`, `image-fx-color-map`, `image-fx-crop`, `image-fx-crt`, `image-fx-dither`, `image-fx-edges`, `image-fx-emboss`, `image-fx-film-grain`, `image-fx-glitch`, `image-fx-glow`, `image-fx-kaleidoscope`, `image-fx-lens`, `image-fx-levels`, `image-fx-luma-key`, `image-fx-lut`, `image-fx-mirror`, `image-fx-normal-map`, `image-fx-painterly`, `image-fx-pixel-sort`, `image-fx-pixelate`, `image-fx-posterize`, `image-fx-rgb-shift`, `image-fx-scanlines`, `image-fx-threshold`, `image-fx-tile`, `image-fx-tilt-shift`, `image-fx-zoom-blur`, `image-loader`, `noise-texture`, `pixel-at`, `shader`, `shape-texture`, `snapshot`, `test-pattern`, `text-overlay`, `texture-display`, `tracking-overlay`, `transform-2d`, `video-player`, `webcam-snapshot`
 - **OpenCV** (`opencv`): `cv-background-subtraction`, `cv-blur`, `cv-canny`, `cv-contours`, `cv-corners`, `cv-grayscale`, `cv-morphology`, `cv-optical-flow`, `cv-threshold`
 - **Data** (`data`): `array-contains`, `array-filter-nulls`, `array-first-last`, `array-get`, `array-join`, `array-length`, `array-push`, `array-range`, `array-reverse`, `array-slice`, `array-sort`, `array-unique`, `batch`, `csv`, `debounce`, `format-number`, `html-select`, `join`, `json-parse`, `json-stringify`, `object-create`, `object-entries`, `object-get`, `object-has`, `object-keys`, `object-merge`, `object-set`, `object-values`, `parse-float`, `parse-int`, `router`, `scene-morph`, `split`, `store`, `texture-to-data`, `throttle`, `to-array`, `to-boolean`, `to-number`, `to-string`, `xml`, `yaml`
-- **AI (Local)** (`ai`): `agent`, `depth-estimation`, `eeg-classify`, `feature-extraction`, `image-captioning`, `image-classification`, `llm`, `llm-json`, `mediapipe-audio`, `mediapipe-face`, `mediapipe-gesture`, `mediapipe-hand`, `mediapipe-object`, `mediapipe-pose`, `mediapipe-segmentation`, `object-detection`, `object-detection-live`, `object-detection-yolo`, `retrieve`, `segment-anything`, `segment-everything`, `sentiment-analysis`, `speech-recognition`, `text-generation`, `text-to-image`, `text-to-speech`, `text-transformation`, `vector-memory`, `vla`
+- **AI (Local)** (`ai`): `agent`, `clone-voice`, `depth-estimation`, `eeg-classify`, `feature-extraction`, `image-captioning`, `image-classification`, `llm`, `llm-json`, `mediapipe-audio`, `mediapipe-face`, `mediapipe-gesture`, `mediapipe-hand`, `mediapipe-object`, `mediapipe-pose`, `mediapipe-segmentation`, `object-detection`, `object-detection-live`, `object-detection-yolo`, `retrieve`, `segment-anything`, `segment-everything`, `sentiment-analysis`, `speech-recognition`, `text-generation`, `text-to-image`, `text-to-speech`, `text-transformation`, `vector-memory`, `vla`
 - **Code** (`code`): `counter`, `expression`, `function`, `template`, `toggle`, `value-delay`
 - **3D** (`3d`): `ambient-light-3d`, `box-3d`, `camera-3d`, `clip-player`, `collide-3d`, `cylinder-3d`, `depth-mesh-3d`, `directional-light-3d`, `environment-3d`, `gltf-loader`, `gpu-particles`, `group-3d`, `heightfield-3d`, `instances-3d`, `lathe-3d`, `line-3d`, `material-3d`, `particles-3d`, `physics-body`, `physics-world`, `pick-3d`, `plane-3d`, `point-light-3d`, `point-stream-3d`, `points-3d`, `render-3d`, `scene-3d`, `sphere-3d`, `splat-3d`, `spot-light-3d`, `text-3d`, `torus-3d`, `transform-3d`
 - **Connectivity** (`connectivity`): `ble`, `http-request`, `midi-file-player`, `midi-file-recorder`, `midi-output`, `mqtt`, `osc`, `serial`, `websocket`
@@ -6963,6 +6963,31 @@ Give it a goal in plain words and press Run: it looks at the flow it is in and w
   - Wire a Textbox into Goal to give it new goals while the flow plays: it shows you each goal that comes in on a wire and asks before working on it. A wired Run starts at most 10 s after the last run ended; the Run button always works.
   - A flow opened from a file keeps its Agent switched off until you enable it, like a code node.
 
+### `clone-voice` (Clone Voice)
+
+Listens to a recording of someone speaking and makes a voice of it, which Text to Speech speaks with: wire Voice into Text to Speech's Voice, set its Engine to Zonos3 mini, and it reads any text, in 44 languages, sounding like them. It all happens on your machine (Zyphra's ZONOS3 Mini: 0.9 GB downloaded once, and it needs WebGPU). Only clone your own voice, or that of someone who said yes, and tell people when what they hear is a clone.
+
+Also listed under `audio` in the palette.
+
+- Inputs:
+  - `url` string: An audio file on the web; overrides the file
+  - `clone` trigger
+  - `forget` trigger: Deletes the voice made from this recording
+- Outputs:
+  - `voice` data: Into Text to Speech's Voice (its engine set to Zonos3 mini)
+  - `progress` number: 0–1, while the model downloads (once)
+  - `done` trigger
+  - `status` string
+- Controls:
+  - `file` (asset-picker; default —)
+  - `url` (text; default `""`)
+  - `permission` (toggle; default `false`): The person speaking said yes to having their voice cloned, or it's your own. Clone does nothing until this is on
+- Tips:
+  - Ten to thirty seconds of one person speaking plainly, with no music or room echo, works best. It listens to the first minute.
+  - The voice is kept in this browser with the flow, by recording, so it's there when you come back without cloning again. It isn't in the flow's file: whoever you send the flow to doesn't get it. Forget deletes it.
+  - Pick another recording and Clone it to have two: going back to the first brings its voice back.
+  - An app you export makes the voice again on its own computer: wire a Constant of 1 into Clone, which fires once as the flow starts.
+
 ### `depth-estimation` (Depth Estimation)
 
 Runs monocular depth estimation in the browser and outputs the depth map as a texture (white = near, black = far). Enable Colorize for a jet-style heatmap. The first run downloads the model; raise Frame Interval if it stutters on live video.
@@ -7599,24 +7624,28 @@ Needs WebGPU (Chrome, Edge, or the desktop app).
 
 ### `text-to-speech` (Text to Speech)
 
-Speaks text aloud. The System voice is the browser's own: offline, no download, but the browser plays it, so recordings don't hear it. Kokoro is a natural-sounding voice model that plays through LATCH's master (so Record Audio and Main Output's recording hear it) and gives a Level for a mouth. Kokoro is opt in: its text-to-sound step is GPL-licensed, so LATCH doesn't include it; press Allow Kokoro to load it (about 92 MB, once), in this browser and in flows played natively. Trigger to speak once, or turn on Auto Speak to read the text whenever it changes.
+Speaks text aloud. The System voice is the browser's own: offline, no download, but the browser plays it, so recordings don't hear it. Kokoro is a natural-sounding voice model that plays through LATCH's master (so Record Audio and Main Output's recording hear it) and gives a Level for a mouth. Kokoro is opt in: its text-to-sound step is GPL-licensed, so LATCH doesn't include it; press Allow Kokoro to load it (about 92 MB, once), in this browser and in flows played natively. Zonos3 mini also plays through the master: a larger model (0.9 GB, once, and WebGPU) that reads 44 languages, takes a Mood, and speaks as a voice you made with Clone Voice, wired into Voice. Trigger to speak once, or turn on Auto Speak to read the text whenever it changes.
 
 - Inputs:
   - `text` string
   - `trigger` trigger
   - `stop` trigger: Stops speaking at once: wire Speech to Text's Barge In here
+  - `cloned` data: A voice from Clone Voice, instead of the one picked (Zonos3 mini)
 - Outputs:
   - `speaking` boolean
-  - `level` number: The voice's loudness, 0–1, for a mouth or a light (Kokoro)
+  - `level` number: The voice's loudness, 0–1, for a mouth or a light (not the system voice's)
   - `status` string
   - `spoken` number: How many characters of the text the voice has reached; the whole length once it's done. Wire it into Speech Actions' Spoken so an avatar acts as the voice reaches each tag
 - Controls:
   - `text` (text; default `""`)
   - `autoSpeak` (toggle; default `false`)
-  - `engine` (select; default `system`; one of `system` (System voice), `kokoro` (Kokoro (92 MB))): The system voice is offline with no download, but recordings can't hear it; Kokoro is natural-sounding, plays through the master and is opt in (92 MB, once)
+  - `engine` (select; default `system`; one of `system` (System voice), `kokoro` (Kokoro (92 MB)), `zonos` (Zonos3 mini (0.9 GB))): The system voice is offline with no download, but recordings can't hear it; Kokoro and Zonos3 mini sound natural and play through the master. Kokoro is opt in (92 MB, once). Zonos3 mini needs WebGPU (0.9 GB, once), speaks 44 languages with a mood, and as a cloned voice
   - `voice` (text; default `""`; used when engine = system)
   - `kokoroVoice` (select; default `af_heart`; one of `af_heart` (Heart (US, female)), `af_bella` (Bella (US, female)), `af_nicole` (Nicole (US, female, soft)), `af_aoede` (Aoede (US, female)), `af_kore` (Kore (US, female)), `af_sarah` (Sarah (US, female)), `am_fenrir` (Fenrir (US, male)), `am_michael` (Michael (US, male)), `am_puck` (Puck (US, male)), `bf_emma` (Emma (UK, female)), `bf_isabella` (Isabella (UK, female)), `bm_george` (George (UK, male)), `bm_fable` (Fable (UK, male)); used when engine = kokoro)
-  - `rate` (slider; default `1`; 0.1 to 2)
+  - `zonosVoice` (select; default `English/Savannah_en-American_F_1`; one of `English/Savannah_en-American_F_1` (Savannah (US, female)), `English/Wyatt_en-American_M_1` (Wyatt (US, male)), `English/Imogen_en-British_F_1` (Imogen (UK, female)), `English/Rupert_en-British_M_1` (Rupert (UK, male)), `English/Cillian_en-Irish_M_1` (Cillian (Irish, male)), `English/Jett_en-energetic_M_1` (Jett (energetic, male)), `English/Thaddeus_en-announcervoice_M_1` (Thaddeus (announcer, male)), `English/Willow_en-asrm_F_1` (Willow (whispery, female)), `English/Morgana_en-witch_F_1` (Morgana (witch, female)), `English/Sakura_en-anime_F_1` (Sakura (anime, female)), `French/Gaspard_fr_M_1` (Gaspard (French, male)), `German/Liesel_de_F_1` (Liesel (German, female)), `German/Wolfgang_de_M_1` (Wolfgang (German, male)), `Hindi/Ananya_hi_F_1` (Ananya (Hindi, female)), `Hindi/Arjun_hi_M_1` (Arjun (Hindi, male)), `Italian/Ginevra_it_F_1` (Ginevra (Italian, female)), and 11 more (see the control in the app); used when engine = zonos)
+  - `language` (select; default `en_us`; one of `en_us` (English (US)), `en_gb` (English (UK)), `ar` (Arabic), `bn` (Bengali), `bg` (Bulgarian), `cs` (Czech), `da` (Danish), `nl` (Dutch), `fi` (Finnish), `fr_fr` (French), `ka` (Georgian), `de` (German), `el` (Greek), `gu` (Gujarati), `he` (Hebrew), `hi` (Hindi), and 28 more (see the control in the app); used when engine = zonos): The text's: any voice can read any of them, with its own accent
+  - `mood` (select; default `""`; one of `` (As it reads), `happy` (Happy), `sad` (Sad), `angry` (Angry), `calm` (Calm), `scared` (Scared), `confused` (Confused); used when engine = zonos)
+  - `rate` (slider; default `1`; 0.1 to 2): Zonos3 mini keeps it between about 0.7 and 1.3
   - `pitch` (slider; default `1`; 0 to 2; used when engine = system)
   - `volume` (slider; default `1`; 0 to 1)
 - Tips:
@@ -7624,6 +7653,7 @@ Speaks text aloud. The System voice is the browser's own: offline, no download, 
   - Auto Speak re-reads only when the text actually changes, so it will not repeat every frame.
   - Some browsers require a user interaction on the page before audio will play.
   - For barge-in, wire Speaking into Speech to Text's Talking (Voice mode) and its Barge In into Stop.
+  - Zonos3 mini reads numbers and signs as they're written: spell out what it should say ("twenty past four", "dollars").
   - Kokoro runs in its own worker, so a long sentence never stalls the visuals.
   - Spoken follows the voice word by word. Some system voices (network ones) report no words: there it's estimated from the time.
 

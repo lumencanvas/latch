@@ -157,6 +157,22 @@ vi.mock('@/services/database', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   db: { store: { get: (id: string) => output.fake!.storeTable.get(id), put: (row: { id: string; value: unknown }) => output.fake!.storeTable.put(row), delete: (id: string) => output.fake!.storeTable.delete(id) } },
 }))
+// Voices made as samples: the fake's, which logs what a node asks of its voice (tests/helpers/fakeNet.ts).
+vi.mock('@/registry/ai/text-to-speech/madeVoice', async () => {
+  const { defineNodeState } = await import('@/engine/nodeState')
+  const madeVoices = defineNodeState<{ node: string }>({ label: 'tts-voice', dispose: ({ node }) => output.fake!.voiceDrop(node) })
+  return {
+    madeVoices,
+    playVoice: (node: string, ask: Record<string, unknown>) => {
+      madeVoices.getOrCreate(node, () => ({ node }))
+      return output.fake!.voice(node, ask)
+    },
+  }
+})
+vi.mock('@/services/ai/kokoro', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  kokoroAgreed: () => output.fake?.kokoroAgreed ?? false,
+}))
 // A Console node's print: logged as the fake's call.
 vi.mock('@/services/debugPrint', () => ({
   printToConsole: (line: string, value: unknown) => output.fake?.consoleLog(line, value),

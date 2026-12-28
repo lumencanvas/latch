@@ -33,7 +33,7 @@ vi.mock('@hackbuild/speak', () => ({
         s.utterance++
         return new Promise<void>((r) => s.played.push(r))
       }),
-      stop: vi.fn(), dispose: vi.fn(), speaking: true, level: () => 0.4, opts,
+      stop: vi.fn(), dispose: vi.fn(), resetEngines: vi.fn(), speaking: true, level: () => 0.4, opts,
     }
     h.speakers.push(s as never)
     return s
@@ -54,7 +54,7 @@ import { openQuestion } from '@/services/ask'
 import spec from '@latch/engine-ts/nodes/ai/text-to-speech'
 import { runNode } from '../../../../../tests/helpers/testNode'
 import { agreeToKokoro, kokoroAgreed, kokoroAgreedNatively } from '@/services/ai/kokoro'
-import { kokoroStates } from './kokoroVoice'
+import { madeVoices } from './madeVoice'
 
 // It mocks Tone, so its runs aren't the app's: the vector stories' (on tests/helpers/fakeAudio.ts)
 // are what the native replay checks.
@@ -146,7 +146,7 @@ describe('Text to Speech with Kokoro', () => {
     await runNode(spec, { nodeId: 'k3', inputs: {}, controls: { ...kokoro, engine: 'system' } })
     expect(h.speakers[0].dispose).toHaveBeenCalled()
     expect(h.gains[0].disconnect).toHaveBeenCalled()
-    expect(kokoroStates.has('k3')).toBe(false)
+    expect(madeVoices.has('k3')).toBe(false)
   })
 
   it('Allow Kokoro asks with the whole notice before agreeing', async () => {

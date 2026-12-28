@@ -1,4 +1,4 @@
-//! What Audio to MIDI and Split Stems share: a file read from the library or a URL
+//! What Audio to MIDI, Split Stems and Clone Voice share: a file read from the library or a URL
 //! ([`Net::asset_ask`], `looksLikeUrl`), fetched, decoded by the host at the node's rate
 //! ([`Net::audio_decode`]) and then handed to the AI worker in one call, each step going on as its
 //! answer comes. The node takes the decoded audio and asks the worker itself.
@@ -101,4 +101,16 @@ impl Job {
             }
         }
     }
+}
+
+/// `decodeMono`'s mix: each channel's share added in turn, as the app's `Float32Array` does.
+pub fn mono(audio: &DecodedAudio) -> Vec<f32> {
+    let channels = audio.channels.len() as f64;
+    let mut mono = vec![0f32; audio.channels.first().map_or(0, Vec::len)];
+    for ch in &audio.channels {
+        for (m, &x) in mono.iter_mut().zip(ch) {
+            *m = (f64::from(*m) + f64::from(x) / channels) as f32;
+        }
+    }
+    mono
 }

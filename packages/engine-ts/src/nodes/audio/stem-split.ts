@@ -4,7 +4,7 @@ import type { ExecutionContext } from '@/engine/ExecutionEngine'
 import { wiredOrTyped } from '@/engine/wiredOrTyped'
 import { defineNodeState } from '@/engine/nodeState'
 import { aiInference } from '@/services/ai/AIInference'
-import { assetStorageManager } from '@/services/assets/AssetStorage'
+import { isUrl, libraryUrl } from '../../shared/audio/recording'
 import declaration, { STEMS } from '@/registry/audio/stem-split/node'
 
 const RATE = 44100
@@ -40,8 +40,6 @@ export const stemsStates = defineNodeState<StemsState>({
     st.outs = null
   },
 })
-
-const looksLikeUrl = (s: string) => /^(https?:|blob:|data:|\/)/.test(s)
 
 /** The file as 44.1 kHz stereo (an OfflineAudioContext at that rate resamples while decoding). */
 async function decode(url: string): Promise<{ left: Float32Array; right: Float32Array }> {
@@ -88,9 +86,7 @@ async function separate(st: StemsState, source: string, quality: 'fast' | 'best'
   st.progress = 0
   st.status = 'Reading the song'
   try {
-    const url = looksLikeUrl(source) ? source : await assetStorageManager.getAssetUrl(source)
-    if (!url) throw new Error("the file isn't in this browser's library")
-    const { left, right } = await decode(url)
+    const { left, right } = await decode(isUrl(source) ? source : await libraryUrl(source))
     if (job !== st.job) return
     st.status = 'Separating'
     const stems = await aiInference.separateStems(left, right, quality, (p) => {

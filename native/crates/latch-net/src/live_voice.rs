@@ -1,12 +1,12 @@
 //! Voices made as samples ([`latch_core::host::VoiceHost`]), played through the audio graph into the
-//! master, as the app's Kokoro is (registry/ai/text-to-speech/kokoroVoice.ts over
-//! `@hackbuild/speak`'s speaker): a text's parts back to back, and Speaking and Spoken by the
+//! master, as the app's are (registry/ai/text-to-speech/madeVoice.ts over `@hackbuild/speak`'s
+//! speaker): a text's parts back to back, and Speaking and Spoken by the
 //! context's clock, so they follow what's heard rather than what's made.
 
 use crate::live_audio::Audio;
 use crate::throws::caught;
 use latch_core::host::{VoiceEvent, VoiceHost, VoiceSay};
-use latch_core::net::{KokoroAsk, KokoroNow, Ticket};
+use latch_core::net::{Ticket, VoiceAsk, VoiceEngine, VoiceManner, VoiceNow};
 use latch_value::number::js_trim_end;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -120,8 +120,17 @@ enum Cue {
     End(usize),
 }
 
+/// What the node calls it (`NAMES`).
+fn name(engine: VoiceEngine) -> &'static str {
+    match engine {
+        VoiceEngine::Kokoro => "Kokoro",
+        VoiceEngine::Zonos => "Zonos3 mini",
+    }
+}
+
 /// A node's voice.
 struct Voice {
+    engine: VoiceEngine,
     player: Player,
     /// The text being made.
     making: Option<Ticket>,
@@ -164,9 +173,9 @@ impl Voice {
 
     fn event(&mut self, e: VoiceEvent, audio: &mut Audio) {
         match e {
-            VoiceEvent::Loading(None) => self.status = "Loading Kokoro…".into(),
-            VoiceEvent::Loading(Some(p)) => self.status = format!("Loading Kokoro {}%", p.round()),
-            VoiceEvent::Ready => self.status = "Kokoro ready".into(),
+            VoiceEvent::Loading(None) => self.status = format!("Loading {}…", name(self.engine)),
+            VoiceEvent::Loading(Some(p)) => self.status = format!("Loading {} {}%", name(self.engine), p.round()),
+            VoiceEvent::Ready => self.status = format!("{} ready", name(self.engine)),
             VoiceEvent::Segment { start, end, words } => {
                 self.part = Some(Part { start, end, words, span: None, held: None });
             }
@@ -186,7 +195,7 @@ impl Voice {
                 self.cues.push((end, Cue::End(part.end)));
             }
             VoiceEvent::Failed(why) => {
-                self.error = Some(format!("Kokoro: {why}"));
+                self.error = Some(format!("{}: {why}", name(self.engine)));
                 self.part = None;
             }
             VoiceEvent::Done => self.making = None,
@@ -227,16 +236,21 @@ impl Voice {
 pub(crate) struct Voices(HashMap<String, Voice>);
 
 impl Voices {
-    /// `node`'s frame of Kokoro. None when there's no sound to play it through.
+    /// `node`'s frame of its voice. None when there's no sound to play it through.
     pub(crate) fn frame(
         &mut self,
         node: &str,
-        ask: &KokoroAsk<'_>,
+        ask: &VoiceAsk<'_>,
         host: &mut dyn VoiceHost,
         audio: &mut Audio,
-    ) -> Option<KokoroNow> {
+    ) -> Option<VoiceNow> {
+        let engine = ask.manner.engine;
+        if self.0.get(node).is_some_and(|v| v.engine != engine) {
+            self.drop_node(node, host); // another engine's: silent from here
+        }
         if !self.0.contains_key(node) {
             let voice = Voice {
+                engine,
                 player: Player::new(audio)?,
                 making: None,
                 part: None,
@@ -258,7 +272,8 @@ impl Voices {
             v.player.out.gain().set_value(ask.volume as f32);
         }
         // Not a number, or not a pace: its own.
-        let rate = if ask.rate.is_finite() && ask.rate > 0.0 { ask.rate } else { 1.0 };
+        let rate = if ask.manner.rate.is_finite() && ask.manner.rate > 0.0 { ask.manner.rate } else { 1.0 };
+        let manner = VoiceManner { rate, ..ask.manner };
         if ask.stop {
             v.stop(host);
         }
@@ -269,9 +284,9 @@ impl Voices {
             v.length = text.encode_utf16().count();
             v.trimmed = js_trim_end(text).encode_utf16().count();
             v.said = true;
-            v.making = Some(host.say(&VoiceSay { text, voice: ask.voice, rate }));
+            v.making = Some(host.say(&VoiceSay { text, manner }));
         } else if let Some(t) = v.making {
-            host.tune(t, ask.voice, rate);
+            host.tune(t, &manner);
         }
         if let Some(t) = v.making {
             for e in host.events(t) {
@@ -279,7 +294,7 @@ impl Voices {
             }
         }
         v.tick(audio.time());
-        Some(KokoroNow {
+        Some(VoiceNow {
             speaking: v.speaking,
             level: v.player.level(),
             status: v.error.clone().unwrap_or_else(|| v.status.clone()),
@@ -316,7 +331,7 @@ mod tests {
 
     impl VoiceHost for Stub {
         fn say(&mut self, say: &VoiceSay<'_>) -> Ticket {
-            self.asked.push((say.text.into(), say.voice.into(), say.rate));
+            self.asked.push((say.text.into(), say.manner.voice.into(), say.manner.rate));
             let ticket = self.asked.len() as Ticket;
             let half = || VoiceEvent::Samples { samples: vec![0.5; 3000].into(), rate: 24_000 };
             let words = |a, b| vec![(a, 0.0), (b, 0.5)];
@@ -338,8 +353,8 @@ mod tests {
             );
             ticket
         }
-        fn tune(&mut self, _ticket: Ticket, voice: &str, rate: f64) {
-            self.tuned.push((voice.into(), rate));
+        fn tune(&mut self, _ticket: Ticket, manner: &VoiceManner<'_>) {
+            self.tuned.push((manner.voice.into(), manner.rate));
         }
         fn stop(&mut self, ticket: Ticket) {
             self.stopped.push(ticket);
@@ -349,8 +364,11 @@ mod tests {
         }
     }
 
-    fn ask(say: Option<&str>) -> KokoroAsk<'_> {
-        KokoroAsk { voice: "af_heart", rate: 1.0, volume: 0.5, stop: false, say }
+    const HEART: VoiceManner<'static> =
+        VoiceManner { engine: VoiceEngine::Kokoro, voice: "af_heart", language: "", mood: "", rate: 1.0 };
+
+    fn ask(say: Option<&str>) -> VoiceAsk<'_> {
+        VoiceAsk { manner: HEART, volume: 0.5, stop: false, say }
     }
 
     /// Plays to no device: what the master played goes to a file, once the audio is dropped.
@@ -424,11 +442,17 @@ mod tests {
         host.events.clear();
         let v = voices.0.get_mut("n").unwrap();
         (v.making, v.part) = (Some(2), None);
-        voices.frame("n", &KokoroAsk { rate: f64::NAN, voice: "bf_emma", ..ask(None) }, &mut host, &mut audio);
+        voices.frame("n", &VoiceAsk { manner: VoiceManner { rate: f64::NAN, voice: "bf_emma", ..HEART }, ..ask(None) }, &mut host, &mut audio);
         assert_eq!(host.tuned, [("bf_emma".to_owned(), 1.0)]);
-        let now = voices.frame("n", &KokoroAsk { stop: true, ..ask(None) }, &mut host, &mut audio).unwrap();
+        let now = voices.frame("n", &VoiceAsk { stop: true, ..ask(None) }, &mut host, &mut audio).unwrap();
         assert_eq!((now.speaking, host.stopped.as_slice()), (false, [2].as_slice()));
         assert!(voices.0["n"].cues.is_empty() && voices.0["n"].player.live.is_empty());
+        // Another engine: the one before is silent, and the new one says so by its own name.
+        let zonos = |say| VoiceAsk { manner: VoiceManner { engine: VoiceEngine::Zonos, ..HEART }, ..ask(say) };
+        let v = voices.0.get_mut("n").unwrap();
+        v.making = Some(3);
+        let now = voices.frame("n", &zonos(Some("Again and again")), &mut host, &mut audio).unwrap();
+        assert_eq!((now.status.as_str(), host.stopped.as_slice()), ("Zonos3 mini ready", [2, 3].as_slice()));
         voices.drop_node("n", &mut host);
         assert!(voices.0.is_empty());
         drop(audio);

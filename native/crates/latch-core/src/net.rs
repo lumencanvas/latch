@@ -55,10 +55,40 @@ pub struct SpeechOptions {
     pub voice: String,
 }
 
-/// What a node asks of its Kokoro voice in a frame ([`Net::kokoro`]).
-pub struct KokoroAsk<'a> {
+/// What makes a voice as samples (`VoiceEngine`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VoiceEngine {
+    Kokoro,
+    /// ZONOS3 Mini.
+    Zonos,
+}
+
+impl VoiceEngine {
+    /// As the app's ask has it.
+    pub fn id(self) -> &'static str {
+        match self {
+            VoiceEngine::Kokoro => "kokoro",
+            VoiceEngine::Zonos => "zonos",
+        }
+    }
+}
+
+/// Who speaks, and how.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct VoiceManner<'a> {
+    pub engine: VoiceEngine,
+    /// One of the engine's own, or a cloned voice's numbers (`zonosVoices.ts`'s `zonosVoiceOf`).
     pub voice: &'a str,
+    /// Zonos's alone, else empty.
+    pub language: &'a str,
+    pub mood: &'a str,
+    /// 1 is its own pace.
     pub rate: f64,
+}
+
+/// What a node asks of its voice in a frame ([`Net::voice`]).
+pub struct VoiceAsk<'a> {
+    pub manner: VoiceManner<'a>,
     pub volume: f64,
     /// Be silent now.
     pub stop: bool,
@@ -66,14 +96,23 @@ pub struct KokoroAsk<'a> {
     pub say: Option<&'a str>,
 }
 
-/// How a node's Kokoro voice is going.
-pub struct KokoroNow {
+/// How a node's voice is going.
+pub struct VoiceNow {
     pub speaking: bool,
     pub level: f64,
     pub status: String,
     /// How many characters of the text have been said.
     pub spoken: f64,
     pub error: Option<String>,
+}
+
+/// How far cloning a voice is ([`Net::voice_cloned`]).
+#[derive(Default)]
+pub struct Cloning {
+    /// Its model's download, in percent, when it was reported since last asked.
+    pub progress: Option<f64>,
+    /// The voice's numbers, or why there are none.
+    pub ended: Option<Result<Vec<f64>, String>>,
 }
 
 /// What an utterance reports, as its `onstart`, `onboundary` (words only), `onend` and
@@ -650,12 +689,22 @@ pub trait Net: Send {
     fn kokoro_agreed(&mut self) -> bool {
         false
     }
-    /// `node`'s frame of Kokoro (`playKokoro`). `None` from a host with nothing to play it through.
-    fn kokoro(&mut self, _node: &str, _ask: &KokoroAsk<'_>) -> Option<KokoroNow> {
+    /// `node`'s frame of a voice made as samples (`playVoice`). `None` from a host with nothing to
+    /// play it through.
+    fn voice(&mut self, _node: &str, _ask: &VoiceAsk<'_>) -> Option<VoiceNow> {
         None
     }
-    /// `node` speaks with the system voice now: its Kokoro voice goes.
-    fn kokoro_drop(&mut self, _node: &str) {}
+    /// `node` speaks with the system voice now, or is gone: its voice made as samples goes.
+    fn voice_drop(&mut self, _node: &str) {}
+    /// `cloneVoice(mono)`: the voice in a recording (44.1 kHz, a minute at most), as ZONOS3 Mini's
+    /// numbers. [`Net::voice_cloned`] says how it goes.
+    fn voice_clone(&mut self, _mono: &[f32]) -> Ticket {
+        0
+    }
+    /// How `ticket` is going, once a frame until it has ended.
+    fn voice_cloned(&mut self, _ticket: Ticket) -> Cloning {
+        Cloning { progress: None, ended: Some(Err("nothing here can clone a voice".into())) }
+    }
     /// What an audio tap (a `worklet` node) captured since last asked, in order: blocks of 1024
     /// frames, left and right, each from while something fed it. None without audio.
     fn audio_blocks(&mut self, _node: &str) -> Vec<(Vec<f32>, Vec<f32>)> {

@@ -1,6 +1,6 @@
 [package]
 name = "latch-host-voice"
-description = "Voices a native host makes itself, as samples, off the frame: Kokoro 82M"
+description = "Voices a native host makes itself, as samples, off the frame: Kokoro 82M and ZONOS3 Mini"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,14 +9,18 @@ publish.workspace = true
 
 [dependencies]
 latch-core.workspace = true
+latch-value.workspace = true
 latch-cache = { path = "../latch-cache" }
 # ONNX Runtime, and models from the Hugging Face hub.
 latch-host-ai = { path = "../latch-host-ai" }
+# FFmpeg, which ZONOS3 Mini's server reads a recording with.
+latch-host-media = { path = "../latch-host-media" }
+# That server's requests, and the token only LATCH knows.
+ureq = "3"
+serde_json.workspace = true
+getrandom = "0.4"
 # QuickJS, for eSpeak NG as its web build has it (compiled to JavaScript, not WebAssembly), and the
 # page's own rules for what's read aloud.
 rquickjs = { version = "0.15", default-features = false, features = ["std", "parallel"] }
 # That build's dictionaries are gzipped, and QuickJS has no DecompressionStream.
 flate2 = "1.1"
-
-[dev-dependencies]
-serde_json.workspace = true

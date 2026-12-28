@@ -30,7 +30,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Visual](./visual.md) | 52 | Image/texture processing and shader effects using WebGL/Three.js in LATCH. |
 | [OpenCV](./opencv.md) | 9 | Classic computer vision with OpenCV.js in a worker: grayscale, thresholds, edges, corners, contours and morphology. |
 | [Data](./data.md) | 42 | JSON parsing, serialization, and data conversion nodes in LATCH. |
-| [AI (Local)](./ai.md) | 29 | Local machine learning inference nodes in LATCH. Everything runs on your device. |
+| [AI (Local)](./ai.md) | 30 | Local machine learning inference nodes in LATCH. Everything runs on your device. |
 | [Code](./code.md) | 6 | Custom logic, scripting, and state management nodes in LATCH. |
 | [3D](./3d.md) | 33 | 3D geometry, materials, lighting, and rendering using Three.js in LATCH. |
 | [Connectivity](./connectivity.md) | 9 | Network and device communication protocols in LATCH. |
@@ -44,7 +44,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [FFmpeg](./ffmpeg.md) | 5 | Convert, trim and inspect video, audio and GIFs with FFmpeg running in the browser (ffmpeg.wasm), on your device. |
 | [Projection Mapping](./projection.md) | 3 | Projection Mapping nodes in LATCH. |
 
-**Total: 408 nodes in 23 categories.**
+**Total: 409 nodes in 23 categories.**
 
 ## Node Categories
 
@@ -371,6 +371,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Audio Classifier](./ai.md#audio-classifier) | Classify audio using MediaPipe YamNet model |
 | [Caption Image](./ai.md#caption-image) | Generate captions for images |
 | [Classify Image](./ai.md#classify-image) | Classify images using Vision Transformer |
+| [Clone Voice](./ai.md#clone-voice) | Makes a voice from a recording of someone who agreed to it, for Text to Speech to speak with, on your machine |
 | [Depth Estimation](./ai.md#depth-estimation) | Estimate a per-pixel depth map from any image/video feed (Depth-Anything). |
 | [Detect Objects](./ai.md#detect-objects) | Detect and locate objects in images |
 | [Detect Objects (Live)](./ai.md#detect-objects-live) | Continuously detect objects on a live feed with an annotated texture output |
@@ -392,7 +393,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Text Embed](./ai.md#text-embed) | Convert text to embedding vectors |
 | [Text Generate](./ai.md#text-generate) | Generate text using local language models |
 | [Text to Image](./ai.md#text-to-image) | A picture from a prompt, made on your GPU (Janus-Pro) |
-| [Text to Speech](./ai.md#text-to-speech) | Speak text aloud: the system's voice (offline, no download) or Kokoro (natural, through the master, opt in) |
+| [Text to Speech](./ai.md#text-to-speech) | Speak text aloud: the system's voice (no download), Kokoro (natural, opt in) or Zonos3 mini (44 languages, moods, cloned voices) |
 | [Text Transform](./ai.md#text-transform) | Transform text - summarize, translate, or rewrite using T5/Flan models |
 | [Vector Memory](./ai.md#vector-memory) | Build a RAG corpus incrementally — store embeddings + text over time |
 | [Vision-Language-Action](./ai.md#vision-language-action) | Image + instruction → an action/answer, in-browser (SmolVLM) |

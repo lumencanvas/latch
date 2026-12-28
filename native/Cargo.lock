@@ -3585,11 +3585,15 @@ name = "latch-host-voice"
 version = "0.0.0"
 dependencies = [
  "flate2",
+ "getrandom 0.4.4",
  "latch-cache",
  "latch-core",
  "latch-host-ai",
+ "latch-host-media",
+ "latch-value",
  "rquickjs",
  "serde_json",
+ "ureq",
 ]
 
 [[package]]

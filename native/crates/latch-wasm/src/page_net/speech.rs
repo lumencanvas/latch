@@ -2,7 +2,7 @@
 
 use super::js::{get, items, message, num, on, text};
 use js_sys::{Array, Object, Reflect};
-use latch_core::net::{KokoroAsk, KokoroNow, SpeechEvent, SpeechOptions};
+use latch_core::net::{SpeechEvent, SpeechOptions, VoiceAsk, VoiceNow};
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
@@ -19,10 +19,10 @@ extern "C" {
     fn js_events(this: &SpeechHost, id: f64) -> Array;
     #[wasm_bindgen(method, js_name = kokoroAgreed)]
     pub fn kokoro_agreed(this: &SpeechHost) -> bool;
-    #[wasm_bindgen(method, catch, js_name = kokoro)]
-    fn js_kokoro(this: &SpeechHost, node: &str, ask: &Object) -> Result<JsValue, JsValue>;
-    #[wasm_bindgen(method, js_name = kokoroDrop)]
-    pub fn kokoro_drop(this: &SpeechHost, node: &str);
+    #[wasm_bindgen(method, catch, js_name = voice)]
+    fn js_voice(this: &SpeechHost, node: &str, ask: &Object) -> Result<JsValue, JsValue>;
+    #[wasm_bindgen(method, js_name = voiceDrop)]
+    pub fn voice_drop(this: &SpeechHost, node: &str);
 }
 
 fn object(fields: &[(&str, JsValue)]) -> Object {
@@ -57,16 +57,19 @@ impl SpeechHost {
             .collect()
     }
 
-    pub fn kokoro(&self, node: &str, ask: &KokoroAsk<'_>) -> Result<KokoroNow, String> {
+    pub fn voice(&self, node: &str, ask: &VoiceAsk<'_>) -> Result<VoiceNow, String> {
         let ask = object(&[
-            ("voice", ask.voice.into()),
-            ("rate", ask.rate.into()),
+            ("engine", ask.manner.engine.id().into()),
+            ("voice", ask.manner.voice.into()),
+            ("language", ask.manner.language.into()),
+            ("mood", ask.manner.mood.into()),
+            ("rate", ask.manner.rate.into()),
             ("volume", ask.volume.into()),
             ("stop", ask.stop.into()),
             ("say", ask.say.map_or(JsValue::NULL, JsValue::from)),
         ]);
-        let now = self.js_kokoro(node, &ask).map_err(|e| message(&e))?;
-        Ok(KokoroNow {
+        let now = self.js_voice(node, &ask).map_err(|e| message(&e))?;
+        Ok(VoiceNow {
             speaking: on(&now, "speaking"),
             level: num(&now, "level"),
             status: text(&now, "status"),

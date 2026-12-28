@@ -9,8 +9,8 @@
 //! [`Frame`]s, never as the host's handles.
 
 use crate::net::{
-    AiModel, AudioCategory, DepthMap, Detector, FaceResult, FfmpegAnswer, GestureResult, HandResult, Live2DDrive,
-    Live2DInfo, ModelFiles, MpDetection, PoseResult, SegmentAsk, Ticket,
+    AiModel, AudioCategory, Cloning, DepthMap, Detector, FaceResult, FfmpegAnswer, GestureResult, HandResult,
+    Live2DDrive, Live2DInfo, ModelFiles, MpDetection, PoseResult, SegmentAsk, Ticket, VoiceManner,
 };
 use crate::three::Three;
 use latch_value::{Map, Value};
@@ -436,9 +436,7 @@ pub trait AiHost: Send {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct VoiceSay<'a> {
     pub text: &'a str,
-    pub voice: &'a str,
-    /// 1 is its own pace.
-    pub rate: f64,
+    pub manner: VoiceManner<'a>,
 }
 
 /// What comes of a text being said, in order.
@@ -466,24 +464,31 @@ pub enum VoiceEvent {
     Done,
 }
 
-/// Voices made as samples off the frame (Text to Speech's Kokoro), which the host plays through its
+/// Voices made as samples off the frame (Text to Speech's Kokoro and Zonos3 mini), which the host plays through its
 /// audio graph. The defaults are a host with none.
 pub trait VoiceHost: Send {
-    /// Whether the person agreed to what the voice loads.
-    fn agreed(&mut self) -> bool {
+    /// Whether the person agreed to what Kokoro loads.
+    fn kokoro_agreed(&mut self) -> bool {
         false
     }
     /// Starts on a text, after what's asked already.
     fn say(&mut self, _say: &VoiceSay<'_>) -> Ticket {
         0
     }
-    /// Its voice and rate, for the parts not made yet.
-    fn tune(&mut self, _ticket: Ticket, _voice: &str, _rate: f64) {}
+    /// Who says the parts not made yet, and how (its engine stays).
+    fn tune(&mut self, _ticket: Ticket, _manner: &VoiceManner<'_>) {}
     /// Makes no more of it, and forgets it.
     fn stop(&mut self, _ticket: Ticket) {}
     /// What has come of it since last asked.
     fn events(&mut self, _ticket: Ticket) -> Vec<VoiceEvent> {
         vec![VoiceEvent::Done]
+    }
+    /// [`Net::voice_clone`](crate::net::Net::voice_clone) and what comes of it.
+    fn clone_voice(&mut self, _mono: &[f32]) -> Ticket {
+        0
+    }
+    fn cloned(&mut self, _ticket: Ticket) -> Cloning {
+        Cloning { progress: None, ended: Some(Err("this build has no voices of its own".into())) }
     }
 }
 

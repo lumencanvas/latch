@@ -1,7 +1,7 @@
 # LATCH
 
 > Open-source, node-based environment for live visuals, sound, interaction and devices, in the
-> browser and as a desktop app. Flows are JSON graphs of 408 built-in nodes that
+> browser and as a desktop app. Flows are JSON graphs of 409 built-in nodes that
 > people paste or import and then play.
 
 ## Docs
@@ -316,6 +316,7 @@ the full reference.
 ### AI (Local)
 
 - `agent`: A small AI agent that works on this flow toward a goal you write: it looks at the nodes, and if you let it, adds, wires and sets them, asking you before each change
+- `clone-voice`: Makes a voice from a recording of someone who agreed to it, for Text to Speech to speak with, on your machine
 - `depth-estimation`: Estimate a per-pixel depth map from any image/video feed (Depth-Anything).
 - `eeg-classify`: Learns two of your own brain states from a few labelled minutes of EEG (focus and rest, imagined left and right hand), then says live which one you are in
 - `feature-extraction`: Convert text to embedding vectors
@@ -340,7 +341,7 @@ the full reference.
 - `speech-recognition`: Transcribe audio to text (Whisper or Moonshine) on a trigger, continuously, or as people speak, with barge-in
 - `text-generation`: Generate text using local language models
 - `text-to-image`: A picture from a prompt, made on your GPU (Janus-Pro)
-- `text-to-speech`: Speak text aloud: the system's voice (offline, no download) or Kokoro (natural, through the master, opt in)
+- `text-to-speech`: Speak text aloud: the system's voice (no download), Kokoro (natural, opt in) or Zonos3 mini (44 languages, moods, cloned voices)
 - `text-transformation`: Transform text - summarize, translate, or rewrite using T5/Flan models
 - `vector-memory`: Build a RAG corpus incrementally — store embeddings + text over time
 - `vla`: Image + instruction → an action/answer, in-browser (SmolVLM)

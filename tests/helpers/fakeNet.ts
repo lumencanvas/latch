@@ -15,6 +15,7 @@ import { workersIdle } from './fakeWorker'
 import { settleCore } from './testNode'
 import { vi } from 'vitest'
 import type { GamepadScript, NetCall, NetEvent } from './vectorFormat'
+import type { VoiceNow } from '@/registry/ai/text-to-speech/madeVoice'
 import { FakeAccess, FakePort } from './fakeMidi'
 import { FakeSerialPort, type PortScript } from './fakeSerial'
 import { FakeConduytBoard } from './fakeConduyt'
@@ -242,6 +243,9 @@ export class FakeNet {
   readonly geolocation = (): typeof this.geolocationApi | undefined => (this.geoOn ? this.geolocationApi : undefined)
   /** Whether an Output Window's window is open (`outputWindowOpen`). */
   private windowOpen = false
+  /** How every voice made as samples is going (`voiceNow`), and whether Kokoro was agreed to. */
+  private voiceNow: VoiceNow = { speaking: false, level: 0, status: '', spoken: 0, error: '' }
+  kokoroAgreed = false
   /** Web Bluetooth: the devices in range, the chooser and failures, as the story scripts them. */
   readonly bluetooth = new FakeBluetooth((call) => this.calls.push(call as NetCall))
   /** The shader renderer (`getThreeShaderRenderer()` while a vector test mocks it in). */
@@ -685,6 +689,13 @@ export class FakeNet {
         this.before.push(e)
         continue
       }
+      // How a voice goes, and whether Kokoro was agreed to: only their answers would show it.
+      if ('voiceNow' in e || 'kokoroAgreed' in e) {
+        if ('voiceNow' in e) this.voiceNow = e.voiceNow
+        else this.kokoroAgreed = e.kokoroAgreed
+        this.before.push(e)
+        continue
+      }
       // The story runner puts the node in its flow; the replay reads it from here.
       if ('flow' in e) {
         this.before.push(e)
@@ -761,6 +772,19 @@ export class FakeNet {
 
   outputSurface(id: string, texture: unknown): void {
     this.calls.push(['outputSurface', id, texture ?? null])
+  }
+
+  /**
+   * A node's voice made as samples (registry/ai/text-to-speech/madeVoice.ts): what it asks is
+   * logged, its numbers as the player reads them, and it's going as the story says.
+   */
+  voice(node: string, ask: Record<string, unknown>): VoiceNow {
+    this.calls.push(['voice', node, { ...ask, rate: Number(ask.rate), volume: Number(ask.volume) }])
+    return { ...this.voiceNow }
+  }
+
+  voiceDrop(node: string): void {
+    this.calls.push(['voiceDrop', node])
   }
 
   /** `isOutputWindowOpen(id)`: logged with its answer. */
@@ -1283,6 +1307,8 @@ export class FakeNet {
 
   /** A fresh network for the next case: no connections, numbering from 0, empty logs. */
   reset(): void {
+    this.voiceNow = { speaking: false, level: 0, status: '', spoken: 0, error: '' }
+    this.kokoroAgreed = false
     this.cv.reset()
     this.mp.reset()
     this.ai.reset()

@@ -3,7 +3,8 @@ import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
 import { textToSpeechService } from '@/services/ai/TextToSpeechService'
 import { kokoroAgreed } from '@/services/ai/kokoro'
 import { isNodeDisposed, hasTriggerValue, ttsState, type TTSState } from '../../shared/ai/shared'
-import { kokoroStates, playKokoro } from '@/registry/ai/text-to-speech/kokoroVoice'
+import { madeVoices, playVoice, type VoiceEngine } from '@/registry/ai/text-to-speech/madeVoice'
+import { zonosVoiceOf } from '@/services/ai/zonosVoices'
 import { takePress } from '@/engine/nodePresses'
 import declaration from '@/registry/ai/text-to-speech/node'
 
@@ -23,7 +24,8 @@ export const textToSpeechExecutor: NodeExecutorFn = (ctx: ExecutionContext) => {
   const pitch = (ctx.controls.get('pitch') as number) ?? 1
   const volume = (ctx.controls.get('volume') as number) ?? 1
   const voiceName = (ctx.controls.get('voice') as string) ?? ''
-  const engine = ctx.controls.get('engine') === 'kokoro' ? 'kokoro' : 'system'
+  const picked = ctx.controls.get('engine')
+  const engine: VoiceEngine | 'system' = picked === 'kokoro' || picked === 'zonos' ? picked : 'system'
 
   let state = ttsState.get(ctx.nodeId)
   if (!state) {
@@ -43,19 +45,24 @@ export const textToSpeechExecutor: NodeExecutorFn = (ctx: ExecutionContext) => {
   state.lastStopHigh = stopHigh
   state.lastText = text
 
-  if (engine === 'kokoro') {
+  if (engine !== 'system') {
     if (state.speaking) {
       textToSpeechService.cancel() // switched from the system voice mid-sentence
       state.speaking = false
     }
-    if (!kokoroAgreed()) {
+    if (engine === 'kokoro' && !kokoroAgreed()) {
       outputs.set('speaking', false)
       outputs.set('status', 'Kokoro is opt in: press Allow Kokoro… to read what it loads')
       outputs.set('_error', 'Kokoro needs your OK first: press Allow Kokoro… on the node')
       return outputs
     }
-    const now = playKokoro(ctx.nodeId, {
-      voice: (ctx.controls.get('kokoroVoice') as string) || 'af_heart',
+    const now = playVoice(ctx.nodeId, {
+      engine,
+      voice: engine === 'kokoro'
+        ? String(ctx.controls.get('kokoroVoice') || 'af_heart')
+        : zonosVoiceOf(ctx.inputs.get('cloned'), ctx.controls.get('zonosVoice')),
+      language: engine === 'zonos' ? String(ctx.controls.get('language') || 'en_us') : '',
+      mood: engine === 'zonos' ? String(ctx.controls.get('mood') || '') : '',
       rate,
       volume,
       stop: stopped,
@@ -66,7 +73,7 @@ export const textToSpeechExecutor: NodeExecutorFn = (ctx: ExecutionContext) => {
     return outputs
   }
 
-  kokoroStates.delete(ctx.nodeId) // switched back to the system voice
+  madeVoices.delete(ctx.nodeId) // switched back to the system voice
   if (!textToSpeechService.isSupported()) {
     outputs.set('speaking', false)
     outputs.set('_error', 'Text-to-speech is not supported in this browser.')

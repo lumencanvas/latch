@@ -1,0 +1,55 @@
+diff --git a/servers/ggml/src/server/main.cpp b/servers/ggml/src/server/main.cpp
+index 4cb7509..5660b50 100644
+--- a/servers/ggml/src/server/main.cpp
++++ b/servers/ggml/src/server/main.cpp
+@@ -1,3 +1,4 @@
++#include <thread>
+ // zonos3-server: the HTTP API v2 (servers/api/openapi.yaml) over the native GGUF backbone, ZAC decoder and companions, and the
+ // studio at /. Module layout (src/server/):
+ //   main.cpp          flags, model/companion loading, route registration, the accept loop (zonos3_server_main)
+@@ -438,6 +439,8 @@ int zonos3_server_main(int argc, char ** argv, zonos3_server_ctl * ctl) {
+ 
+ #ifndef ZONOS3_APP_EMBED
+ int main(int argc, char ** argv) {
++    // LATCH: with LATCH_STDIN set, end when standard input does, so it never outlives the program that holds it.
++    if (getenv("LATCH_STDIN")) std::thread([] { while (getchar() != EOF) {} _Exit(0); }).detach();
+     return zonos3_server_main(argc, argv, nullptr);
+ }
+ #endif
+diff --git a/servers/ggml/src/server/speakers.cpp b/servers/ggml/src/server/speakers.cpp
+index 9f992d5..60cf266 100644
+--- a/servers/ggml/src/server/speakers.cpp
++++ b/servers/ggml/src/server/speakers.cpp
+@@ -745,7 +745,12 @@ static void handle_preview(ServerState & s, const httplib::Request & req, httpli
+ static void handle_embedding(ServerState & s, const httplib::Request & req, httplib::Response & res) {
+     const std::string id = req.matches[1];
+     if (s.model.hp.speaker_dim == 0) fail(404, "No speaker embedding for " + py_repr(id) + ".");
+-    const std::vector<float> emb = voice_embedding(s, session_id(req), id);
++    const auto session = session_id(req);
++    const std::vector<float> emb = voice_embedding(s, session, id);
++    if (session) { // LATCH: someone's recording isn't kept once its embedding is given
++        std::lock_guard<std::mutex> lk(s.reference_mtx);
++        if (const auto it = s.sessions.find(*session); it != s.sessions.end()) it->second.erase(id);
++    }
+     json values = json::array();
+     for (float x : emb) values.push_back(std::round((double) x * 1e6) / 1e6);
+     send_json(res, json{{"id", id}, {"embedding", values}});
+diff --git a/servers/ggml/src/server/util.cpp b/servers/ggml/src/server/util.cpp
+index 0d88d0d..7622dfa 100644
+--- a/servers/ggml/src/server/util.cpp
++++ b/servers/ggml/src/server/util.cpp
+@@ -370,9 +370,12 @@ ServerState::~ServerState() {
+ }
+ 
+ double float_decimal(float v) {
++    // LATCH: the shortest digits that read back as `v`, without std::to_chars(float), which macOS has from 13.3.
+     char buf[64];
+-    const auto r = std::to_chars(buf, buf + sizeof buf - 1, v);
+-    *r.ptr = 0;
++    for (int digits = 1; digits <= 9; digits++) {
++        snprintf(buf, sizeof buf, "%.*g", digits, (double) v);
++        if (strtof(buf, nullptr) == v) break;
++    }
+     return strtod(buf, nullptr);
+ }
+ 

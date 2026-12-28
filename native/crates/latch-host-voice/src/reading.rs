@@ -98,12 +98,17 @@ impl Reader {
         })
     }
 
-    /// `text` in the pieces it's said in.
-    pub fn segments(&self, text: &str) -> Result<Vec<Segment>, String> {
+    /// `text` in the pieces it's said in: sentences, the first cut at an early clause so it starts
+    /// soon, or with `whole`, sentences whole and up to that many characters.
+    pub fn segments(&self, text: &str, whole: Option<u32>) -> Result<Vec<Segment>, String> {
         self.context.with(|js| {
             let cut = || -> rquickjs::Result<Vec<Segment>> {
                 let reading: Object = js.globals().get("__latchReading")?;
-                let segments: Array = reading.get::<_, Function>("segments")?.call((text,))?;
+                let cut: Function = reading.get("segments")?;
+                let segments: Array = match whole {
+                    Some(most) => cut.call((text, f64::INFINITY, most))?,
+                    None => cut.call((text,))?,
+                };
                 segments
                     .iter::<Object>()
                     .map(|s| {
@@ -142,7 +147,7 @@ mod tests {
     fn a_text_is_cut_and_cleaned_as_the_apps_speaker_does_it() {
         let r = Reader::new().unwrap();
         let text = "Hello **there** 👋, this is a first clause, and more. A [link](https://a.b) here?";
-        let s = r.segments(text).unwrap();
+        let s = r.segments(text, None).unwrap();
         let read: Vec<&str> = s.iter().map(|s| s.text.as_str()).collect();
         assert_eq!(read, ["Hello there , this is a first clause,", "and more.", "A link here?"]);
         // Its places are the text's own, in UTF-16 (the wave is two).
@@ -154,6 +159,9 @@ mod tests {
         assert_eq!(s[2].words[0].1, 0.0);
         assert!(s[2].words.is_sorted_by(|a, b| a.1 < b.1) && s[2].words[2].1 < 1.0);
         // Nothing to say: no pieces.
-        assert_eq!(r.segments("🙂🙂").unwrap(), []);
+        assert_eq!(r.segments("🙂🙂", None).unwrap(), []);
+        // Sentences whole.
+        let whole: Vec<String> = r.segments(text, Some(300)).unwrap().into_iter().map(|s| s.text).collect();
+        assert_eq!(whole, ["Hello there , this is a first clause, and more.", "A link here?"]);
     }
 }

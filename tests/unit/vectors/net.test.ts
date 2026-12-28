@@ -136,7 +136,7 @@ vi.mock('@/registry/characters/live2d/runtime', () => ({
 vi.mock('@/services/ai/AIInference', async (importOriginal) => {
   const real = await importOriginal<Record<string, unknown>>()
   const service = real.aiInference as Record<string | symbol, unknown>
-  const faked = new Set<string | symbol>(['isModelLoaded', 'getModelInfo', 'estimateDepth', 'detectYolo', 'detectObjects', 'analyzeSentiment', 'generateText', 'extractFeatures', 'text2text', 'classifyImage', 'visionAction', 'captionImage', 'generateImage', 'segment', 'segmentEverything', 'audioToMidi', 'separateStems', 'transcribe', 'vadProbs', 'releaseVad'])
+  const faked = new Set<string | symbol>(['isModelLoaded', 'getModelInfo', 'estimateDepth', 'detectYolo', 'detectObjects', 'analyzeSentiment', 'generateText', 'extractFeatures', 'text2text', 'classifyImage', 'visionAction', 'captionImage', 'generateImage', 'segment', 'segmentEverything', 'audioToMidi', 'separateStems', 'cloneVoice', 'transcribe', 'vadProbs', 'releaseVad'])
   return {
     ...real,
     aiInference: new Proxy(
@@ -180,6 +180,22 @@ vi.mock('@elgato-stream-deck/webhid', () => ({
 vi.mock('@/services/database', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   db: { store: { get: (id: string) => output.fake!.storeTable.get(id), put: (row: { id: string; value: unknown }) => output.fake!.storeTable.put(row), delete: (id: string) => output.fake!.storeTable.delete(id) } },
+}))
+// Voices made as samples: the fake's, which logs what a node asks of its voice (tests/helpers/fakeNet.ts).
+vi.mock('@/registry/ai/text-to-speech/madeVoice', async () => {
+  const { defineNodeState } = await import('@/engine/nodeState')
+  const madeVoices = defineNodeState<{ node: string }>({ label: 'tts-voice', dispose: ({ node }) => output.fake!.voiceDrop(node) })
+  return {
+    madeVoices,
+    playVoice: (node: string, ask: Record<string, unknown>) => {
+      madeVoices.getOrCreate(node, () => ({ node }))
+      return output.fake!.voice(node, ask)
+    },
+  }
+})
+vi.mock('@/services/ai/kokoro', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  kokoroAgreed: () => output.fake?.kokoroAgreed ?? false,
 }))
 // A Console node's print: logged as the fake's call.
 vi.mock('@/services/debugPrint', () => ({
@@ -386,7 +402,7 @@ const LAZY_NODES = new Set(['text-3d'])
  * between frames and the native loader does it at the start of the node's run.
  */
 const FFMPEG_NODES = ['ffmpeg-probe', 'ffmpeg-convert', 'ffmpeg-trim', 'ffmpeg-extract-frames', 'ffmpeg-frames-to-video']
-const MODEL_NODES = new Set(['gltf-loader', 'bellows-soundfont', 'bellows-granular', 'sfz-instrument', 'audio-player', 'avatar', 'audio-to-midi', 'stem-split', ...FFMPEG_NODES])
+const MODEL_NODES = new Set(['gltf-loader', 'bellows-soundfont', 'bellows-granular', 'sfz-instrument', 'audio-player', 'avatar', 'audio-to-midi', 'stem-split', 'clone-voice', ...FFMPEG_NODES])
 const usesBluetooth = (story: Step[]): boolean => story.some((s) => s.net?.some((e) => 'bleDevice' in e))
 
 /**

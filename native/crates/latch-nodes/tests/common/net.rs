@@ -15,10 +15,11 @@ use latch_core::gfx::{
 use latch_core::input::{KeyEvent, PointerFrame, PointerState, shadertoy_mouse};
 use latch_core::model_file::{ModelFile, ModelFormat, ModelReader};
 use latch_core::net::{
-    AiEndpoint, AudioCategory, BleDevice, BleEvent, BleValue, BleWrite, ChatStep, Connection, DomError, FaceResult,
+    AiEndpoint, AudioCategory, BleDevice, BleEvent, BleValue, BleWrite, ChatStep, Cloning, Connection, DomError, FaceResult,
     Fetched, Gamepad, GeoEvent, GeoFix, GestureResult, HandResult, Http, Listener, Message, MidiEvent, MidiPort,
     MotionEvent, MpDetection, Mqtt, Net, PoseResult, Reply, Request, SerialEvent, SerialIo, SerialList, SerialOpen,
     SerialPortInfo, Settled, Socket, SocketEvent, Status, StoreRead, Ticket,
+    VoiceAsk, VoiceNow,
 };
 use latch_core::net::{
     Camera, CameraAsk, CodecState, Coded, CvAnswer, CvStatus, DeckEvent, DeckInfo, DecodedAudio, Live2DDrive,
@@ -288,6 +289,10 @@ pub struct RecordedNet {
     gamepads_expected: VecDeque<J>,
     /// The frame's recorded `isOutputWindowOpen(id)` calls, each with its answer.
     windows_expected: VecDeque<J>,
+    /// A story's: how every voice made as samples is going (`voiceNow`: speaking, level, status, spoken,
+    /// error), and whether Kokoro was agreed to.
+    voice_now: J,
+    kokoro_agreed: bool,
     /// The frame's recorded camera asks (`camOpen`), each with how it went.
     cams_expected: VecDeque<J>,
     /// The frame's recorded asks to share the screen (`displayOpen`), each with how it went.
@@ -1239,6 +1244,10 @@ impl RecordedNet {
                 ask.1 = Some(Some(read));
             } else if e.get("storeRow").is_some() || e.get("storeOff").is_some() {
                 // The story's table, for the fake; what it led to is logged as `storeGot`.
+            } else if let Some(now) = e.get("voiceNow") {
+                self.voice_now = now.clone();
+            } else if let Some(yes) = e.get("kokoroAgreed") {
+                self.kokoro_agreed = yes == true;
             } else if let Some(f) = e.get("flow") {
                 self.flow = Some(text(f));
             } else if let Some(n) = e.get("abort") {
@@ -2994,6 +3003,57 @@ impl Net for RecordedNet {
         let open = self.windows_expected.pop_front().is_some_and(|c| c[2] == true);
         self.call("outputWindowOpen", [Value::from(id), Value::Bool(open)]);
         open
+    }
+
+    fn kokoro_agreed(&mut self) -> bool {
+        self.kokoro_agreed
+    }
+
+    fn voice(&mut self, node: &str, ask: &VoiceAsk<'_>) -> Option<VoiceNow> {
+        let m = &ask.manner;
+        let mut asked = Map::new();
+        for (k, v) in [
+            ("engine", Value::from(m.engine.id())),
+            ("voice", Value::from(m.voice)),
+            ("language", Value::from(m.language)),
+            ("mood", Value::from(m.mood)),
+            ("rate", Value::Num(m.rate)),
+            ("volume", Value::Num(ask.volume)),
+            ("stop", Value::Bool(ask.stop)),
+            ("say", ask.say.map_or(Value::Null, Value::from)),
+        ] {
+            asked.insert(k.into(), v);
+        }
+        self.call("voice", [Value::from(node), Value::object(asked)]);
+        let now = &self.voice_now;
+        let said = |k: &str| now[k].as_str().unwrap_or_default().to_owned();
+        Some(VoiceNow {
+            speaking: now["speaking"] == true,
+            level: now["level"].as_f64().unwrap_or(0.0),
+            status: said("status"),
+            spoken: now["spoken"].as_f64().unwrap_or(0.0),
+            error: Some(said("error")).filter(|e| !e.is_empty()),
+        })
+    }
+
+    fn voice_drop(&mut self, node: &str) {
+        self.call("voiceDrop", [Value::from(node)]);
+    }
+
+    fn voice_clone(&mut self, mono: &[f32]) -> Ticket {
+        let (ticket, call) = self.ai.infer("voice", "zonos3-mini", "cloneVoice", &[super::ai::sound_arg(mono)]);
+        self.calls.push(call);
+        ticket
+    }
+
+    fn voice_cloned(&mut self, ticket: Ticket) -> Cloning {
+        let ended = self.ai.infer_answer(ticket).map(|r| {
+            r.map(|v| match v {
+                Value::Array(ns) => ns.iter().map(latch_value::number::to_number).collect(),
+                v => panic!("story: a cloned voice answered {v:?}"),
+            })
+        });
+        Cloning { progress: self.ai.infer_progress.remove(&ticket), ended }
     }
 
     fn screen_awake(&mut self, hold: bool) {

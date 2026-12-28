@@ -391,6 +391,9 @@ export type NetEvent =
   | { emptyImagesFailed: true }
   /** `getGamepads()` throwing from here (a page whose permissions policy forbids it), or not. */
   | { gamepadsFail: [string, string] | null }
+  /** How a node's voice made as samples is going from here (nothing said: silent), and whether Kokoro was agreed to. */
+  | { voiceNow: { speaking: boolean; level: number; status: string; spoken: number; error: string } }
+  | { kokoroAgreed: boolean }
   /** Whether an Output Window's window is open from here (not logged: each query's answer is). */
   | { outputWindowOpen: boolean }
   /**
@@ -848,6 +851,10 @@ export type NetCall =
   | ['consoleLog', string, unknown]
   /** `updateOutputSurface(id, texture)`: an output's texture this frame, or `null` for none. */
   | ['outputSurface', string, unknown]
+  /** `playVoice(node, ask)`: what a node asks of its voice made as samples in a frame. */
+  | ['voice', string, Record<string, unknown>]
+  /** That voice let go of: the system voice picked, Stop, deletion. */
+  | ['voiceDrop', string]
   /** `isOutputWindowOpen(id)`, and its answer. */
   | ['outputWindowOpen', string, boolean]
   /** `holdScreenAwake()` (`true`) and its release (`false`). */

@@ -70,13 +70,13 @@ use latch_core::gfx::Gfx;
 use latch_core::host::{AgentHost, FileService, MemoryHost, SceneHost, ScriptHost};
 use latch_core::input::{KeyEvent, PointerState};
 use latch_core::net::{
-    AiModel, AudioCategory, BleDevice, BleEvent, BleValue, BleWrite, Camera, CameraAsk, ChatStep, CodecState, Coded,
+    AiModel, AudioCategory, BleDevice, BleEvent, BleValue, BleWrite, Camera, CameraAsk, ChatStep, Cloning, CodecState, Coded,
     Connection, CvAnswer, CvStatus, DeckEvent, DeckInfo, DecodedAudio, DepthMap, DetectAsk, Display, DomError,
-    Emulator, FaceResult, Fetched, FfmpegAnswer, Gamepad, GeoEvent, GestureResult, GpuLlm, HandResult, KokoroAsk,
-    KokoroNow, Lingering, Listener, Live2DDrive, Live2DInfo, Made, Media, Message, MidiEvent, MidiPort, ModelFiles,
+    Emulator, FaceResult, Fetched, FfmpegAnswer, Gamepad, GeoEvent, GestureResult, GpuLlm, HandResult,
+    Lingering, Listener, Live2DDrive, Live2DInfo, Made, Media, Message, MidiEvent, MidiPort, ModelFiles,
     MotionEvent, MpDetection, Net, PickedFolder, Picture, PictureLoad, PoseResult, Reply, Request, SegmentAsk,
     SerialEvent, SerialIo, SerialList, SerialOpen, SerialPortInfo, Settled, SharedStore, SocketEvent, SpeechEvent,
-    SpeechOptions, TakeFrame, TakeNow, Ticket, VideoFile, VideoProps,
+    SpeechOptions, TakeFrame, TakeNow, Ticket, VideoFile, VideoProps, VoiceAsk, VoiceNow,
 };
 use latch_value::{Map, Value};
 use live2d::Live2dHost;
@@ -329,11 +329,23 @@ impl Net for PageNet {
     fn kokoro_agreed(&mut self) -> bool {
         self.speech.kokoro_agreed()
     }
-    fn kokoro(&mut self, node: &str, ask: &KokoroAsk<'_>) -> Option<KokoroNow> {
-        self.speech.kokoro(node, ask).map_err(|e| self.fault = Some(e)).ok()
+    fn voice(&mut self, node: &str, ask: &VoiceAsk<'_>) -> Option<VoiceNow> {
+        self.speech.voice(node, ask).map_err(|e| self.fault = Some(e)).ok()
     }
-    fn kokoro_drop(&mut self, node: &str) {
-        self.speech.kokoro_drop(node);
+    fn voice_drop(&mut self, node: &str) {
+        self.speech.voice_drop(node);
+    }
+    fn voice_clone(&mut self, mono: &[f32]) -> Ticket {
+        self.ai.clone_voice(mono)
+    }
+    fn voice_cloned(&mut self, ticket: Ticket) -> Cloning {
+        let ended = self.ai.answer(ticket).map(|r| {
+            r.and_then(|v| match v {
+                Value::Array(numbers) => Ok(numbers.iter().map(latch_value::number::to_number).collect()),
+                _ => Err("the voice can't be read".into()),
+            })
+        });
+        Cloning { progress: self.ai.report(ticket), ended }
     }
 
     // Sound.

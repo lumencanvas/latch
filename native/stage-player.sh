@@ -40,7 +40,7 @@ case "$(uname -s)" in
   Linux) strip "player/$EXE" ;;
 esac
 
-for library in onnxruntime mediapipe ffmpeg retro; do
+for library in onnxruntime mediapipe ffmpeg retro zonos3; do
   # The folders under runtime/ are named for the library.
   folder=$library
   [ "$library" = mediapipe ] && folder=libmediapipe

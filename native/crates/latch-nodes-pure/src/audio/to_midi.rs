@@ -12,7 +12,7 @@
 //! finishes its fetch and decode (the app checks only after them) and goes no further, and an
 //! answer still being heard is dropped as it lands.
 
-use super::worker_job::{Ended, Job};
+use super::worker_job::{Ended, Job, mono};
 use crate::files::file_name_for;
 use latch_core::net::{DecodedAudio, Net, Ticket};
 use latch_core::registry::Ported;
@@ -142,19 +142,11 @@ impl State {
         self.status.clear();
     }
 
-    /// The rest of `decodeMono` (each channel's share added in turn, as the app's `Float32Array`
-    /// does), then the worker asked.
+    /// The rest of `decodeMono`, then the worker asked.
     fn listen(&mut self, net: &mut dyn Net, audio: &DecodedAudio, c: &Settings) -> Result<Ticket, String> {
         let length = audio.channels.first().map_or(0, Vec::len);
         if length as f64 / audio.sample_rate > MAX_SECONDS {
             return Err(format!("recordings up to {} minutes", number_to_string(MAX_SECONDS / 60.0)));
-        }
-        let channels = audio.channels.len() as f64;
-        let mut mono = vec![0f32; length];
-        for ch in &audio.channels {
-            for (m, &x) in mono.iter_mut().zip(ch) {
-                *m = (f64::from(*m) + f64::from(x) / channels) as f32;
-            }
         }
         self.status = "Listening".into();
         let mut opts = Map::new();
@@ -162,7 +154,7 @@ impl State {
         opts.insert("melody".into(), Value::Bool(c.listen != "drums"));
         opts.insert("drums".into(), Value::Bool(c.listen != "notes"));
         opts.insert("tempo".into(), Value::Num(c.tempo));
-        let t = net.ai_audio_to_midi(&mono, &Value::object(opts));
+        let t = net.ai_audio_to_midi(&mono(audio), &Value::object(opts));
         self.reporting = Some(t);
         Ok(t)
     }
