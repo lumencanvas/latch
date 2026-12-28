@@ -30,7 +30,7 @@ and what's open. The dated audits are beside this file; the ones from before Dec
 - **A new material doesn't stop the picture any more** (it was 0.48 s for a toon avatar, 1.1 s the first time a computer
   met it). three.c asks a host for a program its tables lack (`t3_renderer_set_program_source`) and makes pipelines
   asynchronously (`t3_renderer_set_async_pipelines`), both in the fork. `latch-three/src/programs.rs` is the policy: read
-  it from `<cache>/programs/<this build>/`, or build it on another thread (`workers.rs`, three at most). Meanwhile
+  it from `<cache>/programs/<this build>/`, or build it on another thread (`latch-workers`, three at most). Meanwhile
   Render 3D shows its last whole picture (`gpu.rs`, `three_render`); with none yet, what there is. A run that isn't in
   real time waits instead, so its frames are the same every time, and so do the tests.
   Measured in a release build at 60 fps, the graphics driver's cache cold: the slowest frame was 787 ms with the
@@ -54,7 +54,13 @@ and what's open. The dated audits are beside this file; the ones from before Dec
   library to link. The Linux half is tested on any Unix against a server made up in `linux/tests.rs`. The player's
   build has a real Speech Dispatcher say a line, and asks a Windows runner's voice. **Nobody has heard either yet.**
 - **A motion file is measured beside the frame** (`Measure` in `avatar/motion_files/mod.rs`, by `Net::aside`).
-  `robot.glb`'s 21 clips stopped the picture for 0.2 to 0.4 s in a release build, and 0.06 s now: reading the file.
+  `robot.glb`'s 21 clips stopped the picture for 0.2 to 0.4 s in a release build, and 0.03 s now.
+- **So is any model's file read, and its pictures decoded.** The live host decoded every picture on the frame, though
+  `Net::bitmap_decode` lets it answer later, and the glTF's JSON was parsed there, twice for Avatar and Motion. The
+  slowest frame while `dog.glb` loads went from 289 ms to 76, `moheeb.glb` from 141 to 58 (as an avatar 136 to 57). What's
+  left is building the scene (`gltf::build`), which writes to the flow's own 3D objects. Work asked for this way is an
+  `Aside` (`latch-net/src/aside.rs`); the live host's threads are `latch-workers`, which was `latch-three`'s own. A replay
+  does it at once, so its frames are as recorded.
 - **Looked at the app and the docs site at a phone's width** (390 px, in a frame of a page of my own). Fixed: the status
   bar's phone rule never applied (a later rule weighed the same), the starter's ends were out of reach, the AI models'
   switches were crushed, and an empty Control Panel's message sat under its empty grid. At any width: Agent Access had

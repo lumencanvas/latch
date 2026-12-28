@@ -42,7 +42,8 @@
 - **Text to Speech speaks natively on Windows and Linux**, as it did on a Mac, with the system's own voices. Linux needs
   Speech Dispatcher and a voice for it, which most desktops have for their screen reader (`speech-dispatcher` and
   `speech-dispatcher-espeak-ng`).
-- **Loading a motion file with many clips doesn't stop the native player's picture** any more.
+- **Opening a model, a character or a motion file hardly stops the native player's picture.** Its pictures are decoded and
+  its file read in the background: a big model that stopped the show for 0.3 s takes a quarter of that.
 - **Shader's own vertex code plays natively.** A flow with any used to show an error in the native player instead of a
   picture.
 - **Splats shine natively as they do in the app.** A scan's colours that change as you move around it are drawn.

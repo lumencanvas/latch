@@ -352,7 +352,8 @@ What the slices settle:
   - characters that are GLB, glTF or FBX files, and VRMs with files beside them: done 2026-12-27 (`avatar/load/normalize.rs`,
     `to_vrm.rs`), with the bones, units, faces and materials the app gives them;
   - Motion's VMD, VRMA, FBX and glTF files, and an avatar's own clips: done 2026-12-27 (`avatar/motion_files/`),
-    measured beside the frame since 2026-12-28;
+    measured beside the frame since 2026-12-28, as any model's file is read and its pictures decoded (`Net::aside`,
+    `latch-workers`). Building the scene is still on it, 0.06 s for a big model;
   - Render 3D's ambient occlusion and depth: done 2026-12-28 (`ao3d.rs`, `gpu3d/passes.rs`), depth fixed in the app too;
   - still missing in the native 3D: a USD's rectangular lights, lines and points lit by a mesh's material, a material's own
     env map (only an FBX brings one) and gradient maps with smoothing (only a Function sets one). Light maps and stepped
