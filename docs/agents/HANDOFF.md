@@ -71,6 +71,10 @@ macOS arm64 job cancelled with 0 steps had no machine: run it again.
   - Two traps on the way: Vite builds workers without the page's plugins, so MediaPipe's reports to Google would have come
     back (`noUsageReports` is in `worker.plugins` of both configs, and a test holds it there); and MediaPipe hands each
     task its runtime through one global, so two loading at once could fail (`MediaPipeTasks` makes them in turn).
+- **three.js is out of the first load** (1.19 to 0.97 MB gzipped): the texture preview, the agent's tools, the shader
+  editor and Render 3D's VR button brought it. `services/visual/textures.ts` tells a texture and draws one without it;
+  `xrEntry.ts` lets the button ask for its session inside the click, which a headset insists on.
+- **The replays run on every core** (`common::side_by_side`): the flows took 7 minutes of each of CI's two native jobs.
 - **A glTF is built beside the frame.** `gltf::make` fills a store of its own on a worker, and `Three::adopt`
   (`latch-core/src/three/adopt.rs`) moves it into the flow's, renumbered. In a release build `robot.glb` (3 MB, 21 clips)
   as an avatar drops no frame; a made-up model of 490,000 vertices (27 MB) takes one of about 40 ms, most likely

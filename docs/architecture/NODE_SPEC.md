@@ -342,6 +342,9 @@ plus a populated `model` select.
 using `component`). Nothing else. CI guard tests enforce the invariants:
 
 - `nodeRegistry.test.ts` — every `node.ts` is in the registry, each id once.
+- `build/firstLoad.test.ts` — what the page loads at the start brings none of the heavy libraries (three.js, Monaco, the
+  model runtimes): a `node.ts` and its `.vue` load then, so they reach those through `import()`, `services/visual/textures.ts`
+  or the engine.
 - `node-import-hygiene.test.ts` — no `node.ts` may value-import a store/registry/ExecutionEngine-value (would close the eager-glob load-time cycle; use `import type` or a lazy dynamic import).
 - `registry-integrity.test.ts` — the historically dual-id `counter`/`sample-hold` are each served by the executor whose outputs match their def.
 - `custom-node-components.test.ts` — `nodeTypes`/`CUSTOM_NODE_TYPE_IDS` derive correctly from `component`.

@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, watch } from 'vue'
-import * as THREE from 'three'
 import { useRuntimeStore } from '@/stores/runtime'
 import { getExecutionEngine } from '@/services/engine'
-import { getThreeShaderRenderer } from '@/services/visual/ThreeShaderRenderer'
+import { drawTextureNow, isTexture } from '@/services/visual/textures'
 
 const props = withDefaults(defineProps<{
   nodeId: string
@@ -81,10 +80,8 @@ function updatePreview() {
   }
 
   // Handle THREE.Texture
-  if (texture instanceof THREE.Texture) {
-    hasTexture.value = true
-    const threeRenderer = getThreeShaderRenderer()
-    threeRenderer.renderToCanvas(texture, canvas.value)
+  if (isTexture(texture)) {
+    hasTexture.value = drawTextureNow(texture, canvas.value) || hasTexture.value
     return
   }
 

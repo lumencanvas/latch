@@ -1,6 +1,6 @@
 import { defineNode } from '@/engine/defineNode'
+import { enterXR } from '@/services/visual/xrEntry'
 import type { NodeDefinition } from '@/stores/nodes'
-import { enterXR } from '@/services/visual/xrSession'
 
 const FX = { effects: true }
 const FX_PANEL = { surfaces: ['panel' as const], inline: true }

@@ -1,11 +1,13 @@
 <script setup lang="ts">
 /** Writes a Shader node's GLSL, with a preview, and gives it a port for each uniform it declares. */
-import { computed, ref, useTemplateRef } from 'vue'
+import { computed, defineAsyncComponent, ref, useTemplateRef } from 'vue'
 import { useNodeCode } from '@/composables/useNodeCode'
 import { declaredUniforms, getPresetById, shaderPorts, uniformsOf } from '@/services/visual/ShaderPresets'
 import { useUIStore } from '@/stores/ui'
 import CodeDialog from '@/components/editors/CodeDialog.vue'
-import ShaderPreview from '@/components/editors/ShaderPreview.vue'
+
+// It draws with three.js, which the page has no need of until this opens.
+const ShaderPreview = defineAsyncComponent(() => import('@/components/editors/ShaderPreview.vue'))
 
 const ui = useUIStore()
 const { data, name, draft, changed, save, revert } = useNodeCode(() => ui.shaderEditorNodeId)

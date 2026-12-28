@@ -308,8 +308,10 @@ What the slices settle:
     npm. Fetching it would save little and add a way for a build to fail (2026-12-28);
   - `llms-full.txt` generated: done 2026-12-28 (`scripts/llmReference.ts` serves `docs/LLM_REFERENCE.md` itself);
   - audits older than a month are in `docs/agents/archive/` (2026-12-27).
-  - the first download: Monaco, over 1 MB of it, loads when a code editor opens since #55. What's left to
-    look at: the node definitions with their help text, and three.js.
+  - the first download: Monaco, over 1 MB of it, loads when a code editor opens since #55, and three.js with the
+    engine since 2026-12-28: 0.97 MB gzipped, from 1.19. `tests/unit/build/firstLoad.test.ts` keeps both out, and keeps
+    the phone's page free of the engine. The most of what's left is the node definitions with their help text (336 KB),
+    which the node list, the search and every saved flow need at the start.
   - 55 MB of ONNX Runtime that nothing loaded is out of both builds, and the desktop page is minified.
     10 MB of Monaco's scripts are out too (2026-12-27).
 - **Structure:**

@@ -15,6 +15,7 @@
  */
 import * as THREE from 'three'
 import { getThreeRenderer } from './ThreeRenderer'
+import { setXREntry } from './xrEntry'
 
 export type XRMode = 'vr' | 'ar'
 
@@ -193,6 +194,8 @@ export function enterXR(nodeId: string, mode: XRMode): string | Promise<string> 
     },
   )
 }
+
+setXREntry(enterXR)
 
 /** Leave the session, if one runs. */
 export function exitXR(): void {

@@ -63,6 +63,8 @@ async function open(type: 'function' | 'shader', data: Record<string, unknown>) 
   if (type === 'shader') useUIStore().openShaderEditor(id)
   else useUIStore().openCodeEditor(id)
   await flushPromises()
+  await vi.dynamicImportSettled() // the Shader editor's preview
+  await flushPromises()
 }
 const isOpen = () => useUIStore().codeEditorOpen || useUIStore().shaderEditorOpen
 const saved = () => useFlowsStore().activeFlow!.nodes.find((n) => n.id === id)!.data as Record<string, unknown>
