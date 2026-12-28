@@ -2,6 +2,7 @@ import { defineConfig } from 'electron-vite'
 import vue from '@vitejs/plugin-vue'
 import { resolve } from 'path'
 import { noUnusedDracoFiles } from './scripts/dracoFiles'
+import { noUsageReports, REPORTING } from './scripts/noUsageReports'
 import { pinnedFiles, RESOLVE_CONDITIONS } from './scripts/pinnedFiles'
 import { thirdPartyLicenses } from './scripts/thirdPartyLicenses'
 
@@ -38,12 +39,13 @@ export default defineConfig({
     },
   },
   renderer: {
-    optimizeDeps: { exclude: ['bellows-voice', '@ffmpeg/ffmpeg', '@ffmpeg/util'] }, // see vite.config.ts
+    optimizeDeps: { exclude: ['bellows-voice', '@ffmpeg/ffmpeg', '@ffmpeg/util', ...REPORTING] }, // see vite.config.ts
     root: resolve(__dirname, 'src/renderer'),
     publicDir: resolve(__dirname, 'public'),
     plugins: [
       vue(),
       noUnusedDracoFiles(),
+      noUsageReports(),
       ...licenses.plugins, // THIRD_PARTY_LICENSES.txt, see vite.config.ts
       pinnedFiles(__dirname), // the runtimes and models a browser downloads
     ],

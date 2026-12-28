@@ -3,6 +3,7 @@ import vue from '@vitejs/plugin-vue'
 import { resolve } from 'path'
 import { noUnusedDracoFiles } from './scripts/dracoFiles'
 import { llmReference } from './scripts/llmReference'
+import { noUsageReports, REPORTING } from './scripts/noUsageReports'
 import { RESOLVE_CONDITIONS } from './scripts/pinnedFiles'
 import { thirdPartyLicenses } from './scripts/thirdPartyLicenses'
 
@@ -12,7 +13,7 @@ const licenses = thirdPartyLicenses(import.meta.dirname)
 export default defineConfig({
   // Writes dist/web/THIRD_PARTY_LICENSES.txt (shown under Settings → About); workers are
   // separate Rollup builds, so they get the collector too.
-  plugins: [vue(), noUnusedDracoFiles(), llmReference(import.meta.dirname), ...licenses.plugins],
+  plugins: [vue(), noUnusedDracoFiles(), noUsageReports(), llmReference(import.meta.dirname), ...licenses.plugins],
   worker: { plugins: licenses.workerPlugins },
   resolve: {
     conditions: RESOLVE_CONDITIONS,
@@ -49,7 +50,7 @@ export default defineConfig({
   // bellowsjs into it, and that copy can't see the kernel/plugin LATCH booted.
   optimizeDeps: {
     // @ffmpeg/ffmpeg builds its worker with new URL('./worker.js', import.meta.url): it must not be pre-bundled.
-    exclude: ['bellows-voice', '@ffmpeg/ffmpeg', '@ffmpeg/util'],
+    exclude: ['bellows-voice', '@ffmpeg/ffmpeg', '@ffmpeg/util', ...REPORTING],
   },
   build: {
     outDir: 'dist/web',

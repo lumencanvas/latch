@@ -62,6 +62,14 @@ and what's open. The dated audits are beside this file; the ones from before Dec
   left is building the scene (`gltf::build`), which writes to the flow's own 3D objects. Work asked for this way is an
   `Aside` (`latch-net/src/aside.rs`); the live host's threads are `latch-workers`, which was `latch-three`'s own. A replay
   does it at once, so its frames are as recorded.
+- **Checked the packaged Mac app** (2026-12-28, scratch profile, network blocked, pretend camera and microphone): all
+  111 examples play and stop. What failed is what needs the internet, a model nobody loaded, or a device, and each
+  node says so. A TypeScript custom node loads from its folder and again when saved; Play natively runs it, and Store's
+  value lands in `played/` and goes when the flow is deleted. Slowest there: Merry Main Street at 9 fps, Cookie
+  Clash at 13. Not tried: Export App's save dialog, kiosk mode.
+- **MediaPipe reported its use to Google every minute**, and has no switch for it. `scripts/noUsageReports.ts` takes
+  the address out in both builds and stops a build when a new version has moved it. The font is LATCH's own copy now
+  (`@fontsource/jetbrains-mono`, in `base.css`), so neither build names a Google address for it.
 - **A custom node's folder can be linked in the browser** (Chrome and Edge: `showDirectoryPicker`). `linkedFolders.ts`
   looks at each linked node's files once a second (dates and sizes), and the loader reads a changed one as it does the
   desktop's folder. What last loaded is kept in the browser with the folder's handle, so the node works while the

@@ -417,7 +417,8 @@ function getYoloSession(url: string, onProgress?: (fraction: number) => void): P
       return createOrtSession(url, opts)
     })().catch((e) => {
       yoloSessions.delete(url) // don't cache a failed load — allow retry
-      throw e
+      // A browser says only "Failed to fetch".
+      throw e instanceof TypeError ? new Error(`Couldn't get the model from ${url}: ${e.message}`) : e
     })
     yoloSessions.set(url, p)
   }

@@ -289,6 +289,7 @@ describe('instance-qualified ids (SUBFLOW_RUNTIME §3)', () => {
       'registry/characters/live2d/files.ts', // paths of the files in a Live2D model's folder
       'registry/panelTiles.ts', // paths of the PanelTile.vue files
       'nodes/ffmpeg/ffmpeg-frames-to-video.ts', // paths of the images in a zip of frames
+      'services/customNodes/linkedFolders.ts', // the path of a node's folder in a linked one
     ])
     const hits: string[] = []
     const walk = (root: string, dir = root) => {
