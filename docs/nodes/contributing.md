@@ -364,9 +364,10 @@ Vitest discovers co-located tests via the `src/renderer/registry/**` include, so
 controls (default, range, `when`), `requires`, tags. After adding or changing a node run
 `npm run docs:nodes` and commit the result; `tests/unit/docs/nodeDocs.test.ts` fails while the
 docs are stale. Run `npm run docs:llm` too: it regenerates the LLM reference
-(`docs/LLM_REFERENCE.md`, `public/llms.txt`, `public/llms-full.txt`) from the same definitions,
-and `tests/unit/docs/llmReference.test.ts` fails while that is stale. To add notes a definition can't express (how it works, patterns), put a block
-anywhere in the node's section and it is kept on every regeneration:
+(`docs/LLM_REFERENCE.md`, which the web build also serves as `/llms-full.txt`, and `public/llms.txt`)
+from the same definitions, and `tests/unit/docs/llmReference.test.ts` fails while that is stale. To add
+notes a definition can't express (how it works, patterns), put a block anywhere in the node's section and
+it is kept on every regeneration:
 
 ```md
 <!-- notes: my-node -->

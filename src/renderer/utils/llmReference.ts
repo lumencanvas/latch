@@ -1,8 +1,8 @@
 /**
  * The public LLM reference (node parity plan, 1.5): one plain-text document with everything a
  * language model needs to write LATCH flows for someone, generated from the node definitions so it
- * can't drift from the code. Written to `docs/LLM_REFERENCE.md` and served by the site as
- * `/llms-full.txt`, with a short `/llms.txt` index (the llms.txt convention). The staleness test is
+ * can't drift from the code. Written to `docs/LLM_REFERENCE.md`, which the site serves as
+ * `/llms-full.txt` (`scripts/llmReference.ts`), with a short `/llms.txt` index (the llms.txt convention). The staleness test is
  * `tests/unit/docs/llmReference.test.ts`; `npm run docs:llm` rewrites the files. Pure: no file or
  * registry access here.
  */
