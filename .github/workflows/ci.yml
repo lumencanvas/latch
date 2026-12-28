@@ -353,9 +353,12 @@ jobs:
           enableCrossOsArchive: true
 
       # `package` runs `electron-vite build` and then electron-forge package
-      # (Forge downloads the Electron binary for the target arch itself).
+      # (Forge downloads the Electron binary for the target arch itself, in one try, hence the second).
       - name: Build & Package
-        run: npm run package -- --arch=${{ matrix.arch }}
+        shell: bash
+        run: |
+          package() { npm run package -- --arch=${{ matrix.arch }}; }
+          package || { echo "::warning::Packaging failed; trying once more"; sleep 20; package; }
 
       - name: Upload artifact
         uses: actions/upload-artifact@v7
