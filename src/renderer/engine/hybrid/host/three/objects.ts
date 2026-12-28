@@ -12,7 +12,7 @@ import { clipOf, plainClip, type PlainClip } from './clips'
 import { buildGeometry, writeGeometry } from './geometry'
 import { buildMaterial, buildTexture, portable, writeMaterial, writeTexture } from './look'
 import { arrange, buildObject, writeObject, writeSkeleton } from './object3d'
-import { geometryVersion, readGeometry, readMaterial, readObject, type Read } from './read'
+import { geometryVersion, placeOf, propsOf, readGeometry, readMaterial, readObject, type Fields, type Read } from './read'
 import type { Props } from './values'
 
 /** Numbers from here on are the page's to give (`latch-core/src/three/mod.rs`, `PAGE_ITEMS`). */
@@ -28,14 +28,31 @@ export const isScenes = (v: object): v is THREE.Object3D | THREE.Material | THRE
 /** What changed of an object: its number, the props now different, its children if they are. */
 export type Change = [number, Props, THREE.Object3D[] | undefined]
 
+/** Every prop of every object lent goes through here each time code has run: the short ways come first. */
 function same(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true
   if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false
+  if (Array.isArray(a) || ArrayBuffer.isView(a)) {
+    const [x, y] = [a as ArrayLike<unknown>, b as ArrayLike<unknown>]
+    if (x.length !== y.length) return false
+    for (let i = 0; i < x.length; i++) if (!same(x[i], y[i])) return false
+    return true
+  }
   if (isScenes(a) || isScenes(b) || a instanceof THREE.Texture) return false
-  const [x, y] = [a as ArrayLike<unknown> & Props, b as ArrayLike<unknown> & Props]
-  if (ArrayBuffer.isView(a)) return x.length === y.length && Array.prototype.every.call(x, (v, i) => Object.is(v, y[i]))
+  const [x, y] = [a as Props, b as Props]
   const keys = Object.keys(x)
   return keys.length === Object.keys(y).length && keys.every((k) => same(x[k], y[k]))
+}
+
+/** The props of `now` that aren't as they were; undefined where all are. */
+function differing(now: Fields, before: Fields): Props | undefined {
+  let out: Props | undefined
+  for (let i = 0; i < now.length; i += 2) {
+    // Read in the same order, but for what the code added or took away.
+    const at = now[i] === before[i] ? i : placeOf(now[i], before)
+    if (at < 0 ? now[i + 1] !== undefined : !same(now[i + 1], before[at + 1])) (out ??= {})[now[i] as string] = now[i + 1]
+  }
+  return out
 }
 
 export class ThreeObjects {
@@ -197,11 +214,11 @@ export class ThreeObjects {
         const version = geometryVersion(v)
         if (this.versions.get(v) === version) continue
         this.versions.set(v, version)
-        const { kind, props, children } = readGeometry(v)
-        out.push([n, kind, props, children])
+        const { kind, props } = readGeometry(v)
+        out.push([n, kind, props, []])
       } else {
-        const { kind, props, children } = this.readItem(v as THREE.Object3D | THREE.Material)
-        out.push([n, kind, props, children])
+        const { kind, fields, children } = this.readItem(v as THREE.Object3D | THREE.Material)
+        out.push([n, kind, propsOf(fields), children])
       }
     }
     this.crossed.clear()
@@ -212,9 +229,9 @@ export class ThreeObjects {
   private readItem(v: THREE.Object3D | THREE.Material): Read {
     if (v instanceof THREE.Material) return readMaterial(v)
     const read = readObject(v)
-    if (v.animations.length) read.props.animations = v.animations.map((c) => this.numbered(c))
+    if (v.animations.length) read.fields.push('animations', v.animations.map((c) => this.numbered(c)))
     const avatar = avatarOf(v)
-    if (avatar) read.props.avatar = { bones: avatar.avatar.bones, source: avatar.source }
+    if (avatar) read.fields.push('avatar', { bones: avatar.avatar.bones, source: avatar.source })
     return read
   }
 
@@ -235,8 +252,11 @@ export class ThreeObjects {
     this.lent = new Map()
     for (const n of ns) this.look(this.items.get(n), (v) => {
       if (this.lent.has(v)) return false
-      const read = this.readItem(v)
-      this.lent.set(v, { ...read, children: [...read.children], props: { ...read.props, ...(read.props.userData ? { userData: { ...(read.props.userData as Props) } } : {}) } })
+      const { kind, fields, children } = this.readItem(v)
+      // (Its values are this reading's own but for `userData`, which the code may write to.)
+      const at = placeOf('userData', fields)
+      if (at >= 0) fields[at + 1] = { ...(fields[at + 1] as Props) }
+      this.lent.set(v, { kind, fields, children: [...children] })
       return true
     })
   }
@@ -247,10 +267,10 @@ export class ThreeObjects {
     for (const [v, before] of this.lent) {
       const n = this.numbers.get(v)
       if (n === undefined) continue
-      const { props, children } = this.readItem(v as THREE.Object3D | THREE.Material)
-      const changed = Object.fromEntries(Object.entries(props).filter(([key, x]) => !same(x, before.props[key])))
-      const moved = children.length !== before.children.length || children.some((c, i) => c !== before.children[i])
-      if (Object.keys(changed).length || moved) out.push([n, changed, moved ? children : undefined])
+      const { fields, children } = this.readItem(v as THREE.Object3D | THREE.Material)
+      const changed = differing(fields, before.fields)
+      const moved = !same(children, before.children)
+      if (changed || moved) out.push([n, changed ?? {}, moved ? children : undefined])
     }
     this.lent.clear()
     return out
