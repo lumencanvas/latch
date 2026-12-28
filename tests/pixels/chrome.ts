@@ -157,6 +157,63 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   fragColor = vec4(uv.x * u_a, uv.y * u_b, u_c.z + (u_flags.y ? 0.5 : 0.0), 1.0);
 }`
 
+/** Its own vertex code: three's matrices and attributes, corners moved in depth (so its varyings are interpolated with perspective), and varyings named in another order by the fragment stage. */
+const SHADER_VERTEX = `uniform float iTime;
+varying vec2 vUv;
+varying vec3 vPlace;
+varying float vWave[2];
+void main() {
+  vUv = uv;
+  vPlace = normalMatrix * normal + position;
+  vWave[0] = sin(iTime * 3.0 + position.x);
+  vWave[1] = float(gl_VertexID) / 3.0;
+  vec3 p = position * vec3(0.8, 0.7, 1.0);
+  p.xy += 0.1 * vWave[0];
+  vec4 at = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+  gl_Position = at * (1.0 + 0.6 * uv.x);
+}`
+const SHADER_VERTEX_MAIN = `varying float vWave[2];
+varying vec3 vPlace;
+varying vec2 vNotRead;
+void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+  vec2 uv = fragCoord / iResolution.xy;
+  fragColor = vec4(uv, 0.5 + 0.25 * vPlace.x * vWave[0], 0.4 + 0.6 * vWave[1]);
+}`
+
+/** A picture read in the vertex stage, by a uniform both stages have. */
+const SHADER_VERTEX_MAP = `uniform sampler2D u_image;
+uniform float u_push;
+varying vec2 vUv;
+varying vec3 vColor;
+void main() {
+  vUv = uv;
+  vColor = texture2D(u_image, uv * 0.8 + 0.1).rgb;
+  gl_Position = vec4(position.xy * (1.0 - u_push * vColor.r), 0.0, 1.0);
+}`
+const SHADER_VERTEX_MAP_MAIN = `uniform sampler2D u_image;
+uniform float u_push;
+varying vec3 vColor;
+void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+  vec4 c = texture2D(u_image, fragCoord / iResolution.xy);
+  fragColor = vec4(mix(c.rgb, vColor, u_push), 1.0);
+}`
+
+/** One corner pulled across the quad: that triangle faces away, and isn't drawn. */
+const SHADER_VERTEX_FOLD = `varying vec2 vUv;
+void main() {
+  vUv = uv;
+  vec2 p = uv.x * (1.0 - uv.y) > 0.5 ? vec2(-0.6, 0.4) : position.xy;
+  gl_Position = vec4(p, 0.0, 1.0);
+}`
+
+/** Which way the picture faces, and what three's fragment prefix gives. */
+const SHADER_FACING = `void main() {
+  gl_FragDepthEXT = 0.25;
+  float near = isOrthographic ? cameraPosition.z : 0.0;
+  gl_FragColor = vec4(gl_FrontFacing ? 0.8 : 0.2, near * 0.5, -viewMatrix[3].z * vUv.x, 1.0)
+    * vec4(vec3(texture2DLodEXT(iChannel0, vUv, 0.0).a), 1.0);
+}`
+
 /** Shader's cases: `[case, controls, samplers]`, a sampler input given the picture named. */
 function shaderCases(): [string, Record<string, unknown>, Record<string, string>][] {
   const starting = shaderSpec.definition.controls!.find((c) => c.id === 'code')!.default as string
@@ -168,6 +225,10 @@ function shaderCases(): [string, Record<string, unknown>, Record<string, string>
     ['no-main', { code: starting, shadertoy: false }, {}],
     ['samplers', { code: SHADER_SAMPLERS, u_mixAmount: 0.35 }, { u_image: 'input', iChannel0: 'input2' }],
     ['layout', { code: SHADER_LAYOUT, u_a: 0.9, u_b: 0.6, u_c: [0.1, 0.2, 0.3] }, {}],
+    ['vertex', { code: SHADER_VERTEX_MAIN, vertexCode: SHADER_VERTEX }, {}],
+    ['vertex-map', { code: SHADER_VERTEX_MAP_MAIN, vertexCode: SHADER_VERTEX_MAP, u_push: 0.4 }, { u_image: 'input' }],
+    ['vertex-fold', { code: starting, vertexCode: SHADER_VERTEX_FOLD }, {}],
+    ['facing', { code: SHADER_FACING, shadertoy: false }, {}],
   ]
 }
 
@@ -328,7 +389,7 @@ export async function run(url = 'http://127.0.0.1:5298'): Promise<Record<string,
     }))
     const code = (out.get('_preset_code') as string | undefined) ?? controls.code
     await put(`shader.${name}.rgba`, read(nodeId, SHADER_SIZE, SHADER_SIZE))
-    await put(`shader.${name}.json`, JSON.stringify({ code, shadertoy: Boolean(controls.shadertoy ?? true), defs, values, samplers }))
+    await put(`shader.${name}.json`, JSON.stringify({ code, vertex: controls.vertexCode, shadertoy: Boolean(controls.shadertoy ?? true), defs, values, samplers }))
     r.deleteRenderTarget(nodeId)
     for (const [k, m] of [...compiledShaderMaterials]) {
       if (k === nodeId || k.startsWith(`${nodeId}_`)) {

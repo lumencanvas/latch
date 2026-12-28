@@ -20,7 +20,10 @@
 //! Known differences from the browser: a size past the device's limit renders nothing (WebGL would
 //! fail its own way).
 
-use crate::glsl::{to_vulkan, wrap};
+mod program;
+
+use self::program::{Program, Quad};
+use crate::glsl::wrap;
 use latch_canvas::{Canvases, Image, Images};
 use latch_core::canvas::{CanvasId, ImageData, Op};
 use latch_core::gfx::{
@@ -31,26 +34,13 @@ use latch_core::input::{PointerFrame, PointerState, shadertoy_mouse};
 /// How 3D programs are built and kept ([`Renderer::three_programs`]).
 pub use latch_three::programs::How as Programs;
 use latch_value::Value;
-use latch_value::number::to_int32;
 use std::collections::HashMap;
 
 pub(crate) const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
-/// One triangle over the target. `uv` is (0, 0) at the bottom left, as on three's plane; y is
-/// flipped so texel row 0 is v = 0.
 /// How many of Texture to Data's pictures the renderer keeps for `image_data`: a node holds only
 /// their names.
 const TEXTURE_READS: usize = 4;
-
-const VERTEX: &str = r"
-struct VOut { @builtin(position) pos: vec4<f32>, @location(0) uv: vec2<f32> }
-@vertex fn main(@builtin(vertex_index) i: u32) -> VOut {
-  var p = array<vec2<f32>, 3>(vec2(-1.0, -1.0), vec2(3.0, -1.0), vec2(-1.0, 3.0));
-  var o: VOut;
-  o.pos = vec4(p[i].x, -p[i].y, 0.0, 1.0);
-  o.uv = (p[i] + 1.0) * 0.5;
-  return o;
-}";
 
 /// The copy into a window: the texture letterboxed into the viewport, row 0 (its bottom) at the
 /// bottom, so not flipped as a render into a target is. As the app shows a surface (`blitToCanvas`
@@ -215,34 +205,12 @@ struct Gpu {
     adapter: wgpu::Adapter,
     device: wgpu::Device,
     queue: wgpu::Queue,
-    vertex: wgpu::ShaderModule,
+    quad: Quad,
     sampler: wgpu::Sampler,
     blank: wgpu::TextureView,
     /// What a `samplerCube` reads: six opaque black faces, as WebGL reads three's empty cube
     /// (incomplete, so black). Nothing native makes a cube texture.
     blank_cube: wgpu::TextureView,
-}
-
-/// Where a uniform sits in the block.
-struct Member {
-    offset: u32,
-    kind: naga::ScalarKind,
-    comps: u32,
-    stride: u32,
-    count: u32,
-}
-
-struct Compiled {
-    pipeline: wgpu::RenderPipeline,
-    layout: wgpu::BindGroupLayout,
-    ubo_size: u64,
-    /// By uniform name (a `bool` by its own name, not `<name>_i`).
-    members: HashMap<String, Member>,
-    samplers: Vec<String>,
-    /// Which samplers are cubes.
-    cubes: Vec<bool>,
-    /// The material's uniform values: what the last render set, else the compile's defaults.
-    values: HashMap<String, UniformValue>,
 }
 
 struct Tex {
@@ -256,7 +224,7 @@ pub struct Renderer {
     tried: bool,
     targets: Targets,
     /// By [`Shader`] number; a freed one's slot is empty.
-    shaders: Vec<Option<Compiled>>,
+    shaders: Vec<Option<Program>>,
     textures: HashMap<String, Tex>,
     /// The effect materials' state, shared with the replay's bookkeeping.
     effects: Effects,
@@ -323,51 +291,6 @@ fn error(msg: impl std::fmt::Display) -> String {
     let text = msg.to_string();
     let first = text.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("Shader compilation failed");
     format!("ERROR: {first}")
-}
-
-/// A uniform's starting value, as `compileShader` gives three's uniforms object.
-fn default_value(d: &UniformDef) -> UniformValue {
-    let nums = |v: &Value| match v {
-        Value::Array(a) => a.iter().map(latch_value::number::to_number).collect(),
-        _ => Vec::new(),
-    };
-    if let Some(count) = d.count {
-        let comps = match d.ty.as_str() {
-            "vec2" => 2.0,
-            "vec4" => 4.0,
-            "vec3" => 3.0,
-            _ => 1.0,
-        };
-        let flat = nums(&d.default);
-        let n = (count * comps).max(0.0) as usize;
-        return UniformValue::Nums(
-            (0..n).map(|i| flat.get(i).copied().filter(|x| *x != 0.0 && !x.is_nan()).unwrap_or(0.0)).collect(),
-        );
-    }
-    match d.ty.as_str() {
-        "float" | "int" => UniformValue::Num(match &d.default {
-            Value::Undefined | Value::Null => 0.0,
-            v => latch_value::number::to_number(v),
-        }),
-        "bool" => UniformValue::Bool(matches!(d.default, Value::Bool(true))),
-        "vec2" | "vec3" | "vec4" => {
-            let n = d.ty[3..].parse::<usize>().unwrap_or(4);
-            let given = nums(&d.default);
-            let fallback = if n == 4 { vec![0.0, 0.0, 0.0, 1.0] } else { vec![0.0; n] };
-            UniformValue::Nums(if matches!(d.default, Value::Array(_)) { given } else { fallback })
-        }
-        _ => UniformValue::Texture(None),
-    }
-}
-
-/// A value's numbers, for the block.
-fn numbers(v: &UniformValue) -> Vec<f64> {
-    match v {
-        UniformValue::Num(n) => vec![*n],
-        UniformValue::Bool(b) => vec![if *b { 1.0 } else { 0.0 }],
-        UniformValue::Nums(ns) => ns.clone(),
-        UniformValue::Texture(_) => Vec::new(),
-    }
 }
 
 /// How a window's frames go to the screen. The flow is paced by the host's clock, so no window's
@@ -488,10 +411,7 @@ impl Renderer {
                 shown[i].config = Some(config);
             }
         }
-        let vertex = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("latch fullscreen"),
-            source: wgpu::ShaderSource::Wgsl(VERTEX.into()),
-        });
+        let quad = Quad::new(&device, &queue);
         // three's render targets: linear filtering, clamped to the edge, no mipmaps.
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             mag_filter: wgpu::FilterMode::Linear,
@@ -525,7 +445,7 @@ impl Renderer {
             dimension: Some(wgpu::TextureViewDimension::Cube),
             ..Default::default()
         });
-        Some(Gpu { instance, adapter, device, queue, vertex, sampler, blank, blank_cube })
+        Some(Gpu { instance, adapter, device, queue, quad, sampler, blank, blank_cube })
     }
 
     /// Show output `id` in `window`, which `slot` reports on. Windows attached before the device
@@ -837,128 +757,6 @@ impl Renderer {
         let targets = &self.targets;
         self.textures.retain(|name, _| targets.holds(name));
     }
-
-    /// A fragment shader as WebGL would get it (GLSL ES 1.0, wrapped), rewritten and built.
-    fn compile_on(gpu: &Gpu, glsl1: &str, defs: &[UniformDef]) -> Result<Compiled, String> {
-        let v = to_vulkan(glsl1);
-        let module = naga::front::glsl::Frontend::default()
-            .parse(&naga::front::glsl::Options::from(naga::ShaderStage::Fragment), &v.code)
-            .map_err(|e| error(e.emit_to_string(&v.code)))?;
-        naga::valid::Validator::new(naga::valid::ValidationFlags::all(), naga::valid::Capabilities::default())
-            .validate(&module)
-            .map_err(|e| error(e.emit_to_string(&v.code)))?;
-
-        // The block's layout, from naga.
-        let mut members = HashMap::new();
-        let mut ubo_size = 0u64;
-        for (_, var) in module.global_variables.iter() {
-            if var.space != naga::AddressSpace::Uniform {
-                continue;
-            }
-            let naga::TypeInner::Struct { members: ms, span } = &module.types[var.ty].inner else { continue };
-            ubo_size = u64::from(*span);
-            for m in ms {
-                let name = m.name.clone().unwrap_or_default();
-                let name = match name.strip_suffix("_i") {
-                    Some(b) if v.bools.iter().any(|x| x == b) => b.to_owned(),
-                    _ => name,
-                };
-                let (kind, comps, stride, count) = match &module.types[m.ty].inner {
-                    naga::TypeInner::Scalar(s) => (s.kind, 1, 4, 1),
-                    naga::TypeInner::Vector { size, scalar } => (scalar.kind, *size as u32, 0, 1),
-                    naga::TypeInner::Array { base, size: naga::ArraySize::Constant(n), stride } => {
-                        match &module.types[*base].inner {
-                            naga::TypeInner::Scalar(s) => (s.kind, 1, *stride, n.get()),
-                            naga::TypeInner::Vector { size, scalar } => (scalar.kind, *size as u32, *stride, n.get()),
-                            t => return Err(error(format!("uniform {name}: an array of {t:?}"))),
-                        }
-                    }
-                    t => return Err(error(format!("uniform {name}: {t:?}"))),
-                };
-                members.insert(name, Member { offset: m.offset, kind, comps, stride, count });
-            }
-        }
-
-        let vis = wgpu::ShaderStages::FRAGMENT;
-        let mut entries = Vec::new();
-        if ubo_size > 0 {
-            entries.push(wgpu::BindGroupLayoutEntry {
-                binding: 0,
-                visibility: vis,
-                ty: wgpu::BindingType::Buffer {
-                    ty: wgpu::BufferBindingType::Uniform,
-                    has_dynamic_offset: false,
-                    min_binding_size: None,
-                },
-                count: None,
-            });
-        }
-        for (i, cube) in (0..).zip(&v.cubes) {
-            entries.push(wgpu::BindGroupLayoutEntry {
-                binding: 1 + 2 * i,
-                visibility: vis,
-                ty: wgpu::BindingType::Texture {
-                    sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                    view_dimension: if *cube {
-                        wgpu::TextureViewDimension::Cube
-                    } else {
-                        wgpu::TextureViewDimension::D2
-                    },
-                    multisampled: false,
-                },
-                count: None,
-            });
-            entries.push(wgpu::BindGroupLayoutEntry {
-                binding: 2 + 2 * i,
-                visibility: vis,
-                ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
-                count: None,
-            });
-        }
-        let device = &gpu.device;
-        let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
-        let layout =
-            device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: None, entries: &entries });
-        let fragment = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: None,
-            source: wgpu::ShaderSource::Naga(std::borrow::Cow::Owned(module)),
-        });
-        let pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: None,
-            bind_group_layouts: &[Some(&layout)],
-            immediate_size: 0,
-        });
-        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: None,
-            layout: Some(&pl),
-            vertex: wgpu::VertexState {
-                module: &gpu.vertex,
-                entry_point: Some("main"),
-                buffers: &[],
-                compilation_options: Default::default(),
-            },
-            fragment: Some(wgpu::FragmentState {
-                module: &fragment,
-                entry_point: Some("main"),
-                targets: &[Some(FORMAT.into())],
-                compilation_options: Default::default(),
-            }),
-            primitive: Default::default(),
-            depth_stencil: None,
-            multisample: Default::default(),
-            multiview_mask: None,
-            cache: None,
-        });
-        if let Some(e) = pollster::block_on(scope.pop()) {
-            return Err(error(e));
-        }
-
-        let mut values = HashMap::new();
-        for d in defs {
-            values.insert(d.name.clone(), default_value(d));
-        }
-        Ok(Compiled { pipeline, layout, ubo_size, members, samplers: v.samplers, cubes: v.cubes, values })
-    }
 }
 
 /// `t`'s pixels, RGBA8, rows bottom first.
@@ -1039,31 +837,6 @@ fn texture_desc(w: u32, h: u32, usage: wgpu::TextureUsages) -> wgpu::TextureDesc
     }
 }
 
-/// The block's bytes for these values.
-fn block(c: &Compiled) -> Vec<u8> {
-    let mut ubo = vec![0u8; c.ubo_size as usize];
-    for (name, m) in &c.members {
-        let Some(v) = c.values.get(name) else { continue };
-        let nums = numbers(v);
-        for e in 0..m.count {
-            for k in 0..m.comps {
-                let x = nums.get((e * m.comps + k) as usize).copied().unwrap_or(0.0);
-                let at = (m.offset + e * m.stride + k * 4) as usize;
-                let bytes = match m.kind {
-                    naga::ScalarKind::Float => (x as f32).to_le_bytes(),
-                    naga::ScalarKind::Sint => to_int32(x).to_le_bytes(),
-                    naga::ScalarKind::Uint => (to_int32(x) as u32).to_le_bytes(),
-                    _ => u32::from(x != 0.0 && !x.is_nan()).to_le_bytes(),
-                };
-                if let Some(slot) = ubo.get_mut(at..at + 4) {
-                    slot.copy_from_slice(&bytes);
-                }
-            }
-        }
-    }
-    ubo
-}
-
 impl Gfx for Renderer {
     fn set_time(&mut self, t: f64) {
         self.targets.time = t;
@@ -1082,12 +855,7 @@ impl Gfx for Renderer {
         defs: &[UniformDef],
     ) -> Result<Shader, String> {
         let Some(gpu) = self.gpu() else { return Ok(Shader(u64::MAX)) };
-        // three's vertex stage (its built-in attributes and matrices) isn't here yet: the plan's
-        // renderer gaps (docs/agents/plans/RUST_REMAINING_2026-12-15.md).
-        if vertex.is_some() {
-            return Err(error("a custom vertex shader isn't supported natively yet"));
-        }
-        let compiled = Self::compile_on(gpu, &wrap(code, shadertoy, defs), defs)?;
+        let compiled = Program::compile(gpu, &wrap(code, shadertoy, defs), vertex, defs)?;
         self.shaders.push(Some(compiled));
         Ok(Shader(self.shaders.len() as u64 - 1))
     }
@@ -1157,63 +925,11 @@ impl Gfx for Renderer {
         }
         let Some(target) = self.textures.get(&name) else { return Some(tex) };
 
-        let ubo = block(c);
-        let buf = gpu.device.create_buffer(&wgpu::BufferDescriptor {
-            label: None,
-            size: (ubo.len() as u64).max(16),
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
+        // A texture bound to the pass writing it would be a feedback loop: blank, as WebGL refuses
+        // to read it.
+        c.draw(gpu, &target.view, |v| {
+            texture_name(v).filter(|n| *n != name).and_then(|n| self.textures.get(n)).map(|t| &t.view)
         });
-        gpu.queue.write_buffer(&buf, 0, &ubo);
-        let mut entries = Vec::new();
-        if c.ubo_size > 0 {
-            entries.push(wgpu::BindGroupEntry { binding: 0, resource: buf.as_entire_binding() });
-        }
-        for (i, s) in c.samplers.iter().enumerate() {
-            // A texture bound to the pass writing it would be a feedback loop: blank, as WebGL
-            // refuses to read it.
-            let view = match c.values.get(s) {
-                _ if c.cubes[i] => &gpu.blank_cube,
-                Some(UniformValue::Texture(Some(v))) => texture_name(v)
-                    .filter(|n| *n != name)
-                    .and_then(|n| self.textures.get(n))
-                    .map_or(&gpu.blank, |t| &t.view),
-                _ => &gpu.blank,
-            };
-            entries.push(wgpu::BindGroupEntry {
-                binding: 1 + 2 * i as u32,
-                resource: wgpu::BindingResource::TextureView(view),
-            });
-            entries.push(wgpu::BindGroupEntry {
-                binding: 2 + 2 * i as u32,
-                resource: wgpu::BindingResource::Sampler(&gpu.sampler),
-            });
-        }
-        let bg = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: None,
-            layout: &c.layout,
-            entries: &entries,
-        });
-        let mut enc = gpu.device.create_command_encoder(&Default::default());
-        {
-            let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: None,
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &target.view,
-                    resolve_target: None,
-                    depth_slice: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                ..Default::default()
-            });
-            pass.set_pipeline(&c.pipeline);
-            pass.set_bind_group(0, &bg, &[]);
-            pass.draw(0..3, 0..1);
-        }
-        gpu.queue.submit([enc.finish()]);
         Some(tex)
     }
 
@@ -1414,7 +1130,7 @@ impl Gfx for Renderer {
         // `EFFECT_FRAGMENT_PREFIX` + the source: GLSL ES 1.0 with its own main.
         let s = match self.gpu() {
             Some(gpu) => {
-                let compiled = Self::compile_on(gpu, &format!("\nvarying vec2 vUv;\n{code}"), &[])?;
+                let compiled = Program::compile(gpu, &format!("\nvarying vec2 vUv;\n{code}"), None, &[])?;
                 self.shaders.push(Some(compiled));
                 Shader(self.shaders.len() as u64 - 1)
             }

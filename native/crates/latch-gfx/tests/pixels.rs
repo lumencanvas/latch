@@ -162,7 +162,7 @@ fn every_preset_stage_matches_chrome() {
             })
             .collect();
         let code = spec["code"].as_str().unwrap();
-        let shader = match r.compile_shader(code, None, spec["shadertoy"] == true, &defs) {
+        let shader = match r.compile_shader(code, spec["vertex"].as_str(), spec["shadertoy"] == true, &defs) {
             Ok(s) => s,
             Err(e) => {
                 failed.push(format!("{name}: {e}"));
@@ -249,7 +249,35 @@ fn every_preset_stage_matches_chrome() {
     eprintln!("{}", rows.join("\n"));
     assert!(nodes_seen >= 6, "{nodes_seen} node shader cases");
     assert!(n >= 48, "{n} stages");
-    assert!(shaders_seen >= 7, "{shaders_seen} shader cases");
+    assert!(shaders_seen >= 11, "{shaders_seen} shader cases");
     assert!(effects_seen >= 25, "{effects_seen} effect cases");
     assert!(failed.is_empty(), "{}", failed.join("\n"));
+}
+
+/// Vertex code that doesn't compile, or doesn't hand on what the fragment stage reads, is an error
+/// for the node to show, as in the app (where each of these is one too), and the next shader draws.
+#[test]
+fn a_vertex_shader_that_does_not_fit_is_an_error() {
+    let mut r = Renderer::default();
+    let blank = r.upload("blank", 1, 1, &[0, 0, 0, 255]);
+    if r.read(&blank).is_none() {
+        eprintln!("no GPU adapter: skipped");
+        return;
+    }
+    let main = "void mainImage(out vec4 c, in vec2 f) { c = vec4(f, 0.0, 1.0); }";
+    let reads = "varying vec3 a;\nvoid main() { gl_FragColor = vec4(a, 1.0); }";
+    let mut refused = |fragment: &str, vertex: &str, says: &str| {
+        let e = r.compile_shader(fragment, Some(vertex), false, &[]).expect_err(vertex);
+        assert!(e.contains(says), "{vertex}: {e}");
+    };
+    refused(main, "void main() { gl_Position = vec4(position, 1.0); }", "no varying vUv");
+    refused(main, "varying vec2 vUv;\nvoid main() { vUv = uv; gl_Position = vec4(positoin, 1.0); }", "Vertex shader: ");
+    refused(main, "varying vec2 vUv;", "Vertex shader: ");
+    refused(main, "void main() {", "ERROR");
+    // One the two stages have by different types.
+    refused(reads, "varying vec2 a;\nvoid main() { a = uv; gl_Position = vec4(position, 1.0); }", "ERROR");
+    let fits = "varying vec3 a;\nvoid main() { a = vec3(uv, 1.0); gl_Position = vec4(position, 1.0); }";
+    let shader = r.compile_shader(reads, Some(fits), false, &[]).unwrap();
+    let drawn = r.render(shader, &[], "fits", Some(2.0), Some(2.0)).and_then(|t| r.read(&t)).unwrap();
+    assert_eq!(&drawn.2[..4], [64, 64, 255, 255]);
 }

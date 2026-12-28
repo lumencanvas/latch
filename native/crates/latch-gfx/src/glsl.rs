@@ -8,6 +8,12 @@
 //!   `#define`, since a uniform block can't hold one;
 //! - each sampler split into a texture and a sampler (bindings from 1), rejoined by a `#define`;
 //! - `varying` to `in`, `gl_FragColor` to an output, `texture2D(`/`textureCube(` to `texture(`.
+//!
+//! Shader's own vertex code goes the same way ([`vertex()`]).
+
+mod vertex;
+
+pub use vertex::{CORNERS, INDICES, SET as VERTEX_SET, vertex};
 
 use latch_core::gfx::UniformDef;
 use latch_value::regexp::RegExp;
@@ -118,8 +124,37 @@ pub struct Vulkan {
     pub cubes: Vec<bool>,
 }
 
-/// The declarations [`to_vulkan`] lifts out of the code, by their first word.
-const LIFTED: [&str; 3] = ["uniform", "varying", "precision"];
+/// A value the vertex stage hands the fragment stage.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Varying {
+    pub name: String,
+    /// Its first location: an array has one for each of its values.
+    pub location: u32,
+}
+
+/// The declarations [`rewrite`] lifts out of the code, by their first word: GLSL ES 1.0's, and
+/// ES 3.0's `in` and `out`, which three's WebGL 2 programs may say as well.
+const LIFTED: [&str; 6] = ["uniform", "varying", "attribute", "precision", "in", "out"];
+
+/// What three's fragment prefix names for ES 1.0's extensions. A depth goes nowhere: there's one
+/// layer, so nothing for the app's depth test to choose between either.
+const EXTENSIONS: &str = "\
+float latch_FragDepth;
+#define gl_FragDepth latch_FragDepth
+#define gl_FragDepthEXT latch_FragDepth
+#define texture2DProj textureProj
+#define texture2DLodEXT textureLod
+#define texture2DProjLodEXT textureProjLod
+#define textureCubeLodEXT textureLod
+#define texture2DGradEXT textureGrad
+#define texture2DProjGradEXT textureProjGrad
+#define textureCubeGradEXT textureGrad";
+
+/// The camera's own uniforms, which three gives both stages: the app's never moves.
+const CAMERA: &str = "\
+const mat4 viewMatrix = mat4(1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, -1.0, 1.0);
+const vec3 cameraPosition = vec3(0.0, 0.0, 1.0);
+const bool isOrthographic = true;";
 
 /// Where the `;` ending a statement from `from` is, past any comments in it.
 fn statement_end(src: &str, from: usize) -> Option<usize> {
@@ -141,36 +176,183 @@ fn statement_end(src: &str, from: usize) -> Option<usize> {
 
 /// A statement's words, comments out (`uniform\tfloat /* x */ a,\n b` gives `float a, b`).
 fn words(text: &str) -> String {
-    let mut out = String::new();
-    let mut rest = text;
-    while !rest.is_empty() {
+    without_comments(text).split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// `src` without its comments.
+fn without_comments(src: &str) -> String {
+    let mut out = String::with_capacity(src.len());
+    let mut rest = src;
+    while let Some(c) = rest.chars().next() {
         if rest.starts_with("//") {
             rest = rest.find('\n').map_or("", |n| &rest[n..]);
         } else if rest.starts_with("/*") {
             rest = rest[2..].find("*/").map_or("", |n| &rest[2 + n + 2..]);
             out.push(' ');
         } else {
-            let c = rest.chars().next().unwrap_or(' ');
             out.push(c);
             rest = &rest[c.len_utf8()..];
         }
     }
-    out.split_whitespace().collect::<Vec<_>>().join(" ")
+    out
 }
 
-/// Rewrite `src` (GLSL ES 1.0, as [`wrap`] gives it) to Vulkan GLSL 4.50.
-///
-/// Declarations are found as statements, not lines: outside comments, directives and braces, a
-/// `uniform`, `varying` or `precision` word up to its `;`, wherever the lines break (a tab after
-/// the word, two on one line, one over several). The lines a declaration spanned stay, empty, so
-/// the code's line numbers don't move.
+/// Whether `code` (its comments out) says `name`.
+fn says(code: &str, name: &str) -> bool {
+    code.match_indices(name).any(|(at, _)| {
+        !code[..at].chars().next_back().is_some_and(ident_char)
+            && !code[at + name.len()..].chars().next().is_some_and(ident_char)
+    })
+}
+
+/// A declaration's type and names (`highp vec2 a, b[3]`), each made one of its own by `one`, which
+/// is given how many locations it takes.
+fn each_name(decl: &str, mut one: impl FnMut(&str, &str, u32) -> String) -> String {
+    let mut decl = decl.trim();
+    for precision in ["lowp ", "mediump ", "highp "] {
+        decl = decl.strip_prefix(precision).unwrap_or(decl).trim_start();
+    }
+    let Some((ty, names)) = decl.split_once(' ') else { return String::new() };
+    let count = |s: &str| s.split_once('[').and_then(|(_, n)| n.split(']').next()?.trim().parse::<u32>().ok());
+    names
+        .split(',')
+        .map(str::trim)
+        .filter(|n| !n.is_empty())
+        .map(|name| one(ty, name, count(ty).unwrap_or(1) * count(name).unwrap_or(1)))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// The uniforms a stage declares, for its bind group.
+#[derive(Default)]
+struct Uniforms {
+    block: Vec<String>,
+    defines: Vec<String>,
+    bools: Vec<String>,
+    /// Each sampler's type and name.
+    samplers: Vec<(String, String)>,
+}
+
+impl Uniforms {
+    /// A `uniform` statement's (`lowp vec3 a, b[2]`).
+    fn declare(&mut self, decl: &str) {
+        let mut parts = decl.splitn(2, ' ');
+        let mut ty = parts.next().unwrap_or("");
+        let mut names = parts.next().unwrap_or("");
+        if matches!(ty, "lowp" | "mediump" | "highp") {
+            let mut p = names.splitn(2, ' ');
+            ty = p.next().unwrap_or("");
+            names = p.next().unwrap_or("");
+        }
+        for name in names.split(',').map(str::trim).filter(|n| !n.is_empty()) {
+            match ty {
+                "sampler2D" | "samplerCube" => self.samplers.push((ty.to_owned(), name.to_owned())),
+                // A block can't hold a bool: an int behind a `#define`.
+                "bool" => {
+                    self.block.push(format!("  int {name}_i;"));
+                    self.defines.push(format!("#define {name} ({name}_i != 0)"));
+                    self.bools.push(name.to_owned());
+                }
+                "bvec2" | "bvec3" | "bvec4" => {
+                    self.block.push(format!("  i{ty_rest} {name}_i;", ty_rest = &ty[1..]));
+                    self.defines.push(format!("#define {name} {ty}({name}_i)"));
+                    self.bools.push(name.to_owned());
+                }
+                _ => self.block.push(format!("  {ty} {name};")),
+            }
+        }
+    }
+
+    /// The whole shader: `head`, these in bind group `set`, then the code.
+    fn vulkan(self, set: u32, head: &str, code: &str) -> Vulkan {
+        let mut lines = vec!["#version 450".to_owned(), head.to_owned()];
+        if !self.block.is_empty() {
+            lines.push(format!("layout(set = {set}, binding = 0) uniform LatchUniforms {{"));
+            lines.extend(self.block);
+            lines.push("};".to_owned());
+        }
+        lines.extend(self.defines);
+        for (i, (ty, name)) in self.samplers.iter().enumerate() {
+            let tex = if ty == "samplerCube" { "textureCube" } else { "texture2D" };
+            lines.push(format!("layout(set = {set}, binding = {}) uniform {tex} {name}_t;", 1 + 2 * i));
+            lines.push(format!("layout(set = {set}, binding = {}) uniform sampler {name}_s;", 2 + 2 * i));
+            lines.push(format!("#define {name} {ty}({name}_t, {name}_s)"));
+        }
+        let cubes = self.samplers.iter().map(|(ty, _)| ty == "samplerCube").collect();
+        Vulkan {
+            code: format!("{}\n{code}", lines.join("\n")),
+            bools: self.bools,
+            samplers: self.samplers.into_iter().map(|(_, n)| n).collect(),
+            cubes,
+        }
+    }
+}
+
+/// A fragment shader (GLSL ES 1.0, as [`wrap`] gives it) as Vulkan GLSL 4.50, over the vertex stage
+/// every shader without its own has.
 pub fn to_vulkan(src: &str) -> Vulkan {
-    let mut block = Vec::new();
-    let mut defines = Vec::new();
-    let mut samplers: Vec<(String, String)> = Vec::new();
-    let mut bools = Vec::new();
+    let v_uv = [Varying { name: "vUv".to_owned(), location: 0 }];
+    // One that reads a varying nothing writes doesn't link in WebGL either: left to naga to refuse,
+    // by the name it isn't given.
+    fragment(src, &v_uv).unwrap_or_else(|_| fragment_of(src, &v_uv).0)
+}
+
+/// The same over a vertex stage handing on `varyings`; or what the two don't agree on.
+pub fn fragment(src: &str, varyings: &[Varying]) -> Result<Vulkan, String> {
+    let (v, missing) = fragment_of(src, varyings);
+    match missing {
+        Some(name) => Err(format!("the vertex shader has no varying {name}, which the fragment shader reads")),
+        None => Ok(v),
+    }
+}
+
+/// The rewritten fragment shader, and the first varying it reads that isn't among `varyings`.
+fn fragment_of(src: &str, varyings: &[Varying]) -> (Vulkan, Option<String>) {
+    let mut unmet = Vec::new();
+    let Rewritten { body, uniforms } = rewrite(src, |word, decl| {
+        matches!(word, "varying" | "in").then(|| {
+            each_name(decl, |ty, name, _| {
+                let bare = name.split('[').next().unwrap_or(name).trim();
+                match varyings.iter().find(|v| v.name == bare) {
+                    Some(v) => format!("layout(location = {}) in {ty} {name};", v.location),
+                    // WebGL allows one that's declared and never read.
+                    None => {
+                        unmet.push(bare.to_owned());
+                        String::new()
+                    }
+                }
+            })
+        })
+    });
+    let missing = if unmet.is_empty() {
+        None
+    } else {
+        let code = without_comments(&body);
+        unmet.into_iter().find(|name| says(&code, name))
+    };
+    let head = format!(
+        "layout(location = 0) out vec4 latch_FragColor;\n#define gl_FragColor latch_FragColor\n{EXTENSIONS}\n{CAMERA}"
+    );
+    (uniforms.vulkan(0, &head, &texture_calls(&body)), missing)
+}
+
+/// A stage's code with its declarations taken out.
+struct Rewritten {
+    body: String,
+    uniforms: Uniforms,
+}
+
+/// Take `src`'s declarations out: a `uniform` goes to the block or the bindings, a `precision` goes
+/// (4.50 needs none), and for the rest `declare` says, by its first word, what to put in its place
+/// (`None`: it stays as it is).
+///
+/// Declarations are found as statements, not lines: outside comments, directives, brackets and
+/// braces, one of [`LIFTED`]'s words up to its `;`, wherever the lines break (a tab after the word,
+/// two on one line, one over several). The lines a declaration spanned stay, empty, so the code's
+/// line numbers don't move.
+fn rewrite(src: &str, mut declare: impl FnMut(&str, &str) -> Option<String>) -> Rewritten {
+    let mut uniforms = Uniforms::default();
     let mut body = String::with_capacity(src.len());
-    let mut location = 0;
     let (mut i, mut depth, mut line_start) = (0, 0i32, true);
     while i < src.len() {
         let rest = &src[i..];
@@ -209,49 +391,26 @@ pub fn to_vulkan(src: &str) -> Vulkan {
             && let Some(end) = statement_end(src, i + word.len())
         {
             let decl = words(&src[i + word.len()..end]);
-            match word {
-                "varying" => {
-                    body.push_str(&format!("layout(location = {location}) in {decl};"));
-                    location += 1;
-                }
+            let instead = match word {
                 "uniform" => {
-                    let mut parts = decl.splitn(2, ' ');
-                    let mut ty = parts.next().unwrap_or("");
-                    let mut names = parts.next().unwrap_or("");
-                    if matches!(ty, "lowp" | "mediump" | "highp") {
-                        let mut p = names.splitn(2, ' ');
-                        ty = p.next().unwrap_or("");
-                        names = p.next().unwrap_or("");
-                    }
-                    for name in names.split(',').map(str::trim).filter(|n| !n.is_empty()) {
-                        match ty {
-                            "sampler2D" | "samplerCube" => samplers.push((ty.to_owned(), name.to_owned())),
-                            // A block can't hold a bool: an int behind a `#define`.
-                            "bool" => {
-                                block.push(format!("  int {name}_i;"));
-                                defines.push(format!("#define {name} ({name}_i != 0)"));
-                                bools.push(name.to_owned());
-                            }
-                            "bvec2" | "bvec3" | "bvec4" => {
-                                block.push(format!("  i{ty_rest} {name}_i;", ty_rest = &ty[1..]));
-                                defines.push(format!("#define {name} {ty}({name}_i)"));
-                                bools.push(name.to_owned());
-                            }
-                            _ => block.push(format!("  {ty} {name};")),
-                        }
-                    }
+                    uniforms.declare(&decl);
+                    Some(String::new())
                 }
-                _ => {} // precision: 4.50 needs none
+                "precision" => Some(String::new()),
+                _ => declare(word, &decl),
+            };
+            if let Some(instead) = instead {
+                body.push_str(&instead);
+                // The lines it spanned stay.
+                body.extend(std::iter::repeat_n('\n', src[i..end].matches('\n').count()));
+                i = end + 1;
+                line_start = false;
+                continue;
             }
-            // The lines it spanned stay.
-            body.extend(std::iter::repeat_n('\n', src[i..end].matches('\n').count()));
-            i = end + 1;
-            line_start = false;
-            continue;
         }
         match c {
-            '{' => depth += 1,
-            '}' => depth -= 1,
+            '{' | '(' => depth += 1,
+            '}' | ')' => depth -= 1,
             _ => {}
         }
         if c == '\n' {
@@ -262,26 +421,7 @@ pub fn to_vulkan(src: &str) -> Vulkan {
         body.push(c);
         i += c.len_utf8();
     }
-    let mut head = vec![
-        "#version 450".to_owned(),
-        "layout(location = 0) out vec4 latch_FragColor;".to_owned(),
-        "#define gl_FragColor latch_FragColor".to_owned(),
-    ];
-    if !block.is_empty() {
-        head.push("layout(set = 0, binding = 0) uniform LatchUniforms {".to_owned());
-        head.extend(block);
-        head.push("};".to_owned());
-    }
-    head.extend(defines);
-    for (i, (ty, name)) in samplers.iter().enumerate() {
-        let tex = if ty == "samplerCube" { "textureCube" } else { "texture2D" };
-        head.push(format!("layout(set = 0, binding = {}) uniform {tex} {name}_t;", 1 + 2 * i));
-        head.push(format!("layout(set = 0, binding = {}) uniform sampler {name}_s;", 2 + 2 * i));
-        head.push(format!("#define {name} {ty}({name}_t, {name}_s)"));
-    }
-    let code = format!("{}\n{}", head.join("\n"), texture_calls(&body));
-    let cubes = samplers.iter().map(|(ty, _)| ty == "samplerCube").collect();
-    Vulkan { code, bools, samplers: samplers.into_iter().map(|(_, n)| n).collect(), cubes }
+    Rewritten { body, uniforms }
 }
 
 /// `texture2D(` and `textureCube(` (GLSL ES 1.0's lookups) to `texture(`: in 4.50 `texture2D` is a
@@ -307,6 +447,18 @@ fn texture_calls(s: &str) -> String {
     }
     out.push_str(rest);
     out
+}
+
+/// What naga says of a rewritten shader, if it refuses it.
+#[cfg(test)]
+fn naga_errors(stage: naga::ShaderStage, v: &Vulkan) -> Option<String> {
+    let module = match naga::front::glsl::Frontend::default().parse(&naga::front::glsl::Options::from(stage), &v.code) {
+        Ok(m) => m,
+        Err(e) => return Some(e.emit_to_string(&v.code)),
+    };
+    let mut validator =
+        naga::valid::Validator::new(naga::valid::ValidationFlags::all(), naga::valid::Capabilities::default());
+    validator.validate(&module).err().map(|e| e.emit_to_string(&v.code))
 }
 
 #[cfg(test)]
@@ -377,17 +529,6 @@ mod tests {
         assert_eq!(texture_calls("uniform texture2D t; mytexture2D(x)"), "uniform texture2D t; mytexture2D(x)");
     }
 
-    fn naga_errors(v: &Vulkan) -> Option<String> {
-        let opts = naga::front::glsl::Options::from(naga::ShaderStage::Fragment);
-        let module = match naga::front::glsl::Frontend::default().parse(&opts, &v.code) {
-            Ok(m) => m,
-            Err(e) => return Some(e.emit_to_string(&v.code)),
-        };
-        let mut validator =
-            naga::valid::Validator::new(naga::valid::ValidationFlags::all(), naga::valid::Capabilities::default());
-        validator.validate(&module).err().map(|e| e.emit_to_string(&v.code))
-    }
-
     /// Declarations found as statements: the forms a line-by-line reading broke on, and the ones
     /// that look like declarations and aren't.
     #[test]
@@ -416,7 +557,7 @@ mod tests {
         // The code's lines don't move: `void main` stays on line 12 of the body.
         let body = v.code.split_once("#define h ").unwrap().1.split_once('\n').unwrap().1;
         assert!(body.lines().nth(11).unwrap().starts_with("void main"), "{body}");
-        assert_eq!(naga_errors(&v), None);
+        assert_eq!(naga_errors(naga::ShaderStage::Fragment, &v), None);
     }
 
     /// Every preset stage and node shader, wrapped as the browser wraps it, rewritten, parsed and
@@ -429,21 +570,8 @@ mod tests {
             for (i, stage) in p.stages.iter().enumerate() {
                 n += 1;
                 let v = to_vulkan(&wrap(&stage.code, true, &p.defs));
-                let mut front = naga::front::glsl::Frontend::default();
-                let opts = naga::front::glsl::Options::from(naga::ShaderStage::Fragment);
-                let module = match front.parse(&opts, &v.code) {
-                    Ok(m) => m,
-                    Err(e) => {
-                        failed.push(format!("{} stage {i}: {}", p.id, e.emit_to_string(&v.code)));
-                        continue;
-                    }
-                };
-                let mut validator = naga::valid::Validator::new(
-                    naga::valid::ValidationFlags::all(),
-                    naga::valid::Capabilities::default(),
-                );
-                if let Err(e) = validator.validate(&module) {
-                    failed.push(format!("{} stage {i}: {}", p.id, e.emit_to_string(&v.code)));
+                if let Some(e) = naga_errors(naga::ShaderStage::Fragment, &v) {
+                    failed.push(format!("{} stage {i}: {e}", p.id));
                 }
             }
         }

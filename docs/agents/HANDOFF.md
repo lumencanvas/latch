@@ -35,6 +35,12 @@ and what's open. The dated audits are beside this file; the ones from before Dec
   real time waits instead, so its frames are the same every time, and so do the tests.
   Measured in a release build at 60 fps, the graphics driver's cache cold: the slowest frame was 787 ms with the
   programs already kept, and is 18 ms now (the first frame, which opens the GPU, takes 82).
+- **Shader's vertex code runs natively** (it was an error). `latch-gfx/src/glsl/vertex.rs` gives it what three does (the
+  quad's attributes, the matrices as constants, a varying met by name), and the program is `gpu/program.rs`, out of
+  `gpu.rs`: compile, bind and draw for every shader. Back faces are left out, as the app's are. A fragment shader also has
+  the rest of three's prefix now (`cameraPosition`, `texture2DLodEXT` and the like), and `gl_FrontFacing` is true in it,
+  as in the app. Four new cases in `tests/pixels/chrome.ts` match Chrome to the byte, and the other 87 pictures
+  are as they were. Not there: `#include <…>` of three's own shader chunks, and a matrix as a varying.
 - **Not checked:** a real training run's scan, and how fast a scan of a million splats draws.
 
 ## 2026-12-28 (earlier): cameras and microphones (branch `rust-rework`)

@@ -31,6 +31,8 @@
   They came out brighter in the native player where they overlapped.
 - **The native player doesn't stop for a new material.** The first time an avatar or a glass model appeared, everything
   froze for up to a second. It's prepared in the background now, and kept for the next run.
+- **Shader's own vertex code plays natively.** A flow with any used to show an error in the native player instead of a
+  picture.
 - **Splats shine natively as they do in the app.** A scan's colours that change as you move around it are drawn.
 - **Ambient Occlusion is drawn natively**, and Depth too.
 - **Depth of Field focuses where you set it through an orthographic camera.** It took the distance for a perspective one's.

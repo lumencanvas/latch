@@ -353,8 +353,9 @@ What the slices settle:
   - Motion's VMD, VRMA, FBX and glTF files, and an avatar's own clips: done 2026-12-27 (`avatar/motion_files/`);
   - Render 3D's ambient occlusion and depth: done 2026-12-28 (`ao3d.rs`, `gpu3d/passes.rs`), depth fixed in the app too;
   - still missing in the native 3D: a USD's rectangular lights, lines and points lit by a mesh's material, a material's own
-    env map, gradient maps with smoothing (light maps and stepped gradient maps are drawn since
-    2026-12-27) and custom vertex shaders;
+    env map (only an FBX brings one) and gradient maps with smoothing (only a Function sets one). Light maps and stepped
+    gradient maps are drawn since 2026-12-27;
+  - Shader's own vertex code: done 2026-12-28 (`latch-gfx/src/glsl/vertex.rs`, `gpu/program.rs`);
   - splats' colours that change with the view (spherical harmonics), and blending as WebGL does: done 2026-12-28
     (`gpu3d/splats.rs`; the three.c fork's `t3_renderer_set_encoded_blending`);
   - cameras on Windows and Linux: done 2026-12-28 (`latch-host-media/src/camera/`, FFmpeg films). A real one hasn't been

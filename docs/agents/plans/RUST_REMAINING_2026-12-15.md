@@ -92,8 +92,8 @@ the exact replay is what proves a port (since 2026-12-18).
    1/255, the rest exactly); a saved node older than its definition loads through a native
    `migrate`, checked against the app's over `native/defs/migrations.json`; `hasOwnMain` and the
    declared-uniform test are the app's regular expressions, checked over `native/defs/glsl.json`.
-   Left: a custom vertex shader (no shipped flow has one) fails natively with a clear error, a
-   renderer gap for later; compile errors carry naga's wording. What was planned:
+   A custom vertex shader (no shipped flow has one) is drawn since 2026-12-28. Left: compile errors
+   carry naga's wording. What was planned:
    - the engine applies special outputs (`_controlUpdates`, `_preset_code`): built 2026-12-15,
      each node's write seen from its next run, a subflow copy's write reaching every copy. The
      whole-flow recorder (`tests/unit/vectors/flows.test.ts`) runs the engine without the flows
