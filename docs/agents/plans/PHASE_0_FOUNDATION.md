@@ -724,4 +724,4 @@ Phase 0 is complete when:
 
 ## Next Phase
 
-After completing Phase 0, proceed to [Phase 1: Core Editor](./PHASE_1_CORE_EDITOR.md) (to be created).
+After completing Phase 0, proceed to Phase 1: Core Editor (see [the master plan](./MASTER_PLAN.md)).

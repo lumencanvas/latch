@@ -304,7 +304,8 @@ What the slices settle:
   needs `/remote` on latch.design, so it reaches real phones once this branch ships there.
 - **Repo diet:**
   - the samples (25 MB) and `opencv.js` (10 MB) stay in the repo: his decision, 2026-12-27;
-  - three-0.187.0 fetched by hash;
+  - three-0.187.0 (3.7 MB) stays too: `latch-three/build.rs` reads it, so `cargo build` works offline and with no
+    npm. Fetching it would save little and add a way for a build to fail (2026-12-28);
   - `llms-full.txt` generated: done 2026-12-28 (`scripts/llmReference.ts` serves `docs/LLM_REFERENCE.md` itself);
   - audits older than a month are in `docs/agents/archive/` (2026-12-27).
   - the first download: Monaco, over 1 MB of it, loads when a code editor opens since #55. What's left to
@@ -318,8 +319,9 @@ What the slices settle:
   - split the big Vue files: Local AI Models, the Properties panel, `BaseNode`, `ControlPanelView`,
     `AppSidebar`, `EditorView`, the Bluetooth manager, the flow tabs, and the template, shader, function and
     connection editors are done (2026-12-27). Every dialog is on `DialogFrame` and every menu on `PopupMenu`.
-    The header, the runtime status and the node explorer too. The next biggest are `ControlRenderer` (734),
-    `TrackListEditor` (726) and `AgentAccessMenu` (693). The asset library's samples are their own part;
+    The header, the runtime status and the node explorer too, and `ControlRenderer` (2026-12-28: a widget a
+    file, the number field's drag in `useScrub`). The next biggest are `TrackListEditor` (726) and
+    `AgentAccessMenu` (693). The asset library's samples are their own part;
   - unused files and exports: done 2026-12-27, and `unreached-files.test.ts` keeps the files so.
 - **Custom nodes:** finished on the desktop and in the browser app 2026-12-27 (`docs/guide/custom-nodes.md`).
   In the browser, a person sees the code and what it uses before any of it runs. A linked folder in Chrome and
