@@ -141,7 +141,7 @@ export function installInThreadWorkers(): void {
 
 /**
  * Gaussian Splat's `prepare`: Spark loaded, its worker running here, and its WebAssembly
- * compiled and one worker started (a load of the Galaxy sample, let go of), so no recorded load
+ * compiled and its workers started (loads of the Galaxy sample, let go of), so no recorded load
  * waits on either.
  */
 export async function prepareSpark(): Promise<void> {
@@ -149,8 +149,11 @@ export async function prepareSpark(): Promise<void> {
   const { spark, loadSplat } = await import('@/services/visual/splats')
   const { readFileSync } = await import('node:fs')
   const lib = await spark.load()
-  const mesh = await loadSplat(lib, { bytes: new Uint8Array(readFileSync('public/samples/galaxy.spz')), fileName: 'galaxy.spz' })
-  mesh.dispose()
+  const galaxy = readFileSync('public/samples/galaxy.spz')
+  // As many at once as it has workers for: the page's core asks for a flow's files together, and a
+  // worker first started inside a flow, where blob URLs are the story's, never answers.
+  const meshes = await Promise.all(Array.from({ length: 4 }, () => loadSplat(lib, { bytes: new Uint8Array(galaxy), fileName: 'galaxy.spz' })))
+  for (const mesh of meshes) mesh.dispose()
   await workersIdle()
 }
 
