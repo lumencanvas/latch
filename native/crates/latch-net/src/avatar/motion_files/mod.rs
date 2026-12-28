@@ -1,7 +1,9 @@
 //! Motion files where the host doesn't read them, onto the humanoid by his retarget crate
-//! (`@hackbuild/retarget`'s wasm is built from it). A BVH or a VMD is parsed at once ([`begin`]). A
+//! (`@hackbuild/retarget`'s wasm is built from it). A BVH or a VMD is all there once it's fetched. A
 //! VRMA, GLB, glTF or FBX (an avatar's own file among them) is read as 3D Model reads it, then each
 //! clip is played on its own skeleton ([`sample`]) and measured, so any rig's clips fit any avatar.
+//! Either way the measuring is work for beside the frame ([`Measure`]): a file of many clips would
+//! hold the picture for a good part of a second.
 
 mod sample;
 
@@ -24,9 +26,12 @@ use std::collections::HashMap;
 
 type Motions = Result<Vec<MotionClip>, String>;
 
+/// The motions of a file whose parts are all here, to be made on any thread.
+pub(super) type Measure = Box<dyn FnOnce() -> Motions + Send>;
+
 /// A motion file begun.
 pub(super) enum Begun {
-    Done(Motions),
+    Ready(Measure),
     /// A model's file, being read with 3D Model's loads ([`finish`] once it is).
     Reading(Held, Model),
 }
@@ -143,12 +148,18 @@ pub(super) fn begin(models: &mut Models, bytes: Vec<u8>, name: Option<&str>) -> 
     // (`parse(buffer, '')`: what a file names beside it is looked for beside the page)
     let mut open = |bytes, reader, model| Begun::Reading(models.open(reader, bytes, String::new()), model);
     match motion_format(&bytes, name) {
-        "bvh" => Begun::Done(bvh(&bytes, stem(name))),
-        "vmd" => Begun::Done(vmd(&bytes, stem(name))),
+        "bvh" => {
+            let name = stem(name);
+            Begun::Ready(Box::new(move || bvh(&bytes, name)))
+        }
+        "vmd" => {
+            let name = stem(name);
+            Begun::Ready(Box::new(move || vmd(&bytes, name)))
+        }
         "vrma" => open(bytes, Reader::Gltf, Model::Vrma(stem(name))),
         "fbx" => open(bytes, Reader::Three(ModelFormat::Fbx), Model::Clips),
         "glb" | "gltf" | "vrm" => open(bytes, Reader::Gltf, Model::Clips),
-        _ => Begun::Done(Err("not a motion file (BVH, VMD, VRMA, FBX or GLB)".into())),
+        _ => Begun::Ready(Box::new(|| Err("not a motion file (BVH, VMD, VRMA, FBX or GLB)".into()))),
     }
 }
 
@@ -171,21 +182,24 @@ fn vmd(bytes: &[u8], name: String) -> Motions {
 }
 
 /// `loadMotions` once a model's file is read: it's built where nobody sees it, for its clips.
-pub(super) fn finish(built: Built, model: &Model, net: &mut dyn Net) -> Motions {
+pub(super) fn finish(built: Built, model: Model, net: &mut dyn Net) -> Measure {
     let mut three = Three::default();
     match (built, model) {
-        (Built::Gltf(doc, have, pictures), Model::Vrma(name)) => {
+        (Built::Gltf(doc, have, pictures), Model::Vrma(name)) => Box::new(move || {
             let parts = gltf::build_vrm(&mut three, &doc, &have, &pictures)?;
             let bones = human_bones(doc.json())?;
-            Ok(vec![named(&vrma(&mut three, &parts, &bones)?, name.clone())])
-        }
-        (Built::Gltf(doc, have, pictures), Model::Clips) => {
+            Ok(vec![named(&vrma(&mut three, &parts, &bones)?, name)])
+        }),
+        (Built::Gltf(doc, have, pictures), Model::Clips) => Box::new(move || {
             let root = gltf::build(&mut three, &doc, &have, &pictures)?;
             clips(&mut three, root)
-        }
+        }),
         (Built::Parsed(parsed), _) => {
-            let root = parsed.build_bare(&mut three, net)?;
-            clips(&mut three, root)
+            let parsed = parsed.without_pictures(net);
+            Box::new(move || {
+                let root = parsed.build_bare(&mut three)?;
+                clips(&mut three, root)
+            })
         }
     }
 }
@@ -262,15 +276,14 @@ fn vrma(three: &mut Three, parts: &gltf::Plain, bones: &[(String, Value)]) -> Re
 pub fn read_now(bytes: Vec<u8>, name: Option<&str>, net: &mut dyn Net) -> Option<Motions> {
     let mut models = Models::default();
     match begin(&mut models, bytes, name) {
-        Begun::Done(end) => Some(end),
+        Begun::Ready(measure) => Some(measure()),
         Begun::Reading(held, model) => {
             // Read, then its pictures looked at.
-            (0..4)
-                .find_map(|_| {
-                    models.pump(net);
-                    models.take(&held, Some(net))
-                })
-                .map(|end| end.and_then(|built| finish(built, &model, net)))
+            let end = (0..4).find_map(|_| {
+                models.pump(net);
+                models.take(&held, Some(net))
+            })?;
+            Some(end.and_then(|built| finish(built, model, net)()))
         }
     }
 }

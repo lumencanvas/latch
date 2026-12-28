@@ -19,8 +19,9 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 #[cfg(not(target_arch = "wasm32"))]
 use {
-    super::motion_files::{Begun, Model, begin, finish},
+    super::motion_files::{Begun, Measure, Model, begin, finish},
     crate::model::files::{self as models, Held, Models},
+    std::sync::mpsc::{Receiver, TryRecvError, channel},
 };
 
 const TRIGGER: f64 = 1.0;
@@ -42,7 +43,20 @@ enum FileJob {
     /// A model's file, being read with 3D Model's loads.
     #[cfg(not(target_arch = "wasm32"))]
     Reading(Held, Model),
+    /// Its motions being made, beside the frame.
+    #[cfg(not(target_arch = "wasm32"))]
+    Measuring(Receiver<Result<Vec<MotionClip>, String>>),
     Done(Result<Motions, String>),
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl FileJob {
+    fn measuring(measure: Measure, net: &mut dyn Net) -> FileJob {
+        let (done, going) = channel();
+        // (A run that ended meanwhile isn't listening.)
+        net.aside(Box::new(move || drop(done.send(measure()))));
+        FileJob::Measuring(going)
+    }
 }
 
 /// The module's `cache`: parsed files by where they came from, so a Stop and Play doesn't fetch
@@ -126,25 +140,35 @@ impl MotionFiles {
     /// The files that arrived, read (`loadMotions`): a model's with 3D Model's loads.
     #[cfg(not(target_arch = "wasm32"))]
     fn read(&mut self, ctx: &mut Ctx<'_>) {
-        let (loads, _, _) = ctx.shared_net::<Models>();
+        let (loads, Some(net), _) = ctx.shared_net::<Models>() else { return };
         for job in self.jobs.values_mut() {
             if let FileJob::Arrived(bytes, name) = job {
                 *job = match begin(loads, std::mem::take(bytes), name.as_deref()) {
-                    Begun::Done(end) => FileJob::Done(end.map(Arc::new)),
+                    Begun::Ready(measure) => FileJob::measuring(measure, net),
                     Begun::Reading(held, model) => FileJob::Reading(held, model),
                 };
             }
         }
-        if !self.jobs.values().any(|job| matches!(job, FileJob::Reading(..))) {
-            return;
+        if self.jobs.values().any(|job| matches!(job, FileJob::Reading(..))) {
+            models::pump(ctx);
         }
-        models::pump(ctx);
         let (loads, Some(net), _) = ctx.shared_net::<Models>() else { return };
         for job in self.jobs.values_mut() {
             if let FileJob::Reading(held, model) = job
                 && let Some(end) = loads.take(held, Some(net))
             {
-                *job = FileJob::Done(end.and_then(|built| finish(built, model, net)).map(Arc::new));
+                *job = match end {
+                    Ok(built) => FileJob::measuring(finish(built, std::mem::replace(model, Model::Clips), net), net),
+                    Err(e) => FileJob::Done(Err(e)),
+                };
+            }
+            if let FileJob::Measuring(going) = job {
+                *job = match going.try_recv() {
+                    Ok(end) => FileJob::Done(end.map(Arc::new)),
+                    Err(TryRecvError::Empty) => continue,
+                    // Out of the cache with it, so the next load tries again.
+                    Err(TryRecvError::Disconnected) => FileJob::Done(Err("the file couldn't be read".into())),
+                };
             }
         }
     }

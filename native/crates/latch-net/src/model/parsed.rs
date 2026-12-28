@@ -111,24 +111,35 @@ impl Parsed {
 
     /// The model in the store: its root, and what fills in its textures later.
     pub(crate) fn build(mut self, three: &mut Three, net: &mut dyn Net) -> Result<(u32, Option<Late>), String> {
+        let (root, mut ids) = self.place(three)?;
+        fill(three, &mut ids, &mut self.pictures, net)?;
+        let late = (!self.pictures.is_empty()).then_some(Late { ids, pictures: self.pictures });
+        Ok((root, late))
+    }
+
+    /// The scene in the store, its lights aimed.
+    fn place(&self, three: &mut Three) -> Result<(u32, Ids), String> {
         let mut ids = Ids::default();
         let root = three.load(&self.scene, &mut ids)?;
-        for (light, target) in self.aims {
+        for &(light, target) in &self.aims {
             if let (Some(light), Some(target)) = (ids.item(light), ids.item(target))
                 && let Some(light) = three.get_mut(light)
             {
                 light.set(AIM, handle(target));
             }
         }
-        fill(three, &mut ids, &mut self.pictures, net)?;
-        let late = (!self.pictures.is_empty()).then_some(Late { ids, pictures: self.pictures });
-        Ok((root, late))
+        Ok((root, ids))
+    }
+
+    /// Its pictures not wanted: they're let go of.
+    pub(crate) fn without_pictures(mut self, net: &mut dyn Net) -> Parsed {
+        cancel(std::mem::take(&mut self.pictures), net);
+        self
     }
 
     /// The model in a store nobody sees, without its pictures (Motion wants only its clips).
-    pub(crate) fn build_bare(mut self, three: &mut Three, net: &mut dyn Net) -> Result<u32, String> {
-        cancel(std::mem::take(&mut self.pictures), net);
-        self.build(three, net).map(|(root, _)| root)
+    pub(crate) fn build_bare(self, three: &mut Three) -> Result<u32, String> {
+        self.place(three).map(|(root, _)| root)
     }
 
     /// The model no longer wanted: its pictures with it.
