@@ -56,7 +56,7 @@ macOS arm64 job cancelled with 0 steps had no machine: run it again.
 
 ## 2026-12-28 (latest): the packaged Mac app, no reports to Google, linked folders (branch `rust-rework`)
 
-- **Merry Main Street in a page: 18 fps to 34**, in a production build on his M1 with other builds running. Three things:
+- **Merry Main Street in a page: 18 fps to 34**, in a production build on his M1 with other builds running. Four things:
   - *The wires' moving dashes.* 125 of them, each repainted every frame: 20 fps with them, 37 to 44 without, at 10% zoom.
     At 50% they cost 2 fps. They hold still below `FAR_ZOOM` (0.4, `useCanvasViews.ts`), where a dash is under 3 px. This was
     the biggest part, and the profiler couldn't show it: it's paint, not script. Hiding parts of the page with CSS did.
@@ -65,6 +65,8 @@ macOS arm64 job cancelled with 0 steps had no machine: run it again.
     gives back what the last one saw. Landmarks match the page's own to the last digit. Segmentation stays on the page (a
     mask has to fit its picture), and so does everything where a worker has no WebGL (Safari before 17) or fails.
     With several people, the service keeps its own pace, so Pose asks every frame (`Net::mp_paces_itself`).
+  - *Overlays over a rendered picture* (found measuring the other examples): `drawableOf` read the render back and copied it
+    five times, 6.4 ms at 1280 × 720. `ThreeShaderRenderer.drawable` copies it on the GPU: 0.07 ms, the same pixels.
   - *Comparing the objects lent to code* (`host/three/read.ts`): 12 ms to 3.5 ms for 400 meshes.
   - Two traps on the way: Vite builds workers without the page's plugins, so MediaPipe's reports to Google would have come
     back (`noUsageReports` is in `worker.plugins` of both configs, and a test holds it there); and MediaPipe hands each

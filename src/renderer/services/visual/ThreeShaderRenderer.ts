@@ -886,6 +886,12 @@ export class ThreeShaderRenderer {
     return true
   }
 
+  /** `texture` as a picture `drawImage` takes: copied onto `canvas` on the GPU, or left blank with nothing to show. */
+  drawable(texture: THREE.Texture, canvas: HTMLCanvasElement): HTMLCanvasElement {
+    if (!this.blitToCanvas(texture, canvas)) canvas.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height)
+    return canvas
+  }
+
   /** Draws a texture into this renderer's own canvas at w × h, then into a 2D canvas. No readPixels. */
   private copyViaCanvas(texture: THREE.Texture, ctx: CanvasRenderingContext2D, w: number, h: number): void {
     if (!this.blitMaterial) {

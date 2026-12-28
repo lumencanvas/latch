@@ -58,6 +58,8 @@
   its file read and a glTF's parts built in the background. A big model used to stop the show for 0.3 s.
 - **Big flows play faster in the editor.** Zoomed out, the dashes that move along the wires took up to half the frame
   rate though each was too small to see. They hold still there now, and for anyone whose system asks for less motion.
+- **Text Overlay, Tracking Overlay and Blob Tracker cost next to nothing over a shader or an effect.** Each used to read
+  the whole picture back from the graphics card, 6 ms or more a frame. So did sending such a picture with CLASP Video Send.
 - **Hands, faces, poses, gestures and objects are found beside the picture**, not in its way. Each look used to stop
   the browser's drawing for 10 to 20 ms, every frame. Now what's found comes a frame or two after the camera. The Audio
   Classifier listens there too.

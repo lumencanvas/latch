@@ -500,6 +500,14 @@ export class FakeGfx {
       drawTexture(target, texture)
       return true
     },
+    /** `drawable(texture, canvas)` (an overlay's picture): the canvas at its size, holding the texture as a readback does. */
+    drawable: (texture: THREE.Texture, canvas: HTMLCanvasElement): HTMLCanvasElement => {
+      const { width, height } = texture.image as { width: number; height: number }
+      canvas.width = width
+      canvas.height = height
+      if (isFakeCanvas(canvas)) holdTexture(canvas, texture)
+      return canvas
+    },
     /** A texture of pixels made on the CPU, named by its owner; its `dispose()` logged. */
     createDataTexture: (pixels: Uint8Array, width: number, height: number, name?: string): THREE.Texture => {
       if (!name) throw new Error('fakeGfx: a texture of pixels is named by its owner here')
