@@ -166,6 +166,18 @@ cd native && cargo build --release
 seeded by `--seed` (0 by default), so runs are reproducible. A flow using a node that isn't ported
 is refused unless `--allow-missing`, which runs it with those nodes silent.
 
+### The libraries it loads
+
+MediaPipe, ONNX Runtime, FFmpeg and the emulator's cores are opened as they're needed, from `runtime/`
+(git-ignored). `native/fetch-runtime.sh` fills it for this machine; without one, the nodes that use it say so.
+The ones LATCH builds itself are on its [`runtimes-1` release](https://github.com/lumencanvas/latch/releases/tag/runtimes-1):
+
+1. A change to a build's workflow or script runs it (or run it by hand from Actions), and leaves an artifact.
+2. `native/publish-runtimes.sh runtimes-2 <out dir> <run id>...` packs the artifacts and prints their hashes.
+   Give it a run for every library, not only the new one.
+3. Look through the out dir, then run the same line with `PUBLISH=1`. That makes the release, and it's public.
+4. Put the new tag and hashes in `fetch-runtime.sh`.
+
 ### On the real network
 
 `--realtime` runs frames on the wall clock, on the real network: OSC dials its WebSocket bridge
@@ -534,7 +546,18 @@ Mac, where it's signed. The app's **Export App…** runs this ([docs/EXPORT_APP.
 | `latch-audio` | bellows' kernel, natively: bellowsjs 1.0.0's C++ (`third_party/bellowsjs`), built as its WebAssembly module is (double, musl's libm through `include/math.h`), driven by the glue's messages ([`Kernel`]). Plugin engines are foreign channels as the glue makes them: bellows-voice's `vocal` is bellows' `VoicePool` (`src/vocal.rs`) over its C++ `VocalVoice` (`cpp/vocal.cpp`), on the module's callbacks. `_audio/*` (tests/unit/vectors/audioKernel.test.ts, the app's worklet script and the voice's plugin script run in-process) is replayed bit for bit, except the `vocal-*` scores: the app's voice computes on V8's `Math`, this one on musl's, so they are held to 1e-3 RMS and 1e-2 of the peak (`tests/kernel.rs` prints both) |
 | `latch-voice` | bellows-voice 0.9.0's text layer (`third_party/bellows-voice`): text, lyrics and beat patterns to syllables in 31 accents (the English reader with CMUdict, IPA between slashes, numbers as words, allophones), sung and spoken timing, and the kernel events that sing a plan on the vocal engine. JavaScript's regular expressions through `regress`, NFC/NFD through ICU4X. `gen/data.mjs` writes `src/data.rs` (accents, voices, the engine's phonemes and params) from the package. `_voice/*.json` (tests/unit/vectors/voice.test.ts) is the package's own results over a corpus; `tests/vectors.rs` replays them |
 | `latch-nodes` | Every native node, gathered for a host; its tests are the replay (nodes, flows, the semantics table, the math survey) and the registry checks |
-| `latch-cli` | The `latch` binary: `check` and `run` |
+| `latch-physics` | Physics World and Physics Body on Rapier, built as the app's rapier.js builds it, so the numbers match bit for bit |
+| `latch-three` | three.c (three.js r187's API in C, from our fork, a submodule) on `latch-gfx`'s wgpu device, with LATCH's own shaders for it in `extensions/`. `latch-gfx`'s `gpu3d` draws the store's 3D objects with it |
+| `latch-host-ai` | The app's ONNX models on ONNX Runtime, a thread a model |
+| `latch-host-mediapipe` | MediaPipe's tasks through its C API |
+| `latch-host-media` | FFmpeg's command line, for the FFmpeg nodes, recording and video files |
+| `latch-host-retro` | The Emulator: a libretro frontend, each game in a helper process |
+| `latch-host-live2d` | Live2D's models on Mocari (`third_party/mocari`), an open runtime |
+| `latch-cache` | Where a fetched model is kept, and where the libraries above are found |
+| `latch-custom` | Custom nodes from a folder, in JavaScript, TypeScript or WebAssembly |
+| `latch-node-sdk` | What a custom node written in Rust is built on |
+| `latch-wasm` | The core for the browser app; the page's half is `src/renderer/engine/hybrid/` |
+| `latch-cli` | The `latch` binary: `check`, `run`, `play` and `export` |
 
 `flows/` holds hand-written flows that exercise the engine's rules (wire order, coercion, blank
 controls, loops, a node that throws, a wire to a missing node) and subflow expansion:

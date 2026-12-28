@@ -282,7 +282,7 @@ serves all three uses, so there is one format to keep and one way to test it.
 | 4. `latch` in the app | A build per OS in the app's Resources, with the runtimes it opens (ONNX Runtime, MediaPipe, FFmpeg, the emulator's cores) | Built for a Mac with Apple Silicon (207 MB) and checked in a packaged app; `player.yml` builds the others |
 | 5. **Kiosk on `latch`** | The kiosk's own screen, exit chord and watchdog, over slice 2's beat | Built 2026-12-27: a setting, off by default; checked in a packaged app |
 | 6. **Export standalone** | A copy of `latch` with the show beside it, per OS; only what the flow uses | Built 2026-12-27: `latch export`, and **Export App…** on a flow's tab for the system it runs on. Other systems from the app wait for releases that carry their players |
-| 7. Release | Signing with the camera, microphone and location strings; permanent homes for the MediaPipe, FFmpeg and emulator builds before the CI artifacts expire (2027-03-21) | The strings are in. The page's own runtimes and models are in the app (`scripts/pinnedFiles.ts`). A release checks that the player's libraries are signed as ours and load (`latch check`). `player.yml` builds all four platforms since 2026-12-27. Left: the homes, which are a public release and his to approve |
+| 7. Release | Signing with the camera, microphone and location strings; permanent homes for the MediaPipe, FFmpeg and emulator builds | The strings are in. The page's own runtimes and models are in the app (`scripts/pinnedFiles.ts`). A release checks that the player's libraries are signed as ours and load (`latch check`). `player.yml` builds all four platforms since 2026-12-27. The builds are on the `runtimes-1` release since 2026-12-27, which he approved (`native/publish-runtimes.sh`) |
 
 What the slices settle:
 
@@ -303,7 +303,7 @@ What the slices settle:
   listen to, so each phone has its own encrypted channel and the relay knows nothing of the flow. It
   needs `/remote` on latch.design, so it reaches real phones once this branch ships there.
 - **Repo diet:**
-  - samples and opencv.js fetched on first use;
+  - the samples (25 MB) and `opencv.js` (10 MB) stay in the repo: his decision, 2026-12-27;
   - three-0.187.0 fetched by hash;
   - `llms-full.txt` generated;
   - audits older than a month are in `docs/agents/archive/` (2026-12-27).
@@ -343,8 +343,8 @@ What the slices settle:
     them (`finishes`, `glass`, `gltfLights` in `pixels3d.rs`), and WebP textures. Still refused whole:
     `EXT_mesh_gpu_instancing` and AVIF textures. Loaded but not drawn, and said so: those extensions' own maps (all but
     the clear coat's normal map) and dispersion, which three.c has no fields for;
-  - still missing in the native 3D: ambient occlusion, light, env, specular, gradient and the physical materials' maps, splats' spherical harmonics,
-    Render 3D's depth texture, custom vertex shaders, model formats other than glTF, and motions in VMD, FBX and glTF;
+  - still missing in the native 3D: ambient occlusion, light, env, specular, gradient and the physical materials' maps,
+    splats' spherical harmonics, Render 3D's depth texture, custom vertex shaders, model formats other than glTF, and motions in VMD, FBX and glTF;
   - Windows/Linux location and camera;
   - FFmpeg for Intel Macs;
   - the hardware checks.

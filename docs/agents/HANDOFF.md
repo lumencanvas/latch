@@ -15,6 +15,13 @@ and what's open. The dated audits are beside this file; the ones from before Dec
   never shows; `gpu3d/scene.rs` (`aim`) gives three.c the object itself.
 - **`threeDescribe.ts` writes every physical field and map now**, so all nodes' recordings with a
   `MeshPhysicalMaterial` changed: an old `native/vectors/` fails until it's recorded again.
+- **The libraries CI builds have a permanent home**, the `runtimes-1` release (he approved it): MediaPipe, FFmpeg for
+  Apple Silicon and the emulator's cores. `fetch-runtime.sh` takes them from there with `curl`, each archive pinned
+  by one hash, and no longer needs `gh`. `publish-runtimes.sh` makes the next one. It's a prerelease and its tag
+  isn't a version, so the app's updates, "latest" and the release notes pass over it (each checked). The comments
+  in `ffmpeg.yml`, `cores.yml`, `libmediapipe.yml` and the build scripts still say "artifact": editing one of those
+  files starts its build, which takes hours, so they wait for a real change.
+- **The samples (25 MB) and `opencv.js` (10 MB) stay in the repo.** His decision.
 - **Models packed with meshopt** open in the app and natively (`model/gltf/meshopt.rs`, `visual/gltf.ts`).
 - **`gpu3d/` is a file a concern:** `materials`, `geometry`, `textures`, `scene`, `points`, `quads`, `mtoon`, `values`.
 - **Open:** the extensions' own maps aren't drawn (three.c has no fields for them; the player says so once),

@@ -42,7 +42,6 @@ jobs:
     uses: ./.github/workflows/player.yml
     permissions:
       contents: read
-      actions: read
 
   build-electron:
     name: Build Electron (${{ matrix.name }})

@@ -16,8 +16,6 @@ on:
 
 permissions:
   contents: read
-  # native/fetch-runtime.sh takes the libraries built here from their runs' artifacts.
-  actions: read
 
 jobs:
   build:
@@ -65,8 +63,6 @@ jobs:
 
       - name: Build and gather
         run: native/stage-player.sh
-        env:
-          GH_TOKEN: ${{ github.token }}
 
       # It starts, and plays a flow with no window or device.
       - name: Try it
