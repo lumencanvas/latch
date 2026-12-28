@@ -1,5 +1,6 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { connectionsOf } from '@/composables/usePersistence'
+import { deviceNames } from '@/services/deviceNames'
 import { useFlowsStore } from '@/stores/flows'
 import { useRuntimeStore } from '@/stores/runtime'
 import { useUIStore } from '@/stores/ui'
@@ -16,7 +17,7 @@ export async function playRequestFor(flowId: string): Promise<Request | null> {
   return {
     flowId,
     name: flow.name,
-    flow: flows.exportFlow(flowId),
+    flow: flows.exportFlow(flowId, { deviceNames: await deviceNames() }),
     connections: JSON.stringify(await connectionsOf(flowId)),
   }
 }

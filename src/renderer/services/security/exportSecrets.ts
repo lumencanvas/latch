@@ -8,6 +8,7 @@
 import { useFlowsStore, type ExportOptions } from '@/stores/flows'
 import { useUIStore } from '@/stores/ui'
 import { leaveOutConnectionSecrets, listConnectionSecrets, type ConnectionTypeOf } from '@/services/connections/exportSecrets'
+import { deviceNames } from '@/services/deviceNames'
 import type { BaseConnectionConfig } from '@/services/connections/types'
 import type { DocSecret } from '@/utils/secretControls'
 
@@ -71,7 +72,7 @@ export async function flowForApp(
   const used = connections.filter((c) => text.includes(JSON.stringify(c.id)))
   const c = await choose(flowId, 'export', listConnectionSecrets(used, typeOf, flows.getFlowById(flowId)?.name ?? ''))
   return c && {
-    flow: flows.exportFlow(flowId, { secrets: c.secrets }),
+    flow: flows.exportFlow(flowId, { secrets: c.secrets, deviceNames: await deviceNames() }),
     connections: leaveOutConnectionSecrets(used, typeOf, c.keep),
   }
 }
