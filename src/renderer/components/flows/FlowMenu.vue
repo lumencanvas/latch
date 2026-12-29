@@ -4,7 +4,7 @@
  * first. Renaming is the caller's: each shows the name in its own way.
  */
 import { computed, ref } from 'vue'
-import { whyNoApp, type NoApp } from '@/composables/useExportApp'
+import { offerApp, type AppOffer } from '@/composables/useExportApp'
 import { useFlowLibrary } from '@/composables/useFlowLibrary'
 import { copyPlayerLink, exportPlayerFile } from '@/services/player/share'
 import { useFlowsStore } from '@/stores/flows'
@@ -24,7 +24,7 @@ const emit = defineEmits<{ close: []; rename: [id: string] }>()
 const flows = useFlowsStore()
 const lib = useFlowLibrary()
 const deleting = ref<{ id: string; name: string } | null>(null)
-const exportingApp = ref<{ id: string; name: string; blocked: NoApp | null } | null>(null)
+const exportingApp = ref<({ id: string; name: string } & AppOffer) | null>(null)
 
 const groups = computed<MenuItem[][]>(() => {
   const flow = props.flowId ? flows.getFlowById(props.flowId) : undefined
@@ -39,7 +39,7 @@ const groups = computed<MenuItem[][]>(() => {
     flow.isSubflow ? [] : [
       { label: 'Copy player link', title: 'A link that plays this flow without the editor (passwords and keys left out)', run: () => copyPlayerLink(id) },
       { label: 'Export player file…', title: 'A small web page that plays this flow at latch.design (passwords and keys left out)', run: () => exportPlayerFile(id) },
-      { label: 'Export App…', title: 'A program that plays this flow by itself, with nothing else installed', run: async () => { exportingApp.value = { id, name, blocked: await whyNoApp(id) } } },
+      { label: 'Export App…', title: 'A program that plays this flow by itself, with nothing else installed', run: async () => { exportingApp.value = { id, name, ...await offerApp(id) } } },
     ],
   ]
   if (props.sharing) return share

@@ -106,6 +106,16 @@ jobs:
         shell: bash
         run: tar -xzf player.tar.gz -C native && rm player.tar.gz
 
+      # An app made of it as the web app makes one, run here.
+      - name: Try a browser's Export App
+        shell: bash
+        env:
+          LATCH_PLAYER_PARTS: player-parts
+        run: |
+          node scripts/pack-player.mjs player-parts ${{ matrix.name }}=native/player
+          npx vitest run tests/unit/services/exportApp
+          rm -rf player-parts
+
       # Import the Developer ID Application certificate into a temporary keychain so
       # electron-osx-sign can sign the app. Without this the app is unsigned
       # (TeamIdentifier=not set) and @electron/notarize's pre-check fails.
@@ -228,6 +238,22 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           path: artifacts
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      # What the web app makes an app of (netlify/edge-functions/player.ts hands it on).
+      - name: Pack the player for the web app
+        run: |
+          npm ci --ignore-scripts
+          players=()
+          for system in mac-arm64 mac-x64 win linux; do
+            tar -xzf "artifacts/player-$system/player.tar.gz" -C "artifacts/player-$system"
+            players+=("$system=artifacts/player-$system/player")
+          done
+          node scripts/pack-player.mjs release "${players[@]}"
 
       - name: Display artifacts
         run: ls -R artifacts

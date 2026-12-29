@@ -1,0 +1,40 @@
+{
+  "nodes": {
+    "audio-to-midi": ["onnxruntime"],
+    "clone-voice": ["zonos3", "ffmpeg"],
+    "depth-estimation": ["onnxruntime"],
+    "emulator": ["retro"],
+    "feature-extraction": ["onnxruntime"],
+    "image-captioning": ["onnxruntime"],
+    "image-classification": ["onnxruntime"],
+    "object-detection": ["onnxruntime"],
+    "object-detection-live": ["onnxruntime"],
+    "object-detection-yolo": ["onnxruntime"],
+    "record-audio": ["ffmpeg"],
+    "record-video": ["ffmpeg"],
+    "segment-anything": ["onnxruntime"],
+    "segment-everything": ["onnxruntime"],
+    "sentiment-analysis": ["onnxruntime"],
+    "speech-recognition": ["onnxruntime"],
+    "stem-split": ["onnxruntime"],
+    "text-generation": ["onnxruntime"],
+    "text-to-image": ["onnxruntime"],
+    "text-transformation": ["onnxruntime"],
+    "video-player": ["ffmpeg"],
+    "vla": ["onnxruntime"]
+  },
+  "families": {
+    "ffmpeg-": ["ffmpeg"],
+    "mediapipe-": ["libmediapipe"]
+  },
+  "engines": {
+    "text-to-speech": {
+      "kokoro": ["onnxruntime"],
+      "zonos": ["zonos3"]
+    }
+  },
+  "offMac": {
+    "webcam": ["ffmpeg"],
+    "webcam-snapshot": ["ffmpeg"]
+  }
+}

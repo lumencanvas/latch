@@ -11,8 +11,7 @@ flow's tab, and its menu under **Flows** in the sidebar.
 | leave it running somewhere | **[Export App…](../EXPORT_APP.md)** | nothing else |
 | run an installation from LATCH | **[Kiosk mode](../KIOSK.md)** | the desktop app |
 
-The player items are there when a flow can be played, and Export App in the desktop app when the flow
-has a Main Output.
+Export App needs a **Main Output** in the flow: that's what the app shows.
 
 ## Links
 
