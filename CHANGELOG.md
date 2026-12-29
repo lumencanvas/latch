@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Hand Tracking, Gestures and Face Mesh draw what they find again.** Their skeletons and points had gone missing
+  from the nodes' own previews, though the values they send were right.
+
 ## 1.21.1: Export App in the browser
 
 - **Export App works in the browser.** Make a flow an app for a Mac, Windows or Linux, whichever you're on. It
