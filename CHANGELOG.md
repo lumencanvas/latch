@@ -6,6 +6,8 @@
   output lists everyone in view, each with a number that stays theirs while they move around;
   **Count** says how many there are. The other outputs follow one person, as before, and flows
   that leave Max People at 1 work as they did.
+- **The Shader and Function editors ask before they close with changes.** The shader editor threw them away on
+  Escape, Cancel or a click outside, and Cancel in the function editor's question lost them too.
 - **Four new example flows for a camera and a projector:** Merry Main Street (everyone becomes a
   gingerbread man on a snowy street that plays bells), Cookie Clash (a two-player game), Bubble
   Garden and Snow Angels.

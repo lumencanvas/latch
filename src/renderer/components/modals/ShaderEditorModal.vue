@@ -15,6 +15,7 @@ import {
   type UniformDefinition,
 } from '@/services/visual/ShaderPresets'
 import MonacoEditor from '@/components/editors/lazyMonacoEditor'
+import UnsavedCode from './UnsavedCode.vue'
 import { useDialogA11y } from '@/composables/useDialogA11y'
 import { useFlowHistory } from '@/composables/useFlowHistory'
 
@@ -36,6 +37,8 @@ const originalCode = ref('')
 const isPlaying = ref(true)
 const error = ref<string | null>(null)
 const showHelp = ref(false)
+/** Whether to save is being asked, since it's closing with changes. */
+const asking = ref(false)
 const detectedUniforms = ref<UniformDefinition[]>([])
 
 // Preview canvas
@@ -211,7 +214,23 @@ function save() {
   close()
 }
 
+/** Closes it; with changes it asks first, and asked again (Escape, a click outside) goes on editing. */
 function close() {
+  if (asking.value) asking.value = false
+  else if (hasChanges.value && editingNode.value) {
+    compileShader() // the code as it is now, not as it was 300 ms ago
+    asking.value = true
+  } else uiStore.closeShaderEditor()
+}
+
+function saveAsked() {
+  asking.value = false
+  save()
+}
+
+function discard() {
+  asking.value = false
+  code.value = originalCode.value
   uiStore.closeShaderEditor()
 }
 
@@ -463,6 +482,14 @@ function getUniformTypeLabel(type: string): string {
               Save & Close
             </button>
           </div>
+
+          <UnsavedCode
+            v-if="asking"
+            :error="error"
+            @save="saveAsked"
+            @discard="discard"
+            @stay="asking = false"
+          />
         </div>
       </div>
     </Transition>
@@ -482,6 +509,7 @@ function getUniformTypeLabel(type: string): string {
 }
 
 .shader-editor-modal {
+  position: relative;
   width: 100%;
   max-width: 1200px;
   max-height: 90vh;

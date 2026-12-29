@@ -5,6 +5,7 @@ import { useUIStore } from '@/stores/ui'
 import { useFlowsStore } from '@/stores/flows'
 import { useNodesStore } from '@/stores/nodes'
 import MonacoEditor from '@/components/editors/lazyMonacoEditor'
+import UnsavedCode from './UnsavedCode.vue'
 import { useDialogA11y } from '@/composables/useDialogA11y'
 import { useFlowHistory } from '@/composables/useFlowHistory'
 
@@ -24,6 +25,8 @@ const { onKeydown } = useDialogA11y({
 const code = ref('')
 const originalCode = ref('')
 const showHelp = ref(false)
+/** Whether to save is being asked, since it's closing with changes. */
+const asking = ref(false)
 
 // Get the node being edited
 const editingNode = computed(() => {
@@ -75,12 +78,22 @@ function resetCode() {
   code.value = originalCode.value
 }
 
+/** Closes it; with changes it asks first, and asked again (Escape) goes on editing. */
 function close() {
-  if (hasChanges.value) {
-    if (confirm('You have unsaved changes. Save before closing?')) {
-      saveCode()
-    }
-  }
+  if (asking.value) asking.value = false
+  else if (hasChanges.value && editingNode.value) asking.value = true
+  else uiStore.closeCodeEditor()
+}
+
+function saveAsked() {
+  asking.value = false
+  saveCode()
+  close()
+}
+
+function discard() {
+  asking.value = false
+  resetCode()
   uiStore.closeCodeEditor()
 }
 
@@ -88,6 +101,7 @@ function close() {
 function handleKeydown(e: KeyboardEvent) {
   if ((e.ctrlKey || e.metaKey) && e.key === 's') {
     e.preventDefault()
+    asking.value = false
     saveCode()
     return
   }
@@ -218,6 +232,13 @@ return newSmooth;</pre>
             />
           </div>
         </div>
+
+        <UnsavedCode
+          v-if="asking"
+          @save="saveAsked"
+          @discard="discard"
+          @stay="asking = false"
+        />
       </div>
     </div>
   </Teleport>
@@ -238,6 +259,7 @@ return newSmooth;</pre>
 }
 
 .modal-container {
+  position: relative;
   width: 90vw;
   max-width: 1200px;
   height: 85vh;
