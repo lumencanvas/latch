@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /** An Oscilloscope's tile: its number's recent history, or its audio's waveform, drawn each frame while the flow runs. */
-import { onMounted, onUnmounted, ref, watch } from 'vue'
+import { ref } from 'vue'
 import type { PanelTileProps } from '@/components/controlPanel/panelTile'
+import { useRunningFrames } from '@/composables/useRunningFrames'
 import { useRuntimeStore } from '@/stores/runtime'
 
 const props = defineProps<PanelTileProps>()
@@ -10,7 +11,6 @@ const runtime = useRuntimeStore()
 const MAX_SCOPE_SAMPLES = 128
 const canvas = ref<HTMLCanvasElement | null>(null)
 const history: number[] = []
-let frame: number | null = null
 
 function draw() {
   const el = canvas.value
@@ -119,22 +119,7 @@ function draw() {
   }
 }
 
-function loop() {
-  draw()
-  frame = runtime.isRunning ? requestAnimationFrame(loop) : null
-}
-
-function stop() {
-  if (frame !== null) cancelAnimationFrame(frame)
-  frame = null
-}
-
-watch(() => runtime.isRunning, (running) => {
-  if (!running) stop()
-  else frame ??= requestAnimationFrame(loop)
-})
-onMounted(() => { if (runtime.isRunning) frame ??= requestAnimationFrame(loop) })
-onUnmounted(stop)
+useRunningFrames(draw)
 </script>
 
 <template>

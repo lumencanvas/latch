@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
+import { ref, computed } from 'vue'
 import { type NodeProps } from '@vue-flow/core'
 import { Vibrate, BatteryMedium, Play } from '@lucide/vue'
+import { useRunningFrames } from '@/composables/useRunningFrames'
 import { useRuntimeStore } from '@/stores/runtime'
 import { runNodeAction } from '@/engine/nodeActions'
 import PairDeviceButton from '../PairDeviceButton.vue'
@@ -21,40 +22,18 @@ const errorText = computed(() => (metrics()?.error as string | null) ?? null)
 const battery = computed(() => (metrics()?._battery as number | null | undefined) ?? null)
 const bound = computed(() => !!(props.data as Record<string, unknown> | undefined)?.deviceId)
 
-// Live motor levels (0..1), refreshed by a rAF loop off the executor's `_motors` output.
+// Live motor levels (0..1), read each frame off the executor's `_motors` output.
 const bars = ref<number[]>([0, 0, 0, 0])
-let raf: number | null = null
-function loop() {
+function readMotors() {
   const motors = (metrics()?._motors as number[] | undefined) ?? [0, 0, 0, 0]
   bars.value = [0, 1, 2, 3].map((i) => Math.max(0, Math.min(1, motors[i] ?? 0)))
-  raf = requestAnimationFrame(loop)
-}
-function start() {
-  if (raf === null) loop()
-}
-function stop() {
-  if (raf !== null) {
-    cancelAnimationFrame(raf)
-    raf = null
-  }
-  bars.value = [0, 0, 0, 0]
 }
 
 function test() {
   void runNodeAction('neosensory-buzz', 'test', props.id)
 }
 
-onMounted(() => {
-  if (runtimeStore.isRunning) start()
-})
-onUnmounted(stop)
-watch(
-  () => runtimeStore.isRunning,
-  (r) => {
-    if (r) start()
-    else stop()
-  }
-)
+useRunningFrames(readMotors, { stopped: () => { bars.value = [0, 0, 0, 0] } })
 </script>
 
 <template>

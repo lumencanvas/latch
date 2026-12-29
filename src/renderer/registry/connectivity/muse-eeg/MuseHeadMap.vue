@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { type NodeProps } from '@vue-flow/core'
 import { nodeTitle } from '@/components/nodes/nodeFace'
 import NodeTitle from '@/components/nodes/NodeTitle.vue'
 import NodePorts from '@/components/nodes/NodePorts.vue'
 import { Brain } from '@lucide/vue'
+import { useRunningFrames } from '@/composables/useRunningFrames'
 import { useRuntimeStore } from '@/stores/runtime'
 import type { MuseSnapshot } from '@/services/ble/muse/museSignal'
 import { MUSE_CHANNELS, type MuseChannel } from '@/services/ble/muse/museSignal'
@@ -19,7 +20,6 @@ const runtimeStore = useRuntimeStore()
 
 const canvas = ref<HTMLCanvasElement | null>(null)
 let cctx: CanvasRenderingContext2D | null = null
-let raf: number | null = null
 
 const W = 220
 const H = 180
@@ -164,25 +164,11 @@ function draw() {
   })
 }
 
-function loop() {
-  draw()
-  raf = requestAnimationFrame(loop)
-}
-function start() { if (raf === null) loop() }
-function stop() { if (raf !== null) { cancelAnimationFrame(raf); raf = null } }
-
 onMounted(() => {
   cctx = canvas.value?.getContext('2d') ?? null
-  draw() // paint an idle head immediately
-  if (runtimeStore.isRunning) start()
 })
-onUnmounted(stop)
-// Only animate while the graph runs (the visual is static when stopped); paint the
-// final/idle frame once on the transition.
-watch(() => runtimeStore.isRunning, (running) => {
-  if (running) start()
-  else { stop(); draw() }
-})
+// The head is still while nothing plays: drawn once at first, and once as the flow stops.
+useRunningFrames(draw, { idle: draw, stopped: draw })
 </script>
 
 <template>

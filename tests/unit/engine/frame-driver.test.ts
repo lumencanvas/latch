@@ -56,6 +56,27 @@ describe('frame driver', () => {
     setHidden(false)
   })
 
+  it('goes on after a frame whose own hook fails, and says so once', async () => {
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const booked: Array<(t: number) => void> = []
+    vi.stubGlobal('requestAnimationFrame', (f: (t: number) => void) => booked.push(f))
+    let bad = true
+    engine.registerLifecycles([{ label: 'flush', gc: () => {}, disposeAll: () => {}, beginFrame: () => { if (bad) throw new Error('port gone') } }])
+    engine.start()
+    let now = 0
+    const next = async () => { booked.shift()?.((now += 17)); await flush() }
+    await next()
+    await next()
+    expect([frames, booked.length, said.mock.calls.length]).toEqual([0, 1, 1])
+    bad = false
+    await next()
+    expect([frames, booked.length]).toEqual([1, 1])
+    bad = true
+    await next()
+    expect(said).toHaveBeenCalledTimes(2)
+    said.mockRestore()
+  })
+
   it('still pauses when hidden with nothing holding it awake', () => {
     engine.start()
     hide(true)

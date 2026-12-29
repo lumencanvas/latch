@@ -38,7 +38,8 @@ They run beside the Rust ones, in one flow, wired to each other. That's how
 Every built-in has its TypeScript executor too, in a
 [package of its own](../../packages/engine-ts/README.md) that LATCH downloads only when something needs
 it: if the core can't load, or if you choose TypeScript under **Runs in** in the Properties panel. Add
-`?engine=ts` to the address to run everything that way.
+`?engine=ts` to the address to run everything that way. LATCH remembers it; `?engine=rust` goes back. The bar
+along the bottom says which one is running.
 
 ## How the two stay the same
 

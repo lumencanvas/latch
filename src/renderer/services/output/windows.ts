@@ -181,9 +181,10 @@ function setUp(id: string, entry: OutputWindow, canvas: HTMLCanvasElement, o: Op
   })
   const frame = () => {
     if (win.closed) return closeEntry(id)
+    // Booked before drawing: a frame that fails is an error in the console, not the end of the show.
+    entry.raf = win.requestAnimationFrame(frame)
     draw(id, entry)
     tick?.()
-    entry.raf = win.requestAnimationFrame(frame)
   }
   entry.raf = win.requestAnimationFrame(frame)
 

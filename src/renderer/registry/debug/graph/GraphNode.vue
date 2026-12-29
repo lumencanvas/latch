@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, ref, onMounted, onUnmounted, watch } from 'vue'
+import { computed, ref, onMounted } from 'vue'
 import type { NodeProps } from '@vue-flow/core'
 import { LineChart, Plus, Minus } from '@lucide/vue'
 import { categoryMeta } from '@/stores/nodes'
+import { useRunningFrames } from '@/composables/useRunningFrames'
 import { useRuntimeStore } from '@/stores/runtime'
 import { useFlowsStore } from '@/stores/flows'
 import { nodeTitle } from '@/components/nodes/nodeFace'
@@ -36,9 +37,6 @@ const autoScale = computed(() => (props.data?.autoScale as boolean) ?? true)
 // Point history for each input (for trail effect)
 const pointHistories = ref<Map<number, { x: number; y: number }[]>>(new Map())
 const maxHistory = 50
-
-// Animation frame
-let animationFrame: number | null = null
 
 function updateControl(key: string, value: unknown) {
   flowsStore.updateNodeData(props.id, { [key]: value })
@@ -228,54 +226,22 @@ function updateDisplay() {
   c.font = '9px monospace'
   c.fillText(`X: ${minX.toFixed(1)}..${maxX.toFixed(1)}`, 4, 10)
   c.fillText(`Y: ${minY.toFixed(1)}..${maxY.toFixed(1)}`, 4, 22)
-
-  animationFrame = requestAnimationFrame(updateDisplay)
 }
 
-function startLoop() {
-  if (animationFrame === null) {
-    updateDisplay()
-  }
+/** What shows until the flow first plays. */
+function drawIdle() {
+  if (!canvas.value || !ctx.value) return
+  ctx.value.fillStyle = '#0f0f0f'
+  ctx.value.fillRect(0, 0, canvas.value.width, canvas.value.height)
+  ctx.value.fillStyle = '#333'
+  ctx.value.font = '10px monospace'
+  ctx.value.fillText('NO DATA', 70, 60)
 }
-
-function stopLoop() {
-  if (animationFrame !== null) {
-    cancelAnimationFrame(animationFrame)
-    animationFrame = null
-  }
-}
-
-// Watch for running state
-watch(() => runtimeStore.isRunning, (running) => {
-  if (running) {
-    startLoop()
-  } else {
-    stopLoop()
-  }
-}, { immediate: true })
 
 onMounted(() => {
-  if (canvas.value) {
-    ctx.value = canvas.value.getContext('2d')
-    if (runtimeStore.isRunning) {
-      startLoop()
-    } else {
-      // Draw empty state
-      if (ctx.value) {
-        ctx.value.fillStyle = '#0f0f0f'
-        ctx.value.fillRect(0, 0, canvas.value.width, canvas.value.height)
-        ctx.value.fillStyle = '#333'
-        ctx.value.font = '10px monospace'
-        ctx.value.fillText('NO DATA', 70, 60)
-      }
-    }
-  }
+  ctx.value = canvas.value?.getContext('2d') ?? null
 })
-
-onUnmounted(() => {
-  stopLoop()
-})
-
+useRunningFrames(updateDisplay, { idle: drawIdle })
 </script>
 
 <template>

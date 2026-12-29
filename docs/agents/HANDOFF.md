@@ -86,9 +86,16 @@ macOS arm64 job cancelled with 0 steps had no machine: run it again.
   `getNodeTexture` read the TypeScript engine's own map. Every agent tool was then run in Chrome on a playing flow (edits,
   undo, subflows, files, import), and works. Nothing had tried them on the core before. VR's button asks the browser inside
   the click, too.
-- **All 111 examples ran again in the page** on the smaller core: no node in error, no fall back to TypeScript, nothing in
-  the console. A speed measured on a build with Vue's development half in it reads half as fast: build with
+- **All 111 examples ran again in the page** on the smaller core: nothing threw, no fall back to TypeScript, nothing in the
+  console, and the only badges are for what the test takes away (downloads, devices, MIDI). A node's badge is in
+  `runtime.nodeMetrics`; `runtime.errors` has only what was thrown. `?engine=` is remembered, so check the status bar for
+  which engine a page runs. A speed measured on a build with Vue's development half in it reads half as fast: build with
   `NODE_ENV=production` when a script calls Vite itself.
+- **The two engines say the same on every badge** in all 111 examples (`?engine=rust` and `?engine=ts`, one after the other).
+- **A frame that fails is no longer the last one.** One stray `drawImage` error in that run (an empty canvas; it never came
+  back, so what emptied it isn't known) showed that twelve components, the output windows and the engine's own loop booked
+  their next frame after drawing. One throw froze a preview, a projection or the whole flow, which still said it ran.
+  They book first now: `useRunningFrames` for components, and `FrameDriver` says a failing frame's error once.
 - **CI on the smaller core:** Browser Core and both Native Replays pass. The Windows player's exported app has the icon in it.
 - **Selecting with the mouse** (Shift and drag, Command or Control and click) is in Help and the guide now.
 - **The packaged Mac app, checked again** with the network blocked: Cookie Clash, Merry Main Street and Inventory of a Room

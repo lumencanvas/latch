@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, ref, onMounted, onUnmounted, watch } from 'vue'
+import { computed, ref, onMounted } from 'vue'
 import NodePorts from '@/components/nodes/NodePorts.vue'
 import { nodeTitle, portsMinHeight } from '@/components/nodes/nodeFace'
 import NodeTitle from '@/components/nodes/NodeTitle.vue'
 import type { NodeProps } from '@vue-flow/core'
 import { Layers } from '@lucide/vue'
 import { categoryMeta } from '@/stores/nodes'
+import { useRunningFrames } from '@/composables/useRunningFrames'
 import { useRuntimeStore } from '@/stores/runtime'
 import { useFlowsStore } from '@/stores/flows'
 import { getExecutionEngine } from '@/services/engine'
@@ -32,9 +33,6 @@ const showOverlay = computed(() => (props.data?.showOverlay as boolean) ?? true)
 const overlayMode = computed(() => (props.data?.overlayMode as string) ?? 'mask')
 const overlayColor = computed(() => (props.data?.overlayColor as string) ?? '#00ff00')
 const maskOpacity = computed(() => (props.data?.maskOpacity as number) ?? 0.5)
-
-// Animation frame
-let animationFrame: number | null = null
 
 /**
  * Get the video element from the connected source node
@@ -152,7 +150,6 @@ function updateDisplay() {
     c.font = '10px monospace'
     c.textAlign = 'center'
     c.fillText('No Video', width / 2, height / 2)
-    animationFrame = requestAnimationFrame(updateDisplay)
     return
   }
 
@@ -162,7 +159,6 @@ function updateDisplay() {
   // Get segmentation results from runtime metrics
   const metrics = runtimeStore.nodeMetrics.get(props.id)
   if (!metrics) {
-    animationFrame = requestAnimationFrame(updateDisplay)
     return
   }
 
@@ -194,54 +190,22 @@ function updateDisplay() {
     // Draw mode label
     drawLabel(c, overlayMode.value.toUpperCase(), 8, height - 8, { color: overlayColor.value })
   }
-
-  animationFrame = requestAnimationFrame(updateDisplay)
 }
 
-function startLoop() {
-  if (animationFrame === null) {
-    updateDisplay()
-  }
+/** What shows until the flow first plays. */
+function drawIdle() {
+  if (!canvas.value || !ctx.value) return
+  clearCanvas(ctx.value, canvas.value.width, canvas.value.height, '#1a1a1a')
+  ctx.value.fillStyle = '#666'
+  ctx.value.font = '10px monospace'
+  ctx.value.textAlign = 'center'
+  ctx.value.fillText('Stopped', canvas.value.width / 2, canvas.value.height / 2)
 }
-
-function stopLoop() {
-  if (animationFrame !== null) {
-    cancelAnimationFrame(animationFrame)
-    animationFrame = null
-  }
-}
-
-// Watch for running state
-watch(() => runtimeStore.isRunning, (running) => {
-  if (running) {
-    startLoop()
-  } else {
-    stopLoop()
-  }
-}, { immediate: true })
 
 onMounted(() => {
-  if (canvas.value) {
-    ctx.value = canvas.value.getContext('2d')
-    if (runtimeStore.isRunning) {
-      startLoop()
-    } else {
-      // Draw empty state
-      if (ctx.value) {
-        clearCanvas(ctx.value, canvas.value.width, canvas.value.height, '#1a1a1a')
-        ctx.value.fillStyle = '#666'
-        ctx.value.font = '10px monospace'
-        ctx.value.textAlign = 'center'
-        ctx.value.fillText('Stopped', canvas.value.width / 2, canvas.value.height / 2)
-      }
-    }
-  }
+  ctx.value = canvas.value?.getContext('2d') ?? null
 })
-
-onUnmounted(() => {
-  stopLoop()
-})
-
+useRunningFrames(updateDisplay, { idle: drawIdle })
 </script>
 
 <template>

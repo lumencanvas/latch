@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { type NodeProps } from '@vue-flow/core'
 import { nodeTitle } from '@/components/nodes/nodeFace'
 import NodeTitle from '@/components/nodes/NodeTitle.vue'
 import NodePorts from '@/components/nodes/NodePorts.vue'
 import { Printer, Play } from '@lucide/vue'
+import { useRunningFrames } from '@/composables/useRunningFrames'
 import { useRuntimeStore } from '@/stores/runtime'
 import { monochrome, type DitherMode } from '@/services/ble/escpos/escpos'
 import { runNodeAction } from '@/engine/nodeActions'
@@ -26,7 +27,6 @@ const bound = computed(() => !!(props.data as Record<string, unknown> | undefine
 
 const canvas = ref<HTMLCanvasElement | null>(null)
 let cctx: CanvasRenderingContext2D | null = null
-let raf: number | null = null
 let lastAt = 0
 // Dither is O(pixels); only recompute when the source ref or dither settings actually change.
 let cacheSrc: ImageData | null = null
@@ -72,15 +72,10 @@ function draw(force = false) {
   cctx.putImageData(out, 0, 0)
 }
 
-function loop() { draw(); raf = requestAnimationFrame(loop) }
-function start() { if (raf === null) loop() }
-function stop() { if (raf !== null) { cancelAnimationFrame(raf); raf = null } }
-
 function print() { void runNodeAction('thermal-printer', 'print', props.id) }
 
-onMounted(() => { cctx = canvas.value?.getContext('2d') ?? null; draw(true); if (runtimeStore.isRunning) start() })
-onUnmounted(stop)
-watch(() => runtimeStore.isRunning, (r) => { if (r) start(); else { stop(); draw(true) } })
+onMounted(() => { cctx = canvas.value?.getContext('2d') ?? null })
+useRunningFrames(draw, { idle: () => draw(true), stopped: () => draw(true) })
 </script>
 
 <template>

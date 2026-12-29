@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, ref, onMounted, onUnmounted, watch } from 'vue'
+import { computed, ref, onMounted } from 'vue'
 import type { NodeProps } from '@vue-flow/core'
 import { BarChart3 } from '@lucide/vue'
 import { categoryMeta } from '@/stores/nodes'
+import { useRunningFrames } from '@/composables/useRunningFrames'
 import { useRuntimeStore } from '@/stores/runtime'
 import { useFlowsStore } from '@/stores/flows'
 import { nodeTitle } from '@/components/nodes/nodeFace'
@@ -28,9 +29,6 @@ const smoothing = computed(() => (props.data?.smoothing as number) ?? 0.8)
 
 // Smoothed values for animation
 const smoothedValues = ref<number[]>([])
-
-// Animation frame
-let animationFrame: number | null = null
 
 function updateControl(key: string, value: unknown) {
   flowsStore.updateNodeData(props.id, { [key]: value })
@@ -59,7 +57,6 @@ function updateDisplay() {
       const x = 2 + i * (barW + 2)
       c.fillRect(x, height - 10, barW, 8)
     }
-    animationFrame = requestAnimationFrame(updateDisplay)
     return
   }
 
@@ -128,21 +125,6 @@ function updateDisplay() {
       c.shadowBlur = 0
     }
   }
-
-  animationFrame = requestAnimationFrame(updateDisplay)
-}
-
-function startLoop() {
-  if (animationFrame === null) {
-    updateDisplay()
-  }
-}
-
-function stopLoop() {
-  if (animationFrame !== null) {
-    cancelAnimationFrame(animationFrame)
-    animationFrame = null
-  }
 }
 
 // Draw static idle state
@@ -173,32 +155,10 @@ function drawIdleState() {
   c.textAlign = 'left'
 }
 
-// Watch for running state
-watch(() => runtimeStore.isRunning, (running) => {
-  if (!ctx.value) return // Wait for mount
-  stopLoop()
-  if (running) {
-    startLoop()
-  } else {
-    drawIdleState()
-  }
-})
-
 onMounted(() => {
-  if (canvas.value) {
-    ctx.value = canvas.value.getContext('2d')
-    // Start or show idle based on current state
-    if (runtimeStore.isRunning) {
-      startLoop()
-    } else {
-      drawIdleState()
-    }
-  }
+  ctx.value = canvas.value?.getContext('2d') ?? null
 })
-
-onUnmounted(() => {
-  stopLoop()
-})
+useRunningFrames(updateDisplay, { idle: drawIdleState, stopped: drawIdleState })
 
 </script>
 

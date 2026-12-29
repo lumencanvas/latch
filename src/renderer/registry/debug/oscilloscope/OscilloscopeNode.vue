@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, ref, onMounted, onUnmounted, watch } from 'vue'
+import { computed, ref, onMounted } from 'vue'
 import type { NodeProps } from '@vue-flow/core'
 import { Activity } from '@lucide/vue'
 import { categoryMeta } from '@/stores/nodes'
+import { useRunningFrames } from '@/composables/useRunningFrames'
 import { useRuntimeStore } from '@/stores/runtime'
 import { useFlowsStore } from '@/stores/flows'
 import { nodeTitle } from '@/components/nodes/nodeFace'
@@ -38,9 +39,6 @@ function updateTimeScale(value: number) {
 function updateAmplitude(value: number) {
   flowsStore.updateNodeData(props.id, { amplitude: value })
 }
-
-// Animation frame
-let animationFrame: number | null = null
 
 function updateDisplay() {
   if (!canvas.value || !ctx.value) return
@@ -149,54 +147,22 @@ function updateDisplay() {
     c.font = '10px monospace'
     c.fillText(`${inputValue.toFixed(3)}`, 4, 12)
   }
-
-  animationFrame = requestAnimationFrame(updateDisplay)
 }
 
-function startLoop() {
-  if (animationFrame === null) {
-    updateDisplay()
-  }
+/** What shows until the flow first plays. */
+function drawIdle() {
+  if (!canvas.value || !ctx.value) return
+  ctx.value.fillStyle = '#0a0a0a'
+  ctx.value.fillRect(0, 0, canvas.value.width, canvas.value.height)
+  ctx.value.fillStyle = '#333'
+  ctx.value.font = '10px monospace'
+  ctx.value.fillText('NO SIGNAL', 50, 50)
 }
-
-function stopLoop() {
-  if (animationFrame !== null) {
-    cancelAnimationFrame(animationFrame)
-    animationFrame = null
-  }
-}
-
-// Watch for running state
-watch(() => runtimeStore.isRunning, (running) => {
-  if (running) {
-    startLoop()
-  } else {
-    stopLoop()
-  }
-}, { immediate: true })
 
 onMounted(() => {
-  if (canvas.value) {
-    ctx.value = canvas.value.getContext('2d')
-    if (runtimeStore.isRunning) {
-      startLoop()
-    } else {
-      // Draw empty state
-      if (ctx.value) {
-        ctx.value.fillStyle = '#0a0a0a'
-        ctx.value.fillRect(0, 0, canvas.value.width, canvas.value.height)
-        ctx.value.fillStyle = '#333'
-        ctx.value.font = '10px monospace'
-        ctx.value.fillText('NO SIGNAL', 50, 50)
-      }
-    }
-  }
+  ctx.value = canvas.value?.getContext('2d') ?? null
 })
-
-onUnmounted(() => {
-  stopLoop()
-})
-
+useRunningFrames(updateDisplay, { idle: drawIdle })
 </script>
 
 <template>

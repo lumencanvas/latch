@@ -281,6 +281,9 @@ editor/emulator), or need bespoke geometry. It is the **single source of truth**
 rendering: `registry/components.ts` derives both the Vue Flow `nodeTypes` map and the
 `CUSTOM_NODE_TYPE_IDS` set from the definitions that carry `component`.
 
+A component that draws every frame uses `useRunningFrames(draw, { idle, stopped })`, which runs while the flow does and
+goes on after a frame that fails. A loop of its own that books its next frame last ends at the first error.
+
 ---
 
 ## Control Panel tile: `performance`

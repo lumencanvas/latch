@@ -121,6 +121,8 @@
 - **Four new example flows for a camera and a projector:** Merry Main Street (everyone becomes a
   gingerbread man on a snowy street that plays bells), Cookie Clash (a two-player game), Bubble
   Garden and Snow Angels.
+- **One bad frame no longer stops a show.** If a frame can't be drawn, the flow, its output windows and the pictures on its
+  nodes carry on with the next one. A single failure used to leave them standing still.
 - **Big flows run faster in the editor.** Picture previews are shrunk on the GPU instead of being
   read back at full size, and a node's display wakes for that node only. Merry Main Street, 85
   nodes, went from 8 to 17 frames a second while following two people.
