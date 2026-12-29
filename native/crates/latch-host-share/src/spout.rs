@@ -11,6 +11,7 @@
 
 use crate::{Picture, Source, swap_copy};
 use std::collections::BTreeSet;
+use std::sync::{Mutex, MutexGuard};
 use windows::Win32::Foundation::{CloseHandle, HANDLE, HMODULE, INVALID_HANDLE_VALUE, WAIT_ABANDONED, WAIT_OBJECT_0};
 use windows::Win32::Graphics::Direct3D::{D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_WARP};
 use windows::Win32::Graphics::Direct3D11::{
@@ -170,6 +171,12 @@ impl Info {
     }
 }
 
+/// This program's own senders, by name.
+fn ours() -> MutexGuard<'static, BTreeSet<String>> {
+    static OURS: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+    OURS.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 /// The senders there are. One whose program crashed left its name behind, but not its memory.
 pub fn sources() -> Vec<Source> {
     let names = Shared::open(NAMES, MOST_SENDERS * NAME_BYTES).and_then(|s| s.with(|list| read_names(list)));
@@ -179,7 +186,8 @@ pub fn sources() -> Vec<Source> {
         let path = String::from_utf8_lossy(&path).into_owned();
         let app = path.rsplit(['\\', '/']).next().unwrap_or_default();
         let app = app.strip_suffix(".exe").unwrap_or(app).to_owned();
-        Some(Source { id: name.clone(), name, app })
+        let ours = ours().contains(&name);
+        Some(Source { id: name.clone(), name, app, ours })
     };
     names.unwrap_or_default().into_iter().filter_map(source).collect()
 }
@@ -309,6 +317,7 @@ impl Sender {
         let frames = unsafe { CreateSemaphoreA(None, 1, i32::MAX, PCSTR(count.as_ptr())) }
             .map(Handle)
             .map_err(|e| why("no frame count", e))?;
+        ours().insert(name.clone());
         let program = std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_default();
         Ok(Sender {
             name,
@@ -374,6 +383,7 @@ impl Sender {
 
 impl Drop for Sender {
     fn drop(&mut self) {
+        ours().remove(&self.name);
         let left = self.names.with(|list| {
             let mut all = read_names(list);
             all.remove(self.name.as_bytes());

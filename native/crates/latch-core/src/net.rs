@@ -127,6 +127,9 @@ pub enum SpeechEvent {
     Error,
 }
 
+/// Why a host without Syphon or Spout shares nothing.
+pub const NO_SHARING: &str = "Sharing pictures with other programs needs a Mac (Syphon) or Windows (Spout)";
+
 pub trait Net: Send {
     /// Connection `id` (`store.getAdapter(id)`), if the host has one by that id now.
     fn connection(&mut self, id: &str) -> Option<&mut dyn Connection>;
@@ -1757,6 +1760,22 @@ pub trait Net: Send {
     }
     /// Output `id`'s node is gone (`gcOutputSurfaces`): its surface goes with it.
     fn free_output_surface(&mut self, _id: &str) {}
+    /// `sharePicture(node, ask, texture)` (services/share/pictures.ts): Syphon / Spout Out's texture,
+    /// shared with other programs under a name, upside down if the second says so. `None`: no more.
+    fn share_picture(
+        &mut self,
+        _node: &str,
+        ask: Option<(&str, bool)>,
+        _texture: Option<&Value>,
+    ) -> Result<(), String> {
+        ask.map_or(Ok(()), |_| Err(NO_SHARING.into()))
+    }
+    /// `sharedPicture(node, ask)`: the picture another program shares, by its name (empty: the first
+    /// there is), as a video. `Ok(None)` until it's there. `None` asked: it's let go of.
+    fn shared_picture(&mut self, _node: &str, ask: Option<(&str, bool)>) -> Result<Option<Camera>, String> {
+        ask.map_or(Ok(None), |_| Err(NO_SHARING.into()))
+    }
+
     /// `isOutputWindowOpen(id)` (services/output/windows.ts): whether Output Window `id` has a
     /// window showing its surface. None without a window host.
     fn output_window_open(&mut self, _id: &str) -> bool {

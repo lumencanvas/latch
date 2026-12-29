@@ -45,6 +45,9 @@ export interface PlayerState {
   errors: Record<string, string>
   failed: string | null
 }
+/** Syphon and Spout (main: share.ts). */
+export interface SharePicture { width: number; height: number; pixels: Uint8Array }
+export interface ShareAnswer { error?: string; sources?: string[]; looking?: boolean; here?: boolean; picture?: SharePicture }
 /** Export App (main: exportApp.ts): how its window shows, and what came of it. */
 export type AppWindow = 'window' | 'fullscreen' | 'kiosk'
 export interface AppExport { path?: string; cancelled?: boolean; error?: string }
@@ -162,6 +165,14 @@ contextBridge.exposeInMainWorld('electronAPI', {
     },
   },
 
+  // Pictures shared with other apps, by node: Syphon on a Mac, Spout on Windows.
+  share: {
+    list: () => ipcRenderer.invoke('share:list'),
+    send: (node: string, name: string, flip: boolean, picture: SharePicture | null) => ipcRenderer.invoke('share:send', node, name, flip, picture),
+    receive: (node: string, source: string, flip: boolean) => ipcRenderer.invoke('share:receive', node, source, flip),
+    drop: (node: string) => ipcRenderer.invoke('share:drop', node),
+  },
+
   // Devices remembered from the chooser, for kiosk mode: list and forget.
   devices: {
     list: () => ipcRenderer.invoke('devices:list'),
@@ -232,6 +243,12 @@ declare global {
         forget: (flowId: string) => Promise<void>
         exportApp: (request: PlayRequest, window: AppWindow) => Promise<AppExport>
         onChange: (callback: (state: PlayerState) => void) => () => void
+      }
+      share?: {
+        list: () => Promise<ShareAnswer>
+        send: (node: string, name: string, flip: boolean, picture: SharePicture | null) => Promise<ShareAnswer>
+        receive: (node: string, source: string, flip: boolean) => Promise<ShareAnswer>
+        drop: (node: string) => Promise<ShareAnswer>
       }
       devices?: {
         list: () => Promise<RememberedDevice[]>

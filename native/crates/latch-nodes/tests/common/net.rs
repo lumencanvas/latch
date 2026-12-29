@@ -288,6 +288,8 @@ pub struct RecordedNet {
     gamepads_expected: VecDeque<J>,
     /// The frame's recorded `isOutputWindowOpen(id)` calls, each with its answer.
     windows_expected: VecDeque<J>,
+    /// The frame's recorded `sharePicture` and `sharedPicture` asks, each with its answer (letting go has none).
+    shares_expected: VecDeque<J>,
     /// A story's: how every voice made as samples is going (`voiceNow`: speaking, level, status, spoken,
     /// error), and whether Kokoro was agreed to.
     voice_now: J,
@@ -732,6 +734,11 @@ impl RecordedNet {
         self.ble_expected =
             calls.iter().filter(|c| c[0].as_str().is_some_and(|n| n.starts_with("ble"))).cloned().collect();
         self.gamepads_expected = calls.iter().filter(|c| c[0] == "getGamepads").cloned().collect();
+        self.shares_expected = calls
+            .iter()
+            .filter(|c| (c[0] == "sharePicture" || c[0] == "sharedPicture") && !c[2].is_null())
+            .cloned()
+            .collect();
         self.windows_expected = calls.iter().filter(|c| c[0] == "outputWindowOpen").cloned().collect();
         self.cams_expected = calls.iter().filter(|c| c[0] == "camOpen").cloned().collect();
         self.displays_expected = calls.iter().filter(|c| c[0] == "displayOpen").cloned().collect();
@@ -2995,6 +3002,28 @@ impl Net for RecordedNet {
 
     fn output_surface(&mut self, id: &str, texture: Option<&Value>) {
         self.call("outputSurface", [Value::from(id), texture.cloned().unwrap_or(Value::Null)]);
+    }
+
+    fn share_picture(&mut self, node: &str, ask: Option<(&str, bool)>, texture: Option<&Value>) -> Result<(), String> {
+        let said = ask.and_then(|_| self.shares_expected.pop_front()).and_then(|c| c[4].as_str().map(str::to_owned));
+        let ask = ask.map_or(Value::Null, |(n, f)| obj(vec![("name", n.into()), ("flip", Value::Bool(f))]));
+        let error = said.clone().map_or(Value::Null, Value::from);
+        self.call("sharePicture", [node.into(), ask, texture.cloned().unwrap_or(Value::Null), error]);
+        said.map_or(Ok(()), Err)
+    }
+
+    fn shared_picture(&mut self, node: &str, ask: Option<(&str, bool)>) -> Result<Option<Camera>, String> {
+        let said = ask.and_then(|_| self.shares_expected.pop_front()).map_or(J::Null, |c| c[3].clone());
+        let ask = ask.map_or(Value::Null, |(s, f)| obj(vec![("source", s.into()), ("flip", Value::Bool(f))]));
+        self.call("sharedPicture", [node.into(), ask, decode(&said).expect("a recorded answer")]);
+        match &said {
+            J::String(e) => Err(e.clone()),
+            J::Array(a) => {
+                let at = |i: usize| index(&a[i]) as u32;
+                Ok(Some(Camera { n: at(0), width: at(1), height: at(2) }))
+            }
+            _ => Ok(None),
+        }
     }
 
     /// The recorded answer; with none (a flow), no window, as with no window host.

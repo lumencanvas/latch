@@ -63,6 +63,7 @@ const oneLine = (s: string) => s.replace(/\s*\r?\n\s*/g, ' ').trim()
 const MAX_OPTIONS = 16
 
 function optionsOf(c: ControlDefinition): string[] {
+  if (c.props?.optionsFrom === 'sharedPictures') return ['`""` (the first another app shares)', 'an app and its picture\'s name, `"Arena: Composition"`']
   if (c.props?.optionsFrom === 'subflows') return ['the id of a subflow in the same file (a flow with `"kind": "subflow"`)']
   const all = (c.props?.options ?? []) as Array<string | { value: unknown; label?: string }>
   const opts = all.slice(0, MAX_OPTIONS)

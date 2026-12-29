@@ -34,6 +34,7 @@ import { RecordersHost } from './recorders'
 import { ScreenHost } from './screen'
 import { ScriptsHost } from './scripts'
 import { SerialHost } from './serial'
+import { ShareHost } from './share'
 import { SocketsHost } from './sockets'
 import { SpeechHost } from './speech'
 import { StoreHost } from './store'
@@ -64,6 +65,7 @@ export class PageHost {
   readonly recorders = new RecordersHost()
   readonly screen = new ScreenHost()
   readonly scripts = new ScriptsHost()
+  readonly share = new ShareHost()
   readonly pictures = new PicturesHost()
   readonly video = new VideoHost()
   readonly cv = new CvHost()

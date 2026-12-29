@@ -39,6 +39,7 @@ mod recorders;
 mod screen;
 mod scripts;
 mod serial;
+mod share;
 mod sockets;
 mod speech;
 mod store;
@@ -90,6 +91,7 @@ use recorders::RecordersHost;
 use screen::ScreenHost;
 use scripts::{PageScripts, ScriptsHost};
 use serial::SerialHost;
+use share::ShareHost;
 use sockets::SocketsHost;
 use speech::SpeechHost;
 use store::{PageStore, StoreHost};
@@ -127,6 +129,8 @@ extern "C" {
     fn recorders(this: &PageHost) -> RecordersHost;
     #[wasm_bindgen(method, getter)]
     fn screen(this: &PageHost) -> ScreenHost;
+    #[wasm_bindgen(method, getter)]
+    fn share(this: &PageHost) -> ShareHost;
     #[wasm_bindgen(method, getter)]
     fn midi(this: &PageHost) -> MidiHost;
     #[wasm_bindgen(method, getter, js_name = heldPorts)]
@@ -192,6 +196,7 @@ pub struct PageNet {
     file_access: PageFiles,
     recorders: RecordersHost,
     screen: ScreenHost,
+    share: ShareHost,
     midi: MidiHost,
     held_ports: HeldPorts,
     serial: SerialHost,
@@ -244,6 +249,7 @@ impl PageNet {
             file_access: PageFiles(host.file_access()),
             recorders: host.recorders(),
             screen: host.screen(),
+            share: host.share(),
             midi: host.midi(),
             held_ports: host.held_ports(),
             serial: host.serial(),
@@ -723,6 +729,12 @@ impl Net for PageNet {
     }
     fn free_output_surface(&mut self, id: &str) {
         self.outputs.free(id);
+    }
+    fn share_picture(&mut self, node: &str, ask: Option<(&str, bool)>, texture: Option<&Value>) -> Result<(), String> {
+        self.share.share(node, ask, texture)
+    }
+    fn shared_picture(&mut self, node: &str, ask: Option<(&str, bool)>) -> Result<Option<Camera>, String> {
+        self.share.receive(node, ask)
     }
     fn output_window_open(&mut self, id: &str) -> bool {
         self.outputs.window_open(id)

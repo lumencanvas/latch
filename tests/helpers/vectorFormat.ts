@@ -394,6 +394,9 @@ export type NetEvent =
   /** How a node's voice made as samples is going from here (nothing said: silent), and whether Kokoro was agreed to. */
   | { voiceNow: { speaking: boolean; level: number; status: string; spoken: number; error: string } }
   | { kokoroAgreed: boolean }
+  /** What the other apps share from here (Syphon, Spout), by its size, or nothing; and why sharing fails, or not. */
+  | { sharedPicture: [number, number] | null }
+  | { shareFail: string | null }
   /** Whether an Output Window's window is open from here (not logged: each query's answer is). */
   | { outputWindowOpen: boolean }
   /**
@@ -855,6 +858,10 @@ export type NetCall =
   | ['voice', string, Record<string, unknown>]
   /** That voice let go of: the system voice picked, Stop, deletion. */
   | ['voiceDrop', string]
+  /** `sharePicture(node, ask, texture)` (Syphon / Spout Out), and what was wrong. */
+  | ['sharePicture', string, { name: string; flip: boolean } | null, unknown, string | null]
+  /** `sharedPicture(node, ask)` (Syphon / Spout In), and its answer: the picture's `video#n` and size, or what was wrong. */
+  | ['sharedPicture', string, { source: string; flip: boolean } | null, [number, number, number] | string | null]
   /** `isOutputWindowOpen(id)`, and its answer. */
   | ['outputWindowOpen', string, boolean]
   /** `holdScreenAwake()` (`true`) and its release (`false`). */

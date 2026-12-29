@@ -20,6 +20,7 @@ import { registerUpdatesIpc, startUpdates } from './updates'
 import { attachKiosk, kioskHidesEditor, registerKioskIpc } from './kiosk'
 import { registerDevicesIpc } from './devices'
 import { registerPlayerIpc } from './player'
+import { registerShareIpc } from './share'
 import { registerExportIpc } from './exportApp'
 import { isOnlyCopy } from './oneCopy'
 
@@ -104,6 +105,7 @@ app.whenReady().then(async () => {
   registerDevicesIpc()
   const showFolders = { assets: getAssetsPath, nodes: customNodesDir }
   registerPlayerIpc({ target: () => mainWindow?.webContents ?? null, ...showFolders })
+  registerShareIpc()
   registerExportIpc(showFolders)
 
   // Default open or close DevTools by F12 in dev mode

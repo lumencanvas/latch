@@ -771,6 +771,53 @@ None.
 
 ---
 
+## Syphon / Spout In
+
+A picture another app on this computer shares, as a live texture: Syphon on a Mac, Spout on Windows.
+
+### Info
+
+Brings the picture another app shares into the flow, live: from Resolume, MadMapper, TouchDesigner, VDMX and others that send Syphon (Mac) or Spout (Windows). Choose it in Source, or leave First one found. If the app closes, the node waits and picks it up again when it is back. It works in the desktop app and in flows played natively or exported; a browser can't receive pictures from other apps, and Linux has neither system.
+
+**Tips:**
+- Source remembers the app and the picture's name, so it finds it again after either app restarts.
+- Send your effects back to the same app with Syphon / Spout Out.
+- If the picture is upside down, turn on Flip.
+
+**Works well with:** [Shader](./visual.md#shader), [Blend](./visual.md#blend), [Crop FX](./visual.md#crop-fx), [Main Output](./outputs.md#main-output), [Syphon / Spout Out](./outputs.md#syphon--spout-out)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `syphon-spout-in` |
+| **Icon** | `import` |
+| **Version** | 1.0.0 |
+| **Platforms** | electron |
+| **Also listed in** | [visual](./visual.md) |
+| **Tags** | syphon, spout, receive, texture sharing, resolume, madmapper, obs, touchdesigner, vdmx, input, video, syphon spout in top, inter-app |
+
+### Inputs
+
+None.
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `texture` | `texture` | Texture |
+| `width` | `number` | Width |
+| `height` | `number` | Height |
+| `connected` | `boolean` | Connected: The other app is sending pictures |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `enabled` | `toggle` | `true` |  | Enabled |
+| `source` | `select` | `""` |  | Source: Which picture to take; First one found takes any that another app shares |
+| `flip` | `toggle` | `false` |  | Flip: Turn it upside down, if it arrives that way |
+
+---
+
 ## Textbox
 
 Resizable text input that outputs a string

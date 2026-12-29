@@ -243,6 +243,9 @@ export class FakeNet {
   readonly geolocation = (): typeof this.geolocationApi | undefined => (this.geoOn ? this.geolocationApi : undefined)
   /** Whether an Output Window's window is open (`outputWindowOpen`). */
   private windowOpen = false
+  /** What other apps share (`sharedPicture`), and why sharing fails (`shareFail`). */
+  private theirPicture: [number, number] | null = null
+  private shareFail: string | null = null
   /** How every voice made as samples is going (`voiceNow`), and whether Kokoro was agreed to. */
   private voiceNow: VoiceNow = { speaking: false, level: 0, status: '', spoken: 0, error: '' }
   kokoroAgreed = false
@@ -730,6 +733,8 @@ export class FakeNet {
     if ('gamepads' in e) this.pads = e.gamepads
     else if ('gamepadsFail' in e) this.padsFail = e.gamepadsFail
     else if ('outputWindowOpen' in e) this.windowOpen = e.outputWindowOpen
+    else if ('sharedPicture' in e) this.theirPicture = e.sharedPicture
+    else if ('shareFail' in e) this.shareFail = e.shareFail
     else return false
     return true
   }
@@ -785,6 +790,23 @@ export class FakeNet {
 
   voiceDrop(node: string): void {
     this.calls.push(['voiceDrop', node])
+  }
+
+  /** services/share/pictures.ts: a picture shared, and another app's, each logged with its answer. */
+  sharePicture(node: string, ask: { name: string; flip: boolean } | null, texture: unknown): string | null {
+    const error = ask && this.shareFail
+    this.calls.push(['sharePicture', node, ask, texture ?? null, error])
+    return error
+  }
+
+  /** The picture stands on a story's `<video>`, which the fake renderer numbers and sizes. */
+  sharedPicture(node: string, ask: { source: string; flip: boolean } | null): { picture: { image: HTMLVideoElement; width: number; height: number } | null; error: string | null } {
+    const error = ask && this.shareFail
+    const size = ask && !error ? this.theirPicture : null
+    const image = size && this.cameras.video(...size)
+    const n = image && Number(this.cameras.numberOf(image))
+    this.calls.push(['sharedPicture', node, ask, error ?? (size && [n!, ...size])])
+    return { picture: image && { image, width: size![0], height: size![1] }, error }
   }
 
   /** `isOutputWindowOpen(id)`: logged with its answer. */

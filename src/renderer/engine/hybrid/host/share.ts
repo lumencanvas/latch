@@ -1,0 +1,16 @@
+/** Pictures shared with other apps, for the Rust Syphon / Spout nodes: the page's own service. */
+import * as THREE from 'three'
+import { sharedPicture, sharePicture } from '@/services/share/pictures'
+
+export class ShareHost {
+  /** `name` null: no more. What's wrong, or null. */
+  share(node: string, name: string | null, flip: boolean, texture: unknown): string | null {
+    return sharePicture(node, name === null ? null : { name, flip }, texture instanceof THREE.Texture ? texture : null)
+  }
+
+  /** `source` null: no more. The picture, once there's one, or what's wrong. */
+  receive(node: string, source: string | null, flip: boolean): { image: HTMLCanvasElement; width: number; height: number } | string | null {
+    const { picture, error } = sharedPicture(node, source === null ? null : { source, flip })
+    return error ?? picture
+  }
+}

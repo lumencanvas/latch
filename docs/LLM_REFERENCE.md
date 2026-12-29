@@ -5,7 +5,7 @@ sound, interaction and devices. It runs in the browser at https://latch.design a
 *flow* is a graph of nodes joined by wires; pressing Play runs it every frame.
 
 This document is generated from LATCH's own node definitions. It describes the flow file format,
-how wires and values behave, all 409 built-in nodes, and complete example flows. With it, a
+how wires and values behave, all 411 built-in nodes, and complete example flows. With it, a
 model can write a flow that someone pastes into LATCH and plays.
 
 ## How to hand a flow to someone
@@ -1147,8 +1147,8 @@ Geometry + physical material, rotated by time, rendered through a camera to the 
 ## All nodes by category
 
 - **Debug** (`debug`): `console`, `equalizer`, `graph`, `monitor`, `oscilloscope`
-- **Inputs** (`inputs`): `audio-input`, `clock`, `constant`, `device-motion`, `file-open`, `gamepad`, `gamepad-visual`, `key-input`, `keyboard`, `knob`, `location`, `midi-input`, `pointer`, `screen-capture`, `slider`, `stream-deck`, `textbox`, `trigger`, `webcam`, `xr-input`, `xy-pad`
-- **Outputs** (`outputs`): `dmx-fixture`, `dmx-out`, `file-save`, `main-output`, `output-window`, `record-audio`, `record-video`
+- **Inputs** (`inputs`): `audio-input`, `clock`, `constant`, `device-motion`, `file-open`, `gamepad`, `gamepad-visual`, `key-input`, `keyboard`, `knob`, `location`, `midi-input`, `pointer`, `screen-capture`, `slider`, `stream-deck`, `syphon-spout-in`, `textbox`, `trigger`, `webcam`, `xr-input`, `xy-pad`
+- **Outputs** (`outputs`): `dmx-fixture`, `dmx-out`, `file-save`, `main-output`, `output-window`, `record-audio`, `record-video`, `syphon-spout-out`
 - **Timing** (`timing`): `arpeggiator`, `cellular-rhythm`, `chord`, `chord-detect`, `cue-list`, `delay`, `euclidean`, `interval`, `lfo`, `lsystem-melody`, `melody-walk`, `metronome`, `midi-clock`, `progression`, `ramp`, `repeat`, `scale-quantize`, `schedule`, `start`, `step-sequencer`, `tap-tempo`, `time`, `timeline`, `timer`
 - **Math** (`math`): `abs`, `add`, `atan2`, `clamp`, `derivative`, `divide`, `easing`, `histogram`, `integral`, `lerp`, `map-range`, `max`, `min`, `modulo`, `multiply`, `noise`, `power`, `quantize`, `random`, `remap`, `slew-limiter`, `smooth`, `smoothstep`, `spring`, `step`, `subtract`, `trig`, `tween-to-target`, `vector-math`, `wrap`
 - **Logic** (`logic`): `and`, `catch-errors`, `chance`, `changed`, `coalesce`, `compare`, `default-value`, `dispatch`, `edge`, `equals`, `gate`, `in-range`, `is-empty`, `is-null`, `latch`, `match-value`, `not`, `or`, `pass-if`, `sample-hold`, `select`, `switch`, `type-of`
@@ -1588,6 +1588,27 @@ Needs a HID device (e.g. a Stream Deck) and a browser with WebHID. Also listed u
   - A Shader into Image turns the deck into a tiny screen (about 15 updates a second).
   - Close the Elgato app first: only one program can use the deck at a time.
 
+### `syphon-spout-in` (Syphon / Spout In)
+
+Brings the picture another app shares into the flow, live: from Resolume, MadMapper, TouchDesigner, VDMX and others that send Syphon (Mac) or Spout (Windows). Choose it in Source, or leave First one found. If the app closes, the node waits and picks it up again when it is back. It works in the desktop app and in flows played natively or exported; a browser can't receive pictures from other apps, and Linux has neither system.
+
+Also listed under `visual` in the palette. Desktop app only.
+
+- Inputs: none
+- Outputs:
+  - `texture` texture
+  - `width` number
+  - `height` number
+  - `connected` boolean: The other app is sending pictures
+- Controls:
+  - `enabled` (toggle; default `true`)
+  - `source` (select; default `""`; one of `""` (the first another app shares), an app and its picture's name, `"Arena: Composition"`): Which picture to take; First one found takes any that another app shares
+  - `flip` (toggle; default `false`): Turn it upside down, if it arrives that way
+- Tips:
+  - Source remembers the app and the picture's name, so it finds it again after either app restarts.
+  - Send your effects back to the same app with Syphon / Spout Out.
+  - If the picture is upside down, turn on Flip.
+
 ### `textbox` (Textbox)
 
 A resizable text input area that outputs its contents as a string. The optional trigger input lets you control when the text value updates downstream. The height control adjusts the visible editing area without affecting output.
@@ -1864,6 +1885,25 @@ Also listed under `visual` in the palette.
   - For one-click recording without wiring, use the Record button under Main Output instead.
   - Wire a Cue List's Cue fired or a Counter's At Max into Record and Stop to film a scripted piece hands-free.
   - PNG sequence into a folder keeps every frame for editing; turn the FPS down to keep up at high resolutions.
+
+### `syphon-spout-out` (Syphon / Spout Out)
+
+Sends whatever is wired into Texture to other apps on the same computer, live and at full size: Resolume, MadMapper, OBS, TouchDesigner, VDMX and others that take Syphon (Mac) or Spout (Windows). The picture appears in their source list under Name while the flow plays, and goes when it stops. It works in the desktop app and in flows played natively or exported; a browser can't share pictures with other apps, and Linux has neither system.
+
+Also listed under `visual` in the palette. Desktop app only.
+
+- Inputs:
+  - `texture` texture
+- Outputs:
+  - `sharing` boolean: Other apps can find the picture
+- Controls:
+  - `enabled` (toggle; default `true`)
+  - `name` (text; default `LATCH`): What other apps list the picture as
+  - `flip` (toggle; default `false`): Turn it upside down, for an app that shows it that way
+- Tips:
+  - Use one node, with its own Name, for each picture you want to share.
+  - If the other app shows the picture upside down, turn on Flip.
+  - On a Mac nothing is copied until another app is looking, so leaving it on costs almost nothing.
 
 ## Timing nodes (`timing`)
 

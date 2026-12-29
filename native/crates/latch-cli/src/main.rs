@@ -164,6 +164,7 @@ mod kiosk;
 mod notice;
 #[cfg(feature = "gpu")]
 mod png;
+mod share;
 mod show;
 #[cfg(feature = "window")]
 mod window;
@@ -293,6 +294,10 @@ fn run_cli(args: &[String]) -> Result<ExitCode, String> {
     if let Some(("export", rest)) = args.split_first().map(|(cmd, rest)| (cmd.as_str(), rest)) {
         println!("{}", export::export(rest)?.display());
         return Ok(ExitCode::SUCCESS);
+    }
+    // The desktop editor's way to Syphon and Spout (`share.rs`).
+    if args == ["share"] {
+        return share::serve(std::io::stdin(), &mut std::io::stdout().lock()).map(|()| ExitCode::SUCCESS);
     }
     let (Some(cmd), Some(path)) = (args.first(), args.get(1)) else {
         return Err(USAGE.into());
@@ -701,6 +706,7 @@ fn prepare(
             .with_store(latch_host_data::values(args.data.as_deref()))
             .with_voices(Box::new(latch_host_voice::Voices::new(args.kokoro)))
             .with_memories(Box::new(latch_host_data::Memories::new(args.data.clone())))
+            .with_shares(latch_host_share::Shares::new().map(|s| Box::new(s) as Box<dyn latch_core::host::ShareHost>))
             .with_picks(args.picks.clone())
             .with_gfx(gfx)
             .with_windows(windows)

@@ -9,7 +9,7 @@
 //!
 //! What's posted to everyone arrives on the main thread's run loop: see [`pump`].
 
-use crate::{Picture, Source, swap_copy};
+use crate::{APP, Picture, Source, swap_copy};
 use dispatch2::{DispatchQueue, DispatchRetained};
 use objc2::ClassType;
 use objc2::rc::Retained;
@@ -19,8 +19,7 @@ use objc2_core_foundation::{
     CFNotificationSuspensionBehavior, CFRetained, CFRunLoop, CFString, kCFRunLoopDefaultMode,
 };
 use objc2_foundation::{
-    NSArray, NSData, NSDictionary, NSKeyedArchiver, NSKeyedUnarchiver, NSNumber, NSObject, NSProcessInfo, NSString,
-    NSUUID,
+    NSArray, NSData, NSDictionary, NSKeyedArchiver, NSKeyedUnarchiver, NSNumber, NSObject, NSString, NSUUID,
 };
 use objc2_io_surface::{
     IOSurfaceLockOptions, IOSurfaceRef, kIOSurfaceBytesPerElement, kIOSurfaceHeight, kIOSurfacePixelFormat,
@@ -124,14 +123,8 @@ impl Remote {
                 let mut next = None;
                 while let Some((kind, payload)) = next.take().or_else(|| messages.recv().ok()) {
                     // Frames that piled up meanwhile are one: the surface holds the newest.
-                    while kind == NEW_FRAME && matches!(payload, Payload::None) {
-                        match messages.try_recv() {
-                            Ok((NEW_FRAME, Payload::None)) => {}
-                            other => {
-                                next = other.ok();
-                                break;
-                            }
-                        }
+                    if kind == NEW_FRAME {
+                        next = messages.try_iter().find(|(kind, _)| *kind != NEW_FRAME);
                     }
                     let data = archived(&payload);
                     let data = data.as_deref().map(|d| CFData::from_bytes(&d.to_vec()));
@@ -256,10 +249,6 @@ fn post(name: &str, uuid: Option<&str>, info: Option<&NSDictionary<NSString, Any
     }
 }
 
-fn app_name() -> String {
-    NSProcessInfo::processInfo().processName().to_string()
-}
-
 fn description(uuid: &str, name: &str) -> Retained<NSDictionary<NSString, AnyObject>> {
     let s = |t: &str| -> Retained<AnyObject> { Retained::into_super(Retained::into_super(NSString::from_str(t))) };
     let surface = NSDictionary::<NSString, AnyObject>::from_retained_objects(
@@ -272,7 +261,7 @@ fn description(uuid: &str, name: &str) -> Retained<NSDictionary<NSString, AnyObj
         Retained::into_super(Retained::into_super(Retained::into_super(NSNumber::new_u32(0))));
     let keys = [KEY_VERSION, KEY_NAME, KEY_UUID, KEY_APP, KEY_SURFACES].map(NSString::from_str);
     let keys: Vec<&NSString> = keys.iter().map(|k| &**k).collect();
-    NSDictionary::from_retained_objects(&keys, &[version, s(name), s(uuid), s(&app_name()), surfaces])
+    NSDictionary::from_retained_objects(&keys, &[version, s(name), s(uuid), s(APP), surfaces])
 }
 
 unsafe extern "C-unwind" fn told(
@@ -305,8 +294,12 @@ unsafe extern "C-unwind" fn told(
     if name == RETIRE {
         directory.found.remove(&id);
     } else {
-        let source =
-            Source { id: id.clone(), name: text(KEY_NAME).unwrap_or_default(), app: text(KEY_APP).unwrap_or_default() };
+        let source = Source {
+            id: id.clone(),
+            name: text(KEY_NAME).unwrap_or_default(),
+            app: text(KEY_APP).unwrap_or_default(),
+            ours: directory.ours.contains_key(&id),
+        };
         directory.found.insert(id, source);
     }
 }

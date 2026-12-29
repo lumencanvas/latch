@@ -9,6 +9,7 @@
  * differ per component), so behavior is preserved exactly.
  */
 
+import { pictureSources } from '@/services/share/sources'
 import { getDeviceOptions, type DeviceType, type DeviceOption } from './useDeviceEnumeration'
 import type { WhenSchema } from '@/stores/nodes'
 import { useFlowsStore } from '@/stores/flows'
@@ -101,6 +102,12 @@ export function useControlSelectOptions() {
         { value: '', label: 'Choose a subflow…' },
         ...flows.subflows.filter((f) => f.id !== flows.activeFlowId).map((f) => ({ value: f.id, label: f.name })),
       ] as DeviceOption[]
+    }
+    // What other apps share (Syphon / Spout In), and the one picked if its app isn't there now.
+    if (control.props?.optionsFrom === 'sharedPictures') {
+      const here = pictureSources().map((s) => ({ value: s, label: s }))
+      const gone = typeof value === 'string' && value && !here.some((s) => s.value === value)
+      return [{ value: '', label: 'First one found' }, ...here, ...(gone ? [{ value, label: `${value} (not found)` }] : [])]
     }
     return (control.props?.options as string[] | DeviceOption[]) ?? []
   }

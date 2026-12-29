@@ -364,6 +364,8 @@
   "svf-filter",
   "switch",
   "synth",
+  "syphon-spout-in",
+  "syphon-spout-out",
   "tap-tempo",
   "template",
   "test-pattern",

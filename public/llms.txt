@@ -1,7 +1,7 @@
 # LATCH
 
 > Open-source, node-based environment for live visuals, sound, interaction and devices, in the
-> browser and as a desktop app. Flows are JSON graphs of 409 built-in nodes that
+> browser and as a desktop app. Flows are JSON graphs of 411 built-in nodes that
 > people paste or import and then play.
 
 ## Docs
@@ -44,6 +44,7 @@ the full reference.
 - `screen-capture`: A screen, window or browser tab as live video, with its sound where the browser shares it.
 - `slider`: Slider control (0-1)
 - `stream-deck`: Elgato Stream Deck keys as triggers, with colours or an image shown on the keys.
+- `syphon-spout-in`: A picture another app on this computer shares, as a live texture: Syphon on a Mac, Spout on Windows.
 - `textbox`: Resizable text input that outputs a string
 - `trigger`: Manual trigger button with various output types
 - `webcam`: Capture video from camera
@@ -59,6 +60,7 @@ the full reference.
 - `output-window`: Shows a texture in its own window: on another screen, a projector or a second monitor.
 - `record-audio`: Records LATCH's sound (or a wired audio input) to a compressed file or a lossless WAV.
 - `record-video`: Records the output (or a wired texture) and the sound to a video file or a PNG sequence.
+- `syphon-spout-out`: Shares a texture with other apps on this computer: Syphon on a Mac, Spout on Windows.
 
 ### Timing
 

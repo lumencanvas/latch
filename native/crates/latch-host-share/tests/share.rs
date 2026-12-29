@@ -59,7 +59,7 @@ fn main() {
     std::thread::sleep(Duration::from_millis(300));
     let mine = |s: &Source| s.name == "zz test";
     let source = until("the server", || sources().into_iter().find(mine));
-    assert!(source.app.starts_with("share"), "{source:?}");
+    assert!(!source.ours && !source.app.is_empty(), "{source:?}");
 
     let mut receiver = Receiver::open(&source).unwrap();
     let small = until("a picture", || receiver.take(false));

@@ -674,6 +674,33 @@ pub trait CameraHost: Send + Sync {
     fn open(&self, camera: &CameraDevice, size: (u32, u32), filmed: Filmed) -> Result<Box<dyn Send>, (String, String)>;
 }
 
+/// A picture another program shares, as it's now ([`ShareHost::receive`]).
+#[derive(Debug, Clone, Default)]
+pub struct Shared {
+    /// Its program is there, sharing it.
+    pub here: bool,
+    /// The newest picture, if one came since the last ask.
+    pub fresh: Option<Frame>,
+}
+
+/// Pictures shared with the other programs on this computer: Syphon on a Mac, Spout on Windows.
+/// Each belongs to a node, by its id, and none of these calls waits for another program.
+pub trait ShareHost: Send {
+    /// The pictures there are, as a person tells them apart and a node saves them.
+    fn sources(&mut self) -> Vec<String>;
+    /// `node` shares a picture as `name`; what went wrong with it, if something did. True when
+    /// someone is looking, so there's a use in giving one ([`ShareHost::picture`]).
+    fn share(&mut self, node: &str, name: &str) -> Result<bool, String>;
+    /// Its newest picture, upside down if `flip`. One still being handed on drops this one.
+    fn picture(&mut self, node: &str, picture: Frame, flip: bool);
+    /// The picture `source` names (empty: the first that isn't this program's own), for `node`.
+    fn receive(&mut self, node: &str, source: &str, flip: bool) -> Result<Shared, String>;
+    /// `node` shares and receives nothing any more.
+    fn let_go(&mut self, node: &str);
+    /// Hears what other programs announced, where no window's event loop does. On the main thread.
+    fn pump(&mut self);
+}
+
 /// What an Emulator node's surface plays, from the node's saved controls: the system's key
 /// (`nes`, `snes`… as `coreMap.ts` has them, `auto` resolved by the ROM's name) and the ROM.
 #[derive(Debug, Clone)]

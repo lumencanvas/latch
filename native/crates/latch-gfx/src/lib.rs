@@ -44,6 +44,7 @@ pub mod projection;
 pub mod screen_capture;
 pub mod shader;
 pub mod shapes3d;
+pub mod shared_pictures;
 pub mod snapshot;
 pub mod stream_deck;
 pub mod text3d;
@@ -86,6 +87,7 @@ pub const NODES: &[&[Ported]] = &[
     snapshot::NODES,
     texture_to_data::NODES,
     screen_capture::NODES,
+    shared_pictures::NODES,
     video_player::NODES,
     webcam::NODES,
     webcam_snapshot::NODES,

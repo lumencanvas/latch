@@ -3402,6 +3402,7 @@ dependencies = [
  "latch-host-media",
  "latch-host-mediapipe",
  "latch-host-retro",
+ "latch-host-share",
  "latch-host-voice",
  "latch-net",
  "latch-nodes",
@@ -3585,6 +3586,7 @@ name = "latch-host-share"
 version = "0.0.0"
 dependencies = [
  "dispatch2",
+ "latch-core",
  "objc2 0.6.5",
  "objc2-core-foundation",
  "objc2-foundation 0.3.2",

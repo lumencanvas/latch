@@ -21,8 +21,8 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | Category | Nodes | Description |
 |----------|-------|-------------|
 | [Debug](./debug.md) | 5 | Visualization and debugging tools for inspecting data flow in LATCH. |
-| [Inputs](./inputs.md) | 21 | User-interactive input controls for creating values in LATCH flows. |
-| [Outputs](./outputs.md) | 7 | Final output and display nodes in LATCH. |
+| [Inputs](./inputs.md) | 22 | User-interactive input controls for creating values in LATCH flows. |
+| [Outputs](./outputs.md) | 8 | Final output and display nodes in LATCH. |
 | [Timing](./timing.md) | 24 | Time-based nodes, oscillators, and clock sources in LATCH. |
 | [Math](./math.md) | 30 | Mathematical operations on numeric values in LATCH. |
 | [Logic](./logic.md) | 23 | Boolean and conditional logic operations in LATCH. |
@@ -44,7 +44,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [FFmpeg](./ffmpeg.md) | 5 | Convert, trim and inspect video, audio and GIFs with FFmpeg running in the browser (ffmpeg.wasm), on your device. |
 | [Projection Mapping](./projection.md) | 3 | Projection Mapping nodes in LATCH. |
 
-**Total: 409 nodes in 23 categories.**
+**Total: 411 nodes in 23 categories.**
 
 ## Node Categories
 
@@ -77,6 +77,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Screen Capture](./inputs.md#screen-capture) | A screen, window or browser tab as live video, with its sound where the browser shares it. |
 | [Slider](./inputs.md#slider) | Slider control (0-1) |
 | [Stream Deck](./inputs.md#stream-deck) | Elgato Stream Deck keys as triggers, with colours or an image shown on the keys. |
+| [Syphon / Spout In](./inputs.md#syphon--spout-in) | A picture another app on this computer shares, as a live texture: Syphon on a Mac, Spout on Windows. |
 | [Textbox](./inputs.md#textbox) | Resizable text input that outputs a string |
 | [Trigger](./inputs.md#trigger) | Manual trigger button with various output types |
 | [Visual Gamepad](./inputs.md#visual-gamepad) | A controller you can see and play — visualizes an incoming ControllerState and outputs your touches |
@@ -95,6 +96,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Record Audio](./outputs.md#record-audio) | Records LATCH's sound (or a wired audio input) to a compressed file or a lossless WAV. |
 | [Record Video](./outputs.md#record-video) | Records the output (or a wired texture) and the sound to a video file or a PNG sequence. |
 | [Save File](./outputs.md#save-file) | Saves data to a file: in place, to a file you chose, or as a download. |
+| [Syphon / Spout Out](./outputs.md#syphon--spout-out) | Shares a texture with other apps on this computer: Syphon on a Mac, Spout on Windows. |
 
 ### [Timing](./timing.md)
 

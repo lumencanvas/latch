@@ -210,6 +210,11 @@ vi.mock('@/services/output/windows', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   isOutputWindowOpen: (id: string) => output.fake?.outputWindowOpen(id) ?? false,
 }))
+// Pictures shared with other apps: the fake's answers, logged.
+vi.mock('@/services/share/pictures', () => ({
+  sharePicture: (node: string, ask: { name: string; flip: boolean } | null, texture: unknown) => output.fake?.sharePicture(node, ask, texture) ?? null,
+  sharedPicture: (node: string, ask: { source: string; flip: boolean } | null) => output.fake?.sharedPicture(node, ask) ?? { picture: null, error: null },
+}))
 // The pointers: the story's, which the replay's host holds too.
 vi.mock('@/services/input/pointer', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),

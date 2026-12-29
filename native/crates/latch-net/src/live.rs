@@ -318,6 +318,11 @@ pub struct LiveNet {
     /// Store's table: for as long as the host runs, unless it's given one that lasts.
     store: Box<dyn latch_core::host::StoreHost>,
     memories: Option<Box<dyn latch_core::host::MemoryHost>>,
+    /// Pictures shared with other programs (Syphon, Spout), the readers of those shared here, and the
+    /// number and size of each that comes from another, by node.
+    shares: Option<Box<dyn latch_core::host::ShareHost>>,
+    share_readers: HashMap<String, latch_core::gfx::Reader>,
+    shared_streams: HashMap<String, latch_core::net::Camera>,
     /// Each read of the table, answered as asked and taken by the next poll (between frames, as
     /// IndexedDB answers after the frame).
     store_reads: Tickets<StoreRead>,
@@ -394,6 +399,9 @@ impl LiveNet {
             settling: Vec::new(),
             store: Box::new(HashMap::<String, Value>::new()),
             memories: None,
+            shares: None,
+            share_readers: HashMap::new(),
+            shared_streams: HashMap::new(),
             store_reads: Tickets::default(),
             assets: crate::assets::Assets::default(),
             downloads: crate::assets::Downloads::default(),
@@ -481,6 +489,12 @@ impl LiveNet {
     }
 
     /// What Character Chat remembers.
+    /// What shares pictures with other programs (none: the nodes say this host can't).
+    pub fn with_shares(mut self, host: Option<Box<dyn latch_core::host::ShareHost>>) -> LiveNet {
+        self.shares = host;
+        self
+    }
+
     pub fn with_memories(mut self, host: Box<dyn latch_core::host::MemoryHost>) -> LiveNet {
         self.memories = Some(host);
         self
@@ -1092,6 +1106,10 @@ impl Net for LiveNet {
                 None => None,
             });
         }
+        // (a window's event loop hears them itself, and mustn't be run inside itself)
+        if let (Some(s), None) = (self.shares.as_mut(), &self.windows) {
+            s.pump();
+        }
         // The renderer's `iMouse` reads the output pointer as the frame starts: events land
         // between frames, as a browser's handlers run between animation frames.
         if let (Some(g), Some(w)) = (self.gfx.as_mut(), self.windows.as_ref()) {
@@ -1509,6 +1527,66 @@ impl Net for LiveNet {
                 ended: Some(Err("this build has no voices of its own".into())),
             },
         }
+    }
+
+    fn share_picture(&mut self, node: &str, ask: Option<(&str, bool)>, texture: Option<&Value>) -> Result<(), String> {
+        let Some(host) = self.shares.as_mut() else {
+            return ask.map_or(Ok(()), |_| Err(latch_core::net::NO_SHARING.into()));
+        };
+        let Some((name, flip)) = ask else {
+            host.let_go(node);
+            if let (Some(r), Some(g)) = (self.share_readers.remove(node), self.gfx.as_mut()) {
+                g.reader_free(r);
+            }
+            return Ok(());
+        };
+        let looking = host.share(node, name)?;
+        let (Some(texture), Some(g), true) = (texture, self.gfx.as_mut(), looking) else { return Ok(()) };
+        let Some((w, h)) = g.texture_size(texture) else { return Ok(()) };
+        let (width, height) = (w as u32, h as u32);
+        let reader = *self.share_readers.entry(node.to_owned()).or_insert_with(|| g.reader(width, height));
+        g.reader_read(reader, texture);
+        if let Some(rgba) = g.reader_poll(reader)
+            && rgba.len() == width as usize * height as usize * 4
+        {
+            // The renderer reads rows bottom first.
+            host.picture(node, latch_core::host::Frame { width, height, rgba: rgba.into() }, !flip);
+        }
+        Ok(())
+    }
+
+    fn shared_picture(
+        &mut self,
+        node: &str,
+        ask: Option<(&str, bool)>,
+    ) -> Result<Option<latch_core::net::Camera>, String> {
+        let Some(host) = self.shares.as_mut() else {
+            return ask.map_or(Ok(None), |_| Err(latch_core::net::NO_SHARING.into()));
+        };
+        let now = match ask {
+            Some((source, flip)) => host.receive(node, source, flip)?,
+            None => {
+                host.let_go(node);
+                latch_core::host::Shared::default()
+            }
+        };
+        if !now.here {
+            if let (Some(c), Some(g)) = (self.shared_streams.remove(node), self.gfx.as_mut()) {
+                g.camera_gone(c.n);
+            }
+            return Ok(None);
+        }
+        if let Some(f) = now.fresh {
+            let stream = self.shared_streams.entry(node.to_owned()).or_insert_with(|| {
+                self.streams_made += 1;
+                latch_core::net::Camera { n: self.streams_made, width: 0, height: 0 }
+            });
+            (stream.width, stream.height) = (f.width, f.height);
+            if let Some(g) = self.gfx.as_mut() {
+                g.camera_frame(stream.n, f.width, f.height, &f.rgba);
+            }
+        }
+        Ok(self.shared_streams.get(node).copied())
     }
 
     fn between_frames(&mut self, now_ms: f64) {

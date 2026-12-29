@@ -350,6 +350,11 @@ export class FakeCameras {
     return v
   }
 
+  /** A story's `<video>`'s number (`video#<n>`). */
+  numberOf(v: HTMLVideoElement): number {
+    return videoStream.get(v)!.n
+  }
+
   /** A camera script event (not logged: each ask's outcome is). False for any other event. */
   script(e: NetEvent): boolean {
     if ('camera' in e) this.size = e.camera
