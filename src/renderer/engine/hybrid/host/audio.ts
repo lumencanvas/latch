@@ -80,7 +80,7 @@ const SET: Record<string, (node: never, value: never) => void> = {
   periodicWave: (oscillator: { _oscillator?: OscillatorNode }, wave: PeriodicWave) => oscillator._oscillator?.setPeriodicWave(wave),
 }
 
-/** The singers' pronouncing dictionary (570 KB): the core is given it once, however often a flow plays. */
+/** The singers' pronouncing dictionary (570 KB to fetch), until the core has taken it: it asks once. */
 let dictionary: string | false | null | undefined
 
 async function loadDictionary(): Promise<void> {
@@ -105,7 +105,9 @@ export class AudioHost {
   /** The dictionary as lines of `word⇥phones`: null while it loads, false when it can't. */
   dictionary(): string | false | null {
     if (dictionary === undefined) void loadDictionary()
-    return dictionary ?? null
+    const answer = dictionary ?? null
+    if (typeof answer === 'string') dictionary = undefined
+    return answer
   }
 
   // The graph.
