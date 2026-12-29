@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.21.0: A Rust core, flows as apps of their own, and your phone as a remote
 
 - **Flows run on a Rust core**, in the browser too, and all 411 nodes are on it. Any node can run in TypeScript
   instead (**Runs in** in Properties), and nodes you write in either language work beside them.

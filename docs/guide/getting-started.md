@@ -14,8 +14,7 @@ as the flow plays.
 - **On your computer**: the [desktop app](https://github.com/lumencanvas/latch/releases/latest) for
   macOS, Windows and Linux. It adds [kiosk mode](../KIOSK.md) and [Export App](../EXPORT_APP.md).
 
-> Export App, Play natively and the Syphon / Spout nodes come with the first desktop
-> version after 1.20.1. The website is always the newest.
+> Export App, Play natively and the Syphon / Spout nodes need desktop version 1.21 or later.
 
 Your flows are saved where you make them, in that browser or that app. Nothing is uploaded.
 

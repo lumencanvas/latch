@@ -19,10 +19,8 @@ done with.
 **Next, in order:**
 1. **His tests on the live site**: the thermal printer on the core, the phone remote on a real phone, Map mode with a
    MIDI controller. Fix what they show first.
-2. **The desktop release**, when he says so. The download is still 1.20.1, without Export App, Play natively or
-   Syphon / Spout. `release.yml` has never run with the native player in it, and a `v*` tag publishes at once as "latest":
-   set `draft: true` in `create-release` for the first, and try its files. Afterwards take out the "after 1.20.1" notes in
-   `docs/guide/getting-started.md` and `docs/EXPORT_APP.md`. A desktop app rolled back to 1.20.1 can't read the connection
+2. **The desktop release, 1.21.0**: he said to on 2026-12-28. A `v*` tag builds it as a draft (`release.yml`): try its files,
+   then `gh release edit v1.21.0 --draft=false --latest`. Macs with LATCH then update themselves. A desktop app rolled back to 1.20.1 can't read the connection
    passwords the new one sealed: they'd be typed again.
 3. The rarer materials and lights in the native 3D (`plans/RUST_CORE_EVERYWHERE_2026-12-25.md`, "Remaining native work").
 
