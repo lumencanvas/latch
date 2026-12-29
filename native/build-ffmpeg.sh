@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# FFmpeg for the native host on a Mac with Apple Silicon (macOS 12 and later): one static
+# FFmpeg for the native host on a Mac, for the chip it runs on (macOS 12 and later): one static
 # `ffmpeg`, linked against nothing but the system, with the encoders LATCH's nodes and recorder
 # ask for: libx264, libvpx (VP8 and VP9) and libopus; AAC is FFmpeg's own. It's GPL (x264).
 #
 # Linux and Windows take BtbN's builds (fetch-runtime.sh), which FFmpeg's download page lists.
-# It lists none for Apple Silicon, so .github/workflows/ffmpeg.yml builds this from source, each
+# It lists none for a Mac that's built like this, so .github/workflows/ffmpeg.yml builds this from source, each
 # source pinned to its commit, and fetch-runtime.sh takes the run's artifact. It runs on a Mac
 # just as well:
 #
@@ -32,10 +32,14 @@ OPUS_URL=https://github.com/xiph/opus.git
 OPUS_REF=refs/tags/v1.5.2
 OPUS_COMMIT=ddbe48383984d56acd9e1ab6a090c54ca6b735a6
 
-if [ "$(uname -s)-$(uname -m)" != Darwin-arm64 ]; then
-  echo "build-ffmpeg: this builds for a Mac with Apple Silicon" >&2
-  exit 1
-fi
+case "$(uname -s)-$(uname -m)" in
+  Darwin-arm64) ARCH=arm64 VPX_TARGET=arm64-darwin21-gcc ;;
+  Darwin-x86_64)
+    ARCH=x86_64 VPX_TARGET=x86_64-darwin21-gcc
+    # The Intel builds' fast paths are in its assembly; without it they'd encode many times slower.
+    command -v nasm >/dev/null || { echo "build-ffmpeg: an Intel build needs nasm (brew install nasm)" >&2; exit 1; } ;;
+  *) echo "build-ffmpeg: this builds on a Mac" >&2; exit 1 ;;
+esac
 
 export MACOSX_DEPLOYMENT_TARGET=$MIN
 mkdir -p "$WORK" "$OUT"
@@ -71,7 +75,7 @@ echo "build-ffmpeg: x264"
   --extra-cflags="$FLAGS" --extra-ldflags="$FLAGS" >/dev/null && make -j"$JOBS" >/dev/null && make install >/dev/null)
 
 echo "build-ffmpeg: libvpx"
-(cd "$WORK/libvpx" && ./configure --prefix="$PREFIX" --target=arm64-darwin21-gcc --enable-static --disable-shared \
+(cd "$WORK/libvpx" && ./configure --prefix="$PREFIX" --target=$VPX_TARGET --enable-static --disable-shared \
   --enable-pic --enable-vp8 --enable-vp9 --disable-examples --disable-tools --disable-docs --disable-unit-tests \
   >/dev/null && make -j"$JOBS" >/dev/null && make install >/dev/null)
 
@@ -124,7 +128,7 @@ cp "$WORK/ffmpeg/COPYING.GPLv2" "$OUT/LICENSE"
   done
 } > "$OUT/NOTICES"
 {
-  echo "FFmpeg ${FFMPEG_REF#refs/tags/} ($FFMPEG_COMMIT), macOS $MIN arm64"
+  echo "FFmpeg ${FFMPEG_REF#refs/tags/} ($FFMPEG_COMMIT), macOS $MIN $ARCH"
   echo "x264 $X264_COMMIT, libvpx ${VPX_REF#refs/tags/} ($VPX_COMMIT), opus ${OPUS_REF#refs/tags/} ($OPUS_COMMIT)"
   echo "configure ${CONFIGURE[*]}"
 } > "$OUT/VERSION"
