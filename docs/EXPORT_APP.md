@@ -9,7 +9,7 @@ which open the flow at latch.design.
 
 ## Making one
 
-1. Right-click the flow's tab and choose **Export App…**. It's there when the flow has a **Main
+1. Open **Share**, at the right of the flow tabs, and choose **Export App…**. The flow needs a **Main
    Output**, which is what the app shows.
 2. Choose how it shows: **In a window**, **Full screen**, or **Kiosk**, which visitors can't close
    (hold Ctrl+Shift+Q, ⌘⇧Q on a Mac, for two seconds to leave).

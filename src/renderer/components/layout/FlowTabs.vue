@@ -1,11 +1,11 @@
 <script setup lang="ts">
 /** The open flows, as tabs. A closed one lives on in the library (the sidebar's Flows). */
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
-import { Plus, X } from '@lucide/vue'
+import { Plus, Share2, X } from '@lucide/vue'
 import { useFlowLibrary } from '@/composables/useFlowLibrary'
 import { useFlowsStore } from '@/stores/flows'
 import FlowMenu from '@/components/flows/FlowMenu.vue'
-import { atPointer, below, type MenuPlace } from '@/components/menus/menu'
+import { atPointer, below, underButton, type MenuPlace } from '@/components/menus/menu'
 import NameDialog from '@/components/modals/NameDialog.vue'
 
 const flows = useFlowsStore()
@@ -15,7 +15,11 @@ const openFlows = computed(() => flows.openFlows)
 // The one tab Tab reaches: the active flow's, or the first while a subflow, which has none, is edited.
 const reachable = computed(() => (openFlows.value.find((f) => f.id === flows.activeFlowId) ?? openFlows.value[0])?.id)
 
-const menu = ref<{ id: string; at: MenuPlace } | null>(null)
+const menu = ref<{ id: string; at: MenuPlace; sharing?: boolean } | null>(null)
+function toggleShare(event: MouseEvent): void {
+  const id = flows.activeFlowId
+  menu.value = menu.value?.sharing || !id ? null : { id, at: underButton(event), sharing: true }
+}
 
 const renaming = ref<{ id: string; name: string } | null>(null)
 function startRename(id: string): void {
@@ -112,9 +116,26 @@ function onKeydown(event: KeyboardEvent, id: string): void {
       <Plus :size="16" />
     </button>
 
+    <button
+      v-if="flows.activeFlowId"
+      type="button"
+      class="share-btn"
+      title="Export or share this flow: a file, a link, or an app of its own"
+      aria-haspopup="menu"
+      :aria-expanded="!!menu?.sharing"
+      @click="toggleShare"
+    >
+      <Share2
+        :size="14"
+        aria-hidden="true"
+      />
+      Share
+    </button>
+
     <FlowMenu
       :flow-id="menu?.id ?? null"
       :at="menu?.at ?? null"
+      :sharing="menu?.sharing"
       @close="menu = null"
       @rename="startRename"
     />
@@ -225,7 +246,30 @@ function onKeydown(event: KeyboardEvent, id: string): void {
   color: var(--color-neutral-200);
 }
 
+.share-btn {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: var(--space-1);
+  height: 24px;
+  margin-left: auto;
+  padding: 0 var(--space-2);
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-sm);
+  color: var(--color-neutral-300);
+  font-size: var(--font-size-xs);
+  cursor: pointer;
+}
+
+.share-btn:hover,
+.share-btn[aria-expanded='true'] {
+  background: var(--color-neutral-700);
+  color: var(--color-neutral-0);
+}
+
 .new-tab-btn {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: center;

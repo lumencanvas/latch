@@ -1,6 +1,7 @@
 # Sharing and showing
 
-Right-click a flow's tab, or use its menu under **Flows** in the sidebar, for all of these.
+**Share**, at the right of the flow tabs, has all of these for the flow that's open. So does a right-click on any
+flow's tab, and its menu under **Flows** in the sidebar.
 
 | To | Use | They need |
 |---|---|---|
