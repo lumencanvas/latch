@@ -28,7 +28,8 @@ use std::sync::Arc;
 const MAX_BUFFERED: usize = 30;
 /// A frame under way that long (milliseconds) is let go of when room is made.
 const MAX_AGE: f64 = 2000.0;
-/// The decoder's codec: H.264 baseline 3.0, as the Send encodes.
+/// The decoder's codec: H.264 baseline. A decoder takes any level, whatever this says (each key frame
+/// carries its own), so one string reads every quality a Send has.
 const CODEC: &str = "avc1.42001e";
 
 /// `decodeChunkFromTransport`'s chunk.
@@ -670,14 +671,18 @@ impl Node for ClaspVideoReceiveNode {
 
 // ── Send ──────────────────────────────────────────────────────────────────────────────────────
 
-/// `QUALITY_PRESETS`: width, height, bit rate, frame rate.
-fn preset(quality: &Value) -> (f64, f64, f64, f64) {
+/// `QUALITY_PRESETS`: width, height, bit rate, frame rate, and H.264 at the level the size needs.
+fn preset(quality: &Value) -> (f64, f64, f64, f64, &'static str) {
     match to_js_string(quality).as_str() {
-        "low" => (640.0, 480.0, 400_000.0, 24.0),
-        "high" => (1920.0, 1080.0, 3_000_000.0, 30.0),
-        _ => (1280.0, 720.0, 1_200_000.0, 30.0),
+        "low" => (640.0, 480.0, 400_000.0, 24.0, "avc1.42001e"),
+        "high" => (1920.0, 1080.0, 3_000_000.0, 30.0, "avc1.420028"),
+        _ => (1280.0, 720.0, 1_200_000.0, 30.0, "avc1.42001f"),
     }
 }
+
+/// After the encoder fails, Auto Start waits this long (milliseconds).
+const RETRY_AFTER: f64 = 5000.0;
+const ENCODER_FAILED: &str = "This browser couldn't encode the video. Try a lower Quality.";
 
 /// A frame's chunks are at most this long (`chunkFrame`'s `maxChunkSize`). (No chunk carries a
 /// `description`: an Annex B encoder gives none, its parameter sets travel in the stream.)
@@ -707,6 +712,8 @@ pub(super) struct Send {
     presence: Option<u64>,
     last_key: f64,
     last_encode: f64,
+    /// When the encoder failed, until it makes something again.
+    failed_at: Option<f64>,
     frames_sent: f64,
     bytes_sent: f64,
     last_stat_reset: f64,
@@ -859,6 +866,7 @@ impl Pool {
                         if !st.broadcasting || !st.client.as_ref().is_some_and(|c| c.connected) {
                             continue;
                         }
+                        st.failed_at = None;
                         st.bytes_sent += data.len() as f64;
                         st.frames_sent += 1.0;
                         let seq = st.seq.unwrap_or(0.0);
@@ -878,7 +886,13 @@ impl Pool {
                         }
                     }
                     // The encoder's `error`: everything stopped.
-                    Coded::Error => self.stop_send(&node, io.net),
+                    Coded::Error => {
+                        self.stop_send(&node, io.net);
+                        let at = io.date_now();
+                        if let Some(st) = self.send(&node) {
+                            st.failed_at = Some(at);
+                        }
+                    }
                     Coded::Frame { .. } => {}
                 }
             }
@@ -931,6 +945,7 @@ impl Pool {
                     presence: None,
                     last_key: 0.0,
                     last_encode: 0.0,
+                    failed_at: None,
                     frames_sent: 0.0,
                     bytes_sent: 0.0,
                     last_stat_reset,
@@ -939,7 +954,7 @@ impl Pool {
                 },
             ));
         }
-        let (width, height, bitrate, framerate) = preset(&quality);
+        let (width, height, bitrate, framerate, codec) = preset(&quality);
         if inputs.stop.truthy() && self.send(node).expect("made above").broadcasting {
             self.stop_send(node, io.net);
         }
@@ -953,8 +968,12 @@ impl Pool {
             }
         }
         let st = self.send(node).expect("made above");
+        let waiting = match st.failed_at {
+            Some(at) => io.date_now() - at < RETRY_AFTER,
+            None => false,
+        };
         let should_start = st.dialling.is_some()
-            || (inputs.start.truthy() || (inputs.auto_start.truthy() && !st.broadcasting))
+            || (inputs.start.truthy() || (inputs.auto_start.truthy() && !st.broadcasting && !waiting))
                 && (inputs.texture.truthy() || inputs.video.truthy());
         if should_start && !st.broadcasting && st.encoder.is_none() {
             if let Some((mut client, until)) = st.dialling.take() {
@@ -1002,7 +1021,7 @@ impl Pool {
             let encoder = io.net.codec_new(true);
             st.encoder = Some(encoder);
             let mut config = latch_value::Map::new();
-            object::set(&mut config, "codec".into(), s(CODEC));
+            object::set(&mut config, "codec".into(), s(codec));
             object::set(&mut config, "width".into(), Value::Num(width));
             object::set(&mut config, "height".into(), Value::Num(height));
             object::set(&mut config, "bitrate".into(), Value::Num(bitrate));
@@ -1083,7 +1102,7 @@ impl Pool {
             ("fps", Value::Num(st.fps)),
             ("bitrate", Value::Num(st.bitrate)),
             ("address", address),
-            ("error", Value::Null),
+            ("error", if st.failed_at.is_some() { s(ENCODER_FAILED) } else { Value::Null }),
         ]);
         if let Some(u) = st.update.take() {
             out.insert("_controlUpdates".into(), u);

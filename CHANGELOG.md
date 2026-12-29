@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **CLASP Video Send works again at Medium and High quality.** Chrome had begun to refuse the way it asked for
+  those sizes, and the node kept starting over without saying so. When a browser can't encode the video, the node
+  now says that, and waits before it tries again.
+
 ## 1.21.1: Export App in the browser
 
 - **Export App works in the browser.** Make a flow an app for a Mac, Windows or Linux, whichever you're on. It

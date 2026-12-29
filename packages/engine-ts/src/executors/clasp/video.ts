@@ -425,11 +425,15 @@ export const claspVideoReceiveExecutor: NodeExecutorFn = async (ctx: ExecutionCo
 // CLASP Video Send Node Executor
 // ============================================================================
 
-const QUALITY_PRESETS: Record<string, { width: number; height: number; bitrate: number; framerate: number }> = {
-  low: { width: 640, height: 480, bitrate: 400_000, framerate: 24 },
-  medium: { width: 1280, height: 720, bitrate: 1_200_000, framerate: 30 },
-  high: { width: 1920, height: 1080, bitrate: 3_000_000, framerate: 30 },
+/** Each with the H.264 level its size needs (3.0, 3.1, 4.0): Chrome refuses a picture larger than the level allows. */
+const QUALITY_PRESETS: Record<string, { width: number; height: number; bitrate: number; framerate: number; codec: string }> = {
+  low: { width: 640, height: 480, bitrate: 400_000, framerate: 24, codec: 'avc1.42001e' },
+  medium: { width: 1280, height: 720, bitrate: 1_200_000, framerate: 30, codec: 'avc1.42001f' },
+  high: { width: 1920, height: 1080, bitrate: 3_000_000, framerate: 30, codec: 'avc1.420028' },
 }
+/** After the encoder fails, Auto Start waits this long (milliseconds): each start is a new client on the relay. */
+const RETRY_AFTER = 5000
+const ENCODER_FAILED = "This browser couldn't encode the video. Try a lower Quality."
 
 interface VideoSendNodeState {
   encoder: VideoEncoder | null
@@ -449,6 +453,8 @@ interface VideoSendNodeState {
   presenceInterval: ReturnType<typeof setInterval> | null
   lastKeyFrameTime: number
   lastEncodeTime: number
+  /** When the encoder failed, until it makes something again. */
+  failedAt: number | null
   codecDescription: Uint8Array | null
   stats: { framesSent: number; bytesSent: number; lastStatReset: number; fps: number; bitrate: number }
 }
@@ -514,6 +520,7 @@ export const claspVideoSendExecutor: NodeExecutorFn = async (ctx: ExecutionConte
       presenceInterval: null,
       lastKeyFrameTime: 0,
       lastEncodeTime: 0,
+      failedAt: null,
       codecDescription: null,
       stats: { framesSent: 0, bytesSent: 0, lastStatReset: Date.now(), fps: 0, bitrate: 0 },
     }
@@ -539,7 +546,8 @@ export const claspVideoSendExecutor: NodeExecutorFn = async (ctx: ExecutionConte
   }
 
   // Handle start trigger or autoStart
-  const shouldStart = (startTrigger || (autoStart && !state.broadcasting)) && (textureInput || videoInput)
+  const waiting = state.failedAt !== null && Date.now() - state.failedAt < RETRY_AFTER
+  const shouldStart = (startTrigger || (autoStart && !state.broadcasting && !waiting)) && (textureInput || videoInput)
 
   if (shouldStart && !state.broadcasting && !state.encoder) {
     // Create a dedicated CLASP client for sending — the relay won't echo stream()
@@ -601,6 +609,7 @@ export const claspVideoSendExecutor: NodeExecutorFn = async (ctx: ExecutionConte
           const data = new Uint8Array(chunk.byteLength)
           chunk.copyTo(data)
 
+          s.failedAt = null
           s.stats.bytesSent += data.byteLength
           s.stats.framesSent++
 
@@ -621,12 +630,14 @@ export const claspVideoSendExecutor: NodeExecutorFn = async (ctx: ExecutionConte
       error: (e: DOMException) => {
         console.error('[CLASP Video Send] Encoder error:', e)
         stopVideoSend(nodeId)
+        const s = videoSendState.get(nodeId)
+        if (s) s.failedAt = Date.now()
       },
     })
 
     // Configure encoder
     const encoderConfig: VideoEncoderConfig = {
-      codec: 'avc1.42001e',
+      codec: preset.codec,
       width: preset.width,
       height: preset.height,
       bitrate: preset.bitrate,
@@ -745,7 +756,7 @@ export const claspVideoSendExecutor: NodeExecutorFn = async (ctx: ExecutionConte
   outputs.set('fps', state.stats.fps)
   outputs.set('bitrate', state.stats.bitrate)
   outputs.set('address', state.streamAddress || '')
-  outputs.set('error', null)
+  outputs.set('error', state.failedAt === null ? null : ENCODER_FAILED)
 
   return outputs
 }

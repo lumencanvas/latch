@@ -67,5 +67,19 @@ export default defineVectors({
       on(11.4, [], {}, VIDEO),
       on(11.5, [], { connectionId: 'nowhere' }, VIDEO),
     ],
+    // The encoder failing under Auto Start: said, and not tried again (a new client each time) until
+    // five seconds on, when it works; failing once more, Start doesn't wait.
+    [
+      on(1, [relay(), accept(0), accept(1, 'send-c')], { autoStart: true }, VIDEO),
+      on(1.1, [{ encodeError: true }], { autoStart: true }, VIDEO),
+      on(1.2, [], { autoStart: true }, VIDEO),
+      on(3, [{ encodeError: false }], { autoStart: true }, VIDEO),
+      on(6.3, [accept(2, 'send-d')], { autoStart: true }, VIDEO),
+      on(6.4, [], { autoStart: true }, VIDEO),
+      on(6.5, [{ encodeError: true }], { autoStart: true }, VIDEO),
+      on(6.6, [], { autoStart: true }, VIDEO),
+      on(6.7, [{ encodeError: false }, accept(3, 'send-e')], { autoStart: true }, { ...VIDEO, start: true }),
+      on(6.8, [], { autoStart: true }, VIDEO),
+    ],
   ],
 })

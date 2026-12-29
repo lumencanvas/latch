@@ -61,12 +61,14 @@ const context = (nodeId: string, inputs: Map<string, unknown>, controls: Map<str
 /** What was drawn on any 2D canvas; like Chrome's, drawImage takes only a picture. */
 const drawn: unknown[] = []
 const encoded: unknown[] = []
+const configs: VideoEncoderConfig[] = []
 
 beforeEach(() => {
   stop()
   h.clients.length = 0
   drawn.length = 0
   encoded.length = 0
+  configs.length = 0
   vi.mocked(convertToImageData).mockClear()
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
     drawImage(src: unknown) {
@@ -81,7 +83,7 @@ beforeEach(() => {
   vi.stubGlobal('VideoEncoder', class {
     state = 'unconfigured'
     encodeQueueSize = 0
-    configure() { this.state = 'configured' }
+    configure(config: VideoEncoderConfig) { this.state = 'configured'; configs.push(config) }
     close() { this.state = 'closed' }
     encode(frame: unknown) { encoded.push(frame) }
     static async isConfigSupported() { return { supported: true } }
@@ -129,5 +131,21 @@ describe('CLASP Video Send and a texture input', () => {
     expect(convertToImageData).not.toHaveBeenCalled()
     expect(drawn).toEqual([canvas])
     expect(encoded).toHaveLength(1)
+  })
+})
+
+/** The largest picture an H.264 level allows, in 16 × 16 blocks (Table A-1): Chrome refuses a larger one. */
+const LEVEL_BLOCKS: Record<string, number> = { '1e': 1620, '1f': 3600, '28': 8192 }
+
+describe("CLASP Video Send's encoder", () => {
+  it.each(['low', 'medium', 'high'])('asks for a level its picture fits in, at %s quality', async (quality) => {
+    await connectionNode.executor!(context('conn', new Map(), new Map<string, unknown>([['connectionId', 'c1'], ['url', 'ws://x']])))
+    await videoSendNode.executor!(context(
+      'send',
+      new Map<string, unknown>([['texture', new THREE.CanvasTexture(document.createElement('canvas'))]]),
+      new Map<string, unknown>([['connectionId', 'c1'], ['autoStart', true], ['quality', quality]]),
+    ))
+    const { codec, width, height } = configs[0]
+    expect(Math.ceil(width / 16) * Math.ceil(height / 16)).toBeLessThanOrEqual(LEVEL_BLOCKS[codec.slice(-2)])
   })
 })
