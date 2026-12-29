@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Share, at the right of the flow tabs, has every way to export a flow**: a file, its JSON, a player link, a player
+  file, and an app of its own. They were only in a right-click before.
+- **Export App says what it needs** when it can't make one: the desktop app, or a Main Output in the flow. It used to be
+  missing from the menu, with no word of why.
+
 ## 1.21.0: A Rust core, flows as apps of their own, and your phone as a remote
 
 - **Flows run on a Rust core**, in the browser too, and all 411 nodes are on it. Any node can run in TypeScript

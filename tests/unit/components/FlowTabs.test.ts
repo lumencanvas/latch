@@ -49,9 +49,37 @@ describe('the tabs', () => {
     expect(document.activeElement).toBe(tab('Drums'))
   })
 
+  it('Share has the ways to share the open flow, and says why it can\'t be an app here', async () => {
+    const share = [...document.querySelectorAll<HTMLElement>('button')].find((b) => b.textContent!.trim() === 'Share')!
+    share.click()
+    await flushPromises()
+    expect(items()).toEqual(['Export flow file…', 'Copy flow JSON', 'Copy player link', 'Export player file…', 'Export App…'])
+    await press('Export App…')
+    expect(document.querySelector('[role="note"]')!.textContent).toContain('desktop app')
+    await press('Close')
+
+    const player = { get: async () => ({ available: true }) }
+    ;(window as unknown as { electronAPI?: unknown }).electronAPI = { player }
+    try {
+      share.click()
+      await flushPromises()
+      await press('Export App…')
+      expect(document.querySelector('[role="note"]')!.textContent).toContain('Main Output')
+      await press('Close')
+      flows.addNode('main-output', { x: 0, y: 0 })
+      share.click()
+      await flushPromises()
+      await press('Export App…')
+      expect(document.querySelector('[role="note"]')).toBeNull()
+      expect(document.body.textContent).toContain('Choose where…')
+    } finally {
+      delete (window as unknown as { electronAPI?: unknown }).electronAPI
+    }
+  })
+
   it('its menu fits the flow: no switching to the one shown', async () => {
     await rightClick(tab('C'))
-    expect(items()).toEqual(['Rename', 'Duplicate', 'Export flow file…', 'Copy flow JSON', 'Copy player link', 'Export player file…', 'Close tab', 'Delete…'])
+    expect(items()).toEqual(['Rename', 'Duplicate', 'Export flow file…', 'Copy flow JSON', 'Copy player link', 'Export player file…', 'Export App…', 'Close tab', 'Delete…'])
     await key('Escape')
     await rightClick(tab('A'))
     expect(items()[0]).toBe('Switch to tab')
@@ -101,7 +129,7 @@ describe('the library', () => {
     await flushPromises()
     more('A').click()
     await flushPromises()
-    expect(items()).toEqual(['Open in a tab', 'Rename', 'Duplicate', 'Export flow file…', 'Copy flow JSON', 'Copy player link', 'Export player file…', 'Delete…'])
+    expect(items()).toEqual(['Open in a tab', 'Rename', 'Duplicate', 'Export flow file…', 'Copy flow JSON', 'Copy player link', 'Export player file…', 'Export App…', 'Delete…'])
     more('A').click()
     await flushPromises()
     expect(items()).toEqual([])

@@ -10,6 +10,18 @@ type Api = NonNullable<NonNullable<Window['electronAPI']>['player']>
 export type AppWindow = Parameters<Api['exportApp']>[1]
 
 /**
+ * Why a flow can't be an app here: a browser can't make one, this copy came without the native player
+ * an app is a copy of, or the flow has no Main Output to show (nobody could close it).
+ */
+export type NoApp = 'browser' | 'player' | 'output'
+export async function whyNoApp(flowId: string): Promise<NoApp | null> {
+  const player = window.electronAPI?.player
+  if (!player) return 'browser'
+  if (!(await player.get()).available) return 'player'
+  return useFlowsStore().getFlowById(flowId)?.nodes.some((n) => n.data?.nodeType === 'main-output') ? null : 'output'
+}
+
+/**
  * Export App (desktop): a flow as a program of its own (main: `src/main/exportApp.ts`), asking first
  * which of its secrets go along. Resolves to whether it was made.
  */
