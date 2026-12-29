@@ -13,11 +13,11 @@
 </p>
 
 <p align="center">
-  Built with Vue 3 + TypeScript. Runs in the browser and as a desktop app (Electron).
+  Flows run on a <strong>Rust core</strong>: as WebAssembly in the browser and the desktop app, and as a native player with no browser in it, for kiosks, exported apps and machines without a screen. The editor is Vue 3 and TypeScript, and your own nodes can be JavaScript, TypeScript or Rust.
 </p>
 
 <p align="center">
-  <em>Status: Active development · 411 built-in nodes · Web + Desktop (Electron) · MiniMap · AI Model Manager · Debug Nodes</em>
+  <em>Status: Active development · 411 built-in nodes · Rust core · Web, desktop and native player</em>
 </p>
 
 <p align="center">
@@ -68,15 +68,10 @@ Download the latest desktop app for your platform:
 
 Or [browse all releases](https://github.com/lumencanvas/latch/releases).
 
-### macOS Note
+### Opening it the first time
 
-If you see **"LATCH is damaged and can't be opened"**, run this in Terminal:
-
-```bash
-xattr -cr /Applications/LATCH.app
-```
-
-This removes the quarantine flag from unsigned apps. We're working on proper code signing.
+- **macOS**: the app is signed and notarized by Apple. Unzip it and move it to Applications.
+- **Windows**: the app isn't signed yet, so SmartScreen may ask: **More info → Run anyway**.
 
 ---
 
@@ -108,20 +103,26 @@ CLASP is an open protocol for connecting creative tools, hardware, and software 
 
 ### CLASP Bridge Desktop App
 
-To connect LATCH to hardware and protocols like **OSC**, **MIDI**, **DMX**, **ArtNet**, and **sACN**, use the [CLASP Bridge](https://clasp.to/#downloads) desktop application:
-
-- Acts as a local CLASP router on your machine
-- Bridges external protocols to/from CLASP
-- Auto-discovery of MIDI devices, OSC endpoints, and DMX universes
-- Available for **macOS** (Apple Silicon & Intel), **Windows**, and **Linux**
+To connect LATCH to **OSC**, **MIDI**, **DMX**, **Art-Net**, **sACN** or **MQTT** gear, use [CLASP Bridge](https://github.com/lumencanvas/clasp/releases/latest), a patchbay for macOS, Windows and Linux. Plug in what sends and what receives, and draw cables between them. It runs a CLASP relay on your computer, which LATCH connects to.
 
 <p align="center">
-  <img src="docs/images/clasp-bridge.png" alt="CLASP Bridge" width="800">
+  <img src="docs/images/clasp-bridge.webp" alt="CLASP Bridge's patchbay: an iPad running TouchOSC and test signals on the left, cabled to Resolume, Art-Net stage lights and a dashboard on the right, with live values on every jack" width="800">
   <br>
-  <em>CLASP Bridge: Map and route parameters between devices and protocols</em>
+  <em>What sends on the left, what receives on the right, and live values on every jack</em>
 </p>
 
-Download CLASP Bridge at [clasp.to](https://clasp.to/#downloads) or from the Connection Manager inside LATCH.
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/clasp-bridge-cable.webp" alt="A cable selected in CLASP Bridge, with its range, response curve and smoothing"></td>
+    <td width="50%"><img src="docs/images/clasp-bridge-monitor.webp" alt="CLASP Bridge's monitor, listing every message with its address and value"></td>
+  </tr>
+  <tr>
+    <td><em>Click a cable to map its range, pick a curve, smooth it or flip it</em></td>
+    <td><em>The monitor shows every message as it passes</em></td>
+  </tr>
+</table>
+
+Download it from [CLASP's releases](https://github.com/lumencanvas/clasp/releases/latest), or from the Connection Manager inside LATCH.
 
 ---
 
@@ -309,6 +310,7 @@ custom-nodes/
 
 | Layer | Technology |
 |-------|------------|
+| Engine and nodes | Rust: WebAssembly in the app, native in the player ([native/](native/README.md)) |
 | UI Framework | Vue 3 + TypeScript |
 | Node Editor | Vue Flow |
 | State | Pinia |

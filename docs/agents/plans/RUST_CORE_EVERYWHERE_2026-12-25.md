@@ -6,7 +6,8 @@ runs all 408 types in Rust (`native/browser-types.json`), as `latch run` does na
 written it was 140, and neither the web deploy nor the desktop app shipped the core.
 
 **His answers (evening), which revise the first draft:**
-- Everything stays on `rust-rework` until it is all done; merging is considered then, not before.
+- Everything stays on `rust-rework` until it is all done; merging is considered then, not before. (Merged into `main`
+  2026-12-28, #33.)
 - **The TypeScript version of everything is kept**, packaged as an engine that can be dropped in.
   Nothing is deleted at a flip.
 - Rust with hosts runs everything by default, Rust and TypeScript nodes still mix, and node UI

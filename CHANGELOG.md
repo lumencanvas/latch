@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.21.0: A Rust core, flows as apps of their own, and your phone as a remote
 
 - **Flows run on a Rust core**, in the browser too, and all 411 nodes are on it. Any node can run in TypeScript
   instead (**Runs in** in Properties), and nodes you write in either language work beside them.
@@ -64,9 +64,8 @@
   rate though each was too small to see. They hold still there now, and for anyone whose system asks for less motion.
 - **Text Overlay, Tracking Overlay and Blob Tracker cost next to nothing over a shader or an effect.** Each used to read
   the whole picture back from the graphics card, 6 ms or more a frame. So did sending such a picture with CLASP Video Send.
-- **LATCH opens sooner, and downloads less.** The editor waits for a fifth less (0.97 MB), with the 3D library following
-  behind it, and the Rust core after that is a fifth smaller (2.8 MB). The Bellows voices' pronouncing dictionary comes
-  the first time one speaks, and the AI models' worker starts with the first model you use, not on every visit.
+- **The editor shows sooner.** It waits for a fifth less code (0.97 MB), with the 3D library following when it's needed.
+  A first visit downloads more in all, about 4.5 MB where it was 2.8: the Rust core is 3.1 of it, and is kept afterwards.
 - **Turning off the AI model cache works for text generation too.** Its models were kept in the browser either way.
 - **A flow that draws on a canvas and has an output plays faster**: Cookie Clash went from 43 frames a second to 60.
 - **Hands, faces, poses, gestures and objects are found beside the picture**, not in its way. Each look used to stop
@@ -140,6 +139,7 @@
   controller or press a key, and go on to the next.
 - **A tile says what plays it.** A mapped tile shows its MIDI control or key beside its name; press that
   to change it.
+- **The Connection Manager's CLASP Bridge download works.** It led to a page that had moved.
 - **Tiles can be renamed with the mouse in Edit Layout.** The name's field was under the tile's cover, so
   only the Tab key reached it.
 - **A Knob with its own Min and Max works on the Control Panel.** Turning it there set a value far

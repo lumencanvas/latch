@@ -254,7 +254,8 @@ jobs:
       - name: Create Release
         uses: softprops/action-gh-release@v3
         with:
-          draft: false
+          # A person tries the files, then publishes: Macs update themselves to the latest release.
+          draft: true
           generate_release_notes: true
           files: release/*
         env:

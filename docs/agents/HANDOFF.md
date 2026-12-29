@@ -8,70 +8,71 @@ and what's open. The dated audits are beside this file; the ones from before Dec
 
 ## Where it stands (keep this current; last written 2026-12-28)
 
-**The branch.** `rust-rework` goes into `main` (PR #33) at his word, 2026-12-28: "get this live if its ready, ill test
-thermal printer and phone control via live". With a merge commit, so the hashes in this log still lead somewhere. That
-puts latch.design and its `/docs` on the Rust core. Work after it goes to `main` as PRs from branches of their own.
-**To go back:** publish the last deploy of `810f682f` again in Netlify (saved flows survive it, see below). The desktop
-app is still 1.20.1: that release is a step of its own.
+**It's live.** PR #33 merged `rust-rework` into `main` on 2026-12-28 (`7fbf9157`, a merge commit, so the hashes in this log
+still lead somewhere), at his word: "get this live if its ready, ill test thermal printer and phone control via live".
+latch.design and latch.design/docs run it. **Work from `main` now**, on a branch and a PR for each concern; `rust-rework` is
+done with.
+- *To go back:* publish the deploy of `810f682f` again in Netlify. Saved flows survive it: an older LATCH reads and writes the
+  newer database (version 3 to 4, one table more; tried in Chrome).
+- #70, #71 and #72 are closed: their fixes and tests came with the merge.
+
+**Next, in order:**
+1. **His tests on the live site**: the thermal printer on the core, the phone remote on a real phone, Map mode with a
+   MIDI controller. Fix what they show first.
+2. **The desktop release, 1.21.0**: he said to on 2026-12-28. A `v*` tag builds it as a draft (`release.yml`): try its files,
+   then `gh release edit v1.21.0 --draft=false --latest`. Macs with LATCH then update themselves. A desktop app rolled back to 1.20.1 can't read the connection
+   passwords the new one sealed: they'd be typed again.
+3. The rarer materials and lights in the native 3D (`plans/RUST_CORE_EVERYWHERE_2026-12-25.md`, "Remaining native work").
 
 **What works.** All 411 nodes run on the Rust core, in the browser and on the desktop, with the TypeScript executors kept
 as a package that drops in (`packages/engine-ts`). The native player (`latch play`, Play natively, kiosk mode, Export App)
 builds for macOS (both chips), Windows and Linux. All 111 examples play in the packaged Mac app.
 
-**He said yes** (2026-12-28), under way:
-1. Merging #67 to #70 into `main`. #67 to #69 are in; #70's fix comes with the merge of this branch.
-2. The second public runtimes release: **out**. `runtimes-2` has everything in `runtimes-1`, ZONOS3 Mini's server and
-   FFmpeg for Intel Macs, and `fetch-runtime.sh` takes from it. It doesn't let Export App make apps for other systems, as this file said before: a player is built
-   *from* the runtimes release, so other systems' players come with a release of LATCH itself.
-3. Small PRs to `main` for the edits people lose there: #71 (Save's false "saved") and #72 (the Shader and Function
-   editors closing over changes). Both fixes are in this branch too, tests included, so its merge brings them.
-4. Syphon and Spout: **built** (`native/crates/latch-host-share`; the nodes Syphon / Spout Out and In). Tried between two
-   native players, and between one and the desktop editor on both engines: the same pixels, 60 fps at 1280 × 720. **Not
-   tried with another maker's app**, on either system: which way up those show a picture is from the source (Syphon keeps
-   the bottom row first, as OpenGL does), and each node has Flip in case. Spout has only been type-checked here;
-   `player.yml` runs it between two processes on Windows. Three traps: a surface other programs can look up needs
-   `kIOSurfaceIsGlobal` as a boolean, not 1; a Mac announces servers on the main thread only; and `None` from
-   wasm-bindgen is `undefined` in the page.
-
-**Ready to release?** Audited 2026-12-28 on `81086b4e`. Nothing found that stops it but the checks only he can do.
-- *The site.* Netlify has built every push of this branch (about 4½ minutes, against ½ for `main`: it compiles the core).
-  Its preview, https://deploy-preview-33--latch-flow.netlify.app, runs on the core, and `/docs` works there: 39 pages, 93
-  addresses, no broken link or anchor. The phone remote was tried on it from a second tab, over the real relay.
-- *A first visit* downloads 4.5 MB, 3.1 of it the core, kept afterwards.
-- *Saved flows.* No node, port or control went away or changed its values since `main`. The browser's database goes from
-  version 3 to 4 (one table more). Going back works: an older LATCH reads and writes it (tried in Chrome, Dexie 4.4.7). An older
-  desktop app can't read the connection passwords this one has sealed: they'd be typed again.
+**Measured 2026-12-28:**
 - *Speed* (`npm run bench`, ms a frame, TypeScript and Rust): 21 nodes 0.16 and 0.05; 201 nodes 1.4 and 0.13; 2,001 nodes
-  13.6 and 1.35. With one node in four on the page's side, only 1.7 times faster at any size.
-- *npm audit* finds nothing in what ships.
-- *The desktop release has never run with the native player in it.* `release.yml` is ready, but only a `v*` tag runs it, and it
-  publishes at once, as "latest". For the first one, set `draft: true` in `create-release` and look through the files first.
+  13.6 and 1.35. With one node in four on the page's side, about 1.7 times faster at any size.
+- *A first visit* downloads about 4.5 MB, 3.1 of it the core (about 2.8 before). Netlify takes 4 to 5 minutes to build it.
+- *The docs:* 39 pages, no broken link or anchor. They were read against the app before the merge, and ten or so claims
+  were wrong. Links are tested; button names and the examples in `nodes/contributing.md` aren't.
+- *The phone remote* works over the real relay with a second tab as the phone, on the merge's preview.
+
+**Nobody has tried:**
+- Syphon and Spout with another maker's app. Between two LATCH programs both work (Spout on CI's Windows machine). Which way
+  up others show a picture is from the source (Syphon keeps the bottom row first, as OpenGL does); each node has Flip;
+- on real hardware: the three tests above; cameras, location and speech on Windows and Linux; a Raspberry Pi's own
+  camera; an exported app on another computer; kiosk mode in the packaged app;
+- with real files: a VRoid avatar, a Mixamo or Blender character, a Draco file from Blender, a `.usdc`, a real splat scan;
+- the browser's own folder dialog for a linked node, Export App's save dialog, and Character Chat, Remember and Agent
+  with real models on the core;
+- ZONOS3 Mini natively on Linux. It has no native build for Windows or Intel Macs.
 
 **Waiting for others:** any review of https://github.com/monteslu/three.c/pull/4. LATCH already runs that code, from his
 fork.
 
-**He asked for** (2026-12-28), and it's done: the three.c fork's commits as a PR to `monteslu/three.c`, with no AI
-credit; Kokoro natively; a voice cloning node and ZONOS3 Mini (`Zyphra/ZONOS3-Mini`: MIT, weights Apache-2.0).
-
-**Open, in the plan** (`plans/RUST_CORE_EVERYWHERE_2026-12-25.md`, "Remaining native work" and "Alongside"): the
-rarer materials and lights in the native 3D, and the checks below.
-
-**Nobody has tried:**
-- on real hardware: cameras, location and speech on Windows and Linux; a Raspberry Pi's own camera; the phone remote
-  on a phone; Map mode with a controller; his thermal printer on the Rust core; an exported app on another computer;
-- with real files: a VRoid avatar, a Mixamo or Blender character, a Draco file from Blender, a `.usdc`, a real splat scan;
-- the browser's own folder dialog for a linked node, Export App's save dialog, and Character Chat, Remember and Agent
-  with real models on the core.
-
-**The workflows that build the native libraries** (`player`, `ffmpeg`, `cores`, `libmediapipe`, `zonos`) start on a push to
-`rust-rework` only. From `main`, run them by hand from Actions; a release calls `player` itself.
-
-**Checks.** `cargo test` replays what the TypeScript records; CI's Browser Core runs the flows on the core in a page. A
-macOS arm64 job cancelled with 0 steps had no machine: run it again.
+**Checks.** `cargo test` replays what the TypeScript records; CI's Browser Core runs the flows on the core in a page.
+- A macOS arm64 job cancelled with 0 steps had no machine: run it again. That night none was free for hours, so CI's
+  Apple Silicon packaging build and the player's never ran on the merged code.
+- A PR that conflicts with `main` gets no CI at all, silently.
+- The workflows that build the native libraries (`player`, `ffmpeg`, `cores`, `libmediapipe`, `zonos`) start on a push to
+  `rust-rework` only. From `main`, run them by hand from Actions; a release calls `player` itself.
+- The libraries come from the `runtimes-2` release (`native/fetch-runtime.sh`). Never change a published one: make the next.
 
 ---
 
-## 2026-12-28 (latest): the packaged Mac app, no reports to Google, linked folders (branch `rust-rework`)
+## 2026-12-28 (night): Syphon and Spout, runtimes-2, and live
+
+- **Syphon and Spout** (`native/crates/latch-host-share`, no framework of theirs needed; the nodes Syphon / Spout Out and In;
+  the desktop editor goes through `latch share`, `src/main/share.ts`). The same pixels between two native players, and
+  between one and the editor on both engines, 60 fps at 1280 × 720. Traps: a surface other programs can look up needs
+  `kIOSurfaceIsGlobal` as a boolean, not 1; read one only after its NewFrame message, or pictures tear; a Mac announces
+  servers on the main thread only; and `None` from wasm-bindgen is `undefined` in the page, so Stop didn't let a picture go.
+- **`runtimes-2` is out**: all of `runtimes-1`, ZONOS3 Mini's server (Apple Silicon, Linux) and FFmpeg for Intel Macs.
+- **The docs, corrected:** the Function page called its code sandboxed (it's restricted, no more); the node guide's examples
+  didn't compile (`pure` went in 1.15); the agent page and the Control Panel's list of tiles were behind the app.
+
+---
+
+## 2026-12-28: the packaged Mac app, no reports to Google, linked folders (branch `rust-rework`)
 
 - **Every example plays at 60 fps in a page** (all 111 measured, his M1, a production build). Merry Main Street ran at 18, Inventory
   of a Room at 32 and Cookie Clash at 43. Five things:

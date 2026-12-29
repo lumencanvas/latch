@@ -9,7 +9,7 @@
 import { Info, ExternalLink, Cable, ChevronDown } from '@lucide/vue'
 
 const CLASP_DOCS_URL = 'https://github.com/lumencanvas/clasp'
-const BRIDGE_DOWNLOAD_URL = 'https://github.com/lumencanvas/clasp-bridge/releases'
+const BRIDGE_DOWNLOAD_URL = 'https://github.com/lumencanvas/clasp/releases/latest'
 
 function openDocs() {
   window.open(CLASP_DOCS_URL, '_blank')
