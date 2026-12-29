@@ -47,6 +47,7 @@ rarer materials and lights in the native 3D, and the checks below.
 - Flows: renaming a tab that isn't the open one is lost on reload; Save says saved when it failed; shortcuts act behind
   dialogs; nodes of a missing type have no ports.
 - MediaPipe: a look stops the page for 10 to 20 ms; two tasks loading at once can fail with "ModuleFactory not set".
+- One frame that throws ends the engine's loop, an output window's or a preview's (`452c19a7`).
 - Smaller: a GLB or FBX avatar's empty `expressions`; Graph plots only its first point; Remember's two notes; Function's
   port names over its code; renamed faces keep their old title; the status bar on a phone.
 
