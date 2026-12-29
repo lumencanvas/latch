@@ -6,6 +6,7 @@
   instead (**Runs in** in Properties), and nodes you write in either language work beside them.
 - **Export App:** right-click a flow's tab in the desktop app to make it a program of its own, for a gallery
   computer or a friend. There's no editor, and nothing else to install.
+- **Exported apps have LATCH's icon on Windows**, and in the taskbar on Linux.
 - **Play a flow natively** from the desktop app (the button beside Stop), or let kiosk mode do it. A Store's
   values and what a character remembers are kept from one time to the next, exported apps included.
 - **All of LATCH's examples play natively**, with the OpenCV nodes, the avatars that come with LATCH, moving

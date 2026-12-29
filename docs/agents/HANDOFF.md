@@ -82,6 +82,12 @@ macOS arm64 job cancelled with 0 steps had no machine: run it again.
   left is code: LATCH's nodes 3.1 MB, Rapier with Parry 1.6 MB. `npm run build:core:quick` is the build for the edit loop.
 - **The AI worker starts with the first model used**, not on every visit (283 KB gzipped), and each worker is told whether
   to keep its downloads as it starts: the text generation one never was, so it kept them with the cache turned off.
+- **The packaged Mac app, checked again** with the network blocked: Cookie Clash, Merry Main Street and Inventory of a Room
+  at 60 fps, MediaPipe's worker finding the pretend person in every look.
+- **An exported app has LATCH's icon on Windows, and its window has one there and on Linux.** `latch-cli/build.rs` writes the
+  icon as a Windows resource for MSVC's linker (tried here with LLVM's; CI's player run looks for it in a real export),
+  and `icon.rs` gives it to the windows. A Linux file manager still shows a plain program: an icon there needs an installed
+  `.desktop` file. Not seen on either system yet.
 - **three.js is out of the first load** (1.19 to 0.97 MB gzipped): the texture preview, the agent's tools, the shader
   editor and Render 3D's VR button brought it. `services/visual/textures.ts` tells a texture and draws one without it;
   `xrEntry.ts` lets the button ask for its session inside the click, which a headset insists on.
@@ -94,7 +100,7 @@ macOS arm64 job cancelled with 0 steps had no machine: run it again.
   or answer ended as "Failed to fetch". It's 2 GB now. Found because the timing above came out too good: nothing had loaded.
 - **An exported app brings the engine each voice speaks with.** One with Kokoro went without ONNX Runtime, and one with
   Zonos3 mini or Clone Voice without its server: `export.rs` went by a node's type, and Text to Speech's needs go by its
-  Engine. Not tried in an exported app yet.
+  Engine. Both speak from an exported app since (2026-12-28).
 - **The biggest interface files are split**: `TrackListEditor` (`controls/tracks/`), `AgentAccessMenu` (`AgentRelay`,
   `AgentActivity`), `DebugPanel` (a section a file, `useConsoleCapture`) and `NodeView` (`AggregateWidget`,
   `useNodeActions`), each looked at in Chrome afterwards. On the way: the debug console shows an `Error`'s text, where it
@@ -109,7 +115,8 @@ macOS arm64 job cancelled with 0 steps had no machine: run it again.
   number off by more than 0.0003); a clone is 0.86 to 0.93 like its own voice and about 0 like another's.
   A cloned voice is a wire value (`{type: 'voice', engine, embedding}`) kept in the flow's Store under its recording. The
   "They Agreed to This" switch is a reminder, not a lock: a flow file can arrive with it on.
-  Not tried: the packaged desktop app, Linux (its server is on the processor there, and may be slower than speech), and
+  The packaged Mac app speaks with it through Play natively, and in its own window starts on the weights.
+  Not tried: Linux (its server is on the processor there, and may be slower than speech), and
   the build script's last step on this Mac (it needs crates.io; `zonos.yml` runs it).
 - **What a node asks of its voice is in the vectors** (`voice`, `voiceDrop`; `voiceNow` scripts how it goes), for both engines.
 - **three.c is 0.187.94**, with LATCH's changes as they went upstream (monteslu/three.c#4). The old head is the fork's tag

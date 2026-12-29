@@ -158,6 +158,8 @@ use std::process::ExitCode;
 mod events;
 mod export;
 #[cfg(feature = "window")]
+mod icon;
+#[cfg(feature = "window")]
 mod kiosk;
 mod notice;
 #[cfg(feature = "gpu")]

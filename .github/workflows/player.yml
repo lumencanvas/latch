@@ -154,6 +154,20 @@ jobs:
           tail -1 voice.jsonl
           tail -1 voice.jsonl | grep -q '"speaking":false'
 
+      # A flow made an app, as Export App makes one. On Windows it has LATCH's icon (its smallest picture).
+      - name: Try an export
+        if: runner.os != 'macOS'
+        run: |
+          made="$(native/player/latch export native/flows/loops-and-oddities.latch --to exported --name 'A show')"
+          ls -l "$made"
+          "$([ "$RUNNER_OS" = Windows ] && echo python || echo python3)" - "$made" <<'EOF'
+          import os, struct, sys
+          program = open(os.path.join(sys.argv[1], "A show" + (".exe" if os.name == "nt" else "")), "rb").read()
+          ico = open("public/icon.ico", "rb").read()
+          size, at = struct.unpack("<II", ico[6 + 16 * 2 + 8:][:8])
+          assert os.name != "nt" or ico[at:at + size] in program, "no icon"
+          EOF
+
       - name: Pack
         run: tar -czf player.tar.gz -C native player
 

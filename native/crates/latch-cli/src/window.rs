@@ -25,7 +25,7 @@
 //! renderer only draws, learning each window's state through a [`WindowSlot`]. winit is never
 //! called with the host's state locked (a call can deliver an event, which would lock it again).
 
-use crate::{Prepared, RunArgs, begin, finish, kiosk, prepare, step, stopping};
+use crate::{Prepared, RunArgs, begin, finish, icon, kiosk, prepare, step, stopping};
 use latch_core::flow::Flow;
 use latch_core::input::KeyEvent;
 use latch_core::window_host::{MAIN_OUTPUT_AREA, OUTPUT_WINDOW_AREA, SharedWindowHost, TouchPhase, WindowHost};
@@ -258,7 +258,7 @@ impl App<'_> {
 
     /// A window for `want`, placed as the app places it.
     fn open(&self, event_loop: &ActiveEventLoop, want: &Want) -> Result<Window, String> {
-        let attrs = Window::default_attributes().with_inner_size(LogicalSize::new(960.0, 540.0));
+        let attrs = icon::on(Window::default_attributes().with_inner_size(LogicalSize::new(960.0, 540.0)));
         let attrs = match want {
             Want::Main(_) => {
                 let attrs = attrs.with_title(format!("LATCH · {}", self.flow.name));
