@@ -179,6 +179,7 @@ onStop(() => process.exit(0))`)
   it('never takes its program from the environment once packaged', () => {
     process.env.LATCH_PLAYER = '/tmp/other'
     Object.defineProperty(process, 'resourcesPath', { value: '/App/Resources', configurable: true })
-    expect(playerPath(true, () => true)).toBe('/App/Resources/player/latch')
+    const at = process.platform === 'darwin' ? 'LATCH Player.app/Contents/MacOS/latch' : 'latch'
+    expect(playerPath(true, () => true)).toBe(`/App/Resources/player/${at}`)
   })
 })

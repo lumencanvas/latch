@@ -45,6 +45,9 @@ Only what the flow uses:
 
 A small flow makes an app of about 60 MB, and one that uses all of those about 200 MB.
 
+On a Mac the show is inside the app's `Contents/PkgInfo`. Leave the app as it is: change any other file in it
+and macOS won't open it. Its icon is LATCH's.
+
 **AI models aren't in it.** The app downloads the ones it uses the first time it needs them, and keeps
 them. Open it once with internet before you take it somewhere without.
 
@@ -52,12 +55,14 @@ them. Open it once with internet before you take it somewhere without.
 
 - It runs on the kind of computer it was made for. The desktop app makes them for its own kind: a Mac with Apple
   silicon for those. The web app asks.
-- **On a Mac**, one that arrives by download or AirDrop is held back, since it isn't signed by a
-  registered developer. Open it once, then allow it in **System Settings → Privacy & Security → Open
-  Anyway**.
+- **On a Mac**, it opens like any app from the web: macOS says where it came from and asks if you're sure.
+  Then the app asks for itself, once: *Play “Lobby Wall”?*, with the devices the show uses. Apple has
+  checked LATCH's player, but not the show you put in it, so whoever opens it decides. The Mac that made it
+  isn't asked.
 - **On Windows**, SmartScreen may ask: **More info → Run anyway**.
 - The first time the flow uses a camera, the microphone or Bluetooth, the system asks the person at
-  that computer.
+  that computer. A Mac knows every exported app as **LATCH Player**, so allowing the camera for one show
+  allows it for them all.
 - A camera or microphone you picked is looked for by its name. If it isn't there, the app uses that
   computer's own.
 - Files it saves go to that person's Downloads.
@@ -67,6 +72,12 @@ them. Open it once with internet before you take it somewhere without.
   and `~/.local/share` on Linux. Delete it to start over.
 - If it can't play, it says why in a box. A kiosk doesn't, so that whatever restarts it isn't held up:
   open it from a terminal to read what it says.
+
+## Apps made before 1.22
+
+A Mac holds back one that arrives by download or AirDrop. Export it again, or open it once and allow it in
+**System Settings → Privacy & Security → Open Anyway**. The same goes for one you make with a `latch` you
+built yourself.
 
 ## From a terminal
 

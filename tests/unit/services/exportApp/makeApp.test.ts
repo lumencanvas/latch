@@ -61,6 +61,23 @@ describe('an app made in a browser', () => {
     expect(files['Bar - Night/Bar - Night.exe'][0x80 + 24 + 68]).toBe(2)
     expect(() => noConsole(bytes('not a program'))).toThrow('Windows program')
   })
+
+  it("is a Mac's signed player with the show where its signature doesn't look", async () => {
+    const parts = [
+      { 'Contents/MacOS/latch': bytes('signed'), 'Contents/PkgInfo': bytes('APPL????'), 'Contents/CodeResources': bytes('a ticket') },
+      { 'Contents/Resources/runtime/ffmpeg.lproj/macos-arm64/ffmpeg': bytes('films') },
+    ].map((files) => zipSync(files))
+    const app = await makeApp({ system: 'mac-arm64', name: 'Bar / Night', show: show(), parts, run: ['Contents/MacOS/latch'], icon: icon() })
+    const { 'Bar - Night.app/Contents/PkgInfo': packed, ...player } = unzipSync(new Uint8Array(await app.arrayBuffer()))
+    // As it came, every byte: anything else and the signature is broken.
+    expect(Object.fromEntries(Object.entries(player).map(([path, file]) => [path, new TextDecoder().decode(file)]))).toEqual({
+      'Bar - Night.app/Contents/MacOS/latch': 'signed',
+      'Bar - Night.app/Contents/CodeResources': 'a ticket',
+      'Bar - Night.app/Contents/Resources/runtime/ffmpeg.lproj/macos-arm64/ffmpeg': 'films',
+    })
+    expect(new TextDecoder().decode(packed.slice(0, 8))).toBe('APPL????')
+    expect(unzipSync(packed.slice(8))).toEqual(show())
+  })
 })
 
 const at = process.env.LATCH_PLAYER_PARTS
@@ -96,6 +113,9 @@ describe.skipIf(!at)('an app made of the real player', () => {
         if (here[`${process.platform} ${process.arch}`] === system) {
           const said = execFileSync(program, ['check', 'native/flows/loops-and-oddities.latch'], { encoding: 'utf8' })
           expect(said).toContain('every node type runs natively')
+          // The show it was made with, as the page packed it.
+          const env = { ...process.env, LATCH_DATA: join(folder, 'kept'), LATCH_CACHE: join(folder, 'cache') }
+          expect(execFileSync(program, ['play', '--frames', '3'], { encoding: 'utf8', env })).toContain('"event":"playing"')
         }
       } finally {
         rmSync(folder, { recursive: true, force: true })

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.22.0: Exported Mac apps open on any Mac
+
+- **Mac apps you export are signed and notarized.** They open like any app from the web, with no trip to System
+  Settings. It's one file, from the desktop app or the browser.
+- **An exported Mac app asks once before it plays** on a computer that hasn't seen the show, and names the devices
+  it uses. The Mac that made it isn't asked.
+- **The docs are at the top of Help.**
+
 ## 1.21.1: Export App in the browser
 
 - **Export App works in the browser.** Make a flow an app for a Mac, Windows or Linux, whichever you're on. It

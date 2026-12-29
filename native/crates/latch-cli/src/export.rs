@@ -4,12 +4,14 @@
 //!
 //! What it makes goes by the player it copies, this one or another system's (`--player`):
 //!
-//! - macOS: `<Name>.app`, signed for the Mac that made it.
+//! - macOS: `<Name>.app`. From the signed player's app (`native/player-app.sh`, which the desktop app has)
+//!   it's a copy of that with the show in it (`packed.rs`); from a bare `latch`, an app signed for the Mac
+//!   that made it.
 //! - Windows and Linux: a folder `<Name>/`, the program in it.
 //!
 //! It is made under another name and renamed when whole, and never takes the place of anything.
 
-use crate::show;
+use crate::{packed, show};
 use latch_value::number::to_js_string;
 use serde_json::{Map, Value};
 use std::collections::BTreeSet;
@@ -55,19 +57,30 @@ struct Player {
     runtime: Vec<PathBuf>,
     /// This program: its folders may hold other systems' libraries too, as the checkout's do.
     own: bool,
+    /// The signed app it's in, if it is.
+    app: Option<PathBuf>,
 }
 
+/// The signed player's app, as `native/player-app.sh` makes it.
+const PLAYER_APP: &str = "LATCH Player.app";
+const PLAYER_ID: &str = "<string>design.latch.player</string>";
+/// Its libraries, each in a folder its signature lets be missing.
+const APP_RUNTIME: &str = "Contents/Resources/runtime";
+
 impl Player {
-    /// The one in `folder` (`latch` and `runtime/`, as `native/stage-player.sh` lays them out), else
-    /// this program.
+    /// The one in `folder` (`latch` and `runtime/`, or a Mac's app, as `native/stage-player.sh` lays them
+    /// out), else this program.
     fn at(folder: Option<&Path>) -> Result<Player, String> {
         let Some(folder) = folder else {
             let program = std::env::current_exe().map_err(|e| format!("can't find this program: {e}"))?;
-            return Ok(Player { program, runtime: latch_cache::runtime_dirs(), own: true });
+            let app = app_of(&program);
+            return Ok(Player { program, runtime: latch_cache::runtime_dirs(), own: true, app });
         };
-        let program = ["latch", "latch.exe"].iter().map(|n| folder.join(n)).find(|p| p.is_file());
+        let mac = format!("{PLAYER_APP}/Contents/MacOS/latch");
+        let program = ["latch", "latch.exe", &mac].iter().map(|n| folder.join(n)).find(|p| p.is_file());
         let program = program.ok_or_else(|| format!("{}: no latch in it", folder.display()))?;
-        Ok(Player { program, runtime: vec![folder.join("runtime")], own: false })
+        let app = app_of(&program);
+        Ok(Player { program, runtime: vec![folder.join("runtime")], own: false, app })
     }
 
     /// `library`'s folders for the player's system, each with its place under `runtime/`.
@@ -82,6 +95,13 @@ impl Player {
             })
             .collect()
     }
+}
+
+/// The signed player's app `program` is in, if it's in one: any other app was made for one show.
+fn app_of(program: &Path) -> Option<PathBuf> {
+    let app = program.ancestors().find(|p| p.extension().is_some_and(|e| e == "app"))?;
+    let plist = fs::read_to_string(app.join("Contents/Info.plist")).ok()?;
+    plist.contains(PLAYER_ID).then(|| app.to_owned())
 }
 
 /// `latch export`'s options.
@@ -122,7 +142,7 @@ pub fn export(args: &[String]) -> Result<PathBuf, String> {
     let player = Player::at(o.player)?;
     let system =
         system(&head(&player.program)?).ok_or_else(|| format!("{}: not a program", player.program.display()))?;
-    if system == System::Mac && !cfg!(target_os = "macos") {
+    if system == System::Mac && player.app.is_none() && !cfg!(target_os = "macos") {
         return Err("only a Mac can sign a Mac's program: export this one on a Mac".into());
     }
     let (folder, settings) = show::settings(o.show)?;
@@ -139,6 +159,7 @@ pub fn export(args: &[String]) -> Result<PathBuf, String> {
     fs::create_dir_all(o.to).map_err(|e| format!("{}: {e}", o.to.display()))?;
     let made = free(o.to, &name, if system == System::Mac { ".app" } else { "" });
     let part = Unfinished(o.to.join(format!(".{name}.{}.part", std::process::id())));
+    let show = Unfinished(part.0.with_extension("show"));
     let (programs, resources) = match system {
         System::Mac => (part.0.join("Contents/MacOS"), part.0.join("Contents/Resources")),
         _ => (part.0.clone(), part.0.clone()),
@@ -148,22 +169,32 @@ pub fn export(args: &[String]) -> Result<PathBuf, String> {
         System::Windows => format!("{name}.exe"),
         System::Linux => name.clone(),
     });
-    copy(&player.program, &program)?;
-    gather(&folder, settings, &text, &types, &resources.join("show"))?;
+    gather(&folder, settings, &text, &types, &show.0)?;
     let mut needs: BTreeSet<&str> =
         nodes().flat_map(|n| libraries(&n.ty, &to_js_string(n.control("engine")), system)).collect();
-    if fs::read_to_string(resources.join("show/show.json")).is_ok_and(|s| s.contains("\"camera\"")) {
+    if fs::read_to_string(show.0.join("show.json")).is_ok_and(|s| s.contains("\"camera\"")) {
         needs.insert("ffmpeg");
     }
+    let missing = |library: &str| eprintln!("latch: this player has no {library}: the nodes that need it won't run");
+    if let Some(app) = &player.app {
+        needs.iter().filter(|l| !app.join(APP_RUNTIME).join(format!("{l}.lproj")).is_dir()).for_each(|l| missing(l));
+        copy_app(app, &part.0, &needs)?;
+        packed::pack(&show.0, &part.0)?;
+        fs::rename(&part.0, &made).map_err(|e| format!("{}: {e}", made.display()))?;
+        return Ok(made);
+    }
+    copy(&player.program, &program)?;
     for library in needs {
         let found = player.library(library);
         if found.is_empty() {
-            eprintln!("latch: this player has no {library}: the nodes that need it won't run");
+            missing(library);
         }
         for (from, to) in found {
             copy(&from, &resources.join("runtime").join(to))?;
         }
     }
+    fs::create_dir_all(&resources).map_err(|e| format!("{}: {e}", resources.display()))?;
+    fs::rename(&show.0, resources.join("show")).map_err(|e| format!("{}: {e}", resources.display()))?;
     match system {
         System::Mac => bundle(&part.0, &name)?,
         System::Windows => no_console(&program)?,
@@ -171,6 +202,22 @@ pub fn export(args: &[String]) -> Result<PathBuf, String> {
     }
     fs::rename(&part.0, &made).map_err(|e| format!("{}: {e}", made.display()))?;
     Ok(made)
+}
+
+/// The signed player's app at `from`, less the libraries that aren't in `needs`.
+fn copy_app(from: &Path, to: &Path, needs: &BTreeSet<&str>) -> Result<(), String> {
+    let needed = |library: &Path| library.file_stem().and_then(|n| n.to_str()).is_some_and(|n| needs.contains(n));
+    // Folder by folder down to the libraries; the rest whole.
+    for (folder, inner) in [("Contents", "Resources"), ("Contents/Resources", "runtime"), (APP_RUNTIME, "")] {
+        for path in entries(&from.join(folder)) {
+            let name = path.file_name().unwrap_or_default();
+            let goes = if folder == APP_RUNTIME { needed(&path) } else { name != inner };
+            if goes {
+                copy(&path, &to.join(folder).join(name))?;
+            }
+        }
+    }
+    Ok(())
 }
 
 /// A folder being made, removed unless it was renamed.

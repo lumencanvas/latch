@@ -31,7 +31,7 @@ const APP_BUNDLE_ID = 'com.lumencanvas.latch'
 
 /**
  * The native player (Play natively, src/main/player.ts), when it was staged: `npm run build:player`
- * locally, the release workflow's own job there. Without it the app is whole, less that button.
+ * locally, the release workflow's own job there. Without it the app is whole, less that button and Export App.
  */
 const player = resolve(import.meta.dirname, 'native/player')
 
@@ -77,6 +77,8 @@ const config: ForgeConfig = {
     },
     ...(shouldSign && {
       osxSign: {
+        // Signed and notarized already, by native/sign-player.sh: exported shows are copies of it.
+        ignore: (path: string) => path.includes('/Contents/Resources/player/'),
         optionsForFile: () => ({
           hardenedRuntime: true,
           entitlements: macEntitlements,
