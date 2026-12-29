@@ -49,7 +49,7 @@ LumenCanvas protocol).
 - `docs/agents/` — material for coding agents and the maintainer, not users: `HANDOFF.md` (the
   running session log, newest first), `plans/` (the plan of record is `ROADMAP_2026-12.md`),
   audits, `handoff/`, `strategy/`, `archive/`. Put new plans, audits and session notes here.
-- `native/` (branch `rust-rework`) — the Rust port of the engine and the pure nodes, checked
+- `native/` — the Rust port of the engine and the pure nodes, checked
   against vectors the TypeScript tests record. `native/README.md` says how it works; the plan is
   `docs/agents/plans/RUST_REWORK_PLAN_2026-12.md`.
 

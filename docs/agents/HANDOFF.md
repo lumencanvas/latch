@@ -8,20 +8,23 @@ and what's open. The dated audits are beside this file; the ones from before Dec
 
 ## Where it stands (keep this current; last written 2026-12-28)
 
-**The branch.** Everything is on `rust-rework` (draft PR #33, never merged; he decides when it's done). `main` is the
-shipping app, and its fixes go there as small PRs of their own.
+**The branch.** `rust-rework` goes into `main` (PR #33) at his word, 2026-12-28: "get this live if its ready, ill test
+thermal printer and phone control via live". With a merge commit, so the hashes in this log still lead somewhere. That
+puts latch.design and its `/docs` on the Rust core. Work after it goes to `main` as PRs from branches of their own.
+**To go back:** publish the last deploy of `810f682f` again in Netlify (saved flows survive it, see below). The desktop
+app is still 1.20.1: that release is a step of its own.
 
 **What works.** All 411 nodes run on the Rust core, in the browser and on the desktop, with the TypeScript executors kept
 as a package that drops in (`packages/engine-ts`). The native player (`latch play`, Play natively, kiosk mode, Export App)
 builds for macOS (both chips), Windows and Linux. All 111 examples play in the packaged Mac app.
 
 **He said yes** (2026-12-28), under way:
-1. Merging #67 to #70 into `main`. #67 to #69 are in; #70 waits for a Mac runner.
+1. Merging #67 to #70 into `main`. #67 to #69 are in; #70's fix comes with the merge of this branch.
 2. The second public runtimes release: **out**. `runtimes-2` has everything in `runtimes-1`, ZONOS3 Mini's server and
    FFmpeg for Intel Macs, and `fetch-runtime.sh` takes from it. It doesn't let Export App make apps for other systems, as this file said before: a player is built
    *from* the runtimes release, so other systems' players come with a release of LATCH itself.
 3. Small PRs to `main` for the edits people lose there: #71 (Save's false "saved") and #72 (the Shader and Function
-   editors closing over changes). Merging them is his.
+   editors closing over changes). Both fixes are in this branch too, tests included, so its merge brings them.
 4. Syphon and Spout: **built** (`native/crates/latch-host-share`; the nodes Syphon / Spout Out and In). Tried between two
    native players, and between one and the desktop editor on both engines: the same pixels, 60 fps at 1280 × 720. **Not
    tried with another maker's app**, on either system: which way up those show a picture is from the source (Syphon keeps
@@ -33,7 +36,7 @@ builds for macOS (both chips), Windows and Linux. All 111 examples play in the p
 **Ready to release?** Audited 2026-12-28 on `81086b4e`. Nothing found that stops it but the checks only he can do.
 - *The site.* Netlify has built every push of this branch (about 4½ minutes, against ½ for `main`: it compiles the core).
   Its preview, https://deploy-preview-33--latch-flow.netlify.app, runs on the core, and `/docs` works there: 39 pages, 93
-  addresses, no broken link or anchor. **On latch.design `/docs` opens the app until this merges**, so Help's link does too.
+  addresses, no broken link or anchor. The phone remote was tried on it from a second tab, over the real relay.
 - *A first visit* downloads 4.5 MB, 3.1 of it the core, kept afterwards.
 - *Saved flows.* No node, port or control went away or changed its values since `main`. The browser's database goes from
   version 3 to 4 (one table more). Going back works: an older LATCH reads and writes it (tried in Chrome, Dexie 4.4.7). An older
@@ -60,19 +63,8 @@ rarer materials and lights in the native 3D, and the checks below.
 - the browser's own folder dialog for a linked node, Export App's save dialog, and Character Chat, Remember and Agent
   with real models on the core.
 
-**Fixed here, still wrong on `main`** (no PR yet unless one is named):
-- Audio Input: Source ignored, Beat never sent, the microphone left open after Stop. Webcam: Device ignored while another
-  camera is on. Device pickers without names until a reload.
-- Render 3D: Include Depth blanks both outputs; Depth of Field through an orthographic camera; instanced glTFs with
-  morph targets.
-- Editors: the template editor's Cancel and Test change what's saved; template
-  defaults and "required" do nothing; a connection's Test loses edits; a shader's vec2, vec3 and vec4 color controls.
-- Flows: shortcuts act behind dialogs; nodes of a missing type have no ports. (Renaming a tab that isn't the open one
-  was listed here, wrongly: `main` saves every changed flow.)
-- MediaPipe: a look stops the page for 10 to 20 ms; two tasks loading at once can fail with "ModuleFactory not set".
-- One frame that throws ends the engine's loop, an output window's or a preview's (`452c19a7`).
-- Smaller: a GLB or FBX avatar's empty `expressions`; Graph plots only its first point; Remember's two notes; Function's
-  port names over its code; renamed faces keep their old title; the status bar on a phone.
+**The workflows that build the native libraries** (`player`, `ffmpeg`, `cores`, `libmediapipe`, `zonos`) start on a push to
+`rust-rework` only. From `main`, run them by hand from Actions; a release calls `player` itself.
 
 **Checks.** `cargo test` replays what the TypeScript records; CI's Browser Core runs the flows on the core in a page. A
 macOS arm64 job cancelled with 0 steps had no machine: run it again.
