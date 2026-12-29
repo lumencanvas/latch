@@ -165,10 +165,14 @@ pub fn runtime_dirs() -> Vec<PathBuf> {
     dirs
 }
 
-/// The first of `names` (a path relative to a runtime folder) that exists, in the first folder
-/// holding one.
+/// The first of `names` (a path relative to a runtime folder: `<library>/<platform>/<file>`) that
+/// exists, in the first folder holding one. A Mac's signed player keeps a library in
+/// `<library>.lproj/`, which its signature lets be missing (`native/player-app.sh`).
 pub fn runtime_file(names: &[&str]) -> Option<PathBuf> {
-    runtime_dirs().into_iter().find_map(|d| names.iter().map(|n| d.join(n)).find(|p| p.is_file()))
+    let places = |n: &str| [n.to_owned(), n.replacen('/', ".lproj/", 1)];
+    runtime_dirs()
+        .into_iter()
+        .find_map(|d| names.iter().flat_map(|n| places(n)).map(|n| d.join(n)).find(|p| p.is_file()))
 }
 
 /// One of those programs, to run out of sight: Windows opens a console for a program that wants one

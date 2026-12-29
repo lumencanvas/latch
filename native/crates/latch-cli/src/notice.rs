@@ -1,5 +1,5 @@
-//! What an exported show says when it can't play. Opened by its icon it has no terminal, so what it
-//! says on stderr reaches nobody: it says it in the system's own box too.
+//! What an exported show asks and says in the system's own boxes. Opened by its icon it has no
+//! terminal: what it says on stderr reaches nobody.
 
 use std::io::IsTerminal;
 use std::path::Path;
@@ -12,6 +12,54 @@ pub fn cant_play(show: &Path, why: &str) {
     }
     let exe = std::env::current_exe().unwrap_or_default();
     show_box(&format!("{} can't play", name(&exe)), why);
+}
+
+/// Asks whether to play a show that's new to this computer (`packed.rs`), which `uses` those devices.
+pub fn may_play(uses: &str) -> bool {
+    let show = name(&std::env::current_exe().unwrap_or_default());
+    let title = format!("Play “{show}”?");
+    let mut text = "Someone made this show with LATCH. The player is LATCH’s own, but the show in it isn’t: \
+                    play it if you trust whoever it came from."
+        .to_owned();
+    if !uses.is_empty() {
+        text += &format!("\n\nIt uses {uses}.");
+    }
+    ask(&title, &text, "Play", "Don’t Play")
+}
+
+/// The system's box with two buttons: whether `yes` was pressed. Core Foundation's, which needs no
+/// app running: winit has to be the first to start one.
+#[cfg(target_os = "macos")]
+fn ask(title: &str, text: &str, yes: &str, no: &str) -> bool {
+    use objc2_core_foundation::{CFString, CFURL, CFUserNotification, kCFUserNotificationDefaultResponse};
+    let icon = std::env::current_exe().ok().and_then(|exe| Some(exe.parent()?.parent()?.join("Resources/icon.icns")));
+    let icon = icon.and_then(CFURL::from_file_path);
+    let [title, text, yes, no] = [title, text, yes, no].map(CFString::from_str);
+    let mut pressed = 0;
+    // SAFETY: everything given outlives the call, which returns when a button is pressed.
+    let shown = unsafe {
+        CFUserNotification::display_alert(
+            0.0,
+            0,
+            icon.as_deref(),
+            None,
+            None,
+            Some(&title),
+            Some(&text),
+            Some(&yes),
+            Some(&no),
+            None,
+            &raw mut pressed,
+        )
+    };
+    // The button is in the lowest two bits.
+    shown == 0 && pressed & 3 == kCFUserNotificationDefaultResponse
+}
+
+/// Only a Mac's shows come in someone else's signed app.
+#[cfg(not(target_os = "macos"))]
+fn ask(_title: &str, _text: &str, _yes: &str, _no: &str) -> bool {
+    false
 }
 
 fn is_kiosk(show: &Path) -> bool {

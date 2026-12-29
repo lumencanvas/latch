@@ -4,11 +4,11 @@
  *
  *   node scripts/pack-player.mjs <out> <system>=<player folder>...
  *
- * A player folder is what native/stage-player.sh makes. `src/renderer/services/exportApp/parts.ts` reads these.
+ * A player folder is what native/stage-player.sh makes, a Mac's signed by native/sign-player.sh. `src/renderer/services/exportApp/parts.ts` reads these.
  */
 import { createHash } from 'node:crypto'
-import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
-import { join, relative, sep } from 'node:path'
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { basename, join, relative, sep } from 'node:path'
 import { zipSync } from 'fflate'
 
 const root = join(import.meta.dirname, '..')
@@ -16,9 +16,11 @@ const [out, ...players] = process.argv.slice(2)
 if (!out || !players.length) throw new Error('node scripts/pack-player.mjs <out> <system>=<player folder>...')
 mkdirSync(out, { recursive: true })
 
-/** What's at `from` (a file, or a folder whole; a link is what it leads to) as one of `system`'s parts. */
-function pack(system, name, player, from) {
-  const paths = statSync(from).isFile() ? [from] : readdirSync(from, { recursive: true }).map((p) => join(from, p)).filter((p) => statSync(p).isFile())
+/** Every file in a folder. A link is what it leads to. */
+const inside = (from) => readdirSync(from, { recursive: true }).map((p) => join(from, p)).filter((p) => statSync(p).isFile())
+
+/** The files at `paths` as one of `system`'s parts, by their places in `player`. */
+function pack(system, name, player, paths) {
   const place = (path) => relative(player, path).split(sep).join('/')
   const files = Object.fromEntries(paths.sort().map((path) => [place(path), new Uint8Array(readFileSync(path))]))
   // The same files make the same zip.
@@ -32,14 +34,29 @@ function pack(system, name, player, from) {
 }
 
 const systems = {}
+const notarized = []
 for (const given of players) {
   const [system, player] = given.split('=')
+  // A Mac's is an app, its libraries in folders its signature lets be missing.
+  const app = join(player, 'LATCH Player.app')
+  if (existsSync(app)) {
+    const runtime = join(app, 'Contents/Resources/runtime')
+    const parts = { latch: pack(system, 'latch', app, inside(app).filter((path) => !path.startsWith(runtime + sep))) }
+    for (const folder of readdirSync(runtime)) {
+      const library = basename(folder, '.lproj')
+      parts[library] = pack(system, library, app, inside(join(runtime, folder)))
+    }
+    systems[system] = parts
+    // Apple's ticket, stapled to it.
+    if (existsSync(join(app, 'Contents/CodeResources'))) notarized.push(system)
+    continue
+  }
   const program = readdirSync(player).find((f) => /^latch(\.exe)?$/.test(f))
   if (!program) throw new Error(`${player}: no latch in it`)
-  const parts = { latch: pack(system, 'latch', player, join(player, program)) }
-  for (const library of readdirSync(join(player, 'runtime'))) parts[library] = pack(system, library, player, join(player, 'runtime', library))
+  const parts = { latch: pack(system, 'latch', player, [join(player, program)]) }
+  for (const library of readdirSync(join(player, 'runtime'))) parts[library] = pack(system, library, player, inside(join(player, 'runtime', library)))
   systems[system] = parts
 }
 const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 const nodes = JSON.parse(readFileSync(join(root, 'native/ported.json'), 'utf8'))
-writeFileSync(join(out, 'player-parts.json'), JSON.stringify({ version, nodes, systems }))
+writeFileSync(join(out, 'player-parts.json'), JSON.stringify({ version, nodes, notarized, systems }))

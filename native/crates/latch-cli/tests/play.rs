@@ -169,3 +169,65 @@ fn an_exported_show_plays_by_itself_with_only_what_it_uses() {
     assert_eq!(again.file_stem().unwrap().to_str(), Some("Lobby - wall 2"));
     assert_eq!(std::fs::read_dir(&to).unwrap().count(), 2, "nothing half made is left");
 }
+
+/// From the signed player's app (`native/stage-player.sh`), an export is a copy of it with the show in it:
+/// still signed as it was, without the libraries the flow doesn't use, and it plays.
+#[cfg(target_os = "macos")]
+#[test]
+fn a_show_exported_from_the_signed_player_leaves_its_signature_whole() {
+    let show = Show::new("signed", Some(r#"{"fps":120,"assets":"library"}"#));
+    let flow = std::fs::read_to_string(show.0.join("flow.latch")).unwrap();
+    let films = r#""nodes": [{ "id": "film", "type": "video-player", "controls": { "file": "asset-used-1" } },"#;
+    std::fs::write(show.0.join("flow.latch"), flow.replacen("\"nodes\": [", films, 1)).unwrap();
+    std::fs::create_dir_all(show.0.join("library")).unwrap();
+    std::fs::write(show.0.join("library/asset-used-1.mp4"), "x").unwrap();
+
+    let player = show.0.join("player/LATCH Player.app");
+    let contents = player.join("Contents");
+    std::fs::create_dir_all(contents.join("MacOS")).unwrap();
+    std::fs::copy(env!("CARGO_BIN_EXE_latch"), contents.join("MacOS/latch")).unwrap();
+    std::fs::write(contents.join("PkgInfo"), "APPL????").unwrap();
+    let plist = include_str!("../../../export/Info.plist").replace("@ID@", "design.latch.player");
+    std::fs::write(contents.join("Info.plist"), plist).unwrap();
+    for library in ["ffmpeg", "onnxruntime"] {
+        let at = contents.join(format!("Resources/runtime/{library}.lproj/macos-arm64"));
+        std::fs::create_dir_all(&at).unwrap();
+        std::fs::write(at.join("it"), library).unwrap();
+    }
+    let codesign = |args: &[&str], app: &Path| {
+        let out = Command::new("/usr/bin/codesign").args(args).arg(app).output().unwrap();
+        (out.status.success(), String::from_utf8(out.stderr).unwrap())
+    };
+    assert!(codesign(&["--force", "--sign", "-"], &player).0);
+    let signature = |app: &Path| {
+        let (_, said) = codesign(&["-dvvv"], app);
+        said.lines().find(|l| l.starts_with("CDHash=")).expect("a signature").to_owned()
+    };
+
+    let kept = |mut c: Command| {
+        c.env("LATCH_DATA", show.0.join("kept")).env("LATCH_CACHE", show.0.join("cache"));
+        c
+    };
+    let mut export = kept(Command::new(contents.join("MacOS/latch")));
+    let out = export.arg("export").arg(&show.0).arg("--to").arg(show.0.join("made")).args(["--name", "Lobby"]).output();
+    let out = out.unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let made = show.0.join("made/Lobby.app");
+    assert_eq!(String::from_utf8(out.stdout).unwrap().trim_end(), made.to_str().unwrap());
+    assert_eq!(codesign(&["--verify", "--deep", "--strict"], &made), (true, String::new()));
+    assert_eq!(signature(&made), signature(&player));
+    assert!(made.join("Contents/Resources/runtime/ffmpeg.lproj/macos-arm64/it").is_file());
+    assert!(!made.join("Contents/Resources/runtime/onnxruntime.lproj").exists());
+    assert_eq!(std::fs::read_dir(show.0.join("made")).unwrap().count(), 1, "nothing half made is left");
+
+    // Its maker isn't asked whether to play it.
+    let mut opened = kept(Command::new(made.join("Contents/MacOS/latch")));
+    opened.current_dir("/").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    let (said, code) = until_a_beat(opened.spawn().unwrap(), |p| {
+        p.stdin.as_mut().unwrap().write_all(b"stop\n").unwrap();
+    });
+    assert_eq!((said[0]["event"].as_str(), code), (Some("playing"), Some(0)));
+    let shows: Vec<_> = std::fs::read_dir(show.0.join("cache/shows")).unwrap().map(|e| e.unwrap().path()).collect();
+    assert_eq!(shows.len(), 1);
+    assert_eq!(std::fs::read(shows[0].join("assets/asset-used-1.mp4")).unwrap(), b"x");
+}

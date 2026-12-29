@@ -19,6 +19,8 @@ export interface PlayerParts {
   version: string
   /** The nodes it plays. */
   nodes: string[]
+  /** The Macs whose player is an app Apple has notarized (since 1.22). */
+  notarized?: AppSystem[]
   /** By system: `latch`, the player, and each library it has there. */
   systems: Partial<Record<AppSystem, Record<string, PlayerPart>>>
 }

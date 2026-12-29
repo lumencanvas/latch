@@ -67,7 +67,10 @@ jobs:
       # It starts, and plays a flow with no window or device.
       - name: Try it
         run: |
-          native/player/latch run native/flows/loops-and-oddities.latch --frames 3 --allow-missing > frames.jsonl
+          latch=native/player/latch
+          [ "$RUNNER_OS" = macOS ] && latch="native/player/LATCH Player.app/Contents/MacOS/latch"
+          echo "LATCH=$latch" >> "$GITHUB_ENV"
+          "$latch" run native/flows/loops-and-oddities.latch --frames 3 --allow-missing > frames.jsonl
           test "$(wc -l < frames.jsonl | tr -d ' ')" = 3
 
       # The kernel's test camera, filmed as a USB one is: asked for by name, as the app names one.

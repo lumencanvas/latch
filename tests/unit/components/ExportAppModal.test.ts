@@ -83,8 +83,8 @@ describe('ExportAppModal', () => {
       here: 'win',
       tooNew: ['Night Light'],
       choices: [
-        { system: 'mac-arm64', label: 'Mac', bytes: 26.6e6, without: [] },
-        { system: 'win', label: 'Windows', bytes: 95e6, without: ['Hand Tracking'] },
+        { system: 'mac-arm64', label: 'Mac', bytes: 26.6e6, without: [], notarized: true },
+        { system: 'win', label: 'Windows', bytes: 95e6, without: ['Hand Tracking'], notarized: false },
       ],
     }
     const w = mount(ExportAppModal, { props: { flow: { id: flowId, name: 'Night', plan } }, attachTo: document.body })
@@ -109,6 +109,6 @@ describe('ExportAppModal', () => {
     expect(wish).toMatchObject({ system: 'mac-arm64', window: 'window', name: 'Night' })
     // The secrets nobody ticked stay behind.
     expect(JSON.stringify(wish.connections)).not.toContain('p4ss')
-    expect(useUIStore().notifications.at(-1)?.message).toContain('Exported Night.zip')
+    expect(useUIStore().notifications.at(-1)?.message).toBe('Exported Night.zip. Unzip it and open the app. It asks before it plays the first time.')
   })
 })
