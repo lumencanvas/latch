@@ -1,0 +1,57 @@
+{
+ "format": "latch-flow",
+ "formatVersion": 2,
+ "flow": {
+  "id": "main",
+  "name": "main",
+  "nodes": [
+   {
+    "id": "a",
+    "type": "constant",
+    "version": 1,
+    "controls": {
+     "value": 1
+    }
+   }
+  ],
+  "edges": [],
+  "description": "An override set on an id no node has yet, then an edit adds the node: the override applies, as overrides.ts holds them by id."
+ },
+ "layout": {
+  "nodes": {}
+ },
+ "testScript": [
+  {
+   "frame": 5,
+   "set": [
+    "z",
+    "value",
+    42
+   ]
+  },
+  {
+   "frame": 10,
+   "graph": {
+    "nodes": [
+     {
+      "id": "a",
+      "type": "constant",
+      "version": 1,
+      "controls": {
+       "value": 1
+      }
+     },
+     {
+      "id": "z",
+      "type": "constant",
+      "version": 1,
+      "controls": {
+       "value": 7
+      }
+     }
+    ],
+    "edges": []
+   }
+  }
+ ]
+}

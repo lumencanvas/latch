@@ -1,0 +1,5 @@
+{
+  "_about": "Every node not in ported.json, with what it waits on and why: none, since Agent was ported on 2026-12-26. tests/unit/vectors/unported.test.ts holds ported.json and this to the registry, so a new node must land in one of them.",
+  "waits": {},
+  "nodes": {}
+}

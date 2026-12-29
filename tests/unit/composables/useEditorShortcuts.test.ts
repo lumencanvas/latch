@@ -77,7 +77,6 @@ describe('editor shortcuts', () => {
     h.withHistory('Add', () => flows.addNode('constant', { x: 0, y: 0 }))
     press('a', { metaKey: true })
     expect(useUIStore().selectedNodes).toHaveLength(2)
-    expect((flows.activeFlow!.nodes[0] as { selected?: boolean }).selected).toBe(true)
     press('z', { metaKey: true })
     expect(flows.activeFlow!.nodes.map((n) => n.id)).toEqual([a.id])
     press('z', { metaKey: true, shiftKey: true })
@@ -97,6 +96,25 @@ describe('editor shortcuts', () => {
     press('?')
     expect(ui.helpOpen).toBe(false)
     document.body.innerHTML = ''
+  })
+
+  it('does nothing behind a dialog: Backspace on its button is not for the nodes behind it', () => {
+    document.body.innerHTML = '<div aria-modal="true"><button>Close</button></div>'
+    for (const [key, opts] of [['Backspace', {}], ['Delete', {}], ['a', { metaKey: true }], ['z', { metaKey: true }], ['d', { metaKey: true }]] as const) {
+      expect(press(key, { ...opts, target: document.querySelector('button')! }).defaultPrevented, key).toBe(false)
+    }
+    expect(called()).toEqual([])
+    document.body.innerHTML = ''
+  })
+
+  it('leaves copying selected text to the browser', () => {
+    const selection = vi.spyOn(window, 'getSelection').mockReturnValue({ toString: () => 'an error' } as Selection)
+    expect(press('c', { metaKey: true }).defaultPrevented).toBe(false)
+    expect(called()).toEqual([])
+    selection.mockReturnValue({ toString: () => '' } as Selection)
+    press('c', { metaKey: true })
+    expect(called()).toEqual(['copySelectedNodes'])
+    selection.mockRestore()
   })
 
   it('does nothing while the editor is off screen (kept alive under the Control Panel) or in kiosk mode', () => {

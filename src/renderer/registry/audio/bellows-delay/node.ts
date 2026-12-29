@@ -1,11 +1,14 @@
 import { makeFxNode } from '../bellows-fx/makeFxNode'
 
+/** The bellows effects it offers, the default first. */
+export const effects = ['delay', 'tapeDelay', 'multitap']
+
 export default makeFxNode({
   id: 'bellows-delay',
   name: 'Bellows Delay',
   description: "Stereo, tape (wow, flutter, saturation, hiss) and four-tap delays from bellowsjs",
   icon: 'repeat',
-  effects: ['delay', 'tapeDelay', 'multitap'],
+  effects,
   modInputs: ['mix'],
   info: {
     overview:

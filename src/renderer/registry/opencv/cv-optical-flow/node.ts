@@ -1,6 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { cvOpticalFlowExecutor } from '@/engine/executors/opencv'
 
 const definition: NodeDefinition = {
   id: 'cv-optical-flow',
@@ -34,4 +33,4 @@ const definition: NodeDefinition = {
   },
 }
 
-export default defineNode({ definition, executor: cvOpticalFlowExecutor })
+export default defineNode({ definition })

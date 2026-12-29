@@ -1,6 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { timeExecutor } from '@/engine/executors/input'
 
 const definition: NodeDefinition = {
   id: 'time',
@@ -28,4 +27,4 @@ const definition: NodeDefinition = {
   },
 }
 
-export default defineNode({ definition, executor: timeExecutor })
+export default defineNode({ definition })

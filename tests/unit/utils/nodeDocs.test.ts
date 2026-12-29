@@ -59,6 +59,19 @@ describe('generateNodeDocs', () => {
     expect(math.trimEnd().endsWith(END_MARKER)).toBe(true)
   })
 
+  it('keeps text that looks like an HTML tag, outside code', () => {
+    const pattern = def({
+      id: 'pattern', name: 'Pattern', description: 'Plays <a b>.',
+      controls: [{ id: 'p', type: 'text', label: 'P', default: '', description: '<c4 e4> takes turns, 1 < 2, `<x>`' }],
+      info: { overview: '<> alternates: <a b>.', tips: ['Try "<a b>".'], pairsWith: [] },
+    })
+    const math = generateNodeDocs({ nodes: [{ definition: pattern }], categories: CATS, files: {} }).files['math.md']
+    expect(math).toContain('\nPlays \\<a b>.\n')
+    expect(math).toContain('\n<> alternates: \\<a b>.\n')
+    expect(math).toContain('- Try "\\<a b>".')
+    expect(math).toContain('| P: \\<c4 e4> takes turns, 1 < 2, `<x>` |')
+  })
+
   it('adopts a hand-written file: keeps intro and outro, turns extra subsections into notes, drops the rest', () => {
     const legacy = [
       '# Math\n\n> Numbers.\n\n---\n\n',

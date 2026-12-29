@@ -18,9 +18,10 @@ vi.mock('@/services/capture/recorder', () => ({
 }))
 vi.mock('@/services/output/surface', () => ({ latestOutputSurface: () => h.surface }))
 vi.mock('@/services/visual/ThreeShaderRenderer', () => ({ getThreeShaderRenderer: () => ({ blitToCanvas: () => true }) }))
-vi.mock('../../visual/shared', () => ({ resolveEffectSource: () => ({ tex: {}, w: 4, h: 4 }) }))
+vi.mock('@latch/engine-ts/shared/visual/shared', () => ({ resolveEffectSource: () => ({ tex: {}, w: 4, h: 4 }) }))
 
-import spec, { recordVideoState } from './node'
+import { recordVideoState } from '@/services/capture/videoTakes'
+import spec from '@latch/engine-ts/nodes/outputs/record-video'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
 
 const flush = () => new Promise((r) => setTimeout(r, 0))

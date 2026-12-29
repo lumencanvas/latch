@@ -10,7 +10,7 @@ const h = vi.hoisted(() => ({
   loading: new Set<string>(),
   status: { presetName: '', error: null as string | null },
 }))
-vi.mock('./soundfontManager', () => ({
+vi.mock('@latch/engine-ts/nodes/audio/bellows-soundfont/soundfontManager', () => ({
   configureSoundfont: (_id: string, cfg: Record<string, unknown>) => h.cfg.push(cfg),
   sfTrigger: (_id: string, notes: number[], vel: number) => h.triggers.push([notes, vel]),
   sfGate: (_id: string, high: boolean, notes: number[], vel: number) =>
@@ -24,8 +24,12 @@ vi.mock('./soundfontManager', () => ({
   fontLoading: (source: string) => h.loading.has(source),
 }))
 
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/audio/bellows-soundfont'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
+
+// It mocks the manager, so its runs aren't the app's: the stories' are what the native replay
+// checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
 
 const play = (controls: Record<string, unknown> = {}, inputs: Record<string, unknown> = {}) =>
   runNode(spec, { nodeId: 'sf', controls, inputs })

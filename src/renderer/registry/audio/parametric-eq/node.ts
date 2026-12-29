@@ -1,8 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
-import * as Tone from 'tone'
-import { parametricEqState, setParam } from '../shared'
 
 const definition: NodeDefinition = {
   id: 'parametric-eq',
@@ -40,6 +37,10 @@ const definition: NodeDefinition = {
       { widgets: [{ type: 'eq', bind: '', props: { fields: ['freq1', 'gain1', 'q1', 'freq2', 'gain2', 'q2', 'freq3', 'gain3', 'q3'] } }] },
     ],
   },
+  performance: {
+    size: { w: 5, h: 4 }, priority: 45, accent: '#06b6d4',
+    sets: ['freq1', 'gain1', 'q1', 'freq2', 'gain2', 'q2', 'freq3', 'gain3', 'q3'],
+  },
   info: {
     overview: 'A 3-band parametric equalizer with a visual frequency response display and draggable band controls. Each band has independent frequency, gain, and Q settings for precise tonal shaping across the low, mid, and high ranges.',
     tips: [
@@ -51,70 +52,4 @@ const definition: NodeDefinition = {
   },
 }
 
-const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
-  const audio = ctx.inputs.get('audio') as Tone.ToneAudioNode | null
-
-  // Get band parameters
-  const freq1 = (ctx.controls.get('freq1') as number) ?? 200
-  const gain1 = (ctx.controls.get('gain1') as number) ?? 0
-  const q1 = (ctx.controls.get('q1') as number) ?? 1
-
-  const freq2 = (ctx.controls.get('freq2') as number) ?? 1000
-  const gain2 = (ctx.controls.get('gain2') as number) ?? 0
-  const q2 = (ctx.controls.get('q2') as number) ?? 1
-
-  const freq3 = (ctx.controls.get('freq3') as number) ?? 5000
-  const gain3 = (ctx.controls.get('gain3') as number) ?? 0
-  const q3 = (ctx.controls.get('q3') as number) ?? 1
-
-  const outputs = new Map<string, unknown>()
-
-  if (!audio) {
-    outputs.set('audio', null)
-    return outputs
-  }
-
-  // Initialize or get state
-  let state = parametricEqState.get(ctx.nodeId)
-  if (!state) {
-    state = {
-      band1: new Tone.Filter({ type: 'peaking', frequency: freq1, Q: q1, gain: gain1 }),
-      band2: new Tone.Filter({ type: 'peaking', frequency: freq2, Q: q2, gain: gain2 }),
-      band3: new Tone.Filter({ type: 'peaking', frequency: freq3, Q: q3, gain: gain3 }),
-      prevInput: null,
-    }
-    // Chain filters together
-    state.band1.connect(state.band2)
-    state.band2.connect(state.band3)
-    parametricEqState.set(ctx.nodeId, state)
-  }
-
-  // Update filter parameters
-  setParam(state.band1.frequency, freq1)
-  setParam(state.band1.Q, q1)
-  setParam(state.band1.gain, gain1)
-
-  setParam(state.band2.frequency, freq2)
-  setParam(state.band2.Q, q2)
-  setParam(state.band2.gain, gain2)
-
-  setParam(state.band3.frequency, freq3)
-  setParam(state.band3.Q, q3)
-  setParam(state.band3.gain, gain3)
-
-  // Connect input to first filter
-  if (state.prevInput !== audio) {
-    if (state.prevInput) {
-      try {
-        state.prevInput.disconnect(state.band1)
-      } catch { /* ignore */ }
-    }
-    audio.connect(state.band1)
-    state.prevInput = audio
-  }
-
-  outputs.set('audio', state.band3)
-  return outputs
-}
-
-export default defineNode({ definition, executor })
+export default defineNode({ definition })

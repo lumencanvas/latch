@@ -1,11 +1,15 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import * as THREE from 'three'
-import spec from './node'
-import { loadIk } from '../ikLib'
+import spec from '@latch/engine-ts/nodes/characters/look-at'
+import { loadIk } from '@latch/engine-ts/shared/characters/ikLib'
 import { unregisterAvatar, type AvatarHandle } from '@/services/visual/avatars'
 import { makeSkeletonAvatar } from '../../../../../tests/helpers/avatarSkeleton'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
 import { collectedLifecycles } from '@/engine/nodeState'
+
+// Its runs are on avatars, which aren't native yet (the Avatar node): Look At's plain-object half
+// is checked by the vector grid and native/flows/look-at.latch.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
 
 let handles: AvatarHandle[] = []
 beforeEach(async () => {

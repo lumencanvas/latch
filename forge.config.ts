@@ -7,6 +7,7 @@ import { FusesPlugin } from '@electron-forge/plugin-fuses'
 import { FuseV1Options, FuseVersion } from '@electron/fuses'
 import { resolve, join } from 'node:path'
 import { execFileSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
 
 // Sign only when the release workflow provides an identity (it imports the
 // Developer ID cert and sets APPLE_TEAM_ID). Unsigned local builds get an ad-hoc
@@ -27,6 +28,12 @@ function ignore(path: string): boolean {
 }
 
 const APP_BUNDLE_ID = 'com.lumencanvas.latch'
+
+/**
+ * The native player (Play natively, src/main/player.ts), when it was staged: `npm run build:player`
+ * locally, the release workflow's own job there. Without it the app is whole, less that button.
+ */
+const player = resolve(import.meta.dirname, 'native/player')
 
 const config: ForgeConfig = {
   hooks: {
@@ -55,6 +62,7 @@ const config: ForgeConfig = {
     asar: true,
     prune: false,
     ignore,
+    extraResource: existsSync(player) ? [player] : [],
     icon: './public/icon',
     appBundleId: APP_BUNDLE_ID,
     appCategoryType: 'public.app-category.developer-tools',
@@ -63,6 +71,9 @@ const config: ForgeConfig = {
       NSCameraUsageDescription: 'LATCH nodes can use the camera as a live video source.',
       NSMicrophoneUsageDescription: 'LATCH nodes can use the microphone for audio input and analysis.',
       NSBluetoothAlwaysUsageDescription: 'LATCH connects to Bluetooth LE devices you choose (sensors, controllers, printers).',
+      // Asked for by the native player, which macOS counts as this app.
+      NSLocationWhenInUseUsageDescription: 'LATCH nodes can use your location, for sunrise and sunset times for example.',
+      NSLocalNetworkUsageDescription: 'LATCH connects to lights, brokers and devices on your network.',
     },
     ...(shouldSign && {
       osxSign: {

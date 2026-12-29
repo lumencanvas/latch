@@ -1,6 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { cvGrayscaleExecutor } from '@/engine/executors/opencv'
 
 const definition: NodeDefinition = {
   id: 'cv-grayscale',
@@ -29,4 +28,4 @@ const definition: NodeDefinition = {
   },
 }
 
-export default defineNode({ definition, executor: cvGrayscaleExecutor })
+export default defineNode({ definition })

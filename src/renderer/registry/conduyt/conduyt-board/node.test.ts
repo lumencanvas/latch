@@ -40,10 +40,14 @@ vi.mock('conduyt-js/transports/web-serial', () => ({
 vi.mock('conduyt-js/modules/servo', () => ({ ConduytServo: class { async attach(p: number) { h.cmds.push(`servo attach ${p}`) } async write(a: number) { h.cmds.push(`servo ${a}`) } async detach() { h.cmds.push('servo detach') } } }))
 vi.mock('conduyt-js/modules/neopixel', () => ({ ConduytNeoPixel: class { async begin(p: number, n: number) { h.cmds.push(`pixels ${p}x${n}`) } async setPixel(i: number, r: number, g: number, b: number) { h.cmds.push(`px${i} ${r},${g},${b}`) } async show() { h.cmds.push('show') } } }))
 
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/conduyt/conduyt-board'
 import { toColors } from '@/services/hardware/conduyt'
 import { __setFlowsForTest } from '@/services/flowOfNode'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
+
+// conduyt-js is a mock here, not the scripted board: the stories in node.vectors.ts are what the
+// native replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
 
 const flush = async () => { for (let i = 0; i < 12; i++) await new Promise((r) => setTimeout(r, 0)) }
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))

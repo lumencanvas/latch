@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import type { Node } from '@vue-flow/core'
 import { ExecutionEngine, createExecutionContext, type ExecutionContext } from '@/engine/ExecutionEngine'
+import { engineApp } from '@/stores/engineApp'
 import { clearAllOverrides, clearOverride, getOverrides, overridesVersion, setOverride } from '@/engine/overrides'
 import { collectedLifecycles } from '@/engine/nodeState'
 
@@ -29,7 +30,7 @@ describe('override layer', () => {
   })
 
   it('reaches executors every frame without touching the node data', async () => {
-    const engine = new ExecutionEngine()
+    const engine = new ExecutionEngine(engineApp())
     const seen: unknown[] = []
     engine.registerExecutor('probe', (ctx: ExecutionContext) => {
       seen.push(ctx.controls.get('level'))
@@ -47,7 +48,7 @@ describe('override layer', () => {
   })
 
   it('reaches nodes in full mode too', async () => {
-    const engine = new ExecutionEngine()
+    const engine = new ExecutionEngine(engineApp())
     let got: unknown
     engine.registerExecutor('probe', (ctx: ExecutionContext) => {
       got = ctx.num('level')

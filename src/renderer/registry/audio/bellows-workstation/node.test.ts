@@ -24,9 +24,13 @@ vi.mock('@/services/audio/AudioManager', () => ({
 }))
 vi.mock('@/services/capture/recorder', () => ({ saveFile: () => {} }))
 
-import spec, { nextSeed } from './node'
+import spec, { nextSeed } from '@latch/engine-ts/nodes/audio/bellows-workstation'
 import { defaultTracks, trackPorts } from '@/services/audio/workstation/tracks'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
+
+// Its runs are against a stand-in manager, not the band: the vector replay checks the real one
+// through its net stories (node.vectors.ts), so these aren't recorded.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
 
 const panel = defaultTracks()
 const frame = (controls: Record<string, unknown> = {}, inputs: Record<string, unknown> = {}) =>

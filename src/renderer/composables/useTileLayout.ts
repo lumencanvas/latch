@@ -2,29 +2,28 @@
  * Editing the Control Panel's layout: edit mode, dragging a tile to a cell, resizing it, and the
  * keyboard (arrows move a focused tile one cell, Shift+arrows resize it), with the store's
  * collision rules. Drag and resize state is local and committed once on release, so a drag doesn't
- * write storage on every move. Out of ControlPanelView (refactor 3.5).
+ * write storage on every move.
  */
-import { ref, onMounted, onUnmounted, type ComputedRef, type Ref } from 'vue'
+import { ref, onMounted, onUnmounted, type ComputedRef } from 'vue'
 import { useControlPanelStore, type ControlLayout } from '@/stores/controlPanel'
 
 export interface TileLayoutDeps {
   /** Grid cell size in px (it stretches with the panel's width). */
   cellSize: ComputedRef<number>
-  GRID_COLS: ComputedRef<number>
+  cols: ComputedRef<number>
   /** Each tile's layout as displayed (re-packed on a narrow screen), by tile key. */
-  displayLayouts: ComputedRef<Map<string, ControlLayout>>
+  layouts: ComputedRef<Map<string, ControlLayout>>
   /** Whether the display is a re-pack of the saved layout. */
   isReflowed: ComputedRef<boolean>
   /** This panel's tile keys (collisions are checked against these only). */
-  tileKeys: ComputedRef<Set<string>>
-  /** Screen-reader announcements. */
-  liveAnnounce: Ref<string>
+  keys: ComputedRef<Set<string>>
+  /** Says it to a screen reader. */
+  announce: (text: string) => void
 }
 
 export function useTileLayout(deps: TileLayoutDeps) {
   const controlPanel = useControlPanelStore()
-  const { GRID_COLS, displayLayouts, isReflowed, tileKeys, liveAnnounce } = deps
-  const cellSize = deps.cellSize
+  const { cellSize, cols, layouts, isReflowed, keys, announce } = deps
 
   // Edit mode
   const editMode = ref(false)
@@ -48,7 +47,7 @@ export function useTileLayout(deps: TileLayoutDeps) {
   // is what you see.
   function toggleEditMode() {
     if (!editMode.value && isReflowed.value) {
-      controlPanel.replaceControlLayouts([...displayLayouts.value.values()])
+      controlPanel.replaceControlLayouts([...layouts.value.values()])
     }
     editMode.value = !editMode.value
   }
@@ -73,17 +72,17 @@ export function useTileLayout(deps: TileLayoutDeps) {
   function onPointerMove(e: PointerEvent) {
     if (dragging.value) {
       const d = dragging.value
-      const layout = displayLayouts.value.get(d.nodeId)
+      const layout = layouts.value.get(d.nodeId)
       const w = layout?.w ?? 1
       const dx = Math.round((e.clientX - d.offsetX) / cellSize.value)
       const dy = Math.round((e.clientY - d.offsetY) / cellSize.value)
-      d.currentX = Math.max(0, Math.min(GRID_COLS.value - w, d.startX + dx))
+      d.currentX = Math.max(0, Math.min(cols.value - w, d.startX + dx))
       d.currentY = Math.max(0, d.startY + dy)
     }
     if (resizing.value) {
       const r = resizing.value
-      const layout = displayLayouts.value.get(r.nodeId)
-      const maxW = GRID_COLS.value - (layout?.x ?? 0)
+      const layout = layouts.value.get(r.nodeId)
+      const maxW = cols.value - (layout?.x ?? 0)
       const dx = Math.round((e.clientX - r.startX) / cellSize.value)
       const dy = Math.round((e.clientY - r.startY) / cellSize.value)
       r.currentW = Math.max(2, Math.min(maxW, r.startW + dx))
@@ -94,19 +93,19 @@ export function useTileLayout(deps: TileLayoutDeps) {
   function onPointerUp() {
     if (dragging.value) {
       const d = dragging.value
-      const layout = displayLayouts.value.get(d.nodeId)
+      const layout = layouts.value.get(d.nodeId)
       if (layout && (d.currentX !== layout.x || d.currentY !== layout.y)) {
         // Lands in the nearest free cell instead of stacking on another tile.
-        controlPanel.placeControlTile(d.nodeId, { x: d.currentX, y: d.currentY, w: layout.w, h: layout.h }, GRID_COLS.value, tileKeys.value, 'move')
+        controlPanel.placeControlTile(d.nodeId, { x: d.currentX, y: d.currentY, w: layout.w, h: layout.h }, cols.value, keys.value, 'move')
       }
       dragging.value = null
     }
     if (resizing.value) {
       const r = resizing.value
-      const layout = displayLayouts.value.get(r.nodeId)
+      const layout = layouts.value.get(r.nodeId)
       if (layout && (r.currentW !== layout.w || r.currentH !== layout.h)) {
         // A resize that would overlap a neighbour is rejected (keeps the old size).
-        controlPanel.placeControlTile(r.nodeId, { x: layout.x, y: layout.y, w: r.currentW, h: r.currentH }, GRID_COLS.value, tileKeys.value, 'resize')
+        controlPanel.placeControlTile(r.nodeId, { x: layout.x, y: layout.y, w: r.currentW, h: r.currentH }, cols.value, keys.value, 'resize')
       }
       resizing.value = null
     }
@@ -137,29 +136,22 @@ export function useTileLayout(deps: TileLayoutDeps) {
     e.preventDefault()
     const [dx, dy] = dir
     const placed = e.shiftKey
-      ? controlPanel.placeControlTile(key, { x: layout.x, y: layout.y, w: layout.w + dx, h: layout.h + dy }, GRID_COLS.value, tileKeys.value, 'resize')
-      : controlPanel.placeControlTile(key, { x: layout.x + dx, y: layout.y + dy, w: layout.w, h: layout.h }, GRID_COLS.value, tileKeys.value, 'move')
+      ? controlPanel.placeControlTile(key, { x: layout.x, y: layout.y, w: layout.w + dx, h: layout.h + dy }, cols.value, keys.value, 'resize')
+      : controlPanel.placeControlTile(key, { x: layout.x + dx, y: layout.y + dy, w: layout.w, h: layout.h }, cols.value, keys.value, 'move')
     if (placed) {
-      liveAnnounce.value = `${label}: column ${placed.x + 1}, row ${placed.y + 1}, ${placed.w} by ${placed.h}`
+      announce(`${label}: column ${placed.x + 1}, row ${placed.y + 1}, ${placed.w} by ${placed.h}`)
     }
   }
 
-  // Get the visual position for a control (using local drag state if dragging)
-  function getControlPosition(nodeId: string, layout: ControlLayout) {
-    if (dragging.value?.nodeId === nodeId) {
-      return {
-        x: dragging.value.currentX,
-        y: dragging.value.currentY,
-      }
-    }
-    return { x: layout.x, y: layout.y }
+  /** Where a tile is now, in cells: under the pointer while it's dragged or sized. */
+  function boxOf(key: string, layout: ControlLayout): { x: number; y: number; w: number; h: number } {
+    const d = dragging.value?.nodeId === key ? dragging.value : null
+    const r = resizing.value?.nodeId === key ? resizing.value : null
+    return { x: d?.currentX ?? layout.x, y: d?.currentY ?? layout.y, w: r?.currentW ?? layout.w, h: r?.currentH ?? layout.h }
   }
 
-  // Visual size (live preview while resizing)
-  function getControlSize(nodeId: string, layout: ControlLayout) {
-    if (resizing.value?.nodeId === nodeId) return { w: resizing.value.currentW, h: resizing.value.currentH }
-    return { w: layout.w, h: layout.h }
-  }
+  const movingOf = (key: string): 'dragging' | 'resizing' | undefined =>
+    dragging.value?.nodeId === key ? 'dragging' : resizing.value?.nodeId === key ? 'resizing' : undefined
 
   onMounted(() => {
     window.addEventListener('pointermove', onPointerMove)
@@ -172,5 +164,5 @@ export function useTileLayout(deps: TileLayoutDeps) {
     window.removeEventListener('pointercancel', onPointerUp)
   })
 
-  return { editMode, dragging, resizing, toggleEditMode, startDrag, startResize, onTileKeydown, getControlPosition, getControlSize }
+  return { editMode, toggleEditMode, startDrag, startResize, onTileKeydown, boxOf, movingOf }
 }

@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { type NodeProps } from '@vue-flow/core'
+import { nodeTitle } from '@/components/nodes/nodeFace'
+import NodeTitle from '@/components/nodes/NodeTitle.vue'
 import NodePorts from '@/components/nodes/NodePorts.vue'
 import { Brain } from '@lucide/vue'
+import { useRunningFrames } from '@/composables/useRunningFrames'
 import { useRuntimeStore } from '@/stores/runtime'
-import { useNodesStore } from '@/stores/nodes'
-import type { MuseSnapshot } from '@/services/connections/adapters/MuseAdapter'
+import type { MuseSnapshot } from '@/services/ble/muse/museSignal'
 import { MUSE_CHANNELS, type MuseChannel } from '@/services/ble/muse/museSignal'
 import PairDeviceButton from '../PairDeviceButton.vue'
 
@@ -15,13 +17,9 @@ const props = defineProps<NodeProps>()
 // so the pair button is the only way to set/change it on a hand-added node).
 const bound = computed(() => !!(props.data as Record<string, unknown> | undefined)?.deviceId)
 const runtimeStore = useRuntimeStore()
-const nodesStore = useNodesStore()
-
-const outputs = computed(() => nodesStore.getDefinition('muse-eeg')?.outputs ?? [])
 
 const canvas = ref<HTMLCanvasElement | null>(null)
 let cctx: CanvasRenderingContext2D | null = null
-let raf: number | null = null
 
 const W = 220
 const H = 180
@@ -166,25 +164,11 @@ function draw() {
   })
 }
 
-function loop() {
-  draw()
-  raf = requestAnimationFrame(loop)
-}
-function start() { if (raf === null) loop() }
-function stop() { if (raf !== null) { cancelAnimationFrame(raf); raf = null } }
-
 onMounted(() => {
   cctx = canvas.value?.getContext('2d') ?? null
-  draw() // paint an idle head immediately
-  if (runtimeStore.isRunning) start()
 })
-onUnmounted(stop)
-// Only animate while the graph runs (the visual is static when stopped); paint the
-// final/idle frame once on the transition.
-watch(() => runtimeStore.isRunning, (running) => {
-  if (running) start()
-  else { stop(); draw() }
-})
+// The head is still while nothing plays: drawn once at first, and once as the flow stops.
+useRunningFrames(draw, { idle: draw, stopped: draw })
 </script>
 
 <template>
@@ -193,7 +177,8 @@ watch(() => runtimeStore.isRunning, (running) => {
     :class="{ selected: props.selected }"
   >
     <NodePorts
-      :outputs="outputs"
+      :node-id="props.id"
+      node-type="muse-eeg"
       :selected="props.selected"
     />
 
@@ -203,7 +188,10 @@ watch(() => runtimeStore.isRunning, (running) => {
           :size="14"
           class="head-icon"
         />
-        <span class="node-title">MUSE EEG</span>
+        <NodeTitle
+          :node-id="props.id"
+          :label="nodeTitle(props.data, 'muse-eeg')"
+        />
         <span
           class="node-status"
           :data-status="status"
@@ -258,6 +246,7 @@ watch(() => runtimeStore.isRunning, (running) => {
 }
 
 .node-header {
+  --node-title-size: var(--font-size-xs);
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -266,13 +255,7 @@ watch(() => runtimeStore.isRunning, (running) => {
   border-bottom: 1px solid var(--color-neutral-700);
   color: var(--color-neutral-100);
 }
-.head-icon { color: var(--color-protocol-ble); }
-.node-title {
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-bold);
-  letter-spacing: var(--letter-spacing-wider);
-}
-.node-status {
+.head-icon { color: var(--color-protocol-ble); }.node-status {
   margin-left: auto;
   font-size: var(--font-size-xs);
   color: var(--color-neutral-300); /* idle status on the dark node header — neutral-400 was ~4.1:1; lighter reads clearer */

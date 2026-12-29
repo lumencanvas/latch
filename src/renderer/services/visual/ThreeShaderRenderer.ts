@@ -46,6 +46,9 @@ void main() {
 }
 `
 
+/** The code after this is counted from line 1, so an error names a line its author can see. */
+const FROM_LINE_ONE = '\n#line 1\n'
+
 // Shadertoy compatibility wrapper - prepended to user's fragment shader
 const SHADERTOY_WRAPPER_PREFIX = `
 varying vec2 vUv;
@@ -286,10 +289,10 @@ export class ThreeShaderRenderer {
   ): CompiledShaderMaterial | { error: string } {
     try {
       let finalFragmentSource: string
-      const finalVertexSource = vertexSource || DEFAULT_VERTEX_SHADER
+      const finalVertexSource = vertexSource ? FROM_LINE_ONE + vertexSource : DEFAULT_VERTEX_SHADER
 
       // Generate uniform declarations from definitions (skipping any already in the source)
-      const userUniformDeclarations = this.generateUniformDeclarations(uniformDefs || [], fragmentSource)
+      const userUniformDeclarations = this.generateUniformDeclarations(uniformDefs || [], fragmentSource) + FROM_LINE_ONE
 
       if (isShadertoy) {
         // Wrap Shadertoy-style shaders with user uniform declarations
@@ -404,9 +407,11 @@ export class ThreeShaderRenderer {
       if (errorCapture.message) {
         this.quad.material = originalMaterial
         material.dispose()
-        // Extract just the error lines for cleaner display
-        const errorMatch = errorCapture.message.match(/ERROR: \d+:\d+:.*$/m)
-        return { error: errorMatch ? errorMatch[0] : 'Shader compilation failed' }
+        // Its first error, by the line in the code it was given
+        const [, line, what] = errorCapture.message.match(/ERROR: \d+:(\d+):\s*(.*)$/m) ?? []
+        if (!line) return { error: 'Shader compilation failed' }
+        const inVertex = /^VERTEX$/m.test(errorCapture.message)
+        return { error: `${inVertex ? 'Vertex shader, line' : 'Line'} ${line}: ${what}` }
       }
 
       this.quad.material = originalMaterial
@@ -810,33 +815,17 @@ export class ThreeShaderRenderer {
       }
     }
 
-    // For regular textures (images, video, canvas), use MeshBasicMaterial approach
-    if (!this.displayMaterial) {
-      this.displayMaterial = new THREE.MeshBasicMaterial()
-    }
+    // For regular textures (images, canvas), use MeshBasicMaterial approach
+    if (!this.displayMaterial) this.displayMaterial = new THREE.MeshBasicMaterial({ map: texture })
     this.displayMaterial.map = texture
-    this.displayMaterial.needsUpdate = true
-    this.quad.material = this.displayMaterial
-
-    if (this.canvas.width !== width || this.canvas.height !== height) {
-      this.canvas.width = width
-      this.canvas.height = height
-      this.renderer.setSize(width, height)
-    }
-
-    this.renderer.setRenderTarget(null)
-    this.renderer.render(this.scene, this.camera)
-
-    // Copy to target canvas
-    ctx.drawImage(this.canvas, 0, 0)
+    this.drawThroughCanvas(this.displayMaterial, ctx, width, height)
   }
 
   /**
    * Copy a texture into a 2D canvas at the texture's own size, on the GPU (the output surface,
    * E9): DOM-backed sources draw straight across; anything else is drawn into this renderer's
-   * canvas and copied with drawImage. No readPixels, so no GPU→CPU stall. The canvas only
-   * grows, and a viewport picks the area, so outputs of different sizes don't reallocate it.
-   * Returns false when the texture has nothing to show yet.
+   * canvas and copied with drawImage. No readPixels, so no GPU→CPU stall. Returns false when the
+   * texture has nothing to show yet.
    */
   blitToCanvas(texture: THREE.Texture, target: HTMLCanvasElement): boolean {
     if (this._contextLost || !texture) return false
@@ -887,7 +876,7 @@ export class ThreeShaderRenderer {
     return canvas
   }
 
-  /** Draws a texture into this renderer's own canvas at w × h, then into a 2D canvas. No readPixels. */
+  /** Copies a texture into a 2D canvas on the GPU, its alpha kept. No readPixels. */
   private copyViaCanvas(texture: THREE.Texture, ctx: CanvasRenderingContext2D, w: number, h: number): void {
     if (!this.blitMaterial) {
       this.blitMaterial = new THREE.ShaderMaterial({
@@ -902,16 +891,25 @@ export class ThreeShaderRenderer {
     }
     this.blitMaterial.uniforms.map.value = texture
 
+    this.drawThroughCanvas(this.blitMaterial, ctx, w, h)
+    this.blitMaterial.uniforms.map.value = null
+  }
+
+  /**
+   * Draws a material into this renderer's own canvas at w × h, then into a 2D canvas. The canvas only
+   * grows, and a viewport picks the area: a small preview and a full output taking turns would
+   * otherwise have its drawing buffer made anew twice a frame.
+   */
+  private drawThroughCanvas(material: THREE.Material, ctx: CanvasRenderingContext2D, w: number, h: number): void {
     const cw = Math.max(this.canvas.width, w)
     const ch = Math.max(this.canvas.height, h)
     if (cw !== this.canvas.width || ch !== this.canvas.height) this.renderer.setSize(cw, ch, false)
 
-    this.quad.material = this.blitMaterial
+    this.quad.material = material
     this.renderer.setRenderTarget(null)
     this.renderer.setViewport(0, 0, w, h)
     this.renderer.render(this.scene, this.camera)
     this.renderer.setViewport(0, 0, cw, ch)
-    this.blitMaterial.uniforms.map.value = null
 
     ctx.clearRect(0, 0, w, h)
     // GL's viewport sits at the bottom left; the canvas copy reads top-down.
@@ -963,10 +961,12 @@ export class ThreeShaderRenderer {
   }
 
   /**
-   * Create a Three.js Texture from an image, video, or canvas
+   * Create a Three.js Texture from an image, video, or canvas. `name` is three's `texture.name`:
+   * what made it (an overlay's node), which the native port's texture handles are named by.
    */
-  createTexture(source: HTMLImageElement | HTMLVideoElement | HTMLCanvasElement): THREE.Texture {
+  createTexture(source: HTMLImageElement | HTMLVideoElement | HTMLCanvasElement, name = ''): THREE.Texture {
     const texture = new THREE.Texture(source)
+    texture.name = name
     texture.minFilter = THREE.LinearFilter
     texture.magFilter = THREE.LinearFilter
     texture.wrapS = THREE.ClampToEdgeWrapping
@@ -975,6 +975,20 @@ export class ThreeShaderRenderer {
     const [w, h] = sourceDimensions(source)
     texture.userData.__uploadW = w
     texture.userData.__uploadH = h
+    return texture
+  }
+
+  /**
+   * A texture of RGBA8 pixels made on the CPU (LUT FX's table), sampled linearly with no mipmaps.
+   * `name` is what made it, as for `createTexture`.
+   */
+  createDataTexture(pixels: Uint8Array, width: number, height: number, name = ''): THREE.DataTexture {
+    const texture = new THREE.DataTexture(pixels, width, height, THREE.RGBAFormat)
+    texture.name = name
+    texture.magFilter = THREE.LinearFilter
+    texture.minFilter = THREE.LinearFilter
+    texture.generateMipmaps = false
+    texture.needsUpdate = true
     return texture
   }
 

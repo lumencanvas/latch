@@ -25,14 +25,18 @@ vi.mock('@/services/visual/ThreeRenderer', async () => {
 })
 vi.mock('@/services/visual/ThreeShaderRenderer', () => ({ getThreeShaderRenderer: () => ({}) }))
 
-import cylinder from '@/registry/3d/cylinder-3d/node'
-import sphere from '@/registry/3d/sphere-3d/node'
-import plane from '@/registry/3d/plane-3d/node'
-import torus from '@/registry/3d/torus-3d/node'
-import transform from '@/registry/3d/transform-3d/node'
-import { disposeAll3DNodes } from '@/registry/3d/shared'
+import cylinder from '@latch/engine-ts/nodes/3d/cylinder-3d'
+import sphere from '@latch/engine-ts/nodes/3d/sphere-3d'
+import plane from '@latch/engine-ts/nodes/3d/plane-3d'
+import torus from '@latch/engine-ts/nodes/3d/torus-3d'
+import transform from '@latch/engine-ts/nodes/3d/transform-3d'
+import { disposeAll3DNodes } from '@latch/engine-ts/shared/3d/shared'
 import { runNode } from '../../helpers/testNode'
 import type { NodeSpec } from '@/engine/defineNode'
+
+// It mocks the 3D renderer, so its runs aren't the app's: the vector grid's are what the native
+// replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
 
 const meshOf = async (
   spec: NodeSpec,

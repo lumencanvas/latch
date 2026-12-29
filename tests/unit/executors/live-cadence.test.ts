@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { liveRunDue, liveRunStarted, liveRunFinished } from '@/registry/ai/shared'
+import { liveRunDue, liveRunStarted, liveRunFinished } from '@latch/engine-ts/shared/ai/shared'
 
 /** AI models plan, Phase 2: live AI nodes pace themselves by inference latency and frame rate. */
 describe('live AI cadence', () => {

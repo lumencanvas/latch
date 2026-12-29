@@ -1,9 +1,8 @@
 import { markRaw } from 'vue'
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
-import { configureVoice, queueNote, setMonoGate, routeChannel, getVoice } from '../bellows-instrument/bellowsManager'
-import { buildMacroControls, macrosForEngine, presetEngine, readMacros, type VoiceConfig } from '../bellows-instrument/engineParams'
+import { buildMacroControls } from '../bellows-instrument/engineParams'
+import { SYNTH_SOUNDS } from './sounds'
 import SynthNode from './SynthNode.vue'
 
 /**
@@ -12,38 +11,6 @@ import SynthNode from './SynthNode.vue'
  * are bellows presets (real modelled instruments) where only Volume applies. For the full engine
  * surface use Bellows Instrument.
  */
-export interface SynthSound { value: string; label: string; preset?: string; knobs: string[] }
-
-const ADSR = ['volume', 'attack', 'decay', 'sustain', 'release']
-
-export const SYNTH_SOUNDS: SynthSound[] = [
-  { value: 'sine', label: 'Sine', knobs: ADSR },
-  { value: 'moog', label: 'Moog Bass', knobs: [...ADSR, 'cutoff', 'resonance', 'filterEnv'] },
-  { value: 'pad', label: 'Warm Pad', knobs: [...ADSR, 'cutoff', 'detune'] },
-  { value: 'pluck', label: 'Pluck', knobs: ['volume', 'brightness', 'damping'] },
-  { value: 'piano', label: 'Electric Piano', preset: 'dx-epiano', knobs: ['volume'] },
-  { value: 'organ', label: 'Organ', preset: 'drawbar-organ', knobs: ['volume'] },
-  { value: 'guitar', label: 'Nylon Guitar', preset: 'nylon-guitar', knobs: ['volume'] },
-  { value: 'harp', label: 'Harp', preset: 'harp', knobs: ['volume'] },
-  { value: 'strings', label: 'Cello', preset: 'cello', knobs: ['volume'] },
-  { value: 'flute', label: 'Flute', preset: 'concert-flute', knobs: ['volume'] },
-  { value: 'brass', label: 'Brass', preset: 'brass-section', knobs: ['volume'] },
-  { value: 'marimba', label: 'Marimba', preset: 'marimba', knobs: ['volume'] },
-  { value: 'kalimba', label: 'Kalimba', preset: 'kalimba', knobs: ['volume'] },
-  { value: 'bell', label: 'FM Bell', preset: 'fm-bell-lead', knobs: ['volume'] },
-  { value: 'choir', label: 'Choir', preset: 'choir-aah', knobs: ['volume'] },
-  { value: 'lead', label: 'Analog Lead', preset: 'analog-lead', knobs: ['volume'] },
-  { value: 'acid', label: 'Acid Bass', preset: 'acid-bass', knobs: ['volume'] },
-  { value: 'motion', label: 'Motion Pad', preset: 'motion-pad', knobs: ['volume'] },
-]
-
-// Preset sounds get the dials their engine responds to (Tone, Attack, Release, Length, Vibrato).
-for (const snd of SYNTH_SOUNDS) {
-  if (snd.preset) snd.knobs = ['volume', ...macrosForEngine(presetEngine(snd.preset)).map((m) => `m_${m}`)]
-}
-
-const SOUND_BY_VALUE = new Map(SYNTH_SOUNDS.map((s) => [s.value, s]))
-
 const definition: NodeDefinition = {
   id: 'synth',
   component: markRaw(SynthNode),
@@ -79,6 +46,13 @@ const definition: NodeDefinition = {
     // Dials for the modelled instruments: 0 = the instrument as designed.
     ...buildMacroControls({}),
   ],
+  performance: {
+    size: { w: 4, h: 4 }, priority: 45, accent: '#f59e0b',
+    sets: [
+      'instrument', 'volume', 'attack', 'decay', 'sustain', 'release', 'cutoff', 'resonance', 'filterEnv',
+      'brightness', 'damping', 'detune', 'm_tone', 'm_attack', 'm_release', 'm_length', 'm_vibrato',
+    ],
+  },
   info: {
     overview:
       'The easy synthesizer. Pick an instrument and play it from a Keyboard, MIDI, a sequencer or any note source: Gate holds a note while high, Trigger plays a short one. Sine, Moog Bass, Warm Pad and Pluck follow the envelope and filter knobs; the rest (electric piano, organ, guitar, harp, cello, flute, brass, mallets, bell, choir, leads) are modelled bellows instruments, shaded by Tone, Attack, Release, Length and Vibrato dials (whichever the instrument responds to; centred = as designed). Wire Audio to an Audio Output to hear it. For every engine and parameter, use Bellows Instrument.',
@@ -92,69 +66,4 @@ const definition: NodeDefinition = {
   tags: ['synth', 'instrument', 'keyboard', 'bellows', 'piano', 'bass', 'pad'],
 }
 
-const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v)
-
-/** Control map → bellows voice config. Pure (tested). */
-export function synthVoiceConfig(controls: Map<string, unknown>): VoiceConfig {
-  const n = (id: string, d: number) => {
-    const v = controls.get(id)
-    return typeof v === 'number' && Number.isFinite(v) ? v : d
-  }
-  const sound = SOUND_BY_VALUE.get(String(controls.get('instrument') ?? 'sine')) ?? SYNTH_SOUNDS[0]
-  // -6 dB (the old default) lands near bellows' usual 0.8 level.
-  const gain = clamp(1.6 * Math.pow(10, n('volume', -6) / 20), 0, 2)
-  const base = { insertFx: null, fxParams: {}, send: 0, gain, pan: 0 }
-  if (sound.preset) return { ...base, preset: sound.preset, engine: 'va', params: {}, macros: readMacros(controls) }
-
-  const env = {
-    attack: clamp(n('attack', 0.01), 0.001, 10),
-    decay: clamp(n('decay', 0.2), 0.001, 10),
-    sustain: clamp(n('sustain', 0.7), 0, 1),
-    release: clamp(n('release', 0.4), 0.001, 10),
-  }
-  const cutoff = clamp(n('cutoff', 2000), 20, 20000)
-  // The old knob was a filter Q (0.1–30); bellows wants 0–1.
-  const resonance = clamp(n('resonance', 1) / 12, 0, 0.95)
-  switch (sound.value) {
-    case 'moog':
-      return { ...base, preset: '', engine: 'va', params: {
-        shape: 0, detune: 4, sub: 0.35, filterType: 0, cutoff: Math.min(cutoff, 8000), resonance,
-        envAmount: n('filterEnv', 0.5) * 4, fAttack: 0.002, fDecay: Math.max(0.05, env.decay), fSustain: 0.2, fRelease: env.release,
-        ...env, velFilter: 1,
-      } }
-    case 'pad':
-      return { ...base, preset: '', engine: 'va', params: {
-        shape: 0, detune: clamp(n('detune', 10) * 2, 0, 100), sub: 0.15, filterType: 1, cutoff, resonance: 0.1,
-        envAmount: 0.6, fAttack: Math.max(0.2, env.attack), fDecay: 1, fSustain: 0.6, fRelease: env.release,
-        drift: 0.4, ...env,
-      } }
-    case 'pluck':
-      return { ...base, preset: '', engine: 'pluck', params: {
-        damp: clamp(1 - n('brightness', 0.5), 0, 1), pickPos: 0.22, exciteType: 0,
-        decay: clamp(0.4 + (1 - n('damping', 0.5)) * 5, 0.05, 20), level: 0.9,
-      } }
-    default: // sine
-      return { ...base, preset: '', engine: 'va', params: {
-        shape: 3, detune: 0, sub: 0, filterType: 1, cutoff: 16000, resonance: 0, envAmount: 0, ...env, velLevel: 0.6,
-      } }
-  }
-}
-
-const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
-  const wired = !!ctx.connectedOutputs?.has('audio')
-  configureVoice(ctx.nodeId, synthVoiceConfig(ctx.controls))
-
-  const note = ctx.num('note', 60)
-  const velRaw = ctx.num('velocity', 100)
-  const vel = clamp(velRaw > 1 ? velRaw / 127 : velRaw, 0, 1)
-
-  if (ctx.trig('trigger')) queueNote(ctx.nodeId, note, vel)
-  // Level-based gate in the shared manager: holds exactly one note id, follows note changes while
-  // held, and always releases the note it is actually holding.
-  setMonoGate(ctx.nodeId, ctx.level('gate'), note, vel)
-
-  const audio = routeChannel(ctx.nodeId, getVoice(ctx.nodeId)?.instrument ?? null, wired)
-  return new Map<string, unknown>([['audio', audio]])
-}
-
-export default defineNode({ definition, executor })
+export default defineNode({ definition })

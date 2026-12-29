@@ -6,9 +6,13 @@ vi.mock('conduyt-js/modules/neopixel', async () => {
   return { ConduytNeoPixel: fakeModule('px', h.log) }
 })
 
-import spec, { stripColors } from './node'
+import spec, { stripColors } from '@latch/engine-ts/nodes/conduyt/conduyt-neopixel'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
 import { fakeBoard } from '../../../../../tests/helpers/fakeConduytBoard'
+
+// The Board here is a stand-in (fakeConduytBoard), not the scripted board: the stories in
+// node.vectors.ts are what the native replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
 
 beforeEach(() => { resetNodeState(); h.log.length = 0 })
 

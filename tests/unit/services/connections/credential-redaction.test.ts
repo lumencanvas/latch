@@ -3,9 +3,12 @@ import { getConnectionManager, resetConnectionManager } from '@/services/connect
 import {
   redactConfig,
   mergePreservingSecrets,
-  secretFieldIds,
   REDACTED_SECRET,
 } from '@/services/connections/redactSecrets'
+import { httpConnectionType } from '@/services/connections/adapters/HttpAdapter'
+import { leaveOutConnectionSecrets, listConnectionSecrets } from '@/services/connections/exportSecrets'
+import { MASK } from '@/utils/secretControls'
+import { isSecretHeader, secretFieldIds } from '@/services/connections/secretPlaces'
 import type {
   BaseConnectionConfig,
   ConnectionTypeDefinition,
@@ -54,6 +57,78 @@ describe('redactSecrets helpers', () => {
     expect(mergePreservingSecrets(existing, { password: REDACTED_SECRET } as never, secretType).password).toBe('real')
     expect(mergePreservingSecrets(existing, { password: 'new' } as never, secretType).password).toBe('new')
     expect(mergePreservingSecrets(existing, { password: '' } as never, secretType).password).toBe('') // explicit clear
+  })
+})
+
+describe("an HTTP connection's own headers", () => {
+  const config = (headers: Record<string, string>) => ({ ...makeConfig(), protocol: 'http', headers }) as unknown as BaseConnectionConfig
+  const headers = (c: BaseConnectionConfig) => (c as unknown as { headers: unknown }).headers
+  const kept = config({ Authorization: 'Bearer abc', Accept: 'text/plain', 'X-Key': 'k' })
+
+  it('show their names, and a value only when it says how to talk', () => {
+    expect(headers(redactConfig(kept, httpConnectionType as never))).toEqual({ Authorization: REDACTED_SECRET, Accept: 'text/plain', 'X-Key': REDACTED_SECRET })
+    expect(headers(kept)).toMatchObject({ Authorization: 'Bearer abc' })
+  })
+
+  it('keep each hidden value until another is given, and go when they are taken out', () => {
+    const merge = (given: Record<string, string>) => headers(mergePreservingSecrets(kept, { headers: given } as never, httpConnectionType as never))
+    expect(merge({ Authorization: REDACTED_SECRET, 'X-Key': 'new', 'X-Two': 'b' })).toEqual({ Authorization: 'Bearer abc', 'X-Key': 'new', 'X-Two': 'b' })
+    expect(merge({ 'X-Other': REDACTED_SECRET })).toEqual({}) // nothing kept by that name: the placeholder is never sent
+    expect(headers(mergePreservingSecrets(kept, { name: 'Renamed' }, httpConnectionType as never))).toEqual(headers(kept))
+  })
+
+  it('are each asked about when the connection leaves with a flow', () => {
+    const typeOf = () => httpConnectionType as never
+    const listed = listConnectionSecrets([kept], typeOf, 'Show')
+    expect(listed.map((s) => [s.control, s.preview])).toEqual([['Authorization', MASK], ['X-Key', MASK]])
+    expect(headers(leaveOutConnectionSecrets([kept], typeOf, new Set())[0])).toEqual({ Accept: 'text/plain' })
+    expect(headers(leaveOutConnectionSecrets([kept], typeOf, new Set([listed[1].key]))[0])).toEqual({ Accept: 'text/plain', 'X-Key': 'k' })
+  })
+})
+
+describe("a request template's secrets", () => {
+  const template = {
+    id: 't1', name: 'User', method: 'GET', path: '/u?api_key=pathkey&n=1', bodyTemplate: '{"token":"{{token}}"}',
+    headers: { 'X-Key': 'k', Authorization: 'Bearer {{token}}', Accept: 'text/plain' },
+    parameters: [{ name: 'token', type: 'string', default: 'tk' }, { name: 'id', type: 'number', default: 7 }],
+  }
+  const other = { id: 't2', name: 'Other', method: 'GET', path: '/', headers: { 'X-Key': 'k2' } }
+  const kept = { ...makeConfig(), protocol: 'http', templates: [template, other] } as unknown as BaseConnectionConfig
+  const type = httpConnectionType as never
+  const templates = (c: BaseConnectionConfig) => (c as unknown as { templates: (typeof template)[] }).templates
+
+  it('are hidden in its headers, but not a place for a parameter', () => {
+    const [shown] = templates(redactConfig(kept, type))
+    expect(shown.headers).toEqual({ 'X-Key': REDACTED_SECRET, Authorization: 'Bearer {{token}}', Accept: 'text/plain' })
+    expect(templates(kept)[0].headers['X-Key']).toBe('k')
+  })
+
+  it('stay with their own template when others are added, taken out or moved', () => {
+    const [a, b] = templates(redactConfig(kept, type))
+    const merge = (given: unknown[]) => templates(mergePreservingSecrets(kept, { templates: given } as never, type)).map((t) => t.headers?.['X-Key'])
+    expect(merge([{ id: 'new', name: 'New', headers: { 'X-Key': REDACTED_SECRET } }, b, a])).toEqual([undefined, 'k2', 'k'])
+    expect(merge([b])).toEqual(['k2'])
+  })
+
+  it('never leave the placeholder behind, under another name either', () => {
+    const [a] = templates(redactConfig(kept, type))
+    const renamed = { ...a, headers: { Accept: REDACTED_SECRET, 'X-New': REDACTED_SECRET } }
+    expect(JSON.stringify(mergePreservingSecrets(kept, { templates: [renamed] } as never, type))).not.toContain(REDACTED_SECRET)
+  })
+
+  it('are each asked about on export, and cut out when left out', () => {
+    const typeOf = () => type
+    expect(listConnectionSecrets([kept], typeOf, 'Show').map((s) => s.control)).toEqual(['User · X-Key', 'User · Path', 'User · token', 'Other · X-Key'])
+    const [out] = templates(leaveOutConnectionSecrets([kept], typeOf, new Set())[0])
+    expect(out).toEqual({
+      ...template, path: '/u?api_key=&n=1', headers: { Authorization: 'Bearer {{token}}', Accept: 'text/plain' },
+      parameters: [{ name: 'token', type: 'string' }, template.parameters[1]],
+    })
+  })
+
+  it('hide a header while it is typed, not a parameter in one', () => {
+    const typed = ['?', 'Bearer', 'Bearer {', 'Bearer {{tok', 'Bearer {{token}}', 'Bearer abc', 'abc{{x}}', '{{a}}{{b}}']
+    expect(typed.map((v) => isSecretHeader('Authorization', v))).toEqual([true, false, false, false, false, true, true, false])
   })
 })
 

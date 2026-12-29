@@ -1,6 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { intervalExecutor } from '@/engine/executors/timing'
 
 const definition: NodeDefinition = {
   id: 'interval',
@@ -30,4 +29,4 @@ const definition: NodeDefinition = {
   },
 }
 
-export default defineNode({ definition, executor: intervalExecutor })
+export default defineNode({ definition })

@@ -29,11 +29,11 @@ vi.mock('@/services/ai/AIInference', () => ({
     transcribe: h.transcribe,
   },
 }))
-vi.mock('@/services/audio/AudioBufferService', () => ({
+vi.mock('@latch/engine-ts/services/audio/AudioBufferService', () => ({
   AudioBufferServiceImpl: vi.fn(function () { return h.svc }), // called with new: not an arrow
 }))
 
-import { speechRecognitionExecutor } from '@/engine/executors/ai'
+import { speechRecognitionExecutor } from '@latch/engine-ts/nodes/ai/speech-recognition'
 
 const flush = () => new Promise((r) => setTimeout(r, 0))
 const toneNode = { connect: () => {} } // duck-typed Tone audio node

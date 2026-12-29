@@ -1,7 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { triggerExecutor } from '@/engine/executors/input'
-
 import { markRaw } from 'vue'
 import TriggerNode from './TriggerNode.vue'
 
@@ -22,6 +20,7 @@ const definition: NodeDefinition = {
     { id: 'stringValue', type: 'text', label: 'String Value', default: '' },
     { id: 'jsonValue', type: 'text', label: 'JSON Value', default: '{}' },
   ],
+  performance: { size: { w: 2, h: 2 }, accent: '#ef4444', sets: [], output: true },
   tags: ['trigger', 'button', 'bang', 'pulse', 'fire', 'gate', 'manual'],
   info: {
     overview: 'A manual button that fires a trigger signal when clicked. It supports multiple output types including boolean, number, string, JSON, and timestamp. This makes it useful for both simple fire-and-forget pulses and sending specific data payloads on demand.',
@@ -34,4 +33,4 @@ const definition: NodeDefinition = {
   },
 }
 
-export default defineNode({ definition, executor: triggerExecutor })
+export default defineNode({ definition })

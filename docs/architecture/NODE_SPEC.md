@@ -11,11 +11,15 @@
 ## Overview
 
 Nodes are LATCH's fundamental building blocks — operations that transform, generate, or consume
-data on a per-frame execution graph. Since **Phase 6 (co-location)**, every built-in node is a
-**single self-contained module** at `src/renderer/registry/<category>/<id>/node.ts` that pairs the
-node's *definition* (ports/controls/metadata) with its *executor* (runtime behavior) via
-`defineNode(...)`, and is **auto-discovered by a glob** — there is no central registration file to
-edit. Every built-in node (315 as of 2026-11-29) follows this shape.
+data on a per-frame execution graph. A node is declared in one module,
+`src/renderer/registry/<category>/<id>/node.ts`, with `defineNode(...)`, and is **auto-discovered by a
+glob** — there is no central registration file to edit.
+
+The module can hold the whole node, its *definition* (ports/controls/metadata) and its *executor*
+(runtime behavior), as below: a new node starts that way, and a custom one always is. The built-ins
+that also run in the Rust core leave the executor out. Their TypeScript one is in
+[`packages/engine-ts`](../../packages/engine-ts/README.md), by the same `<category>/<id>`, and is
+fetched only when something runs it.
 
 ---
 
@@ -79,7 +83,7 @@ version — never repurposed or removed; retirement goes through a deprecation c
 
 ## `NodeDefinition` schema
 
-Declared in `src/renderer/stores/nodes.ts`.
+Declared in `src/renderer/engine/nodeDefinition.ts` (`@/stores/nodes` gives the types too).
 
 ```ts
 interface NodeDefinition {
@@ -104,6 +108,8 @@ interface NodeDefinition {
   // UI (choose at most one; else BaseNode auto-layout)
   ui?: UISchema                  // declarative custom UI (preferred) — see below
   component?: Component          // bespoke SFC escape hatch (markRaw); single source of truth for routing
+  // Control Panel
+  performance?: NodePerformance  // the node has a tile there — see below
   // Info tab
   info?: { overview: string; tips?: string[]; pairsWith?: string[] }
 }
@@ -131,14 +137,10 @@ interface PortDefinition {
   feedback?: boolean             // its wire reads last frame's value and may close a loop (below)
 }
 
-type DataType =
-  | 'trigger' | 'number' | 'string' | 'boolean'
-  | 'audio' | 'video' | 'texture' | 'data' | 'array' | 'any'
-  // 3D types
-  | 'scene3d' | 'object3d' | 'geometry3d' | 'material3d' | 'camera3d' | 'light3d' | 'transform3d'
 ```
 
-Connection legality is decided by the type matrix in `src/renderer/utils/connections.ts`.
+[Port types](../nodes/node-types.md) lists the types and what goes into what. The rules are the matrix in
+`src/renderer/utils/connections.ts`.
 
 **Loops.** The engine runs nodes in wiring order and runs no node on a cycle, nor any after one
 (it only warns). A loop works only through a `feedback` input: its wire doesn't count for the
@@ -279,6 +281,39 @@ editor/emulator), or need bespoke geometry. It is the **single source of truth**
 rendering: `registry/components.ts` derives both the Vue Flow `nodeTypes` map and the
 `CUSTOM_NODE_TYPE_IDS` set from the definitions that carry `component`.
 
+A component that draws every frame uses `useRunningFrames(draw, { idle, stopped })`, which runs while the flow does and
+goes on after a frame that fails. A loop of its own that books its next frame last ends at the first error.
+
+---
+
+## Control Panel tile: `performance`
+
+A node with `performance` gets a tile on the Control Panel by itself. (Any other node's controls can be put
+there one at a time, from Properties.) `performance: {}` is enough: the tile shows each of the node's
+controls. A custom node can say all of this too.
+
+```ts
+performance: {
+  size: { w: 4, h: 3 },               // to begin with, in grid cells
+  accent: '#f59e0b',                  // the tile's colour
+  priority: 50,                       // higher goes nearer the top when the panel arranges itself
+  ownRow: false,                      // true: under everything else, on a row of its own
+  ui: { rows: [ /* … */ ] },          // lay it out, with the `ui` schema above
+  sets: ['frequency', 'amplitude'],   // what it sets, if not every control
+  shows: ['min', 'max'],              // controls it reads and doesn't set
+  output: true,                       // show what the node gives in the tile's corner
+}
+```
+
+`sets` is what a scene saves and what a phone may change, so it lists what a performer sets with the tile.
+A Trigger or a Keyboard is played, not set: `sets: []`.
+
+A built-in can draw its own tile: put a **`PanelTile.vue`** beside its `node.ts` and it's found by the
+folder's name. It's given `PanelTileProps` (`components/controlPanel/panelTile.ts`): the node, the room it
+has, and `set(values)` to write controls with. Give each part that sets a control `data-bind-node` and
+`data-bind-control`, so a right-click maps it to MIDI or a key. A phone playing the panel loads these files
+and no node library, so a `PanelTile.vue` can't import a `node.ts`, three.js or Tone.
+
 ---
 
 ## Node-data versioning & migration
@@ -298,23 +333,26 @@ every `node.ts` and assembles the registry, failing loudly at import (CI-caught)
 default export or a duplicate id:
 
 ```ts
-const modules = import.meta.glob<NodeSpec>('./**/node.ts', { eager: true, import: 'default' })
-// → nodeSpecs, colocatedDefinitions, colocatedExecutors
+const modules = import.meta.glob<NodeDeclaration>('./**/node.ts', { eager: true, import: 'default' })
+// → nodeSpecs, colocatedDefinitions
 ```
 
-`src/renderer/engine/executors/index.ts` then exposes `builtinExecutors = { ...colocatedExecutors,
-...subflowExecutors }` — the glob plus the one dynamically-instantiated `subflow` instance node
-(which has no `NodeDefinition`, so it isn't glob-discovered). A `models` declaration auto-appends standardized `loading/progress/done/error` outputs
+`src/renderer/engine/tsNodes.ts` gives an engine the executors: those in a `node.ts` at once, the rest
+from `packages/engine-ts` when a graph first needs one. A `models` declaration auto-appends standardized `loading/progress/done/error` outputs
 plus a populated `model` select.
 
 **Adding a built-in node** = drop one folder `registry/<cat>/<id>/node.ts` (+ an optional `.vue` if
 using `component`). Nothing else. CI guard tests enforce the invariants:
 
-- `nodeRegistry.test.ts` — count-equality (`colocatedNodeIds.length === allNodes.length`), no dup ids, default-export present.
+- `nodeRegistry.test.ts` — every `node.ts` is in the registry, each id once.
+- `build/firstLoad.test.ts` — what the page loads at the start brings none of the heavy libraries (three.js, Monaco, the
+  model runtimes): a `node.ts` and its `.vue` load then, so they reach those through `import()`, `services/visual/textures.ts`
+  or the engine.
 - `node-import-hygiene.test.ts` — no `node.ts` may value-import a store/registry/ExecutionEngine-value (would close the eager-glob load-time cycle; use `import type` or a lazy dynamic import).
 - `registry-integrity.test.ts` — the historically dual-id `counter`/`sample-hold` are each served by the executor whose outputs match their def.
 - `custom-node-components.test.ts` — `nodeTypes`/`CUSTOM_NODE_TYPE_IDS` derive correctly from `component`.
-- `public-exports.test.ts` (+ `tests/contracts/public-exports.ts`) — the governed `@/engine/executors` export surface still resolves.
+- `engine-kit.test.ts` — each built-in's executor is in its `node.ts` or in `packages/engine-ts`, not both and not neither.
+- `public-exports.test.ts` (+ `tests/contracts/public-exports.ts`) — the exports others depend on still resolve.
 
 ---
 

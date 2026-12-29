@@ -1,5 +1,6 @@
 import { ref, watch } from 'vue'
 import { useFlowsStore, migrateStoredNode, type FlowState } from '@/stores/flows'
+import { asPlaceholder } from '@/services/flowDoc'
 import { savedVersion, versionToSave } from '@/services/nodeMigrations'
 import { useNodesStore } from '@/stores/nodes'
 import { useUIStore } from '@/stores/ui'
@@ -112,6 +113,13 @@ async function storedConnections(flowId: string): Promise<NonNullable<PersistedF
   return (origin ? (await flowStorage.getById(origin))?.connections : undefined) ?? []
 }
 
+/** A flow's connections, whether or not it's the open one: the live ones when they're its own. */
+export async function connectionsOf(flowId: string): Promise<NonNullable<PersistedFlow['connections']>> {
+  return liveConnectionsOf === flowId
+    ? JSON.parse(JSON.stringify(useConnectionsStore().exportConnections()))
+    : storedConnections(flowId)
+}
+
 function trackWrite<T>(flowId: string, write: Promise<T>): Promise<T> {
   const all = Promise.allSettled([writing.get(flowId), write])
   writing.set(flowId, all)
@@ -222,7 +230,11 @@ export function usePersistence() {
 
       return node
     })
-    const migratedNodes = typedNodes.map((node) => migrateStoredNode(node, getDef))
+    // A custom node may have gone since: its wires need ports to be on.
+    const migratedNodes = typedNodes.map((node) => {
+      const type = node.data?.nodeType
+      return typeof type !== 'string' || getDef(type) ? migrateStoredNode(node, getDef) : asPlaceholder(node, persisted.edges)
+    })
 
     return {
       id: persisted.id,
@@ -350,10 +362,10 @@ export function usePersistence() {
    * own copy of every flow: writing them all brought back flows deleted in the other tab and could
    * overwrite its newer edits. Imports mark their flows dirty, so they are written here.
    */
-  async function saveChangedFlows(): Promise<void> {
+  async function saveChangedFlows(): Promise<boolean> {
     isSaving.value = true
     try {
-      await saveDirtyFlows()
+      return await saveDirtyFlows()
     } finally {
       isSaving.value = false
     }
@@ -388,6 +400,7 @@ export function usePersistence() {
     }
     await forgetFlowValues(flowId)
     await forgetFlowMemories(flowId) // and what its characters remember
+    await window.electronAPI?.player?.forget(flowId) // and both of when it was played natively
     announceFlowChange({ kind: 'deleted', flowId })
   }
 

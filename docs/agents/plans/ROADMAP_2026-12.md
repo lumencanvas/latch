@@ -640,6 +640,11 @@ anything outward-facing still waits for an explicit word (standing rule).
 | 53 | Import prompt for files without code (2026-12-07, "make the decisions") | A file that can use the camera or microphone, serial, MIDI, Bluetooth or HID devices, connections or named hosts asks Open or Cancel first; shaders, models, the GPU and saving files don't count. An import while playing stops first, before anything changes (59e336fe; review fix). An agent's import (`latch_import_flow`) gets no second prompt: its tool already asks the person on every call. |
 | 54 | Subflow presets, scenes and agent tools (same) | Presets and scenes read every control a node has; a Subflow node's presets are kept per subflow (`subflow:<id>`). Five agent tools mirror Ctrl+G/E/Shift+G (b3f30b74, bacc011c). |
 | 55 | Left as they are (same) | **DMX In: no** (no hardware to test; Art-Net in through CLASP later). **Analog In keeps `A0`** (it names the pin and the node explains it; a new default would change old flows). **Render 3D keeps checking `isSessionSupported` on load** (three's VRButton does the same, and it labels the buttons). **No raw FFmpeg command node** (a shared flow could carry any argument string, which is code in all but name and would need the trust prompt; the task nodes cover the uses). |
+| 56 | Mocari (2026-12-25) | **Keep it.** Native Live2D stays on the vendored Mocari (`native/third_party/mocari`), whatever its provenance; Ayagami stays parked. |
+| 57 | Phone remote relay (2026-12-25) | **The public relay**, relay.clasp.to, with a scoped CLASP token per session; not one the desktop app runs. |
+| 58 | Docs site (2026-12-25) | **latch.design/docs**, built with the web deploy (VitePress; plan in `RUST_CORE_EVERYWHERE_2026-12-25.md`, alongside). |
+| 59 | Where the work lives (2026-12-25) | All on `rust-rework` until it is fully done; merging to main is considered then. |
+| 60 | The TypeScript engine (2026-12-25) | **Kept, whole**, as a package that drops in as an engine (`engine/engines.ts`); Rust with hosts is the default and the two mix. Nothing is deleted at a flip. |
 
 **Still needs the maintainer (2026-12-01):** the word to ship 1.10 (1.9.0 shipped); Live2D (Cubism Core licence);
 whether the player gets its own origin (8″); kiosk mode (decision 9); accepting Apple's developer agreement (macOS release builds);

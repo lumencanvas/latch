@@ -11,7 +11,7 @@ vi.mock('@/services/visual/ThreeShaderRenderer', () => ({
   }),
 }))
 
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/visual/texture-display'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
 
 let now = 0

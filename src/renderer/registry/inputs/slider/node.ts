@@ -1,6 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { sliderExecutor } from '@/engine/executors/input'
 
 const definition: NodeDefinition = {
   id: 'slider',
@@ -15,6 +14,7 @@ const definition: NodeDefinition = {
   controls: [
     { id: 'value', type: 'slider', label: 'Value', default: 0.5, exposable: true, props: { min: 0, max: 1, step: 0.01 } },
   ],
+  performance: { size: { w: 2, h: 4 }, sets: ['value'] },
   tags: ['slider', 'fader', 'value', 'range', 'control', 'input'],
   info: {
     overview: 'A horizontal slider that outputs a normalized 0-to-1 value. It provides fine-grained control with a step size of 0.01 by default. The value can be exposed on the node surface for quick access.',
@@ -27,4 +27,4 @@ const definition: NodeDefinition = {
   },
 }
 
-export default defineNode({ definition, executor: sliderExecutor })
+export default defineNode({ definition })

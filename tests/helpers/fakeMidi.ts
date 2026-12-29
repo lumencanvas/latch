@@ -22,16 +22,20 @@ export class FakePort extends EventTarget {
 export class FakeAccess extends EventTarget {
   inputs = new Map<string, FakePort>()
   outputs = new Map<string, FakePort>()
+  /** A MIDIConnectionEvent: it says which port. */
+  private changed(port: FakePort): void {
+    this.dispatchEvent(Object.assign(new Event('statechange'), { port }))
+  }
   plug(port: FakePort): FakePort {
     const ports = port.type === 'input' ? this.inputs : this.outputs
     ports.set(port.id, port)
     port.state = 'connected'
-    this.dispatchEvent(new Event('statechange'))
+    this.changed(port)
     return port
   }
   unplug(port: FakePort): void {
     port.state = 'disconnected'
-    this.dispatchEvent(new Event('statechange'))
+    this.changed(port)
   }
 }
 

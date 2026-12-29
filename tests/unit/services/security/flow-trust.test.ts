@@ -12,7 +12,7 @@ import {
   CODE_DISABLED_KEY,
   type FlowTrustSummary,
 } from '@/services/security/flowTrust'
-import { functionExecutor, expressionExecutor, CODE_DISABLED_MESSAGE } from '@/engine/executors/code'
+import { functionExecutor, expressionExecutor, CODE_DISABLED_MESSAGE } from '@latch/engine-ts/executors/code'
 import { createExecutionContext } from '@/engine/ExecutionEngine'
 import type { TrustDefLike as TrustDefLikeT } from '@/services/security/flowTrust'
 

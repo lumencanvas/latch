@@ -2,12 +2,16 @@
 
 > How to author a node, a nodeset, or a whole category in LATCH.
 
-Since **Phase 6 (co-location)**, a node is **one self-contained folder** —
+A node is **one self-contained folder** —
 `src/renderer/registry/<category>/<id>/node.ts` — that pairs the node's
 *definition* (ports/controls/metadata) with its *executor* (runtime behavior) via
 `defineNode(...)`, and is **auto-discovered by a glob**. There is no central
-registration file, no separate executor file, and no barrel to edit. Drop the
-folder in and it appears.
+registration file and no barrel to edit. Drop the folder in and it appears.
+
+Most built-in nodes also run in the Rust core. Theirs is only the declaration:
+the TypeScript executor is in `packages/engine-ts/src/nodes/<category>/<id>.ts`
+([why, and what goes where](../../packages/engine-ts/README.md)). Your node needs
+none of that: it runs in the page, beside the Rust ones.
 
 The exhaustive schema reference is
 [`docs/architecture/NODE_SPEC.md`](../architecture/NODE_SPEC.md) (v2.0) — this
@@ -75,7 +79,7 @@ const executor = (ctx: ExecutionContext) => {
   return new Map<string, unknown>([['result', a + (b - a) * t]])
 }
 
-export default defineNode({ definition, executor, pure: true })
+export default defineNode({ definition, executor })
 ```
 
 ```bash
@@ -112,13 +116,13 @@ interface NodeSpec {
   readonly executor: NodeExecutorFn            // runtime behavior
   readonly version?: number                     // node-data schema version (default 1); drives migrate()
   readonly migrate?: (data, from: number) => data
-  readonly pure?: boolean                       // no side-effects/state → skippable in dirty mode
+  readonly initialData?: () => Record<string, unknown>  // data a new node starts with
   readonly deferred?: boolean                   // fire-and-latch async (don't block the frame)
   readonly component?: Component                // bespoke-SFC UI escape hatch (else BaseNode / `ui`)
   readonly requires?: NodeRequirement[]         // hardware/runtime capabilities (serial/webgpu/mic…)
   readonly connections?: NodeConnectionRequirement[]  // connection protocols the node needs
   readonly models?: ModelRequirement[]          // AI model/task needs → derives a model select + std outputs
-  readonly actions?: Record<string, (nodeId: string) => Promise<void> | void>  // what `button` widgets run
+  readonly actions?: Record<string, NodeAction>  // what `button` widgets run
 }
 ```
 
@@ -139,7 +143,7 @@ src/renderer/registry/<category>/<id>/
 
 ## The definition
 
-The `NodeDefinition` (declared in `src/renderer/stores/nodes.ts`) describes the
+The `NodeDefinition` (declared in `src/renderer/engine/nodeDefinition.ts`) describes the
 node's identity, ports, and controls. The most-used fields:
 
 ```ts
@@ -247,8 +251,7 @@ const executor = (ctx: ExecutionContext) => {
 ```
 
 For heavy resources (Tone nodes, sockets, workers) pass a `dispose(state, nodeId)`
-callback to `defineNodeState` — the engine calls it on stop and on GC. A stateful
-node is **not pure**, so omit `pure: true`.
+callback to `defineNodeState` — the engine calls it on stop and on GC.
 
 ---
 
@@ -306,6 +309,8 @@ or `--component` from the scaffold) is for nodes that capture raw input
 editor/emulator), or need bespoke geometry. It is the single source of truth for
 custom rendering: `registry/components.ts` derives both the Vue Flow `nodeTypes`
 map and the `CUSTOM_NODE_TYPE_IDS` set from the definitions that carry `component`.
+Its ports are `<NodePorts>`: see
+[Its ports](./node-types.md#its-ports).
 
 ---
 
@@ -358,9 +363,10 @@ Vitest discovers co-located tests via the `src/renderer/registry/**` include, so
 controls (default, range, `when`), `requires`, tags. After adding or changing a node run
 `npm run docs:nodes` and commit the result; `tests/unit/docs/nodeDocs.test.ts` fails while the
 docs are stale. Run `npm run docs:llm` too: it regenerates the LLM reference
-(`docs/LLM_REFERENCE.md`, `public/llms.txt`, `public/llms-full.txt`) from the same definitions,
-and `tests/unit/docs/llmReference.test.ts` fails while that is stale. To add notes a definition can't express (how it works, patterns), put a block
-anywhere in the node's section and it is kept on every regeneration:
+(`docs/LLM_REFERENCE.md`, which the web build also serves as `/llms-full.txt`, and `public/llms.txt`)
+from the same definitions, and `tests/unit/docs/llmReference.test.ts` fails while that is stale. To add
+notes a definition can't express (how it works, patterns), put a block anywhere in the node's section and
+it is kept on every regeneration:
 
 ```md
 <!-- notes: my-node -->
@@ -412,13 +418,13 @@ N near-identical folders:
 
 ```ts
 // src/renderer/registry/logic/checks/nodes.ts
-import { defineNodes } from '@/engine/defineNode'
+import { defineNodes, type NodeSpec } from '@/engine/defineNode'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
 
-const makeCheck = (id: string, label: string, test: (v: unknown) => boolean) => ({
+const makeCheck = (id: string, label: string, test: (v: unknown) => boolean): NodeSpec => ({
   definition: {
     id, name: label, version: '1.0.0', category: 'logic',
-    description: `${label} check`, icon: 'check', platforms: ['web', 'electron'] as const,
+    description: `${label} check`, icon: 'check', platforms: ['web', 'electron'],
     inputs: [{ id: 'value', type: 'any', label: 'Value' }],
     outputs: [{ id: 'result', type: 'boolean', label: 'Result' }],
     controls: [],
@@ -434,7 +440,7 @@ export default defineNodes([
 ```
 
 The glob discovers `node.ts` **and** `nodes.ts`; the collector flattens the array
-and applies the dup-id / count / pure-set guards **per spec**. Scaffold it with
+and applies the dup-id / count guards **per spec**. Scaffold it with
 `npm run new-node -- logic checks --set is-null is-empty`.
 
 ---
@@ -520,7 +526,7 @@ A handful of invariants keep the eager-discovery model safe. CI enforces them �
   `node-import-hygiene.test.ts`.
 - **Ids are opaque.** Never `.split()` a node id; never rename one.
 - **Every node needs a default export** (`defineNode(...)` or `defineNodes([...])`);
-  ids must be unique. Guarded by `nodeRegistry.test.ts` (count-equality + dup-id).
+  ids must be unique. The registry throws as it loads if two are the same.
 - **Don't block the frame.** Mark heavy async work `deferred`; offload to a worker.
 - **Don't leak.** Give `defineNodeState` a `dispose` for Tone/sockets/workers.
 - **Don't hand-edit a central registry list** — there isn't one; the glob discovers
@@ -528,16 +534,16 @@ A handful of invariants keep the eager-discovery model safe. CI enforces them �
 
 Other guards you may trip: `registry-integrity.test.ts` (executor outputs match the
 def's ports), `custom-node-components.test.ts` (`component` derivation),
-`public-exports.test.ts` (the governed `@/engine/executors` surface).
+`public-exports.test.ts` (the exports others depend on), `engine-kit.test.ts` (an
+executor in one place).
 
 ---
 
 ## Custom (user) nodes
 
-A distributable **user** node and a built-in node are the *same shape* — both are a
-`defineNode` `NodeSpec` (definition + executor, optionally `ui`/`models`/
-`connections`), differing only in delivery (a built-in ships in the folder tree; a
-user node loads through the sandboxed loader). Learning to author one teaches both.
+A node someone writes for their own desktop app has the same shape: a definition and an executor. Its
+definition is a `definition.json`, so it can say everything above except code (no `component`, no
+`actions`), and its executor is a file beside it. [Your own nodes](../guide/custom-nodes.md) is the guide.
 
 ---
 

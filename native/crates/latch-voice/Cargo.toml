@@ -1,0 +1,16 @@
+[package]
+name = "latch-voice"
+description = "bellows-voice's text layer: text, lyrics and beat patterns to syllables, timed plans and the vocal engine's kernel events, as the app's bellows-voice 0.9.0 makes them"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+latch-value.workspace = true
+# NFC and NFD, as String.prototype.normalize (Unicode's own tables, ICU4X).
+icu_normalizer = "2.4"
+
+[dev-dependencies]
+serde_json.workspace = true

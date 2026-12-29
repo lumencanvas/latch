@@ -1,6 +1,6 @@
 /** Muse EEG against a stand-in MuseAdapter: connecting, what it outputs, and what it frees. */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import type { MuseSnapshot } from '@/services/connections/adapters/MuseAdapter'
+import type { MuseSnapshot } from '@/services/ble/muse/museSignal'
 
 interface FakeMuse {
   config: Record<string, unknown>
@@ -16,7 +16,7 @@ interface FakeMuse {
   disposed: boolean
 }
 const h = vi.hoisted(() => ({ muses: [] as FakeMuse[] }))
-vi.mock('@/services/connections/adapters/MuseAdapter', () => ({
+vi.mock('@latch/engine-ts/services/connections/adapters/MuseAdapter', () => ({
   MuseAdapter: class {
     status = 'idle'
     connects = 0
@@ -73,8 +73,12 @@ vi.mock('@/services/connections/adapters/MuseAdapter', () => ({
   },
 }))
 
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/connectivity/muse-eeg'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
+
+// Its adapter is a mock of its own, not the scripted network: the stories in node.vectors.ts
+// are what the native replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
 
 let now = 100_000
 const flush = () => new Promise((r) => setTimeout(r, 0))

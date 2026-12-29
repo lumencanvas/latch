@@ -1,26 +1,22 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { type NodeProps } from '@vue-flow/core'
+import { nodeTitle } from '@/components/nodes/nodeFace'
+import NodeTitle from '@/components/nodes/NodeTitle.vue'
 import NodePorts from '@/components/nodes/NodePorts.vue'
 import { RadioReceiver, RefreshCw } from '@lucide/vue'
 import { useRuntimeStore } from '@/stores/runtime'
-import { useNodesStore } from '@/stores/nodes'
 import { useFlowsStore } from '@/stores/flows'
 import { useFlowHistory } from '@/composables/useFlowHistory'
 import { getServiceName, getCharacteristicName } from '@/services/ble/BleProfileRegistry'
 import type { BleServiceInfo, BleCharacteristicInfo } from '@/services/connections/adapters/BleAdapter'
-import { requestBleRead } from '../shared'
+import { runNodeAction } from '@/engine/nodeActions'
 import PairDeviceButton from '../PairDeviceButton.vue'
 
 const props = defineProps<NodeProps>()
 const runtimeStore = useRuntimeStore()
-const nodesStore = useNodesStore()
 const flowsStore = useFlowsStore()
 const { recordParamEdit } = useFlowHistory()
-
-const def = computed(() => nodesStore.getDefinition('ble-characteristic'))
-const inputs = computed(() => def.value?.inputs ?? [])
-const outputs = computed(() => def.value?.outputs ?? [])
 
 const data = computed(() => (props.data as Record<string, unknown> | undefined) ?? {})
 const bound = computed(() => !!data.value.deviceId)
@@ -70,7 +66,7 @@ function onCharChange(e: Event) {
   set({ characteristicUUID: uuid, serviceUUID: owner?.uuid ?? serviceUUID.value }, 'Select BLE characteristic')
 }
 function read() {
-  requestBleRead(props.id)
+  void runNodeAction('ble-characteristic', 'read', props.id)
 }
 </script>
 
@@ -80,8 +76,8 @@ function read() {
     :class="{ selected: props.selected }"
   >
     <NodePorts
-      :inputs="inputs"
-      :outputs="outputs"
+      :node-id="props.id"
+      node-type="ble-characteristic"
       :selected="props.selected"
     />
 
@@ -91,7 +87,10 @@ function read() {
           :size="14"
           class="head-icon"
         />
-        <span class="node-title">BLE CHARACTERISTIC</span>
+        <NodeTitle
+          :node-id="props.id"
+          :label="nodeTitle(props.data, 'ble-characteristic')"
+        />
         <span
           class="node-status"
           :data-status="status"
@@ -205,6 +204,7 @@ function read() {
 }
 
 .node-header {
+  --node-title-size: var(--font-size-xs);
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -215,13 +215,7 @@ function read() {
 }
 .head-icon {
   color: var(--color-protocol-ble);
-}
-.node-title {
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-bold);
-  letter-spacing: var(--letter-spacing-wider);
-}
-.node-status {
+}.node-status {
   margin-left: auto;
   font-size: var(--font-size-xs);
   color: var(--color-neutral-300); /* idle status on dark node header (neutral-400 was ~4.1:1) */

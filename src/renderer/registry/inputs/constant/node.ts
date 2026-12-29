@@ -1,6 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { constantExecutor } from '@/engine/executors/input'
 
 const definition: NodeDefinition = {
   id: 'constant',
@@ -16,7 +15,7 @@ const definition: NodeDefinition = {
     { id: 'value', type: 'number', label: 'Value', default: 0, exposable: true },
   ],
   // Control Panel tile: the value as a number box (generic rendering of its controls).
-  performance: { size: { w: 3, h: 2 } },
+  performance: { size: { w: 3, h: 2 }, accent: '#888888' },
   tags: ['constant', 'value', 'number', 'fixed', 'literal', 'source'],
   info: {
     overview: 'Outputs a single fixed numeric value that does not change over time. It is the simplest way to feed a known number into other nodes. The value control can be exposed for quick adjustment without opening the node.',
@@ -28,4 +27,4 @@ const definition: NodeDefinition = {
   },
 }
 
-export default defineNode({ definition, executor: constantExecutor })
+export default defineNode({ definition })

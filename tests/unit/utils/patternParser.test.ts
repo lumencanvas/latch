@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { cycleEvents, noteNumber, parsePattern, PatternError, stepEvents, stepsPerCycle } from '@/utils/patternParser'
+import { cycleEvents, noteNumber, parsePattern, PatternError, stepEvents, stepsPerCycle } from '@latch/engine-ts/utils/patternParser'
 
 /** "start:note" for each event of a cycle, starts as fractions of the cycle. */
 const show = (text: string, cycle = 0) => cycleEvents(parsePattern(text), cycle).map((e) => `${+e.start.toFixed(4)}:${e.note}${e.maybe ? '?' : ''}`)

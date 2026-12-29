@@ -24,16 +24,33 @@ type FileChange = { eventType: string; packageName: string; filename: string }
 /** Desktop updates (src/main/updates.ts; kept in step by hand: the preload can't import main code). */
 type UpdateState = { current: string; latest: string | null; ready: boolean }
 // Kiosk mode (main: kiosk.ts) and remembered devices (devices.ts).
-export interface KioskSettings { flowId: string | null; flowName: string; displayId: number | null; startAtLaunch: boolean; openAtLogin: boolean }
+export interface KioskSettings { flowId: string | null; flowName: string; displayId: number | null; startAtLaunch: boolean; openAtLogin: boolean; native: boolean }
 export interface KioskState {
   active: boolean
   flow: string | null
+  native: boolean
   gaveUp: string | null
   restarts: number
   settings: KioskSettings
   displays: { id: number; label: string; primary: boolean; width: number; height: number }[]
   canOpenAtLogin: boolean
+  canPlayNatively: boolean
 }
+/** Play natively (main: player.ts). */
+export interface PlayRequest { flowId: string; name: string; flow: string; connections: string; kokoro?: boolean }
+export interface PlayerState {
+  available: boolean
+  flowId: string | null
+  fps: number | null
+  errors: Record<string, string>
+  failed: string | null
+}
+/** Syphon and Spout (main: share.ts). */
+export interface SharePicture { width: number; height: number; pixels: Uint8Array }
+export interface ShareAnswer { error?: string; sources?: string[]; looking?: boolean; here?: boolean; picture?: SharePicture }
+/** Export App (main: exportApp.ts): how its window shows, and what came of it. */
+export type AppWindow = 'window' | 'fullscreen' | 'kiosk'
+export interface AppExport { path?: string; cancelled?: boolean; error?: string }
 export interface RememberedDevice { type: 'serial' | 'hid'; vendorId: number; productId: number; serialNumber?: string; name: string }
 
 contextBridge.exposeInMainWorld('electronAPI', {
@@ -57,9 +74,16 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Shell (http/https only, enforced in main)
   openExternal: (url: string) => ipcRenderer.invoke('shell:openExternal', url),
 
+  // A connection's secrets, encrypted with the system's key before they're saved (main: secrets.ts)
+  secrets: {
+    seal: (texts: string[]): Promise<(string | null)[]> => ipcRenderer.invoke('secrets:seal', texts),
+    open: (sealed: string[]): Promise<(string | null)[]> => ipcRenderer.invoke('secrets:open', sealed),
+  },
+
   // Custom Nodes API
   customNodes: {
     getPath: () => ipcRenderer.invoke('customNodes:getPath'),
+    openFolder: () => ipcRenderer.invoke('customNodes:openFolder'),
     scanDirectory: () => ipcRenderer.invoke('customNodes:scanDirectory'),
     readDefinition: (packageName: string) => ipcRenderer.invoke('customNodes:readDefinition', packageName),
     readExecutor: (packageName: string) => ipcRenderer.invoke('customNodes:readExecutor', packageName),
@@ -118,12 +142,35 @@ contextBridge.exposeInMainWorld('electronAPI', {
     setSettings: (patch: Partial<KioskSettings>) => ipcRenderer.invoke('kiosk:setSettings', patch),
     start: (flowId?: string) => ipcRenderer.invoke('kiosk:start', typeof flowId === 'string' ? flowId : null),
     alive: () => ipcRenderer.invoke('kiosk:alive'),
+    show: (request: PlayRequest) => ipcRenderer.invoke('kiosk:show', request),
     problem: (message: string) => ipcRenderer.invoke('kiosk:problem', String(message)),
     onChange: (callback: (state: KioskState) => void) => {
       const subscription = (_: Electron.IpcRendererEvent, state: KioskState) => callback(state)
       ipcRenderer.on('kiosk:changed', subscription)
       return () => ipcRenderer.removeListener('kiosk:changed', subscription)
     },
+  },
+
+  // Play natively: a flow in `latch`, its own program and window.
+  player: {
+    get: () => ipcRenderer.invoke('player:get'),
+    play: (request: PlayRequest) => ipcRenderer.invoke('player:play', request),
+    stop: () => ipcRenderer.invoke('player:stop'),
+    forget: (flowId: string) => ipcRenderer.invoke('player:forget', flowId),
+    exportApp: (request: PlayRequest, window: AppWindow) => ipcRenderer.invoke('player:export', request, window),
+    onChange: (callback: (state: PlayerState) => void) => {
+      const subscription = (_: Electron.IpcRendererEvent, state: PlayerState) => callback(state)
+      ipcRenderer.on('player:changed', subscription)
+      return () => ipcRenderer.removeListener('player:changed', subscription)
+    },
+  },
+
+  // Pictures shared with other apps, by node: Syphon on a Mac, Spout on Windows.
+  share: {
+    list: () => ipcRenderer.invoke('share:list'),
+    send: (node: string, name: string, flip: boolean, picture: SharePicture | null) => ipcRenderer.invoke('share:send', node, name, flip, picture),
+    receive: (node: string, source: string, flip: boolean) => ipcRenderer.invoke('share:receive', node, source, flip),
+    drop: (node: string) => ipcRenderer.invoke('share:drop', node),
   },
 
   // Devices remembered from the chooser, for kiosk mode: list and forget.
@@ -151,9 +198,11 @@ declare global {
       openExternal: (url: string) => Promise<void>
       customNodes: {
         getPath: () => Promise<string>
+        /** Resolves to what went wrong, or ''. */
+        openFolder: () => Promise<string>
         scanDirectory: () => Promise<{ success: boolean; packages: string[]; error?: string }>
         readDefinition: (packageName: string) => Promise<{ success: boolean; definition?: unknown; error?: string }>
-        readExecutor: (packageName: string) => Promise<{ success: boolean; code?: string; error?: string }>
+        readExecutor: (packageName: string) => Promise<{ success: boolean; code?: string; wasm?: Uint8Array; error?: string }>
         watchDirectory: () => Promise<{ success: boolean; error?: string }>
         stopWatching: () => Promise<{ success: boolean }>
         onFileChange: (callback: (data: FileChange) => void) => () => void
@@ -182,8 +231,24 @@ declare global {
         setSettings: (patch: Partial<KioskSettings>) => Promise<KioskState>
         start: (flowId?: string) => Promise<KioskState>
         alive: () => Promise<void>
+        show: (request: PlayRequest) => Promise<void>
         problem: (message: string) => Promise<void>
         onChange: (callback: (state: KioskState) => void) => () => void
+      }
+      player?: {
+        get: () => Promise<PlayerState>
+        play: (request: PlayRequest) => Promise<PlayerState>
+        stop: () => Promise<PlayerState>
+        /** What a deleted flow kept when it was played natively goes too. */
+        forget: (flowId: string) => Promise<void>
+        exportApp: (request: PlayRequest, window: AppWindow) => Promise<AppExport>
+        onChange: (callback: (state: PlayerState) => void) => () => void
+      }
+      share?: {
+        list: () => Promise<ShareAnswer>
+        send: (node: string, name: string, flip: boolean, picture: SharePicture | null) => Promise<ShareAnswer>
+        receive: (node: string, source: string, flip: boolean) => Promise<ShareAnswer>
+        drop: (node: string) => Promise<ShareAnswer>
       }
       devices?: {
         list: () => Promise<RememberedDevice[]>

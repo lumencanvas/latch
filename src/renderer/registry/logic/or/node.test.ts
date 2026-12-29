@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/logic/or'
 import { runNode } from '../../../../../tests/helpers/testNode'
 
 const or = async (inputs: Record<string, unknown>, controls: Record<string, unknown> = {}) =>

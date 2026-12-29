@@ -24,7 +24,7 @@ import {
   __resetSoundfontsForTest,
   __setFontForTest,
   __gcSoundfontsForTest,
-} from '@/registry/audio/bellows-soundfont/soundfontManager'
+} from '@latch/engine-ts/nodes/audio/bellows-soundfont/soundfontManager'
 import { __resetBellowsForTest, __setKernelForTest } from '@/registry/audio/bellows-instrument/bellowsManager'
 import {
   __resetSingersForTest,
@@ -34,8 +34,8 @@ import {
   vocalKeyDown,
   vocalKeyUp,
   vocalHeld,
-} from '@/registry/audio/bellows-singer/singerManager'
-import keysNode from '@/registry/audio/bellows-vocal-keys/node'
+} from '@latch/engine-ts/nodes/audio/bellows-singer/singerManager'
+import keysNode from '@latch/engine-ts/nodes/audio/bellows-vocal-keys'
 
 function makeInst() {
   return {
@@ -206,7 +206,7 @@ import {
   granularGate,
   __resetGranularForTest,
   __setGranularSourceForTest,
-} from '@/registry/audio/bellows-granular/granularManager'
+} from '@latch/engine-ts/nodes/audio/bellows-granular/granularManager'
 
 describe('bellows-granular manager', () => {
   it('registers a file once per kernel (a second node reuses its engine id) and ramps continuous params', () => {

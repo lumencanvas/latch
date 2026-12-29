@@ -19,7 +19,7 @@ vi.mock('@/services/connections/MessageBuffer', () => ({
 }))
 
 import { BleAdapter } from '@/services/connections/adapters/BleAdapter'
-import { EscPosPrinterAdapter } from '@/services/connections/adapters/EscPosPrinterAdapter'
+import { EscPosPrinterAdapter } from '@latch/engine-ts/services/connections/adapters/EscPosPrinterAdapter'
 
 const flush = () => new Promise((r) => setTimeout(r, 0))
 const nav = navigator as Navigator & { bluetooth?: unknown }

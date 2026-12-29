@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, onUnmounted, watch } from 'vue'
-import { Handle, Position, useVueFlow } from '@vue-flow/core'
+import { useVueFlow } from '@vue-flow/core'
 import type { NodeProps } from '@vue-flow/core'
 import { Circle, ExternalLink, Maximize, Presentation, RotateCcw, Square, Sun } from '@lucide/vue'
-import { categoryMeta, dataTypeMeta, type NodeDefinition, useNodesStore } from '@/stores/nodes'
+import { categoryMeta, type NodeDefinition, useNodesStore } from '@/stores/nodes'
 import { useRuntimeStore } from '@/stores/runtime'
 import { useFlowsStore } from '@/stores/flows'
 import { attachPointerSurface } from '@/services/input/pointer'
@@ -15,6 +15,9 @@ import { closeOutputWindow, isOutputWindowOpen, onOutputWindowsChange, openOutpu
 import { useUIStore } from '@/stores/ui'
 import { useRouter } from 'vue-router'
 import { isRecordingOutput, onOutputRecordingChange, outputRecordingStartedAt, startOutputRecording, stopOutputRecording } from '@/services/capture/outputRecording'
+import { nodeTitle } from '@/components/nodes/nodeFace'
+import NodeTitle from '@/components/nodes/NodeTitle.vue'
+import PortHandle from '@/components/nodes/PortHandle.vue'
 
 const props = defineProps<NodeProps>()
 const runtimeStore = useRuntimeStore()
@@ -225,9 +228,6 @@ onUnmounted(() => {
   window.removeEventListener('pointerup', onResizeEnd)
 })
 
-function getTypeColor(type: string): string {
-  return dataTypeMeta[type as keyof typeof dataTypeMeta]?.color ?? 'var(--color-neutral-400)'
-}
 </script>
 
 <template>
@@ -240,7 +240,10 @@ function getTypeColor(type: string): string {
       class="node-header"
       :style="{ borderLeftColor: categoryColor }"
     >
-      <span class="node-title">OUTPUT</span>
+      <NodeTitle
+        :node-id="props.id"
+        :label="nodeTitle(props.data, 'main-output')"
+      />
       <button
         class="reset-btn nodrag"
         title="Reset size to input aspect ratio"
@@ -263,12 +266,10 @@ function getTypeColor(type: string): string {
 
       <!-- Input Port -->
       <div class="input-port">
-        <Handle
-          id="texture"
-          type="target"
-          :position="Position.Left"
-          :style="{ background: getTypeColor('texture') }"
-          class="port-handle"
+        <PortHandle
+          :node-id="props.id"
+          :port="{ id: 'texture', type: 'texture', label: 'Texture' }"
+          side="input"
         />
         <span class="port-label">Texture</span>
       </div>
@@ -397,6 +398,7 @@ function getTypeColor(type: string): string {
 }
 
 .node-header {
+  color: white;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -405,14 +407,6 @@ function getTypeColor(type: string): string {
   border-bottom: 1px solid var(--color-primary-400);
   border-left: 3px solid var(--color-primary-300);
   border-radius: var(--radius-default) var(--radius-default) 0 0;
-}
-
-.node-title {
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-bold);
-  text-transform: uppercase;
-  letter-spacing: var(--letter-spacing-wide);
-  color: white;
 }
 
 .reset-btn {
@@ -446,6 +440,8 @@ function getTypeColor(type: string): string {
 }
 
 .input-port {
+  --port-border: var(--color-neutral-900);
+  --port-inset: 2px; /* the border */
   position: absolute;
   left: 0;
   top: 50%;
@@ -594,15 +590,4 @@ function getTypeColor(type: string): string {
   white-space: nowrap;
 }
 
-/* Handle styles */
-:deep(.port-handle) {
-  width: var(--node-port-size) !important;
-  height: var(--node-port-size) !important;
-  border: 2px solid var(--color-neutral-900) !important;
-  border-radius: var(--radius-full) !important;
-}
-
-:deep(.vue-flow__handle-left) {
-  left: calc(var(--node-port-size) / -2 - 2px) !important;
-}
 </style>

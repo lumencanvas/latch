@@ -11,6 +11,7 @@ import { storeToRefs } from 'pinia'
 import { Plus, Plug, Unplug } from '@lucide/vue'
 import { useConnectionsStore } from '@/stores/connections'
 import { useFlowsStore } from '@/stores/flows'
+import { nodeUses } from '@/utils/nodeUses'
 import ConnectionList from './ConnectionList.vue'
 import ConnectionStatusBadge from './ConnectionStatusBadge.vue'
 import type { ConnectionStatus } from '@/services/connections/types'
@@ -26,22 +27,7 @@ const { connections, statuses } = storeToRefs(connectionsStore)
 
 const selectedConnectionId = ref<string | null>(null)
 
-// Count how many nodes use each connection
-const connectionUsageCounts = computed(() => {
-  const counts = new Map<string, number>()
-
-  for (const node of flowsStore.activeNodes) {
-    // Check node data for connection references
-    for (const key of Object.keys(node.data || {})) {
-      const value = node.data[key]
-      if (typeof value === 'string' && connections.value.some((c) => c.id === value)) {
-        counts.set(value, (counts.get(value) || 0) + 1)
-      }
-    }
-  }
-
-  return counts
-})
+const uses = computed(() => (selectedConnectionId.value ? nodeUses(flowsStore.flows.flatMap((f) => f.nodes), selectedConnectionId.value) : 0))
 
 // Get overall connection stats
 const stats = computed(() => {
@@ -75,27 +61,12 @@ function getStatus(connectionId: string): ConnectionStatus {
   return statuses.value.get(connectionId)?.status ?? 'disconnected'
 }
 
-function getUsageCount(connectionId: string): number {
-  return connectionUsageCounts.value.get(connectionId) || 0
+// Each on its own: one that can't connect shows its error in the list, and the others go on.
+function forEach(now: ConnectionStatus[], run: (id: string) => Promise<void>) {
+  void Promise.allSettled(connections.value.filter((c) => now.includes(getStatus(c.id))).map((c) => run(c.id)))
 }
-
-async function connectAll() {
-  for (const conn of connections.value) {
-    const status = getStatus(conn.id)
-    if (status === 'disconnected' || status === 'error') {
-      await connectionsStore.connect(conn.id)
-    }
-  }
-}
-
-async function disconnectAll() {
-  for (const conn of connections.value) {
-    const status = getStatus(conn.id)
-    if (status === 'connected' || status === 'connecting' || status === 'reconnecting') {
-      await connectionsStore.disconnect(conn.id)
-    }
-  }
-}
+const connectAll = () => forEach(['disconnected', 'error'], connectionsStore.connect)
+const disconnectAll = () => forEach(['connected', 'connecting', 'reconnecting'], connectionsStore.disconnect)
 
 function selectConnection(connectionId: string) {
   selectedConnectionId.value = connectionId
@@ -206,7 +177,7 @@ function selectConnection(connectionId: string) {
       class="usage-info"
     >
       <span class="usage-label">Used by:</span>
-      <span class="usage-count">{{ getUsageCount(selectedConnectionId) }} nodes</span>
+      <span class="usage-count">{{ uses }} {{ uses === 1 ? 'node' : 'nodes' }}</span>
     </div>
   </div>
 </template>

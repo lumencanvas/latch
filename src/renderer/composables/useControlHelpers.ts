@@ -9,7 +9,8 @@
  * differ per component), so behavior is preserved exactly.
  */
 
-import { useDeviceEnumeration, refreshMidiDevices, type DeviceType, type DeviceOption } from './useDeviceEnumeration'
+import { pictureSources } from '@/services/share/sources'
+import { getDeviceOptions, type DeviceType, type DeviceOption } from './useDeviceEnumeration'
 import type { WhenSchema } from '@/stores/nodes'
 import { useFlowsStore } from '@/stores/flows'
 
@@ -89,26 +90,10 @@ export function clampControlNumber(
  * it reads the reactive device lists.
  */
 export function useControlSelectOptions() {
-  const { audioInputDevices, audioOutputDevices, videoInputDevices, midiInputDevices, midiOutputDevices } = useDeviceEnumeration()
-
-  function getSelectOptions(control: { props?: Record<string, unknown> }): DeviceOption[] | string[] {
+  /** `value` is the control's own, for a device that was picked and isn't here now. */
+  function getSelectOptions(control: { props?: Record<string, unknown> }, value?: unknown): DeviceOption[] | string[] {
     const deviceType = control.props?.deviceType as DeviceType | undefined
-    if (deviceType) {
-      switch (deviceType) {
-        case 'audio-input':
-          return audioInputDevices.value
-        case 'audio-output':
-          return audioOutputDevices.value
-        case 'video-input':
-          return videoInputDevices.value
-        case 'midi-input':
-          refreshMidiDevices()
-          return midiInputDevices.value
-        case 'midi-output':
-          refreshMidiDevices()
-          return midiOutputDevices.value
-      }
-    }
+    if (deviceType) return getDeviceOptions(deviceType, value)
     // The project's subflows (the Subflow node's picker), except the one being edited (a subflow
     // can't contain itself).
     if (control.props?.optionsFrom === 'subflows') {
@@ -117,6 +102,12 @@ export function useControlSelectOptions() {
         { value: '', label: 'Choose a subflow…' },
         ...flows.subflows.filter((f) => f.id !== flows.activeFlowId).map((f) => ({ value: f.id, label: f.name })),
       ] as DeviceOption[]
+    }
+    // What other apps share (Syphon / Spout In), and the one picked if its app isn't there now.
+    if (control.props?.optionsFrom === 'sharedPictures') {
+      const here = pictureSources().map((s) => ({ value: s, label: s }))
+      const gone = typeof value === 'string' && value && !here.some((s) => s.value === value)
+      return [{ value: '', label: 'First one found' }, ...here, ...(gone ? [{ value, label: `${value} (not found)` }] : [])]
     }
     return (control.props?.options as string[] | DeviceOption[]) ?? []
   }

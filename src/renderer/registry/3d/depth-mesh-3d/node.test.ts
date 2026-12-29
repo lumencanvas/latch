@@ -1,10 +1,17 @@
 /** Depth to 3D, on the real wasm core (read from disk in place of the app's URL load). */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import * as THREE from 'three'
+import { createPinia, setActivePinia } from 'pinia'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
 import { runNodeAction } from '@/engine/nodeActions'
-import { isLive } from '../liveObjects'
-import { cloudFrame, cloudUvs, pointColors, readDepth, reliefUvs, sizeText } from './build'
+import { pendingPresses } from '@/engine/nodePresses'
+import { useRuntimeStore } from '@/stores/runtime'
+import { isLive } from '@latch/engine-ts/shared/3d/liveObjects'
+import { cloudFrame, cloudUvs, pointColors, readDepth, reliefUvs } from '@latch/engine-ts/nodes/3d/depth-mesh-3d/build'
+
+// It mocks the core (holding relief builds back) and the download, so its runs aren't the app's:
+// the vector stories' are what the native replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
 
 const downloads = vi.hoisted(() => [] as Array<{ blob: Blob; name: string }>)
 /** While set, relief builds wait for it: two can then overlap, as slow ones would. */
@@ -14,7 +21,7 @@ vi.mock('@/utils/download', () => ({
   downloadBlob: (blob: Blob, name: string) => downloads.push({ blob, name }),
 }))
 
-vi.mock('./core', async () => {
+vi.mock('@latch/engine-ts/nodes/3d/depth-mesh-3d/core', async () => {
   const { readFileSync } = await import('node:fs')
   const { createRequire } = await import('node:module')
   const mod = await import('@hackbuild/depth-mesh')
@@ -29,7 +36,7 @@ vi.mock('./core', async () => {
   return { depthMeshCore: { get: () => core, error: () => null, load: async () => core } }
 })
 
-const { default: spec, depthMeshStates } = await import('./node')
+const { default: spec, depthMeshStates } = await import('@latch/engine-ts/nodes/3d/depth-mesh-3d')
 const { registerNodeActions } = await import('@/engine/nodeActions')
 registerNodeActions('depth-mesh-3d', spec.actions!)
 
@@ -48,6 +55,7 @@ const frame = (inputs: Record<string, unknown>, controls: Record<string, unknown
 const state = () => depthMeshStates.get('dm1')!
 
 beforeEach(() => {
+  setActivePinia(createPinia()) // Export asks whether the flow plays
   resetNodeState()
   downloads.length = 0
 })
@@ -91,9 +99,6 @@ describe('depth map, framing and colour', () => {
   it("lays the picture over the relief's grid, image up on +y", () => {
     const uv = reliefUvs(new Float32Array([-15, -10, 0, 15, 10, 2]), 30, 20, 1)
     expect([...uv]).toEqual([0, 0, 1, 1])
-    expect(sizeText(840)).toBe('840 B')
-    expect(sizeText(12 * 1024)).toBe('12 KB')
-    expect(sizeText(3.4 * 1024 * 1024)).toBe('3.4 MB')
   })
 })
 
@@ -183,22 +188,23 @@ describe('Depth to 3D', () => {
   })
 
   it('exports the relief as STL and the cloud as PLY', async () => {
-    expect(await runNodeAction('depth-mesh-3d', 'export', 'dm1', { mode: 'relief' })).toMatch(
-      /play the flow/
-    )
+    const button = () => runNodeAction('depth-mesh-3d', 'export', 'dm1', {})
+    expect(await button()).toMatch(/play the flow/)
+    expect(pendingPresses('dm1')).toEqual([]) // or the next Play would save a file
+    useRuntimeStore().start()
     await frame({ depth: disc() }, { mode: 'relief', cells: 30 })
     await flush()
-    const msg = await runNodeAction('depth-mesh-3d', 'export', 'dm1', { mode: 'relief' })
-    expect(msg).toMatch(/^Saved depth-relief\.stl \(\d+ KB\)$/)
+    await button()
+    await frame({ depth: disc() }, { mode: 'relief', cells: 30 })
     const stl = downloads[0]
     expect(stl.name).toBe('depth-relief.stl')
     // binary STL: 80-byte header, a count, 50 bytes a triangle
     expect(stl.blob.size).toBe(84 + 50 * (state().mesh!.indices.length / 3))
 
     await frame({ depth: disc() }, { mode: 'cloud' })
-    expect(await runNodeAction('depth-mesh-3d', 'export', 'dm1', { mode: 'cloud' })).toMatch(
-      /^Saved depth-cloud\.ply/
-    )
+    await button()
+    await frame({ depth: disc() }, { mode: 'cloud' })
+    expect(downloads.map((d) => d.name)).toEqual(['depth-relief.stl', 'depth-cloud.ply'])
     const head = await downloads[1].blob.slice(0, 200).text()
     expect(head.startsWith('ply')).toBe(true)
     expect(head).toContain(`element vertex ${state().cloud!.count}`)

@@ -5,9 +5,14 @@ import { makeContext } from '../_helpers/executionContext'
 
 vi.mock('@/services/visual/ThreeRenderer', async () => ({ THREE: await import('three'), getThreeRenderer: () => ({}), peekThreeRenderer: () => null }))
 
-import particles, { loadQuarks, particleRigs } from '@/registry/3d/particles-3d/node'
+import particles, { particleRigs } from '@latch/engine-ts/nodes/3d/particles-3d'
+import { quarks } from '@/services/visual/quarks'
 import { TRIGGER } from '@/engine/trigger'
 import { resetNodeState } from '../../helpers/testNode'
+
+// It mocks the 3D renderer, so its runs aren't the app's: the vector grid's are what the native
+// replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
 
 // Scene 3D's part: put the node's object into a scene (it steps only there).
 let scene = new THREE.Scene()
@@ -23,7 +28,7 @@ const run = (seconds: number, controls: Record<string, unknown> = {}) => {
   return out
 }
 
-beforeAll(() => loadQuarks())
+beforeAll(() => quarks.load())
 beforeEach(() => { resetNodeState(); scene = new THREE.Scene() })
 
 describe('Particles 3D', () => {

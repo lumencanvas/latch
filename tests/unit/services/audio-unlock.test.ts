@@ -1,7 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import {
   needsUserGesture,
-  isAudioRunning,
   tryResumeAudio,
   type ResumableContext,
 } from '@/services/audio/audioUnlock'
@@ -23,14 +22,6 @@ describe('needsUserGesture', () => {
     expect(needsUserGesture('interrupted')).toBe(true)
     expect(needsUserGesture('running')).toBe(false)
     expect(needsUserGesture('closed')).toBe(false)
-  })
-})
-
-describe('isAudioRunning', () => {
-  it('is true only for running', () => {
-    expect(isAudioRunning('running')).toBe(true)
-    expect(isAudioRunning('suspended')).toBe(false)
-    expect(isAudioRunning('interrupted')).toBe(false)
   })
 })
 

@@ -88,7 +88,8 @@ vi.mock('@/services/visual/ThreeShaderRenderer', () => ({
 const getAssetUrl = vi.hoisted(() => vi.fn(async (_id: string): Promise<string | null> => null))
 vi.mock('@/services/assets/AssetStorage', () => ({ assetStorageManager: { getAssetUrl } }))
 
-import spec, { loadLive2D } from './node'
+import spec from '@latch/engine-ts/nodes/characters/live2d'
+import { loadLive2D } from './renderer'
 
 const HIYORI = 'https://example.com/Hiyori/Hiyori.model3.json'
 const INFO: Live2DInfo = {

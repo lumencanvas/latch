@@ -9,6 +9,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import type { Node, Edge } from '@vue-flow/core'
 import { ExecutionEngine, type ExecutionContext } from '@/engine/ExecutionEngine'
+import { engineApp } from '@/stores/engineApp'
 import { useNodesStore, type NodeDefinition } from '@/stores/nodes'
 import { topologicalSort } from '@/engine/graphIndex'
 import { useRuntimeStore } from '@/stores/runtime'
@@ -46,7 +47,7 @@ describe('feedback inputs', () => {
 
   beforeEach(() => {
     setActivePinia(createPinia())
-    engine = new ExecutionEngine()
+    engine = new ExecutionEngine(engineApp())
     heard = []
     frames = 0
     vi.spyOn(console, 'warn').mockImplementation(() => {})

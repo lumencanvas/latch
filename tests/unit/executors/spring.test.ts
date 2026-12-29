@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
-import { springExecutor, springState } from '@/engine/executors/spring'
+import { springExecutor, springState } from '@latch/engine-ts/executors/spring'
 
 function ctx(
   inputs: Record<string, unknown> = {},

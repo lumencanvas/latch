@@ -1,6 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { sampleHoldExecutor } from '@/engine/executors/utility'
 
 // Co-located with its WINNING executor (dual-id resolution, Phase 6): the id lives in
 // exactly one node.ts pairing the surviving definition with the matching executor, so the
@@ -30,4 +29,4 @@ const definition: NodeDefinition = {
   },
 }
 
-export default defineNode({ definition, executor: sampleHoldExecutor })
+export default defineNode({ definition })

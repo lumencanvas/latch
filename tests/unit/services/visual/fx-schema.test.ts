@@ -30,7 +30,7 @@ import {
 } from '@/services/visual/ShaderPresets'
 import { FX_PRESETS } from '@/services/visual/fx'
 import { fxUniformValues, glslUniformDefs, parseColor, selectIndex } from '@/services/visual/fxUniforms'
-import { disposeAllVisualNodes, runImageFx } from '@/registry/visual/shared'
+import { disposeAllVisualNodes, runImageFx } from '@latch/engine-ts/shared/visual/shared'
 
 /** E8: select / bool / color[] uniforms, generator presets and multi-pass presets. */
 

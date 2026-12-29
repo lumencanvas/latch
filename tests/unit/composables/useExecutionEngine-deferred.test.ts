@@ -11,17 +11,24 @@ vi.mock('@/registry/nodeRegistry', async (original) => ({
   deferredNodeIds: new Set(['http-request']),
 }))
 
-import { getExecutionEngine } from '@/engine/ExecutionEngine'
+import { getExecutionEngine } from '@/services/engine'
 import { useExecutionEngine } from '@/composables/useExecutionEngine'
 
 beforeEach(() => setActivePinia(createPinia()))
 
 describe('built-in executor registration', () => {
-  it("passes a spec's deferred flag to the engine", () => {
-    const register = vi.spyOn(getExecutionEngine(), 'registerExecutor')
+  it("passes a spec's deferred flag to the engine", async () => {
+    const engine = getExecutionEngine()
+    const register = vi.spyOn(engine, 'registerExecutor')
     mount(defineComponent({ setup: () => { useExecutionEngine(); return () => null } }))
+    // The executors are fetched when a graph first needs one.
+    expect(register.mock.calls.map(([type]) => type)).not.toContain('add')
+    engine.updateGraph([{ id: 'a', type: 'custom', position: { x: 0, y: 0 }, data: { nodeType: 'add' } }], [])
+    engine.start()
+    await vi.waitFor(() => expect(register.mock.calls.length).toBeGreaterThan(300), { timeout: 60_000 })
+    engine.stop()
     const byType = new Map(register.mock.calls.map(([type, , opts]) => [type, opts?.deferred]))
     expect(byType.get('http-request')).toBe(true)
     expect(byType.get('add')).toBe(false)
-  })
+  }, 90_000)
 })

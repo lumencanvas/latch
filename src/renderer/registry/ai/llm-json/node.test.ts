@@ -1,7 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 // A real WebLLMService over a scripted engine: the node runs the service's streaming, schema
-// fallback and state, with no WebGPU or model.
+// fallback and state, with no WebGPU or model. A native host has no WebGPU, so these runs aren't
+// the node's there: the stories in node.vectors.ts (an AI Endpoint, and this GPU without WebGPU)
+// are what the native replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
 const h = vi.hoisted(() => ({
   reply: '',
   refuseSchema: false,
@@ -34,7 +37,7 @@ vi.mock('@/services/ai/WebLLMService', async (orig) => {
   }
 })
 
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/ai/llm-json'
 import { runNode } from '../../../../../tests/helpers/testNode'
 
 const flush = () => new Promise((r) => setTimeout(r, 0))

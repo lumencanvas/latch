@@ -1,7 +1,6 @@
 import type { Node, Edge } from '@vue-flow/core'
-import { useRuntimeStore } from '@/stores/runtime'
-import { useFlowsStore } from '@/stores/flows'
-import { useNodesStore, type NodeDefinition } from '@/stores/nodes'
+import type { EngineApp } from './app'
+import type { NodeDefinition } from './nodeDefinition'
 import { createExecutionContext, type NodeExecutorFn } from './context'
 import { buildGraphIndex, readNodeInputs } from './graphIndex'
 import { getOverrides } from './overrides'
@@ -14,7 +13,7 @@ export { shouldRenderFrame } from './frameDriver'
 import { errorChanged, reportNodeError } from './errorEvents'
 
 /** A node's name for error events: its label, else its type. */
-function errorInfo(node: Node): { node: string; type: string } {
+export function errorInfo(node: Node): { node: string; type: string } {
   const data = (node.data ?? {}) as { label?: unknown; nodeType?: unknown }
   const type = typeof data.nodeType === 'string' ? data.nodeType : String(node.type ?? '')
   return { node: typeof data.label === 'string' && data.label ? data.label : type, type }
@@ -51,6 +50,18 @@ export interface ExecutionResult {
   duration: number
 }
 
+/**
+ * What one executor call came to (`callExecutor`): it ran, or a deferred node served its cached
+ * outputs (in flight, or just set going), or the run it belonged to was stopped while it awaited.
+ */
+export type ExecutorOutcome =
+  | { kind: 'ran'; outputs: Map<string, unknown> }
+  | { kind: 'cached'; outputs: Map<string, unknown> }
+  | { kind: 'stale'; outputs: Map<string, unknown> }
+
+/** What a node's executor is given besides its id and definition (`ExecutionContextData`). */
+export type ExecutorInput = Omit<import('./context').ExecutionContextData, 'nodeId' | 'definition'>
+
 // The executor context (types, factory, port coercion) lives in ./context; re-exported here.
 export { createExecutionContext, coerceToPortType } from './context'
 export { wiredOrTyped } from './wiredOrTyped'
@@ -79,20 +90,31 @@ function numericControlIds(def: NodeDefinition): ReadonlySet<string> {
 const isBlankNumber = (def: NodeDefinition | undefined, key: string, value: unknown): boolean =>
   typeof value === 'string' && value.trim() === '' && !!def?.controls && numericControlIds(def).has(key)
 
+/** Built-ins' executors that aren't in the app: fetched together when a graph first needs one. */
+export interface ExecutorSource {
+  has(type: string): boolean
+  /** The types whose executor doesn't hold the frame up. */
+  readonly deferred: ReadonlySet<string>
+  load(): Promise<Readonly<Record<string, NodeExecutorFn>>>
+}
+
+/** On each node whose executor couldn't be fetched. */
+const NOT_FETCHED = "Not running: its TypeScript code couldn't be fetched. Check the connection, then press Stop and Play."
+
 /**
  * Execution engine for running flow graphs
  */
 export class ExecutionEngine {
-  private nodes: Node[] = []
-  private nodeById: Map<string, Node> = new Map()
-  /** Where subflow instances find their subflow (the flows store, unless a test sets one). */
-  private subflowResolver: SubflowResolver = (id) => {
+  protected nodes: Node[] = []
+  protected nodeById: Map<string, Node> = new Map()
+  /** Where subflow instances find their subflow (the app's flows, unless a test sets one). */
+  protected subflowResolver: SubflowResolver = (id) => {
     // Only subflows: a crafted id naming a main flow would run that whole flow inside another.
-    const f = useFlowsStore().getFlowById(id)
+    const f = this.app.flows.getFlowById(id)
     return f?.isSubflow ? f : undefined
   }
   /** Expanded node id → the node in its subflow (writes back go there). */
-  private expandedOrigin: ReadonlyMap<string, { flowId: string; nodeId: string }> = new Map()
+  protected expandedOrigin: ReadonlyMap<string, { flowId: string; nodeId: string }> = new Map()
   /** target node id → the edges into it (every frame reads a node's inputs through this). */
   private edgesByTarget: Map<string, Edge[]> = new Map()
   /** Each visible instance's output ports → the expanded Subflow Output node behind each. */
@@ -101,7 +123,7 @@ export class ExecutionEngine {
   private instanceMembers: Map<string, string[]> = new Map()
   private executionOrder: string[] = []
   /** source nodeId -> its output port ids that have a wire (ExecutionContext.connectedOutputs). */
-  private wiredOutputs: Map<string, Set<string>> = new Map()
+  protected wiredOutputs: Map<string, Set<string>> = new Map()
 
   // --- Deferred (fire-and-latch) async execution (Phase 2) ---
   /**
@@ -112,32 +134,35 @@ export class ExecutionEngine {
    * or webcam, which intentionally await their result each frame. Empty by
    * default (no behavior change until a type is opted in).
    */
-  private deferredNodeTypes: Set<string> = new Set()
+  protected deferredNodeTypes: Set<string> = new Set()
   /** Deferred opt-ins for DYNAMICALLY-registered node types (custom/user nodes), kept separate
    * from the built-in `deferredNodeTypes` so `setDeferredNodeTypes` can't wipe them. Populated via
    * `registerExecutor(type, exec, { deferred })`. */
-  private dynamicDeferredNodeTypes: Set<string> = new Set()
+  protected dynamicDeferredNodeTypes: Set<string> = new Set()
   /** Deferred node ids with an async op currently in flight (prevents request storms). */
-  private inFlightAsync: Set<string> = new Set()
+  protected inFlightAsync: Set<string> = new Set()
   /** Whether late async results may still be applied (false after stop()). */
-  private acceptAsyncResults: boolean = true
-  private nodeOutputs: Map<string, Map<string, unknown>> = new Map()
-  private executors: Map<string, NodeExecutorFn> = new Map()
-  private startTime: number = 0
-  private lastFrameTime: number = 0
-  private frameCount: number = 0
-  private runtimeStore = useRuntimeStore()
-  private nodesStore = useNodesStore()
+  protected acceptAsyncResults: boolean = true
+  protected nodeOutputs: Map<string, Map<string, unknown>> = new Map()
+  protected executors: Map<string, NodeExecutorFn> = new Map()
+  /** Where the rest of the built-ins' executors come from; null once they're here. */
+  private source: ExecutorSource | null = null
+  private fetching: Promise<void> | null = null
+  /** The run in which fetching them failed: tried again in the next. */
+  private fetchFailedIn = -1
+  protected startTime: number = 0
+  protected lastFrameTime: number = 0
+  protected frameCount: number = 0
   /**
    * Generic per-node-state lifecycles (from `defineNodeState`), drained alongside
    * the legacy hardcoded `gc*`/`disposeAll*` calls. Empty until
    * `registerLifecycles()` is called, so this is a no-op until a consumer exists.
    */
-  private lifecycles: readonly LifecycleHooks[] = []
+  protected lifecycles: readonly LifecycleHooks[] = []
 
   /** The rAF loop, FPS cap, hidden-page driving and keep-awake holds (engine/frameDriver.ts). */
   private driver = new FrameDriver({
-    isRunning: () => this.runtimeStore.isRunning,
+    isRunning: () => this.app.runtime.isRunning,
     generation: () => this.runGeneration,
     executeFrame: (gen) => this.executeFrame(gen),
     resetFrameTime: () => { this.lastFrameTime = 0 },
@@ -148,7 +173,9 @@ export class ExecutionEngine {
    * back to run everything after it, re-creating what Stop had just disposed (a synth kept sounding),
    * and a frame that never finished blocked every later run.
    */
-  private runGeneration = 0
+  protected runGeneration = 0
+
+  constructor(protected readonly app: EngineApp) {}
 
   /**
    * Register a node executor. `opts.deferred` lets a DYNAMICALLY-registered node type (a custom/user
@@ -167,6 +194,41 @@ export class ExecutionEngine {
   unregisterExecutor(nodeType: string): void {
     this.executors.delete(nodeType)
     this.dynamicDeferredNodeTypes.delete(nodeType)
+  }
+
+  /** The built-ins' executors that are fetched when needed. One registered here already is kept. */
+  provideExecutors(source: ExecutorSource): void {
+    this.source = source
+  }
+
+  /**
+   * Before a frame: fetches the executors, if a node of `nodes` needs one of them. Undefined when
+   * there is nothing to wait for.
+   */
+  protected fetchExecutors(nodes: Iterable<Node>): Promise<void> | undefined {
+    const source = this.source
+    if (!source || this.fetchFailedIn === this.runGeneration) return undefined
+    const wanting: string[] = []
+    for (const n of nodes) if (this.awaitsExecutor(n.data?.nodeType)) wanting.push(n.id)
+    if (!wanting.length) return undefined
+    this.fetching ??= source.load().then(
+      (executors) => {
+        for (const [type, executor] of Object.entries(executors)) {
+          if (!this.executors.has(type)) this.registerExecutor(type, executor, { deferred: source.deferred.has(type) })
+        }
+        this.source = null
+      },
+      (e) => {
+        console.error("[LATCH] The TypeScript engine's nodes couldn't be fetched.", e)
+        this.fetchFailedIn = this.runGeneration
+        for (const id of wanting) this.app.runtime.nodeMetrics.setError(id, NOT_FETCHED)
+      },
+    ).finally(() => { this.fetching = null })
+    return this.fetching
+  }
+
+  private awaitsExecutor(type: unknown): boolean {
+    return typeof type === 'string' && !this.executors.has(type) && !!this.source?.has(type)
   }
 
   /**
@@ -212,7 +274,7 @@ export class ExecutionEngine {
 
       if (hasRemovedNodes) {
         // Clean up node metrics for deleted nodes
-        this.runtimeStore.gcNodeMetrics(validNodeIds)
+        this.app.runtime.gcNodeMetrics(validNodeIds)
         // Generic defineNodeState / defineLifecycle cleanup.
         for (const l of this.lifecycles) l.gc(validNodeIds)
       }
@@ -229,7 +291,7 @@ export class ExecutionEngine {
       const ordered = new Set(this.executionOrder)
       for (const n of nodes) {
         if (ordered.has(n.id)) continue
-        this.runtimeStore.updateNodeMetrics(n.id, { softError: ON_A_LOOP })
+        this.app.runtime.nodeMetrics.record(n.id, { softError: ON_A_LOOP })
         if (errorChanged(n.id, ON_A_LOOP)) reportNodeError(n.id, ON_A_LOOP, errorInfo(n))
       }
     }
@@ -238,14 +300,14 @@ export class ExecutionEngine {
   /** Whether a wire goes into an input its node declares `feedback` (see PortDefinition). */
   private intoFeedbackInput(edge: Edge, nodeById: ReadonlyMap<string, Node>): boolean {
     const type = nodeById.get(edge.target)?.data?.nodeType as string | undefined
-    const def = type ? this.nodesStore.getDefinition(type) : undefined
+    const def = type ? this.app.definition(type) : undefined
     return !!def?.inputs.some((p) => p.id === edge.targetHandle && p.feedback)
   }
 
   /** A node's inputs, read from its wires (engine/graphIndex.ts). */
   private getNodeInputs(nodeId: string): Map<string, unknown> {
     const targetType = this.nodeById.get(nodeId)?.data?.nodeType as string | undefined
-    const targetDef = targetType ? this.nodesStore.getDefinition(targetType) : undefined
+    const targetDef = targetType ? this.app.definition(targetType) : undefined
     return readNodeInputs(this.edgesByTarget.get(nodeId) ?? [], this.nodeOutputs, targetDef)
   }
 
@@ -260,7 +322,7 @@ export class ExecutionEngine {
     // drops the stale embedded definition (FILE_FORMAT_SPEC), so imported flows
     // rely on registry resolution to populate control defaults below.
     const definition =
-      (node.data?.definition as NodeDefinition | undefined) ?? this.nodesStore.getDefinition(nodeType)
+      (node.data?.definition as NodeDefinition | undefined) ?? this.app.definition(nodeType)
 
     // Get executor
     const executor = this.executors.get(nodeType)
@@ -301,65 +363,20 @@ export class ExecutionEngine {
     const overrides = getOverrides(node.id)
     if (overrides) for (const [key, value] of overrides) if (!isBlankNumber(definition, key, value)) controlMap.set(key, value)
 
-    // Capability context (SECURITY_MODEL step 2) resolved from the AUTHORITATIVE registry
-    // definition — never the node's embedded copy — so a community node can't spoof its
-    // trust tier or fabricate protocol declarations via its saved flow.
-    const registryDef = this.nodesStore.getDefinition(nodeType)
-    const capabilityContext: ConnectionCapabilityContext = Object.freeze({
-      nodeType,
-      // Fail CLOSED: a running node whose registry definition is missing is treated as
-      // `community` (most restrictive), never `core` — so the invariant "executor exists ⇒
-      // trusted registry def" can't be inverted into a trust-escalation if it's ever broken.
-      trust: registryDef ? nodeTrust(registryDef) : 'community',
-      declaredProtocols: Object.freeze((registryDef?.connections ?? []).map((c) => c.protocol)),
-    })
-
-    const context = createExecutionContext(
-      {
-        nodeId: node.id,
+    try {
+      const outcome = await this.callExecutor(node, nodeType, definition, executor, {
         inputs: this.getNodeInputs(node.id),
         controls: controlMap,
-        definition: definition!,
         deltaTime,
         totalTime: (performance.now() - this.startTime) / 1000,
         frameCount: this.frameCount,
         connectedOutputs: this.wiredOutputs.get(node.id) ?? NO_WIRED_OUTPUTS,
         overrides,
-      },
-      capabilityContext
-    )
-
-    try {
-      const isDeferred = this.deferredNodeTypes.has(nodeType) || this.dynamicDeferredNodeTypes.has(nodeType)
-
-      // Deferred (fire-and-latch) path for long-latency async node types: never
-      // block the frame and never re-fire while an op is in flight (no request
-      // storm), serving the last cached outputs until the result lands.
-      if (isDeferred && this.inFlightAsync.has(node.id)) {
-        return { nodeId: node.id, outputs: this.stableCachedOutputs(node.id), duration: 0 }
-      }
-
-      // Call the executor once.
-      const result = executor(context)
-
-      if (isDeferred && result instanceof Promise) {
-        this.inFlightAsync.add(node.id)
-        result
-          .then((resolved) => { if (gen === this.runGeneration) this.applyDeferredResult(node.id, resolved) })
-          .catch((err) => { if (gen === this.runGeneration) this.handleDeferredError(node.id, err) })
-          // Only this run's marker: a request from before Stop → Play must not clear the new one.
-          .finally(() => { if (gen === this.runGeneration) this.inFlightAsync.delete(node.id) })
-        return {
-          nodeId: node.id,
-          outputs: this.stableCachedOutputs(node.id),
-          duration: performance.now() - startTime,
-        }
-      }
-
-      // Default path — awaits sync Maps and non-deferred async results (unchanged)
-      const outputs = await result
+      }, gen)
+      const outputs = outcome.outputs
+      if (outcome.kind === 'cached') return { nodeId: node.id, outputs, duration: performance.now() - startTime }
       // Stopped (or restarted) while it ran: its results belong to a run that is over.
-      if (gen !== this.runGeneration) return { nodeId: node.id, outputs, duration: performance.now() - startTime }
+      if (outcome.kind === 'stale') return { nodeId: node.id, outputs, duration: performance.now() - startTime }
       this.nodeOutputs.set(node.id, outputs)
 
       // Handle special executor outputs for dynamic port updates
@@ -381,9 +398,9 @@ export class ExecutionEngine {
         typeof softErrorValue === 'string' && softErrorValue !== '' ? softErrorValue : null
 
       // Update runtime metrics
-      this.runtimeStore.updateNodeMetrics(node.id, {
+      this.app.runtime.nodeMetrics.record(node.id, {
         lastExecutionTime: performance.now() - startTime,
-        outputValues: Object.fromEntries(outputs),
+        outputs,
         softError,
       })
       if (errorChanged(node.id, softError)) reportNodeError(node.id, softError, errorInfo(node))
@@ -396,7 +413,7 @@ export class ExecutionEngine {
     } catch (error) {
       const err = error instanceof Error ? error : new Error(String(error))
 
-      this.runtimeStore.addError({
+      this.app.runtime.addError({
         nodeId: node.id,
         message: err.message,
         timestamp: Date.now(),
@@ -414,11 +431,65 @@ export class ExecutionEngine {
   }
 
   /**
+   * Call a node's executor once with what it's given: its context (the capability context from
+   * the registry's definition), the deferred path for a fire-and-latch type. It answers at once
+   * when the executor did, else with a promise. What it gave is the caller's to keep (`executeNode` records it; the browser's Rust
+   * core takes it back). Throws what the executor threw.
+   */
+  protected callExecutor(
+    node: Node,
+    nodeType: string,
+    definition: NodeDefinition | undefined,
+    executor: NodeExecutorFn,
+    input: ExecutorInput,
+    gen: number,
+  ): ExecutorOutcome | Promise<ExecutorOutcome> {
+    // Capability context (SECURITY_MODEL step 2) resolved from the AUTHORITATIVE registry
+    // definition — never the node's embedded copy — so a community node can't spoof its
+    // trust tier or fabricate protocol declarations via its saved flow.
+    const registryDef = this.app.definition(nodeType)
+    const capabilityContext: ConnectionCapabilityContext = Object.freeze({
+      nodeType,
+      // Fail CLOSED: a running node whose registry definition is missing is treated as
+      // `community` (most restrictive), never `core` — so the invariant "executor exists ⇒
+      // trusted registry def" can't be inverted into a trust-escalation if it's ever broken.
+      trust: registryDef ? nodeTrust(registryDef) : 'community',
+      declaredProtocols: Object.freeze((registryDef?.connections ?? []).map((c) => c.protocol)),
+    })
+
+    const context = createExecutionContext({ nodeId: node.id, definition: definition!, ...input }, capabilityContext)
+
+    const isDeferred = this.deferredNodeTypes.has(nodeType) || this.dynamicDeferredNodeTypes.has(nodeType)
+
+    // Deferred (fire-and-latch) path for long-latency async node types: never
+    // block the frame and never re-fire while an op is in flight (no request
+    // storm), serving the last cached outputs until the result lands.
+    if (isDeferred && this.inFlightAsync.has(node.id)) {
+      return { kind: 'cached', outputs: this.stableCachedOutputs(node.id) }
+    }
+
+    // Call the executor once.
+    const result = executor(context)
+
+    if (isDeferred && result instanceof Promise) {
+      this.inFlightAsync.add(node.id)
+      result
+        .then((resolved) => { if (gen === this.runGeneration) this.applyDeferredResult(node.id, resolved) })
+        .catch((err) => { if (gen === this.runGeneration) this.handleDeferredError(node.id, err) })
+        // Only this run's marker: a request from before Stop → Play must not clear the new one.
+        .finally(() => { if (gen === this.runGeneration) this.inFlightAsync.delete(node.id) })
+      return { kind: 'cached', outputs: this.stableCachedOutputs(node.id) }
+    }
+
+    const done = (outputs: Map<string, unknown>): ExecutorOutcome => ({ kind: gen === this.runGeneration ? 'ran' : 'stale', outputs })
+    return result instanceof Promise ? result.then(done) : done(result)
+  }
+
+  /**
    * Handle special executor outputs that trigger node data updates
    * These are outputs prefixed with _ that signal the engine to update the node
    */
-  private handleSpecialOutputs(nodeId: string, outputs: Map<string, unknown>): void {
-    const flowsStore = useFlowsStore()
+  protected handleSpecialOutputs(nodeId: string, outputs: Map<string, unknown>): void {
     const updates: Record<string, unknown> = {}
     let hasUpdates = false
 
@@ -459,8 +530,8 @@ export class ExecutionEngine {
     // to that node in its subflow (it would otherwise be lost: no flow has an `instance/inner` node).
     if (hasUpdates) {
       const from = this.expandedOrigin.get(nodeId)
-      if (from) flowsStore.updateNodeDataInFlow(from.flowId, from.nodeId, updates)
-      else flowsStore.updateNodeData(nodeId, updates)
+      if (from) this.app.flows.updateNodeDataInFlow(from.flowId, from.nodeId, updates)
+      else this.app.flows.updateNodeData(nodeId, updates)
     }
   }
 
@@ -468,6 +539,11 @@ export class ExecutionEngine {
    * Execute one frame of the graph
    */
   async executeFrame(gen = this.runGeneration): Promise<void> {
+    const fetching = this.fetchExecutors(this.nodes)
+    if (fetching) {
+      await fetching
+      if (gen !== this.runGeneration) return
+    }
     const now = performance.now()
     const rawDelta = this.lastFrameTime > 0 ? (now - this.lastFrameTime) / 1000 : 1 / 60
     const deltaTime = clampDelta(rawDelta)
@@ -499,7 +575,7 @@ export class ExecutionEngine {
     this.foldSubflowInstances()
 
     // Update FPS
-    this.runtimeStore.updateFps(deltaTime)
+    this.app.runtime.updateFps(deltaTime)
   }
 
   /**
@@ -516,19 +592,19 @@ export class ExecutionEngine {
       }
       this.nodeOutputs.set(instance, outputs)
       const softError = this.firstInnerError(this.instanceMembers.get(instance) ?? [])
-      this.runtimeStore.updateNodeMetrics(instance, { outputValues: Object.fromEntries(outputs), softError })
+      this.app.runtime.nodeMetrics.record(instance, { outputs, softError })
     }
     // A Replicator shows its own outputs (it runs): only the first error inside its copies is folded.
     for (const [owner, members] of this.instanceMembers) {
       if (this.instanceOutputs.has(owner)) continue
-      this.runtimeStore.updateNodeMetrics(owner, { softError: this.firstInnerError(members) })
+      this.app.runtime.nodeMetrics.record(owner, { softError: this.firstInnerError(members) })
     }
   }
 
   /** The first error among `members` (nodes run inside an instance), as "<node>: <error>"; null if none. */
   private firstInnerError(members: Iterable<string>): string | null {
     for (const id of members) {
-      const err = this.runtimeStore.getNodeMetrics(id)?.lastError
+      const err = this.app.runtime.getNodeMetrics(id)?.lastError
       if (err) {
         const inner = this.nodeById.get(id)
         return `${inner ? errorInfo(inner).node : id}: ${err}`
@@ -554,7 +630,7 @@ export class ExecutionEngine {
    * Last resolved outputs for a deferred node, persisting a STABLE empty map
    * until the first result.
    */
-  private stableCachedOutputs(id: string): Map<string, unknown> {
+  protected stableCachedOutputs(id: string): Map<string, unknown> {
     let cached = this.nodeOutputs.get(id)
     if (!cached) {
       cached = new Map<string, unknown>()
@@ -564,28 +640,28 @@ export class ExecutionEngine {
   }
 
   /** Apply a deferred async result that resolved out-of-band (between frames). */
-  private applyDeferredResult(id: string, outputs: Map<string, unknown>): void {
+  protected applyDeferredResult(id: string, outputs: Map<string, unknown>): void {
     // The promise may resolve after stop() or after the node was removed — drop it.
     if (!this.acceptAsyncResults || !this.nodeById.has(id)) return
     this.nodeOutputs.set(id, outputs)
     this.handleSpecialOutputs(id, outputs)
-    this.runtimeStore.updateNodeMetrics(id, {
+    this.app.runtime.nodeMetrics.record(id, {
       lastExecutionTime: 0,
-      outputValues: Object.fromEntries(outputs),
+      outputs,
     })
   }
 
-  private handleDeferredError(id: string, err: unknown): void {
+  protected handleDeferredError(id: string, err: unknown): void {
     if (!this.acceptAsyncResults || !this.nodeById.has(id)) return
     const e = err instanceof Error ? err : new Error(String(err))
-    this.runtimeStore.addError({ nodeId: id, message: e.message, timestamp: Date.now() })
+    this.app.runtime.addError({ nodeId: id, message: e.message, timestamp: Date.now() })
   }
 
   /**
    * Start the execution loop
    */
   start(): void {
-    if (this.runtimeStore.isRunning) return
+    if (this.app.runtime.isRunning) return
 
     this.runGeneration++
     this.driver.releaseFrame()
@@ -599,7 +675,7 @@ export class ExecutionEngine {
     // ai + opencv un-flag their disposed-node markers here via their defineLifecycle
     // onStart hooks (stop→restart guard) — drained by the generic loop below.
     for (const l of this.lifecycles) l.onStart?.()
-    this.runtimeStore.start()
+    this.app.runtime.start()
 
     this.driver.run()
   }
@@ -655,7 +731,7 @@ export class ExecutionEngine {
   stop(): void {
     this.runGeneration++
     this.driver.stop()
-    this.runtimeStore.stop()
+    this.app.runtime.stop()
     this.nodeOutputs.clear()
     // Stop accepting any in-flight async results that resolve after this point.
     this.acceptAsyncResults = false
@@ -674,16 +750,16 @@ export class ExecutionEngine {
   pause(): void {
     // User-initiated: a tab focus change mustn't resume execution behind the user's back.
     this.driver.pause()
-    this.runtimeStore.pause()
+    this.app.runtime.pause()
   }
 
   /**
    * Resume the execution loop
    */
   resume(): void {
-    if (!this.runtimeStore.isPaused) return
+    if (!this.app.runtime.isPaused) return
 
-    this.runtimeStore.resume()
+    this.app.runtime.resume()
     this.driver.resume()
   }
 
@@ -701,24 +777,13 @@ export class ExecutionEngine {
     return this.nodeOutputs.get(nodeId)
   }
 
-  /**
-   * Get texture output for a node (direct access for display components)
-   * This bypasses Vue reactivity issues with Object.fromEntries()
-   */
+  /** A node's picture: its texture output, or the one its preview shows. */
   getNodeTexture(nodeId: string): unknown {
-    const outputs = this.nodeOutputs.get(nodeId)
+    const outputs = this.getNodeOutputs(nodeId)
     if (!outputs) return null
 
     // Try common texture output names
     return outputs.get('texture') ?? outputs.get('_input_texture') ?? outputs.get('_display') ?? null
-  }
-
-  /**
-   * Get all node outputs as Map (preserves texture references)
-   * Use this instead of nodeMetrics.outputValues for texture access
-   */
-  getAllNodeOutputs(): Map<string, Map<string, unknown>> {
-    return this.nodeOutputs
   }
 
   /**
@@ -727,14 +792,4 @@ export class ExecutionEngine {
   hasNodeOutputs(nodeId: string): boolean {
     return this.nodeOutputs.has(nodeId)
   }
-}
-
-// Singleton instance
-let engineInstance: ExecutionEngine | null = null
-
-export function getExecutionEngine(): ExecutionEngine {
-  if (!engineInstance) {
-    engineInstance = new ExecutionEngine()
-  }
-  return engineInstance
 }

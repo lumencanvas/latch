@@ -1,5 +1,9 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 
+// Its renderer is a mock of its own, not the scripted one: the stories in node.vectors.ts are
+// what the native replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
+
 const { r } = vi.hoisted(() => ({ r: {} as Record<string, ReturnType<typeof import('vitest').vi.fn>> }))
 vi.mock('@/services/visual/ThreeShaderRenderer', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>()
@@ -15,10 +19,10 @@ vi.mock('@/services/visual/ThreeShaderRenderer', async (importOriginal) => {
   return { ...actual, getThreeShaderRenderer: () => r, peekThreeShaderRenderer: () => r }
 })
 
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/visual/image-fx-pixel-sort'
 import { describeFxNode } from '../../../../../tests/helpers/fxNodeTest'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
-import { disposeAllVisualNodes } from '../shared'
+import { disposeAllVisualNodes } from '@latch/engine-ts/shared/visual/shared'
 
 describeFxNode(spec, 'pixel-sort')
 

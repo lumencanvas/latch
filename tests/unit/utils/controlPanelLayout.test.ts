@@ -3,6 +3,7 @@ import {
   autoLayout, collides, findFirstValidPosition, findNearestFreePosition, needsReflow, reflow,
   placeItem, clampRect, tileNodeId, rectsOverlap, type ControlLayout,
 } from '@/utils/controlPanelLayout'
+import { tileItem } from '../../helpers/panelNodes'
 
 const L = (nodeId: string, x: number, y: number, w: number, h: number): ControlLayout => ({ nodeId, x, y, w, h })
 const noOverlaps = (ls: ControlLayout[]) => ls.every((a, i) => ls.every((b, j) => i === j || !rectsOverlap(a, b)))
@@ -20,8 +21,8 @@ describe('controlPanelLayout', () => {
 
   it('autoLayout honours priority (main-output first, keyboard last on its own row) without overlaps', () => {
     const items = [
-      { key: 'kb', nodeType: 'keyboard' }, { key: 'k1', nodeType: 'knob' },
-      { key: 'out', nodeType: 'main-output' }, { key: 's1', nodeType: 'slider' }, { key: 'k2', nodeType: 'knob' },
+      tileItem('kb', 'keyboard'), tileItem('k1', 'knob'),
+      tileItem('out', 'main-output'), tileItem('s1', 'slider'), tileItem('k2', 'knob'),
     ]
     const ls = autoLayout(items, 12)
     expect(ls[0].nodeId).toBe('out')
@@ -33,14 +34,15 @@ describe('controlPanelLayout', () => {
   })
 
   it('autoLayout keeps everything inside a narrow (phone) grid', () => {
-    const items = ['main-output', 'keyboard', 'parametric-eq', 'knob', 'xy-pad'].map((t, i) => ({ key: `n${i}`, nodeType: t }))
+    const items = ['main-output', 'keyboard', 'parametric-eq', 'knob', 'xy-pad'].map((t, i) => tileItem(`n${i}`, t))
     const ls = autoLayout(items, 4)
     expect(ls.every(l => l.x >= 0 && l.x + l.w <= 4)).toBe(true)
     expect(noOverlaps(ls)).toBe(true)
   })
 
-  it('an explicit size overrides the type default (exposed controls)', () => {
-    expect(placeItem([], { key: 'n:c', nodeType: 'exposed-control', size: { w: 3, h: 2 } }, 12)).toMatchObject({ w: 3, h: 2 })
+  it('a tile has the size it says, else 4 by 3', () => {
+    expect(placeItem([], { key: 'n:c', size: { w: 3, h: 2 } }, 12)).toMatchObject({ w: 3, h: 2 })
+    expect(placeItem([], { key: 'n' }, 12)).toMatchObject({ w: 4, h: 3 })
   })
 
   it('nearest-free moves a dropped tile off another tile to the closest gap', () => {

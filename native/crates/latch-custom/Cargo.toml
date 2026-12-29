@@ -1,0 +1,26 @@
+[package]
+name = "latch-custom"
+description = "Custom nodes from a folder (custom-nodes/<package>/): JavaScript, TypeScript or WebAssembly executors"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+default = ["typescript"]
+# executor.ts, its types stripped as Node's `module.stripTypeScriptTypes` (the app's) strips them:
+# with the same library (swc's fast strip, which Node's amaro wraps).
+typescript = ["dep:swc_ts_fast_strip", "dep:swc_common"]
+
+[dependencies]
+latch-value.workspace = true
+latch-core.workspace = true
+latch-defs.workspace = true
+serde_json.workspace = true
+# The JavaScript executors run in QuickJS, as Function nodes' code does.
+latch-code = { path = "../latch-code" }
+# executor.wasm: an interpreter, small and safe to embed, with fuel for a time limit.
+wasmi = "2.0"
+swc_ts_fast_strip = { version = "62", optional = true }
+swc_common = { version = "28", optional = true }

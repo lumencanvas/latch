@@ -17,8 +17,8 @@ vi.mock('@/services/media/ffmpeg', async (orig) => ({
 }))
 
 import { unzipSync } from 'fflate'
-import spec, { extractArgs } from './node'
-import { storedZip } from '../shared'
+import spec, { extractArgs } from '@latch/engine-ts/nodes/ffmpeg/ffmpeg-extract-frames'
+import { storedZip } from '@/services/media/storedZip'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
 import { __setFlowsForTest } from '@/services/flowOfNode'
 import { collectedLifecycles } from '@/engine/nodeState'

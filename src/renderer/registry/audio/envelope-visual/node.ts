@@ -1,7 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
-import { envelopeExecutor } from '../shared'
 
 const definition: NodeDefinition = {
   id: 'envelope-visual',
@@ -33,6 +31,7 @@ const definition: NodeDefinition = {
       { widgets: [{ type: 'env', bind: '', props: { fields: ['attack', 'decay', 'sustain', 'release'] } }] },
     ],
   },
+  performance: { size: { w: 5, h: 3 }, priority: 45, accent: '#ff6b35', sets: ['attack', 'decay', 'sustain', 'release'], output: true },
   info: {
     overview: 'A visual ADSR envelope editor with draggable control points for shaping attack, decay, sustain, and release curves. Functions identically to the standard Envelope node but adds an interactive graphical display for intuitive editing.',
     tips: [
@@ -44,9 +43,4 @@ const definition: NodeDefinition = {
   },
 }
 
-const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
-  // Uses the same logic as envelopeExecutor
-  return envelopeExecutor(ctx)
-}
-
-export default defineNode({ definition, executor })
+export default defineNode({ definition })

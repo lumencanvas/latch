@@ -18,54 +18,27 @@
  */
 
 import type { BaseConnectionConfig, ConnectionTypeDefinition } from './types'
-import { SECRET_ID_RE } from '@/utils/secretControls'
+import { REDACTED_SECRET, secretPlaces, valueAt, withValueAt } from './secretPlaces'
 
-/** Placeholder shown in place of a real secret (mirrors Node-RED's `__PWRD__`). */
-export const REDACTED_SECRET = '__latch_redacted_secret__'
+export { REDACTED_SECRET }
 
-// A field is a secret if its config control is declared `type: 'password'`, or — as a
-// name-based safety net so an un-marked field still can't leak — its id looks secret-y (the same
-// rule as node controls).
-
-/** The secret field ids for a protocol type. */
-export function secretFieldIds(typeDef: ConnectionTypeDefinition | undefined): string[] {
-  const controls = typeDef?.configControls ?? []
-  const ids = controls
-    .filter((c) => (c.props as { type?: string } | undefined)?.type === 'password' || SECRET_ID_RE.test(c.id))
-    .map((c) => c.id)
-  return [...new Set(ids)]
-}
-
-/** A shallow copy of `config` with every NON-EMPTY secret field replaced by the placeholder. */
-export function redactConfig<T extends BaseConnectionConfig>(
-  config: T,
-  typeDef: ConnectionTypeDefinition | undefined
-): T {
-  const ids = secretFieldIds(typeDef)
-  if (ids.length === 0) return { ...config }
-  const clone = { ...config } as Record<string, unknown>
-  for (const id of ids) {
-    const v = clone[id]
-    if (v !== undefined && v !== null && v !== '') clone[id] = REDACTED_SECRET
-  }
-  return clone as unknown as T
+/** A copy of `config` with every secret the editors hide replaced by the placeholder. */
+export function redactConfig<T extends BaseConnectionConfig>(config: T, typeDef: ConnectionTypeDefinition | undefined): T {
+  return secretPlaces(config, typeDef).filter((p) => p.hidden)
+    .reduce((out, { path }) => withValueAt(out, path, REDACTED_SECRET), { ...config })
 }
 
 /**
- * Merge `updates` onto `existing`, but for any secret field left at the placeholder
- * (i.e. the caller round-tripped a redacted config without changing it), keep the stored
- * secret instead of overwriting it with the placeholder.
+ * Merge `updates` onto `existing`, but for any secret left at the placeholder (the caller
+ * round-tripped a redacted config without changing it), keep the stored one instead of
+ * overwriting it. A placeholder with nothing stored for it is left out: it must never be sent.
  */
 export function mergePreservingSecrets<T extends BaseConnectionConfig>(
   existing: T,
   updates: Partial<T>,
   typeDef: ConnectionTypeDefinition | undefined
 ): T {
-  const merged = { ...existing, ...updates } as Record<string, unknown>
-  const ex = existing as Record<string, unknown>
-  const up = updates as Record<string, unknown>
-  for (const id of secretFieldIds(typeDef)) {
-    if (up[id] === REDACTED_SECRET) merged[id] = ex[id]
-  }
-  return merged as unknown as T
+  const merged = { ...existing, ...updates }
+  return secretPlaces(merged, typeDef).filter(({ path }) => valueAt(merged, path) === REDACTED_SECRET)
+    .reduce((out, { path }) => withValueAt(out, path, valueAt(existing, path)), merged)
 }

@@ -3,7 +3,7 @@
  * engine builds it, and how a value is coerced to an input port's type. Out of the engine class
  * (refactor 3.2); `engine/ExecutionEngine.ts` re-exports all of it.
  */
-import type { NodeDefinition } from '@/stores/nodes'
+import type { NodeDefinition } from '@/engine/nodeDefinition'
 import type { ConnectionHandle } from '@/services/connections/ConnectionHandle'
 import { takePress } from './nodePresses'
 import { risingEdge, isHigh } from './trigger'

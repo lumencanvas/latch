@@ -29,7 +29,7 @@ const h = vi.hoisted(() => ({
   feedProtocols: [] as string[],
   renderFails: false,
 }))
-vi.mock('@/services/connections/adapters/EscPosPrinterAdapter', () => ({
+vi.mock('@latch/engine-ts/services/connections/adapters/EscPosPrinterAdapter', () => ({
   EscPosPrinterAdapter: class {
     status = 'disconnected'
     ready = false
@@ -91,9 +91,13 @@ vi.mock('@/services/visual/ThreeShaderRenderer', () => ({
 }))
 
 import * as THREE from 'three'
-import spec from './node'
-import { requestPrint } from './printerState'
+import spec from '@latch/engine-ts/nodes/connectivity/thermal-printer'
+import { press } from '@/engine/nodePresses'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
+
+// Its adapter and canvas are mocks of its own, not the scripted network: the stories in
+// node.vectors.ts are what the native replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
 
 /** An image to print, tagged so the print job says which one it was. */
 const tags = new WeakMap<object, number>()
@@ -192,9 +196,16 @@ describe('thermal-printer (Thermal Printer)', () => {
     await frame({ deviceId: '' }, { image: snap })
     expect(h.renders).toBe(2)
     now += 100
-    const live = new THREE.Texture() // a shader's output: no sized image, it changes unannounced
+    const live = new THREE.Texture() // no sized image: taken as a render target
     for (let i = 0; i < 12; i++) { await frame({ deviceId: '' }, { image: live }); now += 16 }
     expect(h.renders).toBe(4) // ten times a second
+    now += 100
+    // A shader's output as three 0.187 makes it: a sized image, flagged as a render target's. It
+    // changes unannounced (its version never moves), so it too is read ten times a second.
+    const target = new THREE.WebGLRenderTarget(64, 32).texture
+    expect(target.image).toMatchObject({ width: 64, height: 32 })
+    for (let i = 0; i < 12; i++) { await frame({ deviceId: '' }, { image: target }); now += 16 }
+    expect(h.renders).toBe(6)
   })
 
   it('says so without Web Bluetooth, and with no printer paired', async () => {
@@ -276,7 +287,7 @@ describe('thermal-printer (Thermal Printer)', () => {
     const img = picture(4)
     h.holdConnects = true
     await frame({}, { image: img })
-    requestPrint('tp')
+    press('tp', 'print')
     await frame({}, { image: img }) // still connecting
     expect(h.jobs).toEqual([])
     h.slow[0]()
@@ -294,7 +305,7 @@ describe('thermal-printer (Thermal Printer)', () => {
     h.renderFails = true
     await connected({}, { image: tex })
     h.renders = 0
-    requestPrint('tp')
+    press('tp', 'print')
     for (let i = 0; i < 5; i++) {
       now += 16
       await frame({}, { image: tex })

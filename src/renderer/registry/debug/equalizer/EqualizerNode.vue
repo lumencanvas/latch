@@ -1,11 +1,14 @@
 <script setup lang="ts">
-import { computed, ref, onMounted, onUnmounted, watch } from 'vue'
-import { Handle, Position } from '@vue-flow/core'
+import { computed, ref, onMounted } from 'vue'
 import type { NodeProps } from '@vue-flow/core'
 import { BarChart3 } from '@lucide/vue'
-import { categoryMeta, dataTypeMeta } from '@/stores/nodes'
+import { categoryMeta } from '@/stores/nodes'
+import { useRunningFrames } from '@/composables/useRunningFrames'
 import { useRuntimeStore } from '@/stores/runtime'
 import { useFlowsStore } from '@/stores/flows'
+import { nodeTitle } from '@/components/nodes/nodeFace'
+import NodeTitle from '@/components/nodes/NodeTitle.vue'
+import NodePorts from '@/components/nodes/NodePorts.vue'
 
 const props = defineProps<NodeProps>()
 const runtimeStore = useRuntimeStore()
@@ -26,9 +29,6 @@ const smoothing = computed(() => (props.data?.smoothing as number) ?? 0.8)
 
 // Smoothed values for animation
 const smoothedValues = ref<number[]>([])
-
-// Animation frame
-let animationFrame: number | null = null
 
 function updateControl(key: string, value: unknown) {
   flowsStore.updateNodeData(props.id, { [key]: value })
@@ -57,7 +57,6 @@ function updateDisplay() {
       const x = 2 + i * (barW + 2)
       c.fillRect(x, height - 10, barW, 8)
     }
-    animationFrame = requestAnimationFrame(updateDisplay)
     return
   }
 
@@ -126,21 +125,6 @@ function updateDisplay() {
       c.shadowBlur = 0
     }
   }
-
-  animationFrame = requestAnimationFrame(updateDisplay)
-}
-
-function startLoop() {
-  if (animationFrame === null) {
-    updateDisplay()
-  }
-}
-
-function stopLoop() {
-  if (animationFrame !== null) {
-    cancelAnimationFrame(animationFrame)
-    animationFrame = null
-  }
 }
 
 // Draw static idle state
@@ -171,36 +155,11 @@ function drawIdleState() {
   c.textAlign = 'left'
 }
 
-// Watch for running state
-watch(() => runtimeStore.isRunning, (running) => {
-  if (!ctx.value) return // Wait for mount
-  stopLoop()
-  if (running) {
-    startLoop()
-  } else {
-    drawIdleState()
-  }
-})
-
 onMounted(() => {
-  if (canvas.value) {
-    ctx.value = canvas.value.getContext('2d')
-    // Start or show idle based on current state
-    if (runtimeStore.isRunning) {
-      startLoop()
-    } else {
-      drawIdleState()
-    }
-  }
+  ctx.value = canvas.value?.getContext('2d') ?? null
 })
+useRunningFrames(updateDisplay, { idle: drawIdleState, stopped: drawIdleState })
 
-onUnmounted(() => {
-  stopLoop()
-})
-
-function getTypeColor(type: string): string {
-  return dataTypeMeta[type as keyof typeof dataTypeMeta]?.color ?? 'var(--color-neutral-400)'
-}
 </script>
 
 <template>
@@ -208,19 +167,12 @@ function getTypeColor(type: string): string {
     class="equalizer-node"
     :class="{ selected: props.selected }"
   >
-    <!-- Input Handle -->
-    <div class="handles-column handles-left">
-      <div class="handle-slot">
-        <Handle
-          id="audio"
-          type="target"
-          :position="Position.Left"
-          :style="{ background: getTypeColor('audio') }"
-          class="port-handle"
-        />
-        <span class="port-label">IN</span>
-      </div>
-    </div>
+    <NodePorts
+      :node-id="props.id"
+      node-type="equalizer"
+      :selected="props.selected"
+      :header-offset="16"
+    />
 
     <!-- Node Content -->
     <div class="node-content">
@@ -234,7 +186,10 @@ function getTypeColor(type: string): string {
           class="node-icon"
           :style="{ color: categoryColor }"
         />
-        <span class="node-title">EQ</span>
+        <NodeTitle
+          :node-id="props.id"
+          :label="nodeTitle(props.data, 'equalizer')"
+        />
       </div>
 
       <!-- EQ Display -->
@@ -287,6 +242,7 @@ function getTypeColor(type: string): string {
 
 <style scoped>
 .equalizer-node {
+  --port-border: var(--color-neutral-900);
   position: relative;
   min-width: 200px;
   font-family: var(--font-mono);
@@ -312,6 +268,7 @@ function getTypeColor(type: string): string {
 
 /* Header */
 .node-header {
+  color: var(--color-neutral-200);
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -325,15 +282,6 @@ function getTypeColor(type: string): string {
 .node-icon {
   flex-shrink: 0;
   opacity: 0.8;
-}
-
-.node-title {
-  flex: 1;
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-semibold);
-  text-transform: uppercase;
-  letter-spacing: var(--letter-spacing-wide);
-  color: var(--color-neutral-200);
 }
 
 /* EQ Display */
@@ -405,57 +353,5 @@ function getTypeColor(type: string): string {
   color: var(--color-neutral-400);
   min-width: 20px;
   text-align: right;
-}
-
-/* Handle columns */
-.handles-column {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-start;
-  gap: 2px;
-  z-index: 10;
-  padding-top: 16px;
-}
-
-.handles-left {
-  left: 0;
-}
-
-.handle-slot {
-  position: relative;
-  height: 20px;
-  display: flex;
-  align-items: center;
-}
-
-.port-label {
-  position: absolute;
-  left: 16px;
-  font-size: 9px;
-  font-weight: var(--font-weight-medium);
-  color: var(--color-neutral-500);
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-
-:deep(.port-handle) {
-  width: var(--node-port-size, 10px) !important;
-  height: var(--node-port-size, 10px) !important;
-  border: 2px solid var(--color-neutral-900) !important;
-  border-radius: 50% !important;
-  position: absolute !important;
-}
-
-:deep(.port-handle:hover) {
-  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.1);
-}
-
-:deep(.vue-flow__handle-left) {
-  left: calc(var(--node-port-size, 10px) / -2) !important;
-  top: 50% !important;
-  transform: translateY(-50%) !important;
 }
 </style>

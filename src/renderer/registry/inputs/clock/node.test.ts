@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import spec from './node'
-import { clockParts } from './logic'
+import spec from '@latch/engine-ts/nodes/inputs/clock'
+import { clockParts } from '@latch/engine-ts/nodes/inputs/clock/logic'
 import { sunTimes } from '@/services/time/sun'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
 

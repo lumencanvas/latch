@@ -5,9 +5,11 @@
  */
 import type * as THREE from 'three'
 import { getThreeShaderRenderer } from '@/services/visual/ThreeShaderRenderer'
-import { convertToImageData } from '../ai/shared'
+import { convertToImageData } from '@/services/visual/imageData'
 
 export interface OverlaySurface {
+  /** The node drawing on it, which names its texture (`texture.name`). */
+  owner: string
   canvas: HTMLCanvasElement
   ctx: CanvasRenderingContext2D
   texture: THREE.Texture | null
@@ -52,11 +54,12 @@ export function drawableOf(input: unknown, surface: Pick<OverlaySurface, 'scratc
   return scratch
 }
 
-export function createSurface(): OverlaySurface {
+/** A node's output canvas; `owner` is the node's id. */
+export function createSurface(owner: string): OverlaySurface {
   const canvas = document.createElement('canvas')
   canvas.width = 640
   canvas.height = 480
-  return { canvas, ctx: canvas.getContext('2d')!, texture: null, scratch: null }
+  return { owner, canvas, ctx: canvas.getContext('2d')!, texture: null, scratch: null }
 }
 
 /** Size the output canvas to the source (capped so a 4K camera stays cheap). */
@@ -74,7 +77,7 @@ export function fitSurface(surface: OverlaySurface, w: number, h: number, maxW =
 export function publish(surface: OverlaySurface): THREE.Texture {
   const renderer = getThreeShaderRenderer()
   if (surface.texture) renderer.updateTexture(surface.texture, surface.canvas)
-  else surface.texture = renderer.createTexture(surface.canvas)
+  else surface.texture = renderer.createTexture(surface.canvas, surface.owner)
   return surface.texture
 }
 

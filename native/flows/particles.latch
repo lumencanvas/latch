@@ -1,0 +1,288 @@
+{
+  "format": "latch-flow",
+  "formatVersion": 2,
+  "flow": {
+    "id": "particles",
+    "name": "Particles 3D: shapes, batches and bursts",
+    "kind": "main",
+    "description": "Particles 3D (three.quarks): a cone jet with gravity bursting on a beat and moving, sphere smoke turned and scaled by a Transform 3D (gravity seen from the turned emitter, sizes scaled), point bursts; Glow off and on again (a second batch, then back to the first), live Rate changes, a rebuild, more particles than a batch holds (its buffer grown), Stop and Play, and a node deleted while it runs.",
+    "nodes": [
+      {
+        "id": "m",
+        "type": "metronome",
+        "version": 1,
+        "controls": {
+          "bpm": 240
+        }
+      },
+      {
+        "id": "l",
+        "type": "lfo",
+        "version": 1,
+        "controls": {
+          "frequency": 0.5,
+          "amplitude": 2
+        }
+      },
+      {
+        "id": "p1",
+        "type": "particles-3d",
+        "version": 1,
+        "controls": {
+          "rate": 60,
+          "gravity": 3,
+          "burstCount": 30,
+          "lifetime": 1.2,
+          "speed": 3,
+          "spread": 30
+        }
+      },
+      {
+        "id": "p2",
+        "type": "particles-3d",
+        "version": 1,
+        "controls": {
+          "shape": "sphere",
+          "glow": false,
+          "gravity": -0.5,
+          "rate": 30,
+          "lifetime": 1,
+          "endSize": 2,
+          "startColor": "#cccccc",
+          "endColor": "#333333"
+        }
+      },
+      {
+        "id": "t",
+        "type": "transform-3d",
+        "version": 1,
+        "controls": {
+          "posY": 1,
+          "rotX": 90,
+          "rotZ": 30,
+          "scaleX": 2,
+          "scaleY": 2,
+          "scaleZ": 2
+        }
+      },
+      {
+        "id": "p3",
+        "type": "particles-3d",
+        "version": 1,
+        "controls": {
+          "shape": "point",
+          "rate": 0,
+          "speed": 3,
+          "burstCount": 80,
+          "size": 0.3
+        }
+      },
+      {
+        "id": "m2",
+        "type": "metronome",
+        "version": 1,
+        "controls": {
+          "bpm": 90
+        }
+      },
+      {
+        "id": "sc",
+        "type": "scene-3d",
+        "version": 1,
+        "controls": {}
+      }
+    ],
+    "edges": [
+      {
+        "id": "e0",
+        "from": "m:beat",
+        "to": "p1:burst"
+      },
+      {
+        "id": "e1",
+        "from": "l:value",
+        "to": "p1:posX"
+      },
+      {
+        "id": "e2",
+        "from": "p1:object",
+        "to": "sc:objects"
+      },
+      {
+        "id": "e3",
+        "from": "p2:object",
+        "to": "t:object"
+      },
+      {
+        "id": "e4",
+        "from": "t:object",
+        "to": "sc:objects"
+      },
+      {
+        "id": "e5",
+        "from": "m2:beat",
+        "to": "p3:burst"
+      },
+      {
+        "id": "e6",
+        "from": "p3:object",
+        "to": "sc:objects"
+      }
+    ]
+  },
+  "layout": {
+    "nodes": {}
+  },
+  "testScript": [
+    {
+      "frame": 25,
+      "set": [
+        "p1",
+        "glow",
+        false
+      ]
+    },
+    {
+      "frame": 40,
+      "set": [
+        "p1",
+        "glow",
+        true
+      ]
+    },
+    {
+      "frame": 45,
+      "set": [
+        "p2",
+        "rate",
+        200
+      ]
+    },
+    {
+      "frame": 55,
+      "set": [
+        "p3",
+        "shape",
+        "cone"
+      ]
+    },
+    {
+      "frame": 55,
+      "set": [
+        "p3",
+        "spread",
+        80
+      ]
+    },
+    {
+      "frame": 65,
+      "set": [
+        "p1",
+        "lifetime",
+        0.3
+      ]
+    },
+    {
+      "frame": 72,
+      "restart": true
+    },
+    {
+      "frame": 75,
+      "set": [
+        "p3",
+        "rate",
+        1500
+      ]
+    },
+    {
+      "frame": 100,
+      "graph": {
+        "nodes": [
+          {
+            "id": "m",
+            "type": "metronome",
+            "version": 1,
+            "controls": {
+              "bpm": 240
+            }
+          },
+          {
+            "id": "l",
+            "type": "lfo",
+            "version": 1,
+            "controls": {
+              "frequency": 0.5,
+              "amplitude": 2
+            }
+          },
+          {
+            "id": "p1",
+            "type": "particles-3d",
+            "version": 1,
+            "controls": {
+              "rate": 60,
+              "gravity": 3,
+              "burstCount": 30,
+              "lifetime": 1.2,
+              "speed": 3,
+              "spread": 30
+            }
+          },
+          {
+            "id": "p3",
+            "type": "particles-3d",
+            "version": 1,
+            "controls": {
+              "shape": "point",
+              "rate": 0,
+              "speed": 3,
+              "burstCount": 80,
+              "size": 0.3
+            }
+          },
+          {
+            "id": "m2",
+            "type": "metronome",
+            "version": 1,
+            "controls": {
+              "bpm": 90
+            }
+          },
+          {
+            "id": "sc",
+            "type": "scene-3d",
+            "version": 1,
+            "controls": {}
+          }
+        ],
+        "edges": [
+          {
+            "id": "e0",
+            "from": "m:beat",
+            "to": "p1:burst"
+          },
+          {
+            "id": "e1",
+            "from": "l:value",
+            "to": "p1:posX"
+          },
+          {
+            "id": "e2",
+            "from": "p1:object",
+            "to": "sc:objects"
+          },
+          {
+            "id": "e5",
+            "from": "m2:beat",
+            "to": "p3:burst"
+          },
+          {
+            "id": "e6",
+            "from": "p3:object",
+            "to": "sc:objects"
+          }
+        ]
+      }
+    }
+  ]
+}

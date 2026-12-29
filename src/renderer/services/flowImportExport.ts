@@ -7,6 +7,7 @@
  */
 import { nanoid } from 'nanoid'
 import { hostsSubflow } from '@/engine/expandGraph'
+import { nameDevices } from '@/services/deviceNames'
 import * as fileFormat from '@/services/fileFormat'
 import { flowStateToDoc, docToFlowState, unimportable, type GetDef } from '@/services/flowDoc'
 import { CODE_DISABLED_KEY, codeKeyOf, isCodeNodeType, needsReachPrompt, needsTrustPrompt, requestImportTrust, summarizeFlowTrust } from '@/services/security/flowTrust'
@@ -45,10 +46,12 @@ export type ImportCodePolicy = 'trust' | 'disable'
 /**
  * Export choices: `secrets: 'remove'` leaves passwords, tokens and keys out of the copy (fields
  * empty, credentials cut out of text); `{ keep }` leaves out all but those values (keys from
- * `secretsInExport`); `'keep'` (the default) writes them all.
+ * `secretsInExport`); `'keep'` (the default) writes them all. `deviceNames` writes the cameras and
+ * microphones picked by these names (`deviceNames()`), for a flow the native player plays.
  */
 export interface ExportOptions {
   secrets?: 'keep' | 'remove' | { keep: ReadonlySet<string> }
+  deviceNames?: ReadonlyMap<string, string>
 }
 
 /** What an import adds to: the flows store, or anything holding a flow list and an active flow. */
@@ -129,6 +132,7 @@ export function exportFlowJson(flow: FlowState, flows: readonly FlowState[], get
   const docs = [flow, ...subflows].map((f) => flowStateToDoc(f, getDef))
   // Left out: blank, so whoever opens it types their own (the docs are copies, not the flow).
   leaveOutSecrets(docs, opts.secrets, getDef)
+  if (opts.deviceNames) nameDevices(docs, getDef, opts.deviceNames)
   if (!subflows.length) return fileFormat.serializeDocument(docs[0])
   return fileFormat.serializeExport({
     format: fileFormat.FORMAT,

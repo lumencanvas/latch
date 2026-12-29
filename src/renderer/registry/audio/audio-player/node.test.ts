@@ -24,9 +24,13 @@ vi.mock('tone', () => {
 vi.mock('@/services/capture/pcmCapture', () => ({ startPcmCapture: async () => (h.startCapture ? h.startCapture() : h.capture) }))
 vi.mock('bellowsjs', () => ({ pitchShiftOffline: (d: Float32Array) => (h.shifts++, d) }))
 
-import spec from './node'
-import { playheadFraction, regionOf } from './logic'
+import spec from '@latch/engine-ts/nodes/audio/audio-player'
+import { playheadFraction, regionOf } from '@latch/engine-ts/nodes/audio/audio-player/logic'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
+
+// It mocks Tone, so its runs aren't the app's: the vector stories' (on tests/helpers/fakeAudio.ts)
+// are what the native replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
 
 const flush = () => new Promise((r) => setTimeout(r, 0))
 

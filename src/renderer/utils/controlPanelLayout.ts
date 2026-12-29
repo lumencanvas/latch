@@ -23,50 +23,18 @@ export interface ControlLayout {
 
 export interface GridRect { x: number; y: number; w: number; h: number }
 
-export interface LayoutItem { key: string; nodeType: string; size?: { w: number; h: number } }
-
-/** Node types that are placed after everything else, full-row (keyboards). */
-const BOTTOM_TYPES = new Set(['keyboard'])
-
-// Node type priorities (higher = placed first, better position)
-export const NODE_TYPE_PRIORITY: Record<string, number> = {
-  'main-output': 100, // Top, prominent
-  'oscilloscope': 90,
-  'monitor': 85,
-  'knob': 50,
-  'slider': 50,
-  'trigger': 50,
-  'constant': 50,
-  'lfo': 50,
-  'envelope-visual': 45,
-  'parametric-eq': 45,
-  'wavetable': 45,
-  'synth': 45,
-  'gamepad-visual': 42,
-  'xy-pad': 40,
-  'exposed-control': 30, // single controls exposed from the Properties panel
-  'keyboard': 10, // Bottom, low priority = placed last
+/** A tile to place: its size, and its place among the others (`NodePerformance`). */
+export interface LayoutItem {
+  key: string
+  size?: { w: number; h: number }
+  priority?: number
+  ownRow?: boolean
 }
 
-// Default sizes per node type (grid units)
-export const NODE_TYPE_DEFAULT_SIZE: Record<string, { w: number; h: number }> = {
-  'main-output': { w: 6, h: 5 },
-  'oscilloscope': { w: 5, h: 3 },
-  'monitor': { w: 3, h: 2 },
-  'keyboard': { w: 10, h: 2 }, // Wide, short
-  'xy-pad': { w: 4, h: 4 },
-  'knob': { w: 3, h: 3 },
-  'slider': { w: 2, h: 4 },
-  'trigger': { w: 2, h: 2 },
-  'constant': { w: 3, h: 2 },
-  'lfo': { w: 4, h: 3 },
-  'envelope-visual': { w: 5, h: 3 },
-  'parametric-eq': { w: 5, h: 4 },
-  'wavetable': { w: 4, h: 3 },
-  'synth': { w: 4, h: 4 },
-  'gamepad-visual': { w: 5, h: 4 },
-  'exposed-control': { w: 4, h: 2 },
-}
+const DEFAULT_SIZE = { w: 4, h: 3 }
+const DEFAULT_PRIORITY = 50
+/** Single controls put on the panel go after the nodes' own tiles. */
+export const EXPOSED_PRIORITY = 30
 
 /** Default tile size for one exposed control, by its control type. */
 export function exposedControlSize(controlType: string): { w: number; h: number } {
@@ -81,14 +49,6 @@ export function exposedControlSize(controlType: string): { w: number; h: number 
     default:
       return { w: 4, h: 2 }
   }
-}
-
-export function defaultSize(nodeType: string): { w: number; h: number } {
-  return NODE_TYPE_DEFAULT_SIZE[nodeType] ?? { w: 4, h: 3 }
-}
-
-export function typePriority(nodeType: string): number {
-  return NODE_TYPE_PRIORITY[nodeType] ?? 50
 }
 
 export function rectsOverlap(a: GridRect, b: GridRect): boolean {
@@ -162,25 +122,27 @@ export function clampRect(rect: GridRect, cols: number, minW = 2, minH = 2): Gri
   return { x: Math.max(0, Math.min(rect.x, cols - w)), y: Math.max(0, rect.y), w, h }
 }
 
-/** Place one new item into existing layouts (bottom-type items go on a new bottom row). */
+/** Place one new item into existing layouts (one with `ownRow` goes on a new bottom row). */
 export function placeItem(layouts: readonly ControlLayout[], item: LayoutItem, cols: number): ControlLayout {
-  const size = item.size ?? defaultSize(item.nodeType)
+  const size = item.size ?? DEFAULT_SIZE
   const w = Math.max(1, Math.min(cols, size.w))
-  if (BOTTOM_TYPES.has(item.nodeType)) {
+  if (item.ownRow) {
     return { nodeId: item.key, x: 0, y: bottomOf(layouts), w, h: size.h, manuallyPlaced: false }
   }
   const { x, y } = findFirstValidPosition(layouts, w, size.h, cols)
   return { nodeId: item.key, x, y, w, h: size.h, manuallyPlaced: false }
 }
 
+const placed = (item: LayoutItem): number => (item.ownRow ? -Infinity : item.priority ?? DEFAULT_PRIORITY)
+
 /**
  * Fresh layout for `items`: priority order (high first, input order breaks
- * ties), first-fit packing, bottom-type items last on their own rows.
+ * ties), first-fit packing, those with `ownRow` last on rows of their own.
  */
 export function autoLayout(items: readonly LayoutItem[], cols: number): ControlLayout[] {
   const sorted = items
     .map((item, i) => ({ item, i }))
-    .sort((a, b) => typePriority(b.item.nodeType) - typePriority(a.item.nodeType) || a.i - b.i)
+    .sort((a, b) => placed(b.item) - placed(a.item) || a.i - b.i)
     .map(o => o.item)
   const out: ControlLayout[] = []
   for (const item of sorted) out.push(placeItem(out, item, cols))

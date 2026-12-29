@@ -49,7 +49,7 @@ describe('collectSpecs — flatten node.ts + nodes.ts defaults', () => {
   })
 
   it('flags a missing default, an empty family, and a malformed spec', () => {
-    const bad = { definition: { id: 'z' } } as unknown as NodeSpec // no executor
+    const bad = { executor: exec } as unknown as NodeSpec // no definition
     const { missingDefault, specsById } = collectSpecs({
       './named-only/node.ts': undefined,
       './empty/nodes.ts': [],
@@ -57,6 +57,12 @@ describe('collectSpecs — flatten node.ts + nodes.ts defaults', () => {
     })
     expect(missingDefault.sort()).toEqual(['./empty/nodes.ts', './malformed/node.ts', './named-only/node.ts'])
     expect(Object.keys(specsById)).toEqual([])
+  })
+
+  it('takes a declaration whose executor is in the TypeScript engine package', () => {
+    const { specsById, missingDefault } = collectSpecs({ './x/node.ts': { definition: mk('x').definition } })
+    expect(Object.keys(specsById)).toEqual(['x'])
+    expect(missingDefault).toEqual([])
   })
 
   it('detects a duplicate id whether from two files or within/across a family', () => {

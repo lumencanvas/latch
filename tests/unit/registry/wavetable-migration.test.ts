@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import { mount } from '@vue/test-utils'
-import wavetableSpec from '@/registry/audio/wavetable/node'
+import wavetableSpec from '@latch/engine-ts/nodes/audio/wavetable'
 import { CUSTOM_NODE_TYPE_IDS } from '@/registry/components'
 
 const wavetableNode = wavetableSpec.definition

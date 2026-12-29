@@ -1,0 +1,53 @@
+name: zonos
+
+# ZONOS3 Mini's server, for the native Text to Speech and Clone Voice: native/build-zonos.sh, pinned
+# to a commit, for macOS on Apple Silicon (12 and later), Linux x86_64 and Linux arm64.
+#
+# Runs when this file, the script or its patch changes, or by hand.
+
+on:
+  push:
+    branches: [rust-rework]
+    paths: [.github/workflows/zonos.yml, native/build-zonos.sh, native/build-zonos.patch]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.key }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - key: macos-arm64
+            os: macos-15
+          - key: linux-x86_64
+            os: ubuntu-22.04
+          - key: linux-arm64
+            os: ubuntu-22.04-arm
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            native/build-zonos.sh
+            native/build-zonos.patch
+          sparse-checkout-cone-mode: false
+      - name: Build
+        env:
+          MACOSX_DEPLOYMENT_TARGET: '12.0'
+        run: native/build-zonos.sh "$RUNNER_TEMP/zonos-work" zonos3-${{ matrix.key }}
+      # It says how to use it, and that it won't start without a model: it runs here at all.
+      - name: Start it
+        run: |
+          code=0
+          zonos3-${{ matrix.key }}/zonos3-server /no/such/model.gguf 2> said.txt || code=$?
+          cat said.txt
+          [ "$code" = 1 ] && grep -q "failed to load model" said.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: zonos3-${{ matrix.key }}
+          path: zonos3-${{ matrix.key }}

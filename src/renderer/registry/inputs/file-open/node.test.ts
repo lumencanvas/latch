@@ -10,11 +10,15 @@ vi.mock('browser-fs-access', () => ({
   },
 }))
 
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/inputs/file-open'
 import { __resetFileAccessForTest } from '@/services/files/fileAccess'
 import { collectedLifecycles } from '@/engine/nodeState'
 import { __setFlowsForTest } from '@/services/flowOfNode'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
+
+// Its file pickers are mocks of its own, not the fake's disk: the stories in node.vectors.ts are
+// what the native replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
 
 const flush = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0)) }
 

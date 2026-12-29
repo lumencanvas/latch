@@ -53,8 +53,13 @@ export function slugOf(heading: string): string {
   return heading.trim().toLowerCase().replace(/[^\p{L}\p{N} _-]/gu, '').replace(/ /g, '-')
 }
 
+/** Text as Markdown shows it: a pattern's `<a b>` would be taken for an HTML tag, and vanish. */
+function prose(text: string): string {
+  return text.split(/(`[^`]*`)/).map((part, i) => (i % 2 ? part : part.replace(/<(?=[a-z/!?])/gi, '\\<'))).join('')
+}
+
 function cell(text: string): string {
-  return text.replace(/\r?\n/g, ' ').replace(/\|/g, '\\|').trim()
+  return prose(text).replace(/\r?\n/g, ' ').replace(/\|/g, '\\|').trim()
 }
 
 /** A default as it reads in a table: short values in code, long ones described. */
@@ -137,11 +142,11 @@ function linkTo(target: Located | undefined, fromFile: string, id: string): stri
 
 function renderNode(entry: Located, byId: ReadonlyMap<string, Located>, notes: string | undefined): string {
   const d = entry.node.definition
-  const out = [`## ${d.name}`, '', d.description || '*(no description)*']
+  const out = [`## ${d.name}`, '', prose(d.description) || '*(no description)*']
 
   if (d.info) {
-    out.push('', '### Info', '', d.info.overview)
-    if (d.info.tips?.length) out.push('', '**Tips:**', ...d.info.tips.map((t) => `- ${t}`))
+    out.push('', '### Info', '', prose(d.info.overview))
+    if (d.info.tips?.length) out.push('', '**Tips:**', ...d.info.tips.map((t) => `- ${prose(t)}`))
     if (d.info.pairsWith?.length) {
       out.push('', `**Works well with:** ${d.info.pairsWith.map((id) => linkTo(byId.get(id), entry.file, id)).join(', ')}`)
     }

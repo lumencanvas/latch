@@ -1,6 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { latchExecutor } from '@/engine/executors/utility'
 
 const definition: NodeDefinition = {
   id: 'latch',
@@ -29,4 +28,4 @@ const definition: NodeDefinition = {
   },
 }
 
-export default defineNode({ definition, executor: latchExecutor })
+export default defineNode({ definition })

@@ -7,6 +7,7 @@
  */
 import { computed, nextTick, onUnmounted, ref } from 'vue'
 import { Plus } from '@lucide/vue'
+import PanelButton from './PanelButton.vue'
 
 export interface AddMenuNode {
   nodeId: string
@@ -27,7 +28,7 @@ const emit = defineEmits<{
 const open = ref(false)
 const filter = ref('')
 const root = ref<HTMLElement | null>(null)
-const button = ref<HTMLButtonElement | null>(null)
+const button = ref<InstanceType<typeof PanelButton> | null>(null)
 const search = ref<HTMLInputElement | null>(null)
 
 const query = computed(() => filter.value.trim().toLowerCase())
@@ -83,18 +84,17 @@ onUnmounted(close)
     ref="root"
     class="add-menu"
   >
-    <button
+    <PanelButton
       ref="button"
-      type="button"
       class="add-btn"
+      :icon="Plus"
+      label="Add"
+      tone="blue"
       :aria-expanded="open"
       aria-haspopup="dialog"
       title="Show a hidden tile, or put a node's control on the panel"
       @click="toggle"
-    >
-      <Plus :size="16" />
-      <span class="btn-text">Add</span>
-    </button>
+    />
     <div
       v-if="open"
       class="add-popover"
@@ -156,28 +156,6 @@ onUnmounted(close)
   position: relative;
 }
 
-.add-btn {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
-  font-family: var(--font-mono, 'SF Mono', Monaco, monospace);
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-  white-space: nowrap;
-  border: 1px solid #3b82f6;
-  background: #1a1a1a;
-  color: #93c5fd;
-  cursor: pointer;
-}
-
-.add-btn:hover,
-.add-btn[aria-expanded='true'] {
-  background: rgba(59, 130, 246, 0.15);
-}
-
-.add-btn:focus-visible,
 .add-item:focus-visible,
 .add-search:focus-visible {
   outline: 2px solid #3b82f6;

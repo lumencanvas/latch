@@ -1,6 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
 
 /**
  * `atan2` — two-argument arctangent (born co-located, ROADMAP Phase 5 primitive).
@@ -36,11 +35,4 @@ const definition: NodeDefinition = {
   },
 }
 
-const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
-  const y = ctx.num('y', 0)
-  const x = ctx.num('x', 0)
-  const deg = (ctx.controls.get('degrees') as boolean) ?? false
-  return new Map([['result', Math.atan2(y, x) * (deg ? 180 / Math.PI : 1)]])
-}
-
-export default defineNode({ definition, executor })
+export default defineNode({ definition })

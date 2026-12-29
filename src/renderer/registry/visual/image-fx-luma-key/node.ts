@@ -1,7 +1,10 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { getPresetById, generateControlsFromUniforms, generateModulationInputs } from '@/services/visual/ShaderPresets'
-import { makeImageFxExecutor } from '../shared'
+import {
+  getPresetById,
+  generateControlsFromUniforms,
+  generateModulationInputs,
+} from '@/services/visual/ShaderPresets'
 
 const preset = getPresetById('luma-key')!
 
@@ -28,6 +31,4 @@ const definition: NodeDefinition = {
   },
 }
 
-const executor = makeImageFxExecutor('luma-key')
-
-export default defineNode({ definition, executor })
+export default defineNode({ definition })

@@ -5,27 +5,13 @@
  * A grid of protocol type cards for selecting which type of connection to create.
  */
 
-import { computed, type Component } from 'vue'
+import { computed } from 'vue'
 import { storeToRefs } from 'pinia'
-import { ChevronRight, Plug, Radio, RadioTower, Globe, Cable, Bluetooth, Usb } from '@lucide/vue'
+import { ChevronRight } from '@lucide/vue'
 import { useConnectionsStore } from '@/stores/connections'
+import { connectionIcon } from './connectionIcons'
 import { isElectron } from '@/utils/platform'
 import type { ConnectionTypeDefinition } from '@/services/connections/types'
-
-// Icon mapping for dynamic icons
-const iconMap: Record<string, Component> = {
-  plug: Plug,
-  radio: Radio,
-  'radio-tower': RadioTower,
-  globe: Globe,
-  cable: Cable,
-  bluetooth: Bluetooth,
-  usb: Usb,
-}
-
-function getIconComponent(iconName: string): Component {
-  return iconMap[iconName] || Plug
-}
 
 const emit = defineEmits<{
   (e: 'select', typeDef: ConnectionTypeDefinition): void
@@ -33,6 +19,14 @@ const emit = defineEmits<{
 
 const connectionsStore = useConnectionsStore()
 const { types: connectionTypes } = storeToRefs(connectionsStore)
+
+const categoryLabels: Record<string, string> = {
+  protocol: 'Protocols',
+  hardware: 'Hardware',
+  cloud: 'Servers',
+  service: 'Services',
+  other: 'Other',
+}
 
 // Group connection types by category
 const typesByCategory = computed(() => {
@@ -49,15 +43,10 @@ const typesByCategory = computed(() => {
     }
     grouped[category].push(typeDef)
   }
-  return grouped
+  // In the labels' order; one without a label comes last
+  const rank = (c: string) => (c in categoryLabels ? Object.keys(categoryLabels).indexOf(c) : Infinity)
+  return Object.fromEntries(Object.entries(grouped).sort(([a], [b]) => rank(a) - rank(b)))
 })
-
-const categoryLabels: Record<string, string> = {
-  protocol: 'Protocols',
-  hardware: 'Hardware',
-  service: 'Services',
-  other: 'Other',
-}
 
 function getCategoryLabel(category: string) {
   return categoryLabels[category] || category
@@ -89,7 +78,7 @@ function selectType(typeDef: ConnectionTypeDefinition) {
               class="protocol-icon"
               :style="{ backgroundColor: typeDef.color + '20', color: typeDef.color }"
             >
-              <component :is="getIconComponent(typeDef.icon)" />
+              <component :is="connectionIcon(typeDef.icon)" />
             </div>
             <div class="protocol-info">
               <span class="protocol-name">{{ typeDef.name }}</span>

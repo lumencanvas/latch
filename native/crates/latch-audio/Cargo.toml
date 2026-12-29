@@ -1,0 +1,17 @@
+[package]
+name = "latch-audio"
+description = "bellows' audio kernel for LATCH's native host: the C++ the app's bellowsjs plays as WebAssembly, linked natively and driven by the same messages"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+links = "bellows"
+
+[dependencies]
+latch-value.workspace = true
+libm.workspace = true
+serde_json.workspace = true
+
+[build-dependencies]
+cc = "1.2"

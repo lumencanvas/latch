@@ -17,13 +17,16 @@ const h = vi.hoisted(() => {
   return { deck, calls, listeners, probe: null as Uint8Array | null }
 })
 vi.mock('@elgato-stream-deck/webhid', () => ({ requestStreamDecks: async () => [h.deck], getStreamDecks: async () => [] }))
-vi.mock('../../visual/probe', () => ({ probeTexture: () => ({ data: h.probe, hasSource: true }) }))
+vi.mock('@latch/engine-ts/shared/visual/probe', () => ({ probeTexture: () => ({ data: h.probe, hasSource: true }) }))
 
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/inputs/stream-deck'
 import { __resetDecksForTest } from '@/services/hardware/streamDeck'
 import { __setFlowsForTest } from '@/services/flowOfNode'
 import { collectedLifecycles } from '@/engine/nodeState'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
+
+// Its own library and probe mocks: the vectors come from node.vectors.ts, on the scripted decks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
 
 const flush = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0)) }
 

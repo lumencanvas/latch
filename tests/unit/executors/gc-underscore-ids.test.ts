@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { audioNodeBaseId } from '@/registry/audio/shared'
-import { shaderCacheKeyOwned } from '@/registry/visual/shared'
+import { audioNodeBaseId } from '@latch/engine-ts/shared/audio/shared'
+import { shaderCacheKeyOwned } from '@latch/engine-ts/shared/visual/shared'
 
 /**
  * Regression guard for the `_`-split GC bug: gcAudioState/gcVisualState derived a

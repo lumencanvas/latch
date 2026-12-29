@@ -1,6 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { toggleExecutor } from '@/engine/executors/code'
 
 const definition: NodeDefinition = {
   id: 'toggle',
@@ -34,4 +33,4 @@ const definition: NodeDefinition = {
   },
 }
 
-export default defineNode({ definition, executor: toggleExecutor })
+export default defineNode({ definition })

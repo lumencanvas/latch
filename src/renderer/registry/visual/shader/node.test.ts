@@ -5,6 +5,10 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
+// Its renderer is a mock of its own, not the scripted one: the stories in node.vectors.ts are
+// what the native replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
+
 type Uniform = { name: string; type: string; value: unknown }
 type Material = {
   code: string
@@ -38,13 +42,14 @@ vi.mock('@/services/visual/ThreeShaderRenderer', async (orig) => {
     peekThreeShaderRenderer: () => any,
   }
 })
-vi.mock('../shared', async (orig) => ({
-  ...(await orig<typeof import('../shared')>()),
+vi.mock('@latch/engine-ts/shared/visual/shared', async (orig) => ({
+  ...(await orig<typeof import('@latch/engine-ts/shared/visual/shared')>()),
   resolveEffectSource: (_id: string, _r: unknown, input: unknown) =>
     typeof input === 'string' ? { tex: `${input}-tex`, w: 4, h: 4 } : null,
 }))
 
-import spec, { migrate } from './node'
+import spec from '@latch/engine-ts/nodes/visual/shader'
+import { migrate } from './node'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
 import { getPresetById, injectUniformDeclarations } from '@/services/visual/ShaderPresets'
 

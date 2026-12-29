@@ -1,0 +1,26 @@
+{
+  "format": "latch-flow",
+  "formatVersion": 2,
+  "flow": {
+    "id": "custom-nodes-mixed",
+    "name": "TypeScript and Rust",
+    "kind": "main",
+    "description": "An LFO scaled by a TypeScript node, then smoothed by a Rust one",
+    "nodes": [
+      { "id": "lfo", "type": "lfo", "version": 1, "controls": { "frequency": 1 } },
+      { "id": "scale", "type": "example-scale", "version": 1, "controls": { "factor": 10, "offset": 5 } },
+      { "id": "smooth", "type": "example-smooth", "version": 1, "controls": { "rate": 4 } }
+    ],
+    "edges": [
+      { "id": "e1", "from": "lfo:value", "to": "scale:value" },
+      { "id": "e2", "from": "scale:result", "to": "smooth:value" }
+    ]
+  },
+  "layout": {
+    "nodes": {
+      "lfo": { "x": 0, "y": 0 },
+      "scale": { "x": 320, "y": 0, "label": "Scale (TypeScript)" },
+      "smooth": { "x": 640, "y": 0, "label": "Smooth (Rust)" }
+    }
+  }
+}

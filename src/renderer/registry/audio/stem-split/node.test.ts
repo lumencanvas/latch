@@ -37,8 +37,13 @@ vi.mock('tone', () => {
 vi.mock('@/services/ai/AIInference', () => ({ aiInference: { separateStems: h.separate } }))
 vi.mock('@/services/assets/AssetStorage', () => ({ assetStorageManager: { getAssetUrl: async () => 'blob:song' } }))
 
-import spec, { stemsStates, STEMS } from './node'
+import spec, { stemsStates } from '@latch/engine-ts/nodes/audio/stem-split'
+import { STEMS } from './node'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
+
+// It mocks Tone, so its runs aren't the app's: the vector stories' (on tests/helpers/fakeAudio.ts)
+// are what the native replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
 
 const settle = async () => {
   for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0))

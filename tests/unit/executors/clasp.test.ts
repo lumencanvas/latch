@@ -4,7 +4,7 @@ import {
   claspSetExecutor,
   claspEmitExecutor,
   claspGetExecutor,
-} from '@/engine/executors/clasp'
+} from '@latch/engine-ts/executors/clasp'
 
 function ctx(inputs: Record<string, unknown> = {}, controls: Record<string, unknown> = {}): ExecutionContext {
   return {

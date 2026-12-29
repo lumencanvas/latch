@@ -19,9 +19,13 @@ vi.mock('tone', () => ({
   getListener: () => h.listener,
 }))
 
-import spec from './node'
-import { setListenerPose } from '@/services/audio/listener'
+import spec from '@latch/engine-ts/nodes/audio/panner-3d'
+import { setListenerPose } from '@latch/engine-ts/services/audio/listener'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
+
+// It mocks Tone, so its runs aren't the app's: the vector stories' (on tests/helpers/fakeAudio.ts)
+// are what the native replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
 
 beforeEach(() => {
   resetNodeState()
@@ -59,7 +63,7 @@ describe('audio listener', () => {
   it('keeps a usable up when looking straight down, and rests at the origin facing −Z', async () => {
     setListenerPose([0, 10, 0], [0, 0, 0])
     expect([h.listener.forwardY.value, h.listener.upX.value, h.listener.upY.value, h.listener.upZ.value]).toEqual([-1, 0, 0, -1])
-    const { resetListener } = await import('@/services/audio/listener')
+    const { resetListener } = await import('@latch/engine-ts/services/audio/listener')
     resetListener()
     expect([h.listener.positionY.value, h.listener.forwardZ.value, h.listener.upY.value]).toEqual([0, -1, 1])
   })

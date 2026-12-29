@@ -1,11 +1,7 @@
 import { defineStore } from 'pinia'
 import type { SnippetStep, SnippetStepsTracking } from '@/utils/snippetSteps'
-// The Control Panel's types, from their old home.
-export type { ExposedControl } from './controlPanel'
-export type { ControlLayout } from '@/utils/controlPanelLayout'
 
 export type Theme = 'light' | 'dark' | 'system'
-export type ViewMode = 'editor' | 'controlPanel'
 
 export type NotificationLevel = 'info' | 'success' | 'warning' | 'error'
 
@@ -34,6 +30,13 @@ export interface BluetoothPairTarget {
 
 let notificationSeq = 0
 
+/** A few nodes wired together, placed from the top left one at 0, 0. `name` is for the undo step. */
+export interface NodeGroup {
+  name: string
+  nodes: { id: string; nodeType: string; position: { x: number; y: number }; data?: Record<string, unknown> }[]
+  edges: { source: string; sourceHandle: string; target: string; targetHandle: string }[]
+}
+
 interface UIState {
   // Left sidebar (node palette)
   sidebarOpen: boolean
@@ -48,14 +51,12 @@ interface UIState {
   // Responsive: true on phone/tablet-class viewports (panels become overlays)
   isMobile: boolean
 
-  // Tap-to-add: the palette queues node types; the editor drains the queue and
-  // places each at the canvas center (the palette is outside the Vue Flow tree,
-  // so it can't project itself). A queue (vs a single value) so multiple requests
-  // in one tick aren't coalesced/lost.
-  pendingNodeAdds: Array<string | { nodeType: string; data: Record<string, unknown> }>
+  // What the palette and the dialogs want added: the editor puts each in the middle of what the
+  // canvas shows (they're outside the Vue Flow tree, so they can't tell where that is). A queue,
+  // so several requests in one tick aren't lost.
+  pendingNodeAdds: Array<string | { nodeType: string; data: Record<string, unknown> } | NodeGroup>
   /** Nodes dragged from the sidebar and released over the canvas, at their client point. */
   pendingNodeDrops: { nodeType: string; clientX: number; clientY: number; data?: Record<string, unknown> }[]
-  nodeAddNonce: number
 
   // Shader editor modal
   shaderEditorOpen: boolean
@@ -70,12 +71,12 @@ interface UIState {
 
   // Node explorer modal
   nodeExplorerOpen: boolean
-  /** Tab the explorer opens on (applied after its reset-on-open). */
+  /** The tab the explorer opens on. */
   nodeExplorerTab: 'nodes' | 'snippets'
   /** Example flow being placed: its outline follows the cursor until a click drops it (null = none). */
   placingSnippetId: string | null
-  /** Example flow to open in a new tab (nonce re-fires the same id). */
-  openSnippetRequest: { id: string; nonce: number } | null
+  /** Example flow to open in a new tab. The editor takes it. */
+  openingSnippetId: string | null
   /** A "Start here" example's steps, shown beside the flow it went into until closed (decision 14). */
   snippetSteps: {
     flowId: string
@@ -86,8 +87,8 @@ interface UIState {
     /** Steps whose check has passed (they stay ticked). */
     done: boolean[]
   } | null
-  /** Ask the editor to select a node and pan to it (nonce re-fires the same id). */
-  focusNodeRequest: { id: string; nonce: number } | null
+  /** A node to select and pan to. The editor takes it. */
+  focusingNodeId: string | null
 
   // Add Bluetooth Device modal
   bluetoothDeviceManagerOpen: boolean
@@ -97,6 +98,9 @@ interface UIState {
 
   // Help / keyboard-shortcuts modal
   helpOpen: boolean
+
+  /** The dialog for custom nodes: what's there, and adding one. */
+  customNodesOpen: boolean
 
   /** The canvas's zoom, as the editor last had it. The editor writes it; setting it moves nothing. */
   zoom: number
@@ -128,13 +132,12 @@ interface UIState {
   /** On-wire debugging: show each output port's live value on the canvas. */
   showPortValues: boolean
 
-  // View mode
-  viewMode: ViewMode
+  /** Counts what's been asked of the editor: App shows it for each, whichever view was open. */
+  editorAsks: number
   /** Perform mode (2.2): the Main Output shown large beside the Control Panel, fullscreen. Not saved. */
   performOutputId: string | null
   /** Kiosk mode (desktop, 1.13.0): the output alone, no panel, no hints. Not saved. */
   kiosk: boolean
-
 
   // Transient toast notifications
   notifications: AppNotification[]
@@ -157,7 +160,6 @@ export const useUIStore = defineStore('ui', {
     // Tap-to-add queue (consumed by the editor view)
     pendingNodeAdds: [],
     pendingNodeDrops: [],
-    nodeAddNonce: 0,
 
     // Shader editor modal
     shaderEditorOpen: false,
@@ -174,9 +176,9 @@ export const useUIStore = defineStore('ui', {
     nodeExplorerOpen: false,
     nodeExplorerTab: 'nodes',
     placingSnippetId: null,
-    openSnippetRequest: null,
+    openingSnippetId: null,
     snippetSteps: null,
-    focusNodeRequest: null,
+    focusingNodeId: null,
 
     // Add Bluetooth Device modal
     bluetoothDeviceManagerOpen: false,
@@ -184,6 +186,7 @@ export const useUIStore = defineStore('ui', {
 
     // Help / keyboard-shortcuts modal
     helpOpen: false,
+    customNodesOpen: false,
 
     // Canvas
     zoom: 1,
@@ -204,11 +207,9 @@ export const useUIStore = defineStore('ui', {
     showPortValues: false,
     gridSize: 20,
 
-    // View mode
-    viewMode: 'editor',
+    editorAsks: 0,
     performOutputId: null,
     kiosk: false,
-
 
     // Notifications
     notifications: [],
@@ -236,20 +237,34 @@ export const useUIStore = defineStore('ui', {
       this.isMobile = value
     },
 
-    // Tap-to-add: ask the editor to drop a node at the canvas center. Works on
-    // touch (where the palette's HTML5 drag-and-drop doesn't) and as click-to-add
-    // on desktop. On mobile, close the overlay palette so the new node is visible.
-    /** `data` starts the node with settings (a Subflow node with its subflow chosen). */
+    /** Go to the editor. What only it can do asks for it, or nothing happens on the Control Panel. */
+    showEditor() {
+      this.editorAsks++
+    },
+
+    /**
+     * Ask the editor for a node in the middle of the canvas. `data` starts it with settings (a
+     * Subflow node with its subflow chosen). On a phone the palette closes, so the node shows.
+     */
     requestNodeAdd(nodeType: string, data?: Record<string, unknown>) {
-      this.pendingNodeAdds.push(data ? { nodeType, data } : nodeType)
-      this.nodeAddNonce++
+      this.queueNodeAdd(data ? { nodeType, data } : nodeType)
+    },
+
+    /** The same for a few nodes wired together. They end up selected. */
+    requestNodeGroupAdd(group: NodeGroup) {
+      this.queueNodeAdd(group)
+    },
+
+    queueNodeAdd(add: UIState['pendingNodeAdds'][number]) {
+      this.pendingNodeAdds.push(add)
+      this.showEditor()
       if (this.isMobile) this.sidebarOpen = false
     },
 
-    /** Add a node where a sidebar drag was released (client coordinates). */
     /** Start placing an example flow on the canvas (the editor shows it under the cursor). */
     beginSnippetPlacement(id: string) {
       this.placingSnippetId = id
+      this.showEditor()
     },
     cancelSnippetPlacement() {
       this.placingSnippetId = null
@@ -258,10 +273,12 @@ export const useUIStore = defineStore('ui', {
     openSidebarTab(tab: 'nodes' | 'flows' | 'assets' | 'connections' | 'mappings') {
       this.sidebarTab = tab
       this.sidebarOpen = true
+      this.showEditor()
     },
     /** Select a node and pan the canvas to it. */
     requestFocusNode(id: string) {
-      this.focusNodeRequest = { id, nonce: (this.focusNodeRequest?.nonce ?? 0) + 1 }
+      this.focusingNodeId = id
+      this.showEditor()
     },
     /** Show an example's steps beside flow `flowId` (nothing when it has none). */
     showSnippetSteps(flowId: string | null, snippet: { name: string; steps?: SnippetStep[] }, tracking?: SnippetStepsTracking) {
@@ -279,11 +296,12 @@ export const useUIStore = defineStore('ui', {
     },
     /** Open an example flow as a new flow tab. */
     requestOpenSnippet(id: string) {
-      this.openSnippetRequest = { id, nonce: (this.openSnippetRequest?.nonce ?? 0) + 1 }
+      this.openingSnippetId = id
+      this.showEditor()
     },
+    /** Add a node where a sidebar drag was released (client coordinates). */
     requestNodeDrop(nodeType: string, clientX: number, clientY: number, data?: Record<string, unknown>) {
       this.pendingNodeDrops.push({ nodeType, clientX, clientY, ...(data ? { data } : {}) })
-      this.nodeAddNonce++
     },
 
     // Left sidebar
@@ -430,6 +448,12 @@ export const useUIStore = defineStore('ui', {
       this.inspectedNode = nodeId
     },
 
+    /** Select a node, and show its properties. */
+    inspectNode(nodeId: string) {
+      this.selectNodes([nodeId])
+      this.setInspectedNode(nodeId)
+    },
+
     setTheme(theme: Theme) {
       this.theme = theme
       document.documentElement.setAttribute('data-theme', this.effectiveTheme)
@@ -456,12 +480,8 @@ export const useUIStore = defineStore('ui', {
     },
 
     // =========================================================================
-    // View Mode
+    // Performing
     // =========================================================================
-
-    setViewMode(mode: ViewMode) {
-      this.viewMode = mode
-    },
 
     /** Enter perform mode for output `id` (the caller also goes fullscreen and shows the Control Panel). */
     startPerform(id: string) {
@@ -470,10 +490,6 @@ export const useUIStore = defineStore('ui', {
 
     endPerform() {
       this.performOutputId = null
-    },
-
-    toggleViewMode() {
-      this.viewMode = this.viewMode === 'editor' ? 'controlPanel' : 'editor'
     },
 
     // =========================================================================

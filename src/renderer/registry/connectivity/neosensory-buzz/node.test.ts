@@ -16,7 +16,7 @@ const h = vi.hoisted(() => ({
   failConnect: null as Error | null,
   failVibrate: null as Error | null,
 }))
-vi.mock('@/services/connections/adapters/NeosensoryBuzzAdapter', () => ({
+vi.mock('@latch/engine-ts/services/connections/adapters/NeosensoryBuzzAdapter', () => ({
   NeosensoryBuzzAdapter: class {
     status = 'idle'
     batteryPct: number | null = null
@@ -66,9 +66,13 @@ vi.mock('@/services/connections/adapters/NeosensoryBuzzAdapter', () => ({
   },
 }))
 
-import spec from './node'
-import { requestTestBuzz } from './buzzState'
+import spec from '@latch/engine-ts/nodes/connectivity/neosensory-buzz'
+import { press } from '@/engine/nodePresses'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
+
+// Its adapter is a mock of its own, not the scripted network: the stories in node.vectors.ts
+// are what the native replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
 
 let now = 1_000_000
 const PAIRED = { deviceId: 'buzz-1' }
@@ -154,7 +158,7 @@ describe('neosensory-buzz (Neosensory Buzz)', () => {
     await frame({ pulse: 1, intensity: 0 }, PAIRED, 100)
     await frame({ pulse: 1, intensity: 0 }, PAIRED, 100) // held past the tap: it ends
     expect(band().frames.at(-1)![0]).toEqual([0, 0, 0, 0])
-    requestTestBuzz('bz') // the panel's Test button
+    press('bz', 'test') // the panel's Test button
     await frame({ motor1: 0.2 })
     expect(band().frames.at(-1)![0]).toEqual([1, 1, 1, 1])
   })

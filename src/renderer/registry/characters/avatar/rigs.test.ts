@@ -4,13 +4,18 @@ import { load } from '@hackbuild/avatar'
 import { loadAvatar } from '@hackbuild/avatar/three'
 import { toVrm, vrmBones, vrmExpressionSink, vrmHook } from '@hackbuild/avatar/vrm'
 import { buildBoxy } from '../../../../../scripts/avatar-glb.mjs'
-import { unifyRig } from './node'
-import face from '../avatar-face/node'
-import lookAt from '../look-at/node'
-import { loadIk } from '../ikLib'
+import { unifyRig } from './load'
+import { expressionNames } from './logic'
+import face from '@latch/engine-ts/nodes/characters/avatar-face'
+import lookAt from '@latch/engine-ts/nodes/characters/look-at'
+import { loadIk } from '@latch/engine-ts/shared/characters/ikLib'
 import { registerAvatar, unregisterAvatar, type AvatarHandle } from '@/services/visual/avatars'
 import { collectedLifecycles } from '@/engine/nodeState'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
+
+// Its runs are on avatars, which aren't native yet (the Avatar node): Look At's plain-object half
+// is checked by the vector grid and native/flows/look-at.latch.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
 
 /**
  * A rig that isn't VRM (Boxy as a Mixamo-style GLB: bones along their limbs, a roll on the spine
@@ -67,7 +72,9 @@ describe('a Mixamo-style rig', () => {
     expect(2 * Math.acos(Math.min(1, Math.abs(delta.w)))).toBeCloseTo((25 * Math.PI) / 180, 2)
     expect(Math.abs(new THREE.Vector3(delta.x, delta.y, delta.z).normalize().x)).toBeGreaterThan(0.98)
 
-    // Its expressions come from its morph names (Smile, Blink_L…), through the same sink.
+    // Its expressions come from its morph names (Smile, Blink_L…), through the same sink, and the
+    // node can list them.
+    expect(expressionNames(avatar)).toEqual(['happy', 'aa', 'ee', 'oh', 'blink', 'blinkLeft', 'blinkRight'])
     avatar.expressions.setValue('happy', 1)
     avatar.update(1 / 60)
     const morph = (mesh: string, target: string) => {

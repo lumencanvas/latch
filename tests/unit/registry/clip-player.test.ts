@@ -5,10 +5,14 @@ import { makeContext } from '../_helpers/executionContext'
 
 vi.mock('@/services/visual/ThreeRenderer', async () => ({ THREE: await import('three'), getThreeRenderer: () => ({}), peekThreeRenderer: () => null }))
 
-import clipPlayer, { clipRigs } from '@/registry/3d/clip-player/node'
-import { pickClip } from '@/services/visual/animation'
+import clipPlayer, { clipRigs } from '@latch/engine-ts/nodes/3d/clip-player'
+import { pickClip } from '@latch/engine-ts/services/visual/animation'
 import { TRIGGER } from '@/engine/trigger'
 import { resetNodeState } from '../../helpers/testNode'
+
+// It mocks the 3D renderer, so its runs aren't the app's: the vector grid's are what the native
+// replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
 
 function model() {
   const root = new THREE.Group()

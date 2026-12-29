@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { computed, ref, onMounted, onUnmounted, watch } from 'vue'
-import PortColumn from '@/components/nodes/PortColumn.vue'
-import { portsMinHeight, nodeTitle } from '@/components/nodes/portColumn'
+import { computed, ref, onMounted } from 'vue'
+import NodePorts from '@/components/nodes/NodePorts.vue'
+import { nodeTitle, portsMinHeight } from '@/components/nodes/nodeFace'
+import NodeTitle from '@/components/nodes/NodeTitle.vue'
 import type { NodeProps } from '@vue-flow/core'
 import { AudioWaveform } from '@lucide/vue'
 import { categoryMeta } from '@/stores/nodes'
+import { useRunningFrames } from '@/composables/useRunningFrames'
 import { useRuntimeStore } from '@/stores/runtime'
 
 interface AudioCategory {
@@ -22,9 +24,6 @@ const categoryColor = computed(() => {
 // Canvas for visualization
 const canvas = ref<HTMLCanvasElement | null>(null)
 const ctx = ref<CanvasRenderingContext2D | null>(null)
-
-// Animation frame
-let animationFrame: number | null = null
 
 // Color mapping for common categories
 const categoryColors: Record<string, string> = {
@@ -68,7 +67,6 @@ function updateDisplay() {
     c.font = '10px monospace'
     c.textAlign = 'center'
     c.fillText('No Audio', width / 2, height / 2)
-    animationFrame = requestAnimationFrame(updateDisplay)
     return
   }
 
@@ -84,7 +82,6 @@ function updateDisplay() {
     c.font = '10px monospace'
     c.textAlign = 'left'
     c.fillText('Loading...', 8, 16)
-    animationFrame = requestAnimationFrame(updateDisplay)
     return
   }
 
@@ -93,7 +90,6 @@ function updateDisplay() {
     c.font = '10px monospace'
     c.textAlign = 'center'
     c.fillText('Listening...', width / 2, height / 2)
-    animationFrame = requestAnimationFrame(updateDisplay)
     return
   }
 
@@ -135,55 +131,23 @@ function updateDisplay() {
     c.textAlign = 'right'
     c.fillText(category.toUpperCase(), width - 8, height - 8)
   }
-
-  animationFrame = requestAnimationFrame(updateDisplay)
 }
 
-function startLoop() {
-  if (animationFrame === null) {
-    updateDisplay()
-  }
+/** What shows until the flow first plays. */
+function drawIdle() {
+  if (!canvas.value || !ctx.value) return
+  ctx.value.fillStyle = '#1a1a1a'
+  ctx.value.fillRect(0, 0, canvas.value.width, canvas.value.height)
+  ctx.value.fillStyle = '#666'
+  ctx.value.font = '10px monospace'
+  ctx.value.textAlign = 'center'
+  ctx.value.fillText('Stopped', canvas.value.width / 2, canvas.value.height / 2)
 }
-
-function stopLoop() {
-  if (animationFrame !== null) {
-    cancelAnimationFrame(animationFrame)
-    animationFrame = null
-  }
-}
-
-// Watch for running state
-watch(() => runtimeStore.isRunning, (running) => {
-  if (running) {
-    startLoop()
-  } else {
-    stopLoop()
-  }
-}, { immediate: true })
 
 onMounted(() => {
-  if (canvas.value) {
-    ctx.value = canvas.value.getContext('2d')
-    if (runtimeStore.isRunning) {
-      startLoop()
-    } else {
-      // Draw empty state
-      if (ctx.value) {
-        ctx.value.fillStyle = '#1a1a1a'
-        ctx.value.fillRect(0, 0, canvas.value.width, canvas.value.height)
-        ctx.value.fillStyle = '#666'
-        ctx.value.font = '10px monospace'
-        ctx.value.textAlign = 'center'
-        ctx.value.fillText('Stopped', canvas.value.width / 2, canvas.value.height / 2)
-      }
-    }
-  }
+  ctx.value = canvas.value?.getContext('2d') ?? null
 })
-
-onUnmounted(() => {
-  stopLoop()
-})
-
+useRunningFrames(updateDisplay, { idle: drawIdle })
 </script>
 
 <template>
@@ -191,10 +155,11 @@ onUnmounted(() => {
     class="mediapipe-node"
     :class="{ selected: props.selected }"
   >
-    <!-- Input Handles Column -->
-    <PortColumn
+    <NodePorts
+      :node-id="props.id"
       node-type="mediapipe-audio"
-      side="left"
+      :selected="props.selected"
+      :header-offset="50"
     />
 
     <!-- Node Content -->
@@ -212,7 +177,10 @@ onUnmounted(() => {
           class="node-icon"
           :style="{ color: categoryColor }"
         />
-        <span class="node-title">{{ nodeTitle(props.data, 'mediapipe-audio') }}</span>
+        <NodeTitle
+          :node-id="props.id"
+          :label="nodeTitle(props.data, 'mediapipe-audio')"
+        />
       </div>
 
       <!-- Visualization Display -->
@@ -225,17 +193,12 @@ onUnmounted(() => {
         />
       </div>
     </div>
-
-    <!-- Output Handles Column -->
-    <PortColumn
-      node-type="mediapipe-audio"
-      side="right"
-    />
   </div>
 </template>
 
 <style scoped>
 .mediapipe-node {
+  --port-border: var(--color-neutral-900);
   position: relative;
   min-width: 220px;
   font-family: var(--font-mono);
@@ -261,6 +224,7 @@ onUnmounted(() => {
 
 /* Header */
 .node-header {
+  color: var(--color-neutral-200);
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -274,15 +238,6 @@ onUnmounted(() => {
 .node-icon {
   flex-shrink: 0;
   opacity: 0.8;
-}
-
-.node-title {
-  flex: 1;
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-semibold);
-  text-transform: uppercase;
-  letter-spacing: var(--letter-spacing-wide);
-  color: var(--color-neutral-200);
 }
 
 /* Audio Display */
@@ -299,76 +254,4 @@ onUnmounted(() => {
   background: #0a0a0a;
 }
 
-/* Handle columns - positioned at node edges */
-.handles-column {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-start;
-  gap: 2px;
-  z-index: 10;
-  padding-top: 50px;
-}
-
-.handles-left {
-  left: 0;
-}
-
-.handles-right {
-  right: 0;
-}
-
-.handle-slot {
-  position: relative;
-  height: 20px;
-  display: flex;
-  align-items: center;
-}
-
-.port-label {
-  position: absolute;
-  font-size: 9px;
-  font-weight: var(--font-weight-medium);
-  color: var(--color-neutral-500);
-  text-transform: uppercase;
-  white-space: nowrap;
-  top: 50%;
-  transform: translateY(-50%);
-}
-
-/* Left side labels extend outside (to the left) */
-.port-label-left {
-  right: 12px;
-}
-
-/* Right side labels extend outside (to the right) */
-.port-label-right {
-  left: 12px;
-}
-
-:deep(.port-handle) {
-  width: var(--node-port-size, 10px) !important;
-  height: var(--node-port-size, 10px) !important;
-  border: 2px solid var(--color-neutral-900) !important;
-  border-radius: 50% !important;
-  position: absolute !important;
-}
-
-:deep(.port-handle:hover) {
-  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.1);
-}
-
-:deep(.vue-flow__handle-left) {
-  left: calc(var(--node-port-size, 10px) / -2) !important;
-  top: 50% !important;
-  transform: translateY(-50%) !important;
-}
-
-:deep(.vue-flow__handle-right) {
-  right: calc(var(--node-port-size, 10px) / -2) !important;
-  top: 50% !important;
-  transform: translateY(-50%) !important;
-}
 </style>

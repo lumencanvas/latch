@@ -1,6 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { slewLimiterExecutor } from '@/engine/executors/signal'
 
 const definition: NodeDefinition = {
   id: 'slew-limiter',
@@ -31,4 +30,4 @@ const definition: NodeDefinition = {
   },
 }
 
-export default defineNode({ definition, executor: slewLimiterExecutor })
+export default defineNode({ definition })

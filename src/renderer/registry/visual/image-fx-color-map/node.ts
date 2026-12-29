@@ -1,11 +1,13 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import type { ExecutionContext } from '@/engine/ExecutionEngine'
-import { PALETTES } from '@/engine/executors/color-ramp'
-import { getPresetById, generateControlsFromUniforms, generateModulationInputs } from '@/services/visual/ShaderPresets'
-import { runImageFx } from '../shared'
+import { PALETTES } from '@/utils/colorRamp'
+import {
+  getPresetById,
+  generateControlsFromUniforms,
+  generateModulationInputs,
+} from '@/services/visual/ShaderPresets'
 
-const preset = getPresetById('color-map')!
+export const preset = getPresetById('color-map')!
 
 /** Color Ramp's palettes, or Custom to edit the colours with the gradient editor. */
 const PALETTE_OPTIONS = [...Object.keys(PALETTES), 'custom'].map((value) => ({
@@ -41,14 +43,4 @@ const definition: NodeDefinition = {
   },
 }
 
-const executor = (ctx: ExecutionContext) => {
-  const palette = ctx.str('palette', 'viridis')
-  const stops = PALETTES[palette]
-  if (!stops) return runImageFx(ctx, preset)
-  // A named palette replaces the custom colours (the uniform takes [r, g, b] stops too).
-  const controls = new Map(ctx.controls)
-  controls.set('u_colors', stops)
-  return runImageFx({ ...ctx, controls } as ExecutionContext, preset)
-}
-
-export default defineNode({ definition, executor })
+export default defineNode({ definition })

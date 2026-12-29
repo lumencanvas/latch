@@ -5,7 +5,7 @@ sound, interaction and devices. It runs in the browser at https://latch.design a
 *flow* is a graph of nodes joined by wires; pressing Play runs it every frame.
 
 This document is generated from LATCH's own node definitions. It describes the flow file format,
-how wires and values behave, all 408 built-in nodes, and complete example flows. With it, a
+how wires and values behave, all 411 built-in nodes, and complete example flows. With it, a
 model can write a flow that someone pastes into LATCH and plays.
 
 ## How to hand a flow to someone
@@ -1147,8 +1147,8 @@ Geometry + physical material, rotated by time, rendered through a camera to the 
 ## All nodes by category
 
 - **Debug** (`debug`): `console`, `equalizer`, `graph`, `monitor`, `oscilloscope`
-- **Inputs** (`inputs`): `audio-input`, `clock`, `constant`, `device-motion`, `file-open`, `gamepad`, `gamepad-visual`, `key-input`, `keyboard`, `knob`, `location`, `midi-input`, `pointer`, `screen-capture`, `slider`, `stream-deck`, `textbox`, `trigger`, `webcam`, `xr-input`, `xy-pad`
-- **Outputs** (`outputs`): `dmx-fixture`, `dmx-out`, `file-save`, `main-output`, `output-window`, `record-audio`, `record-video`
+- **Inputs** (`inputs`): `audio-input`, `clock`, `constant`, `device-motion`, `file-open`, `gamepad`, `gamepad-visual`, `key-input`, `keyboard`, `knob`, `location`, `midi-input`, `pointer`, `screen-capture`, `slider`, `stream-deck`, `syphon-spout-in`, `textbox`, `trigger`, `webcam`, `xr-input`, `xy-pad`
+- **Outputs** (`outputs`): `dmx-fixture`, `dmx-out`, `file-save`, `main-output`, `output-window`, `record-audio`, `record-video`, `syphon-spout-out`
 - **Timing** (`timing`): `arpeggiator`, `cellular-rhythm`, `chord`, `chord-detect`, `cue-list`, `delay`, `euclidean`, `interval`, `lfo`, `lsystem-melody`, `melody-walk`, `metronome`, `midi-clock`, `progression`, `ramp`, `repeat`, `scale-quantize`, `schedule`, `start`, `step-sequencer`, `tap-tempo`, `time`, `timeline`, `timer`
 - **Math** (`math`): `abs`, `add`, `atan2`, `clamp`, `derivative`, `divide`, `easing`, `histogram`, `integral`, `lerp`, `map-range`, `max`, `min`, `modulo`, `multiply`, `noise`, `power`, `quantize`, `random`, `remap`, `slew-limiter`, `smooth`, `smoothstep`, `spring`, `step`, `subtract`, `trig`, `tween-to-target`, `vector-math`, `wrap`
 - **Logic** (`logic`): `and`, `catch-errors`, `chance`, `changed`, `coalesce`, `compare`, `default-value`, `dispatch`, `edge`, `equals`, `gate`, `in-range`, `is-empty`, `is-null`, `latch`, `match-value`, `not`, `or`, `pass-if`, `sample-hold`, `select`, `switch`, `type-of`
@@ -1156,7 +1156,7 @@ Geometry + physical material, rotated by time, rendered through a camera to the 
 - **Visual** (`visual`): `analyze-image`, `blend`, `blob-track`, `blur`, `color`, `color-correction`, `color-ramp`, `displacement`, `emulator`, `feedback`, `frame-delay`, `gradient-texture`, `image-fx-chroma-key`, `image-fx-color-map`, `image-fx-crop`, `image-fx-crt`, `image-fx-dither`, `image-fx-edges`, `image-fx-emboss`, `image-fx-film-grain`, `image-fx-glitch`, `image-fx-glow`, `image-fx-kaleidoscope`, `image-fx-lens`, `image-fx-levels`, `image-fx-luma-key`, `image-fx-lut`, `image-fx-mirror`, `image-fx-normal-map`, `image-fx-painterly`, `image-fx-pixel-sort`, `image-fx-pixelate`, `image-fx-posterize`, `image-fx-rgb-shift`, `image-fx-scanlines`, `image-fx-threshold`, `image-fx-tile`, `image-fx-tilt-shift`, `image-fx-zoom-blur`, `image-loader`, `noise-texture`, `pixel-at`, `shader`, `shape-texture`, `snapshot`, `test-pattern`, `text-overlay`, `texture-display`, `tracking-overlay`, `transform-2d`, `video-player`, `webcam-snapshot`
 - **OpenCV** (`opencv`): `cv-background-subtraction`, `cv-blur`, `cv-canny`, `cv-contours`, `cv-corners`, `cv-grayscale`, `cv-morphology`, `cv-optical-flow`, `cv-threshold`
 - **Data** (`data`): `array-contains`, `array-filter-nulls`, `array-first-last`, `array-get`, `array-join`, `array-length`, `array-push`, `array-range`, `array-reverse`, `array-slice`, `array-sort`, `array-unique`, `batch`, `csv`, `debounce`, `format-number`, `html-select`, `join`, `json-parse`, `json-stringify`, `object-create`, `object-entries`, `object-get`, `object-has`, `object-keys`, `object-merge`, `object-set`, `object-values`, `parse-float`, `parse-int`, `router`, `scene-morph`, `split`, `store`, `texture-to-data`, `throttle`, `to-array`, `to-boolean`, `to-number`, `to-string`, `xml`, `yaml`
-- **AI (Local)** (`ai`): `agent`, `depth-estimation`, `eeg-classify`, `feature-extraction`, `image-captioning`, `image-classification`, `llm`, `llm-json`, `mediapipe-audio`, `mediapipe-face`, `mediapipe-gesture`, `mediapipe-hand`, `mediapipe-object`, `mediapipe-pose`, `mediapipe-segmentation`, `object-detection`, `object-detection-live`, `object-detection-yolo`, `retrieve`, `segment-anything`, `segment-everything`, `sentiment-analysis`, `speech-recognition`, `text-generation`, `text-to-image`, `text-to-speech`, `text-transformation`, `vector-memory`, `vla`
+- **AI (Local)** (`ai`): `agent`, `clone-voice`, `depth-estimation`, `eeg-classify`, `feature-extraction`, `image-captioning`, `image-classification`, `llm`, `llm-json`, `mediapipe-audio`, `mediapipe-face`, `mediapipe-gesture`, `mediapipe-hand`, `mediapipe-object`, `mediapipe-pose`, `mediapipe-segmentation`, `object-detection`, `object-detection-live`, `object-detection-yolo`, `retrieve`, `segment-anything`, `segment-everything`, `sentiment-analysis`, `speech-recognition`, `text-generation`, `text-to-image`, `text-to-speech`, `text-transformation`, `vector-memory`, `vla`
 - **Code** (`code`): `counter`, `expression`, `function`, `template`, `toggle`, `value-delay`
 - **3D** (`3d`): `ambient-light-3d`, `box-3d`, `camera-3d`, `clip-player`, `collide-3d`, `cylinder-3d`, `depth-mesh-3d`, `directional-light-3d`, `environment-3d`, `gltf-loader`, `gpu-particles`, `group-3d`, `heightfield-3d`, `instances-3d`, `lathe-3d`, `line-3d`, `material-3d`, `particles-3d`, `physics-body`, `physics-world`, `pick-3d`, `plane-3d`, `point-light-3d`, `point-stream-3d`, `points-3d`, `render-3d`, `scene-3d`, `sphere-3d`, `splat-3d`, `spot-light-3d`, `text-3d`, `torus-3d`, `transform-3d`
 - **Connectivity** (`connectivity`): `ble`, `http-request`, `midi-file-player`, `midi-file-recorder`, `midi-output`, `mqtt`, `osc`, `serial`, `websocket`
@@ -1205,6 +1205,8 @@ Shows the frequency spectrum of an audio signal as animated bars. Connect any au
 
 Plots one or more X/Y data points on a 2D chart. Supports line and scatter modes. Use it to visualize the relationship between two signals or to trace a path over time.
 
+Data version 2: write `"version": 2` on this node (a lower one would have its controls converted as old data).
+
 - Inputs:
   - `x0` number
   - `y0` number
@@ -1251,7 +1253,7 @@ Draws a scrolling waveform of a numeric signal or audio input over time. Use it 
 
 ### `audio-input` (Audio Input)
 
-Captures live audio from a microphone or other system input device. It provides a raw audio stream, a level envelope, and a beat trigger. The source selector lets you pick which input device to use when multiple are available.
+Listens to a microphone or another of the system's audio inputs. Audio is the sound itself, Level how loud it is in dB, and Beat fires on each beat of the bass. Source picks which input to hear; two of these nodes with different Sources hear two at once. The input is let go of when the flow stops.
 
 Needs a camera or microphone and permission to use it. Also listed under `audio` in the palette.
 
@@ -1263,9 +1265,9 @@ Needs a camera or microphone and permission to use it. Also listed under `audio`
 - Controls:
   - `source` (select; default `default`)
 - Tips:
-  - Connect the beat output to a counter or toggle for rhythm-reactive patches.
-  - Use the level output with a map-range node to scale microphone loudness to a useful parameter range.
-  - Grant microphone permissions before adding this node to avoid silent failures.
+  - Wire Beat to a Counter or Toggle for patches that follow the rhythm. For the tempo, or to set how easily a beat is found, use Beat Detect on Audio.
+  - Level is in dB: 0 is as loud as it gets, and quiet is far below it. Map Range turns it into a range another node wants.
+  - The names of the inputs show in Source once the browser has let LATCH listen.
 
 ### `clock` (Clock)
 
@@ -1586,6 +1588,27 @@ Needs a HID device (e.g. a Stream Deck) and a browser with WebHID. Also listed u
   - A Shader into Image turns the deck into a tiny screen (about 15 updates a second).
   - Close the Elgato app first: only one program can use the deck at a time.
 
+### `syphon-spout-in` (Syphon / Spout In)
+
+Brings the picture another app shares into the flow, live: from Resolume, MadMapper, TouchDesigner, VDMX and others that send Syphon (Mac) or Spout (Windows). Choose it in Source, or leave First one found. If the app closes, the node waits and picks it up again when it is back. It works in the desktop app and in flows played natively or exported; a browser can't receive pictures from other apps, and Linux has neither system.
+
+Also listed under `visual` in the palette. Desktop app only.
+
+- Inputs: none
+- Outputs:
+  - `texture` texture
+  - `width` number
+  - `height` number
+  - `connected` boolean: The other app is sending pictures
+- Controls:
+  - `enabled` (toggle; default `true`)
+  - `source` (select; default `""`; one of `""` (the first another app shares), an app and its picture's name, `"Arena: Composition"`): Which picture to take; First one found takes any that another app shares
+  - `flip` (toggle; default `false`): Turn it upside down, if it arrives that way
+- Tips:
+  - Source remembers the app and the picture's name, so it finds it again after either app restarts.
+  - Send your effects back to the same app with Syphon / Spout Out.
+  - If the picture is upside down, turn on Flip.
+
 ### `textbox` (Textbox)
 
 A resizable text input area that outputs its contents as a string. The optional trigger input lets you control when the text value updates downstream. The height control adjusts the visible editing area without affecting output.
@@ -1636,7 +1659,7 @@ Needs a camera or microphone and permission to use it. Also listed under `visual
   - `device` (select; default `default`)
 - Tips:
   - Disable the node when not in use to release the camera and free system resources.
-  - If you have multiple cameras, use the device selector to pick a specific one rather than relying on the default.
+  - With several cameras, pick one in Device. Two Webcam nodes with different Devices show both at once.
   - The video element output can be fed into both shader and blend nodes simultaneously for parallel processing.
 
 ### `xr-input` (XR Input)
@@ -1862,6 +1885,25 @@ Also listed under `visual` in the palette.
   - For one-click recording without wiring, use the Record button under Main Output instead.
   - Wire a Cue List's Cue fired or a Counter's At Max into Record and Stop to film a scripted piece hands-free.
   - PNG sequence into a folder keeps every frame for editing; turn the FPS down to keep up at high resolutions.
+
+### `syphon-spout-out` (Syphon / Spout Out)
+
+Sends whatever is wired into Texture to other apps on the same computer, live and at full size: Resolume, MadMapper, OBS, TouchDesigner, VDMX and others that take Syphon (Mac) or Spout (Windows). The picture appears in their source list under Name while the flow plays, and goes when it stops. It works in the desktop app and in flows played natively or exported; a browser can't share pictures with other apps, and Linux has neither system.
+
+Also listed under `visual` in the palette. Desktop app only.
+
+- Inputs:
+  - `texture` texture
+- Outputs:
+  - `sharing` boolean: Other apps can find the picture
+- Controls:
+  - `enabled` (toggle; default `true`)
+  - `name` (text; default `LATCH`): What other apps list the picture as
+  - `flip` (toggle; default `false`): Turn it upside down, for an app that shows it that way
+- Tips:
+  - Use one node, with its own Name, for each picture you want to share.
+  - If the other app shows the picture upside down, turn on Flip.
+  - On a Mac nothing is copied until another app is looking, so leaving it on costs almost nothing.
 
 ## Timing nodes (`timing`)
 
@@ -6780,7 +6822,7 @@ Turns a list into a stream of items. Unwired, it hands out one item per frame un
 
 ### `store` (Store)
 
-Remembers a value under a name and keeps it when the page is reloaded or the app restarts: a high score, a calibration, the last scene. Store nodes with the same name share one value, in this flow or across all flows. Wire Set to choose when to remember Value; with Set unwired it remembers Value each time it changes. Values stay on this computer, in this browser: they are not saved in the flow file. Wait for Ready before deciding a value is missing. Anything kept under "All flows" can be read by any flow you open, including ones imported from a file, so don't keep secrets there.
+Remembers a value under a name and keeps it when the page is reloaded or the app restarts: a high score, a calibration, the last scene. Store nodes with the same name share one value, in this flow or across all flows. Wire Set to choose when to remember Value; with Set unwired it remembers Value each time it changes. Values stay on this computer, in this browser: they are not saved in the flow file, and a flow played natively or exported starts with none and keeps its own. Wait for Ready before deciding a value is missing. Anything kept under "All flows" can be read by any flow you open, including ones imported from a file, so don't keep secrets there.
 
 - Inputs:
   - `value` any: What to remember
@@ -6960,6 +7002,31 @@ Give it a goal in plain words and press Run: it looks at the flow it is in and w
   - Be concrete: "add an LFO and wire it into the Gain of the Oscillator" works better than "make it nicer".
   - Wire a Textbox into Goal to give it new goals while the flow plays: it shows you each goal that comes in on a wire and asks before working on it. A wired Run starts at most 10 s after the last run ended; the Run button always works.
   - A flow opened from a file keeps its Agent switched off until you enable it, like a code node.
+
+### `clone-voice` (Clone Voice)
+
+Listens to a recording of someone speaking and makes a voice of it, which Text to Speech speaks with: wire Voice into Text to Speech's Voice, set its Engine to Zonos3 mini, and it reads any text, in 44 languages, sounding like them. It all happens on your machine (Zyphra's ZONOS3 Mini: 0.9 GB downloaded once, and it needs WebGPU). Only clone your own voice, or that of someone who said yes, and tell people when what they hear is a clone.
+
+Also listed under `audio` in the palette.
+
+- Inputs:
+  - `url` string: An audio file on the web; overrides the file
+  - `clone` trigger
+  - `forget` trigger: Deletes the voice made from this recording
+- Outputs:
+  - `voice` data: Into Text to Speech's Voice (its engine set to Zonos3 mini)
+  - `progress` number: 0–1, while the model downloads (once)
+  - `done` trigger
+  - `status` string
+- Controls:
+  - `file` (asset-picker; default —)
+  - `url` (text; default `""`)
+  - `permission` (toggle; default `false`): The person speaking said yes to having their voice cloned, or it's your own. Clone does nothing until this is on
+- Tips:
+  - Ten to thirty seconds of one person speaking plainly, with no music or room echo, works best. It listens to the first minute.
+  - The voice is kept in this browser with the flow, by recording, so it's there when you come back without cloning again. It isn't in the flow's file: whoever you send the flow to doesn't get it. Forget deletes it.
+  - Pick another recording and Clone it to have two: going back to the first brings its voice back.
+  - An app you export makes the voice again on its own computer: wire a Constant of 1 into Clone, which fires once as the flow starts.
 
 ### `depth-estimation` (Depth Estimation)
 
@@ -7597,24 +7664,28 @@ Needs WebGPU (Chrome, Edge, or the desktop app).
 
 ### `text-to-speech` (Text to Speech)
 
-Speaks text aloud. The System voice is the browser's own: offline, no download, but the browser plays it, so recordings don't hear it. Kokoro is a natural-sounding voice model that plays through LATCH's master (so Record Audio and Main Output's recording hear it) and gives a Level for a mouth. Kokoro is opt in: its text-to-sound step is GPL-licensed, so LATCH doesn't include it; press Allow Kokoro to load it in this browser (about 92 MB, once). Trigger to speak once, or turn on Auto Speak to read the text whenever it changes.
+Speaks text aloud. The System voice is the browser's own: offline, no download, but the browser plays it, so recordings don't hear it. Kokoro is a natural-sounding voice model that plays through LATCH's master (so Record Audio and Main Output's recording hear it) and gives a Level for a mouth. Kokoro is opt in: its text-to-sound step is GPL-licensed, so LATCH doesn't include it; press Allow Kokoro to load it (about 92 MB, once), in this browser and in flows played natively. Zonos3 mini also plays through the master: a larger model (0.9 GB, once, and WebGPU) that reads 44 languages, takes a Mood, and speaks as a voice you made with Clone Voice, wired into Voice. Trigger to speak once, or turn on Auto Speak to read the text whenever it changes.
 
 - Inputs:
   - `text` string
   - `trigger` trigger
   - `stop` trigger: Stops speaking at once: wire Speech to Text's Barge In here
+  - `cloned` data: A voice from Clone Voice, instead of the one picked (Zonos3 mini)
 - Outputs:
   - `speaking` boolean
-  - `level` number: The voice's loudness, 0–1, for a mouth or a light (Kokoro)
+  - `level` number: The voice's loudness, 0–1, for a mouth or a light (not the system voice's)
   - `status` string
   - `spoken` number: How many characters of the text the voice has reached; the whole length once it's done. Wire it into Speech Actions' Spoken so an avatar acts as the voice reaches each tag
 - Controls:
   - `text` (text; default `""`)
   - `autoSpeak` (toggle; default `false`)
-  - `engine` (select; default `system`; one of `system` (System voice), `kokoro` (Kokoro (92 MB))): The system voice is offline with no download, but recordings can't hear it; Kokoro is natural-sounding, plays through the master and is opt in (92 MB, once)
+  - `engine` (select; default `system`; one of `system` (System voice), `kokoro` (Kokoro (92 MB)), `zonos` (Zonos3 mini (0.9 GB))): The system voice is offline with no download, but recordings can't hear it; Kokoro and Zonos3 mini sound natural and play through the master. Kokoro is opt in (92 MB, once). Zonos3 mini needs WebGPU (0.9 GB, once), speaks 44 languages with a mood, and as a cloned voice
   - `voice` (text; default `""`; used when engine = system)
   - `kokoroVoice` (select; default `af_heart`; one of `af_heart` (Heart (US, female)), `af_bella` (Bella (US, female)), `af_nicole` (Nicole (US, female, soft)), `af_aoede` (Aoede (US, female)), `af_kore` (Kore (US, female)), `af_sarah` (Sarah (US, female)), `am_fenrir` (Fenrir (US, male)), `am_michael` (Michael (US, male)), `am_puck` (Puck (US, male)), `bf_emma` (Emma (UK, female)), `bf_isabella` (Isabella (UK, female)), `bm_george` (George (UK, male)), `bm_fable` (Fable (UK, male)); used when engine = kokoro)
-  - `rate` (slider; default `1`; 0.1 to 2)
+  - `zonosVoice` (select; default `English/Savannah_en-American_F_1`; one of `English/Savannah_en-American_F_1` (Savannah (US, female)), `English/Wyatt_en-American_M_1` (Wyatt (US, male)), `English/Imogen_en-British_F_1` (Imogen (UK, female)), `English/Rupert_en-British_M_1` (Rupert (UK, male)), `English/Cillian_en-Irish_M_1` (Cillian (Irish, male)), `English/Jett_en-energetic_M_1` (Jett (energetic, male)), `English/Thaddeus_en-announcervoice_M_1` (Thaddeus (announcer, male)), `English/Willow_en-asrm_F_1` (Willow (whispery, female)), `English/Morgana_en-witch_F_1` (Morgana (witch, female)), `English/Sakura_en-anime_F_1` (Sakura (anime, female)), `French/Gaspard_fr_M_1` (Gaspard (French, male)), `German/Liesel_de_F_1` (Liesel (German, female)), `German/Wolfgang_de_M_1` (Wolfgang (German, male)), `Hindi/Ananya_hi_F_1` (Ananya (Hindi, female)), `Hindi/Arjun_hi_M_1` (Arjun (Hindi, male)), `Italian/Ginevra_it_F_1` (Ginevra (Italian, female)), and 11 more (see the control in the app); used when engine = zonos)
+  - `language` (select; default `en_us`; one of `en_us` (English (US)), `en_gb` (English (UK)), `ar` (Arabic), `bn` (Bengali), `bg` (Bulgarian), `cs` (Czech), `da` (Danish), `nl` (Dutch), `fi` (Finnish), `fr_fr` (French), `ka` (Georgian), `de` (German), `el` (Greek), `gu` (Gujarati), `he` (Hebrew), `hi` (Hindi), and 28 more (see the control in the app); used when engine = zonos): The text's: any voice can read any of them, with its own accent
+  - `mood` (select; default `""`; one of `` (As it reads), `happy` (Happy), `sad` (Sad), `angry` (Angry), `calm` (Calm), `scared` (Scared), `confused` (Confused); used when engine = zonos)
+  - `rate` (slider; default `1`; 0.1 to 2): Zonos3 mini keeps it between about 0.7 and 1.3
   - `pitch` (slider; default `1`; 0 to 2; used when engine = system)
   - `volume` (slider; default `1`; 0 to 1)
 - Tips:
@@ -7622,6 +7693,7 @@ Speaks text aloud. The System voice is the browser's own: offline, no download, 
   - Auto Speak re-reads only when the text actually changes, so it will not repeat every frame.
   - Some browsers require a user interaction on the page before audio will play.
   - For barge-in, wire Speaking into Speech to Text's Talking (Voice mode) and its Barge In into Stop.
+  - Zonos3 mini reads numbers and signs as they're written: spell out what it should say ("twenty past four", "dollars").
   - Kokoro runs in its own worker, so a long sentence never stalls the visuals.
   - Spoken follows the voice word by word. Some system voices (network ones) report no words: there it's estimated from the time.
 
@@ -7758,7 +7830,7 @@ Runs custom JavaScript with up to four generic inputs. The host globals (window,
   - `code` (code; default (6-line text; see the app))
 - Tips:
   - Use getState/setState to persist values between frames instead of relying on closures.
-  - Return an object with named keys to populate multiple outputs from a single function.
+  - To give an object, wrap it: return { result: { x: 1 } }. An object returned on its own goes out by its keys, and Result stays empty.
   - Connect the error output to a console node during development to surface runtime issues quickly.
 
 ### `template` (Template)
@@ -8537,19 +8609,20 @@ Draws many points at once (one draw call): wire GPU Particles' Positions in for 
 
 ### `render-3d` (Render 3D)
 
-Takes a scene and a camera and produces a rendered texture output. This is the final step in any 3D pipeline. It can also output a depth buffer for post-processing effects.
+Takes a scene and a camera and produces a rendered texture output. This is the final step in any 3D pipeline. It can also output its depth: a picture of how far away everything is.
 
 - Inputs:
   - `scene` scene3d
   - `camera` camera3d
 - Outputs:
   - `texture` texture
-  - `depth` texture
+  - `depth` texture: With Include Depth on: white at the camera, black at Depth Range and beyond
   - `xr` string
 - Controls:
   - `width` (number; default `512`; 64 to 2048)
   - `height` (number; default `512`; 64 to 2048)
-  - `includeDepth` (toggle; default `false`)
+  - `includeDepth` (toggle; default `false`): Draws how far away everything is, out of Depth. It costs a second draw of the scene
+  - `depthRange` (number; default `10`; 0.01 to 10000; used when includeDepth = true): The distance from the camera at which Depth turns black
   - `toneMapping` (select; default `none`; one of `none` (None), `aces` (ACES Filmic), `agx` (AgX), `neutral` (Neutral))
   - `exposure` (slider; default `1`; 0 to 4; used when toneMapping is not none)
   - `effects` (toggle; default `false`)
@@ -8568,7 +8641,7 @@ Takes a scene and a camera and produces a rendered texture output. This is the f
   - `vignetteAmount` (slider; default `1`; 0 to 2; used when effects = true and vignette = true)
 - Tips:
   - Increase width and height for sharper output, but watch performance on complex scenes.
-  - Enable Include Depth to get a depth texture for fog, DOF, or edge-detection effects.
+  - Turn on Include Depth for a second picture out of Depth, where nearer is brighter: mix it in as fog, find edges in it, or drive a Displacement. Set Depth Range to about how far your scene reaches, so its greys are spread over it.
   - Connect the texture output to an image display or further processing nodes.
   - Tone Mapping (ACES, AgX, Neutral) squeezes bright lights into range; Exposure brightens or darkens before it.
   - Turn on Effects for Bloom, Depth of Field, Ambient Occlusion and Vignette. They run on the GPU next to the scene, so they can read its depth; each costs frame time, so turn on only what you use.
@@ -8804,6 +8877,7 @@ Makes HTTP and REST API requests with support for all standard methods and optio
   - `timeout` (number; default `30000`; 1000 to 120000)
 - Tips:
   - Use a connection with templates for APIs you call repeatedly to avoid duplicating URL and header configuration.
+  - Put an API key in the connection's Headers: it is hidden once saved, and sent only to that connection's own address.
   - Connect a trigger node to control when the request fires rather than letting it run on every input change.
   - Check the Loading output to show a spinner or disable controls while a request is in flight.
 
@@ -9906,7 +9980,7 @@ Brings an avatar to life without any animation files: its arms come down from th
 
 ### `character-chat` (Character Chat)
 
-A conversation with a character from a Character Card: the JSON or PNG files character apps share (V1, V2 and V3). The card's description, personality, scenario and example lines make the system prompt; its greeting is the first line; {{char}} and {{user}} are filled in; lorebook entries come in when the chat mentions their keys. Replies run on the same engines as the LLM node, and the whole conversation is kept, so the character remembers what was said until Reset or Stop. With Remember on it also keeps each exchange in this browser and, when you say something, brings back up to three that fit into the conversation, after Reset, Stop or a reload. Wire Speech Actions' Prompt into Actions, and Text and Done into Speech Actions, for a character that acts as it speaks.
+A conversation with a character from a Character Card: the JSON or PNG files character apps share (V1, V2 and V3). The card's description, personality, scenario and example lines make the system prompt; its greeting is the first line; {{char}} and {{user}} are filled in; lorebook entries come in when the chat mentions their keys. Replies run on the same engines as the LLM node, and the whole conversation is kept, so the character remembers what was said until Reset or Stop. With Remember on it also keeps each exchange on this computer and, when you say something, brings back up to three that fit into the conversation, after Reset, Stop or a reload. Wire Speech Actions' Prompt into Actions, and Text and Done into Speech Actions, for a character that acts as it speaks.
 
 - Inputs:
   - `message` string: What you say (Speech to Text's Text, or a text field); sent on Send
@@ -9930,7 +10004,7 @@ A conversation with a character from a Character Card: the JSON or PNG files cha
   - `file` (asset-picker; default —): A Character Card (.json or .png) from your library, or a sample
   - `url` (text; default `""`): A card on the web (used instead of the file)
   - `user` (text; default `User`): Who the character talks to: {{user}} in the card
-  - `remember` (toggle; default `false`): Keeps what was said, in this browser, and brings it back in later conversations: after Reset, Stop or a reload
+  - `remember` (toggle; default `false`): Keeps what was said, on this computer, and brings it back in later conversations: after Reset, Stop or a reload
   - `message` (text; default `""`)
   - `maxTokens` (number; default `256`; 16 to 4096)
   - `temperature` (slider; default `0.8`; 0 to 2)
@@ -9941,7 +10015,7 @@ A conversation with a character from a Character Card: the JSON or PNG files cha
   - Cards from the web are read, never run: their regex lorebook keys run on a matcher that cannot hang the page.
   - Long conversations send the newest turns that fit; the greeting and the card are always sent. On this GPU a model holds 4,096 tokens (TinyLlama 2,048) for the card, the conversation and the reply together, so a long card or a high Max Tokens leaves less of the conversation.
   - Remember recalls by words, and by meaning too while all-MiniLM-L6-v2 (Text Embed's model) is loaded in the AI Model Manager. Messages under three words aren't kept.
-  - What it remembers is kept per node and per card, only in this browser (a flow played from a link keeps its own), and goes with the flow when you delete it; Forget deletes it now. It never leaves the browser except as part of a message sent to your endpoint. One tab at a time has it: in a second tab on the same flow, Remember pauses until the first lets go.
+  - What it remembers is kept per node and per card, only on this computer (a flow played from a link keeps its own, and so does one played natively or exported), and goes with the flow when you delete it; Forget deletes it now. It never leaves the computer except as part of a message sent to your endpoint. One tab or window at a time has it: in a second one on the same flow, Remember pauses until the first lets go.
 
 ### `lip-sync` (Lip Sync)
 

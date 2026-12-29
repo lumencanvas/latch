@@ -1,6 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
 
 const definition: NodeDefinition = {
   id: 'compare',
@@ -30,36 +29,4 @@ const definition: NodeDefinition = {
   },
 }
 
-const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
-  const a = ctx.num('a', 0)
-  const b = ctx.num('b', 0)
-  const operator = (ctx.controls.get('operator') as string) ?? '=='
-
-  let result: boolean
-  switch (operator) {
-    case '==':
-      result = a === b
-      break
-    case '!=':
-      result = a !== b
-      break
-    case '>':
-      result = a > b
-      break
-    case '>=':
-      result = a >= b
-      break
-    case '<':
-      result = a < b
-      break
-    case '<=':
-      result = a <= b
-      break
-    default:
-      result = false
-  }
-
-  return new Map([['result', result ? 1 : 0]])
-}
-
-export default defineNode({ definition, executor })
+export default defineNode({ definition })

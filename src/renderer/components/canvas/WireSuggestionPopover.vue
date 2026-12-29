@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
-import { fuzzySearch } from '@/utils/fuzzySearch'
+import { search } from '@/utils/search'
 import type { SuggestionPort } from '@/utils/nodeSuggestions'
 
 export interface SuggestionItem {
@@ -29,11 +29,7 @@ const activeIndex = ref(0)
 const inputRef = ref<HTMLInputElement | null>(null)
 const rootRef = ref<HTMLElement | null>(null)
 
-const filtered = computed(() => {
-  const q = query.value.trim()
-  if (!q) return props.items
-  return fuzzySearch(props.items, q, (i) => [i.name, i.nodeType]).map((r) => r.item)
-})
+const filtered = computed(() => search(props.items, query.value, (i) => [i.name, i.nodeType]))
 
 // The active option resets to the top whenever the filtered set changes so the
 // aria-activedescendant highlight can never point past the end of the list.

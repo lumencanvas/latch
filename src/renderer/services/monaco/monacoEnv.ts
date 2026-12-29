@@ -7,10 +7,7 @@
  * return a no-op inline worker: basic editing + syntax highlighting still work; only cross-model
  * IntelliSense/validation is skipped — which the node code editors don't need.
  *
- * Imported for side-effect by EVERY direct Monaco consumer (MonacoEditor.vue, FunctionNode.vue) so
- * the environment is set regardless of which mounts first. Previously the config lived only in
- * MonacoEditor.vue, so a bare Function node mounted before any shader editor left MonacoEnvironment
- * unset → the uncaught error on every Function-node mount.
+ * `editor.ts`, which is where Monaco comes from, imports this first.
  */
 
 if (typeof self !== 'undefined' && !self.MonacoEnvironment) {

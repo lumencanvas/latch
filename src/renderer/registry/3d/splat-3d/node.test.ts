@@ -5,7 +5,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import * as THREE from 'three'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
-import { isLive } from '../liveObjects'
+import { isLive } from '@latch/engine-ts/shared/3d/liveObjects'
+
+// It stands a fake in for Spark, so its runs aren't the app's: the stories' (on Spark itself) are
+// what the native replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
 
 const h = vi.hoisted(() => ({
   lib: null as unknown,
@@ -73,7 +77,7 @@ const fakeLib = {
   },
 }
 
-const { default: spec, splatStates } = await import('./node')
+const { default: spec, splatStates } = await import('@latch/engine-ts/nodes/3d/splat-3d')
 
 const flush = () => new Promise((r) => setTimeout(r, 0))
 const frame = (controls: Record<string, unknown> = {}, inputs: Record<string, unknown> = {}) =>

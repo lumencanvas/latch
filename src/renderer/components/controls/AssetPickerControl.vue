@@ -3,7 +3,8 @@ import { ref, computed, onMounted, watch } from 'vue'
 import { Image, X, FolderOpen, Sparkles } from '@lucide/vue'
 import { useAssetsStore, type AssetFilter } from '@/stores/assets'
 import type { Asset, AssetType } from '@/services/database'
-import { formatBytes, sampleById, samplesFor, type Sample, type SampleKind } from '@/services/assets/samples'
+import { formatBytes } from '@/utils/formatBytes'
+import { sampleById, samplesFor, type Sample, type SampleKind } from '@/services/assets/samples'
 
 const props = defineProps<{
   modelValue: string | null // Asset ID

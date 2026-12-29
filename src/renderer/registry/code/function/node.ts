@@ -1,7 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { functionExecutor } from '@/engine/executors/code'
-
 import { markRaw } from 'vue'
 import FunctionNode from './FunctionNode.vue'
 
@@ -36,11 +34,11 @@ return inputs.a + inputs.b;` },
     overview: 'Runs custom JavaScript with up to four generic inputs. The host globals (window, document, fetch, localStorage, the Electron bridge, …) are shadowed so node code stays focused on data — it is restricted, not a hardened sandbox, so only run flows you trust. You can maintain state across frames and return values to downstream nodes. The error output fires when your code throws.',
     tips: [
       'Use getState/setState to persist values between frames instead of relying on closures.',
-      'Return an object with named keys to populate multiple outputs from a single function.',
+      'To give an object, wrap it: return { result: { x: 1 } }. An object returned on its own goes out by its keys, and Result stays empty.',
       'Connect the error output to a console node during development to surface runtime issues quickly.',
     ],
     pairsWith: ['console', 'expression', 'trigger', 'monitor'],
   },
 }
 
-export default defineNode({ definition, executor: functionExecutor })
+export default defineNode({ definition })

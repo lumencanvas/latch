@@ -3,6 +3,7 @@ import { setActivePinia, createPinia } from 'pinia'
 import { useFlowsStore } from '@/stores/flows'
 import { useControlPanelStore } from '@/stores/controlPanel'
 import { collides } from '@/utils/controlPanelLayout'
+import { tileItem } from '../../helpers/panelNodes'
 
 /**
  * Control Panel layout. The working list spans every flow (keyed by tile id; each flow saves its
@@ -18,7 +19,7 @@ describe('ui store — control panel layout', () => {
   it('autoLayoutAll replaces only the given tiles (other flows keep their layout)', () => {
     const ui = useControlPanelStore()
     ui.updateControlLayout('other-flow-node', { x: 7, y: 9, w: 3, h: 3 })
-    ui.autoLayoutAll([{ id: 'a', nodeType: 'knob' }, { id: 'b', nodeType: 'slider' }], 12)
+    ui.autoLayoutAll([tileItem('a', 'knob'), tileItem('b', 'slider')], 12)
     expect(ui.controlPanelLayout.find(l => l.nodeId === 'other-flow-node')).toMatchObject({ x: 7, y: 9 })
     expect(ui.controlPanelLayout.map(l => l.nodeId).sort()).toEqual(['a', 'b', 'other-flow-node'])
   })
@@ -27,15 +28,15 @@ describe('ui store — control panel layout', () => {
     const ui = useControlPanelStore()
     // A tile from another flow sitting at the origin must not push new tiles away.
     ui.updateControlLayout('elsewhere', { x: 0, y: 0, w: 4, h: 4 })
-    const added = ui.ensureControlLayouts([{ key: 'k', nodeType: 'knob' }], 12)
+    const added = ui.ensureControlLayouts([tileItem('k', 'knob')], 12)
     expect(added).toBe(true)
     expect(ui.controlPanelLayout.find(l => l.nodeId === 'k')).toMatchObject({ x: 0, y: 0, w: 3, h: 3 })
-    expect(ui.ensureControlLayouts([{ key: 'k', nodeType: 'knob' }], 12)).toBe(false)
+    expect(ui.ensureControlLayouts([tileItem('k', 'knob')], 12)).toBe(false)
   })
 
   it('placeControlTile: a move onto a neighbour settles in the nearest free cell', () => {
     const ui = useControlPanelStore()
-    ui.autoLayoutAll([{ id: 'a', nodeType: 'knob' }, { id: 'b', nodeType: 'knob' }], 12)
+    ui.autoLayoutAll([tileItem('a', 'knob'), tileItem('b', 'knob')], 12)
     const scope = new Set(['a', 'b'])
     const a = ui.controlPanelLayout.find(l => l.nodeId === 'a')!
     const placed = ui.placeControlTile('b', { x: a.x, y: a.y, w: 3, h: 3 }, 12, scope, 'move')!

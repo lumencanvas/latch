@@ -1,42 +1,45 @@
 /**
- * Example flows on the canvas: the starter cards on an empty canvas, placing an example under the
- * pointer (an outline follows it; a click drops it, Esc / right-click / a click outside cancels),
- * opening one as a new flow, and the full Starter Flow. Out of EditorView (refactor 3.4).
+ * Example flows on the canvas: starting an empty one from one, placing one under the pointer (an
+ * outline follows it; a click drops it, Esc / right-click / a click outside cancels), opening one as
+ * a new flow, and the full Starter Flow.
  */
-import { ref, computed, watch } from 'vue'
+import { ref, computed, onScopeDispose, watch } from 'vue'
 import type { useVueFlow } from '@vue-flow/core'
 import { useFlowsStore } from '@/stores/flows'
 import { useUIStore } from '@/stores/ui'
 import { useNodesStore } from '@/stores/nodes'
 import { useFlowHistory } from '@/composables/useFlowHistory'
-import { flowSnippets, STARTER_FLOW_IDS, REQUIREMENT_LABELS } from '@/data/flow-snippets'
+import { flowSnippets } from '@/data/flow-snippets'
 import { snippetToInsertableNodes, snippetOffsetToCenter } from '@/utils/snippets'
 import { nodeTypeColor } from '@/utils/nodeColor'
 import { stepCheck, trackSnippetSteps } from '@/utils/snippetSteps'
 
-/** A placed node's size, as snippetOffsetToCenter assumes it. */
-const PLACE_NODE = { width: 200, height: 120 } // matches snippetOffsetToCenter's node size
+/** A placed node's size, as snippetOffsetToCenter takes it. */
+const PLACE_NODE = { width: 200, height: 120 }
+
+/** An example's shape on the screen, in pixels from the pointer. */
+export interface SnippetOutline {
+  rects: { x: number; y: number; w: number; h: number; color: string }[]
+  lines: { x1: number; y1: number; x2: number; y2: number }[]
+}
 
 type VueFlowApi = ReturnType<typeof useVueFlow>
 
-/** `showWhole` brings the whole open flow into view. */
-export function useSnippetPlacement(vueFlow: Pick<VueFlowApi, 'project' | 'viewport'>, showWhole: () => void) {
+function swallow(e: Event) {
+  e.preventDefault()
+  e.stopPropagation()
+}
+
+/** `showWhole` brings the whole open flow into view; `shown`: the canvas is on screen. */
+export function useSnippetPlacement(
+  vueFlow: Pick<VueFlowApi, 'project' | 'viewport'>,
+  { showWhole, shown }: { showWhole: () => void; shown: () => boolean },
+) {
   const flowsStore = useFlowsStore()
   const uiStore = useUIStore()
   const nodesStore = useNodesStore()
   const { startBatch, endBatch } = useFlowHistory()
   const { project } = vueFlow
-
-  // A handful of beginner-friendly starter flows offered on the empty canvas so a
-  // blank document is an actionable starting point, not a dead end. Curated by id
-  // (STARTER_FLOW_IDS, pinned by tests/unit/data/starter-flows.test.ts) with a
-  // fallback to the first few snippets if any id is renamed.
-  const starterTemplates = computed(() => {
-    const picked = STARTER_FLOW_IDS
-      .map(id => flowSnippets.find(s => s.id === id))
-      .filter((s): s is (typeof flowSnippets)[number] => s !== undefined)
-    return picked.length > 0 ? picked : flowSnippets.slice(0, 6)
-  })
 
   // Show an example's steps; steps with a check get what they compare against.
   function showSteps(snippet: (typeof flowSnippets)[number], inserted: { idMap: Record<string, string>; edgeIds: string[] }) {
@@ -50,32 +53,23 @@ export function useSnippetPlacement(vueFlow: Pick<VueFlowApi, 'project' | 'viewp
     uiStore.showSnippetSteps(flowsStore.activeFlowId, snippet, tracking)
   }
 
-  // Colour a preview node by its category, for the starter-template thumbnails.
-  const templateNodeColor = (nodeType: string) =>
-    nodeTypeColor(nodeType, (t) => nodesStore.getDefinition(t)?.category)
+  /** Put an example in the open flow, centred on a point of the canvas, as one undoable step. */
+  function insert(snippet: (typeof flowSnippets)[number], center: { x: number; y: number }): string[] {
+    const nodes = snippetToInsertableNodes(snippet, (type) => nodesStore.getDefinition(type))
+    const before = startBatch()
+    const inserted = flowsStore.insertSubgraph(nodes, snippet.edges, snippetOffsetToCenter(snippet, center, PLACE_NODE))
+    if (inserted.nodeIds.length === 0) return []
+    endBatch(before, `Insert ${snippet.name}`)
+    showSteps(snippet, inserted)
+    return inserted.nodeIds
+  }
 
-  // Card hint for what a starter needs (camera / mic / hardware / network / model).
-  const starterRequirements = (template: (typeof flowSnippets)[number]) =>
-    (template.requires ?? []).map(r => REQUIREMENT_LABELS[r]).join(' · ')
-
-  // Insert a starter flow onto the empty canvas — reuses the same subgraph-insertion
-  // path as the node explorer's snippet insertion, centred on the current viewport,
-  // as ONE undoable step, then frames the result.
-  function insertStarterTemplate(snippetId: string) {
+  /** Start an empty flow from an example: put in the middle, and shown whole. */
+  function startFrom(snippetId: string) {
     const snippet = flowSnippets.find(s => s.id === snippetId)
     if (!snippet || !flowsStore.activeFlow) return
-    const nodes = snippetToInsertableNodes(snippet, (type) => nodesStore.getDefinition(type))
-    const pane = document.querySelector('.vue-flow__pane') as HTMLElement | null
-    const rect = pane?.getBoundingClientRect()
-    const center = project(rect ? { x: rect.width / 2, y: rect.height / 2 } : { x: 400, y: 300 })
-    const before = startBatch()
-    const inserted = flowsStore.insertSubgraph(nodes, snippet.edges, snippetOffsetToCenter(snippet, center))
-    const { nodeIds } = inserted
-    if (nodeIds.length === 0) return
-    endBatch(before, `Insert ${snippet.name}`)
-    uiStore.selectNodes(nodeIds)
-    showSteps(snippet, inserted)
-    showWhole()
+    const rect = document.querySelector('.vue-flow__pane')?.getBoundingClientRect()
+    if (insert(snippet, project(rect ? { x: rect.width / 2, y: rect.height / 2 } : { x: 400, y: 300 })).length) showWhole()
   }
 
   // ── Example flows: place under the cursor, or open as a new flow ─────────────
@@ -88,7 +82,7 @@ export function useSnippetPlacement(vueFlow: Pick<VueFlowApi, 'project' | 'viewp
   const placePointer = ref<{ x: number; y: number } | null>(null)
 
   /** The outline, in screen pixels relative to the pointer (scaled by the canvas zoom). */
-  const placementGhost = computed(() => {
+  const placementGhost = computed((): SnippetOutline | null => {
     const snip = placingSnippet.value
     if (!snip || snip.nodes.length === 0) return null
     const zoom = vueFlow.viewport.value.zoom || 1
@@ -98,13 +92,13 @@ export function useSnippetPlacement(vueFlow: Pick<VueFlowApi, 'project' | 'viewp
     const midY = (Math.min(...ys) + Math.max(...ys) + PLACE_NODE.height) / 2
     const w = 180 * zoom
     const h = 70 * zoom
-    const rects = new Map(snip.nodes.map((n) => [n.id, { x: (n.position.x - midX) * zoom, y: (n.position.y - midY) * zoom, w, h, type: n.type }]))
+    const rects = new Map(snip.nodes.map((n) => [n.id, { x: (n.position.x - midX) * zoom, y: (n.position.y - midY) * zoom, w, h, color: nodeTypeColor(n.type, (t) => nodesStore.getDefinition(t)?.category) }]))
     const lines = snip.edges.map((e) => {
       const a = rects.get(e.source)
       const b = rects.get(e.target)
       return a && b ? { x1: a.x + a.w, y1: a.y + a.h / 2, x2: b.x, y2: b.y + b.h / 2 } : null
     }).filter((l): l is { x1: number; y1: number; x2: number; y2: number } => !!l)
-    return { rects: [...rects.values()], lines, name: snip.name }
+    return { rects: [...rects.values()], lines }
   })
 
   function overCanvas(clientX: number, clientY: number): boolean {
@@ -121,58 +115,60 @@ export function useSnippetPlacement(vueFlow: Pick<VueFlowApi, 'project' | 'viewp
     const canvas = document.querySelector('.flow-canvas')
     if (!canvas) return
     const { left, top } = canvas.getBoundingClientRect()
-    const center = project({ x: clientX - left, y: clientY - top })
-    const nodes = snippetToInsertableNodes(snippet, (type) => nodesStore.getDefinition(type))
-    const before = startBatch()
-    const inserted = flowsStore.insertSubgraph(nodes, snippet.edges, snippetOffsetToCenter(snippet, center, PLACE_NODE))
-    const { nodeIds } = inserted
-    if (nodeIds.length === 0) return
-    endBatch(before, `Insert ${snippet.name}`)
-    uiStore.selectNodes(nodeIds)
-    showSteps(snippet, inserted)
+    // Selected, as a paste is: it can be moved as one.
+    uiStore.selectNodes(insert(snippet, project({ x: clientX - left, y: clientY - top })))
   }
 
-  function onPlaceMove(e: PointerEvent) { placePointer.value = { x: e.clientX, y: e.clientY } }
+  /** The listeners of the placement under way. */
+  let placing: AbortController | null = null
+
   function onPlaceDown(e: PointerEvent) {
-    e.preventDefault()
-    e.stopPropagation()
+    swallow(e)
+    // Nor is what the browser makes of this press for the canvas: a click there clears the selection.
+    const press = new AbortController()
+    const { signal } = press
+    window.addEventListener('click', (click) => { swallow(click); press.abort() }, { capture: true, signal })
+    window.addEventListener('contextmenu', swallow, { capture: true, signal })
+    for (const next of ['pointerdown', 'keydown']) window.addEventListener(next, () => press.abort(), { capture: true, signal })
+
     if (e.button === 0 && overCanvas(e.clientX, e.clientY)) placeSnippetAt(e.clientX, e.clientY)
     else uiStore.cancelSnippetPlacement()
   }
-  function onPlaceKey(e: KeyboardEvent) {
-    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); uiStore.cancelSnippetPlacement() }
-  }
-  function onPlaceContext(e: MouseEvent) { e.preventDefault() }
-  // A click that started the placement (or the pointerup of the placing click) must not reach the canvas.
-  function swallowClick(e: MouseEvent) { e.preventDefault(); e.stopPropagation() }
 
-  function stopPlacementListeners() {
-    window.removeEventListener('pointermove', onPlaceMove, true)
-    window.removeEventListener('pointerdown', onPlaceDown, true)
-    window.removeEventListener('keydown', onPlaceKey, true)
-    window.removeEventListener('contextmenu', onPlaceContext, true)
-    window.removeEventListener('click', swallowClick, true)
+  function stopPlacing() {
+    placing?.abort()
+    placing = null
+    placePointer.value = null
     document.body.classList.remove('latch-placing-snippet')
   }
 
-  watch(placingSnippet, (snip) => {
-    stopPlacementListeners()
-    if (!snip) { placePointer.value = null; return }
-    window.addEventListener('pointermove', onPlaceMove, true)
-    window.addEventListener('pointerdown', onPlaceDown, true)
-    window.addEventListener('keydown', onPlaceKey, true)
-    window.addEventListener('contextmenu', onPlaceContext, true)
-    // Arm the click swallow after the current (button) click has finished dispatching.
-    setTimeout(() => { if (placingSnippet.value) window.addEventListener('click', swallowClick, true) }, 0)
+  watch(() => (shown() ? placingSnippet.value : null), (snip) => {
+    stopPlacing()
+    if (!snip) return
+    placing = new AbortController()
+    const on = { capture: true, signal: placing.signal }
+    window.addEventListener('pointermove', (e) => { placePointer.value = { x: e.clientX, y: e.clientY } }, on)
+    window.addEventListener('pointerdown', onPlaceDown, on)
+    window.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return
+      swallow(e)
+      uiStore.cancelSnippetPlacement()
+    }, on)
     document.body.classList.add('latch-placing-snippet')
   })
 
-  // Open as a new flow: a fresh tab named after the example, framed once Vue Flow has measured it.
+  onScopeDispose(() => {
+    stopPlacing()
+    uiStore.cancelSnippetPlacement()
+  })
+
+  // Open as a new flow: a fresh tab named after the example.
   watch(
-    () => uiStore.openSnippetRequest?.nonce,
-    () => {
-      const id = uiStore.openSnippetRequest?.id
-      const snippet = id ? flowSnippets.find((s) => s.id === id) : undefined
+    () => (shown() ? uiStore.openingSnippetId : null),
+    (id) => {
+      if (!id) return
+      uiStore.openingSnippetId = null
+      const snippet = flowSnippets.find((s) => s.id === id)
       if (!snippet) return
       flowsStore.createFlow(snippet.name)
       const nodes = snippetToInsertableNodes(snippet, (type) => nodesStore.getDefinition(type))
@@ -196,8 +192,5 @@ export function useSnippetPlacement(vueFlow: Pick<VueFlowApi, 'project' | 'viewp
     }
   }
 
-  return {
-    starterTemplates, templateNodeColor, starterRequirements, insertStarterTemplate,
-    placingSnippet, placePointer, placementGhost, stopPlacementListeners, openStarterFlow,
-  }
+  return { startFrom, placingSnippet, placePointer, placementGhost, openStarterFlow }
 }

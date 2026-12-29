@@ -5,7 +5,7 @@ vi.mock('@/services/ai/AIInference', () => ({ aiInference: { audioToMidi: h.a2m 
 vi.mock('@/services/assets/AssetStorage', () => ({ assetStorageManager: { getAssetUrl: async () => 'blob:rec', uploadAsset: h.upload } }))
 vi.mock('@/services/capture/recorder', () => ({ fileNameFor: (t: string, ext: string) => `${t}.${ext}`, saveFile: h.save }))
 
-import spec, { audioToMidiStates } from './node'
+import spec, { audioToMidiStates } from '@latch/engine-ts/nodes/audio/audio-to-midi'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
 
 const settle = async () => {

@@ -5,9 +5,10 @@
  * tile, and later output windows and the recorder. It lives here, not in a component, so it
  * survives the preview unmounting (scrolled off the canvas) and Stop (it keeps the last frame),
  * and is freed only when its node is deleted.
+ *
+ * What fills it is in `frames.ts`: a page that only shows outputs needs no renderer.
  */
-import type * as THREE from 'three'
-import { getThreeShaderRenderer } from '@/services/visual/ThreeShaderRenderer'
+import { defineLifecycle } from '@/engine/nodeState'
 
 export interface OutputSurface {
   readonly id: string
@@ -58,17 +59,14 @@ function notify(surface: OutputSurface): void {
   }
 }
 
-/**
- * Fill the surface from this frame's texture; `null` marks it as having no input. Called by the
- * output's executor once per engine frame.
- */
-export function updateOutputSurface(id: string, texture: THREE.Texture | null): void {
+/** Fill the surface with a frame (`draw` says whether it did); `null` marks it as having no input. */
+export function fillOutputSurface(id: string, draw: ((canvas: HTMLCanvasElement) => boolean) | null): void {
   const surface = getOutputSurface(id)
-  if (!texture) {
+  if (!draw) {
     if (!surface.hasFrame) return
     surface.hasFrame = false
   } else {
-    if (!getThreeShaderRenderer().blitToCanvas(texture, surface.canvas)) return
+    if (!draw(surface.canvas)) return
     surface.hasFrame = true
     latestId = id
   }
@@ -92,7 +90,7 @@ export function subscribeOutputSurface(id: string, fn: Listener): () => void {
 
 /**
  * Draw a surface into a display canvas, scaled to fill it, or a "No Input" card when it has no
- * frame. A cheap 2D copy: the GPU work happened once, in `updateOutputSurface`.
+ * frame. A cheap 2D copy: the GPU work happened once, in `updateOutputSurface` (frames.ts).
  */
 export function drawOutputSurface(id: string, target: HTMLCanvasElement, placeholderScale = 1): void {
   const ctx = target.getContext('2d')
@@ -132,3 +130,5 @@ export function gcOutputSurfaces(validNodeIds: Set<string>): void {
     if (!validNodeIds.has(id)) disposeOutputSurface(id)
   }
 }
+
+defineLifecycle({ label: 'output-surface', gc: gcOutputSurfaces })

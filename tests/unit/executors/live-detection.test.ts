@@ -50,11 +50,9 @@ vi.mock('@/services/ai/AIInference', () => ({
 }))
 
 import { modelNeeds } from '@/services/ai/modelNeeds'
-import {
-  objectDetectionYoloExecutor,
-  objectDetectionLiveExecutor,
-  depthEstimationExecutor,
-} from '@/engine/executors/ai'
+import { objectDetectionYoloExecutor } from '@latch/engine-ts/nodes/ai/object-detection-yolo'
+import { objectDetectionLiveExecutor } from '@latch/engine-ts/nodes/ai/object-detection-live'
+import { depthEstimationExecutor } from '@latch/engine-ts/nodes/ai/depth-estimation'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
 
 function ctx(nodeId: string, controls: Record<string, unknown>, frameCount: number): ExecutionContext {

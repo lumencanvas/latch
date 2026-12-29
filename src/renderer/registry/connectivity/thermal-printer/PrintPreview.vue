@@ -1,21 +1,18 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { type NodeProps } from '@vue-flow/core'
+import { nodeTitle } from '@/components/nodes/nodeFace'
+import NodeTitle from '@/components/nodes/NodeTitle.vue'
 import NodePorts from '@/components/nodes/NodePorts.vue'
 import { Printer, Play } from '@lucide/vue'
+import { useRunningFrames } from '@/composables/useRunningFrames'
 import { useRuntimeStore } from '@/stores/runtime'
-import { useNodesStore } from '@/stores/nodes'
 import { monochrome, type DitherMode } from '@/services/ble/escpos/escpos'
-import { requestPrint } from './printerState'
+import { runNodeAction } from '@/engine/nodeActions'
 import PairDeviceButton from '../PairDeviceButton.vue'
 
 const props = defineProps<NodeProps>()
 const runtimeStore = useRuntimeStore()
-const nodesStore = useNodesStore()
-
-const def = computed(() => nodesStore.getDefinition('thermal-printer'))
-const inputs = computed(() => def.value?.inputs ?? [])
-const outputs = computed(() => def.value?.outputs ?? [])
 
 const metrics = () => runtimeStore.nodeMetrics.get(props.id)?.outputValues
 const status = computed(() => (metrics()?.status as string) ?? 'idle')
@@ -30,7 +27,6 @@ const bound = computed(() => !!(props.data as Record<string, unknown> | undefine
 
 const canvas = ref<HTMLCanvasElement | null>(null)
 let cctx: CanvasRenderingContext2D | null = null
-let raf: number | null = null
 let lastAt = 0
 // Dither is O(pixels); only recompute when the source ref or dither settings actually change.
 let cacheSrc: ImageData | null = null
@@ -76,15 +72,10 @@ function draw(force = false) {
   cctx.putImageData(out, 0, 0)
 }
 
-function loop() { draw(); raf = requestAnimationFrame(loop) }
-function start() { if (raf === null) loop() }
-function stop() { if (raf !== null) { cancelAnimationFrame(raf); raf = null } }
+function print() { void runNodeAction('thermal-printer', 'print', props.id) }
 
-function print() { requestPrint(props.id) }
-
-onMounted(() => { cctx = canvas.value?.getContext('2d') ?? null; draw(true); if (runtimeStore.isRunning) start() })
-onUnmounted(stop)
-watch(() => runtimeStore.isRunning, (r) => { if (r) start(); else { stop(); draw(true) } })
+onMounted(() => { cctx = canvas.value?.getContext('2d') ?? null })
+useRunningFrames(draw, { idle: () => draw(true), stopped: () => draw(true) })
 </script>
 
 <template>
@@ -93,8 +84,8 @@ watch(() => runtimeStore.isRunning, (r) => { if (r) start(); else { stop(); draw
     :class="{ selected: props.selected }"
   >
     <NodePorts
-      :inputs="inputs"
-      :outputs="outputs"
+      :node-id="props.id"
+      node-type="thermal-printer"
       :selected="props.selected"
     />
 
@@ -104,7 +95,10 @@ watch(() => runtimeStore.isRunning, (r) => { if (r) start(); else { stop(); draw
           :size="14"
           class="head-icon"
         />
-        <span class="node-title">THERMAL PRINTER</span>
+        <NodeTitle
+          :node-id="props.id"
+          :label="nodeTitle(props.data, 'thermal-printer')"
+        />
         <span
           class="node-status"
           :data-status="status"
@@ -167,6 +161,7 @@ watch(() => runtimeStore.isRunning, (r) => { if (r) start(); else { stop(); draw
 .printer-node:hover .node-body { box-shadow: 4px 4px 0 0 var(--color-neutral-600); }
 
 .node-header {
+  --node-title-size: var(--font-size-xs);
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -175,9 +170,7 @@ watch(() => runtimeStore.isRunning, (r) => { if (r) start(); else { stop(); draw
   border-bottom: 1px solid var(--color-neutral-700);
   color: var(--color-neutral-100);
 }
-.head-icon { color: var(--color-protocol-ble); }
-.node-title { font-size: var(--font-size-xs); font-weight: var(--font-weight-bold); letter-spacing: var(--letter-spacing-wider); }
-.node-status { margin-left: auto; font-size: var(--font-size-xs); color: var(--color-neutral-300); text-transform: uppercase; }
+.head-icon { color: var(--color-protocol-ble); }.node-status { margin-left: auto; font-size: var(--font-size-xs); color: var(--color-neutral-300); text-transform: uppercase; }
 .node-status[data-status='connected'] { color: var(--color-success); }
 .node-status[data-status='error'] { color: var(--color-error); }
 .node-status[data-status='awaiting-pairing'],

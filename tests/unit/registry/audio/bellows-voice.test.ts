@@ -11,20 +11,17 @@ import {
   __gcSingersForTest,
   __disposeAllSingersForTest,
   type SingerConfig,
-} from '@/registry/audio/bellows-singer/singerManager'
+} from '@latch/engine-ts/nodes/audio/bellows-singer/singerManager'
 import { __resetBellowsForTest, __setKernelForTest } from '@/registry/audio/bellows-instrument/bellowsManager'
-import {
-  parseMelody,
-  resolveSingerConfig,
-  writeVoiceOutputs,
-} from '@/registry/audio/bellows-singer/voiceNodeShared'
+import { resolveSingerConfig, writeVoiceOutputs } from '@latch/engine-ts/nodes/audio/bellows-singer/voiceConfig'
+import { parseMelody } from '@latch/engine-ts/nodes/audio/bellows-singer/melody'
 import {
   VOICE_PRESET_OPTIONS,
   ACCENTS,
   SHAPE_OPTIONS,
 } from '@/registry/audio/bellows-singer/voiceData'
-import singerNode from '@/registry/audio/bellows-singer/node'
-import speakNode from '@/registry/audio/bellows-speak/node'
+import singerNode from '@latch/engine-ts/nodes/audio/bellows-singer'
+import speakNode from '@latch/engine-ts/nodes/audio/bellows-speak'
 import { resetNodeState } from '../../../helpers/testNode'
 
 // The CMU dictionary entry (lazy chunk): a tiny stand-in that records it was built.

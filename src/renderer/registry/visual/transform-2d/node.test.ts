@@ -39,7 +39,7 @@ vi.mock('@/services/visual/ThreeShaderRenderer', async (orig) => {
   }
 })
 
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/visual/transform-2d'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
 
 const u = () => h.shader!.uniforms

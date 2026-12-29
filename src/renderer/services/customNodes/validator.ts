@@ -1,6 +1,7 @@
-import type {
-  NodeDefinition, PortDefinition, ControlDefinition, NodeCategory, DataType, Platform,
-  UISchema, UIRow, UIWidget, WidgetType, Surface, WhenSchema,
+import {
+  categoryMeta, dataTypeMeta,
+  type NodeDefinition, type PortDefinition, type ControlDefinition, type DataType, type Platform,
+  type UISchema, type UIRow, type UIWidget, type WidgetType, type Surface, type WhenSchema, type NodePerformance,
 } from '@/stores/nodes'
 import type { NodeConnectionRequirement } from '@/services/connections/types'
 import { NODE_REQUIREMENT_IDS, type NodeRequirement } from '@/utils/platform'
@@ -10,18 +11,12 @@ import type { ModelRequirement } from '@/services/ai/defineModel'
 // A requirement only drives the node's "unavailable here" badge; it grants nothing.
 const VALID_REQUIREMENTS: readonly NodeRequirement[] = NODE_REQUIREMENT_IDS
 
-const VALID_CATEGORIES: NodeCategory[] = [
-  'debug', 'inputs', 'outputs', 'math', 'logic', 'audio', 'video',
-  'visual', 'shaders', 'data', 'ai', 'code', '3d', 'connectivity', 'subflows', 'custom'
-]
-
-const VALID_DATA_TYPES: DataType[] = [
-  'trigger', 'number', 'string', 'boolean', 'audio', 'video', 'texture', 'data', 'array', 'any'
-]
-
 const VALID_PLATFORMS: Platform[] = ['web', 'electron']
 
-const VALID_CONTROL_TYPES = ['number', 'text', 'toggle', 'slider', 'select', 'code', 'color']
+/** The controls NodeControls.vue draws for any node (the rest are for one built-in each). */
+const VALID_CONTROL_TYPES = [
+  'number', 'text', 'toggle', 'slider', 'select', 'code', 'color', 'gradient', 'curve', 'asset-picker', 'connection',
+]
 
 export class ValidationError extends Error {
   constructor(
@@ -62,9 +57,9 @@ function validatePort(port: unknown, index: number, portType: 'input' | 'output'
   const label = validateString(p.label, `${portType}s[${index}].label`)
   const type = validateString(p.type, `${portType}s[${index}].type`) as DataType
 
-  if (!VALID_DATA_TYPES.includes(type)) {
+  if (!Object.hasOwn(dataTypeMeta, type)) {
     throw new ValidationError(
-      `${portType}s[${index}].type must be one of: ${VALID_DATA_TYPES.join(', ')}`,
+      `${portType}s[${index}].type must be one of: ${Object.keys(dataTypeMeta).join(', ')}`,
       `${portType}s[${index}].type`,
       type
     )
@@ -83,6 +78,12 @@ function validatePort(port: unknown, index: number, portType: 'input' | 'output'
   }
   if (p.default !== undefined) {
     result.default = p.default
+  }
+  if (p.when !== undefined) {
+    result.when = validateWhenClause(p.when, `${portType}s[${index}].when`)
+  }
+  if (p.feedback !== undefined) {
+    result.feedback = Boolean(p.feedback)
   }
 
   return result
@@ -126,6 +127,9 @@ function validateControl(control: unknown, index: number): ControlDefinition {
       throw new ValidationError(`controls[${index}].props must be an object`, `controls[${index}].props`, c.props)
     }
     result.props = c.props as Record<string, unknown>
+  }
+  if (c.when !== undefined) {
+    result.when = validateWhenClause(c.when, `controls[${index}].when`)
   }
 
   return result
@@ -239,6 +243,14 @@ function validateWidget(wid: unknown, field: string, controlIds: Set<string>, ou
   return out
 }
 
+function validateSurfaces(value: unknown, field: string): Surface[] {
+  return validateArray<unknown>(value, field).map((x, i): Surface => {
+    const v = validateString(x, `${field}[${i}]`)
+    if (v !== 'node' && v !== 'panel') throw new ValidationError(`${field}[${i}] must be 'node' or 'panel'`, `${field}[${i}]`, v)
+    return v
+  })
+}
+
 /**
  * Validate + sanitize a custom node's declarative `ui` schema. Widget types are restricted to the
  * Tier-A closed set, every `bind` must resolve to a declared control (or output for readouts), and
@@ -257,6 +269,8 @@ export function validateUISchema(ui: unknown, controlIds: Set<string>, outputIds
     }
     const r = row as Record<string, unknown>
     const outRow: UIRow = { widgets: [] }
+    if (r.surfaces !== undefined) outRow.surfaces = validateSurfaces(r.surfaces, `ui.rows[${ri}].surfaces`)
+    if (r.inline !== undefined) outRow.inline = Boolean(r.inline)
     if (r.label !== undefined) outRow.label = validateString(r.label, `ui.rows[${ri}].label`)
     if (r.when !== undefined) outRow.when = validateWhenClause(r.when, `ui.rows[${ri}].when`)
     const widgetsRaw = validateArray<unknown>(r.widgets, `ui.rows[${ri}].widgets`)
@@ -264,17 +278,46 @@ export function validateUISchema(ui: unknown, controlIds: Set<string>, outputIds
     return outRow
   })
   const result: UISchema = { rows }
-  if (u.surfaces !== undefined) {
-    const s = validateArray<unknown>(u.surfaces, 'ui.surfaces')
-    result.surfaces = s.map((x, i): Surface => {
-      const v = validateString(x, `ui.surfaces[${i}]`)
-      if (v !== 'node' && v !== 'panel') {
-        throw new ValidationError(`ui.surfaces[${i}] must be 'node' or 'panel'`, `ui.surfaces[${i}]`, v)
-      }
-      return v
-    })
-  }
+  if (u.surfaces !== undefined) result.surfaces = validateSurfaces(u.surfaces, 'ui.surfaces')
   return result
+}
+
+/** A section of the node library, a drop-in one (`registry/<cat>/category.ts`) included. */
+function validateCategory(value: unknown, field: string): string {
+  const category = validateString(value, field)
+  if (!Object.hasOwn(categoryMeta, category)) {
+    throw new ValidationError(`${field} must be one of: ${Object.keys(categoryMeta).join(', ')}`, field, category)
+  }
+  return category
+}
+
+/** Its Control Panel tile. Like `ui`, it names controls the node has and never carries code. */
+function validatePerformance(value: unknown, controlIds: Set<string>, outputIds: Set<string>): NodePerformance {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new ValidationError('performance must be an object', 'performance', value)
+  }
+  const p = value as Record<string, unknown>
+  const number = (v: unknown, field: string): number => {
+    if (typeof v !== 'number' || !Number.isFinite(v)) throw new ValidationError(`${field} must be a number`, field, v)
+    return v
+  }
+  const controls = (v: unknown, field: string) => validateArray<unknown>(v, field).map((c, i) => {
+    const id = validateString(c, `${field}[${i}]`)
+    if (!controlIds.has(id)) throw new ValidationError(`${field}[${i}] '${id}' is not one of its controls`, field, id)
+    return id
+  })
+  const out: NodePerformance = {}
+  if (p.ui !== undefined) out.ui = validateUISchema(p.ui, controlIds, outputIds)
+  if (p.size !== undefined) {
+    const size = (p.size ?? {}) as Record<string, unknown>
+    out.size = { w: number(size.w, 'performance.size.w'), h: number(size.h, 'performance.size.h') }
+  }
+  if (p.priority !== undefined) out.priority = number(p.priority, 'performance.priority')
+  if (p.accent !== undefined) out.accent = validateString(p.accent, 'performance.accent')
+  if (p.sets !== undefined) out.sets = controls(p.sets, 'performance.sets')
+  if (p.shows !== undefined) out.shows = controls(p.shows, 'performance.shows')
+  for (const flag of ['ownRow', 'output', 'drawnHere'] as const) if (p[flag] !== undefined) out[flag] = Boolean(p[flag])
+  return out
 }
 
 export function validateDefinition(definition: unknown): NodeDefinition {
@@ -292,14 +335,7 @@ export function validateDefinition(definition: unknown): NodeDefinition {
   const icon = validateString(def.icon, 'icon')
 
   // Validate category
-  const category = validateString(def.category, 'category') as NodeCategory
-  if (!VALID_CATEGORIES.includes(category)) {
-    throw new ValidationError(
-      `category must be one of: ${VALID_CATEGORIES.join(', ')}`,
-      'category',
-      category
-    )
-  }
+  const category = validateCategory(def.category, 'category')
 
   // Validate platforms
   const platformsRaw = validateArray<unknown>(def.platforms, 'platforms')
@@ -370,6 +406,12 @@ export function validateDefinition(definition: unknown): NodeDefinition {
   if (def.tags !== undefined) {
     const tagsRaw = validateArray<unknown>(def.tags, 'tags')
     result.tags = tagsRaw.map((t, i) => validateString(t, `tags[${i}]`))
+  }
+  if (def.alsoIn !== undefined) {
+    result.alsoIn = validateArray<unknown>(def.alsoIn, 'alsoIn').map((c, i) => validateCategory(c, `alsoIn[${i}]`))
+  }
+  if (def.performance !== undefined) {
+    result.performance = validatePerformance(def.performance, controlIds, outputIds)
   }
 
   // Declarative `ui` (Phase 3 bullet 2) — sanitized to Tier-A widgets with resolvable binds.

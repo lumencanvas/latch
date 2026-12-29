@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { loopNotesToFit, improviseMelody, parseMelody, IMPROV_SCALES } from '@/registry/audio/bellows-singer/voiceNodeShared'
+import { loopNotesToFit, improviseMelody, parseMelody } from '@latch/engine-ts/nodes/audio/bellows-singer/melody'
+import { IMPROV_SCALES } from '@/registry/audio/bellows-singer/voiceNodeShared'
 
 const notes = parseMelody('C4 E4 - G4', 1, 120)
 

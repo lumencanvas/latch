@@ -38,6 +38,14 @@ export const EXTRA_NOTICES: readonly ExtraNotice[] = [
     file: 'scripts/licenses/Apache-2.0.txt', // OpenCV 4.5+ is Apache-2.0 with the standard text
   },
   {
+    // three's package has it, and no licence file for it.
+    name: "Draco (glTF's decoder, from three.js)",
+    version: '',
+    license: 'Apache-2.0',
+    homepage: 'https://github.com/google/draco',
+    file: 'scripts/licenses/Apache-2.0.txt',
+  },
+  {
     name: 'bellows-voice (notices for CHIMERA and the CMU Pronouncing Dictionary)',
     version: '',
     license: 'MIT, BSD-2-Clause',
@@ -45,13 +53,20 @@ export const EXTRA_NOTICES: readonly ExtraNotice[] = [
     file: 'public/THIRD_PARTY_NOTICES.md',
   },
   {
-    // Fetched at runtime by the FFmpeg nodes, not bundled (node parity plan 4.8; the maintainer chose
-    // the standard GPL build). Listed so the app says what it downloads and under which licence.
-    name: 'FFmpeg (ffmpeg.wasm core, downloaded on first use)',
+    // The desktop app comes with it and a browser fetches it on first use (the maintainer chose the
+    // standard GPL build). Listed for both, so the app says what it runs and under which licence.
+    name: 'FFmpeg (ffmpeg.wasm core)',
     version: '0.12.10',
     license: 'GPL-2.0-or-later',
     homepage: 'https://github.com/ffmpegwasm/ffmpeg.wasm',
     file: 'scripts/licenses/ffmpeg-core-notice.txt',
+  },
+  {
+    name: 'EmulatorJS and its emulator cores', // as FFmpeg's
+    version: '4.2.3',
+    license: 'GPL-3.0; each core under its own',
+    homepage: 'https://github.com/EmulatorJS/EmulatorJS',
+    file: 'scripts/licenses/emulatorjs-notice.txt',
   },
 ]
 

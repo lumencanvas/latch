@@ -1,6 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { cvBlurExecutor } from '@/engine/executors/opencv'
 
 const definition: NodeDefinition = {
   id: 'cv-blur',
@@ -45,4 +44,4 @@ const definition: NodeDefinition = {
   },
 }
 
-export default defineNode({ definition, executor: cvBlurExecutor })
+export default defineNode({ definition })

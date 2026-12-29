@@ -8,7 +8,7 @@ import {
   tapTempoExecutor,
   signalState,
   tapState,
-} from '@/engine/executors/signal'
+} from '@latch/engine-ts/executors/signal'
 
 /** Reset both signal state stores between cases (replaces disposeAllSignalState). */
 const disposeAllSignalState = () => {

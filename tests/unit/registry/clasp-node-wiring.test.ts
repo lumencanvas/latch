@@ -5,7 +5,10 @@
  */
 import { describe, it, expect, vi } from 'vitest'
 
-vi.mock('@/engine/executors/clasp', () => {
+// The executors are stubs here: nothing this file runs is what the nodes do.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
+
+vi.mock('@latch/engine-ts/executors/clasp', () => {
   const tagged = (name: string) => () => new Map([['ran', name]])
   return {
     claspConnectionExecutor: tagged('connection'),
@@ -40,7 +43,7 @@ const nodes = [
 
 describe('CLASP nodes', () => {
   it.each(nodes)('clasp-%s runs its own executor', async (name) => {
-    const { default: spec } = await import(`@/registry/clasp/clasp-${name}/node.ts`)
+    const { default: spec } = await import(`../../../packages/engine-ts/src/nodes/clasp/clasp-${name}.ts`)
     expect(spec.definition.id).toBe(`clasp-${name}`)
     const first = await runNode(spec, { nodeId: name }) // loads the module
     const again = await runNode(spec, { nodeId: name }) // runs it directly

@@ -1,0 +1,188 @@
+{
+  "format": "latch-flow",
+  "formatVersion": 2,
+  "flow": {
+    "id": "main",
+    "name": "main",
+    "nodes": [
+      {
+        "id": "boxy",
+        "type": "avatar",
+        "version": 1,
+        "controls": {
+          "url": "/samples/avatar-demo.vrm"
+        }
+      },
+      {
+        "id": "lip",
+        "type": "lip-sync",
+        "version": 1,
+        "controls": {}
+      },
+      {
+        "id": "say",
+        "type": "textbox",
+        "version": 1,
+        "controls": {
+          "text": "Hello there, I am Boxy. Thought makes the mouth move!"
+        }
+      },
+      {
+        "id": "spoken",
+        "type": "constant",
+        "version": 1,
+        "controls": {
+          "value": 0
+        }
+      },
+      {
+        "id": "speaking",
+        "type": "constant",
+        "version": 1,
+        "controls": {
+          "value": 0
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e0",
+        "from": "boxy:object",
+        "to": "lip:object"
+      },
+      {
+        "id": "e1",
+        "from": "say:text",
+        "to": "lip:text"
+      },
+      {
+        "id": "e2",
+        "from": "spoken:value",
+        "to": "lip:spoken"
+      },
+      {
+        "id": "e3",
+        "from": "speaking:value",
+        "to": "lip:speaking"
+      }
+    ],
+    "description": "Boxy mouths a sentence it can't hear by its words, as a system voice reaches each one: the voice starts, moves on word by word, skips ahead, stops; a new text waits for the voice to start over; then half strength, and level mode with no sound."
+  },
+  "layout": {
+    "nodes": {}
+  },
+  "testScript": [
+    {
+      "frame": 8,
+      "set": [
+        "speaking",
+        "value",
+        1
+      ]
+    },
+    {
+      "frame": 20,
+      "set": [
+        "spoken",
+        "value",
+        6
+      ]
+    },
+    {
+      "frame": 30,
+      "set": [
+        "spoken",
+        "value",
+        13
+      ]
+    },
+    {
+      "frame": 38,
+      "set": [
+        "spoken",
+        "value",
+        23
+      ]
+    },
+    {
+      "frame": 46,
+      "set": [
+        "spoken",
+        "value",
+        36
+      ]
+    },
+    {
+      "frame": 56,
+      "set": [
+        "speaking",
+        "value",
+        0
+      ]
+    },
+    {
+      "frame": 62,
+      "set": [
+        "say",
+        "text",
+        "Make it so"
+      ]
+    },
+    {
+      "frame": 66,
+      "set": [
+        "spoken",
+        "value",
+        0
+      ]
+    },
+    {
+      "frame": 68,
+      "set": [
+        "speaking",
+        "value",
+        1
+      ]
+    },
+    {
+      "frame": 80,
+      "set": [
+        "spoken",
+        "value",
+        5
+      ]
+    },
+    {
+      "frame": 86,
+      "set": [
+        "lip",
+        "strength",
+        0.5
+      ]
+    },
+    {
+      "frame": 96,
+      "set": [
+        "spoken",
+        "value",
+        8
+      ]
+    },
+    {
+      "frame": 104,
+      "set": [
+        "speaking",
+        "value",
+        0
+      ]
+    },
+    {
+      "frame": 110,
+      "set": [
+        "lip",
+        "mode",
+        "level"
+      ]
+    }
+  ]
+}

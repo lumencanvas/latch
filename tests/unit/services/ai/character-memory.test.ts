@@ -62,6 +62,15 @@ describe('character memory', () => {
     closeMemory(h)
   })
 
+  it('brings back up to three notes for a message', async () => {
+    const h = openMemory(NAME, false)
+    for (const said of ['my garden has old roses', 'the garden shed needs paint', 'a fox visited our garden', 'garden snails ate every lettuce']) {
+      await keepExchange(h, said, '')
+    }
+    expect((await recallFor(h, 'garden', { inView: [] })).lines).toHaveLength(3)
+    closeMemory(h)
+  })
+
   it('drops the memory used longest ago past the cap', async () => {
     const h = openMemory(NAME, false)
     await keepExchange(h, 'the first thing we talked about was kites', 'Kites!', 2)

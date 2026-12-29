@@ -113,7 +113,7 @@ describe('starting it', () => {
 
   it('keeps only known settings of the right type, and saves them', () => {
     expect(cleanSettings({ flowId: 'f1', displayId: 'two', startAtLaunch: 'yes', extra: 1 })).toEqual({
-      flowId: 'f1', flowName: '', displayId: null, startAtLaunch: false, openAtLogin: false,
+      flowId: 'f1', flowName: '', displayId: null, startAtLaunch: false, openAtLogin: false, native: false,
     })
     call('kiosk:setSettings', { flowId: 'f1', flowName: 'Lobby', displayId: 2, startAtLaunch: true })
     expect(JSON.parse(readFileSync(join(dir, 'kiosk.json'), 'utf8'))).toMatchObject({ flowId: 'f1', displayId: 2, startAtLaunch: true })

@@ -1,16 +1,20 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import * as THREE from 'three'
-import alive, { loadPresence } from './avatar-presence/node'
-import lookAt from './look-at/node'
-import reach from './reach/node'
-import bodyPose from './avatar-pose/node'
+import alive, { loadPresence } from '@latch/engine-ts/nodes/characters/avatar-presence'
+import lookAt from '@latch/engine-ts/nodes/characters/look-at'
+import reach from '@latch/engine-ts/nodes/characters/reach'
+import bodyPose from '@latch/engine-ts/nodes/characters/avatar-pose'
 import { landmarks } from '../../../../tests/helpers/poseLandmarks'
-import { loadIk } from './ikLib'
+import { loadIk } from '@latch/engine-ts/shared/characters/ikLib'
 import { unregisterAvatar, type AvatarHandle } from '@/services/visual/avatars'
 import { collectedLifecycles } from '@/engine/nodeState'
 import { makeSkeletonAvatar } from '../../../../tests/helpers/avatarSkeleton'
 import { runNode, resetNodeState } from '../../../../tests/helpers/testNode'
 import type { NodeSpec } from '@/engine/defineNode'
+
+// Its runs are on avatars, which aren't native yet (the Avatar node): Look At's plain-object half
+// is checked by the vector grid and native/flows/look-at.latch.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
 
 /**
  * Character nodes chained on one avatar, as a flow wires them (Avatar → Alive → Look At → Reach),

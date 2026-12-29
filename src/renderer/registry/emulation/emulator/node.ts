@@ -4,7 +4,6 @@ import { CORE_LIST } from '@/services/emulation/coreMap'
 import { DEFAULT_EJS_DATA } from '@/services/emulation/emulatorjs'
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { emulatorExecutor } from '@/engine/executors/emulation'
 
 const definition: NodeDefinition = {
   id: 'emulator',
@@ -74,4 +73,4 @@ export function migrate(data: Record<string, unknown>, from: number): Record<str
   return data
 }
 
-export default defineNode({ definition, executor: emulatorExecutor, version: 2, migrate })
+export default defineNode({ definition, version: 2, migrate })

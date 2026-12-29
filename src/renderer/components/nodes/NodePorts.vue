@@ -1,103 +1,93 @@
 <script setup lang="ts">
 /**
- * Shared port columns for CUSTOM-component node views (muse-eeg, thermal-printer, neosensory-buzz,
- * ble-characteristic, …). Renders the SAME established port pattern BaseNode uses — a coloured handle
- * on the node edge + a hover/select-revealed pill of `glyph · label · type` — so custom nodes don't
- * drift from the standard look. Parent must be `position: relative`.
+ * A node's ports: a handle on its edge for each, and beside it the port's name and type, shown while
+ * it is hovered, the node is selected, or a wire is being made with it. Every node's, whether it has
+ * a face of its own or BaseNode's, so none falls behind. The parent must be `position: relative`.
  */
-import { ref } from 'vue'
-import { Handle, Position } from '@vue-flow/core'
-import { portTypeColor, portTypeGlyph, portHandleStyle, portLineClass, portSemanticLabel } from '@/utils/portMeta'
+import { computed, ref } from 'vue'
+import { useNodesStore } from '@/stores/nodes'
+import { useRuntimeStore } from '@/stores/runtime'
+import { useUIStore } from '@/stores/ui'
+import { formatPortValue } from '@/utils/formatPortValue'
+import { portSemanticLabel, portTypeColor, portTypeGlyph } from '@/utils/portMeta'
+import PortHandle from './PortHandle.vue'
 
 interface Port { id: string; type: string; label: string }
-withDefaults(
-  defineProps<{ inputs?: Port[]; outputs?: Port[]; selected?: boolean; headerOffset?: number }>(),
-  { inputs: () => [], outputs: () => [], selected: false, headerOffset: 30 }
-)
+const props = withDefaults(defineProps<{
+  nodeId: string
+  /** The type whose definition says what the ports are, unless `inputs` and `outputs` do. */
+  nodeType?: string
+  inputs?: Port[]
+  outputs?: Port[]
+  selected?: boolean
+  /** In rows down the side; around its middle (a node that is only a header); or all in one place. */
+  layout?: 'rows' | 'centered' | 'stacked'
+  /** Where the rows start, in pixels from the node's top. */
+  headerOffset?: number
+}>(), { nodeType: undefined, inputs: undefined, outputs: undefined, layout: 'rows', headerOffset: 30 })
+
+const runtime = useRuntimeStore()
+const ui = useUIStore()
+
+const definition = computed(() => (props.nodeType ? useNodesStore().getDefinition(props.nodeType) : undefined))
+const sides = computed(() => [
+  { name: 'input', at: 'left', ports: props.inputs ?? definition.value?.inputs ?? [] },
+  { name: 'output', at: 'right', ports: props.outputs ?? definition.value?.outputs ?? [] },
+] as const)
 
 const hovered = ref<string | null>(null)
-// Shared with BaseNode (utils/portMeta) so the two port renderers can't drift.
-const typeColor = portTypeColor
-const typeGlyph = portTypeGlyph
-const handleStyle = portHandleStyle
-const lineClass = portLineClass
-const semantic = portSemanticLabel
+
+/** A wire is being made, with the keyboard, from or to this node. */
+const wiring = computed(() => !!ui.wireDraft && (ui.wireDraft.sourceId === props.nodeId || ui.wireDraft.targetId === props.nodeId))
+
+/** What each output gives now, while the canvas shows values and the flow runs. */
+const values = computed(() =>
+  (ui.showPortValues && runtime.isRunning ? runtime.getNodeMetrics(props.nodeId)?.outputValues ?? {} : null))
+const showsValue = (side: { name: 'input' | 'output' }) => side.name === 'output' && !!values.value
 </script>
 
 <template>
-  <div class="np-ports">
+  <div
+    class="node-ports"
+    :class="layout"
+  >
     <div
-      class="np-column np-left"
-      :style="{ paddingTop: headerOffset + 'px' }"
+      v-for="side in sides"
+      :key="side.at"
+      class="handles-column"
+      :class="`handles-${side.at}`"
+      :style="layout === 'rows' ? { paddingTop: `${headerOffset}px` } : undefined"
     >
       <div
-        v-for="p in inputs"
-        :key="p.id"
-        class="np-slot"
-        @mouseenter="hovered = 'in-' + p.id"
+        v-for="port in side.ports"
+        :key="port.id"
+        class="handle-slot"
+        @mouseenter="hovered = `${side.name}:${port.id}`"
         @mouseleave="hovered = null"
       >
-        <Handle
-          :id="p.id"
-          type="target"
-          :position="Position.Left"
-          class="np-handle np-in"
-          :class="lineClass(p.type)"
-          :style="handleStyle(p.type)"
-          :aria-label="`${p.label} input (${semantic(p.id, p.type)})`"
+        <PortHandle
+          :node-id="nodeId"
+          :port="port"
+          :side="side.name"
         />
         <div
-          class="np-label np-label-left"
-          :class="{ visible: hovered === 'in-' + p.id || selected }"
+          class="port-label"
+          :class="[`port-label-${side.at}`, { visible: hovered === `${side.name}:${port.id}` || selected || wiring || showsValue(side) }]"
         >
           <span
-            class="np-glyph"
-            :style="{ color: typeColor(p.type) }"
+            class="port-glyph"
+            :style="{ color: portTypeColor(port.type) }"
             aria-hidden="true"
-          >{{ typeGlyph(p.type) }}</span>
-          <span class="np-text">{{ p.label }}</span>
+          >{{ portTypeGlyph(port.type) }}</span>
+          <span class="label-text">{{ port.label }}</span>
           <span
-            class="np-type"
-            :style="{ color: typeColor(p.type) }"
-          >{{ semantic(p.id, p.type) }}</span>
-        </div>
-      </div>
-    </div>
-
-    <div
-      class="np-column np-right"
-      :style="{ paddingTop: headerOffset + 'px' }"
-    >
-      <div
-        v-for="p in outputs"
-        :key="p.id"
-        class="np-slot"
-        @mouseenter="hovered = 'out-' + p.id"
-        @mouseleave="hovered = null"
-      >
-        <Handle
-          :id="p.id"
-          type="source"
-          :position="Position.Right"
-          class="np-handle np-out"
-          :class="lineClass(p.type)"
-          :style="handleStyle(p.type)"
-          :aria-label="`${p.label} output (${semantic(p.id, p.type)})`"
-        />
-        <div
-          class="np-label np-label-right"
-          :class="{ visible: hovered === 'out-' + p.id || selected }"
-        >
+            class="label-type"
+            :style="{ color: portTypeColor(port.type) }"
+          >{{ portSemanticLabel(port.id, port.type) }}</span>
           <span
-            class="np-glyph"
-            :style="{ color: typeColor(p.type) }"
-            aria-hidden="true"
-          >{{ typeGlyph(p.type) }}</span>
-          <span class="np-text">{{ p.label }}</span>
-          <span
-            class="np-type"
-            :style="{ color: typeColor(p.type) }"
-          >{{ semantic(p.id, p.type) }}</span>
+            v-if="showsValue(side)"
+            class="port-value"
+          >{{ formatPortValue(values?.[port.id]) }}</span>
         </div>
       </div>
     </div>
@@ -105,28 +95,62 @@ const semantic = portSemanticLabel
 </template>
 
 <style scoped>
-.np-ports { position: absolute; inset: 0; pointer-events: none; }
-.np-column {
+/* Over the whole node, but only the ports themselves take the pointer. */
+.node-ports {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.handles-column {
   position: absolute;
   top: 0;
   bottom: 0;
   display: flex;
   flex-direction: column;
+  justify-content: flex-start;
   gap: 2px;
   z-index: 10;
 }
-.np-left { left: 0; }
-.np-right { right: 0; }
-.np-slot {
+
+.handle-slot {
   position: relative;
-  /* Same row pitch as BaseNode's .handle-slot so custom nodes line up with standard ones. */
   height: var(--port-spacing, 20px);
   display: flex;
   align-items: center;
   pointer-events: auto;
 }
 
-.np-label {
+.centered .handles-column,
+.stacked .handles-column {
+  justify-content: center;
+}
+
+/* A collapsed node: every wire meets at its header, and no names. */
+.stacked .handles-column {
+  gap: 0;
+}
+
+.stacked .handle-slot {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  height: auto;
+}
+
+.stacked .port-label {
+  display: none;
+}
+
+.handles-left {
+  left: 0;
+}
+
+.handles-right {
+  right: 0;
+}
+
+.port-label {
   position: absolute;
   display: flex;
   align-items: center;
@@ -134,6 +158,7 @@ const semantic = portSemanticLabel
   white-space: nowrap;
   font-size: 9px;
   font-weight: var(--font-weight-medium);
+  color: var(--color-neutral-600);
   background: var(--color-neutral-0);
   padding: 2px 6px;
   border-radius: 3px;
@@ -144,33 +169,49 @@ const semantic = portSemanticLabel
   transition: opacity 0.15s ease;
   z-index: 1000;
 }
-.np-label.visible { opacity: 1; }
-.np-label-left { right: 12px; top: 50%; transform: translateY(-50%); }
-.np-label-right { left: 12px; top: 50%; transform: translateY(-50%); }
-.np-text { color: var(--color-neutral-600); }
-.np-type { font-weight: var(--font-weight-bold); text-transform: lowercase; opacity: 0.85; }
-.np-glyph { font-family: var(--font-mono); font-weight: var(--font-weight-bold); line-height: 1; }
 
-:deep(.np-handle) {
-  width: var(--node-port-size, 10px) !important;
-  height: var(--node-port-size, 10px) !important;
-  border: 2px solid var(--color-neutral-0) !important;
-  border-radius: 50% !important;
-  position: absolute !important;
-  top: 50% !important;
-  transform: translateY(-50%) !important;
+.port-label.visible {
+  opacity: 1;
 }
-:deep(.np-handle.np-in) { left: calc(var(--node-port-size, 10px) / -2) !important; }
-:deep(.np-handle.np-out) { right: calc(var(--node-port-size, 10px) / -2) !important; }
-:deep(.np-handle:hover) { box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.1); }
-:deep(.np-handle.port-line-dotted) {
-  background: var(--color-neutral-0) !important;
-  border-color: var(--port-color, var(--color-neutral-400)) !important;
-  border-style: dotted !important;
+
+.port-label-left {
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
 }
-:deep(.np-handle.port-line-dashed) {
-  background: var(--color-neutral-0) !important;
-  border-color: var(--port-color, var(--color-neutral-400)) !important;
-  border-style: dashed !important;
+
+.port-label-right {
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.label-text {
+  color: var(--color-neutral-600);
+}
+
+.label-type {
+  font-weight: var(--font-weight-bold);
+  text-transform: lowercase;
+  opacity: 0.85;
+}
+
+.port-value {
+  font-family: var(--font-mono);
+  font-weight: var(--font-weight-bold);
+  color: var(--color-neutral-900);
+  background: var(--color-primary-100, var(--color-neutral-100));
+  border-radius: 3px;
+  padding: 0 4px;
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Monospace, so the symbols (#, ", ~, [ …) stay legible. */
+.port-glyph {
+  font-family: var(--font-mono);
+  font-weight: var(--font-weight-bold);
+  line-height: 1;
 }
 </style>

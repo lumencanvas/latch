@@ -33,6 +33,10 @@ export function forgetPrunedWires(flowId: string, edgeIds: ReadonlySet<string>):
   if (left.length) prunedSubflowWires.set(flowId, left)
   else prunedSubflowWires.delete(flowId)
 }
+/** Forget every removed wire: a fresh store, as each flow the native flow recorder runs is. */
+export function forgetAllPrunedWires(): void {
+  prunedSubflowWires.clear()
+}
 
 /**
  * A subflow's ports come from its Subflow Input and Output nodes: one port per node, named and typed

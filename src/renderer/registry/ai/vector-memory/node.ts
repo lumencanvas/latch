@@ -1,6 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { vectorMemoryExecutor } from '@/engine/executors/rag'
 
 const definition: NodeDefinition = {
   id: 'vector-memory',
@@ -35,4 +34,4 @@ const definition: NodeDefinition = {
   },
 }
 
-export default defineNode({ definition, executor: vectorMemoryExecutor })
+export default defineNode({ definition })

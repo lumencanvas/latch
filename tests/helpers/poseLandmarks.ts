@@ -3,7 +3,7 @@
  * world landmarks that pose would give (hip-centred, metres, y down, z away from the camera).
  */
 import * as THREE from 'three'
-import { LM, type Landmark } from '../../src/renderer/registry/characters/avatar-pose/solve'
+import { LM, type Landmark } from '@latch/engine-ts/nodes/characters/avatar-pose/solve'
 import type { TestAvatar } from './avatarSkeleton'
 
 type Skel = TestAvatar

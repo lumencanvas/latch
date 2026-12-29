@@ -1,14 +1,14 @@
-import * as THREE from 'three'
+import type { Texture } from 'three'
 import { useFlowsStore } from '@/stores/flows'
 import { useNodesStore, dataTypeMeta, categoryMeta, type DataType, type NodeDefinition } from '@/stores/nodes'
 import { useRuntimeStore } from '@/stores/runtime'
 import { useConnectionsStore } from '@/stores/connections'
 import { useAgentStore } from '@/stores/agent'
-import { getExecutionEngine } from '@/engine/ExecutionEngine'
-import { getThreeShaderRenderer } from '@/services/visual/ThreeShaderRenderer'
+import { getExecutionEngine } from '@/services/engine'
+import { drawTexture, isTexture } from '@/services/visual/textures'
 import { audioManager } from '@/services/audio/AudioManager'
 import { areTypesCompatible } from '@/utils/connections'
-import { fuzzySearch } from '@/utils/fuzzySearch'
+import { searchNodes } from '@/utils/search'
 import { suggestNodesForPort } from '@/utils/nodeSuggestions'
 import { getPlatform, isPlatformSupported, resolveNodeRequirement } from '@/utils/platform'
 import { selectOptionValues } from '@/utils/controlValue'
@@ -96,7 +96,7 @@ export const readTools: AgentTool<never>[] = [
   {
     name: 'latch_search_node_types',
     title: 'Search node types',
-    description: 'Fuzzy-searches the node catalog by name, description and tags, optionally within one category. Returns type ids to use with latch_get_node_type and latch_build_graph.',
+    description: 'Searches the node catalog by name, description and tags, optionally within one category. Every word has to match, in any order. Returns type ids to use with latch_get_node_type and latch_build_graph.',
     tier: 'read',
     inputSchema: {
       type: 'object',
@@ -110,9 +110,7 @@ export const readTools: AgentTool<never>[] = [
       const nodes = useNodesStore()
       let defs = nodes.allDefinitions
       if (input.category) defs = defs.filter((d) => d.category === input.category)
-      const hits = input.query?.trim()
-        ? fuzzySearch(defs, input.query, (d) => [d.id, d.name, d.description, ...(d.tags ?? [])]).map((r) => r.item)
-        : defs
+      const hits = searchNodes(defs, input.query ?? '')
       const platform = getPlatform()
       const results = hits.slice(0, input.limit ?? 20).map((d) => ({
         type: d.id,
@@ -488,17 +486,17 @@ function validateFlow() {
 
 let captureCanvas: HTMLCanvasElement | null = null
 
-function captureOutput(input: { nodeId?: string; maxSize?: number; format?: 'jpeg' | 'png' }): ToolResult {
+async function captureOutput(input: { nodeId?: string; maxSize?: number; format?: 'jpeg' | 'png' }): Promise<ToolResult> {
   const flow = getActiveFlowOrThrow()
   if (useRuntimeStore().status === 'stopped') throw new ToolError('The flow is stopped. Start it with latch_set_transport {state:"play"} first.')
   const id = input.nodeId ?? flow.nodes.find((n) => (n.data as Record<string, unknown>).nodeType === 'main-output')?.id
   if (!id) throw new ToolError('No Main Output node in the open flow. Pass nodeId of a node with a texture output.')
   getNodeOrThrow(id)
   const engine = getExecutionEngine()
-  const tex = engine.getNodeTexture(id) as THREE.Texture | HTMLCanvasElement | null
+  const tex = engine.getNodeTexture(id) as Texture | HTMLCanvasElement | null
   if (!tex) throw new ToolError('That node has no image yet. Check its input is wired and the flow is playing.')
   const max = input.maxSize ?? 512
-  const img = (tex instanceof THREE.Texture ? tex.image : tex) as { width?: number; height?: number; videoWidth?: number; videoHeight?: number } | undefined
+  const img = (isTexture(tex) ? tex.image : tex) as { width?: number; height?: number; videoWidth?: number; videoHeight?: number } | undefined
   const w0 = img?.width || img?.videoWidth || 512
   const h0 = img?.height || img?.videoHeight || 512
   const scale = Math.min(1, max / Math.max(w0, h0))
@@ -509,12 +507,12 @@ function captureOutput(input: { nodeId?: string; maxSize?: number; format?: 'jpe
   captureCanvas.height = h
   const ctx = captureCanvas.getContext('2d')
   if (!ctx) throw new ToolError('Could not capture: no 2D canvas.')
-  const src = tex instanceof THREE.Texture ? tex.image : tex
+  const src = isTexture(tex) ? tex.image : tex
   // Canvas- and video-backed textures draw directly (video textures sample black through WebGL).
   if (src instanceof HTMLCanvasElement || src instanceof HTMLVideoElement) {
     ctx.drawImage(src, 0, 0, w, h)
-  } else if (tex instanceof THREE.Texture) {
-    getThreeShaderRenderer().renderToCanvas(tex, captureCanvas)
+  } else if (isTexture(tex)) {
+    await drawTexture(tex, captureCanvas)
   }
   const mime = input.format === 'png' ? 'image/png' : 'image/jpeg'
   const url = captureCanvas.toDataURL(mime, 0.85)

@@ -3,6 +3,7 @@ import { ref, computed, nextTick, onMounted, onUnmounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { useUIStore } from '@/stores/ui'
 import { useFlowsStore } from '@/stores/flows'
+import { shortcut } from '@/utils/platform'
 import { APP_VERSION } from '@/version'
 
 const uiStore = useUIStore()
@@ -16,8 +17,7 @@ const kioskApi = typeof window !== 'undefined' ? window.electronAPI?.kiosk : und
 const devicesApi = typeof window !== 'undefined' ? window.electronAPI?.devices : undefined
 const kiosk = ref<KioskState | null>(null)
 const remembered = ref<Remembered>([])
-const isMac = typeof navigator !== 'undefined' && /Mac/.test(navigator.platform)
-const exitChord = isMac ? '⌘⇧Q' : 'Ctrl+Shift+Q'
+const exitChord = shortcut('Q', { shift: true })
 const kioskFlows = computed(() => flowsStore.flows.filter((f) => !f.isSubflow))
 const kioskFlowMissing = computed(() => !!kiosk.value?.settings.flowId && !kioskFlows.value.some((f) => f.id === kiosk.value?.settings.flowId))
 let stopKioskWatch: (() => void) | null = null
@@ -229,6 +229,23 @@ onMounted(async () => {
               {{ d.label }} ({{ d.width }}×{{ d.height }}){{ d.primary ? ', main' : '' }}
             </option>
           </select>
+        </div>
+
+        <div
+          v-if="kiosk.canPlayNatively"
+          class="setting-row"
+        >
+          <label
+            class="setting-label"
+            for="kiosk-native"
+          >Play It Natively</label>
+          <input
+            id="kiosk-native"
+            type="checkbox"
+            title="In LATCH's native player, without the editor behind it. The flow needs a Main Output."
+            :checked="kiosk.settings.native"
+            @change="setKiosk({ native: ($event.target as HTMLInputElement).checked })"
+          >
         </div>
 
         <div class="setting-row">

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { followLevel, spectrumBands } from './node'
+import { followLevel, spectrumBands } from '@latch/engine-ts/nodes/audio/audio-analyzer'
 
 describe('audio-analyzer envelope follower', () => {
   it('passes the level through with no attack or release', () => {

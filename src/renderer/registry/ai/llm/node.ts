@@ -1,9 +1,8 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition, ControlDefinition } from '@/stores/nodes'
-import { llmExecutor } from '@/engine/executors/webllm'
-import { press } from '@/engine/nodePresses'
-import { webLLMService } from '@/services/ai/WebLLMService'
-import { stopChat } from '@/services/ai/chatRuns'
+import { press, pressWhilePlaying } from '@/engine/nodePresses'
+import { deriveWebllmCatalog } from '../../../services/ai/models/webllm/derive'
+import { modelSpecs } from '../../../services/ai/modelRegistry'
 
 /**
  * Where the reply comes from (plan 7.9): this GPU (WebLLM), Chrome's built-in model, or your own
@@ -32,8 +31,6 @@ export const ENDPOINT_CONTROL: ControlDefinition = {
   when: { engine: 'endpoint' },
   props: { protocol: 'ai-endpoint', placeholder: 'Choose an AI Endpoint…' },
 }
-import { deriveWebllmCatalog } from '../../../services/ai/models/webllm/derive'
-import { modelSpecs } from '../../../services/ai/modelRegistry'
 
 /**
  * WebLLM (MLC) model catalog — derived from the co-located `*.model.ts` specs under
@@ -44,10 +41,6 @@ import { modelSpecs } from '../../../services/ai/modelRegistry'
  * `models/webllm/order.ts`; Llama-3.2-1B stays first, so `DEFAULT_WEBLLM_MODEL` is
  * unchanged. Mobile-class GPUs realistically handle the ≤2 GB tier; 7-8B needs a
  * desktop GPU. Adding a model = drop one `*.model.ts` + append its id to `order.ts`.
- *
- * NOTE: imports between this module and `engine/executors/webllm.ts` are one-directional —
- * this file imports `llmExecutor`; webllm.ts takes its default model from
- * `models/webllm/order.ts` (the same head-of-list id), never from here.
  */
 export const WEBLLM_MODELS = deriveWebllmCatalog()
 
@@ -125,12 +118,8 @@ export const llmNode: NodeDefinition = {
 
 export default defineNode({
   definition: llmNode,
-  executor: llmExecutor,
   actions: {
     generate: (nodeId) => press(nodeId, 'trigger'),
-    stop: (nodeId) => {
-      webLLMService.interrupt(nodeId)
-      stopChat(nodeId)
-    },
+    stop: (nodeId) => pressWhilePlaying(nodeId, 'stop', 'Stopped', 'Nothing to stop'),
   },
 })

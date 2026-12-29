@@ -1,6 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
 
 const definition: NodeDefinition = {
   id: 'switch',
@@ -27,11 +26,4 @@ const definition: NodeDefinition = {
   },
 }
 
-const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
-  const condition = ctx.bool('condition')
-  const trueValue = ctx.inputs.get('true') ?? 1
-  const falseValue = ctx.inputs.get('false') ?? 0
-  return new Map([['result', condition ? trueValue : falseValue]])
-}
-
-export default defineNode({ definition, executor })
+export default defineNode({ definition })

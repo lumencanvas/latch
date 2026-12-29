@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { vlaExecutor } from '@/engine/executors/ai'
-import vlaSpec from '@/registry/ai/vla/node'
+import { vlaExecutor } from '@latch/engine-ts/nodes/ai/vla'
+import vlaSpec from '@latch/engine-ts/nodes/ai/vla'
 const vlaNode = vlaSpec.definition
 import { AI_MODELS } from '@/services/ai/AIInference'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'

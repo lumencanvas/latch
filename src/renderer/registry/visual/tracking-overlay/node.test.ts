@@ -46,8 +46,12 @@ vi.mock('../overlayCanvas', () => {
   }
 })
 
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/visual/tracking-overlay'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
+
+// It mocks the canvas helpers whole: the stories in node.vectors.ts, drawn on the recorders' 2D
+// canvas (tests/helpers/fakeCanvas.ts), are what the native replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
 
 /** 21 points of a hand inside the box (x0,y0)–(x1,y1); point 8 (index tip) at `tipY`. */
 const hand = (x0: number, y0: number, x1: number, y1: number, tipY?: number) =>

@@ -31,10 +31,10 @@ vi.mock('@/services/visual/ThreeShaderRenderer', async (importOriginal) => {
   return { ...actual, getThreeShaderRenderer: () => r }
 })
 
-import { resolveEffectSource, disposeEffectVideoState, effectCanvasTextures, effectWebGLTextures, disposeAllVisualNodes, shaderCacheKeyOwned, gcVisualState } from '@/registry/visual/shared'
-import colorCorrection from '@/registry/visual/color-correction/node'
-import blur from '@/registry/visual/blur/node'
-import displacement from '@/registry/visual/displacement/node'
+import { resolveEffectSource, disposeEffectVideoState, effectCanvasTextures, effectWebGLTextures, disposeAllVisualNodes, shaderCacheKeyOwned, gcVisualState } from '@latch/engine-ts/shared/visual/shared'
+import colorCorrection from '@latch/engine-ts/nodes/visual/color-correction'
+import blur from '@latch/engine-ts/nodes/visual/blur'
+import displacement from '@latch/engine-ts/nodes/visual/displacement'
 import { ThreeShaderRenderer } from '@/services/visual/ThreeShaderRenderer'
 import { ThreeRenderer } from '@/services/visual/ThreeRenderer'
 
@@ -122,17 +122,6 @@ describe('render targets are freed on resize', () => {
     expect(get.call(self, 'n_h', 256, 256)).toBe(h)
   })
 
-  it('ThreeRenderer drops the previous-size target (and depth texture)', () => {
-    const self = { renderTargets: new Map(), renderTargetKeyByNode: new Map(), defaultSize: { width: 512, height: 512 } }
-    const get = (ThreeRenderer.prototype as unknown as Record<string, (...a: unknown[]) => THREE.WebGLRenderTarget>)
-      .getOrCreateRenderTarget
-    const a = get.call(self, 'r', 512, 512, true)
-    const depthSpy = vi.spyOn(a.depthTexture!, 'dispose')
-    get.call(self, 'r', 800, 600, true)
-    expect(depthSpy).toHaveBeenCalled()
-    expect([...self.renderTargets.keys()]).toEqual(['r_800_600_true'])
-  })
-
   it('ThreeRenderer matches the camera aspect to the output size', () => {
     const applyAspect = (ThreeRenderer.prototype as unknown as Record<string, (...a: unknown[]) => void>).applyAspect
     const cam = new THREE.PerspectiveCamera(50, 1)
@@ -145,7 +134,7 @@ describe('render targets are freed on resize', () => {
   })
 })
 
-import videoPlayer from '@/registry/visual/video-player/node'
+import videoPlayer from '@latch/engine-ts/nodes/visual/video-player'
 
 describe('video-player triggers', () => {
   it('a held Play input calls play() once (rising edge), not every frame', () => {

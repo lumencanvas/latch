@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { ClockFollower, ClockSender, LOOKAHEAD_MS, PPQN } from '@/services/midi/clock'
+import { ClockFollower, ClockSender, LOOKAHEAD_MS, PPQN } from '@latch/engine-ts/services/midi/clock'
 
 describe('sending MIDI clock', () => {
   it('schedules 24 ticks a beat ahead of time, without repeats, at the BPM', () => {

@@ -5,6 +5,9 @@
  * poisoned cache, a cut-off download or a captive portal's page is never run or kept. Callers get
  * the bytes, or a blob: URL to hand a loader that wants a URL.
  *
+ * The desktop app comes with these files (scripts/pinnedFiles.ts puts them beside its page), so it
+ * reads its own, checked the same way, and downloads only one it doesn't have.
+ *
  * No DOM or store imports: the AI and Kokoro workers use it too.
  */
 
@@ -47,12 +50,34 @@ export async function matchesPin(bytes: Uint8Array<ArrayBuffer>, pin: Pick<Pin, 
   return bytes.length === pin.size && (await sha256Base64(bytes)) === pin.sha256
 }
 
+/** Where the desktop app keeps a pinned file, from its page's root: by what it is, whatever its URL. */
+export function besideThePage(pin: Pick<Pin, 'sha256'>): string {
+  return `pinned/${pin.sha256.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}`
+}
+
+/** The copy the desktop app came with (its page is `app://latch`; workers share the origin), if it's good. */
+async function ownCopy(pin: Pin, bucket: string): Promise<Uint8Array<ArrayBuffer> | null> {
+  if (!globalThis.origin?.startsWith('app://')) return null
+  const res = await fetch(`${globalThis.origin}/${besideThePage(pin)}`).catch(() => null)
+  const bytes = res?.ok ? new Uint8Array(await res.arrayBuffer()) : null
+  if (!bytes || !(await matchesPin(bytes, pin))) return null
+  // One downloaded by a version that didn't come with it is only taking up room.
+  if (typeof caches !== 'undefined' && (await caches.has(bucket).catch(() => false))) void (await openCache(bucket))?.delete(pin.url).catch(() => false)
+  return bytes
+}
+
 const openCache = (name: string) => (typeof caches !== 'undefined' ? caches.open(name).catch(() => null) : Promise.resolve(null))
 const nameOf = (pin: Pin) => pin.url.slice(pin.url.lastIndexOf('/') + 1)
 
 async function download(pin: Pin, opts: PinnedFetchOptions): Promise<Uint8Array<ArrayBuffer>> {
   const what = opts.what ?? nameOf(pin)
-  const cache = await openCache(opts.cache ?? 'latch-runtime')
+  const bucket = opts.cache ?? 'latch-runtime'
+  const own = await ownCopy(pin, bucket)
+  if (own) {
+    opts.progress?.(1)
+    return own
+  }
+  const cache = await openCache(bucket)
   const hit = (await cache?.match(pin.url).catch(() => undefined)) ?? null
   if (hit) {
     // A copy that can't be read (its storage gone bad) is a bad copy too, not a dead end.

@@ -6,30 +6,7 @@
 import { decodePayload, payloadHash, PayloadError } from '@/services/player/payload'
 import { scopeStorageToFlow } from '@/services/storageScope'
 import { prunePlayerStorage } from '@/services/player/prune'
-
-export function showProblem(message: string): void {
-  const root = document.getElementById('app') ?? document.body
-  root.replaceChildren()
-  const box = document.createElement('main')
-  Object.assign(box.style, {
-    position: 'fixed', inset: '0', display: 'grid', placeItems: 'center', padding: '24px',
-    background: '#111', color: '#eee', font: '14px/1.5 ui-monospace, Menlo, monospace',
-  })
-  const text = document.createElement('div')
-  text.style.maxWidth = '32rem'
-  const h = document.createElement('h1')
-  h.textContent = 'This link can’t be played'
-  h.style.fontSize = '20px'
-  const p = document.createElement('p')
-  p.textContent = message
-  const a = document.createElement('a')
-  a.href = '/'
-  a.textContent = 'Open LATCH'
-  a.style.color = '#6cf'
-  text.append(h, p, a)
-  box.append(text)
-  root.append(box)
-}
+import { showProblem } from './problem'
 
 export async function bootPlayer(): Promise<void> {
   document.title = 'LATCH player'
@@ -42,15 +19,18 @@ export async function bootPlayer(): Promise<void> {
     const name = scopeStorageToFlow(await payloadHash(fragment))
     void prunePlayerStorage(name).catch(() => {})
   } catch (e) {
-    showProblem(e instanceof PayloadError ? e.message : 'This link could not be read.')
+    showProblem('This link can’t be played', e instanceof PayloadError ? e.message : 'This link could not be read.')
     return
   }
-  const [{ createApp }, { createPinia }, { default: PlayerApp }] = await Promise.all([
+  const [{ createApp }, { createPinia }, { default: PlayerApp }, { installEngine }] = await Promise.all([
     import('vue'),
     import('pinia'),
     import('./PlayerApp.vue'),
+    import('@/services/engine'),
+    import('@/engine/hybrid'), // the Rust core, one of the engines to choose from
     import('../assets/styles/base.css'),
     import('../assets/styles/components.css'),
   ])
+  installEngine('rust')
   createApp(PlayerApp, { json }).use(createPinia()).mount('#app')
 }

@@ -52,7 +52,7 @@ const notify = () => listeners.forEach((fn) => fn())
 /** Engine hooks, loaded lazily: this module is imported by a node file, which can't pull the engine in eagerly. */
 let engineHooks: Promise<{ tick: () => void; keepAwake: (reason: string) => () => void }> | null = null
 function engine() {
-  engineHooks ??= import('@/engine/ExecutionEngine').then((m) => {
+  engineHooks ??= import('@/services/engine').then((m) => {
     const e = m.getExecutionEngine()
     return { tick: () => void e.tick(), keepAwake: (r: string) => e.keepAwake(r) }
   })
@@ -181,9 +181,10 @@ function setUp(id: string, entry: OutputWindow, canvas: HTMLCanvasElement, o: Op
   })
   const frame = () => {
     if (win.closed) return closeEntry(id)
+    // Booked before drawing: a frame that fails is an error in the console, not the end of the show.
+    entry.raf = win.requestAnimationFrame(frame)
     draw(id, entry)
     tick?.()
-    entry.raf = win.requestAnimationFrame(frame)
   }
   entry.raf = win.requestAnimationFrame(frame)
 
@@ -340,11 +341,6 @@ if (typeof window !== 'undefined') {
   window.addEventListener('pagehide', () => {
     for (const id of [...windows.keys()]) closeOutputWindow(id)
   })
-}
-
-/** Test and browser-check seam: the open window for output `id`. */
-export function _outputWindowFor(id: string): Window | null {
-  return windows.get(id)?.win ?? null
 }
 
 /** Test seam. */

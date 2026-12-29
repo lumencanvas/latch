@@ -242,6 +242,58 @@ Uses ViT (Vision Transformer) model for ImageNet classification. Returns sorted 
 
 ---
 
+## Clone Voice
+
+Makes a voice from a recording of someone who agreed to it, for Text to Speech to speak with, on your machine
+
+### Info
+
+Listens to a recording of someone speaking and makes a voice of it, which Text to Speech speaks with: wire Voice into Text to Speech's Voice, set its Engine to Zonos3 mini, and it reads any text, in 44 languages, sounding like them. It all happens on your machine (Zyphra's ZONOS3 Mini: 0.9 GB downloaded once, and it needs WebGPU). Only clone your own voice, or that of someone who said yes, and tell people when what they hear is a clone.
+
+**Tips:**
+- Ten to thirty seconds of one person speaking plainly, with no music or room echo, works best. It listens to the first minute.
+- The voice is kept in this browser with the flow, by recording, so it's there when you come back without cloning again. It isn't in the flow's file: whoever you send the flow to doesn't get it. Forget deletes it.
+- Pick another recording and Clone it to have two: going back to the first brings its voice back.
+- An app you export makes the voice again on its own computer: wire a Constant of 1 into Clone, which fires once as the flow starts.
+
+**Works well with:** [Text to Speech](#text-to-speech), [Record Audio](./outputs.md#record-audio), [Speech to Text](#speech-to-text), [LLM (Streaming)](#llm-streaming), [Trigger](./inputs.md#trigger)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `clone-voice` |
+| **Icon** | `mic-vocal` |
+| **Version** | 1.0.0 |
+| **Platforms** | web, electron |
+| **Also listed in** | [audio](./audio.md) |
+| **Tags** | clone voice, voice cloning, voice, speaker, embedding, zonos, ai, audio |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `url` | `string` | URL: An audio file on the web; overrides the file |
+| `clone` | `trigger` | Clone |
+| `forget` | `trigger` | Forget: Deletes the voice made from this recording |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `voice` | `data` | Voice: Into Text to Speech's Voice (its engine set to Zonos3 mini) |
+| `progress` | `number` | Progress: 0–1, while the model downloads (once) |
+| `done` | `trigger` | Done |
+| `status` | `string` | Status |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `file` | `asset-picker` | — |  | Recording |
+| `url` | `text` | `""` |  | or URL |
+| `permission` | `toggle` | `false` |  | They Agreed to This: The person speaking said yes to having their voice cloned, or it's your own. Clone does nothing until this is on |
+
+---
+
 ## Depth Estimation
 
 Estimate a per-pixel depth map from any image/video feed (Depth-Anything).
@@ -1443,21 +1495,22 @@ Makes a picture from a prompt with Janus-Pro 1B (DeepSeek), on your GPU: press G
 
 ## Text to Speech
 
-Speak text aloud: the system's voice (offline, no download) or Kokoro (natural, through the master, opt in)
+Speak text aloud: the system's voice (no download), Kokoro (natural, opt in) or Zonos3 mini (44 languages, moods, cloned voices)
 
 ### Info
 
-Speaks text aloud. The System voice is the browser's own: offline, no download, but the browser plays it, so recordings don't hear it. Kokoro is a natural-sounding voice model that plays through LATCH's master (so Record Audio and Main Output's recording hear it) and gives a Level for a mouth. Kokoro is opt in: its text-to-sound step is GPL-licensed, so LATCH doesn't include it; press Allow Kokoro to load it in this browser (about 92 MB, once). Trigger to speak once, or turn on Auto Speak to read the text whenever it changes.
+Speaks text aloud. The System voice is the browser's own: offline, no download, but the browser plays it, so recordings don't hear it. Kokoro is a natural-sounding voice model that plays through LATCH's master (so Record Audio and Main Output's recording hear it) and gives a Level for a mouth. Kokoro is opt in: its text-to-sound step is GPL-licensed, so LATCH doesn't include it; press Allow Kokoro to load it (about 92 MB, once), in this browser and in flows played natively. Zonos3 mini also plays through the master: a larger model (0.9 GB, once, and WebGPU) that reads 44 languages, takes a Mood, and speaks as a voice you made with Clone Voice, wired into Voice. Trigger to speak once, or turn on Auto Speak to read the text whenever it changes.
 
 **Tips:**
 - Pair with Speech to Text or LLM for a full voice loop.
 - Auto Speak re-reads only when the text actually changes, so it will not repeat every frame.
 - Some browsers require a user interaction on the page before audio will play.
 - For barge-in, wire Speaking into Speech to Text's Talking (Voice mode) and its Barge In into Stop.
+- Zonos3 mini reads numbers and signs as they're written: spell out what it should say ("twenty past four", "dollars").
 - Kokoro runs in its own worker, so a long sentence never stalls the visuals.
 - Spoken follows the voice word by word. Some system voices (network ones) report no words: there it's estimated from the time.
 
-**Works well with:** [Speech to Text](#speech-to-text), [LLM (Streaming)](#llm-streaming), [LLM → JSON](#llm--json), [Record Audio](./outputs.md#record-audio), [String Template](./string.md#string-template), [Speech Actions](./characters.md#speech-actions)
+**Works well with:** [Speech to Text](#speech-to-text), [Clone Voice](#clone-voice), [LLM (Streaming)](#llm-streaming), [LLM → JSON](#llm--json), [Record Audio](./outputs.md#record-audio), [String Template](./string.md#string-template), [Speech Actions](./characters.md#speech-actions)
 
 | Property | Value |
 |----------|-------|
@@ -1465,7 +1518,7 @@ Speaks text aloud. The System voice is the browser's own: offline, no download, 
 | **Icon** | `volume-2` |
 | **Version** | 1.0.0 |
 | **Platforms** | web, electron |
-| **Tags** | text to speech, tts, speech, voice, synthesis, speak, ai, audio, kokoro |
+| **Tags** | text to speech, tts, speech, voice, synthesis, speak, ai, audio, kokoro, zonos, voice cloning, languages, emotion |
 
 ### Inputs
 
@@ -1474,13 +1527,14 @@ Speaks text aloud. The System voice is the browser's own: offline, no download, 
 | `text` | `string` | Text |
 | `trigger` | `trigger` | Speak |
 | `stop` | `trigger` | Stop: Stops speaking at once: wire Speech to Text's Barge In here |
+| `cloned` | `data` | Voice: A voice from Clone Voice, instead of the one picked (Zonos3 mini) |
 
 ### Outputs
 
 | Port | Type | Description |
 |------|------|-------------|
 | `speaking` | `boolean` | Speaking |
-| `level` | `number` | Level: The voice's loudness, 0–1, for a mouth or a light (Kokoro) |
+| `level` | `number` | Level: The voice's loudness, 0–1, for a mouth or a light (not the system voice's) |
 | `status` | `string` | Status |
 | `spoken` | `number` | Spoken: How many characters of the text the voice has reached; the whole length once it's done. Wire it into Speech Actions' Spoken so an avatar acts as the voice reaches each tag |
 
@@ -1490,10 +1544,13 @@ Speaks text aloud. The System voice is the browser's own: offline, no download, 
 |---------|------|---------|-----------------|-------------|
 | `text` | `text` | `""` |  | Text |
 | `autoSpeak` | `toggle` | `false` |  | Auto Speak |
-| `engine` | `select` | `system` | `system`, `kokoro` | Engine: The system voice is offline with no download, but recordings can't hear it; Kokoro is natural-sounding, plays through the master and is opt in (92 MB, once) |
+| `engine` | `select` | `system` | `system`, `kokoro`, `zonos` | Engine: The system voice is offline with no download, but recordings can't hear it; Kokoro and Zonos3 mini sound natural and play through the master. Kokoro is opt in (92 MB, once). Zonos3 mini needs WebGPU (0.9 GB, once), speaks 44 languages with a mood, and as a cloned voice |
 | `voice` | `text` | `""` |  | Voice (name match) Shown when `engine` is `system`. |
 | `kokoroVoice` | `select` | `af_heart` | `af_heart`, `af_bella`, `af_nicole`, `af_aoede`, `af_kore`, `af_sarah`, `am_fenrir`, `am_michael`, … (13) | Voice Shown when `engine` is `kokoro`. |
-| `rate` | `slider` | `1` | 0.1 – 2, step 0.05 | Rate |
+| `zonosVoice` | `select` | `English/Savannah_en-American_F_1` | `English/Savannah_en-American_F_1`, `English/Wyatt_en-American_M_1`, `English/Imogen_en-British_F_1`, `English/Rupert_en-British_M_1`, `English/Cillian_en-Irish_M_1`, `English/Jett_en-energetic_M_1`, `English/Thaddeus_en-announcervoice_M_1`, `English/Willow_en-asrm_F_1`, … (27) | Voice Shown when `engine` is `zonos`. |
+| `language` | `select` | `en_us` | `en_us`, `en_gb`, `ar`, `bn`, `bg`, `cs`, `da`, `nl`, … (44) | Language: The text's: any voice can read any of them, with its own accent Shown when `engine` is `zonos`. |
+| `mood` | `select` | `""` | ``, `happy`, `sad`, `angry`, `calm`, `scared`, `confused` | Mood Shown when `engine` is `zonos`. |
+| `rate` | `slider` | `1` | 0.1 – 2, step 0.05 | Rate: Zonos3 mini keeps it between about 0.7 and 1.3 |
 | `pitch` | `slider` | `1` | 0 – 2, step 0.05 | Pitch Shown when `engine` is `system`. |
 | `volume` | `slider` | `1` | 0 – 1, step 0.05 | Volume |
 

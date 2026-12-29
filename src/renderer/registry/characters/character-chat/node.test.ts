@@ -6,11 +6,11 @@ import { createExecutionContext } from '@/engine/context'
 import { press } from '@/engine/nodePresses'
 import { disposeChat } from '@/services/ai/chatRuns'
 import { resetNodeState } from '../../../../../tests/helpers/testNode'
-import spec, { characterLib, tooLong, MEMORY_BUSY } from './node'
+import spec, { characterLib, tooLong, MEMORY_BUSY } from '@latch/engine-ts/nodes/characters/character-chat'
 import { webLLMService } from '@/services/ai/WebLLMService'
 import { __setFlowsForTest } from '@/services/flowOfNode'
 import { __useTestSinks, closeMemory, forgetMemory, memoryCount, memoryName, openMemory } from '@/services/ai/characterMemory'
-import { cleanReply, historyRoom, systemPrompt, turnsToSend, DEFAULT_MAIN, HISTORY_CHARS, type CardText } from './logic'
+import { cleanReply, historyRoom, systemPrompt, turnsToSend, DEFAULT_MAIN, HISTORY_CHARS, type CardText } from '@latch/engine-ts/nodes/characters/character-chat/logic'
 
 /**
  * Character Chat on the real card library (its wasm core) and the real engine path (chatRuns,

@@ -1,11 +1,14 @@
 import { makeFxNode } from '../bellows-fx/makeFxNode'
 
+/** The bellows effects it offers, the default first. */
+export const effects = ['fdn', 'plate']
+
 export default makeFxNode({
   id: 'bellows-reverb',
   name: 'Bellows Reverb',
   description: "Hall (8-line FDN) and Plate (Dattorro) reverbs from bellowsjs",
   icon: 'waves',
-  effects: ['fdn', 'plate'],
+  effects,
   modInputs: ['mix'],
   info: {
     overview:

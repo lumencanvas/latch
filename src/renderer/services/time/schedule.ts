@@ -6,7 +6,7 @@
  * doesn't exist fires at 03:30). Cron patterns go through `croner` (5 or 6 fields, Vixie cron
  * semantics); it only computes the next time here, it never runs timers of its own.
  */
-import { Cron } from 'croner'
+import { cronNext } from './cron'
 import { sunEventAt } from './sun'
 import { holdEngineAwake } from '@/services/engineAwake'
 
@@ -52,7 +52,7 @@ const SUN_SEARCH_DAYS = 400
 export function nextTime(spec: ScheduleSpec, from: Date): Date | null {
   if (spec.mode === 'cron') {
     try {
-      return new Cron(spec.pattern.trim(), { paused: true, mode: '5-or-6-parts' }).nextRun(from)
+      return cronNext(spec.pattern.trim(), from)
     } catch (e) {
       throw new Error(`couldn't read the cron pattern: ${String((e as Error)?.message ?? e).replace(/^CronPattern:\s*/, '')}`, { cause: e })
     }
@@ -139,12 +139,15 @@ export class ScheduleWake {
   private gen = 0
   private readonly deps = depsForNew
 
-  /** Hold around `at` (epoch ms); null lets go. Arming for the time already armed changes nothing. */
-  arm(at: number | null): void {
+  /**
+   * Hold around `at` (epoch ms); null lets go. Arming for the time already armed changes nothing.
+   * `now` is the caller's reading of the clock, when it has one (the executor's, for the frame).
+   */
+  arm(at: number | null, now?: number): void {
     if (at === this.armedFor) return
     this.disarm()
     this.armedFor = at
-    if (at !== null) this.wait(at)
+    if (at !== null) this.wait(at, now)
   }
 
   /** The schedule fired: let go a moment later. */
@@ -170,8 +173,8 @@ export class ScheduleWake {
     return this.release !== null
   }
 
-  private wait(at: number): void {
-    const left = at - WAKE_LEAD_MS - this.deps.now()
+  private wait(at: number, now = this.deps.now()): void {
+    const left = at - WAKE_LEAD_MS - now
     if (left <= 0) { void this.hold(); return }
     this.timer = this.deps.setTimeout(() => {
       this.timer = null

@@ -7,6 +7,7 @@
 import { useFlowsStore } from '@/stores/flows'
 import { useUIStore } from '@/stores/ui'
 import { useFlowHistory } from '@/composables/useFlowHistory'
+import { isMac } from '@/utils/platform'
 
 export interface EditorShortcutActions {
   copySelectedNodes(): void
@@ -40,17 +41,17 @@ export function useEditorShortcuts(actions: EditorShortcutActions, active: () =>
       return
     }
 
-    // Help: ? (Shift+/) toggles the shortcuts cheat sheet. Don't open it ON TOP of another
-    // modal (every modal is aria-modal) — but still allow ? to toggle Help itself closed.
+    // Not behind a dialog: Backspace on one of its buttons deleted the nodes selected behind it.
+    if (document.querySelector('[aria-modal="true"]') && !(event.key === '?' && uiStore.helpOpen)) return
+
+    // Help: ? (Shift+/) toggles the shortcuts cheat sheet.
     if (event.key === '?') {
-      if (document.querySelector('[aria-modal="true"]') && !uiStore.helpOpen) return
       event.preventDefault()
       uiStore.toggleHelp()
       return
     }
 
-    const isMac = navigator.platform.toUpperCase().indexOf('MAC') >= 0
-    const modifier = isMac ? event.metaKey : event.ctrlKey
+    const modifier = isMac() ? event.metaKey : event.ctrlKey
 
     // Undo: Ctrl/Cmd + Z
     if (modifier && event.key === 'z' && !event.shiftKey) {
@@ -73,17 +74,13 @@ export function useEditorShortcuts(actions: EditorShortcutActions, active: () =>
     // Select All: Ctrl/Cmd + A
     if (modifier && event.key === 'a') {
       event.preventDefault()
-      const allNodeIds = flowsStore.activeNodes.map(n => n.id)
-      uiStore.selectNodes(allNodeIds)
-      // Also select in Vue Flow
-      flowsStore.activeNodes.forEach(n => {
-        (n as { selected?: boolean }).selected = true
-      })
+      uiStore.selectNodes(flowsStore.activeNodes.map(n => n.id))
       return
     }
 
-    // Copy: Ctrl/Cmd + C
+    // Copy: Ctrl/Cmd + C. Selected text (an error in Debug, a node's help) is the browser's to copy.
     if (modifier && event.key === 'c') {
+      if (window.getSelection()?.toString()) return
       event.preventDefault()
       copySelectedNodes()
       return

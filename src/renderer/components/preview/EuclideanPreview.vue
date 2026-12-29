@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, watch, onMounted } from 'vue'
-import { bjorklund } from '@/engine/executors/euclidean'
+import { bjorklund } from '@/utils/euclidean'
 
 const props = defineProps<{ data: Record<string, unknown> }>()
 const canvas = ref<HTMLCanvasElement | null>(null)

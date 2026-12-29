@@ -1,8 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
-import { THREE } from '@/services/visual/ThreeRenderer'
-import { updatePrimitiveMesh } from '../shared'
 
 const definition: NodeDefinition = {
   id: 'torus-3d',
@@ -42,18 +39,4 @@ const definition: NodeDefinition = {
   },
 }
 
-const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
-  const radius = (ctx.inputs.get('radius') as number) ?? (ctx.controls.get('radius') as number) ?? 0.5
-  const tube = (ctx.inputs.get('tube') as number) ?? (ctx.controls.get('tube') as number) ?? 0.2
-  const radialSegments = (ctx.controls.get('radialSegments') as number) ?? 16
-  const tubularSegments = (ctx.controls.get('tubularSegments') as number) ?? 100
-
-  // Geometry is rebuilt only when its params change; color/material/position update in place.
-  const mesh = updatePrimitiveMesh(ctx, `${radius}|${tube}|${radialSegments}|${tubularSegments}`, () => new THREE.TorusGeometry(radius, tube, radialSegments, tubularSegments))
-
-  const outputs = new Map<string, unknown>()
-  outputs.set('object', mesh)
-  return outputs
-}
-
-export default defineNode({ definition, executor })
+export default defineNode({ definition })

@@ -1,6 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import type { ExecutionContext } from '@/engine/ExecutionEngine'
 
 /**
  * A subflow instance (SUBFLOW_REBUILD_SPEC §4). Its ports are the subflow's Subflow Inputs and
@@ -39,9 +38,4 @@ const definition: NodeDefinition = {
   },
 }
 
-const executor = (ctx: ExecutionContext) => {
-  const why = ctx.controls.get('_expandError')
-  return new Map<string, unknown>([['_error', typeof why === 'string' && why ? why : 'This subflow could not run']])
-}
-
-export default defineNode({ definition, executor })
+export default defineNode({ definition })

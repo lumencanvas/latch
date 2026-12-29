@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import * as bellows from 'bellowsjs'
 import { makeContext } from '../../_helpers/executionContext'
-import { __setTheoryForTest } from '@/services/audio/bellowsTheory'
-import node from '@/registry/timing/chord/node'
+import { __setTheoryForTest } from '@latch/engine-ts/services/audio/bellowsTheory'
+import node from '@latch/engine-ts/nodes/timing/chord'
 
 const def = node.definition
 const run = node.executor

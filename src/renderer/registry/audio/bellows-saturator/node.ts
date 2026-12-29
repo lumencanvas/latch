@@ -1,11 +1,14 @@
 import { makeFxNode } from '../bellows-fx/makeFxNode'
 
+/** The bellows effects it offers, the default first. */
+export const effects = ['saturator']
+
 export default makeFxNode({
   id: 'bellows-saturator',
   name: 'Bellows Saturator',
   description: "4x oversampled saturation and wavefolding from bellowsjs",
   icon: 'zap',
-  effects: ['saturator'],
+  effects,
   modInputs: ['drive'],
   info: {
     overview:

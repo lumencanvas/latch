@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { parseMidi, writeMidi, type MidiFileEvent } from 'bellowsjs'
-import { buildSong, parseSong, SongPlayer, SongRecorder, RECORD_TPQ } from '@/services/midi/midiFile'
+import { buildSong, parseSong, SongPlayer, SongRecorder, RECORD_TPQ } from '@latch/engine-ts/services/midi/midiFile'
 
 const TPQ = 480
 const note = (tick: number, n: number, len = 240, channel = 0): MidiFileEvent[] => [

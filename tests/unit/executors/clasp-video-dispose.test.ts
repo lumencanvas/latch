@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { stopVideoElement } from '@/engine/executors/clasp'
+import { stopVideoElement } from '@latch/engine-ts/executors/clasp'
 
 /**
  * clasp video-receive builds a <video> from a canvas captureStream for MediaPipe

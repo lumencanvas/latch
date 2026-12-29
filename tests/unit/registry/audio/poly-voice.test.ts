@@ -17,7 +17,7 @@ vi.mock('@/registry/audio/bellows-instrument/bellowsManager', () => ({
   getVoice: () => null,
 }))
 
-import node from '@/registry/audio/poly-voice/node'
+import node from '@latch/engine-ts/nodes/audio/poly-voice'
 
 const def = node.definition
 const run = node.executor

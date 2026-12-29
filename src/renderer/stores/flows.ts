@@ -14,7 +14,7 @@ import type { ExposedControl } from './controlPanel'
 import type { ControlLayout } from '@/utils/controlPanelLayout'
 import { renameListedNodeIds } from '@/utils/renewNodeIds'
 import type { NodePreset, Scene } from '@/utils/presets'
-import { resolveVueFlowType } from '@/services/flowDoc'
+import { asPlaceholder, migrateStoredNode, resolveVueFlowType } from '@/services/flowDoc'
 // Persistence loads stored nodes through this; it lives with the file conversion now.
 export { migrateStoredNode } from '@/services/flowDoc'
 import * as subflowOps from './flows/subflowOps'
@@ -413,6 +413,7 @@ export const useFlowsStore = defineStore('flows', {
 
       // Nodes with a dedicated custom component render with it; others use BaseNode.
       const vueFlowType = resolveVueFlowType(nodeType)
+      const label = (data.label as string) || useNodesStore().getDefinition(nodeType)?.name
 
       const node: Node = {
         id: nanoid(),
@@ -420,10 +421,11 @@ export const useFlowsStore = defineStore('flows', {
         position,
         // Accessible name for the Vue Flow node wrapper (it has no fallback);
         // consumed by the canvas keyboard-navigation announcements and AT.
-        ariaLabel: `${(data.label as string) || nodeType} node`,
+        ariaLabel: `${label || nodeType} node`,
         data: {
           ...nodeInitialData(nodeType),
           ...data,
+          ...(label ? { label } : {}),
           nodeType,
         },
       }
@@ -878,6 +880,21 @@ export const useFlowsStore = defineStore('flows', {
       if (typeof codePolicy !== 'string') return codePolicy // refused, or cancelled
       options.beforeImport?.()
       return this.importFlows(jsonString, { replace: options.replace, codePolicy })
+    },
+
+    /**
+     * A custom node came or went: the nodes of its type become it, or placeholders until it's back.
+     * `name`: what it was called, so a node that never had a name of its own isn't left with it.
+     */
+    nodeTypeChanged(type: string, name?: string) {
+      const getDef = useNodesStore().getDefinition
+      const known = !!getDef(type)
+      for (const flow of this.flows) {
+        for (const node of flow.nodes) {
+          if (node.data?.nodeType !== type || !!node.data._unknownType !== known) continue
+          node.data = (known ? migrateStoredNode(node, getDef) : asPlaceholder(node, flow.edges, name)).data
+        }
+      }
     },
 
     /**

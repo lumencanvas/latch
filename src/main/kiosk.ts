@@ -4,6 +4,7 @@ import { dirname, join } from 'path'
 import { handleTrusted } from './security'
 import { setKeepAwake } from './power'
 import { setRememberedDevicesGranted } from './devices'
+import { isPlaying, kill, play, playerPath, stop } from './player'
 
 /**
  * Kiosk mode and its watchdog (decision 37, installations plan 1.13.0 / K1). A flow plays with its
@@ -17,6 +18,9 @@ import { setRememberedDevicesGranted } from './devices'
  *   crashed page, or ten seconds without a frame, reloads it and the kiosk plays again. Five
  *   restarts in ten minutes and it stops trying, leaves kiosk mode and says why.
  * - **Devices:** remembered serial and HID devices are granted only while it runs (devices.ts).
+ * - **Natively**, when Settings says so: the flow plays in `latch` (player.ts), whose window keeps
+ *   the same rules (`native/crates/latch-cli/src/kiosk.rs`), and the editor's window is hidden. The
+ *   page only hands the flow over; the watchdog starts `latch` again, not the page.
  *
  * The renderer opens and plays the flow (it owns the library); main only names it. The renderer can
  * read the state, change the settings, start the kiosk and report a beat or a problem. It can't end
@@ -34,6 +38,8 @@ export interface KioskSettings {
   startAtLaunch: boolean
   /** Open the app at login (macOS and Windows). */
   openAtLogin: boolean
+  /** Play it in the native player rather than the page. */
+  native: boolean
 }
 
 export interface KioskDisplay {
@@ -48,12 +54,16 @@ export interface KioskState {
   active: boolean
   /** The flow to play: an id or a name (from the launch flag). */
   flow: string | null
+  /** It plays in the native player: the page hands the flow over rather than playing it. */
+  native: boolean
   /** Why kiosk mode ended by itself, if it did. */
   gaveUp: string | null
   restarts: number
   settings: KioskSettings
   displays: KioskDisplay[]
   canOpenAtLogin: boolean
+  /** This app has a native player. */
+  canPlayNatively: boolean
 }
 
 export const STALL_MS = 10_000
@@ -62,15 +72,20 @@ export const FIRST_BEAT_MS = 30_000
 export const CHECK_EVERY_MS = 2_000
 export const EXIT_HOLD_MS = 2_000
 export const MAX_RESTARTS = 5
+/** Before the native player is started again. */
+export const RELAUNCH_MS = 2_000
 export const RESTART_WINDOW_MS = 10 * 60_000
 
-const DEFAULTS: KioskSettings = { flowId: null, flowName: '', displayId: null, startAtLaunch: false, openAtLogin: false }
+const DEFAULTS: KioskSettings = { flowId: null, flowName: '', displayId: null, startAtLaunch: false, openAtLogin: false, native: false }
 
 let settings: KioskSettings | null = null
 let file = ''
 let win: BrowserWindow | null = null
 let active = false
 let flow: string | null = null
+let native = false
+/** What the page handed over for the native player, kept to start it again. */
+let show: unknown = null
 let gaveUp: string | null = null
 let restarts: number[] = []
 let lastBeat = 0
@@ -97,6 +112,7 @@ export function cleanSettings(raw: unknown, base: KioskSettings = DEFAULTS): Kio
     displayId: 'displayId' in r ? (Number.isInteger(r.displayId) ? (r.displayId as number) : null) : base.displayId,
     startAtLaunch: typeof r.startAtLaunch === 'boolean' ? r.startAtLaunch : base.startAtLaunch,
     openAtLogin: typeof r.openAtLogin === 'boolean' ? r.openAtLogin : base.openAtLogin,
+    native: typeof r.native === 'boolean' ? r.native : base.native,
   }
 }
 
@@ -150,11 +166,13 @@ export function kioskState(): KioskState {
   return {
     active,
     flow,
+    native,
     gaveUp,
     restarts: restarts.length,
     settings: kioskSettings(),
     displays: displays(),
     canOpenAtLogin: canOpenAtLogin(),
+    canPlayNatively: playerPath() !== null,
   }
 }
 
@@ -198,12 +216,63 @@ function onClose(event: Electron.Event): void {
 function onGone(_event: Electron.Event, details: { reason: string }): void {
   const wc = win?.webContents
   if (!wc) return
+  if (native) {
+    // Only the hidden editor: the show goes on, and it's there again when the kiosk is left.
+    if (!wc.isDestroyed()) wc.reload()
+    return
+  }
   if (restarting) {
     restarting = false
     reload()
     return
   }
   if (active && details.reason !== 'clean-exit') restart(`the page stopped (${details.reason})`)
+}
+
+/** Play what the page handed over in the native player, on the chosen display. */
+function launch(): void {
+  lastBeat = 0
+  beatDeadline = now() + FIRST_BEAT_MS
+  const { bounds } = chosenDisplay()
+  const middle = { x: Math.round(bounds.x + bounds.width / 2), y: Math.round(bounds.y + bounds.height / 2) }
+  void play(show, {
+    // Windows' windows are placed in pixels, not in Electron's scaled ones.
+    display: process.platform === 'win32' ? screen.dipToScreenPoint(middle) : middle,
+    onBeat: kioskBeat,
+    onEnd: playerEnded,
+  })
+}
+
+function playerEnded(why: string | null): void {
+  if (!active || !native) return
+  lastBeat = 0
+  if (restarting) {
+    restarting = false
+    nativeStage.begin()
+  } else if (why === null) {
+    // A person held the way out, in its own window.
+    exitKiosk(null)
+  } else restart(`the native player stopped (${why})`)
+}
+
+/** What plays the flow, as the watchdog sees it: gone or not, started again, ended by force. */
+interface Stage { gone: () => boolean; begin: () => void; end: () => void }
+
+const pageStage: Stage = {
+  gone: () => win?.webContents.isCrashed() ?? true,
+  begin: () => reload(),
+  end: () => win?.webContents.forcefullyCrashRenderer(),
+}
+const nativeStage: Stage = {
+  gone: () => !isPlaying(),
+  begin: () => {
+    // Nothing handed over yet: the page didn't get that far.
+    if (show === null) return reload()
+    beatDeadline = now() + FIRST_BEAT_MS
+    // In a moment: what stopped it at once (a display still waking) mustn't use up its restarts.
+    setTimeout(() => { if (active && native && !isPlaying()) launch() }, RELAUNCH_MS)
+  },
+  end: kill,
 }
 
 function reload(): void {
@@ -219,11 +288,12 @@ function restart(why: string): void {
   const t = now()
   restarts = [...restarts.filter((r) => t - r < RESTART_WINDOW_MS), t]
   if (restarts.length > MAX_RESTARTS) {
+    const wasNative = native
     exitKiosk(`Kiosk mode stopped: ${why}, ${MAX_RESTARTS} restarts in ten minutes.`)
     // Back to a working page that can say why: a crashed one reloads, a stalled one is crashed
-    // first (onGone reloads it).
+    // first (onGone reloads it). The native player's end left the page well.
     const wc = win?.webContents
-    if (wc && !wc.isDestroyed()) {
+    if (wc && !wc.isDestroyed() && !wasNative) {
       if (wc.isCrashed()) wc.reload()
       else {
         restarting = true
@@ -233,16 +303,16 @@ function restart(why: string): void {
     return
   }
   console.warn(`[kiosk] restarting: ${why}`)
-  const wc = win?.webContents
-  if (!wc || wc.isDestroyed()) return
-  if (wc.isCrashed()) reload()
+  if (!win || win.webContents.isDestroyed()) return
+  const stage = native ? nativeStage : pageStage
+  if (stage.gone()) stage.begin()
   else {
     restarting = true
-    wc.forcefullyCrashRenderer()
+    stage.end()
   }
 }
 
-/** The page's beat: the engine made a frame in the last second. */
+/** The page's or the native player's beat: the engine made a frame in the last second. */
 export function kioskBeat(): void {
   if (!active) return
   lastBeat = now()
@@ -259,11 +329,13 @@ export function checkKiosk(): void {
   if (lastBeat > 0 ? t - lastBeat > STALL_MS : t > beatDeadline) restart(lastBeat > 0 ? 'no frame for ten seconds' : "the flow didn't start")
 }
 
+function chosenDisplay() {
+  return screen.getAllDisplays().find((d) => d.id === kioskSettings().displayId) ?? screen.getPrimaryDisplay()
+}
+
 function place(w: BrowserWindow): void {
-  const all = screen.getAllDisplays()
-  const chosen = all.find((d) => d.id === kioskSettings().displayId) ?? screen.getPrimaryDisplay()
   if (w.isFullScreen()) w.setFullScreen(false)
-  w.setBounds(chosen.bounds)
+  w.setBounds(chosenDisplay().bounds)
   w.setKiosk(true)
 }
 
@@ -280,13 +352,16 @@ export function startKiosk(flowRef: string | null): KioskState {
     return kioskState()
   }
   active = true
+  native = kioskSettings().native && playerPath() !== null
+  show = null
   gaveUp = null
   restarts = []
   lastBeat = 0
   beatDeadline = now() + FIRST_BEAT_MS
   savedMenu = Menu.getApplicationMenu()
   Menu.setApplicationMenu(null)
-  place(w)
+  if (native) w.hide()
+  else place(w)
   w.webContents.setBackgroundThrottling(false)
   setKeepAwake(w.webContents, true)
   setRememberedDevicesGranted(true)
@@ -295,12 +370,20 @@ export function startKiosk(flowRef: string | null): KioskState {
   return kioskState()
 }
 
+/** The native player has the screen: the editor's window stays out of the way. */
+export function kioskHidesEditor(): boolean {
+  return active && native
+}
+
 /** Leave kiosk mode: the chord, too many restarts (`why`), or the page's problem. */
 export function exitKiosk(why: string | null): void {
   if (holdTimer) clearTimeout(holdTimer)
   holdTimer = null
   if (!active) return
   active = false
+  const wasNative = native
+  native = false
+  show = null
   gaveUp = why
   restarting = false
   if (checkTimer) clearInterval(checkTimer)
@@ -309,7 +392,10 @@ export function exitKiosk(why: string | null): void {
   Menu.setApplicationMenu(savedMenu)
   const w = win
   if (w && !w.isDestroyed()) {
-    w.setKiosk(false)
+    if (wasNative) {
+      void stop()
+      w.show()
+    } else w.setKiosk(false)
     w.webContents.setBackgroundThrottling(true)
     setKeepAwake(w.webContents, false)
   }
@@ -361,6 +447,12 @@ export function registerKioskIpc(): void {
   handleTrusted('kiosk:alive', () => {
     kioskBeat()
   })
+  // The flow to play natively. Once: a page that comes back (it was reloaded) finds it playing.
+  handleTrusted('kiosk:show', (_event, request: unknown) => {
+    if (!active || !native || show !== null) return
+    show = request
+    launch()
+  })
   handleTrusted('kiosk:problem', (_event, message: unknown) => {
     exitKiosk(typeof message === 'string' ? message.slice(0, 300) : 'Kiosk mode stopped.')
   })
@@ -373,6 +465,8 @@ export function resetKioskForTest(path: string, clock: () => number): void {
   win = null
   active = false
   flow = null
+  native = false
+  show = null
   gaveUp = null
   restarts = []
   lastBeat = 0

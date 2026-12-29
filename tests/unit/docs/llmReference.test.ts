@@ -98,12 +98,8 @@ describe('LLM reference (npm run docs:llm)', () => {
     expect(readme, 'update the counts in README.md').toContain(`${allNodes.length} built-in nodes`)
   })
 
-  it('docs/LLM_REFERENCE.md', async () => {
+  it('docs/LLM_REFERENCE.md (served at /llms-full.txt too)', async () => {
     await expect(full).toMatchFileSnapshot(resolve(ROOT, 'docs/LLM_REFERENCE.md'))
-  })
-
-  it('public/llms-full.txt (served at /llms-full.txt)', async () => {
-    await expect(full).toMatchFileSnapshot(resolve(ROOT, 'public/llms-full.txt'))
   })
 
   it('public/llms.txt (served at /llms.txt)', async () => {

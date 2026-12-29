@@ -4,8 +4,8 @@
  * score by name, so one sound can be listened for when it isn't the loudest.
  */
 import { describe, it, expect } from 'vitest'
-import { summarizeAudio } from './node'
-import { getByPath } from '../../data/pathHelpers'
+import { summarizeAudio } from '@latch/engine-ts/nodes/ai/mediapipe-audio'
+import { getByPath } from '@latch/engine-ts/shared/data/pathHelpers'
 
 const all = [
   { categoryName: 'Speech', score: 0.62 },

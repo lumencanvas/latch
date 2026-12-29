@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/timing/ramp'
 import { TRIGGER } from '@/engine/trigger'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
 

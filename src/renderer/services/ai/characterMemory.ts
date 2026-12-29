@@ -42,6 +42,8 @@ function memoryLib(): Promise<{ lib: MemoryLib; core: Core }> {
 export const MEMORY_MODEL = 'Xenova/all-MiniLM-L6-v2'
 /** Memories one character keeps; past it, the one used longest ago goes. */
 export const MAX_MEMORIES = 2000
+/** Notes that go under one message. */
+const MAX_RECALLED = 3
 /** How long a message waits for what is remembered before it goes without (a first open by meaning embeds every older memory). */
 export const RECALL_WAIT_MS = 4000
 const DB_PREFIX = MEMORY_DATABASE_PREFIX
@@ -173,6 +175,18 @@ export function memoryAlive(h: MemoryHandle): boolean {
   return !h.closed && !h.shared.dead
 }
 
+/**
+ * The memory `name` for a node that has `open`: the same one while it's still that memory, or it opened
+ * again (it was closed under the node by another's Forget, or the embedding model came or went, so
+ * recall by meaning follows it). '': none any more. A node asks each frame.
+ */
+export function holdMemory(open: MemoryHandle | null, name: string): MemoryHandle | null {
+  const meaning = Boolean(name) && meaningReady()
+  if (open && memoryAlive(open) && open.name === name && open.meaning === meaning) return open
+  if (open) closeMemory(open)
+  return name ? openMemory(name, meaning) : null
+}
+
 /** Whether another tab has the memory, so this one keeps and recalls nothing. */
 export function memoryBusy(h: MemoryHandle): boolean {
   return h.shared.busy
@@ -234,7 +248,8 @@ export async function recallFor(
   const late = new Promise<undefined>((r) => (timer = globalThis.setTimeout(r, o.wait ?? RECALL_WAIT_MS) as unknown as number))
   const found = run(h, async (m) => {
     const r = await m.recall(message, { k: 6, ...(o.previous ? { previous: o.previous } : {}), skipSaid: o.inView })
-    return lib.select(r.hits.map((x) => ({ text: x.item.text, ...(x.item.section ? { section: x.item.section } : {}) })))
+    // The library takes two from a section, and notes here have none: all of them are in one.
+    return lib.select(r.hits.map((x) => ({ text: x.item.text })), { k: MAX_RECALLED, perSection: MAX_RECALLED })
   })
   const lines = (await Promise.race([found, late]).finally(() => clearTimeout(timer))) ?? []
   return { lines, sent: lib.withRecall(message, lines), note: lib.RECALL_NOTE }

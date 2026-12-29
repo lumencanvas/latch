@@ -128,13 +128,21 @@ export function writeYaml(lib: Yaml, data: unknown): Result<string> {
 
 /**
  * Elements matching `selector` in `html`, as text (or an attribute's value). DOMParser builds an
- * inert document: its scripts never run and nothing it references loads.
+ * inert document: its scripts never run and nothing it references loads. A selector that isn't
+ * valid gets one message, not the engine's, whose wording differs between browsers (and the
+ * native port, native/crates/latch-html, says the same).
  */
 export function selectHtml(html: string, selector: string, attribute: string): Result<string[]> {
   if (!selector.trim()) return { value: [], error: null }
   try {
     const doc = new DOMParser().parseFromString(html, 'text/html')
-    const els = [...doc.querySelectorAll(selector)]
+    let els: Element[]
+    try {
+      els = [...doc.querySelectorAll(selector)]
+    } catch {
+      // Its one failure (the DOM standard's SyntaxError, which happy-dom doesn't name).
+      return { value: [], error: `'${selector}' isn't a valid CSS selector` }
+    }
     const attr = attribute.trim()
     return { value: els.map((el) => (attr ? (el.getAttribute(attr) ?? '') : (el.textContent ?? '').trim())), error: null }
   } catch (e) {

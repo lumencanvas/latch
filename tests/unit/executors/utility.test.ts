@@ -11,30 +11,18 @@ import {
   passIfExecutor,
   defaultValueExecutor,
   coalesceExecutor,
-  equalsExecutor,
   typeOfExecutor,
-  inRangeExecutor,
-  changedExecutor,
   sampleHoldExecutor,
   latchExecutor,
-  routerExecutor,
-  throttleExecutor,
-  changedPrevValue,
   sampleHoldValue,
   latchState,
-  debounceState,
-  throttleState,
-  matchValueExecutor,
-} from '@/engine/executors/utility'
+} from '@latch/engine-ts/executors/utility'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
 
 /** Reset every utility state store between cases (replaces disposeAllUtilityState). */
 const disposeAllUtilityState = () => {
-  changedPrevValue.disposeAll()
   sampleHoldValue.disposeAll()
   latchState.disposeAll()
-  debounceState.disposeAll()
-  throttleState.disposeAll()
 }
 
 // Helper to create a mock execution context
@@ -281,39 +269,7 @@ describe('Utility Executors', () => {
     })
   })
 
-  // ============================================================================
-  // Equals
-  // ============================================================================
-  describe('equalsExecutor', () => {
-    describe('strict mode', () => {
-      it('compares strings', () => {
-        expect(equalsExecutor(createContext({ a: 'hello', b: 'hello' }, { strict: true })).get('result')).toBe(1)
-        expect(equalsExecutor(createContext({ a: 'hello', b: 'world' }, { strict: true })).get('result')).toBe(0)
-      })
-
-      it('compares numbers', () => {
-        expect(equalsExecutor(createContext({ a: 42, b: 42 }, { strict: true })).get('result')).toBe(1)
-        expect(equalsExecutor(createContext({ a: 42, b: 43 }, { strict: true })).get('result')).toBe(0)
-      })
-
-      it('compares objects by value', () => {
-        expect(equalsExecutor(createContext({ a: { x: 1 }, b: { x: 1 } }, { strict: true })).get('result')).toBe(1)
-        expect(equalsExecutor(createContext({ a: { x: 1 }, b: { x: 2 } }, { strict: true })).get('result')).toBe(0)
-      })
-
-      it('compares arrays by value', () => {
-        expect(equalsExecutor(createContext({ a: [1, 2], b: [1, 2] }, { strict: true })).get('result')).toBe(1)
-        expect(equalsExecutor(createContext({ a: [1, 2], b: [1, 3] }, { strict: true })).get('result')).toBe(0)
-      })
-    })
-
-    describe('non-strict mode', () => {
-      it('uses loose equality', () => {
-        expect(equalsExecutor(createContext({ a: '1', b: 1 }, { strict: false })).get('result')).toBe(1)
-        expect(equalsExecutor(createContext({ a: null, b: undefined }, { strict: false })).get('result')).toBe(1)
-      })
-    })
-  })
+  
 
   // ============================================================================
   // Type Of
@@ -330,57 +286,9 @@ describe('Utility Executors', () => {
     })
   })
 
-  // ============================================================================
-  // In Range
-  // ============================================================================
-  describe('inRangeExecutor', () => {
-    it('returns true when in range (inclusive)', () => {
-      const ctx = createContext({ value: 5 }, { min: 0, max: 10, inclusive: true })
-      expect(inRangeExecutor(ctx).get('result')).toBe(1)
-    })
+  
 
-    it('returns true for boundary values (inclusive)', () => {
-      expect(inRangeExecutor(createContext({ value: 0 }, { min: 0, max: 10, inclusive: true })).get('result')).toBe(1)
-      expect(inRangeExecutor(createContext({ value: 10 }, { min: 0, max: 10, inclusive: true })).get('result')).toBe(1)
-    })
-
-    it('returns false for boundary values (exclusive)', () => {
-      expect(inRangeExecutor(createContext({ value: 0 }, { min: 0, max: 10, inclusive: false })).get('result')).toBe(0)
-      expect(inRangeExecutor(createContext({ value: 10 }, { min: 0, max: 10, inclusive: false })).get('result')).toBe(0)
-    })
-
-    it('returns false when out of range', () => {
-      expect(inRangeExecutor(createContext({ value: -1 }, { min: 0, max: 10 })).get('result')).toBe(0)
-      expect(inRangeExecutor(createContext({ value: 11 }, { min: 0, max: 10 })).get('result')).toBe(0)
-    })
-  })
-
-  // ============================================================================
-  // Changed
-  // ============================================================================
-  describe('changedExecutor', () => {
-    it('outputs value and changed=true on first call', () => {
-      const ctx = createContext({ value: 'hello' }, {}, 'changed-test-1')
-      const result = changedExecutor(ctx)
-      expect(result.get('result')).toBe('hello')
-      expect(result.get('changed')).toBe(1)
-    })
-
-    it('outputs changed=false when value stays same', () => {
-      const nodeId = 'changed-test-2'
-      changedExecutor(createContext({ value: 'hello' }, {}, nodeId))
-      const result = changedExecutor(createContext({ value: 'hello' }, {}, nodeId))
-      expect(result.get('changed')).toBe(0)
-    })
-
-    it('outputs changed=true when value changes', () => {
-      const nodeId = 'changed-test-3'
-      changedExecutor(createContext({ value: 'hello' }, {}, nodeId))
-      const result = changedExecutor(createContext({ value: 'world' }, {}, nodeId))
-      expect(result.get('result')).toBe('world')
-      expect(result.get('changed')).toBe(1)
-    })
-  })
+  
 
   // ============================================================================
   // Sample Hold
@@ -465,91 +373,11 @@ describe('Utility Executors', () => {
     })
   })
 
-  // ============================================================================
-  // Router
-  // ============================================================================
-  describe('routerExecutor', () => {
-    it('routes to out0', () => {
-      const result = routerExecutor(createContext({ value: 'hello', route: 0 }))
-      expect(result.get('out0')).toBe('hello')
-      expect(result.has('out1')).toBe(false)
-    })
-
-    it('routes to out1', () => {
-      const result = routerExecutor(createContext({ value: 'hello', route: 1 }))
-      expect(result.get('out1')).toBe('hello')
-      expect(result.has('out0')).toBe(false)
-    })
-
-    it('clamps route to valid range', () => {
-      const result = routerExecutor(createContext({ value: 'hello', route: 10 }))
-      expect(result.get('out3')).toBe('hello')
-    })
-
-    it('floors fractional routes', () => {
-      const result = routerExecutor(createContext({ value: 'hello', route: 1.7 }))
-      expect(result.get('out1')).toBe('hello')
-    })
-  })
+  
 
   // NOTE: `counter` is co-located at registry/code/counter/node.ts and served by code.ts's
   // counterExecutor (the rich count/normalized/atMin/atMax variant). The utility.ts rival was
   // deleted; its behavioural coverage moved to registry-integrity.test.ts (dual-id resolution).
 
-  // ============================================================================
-  // Throttle
-  // ============================================================================
-  describe('throttleExecutor', () => {
-    it('passes first value immediately', () => {
-      const result = throttleExecutor(createContext({ value: 'first' }, { interval: 100 }, 'throttle-test-1', 0))
-      expect(result.get('result')).toBe('first')
-    })
-
-    it('throttles subsequent calls', () => {
-      const nodeId = 'throttle-test-2'
-      throttleExecutor(createContext({ value: 'first' }, { interval: 100 }, nodeId, 0))
-      const result = throttleExecutor(createContext({ value: 'second' }, { interval: 100 }, nodeId, 0.05))
-      expect(result.get('result')).toBe('first') // Still returns old value
-    })
-
-    it('passes value after interval', () => {
-      const nodeId = 'throttle-test-3'
-      throttleExecutor(createContext({ value: 'first' }, { interval: 100 }, nodeId, 0))
-      const result = throttleExecutor(createContext({ value: 'second' }, { interval: 100 }, nodeId, 0.15))
-      expect(result.get('result')).toBe('second')
-    })
-  })
-})
-
-describe('matchValueExecutor — typed equality with value passthrough', () => {
-  const m = (value: unknown, target: string, type = 'auto') =>
-    matchValueExecutor(createContext({ value }, { target, type }))
-
-  it('auto-coerces numeric targets and compares numerically', () => {
-    expect(m(5, '5').get('result')).toBe(1)
-    expect(m(5, '6').get('result')).toBe(0)
-    expect(m('5', '5').get('result')).toBe(1) // "5" coerced to 5
-  })
-
-  it('auto handles true/false targets as booleans', () => {
-    expect(m(true, 'true').get('result')).toBe(1)
-    expect(m(false, 'true').get('result')).toBe(0)
-  })
-
-  it('auto falls back to string comparison', () => {
-    expect(m('cat', 'cat').get('result')).toBe(1)
-    expect(m('cat', 'dog').get('result')).toBe(0)
-  })
-
-  it('explicit string type does NOT numerically coerce', () => {
-    expect(m('5', '5', 'string').get('result')).toBe(1)
-    expect(m(5, '5', 'string').get('result')).toBe(1) // String(5) === '5'
-  })
-
-  it('empty target → no match, and value always passes through', () => {
-    const out = m('anything', '')
-    expect(out.get('result')).toBe(0)
-    expect(out.get('value')).toBe('anything')
-    expect(m(42, '7').get('value')).toBe(42)
-  })
+  
 })

@@ -1,8 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import {
-  isOPFSAvailable,
-  isCacheApiAvailable,
-  preferredCacheBackend,
   requestPersistentStorage,
   getStorageEstimate,
   _resetPersistMemo,
@@ -25,42 +22,6 @@ beforeEach(() => {
 })
 afterEach(() => {
   vi.unstubAllGlobals()
-})
-
-describe('capability detection', () => {
-  it('isOPFSAvailable reflects navigator.storage.getDirectory', () => {
-    setNavigatorStorage({ getDirectory: () => Promise.resolve({}) })
-    expect(isOPFSAvailable()).toBe(true)
-    setNavigatorStorage({})
-    expect(isOPFSAvailable()).toBe(false)
-  })
-
-  it('isCacheApiAvailable reflects the global caches object', () => {
-    vi.stubGlobal('caches', { open: () => Promise.resolve({}) })
-    expect(isCacheApiAvailable()).toBe(true)
-    vi.stubGlobal('caches', undefined)
-    expect(isCacheApiAvailable()).toBe(false)
-  })
-})
-
-describe('preferredCacheBackend', () => {
-  it('prefers OPFS when available', () => {
-    setNavigatorStorage({ getDirectory: () => Promise.resolve({}) })
-    vi.stubGlobal('caches', { open: () => {} })
-    expect(preferredCacheBackend()).toBe('opfs')
-  })
-
-  it('falls back to the Cache API when OPFS is absent', () => {
-    setNavigatorStorage({})
-    vi.stubGlobal('caches', { open: () => {} })
-    expect(preferredCacheBackend()).toBe('cache-api')
-  })
-
-  it('returns none when neither is available', () => {
-    setNavigatorStorage({})
-    vi.stubGlobal('caches', undefined)
-    expect(preferredCacheBackend()).toBe('none')
-  })
 })
 
 describe('requestPersistentStorage', () => {

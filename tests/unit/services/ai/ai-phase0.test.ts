@@ -1,9 +1,9 @@
 import { describe, it, expect, afterEach } from 'vitest'
 import { AI_MODELS, aiInference, getModelSelectOptions } from '@/services/ai/AIInference'
-import speechRecognitionSpec from '@/registry/ai/speech-recognition/node'
-import depthEstimationSpec from '@/registry/ai/depth-estimation/node'
-import { DEFAULT_YOLO_URL } from '@/registry/ai/shared'
-import yoloSpec from '@/registry/ai/object-detection-yolo/node'
+import speechRecognitionSpec from '@latch/engine-ts/nodes/ai/speech-recognition'
+import depthEstimationSpec from '@latch/engine-ts/nodes/ai/depth-estimation'
+import { DEFAULT_YOLO_URL } from '@/registry/ai/object-detection-yolo/node'
+import yoloSpec from '@latch/engine-ts/nodes/ai/object-detection-yolo'
 
 /**
  * AI models plan, Phase 0 (docs/agents/plans/AI_MODELS_PLAN_2026-11.md): the fixes to what was broken.

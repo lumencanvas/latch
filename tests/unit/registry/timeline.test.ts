@@ -1,7 +1,7 @@
 /** Timeline (parity plan 8.2): curves over time, played, looped, scrubbed. */
 import { describe, it, expect, beforeEach } from 'vitest'
 import { makeContext } from '../_helpers/executionContext'
-import timeline from '@/registry/timing/timeline/node'
+import timeline from '@latch/engine-ts/nodes/timing/timeline'
 import { TRIGGER } from '@/engine/trigger'
 import { resetNodeState } from '../../helpers/testNode'
 

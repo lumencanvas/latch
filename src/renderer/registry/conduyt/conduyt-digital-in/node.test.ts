@@ -1,7 +1,11 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/conduyt/conduyt-digital-in'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
 import { fakeBoard } from '../../../../../tests/helpers/fakeConduytBoard'
+
+// The Board here is a stand-in (fakeConduytBoard), not the scripted board: the stories in
+// node.vectors.ts are what the native replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
 
 beforeEach(() => resetNodeState())
 

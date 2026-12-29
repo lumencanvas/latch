@@ -107,6 +107,21 @@ export const ORT_WEB: RuntimeFiles = {
 }
 
 /**
+ * ffmpeg.wasm's core (the standard GPL build with x264, a maintainer decision), from the npm tarball
+ * of @ffmpeg/core. It runs in a worker on LATCH's origin.
+ */
+export const FFMPEG_CORE_VERSION = '0.12.10'
+export const FFMPEG_CORE = {
+  what: 'FFmpeg',
+  base: `${JSD}/@ffmpeg/core@${FFMPEG_CORE_VERSION}/dist/esm/`,
+  cache: `latch-ffmpeg-core-${FFMPEG_CORE_VERSION}`,
+  files: {
+    'ffmpeg-core.js': { size: 111804, sha256: 'Z6SPEWRfhUOfP95PIRkELBazdLkQIGt6eiTzQuKNyuM=' },
+    'ffmpeg-core.wasm': { size: 32232419, sha256: 'n1eUelvVMNjwDFs/LLKjSS+qfl2CMxU0LWqGVtCmt7c=' },
+  },
+} as const satisfies RuntimeFiles
+
+/**
  * Kokoro's runtime: kokoro-js 1.2.1's web build bundles transformers.js 3.5.1, whose ONNX Runtime
  * (1.22.0-dev) loads its JSEP backend from transformers' own `dist/`. Not installed (LATCH has
  * transformers 4): hashed from the npm tarball (registry integrity checked) on 2026-12-03 and

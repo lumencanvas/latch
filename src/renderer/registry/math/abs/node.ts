@@ -1,6 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
 
 const definition: NodeDefinition = {
   id: 'abs',
@@ -23,9 +22,4 @@ const definition: NodeDefinition = {
   },
 }
 
-const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
-  const value = ctx.num('value', 0)
-  return new Map([['result', Math.abs(value)]])
-}
-
-export default defineNode({ definition, executor })
+export default defineNode({ definition })

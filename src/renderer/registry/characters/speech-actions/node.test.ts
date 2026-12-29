@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest'
-import spec, { loadAct, moodsOf, DEFAULT_MOODS } from './node'
+import spec, { loadAct, moodsOf, DEFAULT_MOODS } from '@latch/engine-ts/nodes/characters/speech-actions'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
 
 /** Boxy's expressions (public/samples/avatar-demo.vrm): one mood among mouth shapes and blinks. */

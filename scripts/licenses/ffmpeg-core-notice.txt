@@ -1,7 +1,7 @@
 FFmpeg (ffmpeg.wasm core, @ffmpeg/core 0.12.10)
 
-LATCH's FFmpeg nodes run FFmpeg compiled to WebAssembly. That core is NOT part of LATCH's own
-files: the browser or desktop app downloads it from
+LATCH's FFmpeg nodes run FFmpeg compiled to WebAssembly, unchanged, as a program of its own. The
+desktop app comes with it. In a browser LATCH downloads it from
 https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/ the first time an FFmpeg node runs, and keeps
 it in the browser's cache. It is licensed GPL-2.0-or-later (it includes x264), separately from
 LATCH, which is MIT.

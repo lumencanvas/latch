@@ -16,9 +16,10 @@ discussions.
 **Prerequisites:** Node.js 22 or later (`@clasp-to/core` 4.4 needs it; CI and Netlify use Node 24) and npm.
 
 ```bash
-git clone https://github.com/lumencanvas/latch.git
+git clone --recurse-submodules https://github.com/lumencanvas/latch.git
 cd latch
 npm install
+npm run build:core   # the Rust core: needs Rust and wasm-pack. Without it, LATCH runs on its TypeScript nodes
 
 npm run dev          # web dev server (Vite)
 npm run dev:electron # desktop dev (electron-vite)
@@ -40,11 +41,13 @@ Useful scripts:
 
 ## Project structure
 
-LATCH separates a node's **definition** (its ports, controls, and metadata) from
+LATCH separates a node's **declaration** (its ports, controls, and metadata) from
 its **runtime behavior** (its executor):
 
-- `src/renderer/registry/<category>/<node-id>/node.ts` — one node: its **definition** and its
-  **behavior** (executor) together, with a co-located `node.test.ts`
+- `src/renderer/registry/<category>/<node-id>/node.ts` — one node's declaration, with its
+  `node.test.ts` beside it. A new node's executor is in the same file
+- `packages/engine-ts/` — the built-in nodes' TypeScript executors, fetched only when they run; the
+  Rust ones are in `native/` ([README](packages/engine-ts/README.md))
 - `src/renderer/engine/` — the engine (`ExecutionEngine.ts`), `defineNode`, per-node state helpers
 - `src/renderer/engine/ExecutionEngine.ts` — graph execution (topo sort, per-frame rAF loop)
 - `src/renderer/components/nodes/BaseNode.vue` — generic node UI shell

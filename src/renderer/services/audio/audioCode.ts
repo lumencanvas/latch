@@ -10,7 +10,7 @@
  * NaN becomes silence, so a mistake can't blast the speakers.
  */
 import * as Tone from 'tone'
-import { loadWorkletModule } from '@/services/audio/worklets'
+import { isAudioSource, loadWorklet, makeWorklet, type LatchWorklet } from '@/services/audio/worklets'
 
 export const AUDIO_CODE_PARAMS = ['p1', 'p2', 'p3', 'p4'] as const
 
@@ -73,8 +73,11 @@ class LatchAudioCode extends AudioWorkletProcessor {
 registerProcessor('${PROCESSOR}', LatchAudioCode)
 `
 
-function loadModule(ctx: Tone.BaseContext): Promise<void> {
-  return loadWorkletModule(ctx, PROCESSOR, WORKLET_SOURCE)
+/** Audio Code's worklet: it runs the code posted to it. */
+export const AUDIO_CODE_WORKLET: LatchWorklet = {
+  processor: PROCESSOR,
+  source: WORKLET_SOURCE,
+  options: { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], channelCount: 2, channelCountMode: 'explicit' },
 }
 
 export interface AudioCodeVoice {
@@ -83,7 +86,8 @@ export interface AudioCodeVoice {
   error(): string | null
   /** Compile new code (empty stops it). */
   setCode(code: string): void
-  setInput(node: Tone.ToneAudioNode | null): void
+  /** Feed in a node's audio input as it stands: an audio node, or nothing (null unplugs). */
+  setInput(value: unknown): void
   setParam(name: (typeof AUDIO_CODE_PARAMS)[number], value: number): void
   dispose(): void
 }
@@ -91,8 +95,8 @@ export interface AudioCodeVoice {
 /** Create a processor. Rejects when audio hasn't started. */
 export async function createAudioCode(): Promise<AudioCodeVoice> {
   const ctx = Tone.getContext()
-  await loadModule(ctx)
-  const node = ctx.createAudioWorkletNode(PROCESSOR, { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], channelCount: 2, channelCountMode: 'explicit' })
+  await loadWorklet(ctx, AUDIO_CODE_WORKLET)
+  const node = makeWorklet(ctx, AUDIO_CODE_WORKLET)
   const output = new Tone.Gain(1)
   Tone.connect(node, output)
   let error: string | null = null
@@ -100,7 +104,8 @@ export async function createAudioCode(): Promise<AudioCodeVoice> {
     error = e.data.error
   }
   let input: Tone.ToneAudioNode | null = null
-  const setInput = (next: Tone.ToneAudioNode | null) => {
+  const setInput = (value: unknown) => {
+    const next = isAudioSource(value) ? value : null
     if (next === input) return
     if (input) {
       try {

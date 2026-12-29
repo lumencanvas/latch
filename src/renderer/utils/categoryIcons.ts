@@ -10,7 +10,7 @@ import {
   Tv2,
   Palette,
   Database,
-  Cpu,
+  Brain,
   Code,
   Box,
   Wifi,
@@ -29,7 +29,7 @@ import { categoryMeta, type NodeCategory } from '@/stores/nodes'
  * Single source of truth mapping a built-in node category to its lucide icon
  * component.
  *
- * Used by the node header (BaseNode), the palette (AppSidebar) and the node
+ * Used by the node header (BaseNode), the palette (PaletteSection) and the node
  * explorer (CategoryNav) so a category's icon is identical everywhere. The
  * `satisfies` keeps it EXHAUSTIVE over the known categories (drop one → compile
  * error); the exported type is widened to `Record<string, …>` so indexing with a
@@ -48,7 +48,7 @@ export const categoryIcons: Record<string, typeof Bug> = {
   shaders: Palette,
   opencv: ScanEye,
   data: Database,
-  ai: Cpu,
+  ai: Brain,
   code: Code,
   '3d': Box,
   connectivity: Wifi,

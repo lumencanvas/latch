@@ -31,13 +31,11 @@ vi.mock('@/services/ai/AIInference', () => ({
   },
 }))
 
-import {
-  imageClassificationExecutor,
-  sentimentAnalysisExecutor,
-  imageCaptioningExecutor,
-  featureExtractionExecutor,
-  vlaExecutor,
-} from '@/engine/executors/ai'
+import { imageClassificationExecutor } from '@latch/engine-ts/nodes/ai/image-classification'
+import { sentimentAnalysisExecutor } from '@latch/engine-ts/nodes/ai/sentiment-analysis'
+import { imageCaptioningExecutor } from '@latch/engine-ts/nodes/ai/image-captioning'
+import { featureExtractionExecutor } from '@latch/engine-ts/nodes/ai/feature-extraction'
+import { vlaExecutor } from '@latch/engine-ts/nodes/ai/vla'
 
 const flush = () => new Promise((r) => setTimeout(r, 0))
 

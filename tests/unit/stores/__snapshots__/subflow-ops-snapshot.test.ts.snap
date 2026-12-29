@@ -54,8 +54,9 @@ exports[`subflow actions, exactly > group, edit ports, sync, Replicator, unpack 
     "name": "Main",
     "nodes": [
       {
-        "ariaLabel": "constant node",
+        "ariaLabel": "Constant node",
         "data": {
+          "label": "Constant",
           "nodeType": "constant",
           "value": 5,
         },
@@ -67,9 +68,10 @@ exports[`subflow actions, exactly > group, edit ports, sync, Replicator, unpack 
         "type": "custom",
       },
       {
-        "ariaLabel": "add node",
+        "ariaLabel": "Add node",
         "data": {
           "b": 0,
+          "label": "Add",
           "nodeType": "add",
         },
         "id": "n5",
@@ -80,8 +82,9 @@ exports[`subflow actions, exactly > group, edit ports, sync, Replicator, unpack 
         "type": "custom",
       },
       {
-        "ariaLabel": "textbox node",
+        "ariaLabel": "Textbox node",
         "data": {
+          "label": "Textbox",
           "nodeType": "textbox",
           "text": "hi",
         },
@@ -246,9 +249,10 @@ exports[`subflow actions, exactly > group, edit ports, sync, Replicator, unpack 
     "name": "Group",
     "nodes": [
       {
-        "ariaLabel": "add node",
+        "ariaLabel": "Add node",
         "data": {
           "b": 2,
+          "label": "Add",
           "nodeType": "add",
         },
         "id": "n19",
@@ -259,9 +263,10 @@ exports[`subflow actions, exactly > group, edit ports, sync, Replicator, unpack 
         "type": "custom",
       },
       {
-        "ariaLabel": "multiply node",
+        "ariaLabel": "Multiply node",
         "data": {
           "b": 3,
+          "label": "Multiply",
           "nodeType": "multiply",
         },
         "id": "n20",
@@ -272,8 +277,9 @@ exports[`subflow actions, exactly > group, edit ports, sync, Replicator, unpack 
         "type": "custom",
       },
       {
-        "ariaLabel": "string-length node",
+        "ariaLabel": "String Length node",
         "data": {
+          "label": "String Length",
           "nodeType": "string-length",
         },
         "id": "n21",
@@ -284,8 +290,9 @@ exports[`subflow actions, exactly > group, edit ports, sync, Replicator, unpack 
         "type": "custom",
       },
       {
-        "ariaLabel": "scene-3d node",
+        "ariaLabel": "Scene 3D node",
         "data": {
+          "label": "Scene 3D",
           "nodeType": "scene-3d",
         },
         "id": "n22",
@@ -487,8 +494,9 @@ exports[`subflow actions, exactly > group, edit ports, sync, Replicator, unpack 
     "name": "Main",
     "nodes": [
       {
-        "ariaLabel": "constant node",
+        "ariaLabel": "Constant node",
         "data": {
+          "label": "Constant",
           "nodeType": "constant",
           "value": 5,
         },
@@ -500,9 +508,10 @@ exports[`subflow actions, exactly > group, edit ports, sync, Replicator, unpack 
         "type": "custom",
       },
       {
-        "ariaLabel": "add node",
+        "ariaLabel": "Add node",
         "data": {
           "b": 0,
+          "label": "Add",
           "nodeType": "add",
         },
         "id": "n5",
@@ -513,8 +522,9 @@ exports[`subflow actions, exactly > group, edit ports, sync, Replicator, unpack 
         "type": "custom",
       },
       {
-        "ariaLabel": "textbox node",
+        "ariaLabel": "Textbox node",
         "data": {
+          "label": "Textbox",
           "nodeType": "textbox",
           "text": "hi",
         },
@@ -672,9 +682,10 @@ exports[`subflow actions, exactly > group, edit ports, sync, Replicator, unpack 
     "name": "Group",
     "nodes": [
       {
-        "ariaLabel": "add node",
+        "ariaLabel": "Add node",
         "data": {
           "b": 2,
+          "label": "Add",
           "nodeType": "add",
         },
         "id": "n19",
@@ -685,9 +696,10 @@ exports[`subflow actions, exactly > group, edit ports, sync, Replicator, unpack 
         "type": "custom",
       },
       {
-        "ariaLabel": "multiply node",
+        "ariaLabel": "Multiply node",
         "data": {
           "b": 3,
+          "label": "Multiply",
           "nodeType": "multiply",
         },
         "id": "n20",
@@ -698,8 +710,9 @@ exports[`subflow actions, exactly > group, edit ports, sync, Replicator, unpack 
         "type": "custom",
       },
       {
-        "ariaLabel": "string-length node",
+        "ariaLabel": "String Length node",
         "data": {
+          "label": "String Length",
           "nodeType": "string-length",
         },
         "id": "n21",
@@ -710,8 +723,9 @@ exports[`subflow actions, exactly > group, edit ports, sync, Replicator, unpack 
         "type": "custom",
       },
       {
-        "ariaLabel": "scene-3d node",
+        "ariaLabel": "Scene 3D node",
         "data": {
+          "label": "Scene 3D",
           "nodeType": "scene-3d",
         },
         "id": "n22",
@@ -917,8 +931,9 @@ exports[`subflow actions, exactly > group, edit ports, sync, Replicator, unpack 
     "name": "Main",
     "nodes": [
       {
-        "ariaLabel": "constant node",
+        "ariaLabel": "Constant node",
         "data": {
+          "label": "Constant",
           "nodeType": "constant",
           "value": 5,
         },
@@ -930,9 +945,10 @@ exports[`subflow actions, exactly > group, edit ports, sync, Replicator, unpack 
         "type": "custom",
       },
       {
-        "ariaLabel": "add node",
+        "ariaLabel": "Add node",
         "data": {
           "b": 0,
+          "label": "Add",
           "nodeType": "add",
         },
         "id": "n5",
@@ -943,8 +959,9 @@ exports[`subflow actions, exactly > group, edit ports, sync, Replicator, unpack 
         "type": "custom",
       },
       {
-        "ariaLabel": "textbox node",
+        "ariaLabel": "Textbox node",
         "data": {
+          "label": "Textbox",
           "nodeType": "textbox",
           "text": "hi",
         },
@@ -1128,9 +1145,10 @@ exports[`subflow actions, exactly > group, edit ports, sync, Replicator, unpack 
     "name": "Group",
     "nodes": [
       {
-        "ariaLabel": "add node",
+        "ariaLabel": "Add node",
         "data": {
           "b": 2,
+          "label": "Add",
           "nodeType": "add",
         },
         "id": "n19",
@@ -1141,9 +1159,10 @@ exports[`subflow actions, exactly > group, edit ports, sync, Replicator, unpack 
         "type": "custom",
       },
       {
-        "ariaLabel": "multiply node",
+        "ariaLabel": "Multiply node",
         "data": {
           "b": 3,
+          "label": "Multiply",
           "nodeType": "multiply",
         },
         "id": "n20",
@@ -1154,8 +1173,9 @@ exports[`subflow actions, exactly > group, edit ports, sync, Replicator, unpack 
         "type": "custom",
       },
       {
-        "ariaLabel": "string-length node",
+        "ariaLabel": "String Length node",
         "data": {
+          "label": "String Length",
           "nodeType": "string-length",
         },
         "id": "n21",
@@ -1166,8 +1186,9 @@ exports[`subflow actions, exactly > group, edit ports, sync, Replicator, unpack 
         "type": "custom",
       },
       {
-        "ariaLabel": "scene-3d node",
+        "ariaLabel": "Scene 3D node",
         "data": {
+          "label": "Scene 3D",
           "nodeType": "scene-3d",
         },
         "id": "n22",
@@ -1421,8 +1442,9 @@ exports[`subflow actions, exactly > group, edit ports, sync, Replicator, unpack 
   "name": "Main",
   "nodes": [
     {
-      "ariaLabel": "constant node",
+      "ariaLabel": "Constant node",
       "data": {
+        "label": "Constant",
         "nodeType": "constant",
         "value": 5,
       },
@@ -1434,9 +1456,10 @@ exports[`subflow actions, exactly > group, edit ports, sync, Replicator, unpack 
       "type": "custom",
     },
     {
-      "ariaLabel": "add node",
+      "ariaLabel": "Add node",
       "data": {
         "b": 0,
+        "label": "Add",
         "nodeType": "add",
       },
       "id": "n5",
@@ -1447,8 +1470,9 @@ exports[`subflow actions, exactly > group, edit ports, sync, Replicator, unpack 
       "type": "custom",
     },
     {
-      "ariaLabel": "textbox node",
+      "ariaLabel": "Textbox node",
       "data": {
+        "label": "Textbox",
         "nodeType": "textbox",
         "text": "hi",
       },
@@ -1549,7 +1573,7 @@ exports[`subflow actions, exactly > group, edit ports, sync, Replicator, unpack 
       "type": "custom",
     },
     {
-      "ariaLabel": "replicator node",
+      "ariaLabel": "Replicator node",
       "data": {
         "_dynamicControls": [
           {
@@ -1603,6 +1627,7 @@ exports[`subflow actions, exactly > group, edit ports, sync, Replicator, unpack 
             "type": "any",
           },
         ],
+        "label": "Replicator",
         "nodeType": "replicator",
         "subflowId": "n18",
       },
@@ -1687,8 +1712,9 @@ exports[`subflow actions, exactly > group, edit ports, sync, Replicator, unpack 
     "name": "Main",
     "nodes": [
       {
-        "ariaLabel": "constant node",
+        "ariaLabel": "Constant node",
         "data": {
+          "label": "Constant",
           "nodeType": "constant",
           "value": 5,
         },
@@ -1700,9 +1726,10 @@ exports[`subflow actions, exactly > group, edit ports, sync, Replicator, unpack 
         "type": "custom",
       },
       {
-        "ariaLabel": "add node",
+        "ariaLabel": "Add node",
         "data": {
           "b": 0,
+          "label": "Add",
           "nodeType": "add",
         },
         "id": "n5",
@@ -1713,8 +1740,9 @@ exports[`subflow actions, exactly > group, edit ports, sync, Replicator, unpack 
         "type": "custom",
       },
       {
-        "ariaLabel": "textbox node",
+        "ariaLabel": "Textbox node",
         "data": {
+          "label": "Textbox",
           "nodeType": "textbox",
           "text": "hi",
         },
@@ -1750,7 +1778,7 @@ exports[`subflow actions, exactly > group, edit ports, sync, Replicator, unpack 
         "type": "custom",
       },
       {
-        "ariaLabel": "replicator node",
+        "ariaLabel": "Replicator node",
         "data": {
           "_dynamicControls": [
             {
@@ -1804,6 +1832,7 @@ exports[`subflow actions, exactly > group, edit ports, sync, Replicator, unpack 
               "type": "any",
             },
           ],
+          "label": "Replicator",
           "nodeType": "replicator",
           "subflowId": "n18",
         },
@@ -1815,9 +1844,10 @@ exports[`subflow actions, exactly > group, edit ports, sync, Replicator, unpack 
         "type": "custom",
       },
       {
-        "ariaLabel": "add node",
+        "ariaLabel": "Add node",
         "data": {
           "b": 2,
+          "label": "Add",
           "nodeType": "add",
         },
         "id": "n54",
@@ -1828,9 +1858,10 @@ exports[`subflow actions, exactly > group, edit ports, sync, Replicator, unpack 
         "type": "custom",
       },
       {
-        "ariaLabel": "multiply node",
+        "ariaLabel": "Multiply node",
         "data": {
           "b": 3,
+          "label": "Multiply",
           "nodeType": "multiply",
         },
         "id": "n55",
@@ -1841,8 +1872,9 @@ exports[`subflow actions, exactly > group, edit ports, sync, Replicator, unpack 
         "type": "custom",
       },
       {
-        "ariaLabel": "string-length node",
+        "ariaLabel": "String Length node",
         "data": {
+          "label": "String Length",
           "nodeType": "string-length",
         },
         "id": "n56",
@@ -1853,8 +1885,9 @@ exports[`subflow actions, exactly > group, edit ports, sync, Replicator, unpack 
         "type": "custom",
       },
       {
-        "ariaLabel": "scene-3d node",
+        "ariaLabel": "Scene 3D node",
         "data": {
+          "label": "Scene 3D",
           "nodeType": "scene-3d",
         },
         "id": "n57",
@@ -1957,9 +1990,10 @@ exports[`subflow actions, exactly > group, edit ports, sync, Replicator, unpack 
     "name": "Group",
     "nodes": [
       {
-        "ariaLabel": "add node",
+        "ariaLabel": "Add node",
         "data": {
           "b": 2,
+          "label": "Add",
           "nodeType": "add",
         },
         "id": "n19",
@@ -1970,9 +2004,10 @@ exports[`subflow actions, exactly > group, edit ports, sync, Replicator, unpack 
         "type": "custom",
       },
       {
-        "ariaLabel": "multiply node",
+        "ariaLabel": "Multiply node",
         "data": {
           "b": 3,
+          "label": "Multiply",
           "nodeType": "multiply",
         },
         "id": "n20",
@@ -1983,8 +2018,9 @@ exports[`subflow actions, exactly > group, edit ports, sync, Replicator, unpack 
         "type": "custom",
       },
       {
-        "ariaLabel": "string-length node",
+        "ariaLabel": "String Length node",
         "data": {
+          "label": "String Length",
           "nodeType": "string-length",
         },
         "id": "n21",
@@ -1995,8 +2031,9 @@ exports[`subflow actions, exactly > group, edit ports, sync, Replicator, unpack 
         "type": "custom",
       },
       {
-        "ariaLabel": "scene-3d node",
+        "ariaLabel": "Scene 3D node",
         "data": {
+          "label": "Scene 3D",
           "nodeType": "scene-3d",
         },
         "id": "n22",

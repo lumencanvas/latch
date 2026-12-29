@@ -129,6 +129,19 @@ describe('per-node migration, edge cases (1.8.0 audit item 6)', () => {
     expect((db.get('S')!.nodes as Array<{ nodeVersion: number }>)[0].nodeVersion).toBe(2)
   })
 
+  it('gives a stored node whose type has gone ports for its wires, and keeps its version', async () => {
+    db.set('S', {
+      id: 'S', name: 'Stored', description: '', createdAt: new Date(), updatedAt: new Date(),
+      nodes: [{ id: 'n1', type: 'custom', position: { x: 0, y: 0 }, nodeVersion: 3, data: { nodeType: 'was-custom', label: 'Mine', speed: 5 } }],
+      edges: [{ id: 'e1', source: 'n1', sourceHandle: 'out', target: 'n1', targetHandle: 'in' }],
+    })
+    await usePersistence().loadFlows()
+    const port = (id: string) => [{ id, type: 'any', label: id }]
+    expect(nodeData('S', 'n1')).toEqual({
+      nodeType: 'was-custom', label: 'Mine', speed: 5, _unknownType: true, _savedVersion: 3, _dynamicInputs: port('in'), _dynamicOutputs: port('out'),
+    })
+  })
+
   it('migrates a stored node that has only node.type (no data.nodeType)', async () => {
     stored([{ id: 'n1', type: 'mig-probe', position: { x: 0, y: 0 }, data: { label: 'Probe', old: 4 } }])
     await usePersistence().loadFlows()

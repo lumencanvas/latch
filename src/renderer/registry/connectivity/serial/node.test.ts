@@ -1,7 +1,12 @@
 /** Serial against a stand-in Web Serial port whose reader is fed chunk by chunk. */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/connectivity/serial'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
+
+// Its Web MIDI / Web Serial is a mock of its own, not the scripted network: the stories in
+// node.vectors.ts are what the native replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
+
 
 type Read = { value?: Uint8Array; done: boolean }
 class FakeReader {

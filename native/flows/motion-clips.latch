@@ -1,0 +1,104 @@
+{
+  "format": "latch-flow",
+  "formatVersion": 2,
+  "flow": {
+    "id": "main",
+    "name": "main",
+    "nodes": [
+      {
+        "id": "boxy",
+        "type": "avatar",
+        "version": 1,
+        "controls": {
+          "url": "/samples/avatar-demo.vrm"
+        }
+      },
+      {
+        "id": "motion",
+        "type": "avatar-motion",
+        "version": 1,
+        "controls": {
+          "url": "/samples/robot.glb",
+          "clip": "Walk"
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e0",
+        "from": "boxy:object",
+        "to": "motion:object"
+      }
+    ],
+    "description": "Boxy plays the clips of a GLB with another body: walking on the spot, off it, then a dance with a punch over it, and one by its number. Then its own file's, which has none."
+  },
+  "layout": {
+    "nodes": {}
+  },
+  "testScript": [
+    {
+      "frame": 10,
+      "set": [
+        "motion",
+        "travel",
+        true
+      ]
+    },
+    {
+      "frame": 20,
+      "set": [
+        "motion",
+        "travel",
+        false
+      ]
+    },
+    {
+      "frame": 24,
+      "set": [
+        "motion",
+        "clip",
+        "Dance"
+      ]
+    },
+    {
+      "frame": 30,
+      "set": [
+        "motion",
+        "gesture",
+        "Punch Jab"
+      ]
+    },
+    {
+      "frame": 32,
+      "set": [
+        "motion",
+        "playGesture",
+        true
+      ]
+    },
+    {
+      "frame": 34,
+      "set": [
+        "motion",
+        "playGesture",
+        false
+      ]
+    },
+    {
+      "frame": 90,
+      "set": [
+        "motion",
+        "clip",
+        "7"
+      ]
+    },
+    {
+      "frame": 100,
+      "set": [
+        "motion",
+        "url",
+        ""
+      ]
+    }
+  ]
+}

@@ -1,5 +1,9 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 
+// Its renderer is a mock of its own, not the scripted one: the stories in node.vectors.ts are
+// what the native replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
+
 // No WebGL in tests: a stub renderer that names each rendered texture after its render id.
 const { r } = vi.hoisted(() => ({ r: {} as Record<string, ReturnType<typeof import('vitest').vi.fn>> }))
 vi.mock('@/services/visual/ThreeShaderRenderer', async (importOriginal) => {
@@ -16,9 +20,9 @@ vi.mock('@/services/visual/ThreeShaderRenderer', async (importOriginal) => {
   return { ...actual, getThreeShaderRenderer: () => r, peekThreeShaderRenderer: () => r }
 })
 
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/visual/feedback'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
-import { disposeAllVisualNodes, shaderCacheKeyOwned } from '../shared'
+import { disposeAllVisualNodes, shaderCacheKeyOwned } from '@latch/engine-ts/shared/visual/shared'
 
 function canvas(w = 200, h = 100) {
   const c = document.createElement('canvas')

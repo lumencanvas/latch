@@ -111,8 +111,12 @@ vi.mock('@/services/connections/adapters/BleAdapter', async (orig) => ({
   },
 }))
 
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/connectivity/ble-characteristic'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
+
+// Its BleAdapter is a mock of its own, not the scripted network: the stories in node.vectors.ts
+// are what the native replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
 
 let now = 100_000
 const flush = async () => {

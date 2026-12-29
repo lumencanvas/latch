@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { Object3D, Quaternion, Vector3 } from 'three'
-import { PoseLayer } from '@/services/visual/poseLayer'
+import { PoseLayer } from '@latch/engine-ts/services/visual/poseLayer'
 import { collectedLifecycles } from '@/engine/nodeState'
 
 const nextFrame = () => { for (const l of collectedLifecycles()) l.beginFrame?.() }

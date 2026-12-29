@@ -13,11 +13,14 @@
  *   or { requestId, kind, closed: true } when the request ended on the main side.
  * Renderer → main (invoke 'deviceChooser:respond'): (requestId, deviceId | null).
  */
-import { devicePicked, type PickedDevice } from './devices'
+import { bluetoothPicked, devicePicked, type PickedDevice } from './devices'
 import { desktopCapturer, session, webContents as webContentsModule, type WebContents, type WebFrameMain } from 'electron'
 import { handleTrusted, isTrustedRendererUrl } from './security'
 
 type Kind = 'bluetooth' | 'serial' | 'hid' | 'screen'
+
+/** A Bluetooth device that gives no name: known by its id. */
+const UNNAMED = 'Unnamed device'
 
 interface ChooserDevice {
   id: string
@@ -58,6 +61,10 @@ function settle(deviceId: string | null): void {
   pending = null
   const pick = deviceId ? p.picks.get(deviceId) : undefined
   if (pick && p.devices.has(pick.id)) devicePicked(pick)
+  if (deviceId && p.kind === 'bluetooth') {
+    const name = p.devices.get(deviceId)?.name
+    bluetoothPicked(name && name !== UNNAMED ? name : deviceId)
+  }
   try {
     p.callback(deviceId)
   } catch {
@@ -121,7 +128,7 @@ export function attachDeviceChooser(webContents: WebContents): void {
     upsert(
       'bluetooth',
       webContents,
-      deviceList.map((d) => ({ id: d.deviceId, name: d.deviceName || 'Unnamed device', detail: d.deviceId })),
+      deviceList.map((d) => ({ id: d.deviceId, name: d.deviceName || UNNAMED, detail: d.deviceId })),
       emptyCancels(callback)
     )
   })

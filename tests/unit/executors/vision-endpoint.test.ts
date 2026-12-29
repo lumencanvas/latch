@@ -5,9 +5,9 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
-import captionSpec, { imageCaptioningExecutor } from '@/registry/ai/image-captioning/node'
-import vlaSpec from '@/registry/ai/vla/node'
-import { disposeAllAINodes, endpointRequest, nodeCache, resetAINodeDisposal } from '@/registry/ai/shared'
+import captionSpec, { imageCaptioningExecutor } from '@latch/engine-ts/nodes/ai/image-captioning'
+import vlaSpec from '@latch/engine-ts/nodes/ai/vla'
+import { disposeAllAINodes, endpointRequest, nodeCache, resetAINodeDisposal } from '@latch/engine-ts/shared/ai/shared'
 
 const flush = async () => {
   for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0))

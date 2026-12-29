@@ -4,8 +4,8 @@
  * never saw `changed`, because the bus's per-frame change flag was cleared at end-of-frame.
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { messageBus } from '@/services/messaging/MessageBus'
-import { sendExecutor, receiveExecutor, disposeAllMessagingState } from '@/engine/executors/messaging'
+import { messageBus } from '@latch/engine-ts/services/messaging/MessageBus'
+import { sendExecutor, receiveExecutor, disposeAllMessagingState } from '@latch/engine-ts/executors/messaging'
 import { collectedLifecycles } from '@/engine/nodeState'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
 

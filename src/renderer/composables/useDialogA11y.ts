@@ -1,14 +1,12 @@
 import { nextTick, watch, type Ref } from 'vue'
 
 /**
- * Accessibility plumbing shared by every modal dialog: focus move-in on open,
- * focus restore to the opener on close, a Tab focus-trap, and Escape-to-close.
+ * A modal dialog's keyboard: focus move-in on open, focus restore to the opener on close, a Tab
+ * focus-trap, and Escape-to-close.
  *
- * Deliberately a composable (not a wrapper component) so each modal keeps its
- * own bespoke overlay/container markup and CSS — this only adds behaviour. The
- * host is responsible for the ARIA attributes (`role="dialog"`, `aria-modal`,
- * `aria-labelledby`); this owns the keyboard/focus behaviour that those roles
- * promise (WCAG 2.4.3 focus order, 2.1.2 no keyboard trap, 2.1.1 keyboard).
+ * Dialogs get it from `DialogFrame` (components/modals), which has the ARIA attributes
+ * (`role="dialog"`, `aria-modal`, `aria-labelledby`); this owns the keyboard/focus behaviour that
+ * those roles promise (WCAG 2.4.3 focus order, 2.1.2 no keyboard trap, 2.1.1 keyboard).
  *
  * Bind the returned `onKeydown` to the dialog's OVERLAY element (`@keydown`),
  * and pass a template ref to the dialog CONTAINER as `container`. Because focus
@@ -55,21 +53,33 @@ export function useDialogA11y(options: DialogA11yOptions) {
     return Array.from(el.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR))
   }
 
+  /**
+   * Focus `[data-autofocus]`, else the first thing that can be. For a dialog that replaces its
+   * content: the focused button goes with it, and the focus would fall out of the dialog.
+   */
+  async function focusFirst() {
+    // The container is behind v-if, and new content isn't there yet either.
+    await nextTick()
+    if (container.value) focusIn(container.value)
+  }
+
+  function focusIn(el: HTMLElement) {
+    const target = el.querySelector<HTMLElement>('[data-autofocus]') ?? focusableWithin()[0] ?? el
+    if (target === el && !el.hasAttribute('tabindex')) {
+      // Fallback: make the container itself focusable so focus lands inside.
+      el.setAttribute('tabindex', '-1')
+    }
+    target.focus()
+  }
+
   function activate() {
     // Capture the opener BEFORE the DOM/focus changes (watch runs pre-render).
     previouslyFocused = (document.activeElement as HTMLElement | null) ?? null
     if (!autoFocus) return
-    // The container is behind v-if — wait for it to render before focusing.
-    nextTick(() => {
+    void nextTick(() => {
       const el = container.value
-      if (!el) return
-      const preferred = el.querySelector<HTMLElement>('[data-autofocus]')
-      const target = preferred ?? focusableWithin()[0] ?? el
-      if (target === el && !el.hasAttribute('tabindex')) {
-        // Fallback: make the container itself focusable so focus lands inside.
-        el.setAttribute('tabindex', '-1')
-      }
-      target.focus()
+      // What's inside may have taken it already (a code editor does).
+      if (el && !el.contains(document.activeElement)) focusIn(el)
     })
   }
 
@@ -127,5 +137,5 @@ export function useDialogA11y(options: DialogA11yOptions) {
     else if (!open && wasOpen) restore()
   })
 
-  return { onKeydown }
+  return { onKeydown, focusFirst }
 }

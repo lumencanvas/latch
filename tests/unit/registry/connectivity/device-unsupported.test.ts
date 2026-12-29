@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll } from 'vitest'
-import museNode from '@/registry/connectivity/muse-eeg/node'
-import printerNode from '@/registry/connectivity/thermal-printer/node'
+import museNode from '@latch/engine-ts/nodes/connectivity/muse-eeg'
+import printerNode from '@latch/engine-ts/nodes/connectivity/thermal-printer'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
 import { makeContext } from '../../_helpers/executionContext'
 

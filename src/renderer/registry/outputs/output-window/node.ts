@@ -1,11 +1,12 @@
-import * as THREE from 'three'
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import type { ExecutionContext } from '@/engine/ExecutionEngine'
-import { getThreeShaderRenderer } from '@/services/visual/ThreeShaderRenderer'
-import { updateOutputSurface } from '@/services/output/surface'
-import { closeOutputWindow, getScreens, isOutputWindowOpen, openOutputWindow, type ScreenArea } from '@/services/output/windows'
-import { canvasTextureCache } from '../../visual/shared'
+import {
+  closeOutputWindow,
+  getScreens,
+  isOutputWindowOpen,
+  openOutputWindow,
+  type ScreenArea,
+} from '@/services/output/windows'
 
 const definition: NodeDefinition = {
   id: 'output-window',
@@ -55,34 +56,11 @@ const definition: NodeDefinition = {
   },
 }
 
-const executor = (ctx: ExecutionContext) => {
-  const input = ctx.inputs.get('texture') as THREE.Texture | HTMLCanvasElement | null | undefined
-  // The window draws this node's output surface (E9), filled here once per frame.
-  if (input instanceof THREE.Texture) {
-    updateOutputSurface(ctx.nodeId, input)
-  } else if (input instanceof HTMLCanvasElement) {
-    const key = `canvas_${ctx.nodeId}`
-    const renderer = getThreeShaderRenderer()
-    let tex = canvasTextureCache.get(key)
-    if (!tex) {
-      tex = renderer.createTexture(input)
-      canvasTextureCache.set(key, tex)
-    } else {
-      renderer.updateTexture(tex, input)
-    }
-    updateOutputSurface(ctx.nodeId, tex)
-  } else {
-    updateOutputSurface(ctx.nodeId, null)
-  }
-  return new Map<string, unknown>([['open', isOutputWindowOpen(ctx.nodeId)]])
-}
-
 /** Screens the browser has already let us see (kept, so a second Open doesn't wait on a prompt). */
 let screens: { current: ScreenArea; others: ScreenArea[] } | null = null
 
 export default defineNode({
   definition,
-  executor,
   actions: {
     open: async (nodeId, controls = {}) => {
       const fullscreen = controls.fullscreen !== false

@@ -5,7 +5,7 @@
  * (refactor 3.2).
  */
 import type { Node, Edge } from '@vue-flow/core'
-import type { NodeDefinition } from '@/stores/nodes'
+import type { NodeDefinition } from '@/engine/nodeDefinition'
 import { coerceToPortType } from './context'
 
 export interface GraphIndex {

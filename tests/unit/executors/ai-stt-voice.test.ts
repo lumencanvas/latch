@@ -44,13 +44,13 @@ vi.mock('@/services/ai/AIInference', () => ({
     releaseVad: h.releaseVad,
   },
 }))
-vi.mock('@/services/audio/AudioBufferService', () => ({
+vi.mock('@latch/engine-ts/services/audio/AudioBufferService', () => ({
   // A function, not an arrow: the executor calls it with `new` (vitest 4+ mocks keep that rule).
   AudioBufferServiceImpl: vi.fn(function () { return h.svc }),
 }))
 
-import { speechRecognitionExecutor } from '@/engine/executors/ai'
-import { voiceStates } from '@/registry/ai/speech-recognition/node'
+import { speechRecognitionExecutor } from '@latch/engine-ts/nodes/ai/speech-recognition'
+import { voiceStates } from '@latch/engine-ts/nodes/ai/speech-recognition'
 
 const flush = () => new Promise((r) => setTimeout(r, 0))
 const toneNode = { connect: () => {} }

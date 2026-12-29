@@ -1,6 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
 
 const definition: NodeDefinition = {
   id: 'lerp',
@@ -28,14 +27,4 @@ const definition: NodeDefinition = {
   },
 }
 
-const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
-  const a = ctx.num('a', 0)
-  const b = ctx.num('b', 1)
-  const t = ctx.num('t', 0.5)
-
-  const result = a + (b - a) * t
-
-  return new Map([['result', Number.isFinite(result) ? result : 0]])
-}
-
-export default defineNode({ definition, executor })
+export default defineNode({ definition })

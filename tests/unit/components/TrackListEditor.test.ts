@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import { mount } from '@vue/test-utils'
 import '@/stores/runtime'
-import TrackListEditor from '@/components/controls/TrackListEditor.vue'
+import TrackListEditor from '@/components/controls/tracks/TrackListEditor.vue'
 import { newTrack, type Track } from '@/services/audio/workstation/tracks'
 
 const band = (): Track[] => [newTrack('bass', 't1'), { ...newTrack('lead', 't2'), sound: 'va', macros: { cutoff: 900 } }, newTrack('arp', 't3')]
@@ -28,6 +28,25 @@ describe('TrackListEditor', () => {
     const cutoff = w.get('input[aria-label="Lead Cutoff"]')
     await cutoff.trigger('keydown', { key: 'Delete' })
     expect(last(w)?.find((t) => t.id === 't2')?.macros).toEqual({})
+    w.unmount()
+  })
+
+  it('Delete puts Pan back in the center, and leaves a setting with nothing to go back to alone', async () => {
+    const w = mountEd({ modelValue: [{ ...newTrack('bass', 't1'), pan: 0.4, reverb: 0.7 }] })
+    await w.get('button[aria-label="More for Bass"]').trigger('click')
+    await w.get('input[aria-label="Bass reverb send"]').trigger('keydown', { key: 'Delete' })
+    expect(last(w)).toBeUndefined()
+    await w.get('input[aria-label="Bass pan"]').trigger('keydown', { key: 'Delete' })
+    expect(last(w)?.[0]).toMatchObject({ pan: 0, reverb: 0.7 })
+    w.unmount()
+  })
+
+  it('a new role takes that role\'s sends, and drops a sound it can\'t play', async () => {
+    const w = mountEd()
+    await w.get('select[aria-label="Lead: role"]').setValue('drums')
+    expect(last(w)?.[1]).toMatchObject({ role: 'drums', sound: '', reverb: 0.1, delay: 0.06, macros: {} })
+    await w.get('select[aria-label="Lead: role"]').setValue('pad')
+    expect(last(w)?.[1]).toMatchObject({ role: 'pad', sound: 'va', reverb: 0.5, macros: { cutoff: 900 } })
     w.unmount()
   })
 

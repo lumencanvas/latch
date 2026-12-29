@@ -22,7 +22,9 @@
  * and the whole kernel is disposed on engine stop (the repo's recurring leak class).
  */
 
+import { kernelWasmUrl, kernelWorkletUrl, voiceWorkletUrl } from '@/services/audio/bellowsFiles'
 import { audioManager, Tone } from '@/services/audio/AudioManager'
+import { connectAudio, nativeContextOf, nativeNodeOf } from '@/services/audio/native'
 import { defineLifecycle } from '@/engine/nodeState'
 import type { Bellows, Instrument, BusHandle, InstrumentPreset, FxInput } from 'bellowsjs'
 import {
@@ -135,27 +137,6 @@ const voices = new Map<string, NodeVoice>()
  */
 const kernelClients = new Map<string, () => number>()
 
-/** Recover the native BaseAudioContext that Tone's standardized-audio-context wraps. */
-function nativeContextOf(rawContext: unknown): AudioContext | null {
-  if (rawContext instanceof BaseAudioContext) return rawContext as AudioContext
-  const w = rawContext as { _nativeContext?: unknown; _nativeAudioContext?: unknown }
-  const cand = w?._nativeContext ?? w?._nativeAudioContext
-  return cand instanceof BaseAudioContext ? (cand as AudioContext) : null
-}
-
-/** Native AudioNode behind a Tone node (standardized-audio-context wrapped). */
-function nativeNodeOf(input: unknown): AudioNode | null {
-  if (input instanceof AudioNode) return input
-  const w = input as { _nativeAudioNode?: unknown; input?: unknown }
-  if (w?._nativeAudioNode instanceof AudioNode) return w._nativeAudioNode
-  const inner = w?.input
-  // Tone.Gain's `.input` IS the native GainNode (no _nativeAudioNode wrapper).
-  if (inner instanceof AudioNode) return inner
-  const innerWrapped = inner as { _nativeAudioNode?: unknown } | undefined
-  if (innerWrapped?._nativeAudioNode instanceof AudioNode) return innerWrapped._nativeAudioNode
-  return null
-}
-
 /**
  * Boot the shared kernel on LATCH's native AudioContext and route its output into
  * LATCH's master gain. Idempotent: concurrent callers share one boot promise. A boot that is
@@ -174,12 +155,16 @@ async function getBellows(): Promise<Bellows> {
     const nativeCtx = nativeContextOf(Tone.getContext().rawContext as unknown)
     if (!nativeCtx) throw new Error('bellows: could not recover native AudioContext from Tone wrapper')
 
-    // Lazy chunk — bellows' DSP core + worklet stay out of the main bundle.
-    const mod = await import('bellowsjs')
+    // Lazy chunk — bellows' DSP core + worklet stay out of the main bundle. bellowsjs 1.0 plays its
+    // kernel as WebAssembly (the C++ of bellows-embedded, in double: the TypeScript's samples). It
+    // finds the module beside its bundle by itself; naming it as an asset here makes every build
+    // emit it, whatever the bundler does with a dependency's `new URL(…, import.meta.url)`. Where
+    // it can't load, bellows plays the TypeScript kernel and says so (`b.kernelErrors`).
+    const [mod, wasm, workletUrl] = await Promise.all([import('bellowsjs'), kernelWasmUrl(), kernelWorkletUrl()])
     if (gen !== kernelGen) throw new StaleKernelError()
     // We pass Tone's context, so bellows' dispose() leaves it open (closeContextOnDispose
     // defaults false for a caller-supplied context).
-    const b = await mod.Bellows.boot({ context: nativeCtx, outputs: DIRECT_PORTS, inputs: DIRECT_PORTS })
+    const b = await mod.Bellows.boot({ context: nativeCtx, outputs: DIRECT_PORTS, inputs: DIRECT_PORTS, wasm, workletUrl })
     if (gen !== kernelGen) {
       try { b.dispose() } catch { /* ignore */ }
       throw new StaleKernelError()
@@ -587,18 +572,6 @@ function freeSlot(used: Map<string, DirectPort>, max: number): number {
   return 0
 }
 
-/** Connect a native node into a Tone node (or the reverse), falling back to native connect. */
-function bridge(from: unknown, to: unknown): void {
-  try {
-    Tone.connect(from as AudioNode, to as AudioNode)
-  } catch {
-    const f = nativeNodeOf(from)
-    const t = nativeNodeOf(to)
-    if (f && t) f.connect(t)
-    else throw new Error('bellows: could not bridge audio between LATCH and the kernel')
-  }
-}
-
 function disposePort(p: DirectPort): void {
   try { p.keepAlive?.dispose() } catch { /* ignore */ }
   try { p.tone.dispose() } catch { /* ignore */ }
@@ -618,7 +591,7 @@ function acquireOutputPort(nodeId: string, b: Bellows): DirectPort | null {
   if (!k) return null
   const tone = new Tone.Gain(1)
   try {
-    bridge(b.outputNode(k), tone)
+    connectAudio(b.outputNode(k), tone)
   } catch (e) {
     try { tone.dispose() } catch { /* ignore */ }
     console.warn('[bellows] direct output unavailable:', e)
@@ -678,7 +651,7 @@ export function acquireInputPort(nodeId: string, b: Bellows): DirectPort | null 
   if (!k) return null
   const tone = new Tone.Gain(1)
   try {
-    bridge(tone, b.inputNode(k))
+    connectAudio(tone, b.inputNode(k))
   } catch (e) {
     try { tone.dispose() } catch { /* ignore */ }
     console.warn('[bellows] direct input unavailable:', e)
@@ -788,16 +761,15 @@ export interface VoicePluginHandle {
  * Load the bellows-voice plugin (the articulatory singing/speaking engine) into the shared
  * kernel — once per kernel generation, and only when a voice node actually runs, so a flow
  * that never sings never fetches its ~160 KB worklet. `b.use()` adds the plugin's script to
- * the AudioWorklet via `addModule(blob:)` (same-origin, so COEP credentialless is fine — the
- * kernel itself loads the same way).
+ * the AudioWorklet (from the app's own files, as the kernel's).
  */
 export function loadVoicePlugin(): Promise<VoicePluginHandle> {
   if (voicePluginPromise && voicePluginGen === kernelGen) return voicePluginPromise
   const gen = kernelGen
   voicePluginGen = gen
   const p = (async () => {
-    const [b, mod] = await Promise.all([getBellows(), import('bellows-voice')])
-    await b.use(mod.voice)
+    const [b, mod, workletUrl] = await Promise.all([getBellows(), import('bellows-voice'), voiceWorkletUrl()])
+    await b.use({ ...mod.voice, workletUrl })
     if (gen !== kernelGen) throw new StaleKernelError()
     return { b, mod, gen }
   })()

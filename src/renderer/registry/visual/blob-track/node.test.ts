@@ -28,8 +28,12 @@ vi.mock('../overlayCanvas', () => {
   }
 })
 
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/visual/blob-track'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
+
+// Its overlay canvas and analysis read-back are mocks of its own, not the recorders' canvases: the
+// stories in node.vectors.ts are what the native replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
 
 const source = { frame: true }
 const see = (controls: Record<string, unknown> = {}) =>

@@ -1,5 +1,4 @@
 import { defineNode } from '@/engine/defineNode'
-import { lazyClaspExecutor } from '@/engine/executors/claspRuntime'
 import type { NodeDefinition } from '@/stores/nodes'
 
 const definition: NodeDefinition = {
@@ -36,9 +35,4 @@ const definition: NodeDefinition = {
   },
 }
 
-// executors/clasp/ imports Pinia stores that transitively re-enter the nodeRegistry
-// glob; a static import here would form a load-time cycle (undefined executor at glob
-// time). It loads on the first call instead, and is called directly after that.
-const executor = lazyClaspExecutor((m) => m.claspStreamExecutor)
-
-export default defineNode({ definition, executor })
+export default defineNode({ definition })

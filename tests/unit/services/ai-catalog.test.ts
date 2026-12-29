@@ -5,13 +5,13 @@ import {
   type ModelDefinition,
   type ModelOption,
 } from '@/services/ai/AIInference'
-import textGenerationSpec from '@/registry/ai/text-generation/node'
-import sentimentAnalysisSpec from '@/registry/ai/sentiment-analysis/node'
-import featureExtractionSpec from '@/registry/ai/feature-extraction/node'
-import imageCaptioningSpec from '@/registry/ai/image-captioning/node'
-import imageClassificationSpec from '@/registry/ai/image-classification/node'
-import objectDetectionSpec from '@/registry/ai/object-detection/node'
-import textTransformationSpec from '@/registry/ai/text-transformation/node'
+import textGenerationSpec from '@latch/engine-ts/nodes/ai/text-generation'
+import sentimentAnalysisSpec from '@latch/engine-ts/nodes/ai/sentiment-analysis'
+import featureExtractionSpec from '@latch/engine-ts/nodes/ai/feature-extraction'
+import imageCaptioningSpec from '@latch/engine-ts/nodes/ai/image-captioning'
+import imageClassificationSpec from '@latch/engine-ts/nodes/ai/image-classification'
+import objectDetectionSpec from '@latch/engine-ts/nodes/ai/object-detection'
+import textTransformationSpec from '@latch/engine-ts/nodes/ai/text-transformation'
 const textGenerationNode = textGenerationSpec.definition
 const sentimentAnalysisNode = sentimentAnalysisSpec.definition
 const featureExtractionNode = featureExtractionSpec.definition

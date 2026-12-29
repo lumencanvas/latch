@@ -1,14 +1,13 @@
 import { isSecretControl, replaceDocSecrets, scrubDocTextSecrets, scrubTextSecrets, type SecretDoc } from '@/utils/secretControls'
 import type { Node } from '@vue-flow/core'
-import * as THREE from 'three'
 import { useFlowsStore } from '@/stores/flows'
 import { useNodesStore, dataTypeMeta, type DataType, type NodeDefinition, type PortDefinition } from '@/stores/nodes'
-import { useRuntimeStore } from '@/stores/runtime'
 import { areTypesCompatible, getPortType } from '@/utils/connections'
 import { parseEndpoint } from '@/services/fileFormat'
 import { REDACTED_SECRET } from '@/services/connections/redactSecrets'
 import { CODE_DISABLED_KEY, codeKeyOf, isCodeNodeType } from '@/services/security/flowTrust'
-import { parseUniformsFromCode, generateInputsFromUniforms, generateControlsFromUniforms } from '@/services/visual/ShaderPresets'
+import { shaderPorts } from '@/services/visual/ShaderPresets'
+import { isObject3D, isTexture } from '@/services/visual/textures'
 import { ToolError } from './types'
 import { effectiveControls } from '@/utils/effectiveControls'
 
@@ -100,8 +99,7 @@ export function createNodeData(def: NodeDefinition, extra: Record<string, unknow
 export function shaderPortsFor(type: string, data: Record<string, unknown>): Record<string, unknown> {
   if (type !== 'shader' || typeof data.code !== 'string') return {}
   if (data.preset !== undefined && data.preset !== 'custom') return {}
-  const uniforms = parseUniformsFromCode(data.code)
-  return { _dynamicInputs: generateInputsFromUniforms(uniforms), _dynamicControls: generateControlsFromUniforms(uniforms) }
+  return shaderPorts(data.code)
 }
 
 export function codeKeyFor(type: string): string | null {
@@ -179,7 +177,7 @@ export function summarizeValue(v: unknown, depth = 0): unknown {
   if (typeof v === 'boolean') return v
   if (typeof v === 'string') return v.length > 2000 ? `${v.slice(0, 2000)}…(${v.length} chars)` : v
   if (typeof v === 'function') return { kind: 'function' }
-  if (v instanceof THREE.Texture) {
+  if (isTexture(v)) {
     const img = v.image as { width?: number; height?: number; videoWidth?: number; videoHeight?: number } | undefined
     return { kind: 'texture', width: img?.width || img?.videoWidth || 0, height: img?.height || img?.videoHeight || 0 }
   }
@@ -192,7 +190,7 @@ export function summarizeValue(v: unknown, depth = 0): unknown {
     const arr = Array.from(v as unknown as ArrayLike<number>)
     return { kind: 'typed-array', length: arr.length, first: arr.slice(0, 32).map((n) => Math.round(n * 1e4) / 1e4) }
   }
-  if (v instanceof THREE.Object3D) return { kind: v.type || 'object3d', name: v.name || undefined }
+  if (isObject3D(v)) return { kind: v.type || 'object3d', name: v.name || undefined }
   if (v && typeof v === 'object' && (v as { isMaterial?: boolean }).isMaterial) return { kind: 'material3d' }
   if (v && typeof v === 'object' && (v as { isBufferGeometry?: boolean }).isBufferGeometry) return { kind: 'geometry3d' }
   if (depth > 3) return { kind: 'object' }
@@ -213,19 +211,6 @@ export function summarizeValue(v: unknown, depth = 0): unknown {
     return out
   }
   return String(v)
-}
-
-/** One-line state of a node for compact summaries. */
-export function nodeBrief(node: Node): Record<string, unknown> {
-  const data = node.data as Record<string, unknown>
-  const metrics = useRuntimeStore().nodeMetrics.get(node.id)
-  return {
-    id: node.id,
-    type: nodeType(node),
-    label: data.label,
-    ...(CODE_DISABLED_KEY in data ? { codeDisabled: true } : {}),
-    ...(metrics?.lastError ? { error: metrics.lastError } : {}),
-  }
 }
 
 /**

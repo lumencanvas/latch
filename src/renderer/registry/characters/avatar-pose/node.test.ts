@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import * as THREE from 'three'
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/characters/avatar-pose'
 import { unregisterAvatar, type AvatarHandle } from '@/services/visual/avatars'
 import { makeSkeletonAvatar } from '../../../../../tests/helpers/avatarSkeleton'
 import { landmarks, pose } from '../../../../../tests/helpers/poseLandmarks'

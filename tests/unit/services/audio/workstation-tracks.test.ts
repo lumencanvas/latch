@@ -29,7 +29,8 @@ import {
   audibleTracks, defaultTracks, diatonicShift, euclidNotes, keepsNote, macrosFor, newTrack, normalizeTracks, soundFor, trackPorts, voicesFor, type Track,
 } from '@/services/audio/workstation/tracks'
 import { euclid, type Bar } from '@/services/audio/workstation/composer'
-import workstation, { migrate, styleIdOf, tracksOf } from '@/registry/audio/bellows-workstation/node'
+import workstation, { styleIdOf, tracksOf } from '@latch/engine-ts/nodes/audio/bellows-workstation'
+import { migrate } from '@/registry/audio/bellows-workstation/node'
 import { makeContext } from '../../_helpers/executionContext'
 
 const flush = async () => { for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0)) }

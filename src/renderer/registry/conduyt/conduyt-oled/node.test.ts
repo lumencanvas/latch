@@ -6,9 +6,13 @@ vi.mock('conduyt-js/modules/oled', async () => {
   return { ConduytOLED: fakeModule('oled', h.log) }
 })
 
-import spec, { fitLines } from './node'
+import spec, { fitLines } from '@latch/engine-ts/nodes/conduyt/conduyt-oled'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
 import { fakeBoard } from '../../../../../tests/helpers/fakeConduytBoard'
+
+// The Board here is a stand-in (fakeConduytBoard), not the scripted board: the stories in
+// node.vectors.ts are what the native replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
 
 beforeEach(() => { resetNodeState(); h.log.length = 0 })
 

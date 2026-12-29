@@ -36,13 +36,6 @@ export function isElectron(): boolean {
 }
 
 /**
- * Check if running in web browser
- */
-export function isWeb(): boolean {
-  return !isElectron()
-}
-
-/**
  * Get the current platform
  */
 export function getPlatform(): Platform {
@@ -180,16 +173,6 @@ export function isMobile(): boolean {
   return isIOS() || isAndroid() || /Mobi/i.test(userAgent())
 }
 
-/** Capability tier used to pick a reduced experience and explain unavailable nodes. */
-export type PlatformTier = 'electron' | 'ios-web' | 'android-web' | 'desktop-web'
-
-export function getPlatformTier(): PlatformTier {
-  if (isElectron()) return 'electron'
-  if (isIOS()) return 'ios-web'
-  if (isAndroid()) return 'android-web'
-  return 'desktop-web'
-}
-
 /** Availability of a capability plus, when missing, why and what to do instead. */
 export interface CapabilityStatus {
   available: boolean
@@ -236,16 +219,6 @@ const CAPABILITY_GAPS: Record<keyof PlatformCapabilities, { reason: string; sugg
   mediaRecorder: { reason: "Recording isn't supported in this browser.", suggestion: 'Use a current Chrome, Edge, Firefox or Safari.' },
   wakeLock: { reason: "Keeping the screen awake isn't supported here.", suggestion: 'Change the display sleep setting by hand.' },
   geolocation: { reason: "Location isn't available here.", suggestion: 'Use a browser and allow location access.' },
-}
-
-/**
- * Status of a single capability on the current platform — so a node can render a
- * clear "unavailable here, do X instead" state rather than failing silently.
- */
-export function getCapabilityStatus(capability: keyof PlatformCapabilities): CapabilityStatus {
-  if (getPlatformCapabilities()[capability]) return { available: true }
-  const gap = CAPABILITY_GAPS[capability]
-  return { available: false, reason: gap.reason, suggestion: gap.suggestion }
 }
 
 /**
@@ -310,8 +283,8 @@ export const NODE_REQUIREMENT_IDS = Object.keys(NODE_REQUIREMENTS) as NodeRequir
 
 /**
  * Resolve a node's abstract requirement against the current platform, honoring
- * the native-or-web duality. Use this (not `getCapabilityStatus` on a single
- * key) to decide whether a node should render an "unavailable here" badge.
+ * the native-or-web duality. Use this, not a single
+ * capability, to decide whether a node should render an "unavailable here" badge.
  */
 export function resolveNodeRequirement(requirement: NodeRequirement): CapabilityStatus {
   const spec = NODE_REQUIREMENTS[requirement]
@@ -320,49 +293,9 @@ export function resolveNodeRequirement(requirement: NodeRequirement): Capability
   return { available: false, reason: spec.reason, suggestion: spec.suggestion }
 }
 
-/**
- * Whether the user has requested reduced motion at the OS level. Nodes and the
- * render loop can honor this to limit animation (accessibility + battery).
- */
-export function prefersReducedMotion(): boolean {
-  return (
-    typeof window !== 'undefined' &&
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  )
-}
+/** A Mac's keyboard: ⌘ where others have Ctrl. */
+export const isMac = (): boolean => typeof navigator !== 'undefined' && /mac/i.test(navigator.platform)
 
-/**
- * Clamp the device pixel ratio for renderer surfaces. Rendering at the full DPR
- * of a high-density display is expensive; capping trades a little sharpness for
- * a lot of GPU/battery headroom (use ~1.5 on phones, ~2 on desktop).
- */
-export function clampDevicePixelRatio(max: number = 2): number {
-  const dpr = typeof window !== 'undefined' && window.devicePixelRatio ? window.devicePixelRatio : 1
-  return Math.min(dpr, max)
-}
-
-/**
- * Execute platform-specific code
- */
-export function onPlatform<T>(options: {
-  electron?: () => T
-  web?: () => T
-  default?: () => T
-}): T | undefined {
-  const platform = getPlatform()
-
-  if (platform === 'electron' && options.electron) {
-    return options.electron()
-  }
-
-  if (platform === 'web' && options.web) {
-    return options.web()
-  }
-
-  if (options.default) {
-    return options.default()
-  }
-
-  return undefined
-}
+/** A shortcut as its keys are marked here: ⇧⌘Z, or Ctrl+Shift+Z. */
+export const shortcut = (key: string, { shift = false } = {}): string =>
+  isMac() ? `${shift ? '⇧' : ''}⌘${key}` : `Ctrl+${shift ? 'Shift+' : ''}${key}`

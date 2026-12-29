@@ -1,0 +1,15 @@
+{
+  "id": "example-scale",
+  "name": "Scale",
+  "version": "1.0.0",
+  "description": "A number times a factor, plus an offset (written in TypeScript)",
+  "icon": "scaling",
+  "category": "math",
+  "platforms": ["electron"],
+  "inputs": [{ "id": "value", "type": "number", "label": "Value" }],
+  "outputs": [{ "id": "result", "type": "number", "label": "Result" }],
+  "controls": [
+    { "id": "factor", "type": "number", "label": "Factor", "default": 10 },
+    { "id": "offset", "type": "number", "label": "Offset", "default": 0 }
+  ]
+}

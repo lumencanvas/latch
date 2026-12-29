@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect, vi } from 'vitest'
-import webcamSnapshot from '@/registry/visual/webcam-snapshot/node'
+import webcamSnapshot from '@latch/engine-ts/nodes/visual/webcam-snapshot'
 
 /** A control's default in the real definition (these tests used to check `undefined ?? x`). */
 const camDefault = (id: string) => webcamSnapshot.definition.controls.find((c) => c.id === id)?.default
@@ -383,8 +383,8 @@ vi.mock('@/services/visual/ThreeShaderRenderer', async (importOriginal) => {
 
 describe('webcam-snapshot pending capture', () => {
   it('a trigger edge that lands before the stream paints captures once it does (not dropped)', async () => {
-    const { webcamSnapshotState } = await import('@/registry/visual/shared')
-    const { default: node } = await import('@/registry/visual/webcam-snapshot/node')
+    const { webcamSnapshotState } = await import('@latch/engine-ts/shared/visual/shared')
+    const { default: node } = await import('@latch/engine-ts/nodes/visual/webcam-snapshot')
     const drawImage = vi.fn()
     const video = { videoWidth: 0, videoHeight: 0 }
     const canvas = {

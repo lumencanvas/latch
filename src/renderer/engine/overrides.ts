@@ -9,11 +9,9 @@
 import { defineLifecycle } from './nodeState'
 
 const overrides = new Map<string, Map<string, unknown>>()
-const listeners = new Set<() => void>()
 let version = 0
 const changed = () => {
   version++
-  for (const fn of listeners) fn()
 }
 
 /** Override one control of a node until cleared. */
@@ -60,11 +58,6 @@ export function allOverrides(): ReadonlyMap<string, ReadonlyMap<string, unknown>
 /** Bumps on every change, for views that show live values. */
 export function overridesVersion(): number {
   return version
-}
-
-export function onOverridesChange(fn: () => void): () => void {
-  listeners.add(fn)
-  return () => listeners.delete(fn)
 }
 
 defineLifecycle({

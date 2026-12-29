@@ -1,6 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { envelopeExecutor } from '../shared'
 
 const definition: NodeDefinition = {
   id: 'envelope',
@@ -35,4 +34,4 @@ const definition: NodeDefinition = {
   },
 }
 
-export default defineNode({ definition, executor: envelopeExecutor })
+export default defineNode({ definition })

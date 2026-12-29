@@ -1,0 +1,1647 @@
+{
+  "format": "latch-flow",
+  "formatVersion": 2,
+  "activeFlowId": "sync-main",
+  "exportedFlows": [
+    {
+      "format": "latch-flow",
+      "formatVersion": 2,
+      "flow": {
+        "id": "sync-main",
+        "name": "main",
+        "nodes": [
+          {
+            "id": "c1",
+            "type": "constant",
+            "version": 1,
+            "controls": {
+              "value": 5
+            }
+          },
+          {
+            "id": "c2",
+            "type": "constant",
+            "version": 1,
+            "controls": {
+              "value": 7
+            }
+          },
+          {
+            "id": "c3",
+            "type": "constant",
+            "version": 1,
+            "controls": {
+              "value": 1
+            }
+          },
+          {
+            "id": "inst",
+            "type": "subflow",
+            "version": 1,
+            "controls": {
+              "subflowId": "s",
+              "pd": 10,
+              "pb": "yo",
+              "_dynamicInputs": [
+                {
+                  "id": "pa",
+                  "type": "number",
+                  "label": "a"
+                }
+              ],
+              "_dynamicOutputs": [
+                {
+                  "id": "po",
+                  "type": "number",
+                  "label": "o"
+                }
+              ],
+              "_dynamicControls": []
+            }
+          },
+          {
+            "id": "rep",
+            "type": "replicator",
+            "version": 1,
+            "controls": {
+              "subflowId": "s",
+              "count": 2,
+              "spread": false,
+              "_dynamicOutputs": [
+                {
+                  "id": "po",
+                  "type": "any",
+                  "label": "o (list)"
+                },
+                {
+                  "id": "ghost",
+                  "type": "any",
+                  "label": "ghost (list)"
+                }
+              ]
+            }
+          },
+          {
+            "id": "sink1",
+            "type": "add",
+            "version": 1,
+            "controls": {}
+          },
+          {
+            "id": "sink2",
+            "type": "add",
+            "version": 1,
+            "controls": {}
+          },
+          {
+            "id": "cnt",
+            "type": "counter",
+            "version": 1,
+            "controls": {}
+          },
+          {
+            "id": "m",
+            "type": "scene-morph",
+            "version": 1,
+            "controls": {
+              "a": "A",
+              "b": "B",
+              "amount": 0
+            }
+          },
+          {
+            "id": "inst2",
+            "type": "subflow",
+            "version": 1,
+            "controls": {
+              "subflowId": "t",
+              "_dynamicInputs": [],
+              "_dynamicOutputs": [
+                {
+                  "id": "ty",
+                  "type": "number",
+                  "label": "y"
+                }
+              ],
+              "_dynamicControls": [
+                {
+                  "id": "tx",
+                  "type": "number",
+                  "label": "x",
+                  "description": "This Subflow node's own value when the port isn't wired; left empty, the subflow's Default",
+                  "props": {
+                    "placeholder": "inner node's own"
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "e1",
+            "from": "c1:value",
+            "to": "inst:pa"
+          },
+          {
+            "id": "e2",
+            "from": "c2:value",
+            "to": "inst:p_gone"
+          },
+          {
+            "id": "e3",
+            "from": "inst:po",
+            "to": "sink1:a"
+          },
+          {
+            "id": "e4",
+            "from": "inst:p_old",
+            "to": "sink1:b"
+          },
+          {
+            "id": "e6",
+            "from": "inst:po",
+            "to": "cnt:increment"
+          },
+          {
+            "id": "e7",
+            "from": "c1:value",
+            "to": "rep:pa"
+          },
+          {
+            "id": "e8",
+            "from": "rep:ghost",
+            "to": "sink2:a"
+          },
+          {
+            "id": "e13",
+            "from": "c3:value",
+            "to": "sink2:b"
+          },
+          {
+            "id": "e14",
+            "from": "inst:po",
+            "to": "sink2:b"
+          }
+        ],
+        "scenes": [
+          {
+            "id": "A",
+            "name": "A",
+            "values": {
+              "inst": {
+                "pb": "one",
+                "pc": false,
+                "subflowId": "t"
+              }
+            }
+          },
+          {
+            "id": "B",
+            "name": "B",
+            "values": {
+              "inst": {
+                "pb": "two",
+                "pc": true,
+                "pd": 20
+              }
+            }
+          }
+        ],
+        "description": "A file whose subflow and the nodes that run it are out of step, put in step on load as the editor does: port records rebuilt from the port nodes (a record without a node dropped, port nodes without one added by height, a taken port id replaced), a Subflow and a Replicator node given their subflow's ports and parameters (a scene can then set them), wires to ports they lack removed. Switching the node to another subflow and back removes and brings back wires: one whose input was wired anew stays out unless the input takes many."
+      },
+      "layout": {
+        "nodes": {}
+      }
+    },
+    {
+      "format": "latch-flow",
+      "formatVersion": 2,
+      "flow": {
+        "id": "s",
+        "name": "s",
+        "nodes": [
+          {
+            "id": "in_a",
+            "type": "subflow-input",
+            "version": 1,
+            "controls": {
+              "portName": "a",
+              "portType": "number",
+              "defaultValue": "2"
+            }
+          },
+          {
+            "id": "in_d",
+            "type": "subflow-input",
+            "version": 1,
+            "controls": {
+              "portId": "pa",
+              "portName": "d",
+              "portType": "number",
+              "defaultValue": ""
+            }
+          },
+          {
+            "id": "in_b",
+            "type": "subflow-input",
+            "version": 1,
+            "controls": {
+              "portId": "pb",
+              "portName": "",
+              "portType": "string",
+              "defaultValue": "hi"
+            }
+          },
+          {
+            "id": "in_c",
+            "type": "subflow-input",
+            "version": 1,
+            "controls": {
+              "portId": "pc",
+              "portName": "c",
+              "portType": "boolean",
+              "defaultValue": "true"
+            }
+          },
+          {
+            "id": "in_t",
+            "type": "subflow-input",
+            "version": 1,
+            "controls": {
+              "portId": "pt",
+              "portType": "trigger"
+            }
+          },
+          {
+            "id": "sum",
+            "type": "add",
+            "version": 1,
+            "controls": {}
+          },
+          {
+            "id": "out_o",
+            "type": "subflow-output",
+            "version": 1,
+            "controls": {
+              "portName": "o",
+              "portType": "number"
+            }
+          },
+          {
+            "id": "out_q",
+            "type": "subflow-output",
+            "version": 1,
+            "controls": {
+              "portId": "pq",
+              "portName": "q",
+              "portType": "string"
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "s0",
+            "from": "in_a:value",
+            "to": "sum:a"
+          },
+          {
+            "id": "s1",
+            "from": "in_d:value",
+            "to": "sum:b"
+          },
+          {
+            "id": "s2",
+            "from": "sum:result",
+            "to": "out_o:value"
+          },
+          {
+            "id": "s3",
+            "from": "in_b:value",
+            "to": "out_q:value"
+          }
+        ],
+        "kind": "subflow",
+        "ports": {
+          "inputs": [
+            {
+              "id": "p_gone",
+              "nodeId": "in_gone",
+              "name": "gone",
+              "type": "number"
+            },
+            {
+              "id": "pa",
+              "nodeId": "in_a",
+              "name": "stale",
+              "type": "string"
+            },
+            {
+              "id": "pd",
+              "nodeId": "in_d",
+              "name": "d",
+              "type": "number"
+            }
+          ],
+          "outputs": [
+            {
+              "id": "po",
+              "nodeId": "out_o",
+              "name": "o",
+              "type": "number"
+            },
+            {
+              "id": "p_old",
+              "nodeId": "out_old",
+              "name": "old"
+            }
+          ]
+        }
+      },
+      "layout": {
+        "nodes": {
+          "in_a": {
+            "x": 0,
+            "y": 0
+          },
+          "in_d": {
+            "x": 0,
+            "y": 50
+          },
+          "in_b": {
+            "x": 0,
+            "y": 300,
+            "label": "Bee"
+          },
+          "in_c": {
+            "x": 0,
+            "y": 100
+          },
+          "in_t": {
+            "x": 0,
+            "y": 400
+          },
+          "out_o": {
+            "x": 400,
+            "y": 0
+          },
+          "out_q": {
+            "x": 400,
+            "y": 10
+          }
+        }
+      }
+    },
+    {
+      "format": "latch-flow",
+      "formatVersion": 2,
+      "flow": {
+        "id": "t",
+        "name": "t",
+        "nodes": [
+          {
+            "id": "in_tx",
+            "type": "subflow-input",
+            "version": 1,
+            "controls": {
+              "portId": "tx",
+              "portName": "x",
+              "portType": "number",
+              "defaultValue": ""
+            }
+          },
+          {
+            "id": "out_ty",
+            "type": "subflow-output",
+            "version": 1,
+            "controls": {
+              "portId": "ty",
+              "portName": "y",
+              "portType": "number"
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "t0",
+            "from": "in_tx:value",
+            "to": "out_ty:value"
+          }
+        ],
+        "kind": "subflow",
+        "ports": {
+          "inputs": [
+            {
+              "id": "tx",
+              "nodeId": "in_tx",
+              "name": "x",
+              "type": "number"
+            }
+          ],
+          "outputs": [
+            {
+              "id": "ty",
+              "nodeId": "out_ty",
+              "name": "y",
+              "type": "number"
+            }
+          ]
+        }
+      },
+      "layout": {
+        "nodes": {}
+      }
+    }
+  ],
+  "testScript": [
+    {
+      "frame": 5,
+      "set": [
+        "m",
+        "recall",
+        true
+      ]
+    },
+    {
+      "frame": 6,
+      "clear": [
+        "m",
+        "recall"
+      ]
+    },
+    {
+      "frame": 10,
+      "set": [
+        "m",
+        "a",
+        "B"
+      ]
+    },
+    {
+      "frame": 11,
+      "set": [
+        "m",
+        "recall",
+        true
+      ]
+    },
+    {
+      "frame": 12,
+      "clear": [
+        "m",
+        "recall"
+      ]
+    },
+    {
+      "frame": 15,
+      "clear": [
+        "m",
+        "a"
+      ]
+    },
+    {
+      "frame": 20,
+      "graph": {
+        "nodes": [
+          {
+            "id": "c1",
+            "type": "constant",
+            "version": 1,
+            "controls": {
+              "value": 5
+            }
+          },
+          {
+            "id": "c2",
+            "type": "constant",
+            "version": 1,
+            "controls": {
+              "value": 7
+            }
+          },
+          {
+            "id": "c3",
+            "type": "constant",
+            "version": 1,
+            "controls": {
+              "value": 1
+            }
+          },
+          {
+            "id": "inst",
+            "type": "subflow",
+            "version": 1,
+            "controls": {
+              "subflowId": "t",
+              "pd": 10,
+              "pb": "yo",
+              "_dynamicInputs": [
+                {
+                  "id": "pa",
+                  "type": "number",
+                  "label": "a"
+                }
+              ],
+              "_dynamicOutputs": [
+                {
+                  "id": "po",
+                  "type": "number",
+                  "label": "o"
+                }
+              ],
+              "_dynamicControls": []
+            }
+          },
+          {
+            "id": "rep",
+            "type": "replicator",
+            "version": 1,
+            "controls": {
+              "subflowId": "s",
+              "count": 2,
+              "spread": false,
+              "_dynamicOutputs": [
+                {
+                  "id": "po",
+                  "type": "any",
+                  "label": "o (list)"
+                },
+                {
+                  "id": "ghost",
+                  "type": "any",
+                  "label": "ghost (list)"
+                }
+              ]
+            }
+          },
+          {
+            "id": "sink1",
+            "type": "add",
+            "version": 1,
+            "controls": {}
+          },
+          {
+            "id": "sink2",
+            "type": "add",
+            "version": 1,
+            "controls": {}
+          },
+          {
+            "id": "cnt",
+            "type": "counter",
+            "version": 1,
+            "controls": {}
+          },
+          {
+            "id": "m",
+            "type": "scene-morph",
+            "version": 1,
+            "controls": {
+              "a": "A",
+              "b": "B",
+              "amount": 0
+            }
+          },
+          {
+            "id": "inst2",
+            "type": "subflow",
+            "version": 1,
+            "controls": {
+              "subflowId": "t",
+              "_dynamicInputs": [],
+              "_dynamicOutputs": [
+                {
+                  "id": "ty",
+                  "type": "number",
+                  "label": "y"
+                }
+              ],
+              "_dynamicControls": [
+                {
+                  "id": "tx",
+                  "type": "number",
+                  "label": "x",
+                  "description": "This Subflow node's own value when the port isn't wired; left empty, the subflow's Default",
+                  "props": {
+                    "placeholder": "inner node's own"
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "e1",
+            "from": "c1:value",
+            "to": "inst:pa"
+          },
+          {
+            "id": "e3",
+            "from": "inst:po",
+            "to": "sink1:a"
+          },
+          {
+            "id": "e6",
+            "from": "inst:po",
+            "to": "cnt:increment"
+          },
+          {
+            "id": "e7",
+            "from": "c1:value",
+            "to": "rep:pa"
+          },
+          {
+            "id": "e13",
+            "from": "c3:value",
+            "to": "sink2:b"
+          },
+          {
+            "id": "e14",
+            "from": "inst:po",
+            "to": "sink2:b"
+          },
+          {
+            "id": "e9",
+            "from": "c2:value",
+            "to": "inst:tx"
+          }
+        ]
+      }
+    },
+    {
+      "frame": 40,
+      "graph": {
+        "nodes": [
+          {
+            "id": "c1",
+            "type": "constant",
+            "version": 1,
+            "controls": {
+              "value": 5
+            }
+          },
+          {
+            "id": "c2",
+            "type": "constant",
+            "version": 1,
+            "controls": {
+              "value": 7
+            }
+          },
+          {
+            "id": "c3",
+            "type": "constant",
+            "version": 1,
+            "controls": {
+              "value": 1
+            }
+          },
+          {
+            "id": "inst",
+            "type": "subflow",
+            "version": 1,
+            "controls": {
+              "subflowId": "s",
+              "pd": 10,
+              "pb": "yo",
+              "_dynamicInputs": [
+                {
+                  "id": "pa",
+                  "type": "number",
+                  "label": "a"
+                }
+              ],
+              "_dynamicOutputs": [
+                {
+                  "id": "po",
+                  "type": "number",
+                  "label": "o"
+                }
+              ],
+              "_dynamicControls": []
+            }
+          },
+          {
+            "id": "rep",
+            "type": "replicator",
+            "version": 1,
+            "controls": {
+              "subflowId": "s",
+              "count": 2,
+              "spread": false,
+              "_dynamicOutputs": [
+                {
+                  "id": "po",
+                  "type": "any",
+                  "label": "o (list)"
+                },
+                {
+                  "id": "ghost",
+                  "type": "any",
+                  "label": "ghost (list)"
+                }
+              ]
+            }
+          },
+          {
+            "id": "sink1",
+            "type": "add",
+            "version": 1,
+            "controls": {}
+          },
+          {
+            "id": "sink2",
+            "type": "add",
+            "version": 1,
+            "controls": {}
+          },
+          {
+            "id": "cnt",
+            "type": "counter",
+            "version": 1,
+            "controls": {}
+          },
+          {
+            "id": "m",
+            "type": "scene-morph",
+            "version": 1,
+            "controls": {
+              "a": "A",
+              "b": "B",
+              "amount": 0
+            }
+          },
+          {
+            "id": "inst2",
+            "type": "subflow",
+            "version": 1,
+            "controls": {
+              "subflowId": "t",
+              "_dynamicInputs": [],
+              "_dynamicOutputs": [
+                {
+                  "id": "ty",
+                  "type": "number",
+                  "label": "y"
+                }
+              ],
+              "_dynamicControls": [
+                {
+                  "id": "tx",
+                  "type": "number",
+                  "label": "x",
+                  "description": "This Subflow node's own value when the port isn't wired; left empty, the subflow's Default",
+                  "props": {
+                    "placeholder": "inner node's own"
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "e7",
+            "from": "c1:value",
+            "to": "rep:pa"
+          },
+          {
+            "id": "e9",
+            "from": "c2:value",
+            "to": "inst:tx"
+          },
+          {
+            "id": "e10",
+            "from": "c3:value",
+            "to": "sink1:a"
+          },
+          {
+            "id": "e11",
+            "from": "c3:value",
+            "to": "cnt:increment"
+          },
+          {
+            "id": "e13",
+            "from": "c3:value",
+            "to": "sink2:b"
+          }
+        ]
+      }
+    },
+    {
+      "frame": 60,
+      "graph": {
+        "nodes": [
+          {
+            "id": "c1",
+            "type": "constant",
+            "version": 1,
+            "controls": {
+              "value": 5
+            }
+          },
+          {
+            "id": "c2",
+            "type": "constant",
+            "version": 1,
+            "controls": {
+              "value": 7
+            }
+          },
+          {
+            "id": "c3",
+            "type": "constant",
+            "version": 1,
+            "controls": {
+              "value": 1
+            }
+          },
+          {
+            "id": "inst",
+            "type": "subflow",
+            "version": 1,
+            "controls": {
+              "subflowId": "nope",
+              "pd": 10,
+              "pb": "yo",
+              "_dynamicInputs": [
+                {
+                  "id": "pa",
+                  "type": "number",
+                  "label": "a"
+                }
+              ],
+              "_dynamicOutputs": [
+                {
+                  "id": "po",
+                  "type": "number",
+                  "label": "o"
+                }
+              ],
+              "_dynamicControls": []
+            }
+          },
+          {
+            "id": "rep",
+            "type": "replicator",
+            "version": 1,
+            "controls": {
+              "subflowId": "s",
+              "count": 2,
+              "spread": false,
+              "_dynamicOutputs": [
+                {
+                  "id": "po",
+                  "type": "any",
+                  "label": "o (list)"
+                },
+                {
+                  "id": "ghost",
+                  "type": "any",
+                  "label": "ghost (list)"
+                }
+              ]
+            }
+          },
+          {
+            "id": "sink1",
+            "type": "add",
+            "version": 1,
+            "controls": {}
+          },
+          {
+            "id": "sink2",
+            "type": "add",
+            "version": 1,
+            "controls": {}
+          },
+          {
+            "id": "cnt",
+            "type": "counter",
+            "version": 1,
+            "controls": {}
+          },
+          {
+            "id": "m",
+            "type": "scene-morph",
+            "version": 1,
+            "controls": {
+              "a": "A",
+              "b": "B",
+              "amount": 0
+            }
+          },
+          {
+            "id": "inst2",
+            "type": "subflow",
+            "version": 1,
+            "controls": {
+              "subflowId": "t",
+              "_dynamicInputs": [],
+              "_dynamicOutputs": [
+                {
+                  "id": "ty",
+                  "type": "number",
+                  "label": "y"
+                }
+              ],
+              "_dynamicControls": [
+                {
+                  "id": "tx",
+                  "type": "number",
+                  "label": "x",
+                  "description": "This Subflow node's own value when the port isn't wired; left empty, the subflow's Default",
+                  "props": {
+                    "placeholder": "inner node's own"
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "e1",
+            "from": "c1:value",
+            "to": "inst:pa"
+          },
+          {
+            "id": "e6",
+            "from": "inst:po",
+            "to": "cnt:increment"
+          },
+          {
+            "id": "e7",
+            "from": "c1:value",
+            "to": "rep:pa"
+          },
+          {
+            "id": "e10",
+            "from": "c3:value",
+            "to": "sink1:a"
+          },
+          {
+            "id": "e11",
+            "from": "c3:value",
+            "to": "cnt:increment"
+          }
+        ]
+      }
+    },
+    {
+      "frame": 70,
+      "graph": {
+        "nodes": [
+          {
+            "id": "c1",
+            "type": "constant",
+            "version": 1,
+            "controls": {
+              "value": 5
+            }
+          },
+          {
+            "id": "c2",
+            "type": "constant",
+            "version": 1,
+            "controls": {
+              "value": 7
+            }
+          },
+          {
+            "id": "c3",
+            "type": "constant",
+            "version": 1,
+            "controls": {
+              "value": 1
+            }
+          },
+          {
+            "id": "inst",
+            "type": "subflow",
+            "version": 1,
+            "controls": {
+              "subflowId": "s",
+              "pd": 10,
+              "pb": "yo",
+              "_dynamicInputs": [
+                {
+                  "id": "pa",
+                  "type": "number",
+                  "label": "a"
+                }
+              ],
+              "_dynamicOutputs": [
+                {
+                  "id": "po",
+                  "type": "number",
+                  "label": "o"
+                }
+              ],
+              "_dynamicControls": []
+            }
+          },
+          {
+            "id": "rep",
+            "type": "replicator",
+            "version": 1,
+            "controls": {
+              "subflowId": "s",
+              "count": 2,
+              "spread": false,
+              "_dynamicOutputs": [
+                {
+                  "id": "po",
+                  "type": "any",
+                  "label": "o (list)"
+                },
+                {
+                  "id": "ghost",
+                  "type": "any",
+                  "label": "ghost (list)"
+                }
+              ]
+            }
+          },
+          {
+            "id": "sink1",
+            "type": "add",
+            "version": 1,
+            "controls": {}
+          },
+          {
+            "id": "sink2",
+            "type": "add",
+            "version": 1,
+            "controls": {}
+          },
+          {
+            "id": "cnt",
+            "type": "counter",
+            "version": 1,
+            "controls": {}
+          },
+          {
+            "id": "m",
+            "type": "scene-morph",
+            "version": 1,
+            "controls": {
+              "a": "A",
+              "b": "B",
+              "amount": 0
+            }
+          },
+          {
+            "id": "inst2",
+            "type": "subflow",
+            "version": 1,
+            "controls": {
+              "subflowId": "t",
+              "_dynamicInputs": [],
+              "_dynamicOutputs": [
+                {
+                  "id": "ty",
+                  "type": "number",
+                  "label": "y"
+                }
+              ],
+              "_dynamicControls": [
+                {
+                  "id": "tx",
+                  "type": "number",
+                  "label": "x",
+                  "description": "This Subflow node's own value when the port isn't wired; left empty, the subflow's Default",
+                  "props": {
+                    "placeholder": "inner node's own"
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "e1",
+            "from": "c1:value",
+            "to": "inst:pa"
+          },
+          {
+            "id": "e6",
+            "from": "inst:po",
+            "to": "cnt:increment"
+          },
+          {
+            "id": "e7",
+            "from": "c1:value",
+            "to": "rep:pa"
+          },
+          {
+            "id": "e10",
+            "from": "c3:value",
+            "to": "sink1:a"
+          },
+          {
+            "id": "e11",
+            "from": "c3:value",
+            "to": "cnt:increment"
+          }
+        ]
+      }
+    },
+    {
+      "frame": 80,
+      "graph": {
+        "nodes": [
+          {
+            "id": "c1",
+            "type": "constant",
+            "version": 1,
+            "controls": {
+              "value": 5
+            }
+          },
+          {
+            "id": "c2",
+            "type": "constant",
+            "version": 1,
+            "controls": {
+              "value": 7
+            }
+          },
+          {
+            "id": "c3",
+            "type": "constant",
+            "version": 1,
+            "controls": {
+              "value": 1
+            }
+          },
+          {
+            "id": "inst",
+            "type": "subflow",
+            "version": 1,
+            "controls": {
+              "subflowId": "t",
+              "pd": 10,
+              "pb": "yo",
+              "_dynamicInputs": [
+                {
+                  "id": "pa",
+                  "type": "number",
+                  "label": "a"
+                }
+              ],
+              "_dynamicOutputs": [
+                {
+                  "id": "po",
+                  "type": "number",
+                  "label": "o"
+                }
+              ],
+              "_dynamicControls": []
+            }
+          },
+          {
+            "id": "rep",
+            "type": "replicator",
+            "version": 1,
+            "controls": {
+              "subflowId": "s",
+              "count": 2,
+              "spread": false,
+              "_dynamicOutputs": [
+                {
+                  "id": "po",
+                  "type": "any",
+                  "label": "o (list)"
+                },
+                {
+                  "id": "ghost",
+                  "type": "any",
+                  "label": "ghost (list)"
+                }
+              ]
+            }
+          },
+          {
+            "id": "sink1",
+            "type": "add",
+            "version": 1,
+            "controls": {}
+          },
+          {
+            "id": "sink2",
+            "type": "add",
+            "version": 1,
+            "controls": {}
+          },
+          {
+            "id": "cnt",
+            "type": "counter",
+            "version": 1,
+            "controls": {}
+          },
+          {
+            "id": "m",
+            "type": "scene-morph",
+            "version": 1,
+            "controls": {
+              "a": "A",
+              "b": "B",
+              "amount": 0
+            }
+          },
+          {
+            "id": "inst2",
+            "type": "subflow",
+            "version": 1,
+            "controls": {
+              "subflowId": "t",
+              "_dynamicInputs": [],
+              "_dynamicOutputs": [
+                {
+                  "id": "ty",
+                  "type": "number",
+                  "label": "y"
+                }
+              ],
+              "_dynamicControls": [
+                {
+                  "id": "tx",
+                  "type": "number",
+                  "label": "x",
+                  "description": "This Subflow node's own value when the port isn't wired; left empty, the subflow's Default",
+                  "props": {
+                    "placeholder": "inner node's own"
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "e1",
+            "from": "c1:value",
+            "to": "inst:pa"
+          },
+          {
+            "id": "e6",
+            "from": "inst:po",
+            "to": "cnt:increment"
+          },
+          {
+            "id": "e7",
+            "from": "c1:value",
+            "to": "rep:pa"
+          },
+          {
+            "id": "e10",
+            "from": "c3:value",
+            "to": "sink1:a"
+          },
+          {
+            "id": "e11",
+            "from": "c3:value",
+            "to": "cnt:increment"
+          }
+        ]
+      }
+    },
+    {
+      "frame": 90,
+      "graph": {
+        "nodes": [
+          {
+            "id": "c1",
+            "type": "constant",
+            "version": 1,
+            "controls": {
+              "value": 5
+            }
+          },
+          {
+            "id": "c2",
+            "type": "constant",
+            "version": 1,
+            "controls": {
+              "value": 7
+            }
+          },
+          {
+            "id": "c3",
+            "type": "constant",
+            "version": 1,
+            "controls": {
+              "value": 1
+            }
+          },
+          {
+            "id": "inst",
+            "type": "subflow",
+            "version": 1,
+            "controls": {
+              "subflowId": "s",
+              "pd": 10,
+              "pb": "yo",
+              "_dynamicInputs": [
+                {
+                  "id": "pa",
+                  "type": "number",
+                  "label": "a"
+                }
+              ],
+              "_dynamicOutputs": [
+                {
+                  "id": "po",
+                  "type": "number",
+                  "label": "o"
+                }
+              ],
+              "_dynamicControls": []
+            }
+          },
+          {
+            "id": "rep",
+            "type": "replicator",
+            "version": 1,
+            "controls": {
+              "subflowId": "s",
+              "count": 2,
+              "spread": false,
+              "_dynamicOutputs": [
+                {
+                  "id": "po",
+                  "type": "any",
+                  "label": "o (list)"
+                },
+                {
+                  "id": "ghost",
+                  "type": "any",
+                  "label": "ghost (list)"
+                }
+              ]
+            }
+          },
+          {
+            "id": "sink1",
+            "type": "add",
+            "version": 1,
+            "controls": {}
+          },
+          {
+            "id": "sink2",
+            "type": "add",
+            "version": 1,
+            "controls": {}
+          },
+          {
+            "id": "cnt",
+            "type": "counter",
+            "version": 1,
+            "controls": {}
+          },
+          {
+            "id": "m",
+            "type": "scene-morph",
+            "version": 1,
+            "controls": {
+              "a": "A",
+              "b": "B",
+              "amount": 0
+            }
+          },
+          {
+            "id": "inst2",
+            "type": "subflow",
+            "version": 1,
+            "controls": {
+              "subflowId": "t",
+              "_dynamicInputs": [],
+              "_dynamicOutputs": [
+                {
+                  "id": "ty",
+                  "type": "number",
+                  "label": "y"
+                }
+              ],
+              "_dynamicControls": [
+                {
+                  "id": "tx",
+                  "type": "number",
+                  "label": "x",
+                  "description": "This Subflow node's own value when the port isn't wired; left empty, the subflow's Default",
+                  "props": {
+                    "placeholder": "inner node's own"
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "e7",
+            "from": "c1:value",
+            "to": "rep:pa"
+          },
+          {
+            "id": "e10",
+            "from": "c3:value",
+            "to": "sink1:a"
+          },
+          {
+            "id": "e11",
+            "from": "c3:value",
+            "to": "cnt:increment"
+          },
+          {
+            "id": "e12",
+            "from": "c2:value",
+            "to": "inst:pa"
+          }
+        ]
+      }
+    },
+    {
+      "frame": 95,
+      "graph": {
+        "nodes": [
+          {
+            "id": "c1",
+            "type": "constant",
+            "version": 1,
+            "controls": {
+              "value": 5
+            }
+          },
+          {
+            "id": "c2",
+            "type": "constant",
+            "version": 1,
+            "controls": {
+              "value": 7
+            }
+          },
+          {
+            "id": "c3",
+            "type": "constant",
+            "version": 1,
+            "controls": {
+              "value": 1
+            }
+          },
+          {
+            "id": "inst",
+            "type": "subflow",
+            "version": 1,
+            "controls": {
+              "subflowId": "s",
+              "pd": 10,
+              "pb": "yo",
+              "_dynamicInputs": [
+                {
+                  "id": "pa",
+                  "type": "number",
+                  "label": "a"
+                }
+              ],
+              "_dynamicOutputs": [
+                {
+                  "id": "po",
+                  "type": "number",
+                  "label": "o"
+                }
+              ],
+              "_dynamicControls": []
+            }
+          },
+          {
+            "id": "rep",
+            "type": "replicator",
+            "version": 1,
+            "controls": {
+              "subflowId": "s",
+              "count": 2,
+              "spread": false,
+              "_dynamicOutputs": [
+                {
+                  "id": "po",
+                  "type": "any",
+                  "label": "o (list)"
+                },
+                {
+                  "id": "ghost",
+                  "type": "any",
+                  "label": "ghost (list)"
+                }
+              ]
+            }
+          },
+          {
+            "id": "sink1",
+            "type": "add",
+            "version": 1,
+            "controls": {}
+          },
+          {
+            "id": "sink2",
+            "type": "add",
+            "version": 1,
+            "controls": {}
+          },
+          {
+            "id": "cnt",
+            "type": "counter",
+            "version": 1,
+            "controls": {}
+          },
+          {
+            "id": "m",
+            "type": "scene-morph",
+            "version": 1,
+            "controls": {
+              "a": "A",
+              "b": "B",
+              "amount": 0
+            }
+          },
+          {
+            "id": "inst2",
+            "type": "subflow",
+            "version": 1,
+            "controls": {
+              "subflowId": "t",
+              "_dynamicInputs": [],
+              "_dynamicOutputs": [
+                {
+                  "id": "ty",
+                  "type": "number",
+                  "label": "y"
+                }
+              ],
+              "_dynamicControls": [
+                {
+                  "id": "tx",
+                  "type": "number",
+                  "label": "x",
+                  "description": "This Subflow node's own value when the port isn't wired; left empty, the subflow's Default",
+                  "props": {
+                    "placeholder": "inner node's own"
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "e6",
+            "from": "inst:po",
+            "to": "cnt:increment"
+          },
+          {
+            "id": "e7",
+            "from": "c1:value",
+            "to": "rep:pa"
+          },
+          {
+            "id": "e10",
+            "from": "c3:value",
+            "to": "sink1:a"
+          },
+          {
+            "id": "e11",
+            "from": "c3:value",
+            "to": "cnt:increment"
+          },
+          {
+            "id": "e12",
+            "from": "c2:value",
+            "to": "inst:pa"
+          }
+        ]
+      }
+    },
+    {
+      "frame": 100,
+      "set": [
+        "m",
+        "recall",
+        true
+      ]
+    },
+    {
+      "frame": 101,
+      "clear": [
+        "m",
+        "recall"
+      ]
+    },
+    {
+      "frame": 110,
+      "restart": true
+    }
+  ]
+}

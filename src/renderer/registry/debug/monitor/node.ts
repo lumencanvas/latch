@@ -1,7 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { monitorExecutor } from '@/engine/executors/debug'
-
 import { markRaw } from 'vue'
 import MonitorNode from './MonitorNode.vue'
 
@@ -17,6 +15,7 @@ const definition: NodeDefinition = {
   inputs: [{ id: 'value', type: 'any', label: 'Value' }],
   outputs: [{ id: 'value', type: 'any', label: 'Pass' }],
   controls: [],
+  performance: { size: { w: 3, h: 2 }, priority: 85, accent: '#22c55e', sets: [] },
   info: {
     overview: 'Displays the current value of any input directly on the node. It also passes the value through to its output, so you can insert it inline without breaking a connection. The simplest way to see what a signal is doing.',
     tips: [
@@ -27,4 +26,4 @@ const definition: NodeDefinition = {
   },
 }
 
-export default defineNode({ definition, executor: monitorExecutor })
+export default defineNode({ definition })

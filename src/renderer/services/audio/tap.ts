@@ -10,7 +10,7 @@
  * oldest blocks are dropped rather than growing without limit.
  */
 import * as Tone from 'tone'
-import { loadWorkletModule } from '@/services/audio/worklets'
+import { audioFailure, isAudioSource, loadWorklet, makeWorklet, type LatchWorklet } from '@/services/audio/worklets'
 
 /** Frames per block the worklet posts. */
 export const TAP_BLOCK = 1024
@@ -41,8 +41,11 @@ class LatchAudioTap extends AudioWorkletProcessor {
 registerProcessor('${PROCESSOR}', LatchAudioTap)
 `
 
-function loadModule(ctx: Tone.BaseContext): Promise<void> {
-  return loadWorkletModule(ctx, PROCESSOR, WORKLET_SOURCE)
+/** The tap's worklet: a node that posts what it hears, block by block. */
+export const TAP_WORKLET: LatchWorklet = {
+  processor: PROCESSOR,
+  source: WORKLET_SOURCE,
+  options: { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1], channelCount: 2, channelCountMode: 'explicit' },
 }
 
 /** A queue of [left, right] blocks, capped to `maxBlocks` (oldest dropped). Pure, for tests. */
@@ -76,8 +79,8 @@ export class BlockQueue {
 
 export interface AudioTap {
   readonly sampleRate: number
-  /** Listen to a sound (null unplugs). */
-  setSource(node: Tone.ToneAudioNode | null): void
+  /** Listen to a node's audio input as it stands: an audio node, or nothing (null unplugs). */
+  setSource(value: unknown): void
   /** Every block that arrived since the last drain, in order; returns the frames delivered. */
   drain(fn: (left: Float32Array, right: Float32Array) => void): number
   /** Blocks lost because nobody drained them in time. */
@@ -88,8 +91,8 @@ export interface AudioTap {
 /** Create a tap. Rejects when audio hasn't started. */
 export async function createAudioTap(): Promise<AudioTap> {
   const ctx = Tone.getContext()
-  await loadModule(ctx)
-  const node = ctx.createAudioWorkletNode(PROCESSOR, { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1], channelCount: 2, channelCountMode: 'explicit' })
+  await loadWorklet(ctx, TAP_WORKLET)
+  const node = makeWorklet(ctx, TAP_WORKLET)
   // A worklet runs only when the graph pulls it: through a silent gain to the speakers.
   const sink = new Tone.Gain(0).toDestination()
   Tone.connect(node, sink)
@@ -98,7 +101,8 @@ export async function createAudioTap(): Promise<AudioTap> {
   node.port.onmessage = (e: MessageEvent<[Float32Array, Float32Array]>) => queue.push(e.data[0], e.data[1])
 
   let source: Tone.ToneAudioNode | null = null
-  const setSource = (next: Tone.ToneAudioNode | null) => {
+  const setSource = (value: unknown) => {
+    const next = isAudioSource(value) ? value : null
     if (next === source) return
     if (source) {
       try {
@@ -163,7 +167,7 @@ export function ensureTapped<A>(slot: TapSlot<A>, make: (sampleRate: number) => 
       }
     })
     .catch((e) => {
-      slot.error = /AudioWorklet|addModule|context/i.test(String(e)) || Tone.getContext().state !== 'running' ? "audio hasn't started: play something first" : String((e as Error)?.message ?? e)
+      slot.error = audioFailure(e)
       slot.retryAt = performance.now() + 2000
     })
     .finally(() => {

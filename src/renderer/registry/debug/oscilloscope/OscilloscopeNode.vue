@@ -1,11 +1,14 @@
 <script setup lang="ts">
-import { computed, ref, onMounted, onUnmounted, watch } from 'vue'
-import { Handle, Position } from '@vue-flow/core'
+import { computed, ref, onMounted } from 'vue'
 import type { NodeProps } from '@vue-flow/core'
 import { Activity } from '@lucide/vue'
-import { categoryMeta, dataTypeMeta } from '@/stores/nodes'
+import { categoryMeta } from '@/stores/nodes'
+import { useRunningFrames } from '@/composables/useRunningFrames'
 import { useRuntimeStore } from '@/stores/runtime'
 import { useFlowsStore } from '@/stores/flows'
+import { nodeTitle } from '@/components/nodes/nodeFace'
+import NodeTitle from '@/components/nodes/NodeTitle.vue'
+import NodePorts from '@/components/nodes/NodePorts.vue'
 
 const props = defineProps<NodeProps>()
 const runtimeStore = useRuntimeStore()
@@ -36,9 +39,6 @@ function updateTimeScale(value: number) {
 function updateAmplitude(value: number) {
   flowsStore.updateNodeData(props.id, { amplitude: value })
 }
-
-// Animation frame
-let animationFrame: number | null = null
 
 function updateDisplay() {
   if (!canvas.value || !ctx.value) return
@@ -147,57 +147,22 @@ function updateDisplay() {
     c.font = '10px monospace'
     c.fillText(`${inputValue.toFixed(3)}`, 4, 12)
   }
-
-  animationFrame = requestAnimationFrame(updateDisplay)
 }
 
-function startLoop() {
-  if (animationFrame === null) {
-    updateDisplay()
-  }
+/** What shows until the flow first plays. */
+function drawIdle() {
+  if (!canvas.value || !ctx.value) return
+  ctx.value.fillStyle = '#0a0a0a'
+  ctx.value.fillRect(0, 0, canvas.value.width, canvas.value.height)
+  ctx.value.fillStyle = '#333'
+  ctx.value.font = '10px monospace'
+  ctx.value.fillText('NO SIGNAL', 50, 50)
 }
-
-function stopLoop() {
-  if (animationFrame !== null) {
-    cancelAnimationFrame(animationFrame)
-    animationFrame = null
-  }
-}
-
-// Watch for running state
-watch(() => runtimeStore.isRunning, (running) => {
-  if (running) {
-    startLoop()
-  } else {
-    stopLoop()
-  }
-}, { immediate: true })
 
 onMounted(() => {
-  if (canvas.value) {
-    ctx.value = canvas.value.getContext('2d')
-    if (runtimeStore.isRunning) {
-      startLoop()
-    } else {
-      // Draw empty state
-      if (ctx.value) {
-        ctx.value.fillStyle = '#0a0a0a'
-        ctx.value.fillRect(0, 0, canvas.value.width, canvas.value.height)
-        ctx.value.fillStyle = '#333'
-        ctx.value.font = '10px monospace'
-        ctx.value.fillText('NO SIGNAL', 50, 50)
-      }
-    }
-  }
+  ctx.value = canvas.value?.getContext('2d') ?? null
 })
-
-onUnmounted(() => {
-  stopLoop()
-})
-
-function getTypeColor(type: string): string {
-  return dataTypeMeta[type as keyof typeof dataTypeMeta]?.color ?? 'var(--color-neutral-400)'
-}
+useRunningFrames(updateDisplay, { idle: drawIdle })
 </script>
 
 <template>
@@ -205,29 +170,12 @@ function getTypeColor(type: string): string {
     class="oscilloscope-node"
     :class="{ selected: props.selected }"
   >
-    <!-- Input Handles Column -->
-    <div class="handles-column handles-left">
-      <div class="handle-slot">
-        <Handle
-          id="signal"
-          type="target"
-          :position="Position.Left"
-          :style="{ background: getTypeColor('number') }"
-          class="port-handle"
-        />
-        <span class="port-label">SIG</span>
-      </div>
-      <div class="handle-slot">
-        <Handle
-          id="audio"
-          type="target"
-          :position="Position.Left"
-          :style="{ background: getTypeColor('audio') }"
-          class="port-handle"
-        />
-        <span class="port-label">AUD</span>
-      </div>
-    </div>
+    <NodePorts
+      :node-id="props.id"
+      node-type="oscilloscope"
+      :selected="props.selected"
+      :header-offset="16"
+    />
 
     <!-- Node Content -->
     <div class="node-content">
@@ -241,7 +189,10 @@ function getTypeColor(type: string): string {
           class="node-icon"
           :style="{ color: categoryColor }"
         />
-        <span class="node-title">Scope</span>
+        <NodeTitle
+          :node-id="props.id"
+          :label="nodeTitle(props.data, 'oscilloscope')"
+        />
       </div>
 
       <!-- Oscilloscope Display -->
@@ -287,6 +238,7 @@ function getTypeColor(type: string): string {
 
 <style scoped>
 .oscilloscope-node {
+  --port-border: var(--color-neutral-900);
   position: relative;
   min-width: 200px;
   font-family: var(--font-mono);
@@ -312,6 +264,7 @@ function getTypeColor(type: string): string {
 
 /* Header */
 .node-header {
+  color: var(--color-neutral-200);
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -325,15 +278,6 @@ function getTypeColor(type: string): string {
 .node-icon {
   flex-shrink: 0;
   opacity: 0.8;
-}
-
-.node-title {
-  flex: 1;
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-semibold);
-  text-transform: uppercase;
-  letter-spacing: var(--letter-spacing-wide);
-  color: var(--color-neutral-200);
 }
 
 /* Scope Display */
@@ -386,57 +330,5 @@ function getTypeColor(type: string): string {
   background: #22c55e;
   border-radius: 50%;
   cursor: pointer;
-}
-
-/* Handle columns - positioned at node edges */
-.handles-column {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-start;
-  gap: 2px;
-  z-index: 10;
-  padding-top: 16px;
-}
-
-.handles-left {
-  left: 0;
-}
-
-.handle-slot {
-  position: relative;
-  height: 20px;
-  display: flex;
-  align-items: center;
-}
-
-.port-label {
-  position: absolute;
-  left: 16px;
-  font-size: 9px;
-  font-weight: var(--font-weight-medium);
-  color: var(--color-neutral-500);
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-
-:deep(.port-handle) {
-  width: var(--node-port-size, 10px) !important;
-  height: var(--node-port-size, 10px) !important;
-  border: 2px solid var(--color-neutral-900) !important;
-  border-radius: 50% !important;
-  position: absolute !important;
-}
-
-:deep(.port-handle:hover) {
-  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.1);
-}
-
-:deep(.vue-flow__handle-left) {
-  left: calc(var(--node-port-size, 10px) / -2) !important;
-  top: 50% !important;
-  transform: translateY(-50%) !important;
 }
 </style>

@@ -9,12 +9,18 @@
 export interface KioskState {
   active: boolean
   flow: string | null
+  /** Main plays it in the native player: hand the flow over. */
+  native: boolean
   gaveUp: string | null
 }
+
+/** What main plays natively (main: `player.ts`). */
+export interface KioskShowRequest { flowId: string; name: string; flow: string; connections: string; kokoro?: boolean }
 
 export interface KioskApi {
   get: () => Promise<KioskState>
   alive: () => Promise<void>
+  show: (request: KioskShowRequest) => Promise<void>
   problem: (message: string) => Promise<void>
   onChange: (callback: (state: KioskState) => void) => () => void
 }
@@ -31,6 +37,8 @@ export interface KioskDeps {
   flows: () => FlowLike[]
   open: (flowId: string) => void
   play: () => Promise<void> | void
+  /** The flow as the native player takes it. */
+  request: (flowId: string) => Promise<KioskShowRequest | null>
   frameCount: () => number
   /** Show the output alone (null: the flow has no Main Output). */
   perform: (outputId: string | null) => void
@@ -75,17 +83,24 @@ export function watchKiosk(deps: KioskDeps): () => void {
     set: (v: string) => { try { sessionStorage.setItem(TOLD, v) } catch { /* private mode */ } },
   }
 
-  const enter = async (ref: string) => {
+  const enter = async (ref: string, native: boolean) => {
     const flow = findKioskFlow(deps.flows(), ref)
     if (!flow) {
       await api.problem(`Kiosk mode stopped: there is no flow called "${ref}".`)
       return
     }
-    running = true
     playing = ref
+    const output = flow.nodes.find((n) => n.data?.nodeType === 'main-output')?.id ?? null
+    if (native) {
+      if (!output) throw new Error('the native player shows a Main Output, and this flow has none. Turn off Play It Natively in Settings.')
+      const request = await deps.request(flow.id)
+      if (request) await api.show(request)
+      return
+    }
+    running = true
     deps.open(flow.id)
     await deps.play()
-    deps.perform(flow.nodes.find((n) => n.data?.nodeType === 'main-output')?.id ?? null)
+    deps.perform(output)
     let last = deps.frameCount()
     stopBeat?.()
     stopBeat = every(() => {
@@ -96,7 +111,7 @@ export function watchKiosk(deps: KioskDeps): () => void {
   }
 
   const take = (state: KioskState) => {
-    if (state.active && state.flow && playing !== state.flow) void enter(state.flow).catch((e) => api.problem(`Kiosk mode stopped: ${e instanceof Error ? e.message : String(e)}`))
+    if (state.active && state.flow && playing !== state.flow) void enter(state.flow, state.native).catch((e) => api.problem(`Kiosk mode stopped: ${e instanceof Error ? e.message : String(e)}`))
     else if (!state.active && (playing || state.gaveUp)) {
       stopBeat?.()
       stopBeat = null

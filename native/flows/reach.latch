@@ -1,0 +1,181 @@
+{
+  "format": "latch-flow",
+  "formatVersion": 2,
+  "flow": {
+    "id": "main",
+    "name": "main",
+    "nodes": [
+      {
+        "id": "boxy",
+        "type": "avatar",
+        "version": 1,
+        "controls": {
+          "url": "/samples/avatar-demo.vrm"
+        }
+      },
+      {
+        "id": "alive",
+        "type": "avatar-presence",
+        "version": 1,
+        "controls": {
+          "look": false
+        }
+      },
+      {
+        "id": "look",
+        "type": "look-at",
+        "version": 1,
+        "controls": {}
+      },
+      {
+        "id": "reach",
+        "type": "reach",
+        "version": 1,
+        "controls": {
+          "arm": "right"
+        }
+      },
+      {
+        "id": "sx",
+        "type": "lfo",
+        "version": 1,
+        "controls": {
+          "frequency": 0.5,
+          "amplitude": 0.4,
+          "offset": -0.3
+        }
+      },
+      {
+        "id": "sy",
+        "type": "lfo",
+        "version": 1,
+        "controls": {
+          "frequency": 0.4,
+          "amplitude": 0.3,
+          "offset": 1.2,
+          "phase": 0.25
+        }
+      },
+      {
+        "id": "sz",
+        "type": "constant",
+        "version": 1,
+        "controls": {
+          "value": 0.35
+        }
+      },
+      {
+        "id": "ball",
+        "type": "sphere-3d",
+        "version": 1,
+        "controls": {
+          "radius": 0.05
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e0",
+        "from": "boxy:object",
+        "to": "alive:object"
+      },
+      {
+        "id": "e1",
+        "from": "alive:object",
+        "to": "look:object"
+      },
+      {
+        "id": "e2",
+        "from": "look:object",
+        "to": "reach:object"
+      },
+      {
+        "id": "e3",
+        "from": "sx:value",
+        "to": "ball:posX"
+      },
+      {
+        "id": "e4",
+        "from": "sy:value",
+        "to": "ball:posY"
+      },
+      {
+        "id": "e5",
+        "from": "sz:value",
+        "to": "ball:posZ"
+      },
+      {
+        "id": "e6",
+        "from": "ball:object",
+        "to": "look:target"
+      },
+      {
+        "id": "e7",
+        "from": "ball:object",
+        "to": "reach:target"
+      }
+    ],
+    "description": "Boxy watches a ball drift in front of it and reaches for it, as in Reach for the Ball but without the drawing: then the other arm, part of the way, not at all, all the way again, its head half turned, and the first arm back."
+  },
+  "layout": {
+    "nodes": {}
+  },
+  "testScript": [
+    {
+      "frame": 40,
+      "set": [
+        "reach",
+        "arm",
+        "left"
+      ]
+    },
+    {
+      "frame": 55,
+      "set": [
+        "reach",
+        "weight",
+        0.5
+      ]
+    },
+    {
+      "frame": 65,
+      "set": [
+        "reach",
+        "weight",
+        0
+      ]
+    },
+    {
+      "frame": 72,
+      "set": [
+        "reach",
+        "weight",
+        1
+      ]
+    },
+    {
+      "frame": 80,
+      "set": [
+        "look",
+        "amount",
+        0.5
+      ]
+    },
+    {
+      "frame": 95,
+      "set": [
+        "reach",
+        "arm",
+        "right"
+      ]
+    },
+    {
+      "frame": 105,
+      "set": [
+        "look",
+        "amount",
+        1
+      ]
+    }
+  ]
+}

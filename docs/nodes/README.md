@@ -21,8 +21,8 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | Category | Nodes | Description |
 |----------|-------|-------------|
 | [Debug](./debug.md) | 5 | Visualization and debugging tools for inspecting data flow in LATCH. |
-| [Inputs](./inputs.md) | 21 | User-interactive input controls for creating values in LATCH flows. |
-| [Outputs](./outputs.md) | 7 | Final output and display nodes in LATCH. |
+| [Inputs](./inputs.md) | 22 | User-interactive input controls for creating values in LATCH flows. |
+| [Outputs](./outputs.md) | 8 | Final output and display nodes in LATCH. |
 | [Timing](./timing.md) | 24 | Time-based nodes, oscillators, and clock sources in LATCH. |
 | [Math](./math.md) | 30 | Mathematical operations on numeric values in LATCH. |
 | [Logic](./logic.md) | 23 | Boolean and conditional logic operations in LATCH. |
@@ -30,7 +30,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Visual](./visual.md) | 52 | Image/texture processing and shader effects using WebGL/Three.js in LATCH. |
 | [OpenCV](./opencv.md) | 9 | Classic computer vision with OpenCV.js in a worker: grayscale, thresholds, edges, corners, contours and morphology. |
 | [Data](./data.md) | 42 | JSON parsing, serialization, and data conversion nodes in LATCH. |
-| [AI (Local)](./ai.md) | 29 | Local machine learning inference nodes in LATCH. Everything runs on your device. |
+| [AI (Local)](./ai.md) | 30 | Local machine learning inference nodes in LATCH. Everything runs on your device. |
 | [Code](./code.md) | 6 | Custom logic, scripting, and state management nodes in LATCH. |
 | [3D](./3d.md) | 33 | 3D geometry, materials, lighting, and rendering using Three.js in LATCH. |
 | [Connectivity](./connectivity.md) | 9 | Network and device communication protocols in LATCH. |
@@ -44,7 +44,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [FFmpeg](./ffmpeg.md) | 5 | Convert, trim and inspect video, audio and GIFs with FFmpeg running in the browser (ffmpeg.wasm), on your device. |
 | [Projection Mapping](./projection.md) | 3 | Projection Mapping nodes in LATCH. |
 
-**Total: 408 nodes in 23 categories.**
+**Total: 411 nodes in 23 categories.**
 
 ## Node Categories
 
@@ -77,6 +77,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Screen Capture](./inputs.md#screen-capture) | A screen, window or browser tab as live video, with its sound where the browser shares it. |
 | [Slider](./inputs.md#slider) | Slider control (0-1) |
 | [Stream Deck](./inputs.md#stream-deck) | Elgato Stream Deck keys as triggers, with colours or an image shown on the keys. |
+| [Syphon / Spout In](./inputs.md#syphon--spout-in) | A picture another app on this computer shares, as a live texture: Syphon on a Mac, Spout on Windows. |
 | [Textbox](./inputs.md#textbox) | Resizable text input that outputs a string |
 | [Trigger](./inputs.md#trigger) | Manual trigger button with various output types |
 | [Visual Gamepad](./inputs.md#visual-gamepad) | A controller you can see and play — visualizes an incoming ControllerState and outputs your touches |
@@ -95,6 +96,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Record Audio](./outputs.md#record-audio) | Records LATCH's sound (or a wired audio input) to a compressed file or a lossless WAV. |
 | [Record Video](./outputs.md#record-video) | Records the output (or a wired texture) and the sound to a video file or a PNG sequence. |
 | [Save File](./outputs.md#save-file) | Saves data to a file: in place, to a file you chose, or as a download. |
+| [Syphon / Spout Out](./outputs.md#syphon--spout-out) | Shares a texture with other apps on this computer: Syphon on a Mac, Spout on Windows. |
 
 ### [Timing](./timing.md)
 
@@ -371,6 +373,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Audio Classifier](./ai.md#audio-classifier) | Classify audio using MediaPipe YamNet model |
 | [Caption Image](./ai.md#caption-image) | Generate captions for images |
 | [Classify Image](./ai.md#classify-image) | Classify images using Vision Transformer |
+| [Clone Voice](./ai.md#clone-voice) | Makes a voice from a recording of someone who agreed to it, for Text to Speech to speak with, on your machine |
 | [Depth Estimation](./ai.md#depth-estimation) | Estimate a per-pixel depth map from any image/video feed (Depth-Anything). |
 | [Detect Objects](./ai.md#detect-objects) | Detect and locate objects in images |
 | [Detect Objects (Live)](./ai.md#detect-objects-live) | Continuously detect objects on a live feed with an annotated texture output |
@@ -392,7 +395,7 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 | [Text Embed](./ai.md#text-embed) | Convert text to embedding vectors |
 | [Text Generate](./ai.md#text-generate) | Generate text using local language models |
 | [Text to Image](./ai.md#text-to-image) | A picture from a prompt, made on your GPU (Janus-Pro) |
-| [Text to Speech](./ai.md#text-to-speech) | Speak text aloud: the system's voice (offline, no download) or Kokoro (natural, through the master, opt in) |
+| [Text to Speech](./ai.md#text-to-speech) | Speak text aloud: the system's voice (no download), Kokoro (natural, opt in) or Zonos3 mini (44 languages, moods, cloned voices) |
 | [Text Transform](./ai.md#text-transform) | Transform text - summarize, translate, or rewrite using T5/Flan models |
 | [Vector Memory](./ai.md#vector-memory) | Build a RAG corpus incrementally — store embeddings + text over time |
 | [Vision-Language-Action](./ai.md#vision-language-action) | Image + instruction → an action/answer, in-browser (SmolVLM) |
@@ -575,36 +578,9 @@ definitions with `npm run docs:nodes`; a unit test fails when they fall behind.
 
 ---
 
-## Architecture Reference
+## More
 
-For detailed information about the node system architecture, see:
-
-- **[Node Type Definitions](./node-types.md)** - TypeScript interfaces, data types, and registration system
-- **[Contributing Nodes](./contributing.md)** - Guide for creating new nodes
-- **[Controllers & Emulation](./emulation.md)** - How the gamepad, controller-state and emulator nodes fit together
-
----
-
-## Data Types
-
-Nodes communicate through typed ports. See [node-types.md](./node-types.md) for complete type definitions.
-
-| Type | Color | Description |
-|------|-------|-------------|
-| `trigger` | Amber | One-shot event signals |
-| `number` | Teal | Numeric values |
-| `string` | Purple | Text values |
-| `boolean` | Red | True/false values |
-| `audio` | Green | Audio signal (Web Audio API) |
-| `video` | Blue | Video element |
-| `texture` | Pink | WebGL texture |
-| `data` | Gray | Arbitrary data objects |
-| `array` | Cyan | Array of values |
-| `any` | White | Any type (polymorphic) |
-| `scene3d` | Blue | Three.js scene |
-| `object3d` | Light Blue | Three.js object |
-| `geometry3d` | Lighter Blue | Three.js geometry |
-| `material3d` | Pale Blue | Three.js material |
-| `camera3d` | Dark Blue | Three.js camera |
-| `light3d` | Yellow | Three.js light |
-| `transform3d` | Cyan | 3D transform data |
+- [Port types and controls](./node-types.md): what each colour of wire carries, and what goes into what
+- [Controllers & Emulation](./emulation.md): how the gamepad, controller and emulator nodes fit together
+- [Your own nodes](../guide/custom-nodes.md): write one for the desktop app
+- [Write a node](./contributing.md): add one to LATCH

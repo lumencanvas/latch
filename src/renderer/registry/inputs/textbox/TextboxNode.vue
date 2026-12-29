@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { Handle, Position } from '@vue-flow/core'
 import type { NodeProps } from '@vue-flow/core'
 import { ChevronDown, ChevronRight, Type } from '@lucide/vue'
-import { categoryMeta, dataTypeMeta, type NodeDefinition, useNodesStore } from '@/stores/nodes'
+import { categoryMeta, type NodeDefinition, useNodesStore } from '@/stores/nodes'
 import { useFlowsStore } from '@/stores/flows'
+import { nodeTitle } from '@/components/nodes/nodeFace'
+import NodeTitle from '@/components/nodes/NodeTitle.vue'
+import PortHandle from '@/components/nodes/PortHandle.vue'
 
 const props = defineProps<NodeProps>()
 const flowsStore = useFlowsStore()
@@ -45,13 +47,8 @@ const nodeHeight = computed({
   },
 })
 
-
 function toggleCollapse() {
   isCollapsed.value = !isCollapsed.value
-}
-
-function getTypeColor(type: string): string {
-  return dataTypeMeta[type as keyof typeof dataTypeMeta]?.color ?? 'var(--color-neutral-400)'
 }
 
 // Resize handlers
@@ -103,21 +100,17 @@ const previewText = computed(() => {
     </div>
 
     <!-- Output handle -->
-    <Handle
-      id="text"
-      type="source"
-      :position="Position.Right"
-      :style="{ background: getTypeColor('string') }"
-      class="port-handle"
+    <PortHandle
+      :node-id="props.id"
+      :port="{ id: 'text', type: 'string', label: 'Text' }"
+      side="output"
     />
 
     <!-- Trigger input handle -->
-    <Handle
-      id="trigger"
-      type="target"
-      :position="Position.Left"
-      :style="{ background: getTypeColor('trigger') }"
-      class="port-handle"
+    <PortHandle
+      :node-id="props.id"
+      :port="{ id: 'trigger', type: 'trigger', label: 'Trigger' }"
+      side="input"
     />
 
     <!-- Expand button -->
@@ -146,7 +139,10 @@ const previewText = computed(() => {
         :size="14"
         class="header-icon"
       />
-      <span class="node-title">Textbox</span>
+      <NodeTitle
+        :node-id="props.id"
+        :label="nodeTitle(props.data, 'textbox')"
+      />
       <button
         class="node-collapse-btn"
         :aria-label="isCollapsed ? 'Expand node' : 'Collapse node'"
@@ -161,12 +157,10 @@ const previewText = computed(() => {
     <div class="node-body">
       <!-- Trigger Input -->
       <div class="input-row">
-        <Handle
-          id="trigger"
-          type="target"
-          :position="Position.Left"
-          :style="{ background: getTypeColor('trigger') }"
-          class="port-handle"
+        <PortHandle
+          :node-id="props.id"
+          :port="{ id: 'trigger', type: 'trigger', label: 'Trigger' }"
+          side="input"
         />
         <span class="port-label">Trigger</span>
       </div>
@@ -196,12 +190,10 @@ const previewText = computed(() => {
       <div class="output-row">
         <span class="output-label">Output:</span>
         <span class="output-value">{{ previewText }}</span>
-        <Handle
-          id="text"
-          type="source"
-          :position="Position.Right"
-          :style="{ background: getTypeColor('string') }"
-          class="port-handle"
+        <PortHandle
+          :node-id="props.id"
+          :port="{ id: 'text', type: 'string', label: 'Text' }"
+          side="output"
         />
       </div>
     </div>
@@ -287,6 +279,7 @@ const previewText = computed(() => {
 
 /* Header */
 .node-header {
+  color: var(--color-neutral-800);
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -299,15 +292,6 @@ const previewText = computed(() => {
 
 .header-icon {
   color: var(--color-neutral-500);
-}
-
-.node-title {
-  flex: 1;
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-semibold);
-  text-transform: uppercase;
-  letter-spacing: var(--letter-spacing-wide);
-  color: var(--color-neutral-800);
 }
 
 .node-collapse-btn {
@@ -338,6 +322,7 @@ const previewText = computed(() => {
 
 /* Input Row */
 .input-row {
+  --port-inset: calc(var(--space-3) + 1px); /* the body's padding and the border */
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -403,6 +388,7 @@ const previewText = computed(() => {
 
 /* Output Row */
 .output-row {
+  --port-inset: calc(var(--space-3) + 1px); /* the body's padding and the border */
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -428,19 +414,4 @@ const previewText = computed(() => {
   white-space: nowrap;
 }
 
-/* Handle styles */
-:deep(.port-handle) {
-  width: var(--node-port-size) !important;
-  height: var(--node-port-size) !important;
-  border: 2px solid var(--color-neutral-0) !important;
-  border-radius: var(--radius-full) !important;
-}
-
-:deep(.vue-flow__handle-right) {
-  right: calc(var(--node-port-size) / -2 - 1px) !important;
-}
-
-:deep(.vue-flow__handle-left) {
-  left: calc(var(--node-port-size) / -2 - 1px) !important;
-}
 </style>

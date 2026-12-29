@@ -17,11 +17,15 @@ vi.mock('@/services/visual/ThreeRenderer', async () => {
 })
 vi.mock('@/services/visual/ThreeShaderRenderer', () => ({ getThreeShaderRenderer: () => ({}) }))
 import type * as THREE from 'three'
-import { wiredColorHex } from '@/registry/3d/shared'
-import ambientSpec from '@/registry/3d/ambient-light-3d/node'
-import pointSpec from '@/registry/3d/point-light-3d/node'
-import materialSpec from '@/registry/3d/material-3d/node'
+import { wiredColorHex } from '@latch/engine-ts/shared/3d/shared'
+import ambientSpec from '@latch/engine-ts/nodes/3d/ambient-light-3d'
+import pointSpec from '@latch/engine-ts/nodes/3d/point-light-3d'
+import materialSpec from '@latch/engine-ts/nodes/3d/material-3d'
 import { runNode, resetNodeState } from '../../helpers/testNode'
+
+// It mocks the 3D renderer, so its runs aren't the app's: the vector grid's are what the native
+// replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
 
 afterEach(() => resetNodeState())
 

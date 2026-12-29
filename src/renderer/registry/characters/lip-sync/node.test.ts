@@ -23,11 +23,15 @@ vi.mock('tone', () => ({
   }),
 }))
 
-import spec, { loadLipSync } from './node'
+import spec, { loadLipSync } from '@latch/engine-ts/nodes/characters/lip-sync'
 import { registerAvatar, unregisterAvatar, type AvatarHandle } from '@/services/visual/avatars'
 import { registerVoiceOutput } from '@/services/audio/voiceMouths'
 import type { Avatar } from '@hackbuild/avatar/three'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
+
+// It mocks Tone, so its runs aren't the app's: the vector stories' (on tests/helpers/fakeAudio.ts)
+// are what the native replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
 
 let handles: AvatarHandle[] = []
 function avatar() {

@@ -5,7 +5,7 @@
 let hold: Promise<(reason: string) => () => void> | null = null
 
 export async function holdEngineAwake(reason: string): Promise<() => void> {
-  hold ??= import('@/engine/ExecutionEngine').then((m) => {
+  hold ??= import('@/services/engine').then((m) => {
     const e = m.getExecutionEngine()
     return (r: string) => e.keepAwake(r)
   })

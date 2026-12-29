@@ -1,6 +1,7 @@
 import Dexie, { type Table } from 'dexie'
 import type { Node, Edge } from '@vue-flow/core'
 import type { BaseConnectionConfig } from '@/services/connections/types'
+import { hasUnsealed, openConnections, sealConnections } from '@/services/connections/sealedSecrets'
 import { databaseName } from '@/services/storageScope'
 
 /**
@@ -83,6 +84,29 @@ export interface StoredValue {
   updatedAt: Date
 }
 
+/** A custom node added in the browser app: its two files, as they load. The desktop app has a folder. */
+export interface StoredNode {
+  /** The definition's own id. */
+  id: string
+  definition: unknown
+  /** The executor, as JavaScript (a TypeScript one with its types taken off)… */
+  code?: string
+  /** …or as WebAssembly. */
+  wasm?: Uint8Array
+  /** Its folder on this computer, when that's read again as it's saved (services/customNodes/linkedFolders.ts). */
+  link?: FolderLink
+  addedAt: Date
+}
+
+export interface FolderLink {
+  /** The folder that was picked: the node's, or one it's in. */
+  root: FileSystemDirectoryHandle
+  /** The way from there to the node's: '' or 'my-smooth/'. */
+  path: string
+  /** Its files' dates and sizes when it last loaded (`stampOf`). */
+  stamp: string
+}
+
 /**
  * Dexie database class for Latch
  */
@@ -91,6 +115,7 @@ class LatchDatabase extends Dexie {
   settings!: Table<AppSettings, string>
   assets!: Table<Asset, string>
   store!: Table<StoredValue, string>
+  customNodes!: Table<StoredNode, string>
 
   constructor() {
     // 'latch' in the editor; a database of the flow's own in the player (services/storageScope.ts).
@@ -116,11 +141,29 @@ class LatchDatabase extends Dexie {
       assets: 'id, name, type, mimeType, createdAt, updatedAt, *tags',
       store: 'id, scope, updatedAt',
     })
+
+    // Version 4 - custom nodes added in the browser (additive; a version lists only what it changes)
+    this.version(4).stores({ customNodes: 'id' })
   }
 }
 
 // Singleton database instance
 export const db = new LatchDatabase()
+
+/** A stored flow with its connections' secrets as they were typed (desktop: sealedSecrets.ts). */
+async function opened(flow: PersistedFlow): Promise<PersistedFlow> {
+  return flow.connections ? { ...flow, connections: await openConnections(flow.id, flow.connections) } : flow
+}
+
+/** Seals a stored flow's secrets from before they were sealed. Flows load all the same if it can't. */
+async function sealStored({ id, connections }: PersistedFlow): Promise<void> {
+  if (!connections || !hasUnsealed(connections)) return
+  try {
+    await db.flows.update(id, { connections: await sealConnections(id, connections) })
+  } catch (e) {
+    console.warn('[Database] Stored secrets could not be sealed:', e)
+  }
+}
 
 /**
  * Flow persistence operations
@@ -130,21 +173,24 @@ export const flowStorage = {
    * Get all flows
    */
   async getAll(): Promise<PersistedFlow[]> {
-    return db.flows.toArray()
+    const stored = await db.flows.toArray()
+    for (const flow of stored) await sealStored(flow)
+    return Promise.all(stored.map(opened))
   },
 
   /**
    * Get a flow by ID
    */
   async getById(id: string): Promise<PersistedFlow | undefined> {
-    return db.flows.get(id)
+    const flow = await db.flows.get(id)
+    return flow && opened(flow)
   },
 
   /**
    * Save a flow (create or update)
    */
   async save(flow: PersistedFlow): Promise<void> {
-    await db.flows.put(flow)
+    await db.flows.put(flow.connections ? { ...flow, connections: await sealConnections(flow.id, flow.connections) } : flow)
   },
 
   /**
@@ -198,6 +244,15 @@ export const settingsStorage = {
       aiUseBrowserCache: true,
     }
   },
+}
+
+/** The custom nodes added in this browser. */
+export const customNodeStorage = {
+  ids: (): Promise<string[]> => db.customNodes.toCollection().primaryKeys(),
+  all: (): Promise<StoredNode[]> => db.customNodes.toArray(),
+  get: (id: string): Promise<StoredNode | undefined> => db.customNodes.get(id),
+  save: (node: StoredNode): Promise<string> => db.customNodes.put(node),
+  delete: (id: string): Promise<void> => db.customNodes.delete(id),
 }
 
 /**

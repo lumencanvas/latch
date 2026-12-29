@@ -35,16 +35,16 @@ vi.mock('@clasp-to/core', () => {
 })
 vi.mock('@/stores/connections', () => ({ useConnectionsStore: () => ({ connections: [] }) }))
 vi.mock('@/services/visual/ThreeShaderRenderer', () => ({ getThreeShaderRenderer: () => ({ drawable }) }))
-vi.mock('@/registry/ai/shared', async (importOriginal) => ({
+vi.mock('@/services/visual/imageData', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   // The GPU readback: a render's pixels.
   convertToImageData: vi.fn(() => ({ width: 4, height: 2, data: new Uint8ClampedArray(4 * 2 * 4) })),
 }))
 
 import { collectedLifecycles } from '@/engine/nodeState'
-import { convertToImageData } from '@/registry/ai/shared'
-import connectionNode from '@/registry/clasp/clasp-connection/node'
-import videoSendNode from '@/registry/clasp/clasp-video-send/node'
+import { convertToImageData } from '@/services/visual/imageData'
+import connectionNode from '@latch/engine-ts/nodes/clasp/clasp-connection'
+import videoSendNode from '@latch/engine-ts/nodes/clasp/clasp-video-send'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
 
 const stop = () => { for (const l of collectedLifecycles()) if (l.label === 'clasp') l.disposeAll() }

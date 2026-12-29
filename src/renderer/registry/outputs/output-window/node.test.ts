@@ -1,5 +1,8 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 
+// Mocks its window and surface services: the vector grid records from node.vectors.ts instead.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
+
 const h = vi.hoisted(() => ({
   opens: [] as Array<[string, unknown]>, result: 'opened' as string, screens: null as unknown, surfaces: [] as unknown[],
 }))
@@ -9,10 +12,10 @@ vi.mock('@/services/output/windows', () => ({
   isOutputWindowOpen: () => false,
   getScreens: async () => h.screens,
 }))
-vi.mock('@/services/output/surface', () => ({ updateOutputSurface: (_id: string, t: unknown) => h.surfaces.push(t) }))
+vi.mock('@/services/output/frames', () => ({ updateOutputSurface: (_id: string, t: unknown) => h.surfaces.push(t) }))
 vi.mock('@/services/visual/ThreeShaderRenderer', () => ({ getThreeShaderRenderer: () => ({ createTexture: () => ({}), updateTexture: () => {} }) }))
 
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/outputs/output-window'
 import { runFrames } from '../../../../../tests/helpers/testNode'
 
 beforeEach(() => {

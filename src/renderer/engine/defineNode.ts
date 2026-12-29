@@ -13,12 +13,13 @@
  * EXTENSIBILITY_ARCHITECTURE §3 (`ui`, `models`, `lifecycle`) arrive with their
  * owning phases (§9/§8/§4); being optional, adding them later is non-breaking.
  *
- * Live: all 241 built-in nodes are co-located as `registry/<cat>/<id>/node.ts` and
- * auto-discovered by the `nodeRegistry` glob (ROADMAP Phase 6 complete).
+ * Built-in nodes are declared in `registry/<cat>/<id>/node.ts` and found by the `nodeRegistry` glob. A
+ * declaration may leave its executor out: the Rust core has one, and the TypeScript engine's
+ * (`packages/engine-ts`) is fetched when something needs it.
  */
 
 import type { Component } from 'vue'
-import type { NodeDefinition, PortDefinition, ControlDefinition } from '@/stores/nodes'
+import type { NodeDefinition, PortDefinition, ControlDefinition } from '@/engine/nodeDefinition'
 import type { NodeExecutorFn } from './ExecutionEngine'
 import type { NodeRequirement } from '@/utils/platform'
 import type { NodeConnectionRequirement } from '@/services/connections/types'
@@ -55,6 +56,13 @@ export interface NodeSpec {
    */
   readonly actions?: Readonly<Record<string, NodeAction>>
 }
+
+/**
+ * What a built-in's `node.ts` exports: everything the editor, the files and the panels need of a node.
+ * With an executor it's complete, and runs in the page. Without one it runs in the Rust core, or by the
+ * executor in `packages/engine-ts/src/nodes/<cat>/<id>.ts`.
+ */
+export type NodeDeclaration = Omit<NodeSpec, 'executor'> & Partial<Pick<NodeSpec, 'executor'>>
 
 /**
  * The standardized outputs every model-backed node gets, in this fixed canonical
@@ -166,7 +174,9 @@ const ON_DEFINITION = ['component', 'requires', 'connections'] as const
  * `models` imply. A spec with neither is returned as it is. Every authored node flows through here,
  * which is why this happens at this single authoring surface.
  */
-export function defineNode(spec: NodeSpec): NodeSpec {
+export function defineNode(spec: NodeSpec): NodeSpec
+export function defineNode(spec: NodeDeclaration): NodeDeclaration
+export function defineNode(spec: NodeDeclaration): NodeDeclaration {
   let definition = spec.definition
   const beside = ON_DEFINITION.filter((k) => spec[k] !== undefined && definition[k] === undefined)
   if (beside.length) definition = { ...definition, ...Object.fromEntries(beside.map((k) => [k, spec[k]])) }
@@ -184,6 +194,8 @@ export function defineNode(spec: NodeSpec): NodeSpec {
  * register many nodes instead of N near-identical folders (the Node-RED "one package,
  * many node types" idea, co-located).
  */
-export function defineNodes(specs: readonly NodeSpec[]): NodeSpec[] {
-  return specs.map(defineNode)
+export function defineNodes(specs: readonly NodeSpec[]): NodeSpec[]
+export function defineNodes(specs: readonly NodeDeclaration[]): NodeDeclaration[]
+export function defineNodes(specs: readonly NodeDeclaration[]): NodeDeclaration[] {
+  return specs.map((s) => defineNode(s))
 }

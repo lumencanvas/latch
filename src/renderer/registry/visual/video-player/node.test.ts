@@ -19,8 +19,12 @@ vi.mock('@/services/audio/AudioManager', () => ({
 }))
 vi.mock('@/services/visual/ThreeShaderRenderer', () => ({ getThreeShaderRenderer: () => ({ createTexture: () => ({ dispose() {} }), updateTexture() {} }) }))
 
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/visual/video-player'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
+
+// It mocks Tone, so its runs aren't the app's: the vector stories' (on tests/helpers/fakeAudio.ts)
+// are what the native replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
 
 beforeEach(() => {
   resetNodeState()
@@ -42,7 +46,7 @@ describe('video-player (Video Player) sound', () => {
   it('reuses the element\'s source after Stop (it can only be made once)', async () => {
     await runFrames(spec, [{ controls: { url: 'clip.mp4' } }], 'vp2')
     // Stop clears the route; the same element is routed again on the next frame.
-    const { videoAudioState } = await import('./node')
+    const { videoAudioState } = await import('@latch/engine-ts/nodes/visual/video-player')
     videoAudioState.delete('vp2')
     await runFrames(spec, [{ controls: { url: 'clip.mp4' } }], 'vp2')
     expect(h.sources).toBe(1)

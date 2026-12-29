@@ -361,7 +361,7 @@ export const PRESETS: readonly PresetMeta[] = [
 const PRESET_IDS = new Set(PRESETS.map((p) => p.id))
 export const isPreset = (id: string): boolean => PRESET_IDS.has(id)
 
-const FAMILY_LABELS: Record<string, string> = {
+export const FAMILY_LABELS: Record<string, string> = {
   guitars: 'Guitars', strings: 'Strings', winds: 'Winds', brass: 'Brass',
   keys: 'Keys', mallets: 'Mallets', voices: 'Voices', synth: 'Synth',
 }

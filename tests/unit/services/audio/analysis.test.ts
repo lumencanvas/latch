@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { FeatureExtractor, KeyDetector, Loudness, LUFS_FLOOR } from '@/services/audio/analysis'
+import { FeatureExtractor, KeyDetector, Loudness, LUFS_FLOOR } from '@latch/engine-ts/services/audio/analysis'
 import { BlockQueue } from '@/services/audio/tap'
 
 const SR = 48000

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/data/scene-morph'
 import { connectScenes } from '@/services/scenes'
 import { clearAllOverrides, getOverrides } from '@/engine/overrides'
 import type { Scene } from '@/utils/presets'

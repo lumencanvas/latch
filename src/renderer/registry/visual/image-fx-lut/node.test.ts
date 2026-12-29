@@ -17,10 +17,11 @@ vi.mock('@/services/visual/ThreeShaderRenderer', () => ({
       h.renders.push(uniforms)
       return 'graded'
     },
+    createDataTexture: (_pixels: Uint8Array, width: number, height: number) => ({ image: { width, height }, dispose() {} }),
   }),
 }))
-vi.mock('../shared', async (orig) => ({
-  ...(await orig<typeof import('../shared')>()),
+vi.mock('@latch/engine-ts/shared/visual/shared', async (orig) => ({
+  ...(await orig<typeof import('@latch/engine-ts/shared/visual/shared')>()),
   resolveEffectSource: (_id: string, _r: unknown, input: unknown) =>
     input === 'frame' ? { tex: 'frame-tex', w: 640, h: 360 } : null,
   compileFxMaterial: () => (h.compileError ? { error: h.compileError } : { material: true }),
@@ -29,9 +30,13 @@ vi.mock('@/services/assets/AssetStorage', () => ({
   assetStorageManager: { getAssetUrl: async (id: string) => h.urls.get(id) ?? null },
 }))
 
-import spec, { lutStates } from './node'
+import spec, { lutStates } from '@latch/engine-ts/nodes/visual/image-fx-lut'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
 import { builtinLut, lutPixels } from '@/services/visual/lut'
+
+// Its renderer, effect helpers and library are stand-ins of its own, not the recorders' fakes: the
+// stories in node.vectors.ts are what the native replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
 
 const CUBE = `TITLE "two"\nLUT_3D_SIZE 2\nDOMAIN_MIN 0 0 0\nDOMAIN_MAX 1 1 1\n${[
   '0 0 0',

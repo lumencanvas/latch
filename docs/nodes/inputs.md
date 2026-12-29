@@ -15,12 +15,12 @@ Capture audio from microphone
 
 ### Info
 
-Captures live audio from a microphone or other system input device. It provides a raw audio stream, a level envelope, and a beat trigger. The source selector lets you pick which input device to use when multiple are available.
+Listens to a microphone or another of the system's audio inputs. Audio is the sound itself, Level how loud it is in dB, and Beat fires on each beat of the bass. Source picks which input to hear; two of these nodes with different Sources hear two at once. The input is let go of when the flow stops.
 
 **Tips:**
-- Connect the beat output to a counter or toggle for rhythm-reactive patches.
-- Use the level output with a map-range node to scale microphone loudness to a useful parameter range.
-- Grant microphone permissions before adding this node to avoid silent failures.
+- Wire Beat to a Counter or Toggle for patches that follow the rhythm. For the tempo, or to set how easily a beat is found, use Beat Detect on Audio.
+- Level is in dB: 0 is as loud as it gets, and quiet is far below it. Map Range turns it into a range another node wants.
+- The names of the inputs show in Source once the browser has let LATCH listen.
 
 **Works well with:** [Audio Analyzer](./audio.md#audio-analyzer), [Beat Detect](./audio.md#beat-detect), [Gain](./audio.md#gain), [Filter](./audio.md#filter)
 
@@ -771,6 +771,53 @@ None.
 
 ---
 
+## Syphon / Spout In
+
+A picture another app on this computer shares, as a live texture: Syphon on a Mac, Spout on Windows.
+
+### Info
+
+Brings the picture another app shares into the flow, live: from Resolume, MadMapper, TouchDesigner, VDMX and others that send Syphon (Mac) or Spout (Windows). Choose it in Source, or leave First one found. If the app closes, the node waits and picks it up again when it is back. It works in the desktop app and in flows played natively or exported; a browser can't receive pictures from other apps, and Linux has neither system.
+
+**Tips:**
+- Source remembers the app and the picture's name, so it finds it again after either app restarts.
+- Send your effects back to the same app with Syphon / Spout Out.
+- If the picture is upside down, turn on Flip.
+
+**Works well with:** [Shader](./visual.md#shader), [Blend](./visual.md#blend), [Crop FX](./visual.md#crop-fx), [Main Output](./outputs.md#main-output), [Syphon / Spout Out](./outputs.md#syphon--spout-out)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `syphon-spout-in` |
+| **Icon** | `import` |
+| **Version** | 1.0.0 |
+| **Platforms** | electron |
+| **Also listed in** | [visual](./visual.md) |
+| **Tags** | syphon, spout, receive, texture sharing, resolume, madmapper, obs, touchdesigner, vdmx, input, video, syphon spout in top, inter-app |
+
+### Inputs
+
+None.
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `texture` | `texture` | Texture |
+| `width` | `number` | Width |
+| `height` | `number` | Height |
+| `connected` | `boolean` | Connected: The other app is sending pictures |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `enabled` | `toggle` | `true` |  | Enabled |
+| `source` | `select` | `""` |  | Source: Which picture to take; First one found takes any that another app shares |
+| `flip` | `toggle` | `false` |  | Flip: Turn it upside down, if it arrives that way |
+
+---
+
 ## Textbox
 
 Resizable text input that outputs a string
@@ -926,7 +973,7 @@ Streams live video from a camera and outputs it as a continuously updating textu
 
 **Tips:**
 - Disable the node when not in use to release the camera and free system resources.
-- If you have multiple cameras, use the device selector to pick a specific one rather than relying on the default.
+- With several cameras, pick one in Device. Two Webcam nodes with different Devices show both at once.
 - The video element output can be fed into both shader and blend nodes simultaneously for parallel processing.
 
 **Works well with:** [Shader](./visual.md#shader), [Blend](./visual.md#blend), [Color Correction](./visual.md#color-correction), [Displacement](./visual.md#displacement), [Texture Display](./visual.md#texture-display)

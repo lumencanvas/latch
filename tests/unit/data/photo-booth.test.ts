@@ -5,7 +5,8 @@ import { useFlowsStore } from '@/stores/flows'
 import { useNodesStore } from '@/stores/nodes'
 import { allNodes } from '@/registry'
 import { ExecutionEngine } from '@/engine/ExecutionEngine'
-import { builtinExecutors } from '@/engine/executors'
+import { engineApp } from '@/stores/engineApp'
+import { builtinExecutors } from '../../helpers/builtins'
 import { collectedLifecycles } from '@/engine/nodeState'
 import { flowSnippets } from '@/data/flow-snippets'
 
@@ -21,7 +22,7 @@ it('Thermal Photo Booth: a press counts down 3, 2, 1, takes one photo at 3 s, th
   const nodes = sn.nodes.filter((n) => !['webcam', 'thermal-printer', 'snapshot', 'text-overlay', 'color-correction', 'main-output'].includes(n.type))
   const keep = new Set(nodes.map((n) => n.id))
   const { idMap } = flows.insertSubgraph(nodes.map((n) => ({ id: n.id, nodeType: n.type, position: n.position, data: n.data })), sn.edges.filter((e) => keep.has(e.source) && keep.has(e.target)).map((e) => ({ ...e })))
-  const e = new ExecutionEngine()
+  const e = new ExecutionEngine(engineApp())
   for (const [type, fn] of Object.entries(builtinExecutors)) e.registerExecutor(type, fn)
   e.registerLifecycles(collectedLifecycles())
   const out = (id: string) => (e as unknown as { nodeOutputs: Map<string, Map<string, unknown>> }).nodeOutputs.get(idMap[id])

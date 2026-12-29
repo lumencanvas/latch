@@ -1,6 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { derivativeExecutor } from '@/engine/executors/signal'
 
 const definition: NodeDefinition = {
   id: 'derivative',
@@ -25,4 +24,4 @@ const definition: NodeDefinition = {
   },
 }
 
-export default defineNode({ definition, executor: derivativeExecutor })
+export default defineNode({ definition })

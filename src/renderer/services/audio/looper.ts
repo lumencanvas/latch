@@ -5,7 +5,7 @@
  * because it all runs in the audio thread. Loaded from a blob, like bellows' worklets.
  */
 import * as Tone from 'tone'
-import { loadWorkletModule } from '@/services/audio/worklets'
+import { isAudioSource, loadWorklet, makeWorklet, type LatchWorklet } from '@/services/audio/worklets'
 
 export type LooperMode = 'empty' | 'recording' | 'playing' | 'overdubbing' | 'stopped'
 
@@ -79,16 +79,19 @@ class LatchLooper extends AudioWorkletProcessor {
 registerProcessor('${PROCESSOR}', LatchLooper)
 `
 
-function loadModule(ctx: Tone.BaseContext): Promise<void> {
-  return loadWorkletModule(ctx, PROCESSOR, WORKLET_SOURCE)
+/** The looper's worklet; its node takes `{ maxFrames }`. */
+export const LOOPER_WORKLET: LatchWorklet = {
+  processor: PROCESSOR,
+  source: WORKLET_SOURCE,
+  options: { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], channelCount: 2, channelCountMode: 'explicit' },
 }
 
 export interface Looper {
   /** The loop's sound, as a Tone node. */
   readonly output: Tone.Gain
   status(): LooperStatus
-  /** Feed a sound in (null unplugs). */
-  setInput(node: Tone.ToneAudioNode | null): void
+  /** Feed in a node's audio input as it stands: an audio node, or nothing (null unplugs). */
+  setInput(value: unknown): void
   record(): void
   /** End the first take; `barSeconds` > 0 snaps its length to whole bars. */
   close(barSeconds: number): void
@@ -102,12 +105,9 @@ export interface Looper {
 /** Create a looper holding up to `maxSeconds` of stereo audio. Rejects when audio hasn't started. */
 export async function createLooper(maxSeconds: number): Promise<Looper> {
   const ctx = Tone.getContext()
-  await loadModule(ctx)
+  await loadWorklet(ctx, LOOPER_WORKLET)
   const rate = ctx.sampleRate
-  const node = ctx.createAudioWorkletNode(PROCESSOR, {
-    numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], channelCount: 2, channelCountMode: 'explicit',
-    processorOptions: { maxFrames: Math.round(Math.max(1, maxSeconds) * rate) },
-  })
+  const node = makeWorklet(ctx, LOOPER_WORKLET, { maxFrames: Math.round(Math.max(1, maxSeconds) * rate) })
   const output = new Tone.Gain(1)
   Tone.connect(node, output)
   let status: LooperStatus = { mode: 'empty', length: 0, position: 0 }
@@ -117,7 +117,8 @@ export async function createLooper(maxSeconds: number): Promise<Looper> {
   }
   let input: Tone.ToneAudioNode | null = null
   const send = (cmd: string, extra: Record<string, unknown> = {}) => node.port.postMessage({ cmd, ...extra })
-  const setInput = (next: Tone.ToneAudioNode | null) => {
+  const setInput = (value: unknown) => {
+    const next = isAudioSource(value) ? value : null
     if (next === input) return
     if (input) {
       try {

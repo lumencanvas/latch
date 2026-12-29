@@ -10,7 +10,8 @@ import type { Node, Edge } from '@vue-flow/core'
 import '@/registry/components'
 import { initializeNodeRegistry } from '@/registry'
 import { ExecutionEngine, type NodeExecutorFn } from '@/engine/ExecutionEngine'
-import { builtinExecutors } from '@/engine/executors'
+import { engineApp } from '@/stores/engineApp'
+import { builtinExecutors } from '../../helpers/builtins'
 import { collectedLifecycles } from '@/engine/nodeState'
 import { flowSnippets } from '@/data/flow-snippets'
 
@@ -48,7 +49,7 @@ beforeAll(() => {
 
 function load(id: string) {
   const snippet = flowSnippets.find((s) => s.id === id)!
-  engine = new ExecutionEngine()
+  engine = new ExecutionEngine(engineApp())
   const record =
     (extra: () => Array<[string, unknown]> = () => []): NodeExecutorFn =>
     (ctx) => {

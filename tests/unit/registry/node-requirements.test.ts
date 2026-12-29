@@ -1,14 +1,14 @@
 import { describe, it, expect } from 'vitest'
 import type { NodeDefinition } from '@/stores/nodes'
-import midiInputSpec from '@/registry/connectivity/midi-input/node'
+import midiInputSpec from '@latch/engine-ts/nodes/connectivity/midi-input'
 const midiInputNode = midiInputSpec.definition
-import serialSpec from '@/registry/connectivity/serial/node'
-import midiOutputSpec from '@/registry/connectivity/midi-output/node'
-import bleSpec from '@/registry/connectivity/ble/node'
-import bleDeviceSpec from '@/registry/connectivity/ble-device/node'
-import bleScannerSpec from '@/registry/connectivity/ble-scanner/node'
-import bleCharacteristicSpec from '@/registry/connectivity/ble-characteristic/node'
-import oscSpec from '@/registry/connectivity/osc/node'
+import serialSpec from '@latch/engine-ts/nodes/connectivity/serial'
+import midiOutputSpec from '@latch/engine-ts/nodes/connectivity/midi-output'
+import bleSpec from '@latch/engine-ts/nodes/connectivity/ble'
+import bleDeviceSpec from '@latch/engine-ts/nodes/connectivity/ble-device'
+import bleScannerSpec from '@latch/engine-ts/nodes/connectivity/ble-scanner'
+import bleCharacteristicSpec from '@latch/engine-ts/nodes/connectivity/ble-characteristic'
+import oscSpec from '@latch/engine-ts/nodes/connectivity/osc'
 const serialNode = serialSpec.definition
 const midiOutputNode = midiOutputSpec.definition
 const bleNode = bleSpec.definition
@@ -17,13 +17,13 @@ const bleScannerNode = bleScannerSpec.definition
 const bleCharacteristicNode = bleCharacteristicSpec.definition
 const oscNode = oscSpec.definition
 import { llmNode } from '@/registry/ai/llm/node'
-import webcamSpec from '@/registry/visual/webcam/node'
+import webcamSpec from '@latch/engine-ts/nodes/visual/webcam'
 const webcamNode = webcamSpec.definition
-import audioInputSpec from '@/registry/inputs/audio-input/node'
+import audioInputSpec from '@latch/engine-ts/nodes/inputs/audio-input'
 const audioInputNode = audioInputSpec.definition
-import speechRecognitionSpec from '@/registry/ai/speech-recognition/node'
+import speechRecognitionSpec from '@latch/engine-ts/nodes/ai/speech-recognition'
 const speechRecognitionNode = speechRecognitionSpec.definition
-import mediapipeAudioSpec from '@/registry/ai/mediapipe-audio/node'
+import mediapipeAudioSpec from '@latch/engine-ts/nodes/ai/mediapipe-audio'
 const mediapipeAudioNode = mediapipeAudioSpec.definition
 
 /**

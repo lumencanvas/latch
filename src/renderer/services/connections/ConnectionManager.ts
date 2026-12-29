@@ -252,6 +252,30 @@ class ConnectionManagerImpl implements IConnectionManager {
     }
   }
 
+  /** Tries settings as they are now, saved or not, and rejects with what's wrong. */
+  async test(config: BaseConnectionConfig): Promise<void> {
+    await this.trial(config, (adapter) => (adapter.check ? adapter.check() : adapter.connect()))
+  }
+
+  /**
+   * Does something on settings as they are now, saved or not. An adapter of its own does it and goes
+   * away: the connection itself is left as it is.
+   */
+  async trial<T>(config: BaseConnectionConfig, use: (adapter: ConnectionAdapter) => Promise<T>): Promise<T> {
+    const typeDef = this.types.get(config.protocol)
+    if (!typeDef) throw new Error(`Protocol '${config.protocol}' not registered`)
+    const existing = this.#connections.get(config.id)
+    // A password that was saved is only a placeholder in what the editor holds.
+    const settings = existing ? mergePreservingSecrets(existing, config, typeDef) : config
+    // Its own id: messages waiting for a connection are kept by id, and aren't this one's to send.
+    const adapter = typeDef.createAdapter({ ...settings, id: `${config.id}:test`, autoReconnect: false })
+    try {
+      return await use(adapter)
+    } finally {
+      adapter.dispose()
+    }
+  }
+
   async disconnect(connectionId: string): Promise<void> {
     const adapter = this.adapters.get(connectionId)
     if (!adapter) {
@@ -385,8 +409,7 @@ class ConnectionManagerImpl implements IConnectionManager {
   exportConnections(): BaseConnectionConfig[] {
     // Persistence needs the REAL secrets (the flow round-trips them on load), so this returns
     // raw configs — unlike the redacted public getConnections(). Honest at-rest limit: a
-    // browser can't encrypt the flow-embedded secret (redactSecrets.ts). Electron could route
-    // these through the safeStorage-backed CredentialStore — a documented follow-on.
+    // browser can't encrypt the flow-embedded secret (redactSecrets.ts).
     return Array.from(this.#connections.values()).map((c) => ({ ...c }))
   }
 

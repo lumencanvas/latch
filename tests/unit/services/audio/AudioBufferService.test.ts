@@ -3,7 +3,7 @@
  * callback by a stand-in AudioContext. Reading the tap is in audioBufferTap.test.ts.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { AudioBufferServiceImpl } from '@/services/audio/AudioBufferService'
+import { AudioBufferServiceImpl } from '@latch/engine-ts/services/audio/AudioBufferService'
 
 class FakeNode {
   connect = vi.fn()

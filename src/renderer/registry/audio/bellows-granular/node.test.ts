@@ -29,13 +29,17 @@ vi.mock('@/services/assets', () => ({
 }))
 vi.mock('bellowsjs', () => ({}))
 
-import spec from './node'
-import { __resetGranularForTest } from './granularManager'
+import spec from '@latch/engine-ts/nodes/audio/bellows-granular'
+import { __resetGranularForTest } from '@latch/engine-ts/nodes/audio/bellows-granular/granularManager'
 import {
   __resetBellowsForTest,
   __setKernelForTest,
 } from '@/registry/audio/bellows-instrument/bellowsManager'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
+
+// It mocks bellows and the library, so its runs aren't the app's: the stories' are what the native
+// replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
 
 function makeInst(engineId: string) {
   return {

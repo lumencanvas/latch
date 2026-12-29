@@ -1,0 +1,216 @@
+{
+ "format": "latch-flow",
+ "formatVersion": 2,
+ "flow": {
+  "id": "physics-sleep",
+  "name": "Physics: bodies asleep",
+  "description": "Bodies that come to rest sleep: the floor moved up into them and away from under them (the world wakes them), a push on one asleep and a reset of one, at three times speed.",
+  "nodes": [
+   {
+    "id": "w",
+    "type": "physics-world",
+    "version": 1,
+    "controls": {
+     "speed": 3
+    }
+   },
+   {
+    "id": "sc",
+    "type": "scene-3d",
+    "version": 1,
+    "controls": {}
+   },
+   {
+    "id": "o1",
+    "type": "box-3d",
+    "version": 1,
+    "controls": {
+     "width": 0.5,
+     "height": 0.5,
+     "depth": 0.5
+    }
+   },
+   {
+    "id": "t1",
+    "type": "transform-3d",
+    "version": 1,
+    "controls": {
+     "posY": 0.6,
+     "rotY": 20
+    }
+   },
+   {
+    "id": "b1",
+    "type": "physics-body",
+    "version": 1,
+    "controls": {}
+   },
+   {
+    "id": "o2",
+    "type": "sphere-3d",
+    "version": 1,
+    "controls": {
+     "radius": 0.3
+    }
+   },
+   {
+    "id": "t2",
+    "type": "transform-3d",
+    "version": 1,
+    "controls": {
+     "posX": 1,
+     "posY": 0.5
+    }
+   },
+   {
+    "id": "b2",
+    "type": "physics-body",
+    "version": 1,
+    "controls": {
+     "shape": "ball",
+     "spinDrag": 2
+    }
+   },
+   {
+    "id": "o3",
+    "type": "cylinder-3d",
+    "version": 1,
+    "controls": {
+     "radiusTop": 0.3,
+     "radiusBottom": 0.3,
+     "height": 0.4
+    }
+   },
+   {
+    "id": "t3",
+    "type": "transform-3d",
+    "version": 1,
+    "controls": {
+     "posX": -1,
+     "posY": 0.5
+    }
+   },
+   {
+    "id": "b3",
+    "type": "physics-body",
+    "version": 1,
+    "controls": {
+     "shape": "hull"
+    }
+   }
+  ],
+  "edges": [
+   {
+    "id": "e0",
+    "from": "o1:object",
+    "to": "t1:object"
+   },
+   {
+    "id": "e1",
+    "from": "t1:object",
+    "to": "b1:object"
+   },
+   {
+    "id": "e2",
+    "from": "w:world",
+    "to": "b1:world"
+   },
+   {
+    "id": "e3",
+    "from": "b1:object",
+    "to": "sc:objects"
+   },
+   {
+    "id": "e4",
+    "from": "o2:object",
+    "to": "t2:object"
+   },
+   {
+    "id": "e5",
+    "from": "t2:object",
+    "to": "b2:object"
+   },
+   {
+    "id": "e6",
+    "from": "w:world",
+    "to": "b2:world"
+   },
+   {
+    "id": "e7",
+    "from": "b2:object",
+    "to": "sc:objects"
+   },
+   {
+    "id": "e8",
+    "from": "o3:object",
+    "to": "t3:object"
+   },
+   {
+    "id": "e9",
+    "from": "t3:object",
+    "to": "b3:object"
+   },
+   {
+    "id": "e10",
+    "from": "w:world",
+    "to": "b3:world"
+   },
+   {
+    "id": "e11",
+    "from": "b3:object",
+    "to": "sc:objects"
+   }
+  ]
+ },
+ "layout": {
+  "nodes": {}
+ },
+ "testScript": [
+  {
+   "frame": 50,
+   "set": [
+    "w",
+    "floorY",
+    0.25
+   ]
+  },
+  {
+   "frame": 100,
+   "set": [
+    "w",
+    "floorY",
+    -0.3
+   ]
+  },
+  {
+   "frame": 108,
+   "set": [
+    "b2",
+    "push",
+    true
+   ]
+  },
+  {
+   "frame": 109,
+   "clear": [
+    "b2",
+    "push"
+   ]
+  },
+  {
+   "frame": 112,
+   "set": [
+    "b3",
+    "reset",
+    true
+   ]
+  },
+  {
+   "frame": 113,
+   "clear": [
+    "b3",
+    "reset"
+   ]
+  }
+ ]
+}

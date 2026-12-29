@@ -1,7 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { dispatchExecutor } from '@/engine/executors/utility'
-
 import { markRaw } from 'vue'
 import DispatchNode from './DispatchNode.vue'
 
@@ -37,4 +35,4 @@ const definition: NodeDefinition = {
   },
 }
 
-export default defineNode({ definition, executor: dispatchExecutor })
+export default defineNode({ definition })

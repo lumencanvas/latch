@@ -1,7 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { graphExecutor } from '@/engine/executors/debug'
-
 import { markRaw } from 'vue'
 import GraphNode from './GraphNode.vue'
 
@@ -36,4 +34,9 @@ const definition: NodeDefinition = {
   },
 }
 
-export default defineNode({ definition, executor: graphExecutor })
+/** Version 1 showed three points when none were set, though only the first was plotted. They all are now. */
+export function migrate(data: Record<string, unknown>, from: number): Record<string, unknown> {
+  return from < 2 && data.pointCount === undefined ? { ...data, pointCount: 3 } : data
+}
+
+export default defineNode({ definition, version: 2, migrate })

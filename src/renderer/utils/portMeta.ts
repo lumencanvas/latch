@@ -1,9 +1,8 @@
 import { dataTypeMeta } from '@/stores/nodes'
 
 /**
- * Port presentation shared by BaseNode and NodePorts (custom-component nodes),
- * so the handle colour, non-colour cue and "float / cam / pulse" chip can't
- * drift between the two (they were two hand-kept copies).
+ * How a port looks, by its type: the handle's colour, the cue that doesn't need colour, and the
+ * "float / cam / pulse" chip (components/nodes/PortHandle and NodePorts).
  */
 
 type Meta = { color?: string; glyph?: string; lineStyle?: string } | undefined

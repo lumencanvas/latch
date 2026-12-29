@@ -24,7 +24,8 @@ vi.mock('@hackbuild/chat/remote', () => {
 import { AiEndpointAdapterImpl, aiEndpointConnectionType, anthropicBase, scrub, type AiEndpointConfig } from '@/services/connections/adapters/AiEndpointAdapter'
 import { getConnectionManager, resetConnectionManager } from '@/services/connections'
 import { createConnectionHandle, type AiEndpointHandle } from '@/services/connections/ConnectionHandle'
-import { redactConfig, secretFieldIds } from '@/services/connections/redactSecrets'
+import { redactConfig } from '@/services/connections/redactSecrets'
+import { secretFieldIds } from '@/services/connections/secretPlaces'
 
 const KEY = 'sk-live-very-secret-123'
 const config = (over: Partial<AiEndpointConfig> = {}): AiEndpointConfig => ({

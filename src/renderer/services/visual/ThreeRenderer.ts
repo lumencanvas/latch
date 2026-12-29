@@ -9,12 +9,8 @@
 
 import type { ModelFormat } from './modelFormat'
 import * as THREE from 'three'
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
-
-export interface ThreeRenderOutput {
-  texture: WebGLTexture
-  depthTexture?: WebGLTexture
-}
+import type { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { gltfLoader } from './gltf'
 
 export interface SceneData {
   scene: THREE.Scene
@@ -37,12 +33,17 @@ function withShadows<T extends THREE.Object3D>(root: T): T {
   return root
 }
 
+/** Copies (a glTF's instances) of a mesh with morph targets come with no weights, and drawing them reads some. */
+function withWeights<T extends THREE.Object3D>(root: T): T {
+  root.traverse((child) => {
+    if (child instanceof THREE.InstancedMesh) THREE.Mesh.prototype.updateMorphTargets.call(child)
+  })
+  return root
+}
+
 export class ThreeRenderer {
   private renderer: THREE.WebGLRenderer
   private canvas: HTMLCanvasElement
-  private renderTargets: Map<string, THREE.WebGLRenderTarget> = new Map()
-  /** nodeId → current render-target key, so a resize frees the previous-size target. */
-  private renderTargetKeyByNode: Map<string, string> = new Map()
   private scenes: Map<string, SceneData> = new Map()
   private cameras: Map<string, CameraData> = new Map()
   private gltfLoader: GLTFLoader
@@ -72,7 +73,7 @@ export class ThreeRenderer {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace
 
     // Initialize GLTF loader
-    this.gltfLoader = new GLTFLoader()
+    this.gltfLoader = gltfLoader()
   }
 
   /**
@@ -222,93 +223,6 @@ export class ThreeRenderer {
     if (options.target) {
       camera.lookAt(options.target[0], options.target[1], options.target[2])
     }
-  }
-
-  /**
-   * Get or create a render target for a node
-   */
-  getOrCreateRenderTarget(
-    nodeId: string,
-    width: number = this.defaultSize.width,
-    height: number = this.defaultSize.height,
-    includeDepth: boolean = false
-  ): THREE.WebGLRenderTarget {
-    const key = `${nodeId}_${width}_${height}_${includeDepth}`
-    let target = this.renderTargets.get(key)
-
-    if (!target) {
-      // Size/depth changed: free the node's previous target (keys embed the size, so the old
-      // one — and its depth texture — used to stay allocated forever).
-      const prevKey = this.renderTargetKeyByNode.get(nodeId)
-      if (prevKey && prevKey !== key) {
-        const prev = this.renderTargets.get(prevKey)
-        if (prev) {
-          prev.depthTexture?.dispose()
-          prev.dispose()
-        }
-        this.renderTargets.delete(prevKey)
-      }
-      const options: THREE.RenderTargetOptions = {
-        minFilter: THREE.LinearFilter,
-        magFilter: THREE.LinearFilter,
-        format: THREE.RGBAFormat,
-        type: THREE.UnsignedByteType,
-      }
-
-      if (includeDepth) {
-        options.depthBuffer = true
-        options.depthTexture = new THREE.DepthTexture(width, height)
-        options.depthTexture.format = THREE.DepthFormat
-        options.depthTexture.type = THREE.UnsignedIntType
-      }
-
-      target = new THREE.WebGLRenderTarget(width, height, options)
-      this.renderTargets.set(key, target)
-      this.renderTargetKeyByNode.set(nodeId, key)
-    }
-
-    return target
-  }
-
-  /**
-   * Render a scene to a render target
-   */
-  render(
-    scene: THREE.Scene,
-    camera: THREE.Camera,
-    nodeId: string,
-    width: number = this.defaultSize.width,
-    height: number = this.defaultSize.height,
-    includeDepth: boolean = false
-  ): ThreeRenderOutput {
-    const target = this.getOrCreateRenderTarget(nodeId, width, height, includeDepth)
-    this.applyAspect(camera, width, height)
-
-    // Resize renderer if needed
-    if (this.canvas.width !== width || this.canvas.height !== height) {
-      this.renderer.setSize(width, height)
-    }
-
-    // Render to target
-    this.renderer.setRenderTarget(target)
-    this.renderer.render(scene, camera)
-    this.renderer.setRenderTarget(null)
-
-    // Get the raw WebGL texture
-    // renderer.properties.get() returns `unknown` in @types/three 0.184.
-    const textureProperties = this.renderer.properties.get(target.texture) as { __webglTexture?: WebGLTexture }
-    const webglTexture = textureProperties.__webglTexture as WebGLTexture
-
-    const output: ThreeRenderOutput = {
-      texture: webglTexture,
-    }
-
-    if (includeDepth && target.depthTexture) {
-      const depthProperties = this.renderer.properties.get(target.depthTexture) as { __webglTexture?: WebGLTexture }
-      output.depthTexture = depthProperties.__webglTexture as WebGLTexture
-    }
-
-    return output
   }
 
   /**
@@ -600,7 +514,7 @@ export class ThreeRenderer {
         (gltf) => {
           // Keep the animations (a Clip Player plays them); the scene would otherwise drop them.
           gltf.scene.animations = gltf.animations
-          resolve(withShadows(gltf.scene))
+          resolve(withWeights(withShadows(gltf.scene)))
         },
         undefined,
         (error) => reject(error)
@@ -701,9 +615,9 @@ export class ThreeRenderer {
     object.children.forEach((child) => this.disposeObject(child))
   }
 
-  /** Node ids that own a scene, camera or render target here (for GC of deleted nodes). */
+  /** Node ids that own a scene or camera here (for GC of deleted nodes). */
   ownedNodeIds(): Set<string> {
-    return new Set<string>([...this.scenes.keys(), ...this.cameras.keys(), ...this.renderTargetKeyByNode.keys()])
+    return new Set<string>([...this.scenes.keys(), ...this.cameras.keys()])
   }
 
   /**
@@ -721,21 +635,6 @@ export class ThreeRenderer {
 
     // Dispose camera
     this.cameras.delete(nodeId)
-
-    // Dispose render targets with this node ID
-    // Key format is: ${nodeId}_${width}_${height}_${includeDepth}
-    // Use nodeId_ prefix to avoid matching "node1" with "node10"
-    const prefix = `${nodeId}_`
-    for (const [key, target] of this.renderTargets) {
-      if (key.startsWith(prefix)) {
-        if (target.depthTexture) {
-          target.depthTexture.dispose()
-        }
-        target.dispose()
-        this.renderTargets.delete(key)
-      }
-    }
-    this.renderTargetKeyByNode.delete(nodeId)
   }
 
   /**
@@ -750,16 +649,6 @@ export class ThreeRenderer {
 
     // Dispose all cameras
     this.cameras.clear()
-
-    // Dispose all render targets (including depth textures)
-    for (const target of this.renderTargets.values()) {
-      if (target.depthTexture) {
-        target.depthTexture.dispose()
-      }
-      target.dispose()
-    }
-    this.renderTargets.clear()
-    this.renderTargetKeyByNode.clear()
 
     // Dispose renderer
     this.renderer.dispose()

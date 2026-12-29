@@ -10,8 +10,42 @@ permissions:
   contents: read
 
 jobs:
+  # The Rust core for the app's page, built once for every platform.
+  browser-core:
+    name: Browser Core (wasm)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      - name: Build the core
+        run: bash scripts/ensure-core.sh
+
+      - name: Upload the core
+        uses: actions/upload-artifact@v7
+        with:
+          name: browser-core
+          path: src/renderer/engine/hybrid/pkg
+          if-no-files-found: error
+          retention-days: 7
+
+  # `latch` for Play natively, with its libraries, on each platform.
+  player:
+    name: Native Player
+    uses: ./.github/workflows/player.yml
+    permissions:
+      contents: read
+
   build-electron:
     name: Build Electron (${{ matrix.name }})
+    needs: [browser-core, player]
     runs-on: ${{ matrix.os }}
     permissions:
       contents: read
@@ -48,6 +82,30 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Download the Rust core
+        uses: actions/download-artifact@v8
+        with:
+          name: browser-core
+          path: src/renderer/engine/hybrid/pkg
+
+      # The runtimes and models the app comes with (scripts/pinnedFiles.ts checks each by hash).
+      - name: Keep the pinned files between runs
+        uses: actions/cache@v6
+        with:
+          path: node_modules/.cache/latch
+          key: pinned-${{ hashFiles('src/renderer/services/security/*Pins.ts', 'scripts/pinnedFiles.ts') }}
+          enableCrossOsArchive: true
+
+      - name: Download the native player
+        uses: actions/download-artifact@v8
+        with:
+          name: player-${{ matrix.name }}
+
+      # To native/player/, which electron-forge copies into the app.
+      - name: Unpack the native player
+        shell: bash
+        run: tar -xzf player.tar.gz -C native && rm player.tar.gz
+
       # Import the Developer ID Application certificate into a temporary keychain so
       # electron-osx-sign can sign the app. Without this the app is unsigned
       # (TeamIdentifier=not set) and @electron/notarize's pre-check fails.
@@ -78,6 +136,21 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+
+      # macOS lets a hardened program load only libraries of its own team (or Apple's), so one that
+      # kept another signature would break its nodes in the native player, and only in a release.
+      - name: Check the player's signatures (macOS)
+        if: runner.os == 'macOS'
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          player="$(echo out/LATCH-darwin-*/LATCH.app)/Contents/Resources/player"
+          find "$player" -type f \( -name latch -o -name ffmpeg -o -name '*.dylib' \) | while read -r file; do
+            codesign --verify --strict "$file"
+            codesign -dv "$file" 2>&1 | grep -q "^TeamIdentifier=$APPLE_TEAM_ID$" || { echo "$file isn't signed by this team"; exit 1; }
+          done
+          "$player/latch" check native/flows/dice.latch
 
       # macOS arm64: Upload zip and dmg
       - name: Upload macOS arm64 zip

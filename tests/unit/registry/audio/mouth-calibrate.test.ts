@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { makeContext } from '../../_helpers/executionContext'
-import node from '@/registry/audio/mouth-calibrate/node'
-import { parseCalibration, CALIBRATION_STEPS } from '@/registry/audio/bellows-mouth-voice/mouthFeatures'
+import node from '@latch/engine-ts/nodes/audio/mouth-calibrate'
+import { parseCalibration, CALIBRATION_STEPS } from '@latch/engine-ts/nodes/audio/bellows-mouth-voice/mouthFeatures'
 
 afterEach(() => vi.restoreAllMocks())
 

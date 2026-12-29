@@ -1,6 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
 
 /**
  * `min` — the smaller of two inputs (born co-located, ROADMAP Phase 5 primitive).
@@ -33,10 +32,4 @@ const definition: NodeDefinition = {
   },
 }
 
-const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
-  const a = ctx.num('a', 0)
-  const b = ctx.num('b', 0)
-  return new Map([['result', Math.min(a, b)]])
-}
-
-export default defineNode({ definition, executor })
+export default defineNode({ definition })

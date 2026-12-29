@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import counterSpec from '@/registry/code/counter/node'
-import sampleHoldSpec from '@/registry/logic/sample-hold/node'
+import counterSpec from '@latch/engine-ts/nodes/code/counter'
+import sampleHoldSpec from '@latch/engine-ts/nodes/logic/sample-hold'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
 
 /**

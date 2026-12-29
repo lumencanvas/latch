@@ -1,9 +1,8 @@
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted, watch } from 'vue'
-import * as THREE from 'three'
-import { useRuntimeStore } from '@/stores/runtime'
-import { getExecutionEngine } from '@/engine/ExecutionEngine'
-import { getThreeShaderRenderer } from '@/services/visual/ThreeShaderRenderer'
+import { ref, onMounted, watch } from 'vue'
+import { useRunningFrames } from '@/composables/useRunningFrames'
+import { getExecutionEngine } from '@/services/engine'
+import { drawTextureNow, isTexture } from '@/services/visual/textures'
 
 const props = withDefaults(defineProps<{
   nodeId: string
@@ -18,7 +17,6 @@ const props = withDefaults(defineProps<{
   showPlaceholder: true,
 })
 
-const runtimeStore = useRuntimeStore()
 const canvas = ref<HTMLCanvasElement | null>(null)
 const hasTexture = ref(false)
 
@@ -58,7 +56,7 @@ function updatePreview() {
 
   // Check for direct canvas display (preferred — avoids Three.js round-trip)
   const display = props.portId ? undefined : outputs.get('_display')
-  if (display instanceof HTMLCanvasElement) {
+  if (isDrawn(display)) {
     hasTexture.value = true
     ctx.drawImage(display, 0, 0, ctx.canvas.width, ctx.canvas.height)
     return
@@ -74,17 +72,15 @@ function updatePreview() {
   }
 
   // Handle canvas element
-  if (texture instanceof HTMLCanvasElement) {
+  if (isDrawn(texture)) {
     hasTexture.value = true
     ctx.drawImage(texture, 0, 0, ctx.canvas.width, ctx.canvas.height)
     return
   }
 
   // Handle THREE.Texture
-  if (texture instanceof THREE.Texture) {
-    hasTexture.value = true
-    const threeRenderer = getThreeShaderRenderer()
-    threeRenderer.renderToCanvas(texture, canvas.value)
+  if (isTexture(texture)) {
+    hasTexture.value = drawTextureNow(texture, canvas.value) || hasTexture.value
     return
   }
 
@@ -93,62 +89,27 @@ function updatePreview() {
   drawPlaceholder(ctx)
 }
 
+/** A canvas with something on it. A node empties its own when it's let go of, and one of no size can't be drawn. */
+function isDrawn(v: unknown): v is HTMLCanvasElement {
+  return v instanceof HTMLCanvasElement && v.width > 0 && v.height > 0
+}
+
+/** The dark behind the placeholder's words. */
 function drawPlaceholder(ctx: CanvasRenderingContext2D) {
   ctx.fillStyle = '#1a1a1a'
   ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height)
-
-  if (props.showPlaceholder) {
-    ctx.fillStyle = '#666'
-    ctx.font = `${Math.round(10 * dpr)}px monospace`
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    ctx.fillText('No texture', ctx.canvas.width / 2, ctx.canvas.height / 2)
-  }
-}
-
-// Animation loop
-let animationFrame: number | null = null
-
-function startUpdateLoop() {
-  const loop = () => {
-    if (runtimeStore.isRunning) {
-      updatePreview()
-    }
-    animationFrame = requestAnimationFrame(loop)
-  }
-  loop()
-}
-
-function stopUpdateLoop() {
-  if (animationFrame !== null) {
-    cancelAnimationFrame(animationFrame)
-    animationFrame = null
-  }
 }
 
 onMounted(() => {
-  if (canvas.value) {
-    canvas.value.width = backingW()
-    canvas.value.height = backingH()
-    updatePreview()
-    startUpdateLoop()
-  }
+  if (!canvas.value) return
+  canvas.value.width = backingW()
+  canvas.value.height = backingH()
 })
-
-onUnmounted(() => {
-  stopUpdateLoop()
-})
+useRunningFrames(updatePreview, { idle: updatePreview, stopped: updatePreview })
 
 // Update when node changes
 watch(() => props.nodeId, () => {
   updatePreview()
-})
-
-// Update when runtime status changes
-watch(() => runtimeStore.isRunning, (running) => {
-  if (!running) {
-    updatePreview()
-  }
 })
 
 // Handle size changes

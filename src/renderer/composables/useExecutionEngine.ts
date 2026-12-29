@@ -2,9 +2,8 @@ import { watch, onMounted, onUnmounted } from 'vue'
 import type { Node, Edge } from '@vue-flow/core'
 import { useFlowsStore } from '@/stores/flows'
 import { useRuntimeStore } from '@/stores/runtime'
-import { getExecutionEngine } from '@/engine/ExecutionEngine'
-import { builtinExecutors } from '@/engine/executors'
-import { deferredNodeIds } from '@/registry/nodeRegistry'
+import { getExecutionEngine } from '@/services/engine'
+import { provideBuiltins } from '@/engine/tsNodes'
 import { collectedLifecycles } from '@/engine/nodeState'
 import { audioManager } from '@/services/audio/AudioManager'
 import { hostsSubflow } from '@/engine/expandGraph'
@@ -36,10 +35,7 @@ export function useExecutionEngine() {
    * Register all built-in executors
    */
   function registerBuiltinExecutors() {
-    for (const [nodeType, executor] of Object.entries(builtinExecutors)) {
-      // A spec's `deferred` applies to built-in nodes as it does to custom ones.
-      engine.registerExecutor(nodeType, executor, { deferred: deferredNodeIds.has(nodeType) })
-    }
+    provideBuiltins(engine)
     // Drain all defineNodeState lifecycles generically (the live array is captured
     // by reference, so executors that register state on import are all covered).
     engine.registerLifecycles(collectedLifecycles())

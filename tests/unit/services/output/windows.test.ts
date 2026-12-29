@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 
 const h = vi.hoisted(() => ({ ticks: 0, holds: 0, releases: 0, detached: 0 }))
-vi.mock('@/engine/ExecutionEngine', () => ({
+vi.mock('@/services/engine', () => ({
   getExecutionEngine: () => ({ tick: () => { h.ticks++ }, keepAwake: () => { h.holds++; return () => { h.releases++ } } }),
 }))
 vi.mock('@/services/input/pointer', () => ({ attachPointerSurface: () => () => { h.detached++ } }))
@@ -58,6 +58,18 @@ afterEach(() => {
 })
 
 describe('output windows', () => {
+  it('goes on showing after a frame that fails', async () => {
+    openOutputWindow('out')
+    await until(() => h.holds > 0)
+    const tick = vi.spyOn(popup.canvas, 'getContext').mockImplementationOnce(() => { throw new Error('lost') })
+    expect(() => popup.runFrame()).toThrow('lost')
+    tick.mockRestore()
+    h.ticks = 0
+    popup.runFrame()
+    popup.runFrame()
+    expect(h.ticks).toBe(2)
+  })
+
   it('opens output.html for the node, sets up when the page is there, and draws letterboxed', async () => {
     expect(openOutputWindow('out', { fullscreen: true })).toBe('opened')
     expect(opened[0][0]).toMatch(/\/output\.html\?id=out&fullscreen=1$/)

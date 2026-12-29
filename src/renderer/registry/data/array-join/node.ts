@@ -1,7 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
-import { toStr, unescapeSeparator } from '../../string/strHelpers'
 import type { NodeDefinition } from '@/stores/nodes'
-import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
 
 const definition: NodeDefinition = {
   id: 'array-join',
@@ -28,17 +26,4 @@ const definition: NodeDefinition = {
   },
 }
 
-const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
-  const array = ctx.inputs.get('array')
-  const separator = unescapeSeparator((ctx.controls.get('separator') as string) ?? ',')
-
-  if (!Array.isArray(array)) {
-    return new Map<string, unknown>([['result', '']])
-  }
-
-  // Objects/arrays as JSON (Array.join printed "[object Object]"); null/undefined stay empty.
-  const parts = array.map((v) => (v === null || v === undefined ? '' : typeof v === 'object' ? toStr(v) : String(v)))
-  return new Map<string, unknown>([['result', parts.join(separator)]])
-}
-
-export default defineNode({ definition, executor })
+export default defineNode({ definition })

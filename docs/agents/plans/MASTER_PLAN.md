@@ -865,10 +865,9 @@ See: [docs/agents/handoff/SESSION_HANDOFF.md](../handoff/SESSION_HANDOFF.md)
 
 - [Architecture Deep Dive](../../architecture/ARCHITECTURE.md)
 - [Node Specification](../../architecture/NODE_SPEC.md)
-- [Execution Engine](../architecture/EXECUTION_ENGINE.md)
-- [Platform Abstraction](../architecture/PLATFORM_LAYER.md)
+- [How a flow runs](../../guide/how-it-runs.md)
 - [Session Handoff](../handoff/SESSION_HANDOFF.md)
-- [User Guide](../user-guide/README.md)
+- [User Guide](../../guide/getting-started.md)
 
 ---
 

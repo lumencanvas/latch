@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { Handle, Position } from '@vue-flow/core'
 import type { NodeProps } from '@vue-flow/core'
 import { Activity, Trash2 } from '@lucide/vue'
-import { categoryMeta, dataTypeMeta } from '@/stores/nodes'
+import { categoryMeta } from '@/stores/nodes'
 import { useRuntimeStore } from '@/stores/runtime'
 import { useFlowsStore } from '@/stores/flows'
+import { nodeTitle } from '@/components/nodes/nodeFace'
+import NodeTitle from '@/components/nodes/NodeTitle.vue'
+import NodePorts from '@/components/nodes/NodePorts.vue'
 
 const props = defineProps<NodeProps>()
 const runtimeStore = useRuntimeStore()
@@ -83,10 +85,6 @@ const valueType = computed(() => {
   return 'unknown'
 })
 
-function getTypeColor(type: string): string {
-  return dataTypeMeta[type as keyof typeof dataTypeMeta]?.color ?? 'var(--color-neutral-400)'
-}
-
 // Clear the display
 function clearMonitor() {
   valueHistory.value = []
@@ -140,27 +138,12 @@ function startResize(event: MouseEvent) {
     :class="{ selected: props.selected, resizing: isResizing }"
     :style="{ width: `${nodeWidth}px` }"
   >
-    <!-- Input Handle -->
-    <div class="handle-left">
-      <Handle
-        id="value"
-        type="target"
-        :position="Position.Left"
-        :style="{ background: getTypeColor('any') }"
-        class="port-handle"
-      />
-    </div>
-
-    <!-- Output Handle (passthrough) -->
-    <div class="handle-right">
-      <Handle
-        id="value"
-        type="source"
-        :position="Position.Right"
-        :style="{ background: getTypeColor('any') }"
-        class="port-handle"
-      />
-    </div>
+    <NodePorts
+      :node-id="props.id"
+      node-type="monitor"
+      :selected="props.selected"
+      layout="centered"
+    />
 
     <!-- Node Content -->
     <div class="node-content">
@@ -174,7 +157,10 @@ function startResize(event: MouseEvent) {
           class="node-icon"
           :style="{ color: categoryColor }"
         />
-        <span class="node-title">Monitor</span>
+        <NodeTitle
+          :node-id="props.id"
+          :label="nodeTitle(props.data, 'monitor')"
+        />
         <button
           class="clear-btn"
           title="Clear"
@@ -235,6 +221,7 @@ function startResize(event: MouseEvent) {
 
 /* Header */
 .node-header {
+  color: var(--color-neutral-800);
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -248,15 +235,6 @@ function startResize(event: MouseEvent) {
 .node-icon {
   flex-shrink: 0;
   opacity: 0.8;
-}
-
-.node-title {
-  flex: 1;
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-semibold);
-  text-transform: uppercase;
-  letter-spacing: var(--letter-spacing-wide);
-  color: var(--color-neutral-800);
 }
 
 .clear-btn {
@@ -351,44 +329,5 @@ function startResize(event: MouseEvent) {
 .resize-handle:hover,
 .monitor-node.resizing .resize-handle {
   opacity: 1;
-}
-
-/* Handle positioning */
-.handle-left,
-.handle-right {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  display: flex;
-  align-items: center;
-  z-index: 10;
-}
-
-.handle-left {
-  left: 0;
-}
-
-.handle-right {
-  right: 0;
-}
-
-:deep(.port-handle) {
-  width: var(--node-port-size, 10px) !important;
-  height: var(--node-port-size, 10px) !important;
-  border: 2px solid var(--color-neutral-0) !important;
-  border-radius: 50% !important;
-  position: absolute !important;
-}
-
-:deep(.vue-flow__handle-left) {
-  left: calc(var(--node-port-size, 10px) / -2) !important;
-  top: 50% !important;
-  transform: translateY(-50%) !important;
-}
-
-:deep(.vue-flow__handle-right) {
-  right: calc(var(--node-port-size, 10px) / -2) !important;
-  top: 50% !important;
-  transform: translateY(-50%) !important;
 }
 </style>

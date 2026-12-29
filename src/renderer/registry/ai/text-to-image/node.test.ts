@@ -31,7 +31,7 @@ vi.mock('@/services/visual/ThreeShaderRenderer', () => ({
   }),
 }))
 
-import spec, { imageStates } from './node'
+import spec, { imageStates } from '@latch/engine-ts/nodes/ai/text-to-image'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
 
 const settle = () => new Promise((r) => setTimeout(r, 0))

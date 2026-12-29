@@ -24,7 +24,7 @@ import {
   BindingEngine, describeSource, isBindableControl, isTypingTarget, keyRefusal, midiSourceOf, sameSource,
   type BindingSource, type ControlBinding, type PressMode,
 } from '@/services/input/bindings'
-import { safeDynamicControls } from '@/services/security/flowTrust'
+import { effectiveControls } from '@/utils/effectiveControls'
 
 /** How long a knob rests before its value is written to the flow (while playing). */
 export const COMMIT_MS = 400
@@ -33,7 +33,8 @@ export interface LearnTarget {
   nodeId: string
   controlId: string
   action?: boolean
-  kind: 'midi' | 'key'
+  /** What may be learned. `any`: a MIDI control or a key, whichever moves first (the panel's map mode). */
+  kind: 'midi' | 'key' | 'any'
 }
 
 /** A binding with what the Mappings panel shows. */
@@ -104,25 +105,25 @@ export const useBindingsStore = defineStore('bindings', {
       const node = useFlowsStore().activeFlow?.nodes.find((n) => n.id === nodeId)
       const type = node?.data?.nodeType as string | undefined
       if (!node || !type) return undefined
-      const def = useNodesStore().getDefinition(type)
-      const dyn = safeDynamicControls<ControlDefinition>(type, node.data?._dynamicControls)
-      const c = def?.controls.find((x) => x.id === controlId) ?? dyn.find((x) => x.id === controlId)
+      const c = effectiveControls(useNodesStore().getDefinition(type), node.data).find((x) => x.id === controlId)
       return c && isBindableControl(c, type) ? c : undefined
     },
 
     /** The Mappings panel's rows. */
     rows(): BindingRow[] {
-      const flow = useFlowsStore().activeFlow
-      const nodes = useNodesStore()
       return this.bindings.map((b) => {
-        const node = flow?.nodes.find((n) => n.id === b.nodeId)
-        const type = node?.data?.nodeType as string | undefined
-        const def = type ? nodes.getDefinition(type) : undefined
-        const label = (node?.data?.label as string | undefined) ?? def?.name ?? 'Deleted node'
-        const control = b.action ? actionLabel(def, b.controlId) : def?.controls.find((c) => c.id === b.controlId)?.label
         const missing = b.action ? !this.canBindAction(b.nodeId, b.controlId) : !this.canBind(b.nodeId, b.controlId)
-        return { binding: b, source: describeSource(b.source), node: label, control: control ?? b.controlId, missing }
+        return { binding: b, source: describeSource(b.source), ...this.namesOf(b), missing }
       })
+    },
+
+    /** What a target's node and control are called. */
+    namesOf(t: Pick<ControlBinding, 'nodeId' | 'controlId' | 'action'>): { node: string; control: string } {
+      const node = useFlowsStore().activeFlow?.nodes.find((n) => n.id === t.nodeId)
+      const type = node?.data?.nodeType as string | undefined
+      const def = type ? useNodesStore().getDefinition(type) : undefined
+      const control = t.action ? actionLabel(def, t.controlId) : def?.controls.find((c) => c.id === t.controlId)?.label
+      return { node: (node?.data?.label as string | undefined) ?? def?.name ?? 'Deleted node', control: control ?? t.controlId }
     },
 
     // ── Editing ────────────────────────────────────────────────────────────────
@@ -177,15 +178,14 @@ export const useBindingsStore = defineStore('bindings', {
     learn(target: LearnTarget): void {
       this.learnError = ''
       this.learning = target
-      if (target.kind === 'midi') {
-        getMidiAccess().then(() => this.listenMidi(), (e: Error) => {
-          if (this.learning === target) {
-            this.learning = null
-            this.learnError = e.message
-            useUIStore().notify(e.message, 'error')
-          }
-        })
-      }
+      if (target.kind === 'key') return
+      getMidiAccess().then(() => this.listenMidi(), (e: Error) => {
+        if (this.learning !== target) return
+        this.learnError = e.message
+        if (target.kind === 'any') return // a key still can
+        this.learning = null
+        useUIStore().notify(e.message, 'error')
+      })
     },
 
     cancelLearn(): void {
@@ -265,7 +265,7 @@ export const useBindingsStore = defineStore('bindings', {
     onMidi(m: MidiMessage, port: string): void {
       if (port && !this.devicesSeen.includes(port)) this.devicesSeen.push(port)
       const learning = this.learning
-      if (learning?.kind === 'midi') {
+      if (learning && learning.kind !== 'key') {
         const source = midiSourceOf(m, port)
         if (!source) return // clock, note-offs and the like: keep waiting
         this.learning = null
@@ -286,7 +286,7 @@ export const useBindingsStore = defineStore('bindings', {
       if (learning) {
         if (e.type !== 'keydown') return
         if (e.code === 'Escape') { this.learning = null; e.preventDefault(); e.stopPropagation(); return }
-        if (learning.kind !== 'key') return
+        if (learning.kind === 'midi') return
         e.preventDefault()
         e.stopPropagation()
         const refusal = keyRefusal(e)

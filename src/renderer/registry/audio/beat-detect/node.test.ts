@@ -22,8 +22,12 @@ vi.mock('tone', () => ({
   },
 }))
 
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/audio/beat-detect'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
+
+// It mocks Tone, so its runs aren't the app's: the vector stories' (on tests/helpers/fakeAudio.ts)
+// are what the native replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
 
 let now = 0
 const src = { connect: vi.fn(), disconnect: vi.fn() }

@@ -92,9 +92,14 @@ const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 
 
 /** "CC 21 · ch 1 · Launch Control XL", "Note C3 · ch 10 · any device", "Key F". */
 export function describeSource(s: BindingSource): string {
+  if (s.kind === 'key') return shortSource(s)
+  return `${shortSource(s)} · ch ${s.channel + 1} · ${s.device || 'any device'}`
+}
+
+/** "CC 21", "Note C3", "Key F": for a small label. */
+export function shortSource(s: BindingSource): string {
   if (s.kind === 'key') return `Key ${s.label}`
-  const what = s.type === 'cc' ? `CC ${s.number}` : `Note ${NOTE_NAMES[s.number % 12]}${Math.floor(s.number / 12) - 1}`
-  return `${what} · ch ${s.channel + 1} · ${s.device || 'any device'}`
+  return s.type === 'cc' ? `CC ${s.number}` : `Note ${NOTE_NAMES[s.number % 12]}${Math.floor(s.number / 12) - 1}`
 }
 
 /** The source a learned MIDI message makes (CC, or a note's on), or null for anything else. */

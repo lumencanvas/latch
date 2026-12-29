@@ -10,9 +10,13 @@ vi.mock('tone', () => {
   }
 })
 
-import spec from './node'
-import { audible, levelToDb } from './logic'
+import spec from '@latch/engine-ts/nodes/audio/mixer'
+import { audible, levelToDb } from '@latch/engine-ts/nodes/audio/mixer/logic'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
+
+// It mocks Tone, so its runs aren't the app's: the vector stories' (on tests/helpers/fakeAudio.ts)
+// are what the native replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
 
 const src = () => ({ connect: vi.fn(), disconnect: vi.fn() })
 

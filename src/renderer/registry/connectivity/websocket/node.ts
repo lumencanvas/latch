@@ -1,7 +1,6 @@
 import { defineNode } from '@/engine/defineNode'
 import { DELIVER_CONTROL, INBOX_OUTPUTS } from '@/engine/inbox'
 import type { NodeDefinition } from '@/stores/nodes'
-import { websocketExecutor } from '@/engine/executors/websocket'
 
 const definition: NodeDefinition = {
   id: 'websocket',
@@ -44,4 +43,4 @@ const definition: NodeDefinition = {
   },
 }
 
-export default defineNode({ definition, executor: websocketExecutor })
+export default defineNode({ definition })

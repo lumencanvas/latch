@@ -6,6 +6,7 @@
  * but provides a configured client for making requests.
  */
 
+import { askServer } from './askServer'
 import { BaseAdapter } from './BaseAdapter'
 import type {
   HttpConnectionConfig,
@@ -64,6 +65,13 @@ export class HttpAdapterImpl extends BaseAdapter {
       // since the actual requests might still work
       console.warn(`[HTTP] HEAD check failed for ${this.httpConfig.baseUrl}, but proceeding:`, error.message)
     }
+  }
+
+  /** `connect` goes ahead whatever the server says, as the requests may still work. */
+  async check(): Promise<void> {
+    const { baseUrl, headers, timeout } = this.httpConfig
+    const { status } = await askServer(baseUrl, { method: 'HEAD', headers }, timeout)
+    if (status >= 500) throw new Error(`The server answered ${status}`)
   }
 
   protected async doDisconnect(): Promise<void> {
@@ -199,14 +207,21 @@ export class HttpAdapterImpl extends BaseAdapter {
       throw new Error(`Template not found: ${templateId}`)
     }
 
+    // A parameter nothing was given for has the template's own value; a required one must have some.
+    const defaults = new Map<string, unknown>()
+    for (const p of Array.isArray(template.parameters) ? template.parameters : []) {
+      defaults.set(p.name, p.default)
+      if (p.required && (params[p.name] ?? p.default ?? '') === '') throw new Error(`The template needs "${p.name}"`)
+    }
+
     // Resolve path with parameters
-    const resolvedPath = this.resolveTemplate(template.path, params)
+    const resolvedPath = this.resolveTemplate(template.path, params, defaults)
 
     // Resolve headers with parameters
     const resolvedHeaders: Record<string, string> = {}
     if (template.headers) {
       for (const [key, value] of Object.entries(template.headers)) {
-        resolvedHeaders[key] = this.resolveTemplate(value, params)
+        resolvedHeaders[key] = this.resolveTemplate(value, params, defaults)
       }
     }
     if (overrides?.headers) {
@@ -216,7 +231,7 @@ export class HttpAdapterImpl extends BaseAdapter {
     // Resolve body with parameters
     let body: unknown = overrides?.body
     if (body === undefined && template.bodyTemplate) {
-      const resolvedBodyStr = this.resolveTemplate(template.bodyTemplate, params)
+      const resolvedBodyStr = this.resolveTemplate(template.bodyTemplate, params, defaults)
       try {
         body = JSON.parse(resolvedBodyStr)
       } catch {
@@ -235,9 +250,9 @@ export class HttpAdapterImpl extends BaseAdapter {
   /**
    * Resolve {{placeholders}} in a template string
    */
-  private resolveTemplate(template: string, params: Record<string, unknown>): string {
+  private resolveTemplate(template: string, params: Record<string, unknown>, defaults: Map<string, unknown>): string {
     return template.replace(/\{\{(\w+)\}\}/g, (_, key) => {
-      const value = params[key]
+      const value = params[key] ?? defaults.get(key)
       if (value === undefined || value === null) {
         return ''
       }
@@ -264,6 +279,13 @@ export const httpConnectionType: ConnectionTypeDefinition<HttpConnectionConfig> 
       label: 'Base URL',
       description: 'Base URL for API requests',
       default: 'https://api.example.com',
+    },
+    {
+      id: 'headers',
+      type: 'headers',
+      label: 'Headers',
+      description: 'Sent with every request, but only to the Base URL’s own server. Kept with this connection, never in flows',
+      default: {},
     },
     {
       id: 'timeout',

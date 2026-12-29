@@ -14,7 +14,6 @@ vi.mock('@/services/visual/ThreeRenderer', async () => {
   return {
     THREE,
     getThreeRenderer: () => ({
-      render: () => { h.calls.push('target'); return { texture: 'tex', depthTexture: 'depth' } },
       renderToCanvas: (_s: unknown, _c: unknown, _w: number, _h: number, draw?: (r: unknown) => void) => {
         h.calls.push('canvas')
         draw?.(gl)
@@ -23,6 +22,14 @@ vi.mock('@/services/visual/ThreeRenderer', async () => {
       getRenderer: () => gl,
     }),
   }
+})
+vi.mock('@/services/visual/depthPicture', async (orig) => {
+  const real = await orig<typeof import('@/services/visual/depthPicture')>()
+  class DepthPicture {
+    draw(_s: unknown, _c: unknown, _w: number, _h: number, range: number) { h.calls.push(`depth ${range}`); return 'depth' }
+    dispose() { h.calls.push('depth freed') }
+  }
+  return { ...real, DepthPicture }
 })
 vi.mock('@/services/visual/postfx', async (orig) => {
   const real = await orig<typeof import('@/services/visual/postfx')>()
@@ -34,12 +41,16 @@ vi.mock('@/services/visual/postfx', async (orig) => {
 })
 
 import * as THREE from 'three'
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/3d/render-3d'
 import { readPostFx, passPlan, hasEffects, withToneMapping } from '@/services/visual/postfx'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
 import { registerAvatar, unregisterAvatar } from '@/services/visual/avatars'
 import { collectedLifecycles } from '@/engine/nodeState'
 import type { Avatar } from '@hackbuild/avatar/three'
+
+// It mocks the 3D renderer, so its runs aren't the app's: the vector grid's are what the native
+// replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
 
 const inputs = { scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera() }
 
@@ -103,16 +114,23 @@ describe('render-3d', () => {
     expect(h.fxDisposed).toBe(2)
   })
 
-  it('keeps the depth output when Include Depth is on with tone mapping or effects', async () => {
-    const out = await runFrames(spec, [{ inputs, controls: { includeDepth: true, toneMapping: 'agx' } }], 'r1')
-    expect(h.calls).toEqual(['target', 'canvas', 'render'])
-    expect(out.at(-1)?.get('depth')).toBe('depth')
+  it('draws the depth after the picture, which Include Depth leaves as it was', async () => {
+    const controls = { includeDepth: true, depthRange: 4 }
+    const out = await runFrames(spec, [{ inputs, controls }, { inputs, controls: { ...controls, toneMapping: 'agx' } }], 'r1')
+    expect(h.calls).toEqual(['canvas', 'render', 'depth 4', 'canvas', 'render', 'depth 4'])
+    expect(h.toneSeen).toEqual([THREE.NoToneMapping, THREE.AgXToneMapping])
+    expect(out.map((o) => o.get('depth'))).toEqual(['depth', 'depth'])
+    expect(out[0].get('texture')).toBeInstanceOf(HTMLCanvasElement)
   })
 
-  it('keeps the old target-only path when Include Depth is on and nothing else', async () => {
-    const out = await runFrames(spec, [{ inputs, controls: { includeDepth: true } }], 'r1')
-    expect(h.calls).toEqual(['target'])
-    expect(out.at(-1)?.get('texture')).toBe('tex')
+  it('frees the depth picture when Include Depth goes off, and on Stop', async () => {
+    const out = await runFrames(spec, [{ inputs, controls: { includeDepth: true } }, { inputs, controls: {} }], 'r1')
+    expect(h.calls.at(-1)).toBe('depth freed')
+    expect(out[1].get('depth')).toBe(null)
+    await runFrames(spec, [{ inputs, controls: { includeDepth: true } }], 'r1')
+    h.calls = []
+    resetNodeState()
+    expect(h.calls).toEqual(['depth freed'])
   })
 
   it('applies avatars before it draws, once a frame', async () => {

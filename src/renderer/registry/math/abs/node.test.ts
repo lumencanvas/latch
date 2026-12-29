@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/math/abs'
 import { runNode } from '../../../../../tests/helpers/testNode'
 
 const abs = async (value: unknown) => (await runNode(spec, { inputs: { value } })).get('result')

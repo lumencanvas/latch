@@ -15,6 +15,7 @@
  */
 import * as THREE from 'three'
 import { getThreeRenderer } from './ThreeRenderer'
+import { setXREntry } from './xrEntry'
 
 export type XRMode = 'vr' | 'ar'
 
@@ -63,7 +64,7 @@ let engineDrive: ((now: number) => void) | null = null
 function loadEngineDrive(): void {
   if (engineDrive) return
   // Node files load before the engine, so it comes in lazily, as in engineAwake.ts.
-  void import('@/engine/ExecutionEngine')
+  void import('@/services/engine')
     .then((m) => {
       const e = m.getExecutionEngine()
       engineDrive = (now) => void e.drive(now)
@@ -193,6 +194,8 @@ export function enterXR(nodeId: string, mode: XRMode): string | Promise<string> 
     },
   )
 }
+
+setXREntry(enterXR)
 
 /** Leave the session, if one runs. */
 export function exitXR(): void {

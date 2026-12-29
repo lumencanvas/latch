@@ -1,6 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { receiveExecutor } from '@/engine/executors/messaging'
 
 const definition: NodeDefinition = {
   id: 'receive',
@@ -29,4 +28,4 @@ const definition: NodeDefinition = {
   },
 }
 
-export default defineNode({ definition, executor: receiveExecutor })
+export default defineNode({ definition })

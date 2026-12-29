@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted } from 'vue'
 import { Trash2, Image, Video, Music, File, Gamepad2 } from '@lucide/vue'
+import { formatBytes } from '@/utils/formatBytes'
 import type { Asset } from '@/services/database'
 import { useAssetsStore } from '@/stores/assets'
 
@@ -11,7 +12,6 @@ const props = defineProps<{
 const emit = defineEmits<{
   delete: [id: string]
   select: [id: string]
-  dragstart: [e: DragEvent, asset: Asset]
 }>()
 
 const assetsStore = useAssetsStore()
@@ -27,12 +27,6 @@ onUnmounted(() => {
   // URLs are managed by the AssetStorage service
 })
 
-function formatSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
-}
-
 function formatDuration(seconds: number | undefined): string {
   if (!seconds) return ''
   const mins = Math.floor(seconds / 60)
@@ -42,7 +36,6 @@ function formatDuration(seconds: number | undefined): string {
 
 function onDragStart(e: DragEvent) {
   e.dataTransfer?.setData('application/latch-asset', props.asset.id)
-  emit('dragstart', e, props.asset)
 }
 
 function onClick() {
@@ -109,7 +102,7 @@ const typeIcon = {
           {{ asset.name }}
         </span>
         <span class="asset-meta">
-          {{ formatSize(asset.size) }}
+          {{ formatBytes(asset.size) }}
           <template v-if="asset.width && asset.height">
             &middot; {{ asset.width }}x{{ asset.height }}
           </template>

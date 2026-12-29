@@ -13,13 +13,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { collectedLifecycles } from '@/engine/nodeState'
-import {
-  registerEmulatorNode,
-  gcEmulationState,
-  disposeAllEmulationNodes,
-  getEmulatorLoader,
-  type EmulatorControls,
-} from '@/engine/executors/emulation'
+import { registerEmulatorNode, gcEmulationState, disposeAllEmulationNodes, getEmulatorLoader, type EmulatorControls } from '@/services/emulation/emulators'
 
 function mockControls(): { controls: EmulatorControls; teardown: ReturnType<typeof vi.fn> } {
   const teardown = vi.fn()

@@ -11,16 +11,9 @@
  * the user before a download that won't fit.
  *
  * This module provides:
- *  - capability detection (OPFS / Cache API),
- *  - `preferredCacheBackend()` — selection logic (OPFS first, else Cache API),
- *    scaffolding for a future OPFS `env.customCache` backend (deferred: a naive
- *    OPFS cache is strictly worse than the Cache API until chunked/resumable
- *    downloads exist),
  *  - `requestPersistentStorage()` — memoized `navigator.storage.persist()`,
  *  - `getStorageEstimate()` — `navigator.storage.estimate()` headroom for the UI.
  */
-
-export type CacheBackend = 'opfs' | 'cache-api' | 'none'
 
 export interface StorageEstimateInfo {
   /** Bytes currently used by this origin (approximate). */
@@ -31,28 +24,6 @@ export interface StorageEstimateInfo {
   available: number
   /** Fraction of quota used, 0..1 (0 when quota is unknown). */
   percentUsed: number
-}
-
-/** OPFS (Origin Private File System) — available in windows and workers. */
-export function isOPFSAvailable(): boolean {
-  return typeof navigator !== 'undefined' && !!navigator.storage?.getDirectory
-}
-
-/** The Cache API — transformers.js's default weight store. */
-export function isCacheApiAvailable(): boolean {
-  return typeof caches !== 'undefined'
-}
-
-/**
- * Preferred backend for caching model weights: OPFS when available, else the
- * Cache API, else none. Currently informational — the app uses the Cache API
- * default; an OPFS `env.customCache` backend is a deferred phase (see file
- * header). Kept as tested logic so wiring OPFS later is a one-line swap.
- */
-export function preferredCacheBackend(): CacheBackend {
-  if (isOPFSAvailable()) return 'opfs'
-  if (isCacheApiAvailable()) return 'cache-api'
-  return 'none'
 }
 
 let persistPromise: Promise<boolean> | null = null

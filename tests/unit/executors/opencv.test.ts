@@ -37,7 +37,7 @@ vi.mock('@/services/visual/OpenCVService', () => ({
 
 // The Three renderer is irrelevant to the logic under test — stub it so the
 // executor module's import resolves.
-vi.mock('@/engine/executors/visual', () => ({
+vi.mock('@/services/visual/ThreeShaderRenderer', () => ({
   getThreeShaderRenderer: () => ({
     createTexture: () => ({ dispose: vi.fn() }),
     updateTexture: vi.fn(),
@@ -46,16 +46,7 @@ vi.mock('@/engine/executors/visual', () => ({
   getShaderRenderer: () => ({}),
 }))
 
-import {
-  cvGrayscaleExecutor,
-  cvBlurExecutor,
-  cvOpticalFlowExecutor,
-  cvBackgroundSubtractionExecutor,
-  disposeOpenCVNode,
-  disposeAllOpenCVNodes,
-  gcOpenCVState,
-  oddKernel,
-} from '@/engine/executors/opencv'
+import { cvGrayscaleExecutor, cvBlurExecutor, cvOpticalFlowExecutor, cvBackgroundSubtractionExecutor, disposeOpenCVNode, disposeAllOpenCVNodes, gcOpenCVState, oddKernel } from '@latch/engine-ts/executors/opencv'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
 
 // happy-dom has no ImageData; the executor's `source instanceof ImageData`

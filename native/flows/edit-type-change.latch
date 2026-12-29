@@ -1,0 +1,97 @@
+{
+ "format": "latch-flow",
+ "formatVersion": 2,
+ "flow": {
+  "id": "main",
+  "name": "main",
+  "nodes": [
+   {
+    "id": "m",
+    "type": "metronome",
+    "version": 1,
+    "controls": {
+     "bpm": 900
+    }
+   },
+   {
+    "id": "c",
+    "type": "counter",
+    "version": 1,
+    "controls": {
+     "max": 1000
+    }
+   }
+  ],
+  "edges": [
+   {
+    "id": "e0",
+    "from": "m:beat",
+    "to": "c:increment"
+   }
+  ],
+  "description": "A node changed to another type and back (counter, add, counter): its state waits under the old type and comes back with it, as defineNodeState stores are per type."
+ },
+ "layout": {
+  "nodes": {}
+ },
+ "testScript": [
+  {
+   "frame": 20,
+   "graph": {
+    "nodes": [
+     {
+      "id": "m",
+      "type": "metronome",
+      "version": 1,
+      "controls": {
+       "bpm": 900
+      }
+     },
+     {
+      "id": "c",
+      "type": "add",
+      "version": 1,
+      "controls": {}
+     }
+    ],
+    "edges": [
+     {
+      "id": "e0",
+      "from": "m:beat",
+      "to": "c:increment"
+     }
+    ]
+   }
+  },
+  {
+   "frame": 30,
+   "graph": {
+    "nodes": [
+     {
+      "id": "m",
+      "type": "metronome",
+      "version": 1,
+      "controls": {
+       "bpm": 900
+      }
+     },
+     {
+      "id": "c",
+      "type": "counter",
+      "version": 1,
+      "controls": {
+       "max": 1000
+      }
+     }
+    ],
+    "edges": [
+     {
+      "id": "e0",
+      "from": "m:beat",
+      "to": "c:increment"
+     }
+    ]
+   }
+  }
+ ]
+}

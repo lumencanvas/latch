@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import * as THREE from 'three'
-import spec, { loadPresence } from './node'
+import spec, { loadPresence } from '@latch/engine-ts/nodes/characters/avatar-presence'
 import { registerAvatar, unregisterAvatar, type AvatarHandle } from '@/services/visual/avatars'
 import type { Avatar } from '@hackbuild/avatar/three'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'

@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <em>Status: Active development · 408 built-in nodes · Web + Desktop (Electron) · MiniMap · AI Model Manager · Debug Nodes</em>
+  <em>Status: Active development · 411 built-in nodes · Web + Desktop (Electron) · MiniMap · AI Model Manager · Debug Nodes</em>
 </p>
 
 <p align="center">
@@ -29,25 +29,25 @@
 ## Screenshots
 
 <p align="center">
-  <img src="public/screenshots/flow.png" alt="Flow Editor" width="800">
+  <img src="docs/images/editor.webp" alt="Flow Editor" width="800">
   <br>
   <em>Node-based flow editor with type-safe connections</em>
 </p>
 
 <p align="center">
-  <img src="public/screenshots/control.png" alt="Control Panel" width="800">
+  <img src="docs/images/control-panel.webp" alt="Control Panel" width="800">
   <br>
   <em>Live performance control panel with exposed parameters</em>
 </p>
 
 <p align="center">
-  <img src="public/screenshots/local-models.png" alt="Local AI Models" width="800">
+  <img src="docs/images/ai-models.webp" alt="Local AI Models" width="800">
   <br>
   <em>Browser-based AI with local model management</em>
 </p>
 
 <p align="center">
-  <img src="public/screenshots/connection-manager.png" alt="Connection Manager" width="800">
+  <img src="docs/images/connections.webp" alt="Connection Manager" width="800">
   <br>
   <em>External connectivity: MIDI, WebSocket, HTTP, OSC</em>
 </p>
@@ -116,7 +116,7 @@ To connect LATCH to hardware and protocols like **OSC**, **MIDI**, **DMX**, **Ar
 - Available for **macOS** (Apple Silicon & Intel), **Windows**, and **Linux**
 
 <p align="center">
-  <img src="public/screenshots/mappings.png" alt="CLASP Bridge" width="800">
+  <img src="docs/images/clasp-bridge.png" alt="CLASP Bridge" width="800">
   <br>
   <em>CLASP Bridge: Map and route parameters between devices and protocols</em>
 </p>
@@ -196,7 +196,7 @@ Download CLASP Bridge at [clasp.to](https://clasp.to/#downloads) or from the Con
 - Chromium-only (Chrome/Edge or the desktop app); nodes report "unsupported" gracefully elsewhere
 
 ### Computer Vision (OpenCV)
-- Grayscale, Canny edge detection, threshold, contours, corner detection, morphology — running in-browser via OpenCV.js
+- Grayscale, Canny edge detection, threshold, contours, corner detection, morphology — OpenCV.js in the app, and the same operations in Rust when a flow plays natively
 
 ### Code Nodes
 - JavaScript function nodes (restricted, not a full sandbox: code in a flow someone sent you stays off until you trust it)
@@ -220,18 +220,22 @@ Download CLASP Bridge at [clasp.to](https://clasp.to/#downloads) or from the Con
 ## Getting Started
 
 ### Prerequisites
-- Node.js 20+
+- Node.js 22+ (CI and Netlify use 24)
+- For the Rust core: [Rust](https://rustup.rs) and [wasm-pack](https://github.com/wasm-bindgen/wasm-pack). Without it, LATCH runs on its TypeScript nodes.
 - npm or yarn
 
 ### Installation
 
 ```bash
 # Clone the repository
-git clone https://github.com/lumencanvas/latch.git
+git clone --recurse-submodules https://github.com/lumencanvas/latch.git
 cd latch
 
 # Install dependencies
 npm install
+
+# Build the Rust core (once, and after pulling changes to native/)
+npm run build:core
 
 # Start development server (web)
 npm run dev
@@ -263,6 +267,8 @@ npx vue-tsc --noEmit
 
 ## Documentation
 
+- [latch.design/docs](https://latch.design/docs/): all of this as a site, with search
+- [Getting started](docs/guide/getting-started.md), [the editor](docs/guide/editor.md), [the Control Panel](docs/guide/control-panel.md), [sharing and showing](docs/guide/sharing.md), [your own nodes](docs/guide/custom-nodes.md) and [how it runs](docs/guide/how-it-runs.md)
 - [Node reference](docs/nodes/README.md): every built-in node, its ports, controls and tips (generated from the code)
 - [Author a node](docs/nodes/contributing.md): the practical guide to writing your own
 - [Architecture](docs/architecture/ARCHITECTURE.md) and [Node specification](docs/architecture/NODE_SPEC.md)
@@ -276,7 +282,7 @@ Plans, audits and session notes for maintainers and coding agents are in [docs/a
 
 ## Node Categories
 
-408 built-in nodes in 22 categories: Debug, Inputs, Outputs, Timing, Math, Logic, Audio, Visual,
+411 built-in nodes in 22 categories: Debug, Inputs, Outputs, Timing, Math, Logic, Audio, Visual,
 OpenCV, Data, AI (Local), Code, 3D, Characters, Connectivity, Devices, CLASP, CONDUYT, FFmpeg,
 Subflows, String and Messaging.
 Browse them all, with ports, controls and tips, in the [node reference](docs/nodes/README.md).
@@ -285,16 +291,17 @@ Browse them all, with ports, controls and tips, in the [node reference](docs/nod
 
 ## Custom Nodes
 
-Drop custom nodes into the `custom-nodes/` folder (desktop app) or configure a custom nodes directory in settings.
+LATCH takes nodes you write yourself, with no build step. The desktop app loads them from a folder, and
+again each time you save. In the browser, drop the node's folder on **Custom nodes…** in the sidebar.
 
 ```
 custom-nodes/
 └── my-node/
     ├── definition.json    # Node definition: ports, controls, metadata
-    └── executor.js        # Execution logic
+    └── executor.js        # What it does each frame (or executor.ts, or executor.wasm from Rust)
 ```
 
-See [Node Specification](docs/architecture/NODE_SPEC.md) for details.
+[Your own nodes](docs/guide/custom-nodes.md) has a first node to copy, and where it goes.
 
 ---
 

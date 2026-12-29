@@ -148,23 +148,42 @@ describe('${id} (${name})', () => {
 `
 }
 
-export function componentVue({ pascal, id }) {
+export function componentVue({ id }) {
   return `<script setup lang="ts">
 // Bespoke SFC for the "${id}" node (the code escape hatch — most nodes need only \`ui\`/BaseNode).
-// Receives the Vue Flow node props; render your custom UI + ports here.
-defineProps<{ id: string; data: Record<string, unknown> }>()
+// Receives the Vue Flow node props; render your custom UI here.
+import { nodeTitle } from '@/components/nodes/nodeFace'
+import NodePorts from '@/components/nodes/NodePorts.vue'
+import NodeTitle from '@/components/nodes/NodeTitle.vue'
+
+defineProps<{ id: string; data: Record<string, unknown>; selected?: boolean }>()
 </script>
 
 <template>
   <div class="${id}-node">
+    <!-- Every port the definition declares, on the node's edges. -->
+    <NodePorts
+      :node-id="id"
+      node-type="${id}"
+      :selected="selected"
+    />
+    <header class="node-header">
+      <NodeTitle
+        :node-id="id"
+        :label="nodeTitle(data, '${id}')"
+      />
+    </header>
     <!-- TODO: custom node UI -->
-    ${pascal}
   </div>
 </template>
 
 <style scoped>
 .${id}-node {
+  position: relative; /* the ports sit on its edges */
+  min-height: 80px;
   padding: var(--space-2);
+  background: var(--color-neutral-0);
+  border: 1px solid var(--color-neutral-200);
 }
 </style>
 `
@@ -237,7 +256,7 @@ function scaffoldNode() {
   const dir = join(REGISTRY, category, id)
   write(join(dir, 'node.ts'), nodeTs({ id, name, category, component: !!flags.component, stateful: !!flags.stateful }))
   write(join(dir, 'node.test.ts'), nodeTestTs({ id, name, stateful: !!flags.stateful }))
-  if (flags.component) write(join(dir, `${toPascal(id)}Node.vue`), componentVue({ pascal: toPascal(id), id }))
+  if (flags.component) write(join(dir, `${toPascal(id)}Node.vue`), componentVue({ id }))
   console.log(`\n\x1b[36m✔ node "${id}" under registry/${category}/\x1b[0m`)
   console.log(`  Next: edit node.ts (ports/executor), flesh out node.test.ts, then \`npm run test:unit\`.`)
 }

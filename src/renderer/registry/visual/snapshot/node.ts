@@ -1,6 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { snapshotExecutor } from '../shared'
 
 const definition: NodeDefinition = {
   id: 'snapshot',
@@ -49,4 +48,4 @@ const definition: NodeDefinition = {
   },
 }
 
-export default defineNode({ definition, executor: snapshotExecutor })
+export default defineNode({ definition })

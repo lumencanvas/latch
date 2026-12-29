@@ -72,7 +72,7 @@ describe('html select', () => {
     const html = '<h2><a href="/a">One</a></h2><h2><a href="/b"> Two </a></h2>'
     expect(selectHtml(html, 'h2 a', '').value).toEqual(['One', 'Two'])
     expect(selectHtml(html, 'h2 a', 'href').value).toEqual(['/a', '/b'])
-    expect(selectHtml(html, '[', '').error).toBeTruthy()
+    expect(selectHtml(html, '[', '').error).toBe("'[' isn't a valid CSS selector")
   })
 })
 

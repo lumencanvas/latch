@@ -1,7 +1,11 @@
 /** The all-in-one BLE node against a stand-in Web Bluetooth device. */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/connectivity/ble'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
+
+// Its Web Bluetooth is a mock of its own, not the scripted network: the stories in
+// node.vectors.ts are what the native replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
 
 class FakeCharacteristic extends EventTarget {
   value: DataView | null = null

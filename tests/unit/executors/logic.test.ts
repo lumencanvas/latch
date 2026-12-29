@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { createExecutionContext, type ExecutionContext } from '@/engine/ExecutionEngine'
-import { gateExecutor } from '@/engine/executors/logic'
+import { gateExecutor } from '@latch/engine-ts/executors/logic'
 
 function mkCtx(nodeId: string, inputs: Record<string, unknown> = {}, controls: Record<string, unknown> = {}): ExecutionContext {
   return createExecutionContext({

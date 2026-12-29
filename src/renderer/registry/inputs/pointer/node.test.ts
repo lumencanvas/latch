@@ -1,7 +1,11 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import spec from './node'
+import spec from '@latch/engine-ts/nodes/inputs/pointer'
 import { attachPointerSurface, getPagePointer, resetPointer } from '@/services/input/pointer'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
+
+// It drives the real pointer module with DOM events, not the scripted network: the stories in
+// node.vectors.ts are what the native replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
 
 function surface() {
   const el = document.createElement('canvas')

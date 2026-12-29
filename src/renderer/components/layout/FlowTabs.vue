@@ -1,363 +1,71 @@
 <script setup lang="ts">
-import { ref, computed, nextTick, onUnmounted } from 'vue'
+/** The open flows, as tabs. A closed one lives on in the library (the sidebar's Flows). */
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { Plus, X } from '@lucide/vue'
+import { useFlowLibrary } from '@/composables/useFlowLibrary'
 import { useFlowsStore } from '@/stores/flows'
-import { useControlPanelStore } from '@/stores/controlPanel'
-import { usePersistence } from '@/composables/usePersistence'
-import { useDialogA11y } from '@/composables/useDialogA11y'
-import { copyFlow, exportFlowFile } from '@/services/security/exportSecrets'
-import { copyPlayerLink, exportPlayerFile } from '@/services/player/share'
+import FlowMenu from '@/components/flows/FlowMenu.vue'
+import { atPointer, below, type MenuPlace } from '@/components/menus/menu'
+import NameDialog from '@/components/modals/NameDialog.vue'
 
-const flowsStore = useFlowsStore()
-const controlPanel = useControlPanelStore()
-const { deleteFlow: deleteFlowFromDb, saveFlow } = usePersistence()
+const flows = useFlowsStore()
+const lib = useFlowLibrary()
+const openFlows = computed(() => flows.openFlows)
 
-// Tabs show the OPEN main flows; closed ones live on in the Flows library (sidebar).
-const openFlows = computed(() => flowsStore.openFlows)
-const activeFlowId = computed(() => flowsStore.activeFlowId)
+// The one tab Tab reaches: the active flow's, or the first while a subflow, which has none, is edited.
+const reachable = computed(() => (openFlows.value.find((f) => f.id === flows.activeFlowId) ?? openFlows.value[0])?.id)
 
-// The roving-tabindex entry point. Normally the active tab, but fall back to the
-// first tab when the active flow is not in the strip (e.g. while editing a
-// subflow, whose id is not a main flow) so the tablist always keeps exactly one
-// Tab-reachable tab. aria-selected still tracks the real activeFlowId.
-const rovingTabId = computed(() => {
-  const flows = openFlows.value
-  if (flows.some((f) => f.id === activeFlowId.value)) return activeFlowId.value
-  return flows[0]?.id ?? null
+const menu = ref<{ id: string; at: MenuPlace } | null>(null)
+
+const renaming = ref<{ id: string; name: string } | null>(null)
+function startRename(id: string): void {
+  renaming.value = { id, name: flows.getFlowById(id)?.name ?? '' }
+}
+function rename(): void {
+  if (renaming.value) void lib.renameFlow(renaming.value.id, renaming.value.name)
+  renaming.value = null
+}
+
+const strip = useTemplateRef('strip')
+// A tab that goes takes the focus with it: the one shown now gets it.
+watch(() => openFlows.value.length, (now, before) => {
+  if (now < before && strip.value?.contains(document.activeElement)) {
+    void nextTick(() => strip.value?.querySelector<HTMLElement>('[tabindex="0"]')?.focus())
+  }
 })
 
-// Context menu state
-const contextMenu = ref<{
-  visible: boolean
-  flowId: string | null
-  x: number
-  y: number
-}>({
-  visible: false,
-  flowId: null,
-  x: 0,
-  y: 0,
-})
-
-// Track context menu cleanup function for proper disposal
-let contextMenuCleanup: (() => void) | null = null
-
-// Rename modal state
-const renameModal = ref<{
-  visible: boolean
-  flowId: string | null
-  name: string
-}>({
-  visible: false,
-  flowId: null,
-  name: '',
-})
-
-// Delete confirmation modal state
-const deleteModal = ref<{
-  visible: boolean
-  flowId: string | null
-  flowName: string
-}>({
-  visible: false,
-  flowId: null,
-  flowName: '',
-})
-
-function selectFlow(flowId: string) {
-  flowsStore.setActiveFlow(flowId)
-}
-
-function startRenameFlow(flowId: string) {
-  const flow = flowsStore.getFlowById(flowId)
-  if (flow) {
-    renameModal.value = {
-      visible: true,
-      flowId: flow.id,
-      name: flow.name,
-    }
+function onKeydown(event: KeyboardEvent, id: string): void {
+  const tab = event.currentTarget as HTMLElement
+  const go = (to?: Element | null) => {
+    if (!(to instanceof HTMLElement)) return
+    flows.setActiveFlow(to.dataset.flowId!)
+    to.focus()
   }
-}
-
-async function createNewFlow() {
-  const flow = flowsStore.createFlow('Untitled Flow')
-  // Save the new flow to the database
-  await saveFlow(flow.id)
-}
-
-/** Close a tab (the flow stays in the library). Persist the change so it survives a reload. */
-async function closeFlowById(flowId: string) {
-  const changed = flowsStore.closeFlow(flowId)
-  for (const id of changed) await saveFlow(id)
-}
-
-function askDeleteFlow(flowId: string) {
-  const flow = flowsStore.getFlowById(flowId)
-  deleteModal.value = {
-    visible: true,
-    flowId,
-    flowName: flow?.name ?? 'this flow',
+  const keys: Record<string, () => void> = {
+    Enter: () => flows.setActiveFlow(id),
+    ' ': () => flows.setActiveFlow(id),
+    ArrowRight: () => go(tab.nextElementSibling),
+    ArrowLeft: () => go(tab.previousElementSibling),
+    Home: () => go(strip.value?.firstElementChild),
+    End: () => go(strip.value?.lastElementChild),
+    F2: () => startRename(id),
+    Delete: () => void lib.closeFlow(id),
+    Backspace: () => void lib.closeFlow(id),
+    ContextMenu: () => { menu.value = { id, at: below(tab) } },
   }
-}
-
-function closeFlow(flowId: string, event: MouseEvent) {
-  event.stopPropagation()
-  void closeFlowById(flowId)
-}
-
-function openContextMenu(flowId: string, x: number, y: number) {
-  // Clean up any existing listener
-  if (contextMenuCleanup) {
-    contextMenuCleanup()
-    contextMenuCleanup = null
-  }
-
-  contextMenu.value = { visible: true, flowId, x, y }
-
-  // Close menu when clicking elsewhere
-  const closeMenu = () => {
-    contextMenu.value.visible = false
-    document.removeEventListener('click', closeMenu)
-    contextMenuCleanup = null
-  }
-  setTimeout(() => {
-    document.addEventListener('click', closeMenu)
-    contextMenuCleanup = closeMenu
-  }, 0)
-}
-
-function showContextMenu(flowId: string, event: MouseEvent) {
+  const action = event.key === 'F10' && event.shiftKey ? keys.ContextMenu : keys[event.key]
+  if (!action) return
   event.preventDefault()
-  event.stopPropagation()
-  openContextMenu(flowId, event.clientX, event.clientY)
+  action()
 }
-
-// Keyboard operation of the tablist: activate, arrow-navigate, rename, delete,
-// and open the context menu — all without a mouse (WCAG 2.1.1).
-function onTabKeydown(event: KeyboardEvent, flowId: string) {
-  const el = event.currentTarget as HTMLElement
-  const focusSibling = (sibling: Element | null | undefined) => {
-    const next = sibling as HTMLElement | null
-    if (!next) return
-    const id = next.dataset.flowId
-    if (id) selectFlow(id)
-    next.focus()
-  }
-
-  switch (event.key) {
-    case 'Enter':
-    case ' ':
-      event.preventDefault()
-      selectFlow(flowId)
-      break
-    case 'ArrowRight':
-      event.preventDefault()
-      focusSibling(el.nextElementSibling)
-      break
-    case 'ArrowLeft':
-      event.preventDefault()
-      focusSibling(el.previousElementSibling)
-      break
-    case 'Home':
-      event.preventDefault()
-      focusSibling(el.parentElement?.firstElementChild)
-      break
-    case 'End':
-      event.preventDefault()
-      focusSibling(el.parentElement?.lastElementChild)
-      break
-    case 'F2':
-      event.preventDefault()
-      startRenameFlow(flowId)
-      break
-    case 'Delete':
-    case 'Backspace':
-      event.preventDefault()
-      void closeFlowById(flowId)
-      break
-    case 'ContextMenu': {
-      event.preventDefault()
-      const r = el.getBoundingClientRect()
-      openContextMenu(flowId, r.left, r.bottom)
-      break
-    }
-    default:
-      if (event.shiftKey && event.key === 'F10') {
-        event.preventDefault()
-        const r = el.getBoundingClientRect()
-        openContextMenu(flowId, r.left, r.bottom)
-      }
-  }
-}
-
-// Clean up on unmount
-onUnmounted(() => {
-  if (contextMenuCleanup) {
-    contextMenuCleanup()
-    contextMenuCleanup = null
-  }
-})
-
-function renameFlow() {
-  const flow = flowsStore.getFlowById(contextMenu.value.flowId!)
-  // Close the menu FIRST so its focus-restore returns focus to the tab, THEN open
-  // the modal on the next tick so the modal captures the tab (not the about-to-
-  // unmount menu item) as its focus-restore target. See closeFlowFromMenu.
-  contextMenu.value.visible = false
-  if (flow) {
-    nextTick(() => {
-      renameModal.value = {
-        visible: true,
-        flowId: flow.id,
-        name: flow.name,
-      }
-    })
-  }
-}
-
-function confirmRename() {
-  if (renameModal.value.flowId && renameModal.value.name.trim()) {
-    flowsStore.renameFlow(renameModal.value.flowId, renameModal.value.name.trim())
-  }
-  renameModal.value.visible = false
-}
-
-function cancelRename() {
-  renameModal.value.visible = false
-}
-
-async function duplicateFlow() {
-  const from = contextMenu.value.flowId
-  if (from) {
-    // The copy gets fresh node ids; carry the original's Control Panel over to them.
-    const newFlow = flowsStore.duplicateFlow(from, (idMap) => controlPanel.cloneControlPanelForNodes(idMap, from))
-    if (newFlow) {
-      flowsStore.setActiveFlow(newFlow.id)
-      // Save the duplicated flow to the database, with the original's connections (its nodes name them)
-      await saveFlow(newFlow.id, { connectionsFrom: from })
-    }
-  }
-  contextMenu.value.visible = false
-}
-
-function closeFlowFromMenu() {
-  const flowId = contextMenu.value.flowId
-  contextMenu.value.visible = false
-  if (flowId) void closeFlowById(flowId)
-}
-
-function exportFlowFromMenu() {
-  const flowId = contextMenu.value.flowId
-  contextMenu.value.visible = false
-  if (flowId) void exportFlowFile(flowId) // asks first when the flow holds secrets
-}
-
-async function copyFlowFromMenu() {
-  const flowId = contextMenu.value.flowId
-  contextMenu.value.visible = false
-  if (flowId) await copyFlow(flowId)
-}
-
-// The standalone player (decision 8′): a link or file anyone can play, secrets always left out.
-const menuFlowPlayable = computed(() => {
-  const id = contextMenu.value.flowId
-  return !!id && !flowsStore.getFlowById(id)?.isSubflow
-})
-
-async function copyPlayerLinkFromMenu() {
-  const flowId = contextMenu.value.flowId
-  contextMenu.value.visible = false
-  if (flowId) await copyPlayerLink(flowId)
-}
-
-function exportPlayerFileFromMenu() {
-  const flowId = contextMenu.value.flowId
-  contextMenu.value.visible = false
-  if (flowId) exportPlayerFile(flowId)
-}
-
-function deleteFlowFromMenu() {
-  const flowId = contextMenu.value.flowId
-  // Close the menu first (restores focus to the tab), then open the modal next
-  // tick so it captures the tab as its restore target rather than the menu item.
-  contextMenu.value.visible = false
-  if (flowId) nextTick(() => askDeleteFlow(flowId))
-}
-
-async function confirmDelete() {
-  if (!deleteModal.value.flowId) return
-  const id = deleteModal.value.flowId
-  const wasOpen = openFlows.value.some((f) => f.id === id)
-  const isLastTab = wasOpen && openFlows.value.length <= 1
-
-  await deleteFlowFromDb(id)
-  flowsStore.deleteFlow(id)
-
-  if (isLastTab || !flowsStore.openFlows.length) {
-    const flow = flowsStore.createFlow('Untitled Flow')
-    await saveFlow(flow.id)
-  } else if (!flowsStore.openFlows.some((f) => f.id === flowsStore.activeFlowId)) {
-    flowsStore.setActiveFlow(flowsStore.openFlows[0].id)
-  }
-
-  deleteModal.value.visible = false
-}
-
-function cancelDelete() {
-  deleteModal.value.visible = false
-}
-
-// Handle keyboard in rename input
-function handleRenameKeydown(event: KeyboardEvent) {
-  if (event.key === 'Enter') {
-    confirmRename()
-  } else if (event.key === 'Escape') {
-    cancelRename()
-  }
-}
-
-// Dialog accessibility (focus move-in/trap/restore + Escape) for the two modals.
-// (Opening a modal FROM the context menu is decoupled with nextTick in
-// renameFlow/closeFlowFromMenu so focus restores to the tab, not the menu item.)
-const renameDialogRef = ref<HTMLElement | null>(null)
-const { onKeydown: onRenameKeydown } = useDialogA11y({
-  isOpen: () => renameModal.value.visible,
-  container: renameDialogRef,
-  onClose: cancelRename,
-})
-
-const deleteDialogRef = ref<HTMLElement | null>(null)
-const { onKeydown: onDeleteKeydown } = useDialogA11y({
-  isOpen: () => deleteModal.value.visible,
-  container: deleteDialogRef,
-  onClose: cancelDelete,
-})
-
-// The context menu behaves like a dialog for the keyboard: focus moves into it,
-// Escape closes it, and focus returns to the tab that opened it.
-const contextMenuRef = ref<HTMLElement | null>(null)
-const { onKeydown: onContextMenuKeydown } = useDialogA11y({
-  isOpen: () => contextMenu.value.visible,
-  container: contextMenuRef,
-  onClose: () => {
-    contextMenu.value.visible = false
-    if (contextMenuCleanup) {
-      contextMenuCleanup()
-      contextMenuCleanup = null
-    }
-  },
-})
 </script>
 
 <template>
   <div class="flow-tabs">
-    <!-- Each tab controls the shared node-canvas region (`#flow-canvas-panel`,
-         the EditorView host) via aria-controls. That host is deliberately NOT
-         also given role="tabpanel": it is already role="application" (the Theme-F
-         canvas keyboard surface) — an element can hold only one role — and it
-         carries its own dynamic "Node canvas, N nodes" label. aria-controls
-         conveys the tab↔region relationship without either conflict. -->
+    <!-- Each tab controls the canvas (`#flow-canvas-panel`), which isn't a tabpanel: an element has
+         one role, and the canvas is an application with a label of its own. -->
     <div
+      ref="strip"
       class="tabs-container"
       role="tablist"
       aria-label="Open flows"
@@ -367,15 +75,15 @@ const { onKeydown: onContextMenuKeydown } = useDialogA11y({
         :key="flow.id"
         :data-flow-id="flow.id"
         class="flow-tab"
-        :class="{ active: flow.id === activeFlowId }"
+        :class="{ active: flow.id === flows.activeFlowId }"
         role="tab"
-        :aria-selected="flow.id === activeFlowId"
+        :aria-selected="flow.id === flows.activeFlowId"
         aria-controls="flow-canvas-panel"
-        :tabindex="flow.id === rovingTabId ? 0 : -1"
-        @click="selectFlow(flow.id)"
-        @dblclick="startRenameFlow(flow.id)"
-        @contextmenu="showContextMenu(flow.id, $event)"
-        @keydown="onTabKeydown($event, flow.id)"
+        :tabindex="flow.id === reachable ? 0 : -1"
+        @click="flows.setActiveFlow(flow.id)"
+        @dblclick="startRename(flow.id)"
+        @contextmenu.prevent.stop="menu = { id: flow.id, at: atPointer($event) }"
+        @keydown="onKeydown($event, flow.id)"
       >
         <span class="tab-name">
           {{ flow.name }}
@@ -388,8 +96,8 @@ const { onKeydown: onContextMenuKeydown } = useDialogA11y({
           class="close-btn"
           tabindex="-1"
           :aria-label="`Close ${flow.name} (it stays in your Flows library)`"
-          :title="'Close tab (the flow stays in your Flows library)'"
-          @click="closeFlow(flow.id, $event)"
+          title="Close tab (the flow stays in your Flows library)"
+          @click.stop="lib.closeFlow(flow.id)"
         >
           <X :size="12" />
         </button>
@@ -399,164 +107,27 @@ const { onKeydown: onContextMenuKeydown } = useDialogA11y({
     <button
       class="new-tab-btn"
       title="New Flow"
-      @click="createNewFlow"
+      @click="lib.newFlow()"
     >
       <Plus :size="16" />
     </button>
 
-    <!-- Context Menu -->
-    <Teleport to="body">
-      <!-- A focus-trapped popup of action buttons (Tab to move, Enter to activate,
-           Escape to close). Deliberately role="group", NOT role="menu": we don't
-           implement the APG menu arrow-key model, so claiming it would mislead AT. -->
-      <div
-        v-if="contextMenu.visible"
-        ref="contextMenuRef"
-        class="context-menu"
-        role="group"
-        aria-label="Flow actions"
-        :style="{ left: contextMenu.x + 'px', top: contextMenu.y + 'px' }"
-        @keydown="onContextMenuKeydown"
-      >
-        <button
-          class="menu-item"
-          @click="renameFlow"
-        >
-          Rename
-        </button>
-        <button
-          class="menu-item"
-          @click="duplicateFlow"
-        >
-          Duplicate
-        </button>
-        <button
-          class="menu-item"
-          @click="exportFlowFromMenu"
-        >
-          Export Flow…
-        </button>
-        <button
-          class="menu-item"
-          @click="copyFlowFromMenu"
-        >
-          Copy Flow JSON
-        </button>
-        <template v-if="menuFlowPlayable">
-          <button
-            class="menu-item"
-            title="A link that plays this flow without the editor (passwords and keys left out)"
-            @click="copyPlayerLinkFromMenu"
-          >
-            Copy Player Link
-          </button>
-          <button
-            class="menu-item"
-            title="A small web page that plays this flow at latch.design (passwords and keys left out)"
-            @click="exportPlayerFileFromMenu"
-          >
-            Export Player File…
-          </button>
-        </template>
-        <div class="menu-divider" />
-        <button
-          class="menu-item"
-          @click="closeFlowFromMenu"
-        >
-          Close Tab
-        </button>
-        <button
-          class="menu-item danger"
-          @click="deleteFlowFromMenu"
-        >
-          Delete Flow…
-        </button>
-      </div>
-    </Teleport>
-
-    <!-- Rename Modal -->
-    <Teleport to="body">
-      <div
-        v-if="renameModal.visible"
-        class="modal-overlay"
-        @click.self="cancelRename"
-        @keydown="onRenameKeydown"
-      >
-        <div
-          ref="renameDialogRef"
-          class="rename-modal"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="rename-modal-title"
-        >
-          <h3 id="rename-modal-title">
-            Rename Flow
-          </h3>
-          <input
-            ref="renameInput"
-            v-model="renameModal.name"
-            type="text"
-            class="rename-input"
-            placeholder="Flow name"
-            autofocus
-            @keydown="handleRenameKeydown"
-          >
-          <div class="modal-actions">
-            <button
-              class="btn btn-secondary"
-              @click="cancelRename"
-            >
-              Cancel
-            </button>
-            <button
-              class="btn btn-primary"
-              @click="confirmRename"
-            >
-              Rename
-            </button>
-          </div>
-        </div>
-      </div>
-    </Teleport>
-
-    <!-- Delete Confirmation Modal -->
-    <Teleport to="body">
-      <div
-        v-if="deleteModal.visible"
-        class="modal-overlay"
-        @click.self="cancelDelete"
-        @keydown="onDeleteKeydown"
-      >
-        <div
-          ref="deleteDialogRef"
-          class="delete-modal"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="delete-modal-title"
-        >
-          <h3 id="delete-modal-title">
-            Delete Flow
-          </h3>
-          <p class="delete-message">
-            Are you sure you want to delete <strong>{{ deleteModal.flowName }}</strong>? This cannot be undone.
-          </p>
-          <div class="modal-actions">
-            <button
-              class="btn btn-secondary"
-              @click="cancelDelete"
-            >
-              Cancel
-            </button>
-            <button
-              class="btn btn-danger"
-              @click="confirmDelete"
-            >
-              Delete
-            </button>
-          </div>
-        </div>
-      </div>
-    </Teleport>
+    <FlowMenu
+      :flow-id="menu?.id ?? null"
+      :at="menu?.at ?? null"
+      @close="menu = null"
+      @rename="startRename"
+    />
+    <NameDialog
+      :open="!!renaming"
+      title="Rename flow"
+      label="Flow name"
+      action="Rename"
+      :name="renaming?.name ?? ''"
+      @update:name="renaming && (renaming.name = $event)"
+      @confirm="rename"
+      @cancel="renaming = null"
+    />
   </div>
 </template>
 
@@ -672,165 +243,5 @@ const { onKeydown: onContextMenuKeydown } = useDialogA11y({
 .new-tab-btn:hover {
   background: var(--color-neutral-700);
   color: var(--color-neutral-200);
-}
-
-/* Context Menu */
-.context-menu {
-  position: fixed;
-  z-index: 1000;
-  min-width: 150px;
-  background: var(--color-neutral-800);
-  border: 1px solid var(--color-neutral-600);
-  border-radius: var(--radius-sm);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
-  padding: var(--space-1);
-}
-
-.menu-item {
-  display: block;
-  width: 100%;
-  padding: var(--space-2) var(--space-3);
-  font-size: var(--font-size-sm);
-  color: var(--color-neutral-200);
-  background: transparent;
-  border: none;
-  text-align: left;
-  cursor: pointer;
-  border-radius: var(--radius-xs);
-  transition: background 0.1s ease;
-}
-
-.menu-item:hover:not(:disabled) {
-  background: var(--color-neutral-700);
-}
-
-.menu-item:disabled {
-  color: var(--color-neutral-500);
-  cursor: not-allowed;
-}
-
-.menu-item.danger {
-  color: var(--color-error);
-}
-
-.menu-item.danger:hover:not(:disabled) {
-  background: rgba(239, 68, 68, 0.15);
-}
-
-.menu-divider {
-  height: 1px;
-  background: var(--color-neutral-600);
-  margin: var(--space-1) 0;
-}
-
-/* Rename Modal */
-.modal-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 1001;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(0, 0, 0, 0.5);
-}
-
-.rename-modal {
-  width: 320px;
-  padding: var(--space-4);
-  background: var(--color-neutral-800);
-  border: 1px solid var(--color-neutral-600);
-  border-radius: var(--radius-md);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
-}
-
-.rename-modal h3 {
-  margin: 0 0 var(--space-3) 0;
-  font-size: var(--font-size-base);
-  font-weight: var(--font-weight-semibold);
-  color: var(--color-neutral-100);
-}
-
-.rename-input {
-  width: 100%;
-  padding: var(--space-2) var(--space-3);
-  font-size: var(--font-size-sm);
-  color: var(--color-neutral-100);
-  background: var(--color-neutral-900);
-  border: 1px solid var(--color-neutral-600);
-  border-radius: var(--radius-sm);
-  margin-bottom: var(--space-4);
-}
-
-.rename-input:focus {
-  outline: none;
-  border-color: var(--color-primary-500);
-}
-
-.modal-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--space-2);
-}
-
-.modal-actions .btn {
-  padding: var(--space-2) var(--space-4);
-  font-size: var(--font-size-sm);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.modal-actions .btn-secondary {
-  background: var(--color-neutral-700);
-  border: 1px solid var(--color-neutral-600);
-  color: var(--color-neutral-200);
-}
-
-.modal-actions .btn-secondary:hover {
-  background: var(--color-neutral-600);
-}
-
-.modal-actions .btn-primary {
-  background: var(--color-primary-500);
-  border: 1px solid var(--color-primary-500);
-  color: white;
-}
-
-.modal-actions .btn-primary:hover {
-  background: var(--color-primary-600);
-}
-
-/* Delete Modal */
-.delete-modal {
-  width: 360px;
-  padding: var(--space-4);
-  background: var(--color-neutral-800);
-  border: 1px solid var(--color-neutral-600);
-  border-radius: var(--radius-md);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
-}
-
-.delete-modal h3 {
-  margin: 0 0 var(--space-3) 0;
-  font-size: var(--font-size-base);
-  font-weight: var(--font-weight-semibold);
-  color: var(--color-neutral-100);
-}
-
-.delete-message {
-  margin: 0 0 var(--space-4) 0;
-  font-size: var(--font-size-sm);
-  color: var(--color-neutral-300);
-  line-height: 1.5;
-}
-
-.modal-actions .btn-danger {
-  background: var(--color-error);
-  border: 1px solid var(--color-error);
-  color: white;
-}
-
-.modal-actions .btn-danger:hover {
-  background: #dc2626;
 }
 </style>

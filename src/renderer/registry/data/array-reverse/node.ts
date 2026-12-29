@@ -1,6 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
 
 const definition: NodeDefinition = {
   id: 'array-reverse',
@@ -24,14 +23,4 @@ const definition: NodeDefinition = {
   },
 }
 
-const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
-  const array = ctx.inputs.get('array')
-
-  if (!Array.isArray(array)) {
-    return new Map<string, unknown>([['result', []]])
-  }
-
-  return new Map<string, unknown>([['result', [...array].reverse()]])
-}
-
-export default defineNode({ definition, executor })
+export default defineNode({ definition })

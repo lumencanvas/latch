@@ -11,22 +11,32 @@ vi.mock('@/services/visual/ThreeRenderer', async () => {
   return {
     THREE,
     getThreeRenderer: () => ({
-      render: () => {
-        h.calls.push('target')
-        return { texture: 'tex', depthTexture: 'depth' }
-      },
       renderToCanvas: () => h.calls.push('canvas'),
       getCanvas: () => canvas,
       getRenderer: () => ({}),
     }),
   }
 })
+vi.mock('@/services/visual/depthPicture', () => ({
+  depthRange: Number,
+  DepthPicture: class {
+    draw() {
+      h.calls.push('depth')
+      return 'depth'
+    }
+    dispose() {}
+  },
+}))
 
 import * as THREE from 'three'
-import spec from './node'
-import inputSpec from '../../inputs/xr-input/node'
+import spec from '@latch/engine-ts/nodes/3d/render-3d'
+import inputSpec from '@latch/engine-ts/nodes/inputs/xr-input'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
 import { __setXREnvForTest, HAND_JOINTS, xrPresenting, type XREnv } from '@/services/visual/xrSession'
+
+// It mocks the 3D renderer, so its runs aren't the app's: the vector grid's are what the native
+// replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
 
 const flush = () => new Promise((r) => setTimeout(r, 0))
 
@@ -211,13 +221,14 @@ describe('Render 3D in VR and AR', () => {
   it('holds the texture and depth it last put out, Include Depth on too', async () => {
     const depthFrame = () => runNode(spec, { nodeId: 'r', inputs: { scene, camera }, controls: { includeDepth: true } })
     const before = await depthFrame()
-    expect([before.get('texture'), before.get('depth')]).toEqual(['tex', 'depth'])
+    expect(before.get('depth')).toBe('depth')
     const entered = press('enterVR')
     resolveRequest!(session)
     await entered
     h.calls = []
     const o = await depthFrame()
-    expect([h.calls, o.get('texture'), o.get('depth')]).toEqual([[], 'tex', 'depth'])
+    expect(h.calls).toEqual([])
+    expect([o.get('texture'), o.get('depth')]).toEqual([before.get('texture'), 'depth'])
   })
 
   it('pressed before Play, the button says so and the status doesn’t keep it', async () => {

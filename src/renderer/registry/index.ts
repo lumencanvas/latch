@@ -17,8 +17,7 @@ export { allNodes }
  */
 export function initializeNodeRegistry() {
   const nodesStore = useNodesStore()
-  // Idempotent: App.vue registers at startup (so /controls and agent tools work on a direct
-  // load), and the editor view still calls it.
+  // Once is enough (a hot reload of App.vue calls it again).
   if (nodesStore.definitions.size >= allNodes.length && allNodes.every((n) => nodesStore.definitions.has(n.id))) return
 
   for (const node of allNodes) {
@@ -27,9 +26,6 @@ export function initializeNodeRegistry() {
 
   console.log(`[Registry] Registered ${allNodes.length} nodes`)
 }
-
-// Re-export types
-export * from './types'
 
 // Re-export node types component mapping
 export { nodeTypes } from './components'

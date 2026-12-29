@@ -35,15 +35,19 @@ vi.mock('@/services/visual/ThreeRenderer', async () => {
 })
 vi.mock('@/services/visual/ThreeShaderRenderer', () => ({ getThreeShaderRenderer: () => ({}) }))
 
-import box from '@/registry/3d/box-3d/node'
-import material3d from '@/registry/3d/material-3d/node'
-import spot from '@/registry/3d/spot-light-3d/node'
-import directional from '@/registry/3d/directional-light-3d/node'
-import group from '@/registry/3d/group-3d/node'
-import scene3d from '@/registry/3d/scene-3d/node'
-import gltf from '@/registry/3d/gltf-loader/node'
-import { dispose3DNode, disposeAll3DNodes, nodeObjects } from '@/registry/3d/shared'
-import { markLive } from '@/registry/3d/liveObjects'
+import box from '@latch/engine-ts/nodes/3d/box-3d'
+import material3d from '@latch/engine-ts/nodes/3d/material-3d'
+import spot from '@latch/engine-ts/nodes/3d/spot-light-3d'
+import directional from '@latch/engine-ts/nodes/3d/directional-light-3d'
+import group from '@latch/engine-ts/nodes/3d/group-3d'
+import scene3d from '@latch/engine-ts/nodes/3d/scene-3d'
+import gltf from '@latch/engine-ts/nodes/3d/gltf-loader'
+import { dispose3DNode, disposeAll3DNodes, nodeObjects } from '@latch/engine-ts/shared/3d/shared'
+import { markLive } from '@latch/engine-ts/shared/3d/liveObjects'
+
+// It mocks the 3D renderer, so its runs aren't the app's: the vector grid's are what the native
+// replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
 
 const run = (node: { executor: (c: ReturnType<typeof makeContext>) => unknown }, id: string, inputs = {}, controls = {}) =>
   node.executor(makeContext(inputs, controls, { nodeId: id })) as Map<string, unknown>
@@ -220,7 +224,7 @@ describe('gltf-loader', () => {
 
 describe('model disposal', () => {
   it("frees a loaded model's textures with its materials", async () => {
-    const { disposeGLTFGroup } = await import('@/registry/3d/shared')
+    const { disposeGLTFGroup } = await import('@/services/visual/disposeModel')
     const map = new THREE.Texture()
     const freed = vi.spyOn(map, 'dispose')
     const g = new THREE.Group()

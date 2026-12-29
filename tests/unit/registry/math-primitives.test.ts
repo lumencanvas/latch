@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
-import atan2Node from '@/registry/math/atan2/node'
-import minNode from '@/registry/math/min/node'
-import maxNode from '@/registry/math/max/node'
+import atan2Node from '@latch/engine-ts/nodes/math/atan2'
+import minNode from '@latch/engine-ts/nodes/math/min'
+import maxNode from '@latch/engine-ts/nodes/math/max'
 import { createExecutionContext, type ExecutionContext } from '@/engine/ExecutionEngine'
 
 /**

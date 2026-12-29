@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeAll } from 'vitest'
 import { readFileSync } from 'fs'
 import { loadBiosignal, type Biosignal } from '@hackbuild/biosignal'
-import { EegSession, BAND_SETS, MAX_WINDOWS } from '@/services/eeg/eegSession'
-import type { EegBlock } from '@/services/eeg/eegBlock'
+import { EegSession, BAND_SETS, MAX_WINDOWS } from '@latch/engine-ts/services/eeg/eegSession'
+import type { EegBlock } from '@latch/engine-ts/services/eeg/eegBlock'
 
 const FS = 256
 const CH = ['TP9', 'AF7', 'AF8', 'TP10']

@@ -9,7 +9,6 @@ import {
   parseUniformsFromCode,
   injectUniformDeclarations,
   getPresetById,
-  getPresetsByCategory,
   generateInputsFromUniforms,
   generateModulationInputs,
   generateControlsFromUniforms,
@@ -331,39 +330,6 @@ describe('ShaderPresets - getPresetById', () => {
 
     expect(preset).toBeDefined()
     expect(preset!.category).toBe('utility')
-  })
-})
-
-describe('ShaderPresets - getPresetsByCategory', () => {
-  it('should return generator presets', () => {
-    const generators = getPresetsByCategory('generator')
-
-    expect(generators.length).toBeGreaterThan(0)
-    expect(generators.every(p => p.category === 'generator')).toBe(true)
-    expect(generators.map(p => p.id)).toContain('gradient')
-    expect(generators.map(p => p.id)).toContain('waves')
-  })
-
-  it('should return effect presets', () => {
-    const effects = getPresetsByCategory('effect')
-
-    expect(effects.length).toBeGreaterThan(0)
-    expect(effects.every(p => p.category === 'effect')).toBe(true)
-    expect(effects.map(p => p.id)).toContain('chromatic-aberration')
-  })
-
-  it('should return utility presets', () => {
-    const utilities = getPresetsByCategory('utility')
-
-    expect(utilities.length).toBeGreaterThan(0)
-    expect(utilities.every(p => p.category === 'utility')).toBe(true)
-  })
-
-  it('should return artistic presets', () => {
-    const artistic = getPresetsByCategory('artistic')
-
-    expect(artistic.length).toBeGreaterThan(0)
-    expect(artistic.every(p => p.category === 'artistic')).toBe(true)
   })
 })
 

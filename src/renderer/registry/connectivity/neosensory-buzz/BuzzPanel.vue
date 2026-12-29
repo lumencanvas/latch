@@ -1,20 +1,17 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
+import { ref, computed } from 'vue'
 import { type NodeProps } from '@vue-flow/core'
 import { Vibrate, BatteryMedium, Play } from '@lucide/vue'
+import { useRunningFrames } from '@/composables/useRunningFrames'
 import { useRuntimeStore } from '@/stores/runtime'
-import { useNodesStore } from '@/stores/nodes'
-import { requestTestBuzz } from './buzzState'
+import { runNodeAction } from '@/engine/nodeActions'
 import PairDeviceButton from '../PairDeviceButton.vue'
+import { nodeTitle } from '@/components/nodes/nodeFace'
+import NodeTitle from '@/components/nodes/NodeTitle.vue'
 import NodePorts from '@/components/nodes/NodePorts.vue'
 
 const props = defineProps<NodeProps>()
 const runtimeStore = useRuntimeStore()
-const nodesStore = useNodesStore()
-
-const def = computed(() => nodesStore.getDefinition('neosensory-buzz'))
-const inputs = computed(() => def.value?.inputs ?? [])
-const outputs = computed(() => def.value?.outputs ?? [])
 
 const metrics = () => runtimeStore.nodeMetrics.get(props.id)?.outputValues
 const status = computed(() => (metrics()?.status as string) ?? 'idle')
@@ -25,40 +22,18 @@ const errorText = computed(() => (metrics()?.error as string | null) ?? null)
 const battery = computed(() => (metrics()?._battery as number | null | undefined) ?? null)
 const bound = computed(() => !!(props.data as Record<string, unknown> | undefined)?.deviceId)
 
-// Live motor levels (0..1), refreshed by a rAF loop off the executor's `_motors` output.
+// Live motor levels (0..1), read each frame off the executor's `_motors` output.
 const bars = ref<number[]>([0, 0, 0, 0])
-let raf: number | null = null
-function loop() {
+function readMotors() {
   const motors = (metrics()?._motors as number[] | undefined) ?? [0, 0, 0, 0]
   bars.value = [0, 1, 2, 3].map((i) => Math.max(0, Math.min(1, motors[i] ?? 0)))
-  raf = requestAnimationFrame(loop)
-}
-function start() {
-  if (raf === null) loop()
-}
-function stop() {
-  if (raf !== null) {
-    cancelAnimationFrame(raf)
-    raf = null
-  }
-  bars.value = [0, 0, 0, 0]
 }
 
 function test() {
-  requestTestBuzz(props.id)
+  void runNodeAction('neosensory-buzz', 'test', props.id)
 }
 
-onMounted(() => {
-  if (runtimeStore.isRunning) start()
-})
-onUnmounted(stop)
-watch(
-  () => runtimeStore.isRunning,
-  (r) => {
-    if (r) start()
-    else stop()
-  }
-)
+useRunningFrames(readMotors, { stopped: () => { bars.value = [0, 0, 0, 0] } })
 </script>
 
 <template>
@@ -67,8 +42,8 @@ watch(
     :class="{ selected: props.selected }"
   >
     <NodePorts
-      :inputs="inputs"
-      :outputs="outputs"
+      :node-id="props.id"
+      node-type="neosensory-buzz"
       :selected="props.selected"
     />
 
@@ -78,7 +53,10 @@ watch(
           :size="14"
           class="head-icon"
         />
-        <span class="node-title">BUZZ</span>
+        <NodeTitle
+          :node-id="props.id"
+          :label="nodeTitle(props.data, 'neosensory-buzz')"
+        />
         <span
           class="node-status"
           :data-status="status"
@@ -158,6 +136,7 @@ watch(
 }
 
 .node-header {
+  --node-title-size: var(--font-size-xs);
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -168,13 +147,7 @@ watch(
 }
 .head-icon {
   color: var(--color-protocol-ble);
-}
-.node-title {
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-bold);
-  letter-spacing: var(--letter-spacing-wider);
-}
-.node-status {
+}.node-status {
   margin-left: auto;
   font-size: var(--font-size-xs);
   color: var(--color-neutral-300); /* idle status on dark node header (neutral-400 was ~4.1:1) */

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import * as THREE from 'three'
-import { LM, leanCorrection, solvePose, toAvatarSpace, type Landmark } from './solve'
+import { LM, leanCorrection, solvePose, toAvatarSpace, type Landmark } from '@latch/engine-ts/nodes/characters/avatar-pose/solve'
 import { landmarks, pose } from '../../../../../tests/helpers/poseLandmarks'
 import { makeSkeletonAvatar } from '../../../../../tests/helpers/avatarSkeleton'
 import { unregisterAvatar } from '@/services/visual/avatars'

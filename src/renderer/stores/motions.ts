@@ -224,8 +224,8 @@ export const useMotionsStore = defineStore('motions', {
       // While the flow runs, the engine's frame drives this (beginFrame below), hidden page included;
       // stopped, the page's own frames do (recording a control while nothing plays).
       const loop = () => {
-        if (useRuntimeStore().isStopped) this.frame()
         raf = requestAnimationFrame(loop)
+        if (useRuntimeStore().isStopped) this.frame()
       }
       raf = requestAnimationFrame(loop)
       // On Stop the controls go back to their saved values; loops start again from the top on Play.

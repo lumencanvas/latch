@@ -2,6 +2,121 @@
 
 ## Unreleased
 
+- **Flows run on a Rust core**, in the browser too, and all 411 nodes are on it. Any node can run in TypeScript
+  instead (**Runs in** in Properties), and nodes you write in either language work beside them.
+- **Export App:** right-click a flow's tab in the desktop app to make it a program of its own, for a gallery
+  computer or a friend. There's no editor, and nothing else to install.
+- **Exported apps have LATCH's icon on Windows**, and in the taskbar on Linux.
+- **Play a flow natively** from the desktop app (the button beside Stop), or let kiosk mode do it. A Store's
+  values and what a character remembers are kept from one time to the next, exported apps included.
+- **All of LATCH's examples play natively**, with the OpenCV nodes, the avatars that come with LATCH, moving
+  models' shadows, and code that uses 3D objects or draws a scene's background. So do the avatars people make:
+  toon (MToon) materials with their outlines, swaying hair with its colliders, and eyes that look, in
+  VRM 1.0 files and the older 0.x ones.
+- **Your own nodes, in the browser too.** **Custom nodes…** in the sidebar takes a folder or a zip with a node
+  in JavaScript, TypeScript or Rust. You see its code and what it uses before any of it runs. In Chrome and Edge,
+  **Link a folder** reads a node you're writing again each time you save it, as the desktop app does.
+- **New nodes: Syphon / Spout Out and Syphon / Spout In**, in the desktop app. Share a texture with Resolume, MadMapper,
+  OBS, TouchDesigner and other apps on the same computer, or bring one of theirs into a flow: Syphon on a Mac, Spout on
+  Windows. They work in flows played natively and in exported apps too.
+- **Text to Speech speaks with Zonos3 mini**, a third voice beside the system's and Kokoro: 27 voices, 44 languages
+  and six moods, starting to speak in a fraction of a second. It runs on your graphics card and needs WebGPU in a
+  browser. The first time, it downloads its model (0.9 GB; 1.2 GB natively).
+- **New node: Clone Voice.** Give it a recording of someone speaking, up to a minute, and Zonos3 mini speaks in their
+  voice. It does nothing until you turn on **They Agreed to This**. The voice stays on your computer among the flow's
+  stored values: it isn't in the flow's file when you share it, and it goes when you delete the flow.
+- **Text to Speech's Kokoro voices play natively**, and in apps you export. Press **Allow Kokoro…** once more to
+  agree to it there: like the browser, the native player fetches the voice and its GPL part the first time.
+- **MediaPipe's usage reports to Google are off.** It finds hands, faces and poses, and reported how it was used once
+  a minute (never what it saw). LATCH's copy no longer does. The app's font comes with LATCH too, instead of from
+  Google each visit, so it looks right offline.
+- **Models packed with meshopt open** (glTF and GLB, as gltfpack and glTF Transform make them), in the app and
+  natively. 3D Model used to say it had no decoder.
+- **Models packed with Draco open too**, in the app and natively. It was the other way files are made small, and 3D
+  Model, Avatar and Motion refused them. The browser fetches the decoder the first time it needs it.
+- **One model that can't be drawn no longer stops the whole flow's engine.** Render 3D shows the error, and everything
+  else carries on where it was. (Its error used to end the Rust core, and the flow started over in TypeScript.)
+- **Models that draw one mesh many times play natively** (glTF's GPU instancing: forests, crowds, bricks), with each
+  copy's place, turn, size and colour. The native player used to refuse the file.
+- **Models with glass, lacquer, velvet and lights play natively.** The native player used to refuse a whole glTF
+  for one of these materials, or for a light in the file. The textures that
+  shape these effects are drawn too, and glass that splits its colours.
+- **OBJ, FBX and USD models play natively**, with their textures, skeletons, morph targets and animations.
+- **Characters from Mixamo, Blender and the like play natively**, as GLB, glTF or FBX files, not only VRMs.
+- **Motion plays every kind of motion file natively**: VMD, VRMA, FBX and GLB as well as BVH, and an avatar's own
+  clips.
+- **Avatar lists the expressions of a GLB or FBX character.** The `expressions` output was empty, so Speech
+  Actions had no moods to offer.
+- **Render 3D's Depth output works.** Turning on Include Depth blanked both of its outputs. Depth is a picture now, white
+  at the camera and black at the new **Depth Range**, that any node can take.
+- **See-through things look the same natively as in the app**: glass, glows, particles, points, splats and smooth edges.
+  They came out brighter in the native player where they overlapped.
+- **The native player doesn't stop for a new material.** The first time an avatar or a glass model appeared, everything
+  froze for up to a second. It's prepared in the background now, and kept for the next run.
+- **Location works natively on Windows and Linux**, as it did on a Mac. Windows has a switch for it in Settings. On Linux
+  your desktop asks you; for a computer without one, see `latch` in `/etc/geoclue/geoclue.conf`.
+- **Text to Speech speaks natively on Windows and Linux**, as it did on a Mac, with the system's own voices. Linux needs
+  Speech Dispatcher and a voice for it, which most desktops have for their screen reader (`speech-dispatcher` and
+  `speech-dispatcher-espeak-ng`).
+- **Opening a model, a character or a motion file hardly stops the native player's picture.** Its pictures are decoded,
+  its file read and a glTF's parts built in the background. A big model used to stop the show for 0.3 s.
+- **Big flows play faster in the editor.** Zoomed out, the dashes that move along the wires took up to half the frame
+  rate though each was too small to see. They hold still there now, and for anyone whose system asks for less motion.
+- **Text Overlay, Tracking Overlay and Blob Tracker cost next to nothing over a shader or an effect.** Each used to read
+  the whole picture back from the graphics card, 6 ms or more a frame. So did sending such a picture with CLASP Video Send.
+- **LATCH opens sooner, and downloads less.** The editor waits for a fifth less (0.97 MB), with the 3D library following
+  behind it, and the Rust core after that is a fifth smaller (2.8 MB). The Bellows voices' pronouncing dictionary comes
+  the first time one speaks, and the AI models' worker starts with the first model you use, not on every visit.
+- **Turning off the AI model cache works for text generation too.** Its models were kept in the browser either way.
+- **A flow that draws on a canvas and has an output plays faster**: Cookie Clash went from 43 frames a second to 60.
+- **Hands, faces, poses, gestures and objects are found beside the picture**, not in its way. Each look used to stop
+  the browser's drawing for 10 to 20 ms, every frame. Now what's found comes a frame or two after the camera. The Audio
+  Classifier listens there too.
+- **Code that builds a 3D scene plays faster in the browser**: comparing the scene with the last frame's takes about a
+  third as long.
+- **Files over 10 MB open from a web address natively.** The native player gave up on a model, a character or an answer
+  bigger than that with "Failed to fetch".
+- **Shader's own vertex code plays natively.** A flow with any used to show an error in the native player instead of a
+  picture.
+- **Splats shine natively as they do in the app.** A scan's colours that change as you move around it are drawn.
+- **Ambient Occlusion is drawn natively**, and Depth too.
+- **Depth of Field focuses where you set it through an orthographic camera.** It took the distance for a perspective one's.
+- **Audio Input hears the microphone you pick.** Source did nothing: every node had the system's own. Two nodes can
+  hear two microphones now, and each is let go of when nothing hears it. It used to stay open after Stop, with the
+  browser saying so.
+- **Two Webcam nodes can show two cameras**, and picking another Device while the flow plays changes the picture. They
+  all had whichever camera opened first, until Stop.
+- **Device pickers name your cameras and microphones as soon as you allow one**, without a reload, and say so when the one
+  you picked isn't there.
+- **Audio Input's Beat fires.** The output was there, and nothing was ever sent to it.
+- **Webcams work in the native player on Linux and Windows**, not only on a Mac. A camera or microphone is found by its
+  name on another computer, and the flow plays on while the system asks whether it may use one.
+- **A point cloud's own colours are drawn natively**, so a scan opened as a model looks as it does in the editor.
+- **Bump maps, light maps and toon gradient maps are drawn natively**, and see-through surfaces with two sides are lit on both.
+- **LATCH fits a phone better.** The starter flows scroll, where their heading and last button were out of reach. The
+  status bar keeps to one line, and the AI models' switches and pickers have their full size. The agent button in the
+  header can be seen again at any width.
+- **LATCH has a docs site**, at latch.design/docs.
+- **An HTTP connection has its own headers**, so an API key is typed once. It's sent only to that API's own
+  address, and is hidden once saved, as is one in a request template.
+- **The desktop app encrypts your connections' passwords and keys.** Those saved before are encrypted when it
+  next starts. An older LATCH can't read them after that.
+- **HTTP Request works on a connection that isn't set to connect when LATCH starts.** It did nothing, and
+  showed why for one frame. The first request goes out at once, and an error stays until the next one.
+  MQTT, WebSocket and AI Endpoint connections are connected by the node that uses them as well.
+- **Test tries a connection as you've typed it**, and says what's wrong. It used to test the saved one, and
+  said Connected for any HTTP address.
+- **The code editors don't lose what you've written.** Closing with changes asks first. Escape and Cancel threw
+  them away.
+- **A Shader's color, vec2 and vec3 controls work.**
+- **Graph plots every point it shows**, not only the first.
+- **The debug panel's console says what an error is.** It showed `{}`.
+- **The Workstation's tracks fill the node's width.**
+- **A renamed node shows its name** on every kind of node, and double-clicking a title renames it. Port names
+  no longer cover the code in Function and Audio Code.
+- **A character with Remember on brings back up to three notes** for a message, as it said. It stopped at two.
+- **Search finds what you typed.** It took the letters in any place: "lfo" found 137 nodes, "web socket" none.
+- **Keys no longer act behind a dialog**, where Backspace deleted the selected node. ⌘S saves.
 - **Pose Estimation follows several people.** Raise **Max People** (1 to 6) and the new **People**
   output lists everyone in view, each with a number that stays theirs while they move around;
   **Count** says how many there are. The other outputs follow one person, as before, and flows
@@ -9,18 +124,22 @@
 - **Four new example flows for a camera and a projector:** Merry Main Street (everyone becomes a
   gingerbread man on a snowy street that plays bells), Cookie Clash (a two-player game), Bubble
   Garden and Snow Angels.
+- **One bad frame no longer stops a show.** If a frame can't be drawn, the flow, its output windows and the pictures on its
+  nodes carry on with the next one. A single failure used to leave them standing still.
 - **Big flows run faster in the editor.** Picture previews are shrunk on the GPU instead of being
   read back at full size, and a node's display wakes for that node only. Merry Main Street, 85
   nodes, went from 8 to 17 frames a second while following two people.
-- **Text Overlay, Tracking Overlay and Blob Tracker cost next to nothing over a shader or an effect.**
-  Each used to read the whole picture back from the graphics card, 6 ms or more a frame. So did
-  sending such a picture with CLASP Video Send.
-- **Big flows run faster zoomed out.** The dashes that move along the wires took up to half the frame rate though each was
-  too small to see. They hold still there now, and for anyone whose system asks for less motion.
-- **MediaPipe's usage reports to Google are off.** It finds hands, faces and poses, and reported how it was used once
-  a minute (never what it saw). LATCH's copy no longer does. The app's font comes with LATCH too, instead of from
-  Google each visit, so it looks right offline.
-- **The desktop app is about 70 MB smaller.** It carried a copy of ONNX Runtime that nothing used.
+- **The desktop app comes with what it used to download:** ONNX Runtime, MediaPipe and its models,
+  FFmpeg and the Emulator's cores, so those nodes work with no network from the first launch.
+- **Play the Control Panel from a phone.** **Phone** on the panel's bar shows a code to scan; say yes to
+  the phone and it has your sliders, pads and keys in its browser, from anywhere, with nothing to
+  install. It never sees the rest of the flow, and what it sends is encrypted.
+- **Numbers move under a finger.** On the Control Panel and in Properties, drag a number sideways to
+  change it, as a mouse already could; tap it to type.
+- **Map the whole Control Panel in one go.** Press **Map**, press a control, move a knob on your MIDI
+  controller or press a key, and go on to the next.
+- **A tile says what plays it.** A mapped tile shows its MIDI control or key beside its name; press that
+  to change it.
 - **Tiles can be renamed with the mouse in Edit Layout.** The name's field was under the tile's cover, so
   only the Tab key reached it.
 - **A Knob with its own Min and Max works on the Control Panel.** Turning it there set a value far
@@ -30,9 +149,6 @@
 - **Switching tabs no longer loses wires.** It happened between flows whose wires had the same ids,
   as in files written by a language model (`e1`, `e2`): going back to a flow found its wires gone,
   and the change was saved.
-- **HTTP Request works on a connection that isn't set to connect by itself.** It did nothing, and showed
-  why for one frame. The first request goes out at once, and an error stays until the next one. MQTT,
-  WebSocket and AI Endpoint connections are connected by the node that uses them as well.
 - **A flow file whose wires have no ids opens.** One written by hand or by a language model can leave them
   out or repeat them, and the canvas froze on the flow that was open before.
 

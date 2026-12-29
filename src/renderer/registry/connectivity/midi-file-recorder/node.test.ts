@@ -1,11 +1,17 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
 import { parseMidi } from 'bellowsjs'
-import spec, { midiRecorderState } from './node'
+import spec, { midiRecorderState } from '@latch/engine-ts/nodes/connectivity/midi-file-recorder'
 import { TRIGGER } from '@/engine/trigger'
 import { __setMidiAccessForTest } from '@/services/midi/midi'
 import { setSaveFile } from '@/services/capture/recorder'
+import { pendingPresses, press } from '@/engine/nodePresses'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
 import { FakeAccess, FakePort, settle } from '../../../../../tests/helpers/fakeMidi'
+
+// Its fetch, Web MIDI and library are mocks of its own, not the scripted network: the stories in
+// node.vectors.ts are what the native replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
 
 vi.mock('@/services/assets', () => ({ assetStorageManager: { uploadAsset: vi.fn(async (f: File) => ({ id: 'a1', name: f.name })) } }))
 import { assetStorageManager } from '@/services/assets'
@@ -20,6 +26,7 @@ const frame = async (controls: Record<string, unknown> = {}, inputs: Record<stri
 const events = async (blob: Blob) => parseMidi(await blob.arrayBuffer()).tracks[0].filter((e) => e.type !== 'tempo' && e.type !== 'trackName').map((e) => [e.tick, e.type, 'data' in e && 'note' in e.data ? e.data.note : ''])
 
 beforeEach(() => {
+  setActivePinia(createPinia()) // the buttons ask whether the flow plays
   resetNodeState()
   clock = 1000
   vi.spyOn(performance, 'now').mockImplementation(() => clock)
@@ -56,30 +63,46 @@ describe('midi-file-recorder', () => {
 
   it('records wired notes through Gate, and can add the take to the assets instead', async () => {
     const c = { source: 'wired', autoDownload: false, toAssets: true }
-    await spec.actions!.record('rec', {})
+    press('rec', 'record')
     await frame(c, { note: 67, gate: true, velocity: 0.5 })
     clock += 250
     await frame(c, { note: 69, gate: true, velocity: 0.5 }) // a new note while held: the old one ends
     clock += 250
     await frame(c, { note: 69, gate: false })
-    const message = await spec.actions!.stop('rec', c)
-    expect(message).toBe('take.mid: added to assets')
+    press('rec', 'stop')
+    await frame(c)
+    await settle(); await settle()
+    expect((await frame(c)).get('status')).toBe('take.mid: added to assets')
     expect(saved).toEqual([]) // no auto-download
     const file = vi.mocked(assetStorageManager.uploadAsset).mock.calls[0][0]
     expect([file.name, file.type]).toEqual(['take.mid', 'audio/midi'])
     expect(await events(file)).toEqual([[0, 'noteOn', 67], [240, 'noteOff', 67], [240, 'noteOn', 69], [480, 'noteOff', 69], [480, 'endOfTrack', '']])
-    expect(await spec.actions!.save('rec')).toBe('Saved take.mid')
+    press('rec', 'save')
+    expect((await frame(c)).get('status')).toBe('take.mid: saved')
+    expect(saved.map((s) => s.name)).toEqual(['take.mid'])
   })
 
   it('saves a take in progress when the flow stops; an empty take makes no file', async () => {
-    await spec.actions!.record('rec', {})
+    press('rec', 'save')
+    expect((await frame({ source: 'wired' })).get('status')).toBe('nothing recorded yet')
+    press('rec', 'record')
     await frame({ source: 'wired' })
-    expect(await spec.actions!.stop('rec', {})).toBe('nothing played: no file made')
-    await spec.actions!.record('rec', {})
+    press('rec', 'stop')
+    expect((await frame({ source: 'wired' })).get('status')).toBe('nothing played: no file made')
+    press('rec', 'record')
     await frame({ source: 'wired' }, { note: 60, gate: true })
     resetNodeState()
     await settle(); await settle()
     expect(saved.map((s) => s.name)).toEqual(['take.mid'])
     expect(midiRecorderState.get('rec')).toBeUndefined()
+  })
+
+  it('stopped, Record waits for Play, Stop takes that back, and Save has nothing', async () => {
+    const button = (id: string) => spec.actions![id]('rec', {})
+    await button('record')
+    expect(pendingPresses('rec')).toEqual(['record'])
+    expect(await button('stop')).toBe('Not recording')
+    expect(await button('save')).toMatch(/^Nothing to save/)
+    expect(pendingPresses('rec')).toEqual([])
   })
 })

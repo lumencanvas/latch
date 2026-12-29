@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest'
 import type { NodeDefinition, ControlDefinition } from '@/stores/nodes'
-import cvThresholdSpec from '@/registry/opencv/cv-threshold/node'
-import claspVideoReceiveSpec from '@/registry/clasp/clasp-video-receive/node'
-import httpRequestSpec from '@/registry/connectivity/http-request/node'
+import cvThresholdSpec from '@latch/engine-ts/nodes/opencv/cv-threshold'
+import claspVideoReceiveSpec from '@latch/engine-ts/nodes/clasp/clasp-video-receive'
+import httpRequestSpec from '@latch/engine-ts/nodes/connectivity/http-request'
 const httpRequestNode = httpRequestSpec.definition
 
 // cv-threshold + clasp-video-receive are co-located; read the def off the node.ts default spec.

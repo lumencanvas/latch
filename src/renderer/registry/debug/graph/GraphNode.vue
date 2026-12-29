@@ -1,11 +1,14 @@
 <script setup lang="ts">
-import { computed, ref, onMounted, onUnmounted, watch } from 'vue'
-import { Handle, Position } from '@vue-flow/core'
+import { computed, ref, onMounted } from 'vue'
 import type { NodeProps } from '@vue-flow/core'
 import { LineChart, Plus, Minus } from '@lucide/vue'
-import { categoryMeta, dataTypeMeta } from '@/stores/nodes'
+import { categoryMeta } from '@/stores/nodes'
+import { useRunningFrames } from '@/composables/useRunningFrames'
 import { useRuntimeStore } from '@/stores/runtime'
 import { useFlowsStore } from '@/stores/flows'
+import { nodeTitle } from '@/components/nodes/nodeFace'
+import NodeTitle from '@/components/nodes/NodeTitle.vue'
+import NodePorts from '@/components/nodes/NodePorts.vue'
 
 const props = defineProps<NodeProps>()
 const runtimeStore = useRuntimeStore()
@@ -19,8 +22,12 @@ const categoryColor = computed(() => {
 const canvas = ref<HTMLCanvasElement | null>(null)
 const ctx = ref<CanvasRenderingContext2D | null>(null)
 
-// Number of point inputs (dynamic)
-const pointCount = computed(() => (props.data?.pointCount as number) ?? 3)
+/** An X and a Y for each point there is. The engine plots as many. */
+const pointCount = computed(() => (props.data?.pointCount as number) ?? 1)
+const points = computed(() => Array.from({ length: pointCount.value }, (_, i) => [
+  { id: `x${i}`, type: 'number', label: `X${i + 1}` },
+  { id: `y${i}`, type: 'number', label: `Y${i + 1}` },
+]).flat())
 
 // Display options
 const displayMode = computed(() => (props.data?.displayMode as string) ?? 'line')
@@ -30,9 +37,6 @@ const autoScale = computed(() => (props.data?.autoScale as boolean) ?? true)
 // Point history for each input (for trail effect)
 const pointHistories = ref<Map<number, { x: number; y: number }[]>>(new Map())
 const maxHistory = 50
-
-// Animation frame
-let animationFrame: number | null = null
 
 function updateControl(key: string, value: unknown) {
   flowsStore.updateNodeData(props.id, { [key]: value })
@@ -46,9 +50,10 @@ function addPoint() {
 
 function removePoint() {
   if (pointCount.value > 1) {
-    updateControl('pointCount', pointCount.value - 1)
-    // Clean up history for removed point
-    pointHistories.value.delete(pointCount.value - 1)
+    const last = pointCount.value - 1
+    updateControl('pointCount', last)
+    // Its trail goes with it, or the axes still make room for it.
+    pointHistories.value.delete(last)
   }
 }
 
@@ -221,57 +226,22 @@ function updateDisplay() {
   c.font = '9px monospace'
   c.fillText(`X: ${minX.toFixed(1)}..${maxX.toFixed(1)}`, 4, 10)
   c.fillText(`Y: ${minY.toFixed(1)}..${maxY.toFixed(1)}`, 4, 22)
-
-  animationFrame = requestAnimationFrame(updateDisplay)
 }
 
-function startLoop() {
-  if (animationFrame === null) {
-    updateDisplay()
-  }
+/** What shows until the flow first plays. */
+function drawIdle() {
+  if (!canvas.value || !ctx.value) return
+  ctx.value.fillStyle = '#0f0f0f'
+  ctx.value.fillRect(0, 0, canvas.value.width, canvas.value.height)
+  ctx.value.fillStyle = '#333'
+  ctx.value.font = '10px monospace'
+  ctx.value.fillText('NO DATA', 70, 60)
 }
-
-function stopLoop() {
-  if (animationFrame !== null) {
-    cancelAnimationFrame(animationFrame)
-    animationFrame = null
-  }
-}
-
-// Watch for running state
-watch(() => runtimeStore.isRunning, (running) => {
-  if (running) {
-    startLoop()
-  } else {
-    stopLoop()
-  }
-}, { immediate: true })
 
 onMounted(() => {
-  if (canvas.value) {
-    ctx.value = canvas.value.getContext('2d')
-    if (runtimeStore.isRunning) {
-      startLoop()
-    } else {
-      // Draw empty state
-      if (ctx.value) {
-        ctx.value.fillStyle = '#0f0f0f'
-        ctx.value.fillRect(0, 0, canvas.value.width, canvas.value.height)
-        ctx.value.fillStyle = '#333'
-        ctx.value.font = '10px monospace'
-        ctx.value.fillText('NO DATA', 70, 60)
-      }
-    }
-  }
+  ctx.value = canvas.value?.getContext('2d') ?? null
 })
-
-onUnmounted(() => {
-  stopLoop()
-})
-
-function getTypeColor(type: string): string {
-  return dataTypeMeta[type as keyof typeof dataTypeMeta]?.color ?? 'var(--color-neutral-400)'
-}
+useRunningFrames(updateDisplay, { idle: drawIdle })
 </script>
 
 <template>
@@ -279,34 +249,13 @@ function getTypeColor(type: string): string {
     class="graph-node"
     :class="{ selected: props.selected }"
   >
-    <!-- Input Handles Column -->
-    <div class="handles-column handles-left">
-      <template
-        v-for="i in pointCount"
-        :key="`point-${i}`"
-      >
-        <div class="handle-slot">
-          <Handle
-            :id="`x${i - 1}`"
-            type="target"
-            :position="Position.Left"
-            :style="{ background: getTypeColor('number') }"
-            class="port-handle"
-          />
-          <span class="port-label">X{{ i }}</span>
-        </div>
-        <div class="handle-slot">
-          <Handle
-            :id="`y${i - 1}`"
-            type="target"
-            :position="Position.Left"
-            :style="{ background: getTypeColor('number') }"
-            class="port-handle"
-          />
-          <span class="port-label">Y{{ i }}</span>
-        </div>
-      </template>
-    </div>
+    <NodePorts
+      :node-id="props.id"
+      :inputs="points"
+      :outputs="[]"
+      :selected="props.selected"
+      :header-offset="16"
+    />
 
     <!-- Node Content -->
     <div class="node-content">
@@ -320,7 +269,10 @@ function getTypeColor(type: string): string {
           class="node-icon"
           :style="{ color: categoryColor }"
         />
-        <span class="node-title">Graph</span>
+        <NodeTitle
+          :node-id="props.id"
+          :label="nodeTitle(props.data, 'graph')"
+        />
         <div class="point-controls">
           <button
             class="point-btn"
@@ -400,6 +352,8 @@ function getTypeColor(type: string): string {
 
 <style scoped>
 .graph-node {
+  --port-border: var(--color-neutral-900);
+  --port-spacing: 16px;
   position: relative;
   min-width: 220px;
   font-family: var(--font-mono);
@@ -425,6 +379,7 @@ function getTypeColor(type: string): string {
 
 /* Header */
 .node-header {
+  color: var(--color-neutral-200);
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -438,15 +393,6 @@ function getTypeColor(type: string): string {
 .node-icon {
   flex-shrink: 0;
   opacity: 0.8;
-}
-
-.node-title {
-  flex: 1;
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-semibold);
-  text-transform: uppercase;
-  letter-spacing: var(--letter-spacing-wide);
-  color: var(--color-neutral-200);
 }
 
 .point-controls {
@@ -552,57 +498,5 @@ function getTypeColor(type: string): string {
   width: 12px;
   height: 12px;
   cursor: pointer;
-}
-
-/* Handle columns - positioned at node edges */
-.handles-column {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-start;
-  gap: 2px;
-  z-index: 10;
-  padding-top: 16px;
-}
-
-.handles-left {
-  left: 0;
-}
-
-.handle-slot {
-  position: relative;
-  height: 16px;
-  display: flex;
-  align-items: center;
-}
-
-.port-label {
-  position: absolute;
-  left: 14px;
-  font-size: 8px;
-  font-weight: var(--font-weight-medium);
-  color: var(--color-neutral-500);
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-
-:deep(.port-handle) {
-  width: 8px !important;
-  height: 8px !important;
-  border: 2px solid var(--color-neutral-900) !important;
-  border-radius: 50% !important;
-  position: absolute !important;
-}
-
-:deep(.port-handle:hover) {
-  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.1);
-}
-
-:deep(.vue-flow__handle-left) {
-  left: -4px !important;
-  top: 50% !important;
-  transform: translateY(-50%) !important;
 }
 </style>

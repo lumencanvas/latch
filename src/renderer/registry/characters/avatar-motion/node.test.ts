@@ -1,14 +1,18 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import * as THREE from 'three'
-import spec, { __clearMotionCacheForTest } from './node'
-import { findMotion, frameAt, pickMotion, step } from './sample'
+import spec, { __clearMotionCacheForTest } from '@latch/engine-ts/nodes/characters/avatar-motion'
+import { findMotion, frameAt, pickMotion, step } from '@latch/engine-ts/nodes/characters/avatar-motion/sample'
 import { loadMotions } from './motions'
-import clipPlayer from '../../3d/clip-player/node'
+import clipPlayer from '@latch/engine-ts/nodes/3d/clip-player'
 import { buildWaveBvh } from '../../../../../scripts/motion-bvh.mjs'
 import { buildBoxy } from '../../../../../scripts/avatar-glb.mjs'
 import { registerAvatar, unregisterAvatar, type AvatarHandle } from '@/services/visual/avatars'
 import { makeSkeletonAvatar } from '../../../../../tests/helpers/avatarSkeleton'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
+
+// Its Clip Player runs are on avatars (registered here), which no native node makes yet; the
+// grid and 3D Model's stories are what the native replay checks Clip Player on.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
 
 /** The real @hackbuild/retarget on the wave LATCH ships and on Boxy's Mixamo-style rig with clips. */
 const FILES: Record<string, Uint8Array> = {

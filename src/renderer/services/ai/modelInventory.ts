@@ -1,4 +1,5 @@
 import type { Env } from '@hackbuild/ai-env'
+import type { FitResult } from '@hackbuild/models'
 import { nodeSpecs } from '@/registry/nodeRegistry'
 import { AI_MODELS, aiInference } from './AIInference'
 import { fitFor, licenceBadge, modelRecord } from './modelRecords'
@@ -159,6 +160,10 @@ export interface ModelFacts {
   fitWarning: string
 }
 
+/** Why a model fits or doesn't. ai-env writes it all in small letters. */
+export const fitReason = (fit: FitResult): string =>
+  fit.reason.replace(/\b(mb|gb)\b/g, (unit) => unit.toUpperCase()).replace(/\bwebgpu\b/g, 'WebGPU').replace(/\bwasm\b/g, 'WASM')
+
 /** Facts for a task's model ('' = the task's current default). Shared by the manager and the prompt. */
 export function modelFacts(task: string, modelId: string, env: Env | null): ModelFacts {
   const def = AI_MODELS.find((m) => m.task === task)
@@ -173,12 +178,6 @@ export function modelFacts(task: string, modelId: string, env: Env | null): Mode
     size: alt?.size ?? (id === def?.defaultModel ? def?.defaultSize : '') ?? '',
     licence: rec?.licence && rec.licence !== 'unknown' ? rec.licence : '',
     badge: licenceBadge(rec?.licence),
-    fitWarning: fit && (!fit.ok || fit.fit === 'fits on cpu, slow') ? `${fit.fit}: ${fit.reason}` : '',
+    fitWarning: fit && (!fit.ok || fit.fit === 'fits on cpu, slow') ? `${fit.fit}: ${fitReason(fit)}` : '',
   }
-}
-
-export function formatBytes(bytes: number): string {
-  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`
-  if (bytes < 1024 ** 3) return `${Math.round(bytes / 1024 / 1024)} MB`
-  return `${(bytes / 1024 ** 3).toFixed(1)} GB`
 }

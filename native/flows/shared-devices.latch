@@ -1,0 +1,227 @@
+{
+  "format": "latch-flow",
+  "formatVersion": 2,
+  "flow": {
+    "id": "shared-devices",
+    "name": "Shared devices",
+    "description": "Cameras and microphones that nodes share, swap and let go of while the flow plays, and nodes after them.",
+    "nodes": [
+      {
+        "id": "camA",
+        "type": "webcam",
+        "controls": {
+          "device": "desk"
+        }
+      },
+      {
+        "id": "camB",
+        "type": "webcam",
+        "controls": {
+          "device": "usb"
+        }
+      },
+      {
+        "id": "camC",
+        "type": "webcam",
+        "controls": {
+          "device": "desk"
+        }
+      },
+      {
+        "id": "mix",
+        "type": "blend",
+        "controls": {}
+      },
+      {
+        "id": "out",
+        "type": "main-output",
+        "controls": {}
+      },
+      {
+        "id": "micA",
+        "type": "audio-input",
+        "controls": {
+          "source": "desk"
+        }
+      },
+      {
+        "id": "micB",
+        "type": "audio-input",
+        "controls": {
+          "source": "usb"
+        }
+      },
+      {
+        "id": "micC",
+        "type": "audio-input",
+        "controls": {
+          "source": "desk"
+        }
+      },
+      {
+        "id": "vol",
+        "type": "gain",
+        "controls": {}
+      },
+      {
+        "id": "meter",
+        "type": "audio-analyzer",
+        "controls": {},
+        "version": 2
+      },
+      {
+        "id": "beats",
+        "type": "counter",
+        "controls": {
+          "max": 1000
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e1",
+        "from": "camA:texture",
+        "to": "mix:a"
+      },
+      {
+        "id": "e2",
+        "from": "camB:texture",
+        "to": "mix:b"
+      },
+      {
+        "id": "e3",
+        "from": "mix:texture",
+        "to": "out:texture"
+      },
+      {
+        "id": "e4",
+        "from": "micA:audio",
+        "to": "vol:audio"
+      },
+      {
+        "id": "e5",
+        "from": "vol:audio",
+        "to": "meter:audio"
+      },
+      {
+        "id": "e6",
+        "from": "micB:beat",
+        "to": "beats:increment"
+      }
+    ]
+  },
+  "testScript": [
+    {
+      "frame": 20,
+      "set": [
+        "camA",
+        "device",
+        "usb"
+      ]
+    },
+    {
+      "frame": 20,
+      "set": [
+        "micA",
+        "source",
+        "usb"
+      ]
+    },
+    {
+      "frame": 30,
+      "set": [
+        "camC",
+        "enabled",
+        false
+      ]
+    },
+    {
+      "frame": 30,
+      "set": [
+        "micC",
+        "source",
+        "default"
+      ]
+    },
+    {
+      "frame": 40,
+      "set": [
+        "camA",
+        "device",
+        "desk"
+      ]
+    },
+    {
+      "frame": 40,
+      "set": [
+        "micA",
+        "source",
+        "desk"
+      ]
+    },
+    {
+      "frame": 50,
+      "set": [
+        "camC",
+        "enabled",
+        true
+      ]
+    },
+    {
+      "frame": 60,
+      "set": [
+        "camB",
+        "device",
+        "default"
+      ]
+    }
+  ],
+  "layout": {
+    "nodes": {
+      "camA": {
+        "x": 0,
+        "y": 0
+      },
+      "camB": {
+        "x": 300,
+        "y": 0
+      },
+      "camC": {
+        "x": 600,
+        "y": 0
+      },
+      "mix": {
+        "x": 900,
+        "y": 0
+      },
+      "out": {
+        "x": 0,
+        "y": 220
+      },
+      "micA": {
+        "x": 300,
+        "y": 220
+      },
+      "micB": {
+        "x": 600,
+        "y": 220
+      },
+      "micC": {
+        "x": 900,
+        "y": 220
+      },
+      "vol": {
+        "x": 0,
+        "y": 440
+      },
+      "meter": {
+        "x": 300,
+        "y": 440
+      },
+      "beats": {
+        "x": 600,
+        "y": 440
+      }
+    }
+  }
+}

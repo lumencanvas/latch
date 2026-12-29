@@ -1,8 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
-import { easingExecutor, EASINGS } from '@/engine/executors/easing'
-import easingSpec from '@/registry/math/easing/node'
-const easingNode = easingSpec.definition
+import easingNode from '@latch/engine-ts/nodes/math/easing'
+import { EASINGS } from '@/utils/easings'
 
 function createContext(
   inputs: Record<string, unknown> = {},
@@ -21,9 +20,9 @@ function createContext(
 }
 
 const ease = (t: number, curve: string, clampInput = true) =>
-  (easingExecutor(createContext({ t }, { curve, clampInput })) as Map<string, unknown>).get('value') as number
+  (easingNode.executor(createContext({ t }, { curve, clampInput })) as Map<string, unknown>).get('value') as number
 
-describe('easingExecutor', () => {
+describe('easingNode.executor', () => {
   it('every curve anchors at f(0)=0 and f(1)=1', () => {
     for (const curve of Object.keys(EASINGS)) {
       expect(ease(0, curve), `${curve} f(0)`).toBeCloseTo(0, 5)
@@ -85,7 +84,7 @@ describe('easingExecutor', () => {
   })
 
   it('every curve option in the definition exists in EASINGS', () => {
-    const curve = easingNode.controls.find(c => c.id === 'curve')
+    const curve = easingNode.definition.controls.find(c => c.id === 'curve')
     const options = (curve?.props as { options?: string[] } | undefined)?.options ?? []
     expect(options.length).toBeGreaterThan(0)
     for (const opt of options) {

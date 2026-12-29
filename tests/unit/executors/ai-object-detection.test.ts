@@ -15,7 +15,7 @@ vi.mock('@/services/ai/AIInference', () => ({
   },
 }))
 
-import { objectDetectionExecutor } from '@/engine/executors/ai'
+import { objectDetectionExecutor } from '@latch/engine-ts/nodes/ai/object-detection'
 
 function ctx(nodeId: string, inputs: Record<string, unknown>): ExecutionContext {
   return {

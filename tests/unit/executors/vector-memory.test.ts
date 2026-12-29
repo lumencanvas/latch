@@ -1,9 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import {
-  vectorMemoryExecutor,
-  retrieveExecutor,
-  vectorMemoryStores,
-} from '@/engine/executors'
+import { vectorMemoryExecutor, retrieveExecutor, vectorMemoryStores } from '@latch/engine-ts/executors/rag'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
 
 // vector-memory state migrated to defineNodeState; drive cleanup through the store.

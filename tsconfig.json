@@ -3,7 +3,7 @@
     "target": "ES2022",
     "useDefineForClassFields": true,
     "module": "ESNext",
-    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "lib": ["ES2022", "DOM", "DOM.Iterable", "DOM.AsyncIterable"],
     "skipLibCheck": true,
     "moduleResolution": "bundler",
     "allowImportingTsExtensions": true,
@@ -18,6 +18,8 @@
     "types": ["web-bluetooth"],
     "paths": {
       "@/*": ["./src/renderer/*"],
+      "@latch/engine-ts": ["./packages/engine-ts/src/index.ts"],
+      "@latch/engine-ts/*": ["./packages/engine-ts/src/*"],
       "@engine/*": ["./src/engine/*"],
       "@nodes/*": ["./src/nodes/*"],
       "@platform/*": ["./src/platform/*"],
@@ -25,6 +27,5 @@
       "@utils/*": ["./src/utils/*"]
     }
   },
-  "include": ["src/**/*.ts", "src/**/*.tsx", "src/**/*.vue"],
-  "references": [{ "path": "./tsconfig.node.json" }]
+  "include": ["src/**/*.ts", "src/**/*.tsx", "src/**/*.vue", "packages/**/*.ts"]
 }

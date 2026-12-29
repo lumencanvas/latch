@@ -1,5 +1,8 @@
 # Syphon spike (2026-12-08)
 
+> Built another way on 2026-12-28: `native/crates/latch-host-share` speaks Syphon and Spout itself, in Rust, so neither
+> `node-syphon` nor `Syphon.framework` is needed. What's below is history.
+
 DEFERRED_WORK_2026-12 §8.6 asked for a small spike before committing to Syphon output
 (and later Spout) in the desktop app. This note covers what was read and measured, and what is
 still open. Nothing has been added to LATCH yet.

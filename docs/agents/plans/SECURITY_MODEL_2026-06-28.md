@@ -110,3 +110,9 @@ buildable mechanism: **broker-holds-secret + capability-manifest + per-tier appr
 4. Community approval prompt + per-(flow,type,capability) memory.
 5. Community CSP `connect-src` allowlist (web) / session filter (Electron).
 6. Install-time capability disclosure UX.
+
+**2026-12-27:** steps 1–4 and 6 are built. Adding a custom node in the browser app
+(`components/customNodes/ReviewNode.vue`) is the disclosure and the approval in one: it shows the code, what
+the node declares, and that its code isn't confined. Accepting it grants the connections it declares; the gate
+still refuses the rest. Step 5 is not: a JavaScript node can reach the network. A WebAssembly one can't,
+since its module imports nothing.

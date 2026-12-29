@@ -14,6 +14,8 @@ In **Settings → Kiosk**:
 - **Flow**: the flow to play. If it has a Main Output, that fills the screen; without one, the
   flow's Control Panel does, its controls usable but not its layout, Play/Stop or the editor.
 - **Display**: which screen it fills. The main display is the default.
+- **Play It Natively**: plays the flow in LATCH's native player instead of the editor's page. See
+  [below](#playing-it-natively).
 - **Start Kiosk Mode When LATCH Opens**: every launch goes straight into the flow.
 - **Open LATCH at Login** (macOS and Windows): with the setting above, a machine that is switched
   on comes up playing.
@@ -31,6 +33,20 @@ latch.exe --kiosk "Lobby wall"
 The flag takes a flow's name or id. Without one, it plays the flow chosen in Settings. If LATCH is
 already open, kiosk mode starts in that one.
 
+### Playing it natively
+
+The native player is LATCH's engine as a program of its own, with no browser under the flow. The
+editor stays loaded but hidden, and comes back when you leave kiosk mode. The way out, the watchdog
+and the remembered devices below work the same.
+
+- The flow needs a **Main Output**: the native player has no Control Panel to show.
+- Try the flow first with **Play natively**, the button beside Stop. Some nodes look for things only
+  the editor's page has; a node that can't run says why on its badge.
+- What it keeps between runs (a **Store**'s values, what a **Character Chat** remembers) is apart from what
+  the editor keeps, so a visitor count starts from nothing the first time. It outlives restarts, and
+  goes when you delete the flow.
+- Bluetooth devices aren't reopened, natively or in the page: they need a person to choose them.
+
 ## Leaving it
 
 Hold **Ctrl+Shift+Q** (**⌘⇧Q** on a Mac) for two seconds. While kiosk mode runs:
@@ -45,8 +61,8 @@ Hold **Ctrl+Shift+Q** (**⌘⇧Q** on a Mac) for two seconds. While kiosk mode r
 
 The flow is watched:
 
-- If the page crashes, or the engine makes no frame for ten seconds, LATCH reloads and plays the
-  flow again.
+- If the page or the native player crashes, or the engine makes no frame for ten seconds, LATCH
+  starts it and plays the flow again.
 - After five restarts in ten minutes it stops trying, and leaves kiosk mode so the problem can be
   seen. The reason is shown on screen and in Settings → Kiosk.
 

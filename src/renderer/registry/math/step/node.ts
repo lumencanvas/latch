@@ -1,6 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
 
 const definition: NodeDefinition = {
   id: 'step',
@@ -29,13 +28,4 @@ const definition: NodeDefinition = {
   },
 }
 
-const executor: NodeExecutorFn = (ctx: ExecutionContext) => {
-  const value = ctx.num('value', 0)
-  const edge = ctx.num('edge', 0.5)
-
-  const result = value < edge ? 0 : 1
-
-  return new Map([['result', result]])
-}
-
-export default defineNode({ definition, executor })
+export default defineNode({ definition })

@@ -1,6 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { euclideanExecutor } from '@/engine/executors/euclidean'
 
 const definition: NodeDefinition = {
   id: 'euclidean',
@@ -39,4 +38,4 @@ const definition: NodeDefinition = {
   },
 }
 
-export default defineNode({ definition, executor: euclideanExecutor })
+export default defineNode({ definition })

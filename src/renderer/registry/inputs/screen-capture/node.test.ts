@@ -12,10 +12,15 @@ vi.mock('tone', () => ({
   connect: vi.fn(),
 }))
 vi.mock('@/services/visual/ThreeShaderRenderer', () => ({ getThreeShaderRenderer: () => ({}) }))
-vi.mock('../../visual/shared', () => ({ resolveEffectSource: vi.fn(() => ({ tex: 'frame', w: 1920, h: 1080 })) }))
+vi.mock('@latch/engine-ts/shared/visual/shared', () => ({ resolveEffectSource: vi.fn(() => ({ tex: 'frame', w: 1920, h: 1080 })) }))
 
-import spec, { screenShareState } from './node'
+import { screenShareState } from '@/services/capture/screenShare'
+import spec from '@latch/engine-ts/nodes/inputs/screen-capture'
 import { runFrames, resetNodeState } from '../../../../../tests/helpers/testNode'
+
+// It mocks Tone, so its runs aren't the app's: the vector stories' (on tests/helpers/fakeAudio.ts)
+// are what the native replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
 
 function fakeTrack(kind: string, label = '') {
   const listeners: Record<string, () => void> = {}

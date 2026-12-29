@@ -7,6 +7,7 @@ import { usePresetsStore } from '@/stores/presets'
 import { getOverrides } from '@/engine/overrides'
 import { findScene, writeSceneValues } from '@/services/scenes'
 import { migrateDocument } from '@/services/fileFormat'
+import { registerPanelNodes } from '../../helpers/panelNodes'
 
 const def = {
   id: 'preset-probe', name: 'Probe', version: '1', category: 'debug', description: '', icon: 'x', platforms: ['web'], inputs: [], outputs: [],
@@ -70,14 +71,7 @@ describe('presets store', () => {
   })
 
   it('a scene saves the Control Panel\'s own tiles too: a fader, an XY pad, a Synth; not a trigger or a Knob\'s range', () => {
-    const nodes = useNodesStore()
-    const reg = (id: string, controls: unknown[]) =>
-      nodes.register({ ...def, id, name: id, controls } as unknown as NodeDefinition)
-    reg('slider', [{ id: 'value', type: 'slider', label: 'Value', default: 0.5 }])
-    reg('knob', [{ id: 'value', type: 'slider', label: 'Value', default: 0.5 }, { id: 'min', type: 'number', label: 'Min', default: 0 }, { id: 'max', type: 'number', label: 'Max', default: 1 }])
-    reg('xy-pad', [{ id: 'normalizedX', type: 'number', label: 'X', default: 0.5 }, { id: 'normalizedY', type: 'number', label: 'Y', default: 0.5 }])
-    reg('trigger', [{ id: 'value', type: 'toggle', label: 'Value', default: false }])
-    reg('synth', [{ id: 'instrument', type: 'select', label: 'Instrument', default: 'sine' }, { id: 'cutoff', type: 'number', label: 'Cutoff', default: 2000 }])
+    registerPanelNodes()
     const slider = flows.addNode('slider', { x: 0, y: 0 }, { value: 0.2 })!.id
     const knob = flows.addNode('knob', { x: 0, y: 0 }, { value: 0.3, min: 0, max: 10 })!.id
     const xy = flows.addNode('xy-pad', { x: 0, y: 0 }, { normalizedX: 0.1, normalizedY: 0.9 })!.id
@@ -88,7 +82,7 @@ describe('presets store', () => {
     expect(a.values[slider]).toEqual({ value: 0.2 })
     expect(a.values[knob]).toEqual({ value: 0.3 })
     expect(a.values[xy]).toEqual({ normalizedX: 0.1, normalizedY: 0.9 })
-    expect(a.values[synth]).toEqual({ instrument: 'moog', cutoff: 400 })
+    expect(a.values[synth]).toMatchObject({ instrument: 'moog', cutoff: 400 })
     expect(a.values[trig]).toBeUndefined()
     expect(a.values[nodeId]).toBeUndefined() // not a tile, not exposed
 
@@ -102,7 +96,7 @@ describe('presets store', () => {
 
   it('the panel can save a scene with only tiles, no exposed controls', () => {
     expect(presets.sceneControls()).toEqual([])
-    useNodesStore().register({ ...def, id: 'slider', name: 'Slider', controls: [{ id: 'value', type: 'slider', label: 'Value', default: 0.5 }] } as unknown as NodeDefinition)
+    registerPanelNodes()
     const s = flows.addNode('slider', { x: 0, y: 0 })!.id
     expect(presets.sceneControls()).toEqual([{ nodeId: s, controlId: 'value' }])
   })

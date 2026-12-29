@@ -12,16 +12,16 @@ import { useNodesStore, type NodeDefinition } from '@/stores/nodes'
 import { useUIStore } from '@/stores/ui'
 import { useRuntimeStore } from '@/stores/runtime'
 import { useControlPanelStore } from '@/stores/controlPanel'
+import { useBindingsStore } from '@/stores/bindings'
+import ControlBindMenu from '@/components/controls/ControlBindMenu.vue'
 
 const h = vi.hoisted(() => ({
-  push: vi.fn(),
   unsub: vi.fn(),
   detach: vi.fn(),
   subscribe: vi.fn(),
   attach: vi.fn(),
   draw: vi.fn(),
 }))
-vi.mock('vue-router', () => ({ useRouter: () => ({ push: h.push }) }))
 vi.mock('@/services/output/surface', () => ({
   drawOutputSurface: h.draw,
   peekOutputSurface: () => undefined,
@@ -30,6 +30,12 @@ vi.mock('@/services/output/surface', () => ({
 vi.mock('@/services/input/pointer', () => ({ attachPointerSurface: h.attach }))
 
 import ControlPanelView from '@/views/ControlPanelView.vue'
+// The panel loads these when first needed. Compiled here, so the waits below aren't for that.
+import '@/components/controls/NodeView.vue'
+import '@/components/controlPanel/MappedBadge.vue'
+import '@/components/controlPanel/MapLayer.vue'
+import { __setMidiAccessForTest } from '@/services/midi/midi'
+import { registerPanelNodes } from '../../helpers/panelNodes'
 
 vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
 
@@ -45,10 +51,7 @@ beforeEach(() => {
   setActivePinia(createPinia())
   useUIStore()
   useRuntimeStore()
-  const nodes = useNodesStore()
-  for (const [id, name] of [['slider', 'Slider'], ['trigger', 'Trigger'], ['xy-pad', 'XY Pad'], ['oscilloscope', 'Scope'], ['main-output', 'Main Output']]) {
-    nodes.register(def(id, name))
-  }
+  registerPanelNodes()
   flows = useFlowsStore()
   flows.createFlow('Panel')
   for (const f of Object.values(h)) f.mockReset()
@@ -66,6 +69,8 @@ const layoutOf = (key: string) => useControlPanelStore().tilesIn(flows.activeFlo
 const pointer = (type: string, init: PointerEventInit) => new PointerEvent(type, { bubbles: true, button: 0, ...init })
 const data = (id: string) => flows.activeFlow!.nodes.find((n) => n.id === id)!.data
 const button = (label: string) => w!.findAll('button').find((b) => b.text().trim() === label)!
+
+const mapMenu = () => document.querySelector('[role="menu"]')
 
 describe('editing the layout', () => {
   it('a tile dragged two cells right lands there, once, on release', async () => {
@@ -140,7 +145,6 @@ describe('editing the layout', () => {
 describe('the live output while playing', () => {
   it('is shown in a tile\'s corner only when the tile has one, never under an exposed control', async () => {
     const nodes = useNodesStore()
-    nodes.register({ ...def('lfo', 'LFO') })
     nodes.register({ ...def('noise', 'Noise'), controls: [{ id: 'seed', type: 'number', label: 'Seed', default: 0 }] } as unknown as NodeDefinition)
     const lfo = flows.addNode('lfo', { x: 0, y: 0 })!
     const trig = flows.addNode('trigger', { x: 0, y: 0 })!
@@ -379,8 +383,7 @@ describe('perform mode in the editor', () => {
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
     await flushPromises()
     expect(ui.performOutputId).toBeNull()
-    expect(ui.viewMode).toBe('editor')
-    expect(h.push).toHaveBeenCalledWith({ name: 'editor' })
+    expect(ui.editorAsks).toBe(1)
   })
 
   it('closing the panel any other way ends perform mode and lets go of the output', async () => {
@@ -559,13 +562,8 @@ describe('kiosk mode (a flow with no Main Output fills the screen with its panel
 })
 
 describe('the Synth tile', () => {
-  beforeEach(async () => {
-    const synth = (await import('@/registry/audio/synth/node')).default
-    useNodesStore().register(synth.definition)
-  })
-
   it('offers every sound the node has, and its knobs set the controls the node reads', async () => {
-    const { SYNTH_SOUNDS } = await import('@/registry/audio/synth/node')
+    const { SYNTH_SOUNDS } = await import('@/registry/audio/synth/sounds')
     const s = flows.addNode('synth', { x: 0, y: 0 }, { instrument: 'moog' })!
     await open()
     const options = w!.findAll('.synth-instrument option').map((o) => o.attributes('value'))
@@ -597,18 +595,6 @@ describe('the Synth tile', () => {
 
 describe('mapping the panel\'s own tiles to MIDI or a key', () => {
   it('a right-click on the fader, knob, trigger, an XY readout or a Synth knob opens the mapping menu', async () => {
-    const nodes = useNodesStore()
-    const withControls = (id: string, name: string, controls: unknown[]) =>
-      nodes.register({ ...def(id, name), controls } as unknown as NodeDefinition)
-    withControls('slider', 'Slider', [{ id: 'value', type: 'slider', label: 'Value', default: 0.5 }])
-    withControls('knob', 'Knob', [{ id: 'value', type: 'slider', label: 'Value', default: 0.5 }])
-    withControls('trigger', 'Trigger', [{ id: 'value', type: 'toggle', label: 'Value', default: false }])
-    withControls('xy-pad', 'XY Pad', [
-      { id: 'normalizedX', type: 'number', label: 'X', default: 0.5 },
-      { id: 'normalizedY', type: 'number', label: 'Y', default: 0.5 },
-    ])
-    const synth = (await import('@/registry/audio/synth/node')).default
-    nodes.register(synth.definition)
     const ids = {
       slider: flows.addNode('slider', { x: 0, y: 0 })!.id,
       knob: flows.addNode('knob', { x: 0, y: 0 })!.id,
@@ -616,7 +602,6 @@ describe('mapping the panel\'s own tiles to MIDI or a key', () => {
       xy: flows.addNode('xy-pad', { x: 0, y: 0 })!.id,
       synth: flows.addNode('synth', { x: 0, y: 0 }, { instrument: 'moog' })!.id,
     }
-    const ControlBindMenu = (await import('@/components/controls/ControlBindMenu.vue')).default
     const menu = mount(ControlBindMenu, { attachTo: document.body })
     await open()
     const targets: Array<[string, Element]> = [
@@ -629,9 +614,10 @@ describe('mapping the panel\'s own tiles to MIDI or a key', () => {
     for (const [what, el] of targets) {
       el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }))
       await flushPromises()
-      expect(menu.find('.bind-menu').exists(), what).toBe(true)
-      await menu.get('.bind-menu').trigger('keydown', { key: 'Escape' })
-      expect(menu.find('.bind-menu').exists(), `${what}: closed`).toBe(false)
+      expect(mapMenu(), what).not.toBeNull()
+      document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+      await flushPromises()
+      expect(mapMenu(), `${what}: closed`).toBeNull()
     }
     menu.unmount()
   })
@@ -651,9 +637,105 @@ describe('mapping the panel\'s own tiles to MIDI or a key', () => {
   })
 })
 
+describe('the badge of a mapped tile', () => {
+  const cc = { kind: 'midi' as const, device: 'Launch Control', channel: 0, type: 'cc' as const, number: 21 }
+  /** It comes with its own chunk. */
+  const badge = () => vi.waitFor(() => { const b = w!.find('.mapped'); expect(b.exists()).toBe(true); return b })
+
+  it('says what plays the tile, and opens the mapping menu to change it', async () => {
+    const s = flows.addNode('slider', { x: 0, y: 0 }, { value: 0.5 })!
+    flows.addNode('slider', { x: 0, y: 0 }, { value: 0.5 })
+    const bindings = useBindingsStore()
+    bindings.add({ nodeId: s.id, controlId: 'value' }, cc)
+    bindings.add({ nodeId: s.id, controlId: 'value' }, { kind: 'key', code: 'KeyF', label: 'F' })
+    bindings.add({ nodeId: s.id, controlId: 'gone' }, { kind: 'key', code: 'KeyG', label: 'G' })
+    await open()
+    const b = await badge()
+    expect(w!.findAll('.mapped')).toHaveLength(1) // not on the other slider, nor for a control that's gone
+    expect(b.text()).toBe('CC 21 +1')
+    expect(b.attributes('title')).toBe('Value: CC 21 · ch 1 · Launch Control\nValue: Key F')
+    const menu = mount(ControlBindMenu, { attachTo: document.body })
+    await b.trigger('click')
+    expect(mapMenu()!.textContent).toContain('Remove CC 21')
+    menu.unmount()
+  })
+
+  it('an exposed control has its own, and a player none', async () => {
+    useNodesStore().register({ ...def('noise', 'Noise'), controls: [{ id: 'frequency', type: 'number', label: 'Frequency' }, { id: 'seed', type: 'number', label: 'Seed' }] } as unknown as NodeDefinition)
+    const n = flows.addNode('noise', { x: 0, y: 0 })!
+    for (const c of ['frequency', 'seed']) useControlPanelStore().exposeControl(n.id, c, c)
+    useBindingsStore().add({ nodeId: n.id, controlId: 'seed' }, cc)
+    await open()
+    await badge()
+    expect(w!.findAll('.control-item').map((t) => [t.attributes('aria-label'), t.find('.mapped').exists()])).toEqual([['Noise · frequency', false], ['Noise · seed', true]])
+    w!.unmount()
+    await open({ player: true })
+    await flushPromises()
+    expect(w!.find('.mapped').exists()).toBe(false)
+  })
+})
+
+describe('map mode', () => {
+  const targets = () => w!.findAll('.map-target')
+  const names = () => targets().map((t) => t.attributes('aria-label'))
+  const key = (code: string, k: string) => window.dispatchEvent(new KeyboardEvent('keydown', { code, key: k, bubbles: true, cancelable: true }))
+  let stop: () => void
+  beforeEach(() => {
+    __setMidiAccessForTest(async () => { throw new Error('No MIDI in this browser') })
+    // happy-dom lays nothing out.
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ left: 10, top: 10, width: 20, height: 100, right: 30, bottom: 110, x: 10, y: 10, toJSON() {} } as DOMRect)
+    stop = useBindingsStore().start()
+  })
+  afterEach(() => { stop(); __setMidiAccessForTest(null); vi.restoreAllMocks() })
+
+  it('maps one control after another, by key where there is no MIDI', async () => {
+    const s = flows.addNode('slider', { x: 0, y: 0 }, { value: 0.5 })!
+    const l = flows.addNode('lfo', { x: 0, y: 0 })!
+    flows.addNode('monitor', { x: 0, y: 0 })
+    await open()
+    await button('Map').trigger('click')
+    await vi.waitFor(() => expect(targets()).toHaveLength(3))
+    expect(names()).toEqual(['Map Slider, Value', 'Map LFO, Frequency (Hz)', 'Map LFO, Amplitude'])
+    expect(targets()[0].attributes('style')).toContain('width: 28px') // no smaller than a finger
+
+    await targets()[0].trigger('click')
+    expect(targets()[0].attributes('aria-pressed')).toBe('true')
+    await flushPromises() // MIDI was refused: still waiting, for a key
+    key('KeyF', 'f')
+    await flushPromises()
+    expect(names()[0]).toBe('Map Slider, Value. Now Key F')
+    await targets()[2].trigger('click')
+    key('KeyG', 'g')
+    await flushPromises()
+    expect(flows.activeFlow!.bindings!.map((b) => [b.nodeId, b.controlId, b.source.kind === 'key' && b.source.code])).toEqual([[s.id, 'value', 'KeyF'], [l.id, 'amplitude', 'KeyG']])
+    expect(data(s.id).value).toBe(0.5) // pressed to be mapped, not to be played
+  })
+
+  it('Escape gives up the one waiting, then ends it; so does Edit Layout', async () => {
+    flows.addNode('slider', { x: 0, y: 0 })
+    await open()
+    await button('Map').trigger('click')
+    await vi.waitFor(() => expect(targets()).toHaveLength(1))
+    await targets()[0].trigger('click')
+    key('Escape', 'Escape')
+    await flushPromises()
+    expect(useBindingsStore().learning).toBeNull()
+    expect(targets()).toHaveLength(1)
+    key('Escape', 'Escape')
+    await flushPromises()
+    expect(targets()).toHaveLength(0)
+
+    await button('Map').trigger('click')
+    await vi.waitFor(() => expect(targets()).toHaveLength(1))
+    await targets()[0].trigger('click')
+    await button('Edit Layout').trigger('click')
+    expect(targets()).toHaveLength(0)
+    expect(useBindingsStore().learning).toBeNull()
+  })
+})
+
 describe('ControlPanelView: Knob', () => {
   it("turns 0–1, as the node's value is, and shows what the node gives across its Min and Max", async () => {
-    useNodesStore().register(def('knob', 'Knob'))
     const n = flows.addNode('knob', { x: 0, y: 0 }, { value: 0.5, min: 100, max: 800 })!
     await open()
     const knob = w!.get(`[data-bind-node="${n.id}"][data-bind-control="value"]`)

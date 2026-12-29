@@ -1,110 +1,30 @@
 /**
- * MediaPipe Service
+ * MediaPipe for the nodes: hands, faces, bodies, gestures, objects and segmentation in a video, and
+ * what a sound is. Each task loads on first use, once a session.
  *
- * Centralized service for MediaPipe vision tasks including:
- * - Hand landmark detection
- * - Face landmark detection (with blendshapes)
- * - Pose landmark detection
- * - Object detection
- *
- * Uses @mediapipe/tasks-vision for all tasks.
+ * The tasks themselves are `mediapipe/tasks.ts`. They run in a worker (`mediapipe/besideThePage.ts`),
+ * so a look doesn't hold up the frame it's asked in: its answer comes a frame or two later. The
+ * page runs them itself where a worker can't, and segmentation always: a mask has to fit the very
+ * picture it was made from.
  */
+import { MEDIAPIPE_AUDIO_VERSION, MEDIAPIPE_VISION_VERSION } from '@/services/security/runtimePins'
+import { MediaPipeBesideThePage } from './mediapipe/besideThePage'
+import type {
+  AudioClassificationResult,
+  FaceResult,
+  GestureResult,
+  HandResult,
+  Looks,
+  ObjectDetectionResult,
+  Point3D,
+  PoseResult,
+  SegmentationResult,
+  VisionTask,
+} from './mediapipe/looks'
+import { MediaPipeTasks } from './mediapipe/tasks'
 
-import { fetchPinned, pinnedBlobUrl } from '@/services/security/pinnedFetch'
-import {
-  MEDIAPIPE_AUDIO,
-  MEDIAPIPE_AUDIO_VERSION,
-  MEDIAPIPE_MODEL_FILES,
-  MEDIAPIPE_VISION,
-  MEDIAPIPE_VISION_VERSION,
-  pinOf,
-  type RuntimeFiles,
-} from '@/services/security/runtimePins'
-
-// MediaPipe's own types (type-only: erased from the build; the runtime itself is fetched pinned).
-// They were `any` until 1.10.2, which hid that a face's transformation matrix is a `Matrix`
-// ({ rows, columns, data }), not an array: every head rotation came out NaN.
-type FilesetResolver = typeof import('@mediapipe/tasks-vision')['FilesetResolver']
-type HandLandmarker = import('@mediapipe/tasks-vision').HandLandmarker
-type FaceLandmarker = import('@mediapipe/tasks-vision').FaceLandmarker
-type PoseLandmarker = import('@mediapipe/tasks-vision').PoseLandmarker
-type ObjectDetector = import('@mediapipe/tasks-vision').ObjectDetector
-type ImageSegmenter = import('@mediapipe/tasks-vision').ImageSegmenter
-type GestureRecognizer = import('@mediapipe/tasks-vision').GestureRecognizer
-type AudioClassifier = import('@mediapipe/tasks-audio').AudioClassifier
-
-// ============================================================================
-// Result Types
-// ============================================================================
-
-export interface Point3D {
-  x: number
-  y: number
-  z: number
-}
-
-export interface HandResult {
-  landmarks: Point3D[][]
-  worldLandmarks: Point3D[][]
-  handedness: Array<{ categoryName: string; score: number }>
-}
-
-// MediaPipe Classifications type (from faceBlendshapes)
-export interface Classifications {
-  categories: Array<{ categoryName: string; score: number }>
-  headIndex?: number
-  headName?: string
-}
-
-export interface FaceResult {
-  landmarks: Point3D[][]
-  blendshapes: Classifications[]
-  /** Each face's transformation matrix: 4×4, column-major (MediaPipe's `Matrix.data`). */
-  transformationMatrixes: ArrayLike<number>[]
-}
-
-export interface PoseResult {
-  landmarks: Point3D[][]
-  worldLandmarks: Point3D[][]
-  segmentationMasks: ImageData[]
-}
-
-export interface Detection {
-  boundingBox: {
-    originX: number
-    originY: number
-    width: number
-    height: number
-  }
-  categories: Array<{
-    categoryName: string
-    score: number
-    index: number
-  }>
-}
-
-export interface ObjectDetectionResult {
-  detections: Detection[]
-}
-
-export interface SegmentationResult {
-  categoryMask: ImageData | null
-  confidenceMasks: ImageData[]
-  width: number
-  height: number
-}
-
-export interface GestureResult {
-  gestures: Array<Array<{ categoryName: string; score: number }>>
-  handedness: Array<{ categoryName: string; score: number }>
-  landmarks: Point3D[][]
-  worldLandmarks: Point3D[][]
-}
-
-export interface AudioClassificationResult {
-  categories: Array<{ categoryName: string; score: number }>
-  timestampMs: number
-}
+export type * from './mediapipe/looks'
+export { NO_SIMD, pickAudioChunk } from './mediapipe/tasks'
 
 // ============================================================================
 // Gesture Recognition
@@ -242,20 +162,6 @@ export interface FaceBox {
 }
 
 /**
- * The chunk to report from an audio classification: the first that has categories. The node sends
- * about one model chunk (1 s against YAMNet's 0.975 s), so a later chunk holds only the remainder.
- */
-export function pickAudioChunk(
-  results: ReadonlyArray<{ classifications: ReadonlyArray<{ categories: Array<{ categoryName: string; score: number }> }>; timestampMs?: number }> | null | undefined,
-): { categories: Array<{ categoryName: string; score: number }>; timestampMs?: number } | null {
-  for (const r of results ?? []) {
-    const head = r.classifications[0]
-    if (head?.categories.length) return { categories: head.categories, timestampMs: r.timestampMs }
-  }
-  return null
-}
-
-/**
  * Head rotation in degrees from a face's transformation matrix (4×4, column-major, as MediaPipe
  * gives it: the canonical face, facing the camera, to the face seen). Euler angles in YXZ order, in
  * the camera's frame (x to the image's right, y up, z toward the camera). Zeros for anything that
@@ -326,570 +232,182 @@ export function extractBlendshapeValues(
 
 /**
  * Installed `@mediapipe/tasks-{vision,audio}` versions. The JS glue is bundled from node_modules,
- * the WASM is fetched from the CDN, and they MUST be the same release. Bump these together with
- * the packages and their pins in `runtimePins.ts` (unit tests check both against node_modules).
+ * the WASM is fetched from the CDN, and they MUST be the same release (jsDelivr's `@latest` served
+ * the bundled 0.10.x glue a newer WASM). Bump these together with the packages and their pins in
+ * `runtimePins.ts` (unit tests check both against node_modules).
  */
 export { MEDIAPIPE_VISION_VERSION, MEDIAPIPE_AUDIO_VERSION }
 
-/** MediaPipe's own test for WebAssembly SIMD (a function returning a v128), which the builds LATCH loads need. */
-const SIMD_TEST = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11])
-export const NO_SIMD = 'MediaPipe needs WebAssembly SIMD: Chrome or Edge 91, Firefox 89, Safari 16.4 or later'
+/** Something of MediaPipe's to load. */
+type Task = VisionTask | 'audio'
 
-/**
- * A MediaPipe fileset whose loader script and WASM are the pinned files, checked before either
- * runs and handed to MediaPipe as blob: URLs (it loads the script with a <script> tag and the WASM
- * by URL). The SIMD build: MediaPipe 1.3 ships no other (audio 1.1 still has one without, kept out
- * so both load alike), so a browser without SIMD is told so before the download.
- */
-async function pinnedFileset(rt: RuntimeFiles, prefix: 'vision' | 'audio'): Promise<{ wasmLoaderPath: string; wasmBinaryPath: string }> {
-  let simd = false
-  try {
-    simd = WebAssembly.validate(SIMD_TEST)
-  } catch {
-    /* no WebAssembly at all */
-  }
-  if (!simd) throw new Error(NO_SIMD)
-  const stem = `${prefix}_wasm_internal`
-  const opts = { cache: rt.cache, what: rt.what }
-  const [wasmLoaderPath, wasmBinaryPath] = await Promise.all([
-    pinnedBlobUrl(pinOf(rt, `${stem}.js`), opts),
-    pinnedBlobUrl(pinOf(rt, `${stem}.wasm`), opts),
-  ])
-  return { wasmLoaderPath, wasmBinaryPath }
-}
-
-/** A model's bytes, checked against its pin (`MEDIAPIPE_MODEL_FILES`) before MediaPipe gets them. */
-function pinnedModel(path: string): Promise<Uint8Array<ArrayBuffer>> {
-  const rt = MEDIAPIPE_MODEL_FILES
-  return fetchPinned(pinOf(rt, path), { cache: rt.cache, what: `MediaPipe's model ${path.slice(path.lastIndexOf('/') + 1)}` })
-}
+/** Looked at on the page: a mask from an earlier picture would show around whoever moved since. */
+const ON_THE_PAGE: ReadonlySet<Task> = new Set<Task>(['segmentation'])
 
 class MediaPipeServiceImpl {
-  private filesetResolver: Awaited<ReturnType<FilesetResolver['forVisionTasks']>> | null = null
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  private audioFilesetResolver: any = null // Audio-specific fileset
-  private handLandmarker: HandLandmarker | null = null
-  private faceLandmarker: FaceLandmarker | null = null
-  private poseLandmarker: PoseLandmarker | null = null
-  /** How many bodies the (shared) pose landmarker looks for now. */
-  private numPoses = 1
-  private objectDetector: ObjectDetector | null = null
-  private imageSegmenter: ImageSegmenter | null = null
-  private gestureRecognizer: GestureRecognizer | null = null
-  private audioClassifier: AudioClassifier | null = null
+  private readonly page = new MediaPipeTasks({
+    vision: () => import('@mediapipe/tasks-vision'),
+    audio: () => import('@mediapipe/tasks-audio'),
+  })
+  /** Undefined until a task first loads; null where there's none, or it broke. */
+  private beside: MediaPipeBesideThePage | null | undefined
+  /** Where each loaded task runs. */
+  private readonly loaded = new Map<Task, MediaPipeTasks | MediaPipeBesideThePage>()
+  private readonly loading = new Set<Task>()
 
-  private loading = new Set<string>()
-
-  // Track last timestamps to detect playback restarts
-  // MediaPipe requires monotonically increasing timestamps
-  private lastTimestamp: Map<string, number> = new Map()
-
-  // MediaPipe's WASM comes from jsDelivr at the installed JS package's release (`@latest` served a
-  // newer WASM to the bundled 0.10.x JS glue: the two must match), pinned by SHA-256 (runtimePins).
-
-  // =========================================================================
-  // Timestamp Management
-  // =========================================================================
+  /** Each task's last time: MediaPipe needs them to rise, and playback restarts from 0. */
+  private readonly lastTimestamp = new Map<VisionTask, number>()
 
   /**
-   * Check if timestamp went backwards (playback restart) and reset landmarker if needed.
-   * MediaPipe requires monotonically increasing timestamps.
-   * Returns the timestamp to use (always monotonically increasing).
+   * The time to look at, always later than the last: one well before it is a playback restart, and
+   * resets the task.
    */
-  private checkTimestampReset(taskType: string, timestamp: number): number {
-    const lastTs = this.lastTimestamp.get(taskType) ?? 0
-
-    // If timestamp went backwards significantly, reset the landmarker
-    // We use a threshold to avoid resetting on minor jitter
-    if (timestamp < lastTs - 100) {
-      this.dispose(taskType as 'hand' | 'face' | 'pose' | 'object')
-      this.lastTimestamp.set(taskType, timestamp)
-      return timestamp
+  checkTimestampReset(task: VisionTask, timestamp: number): number {
+    const last = this.lastTimestamp.get(task) ?? 0
+    let at = Math.max(timestamp, last + 1)
+    // Not for a little jitter.
+    if (timestamp < last - 100) {
+      this.dispose(task)
+      at = timestamp
     }
-
-    // Ensure timestamp is always increasing (handle minor backwards jumps)
-    const safeTimestamp = Math.max(timestamp, lastTs + 1)
-    this.lastTimestamp.set(taskType, safeTimestamp)
-    return safeTimestamp
+    this.lastTimestamp.set(task, at)
+    return at
   }
 
-  // =========================================================================
-  // Initialization
-  // =========================================================================
-
-  private async ensureFileset(): Promise<void> {
-    if (this.filesetResolver) return
-
-    this.filesetResolver = await pinnedFileset(MEDIAPIPE_VISION, 'vision')
+  private worker(): MediaPipeBesideThePage | null {
+    if (this.beside === undefined) this.beside = MediaPipeBesideThePage.possible() ? new MediaPipeBesideThePage(() => this.workerLost()) : null
+    return this.beside
   }
 
-  private async ensureAudioFileset(): Promise<void> {
-    if (this.audioFilesetResolver) return
-
-    this.audioFilesetResolver = await pinnedFileset(MEDIAPIPE_AUDIO, 'audio')
+  /** Its tasks load again when next asked for, on the page. */
+  private workerLost(): void {
+    for (const [task, where] of this.loaded) if (where === this.beside) this.loaded.delete(task)
+    this.beside = null
   }
 
-  async loadHandLandmarker(): Promise<void> {
-    if (this.handLandmarker || this.loading.has('hand')) return
-    this.loading.add('hand')
-
+  /** Load `task` if it isn't, a pose landmarker to look for `maxPeople`. A task that's loading already isn't waited for. */
+  async load(task: Task, maxPeople = 1): Promise<void> {
+    if (this.loaded.has(task) || this.loading.has(task)) return
+    this.loading.add(task)
+    const loadIn = (where: MediaPipeTasks | MediaPipeBesideThePage) => (task === 'audio' ? where.loadAudio() : where.load(task, maxPeople))
     try {
-      await this.ensureFileset()
-      const { HandLandmarker } = await import('@mediapipe/tasks-vision')
-
-      this.handLandmarker = await HandLandmarker.createFromOptions(this.filesetResolver!, {
-        baseOptions: {
-          modelAssetBuffer: await pinnedModel('hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task'),
-          delegate: 'GPU',
-        },
-        runningMode: 'VIDEO',
-        numHands: 2,
-      })
-
-    } finally {
-      this.loading.delete('hand')
-    }
-  }
-
-  async loadFaceLandmarker(): Promise<void> {
-    if (this.faceLandmarker || this.loading.has('face')) return
-    this.loading.add('face')
-
-    try {
-      await this.ensureFileset()
-      const { FaceLandmarker } = await import('@mediapipe/tasks-vision')
-
-      this.faceLandmarker = await FaceLandmarker.createFromOptions(this.filesetResolver!, {
-        baseOptions: {
-          modelAssetBuffer: await pinnedModel('face_landmarker/face_landmarker/float16/1/face_landmarker.task'),
-          delegate: 'GPU',
-        },
-        runningMode: 'VIDEO',
-        numFaces: 1,
-        outputFaceBlendshapes: true,
-        outputFacialTransformationMatrixes: true,
-      })
-
-    } finally {
-      this.loading.delete('face')
-    }
-  }
-
-  async loadPoseLandmarker(): Promise<void> {
-    if (this.poseLandmarker || this.loading.has('pose')) return
-    this.loading.add('pose')
-
-    try {
-      await this.ensureFileset()
-      const { PoseLandmarker } = await import('@mediapipe/tasks-vision')
-
-      this.poseLandmarker = await PoseLandmarker.createFromOptions(this.filesetResolver!, {
-        baseOptions: {
-          modelAssetBuffer: await pinnedModel('pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task'),
-          delegate: 'GPU',
-        },
-        runningMode: 'VIDEO',
-        numPoses: this.numPoses,
-        outputSegmentationMasks: false, // Disable for performance
-      })
-
-    } finally {
-      this.loading.delete('pose')
-    }
-  }
-
-  async loadObjectDetector(): Promise<void> {
-    if (this.objectDetector || this.loading.has('object')) return
-    this.loading.add('object')
-
-    try {
-      await this.ensureFileset()
-      const { ObjectDetector } = await import('@mediapipe/tasks-vision')
-
-      this.objectDetector = await ObjectDetector.createFromOptions(this.filesetResolver!, {
-        baseOptions: {
-          modelAssetBuffer: await pinnedModel('object_detector/efficientdet_lite0/int8/1/efficientdet_lite0.tflite'),
-          delegate: 'GPU',
-        },
-        runningMode: 'VIDEO',
-        maxResults: 10,
-        scoreThreshold: 0.5,
-      })
-
-    } finally {
-      this.loading.delete('object')
-    }
-  }
-
-  async loadImageSegmenter(): Promise<void> {
-    if (this.imageSegmenter || this.loading.has('segmentation')) return
-    this.loading.add('segmentation')
-
-    try {
-      await this.ensureFileset()
-      const { ImageSegmenter } = await import('@mediapipe/tasks-vision')
-
-      this.imageSegmenter = await ImageSegmenter.createFromOptions(this.filesetResolver!, {
-        baseOptions: {
-          modelAssetBuffer: await pinnedModel('image_segmenter/selfie_segmenter/float16/1/selfie_segmenter.tflite'),
-          delegate: 'GPU',
-        },
-        runningMode: 'VIDEO',
-        outputCategoryMask: true,
-        outputConfidenceMasks: false,
-      })
-
-    } finally {
-      this.loading.delete('segmentation')
-    }
-  }
-
-  async loadGestureRecognizer(): Promise<void> {
-    if (this.gestureRecognizer || this.loading.has('gesture')) return
-    this.loading.add('gesture')
-
-    try {
-      await this.ensureFileset()
-      const { GestureRecognizer } = await import('@mediapipe/tasks-vision')
-
-      this.gestureRecognizer = await GestureRecognizer.createFromOptions(this.filesetResolver!, {
-        baseOptions: {
-          modelAssetBuffer: await pinnedModel('gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task'),
-          delegate: 'GPU',
-        },
-        runningMode: 'VIDEO',
-        numHands: 2,
-        minHandDetectionConfidence: 0.5,
-        minHandPresenceConfidence: 0.5,
-        minTrackingConfidence: 0.5,
-      })
-
-    } finally {
-      this.loading.delete('gesture')
-    }
-  }
-
-  async loadAudioClassifier(): Promise<void> {
-    if (this.audioClassifier || this.loading.has('audio')) return
-    this.loading.add('audio')
-
-    try {
-      await this.ensureAudioFileset()
-      const { AudioClassifier } = await import('@mediapipe/tasks-audio')
-
-      this.audioClassifier = await AudioClassifier.createFromOptions(this.audioFilesetResolver, {
-        baseOptions: {
-          modelAssetBuffer: await pinnedModel('audio_classifier/yamnet/float32/1/yamnet.tflite'),
-        },
-        // Every class's score (YAMNet has 521): each Audio Classifier node keeps its own top few
-        // (its Max Results and Min Score), and its Scores output reads any class by name.
-        maxResults: -1,
-        scoreThreshold: 0,
-      })
-
-    } finally {
-      this.loading.delete('audio')
-    }
-  }
-
-  // =========================================================================
-  // Detection Methods
-  // =========================================================================
-
-  async detectHands(video: HTMLVideoElement, timestamp: number): Promise<HandResult | null> {
-    // Check for timestamp reset (playback restart)
-    const safeTimestamp = this.checkTimestampReset('hand', timestamp)
-
-    if (!this.handLandmarker) {
-      await this.loadHandLandmarker()
-    }
-
-    if (!this.handLandmarker || video.readyState < 2) {
-      return null
-    }
-
-    try {
-      const result = this.handLandmarker.detectForVideo(video, safeTimestamp)
-
-      return {
-        landmarks: result.landmarks,
-        worldLandmarks: result.worldLandmarks,
-        handedness: result.handedness.flat(),
-      }
-    } catch (error) {
-      console.error('[MediaPipe] Hand detection error:', error)
-      return null
-    }
-  }
-
-  async detectFace(video: HTMLVideoElement, timestamp: number): Promise<FaceResult | null> {
-    // Check for timestamp reset (playback restart)
-    const safeTimestamp = this.checkTimestampReset('face', timestamp)
-
-    if (!this.faceLandmarker) {
-      await this.loadFaceLandmarker()
-    }
-
-    if (!this.faceLandmarker || video.readyState < 2) {
-      return null
-    }
-
-    try {
-      const result = this.faceLandmarker.detectForVideo(video, safeTimestamp)
-
-      return {
-        landmarks: result.faceLandmarks,
-        blendshapes: result.faceBlendshapes || [],
-        transformationMatrixes: (result.facialTransformationMatrixes ?? []).map((m) => m.data),
-      }
-    } catch (error) {
-      console.error('[MediaPipe] Face detection error:', error)
-      return null
-    }
-  }
-
-  async detectPose(video: HTMLVideoElement, timestamp: number, maxPeople = 1): Promise<PoseResult | null> {
-    // Check for timestamp reset (playback restart)
-    const safeTimestamp = this.checkTimestampReset('pose', timestamp)
-
-    if (!this.poseLandmarker) {
-      this.numPoses = maxPeople
-      await this.loadPoseLandmarker()
-    }
-    if (this.poseLandmarker && this.numPoses !== maxPeople) {
-      this.numPoses = maxPeople
-      await this.poseLandmarker.setOptions({ numPoses: maxPeople })
-    }
-
-    if (!this.poseLandmarker || video.readyState < 2) {
-      return null
-    }
-
-    try {
-      const result = this.poseLandmarker.detectForVideo(video, safeTimestamp)
-
-      return {
-        landmarks: result.landmarks,
-        worldLandmarks: result.worldLandmarks,
-        segmentationMasks: [], // Disabled for performance
-      }
-    } catch (error) {
-      console.error('[MediaPipe] Pose detection error:', error)
-      return null
-    }
-  }
-
-  async detectObjects(video: HTMLVideoElement, timestamp: number): Promise<ObjectDetectionResult | null> {
-    // Check for timestamp reset (playback restart)
-    const safeTimestamp = this.checkTimestampReset('object', timestamp)
-
-    if (!this.objectDetector) {
-      await this.loadObjectDetector()
-    }
-
-    if (!this.objectDetector || video.readyState < 2) {
-      return null
-    }
-
-    try {
-      const result = this.objectDetector.detectForVideo(video, safeTimestamp)
-
-      return {
-        detections: result.detections.map((d: { boundingBox?: Detection['boundingBox']; categories: Detection['categories'] }) => ({
-          boundingBox: d.boundingBox!,
-          categories: d.categories,
-        })),
-      }
-    } catch (error) {
-      console.error('[MediaPipe] Object detection error:', error)
-      return null
-    }
-  }
-
-  async segmentImage(video: HTMLVideoElement, timestamp: number): Promise<SegmentationResult | null> {
-    // Check for timestamp reset (playback restart)
-    const safeTimestamp = this.checkTimestampReset('segmentation', timestamp)
-
-    if (!this.imageSegmenter) {
-      await this.loadImageSegmenter()
-    }
-
-    if (!this.imageSegmenter || video.readyState < 2) {
-      return null
-    }
-
-    try {
-      const result = this.imageSegmenter.segmentForVideo(video, safeTimestamp)
-
-      // Convert MPImage to ImageData
-      // MPImage can be converted via canvas or by accessing raw data
-      let categoryMask: ImageData | null = null
-      if (result.categoryMask) {
-        const mpImage = result.categoryMask
-        const width = mpImage.width
-        const height = mpImage.height
-
-        // Get the raw data - categoryMask contains category indices (0 = background, 1+ = foreground)
-        // Try different methods depending on MediaPipe version
-        let rawData: Uint8Array | Uint8ClampedArray | null = null
-
-        if (typeof mpImage.getAsUint8Array === 'function') {
-          rawData = mpImage.getAsUint8Array()
-        } else if (mpImage.canvas) {
-          // Fallback: draw to canvas and extract
-          const ctx = mpImage.canvas.getContext('2d')
-          if (ctx) {
-            const imgData = ctx.getImageData(0, 0, width, height)
-            categoryMask = imgData
-          }
-        }
-
-        // Convert single-channel mask to RGBA ImageData
-        if (rawData && !categoryMask) {
-          const rgba = new Uint8ClampedArray(width * height * 4)
-          for (let i = 0; i < rawData.length; i++) {
-            const val = rawData[i]
-            // Store category value in R channel, full opacity
-            rgba[i * 4] = val > 0 ? 255 : 0     // R - person mask
-            rgba[i * 4 + 1] = val > 0 ? 255 : 0 // G
-            rgba[i * 4 + 2] = val > 0 ? 255 : 0 // B
-            rgba[i * 4 + 3] = 255               // A
-          }
-          categoryMask = new ImageData(rgba, width, height)
+      const worker = ON_THE_PAGE.has(task) ? null : this.worker()
+      if (worker) {
+        try {
+          await loadIn(worker)
+          this.loaded.set(task, worker)
+          return
+        } catch (e) {
+          // It may be the worker (no WebGL there): the page has its own go, and its own error.
+          console.warn(`[MediaPipe] ${task} didn't load in a worker, so the page runs it:`, e)
         }
       }
+      await loadIn(this.page)
+      this.loaded.set(task, this.page)
+    } finally {
+      this.loading.delete(task)
+    }
+  }
 
-      return {
-        categoryMask,
-        confidenceMasks: [],
-        width: result.categoryMask?.width ?? video.videoWidth,
-        height: result.categoryMask?.height ?? video.videoHeight,
-      }
+  // Each `detect…` loads its task on first use, then looks; each `look…` is the look alone, at once,
+  // at a time `checkTimestampReset` gave, for a caller that can't wait (the Rust nodes' host). A
+  // look is null with nothing loaded, no frame to see, or nothing seen yet.
+
+  private async detect<T extends VisionTask>(task: T, video: HTMLVideoElement, timestamp: number, people = 1): Promise<Looks[T] | null> {
+    const at = this.checkTimestampReset(task, timestamp)
+    if (!this.loaded.has(task)) await this.load(task, people)
+    return this.look(task, video, at, people)
+  }
+
+  private look<T extends VisionTask>(task: T, video: HTMLVideoElement, at: number, people = 1): Looks[T] | null {
+    if (video.readyState < 2) return null
+    try {
+      return this.loaded.get(task)?.look(task, video, at, people) ?? null
     } catch (error) {
-      console.error('[MediaPipe] Image segmentation error:', error)
+      console.error(`[MediaPipe] ${task} detection error:`, error)
       return null
     }
   }
 
-  async recognizeGestures(video: HTMLVideoElement, timestamp: number): Promise<GestureResult | null> {
-    // Check for timestamp reset (playback restart)
-    const safeTimestamp = this.checkTimestampReset('gesture', timestamp)
+  detectHands(video: HTMLVideoElement, timestamp: number): Promise<HandResult | null> {
+    return this.detect('hand', video, timestamp)
+  }
 
-    if (!this.gestureRecognizer) {
-      await this.loadGestureRecognizer()
-    }
+  lookHands(video: HTMLVideoElement, at: number): HandResult | null {
+    return this.look('hand', video, at)
+  }
 
-    if (!this.gestureRecognizer || video.readyState < 2) {
-      return null
-    }
+  detectFace(video: HTMLVideoElement, timestamp: number): Promise<FaceResult | null> {
+    return this.detect('face', video, timestamp)
+  }
 
-    try {
-      const result = this.gestureRecognizer.recognizeForVideo(video, safeTimestamp)
+  lookFace(video: HTMLVideoElement, at: number): FaceResult | null {
+    return this.look('face', video, at)
+  }
 
-      return {
-        gestures: result.gestures.map((g: Array<{ categoryName: string; score: number }>) =>
-          g.map((category) => ({
-            categoryName: category.categoryName,
-            score: category.score,
-          }))
-        ),
-        handedness: result.handedness.flat(),
-        landmarks: result.landmarks,
-        worldLandmarks: result.worldLandmarks,
-      }
-    } catch (error) {
-      console.error('[MediaPipe] Gesture recognition error:', error)
-      return null
-    }
+  detectPose(video: HTMLVideoElement, timestamp: number, maxPeople = 1): Promise<PoseResult | null> {
+    return this.detect('pose', video, timestamp, maxPeople)
+  }
+
+  lookPose(video: HTMLVideoElement, at: number, maxPeople: number): PoseResult | null {
+    return this.look('pose', video, at, maxPeople)
+  }
+
+  detectObjects(video: HTMLVideoElement, timestamp: number): Promise<ObjectDetectionResult | null> {
+    return this.detect('object', video, timestamp)
+  }
+
+  lookObjects(video: HTMLVideoElement, at: number): ObjectDetectionResult | null {
+    return this.look('object', video, at)
+  }
+
+  segmentImage(video: HTMLVideoElement, timestamp: number): Promise<SegmentationResult | null> {
+    return this.detect('segmentation', video, timestamp)
+  }
+
+  lookSegments(video: HTMLVideoElement, at: number): SegmentationResult | null {
+    return this.look('segmentation', video, at)
+  }
+
+  recognizeGestures(video: HTMLVideoElement, timestamp: number): Promise<GestureResult | null> {
+    return this.detect('gesture', video, timestamp)
+  }
+
+  lookGestures(video: HTMLVideoElement, at: number): GestureResult | null {
+    return this.look('gesture', video, at)
   }
 
   async classifyAudio(audioBuffer: Float32Array, sampleRate: number): Promise<AudioClassificationResult | null> {
-    if (!this.audioClassifier) {
-      await this.loadAudioClassifier()
-    }
-
-    if (!this.audioClassifier || audioBuffer.length === 0) {
-      return null
-    }
-
+    if (!this.loaded.has('audio')) await this.load('audio')
     try {
-      // classify() takes the samples at their own rate (it resamples to the model's; left out, it
-      // assumes 48 kHz) and returns one result per chunk of the model's input (YAMNet: 0.975 s).
-      const results = this.audioClassifier.classify(audioBuffer, sampleRate)
-      const chunk = pickAudioChunk(results)
-      if (!chunk) return null
-      return {
-        categories: chunk.categories.map((c) => ({ categoryName: c.categoryName, score: c.score })),
-        timestampMs: chunk.timestampMs ?? Date.now(),
-      }
+      return (await this.loaded.get('audio')?.classify(audioBuffer, sampleRate)) ?? null
     } catch (error) {
       console.error('[MediaPipe] Audio classification error:', error)
       return null
     }
   }
 
-  // =========================================================================
-  // Lifecycle
-  // =========================================================================
-
-  dispose(taskType?: 'hand' | 'face' | 'pose' | 'object' | 'segmentation' | 'gesture' | 'audio'): void {
-    if (!taskType || taskType === 'hand') {
-      this.handLandmarker?.close()
-      this.handLandmarker = null
-      this.lastTimestamp.delete('hand')
-    }
-    if (!taskType || taskType === 'face') {
-      this.faceLandmarker?.close()
-      this.faceLandmarker = null
-      this.lastTimestamp.delete('face')
-    }
-    if (!taskType || taskType === 'pose') {
-      this.poseLandmarker?.close()
-      this.poseLandmarker = null
-      this.lastTimestamp.delete('pose')
-    }
-    if (!taskType || taskType === 'object') {
-      this.objectDetector?.close()
-      this.objectDetector = null
-      this.lastTimestamp.delete('object')
-    }
-    if (!taskType || taskType === 'segmentation') {
-      this.imageSegmenter?.close()
-      this.imageSegmenter = null
-      this.lastTimestamp.delete('segmentation')
-    }
-    if (!taskType || taskType === 'gesture') {
-      this.gestureRecognizer?.close()
-      this.gestureRecognizer = null
-      this.lastTimestamp.delete('gesture')
-    }
-    if (!taskType || taskType === 'audio') {
-      this.audioClassifier?.close()
-      this.audioClassifier = null
-    }
-
-    if (!taskType) {
-      this.filesetResolver = null
-      this.audioFilesetResolver = null
-      this.lastTimestamp.clear()
-    }
+  /** Whether `task` keeps its own pace: it can be asked every frame, and a look costs the frame nothing. */
+  pacesItself(task: VisionTask): boolean {
+    return this.loaded.get(task) instanceof MediaPipeBesideThePage
   }
 
-  isLoaded(taskType: 'hand' | 'face' | 'pose' | 'object' | 'segmentation' | 'gesture' | 'audio'): boolean {
-    switch (taskType) {
-      case 'hand': return this.handLandmarker !== null
-      case 'face': return this.faceLandmarker !== null
-      case 'pose': return this.poseLandmarker !== null
-      case 'object': return this.objectDetector !== null
-      case 'segmentation': return this.imageSegmenter !== null
-      case 'gesture': return this.gestureRecognizer !== null
-      case 'audio': return this.audioClassifier !== null
-      default: return false
+  /** Close `task`, or every task. */
+  dispose(task?: Task): void {
+    for (const t of task ? [task] : [...this.loaded.keys()]) {
+      this.loaded.get(t)?.close(t)
+      this.loaded.delete(t)
+      if (t !== 'audio') this.lastTimestamp.delete(t)
     }
+    if (!task) this.lastTimestamp.clear()
   }
 
-  isLoading(taskType: 'hand' | 'face' | 'pose' | 'object' | 'segmentation' | 'gesture' | 'audio'): boolean {
-    return this.loading.has(taskType)
+  isLoaded(task: Task): boolean {
+    return this.loaded.has(task)
+  }
+
+  isLoading(task: Task): boolean {
+    return this.loading.has(task)
   }
 }
 

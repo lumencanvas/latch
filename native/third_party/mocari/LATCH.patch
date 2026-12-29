@@ -1,0 +1,132 @@
+diff -ru a/src/render/shaders/live2d.wgsl b/src/render/shaders/live2d.wgsl
+--- a/src/render/shaders/live2d.wgsl	2026-12-23 18:30:39.000000000 -0700
++++ b/src/render/shaders/live2d.wgsl	2026-12-23 18:30:39.000000000 -0700
+@@ -37,8 +37,8 @@
+ @fragment
+ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
+     let sample = textureSample(live2d_texture, live2d_sampler, input.uv);
++    // LATCH: textures are premultiplied, as the browser's Cubism renderer has them.
+     var rgb = sample.rgb * input.multiply;
+-    rgb = rgb + input.screen - rgb * input.screen;
+-    let alpha = sample.a * input.opacity;
+-    return vec4<f32>(rgb * alpha, alpha);
++    rgb = rgb + input.screen * sample.a - rgb * input.screen;
++    return vec4<f32>(rgb, sample.a) * input.opacity;
+ }
+diff -ru a/src/render/shaders/live2d_masked.wgsl b/src/render/shaders/live2d_masked.wgsl
+--- a/src/render/shaders/live2d_masked.wgsl	2026-12-23 18:30:39.000000000 -0700
++++ b/src/render/shaders/live2d_masked.wgsl	2026-12-23 18:30:39.000000000 -0700
+@@ -56,10 +56,10 @@
+ @fragment
+ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
+     let sample = textureSample(live2d_texture, live2d_sampler, input.uv);
++    // LATCH: textures are premultiplied, as the browser's Cubism renderer has them.
+     var rgb = sample.rgb * input.multiply;
+-    rgb = rgb + input.screen - rgb * input.screen;
+-    let alpha = sample.a * input.opacity;
+-    let color = vec4<f32>(rgb * alpha, alpha);
++    rgb = rgb + input.screen * sample.a - rgb * input.screen;
++    let color = vec4<f32>(rgb, sample.a) * input.opacity;
+     let mask_uv = input.clip_position.xy / input.clip_position.w;
+     let mask_sample = textureSample(live2d_mask_texture, live2d_mask_sampler, mask_uv);
+     let masked = dot(mask_sample, clip_params.channel_flag);
+diff -ru a/src/render/wgpu/composite.rs b/src/render/wgpu/composite.rs
+--- a/src/render/wgpu/composite.rs	2026-12-23 18:30:39.000000000 -0700
++++ b/src/render/wgpu/composite.rs	2026-12-23 18:30:39.000000000 -0700
+@@ -141,6 +141,7 @@
+             | wgpu::TextureUsages::TEXTURE_BINDING
+             | wgpu::TextureUsages::COPY_SRC,
+         view_formats: &[],
++        texture_binding_view_dimension: None,
+     });
+     let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+     let bind_group = renderer.create_texture_bind_group(device, &view);
+diff -ru a/src/render/wgpu/pipeline.rs b/src/render/wgpu/pipeline.rs
+--- a/src/render/wgpu/pipeline.rs	2026-12-23 18:30:39.000000000 -0700
++++ b/src/render/wgpu/pipeline.rs	2026-12-23 18:30:39.000000000 -0700
+@@ -37,7 +37,7 @@
+         return Some(format);
+     }
+ 
+-    if let Some(format) = formats.iter().copied().find(|format| !format.is_srgb()) {
++    if let Some(format) = formats.iter().copied().find(|format| format.remove_srgb_suffix() == *format) {
+         return Some(format);
+     }
+ 
+@@ -175,7 +175,8 @@
+             address_mode_w: wgpu::AddressMode::ClampToEdge,
+             mag_filter: wgpu::FilterMode::Linear,
+             min_filter: wgpu::FilterMode::Linear,
+-            mipmap_filter: wgpu::MipmapFilterMode::Nearest,
++            // LATCH: between mip levels, as the browser's textures are sampled.
++            mipmap_filter: wgpu::MipmapFilterMode::Linear,
+             ..Default::default()
+         });
+         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+@@ -533,6 +534,7 @@
+             format: wgpu::TextureFormat::Rgba8Unorm,
+             usage: wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::TEXTURE_BINDING,
+             view_formats: &[],
++            texture_binding_view_dimension: None,
+         });
+         queue.write_texture(
+             texture.as_image_copy(),
+@@ -557,6 +559,50 @@
+         })
+     }
+ 
++    /// LATCH: a texture from its mip chain (premultiplied RGBA8, the full-size level first,
++    /// each next half the last), sampled with the chain.
++    pub fn create_rgba8_texture_levels(
++        &self,
++        device: &wgpu::Device,
++        queue: &wgpu::Queue,
++        levels: &[(u32, u32, &[u8])],
++    ) -> Result<WgpuTexture, WgpuTextureError> {
++        let &(width, height, _) = levels.first().ok_or(WgpuTextureError::InvalidTextureSize { width: 0, height: 0 })?;
++        for &(w, h, rgba) in levels {
++            let expected = rgba8_len(w, h)?;
++            if rgba.len() != expected {
++                return Err(WgpuTextureError::InvalidRgbaLength { width: w, height: h, expected, actual: rgba.len() });
++            }
++        }
++        let texture = device.create_texture(&wgpu::TextureDescriptor {
++            label: Some("live2d.texture.rgba8"),
++            size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
++            mip_level_count: levels.len() as u32,
++            sample_count: 1,
++            dimension: wgpu::TextureDimension::D2,
++            format: wgpu::TextureFormat::Rgba8Unorm,
++            usage: wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::TEXTURE_BINDING,
++            view_formats: &[],
++            texture_binding_view_dimension: None,
++        });
++        for (mip_level, &(w, h, rgba)) in levels.iter().enumerate() {
++            queue.write_texture(
++                wgpu::TexelCopyTextureInfo {
++                    texture: &texture,
++                    mip_level: mip_level as u32,
++                    origin: wgpu::Origin3d::ZERO,
++                    aspect: wgpu::TextureAspect::All,
++                },
++                rgba,
++                wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(w * 4), rows_per_image: Some(h) },
++                wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
++            );
++        }
++        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
++        let bind_group = self.create_texture_bind_group(device, &view);
++        Ok(WgpuTexture { texture, view, bind_group, width, height })
++    }
++
+     pub fn create_mask_render_target(
+         &self,
+         device: &wgpu::Device,
+@@ -583,6 +629,7 @@
+             format: wgpu::TextureFormat::Rgba8Unorm,
+             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+             view_formats: &[],
++            texture_binding_view_dimension: None,
+         });
+         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+         let bind_group = self.create_texture_bind_group(device, &view);

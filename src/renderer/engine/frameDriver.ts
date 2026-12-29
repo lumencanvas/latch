@@ -59,6 +59,8 @@ export class FrameDriver {
   private tickerFactory: TickerFactory = startHiddenTicker
   /** A frame is executing; the rAF loop, tick() and the hidden ticker never overlap. */
   private frameInFlight = false
+  /** What the last frame failed with, so a frame that fails sixty times a second is said once. */
+  private failure: string | null = null
   /** When an output window last drove a frame; the worker clock stands down meanwhile. */
   private lastExternalTickAt = -Infinity
 
@@ -104,6 +106,9 @@ export class FrameDriver {
   /**
    * One frame through the FPS cap, never overlapping another: the rAF loop, `tick()` and the
    * hidden-page ticker all come through here and share `lastRenderTime`.
+   *
+   * A node's error is the engine's to catch. What fails here is the frame itself (a hook run at its start or
+   * end), and the next one still comes: the loop ending would leave a flow standing still that says it runs.
    */
   private async runFrame(now: number, fpsCap: number): Promise<void> {
     if (this.frameInFlight || !this.host.isRunning()) return
@@ -113,6 +118,11 @@ export class FrameDriver {
     this.frameInFlight = true
     try {
       await this.host.executeFrame(gen)
+      this.failure = null
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e)
+      if (message !== this.failure) console.error('[engine] A frame failed:', e)
+      this.failure = message
     } finally {
       // A frame of an earlier run doesn't hold up this one: stop() already let go of its flag.
       if (gen === this.host.generation()) this.frameInFlight = false

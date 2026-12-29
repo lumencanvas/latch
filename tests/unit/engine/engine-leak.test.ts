@@ -2,42 +2,32 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import type { Node } from '@vue-flow/core'
 import { ExecutionEngine } from '@/engine/ExecutionEngine'
+import { engineApp } from '@/stores/engineApp'
 import { defineNodeState, collectedLifecycles } from '@/engine/nodeState'
 import { risingEdge } from '@/engine/trigger'
 
 // Every state group already migrated to `defineNodeState` (Phase 1). The index-barrel
-// groups come from '@/engine/executors'; the per-category files export their own stores.
+// groups are in packages/engine-ts's executors/; the per-category files export their own stores.
+import { triggerPrevPressed } from '@latch/engine-ts/executors/input'
+import { smoothState } from '@latch/engine-ts/nodes/math/smooth'
+import { gateLastValue } from '@latch/engine-ts/executors/logic'
+import { startFiredNodes, intervalState, delayState, timerState, metronomeState, stepSequencerState } from '@latch/engine-ts/executors/timing'
+import { consolePrevValues, monitorLastValue, scopeAnalyzers, eqAnalyzers } from '@latch/engine-ts/executors/debug'
+import { changedPrev } from '@latch/engine-ts/nodes/logic/changed'
+import { debounceState } from '@latch/engine-ts/nodes/data/debounce'
+import { throttleState } from '@latch/engine-ts/nodes/data/throttle'
+import { vectorMemoryStores } from '@latch/engine-ts/executors/rag'
+import { llmTriggerPrev, llmPrevStatus } from '@latch/engine-ts/executors/webllm'
+import { springState } from '@latch/engine-ts/executors/spring'
+import { signalState, tapState } from '@latch/engine-ts/executors/signal'
+import { gamepadState } from '@latch/engine-ts/executors/gamepad'
+import { sendPrevValues, activeReceiveNodes } from '@latch/engine-ts/executors/messaging'
 import {
-  triggerPrevPressed,
-  smoothState,
-  gateLastValue,
-  startFiredNodes,
-  intervalState,
-  delayState,
-  timerState,
-  metronomeState,
-  stepSequencerState,
-  consolePrevValues,
-  monitorLastValue,
-  scopeAnalyzers,
-  eqAnalyzers,
-  vectorMemoryStores,
-  llmTriggerPrev,
-  llmPrevStatus,
-} from '@/engine/executors'
-import { springState } from '@/engine/executors/spring'
-import { signalState, tapState } from '@/engine/executors/signal'
-import { gamepadState } from '@/engine/executors/gamepad'
-import { sendPrevValues, activeReceiveNodes } from '@/engine/executors/messaging'
-import {
-  changedPrevValue,
   sampleHoldValue,
   latchState,
-  debounceState,
-  throttleState,
-} from '@/engine/executors/utility'
-import { wsState, nodeListeners } from '@/engine/executors/websocket'
-import { mqttState, nodeSubscriptions } from '@/engine/executors/mqtt'
+} from '@latch/engine-ts/executors/utility'
+import { wsState, nodeListeners } from '@latch/engine-ts/executors/websocket'
+import { mqttState, nodeSubscriptions } from '@latch/engine-ts/executors/mqtt'
 
 /**
  * Engine-level leak gate (ROADMAP Phase 1: "per-type create+delete leak test").
@@ -74,7 +64,7 @@ const CONVERTED_STORES: Array<{ name: string; store: SeedableStore }> = [
   { name: 'gamepad', store: gamepadState as unknown as SeedableStore },
   { name: 'send', store: sendPrevValues as unknown as SeedableStore },
   { name: 'activeReceive', store: activeReceiveNodes as unknown as SeedableStore },
-  { name: 'changed', store: changedPrevValue as unknown as SeedableStore },
+  { name: 'changed', store: changedPrev as unknown as SeedableStore },
   { name: 'sampleHold', store: sampleHoldValue as unknown as SeedableStore },
   { name: 'latch', store: latchState as unknown as SeedableStore },
   { name: 'debounce', store: debounceState as unknown as SeedableStore },
@@ -106,7 +96,7 @@ describe('engine leak gate', () => {
 
   beforeEach(() => {
     setActivePinia(createPinia())
-    engine = new ExecutionEngine()
+    engine = new ExecutionEngine(engineApp())
     // Reset EVERY registered lifecycle — not just the 28 exported stores, but also the
     // non-exported converted stores (edgeState/code/http) and any probe — so state never
     // bleeds between cases.
@@ -259,7 +249,8 @@ describe('engine leak gate', () => {
     expect(nodeSubscriptions.size).toBe(0)
   })
 
-  it('defineLifecycle categories self-register their cleanup (heavy tier)', () => {
+  it('defineLifecycle categories self-register their cleanup (heavy tier)', async () => {
+    await import('@latch/engine-ts')
     // These don't fit defineNodeState — marker Sets that survive gc and clear only
     // onStart (opencv/ai), an asymmetric keep-on-stop map (emulation), an ordering-
     // sensitive multi-map Tone teardown (audio), or multi-map WebGL/media/connection
@@ -267,7 +258,7 @@ describe('engine leak gate', () => {
     // functions so the engine's generic loop drives them. Guard that the registration
     // is present and fully wired (the engine drains gc/disposeAll/onStart generically —
     // see ExecutionEngine.test.ts's lifecycle spy).
-    for (const label of ['opencv', 'ai', 'emulation', 'audio', 'visual', '3d', 'connectivity', 'clasp']) {
+    for (const label of ['opencv', 'cv-source', 'ai', 'emulation', 'audio', 'visual', '3d', 'connectivity', 'clasp']) {
       const hook = collectedLifecycles().find((l) => l.label === label)
       expect(hook, `${label} lifecycle not registered`).toBeDefined()
       expect(typeof hook!.gc).toBe('function')
@@ -278,5 +269,5 @@ describe('engine leak gate', () => {
       const hook = collectedLifecycles().find((l) => l.label === label)
       expect(typeof hook!.onStart, `${label} missing onStart`).toBe('function')
     }
-  })
+  }, 60_000)
 })

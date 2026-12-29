@@ -3,7 +3,7 @@
  * own top list (Max Results, Min Score), and Scores reads any class by name, so "Whistling" is
  * there at 0.02 too rather than missing.
  */
-import { describe, it, expect, vi } from 'vitest'
+import { afterAll, beforeAll, describe, it, expect, vi } from 'vitest'
 
 const h = vi.hoisted(() => ({ options: null as null | Record<string, unknown> }))
 vi.mock('@mediapipe/tasks-audio', () => ({
@@ -20,8 +20,11 @@ vi.mock('@/services/security/pinnedFetch', () => ({ pinnedBlobUrl: async () => '
 import { mediaPipeService } from '@/services/ai/MediaPipeService'
 
 describe('the audio classifier model', () => {
+  beforeAll(() => void vi.stubGlobal('Worker', undefined)) // the page runs it
+  afterAll(() => vi.unstubAllGlobals())
+
   it('is asked for every class, with no threshold of its own', async () => {
-    await mediaPipeService.loadAudioClassifier()
+    await mediaPipeService.load('audio')
     expect(h.options).toMatchObject({ maxResults: -1, scoreThreshold: 0 })
   })
 })

@@ -1,6 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { gateExecutor } from '@/engine/executors/logic'
 
 const definition: NodeDefinition = {
   id: 'gate',
@@ -31,4 +30,4 @@ const definition: NodeDefinition = {
   },
 }
 
-export default defineNode({ definition, executor: gateExecutor })
+export default defineNode({ definition })

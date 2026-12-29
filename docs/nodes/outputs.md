@@ -400,6 +400,52 @@ Writes Data to a file each time Save fires. Press Choose file… once to pick wh
 | `format` | `select` | `auto` | `auto`, `text`, `json` | Write as |
 
 ---
+
+## Syphon / Spout Out
+
+Shares a texture with other apps on this computer: Syphon on a Mac, Spout on Windows.
+
+### Info
+
+Sends whatever is wired into Texture to other apps on the same computer, live and at full size: Resolume, MadMapper, OBS, TouchDesigner, VDMX and others that take Syphon (Mac) or Spout (Windows). The picture appears in their source list under Name while the flow plays, and goes when it stops. It works in the desktop app and in flows played natively or exported; a browser can't share pictures with other apps, and Linux has neither system.
+
+**Tips:**
+- Use one node, with its own Name, for each picture you want to share.
+- If the other app shows the picture upside down, turn on Flip.
+- On a Mac nothing is copied until another app is looking, so leaving it on costs almost nothing.
+
+**Works well with:** [Shader](./visual.md#shader), [Blend](./visual.md#blend), [Main Output](#main-output), [Syphon / Spout In](./inputs.md#syphon--spout-in)
+
+| Property | Value |
+|----------|-------|
+| **ID** | `syphon-spout-out` |
+| **Icon** | `share-2` |
+| **Version** | 1.0.0 |
+| **Platforms** | electron |
+| **Also listed in** | [visual](./visual.md) |
+| **Tags** | syphon, spout, share, texture sharing, resolume, madmapper, obs, touchdesigner, vdmx, output, video, syphon spout out top, inter-app |
+
+### Inputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `texture` | `texture` | Texture |
+
+### Outputs
+
+| Port | Type | Description |
+|------|------|-------------|
+| `sharing` | `boolean` | Sharing: Other apps can find the picture |
+
+### Controls
+
+| Control | Type | Default | Range / options | Description |
+|---------|------|---------|-----------------|-------------|
+| `enabled` | `toggle` | `true` |  | Enabled |
+| `name` | `text` | `LATCH` |  | Name: What other apps list the picture as |
+| `flip` | `toggle` | `false` |  | Flip: Turn it upside down, for an app that shows it that way |
+
+---
 <!-- END GENERATED NODES -->
 
 ## Related Nodes

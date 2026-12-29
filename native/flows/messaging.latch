@@ -1,0 +1,689 @@
+{
+ "format": "latch-flow",
+ "formatVersion": 2,
+ "flow": {
+  "id": "messaging",
+  "name": "Messaging",
+  "kind": "main",
+  "description": "Send and Receive over the message bus: a receiver before its sender, two after it, trigger mode, number and string channels, a null channel, fresh and shared arrays, a truthy 'false', two senders in one frame, a trigger held high; a receiver switched to another channel, Stop and Play (the bus clears), and an edit that removes a receiver.",
+  "nodes": [
+   {
+    "id": "r_early",
+    "type": "receive",
+    "version": 1,
+    "controls": {
+     "channel": "a"
+    }
+   },
+   {
+    "id": "m",
+    "type": "metronome",
+    "version": 1,
+    "controls": {
+     "bpm": 900
+    }
+   },
+   {
+    "id": "c",
+    "type": "counter",
+    "version": 1,
+    "controls": {
+     "max": 6
+    }
+   },
+   {
+    "id": "s_a",
+    "type": "send",
+    "version": 1,
+    "controls": {
+     "channel": "a"
+    }
+   },
+   {
+    "id": "r_late",
+    "type": "receive",
+    "version": 1,
+    "controls": {
+     "channel": "a"
+    }
+   },
+   {
+    "id": "r_twice",
+    "type": "receive",
+    "version": 1,
+    "controls": {
+     "channel": "a"
+    }
+   },
+   {
+    "id": "l",
+    "type": "lfo",
+    "version": 1,
+    "controls": {}
+   },
+   {
+    "id": "s_b",
+    "type": "send",
+    "version": 1,
+    "controls": {
+     "channel": "b",
+     "sendOnChange": false
+    }
+   },
+   {
+    "id": "r_b",
+    "type": "receive",
+    "version": 1,
+    "controls": {
+     "channel": "b"
+    }
+   },
+   {
+    "id": "k5",
+    "type": "constant",
+    "version": 1,
+    "controls": {
+     "value": 5
+    }
+   },
+   {
+    "id": "s_n",
+    "type": "send",
+    "version": 1,
+    "controls": {
+     "channel": 5
+    }
+   },
+   {
+    "id": "r_n_str",
+    "type": "receive",
+    "version": 1,
+    "controls": {
+     "channel": "5"
+    }
+   },
+   {
+    "id": "r_n_num",
+    "type": "receive",
+    "version": 1,
+    "controls": {
+     "channel": 5
+    }
+   },
+   {
+    "id": "s_d",
+    "type": "send",
+    "version": 1,
+    "controls": {
+     "channel": null
+    }
+   },
+   {
+    "id": "r_d",
+    "type": "receive",
+    "version": 1,
+    "controls": {}
+   },
+   {
+    "id": "rng",
+    "type": "array-range",
+    "version": 1,
+    "controls": {
+     "end": 3
+    }
+   },
+   {
+    "id": "s_fresh",
+    "type": "send",
+    "version": 1,
+    "controls": {
+     "channel": "fresh"
+    }
+   },
+   {
+    "id": "r_fresh",
+    "type": "receive",
+    "version": 1,
+    "controls": {
+     "channel": "fresh"
+    }
+   },
+   {
+    "id": "arr",
+    "type": "constant",
+    "version": 1,
+    "controls": {
+     "value": [
+      1,
+      2
+     ]
+    }
+   },
+   {
+    "id": "s_same",
+    "type": "send",
+    "version": 1,
+    "controls": {
+     "channel": "same"
+    }
+   },
+   {
+    "id": "r_same",
+    "type": "receive",
+    "version": 1,
+    "controls": {
+     "channel": "same"
+    }
+   },
+   {
+    "id": "p1",
+    "type": "send",
+    "version": 1,
+    "controls": {
+     "channel": "pair"
+    }
+   },
+   {
+    "id": "zero",
+    "type": "constant",
+    "version": 1,
+    "controls": {
+     "value": 0
+    }
+   },
+   {
+    "id": "p2",
+    "type": "send",
+    "version": 1,
+    "controls": {
+     "channel": "pair",
+     "sendOnChange": false
+    }
+   },
+   {
+    "id": "rp1",
+    "type": "receive",
+    "version": 1,
+    "controls": {
+     "channel": "pair"
+    }
+   },
+   {
+    "id": "rp2",
+    "type": "receive",
+    "version": 1,
+    "controls": {
+     "channel": "pair"
+    }
+   },
+   {
+    "id": "high",
+    "type": "constant",
+    "version": 1,
+    "controls": {
+     "value": true
+    }
+   },
+   {
+    "id": "s_h",
+    "type": "send",
+    "version": 1,
+    "controls": {
+     "channel": "held",
+     "sendOnChange": false
+    }
+   },
+   {
+    "id": "r_h",
+    "type": "receive",
+    "version": 1,
+    "controls": {
+     "channel": "held"
+    }
+   },
+   {
+    "id": "s_t",
+    "type": "send",
+    "version": 1,
+    "controls": {
+     "channel": "t",
+     "sendOnChange": "false"
+    }
+   },
+   {
+    "id": "r_t",
+    "type": "receive",
+    "version": 1,
+    "controls": {
+     "channel": "t"
+    }
+   }
+  ],
+  "edges": [
+   {
+    "id": "e0",
+    "from": "m:beat",
+    "to": "c:increment"
+   },
+   {
+    "id": "e1",
+    "from": "c:count",
+    "to": "s_a:value"
+   },
+   {
+    "id": "e2",
+    "from": "l:value",
+    "to": "s_b:value"
+   },
+   {
+    "id": "e3",
+    "from": "m:beat",
+    "to": "s_b:trigger"
+   },
+   {
+    "id": "e4",
+    "from": "k5:value",
+    "to": "s_n:value"
+   },
+   {
+    "id": "e5",
+    "from": "c:count",
+    "to": "s_d:value"
+   },
+   {
+    "id": "e6",
+    "from": "rng:result",
+    "to": "s_fresh:value"
+   },
+   {
+    "id": "e7",
+    "from": "arr:value",
+    "to": "s_same:value"
+   },
+   {
+    "id": "e8",
+    "from": "c:count",
+    "to": "s_t:value"
+   },
+   {
+    "id": "e9",
+    "from": "c:count",
+    "to": "p1:value"
+   },
+   {
+    "id": "e10",
+    "from": "zero:value",
+    "to": "p2:value"
+   },
+   {
+    "id": "e11",
+    "from": "m:beat",
+    "to": "p2:trigger"
+   },
+   {
+    "id": "e12",
+    "from": "c:count",
+    "to": "s_h:value"
+   },
+   {
+    "id": "e13",
+    "from": "high:value",
+    "to": "s_h:trigger"
+   }
+  ]
+ },
+ "layout": {
+  "nodes": {}
+ },
+ "testScript": [
+  {
+   "frame": 40,
+   "set": [
+    "r_late",
+    "channel",
+    "b"
+   ]
+  },
+  {
+   "frame": 55,
+   "clear": [
+    "r_late",
+    "channel"
+   ]
+  },
+  {
+   "frame": 60,
+   "restart": true
+  },
+  {
+   "frame": 90,
+   "graph": {
+    "nodes": [
+     {
+      "id": "r_early",
+      "type": "receive",
+      "version": 1,
+      "controls": {
+       "channel": "a"
+      }
+     },
+     {
+      "id": "m",
+      "type": "metronome",
+      "version": 1,
+      "controls": {
+       "bpm": 900
+      }
+     },
+     {
+      "id": "c",
+      "type": "counter",
+      "version": 1,
+      "controls": {
+       "max": 6
+      }
+     },
+     {
+      "id": "s_a",
+      "type": "send",
+      "version": 1,
+      "controls": {
+       "channel": "a"
+      }
+     },
+     {
+      "id": "r_late",
+      "type": "receive",
+      "version": 1,
+      "controls": {
+       "channel": "a"
+      }
+     },
+     {
+      "id": "l",
+      "type": "lfo",
+      "version": 1,
+      "controls": {}
+     },
+     {
+      "id": "s_b",
+      "type": "send",
+      "version": 1,
+      "controls": {
+       "channel": "b",
+       "sendOnChange": false
+      }
+     },
+     {
+      "id": "r_b",
+      "type": "receive",
+      "version": 1,
+      "controls": {
+       "channel": "b"
+      }
+     },
+     {
+      "id": "k5",
+      "type": "constant",
+      "version": 1,
+      "controls": {
+       "value": 5
+      }
+     },
+     {
+      "id": "s_n",
+      "type": "send",
+      "version": 1,
+      "controls": {
+       "channel": 5
+      }
+     },
+     {
+      "id": "r_n_str",
+      "type": "receive",
+      "version": 1,
+      "controls": {
+       "channel": "5"
+      }
+     },
+     {
+      "id": "r_n_num",
+      "type": "receive",
+      "version": 1,
+      "controls": {
+       "channel": 5
+      }
+     },
+     {
+      "id": "s_d",
+      "type": "send",
+      "version": 1,
+      "controls": {
+       "channel": null
+      }
+     },
+     {
+      "id": "r_d",
+      "type": "receive",
+      "version": 1,
+      "controls": {}
+     },
+     {
+      "id": "rng",
+      "type": "array-range",
+      "version": 1,
+      "controls": {
+       "end": 3
+      }
+     },
+     {
+      "id": "s_fresh",
+      "type": "send",
+      "version": 1,
+      "controls": {
+       "channel": "fresh"
+      }
+     },
+     {
+      "id": "r_fresh",
+      "type": "receive",
+      "version": 1,
+      "controls": {
+       "channel": "fresh"
+      }
+     },
+     {
+      "id": "arr",
+      "type": "constant",
+      "version": 1,
+      "controls": {
+       "value": [
+        1,
+        2
+       ]
+      }
+     },
+     {
+      "id": "s_same",
+      "type": "send",
+      "version": 1,
+      "controls": {
+       "channel": "same"
+      }
+     },
+     {
+      "id": "r_same",
+      "type": "receive",
+      "version": 1,
+      "controls": {
+       "channel": "same"
+      }
+     },
+     {
+      "id": "p1",
+      "type": "send",
+      "version": 1,
+      "controls": {
+       "channel": "pair"
+      }
+     },
+     {
+      "id": "zero",
+      "type": "constant",
+      "version": 1,
+      "controls": {
+       "value": 0
+      }
+     },
+     {
+      "id": "p2",
+      "type": "send",
+      "version": 1,
+      "controls": {
+       "channel": "pair",
+       "sendOnChange": false
+      }
+     },
+     {
+      "id": "rp1",
+      "type": "receive",
+      "version": 1,
+      "controls": {
+       "channel": "pair"
+      }
+     },
+     {
+      "id": "rp2",
+      "type": "receive",
+      "version": 1,
+      "controls": {
+       "channel": "pair"
+      }
+     },
+     {
+      "id": "high",
+      "type": "constant",
+      "version": 1,
+      "controls": {
+       "value": true
+      }
+     },
+     {
+      "id": "s_h",
+      "type": "send",
+      "version": 1,
+      "controls": {
+       "channel": "held",
+       "sendOnChange": false
+      }
+     },
+     {
+      "id": "r_h",
+      "type": "receive",
+      "version": 1,
+      "controls": {
+       "channel": "held"
+      }
+     },
+     {
+      "id": "s_t",
+      "type": "send",
+      "version": 1,
+      "controls": {
+       "channel": "t",
+       "sendOnChange": "false"
+      }
+     },
+     {
+      "id": "r_t",
+      "type": "receive",
+      "version": 1,
+      "controls": {
+       "channel": "t"
+      }
+     },
+     {
+      "id": "r_new",
+      "type": "receive",
+      "version": 1,
+      "controls": {
+       "channel": "a"
+      }
+     }
+    ],
+    "edges": [
+     {
+      "id": "e0",
+      "from": "m:beat",
+      "to": "c:increment"
+     },
+     {
+      "id": "e1",
+      "from": "c:count",
+      "to": "s_a:value"
+     },
+     {
+      "id": "e2",
+      "from": "l:value",
+      "to": "s_b:value"
+     },
+     {
+      "id": "e3",
+      "from": "m:beat",
+      "to": "s_b:trigger"
+     },
+     {
+      "id": "e4",
+      "from": "k5:value",
+      "to": "s_n:value"
+     },
+     {
+      "id": "e5",
+      "from": "c:count",
+      "to": "s_d:value"
+     },
+     {
+      "id": "e6",
+      "from": "rng:result",
+      "to": "s_fresh:value"
+     },
+     {
+      "id": "e7",
+      "from": "arr:value",
+      "to": "s_same:value"
+     },
+     {
+      "id": "e8",
+      "from": "c:count",
+      "to": "s_t:value"
+     },
+     {
+      "id": "e9",
+      "from": "c:count",
+      "to": "p1:value"
+     },
+     {
+      "id": "e10",
+      "from": "zero:value",
+      "to": "p2:value"
+     },
+     {
+      "id": "e11",
+      "from": "m:beat",
+      "to": "p2:trigger"
+     },
+     {
+      "id": "e12",
+      "from": "c:count",
+      "to": "s_h:value"
+     },
+     {
+      "id": "e13",
+      "from": "high:value",
+      "to": "s_h:trigger"
+     }
+    ]
+   }
+  }
+ ]
+}

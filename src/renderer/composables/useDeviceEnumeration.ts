@@ -1,13 +1,6 @@
-/**
- * Device Enumeration Composable
- *
- * Provides reactive device lists for audio and video inputs/outputs.
- * Used by node controls to populate device selection dropdowns.
- */
+/** The cameras, microphones and MIDI ports a device control offers (`props.deviceType`). */
 
-import { ref, onMounted } from 'vue'
-import { audioManager } from '@/services/audio/AudioManager'
-import { webcamCapture } from '@/services/visual/WebcamCapture'
+import { ref } from 'vue'
 import { midiPortNames } from '@/services/midi/midi'
 
 export interface DeviceOption {
@@ -15,196 +8,94 @@ export interface DeviceOption {
   label: string
 }
 
-export type DeviceType = 'audio-input' | 'audio-output' | 'video-input' | 'midi-input' | 'midi-output'
+export type DeviceType = 'audio-input' | 'video-input' | 'midi-input' | 'midi-output'
 
-// Shared reactive state for all components
-const audioInputDevices = ref<DeviceOption[]>([{ value: 'default', label: 'Default Microphone' }])
-const audioOutputDevices = ref<DeviceOption[]>([{ value: 'default', label: 'Default Speakers' }])
-const videoInputDevices = ref<DeviceOption[]>([{ value: 'default', label: 'Default Camera' }])
+const ANY_MICROPHONE = { value: 'default', label: 'Default Microphone' }
+const ANY_CAMERA = { value: 'default', label: 'Default Camera' }
 // MIDI ports go by name ('' = every input / the first output); see services/midi/midi.ts.
-const MIDI_IN_ANY = { value: '', label: 'All MIDI inputs' }
-const MIDI_OUT_ANY = { value: '', label: 'First MIDI output' }
-const midiInputDevices = ref<DeviceOption[]>([MIDI_IN_ANY])
-const midiOutputDevices = ref<DeviceOption[]>([MIDI_OUT_ANY])
-let midiRefreshedAt = -Infinity
+const ANY_MIDI_INPUT = { value: '', label: 'All MIDI inputs' }
+const ANY_MIDI_OUTPUT = { value: '', label: 'First MIDI output' }
+
+const microphones = ref<DeviceOption[]>([ANY_MICROPHONE])
+const cameras = ref<DeviceOption[]>([ANY_CAMERA])
+const midiInputs = ref<DeviceOption[]>([ANY_MIDI_INPUT])
+const midiOutputs = ref<DeviceOption[]>([ANY_MIDI_OUTPUT])
 
 /**
- * Refresh the MIDI port names (at most every 2 s). Lists only once MIDI is allowed: a picker opening
- * must not show the browser's permission prompt.
+ * `read`, as often as a picker is drawn but at most every 2 s: not every browser says when what it
+ * can name changed.
  */
-export function refreshMidiDevices(): void {
-  const now = typeof performance !== 'undefined' ? performance.now() : Date.now()
-  if (now - midiRefreshedAt < 2000) return
-  midiRefreshedAt = now
-  void Promise.all([midiPortNames('input'), midiPortNames('output')]).then(([ins, outs]) => {
-    midiInputDevices.value = [MIDI_IN_ANY, ...ins.map((n) => ({ value: n, label: n }))]
-    midiOutputDevices.value = [MIDI_OUT_ANY, ...outs.map((n) => ({ value: n, label: n }))]
-  })
-}
-
-let isInitialized = false
-
-async function refreshDevices() {
-  try {
-    // Request permissions to get device labels
-    // This needs user gesture, so we handle errors gracefully
-    const devices = await navigator.mediaDevices.enumerateDevices()
-
-    // Audio inputs
-    const audioInputs = devices.filter(d => d.kind === 'audioinput')
-    if (audioInputs.length > 0) {
-      audioInputDevices.value = [
-        { value: 'default', label: 'Default Microphone' },
-        ...audioInputs.map(d => ({
-          value: d.deviceId,
-          label: d.label || `Microphone ${d.deviceId.slice(0, 8)}`,
-        })),
-      ]
-    }
-
-    // Audio outputs
-    const audioOutputs = devices.filter(d => d.kind === 'audiooutput')
-    if (audioOutputs.length > 0) {
-      audioOutputDevices.value = [
-        { value: 'default', label: 'Default Speakers' },
-        ...audioOutputs.map(d => ({
-          value: d.deviceId,
-          label: d.label || `Speaker ${d.deviceId.slice(0, 8)}`,
-        })),
-      ]
-    }
-
-    // Video inputs
-    const videoInputs = devices.filter(d => d.kind === 'videoinput')
-    if (videoInputs.length > 0) {
-      videoInputDevices.value = [
-        { value: 'default', label: 'Default Camera' },
-        ...videoInputs.map(d => ({
-          value: d.deviceId,
-          label: d.label || `Camera ${d.deviceId.slice(0, 8)}`,
-        })),
-      ]
-    }
-  } catch (error) {
-    console.warn('[DeviceEnumeration] Could not enumerate devices:', error)
-  }
-}
-
-function initialize() {
-  if (isInitialized) return
-  isInitialized = true
-
-  // Initial refresh
-  refreshDevices()
-
-  // Listen for device changes
-  if (navigator.mediaDevices?.addEventListener) {
-    navigator.mediaDevices.addEventListener('devicechange', refreshDevices)
-  }
-
-  // Also subscribe to service updates (subscriptions persist for app lifetime)
-  audioManager.subscribe(() => {
-    const state = audioManager.getState()
-    if (state.inputDevices.length > 0) {
-      audioInputDevices.value = [
-        { value: 'default', label: 'Default Microphone' },
-        ...state.inputDevices.map(d => ({
-          value: d.deviceId,
-          label: d.label,
-        })),
-      ]
-    }
-    if (state.outputDevices.length > 0) {
-      audioOutputDevices.value = [
-        { value: 'default', label: 'Default Speakers' },
-        ...state.outputDevices.map(d => ({
-          value: d.deviceId,
-          label: d.label,
-        })),
-      ]
-    }
-  })
-
-  webcamCapture.subscribe(() => {
-    const state = webcamCapture.getState()
-    if (state.devices.length > 0) {
-      videoInputDevices.value = [
-        { value: 'default', label: 'Default Camera' },
-        ...state.devices.map(d => ({
-          value: d.deviceId,
-          label: d.label,
-        })),
-      ]
-    }
-  })
-}
-
-export function useDeviceEnumeration() {
-  onMounted(() => {
-    initialize()
-  })
-
-  return {
-    audioInputDevices,
-    audioOutputDevices,
-    videoInputDevices,
-    midiInputDevices,
-    midiOutputDevices,
-    refreshDevices,
+function sometimes(read: () => Promise<void>): () => void {
+  let readAt = -Infinity
+  return () => {
+    const now = performance.now()
+    if (now - readAt < 2000) return
+    readAt = now
+    void read()
   }
 }
 
 /**
- * Get device options for a specific device type
- * Can be called without a component context
+ * Reads the cameras and microphones. It never asks for either: a picker opening must not show the
+ * browser's prompt. Until one is allowed, the browser says only that there are some, unnamed.
  */
-export function getDeviceOptions(deviceType: DeviceType): DeviceOption[] {
-  // Ensure initialized
-  if (!isInitialized) {
-    initialize()
-  }
+async function readMedia(): Promise<void> {
+  const all = (await navigator.mediaDevices?.enumerateDevices().catch(() => [])) ?? []
+  const choices = (kind: MediaDeviceKind, word: string): DeviceOption[] =>
+    all
+      .filter((d) => d.kind === kind && d.deviceId && d.deviceId !== 'default')
+      .map((d) => ({ value: d.deviceId, label: d.label || `${word} ${d.deviceId.slice(0, 8)}` }))
+  microphones.value = [ANY_MICROPHONE, ...choices('audioinput', 'Microphone')]
+  cameras.value = [ANY_CAMERA, ...choices('videoinput', 'Camera')]
+}
+const refreshMedia = sometimes(readMedia)
 
-  switch (deviceType) {
+let watching = false
+
+/** Reads them when one is plugged in or out, and when the person lets the browser use one. */
+function watchMedia(): void {
+  if (watching) return
+  watching = true
+  navigator.mediaDevices?.addEventListener?.('devicechange', () => void readMedia())
+  for (const name of ['microphone', 'camera'] as PermissionName[]) {
+    navigator.permissions
+      ?.query({ name })
+      .then((permission) => permission.addEventListener('change', () => void readMedia()))
+      .catch(() => {}) // Not a permission this browser can tell of.
+  }
+}
+
+/** Reads the MIDI ports, once MIDI is allowed (`midiPortNames`), for the same reason. */
+const refreshMidi = sometimes(async () => {
+  const [ins, outs] = await Promise.all([midiPortNames('input'), midiPortNames('output')])
+  midiInputs.value = [ANY_MIDI_INPUT, ...ins.map((n) => ({ value: n, label: n }))]
+  midiOutputs.value = [ANY_MIDI_OUTPUT, ...outs.map((n) => ({ value: n, label: n }))]
+})
+
+function devices(type: DeviceType): DeviceOption[] {
+  switch (type) {
     case 'audio-input':
-      return audioInputDevices.value
-    case 'audio-output':
-      return audioOutputDevices.value
     case 'video-input':
-      return videoInputDevices.value
+      watchMedia()
+      refreshMedia()
+      return type === 'audio-input' ? microphones.value : cameras.value
     case 'midi-input':
-      refreshMidiDevices()
-      return midiInputDevices.value
     case 'midi-output':
-      refreshMidiDevices()
-      return midiOutputDevices.value
+      refreshMidi()
+      return type === 'midi-input' ? midiInputs.value : midiOutputs.value
     default:
       return []
   }
 }
 
 /**
- * Get reactive device options ref for a specific device type
+ * The devices of a type to choose from, and the one `picked` if it isn't among them (unplugged, or
+ * picked on another computer), so a picker is never blank. Reactive: the lists fill in once known.
  */
-export function getDeviceOptionsRef(deviceType: DeviceType) {
-  // Ensure initialized
-  if (!isInitialized) {
-    initialize()
-  }
-
-  switch (deviceType) {
-    case 'audio-input':
-      return audioInputDevices
-    case 'audio-output':
-      return audioOutputDevices
-    case 'midi-input':
-      refreshMidiDevices()
-      return midiInputDevices
-    case 'midi-output':
-      refreshMidiDevices()
-      return midiOutputDevices
-    case 'video-input':
-      return videoInputDevices
-    default:
-      return ref<DeviceOption[]>([])
-  }
+export function getDeviceOptions(type: DeviceType, picked?: unknown): DeviceOption[] {
+  const here = devices(type)
+  if (typeof picked !== 'string' || !picked || here.some((d) => d.value === picked)) return here
+  // A browser's id for a device, which says nothing to a person.
+  const name = /^[0-9a-f]{64}$/.test(picked) ? 'Saved device' : picked
+  return [...here, { value: picked, label: `${name} (not found)` }]
 }

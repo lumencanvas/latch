@@ -1,0 +1,139 @@
+import { defineNode } from '@/engine/defineNode'
+import type { ExecutionContext, NodeExecutorFn } from '@/engine/ExecutionEngine'
+import { aiInference } from '@/services/ai/AIInference'
+import { reportModelNeed, clearModelNeed } from '@/services/ai/modelNeeds'
+import { getThreeShaderRenderer } from '@/services/visual/ThreeShaderRenderer'
+import {
+  liveRunDue,
+  liveRunStarted,
+  liveRunFinished,
+  pendingOperations,
+  isNodeDisposed,
+  getCached,
+  setCached,
+  triggerFired,
+  segmentState,
+} from '../../shared/ai/shared'
+import { convertToImageData, isSupportedImageInput } from '@/services/visual/imageData'
+import declaration from '@/registry/ai/segment-anything/node'
+
+type MaskResult = { width: number; height: number; data: Uint8Array; score: number }
+
+export const segmentAnythingExecutor: NodeExecutorFn = (ctx: ExecutionContext) => {
+  const outputs = new Map<string, unknown>()
+  const source = ctx.inputs.get('source')
+  const x = clamp01(Number(ctx.inputs.get('x') ?? ctx.controls.get('x') ?? 0.5))
+  const y = clamp01(Number(ctx.inputs.get('y') ?? ctx.controls.get('y') ?? 0.5))
+  const interval = (ctx.controls.get('interval') as number) ?? 15
+  const background = (ctx.controls.get('background') as string) ?? 'transparent'
+  const model = (ctx.controls.get('model') as string) || aiInference.getDefaultModel('mask-generation')
+
+  let state = segmentState.get(ctx.nodeId)
+  if (!state) {
+    state = { maskCanvas: document.createElement('canvas'), cutCanvas: document.createElement('canvas'), mask: null, cutout: null, builtFrom: null }
+    segmentState.set(ctx.nodeId, state)
+  }
+  const fired = triggerFired(ctx.nodeId, ctx.inputs.get('trigger'))
+  const segError = getCached<string | null>(`${ctx.nodeId}:segError`, null) ?? ''
+  const emit = (loading: boolean, error: string) => {
+    outputs.set('cutout', state!.cutout)
+    // The node's own preview shows the cut-out (TexturePreview reads `_display` first).
+    if (state!.cutout) outputs.set('_display', state!.cutCanvas)
+    outputs.set('mask', state!.mask)
+    outputs.set('score', getCached(`${ctx.nodeId}:score`, 0))
+    outputs.set('loading', loading)
+    outputs.set('error', error)
+    return outputs
+  }
+
+  if (!isSupportedImageInput(source)) {
+    if (source) outputs.set('_error', 'Unsupported source. Connect a texture or video feed.')
+    return emit(pendingOperations.has(ctx.nodeId), segError)
+  }
+
+  if (!aiInference.isModelLoaded('mask-generation', model)) {
+    reportModelNeed(ctx.nodeId, 'mask-generation', model)
+    const downloading = aiInference.getModelInfo('mask-generation', model)?.state === 'loading'
+    return emit(downloading, downloading ? '' : 'Model not loaded. Open AI Model Manager to load.')
+  }
+  clearModelNeed(ctx.nodeId)
+
+  // The image encoder is the expensive part: re-encode on the frame interval or a trigger; a moved
+  // point alone (same image) only re-runs the small prompt decoder.
+  const lastFrame = getCached<number>(`${ctx.nodeId}:lastFrame`, -1)
+  const imageDue = fired || lastFrame < 0 || ctx.frameCount - lastFrame >= interval
+  const lastPoint = getCached<string>(`${ctx.nodeId}:point`, '')
+  const point = `${x.toFixed(3)},${y.toFixed(3)}`
+  const pointMoved = point !== lastPoint
+  if (!pendingOperations.has(ctx.nodeId) && liveRunDue(ctx.nodeId, imageDue || pointMoved, ctx.deltaTime)) {
+    // A moved point alone decodes against the picture that was encoded (and cuts that one out).
+    const encoded = getCached<ImageData | null>(`${ctx.nodeId}:encoded`, null)
+    const reuse = !imageDue && !!encoded
+    const imageData = reuse ? encoded : convertToImageData(source)
+    if (imageData) {
+      if (!reuse) setCached(`${ctx.nodeId}:encoded`, imageData)
+      if (imageDue) setCached(`${ctx.nodeId}:lastFrame`, ctx.frameCount)
+      setCached(`${ctx.nodeId}:point`, point)
+      liveRunStarted(ctx.nodeId)
+      const startedAt = performance.now()
+      const op = (async () => {
+        try {
+          // The worker gets a copy: its pixels are transferred (zero-copy) and the original is kept for the cut-out.
+          const res = await aiInference.segment(new ImageData(new Uint8ClampedArray(imageData.data), imageData.width, imageData.height), [{ x, y, label: 1 }], { modelId: model, reuseEmbedding: reuse, key: ctx.nodeId })
+          liveRunFinished(ctx.nodeId, performance.now() - startedAt)
+          if (isNodeDisposed(ctx.nodeId)) return
+          setCached(`${ctx.nodeId}:result`, { res, image: imageData })
+          setCached(`${ctx.nodeId}:score`, res.score)
+          setCached(`${ctx.nodeId}:segError`, null)
+        } catch (error) {
+          setCached(`${ctx.nodeId}:segError`, error instanceof Error ? error.message : String(error))
+        } finally {
+          pendingOperations.delete(ctx.nodeId)
+        }
+      })()
+      pendingOperations.set(ctx.nodeId, op)
+    }
+  }
+
+  const latest = getCached<{ res: MaskResult; image: ImageData } | null>(`${ctx.nodeId}:result`, null)
+  if (latest && state.builtFrom !== latest) {
+    state.builtFrom = latest
+    buildTextures(state, latest.res, latest.image, background)
+  }
+  return emit(pendingOperations.has(ctx.nodeId), segError)
+}
+
+function clamp01(v: number): number {
+  return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0.5
+}
+
+/** Mask → white-on-black texture; the source pixels where the mask is set → the cut-out. */
+function buildTextures(state: NonNullable<ReturnType<typeof segmentState.get>>, res: MaskResult, image: ImageData, background: string) {
+  const { width, height, data } = res
+  const mask = new Uint8ClampedArray(width * height * 4)
+  const cut = new Uint8ClampedArray(width * height * 4)
+  const bg = background === 'white' ? 255 : 0
+  const sameSize = image.width === width && image.height === height
+  for (let i = 0; i < width * height; i++) {
+    const on = data[i] > 0
+    const v = on ? 255 : 0
+    mask[i * 4] = mask[i * 4 + 1] = mask[i * 4 + 2] = v
+    mask[i * 4 + 3] = 255
+    // Masks come back at the source size; if not, sample the source by position.
+    const si = sameSize ? i : (Math.floor(((i / width) | 0) * image.height / height) * image.width + Math.floor((i % width) * image.width / width))
+    cut[i * 4] = on ? image.data[si * 4] : bg
+    cut[i * 4 + 1] = on ? image.data[si * 4 + 1] : bg
+    cut[i * 4 + 2] = on ? image.data[si * 4 + 2] : bg
+    cut[i * 4 + 3] = on || background !== 'transparent' ? 255 : 0
+  }
+  const renderer = getThreeShaderRenderer()
+  for (const [canvas, pixels, key] of [[state.maskCanvas, mask, 'mask'], [state.cutCanvas, cut, 'cutout']] as const) {
+    canvas.width = width
+    canvas.height = height
+    canvas.getContext('2d')?.putImageData(new ImageData(pixels, width, height), 0, 0)
+    if (state[key]) renderer.updateTexture(state[key]!, canvas)
+    else state[key] = renderer.createTexture(canvas)
+  }
+}
+
+export default defineNode({ ...declaration, executor: segmentAnythingExecutor })

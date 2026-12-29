@@ -1,7 +1,7 @@
 # LATCH — Architecture Deep Dive
 
-**Document Version**: 2.0
-**Last Updated**: 2026-07-12 (post-Phase-6 co-location)
+**Last updated**: 2026-12-28. The list of nodes is [Nodes](../nodes/README.md). The Rust core is described
+in `native/README.md`.
 
 > Naming note: the product is **LATCH** (Live Art Tool for Creative Humans). "CLASP" is only the
 > first-party realtime-connectivity protocol (`@clasp-to/core`), one node category — not the app.
@@ -12,8 +12,8 @@
 
 LATCH is a node-based creative-coding environment — Vue 3 + TypeScript + Vite, packaged for web and
 desktop (Electron Forge). This document describes the *current* module structure, the execution
-model, and the extensibility architecture as it stands after **Phase 6 (per-node co-location)**:
-315 built-in nodes (2026-11-29) across 19 categories, each a self-contained `registry/<cat>/<id>/node.ts`.
+model, and the extensibility architecture. The 411 built-in nodes, in 22 categories, are each declared in
+one folder: `registry/<cat>/<id>/`.
 
 Key libraries: Vue Flow (node editor), Pinia (state), Three.js (3D/shaders), Tone.js + Meyda
 (audio), Transformers.js + ONNX Runtime + MediaPipe (in-browser ML), Dexie (IndexedDB, DB name
@@ -25,44 +25,56 @@ Key libraries: Vue Flow (node editor), Pinia (state), Three.js (3D/shaders), Ton
 
 ```
 src/renderer/
-├── registry/            # Node DEFINITIONS (ports/controls/metadata) + the auto-discovery glob
-│   ├── <category>/<id>/node.ts   # a co-located node: defineNode({ definition, executor, … })
+├── registry/            # Node DECLARATIONS (ports/controls/metadata) + the auto-discovery glob
+│   ├── <category>/<id>/node.ts   # defineNode({ definition, actions, migrate, … }); a new node's executor too
 │   ├── <category>/<id>/XNode.vue  # optional bespoke SFC (component escape hatch)
 │   ├── nodeRegistry.ts   # import.meta.glob('./**/node.ts', { eager, import:'default' }) → the registry
-│   ├── allNodes.ts       # legacy category barrels (now all empty) ++ colocatedDefinitions
+│   ├── allNodes.ts       # their definitions; tells the store of the drop-in categories
 │   ├── components.ts      # derives Vue Flow nodeTypes + CUSTOM_NODE_TYPE_IDS from `component`
-│   ├── nodeTypeIds.ts     # leaf that breaks the flows→components→registry cycle (see below)
-│   └── types.ts
-├── engine/              # Node BEHAVIOR + the execution engine
+│   └── nodeTypeIds.ts     # leaf that breaks the flows→components→registry cycle (see below)
+├── engine/              # What runs a flow
 │   ├── ExecutionEngine.ts # the per-frame rAF graph executor (topo sort, coercion, lifecycle drain)
+│   ├── app.ts             # what an engine is handed of the app around it
+│   ├── nodeDefinition.ts  # what a node is: the definition's types
+│   ├── hybrid/            # the same engine with the Rust core running the frame, and its hosts
+│   ├── engines.ts         # the engines a page can choose from
+│   ├── tsNodes.ts         # gives an engine the built-ins' TypeScript executors, fetched when needed
 │   ├── defineNode.ts      # the NodeSpec contract + `models` derivation
 │   ├── nodeState.ts       # defineNodeState / defineLifecycle (self-registering cleanup)
+│   ├── nodePresses.ts     # a node's buttons, for whichever engine runs it
 │   ├── trigger.ts         # canonical TRIGGER value + rising-edge helper
-│   ├── connection.ts
-│   └── executors/         # index.ts (barrel + builtin assembly), components.ts (nodeTypes), clasp/
-│   │                      # (store-coupled shared module), visual.ts/ai.ts (re-export shims), + standalone
-│   │                      # files (websocket/mqtt/http/subflow/opencv…). Category behavior now lives in
-│   │                      # registry/<cat>/shared.ts + each node.ts (Workstream B).
+│   └── connection.ts
 ├── services/            # audio · visual · ai · connections · clasp · ble · emulation · messaging
 │   │                      # security · input · assets · worker · database.ts · fileFormat.ts
-├── stores/              # Pinia: flows · nodes · runtime · ui · history · connections · assets · node-explorer
+├── stores/              # Pinia: flows · nodes · runtime · ui · history · connections · assets
 ├── components/          # Vue UI: nodes/BaseNode.vue, controls/NodeView.vue, editor, layout, panels
 ├── composables/         # useExecutionEngine (wires executors + lifecycles into the engine), …
 ├── views/  router/  assets/  utils/  data/
+
+packages/engine-ts/      # The built-ins' executors in TypeScript: nodes/<category>/<id>.ts
+native/                  # The Rust core, its nodes, and the desktop player's hosts
 ```
 
-**The acyclic rule (the spine of the design):** the **engine never imports the registry, stores, or
-services**. It receives its executor map and lifecycle hooks *by injection*
-(`composables/useExecutionEngine.ts`), so `engine/ExecutionEngine.ts` depends only on types. This
-keeps the dependency graph acyclic and HMR fan-out bounded. The one place this tension surfaces is
+**The acyclic rule (the spine of the design):** an **engine never imports the registry or the stores**.
+It's handed the app's flows, metrics and node definitions when it's made (`engine/app.ts`, which
+`stores/engineApp.ts` fills in), and its executors and lifecycle hooks after
+(`composables/useExecutionEngine.ts`). ESLint holds it to that. `services/engine.ts` keeps the one engine
+the page runs. The Rust core's hosts (`engine/hybrid/host/`) are the exception by design: they join the
+core to the app's services. This keeps the dependency graph acyclic and HMR fan-out bounded. The one place this tension surfaces is
 the eager glob + Vue components — handled by the `nodeTypeIds` leaf (below) and enforced by the
 `node-import-hygiene` guard test.
 
-Concern separation: **definition** (`registry/`) is deliberately co-located with **behavior** — since
-Workstream B, each `node.ts` *defines* its executor inline via `defineNode(...)`, with any state/helpers
-shared across a category in `registry/<cat>/shared.ts` (locality of behavior for node authoring) — while the
-**engine** that runs them stays a separate, injected layer. (The `clasp` category is the one documented
-exception: its store-coupled executors stay in `engine/executors/clasp/` and its node.ts lazy-import them.)
+**Declaration and behaviour are apart.** What the editor, the files and the panels need of a node is
+its declaration, in the app. What it does is written twice: in Rust (`native/`), which is what runs,
+and in TypeScript (`packages/engine-ts`), which the app fetches only when it has to run one: on the
+TypeScript engine, for a type set to run in TypeScript, or when the core couldn't load. The vectors the
+TypeScript tests record keep the two the same. A new node, and any custom one, has its executor in its
+`node.ts` and runs in the page beside the Rust ones.
+
+**Custom nodes** (`services/customNodes/`) come from a `NodeSource`: the desktop app's folder (`local`:
+the person's own), or what was added in this browser (`community`: shown, with its code and what it
+declares, and accepted, before any of it runs). The loader makes either the same `defineNode` spec a
+built-in is. When one comes or goes, `flows.nodeTypeChanged` turns its nodes into it, or into placeholders.
 
 ---
 
@@ -73,21 +85,22 @@ registration list.
 
 ```ts
 // registry/nodeRegistry.ts
-const modules = import.meta.glob<NodeSpec>('./**/node.ts', { eager: true, import: 'default' })
+const modules = import.meta.glob<NodeDeclaration>('./**/node.ts', { eager: true, import: 'default' })
 // Fails LOUDLY at import (CI-caught) on a missing default export or a duplicate id.
-export const nodeSpecs, colocatedNodeIds, colocatedDefinitions, colocatedExecutors
+export const nodeSpecs, colocatedNodeIds, colocatedDefinitions
 ```
 
-- **`allNodes.ts`** merges the (now-empty) legacy category barrels with `colocatedDefinitions`
-  (dedup: co-located wins) → the flat definition list the palette/stores read.
-- **`engine/executors/index.ts`** exposes `builtinExecutors = { ...colocatedExecutors,
-  ...subflowExecutors }` — the glob plus the ONE dynamically-instantiated `subflow` instance node
-  (no `NodeDefinition`, so not glob-discovered).
+- **`allNodes.ts`** is their definitions, the list the palette and stores read. It also adds the drop-in
+  categories (`registry/<cat>/category.ts`) to the store's.
+- **`engine/tsNodes.ts`** (`provideBuiltins`) registers the executors that are in a `node.ts`, and tells
+  the engine where the rest are: `packages/engine-ts`, a chunk of its own, imported the first time a
+  graph needs one of its nodes. The frame waits for it. If it can't be fetched, those nodes say so and
+  the next Play tries again.
 - **`registry/components.ts`** derives the Vue Flow `nodeTypes` map and the `CUSTOM_NODE_TYPE_IDS`
   set from the definitions that carry a `component`.
 
 See [NODE_SPEC.md](./NODE_SPEC.md) for the `defineNode` / `NodeDefinition` contract and the guard
-tests (count-equality, import-hygiene, integrity, public-exports, custom-node-components).
+tests (registry, import-hygiene, integrity, public-exports, custom-node-components).
 
 ### The `nodeTypeIds` cycle-breaker
 
@@ -125,7 +138,7 @@ Wiring happens once, by injection:
 
 ```ts
 // composables/useExecutionEngine.ts
-for (const [type, executor] of Object.entries(builtinExecutors)) engine.registerExecutor(type, executor)
+provideBuiltins(engine)   // engine/tsNodes.ts: the executors here, and where to fetch the rest
 engine.registerLifecycles(collectedLifecycles())   // the generic cleanup loop
 ```
 
@@ -156,10 +169,15 @@ Shared dependencies are **register-once declarations referenced by name**, each 
 nodes:
 
 - **Connection protocols** — `services/connections/`: a `ConnectionManager` data-driven registry;
-  protocols (MQTT/WebSocket/HTTP/BLE/Serial/MIDI/OSC) are declarations, resolved via
-  `ctx.connection<Adapter>()`. Security-hardened: capability-scoped, user-approved access with a
-  trust tier (`services/security/`) — the broker holds the secret, the node gets a scoped handle
-  (see SECURITY_MODEL).
+  protocols (CLASP, MQTT, WebSocket, HTTP, OSC, BLE, AI Endpoint) are declarations, resolved via
+  `ctx.connection<Handle>()`, which also connects one that isn't yet. Security-hardened:
+  capability-scoped, user-approved access with a trust tier (`services/security/`) — the broker
+  holds the secret, the node gets a scoped handle (see SECURITY_MODEL).
+- **A connection's secrets** — `secretPlaces.ts` is the one list of where they are (a password field, a
+  header, a login in an address, a request template). Hiding them from the editors
+  (`redactSecrets.ts`), asking about them on export (`exportSecrets.ts`) and encrypting them where
+  flows are stored on the desktop (`sealedSecrets.ts`, `src/main/secrets.ts`) all go by it, so a new
+  kind of secret is added there and nowhere else.
 - **AI models** — `services/ai/`: `defineModel` specs feed a model registry; a node's `models`
   declaration auto-appends standardized `loading/progress/done/error` outputs + a populated `model`
   select, and a shared `runModelInference` runs the fire-and-latch pattern (transformers.js / WebLLM
@@ -174,7 +192,9 @@ nodes:
 - **`nodes`** — the definition registry surface + search; the `NodeDefinition`/`UISchema`/`WidgetType`
   types live here.
 - **`runtime`** — execution status, per-node metrics/fps, error surfacing.
-- **`ui`**, **`history`** (undo/redo), **`connections`**, **`assets`**, **`node-explorer`**.
+- **`ui`**, **`history`** (undo/redo), **`connections`**, **`assets`**. `ui` also carries what the rest of the app asks of the
+  editor (a node to add, an example to open): each ask brings the editor to the front, and it takes them
+  once its canvas is on screen.
 
 Perf discipline (EXTENSIBILITY amendment 6): selection/hover state is CSS-driven, not Pinia; cosmetic
 edits (move/rename/recolor) are decoupled from execution.
@@ -235,7 +255,8 @@ per-node code. `webFallback` names an alternate id when a node can't run on web.
 - **Register-once subsystems:** capability-scoped + user-approved + trust-tiered — never a blanket
   credential handoff (the web sandbox stops `fs`/`exec` but not `fetch`-to-attacker). See
   SECURITY_MODEL.
-- **Code/function nodes:** run sandboxed with timeout/limits.
+- **Code/function nodes:** in the page they're restricted (the host's globals are shadowed), not sandboxed, so code in
+  an imported flow stays off until the person trusts it. The native player runs them in QuickJS, with memory and time limits.
 
 ---
 
@@ -246,4 +267,4 @@ per-node code. `webFallback` names an alternate id when a node can't run on web.
 - [Roadmap](../agents/plans/ROADMAP_2026-06-28.md) · [Policies](../agents/plans/POLICIES_2026-06-28.md)
 - [File Format Spec](../agents/plans/FILE_FORMAT_SPEC_2026-06-28.md) · [Security Model](../agents/plans/SECURITY_MODEL_2026-06-28.md)
 - [Declarative UI / NodeView design](../agents/plans/DECLARATIVE_UI_NODEVIEW_DESIGN_2026-07-01.md)
-- `../HANDOFF.md` — running session log (Phase 6 co-location: later-71 → later-85)
+- [HANDOFF](../agents/HANDOFF.md) — running session log

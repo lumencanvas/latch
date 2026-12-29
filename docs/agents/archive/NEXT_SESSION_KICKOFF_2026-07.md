@@ -21,7 +21,7 @@ Baseline (verify): `npm run typecheck` clean · `npm run lint` 0 err (49 pre-exi
 2. `docs/agents/HANDOFF.md` TOP entries **later-109 → 105**. Then the governing doc(s) for the track you pick:
    - Devices: `docs/agents/plans/BLE_DEVICE_MANAGER_2026-07-13.md` (esp. **§0 review corrections**) +
      `docs/agents/plans/BELLOWSJS_EVALUATION_2026-07-13.md`; bellows API `docs/agents/reference/bellowsjs-0.1.5-llm-reference.md`.
-   - UX: `docs/agents/UX_EXPERIENCE_AUDIT_2026-07-13.md` (18 ranked findings; first sweep already shipped).
+   - UX: `docs/agents/archive/UX_EXPERIENCE_AUDIT_2026-07-13.md` (18 ranked findings; first sweep already shipped).
 3. **Recall memories**: `ble-device-manager-plan` (hard Web-Bluetooth constraints), `bellows-latch-intent` (maintainer
    authored bellows; keep Tone; layered/flexible), `latch-smoke-test-harness`, `latch-undefined-css-tokens`,
    `latch-a11y-bug-classes`, `latch-webgl-contexts`, `latch-strategy`, `latch-colocation-phase6`.
@@ -80,7 +80,7 @@ Baseline (verify): `npm run typecheck` clean · `npm run lint` 0 err (49 pre-exi
   (euclid/arp/scale/chord/progression/tuning), D3 `bellows-render` + a power-user `bellows-script`. Maintainer authored
   bellows and wants the full engine **flexibly** exposed (layered: casual presets → structured → script escape hatch).
 
-### Track 2 — UX backlog (from `docs/agents/UX_EXPERIENCE_AUDIT_2026-07-13.md`)
+### Track 2 — UX backlog (from `docs/agents/archive/UX_EXPERIENCE_AUDIT_2026-07-13.md`)
 - **Highest value next:** responsive header (#2 — collapse secondary icons into a kebab below a breakpoint; core actions
   clip off-screen on mobile) · a `?` help/shortcuts surface (#4 — the keyboard/subflow/a11y features are undiscoverable).
 - **Then:** `window.prompt`→styled modal (#18) · audio modulation input ports (#6 — synth/reverb params can't be driven)

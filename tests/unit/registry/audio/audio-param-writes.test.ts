@@ -68,9 +68,10 @@ vi.mock('tone', async (importOriginal) => {
   return { ...actual, AmplitudeEnvelope: FakeEnvelope, Gain: FakeGain, Player: FakePlayer }
 })
 
-import { setParam, setProp, envelopeExecutor, audioNodes, gcAudioState, disposeAllAudioNodes } from '@/registry/audio/shared'
-import gainNode from '@/registry/audio/gain/node'
-import audioPlayerNode from '@/registry/audio/audio-player/node'
+import { envelopeExecutor, audioNodes, gcAudioState, disposeAllAudioNodes } from '@latch/engine-ts/shared/audio/shared'
+import { setParam, setProp } from '@/services/audio/params'
+import gainNode from '@latch/engine-ts/nodes/audio/gain'
+import audioPlayerNode from '@latch/engine-ts/nodes/audio/audio-player'
 
 beforeEach(() => {
   disposeAllAudioNodes()

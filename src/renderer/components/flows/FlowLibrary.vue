@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { ClipboardPaste, Download, MoreHorizontal, Plus, Search, Upload, Workflow } from '@lucide/vue'
-import { useFlowsStore, type FlowState } from '@/stores/flows'
+import { useFlowsStore } from '@/stores/flows'
 import { useFlowLibrary, looksLikeFlowText } from '@/composables/useFlowLibrary'
-import { useDialogA11y } from '@/composables/useDialogA11y'
+import { atPointer, underButton, type MenuPlace } from '@/components/menus/menu'
+import DialogFrame from '@/components/modals/DialogFrame.vue'
+import FlowMenu from './FlowMenu.vue'
+import { plural } from '@/utils/plural'
 
 /**
  * The flow library: every saved flow, open as a tab or not. Open one with a click; share one with
@@ -36,27 +39,10 @@ function ago(d: Date | string): string {
   if (s < 86400 * 30) return `${Math.floor(s / 86400)}d ago`
   return new Date(d).toLocaleDateString()
 }
-const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
 
-// ── Row menu ───────────────────────────────────────────────────────────────
-const menuFor = ref<string | null>(null)
-const menuPos = ref({ x: 0, y: 0 })
-function openMenu(f: FlowState, e: MouseEvent) {
-  const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
-  menuPos.value = { x: Math.min(r.right - 180, window.innerWidth - 190), y: r.bottom + 4 }
-  menuFor.value = menuFor.value === f.id ? null : f.id
-}
-function onDocPointer(e: PointerEvent) {
-  if (menuFor.value && !(e.target as HTMLElement).closest('.lib-menu, .row-more')) menuFor.value = null
-}
-function onDocKey(e: KeyboardEvent) { if (e.key === 'Escape') menuFor.value = null }
-onMounted(() => { document.addEventListener('pointerdown', onDocPointer); document.addEventListener('keydown', onDocKey) })
-onUnmounted(() => { document.removeEventListener('pointerdown', onDocPointer); document.removeEventListener('keydown', onDocKey) })
-const menuFlow = computed(() => (menuFor.value ? flows.getFlowById(menuFor.value) : undefined))
-function act(fn: (id: string) => unknown) {
-  const id = menuFor.value
-  menuFor.value = null
-  if (id) void fn(id)
+const menu = ref<{ id: string; at: MenuPlace } | null>(null)
+function toggleMenu(id: string, e: MouseEvent): void {
+  menu.value = menu.value?.id === id ? null : { id, at: underButton(e) }
 }
 
 // ── Rename (inline) ────────────────────────────────────────────────────────
@@ -73,21 +59,9 @@ async function commitRename() {
   if (id) await lib.renameFlow(id, renameText.value)
 }
 
-// ── Delete (confirm) ───────────────────────────────────────────────────────
-const deleting = ref<FlowState | null>(null)
-const deleteRef = ref<HTMLElement | null>(null)
-const { onKeydown: onDeleteKey } = useDialogA11y({ isOpen: () => !!deleting.value, container: deleteRef, onClose: () => { deleting.value = null } })
-async function confirmDelete() {
-  const f = deleting.value
-  deleting.value = null
-  if (f) await lib.deleteFlow(f.id)
-}
-
 // ── Paste JSON ─────────────────────────────────────────────────────────────
 const pasting = ref(false)
 const pasteText = ref('')
-const pasteRef = ref<HTMLElement | null>(null)
-const { onKeydown: onPasteKey } = useDialogA11y({ isOpen: () => pasting.value, container: pasteRef, onClose: () => { pasting.value = false } })
 const pasteValid = computed(() => looksLikeFlowText(pasteText.value))
 async function openPaste() {
   pasteText.value = ''
@@ -165,6 +139,7 @@ async function submitPaste() {
           v-else
           class="row-main"
           :title="f.open === false ? 'Open in a tab' : 'Switch to this tab'"
+          @contextmenu.prevent="menu = { id: f.id, at: atPointer($event) }"
           @click="lib.openFlow(f.id)"
           @dblclick="startRename(f.id)"
         >
@@ -189,8 +164,8 @@ async function submitPaste() {
           class="row-more"
           :aria-label="`More actions for ${f.name}`"
           aria-haspopup="menu"
-          :aria-expanded="menuFor === f.id"
-          @click="openMenu(f, $event)"
+          :aria-expanded="menu?.id === f.id"
+          @click="toggleMenu(f.id, $event)"
         >
           <MoreHorizontal :size="14" />
         </button>
@@ -215,157 +190,55 @@ async function submitPaste() {
       </button>
     </div>
 
-    <!-- Row menu -->
-    <Teleport to="body">
-      <div
-        v-if="menuFlow"
-        class="lib-menu"
-        role="menu"
-        :style="{ left: `${menuPos.x}px`, top: `${menuPos.y}px` }"
-      >
-        <button
-          role="menuitem"
-          @click="act(lib.openFlow)"
-        >
-          {{ menuFlow.open === false ? 'Open in a tab' : 'Switch to tab' }}
-        </button>
-        <button
-          role="menuitem"
-          @click="act(startRename)"
-        >
-          Rename
-        </button>
-        <button
-          role="menuitem"
-          @click="act(lib.duplicateFlow)"
-        >
-          Duplicate
-        </button>
-        <div class="menu-sep" />
-        <button
-          role="menuitem"
-          @click="act(lib.exportFlow)"
-        >
-          Export flow file…
-        </button>
-        <button
-          role="menuitem"
-          @click="act(lib.copyFlowJson)"
-        >
-          Copy flow JSON
-        </button>
-        <div class="menu-sep" />
-        <button
-          v-if="menuFlow.open !== false"
-          role="menuitem"
-          @click="act(lib.closeFlow)"
-        >
-          Close tab
-        </button>
-        <button
-          role="menuitem"
-          class="danger"
-          @click="act((id) => { deleting = flows.getFlowById(id) ?? null })"
-        >
-          Delete…
-        </button>
-      </div>
-    </Teleport>
+    <FlowMenu
+      :flow-id="menu?.id ?? null"
+      :at="menu?.at ?? null"
+      @close="menu = null"
+      @rename="startRename"
+    />
 
-    <!-- Delete confirm -->
-    <Teleport to="body">
-      <div
-        v-if="deleting"
-        class="modal-overlay"
-        @click.self="deleting = null"
-        @keydown="onDeleteKey"
+    <DialogFrame
+      :open="pasting"
+      title="Paste a flow"
+      :icon="ClipboardPaste"
+      :width="560"
+      @close="pasting = false"
+    >
+      <p id="paste-hint">
+        Paste flow JSON (from Copy flow JSON, an exported file, or someone you are sharing with). It opens as a new tab.
+      </p>
+      <textarea
+        v-model="pasteText"
+        class="paste-box"
+        aria-label="Flow JSON"
+        aria-describedby="paste-hint"
+        spellcheck="false"
+        placeholder="{ &quot;format&quot;: &quot;latch&quot;, … }"
+        data-autofocus
+      />
+      <p
+        v-if="pasteText && !pasteValid"
+        class="paste-error"
+        role="status"
       >
-        <div
-          ref="deleteRef"
-          class="lib-dialog"
-          role="alertdialog"
-          aria-modal="true"
-          aria-labelledby="lib-delete-title"
+        That isn't LATCH flow JSON.
+      </p>
+      <template #actions>
+        <button
+          class="btn btn-ghost"
+          @click="pasting = false"
         >
-          <h2 id="lib-delete-title">
-            Delete “{{ deleting.name }}”?
-          </h2>
-          <p>It is removed from this browser for good. Export it first if you might want it back.</p>
-          <div class="dialog-actions">
-            <button
-              class="btn btn-ghost"
-              @click="lib.exportFlow(deleting.id)"
-            >
-              Export first
-            </button>
-            <button
-              class="btn btn-ghost"
-              data-autofocus
-              @click="deleting = null"
-            >
-              Cancel
-            </button>
-            <button
-              class="btn btn-danger"
-              @click="confirmDelete"
-            >
-              Delete
-            </button>
-          </div>
-        </div>
-      </div>
-    </Teleport>
-
-    <!-- Paste JSON -->
-    <Teleport to="body">
-      <div
-        v-if="pasting"
-        class="modal-overlay"
-        @click.self="pasting = false"
-        @keydown="onPasteKey"
-      >
-        <div
-          ref="pasteRef"
-          class="lib-dialog wide"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="lib-paste-title"
+          Cancel
+        </button>
+        <button
+          class="btn btn-primary"
+          :disabled="!pasteValid"
+          @click="submitPaste"
         >
-          <h2 id="lib-paste-title">
-            Paste a flow
-          </h2>
-          <p>Paste flow JSON (from Copy flow JSON, an exported file, or someone you are sharing with). It opens as a new tab.</p>
-          <textarea
-            v-model="pasteText"
-            class="paste-box"
-            spellcheck="false"
-            placeholder="{ &quot;format&quot;: &quot;latch&quot;, … }"
-            data-autofocus
-          />
-          <p
-            v-if="pasteText && !pasteValid"
-            class="paste-error"
-          >
-            That isn't LATCH flow JSON.
-          </p>
-          <div class="dialog-actions">
-            <button
-              class="btn btn-ghost"
-              @click="pasting = false"
-            >
-              Cancel
-            </button>
-            <button
-              class="btn btn-primary"
-              :disabled="!pasteValid"
-              @click="submitPaste"
-            >
-              Open flow
-            </button>
-          </div>
-        </div>
-      </div>
-    </Teleport>
+          Open flow
+        </button>
+      </template>
+    </DialogFrame>
   </div>
 </template>
 
@@ -580,74 +453,9 @@ async function submitPaste() {
   color: var(--color-neutral-500);
 }
 
-.lib-menu {
-  position: fixed;
-  z-index: 1500;
-  min-width: 180px;
-  padding: var(--space-1) 0;
-  background: var(--color-neutral-0);
-  border: 2px solid var(--color-neutral-800);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.15);
-}
-
-.lib-menu button {
-  display: block;
-  width: 100%;
-  padding: var(--space-1) var(--space-3);
-  border: none;
-  background: transparent;
-  text-align: left;
-  font-family: var(--font-mono);
-  font-size: var(--font-size-xs);
-  color: var(--color-neutral-800);
-  cursor: pointer;
-}
-
-.lib-menu button:hover,
-.lib-menu button:focus-visible {
-  background: var(--color-neutral-100);
-}
-
-.lib-menu button.danger {
-  color: var(--color-error-600);
-}
-
-.menu-sep {
-  height: 1px;
-  margin: var(--space-1) 0;
-  background: var(--color-neutral-200);
-}
-
-.modal-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 2000;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(0, 0, 0, 0.5);
-}
-
-.lib-dialog {
-  width: min(420px, calc(100vw - 32px));
-  padding: var(--space-4);
-  background: var(--color-neutral-0);
-  border: 2px solid var(--color-neutral-800);
-}
-
-.lib-dialog.wide {
-  width: min(560px, calc(100vw - 32px));
-}
-
-.lib-dialog h2 {
-  margin: 0 0 var(--space-2);
-  font-size: var(--font-size-lg);
-}
-
-.lib-dialog p {
+#paste-hint {
   margin: 0 0 var(--space-3);
   font-size: var(--font-size-sm);
-  color: var(--color-neutral-600);
 }
 
 .paste-box {
@@ -661,24 +469,8 @@ async function submitPaste() {
 }
 
 .paste-error {
-  color: var(--color-error-600) !important;
-  margin-top: var(--space-1) !important;
-}
-
-/* Danger button for the delete confirm (no shared .btn-danger in components.css). */
-.btn-danger {
-  background: var(--color-error-600);
-  border-color: var(--color-error-600);
-  color: var(--color-neutral-0);
-}
-
-.btn-danger:hover {
-  filter: brightness(1.1);
-}
-
-.dialog-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--space-2);
+  margin: var(--space-1) 0 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-error-600);
 }
 </style>

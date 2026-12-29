@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, watch, onMounted } from 'vue'
-import { fbmNoise } from '@/engine/executors/noise'
+import { fbmNoise } from '@/utils/noise'
 
 const props = defineProps<{ data: Record<string, unknown> }>()
 const canvas = ref<HTMLCanvasElement | null>(null)

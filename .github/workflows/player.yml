@@ -1,0 +1,184 @@
+name: player
+
+# The native player the desktop app ships (Play natively): native/stage-player.sh on each system,
+# `latch` with its run-time libraries, as one artifact a system (a tarball, which keeps the
+# binaries executable).
+#
+# The release workflow calls it. By itself it runs when it or what it stages changes, not on every
+# push: a build takes ten minutes or more on each system.
+
+on:
+  workflow_call:
+  workflow_dispatch:
+  push:
+    branches: [rust-rework]
+    paths: [.github/workflows/player.yml, native/stage-player.sh, native/fetch-runtime.sh, 'native/crates/latch-host-share/**']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: mac-arm64
+            os: macos-15
+          - name: mac-x64
+            os: macos-15-intel
+          - name: win
+            os: windows-latest
+          # Its glibc (2.35) is older than what the app's users have.
+          - name: linux
+            os: ubuntu-22.04
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # bellows' C++ (native/third_party/bellowsjs) is a submodule: latch-audio builds it.
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          submodules: true
+
+      - name: Cache cargo
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            native/target
+          key: player-${{ matrix.name }}-${{ hashFiles('native/Cargo.lock', 'native/rust-toolchain.toml') }}
+
+      # Sound, Bluetooth, USB and controllers.
+      - name: Linux headers
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libasound2-dev libdbus-1-dev libudev-dev
+
+      - name: Build and gather
+        run: native/stage-player.sh
+
+      # It starts, and plays a flow with no window or device.
+      - name: Try it
+        run: |
+          native/player/latch run native/flows/loops-and-oddities.latch --frames 3 --allow-missing > frames.jsonl
+          test "$(wc -l < frames.jsonl | tr -d ' ')" = 3
+
+      # The kernel's test camera, filmed as a USB one is: asked for by name, as the app names one.
+      - name: Try a camera
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y --no-install-recommends "linux-modules-extra-$(uname -r)" || true
+          if ! sudo modprobe vivid node_types=0x1; then
+            echo "::warning::This runner's kernel has no test camera: cameras weren't tried"
+            exit 0
+          fi
+          sleep 1
+          sudo chmod a+rw /dev/video*
+          name=$(cat /sys/class/video4linux/video0/name)
+          cat > camera.latch <<EOF
+          {"format": "latch-flow", "formatVersion": 2, "flow": {"id": "camera", "name": "camera", "edges": [],
+           "nodes": [{"id": "cam", "type": "webcam", "controls": {"device": "$name (1234:5678)"}}]}}
+          EOF
+          native/player/latch run camera.latch --realtime --frames 300 > camera.jsonl
+          tail -1 camera.jsonl
+          tail -1 camera.jsonl | grep -q '"width":640' && tail -1 camera.jsonl | grep -q '"height":480'
+
+      # A picture from one program to another and back, by Syphon and by Spout.
+      - name: Try sharing pictures
+        if: runner.os != 'Linux'
+        run: cd native && cargo test --locked -p latch-host-share
+
+      # A Location node, with GeoClue's stand-in on a bus of its own (a runner has no GeoClue, and no
+      # one to allow it): told where it is, then refused.
+      - name: Try location
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y --no-install-recommends dbus python3-dbus python3-gi
+          export DBUS_SYSTEM_BUS_ADDRESS="$(dbus-daemon --session --fork --print-address)"
+          echo '{"format": "latch-flow", "formatVersion": 2, "flow": {"id": "location", "name": "location", "edges": [],
+           "nodes": [{"id": "where", "type": "location", "controls": {}}]}}' > location.latch
+          ask() {
+            /usr/bin/python3 native/crates/latch-net/tests/fake_geoclue.py "$1" > geoclue.log &
+            geoclue=$!
+            for _ in $(seq 50); do grep -q ready geoclue.log && break; sleep 0.2; done
+            native/player/latch run location.latch --realtime --frames 120 > location.jsonl
+            kill "$geoclue"; wait "$geoclue" || true
+            tail -1 location.jsonl
+          }
+          ask allow | tee answer.json
+          grep -q '"latitude":51.5,"longitude":-0.12,"accuracy":25,"altitude":-1,"speed":1.5' answer.json
+          ask refuse | tee answer.json
+          grep -q '"status":"not allowed' answer.json
+
+      # Windows' own, whatever a runner's settings are: it answers, and lets go. Only what it said is
+      # printed, not where the runner is.
+      - name: Try location
+        if: runner.os == 'Windows'
+        run: |
+          echo '{"format": "latch-flow", "formatVersion": 2, "flow": {"id": "location", "name": "location", "edges": [],
+           "nodes": [{"id": "where", "type": "location", "controls": {}}]}}' > location.latch
+          native/player/latch run location.latch --realtime --frames 300 > location.jsonl
+          tail -1 location.jsonl | grep -o '"status":"[^"]*"'
+
+      # Text to Speech, by a real Speech Dispatcher and eSpeak, which it starts itself: into ALSA's null
+      # device, since a runner has no sound card. Its end is Speech Dispatcher's to say.
+      - name: Try the voice
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y --no-install-recommends speech-dispatcher speech-dispatcher-espeak-ng
+          echo 'pcm.!default { type null }' > ~/.asoundrc
+          echo 'AudioOutputMethod "alsa"' | sudo tee -a /etc/speech-dispatcher/speechd.conf
+          export XDG_RUNTIME_DIR="$RUNNER_TEMP/run"
+          mkdir -p -m 700 "$XDG_RUNTIME_DIR"
+          echo '{"format": "latch-flow", "formatVersion": 2, "flow": {"id": "voice", "name": "voice", "edges": [],
+           "nodes": [{"id": "say", "type": "text-to-speech", "controls": {"text": "One, two, three.", "autoSpeak": true}}]}}' > voice.latch
+          native/player/latch run voice.latch --realtime --frames 900 > voice.jsonl 2> voice.log
+          cat voice.log
+          head -1 voice.jsonl; tail -1 voice.jsonl
+          if grep -q 'no voice' voice.log; then exit 1; fi
+          head -1 voice.jsonl | grep -q '"speaking":true'
+          tail -1 voice.jsonl | grep -q '"speaking":false'
+
+      # Windows' own voice. A runner has no sound card, so it may only say that it can't speak: either
+      # way it answers.
+      - name: Try the voice
+        if: runner.os == 'Windows'
+        run: |
+          echo '{"format": "latch-flow", "formatVersion": 2, "flow": {"id": "voice", "name": "voice", "edges": [],
+           "nodes": [{"id": "say", "type": "text-to-speech", "controls": {"text": "One, two, three.", "autoSpeak": true}}]}}' > voice.latch
+          native/player/latch run voice.latch --realtime --frames 900 > voice.jsonl 2> voice.log
+          cat voice.log
+          grep -o '"spoken":[0-9]*' voice.jsonl | uniq -c
+          tail -1 voice.jsonl
+          tail -1 voice.jsonl | grep -q '"speaking":false'
+
+      # A flow made an app, as Export App makes one. On Windows it has LATCH's icon (its smallest picture).
+      - name: Try an export
+        if: runner.os != 'macOS'
+        run: |
+          made="$(native/player/latch export native/flows/loops-and-oddities.latch --to exported --name 'A show')"
+          ls -l "$made"
+          "$([ "$RUNNER_OS" = Windows ] && echo python || echo python3)" - "$made" <<'EOF'
+          import os, struct, sys
+          program = open(os.path.join(sys.argv[1], "A show" + (".exe" if os.name == "nt" else "")), "rb").read()
+          ico = open("public/icon.ico", "rb").read()
+          size, at = struct.unpack("<II", ico[6 + 16 * 2 + 8:][:8])
+          assert os.name != "nt" or ico[at:at + size] in program, "no icon"
+          EOF
+
+      - name: Pack
+        run: tar -czf player.tar.gz -C native player
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: player-${{ matrix.name }}
+          path: player.tar.gz
+          retention-days: 7
+          if-no-files-found: error

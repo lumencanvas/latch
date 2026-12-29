@@ -178,17 +178,6 @@ export interface HttpConnectionConfig extends BaseConnectionConfig {
   templates?: HttpEndpointTemplate[]
 }
 
-/** Union of all connection config types */
-export type ConnectionConfig =
-  | ClaspConnectionConfig
-  | WebSocketConnectionConfig
-  | MqttConnectionConfig
-  | OscConnectionConfig
-  | MidiConnectionConfig
-  | SerialConnectionConfig
-  | BleConnectionConfig
-  | HttpConnectionConfig
-
 // ============================================================================
 // Connection Type Definition (for registration)
 // ============================================================================
@@ -236,9 +225,6 @@ export interface ConnectionAdapterEvents {
   'error': Error
 }
 
-export type ConnectionAdapterEventHandler<K extends keyof ConnectionAdapterEvents> =
-  (event: ConnectionAdapterEvents[K]) => void
-
 /**
  * Runtime adapter interface - implemented by each protocol
  */
@@ -254,6 +240,11 @@ export interface ConnectionAdapter {
 
   /** Connect to the remote endpoint */
   connect(): Promise<void>
+  /**
+   * For the connection editor's Test, where connecting says too little: rejects with what's wrong.
+   * Without it a test connects.
+   */
+  check?(): Promise<void>
   /** Disconnect from the remote endpoint */
   disconnect(): Promise<void>
   /** Clean up resources */
@@ -341,6 +332,8 @@ export interface IConnectionManager {
   // Adapter Management
   getAdapter(connectionId: string): ConnectionAdapter | undefined
   connect(connectionId: string): Promise<void>
+  test(config: BaseConnectionConfig): Promise<void>
+  trial<T>(config: BaseConnectionConfig, use: (adapter: ConnectionAdapter) => Promise<T>): Promise<T>
   disconnect(connectionId: string): Promise<void>
   connectAll(): Promise<void>
   disconnectAll(): Promise<void>
@@ -359,18 +352,6 @@ export interface IConnectionManager {
 
   // Lifecycle
   dispose(): void
-}
-
-// ============================================================================
-// Serialization Format
-// ============================================================================
-
-/**
- * Format for persisting connections in flow files
- */
-export interface ConnectionsSerializationData {
-  version: string
-  connections: BaseConnectionConfig[]
 }
 
 // ============================================================================
@@ -427,94 +408,4 @@ export interface SendOptions {
   retain?: boolean
   /** Additional protocol-specific options */
   [key: string]: unknown
-}
-
-// ============================================================================
-// Validation Types
-// ============================================================================
-
-/**
- * Result of validating a node's connections
- */
-export interface ConnectionValidationResult {
-  /** Whether the node passed validation */
-  valid: boolean
-  /** Validation errors (blocking issues) */
-  errors: ConnectionValidationError[]
-  /** Validation warnings (non-blocking issues) */
-  warnings: ConnectionValidationWarning[]
-}
-
-/**
- * A validation error for a connection
- */
-export interface ConnectionValidationError {
-  /** The node ID with the error */
-  nodeId: string
-  /** The connection requirement that failed */
-  requirement: NodeConnectionRequirement
-  /** Error message */
-  message: string
-  /** Error code for programmatic handling */
-  code: 'MISSING_CONNECTION' | 'DISCONNECTED' | 'ERROR_STATE' | 'INVALID_CONFIG'
-}
-
-/**
- * A validation warning for a connection
- */
-export interface ConnectionValidationWarning {
-  /** The node ID with the warning */
-  nodeId: string
-  /** Warning message */
-  message: string
-  /** Warning code */
-  code: 'RECONNECTING' | 'UNSTABLE' | 'LEGACY_CREDENTIALS'
-}
-
-// ============================================================================
-// Credential Types
-// ============================================================================
-
-/**
- * Credential field definition
- */
-export interface CredentialFieldDefinition {
-  /** Field ID (e.g., "password", "apiKey") */
-  id: string
-  /** Field label */
-  label: string
-  /** Field type */
-  type: 'password' | 'token' | 'certificate'
-  /** Whether this field is required */
-  required?: boolean
-}
-
-/**
- * Credential metadata (stored in connection config, not the actual secret)
- */
-export interface CredentialMetadata {
-  /** Whether credentials exist for this connection */
-  hasCredentials: boolean
-  /** Which credential fields are configured */
-  configuredFields: string[]
-  /** Last updated timestamp */
-  lastUpdated?: Date
-}
-
-// ============================================================================
-// Custom Connection Type Registration
-// ============================================================================
-
-/**
- * Context provided to custom nodes for registering connection types
- */
-export interface ConnectionRegistrationContext {
-  /** Register a custom connection type */
-  registerType: <TConfig extends BaseConnectionConfig>(
-    definition: ConnectionTypeDefinition<TConfig>
-  ) => void
-  /** Unregister a custom connection type */
-  unregisterType: (typeId: string) => void
-  /** Check if a type is already registered */
-  hasType: (typeId: string) => boolean
 }

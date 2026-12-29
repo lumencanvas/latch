@@ -21,11 +21,9 @@ vi.mock('@/services/ai/AIInference', () => ({
   },
 }))
 
-import {
-  featureExtractionExecutor,
-  textTransformationExecutor,
-  vlaExecutor,
-} from '@/engine/executors/ai'
+import { featureExtractionExecutor } from '@latch/engine-ts/nodes/ai/feature-extraction'
+import { textTransformationExecutor } from '@latch/engine-ts/nodes/ai/text-transformation'
+import { vlaExecutor } from '@latch/engine-ts/nodes/ai/vla'
 
 const flush = () => new Promise((r) => setTimeout(r, 0))
 function ctx(

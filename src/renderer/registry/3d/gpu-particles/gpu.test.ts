@@ -1,5 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
+// It runs the kernels on a fake WebGPU device, which a native host doesn't have (it runs the CPU
+// path, as the app does without WebGPU): the stories' runs are what the native replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
+
 /** A fake WebGPU device: enough of the API for ParticleKernel, counting what it's asked to do. */
 function fakeDevice(o: { pipelineFails?: boolean; bindFails?: boolean } = {}) {
   let loseIt: () => void = () => {}
@@ -55,7 +59,7 @@ afterEach(() => {
 
 describe('ParticleKernel on a WebGPU device', () => {
   it('frees all five of its buffers on dispose', async () => {
-    const { ParticleKernel } = await import('@/services/gpu/compute')
+    const { ParticleKernel } = await import('@latch/engine-ts/services/gpu/compute')
     const dev = fakeDevice()
     const k = await ParticleKernel.create(dev as never, 'p = p;', 64, new Float32Array(64 * 8))
     expect(dev.buffers).toHaveLength(5)
@@ -64,14 +68,14 @@ describe('ParticleKernel on a WebGPU device', () => {
   })
 
   it("a failed pipeline is the node's error, and leaves no error scope open on the shared device", async () => {
-    const { ParticleKernel } = await import('@/services/gpu/compute')
+    const { ParticleKernel } = await import('@latch/engine-ts/services/gpu/compute')
     const dev = fakeDevice({ pipelineFails: true })
     await expect(ParticleKernel.create(dev as never, 'p = p;', 64, new Float32Array(64 * 8))).rejects.toThrow(/too many workgroup/)
     expect(dev.scopes).toEqual([])
   })
 
   it('a body that breaks the bind group fails at build (buffers freed), not on every frame', async () => {
-    const { ParticleKernel } = await import('@/services/gpu/compute')
+    const { ParticleKernel } = await import('@latch/engine-ts/services/gpu/compute')
     const dev = fakeDevice({ bindFails: true })
     await expect(ParticleKernel.create(dev as never, '} } fn x() { {', 64, new Float32Array(64 * 8))).rejects.toThrow(/binding 1/)
     for (const b of dev.buffers) expect(b.destroy).toHaveBeenCalled()
@@ -83,7 +87,7 @@ describe('GPU Particles after the device is lost', () => {
   it("doesn't rebuild a custom kernel the GPU was reset under, until it's edited or Reset", async () => {
     const devices: ReturnType<typeof fakeDevice>[] = []
     withGpu(devices)
-    const { default: spec } = await import('./node')
+    const { default: spec } = await import('@latch/engine-ts/nodes/3d/gpu-particles')
     const { runNode, resetNodeState } = await import('../../../../../tests/helpers/testNode')
     const settle = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0)) }
     const run = (code: string, inputs: Record<string, unknown> = {}) => runNode(spec, { nodeId: 'gl', inputs, controls: { kernel: 'custom', code, count: 64 } })
@@ -110,7 +114,7 @@ describe('GPU Particles after the device is lost', () => {
   it('Reset tries the same kernel again', async () => {
     const devices: ReturnType<typeof fakeDevice>[] = []
     withGpu(devices)
-    const { default: spec } = await import('./node')
+    const { default: spec } = await import('@latch/engine-ts/nodes/3d/gpu-particles')
     const { runNode, resetNodeState } = await import('../../../../../tests/helpers/testNode')
     const settle = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0)) }
     const controls = { kernel: 'custom', code: 'loop {}', count: 64 }

@@ -1,0 +1,32 @@
+{
+  "format": "latch-flow",
+  "formatVersion": 2,
+  "flow": {
+    "id": "native-oscillators",
+    "name": "Native: oscillators",
+    "kind": "main",
+    "description": "Three LFOs, Map Range, Smooth, Sample & Hold and String Template. Nodes are listed out of run order, String Template's c input has two wires (the last wins), Map Range modulates the triangle LFO's frequency, and one edge points at a node that isn't there.",
+    "nodes": [
+      { "id": "st", "type": "string-template", "version": 1, "controls": { "template": "held {a}, mapped {b}, phase {c}" } },
+      { "id": "sh", "type": "sample-hold", "version": 1, "controls": {} },
+      { "id": "sm", "type": "smooth", "version": 1, "controls": { "factor": 0.2 } },
+      { "id": "tri", "type": "lfo", "version": 1, "controls": { "waveform": "triangle", "amplitude": 2, "offset": 0.5 } },
+      { "id": "mr", "type": "map-range", "version": 1, "controls": { "inMin": -1, "inMax": 1, "outMin": 0, "outMax": 3 } },
+      { "id": "slow", "type": "lfo", "version": 1, "controls": { "frequency": 0.5 } },
+      { "id": "clock", "type": "lfo", "version": 1, "controls": { "frequency": 3, "waveform": "square" } }
+    ],
+    "edges": [
+      { "id": "e1", "from": "slow:value", "to": "mr:value" },
+      { "id": "e2", "from": "mr:result", "to": "sm:value" },
+      { "id": "e3", "from": "clock:value", "to": "sh:trigger" },
+      { "id": "e4", "from": "tri:value", "to": "sh:value" },
+      { "id": "e5", "from": "sh:result", "to": "st:a" },
+      { "id": "e6", "from": "sm:result", "to": "st:b" },
+      { "id": "e7", "from": "tri:phase", "to": "st:c" },
+      { "id": "e8", "from": "mr:result", "to": "tri:frequency" },
+      { "id": "e9", "from": "clock:phase", "to": "st:c" },
+      { "id": "e10", "from": "slow:value", "to": "ghost:value" }
+    ]
+  },
+  "layout": { "nodes": {} }
+}

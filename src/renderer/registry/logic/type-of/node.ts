@@ -1,6 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { typeOfExecutor } from '@/engine/executors/utility'
 
 const definition: NodeDefinition = {
   id: 'type-of',
@@ -24,4 +23,4 @@ const definition: NodeDefinition = {
   },
 }
 
-export default defineNode({ definition, executor: typeOfExecutor })
+export default defineNode({ definition })

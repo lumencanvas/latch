@@ -8,7 +8,7 @@ const h = vi.hoisted(() => ({
   order: [] as string[],
   read: { frame: null, busy: false, done: false, ipa: 'b', error: null as string | null },
 }))
-vi.mock('../bellows-singer/singerManager', () => ({
+vi.mock('@latch/engine-ts/nodes/audio/bellows-singer/singerManager', () => ({
   configureSinger: () => {},
   performLine: (_id: string, line: Line) => {
     h.lines.push(line)
@@ -22,8 +22,13 @@ vi.mock('../bellows-singer/singerManager', () => ({
   routeSinger: () => 'voice',
 }))
 
-import spec, { BEAT_PATTERNS } from './node'
+import spec from '@latch/engine-ts/nodes/audio/bellows-beatbox'
+import { BEAT_PATTERNS } from './node'
 import { runNode, resetNodeState } from '../../../../../tests/helpers/testNode'
+
+// It mocks the singer manager, so its runs aren't the app's: the stories' are what the native
+// replay checks.
+;(globalThis as { __latchVectors?: { skipFile(): void } }).__latchVectors?.skipFile()
 
 const frame = (controls: Record<string, unknown> = {}, inputs: Record<string, unknown> = {}) =>
   runNode(spec, { nodeId: 'bb', controls, inputs })

@@ -1,6 +1,5 @@
 import { defineNode } from '@/engine/defineNode'
 import type { NodeDefinition } from '@/stores/nodes'
-import { springExecutor } from '@/engine/executors/spring'
 
 const definition: NodeDefinition = {
   id: 'spring',
@@ -38,4 +37,4 @@ const definition: NodeDefinition = {
   },
 }
 
-export default defineNode({ definition, executor: springExecutor })
+export default defineNode({ definition })

@@ -1,8 +1,9 @@
 import { defineConfig } from 'electron-vite'
 import vue from '@vitejs/plugin-vue'
 import { resolve } from 'path'
-import { defaultClientConditions } from 'vite'
+import { noUnusedDracoFiles } from './scripts/dracoFiles'
 import { noUsageReports, REPORTING } from './scripts/noUsageReports'
+import { pinnedFiles, RESOLVE_CONDITIONS } from './scripts/pinnedFiles'
 import { thirdPartyLicenses } from './scripts/thirdPartyLicenses'
 
 const licenses = thirdPartyLicenses(__dirname)
@@ -41,8 +42,14 @@ export default defineConfig({
     optimizeDeps: { exclude: ['bellows-voice', '@ffmpeg/ffmpeg', '@ffmpeg/util', ...REPORTING] }, // see vite.config.ts
     root: resolve(__dirname, 'src/renderer'),
     publicDir: resolve(__dirname, 'public'),
-    plugins: [vue(), noUsageReports(), ...licenses.plugins], // + THIRD_PARTY_LICENSES.txt, see vite.config.ts
-    worker: { plugins: licenses.workerPlugins },
+    plugins: [
+      vue(),
+      noUnusedDracoFiles(),
+      noUsageReports(),
+      ...licenses.plugins, // THIRD_PARTY_LICENSES.txt, see vite.config.ts
+      pinnedFiles(__dirname), // the runtimes and models a browser downloads
+    ],
+    worker: { plugins: () => [...licenses.workerPlugins(), noUsageReports()] }, // see vite.config.ts
     // Same cross-origin isolation as vite.config.ts / netlify.toml (and the app://
     // protocol in production) so `electron-vite dev` matches the packaged app.
     server: {
@@ -52,9 +59,10 @@ export default defineConfig({
       },
     },
     resolve: {
-      conditions: ['onnxruntime-web-use-extern-wasm', ...defaultClientConditions], // see vite.config.ts
+      conditions: RESOLVE_CONDITIONS,
       alias: {
         '@': resolve(__dirname, 'src/renderer'),
+        '@latch/engine-ts': resolve(__dirname, 'packages/engine-ts/src'),
         '@engine': resolve(__dirname, 'src/engine'),
         '@nodes': resolve(__dirname, 'src/nodes'),
         '@platform': resolve(__dirname, 'src/platform'),

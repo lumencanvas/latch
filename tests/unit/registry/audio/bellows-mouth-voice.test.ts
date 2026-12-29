@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { readMouth, mouthSound, nearestShape } from '@/registry/audio/bellows-mouth-voice/node'
+import { readMouth, mouthSound, nearestShape } from '@latch/engine-ts/nodes/audio/bellows-mouth-voice'
 
 const face = (b: Record<string, number>) => readMouth(b, 1)
 
@@ -30,7 +30,7 @@ describe('mouth voice: mouth shape → sound', () => {
 import {
   mouthFeatures, buildCalibration, calibratedPrototypes, featureDistance, activityFrom, towards,
   lipGeometry, parseCalibration, CALIBRATION_STEPS, type Features,
-} from '@/registry/audio/bellows-mouth-voice/mouthFeatures'
+} from '@latch/engine-ts/nodes/audio/bellows-mouth-voice/mouthFeatures'
 
 /** A face mesh with the inner lips `gap` apart and the corners `width` apart (face width 1). */
 function mesh(gap: number, width: number) {

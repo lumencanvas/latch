@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect } from 'vitest'
-import speechRecognition from '@/registry/ai/speech-recognition/node'
+import speechRecognition from '@latch/engine-ts/nodes/ai/speech-recognition'
 
 /** A control's default in the real definition (these tests used to check `undefined ?? x`). */
 const sttDefault = (id: string) => speechRecognition.definition.controls.find((c) => c.id === id)?.default
