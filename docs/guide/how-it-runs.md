@@ -26,8 +26,8 @@ The core does the work of a node and asks for everything else: open this camera,
 this MIDI note. Whoever answers is a **host**. In the page, the host is the browser's own WebGL, Web Audio
 and Bluetooth. In `latch`, it's the system's. The node is the same code either way.
 
-Running the nodes of a 201-node flow takes about 0.14 ms a frame this way, where the TypeScript ones
-took about 2.5 ms (measured on one MacBook, on nodes that only compute). A small flow spends most of its
+A frame of a 201-node flow takes about 0.13 ms this way, and about 1.4 ms on the TypeScript nodes: ten
+times less (`npm run bench`, on one MacBook, with nodes that only compute). A small flow spends most of its
 time in graphics and sound instead, so it won't look faster. A big one will.
 
 ## TypeScript nodes

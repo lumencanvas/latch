@@ -30,6 +30,20 @@ builds for macOS (both chips), Windows and Linux. All 111 examples play in the p
    `kIOSurfaceIsGlobal` as a boolean, not 1; a Mac announces servers on the main thread only; and `None` from
    wasm-bindgen is `undefined` in the page.
 
+**Ready to release?** Audited 2026-12-28 on `81086b4e`. Nothing found that stops it but the checks only he can do.
+- *The site.* Netlify has built every push of this branch (about 4½ minutes, against ½ for `main`: it compiles the core).
+  Its preview, https://deploy-preview-33--latch-flow.netlify.app, runs on the core, and `/docs` works there: 39 pages, 93
+  addresses, no broken link or anchor. **On latch.design `/docs` opens the app until this merges**, so Help's link does too.
+- *A first visit* downloads 4.5 MB, 3.1 of it the core, kept afterwards.
+- *Saved flows.* No node, port or control went away or changed its values since `main`. The browser's database goes from
+  version 3 to 4 (one table more). Going back works: an older LATCH reads and writes it (tried in Chrome, Dexie 4.4.7). An older
+  desktop app can't read the connection passwords this one has sealed: they'd be typed again.
+- *Speed* (`npm run bench`, ms a frame, TypeScript and Rust): 21 nodes 0.16 and 0.05; 201 nodes 1.4 and 0.13; 2,001 nodes
+  13.6 and 1.35. With one node in four on the page's side, only 1.7 times faster at any size.
+- *npm audit* finds nothing in what ships.
+- *The desktop release has never run with the native player in it.* `release.yml` is ready, but only a `v*` tag runs it, and it
+  publishes at once, as "latest". For the first one, set `draft: true` in `create-release` and look through the files first.
+
 **Waiting for others:** any review of https://github.com/monteslu/three.c/pull/4. LATCH already runs that code, from his
 fork.
 
