@@ -7,6 +7,8 @@
 - **An exported Mac app asks once before it plays** on a computer that hasn't seen the show, and names the devices
   it uses. The Mac that made it isn't asked.
 - **The docs are at the top of Help.**
+- **Hand Tracking, Gestures and Face Mesh draw what they find again.** Their skeletons and points had gone missing
+  from the nodes' own previews, though the values they send were right.
 
 ## 1.21.1: Export App in the browser
 
