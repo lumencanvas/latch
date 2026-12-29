@@ -719,8 +719,8 @@ pub(super) struct Send {
     client: Option<Client>,
     /// The encoder's config, while the host has yet to say whether it can encode so.
     offered: Option<latch_value::Map>,
-    /// The address the control is to hold, sent with the next outputs.
-    update: Option<Value>,
+    /// The room it's in, and the name it goes by there.
+    goes_by: (String, String),
     /// One still dialling, that a frame which couldn't be held awaits, and when it gives up.
     dialling: Option<(Client, f64)>,
     /// The presence interval's timer.
@@ -757,11 +757,27 @@ fn not_sending() -> Outputs {
     ])
 }
 
-/// `{ streamAddress }` as `_controlUpdates`.
-fn stream_address_update(address: Value) -> Value {
-    let mut m = latch_value::Map::new();
-    object::set(&mut m, "streamAddress".into(), address);
-    Value::Object(Arc::new(m))
+/// `ROOM_STREAM`: a room's stream address, as its room and who sends it.
+fn room_stream(address: &Value) -> Option<(&str, &str)> {
+    let Value::Str(a) = address else { return None };
+    let (room, peer) = a.strip_prefix("/video/relay/")?.split_once("/stream/")?;
+    (![room, peer].iter().any(|p| p.is_empty() || p.contains('/'))).then_some((room, peer))
+}
+
+/// `SESSION_ID`.
+fn session_id(peer: &str) -> bool {
+    let groups: Vec<&str> = peer.split('-').collect();
+    groups.iter().map(|g| g.len()).eq([8, 4, 4, 4, 12])
+        && groups.iter().all(|g| g.bytes().all(|b| b.is_ascii_hexdigit()))
+}
+
+/// `sendingTo`: where a sender streams, and the name it goes by in which room.
+fn sending_to(room: String, session: String, typed: &Value) -> (Value, (String, String)) {
+    match room_stream(typed) {
+        Some((r, p)) if r == room || !session_id(p) => (typed.clone(), (r.to_owned(), p.to_owned())),
+        None if typed.truthy() => (typed.clone(), (room, session)),
+        _ => (s(&format!("/video/relay/{room}/stream/{session}")), (room, session)),
+    }
 }
 
 /// Whether a `<video>` input has a frame to draw: `readyState >= 2 && videoWidth > 0`.
@@ -964,7 +980,7 @@ impl Pool {
                     address: s(""),
                     client: None,
                     offered: None,
-                    update: None,
+                    goes_by: Default::default(),
                     dialling: None,
                     presence: None,
                     presence_address: None,
@@ -986,11 +1002,7 @@ impl Pool {
         let st = self.send(node).expect("made above");
         if st.broadcasting && st.client.as_ref().is_some_and(|c| !c.connected) {
             self.stop_send(node, io.net);
-            let st = self.send(node).expect("made above");
-            st.address = s("");
-            if !inputs.address.truthy() {
-                st.update = Some(stream_address_update(s("")));
-            }
+            self.send(node).expect("made above").address = s("");
         }
         let st = self.send(node).expect("made above");
         let waiting = match st.failed_at {
@@ -1036,13 +1048,8 @@ impl Pool {
             let st = self.send(node).expect("made above");
             let session = st.client.as_ref().expect("dialled").session.clone();
             let session = if session.is_nullish() { s(node) } else { session };
-            let computed = format!("/video/relay/{}/stream/{}", to_js_string(&room), to_js_string(&session));
-            let address = if inputs.address.truthy() { inputs.address.clone() } else { s(&computed) };
+            (st.address, st.goes_by) = sending_to(to_js_string(&room), to_js_string(&session), &inputs.address);
             st.seq = Some(0.0);
-            st.address = address.clone();
-            if !inputs.address.truthy() {
-                st.update = Some(stream_address_update(address));
-            }
             let encoder = io.net.codec_new(true);
             st.encoder = Some(encoder);
             let mut config = latch_value::Map::new();
@@ -1074,7 +1081,6 @@ impl Pool {
                     let _ = io.net.codec_close(encoder);
                 }
                 st.encoder = None;
-                st.update = None;
                 let message = e.split_once(": ").map_or(e.as_str(), |(_, m)| m).to_owned();
                 return Ok(send_failed(format!("Encoder config failed: {message}")));
             }
@@ -1084,9 +1090,8 @@ impl Pool {
             let mut value = latch_value::Map::new();
             object::set(&mut value, "isBroadcaster".into(), Value::Bool(true));
             object::set(&mut value, "quality".into(), quality.clone());
-            let session = st.client.as_ref().map_or(Value::Null, |c| c.session.clone());
-            let session = if session.is_nullish() { s(node) } else { session };
-            let presence = s(&format!("/video/relay/{}/presence/{}", to_js_string(&room), to_js_string(&session)));
+            let (room, peer) = st.goes_by.clone();
+            let presence = s(&format!("/video/relay/{room}/presence/{peer}"));
             let value = Value::Object(Arc::new(value));
             st.presence_address = Some(presence.clone());
             self.presence_due(node, &presence, &value, io);
@@ -1094,8 +1099,7 @@ impl Pool {
                 self.timer(now + PRESENCE_EVERY, Timer::Presence { node: node.to_owned(), address: presence, value });
             let st = self.send(node).expect("made above");
             st.presence = Some(timer);
-            let pattern =
-                s(&format!("/video/relay/{}/request-keyframe/{}", to_js_string(&room), to_js_string(&session)));
+            let pattern = s(&format!("/video/relay/{room}/request-keyframe/{peer}"));
             let c = st.client.as_mut().expect("dialled");
             let client_id = c.id;
             let (sub, sent) = c.subscribe(io, pattern);
@@ -1123,17 +1127,13 @@ impl Pool {
             st.last_stat_reset = date;
         }
         let address = if st.address.truthy() { st.address.clone() } else { s("") };
-        let mut out = outputs(vec![
+        Ok(outputs(vec![
             ("broadcasting", Value::Bool(st.broadcasting)),
             ("fps", Value::Num(st.fps)),
             ("bitrate", Value::Num(st.bitrate)),
             ("address", address),
             ("error", if st.failed_at.is_some() { s(ENCODER_FAILED) } else { Value::Null }),
-        ]);
-        if let Some(u) = st.update.take() {
-            out.insert("_controlUpdates".into(), u);
-        }
-        Ok(out)
+        ]))
     }
 
     /// One frame drawn and encoded (a key frame if the last was three seconds ago): the try block,

@@ -21,11 +21,11 @@ const keyAsked = (n: number, session: string, room = 'default') => publish(n, `/
 export default defineVectors({
   intervals: true,
   net: [
-    // A <video> sent from Start: its own client dialled, the stream address told to the control,
-    // presence announced, a key frame first; what's encoded streamed as it lands; a key frame a
-    // receiver asks for; the encoder's queue full; a frame past one chunk's length; the rate
-    // after a second; presence again after five; Stop and Start again on a new client, which the
-    // relay drops (everything stopped, the address cleared); the flow stopped.
+    // A <video> sent from Start: its own client dialled, presence announced, a key frame first;
+    // what's encoded streamed as it lands; a key frame a receiver asks for; the encoder's queue
+    // full; a frame past one chunk's length; the rate after a second; presence again after five;
+    // Stop and Start again on a new client, which the relay drops (everything stopped, the address
+    // cleared); the flow stopped.
     [
       on(1, [relay(), accept(0)], {}, VIDEO),
       on(1.1, [accept(1, 'send-1')], {}, { ...VIDEO, start: true }),
@@ -67,6 +67,21 @@ export default defineVectors({
       on(11.4, [], {}, VIDEO),
       on(11.5, [], { connectionId: 'nowhere' }, VIDEO),
     ],
+    // Stream addresses typed: one in a room names the sender there, whatever the Room (a receiver goes
+    // by its presence, and asks it for a key frame); one this node made and once kept, for the same
+    // room, stands, and for another room is made again; ones that aren't a room's. Stop, and Play again.
+    ...[
+      '/video/relay/lobby/stream/stage',
+      '/video/relay/default/stream/664ff059-bdb8-460a-b490-0afa45e65350',
+      '/video/relay/lobby/stream/664ff059-bdb8-460a-b490-0afa45e65350',
+      '/video/relay/lobby/stream/664ff059-bdb8-460a-b490-0afa45e6535',
+      '/video/relay/lobby/stream/a/b',
+      '/video/relay//stream/a',
+    ].map((streamAddress, i) => [
+      on(1, [relay(), accept(0), accept(1, 'send-f')], { autoStart: true, streamAddress }, VIDEO),
+      on(1.1, [i < 1 ? keyAsked(1, 'stage', 'lobby') : keyAsked(1, 'send-f')], { autoStart: true, streamAddress }, VIDEO),
+      { ...on(1.2, [accept(2), accept(3, 'send-g')], { autoStart: true, streamAddress }, VIDEO), stop: true },
+    ]),
     // The encoder failing under Auto Start: said, and not tried again (a new client each time) until
     // five seconds on, when it works; failing once more, Start doesn't wait.
     [

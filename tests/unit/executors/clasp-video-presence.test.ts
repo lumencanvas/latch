@@ -113,6 +113,25 @@ describe('CLASP Video Send', () => {
     stop()
     expect(h.sent.filter((s) => s[0] === session).slice(1)).toEqual([[session, address, null], [session, 'close']])
   })
+
+  const SESSION = '664ff059-bdb8-460a-b490-0afa45e65350'
+  it.each([
+    ['none', '', '/video/relay/hall/stream/s', '/video/relay/hall/presence/s'],
+    ['a name of its own', '/video/relay/lobby/stream/stage', '/video/relay/lobby/stream/stage', '/video/relay/lobby/presence/stage'],
+    ['one it made and once kept', `/video/relay/hall/stream/${SESSION}`, `/video/relay/hall/stream/${SESSION}`, `/video/relay/hall/presence/${SESSION}`],
+    ['one it made for another room', `/video/relay/lobby/stream/${SESSION}`, '/video/relay/hall/stream/s', '/video/relay/hall/presence/s'],
+    ['one outside any room', '/my/stream', '/my/stream', '/video/relay/hall/presence/s'],
+  ])('goes by the name its stream has, and keeps no address it made (Stream Address: %s)', async (_, streamAddress, address, presence) => {
+    await connect()
+    const texture = new THREE.CanvasTexture(document.createElement('canvas'))
+    const out = await sendNode.executor!(context('send', { texture }, { autoStart: true, room: 'hall', streamAddress }))
+    // `s` for the session it was given.
+    const session = h.sent[0][0] as string
+    const plain = (sent: unknown) => String(sent).replace(new RegExp(`/${session}$`), '/s')
+    expect(plain(out.get('address'))).toBe(address)
+    expect(plain(h.sent[0][1])).toBe(presence)
+    expect(out.has('_controlUpdates')).toBe(false)
+  })
 })
 
 describe('CLASP Video Receive', () => {

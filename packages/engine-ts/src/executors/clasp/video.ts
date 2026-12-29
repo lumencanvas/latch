@@ -444,6 +444,24 @@ const QUALITY_PRESETS: Record<string, { width: number; height: number; bitrate: 
 const RETRY_AFTER = 5000
 const ENCODER_FAILED = "This browser couldn't encode the video. Try a lower Quality."
 
+/** A stream in a room: whose room, and who sends it. */
+const ROOM_STREAM = /^\/video\/relay\/([^/]+)\/stream\/([^/]+)$/
+/** A session's id. An address with one was made by this node, which used to keep it as if it were typed. */
+const SESSION_ID = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i
+
+/**
+ * Where a sender streams, and the name it goes by in which room. Receivers go by the name, to its
+ * stream and to ask it for a key frame, so a room's address that was typed names the sender too. One
+ * this node made for another room is made again.
+ */
+function sendingTo(room: string, session: string, typed: string): { address: string; room: string; peer: string } {
+  const [, typedRoom, peer] = ROOM_STREAM.exec(typed) ?? []
+  if (!typed || (SESSION_ID.test(peer) && typedRoom !== String(room))) {
+    return { address: `/video/relay/${room}/stream/${session}`, room, peer: session }
+  }
+  return peer ? { address: typed, room: typedRoom, peer } : { address: typed, room, peer: session }
+}
+
 interface VideoSendNodeState {
   encoder: VideoEncoder | null
   encoderConfigured: boolean
@@ -552,9 +570,6 @@ export const claspVideoSendExecutor: NodeExecutorFn = async (ctx: ExecutionConte
   if (state.broadcasting && state.sendClient && !state.sendClient.connected) {
     stopVideoSend(nodeId, connection)
     state.streamAddress = ''
-    if (!streamAddressControl) {
-      outputs.set('_controlUpdates', { streamAddress: '' })
-    }
   }
 
   // Handle start trigger or autoStart
@@ -586,22 +601,15 @@ export const claspVideoSendExecutor: NodeExecutorFn = async (ctx: ExecutionConte
       }
     }
 
-    // Compute stream address using the SEND client's session
-    const sendSession = state.sendClient.session ?? ctx.nodeId
-    const computedAddress = `/video/relay/${roomInput}/stream/${sendSession}`
-    const streamAddress = streamAddressControl || computedAddress
+    // By the SEND client's session, unless an address was typed
+    const { address, room, peer } = sendingTo(roomInput, state.sendClient.session ?? ctx.nodeId, streamAddressControl)
 
     state.seqGenerator = createSequenceGenerator()
     state.connectionId = connectionId
     state.room = roomInput
     state.quality = qualityPreset
-    state.streamAddress = streamAddress
+    state.streamAddress = address
     state.codecDescription = null
-
-    // Auto-populate the streamAddress control if it was empty
-    if (!streamAddressControl) {
-      outputs.set('_controlUpdates', { streamAddress })
-    }
 
     // Create encoder
     state.encoder = new VideoEncoder({
@@ -683,8 +691,8 @@ export const claspVideoSendExecutor: NodeExecutorFn = async (ctx: ExecutionConte
     state.broadcasting = true
     state.lastKeyFrameTime = 0
 
-    // Presence announcements — use the send client so presence session matches stream address
-    state.presenceAddress = `/video/relay/${roomInput}/presence/${sendSession}`
+    // Presence announcements, on the send client, under the name its stream goes by
+    state.presenceAddress = `/video/relay/${room}/presence/${peer}`
     const announcePresence = () => {
       const s = videoSendState.get(nodeId)
       if (s?.sendClient?.connected) {
@@ -698,7 +706,7 @@ export const claspVideoSendExecutor: NodeExecutorFn = async (ctx: ExecutionConte
     state.presenceInterval = setInterval(announcePresence, 5000)
 
     // Listen for keyframe requests on the send client
-    const keyframePattern = `/video/relay/${roomInput}/request-keyframe/${sendSession}`
+    const keyframePattern = `/video/relay/${room}/request-keyframe/${peer}`
     state.sendClient.on(keyframePattern, () => {
       const s = videoSendState.get(nodeId)
       if (s) s.lastKeyFrameTime = 0
