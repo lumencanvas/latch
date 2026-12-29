@@ -209,4 +209,20 @@ const isSelected = computed(() => props.selected)
     stroke-dashoffset: 0;
   }
 }
+
+/* Each frame of a moving dash paints its wire anew. Seen from afar (EditorView's FAR_ZOOM), where a
+   dash is a pixel or two, a hundred wires took half the frame rate to show nothing. */
+.far .edge-animation,
+.far .edge-chase,
+.far .edge-chase-glow {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .edge-animation,
+  .edge-chase,
+  .edge-chase-glow {
+    animation: none;
+  }
+}
 </style>

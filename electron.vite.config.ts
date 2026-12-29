@@ -2,6 +2,7 @@ import { defineConfig } from 'electron-vite'
 import vue from '@vitejs/plugin-vue'
 import { resolve } from 'path'
 import { defaultClientConditions } from 'vite'
+import { noUsageReports, REPORTING } from './scripts/noUsageReports'
 import { thirdPartyLicenses } from './scripts/thirdPartyLicenses'
 
 const licenses = thirdPartyLicenses(__dirname)
@@ -37,10 +38,10 @@ export default defineConfig({
     },
   },
   renderer: {
-    optimizeDeps: { exclude: ['bellows-voice', '@ffmpeg/ffmpeg', '@ffmpeg/util'] }, // see vite.config.ts
+    optimizeDeps: { exclude: ['bellows-voice', '@ffmpeg/ffmpeg', '@ffmpeg/util', ...REPORTING] }, // see vite.config.ts
     root: resolve(__dirname, 'src/renderer'),
     publicDir: resolve(__dirname, 'public'),
-    plugins: [vue(), ...licenses.plugins], // + THIRD_PARTY_LICENSES.txt, see vite.config.ts
+    plugins: [vue(), noUsageReports(), ...licenses.plugins], // + THIRD_PARTY_LICENSES.txt, see vite.config.ts
     worker: { plugins: licenses.workerPlugins },
     // Same cross-origin isolation as vite.config.ts / netlify.toml (and the app://
     // protocol in production) so `electron-vite dev` matches the packaged app.

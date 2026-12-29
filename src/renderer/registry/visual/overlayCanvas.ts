@@ -31,20 +31,25 @@ export function sizeOf(src: CanvasImageSource): { w: number; h: number } {
 
 /**
  * A drawable for a texture-port value: a video/canvas/image directly, a THREE texture's own image
- * when it has one, otherwise a GPU readback into the surface's scratch canvas.
+ * when it has one, otherwise the texture copied onto the surface's scratch canvas. That copy stays
+ * on the GPU for a texture that has a size (a render's): reading a 1280 × 720 one back held up the
+ * page for 6 ms a frame.
  */
 export function drawableOf(input: unknown, surface: Pick<OverlaySurface, 'scratch'>): CanvasImageSource | null {
   if (!input) return null
   if (isDrawable(input)) return sizeOf(input).w > 0 ? input : null
   const img = (input as { image?: unknown }).image
   if (isDrawable(img) && sizeOf(img).w > 0) return img
-  const data = convertToImageData(input)
-  if (!data || data.width === 0) return null
-  if (!surface.scratch) surface.scratch = document.createElement('canvas')
-  surface.scratch.width = data.width
-  surface.scratch.height = data.height
-  surface.scratch.getContext('2d')?.putImageData(data, 0, 0)
-  return surface.scratch
+  const size = img as { width?: number; height?: number } | null | undefined
+  const sized = (input as THREE.Texture).isTexture && Number(size?.width) > 0 && Number(size?.height) > 0
+  const data = sized ? null : convertToImageData(input)
+  if (!sized && !data?.width) return null
+  const scratch = (surface.scratch ??= document.createElement('canvas'))
+  if (!data) return getThreeShaderRenderer().drawable(input as THREE.Texture, scratch)
+  scratch.width = data.width
+  scratch.height = data.height
+  scratch.getContext('2d')?.putImageData(data, 0, 0)
+  return scratch
 }
 
 export function createSurface(): OverlaySurface {

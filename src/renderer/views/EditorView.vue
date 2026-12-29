@@ -34,7 +34,7 @@ import { useSubflowActions } from '@/composables/useSubflowActions'
 import { useWireSuggestions } from '@/composables/useWireSuggestions'
 import { useNodeDrop } from '@/composables/useNodeDrop'
 import { useSnippetPlacement } from '@/composables/useSnippetPlacement'
-import { MAX_ZOOM, MIN_ZOOM, useCanvasViews } from '@/composables/useCanvasViews'
+import { FAR_ZOOM, MAX_ZOOM, MIN_ZOOM, useCanvasViews } from '@/composables/useCanvasViews'
 import { useEditorShortcuts } from '@/composables/useEditorShortcuts'
 import { setAgentEditorEnv } from '@/services/agentTools'
 import { useCanvasKeyboard } from '@/composables/useCanvasKeyboard'
@@ -383,6 +383,7 @@ onUnmounted(() => {
       :min-zoom="MIN_ZOOM"
       :max-zoom="MAX_ZOOM"
       class="flow-canvas"
+      :class="{ far: vueFlow.viewport.value.zoom < FAR_ZOOM }"
       @dragover="onDragOver"
       @drop="onDrop"
       @nodes-change="onNodesChange"
