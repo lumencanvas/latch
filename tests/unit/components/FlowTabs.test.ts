@@ -55,24 +55,25 @@ describe('the tabs', () => {
     await flushPromises()
     expect(items()).toEqual(['Export flow file…', 'Copy flow JSON', 'Copy player link', 'Export player file…', 'Export App…'])
     await press('Export App…')
-    expect(document.querySelector('[role="note"]')!.textContent).toContain('desktop app')
+    expect(document.querySelector('[role="note"]')!.textContent).toContain('Main Output')
     await press('Close')
 
-    const player = { get: async () => ({ available: true }) }
-    ;(window as unknown as { electronAPI?: unknown }).electronAPI = { player }
+    flows.addNode('main-output', { x: 0, y: 0 })
+    vi.stubGlobal('fetch', async () => { throw new Error('offline') })
     try {
       share.click()
       await flushPromises()
       await press('Export App…')
-      expect(document.querySelector('[role="note"]')!.textContent).toContain('Main Output')
+      await vi.waitFor(() => expect(document.querySelector('[role="note"]')?.textContent).toContain('couldn’t reach'))
       await press('Close')
-      flows.addNode('main-output', { x: 0, y: 0 })
+      ;(window as unknown as { electronAPI?: unknown }).electronAPI = { player: { get: async () => ({ available: true }) } }
       share.click()
       await flushPromises()
       await press('Export App…')
       expect(document.querySelector('[role="note"]')).toBeNull()
       expect(document.body.textContent).toContain('Choose where…')
     } finally {
+      vi.unstubAllGlobals()
       delete (window as unknown as { electronAPI?: unknown }).electronAPI
     }
   })

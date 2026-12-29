@@ -1,10 +1,14 @@
 # Changelog
 
-## Unreleased
+## 1.21.1: Export App in the browser
 
+- **Export App works in the browser.** Make a flow an app for a Mac, Windows or Linux, whichever you're on. It
+  downloads LATCH's player the first time, and your flow isn't uploaded.
+- **Exported apps on Windows and Linux can use the camera.** One whose flow had a Webcam went without the part
+  that films there.
 - **Share, at the right of the flow tabs, has every way to export a flow**: a file, its JSON, a player link, a player
   file, and an app of its own. They were only in a right-click before.
-- **Export App says what it needs** when it can't make one: the desktop app, or a Main Output in the flow. It used to be
+- **Export App says what it needs** when it can't make one, such as a Main Output in the flow. It used to be
   missing from the menu, with no word of why.
 
 ## 1.21.0: A Rust core, flows as apps of their own, and your phone as a remote

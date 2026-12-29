@@ -15,47 +15,21 @@ use serde_json::{Map, Value};
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 
-/// The nodes that run on ONNX Runtime. MediaPipe's are `mediapipe-…`.
-const ONNX: &[&str] = &[
-    "audio-to-midi",
-    "depth-estimation",
-    "feature-extraction",
-    "image-captioning",
-    "image-classification",
-    "object-detection",
-    "object-detection-live",
-    "object-detection-yolo",
-    "segment-anything",
-    "segment-everything",
-    "sentiment-analysis",
-    "speech-recognition",
-    "stem-split",
-    "text-generation",
-    "text-to-image",
-    "text-transformation",
-    "vla",
-];
-/// The nodes that run FFmpeg, besides `ffmpeg-…`.
-const FFMPEG: &[&str] = &["record-audio", "record-video", "video-player"];
+/// Which libraries the nodes need: `native/export/`, which the web app's Export App reads too.
+static LIBRARIES: LazyLock<Value> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("../../../export/libraries.json")).expect("export/libraries.json is JSON")
+});
 
 /// The run-time libraries (folders of `runtime/`) a node of this type needs. What a Text to Speech
 /// needs goes by its `engine`.
-fn libraries(node: &str, engine: &str) -> &'static [&'static str] {
-    match node {
-        // ZONOS3 Mini reads the recording with FFmpeg.
-        "clone-voice" => &["zonos3", "ffmpeg"],
-        "emulator" => &["retro"],
-        "text-to-speech" => match engine {
-            "kokoro" => &["onnxruntime"],
-            "zonos" => &["zonos3"],
-            _ => &[],
-        },
-        _ if node.starts_with("mediapipe-") => &["libmediapipe"],
-        _ if node.starts_with("ffmpeg-") || FFMPEG.contains(&node) => &["ffmpeg"],
-        _ if ONNX.contains(&node) => &["onnxruntime"],
-        _ => &[],
-    }
+fn libraries(node: &str, engine: &str, system: System) -> Vec<&'static str> {
+    let l = &*LIBRARIES;
+    let family = l["families"].as_object().into_iter().flatten().find(|(start, _)| node.starts_with(start.as_str()));
+    let off_mac = (system != System::Mac).then(|| &l["offMac"][node]);
+    let needs = [Some(&l["nodes"][node]), Some(&l["engines"][node][engine]), family.map(|(_, v)| v), off_mac];
+    needs.into_iter().flatten().filter_map(Value::as_array).flatten().filter_map(Value::as_str).collect()
 }
 
 /// What a program is built for, by its first bytes.
@@ -177,7 +151,7 @@ pub fn export(args: &[String]) -> Result<PathBuf, String> {
     copy(&player.program, &program)?;
     gather(&folder, settings, &text, &types, &resources.join("show"))?;
     let mut needs: BTreeSet<&str> =
-        nodes().flat_map(|n| libraries(&n.ty, &to_js_string(n.control("engine")))).copied().collect();
+        nodes().flat_map(|n| libraries(&n.ty, &to_js_string(n.control("engine")), system)).collect();
     if fs::read_to_string(resources.join("show/show.json")).is_ok_and(|s| s.contains("\"camera\"")) {
         needs.insert("ffmpeg");
     }
@@ -320,31 +294,9 @@ const ICON: &[u8] = include_bytes!("../../../../public/icon.icns");
 fn bundle(app: &Path, name: &str) -> Result<(), String> {
     let text = |s: &str| s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
     let slug: String = name.to_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
-    let mut keys = vec![
-        ("CFBundleExecutable", "latch".to_owned()),
-        ("CFBundleIconFile", "icon.icns".into()),
-        ("CFBundleIdentifier", format!("design.latch.show.{slug}")),
-        ("CFBundleName", text(name)),
-        ("CFBundlePackageType", "APPL".into()),
-        ("CFBundleShortVersionString", "1.0".into()),
-        ("CFBundleVersion", "1".into()),
-        ("LSMinimumSystemVersion", "12.0".into()),
-    ];
-    for (key, thing) in [
-        ("NSBluetoothAlwaysUsageDescription", "Bluetooth devices"),
-        ("NSCameraUsageDescription", "the camera"),
-        ("NSLocalNetworkUsageDescription", "devices on your network"),
-        ("NSLocationWhenInUseUsageDescription", "your location"),
-        ("NSMicrophoneUsageDescription", "the microphone"),
-    ] {
-        keys.push((key, format!("{} uses {thing}.", text(name))));
-    }
-    let keys: String = keys.iter().map(|(k, v)| format!("\t<key>{k}</key>\n\t<string>{v}</string>\n")).collect();
-    let plist = format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
-         <!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n\
-         <plist version=\"1.0\">\n<dict>\n{keys}\t<key>NSHighResolutionCapable</key>\n\t<true/>\n</dict>\n</plist>\n"
-    );
+    let plist = include_str!("../../../export/Info.plist")
+        .replace("@ID@", &format!("design.latch.show.{slug}"))
+        .replace("@NAME@", &text(name));
     let write = |name: &str, bytes: &[u8]| {
         fs::write(app.join("Contents").join(name), bytes).map_err(|e| format!("{name}: {e}"))
     };
@@ -378,8 +330,10 @@ mod tests {
 
     #[test]
     fn every_node_named_here_exists_and_every_model_node_is_named() {
-        for id in ONNX.iter().chain(FFMPEG).chain(&["emulator"]) {
-            assert!(latch_defs::get(id).is_some(), "no node is called {id}");
+        for group in ["nodes", "engines", "offMac"] {
+            for id in LIBRARIES[group].as_object().unwrap().keys() {
+                assert!(latch_defs::get(id).is_some(), "no node is called {id}");
+            }
         }
         // Each file of nodes that asks the AI host for something, and the ids it registers.
         let nodes = Path::new(env!("CARGO_MANIFEST_DIR")).join("../latch-nodes-pure/src");
@@ -391,32 +345,37 @@ mod tests {
             }
             for registered in source.split("Ported::new::<").skip(1) {
                 let id = registered.split('"').nth(1).unwrap();
-                assert!(!libraries(id, "").is_empty(), "{id} runs a model: name its library");
-                found += usize::from(ONNX.contains(&id));
+                assert!(!libraries(id, "", System::Mac).is_empty(), "{id} runs a model: name its library");
+                found += usize::from(libraries(id, "", System::Mac) == ["onnxruntime"]);
             }
         }
-        assert_eq!(found, ONNX.len());
+        let onnx = |v: &&Value| **v == serde_json::json!(["onnxruntime"]);
+        assert_eq!(found, LIBRARIES["nodes"].as_object().unwrap().values().filter(onnx).count());
     }
 
     #[test]
     fn a_flow_brings_the_libraries_its_nodes_run_on() {
         for plain in ["lfo", "main-output", "tracking-overlay"] {
-            assert!(libraries(plain, "").is_empty());
+            assert!(libraries(plain, "", System::Mac).is_empty());
         }
-        assert_eq!(libraries("mediapipe-hand", ""), ["libmediapipe"]);
-        assert_eq!(libraries("video-player", ""), ["ffmpeg"]);
-        assert_eq!(libraries("ffmpeg-trim", ""), ["ffmpeg"]);
-        assert_eq!(libraries("emulator", ""), ["retro"]);
-        assert_eq!(libraries("vla", ""), ["onnxruntime"]);
-        assert_eq!(libraries("clone-voice", ""), ["zonos3", "ffmpeg"]);
+        assert_eq!(libraries("mediapipe-hand", "", System::Mac), ["libmediapipe"]);
+        assert_eq!(libraries("video-player", "", System::Mac), ["ffmpeg"]);
+        assert_eq!(libraries("ffmpeg-trim", "", System::Mac), ["ffmpeg"]);
+        assert_eq!(libraries("emulator", "", System::Mac), ["retro"]);
+        assert_eq!(libraries("vla", "", System::Mac), ["onnxruntime"]);
+        assert_eq!(libraries("clone-voice", "", System::Mac), ["zonos3", "ffmpeg"]);
+        // Off a Mac, FFmpeg films with the camera.
+        assert!(libraries("webcam", "", System::Mac).is_empty());
+        assert_eq!(libraries("webcam", "", System::Windows), ["ffmpeg"]);
+        assert_eq!(libraries("webcam-snapshot", "", System::Linux), ["ffmpeg"]);
     }
 
     #[test]
     fn a_voice_brings_the_engine_it_speaks_with() {
-        assert!(libraries("text-to-speech", "").is_empty());
-        assert!(libraries("text-to-speech", "system").is_empty());
-        assert_eq!(libraries("text-to-speech", "kokoro"), ["onnxruntime"]);
-        assert_eq!(libraries("text-to-speech", "zonos"), ["zonos3"]);
+        assert!(libraries("text-to-speech", "", System::Mac).is_empty());
+        assert!(libraries("text-to-speech", "system", System::Mac).is_empty());
+        assert_eq!(libraries("text-to-speech", "kokoro", System::Mac), ["onnxruntime"]);
+        assert_eq!(libraries("text-to-speech", "zonos", System::Mac), ["zonos3"]);
     }
 
     #[test]

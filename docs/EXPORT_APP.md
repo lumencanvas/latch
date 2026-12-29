@@ -4,8 +4,7 @@
 browser and nothing else to install. It's for handing a piece to a gallery, leaving it on a
 computer at a venue, or giving it to a friend.
 
-It's in the LATCH desktop app, version 1.21 or later. On the web, use **Export player file** or **Copy player link**,
-which open the flow at latch.design.
+It's in the desktop app (version 1.21 or later) and at latch.design.
 
 ## Making one
 
@@ -15,13 +14,24 @@ which open the flow at latch.design.
    (hold Ctrl+Shift+Q, ⌘⇧Q on a Mac, for two seconds to leave).
 3. If the flow or its connections hold passwords or keys, LATCH lists them. None goes along unless
    you tick it: whoever has the app can read the ones in it.
-4. Choose a folder.
+4. Choose a folder. On the web, choose which system it's for instead, and it's saved as a zip: see below.
 
 You get an app on a Mac (`Lobby Wall.app`), or a folder on Windows and Linux with the program in it.
 Keep that folder together. LATCH never replaces one that's there: a second export is `Lobby Wall 2`.
 
 Try it with **Play natively** first (the button beside Stop). The app plays the flow with the same
 engine, so what works there works here.
+
+## On the web
+
+The web app can make an app for any system, whichever you're on: a Windows one from a Mac, say. It downloads LATCH's
+player first (about 30 MB, and more when the flow uses video or AI), and keeps it for next time. Your flow isn't
+uploaded: the app is made in the browser.
+
+- **On a Mac**, open the zip and move the app out of it. **On Windows and Linux**, unzip the folder and open the program in it.
+- The app uses the camera and microphone of the computer it's on, by name when it has the one you picked.
+- If the export says a node won't run on a system, LATCH's player has no library for it there. On an Intel Mac that's
+  MediaPipe, the emulator and the AI models.
 
 ## What's in it
 
@@ -40,7 +50,8 @@ them. Open it once with internet before you take it somewhere without.
 
 ## Opening it on another computer
 
-- It runs on the kind of computer it was made on: a Mac with Apple Silicon makes apps for those.
+- It runs on the kind of computer it was made for. The desktop app makes them for its own kind: a Mac with Apple
+  silicon for those. The web app asks.
 - **On a Mac**, one that arrives by download or AirDrop is held back, since it isn't signed by a
   registered developer. Open it once, then allow it in **System Settings → Privacy & Security → Open
   Anyway**.

@@ -7,6 +7,17 @@ import { noUsageReports, REPORTING } from './scripts/noUsageReports'
 import { RESOLVE_CONDITIONS } from './scripts/pinnedFiles'
 import { thirdPartyLicenses } from './scripts/thirdPartyLicenses'
 
+const RELEASES = 'https://github.com/lumencanvas/latch/releases'
+const playerProxy = (own?: string) => ({
+  '/player/': {
+    target: own ?? RELEASES,
+    changeOrigin: true,
+    followRedirects: true,
+    rewrite: (path: string) => path.replace('/player/latest', own ? '/player-parts.json' : '/latest/download/player-parts.json')
+      .replace(/^\/player\/(v[\d.]+)\//, own ? '/' : '/download/$1/'),
+  },
+})
+
 const licenses = thirdPartyLicenses(import.meta.dirname)
 
 // https://vitejs.dev/config/
@@ -34,6 +45,9 @@ export default defineConfig({
   server: {
     port: 5173,
     // Built or recorded beside the source: a build of the desktop app reloaded the page being worked on.
+    // Export App's player, which the site hands on from the releases (netlify/edge-functions/player.ts).
+    // LATCH_PLAYER_URL is where to find parts packed here instead (scripts/pack-player.mjs).
+    proxy: playerProxy(process.env.LATCH_PLAYER_URL),
     watch: { ignored: ['**/dist/**', '**/dist-electron/**', '**/native/target/**', '**/native/vectors/**'] },
     headers: {
       'Cross-Origin-Opener-Policy': 'same-origin',

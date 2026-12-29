@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleExecutable</key>
+	<string>latch</string>
+	<key>CFBundleIconFile</key>
+	<string>icon.icns</string>
+	<key>CFBundleIdentifier</key>
+	<string>@ID@</string>
+	<key>CFBundleName</key>
+	<string>@NAME@</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>1.0</string>
+	<key>CFBundleVersion</key>
+	<string>1</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>12.0</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>@NAME@ uses Bluetooth devices.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>@NAME@ uses the camera.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>@NAME@ uses devices on your network.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>@NAME@ uses your location.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>@NAME@ uses the microphone.</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+</dict>
+</plist>

@@ -1,11 +1,15 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { AppWindow as AppIcon } from '@lucide/vue'
 import DialogFrame from '@/components/modals/DialogFrame.vue'
-import { exportApp, type AppWindow, type NoApp } from '@/composables/useExportApp'
+import type { AppSystem } from '@/services/exportApp'
+import { exportApp, exportAppHere, type AppOffer, type AppWindow } from '@/composables/useExportApp'
 
-/** Export App, open while it has a flow: how its window shows, then where it goes (the system's own dialog). */
-const props = defineProps<{ flow: { id: string; name: string; blocked?: NoApp | null } | null }>()
+/**
+ * Export App, open while it has a flow: how its window shows, then where it goes (the system's own dialog).
+ * In a browser it has a `plan`: which system it's for, and it's saved as a download.
+ */
+const props = defineProps<{ flow: ({ id: string; name: string } & AppOffer) | null }>()
 const emit = defineEmits<{ close: [] }>()
 
 const WINDOWS: { id: AppWindow; label: string; what: string }[] = [
@@ -17,13 +21,29 @@ const DOWNLOAD = 'https://github.com/lumencanvas/latch/releases/latest'
 const shown = ref<AppWindow>('window')
 const busy = ref(false)
 
+const system = ref<AppSystem>('mac-arm64')
+watch(() => props.flow?.plan, (plan) => {
+  if (plan) system.value = (plan.choices.find((c) => c.system === plan.here) ?? plan.choices[0])?.system ?? plan.here
+}, { immediate: true })
+const choice = computed(() => props.flow?.plan?.choices.find((c) => c.system === system.value))
+const megabytes = (bytes: number) => `${Math.max(1, Math.round(bytes / 1e6))} MB`
+/** How much of the player has arrived, in a browser. */
+const come = ref(0)
+const doing = computed(() => {
+  if (!props.flow?.plan) return 'Exporting…'
+  return come.value < 1 ? `Downloading ${Math.floor(come.value * 100)}%` : 'Making it…'
+})
+
 const close = () => { if (!busy.value) emit('close') }
 
 async function start() {
   if (!props.flow) return
   busy.value = true
+  come.value = 0
   try {
-    if (await exportApp(props.flow.id, shown.value)) emit('close')
+    const { id, plan } = props.flow
+    const made = plan ? await exportAppHere(id, shown.value, system.value, (part) => { come.value = part }) : await exportApp(id, shown.value)
+    if (made) emit('close')
   } finally {
     busy.value = false
   }
@@ -41,7 +61,7 @@ async function start() {
     @close="close"
   >
     <p id="export-app-desc">
-      Makes “{{ flow?.name }}” an app of its own, for computers like this one. It plays the flow’s
+      Makes “{{ flow?.name }}” an app of its own{{ flow?.plan ? '' : ', for computers like this one' }}. It plays the flow’s
       Main Output with nothing else installed, and takes along the files, custom nodes and
       connections the flow uses.
     </p>
@@ -50,15 +70,14 @@ async function start() {
       class="blocked"
       role="note"
     >
-      <template v-if="flow.blocked === 'browser'">
-        A browser can’t make one: open this flow in the
+      <template v-if="flow.blocked === 'unreachable'">
+        LATCH couldn’t reach the player an app is made from. Check your connection and try again, or
+        make it in the
         <a
           :href="DOWNLOAD"
           target="_blank"
           rel="noopener"
-        >LATCH desktop app</a>
-        (version 1.21 or later). <strong>Export flow file…</strong> takes it there. To share it from
-        here, use <strong>Copy player link</strong>.
+        >LATCH desktop app</a>: <strong>Export flow file…</strong> takes this flow there.
       </template>
       <template v-else-if="flow.blocked === 'output'">
         This flow has nothing to show yet. Add a <strong>Main Output</strong> node, connect a picture
@@ -74,8 +93,28 @@ async function start() {
       </template>
     </p>
     <fieldset
+      v-if="flow?.plan"
+      class="windows"
+      :disabled="busy"
+    >
+      <legend>For</legend>
+      <label
+        v-for="c in flow.plan.choices"
+        :key="c.system"
+      >
+        <input
+          v-model="system"
+          type="radio"
+          name="export-app-system"
+          :value="c.system"
+        >
+        <span>{{ c.label }}</span>
+      </label>
+    </fieldset>
+    <fieldset
       v-if="!flow?.blocked"
       class="windows"
+      :disabled="busy"
     >
       <legend>Show it</legend>
       <label
@@ -100,6 +139,28 @@ async function start() {
     >
       AI models aren’t in it: it downloads the ones it uses the first time it needs them.
     </p>
+    <template v-if="flow?.plan">
+      <p
+        v-if="choice"
+        class="what"
+      >
+        LATCH’s player downloads first: about {{ megabytes(choice.bytes) }}, kept for next time.
+      </p>
+      <p
+        v-if="choice?.without.length"
+        class="blocked"
+        role="note"
+      >
+        These won’t run there: {{ choice.without.join(', ') }}.
+      </p>
+      <p
+        v-if="flow.plan.tooNew.length"
+        class="blocked"
+        role="note"
+      >
+        These are newer than the released player, and won’t run in the app yet: {{ flow.plan.tooNew.join(', ') }}.
+      </p>
+    </template>
     <template #actions>
       <button
         class="btn btn-ghost"
@@ -115,7 +176,7 @@ async function start() {
         :disabled="busy"
         @click="start"
       >
-        {{ busy ? 'Exporting…' : 'Choose where…' }}
+        {{ busy ? doing : flow?.plan ? 'Export' : 'Choose where…' }}
       </button>
     </template>
   </DialogFrame>

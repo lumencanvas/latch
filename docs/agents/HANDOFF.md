@@ -26,7 +26,13 @@ done with.
    has opened the full Windows or Linux app. A desktop app rolled back to 1.20.1 can't read the connection passwords the new
    one sealed: they'd be typed again. *The next release:* a `v*` tag builds a draft; try its files, then
    `gh release edit <tag> --draft=false --latest`. Macs then update themselves.
-3. The rarer materials and lights in the native 3D (`plans/RUST_CORE_EVERYWHERE_2026-12-25.md`, "Remaining native work").
+3. **Export App in the browser** (he asked, 2026-12-29; `src/renderer/services/exportApp`). The page fetches the released player
+   in parts, puts the flow in it, signs a Mac's app itself (`macSignature.ts`) and saves a zip. `release.yml` packs the parts
+   (`scripts/pack-player.mjs`) and tries one on each system; `netlify/edge-functions/player.ts` hands them on, as GitHub lets
+   no page read them. What a node needs is in `native/export/`, for both exporters. The parts end in `.part`: Macs update from
+   a release's zips by name. **It needs a published release that has the parts: 1.21.1 is the first.** Until then the page
+   says it can't reach the player. *Tried in Chrome* with the real players: a Mac app that ran, and a Windows one nobody has opened.
+4. The rarer materials and lights in the native 3D (`plans/RUST_CORE_EVERYWHERE_2026-12-25.md`, "Remaining native work").
 
 **What works.** All 411 nodes run on the Rust core, in the browser and on the desktop, with the TypeScript executors kept
 as a package that drops in (`packages/engine-ts`). The native player (`latch play`, Play natively, kiosk mode, Export App)

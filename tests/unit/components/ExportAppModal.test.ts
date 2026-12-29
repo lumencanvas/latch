@@ -9,8 +9,11 @@ const CONNECTIONS = [
   { id: 'unused-2', name: 'Other', protocol: 'mqtt', url: 'mqtt://host', password: 'x' },
 ]
 vi.mock('@/composables/usePersistence', () => ({ connectionsOf: async () => CONNECTIONS }))
+const web = vi.hoisted(() => ({ saveApp: vi.fn() }))
+vi.mock('@/services/exportApp', () => web)
 
 import ExportAppModal from '@/components/modals/ExportAppModal.vue'
+import type { AppPlan } from '@/services/exportApp'
 import { resetSecretsAsker, setSecretsAsker, type SecretsAsk } from '@/services/security/exportSecrets'
 
 /** Export App: what it hands main, and which secrets go along. */
@@ -72,5 +75,40 @@ describe('ExportAppModal', () => {
     await flushPromises()
     expect(exportApp).toHaveBeenCalledTimes(1)
     expect(w.emitted('close')).toBeUndefined()
+  })
+
+  it('in a browser, is for the system picked, and says what it can\'t bring', async () => {
+    delete (window as unknown as { electronAPI?: unknown }).electronAPI
+    const plan: AppPlan = {
+      here: 'win',
+      tooNew: ['Night Light'],
+      choices: [
+        { system: 'mac-arm64', label: 'Mac', bytes: 26.6e6, without: [] },
+        { system: 'win', label: 'Windows', bytes: 95e6, without: ['Hand Tracking'] },
+      ],
+    }
+    const w = mount(ExportAppModal, { props: { flow: { id: flowId, name: 'Night', plan } }, attachTo: document.body })
+    await flushPromises()
+    const said = () => document.querySelector('[role="dialog"]')!.textContent
+    expect(said()).toContain('about 95 MB')
+    expect(said()).toContain('Hand Tracking')
+    expect(said()).toContain('Night Light')
+    ;(document.querySelector('input[value="mac-arm64"]') as HTMLInputElement).click()
+    await flushPromises()
+    expect(said()).toContain('about 27 MB')
+    expect(said()).not.toContain('Hand Tracking')
+
+    let finish = (_: string) => {}
+    web.saveApp.mockImplementation((_wish, come: (part: number) => void) => { come(0.42); return new Promise((ok) => { finish = ok }) })
+    ;[...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Export')!.click()
+    await vi.waitFor(() => expect(said()).toContain('Downloading 42%'))
+    expect(w.emitted('close')).toBeUndefined()
+    finish('Night.zip')
+    await vi.waitFor(() => expect(w.emitted('close')).toHaveLength(1))
+    const [wish] = web.saveApp.mock.calls[0]
+    expect(wish).toMatchObject({ system: 'mac-arm64', window: 'window', name: 'Night' })
+    // The secrets nobody ticked stay behind.
+    expect(JSON.stringify(wish.connections)).not.toContain('p4ss')
+    expect(useUIStore().notifications.at(-1)?.message).toContain('Exported Night.zip')
   })
 })
