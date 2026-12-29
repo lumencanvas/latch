@@ -8,7 +8,7 @@
 #   native/fetch-runtime.sh retro         the emulator's libretro cores only
 #   native/fetch-runtime.sh zonos3        ZONOS3 Mini's server only
 #
-# What LATCH builds itself is on its `runtimes-1` release, each archive pinned below by its sha256.
+# What LATCH builds itself is on its `runtimes-2` release, each archive pinned below by its sha256.
 # native/publish-runtimes.sh makes the next one, from runs of the workflows that build them.
 #
 # libmediapipe: MediaPipe's C task API (vision: face, hand, pose, gesture, holistic, object,
@@ -26,8 +26,8 @@
 # FFmpeg (latch-host-media: FFmpeg's nodes, Record Video and Audio, Video Player): for Linux and
 # Windows, BtbN's static GPL build of FFmpeg 8.1.3 (with libx264, libvpx, libopus), the builds
 # FFmpeg's download page lists, from a month's last autobuild, which BtbN keeps for two years (this
-# one until about 2028-11), pinned with the sha256 GitHub publishes. For a Mac with Apple Silicon,
-# native/build-ffmpeg.sh's build (.github/workflows/ffmpeg.yml). To runtime/ffmpeg/<platform>/ with
+# one until about 2028-11), pinned with the sha256 GitHub publishes. For a Mac, with either
+# chip, native/build-ffmpeg.sh's build (.github/workflows/ffmpeg.yml). To runtime/ffmpeg/<platform>/ with
 # its licence. Without it, latch-host-media uses the PATH's ffmpeg.
 #
 # The emulator's libretro cores (latch-host-retro): native/build-cores.sh's builds
@@ -35,8 +35,8 @@
 # runtime/retro/<platform>/.
 #
 # ZONOS3 Mini's server (latch-host-voice: Text to Speech's Zonos3 mini, Clone Voice):
-# native/build-zonos.sh's build (.github/workflows/zonos.yml). No release has it yet, so for now it's
-# built here: native/build-zonos.sh <work dir> native/runtime/zonos3/<platform>.
+# native/build-zonos.sh's build (.github/workflows/zonos.yml), for macOS arm64, Linux x86_64 and Linux
+# arm64. To runtime/zonos3/<platform>/.
 #
 # It ends with 3 when a library has no build for this system, and 1 or another code when one didn't
 # arrive. `all` goes on past a library with no build.
@@ -58,20 +58,25 @@ unpack_zip() {
   fi
 }
 
-RUNTIMES=https://github.com/lumencanvas/latch/releases/download/runtimes-1
-SUMS='5c430203acb10956cab426371f0542f5b9e2024d29403aaaef6b075abe3949a0  ffmpeg-macos-arm64
-7b2080c1387ce93e78383a70ceed1af5c3cdb3c3e5aa0a838ab9cc5b7a039c16  libmediapipe-linux-arm64
-fdc80acac5f88753cf5aae28d880067aa37d692bfe7c3c78981775cef2fa1b9e  libmediapipe-linux-x86_64
-686b13c1a7eed30c3c54328241687a272992497753a96cb950fecaf36c9cf37c  libmediapipe-macos-arm64
-5d8463a0377ea059e050b7e4c2df88d555c57d72ef16b6c429c0caf64eddc9dc  retro-linux-arm64
-dd8601fffed896a3b838dd490eb5886ee026aaff273de12bf92f286b85d2f3dc  retro-linux-x86_64
-d60e57cd51527098c9fd3d95528c9a832bc1ff21f48b1bdcbc75b04992492d02  retro-macos-arm64'
+RUNTIMES=https://github.com/lumencanvas/latch/releases/download/runtimes-2
+SUMS='7ba96e1733f6fbba064966304408f2a67ab6809e3136062693eb7b0aa026c8bf  ffmpeg-macos-arm64
+e596a88fd02e0c86f818c18162470a10aa0bf97255819a35064c40c55b286347  ffmpeg-macos-x86_64
+70cea8d66006735b03783d377723224faf0b9c39553e0d761bbe368bcd32e4ba  libmediapipe-linux-arm64
+228d461bab94eaecf7d9f6cba32ef1559647ea55c04ad52ed7f14c306c4f59c5  libmediapipe-linux-x86_64
+3bbf5dfc8e02193f9d174c58e543bad1a829e7af766aeeeed4e660b134144f26  libmediapipe-macos-arm64
+049d4179e1dd2204a55de14b9d64bc94be51ba78ac0b6ea2a1ffadbaeae10f7f  retro-linux-arm64
+b3648accc0f3084e109304d715da35d976edc60fd02355dd1f6a2bbfa803eca1  retro-linux-x86_64
+3ba73f54c9e01877811f1579e4eb7809db4d1ac9da6da69e8b782d841b78474c  retro-macos-arm64
+53dc68f0d534d0ed82953e5e7f1631ad280ac826194ba72f10b02051f64763e1  zonos3-linux-arm64
+c3787cdc19c3907bcb50f994851a9d78ee7fad9e6a3f2ade02d552abc52a9254  zonos3-linux-x86_64
+50b0d41ac34b2560dfee59bcc7ab3803871226c9b32aa1663cc6690f7b7eeec1  zonos3-macos-arm64'
 
 # LATCH's own build of a library for this machine, to runtime/<library>/<platform>/.
 fetch_ours() {
   local library=$1 platform name sum tmp got
   case "$(uname -s)-$(uname -m)" in
     Darwin-arm64) platform=macos-arm64 ;;
+    Darwin-x86_64) platform=macos-x86_64 ;;
     Linux-x86_64) platform=linux-x86_64 ;;
     Linux-aarch64 | Linux-arm64) platform=linux-arm64 ;;
     *) platform=$(uname -s)-$(uname -m) ;;
@@ -159,7 +164,7 @@ FFMPEG_BUILD=ffmpeg-n8.1.3-1018-g945159fc5b
 fetch_ffmpeg() {
   local asset sum platform exe=ffmpeg
   case "$(uname -s)-$(uname -m)" in
-    Darwin-arm64)
+    Darwin-arm64 | Darwin-x86_64)
       fetch_ours ffmpeg
       return ;;
     Linux-x86_64)

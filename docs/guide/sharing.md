@@ -21,6 +21,12 @@ says when a file is the safer choice.
 
 Files from your asset library don't fit in a link. LATCH names the nodes that would go without theirs.
 
+## Into another app on the same computer
+
+**Syphon / Spout Out** sends a texture to Resolume, MadMapper, OBS, TouchDesigner and other apps while the flow plays,
+and **Syphon / Spout In** brings one of theirs into a flow. They use Syphon on a Mac and Spout on Windows, in the
+desktop app and in exported apps. If a picture is upside down, turn on **Flip**.
+
 ## Passwords and keys
 
 Player links and files always go without the passwords and keys in your flow's settings. **Export flow file**

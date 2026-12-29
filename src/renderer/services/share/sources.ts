@@ -1,19 +1,26 @@
 /** The pictures other apps share (Syphon, Spout), for a picker: apart from pictures.ts, which draws. */
 import { ref } from 'vue'
 
-const sources = ref<string[]>([])
-let askedAt = -Infinity
+/** Apps come and go while a picker is up, and nothing says so to a page. */
+const EVERY_MS = 2000
 
-/** Reactive: read again at most once a second, as often as a picker is drawn. */
+const sources = ref<string[]>([])
+let looking = false
+
+async function look(): Promise<void> {
+  // A failure is the node's to say.
+  const now = document.hidden ? undefined : (await window.electronAPI?.share?.list().catch(() => undefined))?.sources
+  if (now && now.join('\n') !== sources.value.join('\n')) sources.value = now
+}
+
+/** Reactive. The first picker drawn starts looking, and it goes on for the session. */
 export function pictureSources(): string[] {
-  const share = window.electronAPI?.share
-  const now = performance.now()
-  if (share && now - askedAt > 1000) {
-    askedAt = now
-    share
-      .list()
-      .then((said) => (sources.value = said.sources ?? []))
-      .catch(() => {}) // The node says what's wrong.
+  if (!looking && window.electronAPI?.share) {
+    looking = true
+    void look()
+    // The first answer comes before the other apps have said they're there.
+    setTimeout(() => void look(), 300)
+    setInterval(() => void look(), EVERY_MS)
   }
   return sources.value
 }

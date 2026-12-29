@@ -282,7 +282,7 @@ serves all three uses, so there is one format to keep and one way to test it.
 | 4. `latch` in the app | A build per OS in the app's Resources, with the runtimes it opens (ONNX Runtime, MediaPipe, FFmpeg, the emulator's cores) | Built for a Mac with Apple Silicon (207 MB) and checked in a packaged app; `player.yml` builds the others |
 | 5. **Kiosk on `latch`** | The kiosk's own screen, exit chord and watchdog, over slice 2's beat | Built 2026-12-27: a setting, off by default; checked in a packaged app |
 | 6. **Export standalone** | A copy of `latch` with the show beside it, per OS; only what the flow uses | Built 2026-12-27: `latch export`, and **Export App…** on a flow's tab for the system it runs on. Other systems from the app wait for releases that carry their players |
-| 7. Release | Signing with the camera, microphone and location strings; permanent homes for the MediaPipe, FFmpeg and emulator builds | The strings are in. The page's own runtimes and models are in the app (`scripts/pinnedFiles.ts`). A release checks that the player's libraries are signed as ours and load (`latch check`). `player.yml` builds all four platforms since 2026-12-27. The builds are on the `runtimes-1` release since 2026-12-27, which he approved (`native/publish-runtimes.sh`) |
+| 7. Release | Signing with the camera, microphone and location strings; permanent homes for the MediaPipe, FFmpeg and emulator builds | The strings are in. The page's own runtimes and models are in the app (`scripts/pinnedFiles.ts`). A release checks that the player's libraries are signed as ours and load (`latch check`). `player.yml` builds all four platforms since 2026-12-27. The builds are on public `runtimes-*` releases since 2026-12-27, which he approved (`native/publish-runtimes.sh`); `runtimes-2` is the one in use |
 
 What the slices settle:
 
@@ -378,8 +378,11 @@ What the slices settle:
     runner's voice; nobody has heard either yet;
   - Text to Speech's Kokoro: done 2026-12-28 (`latch-host-voice`, `latch-net/src/live_voice.rs`), opt in;
   - a voice cloning node, and ZONOS3 Mini as a voice: done 2026-12-28 (`services/ai/zonos.ts`; `latch-host-voice`'s
-    `zonos.rs`; `native/build-zonos.sh`). Shipping its server in the desktop app waits for the next runtimes release;
-  - FFmpeg for Intel Macs;
+    `zonos.rs`; `native/build-zonos.sh`). Its server is on `runtimes-2` for Apple Silicon and Linux;
+    there's no native build of it for Windows or Intel Macs;
+  - FFmpeg for Intel Macs: done 2026-12-28, on `runtimes-2`;
+  - Syphon and Spout: done 2026-12-28 (`latch-host-share`, two nodes, `latch share` for the editor). Only LATCH has been
+    at the other end so far. Pictures go through memory; handing the GPU's own textures over would be faster;
   - the hardware checks.
 
 ## 5. Parity through the transition

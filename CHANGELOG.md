@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **Flows run on a Rust core**, in the browser too, and all 409 nodes are on it. Any node can run in TypeScript
+- **Flows run on a Rust core**, in the browser too, and all 411 nodes are on it. Any node can run in TypeScript
   instead (**Runs in** in Properties), and nodes you write in either language work beside them.
 - **Export App:** right-click a flow's tab in the desktop app to make it a program of its own, for a gallery
   computer or a friend. There's no editor, and nothing else to install.
@@ -16,6 +16,9 @@
 - **Your own nodes, in the browser too.** **Custom nodes…** in the sidebar takes a folder or a zip with a node
   in JavaScript, TypeScript or Rust. You see its code and what it uses before any of it runs. In Chrome and Edge,
   **Link a folder** reads a node you're writing again each time you save it, as the desktop app does.
+- **New nodes: Syphon / Spout Out and Syphon / Spout In**, in the desktop app. Share a texture with Resolume, MadMapper,
+  OBS, TouchDesigner and other apps on the same computer, or bring one of theirs into a flow: Syphon on a Mac, Spout on
+  Windows. They work in flows played natively and in exported apps too.
 - **Text to Speech speaks with Zonos3 mini**, a third voice beside the system's and Kokoro: 27 voices, 44 languages
   and six moods, starting to speak in a fraction of a second. It runs on your graphics card and needs WebGPU in a
   browser. The first time, it downloads its model (0.9 GB; 1.2 GB natively).

@@ -40,7 +40,7 @@ const PIECE: u32 = 300;
 /// How many numbers a voice is.
 const VOICE: usize = 192;
 
-const NOT_HERE: &str = "its engine isn't installed here (native/build-zonos.sh makes it)";
+const NOT_HERE: &str = "its engine isn't installed here (native/fetch-runtime.sh zonos3)";
 
 /// `ZONOS_DIRECTIONS`: a mood's dial, and how far it's turned.
 const MOODS: [(&str, &str, f64); 6] = [

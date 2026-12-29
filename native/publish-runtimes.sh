@@ -3,7 +3,7 @@
 # after 90 days) to a GitHub release, where native/fetch-runtime.sh takes them from:
 #
 #   native/publish-runtimes.sh <tag> <out dir> <run id>...
-#   native/publish-runtimes.sh runtimes-1 /tmp/runtimes 50709251050 51503823344 51517712915
+#   native/publish-runtimes.sh runtimes-2 /tmp/runtimes 50709251050 51517712915 52395420412 52435311823
 #
 # It packs each artifact, once its files match its own SHA256SUMS, writes the release's notes from
 # what each was built from, and prints the lines to pin in fetch-runtime.sh. Look at the out dir,
@@ -11,7 +11,7 @@
 #
 # The release is a prerelease, and its tag isn't a version, so neither the app's updates nor
 # GitHub's "latest" take it for one of LATCH's. Never change a published one: older checkouts pin
-# its files. Make the next (runtimes-2) with every library in it.
+# its files. Make the next (runtimes-3) with every library in it.
 set -euo pipefail
 
 usage="usage: native/publish-runtimes.sh <tag> <out dir> <run id>..."
@@ -46,7 +46,8 @@ cd "$OUT"
   echo
   echo "Each archive has its licences, and \`VERSION\` with the commits it was built from. FFmpeg and most of the"
   echo "emulator's cores are GPL, and some cores allow non-commercial use only. The scripts that build them, at this"
-  echo "tag, are \`native/build-ffmpeg.sh\`, \`native/build-cores.sh\` and \`.github/workflows/libmediapipe.yml\`."
+  echo "tag, are \`native/build-ffmpeg.sh\`, \`native/build-cores.sh\`, \`native/build-zonos.sh\` and"
+  echo "\`.github/workflows/libmediapipe.yml\`."
   for dir in files/*/; do
     name=$(basename "$dir")
     (cd "$dir" && sha256 -c SHA256SUMS >/dev/null) || { echo "publish-runtimes: $name isn't what its SHA256SUMS says" >&2; exit 1; }

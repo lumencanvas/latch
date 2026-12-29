@@ -11,18 +11,24 @@ and what's open. The dated audits are beside this file; the ones from before Dec
 **The branch.** Everything is on `rust-rework` (draft PR #33, never merged; he decides when it's done). `main` is the
 shipping app, and its fixes go there as small PRs of their own.
 
-**What works.** All 409 nodes run on the Rust core, in the browser and on the desktop, with the TypeScript executors kept
+**What works.** All 411 nodes run on the Rust core, in the browser and on the desktop, with the TypeScript executors kept
 as a package that drops in (`packages/engine-ts`). The native player (`latch play`, Play natively, kiosk mode, Export App)
 builds for macOS (both chips), Windows and Linux. All 111 examples play in the packaged Mac app.
 
 **He said yes** (2026-12-28), under way:
-1. Merging #67 to #70 into `main`. #67 is in. The others conflicted with it in the changelog (and #69 with #70 in
-   `ThreeShaderRenderer.ts`), so each branch now has the one before it merged in; the last was tested with all three.
-2. The second public runtimes release, `runtimes-2`: everything in `runtimes-1`, ZONOS3 Mini's server and FFmpeg for
-   Intel Macs. It doesn't let Export App make apps for other systems, as this file said before: a player is built
+1. Merging #67 to #70 into `main`. #67 to #69 are in; #70 waits for a Mac runner.
+2. The second public runtimes release: **out**. `runtimes-2` has everything in `runtimes-1`, ZONOS3 Mini's server and
+   FFmpeg for Intel Macs, and `fetch-runtime.sh` takes from it. It doesn't let Export App make apps for other systems, as this file said before: a player is built
    *from* the runtimes release, so other systems' players come with a release of LATCH itself.
-3. Small PRs to `main` for the edits people lose there: Save's false "saved", and the Shader and Function editors
-   closing over changes.
+3. Small PRs to `main` for the edits people lose there: #71 (Save's false "saved") and #72 (the Shader and Function
+   editors closing over changes). Merging them is his.
+4. Syphon and Spout: **built** (`native/crates/latch-host-share`; the nodes Syphon / Spout Out and In). Tried between two
+   native players, and between one and the desktop editor on both engines: the same pixels, 60 fps at 1280 × 720. **Not
+   tried with another maker's app**, on either system: which way up those show a picture is from the source (Syphon keeps
+   the bottom row first, as OpenGL does), and each node has Flip in case. Spout has only been type-checked here;
+   `player.yml` runs it between two processes on Windows. Three traps: a surface other programs can look up needs
+   `kIOSurfaceIsGlobal` as a boolean, not 1; a Mac announces servers on the main thread only; and `None` from
+   wasm-bindgen is `undefined` in the page.
 
 **Waiting for others:** any review of https://github.com/monteslu/three.c/pull/4. LATCH already runs that code, from his
 fork.

@@ -59,7 +59,7 @@ they become parts of that work rather than separate projects.
 - **Native CLASP bridge in Electron:** UDP OSC, Art-Net/sACN and MIDI through the bundled
   `clasp-service` (stdio JSON). The spike is in `CLASP_BUNDLE_SPIKE_2026-12-04.md`. Folds into
   runtime R4 (host services) on the desktop target.
-- **Syphon (macOS) via `node-syphon`, and Spout (Windows):** these share textures with
+- **Built 2026-12-28, in Rust (`native/crates/latch-host-share`).** Syphon (macOS) via `node-syphon`, and Spout (Windows): these share textures with
   Resolume, MadMapper and OBS. They need the GPU texture handed to the main process, which is
   hard with three's context in the renderer. Spike it first (S); full support is M–L. NDI stays
   deferred.

@@ -172,12 +172,12 @@ is refused unless `--allow-missing`, which runs it with those nodes silent.
 
 ### The libraries it loads
 
-MediaPipe, ONNX Runtime, FFmpeg and the emulator's cores are opened as they're needed, from `runtime/`
+MediaPipe, ONNX Runtime, FFmpeg, the emulator's cores and ZONOS3 Mini's server are opened as they're needed, from `runtime/`
 (git-ignored). `native/fetch-runtime.sh` fills it for this machine; without one, the nodes that use it say so.
-The ones LATCH builds itself are on its [`runtimes-1` release](https://github.com/lumencanvas/latch/releases/tag/runtimes-1):
+The ones LATCH builds itself are on its [`runtimes-2` release](https://github.com/lumencanvas/latch/releases/tag/runtimes-2):
 
 1. A change to a build's workflow or script runs it (or run it by hand from Actions), and leaves an artifact.
-2. `native/publish-runtimes.sh runtimes-2 <out dir> <run id>...` packs the artifacts and prints their hashes.
+2. `native/publish-runtimes.sh runtimes-3 <out dir> <run id>...` packs the artifacts and prints their hashes.
    Give it a run for every library, not only the new one.
 3. Look through the out dir, then run the same line with `PUBLISH=1`. That makes the release, and it's public.
 4. Put the new tag and hashes in `fetch-runtime.sh`.
@@ -565,6 +565,7 @@ Mac, where it's signed. The app's **Export App…** runs this ([docs/EXPORT_APP.
 | `latch-host-voice` | Voices made as samples, off the frame, a thread an engine. ZONOS3 Mini (`zonos.rs`) is Zyphra's own server, a program beside the player (`build-zonos.sh`) that answers only LATCH, and it also takes a voice from a recording. Kokoro 82M is opt in (`--allow-kokoro`). `reading.rs` runs the app's own cutting and phonemes in QuickJS, with eSpeak NG (GPL-3.0-or-later) fetched and checked, never included; `latch-net`'s `live_voice.rs` plays the samples through the audio graph and follows them by its clock |
 | `latch-host-mediapipe` | MediaPipe's tasks through its C API |
 | `latch-host-media` | FFmpeg's command line, for the FFmpeg nodes, recording and video files, and `camera`, the cameras of Linux (`v4l2`) and Windows (`dshow`) |
+| `latch-host-share` | Pictures shared with other programs: Syphon (`syphon.rs`) on a Mac and Spout (`spout.rs`) on Windows, written from the two projects' sources (BSD: bangnoise and vade; Lynn Jarvis), so neither's library is needed. Each node's picture has a thread of its own (`shares.rs`). A Mac hands out what other programs announce on the main thread: a window's event loop hears it, and `pump` does without one. `cargo test -p latch-host-share` sends pictures between two processes |
 | `latch-host-retro` | The Emulator: a libretro frontend, each game in a helper process |
 | `latch-host-live2d` | Live2D's models on Mocari (`third_party/mocari`), an open runtime |
 | `latch-draco` | glTF's meshes packed with Draco, by Google's decoder (the app's own `.wasm`, in an interpreter) |
@@ -573,7 +574,7 @@ Mac, where it's signed. The app's **Export App…** runs this ([docs/EXPORT_APP.
 | `latch-custom` | Custom nodes from a folder, in JavaScript, TypeScript or WebAssembly |
 | `latch-node-sdk` | What a custom node written in Rust is built on |
 | `latch-wasm` | The core for the browser app; the page's half is `src/renderer/engine/hybrid/` |
-| `latch-cli` | The `latch` binary: `check`, `run`, `play` and `export` |
+| `latch-cli` | The `latch` binary: `check`, `run`, `play` and `export`, and `share`, which the desktop editor's Syphon / Spout nodes go through (`src/main/share.ts`) |
 
 `flows/` holds hand-written flows that exercise the engine's rules (wire order, coercion, blank
 controls, loops, a node that throws, a wire to a missing node) and subflow expansion:
