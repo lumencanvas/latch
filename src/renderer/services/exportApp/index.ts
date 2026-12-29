@@ -30,6 +30,8 @@ export interface AppChoice {
   bytes: number
   /** Nodes that won't run there, by name: the player has no library for them. */
   without: string[]
+  /** It opens on any Mac: Apple has notarized the player it's a copy of. */
+  notarized: boolean
 }
 
 export interface AppPlan {
@@ -61,7 +63,7 @@ function partsFor(flow: string, system: AppSystem, there: Record<string, PlayerP
 
 /** What can be made of a flow. It throws when the player can't be reached. */
 export async function planApp(flowId: string): Promise<AppPlan> {
-  const { systems, nodes } = await playerParts()
+  const { systems, nodes, notarized } = await playerParts()
   const flow = useFlowsStore().exportFlow(flowId)
   const name = (type: string) => useNodesStore().getDefinition(type)?.name ?? type
   const names = (types: string[]) => [...new Set(types)].map(name)
@@ -72,7 +74,7 @@ export async function planApp(flowId: string): Promise<AppPlan> {
       const there = systems[system]
       if (!there?.latch) return []
       const { parts, without } = partsFor(flow, system, there)
-      return [{ system, label: LABELS[system], bytes: parts.reduce((sum, p) => sum + p.bytes, 0), without: names(without) }]
+      return [{ system, label: LABELS[system], bytes: parts.reduce((sum, p) => sum + p.bytes, 0), without: names(without), notarized: !!notarized?.includes(system) }]
     }),
     tooNew: names(nodesOf(flow).map((n) => n.type).filter((type) => !own.has(type))),
   }

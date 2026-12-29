@@ -65,6 +65,9 @@ latch-host-live2d = { path = "../latch-host-live2d", optional = true }
 latch-custom = { path = "../latch-custom" }
 # Where the libraries loaded at run time are (`latch export` copies them).
 latch-cache = { path = "../latch-cache" }
+# A show inside a Mac's signed player: stored in a zip, and known by its hash.
+zip = { version = "7.4", default-features = false }
+sha2 = "0.10"
 serde_json.workspace = true
 latch-gfx = { path = "../latch-gfx", optional = true }
 # The PNGs `--png` writes.
@@ -73,9 +76,10 @@ winit = { version = "0.30", optional = true }
 # Ctrl-C, SIGTERM and a console closing, on every system: the run ends as Stop does.
 ctrlc = { version = "3", features = ["termination"] }
 
-# A Mac's kiosk window (no Dock, menu bar, ⌘Tab or Force Quit), and the box an exported show that
-# can't play says why in.
+# A Mac's kiosk window (no Dock, menu bar, ⌘Tab or Force Quit), and the boxes an exported show asks
+# whether to play in, and says why it can't.
 [target.'cfg(target_os = "macos")'.dependencies]
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFDate", "CFString", "CFURL", "CFUserNotification"] }
 objc2 = { version = "0.6", optional = true }
 objc2-app-kit = { version = "0.3", optional = true, default-features = false, features = ["std", "NSAlert", "NSApplication", "NSResponder", "NSRunningApplication"] }
 objc2-foundation = { version = "0.3", optional = true, default-features = false, features = ["std", "NSString"] }

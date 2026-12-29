@@ -2,7 +2,7 @@
  * A flow as a program of its own, zipped: the player with the show in it, laid out as `latch export` does
  * (`native/crates/latch-cli/src/export.rs`). Run in a worker: it's tens of MB to unzip, sign and zip again.
  */
-import { unzipSync, Zip, ZipDeflate, ZipPassThrough } from 'fflate'
+import { unzipSync, Zip, ZipDeflate, ZipPassThrough, zipSync } from 'fflate'
 import INFO_PLIST from '../../../../native/export/Info.plist?raw'
 import { sealResources, signProgram, xml } from './macSignature'
 import type { AppSystem } from './parts'
@@ -39,6 +39,19 @@ export function noConsole(program: Bytes): Bytes {
   return made
 }
 
+/**
+ * A show for a Mac's signed player: after the eight letters of the app's `PkgInfo`, which its signature leaves
+ * out, so the app is still whole with it in (`native/crates/latch-cli/src/packed.rs`).
+ */
+const PACKED_SHOW = 'Contents/PkgInfo'
+function packShow(show: AppOrder['show']): Bytes {
+  const zip = zipSync(show, { level: 0 })
+  const made = new Uint8Array(8 + zip.length)
+  made.set(new TextEncoder().encode('APPL????'))
+  made.set(zip, 8)
+  return made
+}
+
 /** Packed already: the zip stores it as it is. */
 const PACKED = /\.(png|jpe?g|webp|gif|mp4|webm|mov|m4a|mp3|ogg|zip|glb|vrm)$/i
 const CHUNK = 1 << 20
@@ -63,6 +76,11 @@ function zipped(files: ReadonlyMap<string, Bytes>, runs: (path: string) => boole
 
 export async function makeApp({ system, name: called, show, parts, run, icon }: AppOrder): Promise<Blob> {
   const player = new Map(parts.flatMap((part) => Object.entries(unzipSync(part)) as [string, Bytes][]))
+  if (player.has(PACKED_SHOW)) {
+    const app = `${fileName(called)}.app/`
+    player.set(PACKED_SHOW, packShow(show))
+    return zipped(new Map([...player].map(([path, bytes]) => [app + path, bytes])), (path) => run.some((r) => path === app + r))
+  }
   const windows = system === 'win'
   const theProgram = windows ? 'latch.exe' : 'latch'
   const program = player.get(theProgram)
@@ -77,6 +95,7 @@ export async function makeApp({ system, name: called, show, parts, run, icon }: 
     return zipped(new Map([...files].map(([path, bytes]) => [`${name}/${path}`, bytes])), (path) => path === `${name}/${at}` || run.some((r) => path === `${name}/${r}`))
   }
 
+  // A release before 1.22 has only the bare player: the app is made around it, signed for no one.
   const id = `design.latch.show.${[...name.toLowerCase()].map((c) => (/[a-z0-9]/.test(c) ? c : '-')).join('')}`
   const plist = new TextEncoder().encode(INFO_PLIST.replaceAll('@ID@', id).replaceAll('@NAME@', () => xml(name)))
   const resources = new Map([['Resources/icon.icns', icon], ...[...beside].map(([path, bytes]) => [`Resources/${path}`, bytes] as const)])

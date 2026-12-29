@@ -4,7 +4,7 @@ import { flowForApp } from '@/services/security/exportSecrets'
 import { useConnectionsStore } from '@/stores/connections'
 import { useFlowsStore } from '@/stores/flows'
 import { useUIStore } from '@/stores/ui'
-import type { AppPlan, AppSystem } from '@/services/exportApp'
+import type { AppChoice, AppPlan, AppSystem } from '@/services/exportApp'
 
 type Api = NonNullable<NonNullable<Window['electronAPI']>['player']>
 /** How the app shows its Main Output. */
@@ -50,15 +50,16 @@ export async function exportApp(flowId: string, window: AppWindow): Promise<bool
   return !!made.path
 }
 
+const NOT_NOTARIZED = 'Open it once, then allow it in System Settings → Privacy & Security → Open Anyway.'
 const FIRST_OPENING: Record<AppSystem, string> = {
-  'mac-arm64': 'Open it once, then allow it in System Settings → Privacy & Security → Open Anyway.',
-  'mac-x64': 'Open it once, then allow it in System Settings → Privacy & Security → Open Anyway.',
+  'mac-arm64': NOT_NOTARIZED,
+  'mac-x64': NOT_NOTARIZED,
   win: 'Unzip it, then open the program in the folder. If SmartScreen asks: More info → Run anyway.',
   linux: 'Unzip it, then open the program in the folder.',
 }
 
 /** The same in a browser, for the system picked: saved as a download. `said` hears how much of the player has arrived (0 to 1). */
-export async function exportAppHere(flowId: string, window: AppWindow, system: AppSystem, said: (part: number) => void): Promise<boolean> {
+export async function exportAppHere(flowId: string, window: AppWindow, { system, notarized }: AppChoice, said: (part: number) => void): Promise<boolean> {
   const flow = useFlowsStore().getFlowById(flowId)
   if (!flow) return false
   const ui = useUIStore()
@@ -67,7 +68,8 @@ export async function exportAppHere(flowId: string, window: AppWindow, system: A
   try {
     const { saveApp } = await import('@/services/exportApp')
     const file = await saveApp({ ...show, name: flow.name, window, system }, said)
-    ui.notify(`Exported ${file}. ${FIRST_OPENING[system]}`, 'success', 20000)
+    const opening = notarized ? 'Unzip it and open the app. It asks before it plays the first time.' : FIRST_OPENING[system]
+    ui.notify(`Exported ${file}. ${opening}`, 'success', 20000)
     return true
   } catch (e) {
     ui.notify(`Export App: ${e instanceof Error ? e.message : String(e)}.`, 'error', 0)

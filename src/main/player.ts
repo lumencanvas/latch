@@ -57,11 +57,14 @@ let deps: Deps | null = null
 let playing: ChildProcessWithoutNullStreams | null = null
 let state: Omit<PlayerState, 'available'> = { flowId: null, fps: null, errors: {}, failed: null }
 
-/** The `latch` that came with the app; in development, the one built in `native/` (or named). */
+/**
+ * The `latch` that came with the app, on a Mac in an app of its own, which exported shows are copies of
+ * (`native/stage-player.sh`); in development, the one built in `native/` (or named).
+ */
 export function playerPath(packaged: boolean = app.isPackaged, exists: (path: string) => boolean = existsSync): string | null {
   const name = process.platform === 'win32' ? 'latch.exe' : 'latch'
   const path = packaged
-    ? join(process.resourcesPath, 'player', name)
+    ? join(process.resourcesPath, 'player', ...(process.platform === 'darwin' ? ['LATCH Player.app', 'Contents', 'MacOS'] : []), name)
     : process.env.LATCH_PLAYER || resolve('native/target/release', name)
   return exists(path) ? path : null
 }

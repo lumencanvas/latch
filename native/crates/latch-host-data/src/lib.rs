@@ -27,8 +27,13 @@ use std::path::{Path, PathBuf};
 /// a flow goes on where the last one was; and it's the flow's alone, so a flow someone sends you finds
 /// nothing of yours.
 pub fn folder_for(flow: &str) -> Option<PathBuf> {
+    Some(shows_folder()?.join(folder_name(flow)))
+}
+
+/// Where shows keep what they do: `LATCH_DATA`, else `latch-shows` in this system's place for it.
+pub fn shows_folder() -> Option<PathBuf> {
     let var = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty()).map(PathBuf::from);
-    let programs = var("LATCH_DATA").or_else(|| {
+    var("LATCH_DATA").or_else(|| {
         Some(if cfg!(target_os = "macos") {
             var("HOME")?.join("Library/Application Support/latch-shows")
         } else if cfg!(windows) {
@@ -36,8 +41,7 @@ pub fn folder_for(flow: &str) -> Option<PathBuf> {
         } else {
             var("XDG_DATA_HOME").or_else(|| Some(var("HOME")?.join(".local/share")))?.join("latch-shows")
         })
-    })?;
-    Some(programs.join(folder_name(flow)))
+    })
 }
 
 /// What `flow` keeps, under `folder`.

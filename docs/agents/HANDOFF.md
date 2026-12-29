@@ -6,7 +6,7 @@ and what's open. The dated audits are beside this file; the ones from before Dec
 
 ---
 
-## Where it stands (keep this current; last written 2026-12-28)
+## Where it stands (keep this current; last written 2026-12-29)
 
 **It's live.** PR #33 merged `rust-rework` into `main` on 2026-12-28 (`7fbf9157`, a merge commit, so the hashes in this log
 still lead somewhere), at his word: "get this live if its ready, ill test thermal printer and phone control via live".
@@ -19,7 +19,9 @@ done with.
 **Next, in order:**
 1. **His tests on the live site**: the thermal printer on the core, the phone remote on a real phone, Map mode with a
    MIDI controller. Fix what they show first.
-2. **The desktop app is out too: 1.21.0**, published 2026-12-28 (#73, tag `v1.21.0`). Tried on the published Apple silicon file:
+2. **The desktop app is at 1.21.1**, published 2026-12-29 (#77, tag `v1.21.1`). Tried on its Apple silicon file: signed and
+   notarized; a flow saved by 1.21.0 opens and plays; all 111 examples play; the Share menu, and an app the bundled player
+   exported, work. Macs on 1.21.0 are offered `LATCH-mac-<chip>.zip`, not a player part. *1.21.0* (2026-12-28, #73) had more tries:
    signed and notarized; a flow and a sealed MQTT password saved by 1.20.1 open and log in; all 111 examples play; Play
    natively and Export App work. Twelve examples both versions have run as fast or faster (Frutiger Aero 55 to 60 fps). The
    heaviest, Merry Main Street, runs at 48 to 57. The Intel Mac's app was only checked for its signature, and nobody
@@ -30,8 +32,11 @@ done with.
    in parts, puts the flow in it, signs a Mac's app itself (`macSignature.ts`) and saves a zip. `release.yml` packs the parts
    (`scripts/pack-player.mjs`) and tries one on each system; `netlify/edge-functions/player.ts` hands them on, as GitHub lets
    no page read them. What a node needs is in `native/export/`, for both exporters. The parts end in `.part`: Macs update from
-   a release's zips by name. **It needs a published release that has the parts: 1.21.1 is the first.** Until then the page
-   says it can't reach the player. *Tried in Chrome* with the real players: a Mac app that ran, and a Windows one nobody has opened.
+   a release's zips by name. **It's live**, with 1.21.1
+   the first release that has the parts. *Tried on latch.design in Chrome:* Merry Main Street for a Mac, which opened and ran.
+   Nobody has opened a Windows or Linux one, or tried Safari or Firefox. For about two minutes after
+   1.21.1 was published, `/player/latest` answered 404 on and off, probably because GitHub's `latest` link still led to
+   1.21.0 in places. Expect the same after each release, and wait before calling it broken.
 4. The rarer materials and lights in the native 3D (`plans/RUST_CORE_EVERYWHERE_2026-12-25.md`, "Remaining native work").
 
 **What works.** All 411 nodes run on the Rust core, in the browser and on the desktop, with the TypeScript executors kept

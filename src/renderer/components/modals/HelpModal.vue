@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
-import { HelpCircle, MousePointerClick, Cable, Play, ExternalLink, Scale } from '@lucide/vue'
+import { BookOpen, HelpCircle, MousePointerClick, Cable, Play, ExternalLink, Scale } from '@lucide/vue'
 import { useUIStore } from '@/stores/ui'
 import { isMac } from '@/utils/platform'
 import DialogFrame from '@/components/modals/DialogFrame.vue'
@@ -78,6 +78,20 @@ const groups = computed(() => [
     close-label="Close help"
     @close="close"
   >
+    <a
+      class="docs"
+      href="https://latch.design/docs/"
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      <BookOpen :size="28" />
+      <span class="docs-text">
+        <span class="docs-title">Read the docs</span>
+        <span>Guides, and what every node does, at latch.design/docs</span>
+      </span>
+      <ExternalLink :size="18" />
+    </a>
+
     <!-- Quickstart -->
     <section class="qs">
       <h3 class="section-title">
@@ -133,19 +147,9 @@ const groups = computed(() => [
       </ul>
     </section>
 
-    <!-- Docs -->
-    <a
-      class="docs-link"
-      href="https://latch.design/docs/"
-      target="_blank"
-      rel="noopener noreferrer"
-    >
-      <ExternalLink :size="14" />
-      <span>Guides and node reference at latch.design/docs</span>
-    </a>
     <button
       type="button"
-      class="docs-link"
+      class="licences"
       @click="openLicences"
     >
       <Scale :size="14" />
@@ -162,6 +166,37 @@ const groups = computed(() => [
   text-transform: uppercase;
   letter-spacing: var(--letter-spacing-wider);
   color: var(--color-neutral-600);
+}
+
+/* Docs */
+.docs {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin-bottom: var(--space-5);
+  padding: var(--space-4);
+  background: var(--color-primary-700);
+  box-shadow: var(--shadow-default);
+  color: var(--color-neutral-0);
+  font-size: var(--font-size-sm);
+  text-decoration: none;
+}
+.docs > svg { flex: none; }
+.docs-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.docs-title {
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
+}
+.docs:hover { background: var(--color-primary-800); }
+.docs:focus-visible {
+  outline: 2px solid var(--color-protocol-ble);
+  outline-offset: 2px;
 }
 
 /* Quickstart */
@@ -249,34 +284,25 @@ kbd {
   color: var(--color-neutral-700);
 }
 
-/* Docs */
-.docs-link {
+.licences {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
   margin-top: var(--space-2);
   padding: var(--space-2) var(--space-3);
   border: 1px dashed var(--color-neutral-300);
-  color: var(--color-neutral-700);
-  font-size: var(--font-size-xs);
-  text-decoration: none;
-}
-.docs-link + .docs-link {
-  margin-left: var(--space-2);
-}
-button.docs-link {
   background: none;
+  color: var(--color-neutral-700);
   font-family: inherit;
+  font-size: var(--font-size-xs);
   cursor: pointer;
 }
-.docs-link:hover {
+.licences:hover {
   border-color: var(--color-neutral-400);
   color: var(--color-neutral-900);
 }
-.docs-link:focus-visible {
+.licences:focus-visible {
   outline: 2px solid var(--color-protocol-ble);
   outline-offset: 2px;
 }
-
-/* Transitions (match the app's modal shell) */
 </style>
