@@ -777,24 +777,13 @@ export class ExecutionEngine {
     return this.nodeOutputs.get(nodeId)
   }
 
-  /**
-   * Get texture output for a node (direct access for display components)
-   * This bypasses Vue reactivity issues with Object.fromEntries()
-   */
+  /** A node's picture: its texture output, or the one its preview shows. */
   getNodeTexture(nodeId: string): unknown {
-    const outputs = this.nodeOutputs.get(nodeId)
+    const outputs = this.getNodeOutputs(nodeId)
     if (!outputs) return null
 
     // Try common texture output names
     return outputs.get('texture') ?? outputs.get('_input_texture') ?? outputs.get('_display') ?? null
-  }
-
-  /**
-   * Get all node outputs as Map (preserves texture references)
-   * Use this instead of nodeMetrics.outputValues for texture access
-   */
-  getAllNodeOutputs(): Map<string, Map<string, unknown>> {
-    return this.nodeOutputs
   }
 
   /**

@@ -4,6 +4,7 @@
  * the whole-flow comparison is tests/unit/vectors/flows.test.ts with LATCH_ENGINE=hybrid.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import * as THREE from 'three'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
 import { engineApp } from '@/stores/engineApp'
 import { builtinExecutors } from '../../helpers/builtins'
@@ -15,6 +16,9 @@ import { useRuntimeStore } from '@/stores/runtime'
 import { clearAllOverrides, getOverrides, setOverride } from '@/engine/overrides'
 import { press } from '@/engine/nodePresses'
 import { coreBuilt, def, edge, hybridEngine, node, readCore } from '../../helpers/hybridFlow'
+
+// An output's picture is drawn with WebGL, which there isn't here.
+vi.mock('@/services/output/frames', () => ({ updateOutputSurface: () => {} }))
 
 class Texture {}
 
@@ -78,6 +82,17 @@ describe.skipIf(!coreBuilt)('the Rust core with the page\'s nodes', () => {
       expect(got[i + 1]).toBe(list)
     }
     expect(engine.getOutputValue('c1', 'result')).toBe(tex)
+  })
+
+  it("finds a Main Output's picture, which is the core's to give", async () => {
+    useNodesStore().register(def('custom:picture', [], [{ id: 'texture', type: 'texture', label: 'T' }]))
+    const picture = new THREE.Texture()
+    engine.registerExecutor('custom:picture', () => new Map<string, unknown>([['texture', picture]]))
+    engine.updateGraph([node('p', 'custom:picture'), node('out', 'main-output')], [edge('p', 'texture', 'out', 'texture')])
+    await engine.executeFrame()
+    expect(engine.nativeTypes.has('main-output')).toBe(true)
+    expect(engine.getNodeTexture('out')).toBe(picture)
+    expect(engine.getNodeTexture('p')).toBe(picture)
   })
 
   it('takes the page\'s overrides, and gives the page its own nodes\' button presses', async () => {

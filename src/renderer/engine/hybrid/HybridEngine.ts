@@ -201,16 +201,6 @@ export class HybridEngine extends ExecutionEngine {
     return this.outputsOf(nodeId) !== undefined
   }
 
-  override getAllNodeOutputs(): Map<string, Map<string, unknown>> {
-    if (!this.core) return this.nodeOutputs
-    const all = new Map(this.nodeOutputs)
-    for (const id of this.inCore) {
-      const outputs = this.fromCore(id)
-      if (outputs) all.set(id, outputs)
-    }
-    return all
-  }
-
   /** Whether frames run in the Rust core now. */
   get usingCore(): boolean {
     return this.core !== null

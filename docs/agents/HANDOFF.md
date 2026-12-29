@@ -82,6 +82,9 @@ macOS arm64 job cancelled with 0 steps had no machine: run it again.
   left is code: LATCH's nodes 3.1 MB, Rapier with Parry 1.6 MB. `npm run build:core:quick` is the build for the edit loop.
 - **The AI worker starts with the first model used**, not on every visit (283 KB gzipped), and each worker is told whether
   to keep its downloads as it starts: the text generation one never was, so it kept them with the cache turned off.
+- **An agent can look at an output on the Rust core.** `latch_capture_output` said "no image yet" of every Main Output there:
+  `getNodeTexture` read the TypeScript engine's own map. Every agent tool was then run in Chrome on a playing flow (edits,
+  undo, subflows, files, import), and works. Nothing had tried them on the core before.
 - **The packaged Mac app, checked again** with the network blocked: Cookie Clash, Merry Main Street and Inventory of a Room
   at 60 fps, MediaPipe's worker finding the pretend person in every look.
 - **An exported app has LATCH's icon on Windows, and its window has one there and on Linux.** `latch-cli/build.rs` writes the
