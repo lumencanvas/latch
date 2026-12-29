@@ -3410,6 +3410,7 @@ dependencies = [
  "midir",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
+ "objc2-core-foundation",
  "objc2-foundation 0.3.2",
  "rcgen",
  "rumqttc",
@@ -3417,10 +3418,12 @@ dependencies = [
  "rustls",
  "serde_json",
  "serialport",
+ "sha2",
  "tokio",
  "tungstenite 0.26.2",
  "windows-sys 0.61.2",
  "winit",
+ "zip",
 ]
 
 [[package]]

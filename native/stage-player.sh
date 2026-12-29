@@ -4,6 +4,8 @@
 #   native/player/latch[.exe]             `latch`, with every host this system has
 #   native/player/runtime/<library>/...   what it opens at run time (native/fetch-runtime.sh)
 #
+# On a Mac both are inside `native/player/LATCH Player.app`, which an exported show is a copy of.
+#
 #   native/stage-player.sh                build and gather it
 #   native/stage-player.sh --no-build     gather around the target/release/latch there is
 #
@@ -71,4 +73,22 @@ fi
 
 # Headers are for building against it.
 rm -rf player/runtime/libmediapipe/*/include
+
+# The Mac's app. An export puts the show in it and leaves out the libraries its flow doesn't use, after
+# it's signed (native/sign-player.sh, for a release; here for this Mac only). A signature lets both be:
+# it covers neither Contents/PkgInfo, where the show goes (crates/latch-cli/src/packed.rs), nor whether a
+# `.lproj` folder is there, which is a language's in other apps and a library's in this one.
+if [ "$(uname -s)" = Darwin ]; then
+  contents="player/LATCH Player.app/Contents"
+  mkdir -p "$contents/MacOS" "$contents/Resources/runtime"
+  mv player/latch "$contents/MacOS/"
+  for library in player/runtime/*/; do mv "$library" "$contents/Resources/runtime/$(basename "$library").lproj"; done
+  rmdir player/runtime
+  cp ../public/icon.icns "$contents/Resources/"
+  printf 'APPL????' > "$contents/PkgInfo"
+  sed 's/@ID@/design.latch.player/; s/@NAME@/LATCH Player/' export/Info.plist > "$contents/Info.plist"
+  version=$(sed -n 's/^  "version": "\(.*\)",$/\1/p' ../package.json)
+  plutil -replace CFBundleShortVersionString -string "$version" "$contents/Info.plist"
+  codesign --force --sign - "player/LATCH Player.app"
+fi
 du -sh player | sed 's/^/stage-player: /'

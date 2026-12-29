@@ -534,11 +534,14 @@ the Stop button does.
 ./target/release/latch export my-show --to dist --player player-linux   # that system's latch and runtime/
 ```
 
-makes a copy of `latch` with the show beside it: an app on a Mac, a folder on Windows and Linux. Of the
+makes a copy of `latch` with the show beside it: an app on a Mac, a folder on Windows and Linux. The `latch` in
+a signed player's app (`native/player/LATCH Player.app`) copies that app instead and puts the show in its
+`Contents/PkgInfo`, which a signature leaves out (`crates/latch-cli/src/packed.rs`), so what it makes is signed and
+notarized as the player is. Of the
 asset library, the custom nodes and `runtime/`, only what the flow uses goes along
 (`crates/latch-cli/src/export.rs`, which names the nodes each library is for; a test finds one missing).
-`--player` takes another system's player, as `stage-player.sh` lays one out. A Mac's can only be made on a
-Mac, where it's signed. The app's **Export App…** runs this ([docs/EXPORT_APP.md](../docs/EXPORT_APP.md)).
+`--player` takes another system's player, as `stage-player.sh` lays one out. A Mac's from a bare `latch` can only be
+made on a Mac, where it's signed. The app's **Export App…** runs this ([docs/EXPORT_APP.md](../docs/EXPORT_APP.md)).
 
 ## Layout
 

@@ -225,6 +225,15 @@ export function clearCanvas(
 }
 
 /**
+ * Whether a point is in sight. Only the pose models say; the hand and face models leave every
+ * point's visibility at 0 (or out), which says nothing.
+ */
+function sightOf(landmarks: Landmark[]): (lm: Landmark) => boolean {
+  const said = landmarks.some((lm) => lm?.visibility)
+  return (lm) => !said || (lm.visibility ?? 1) >= 0.3
+}
+
+/**
  * Draw landmark points
  */
 export function drawLandmarks(
@@ -244,15 +253,13 @@ export function drawLandmarks(
   ctx.globalAlpha = alpha
   ctx.fillStyle = color
 
+  const inSight = sightOf(landmarks)
   for (const lm of landmarks) {
     if (!lm || typeof lm.x !== 'number' || typeof lm.y !== 'number') continue
 
     const x = lm.x * width
     const y = lm.y * height
-    const visibility = lm.visibility ?? 1
-
-    // Skip only if explicitly low visibility (hand landmarks don't have visibility)
-    if (visibility < 0.3) continue
+    if (!inSight(lm)) continue
 
     ctx.beginPath()
     ctx.arc(x, y, pointSize / 2, 0, Math.PI * 2)
@@ -285,6 +292,7 @@ export function drawConnections(
   ctx.lineWidth = lineWidth
   ctx.lineCap = 'round'
 
+  const inSight = sightOf(landmarks)
   for (const [startIdx, endIdx] of connections) {
     const start = landmarks[startIdx]
     const end = landmarks[endIdx]
@@ -292,10 +300,7 @@ export function drawConnections(
     if (!start || !end) continue
     if (typeof start.x !== 'number' || typeof end.x !== 'number') continue
 
-    const startVis = start.visibility ?? 1
-    const endVis = end.visibility ?? 1
-    // Skip only if both points have very low visibility
-    if (startVis < 0.3 && endVis < 0.3) continue
+    if (!inSight(start) && !inSight(end)) continue
 
     ctx.beginPath()
     ctx.moveTo(start.x * width, start.y * height)
@@ -496,6 +501,8 @@ export function drawLabel(
   ctx.globalAlpha = alpha
   ctx.fillStyle = color
   ctx.font = 'bold 14px monospace'
+  // The canvas's "No Video" is centred, and stays so.
+  ctx.textAlign = 'left'
   ctx.fillText(text, x, y)
   ctx.restore()
 }

@@ -14,7 +14,8 @@
 //! ```
 //!
 //! `play` plays a show: a folder with a flow and what it plays with (`show.rs` lists what's in one),
-//! or a flow file alone; given none, the `show/` folder that came beside this `latch`. It shows the
+//! or a flow file alone; given none, the show that came with this `latch`: in its app (`packed.rs`), or
+//! in a `show/` folder beside it. It shows the
 //! flow's Main Output in a window, or the windows its `show.json` names; a flow without one plays
 //! with none. It runs on the wall clock until its window closes, a `stop` line comes on stdin, or
 //! it's asked to end (Ctrl-C, a system shutdown), and says on stdout what happens, not each frame's
@@ -153,6 +154,7 @@ use latch_core::engine::Engine;
 use latch_core::flow::Flow;
 use latch_net::live;
 use latch_value::{Map, Value, json};
+use std::path::PathBuf;
 use std::process::ExitCode;
 
 mod events;
@@ -162,6 +164,7 @@ mod icon;
 #[cfg(feature = "window")]
 mod kiosk;
 mod notice;
+mod packed;
 #[cfg(feature = "gpu")]
 mod png;
 mod share;
@@ -268,32 +271,42 @@ fn main() -> ExitCode {
         return ExitCode::from(u8::try_from(code).unwrap_or(1));
     }
     let args: Vec<String> = std::env::args().skip(1).collect();
-    match run_cli(&args) {
-        Ok(code) => code,
-        Err(msg) => {
-            eprintln!("latch: {msg}");
-            if let Some(show) = opened_with(&args) {
-                notice::cant_play(&show, &msg);
-            }
-            ExitCode::from(2)
+    let (show, ended) = if args.is_empty() { opened() } else { (None, run_cli(&args)) };
+    ended.unwrap_or_else(|msg| {
+        eprintln!("latch: {msg}");
+        if let Some(show) = show {
+            notice::cant_play(&show, &msg);
         }
-    }
+        ExitCode::from(2)
+    })
 }
 
-/// The show beside this copy of `latch`, when it was opened as a program of its own: given nothing.
-fn opened_with(args: &[String]) -> Option<std::path::PathBuf> {
-    args.is_empty().then(show::beside).flatten()
+/// This copy of `latch` opened as a program of its own, given nothing: it plays the show it came with.
+/// Which that was, and how it went.
+fn opened() -> (Option<PathBuf>, Result<ExitCode, String>) {
+    let show = match packed::here() {
+        Some(file) => match packed::open(&file, notice::may_play) {
+            Ok(Some(show)) => show,
+            Ok(None) => return (None, Ok(ExitCode::SUCCESS)),
+            Err(e) => return (Some(file), Err(e)),
+        },
+        None => match show::beside() {
+            Some(show) => show,
+            None => return (None, Err(USAGE.into())),
+        },
+    };
+    let ended = play(&[show.to_string_lossy().into_owned()]);
+    (Some(show), ended)
 }
 
 fn run_cli(args: &[String]) -> Result<ExitCode, String> {
-    let play_with = args.split_first().filter(|(cmd, _)| *cmd == "play").map(|(_, rest)| rest);
-    // A copy of `latch` with a show beside it plays that when it's opened.
-    if let Some(rest) = play_with.or(opened_with(args).map(|_| args)) {
-        return play(rest);
-    }
-    if let Some(("export", rest)) = args.split_first().map(|(cmd, rest)| (cmd.as_str(), rest)) {
-        println!("{}", export::export(rest)?.display());
-        return Ok(ExitCode::SUCCESS);
+    match args.split_first().map(|(cmd, rest)| (cmd.as_str(), rest)) {
+        Some(("play", rest)) => return play(rest),
+        Some(("export", rest)) => {
+            println!("{}", export::export(rest)?.display());
+            return Ok(ExitCode::SUCCESS);
+        }
+        _ => {}
     }
     // The desktop editor's way to Syphon and Spout (`share.rs`).
     if args == ["share"] {
@@ -315,8 +328,12 @@ fn run_cli(args: &[String]) -> Result<ExitCode, String> {
 /// `latch play [<show>] [run's options]`.
 fn play(args: &[String]) -> Result<ExitCode, String> {
     let (at, given) = match args.split_first() {
-        Some((at, rest)) if !at.starts_with("--") => (std::path::PathBuf::from(at), rest),
-        _ => (show::beside().ok_or("play what? Give a show's folder or a flow file")?, args),
+        Some((at, rest)) if !at.starts_with("--") => (PathBuf::from(at), rest),
+        // Its own. Whoever typed this has said yes to it.
+        _ => {
+            let own = packed::here().map(|file| packed::open(&file, |_| true)).transpose()?.flatten();
+            (own.or_else(show::beside).ok_or("play what? Give a show's folder or a flow file")?, args)
+        }
     };
     let show = show::read(&at)?;
     let rest = load_custom_nodes(&[show.args.as_slice(), given].concat())?;

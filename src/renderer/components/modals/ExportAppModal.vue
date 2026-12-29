@@ -41,8 +41,8 @@ async function start() {
   busy.value = true
   come.value = 0
   try {
-    const { id, plan } = props.flow
-    const made = plan ? await exportAppHere(id, shown.value, system.value, (part) => { come.value = part }) : await exportApp(id, shown.value)
+    const { id } = props.flow
+    const made = choice.value ? await exportAppHere(id, shown.value, choice.value, (part) => { come.value = part }) : await exportApp(id, shown.value)
     if (made) emit('close')
   } finally {
     busy.value = false

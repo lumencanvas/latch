@@ -106,16 +106,6 @@ jobs:
         shell: bash
         run: tar -xzf player.tar.gz -C native && rm player.tar.gz
 
-      # An app made of it as the web app makes one, run here.
-      - name: Try a browser's Export App
-        shell: bash
-        env:
-          LATCH_PLAYER_PARTS: player-parts
-        run: |
-          node scripts/pack-player.mjs player-parts ${{ matrix.name }}=native/player
-          npx vitest run tests/unit/services/exportApp
-          rm -rf player-parts
-
       # Import the Developer ID Application certificate into a temporary keychain so
       # electron-osx-sign can sign the app. Without this the app is unsigned
       # (TeamIdentifier=not set) and @electron/notarize's pre-check fails.
@@ -140,6 +130,37 @@ jobs:
           echo "Signing identities available to the build:"
           security find-identity -v -p codesigning "$KEYCHAIN_PATH"
 
+      # Apple's yes is on the app itself, and exported shows are copies of it (native/stage-player.sh).
+      - name: Sign and notarize the player (macOS)
+        if: runner.os == 'macOS'
+        timeout-minutes: 45
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          native/sign-player.sh "native/player/LATCH Player.app"
+          tar -czf signed-player.tar.gz -C native player
+
+      - name: Keep the signed player for the web app (macOS)
+        if: runner.os == 'macOS'
+        uses: actions/upload-artifact@v7
+        with:
+          name: signed-player-${{ matrix.name }}
+          path: signed-player.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+      # An app made of it as the web app makes one, run here.
+      - name: Try a browser's Export App
+        shell: bash
+        env:
+          LATCH_PLAYER_PARTS: player-parts
+        run: |
+          node scripts/pack-player.mjs player-parts ${{ matrix.name }}=native/player
+          npx vitest run tests/unit/services/exportApp
+          rm -rf player-parts signed-player.tar.gz
+
       - name: Build & Make
         run: npm run make -- --arch=${{ matrix.arch }}
         env:
@@ -155,12 +176,19 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           set -euo pipefail
-          player="$(echo out/LATCH-darwin-*/LATCH.app)/Contents/Resources/player"
+          player="$(echo out/LATCH-darwin-*/LATCH.app)/Contents/Resources/player/LATCH Player.app"
+          xcrun stapler validate "$player"
           find "$player" -type f \( -name latch -o -name ffmpeg -o -name '*.dylib' \) | while read -r file; do
             codesign --verify --strict "$file"
             codesign -dv "$file" 2>&1 | grep -q "^TeamIdentifier=$APPLE_TEAM_ID$" || { echo "$file isn't signed by this team"; exit 1; }
           done
-          "$player/latch" check native/flows/dice.latch
+          "$player/Contents/MacOS/latch" check native/flows/dice.latch
+          # An export of it is still Apple's to vouch for, with a show in it and without the libraries it doesn't use.
+          made="$("$player/Contents/MacOS/latch" export native/flows/render-depth.latch --to exported --name 'A show')"
+          test ! -e "$made/Contents/Resources/runtime"
+          codesign --verify --deep --strict "$made"
+          spctl --assess --verbose=2 "$made" 2>&1 | tee said.txt
+          grep -q 'source=Notarized Developer ID' said.txt
 
       # macOS arm64: Upload zip and dmg
       - name: Upload macOS arm64 zip
@@ -249,9 +277,9 @@ jobs:
         run: |
           npm ci --ignore-scripts
           players=()
-          for system in mac-arm64 mac-x64 win linux; do
-            tar -xzf "artifacts/player-$system/player.tar.gz" -C "artifacts/player-$system"
-            players+=("$system=artifacts/player-$system/player")
+          for system in signed-player-mac-arm64 signed-player-mac-x64 player-win player-linux; do
+            tar -xzf artifacts/$system/*player.tar.gz -C "artifacts/$system"
+            players+=("${system#*player-}=artifacts/$system/player")
           done
           node scripts/pack-player.mjs release "${players[@]}"
 

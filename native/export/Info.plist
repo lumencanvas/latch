@@ -19,15 +19,15 @@
 	<key>LSMinimumSystemVersion</key>
 	<string>12.0</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>@NAME@ uses Bluetooth devices.</string>
+	<string>The show uses Bluetooth devices.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>@NAME@ uses the camera.</string>
+	<string>The show uses the camera.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>@NAME@ uses devices on your network.</string>
+	<string>The show uses devices on your network.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>@NAME@ uses your location.</string>
+	<string>The show uses your location.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>@NAME@ uses the microphone.</string>
+	<string>The show uses the microphone.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 </dict>
