@@ -5,6 +5,9 @@
 - **CLASP Video Send works again at Medium and High quality.** Chrome had begun to refuse the way it asked for
   those sizes, and the node kept starting over without saying so. When a browser can't encode the video, the node
   now says that, and waits before it tries again.
+- **CLASP Video Receive finds the sender that's there.** A stopped sender stayed listed on the relay, so after Stop
+  and Play on one computer the other could go on watching the old one, and stay black. A sender now takes its name
+  off as it stops, and a receiver with no picture moves to a sender that announces itself.
 
 ## 1.21.1: Export App in the browser
 

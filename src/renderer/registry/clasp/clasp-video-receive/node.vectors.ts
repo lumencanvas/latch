@@ -108,6 +108,18 @@ export default defineVectors({
       on(2.5, [], { videoMode: 'direct', address: '/cam/feed' }),
       on(2.6, [], { videoMode: 'direct', address: '/cam/feed' }),
     ],
+    // Two senders listed as it joins, the last one long gone: no picture, until the one that's there
+    // announces itself; kept while its picture comes, whoever else announces; then its own leaving.
+    [
+      on(1, [relay(), accept(0)]),
+      on(1.1, [presence('live', { isBroadcaster: true }), presence('gone', { isBroadcaster: true })]),
+      on(1.2),
+      on(1.3, [presence('live', { isBroadcaster: true }), presence('viewer', { isBroadcaster: false })]),
+      on(1.4, [...chunks('live', 0, 'key', bytes(48, 32))]),
+      on(1.5, [presence('gone', { isBroadcaster: true })]),
+      on(1.6, [presence('live', null)]),
+      on(1.7),
+    ],
     // Thirty frames left unfinished: the oldest let go of as the thirty-first starts; two seconds
     // on, all of them.
     [

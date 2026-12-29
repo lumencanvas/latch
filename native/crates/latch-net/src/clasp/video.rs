@@ -14,7 +14,7 @@
 //! frame asked for) and what the codecs made (landing between frames, before the sockets'
 //! messages, as the browser runs its tasks) find it in [`Pool::pump`].
 
-use super::client::{Client, Handshake, Io, spread};
+use super::client::{Client, Handshake, Io, Reading, spread};
 use super::{CONNECTION_TIMEOUT, Owner, Pool, Reached, Timer, control, either, outputs, s};
 use latch_core::canvas::{CanvasId, Op};
 use latch_core::net::{CodecState, Coded, Net};
@@ -219,6 +219,9 @@ pub(super) struct Receive {
     stream_unsub: Option<(u64, u32)>,
     /// Peers by id, in a `Map`'s order.
     peers: Vec<(String, Value)>,
+    /// The broadcaster last heard from while no picture was coming: that one is there, others may only
+    /// be listed.
+    announced: String,
     room: Value,
     peer: Value,
     connection_id: Value,
@@ -245,6 +248,16 @@ fn idle() -> Outputs {
 
 fn object_like(v: &Value) -> bool {
     matches!(v, Value::Object(_) | Value::Array(_) | Value::Bytes(_) | Value::Opaque(_))
+}
+
+fn is_broadcaster(presence: &Value) -> bool {
+    object_like(presence) && object::get(presence, "isBroadcaster").truthy()
+}
+
+/// `broadcasterOf`: who to watch when no peer is chosen.
+fn broadcaster_of(r: &Receive) -> Option<&str> {
+    let mut broadcasters = r.peers.iter().filter(|(_, d)| is_broadcaster(d)).map(|(p, _)| p.as_str());
+    broadcasters.clone().find(|p| *p == r.announced).or_else(|| broadcasters.next())
 }
 
 impl Pool {
@@ -317,6 +330,9 @@ impl Pool {
         let peer = address.rsplit('/').next().unwrap_or("").to_owned();
         let Some(r) = self.receive(node) else { return };
         if !matches!(value, Value::Null) {
+            if !r.receiving && is_broadcaster(&value) {
+                r.announced.clone_from(&peer);
+            }
             match r.peers.iter_mut().find(|(p, _)| *p == peer) {
                 Some(slot) => slot.1 = value,
                 None => r.peers.push((peer, value)),
@@ -512,6 +528,7 @@ impl Pool {
                     presence_unsub: None,
                     stream_unsub: None,
                     peers: Vec::new(),
+                    announced: String::new(),
                     room: s(""),
                     peer: s(""),
                     connection_id: s(""),
@@ -549,6 +566,7 @@ impl Pool {
             r.description = None;
             r.assembler.clear();
             r.peers.clear();
+            r.announced.clear();
             r.receiving = false;
             r.room = room.clone();
             r.connection_id = connection_id.clone();
@@ -573,10 +591,7 @@ impl Pool {
             let r = self.receive(node).expect("made above");
             let mut target = peer_input;
             if !target.truthy()
-                && let Some((p, _)) = r
-                    .peers
-                    .iter()
-                    .find(|(_, d)| d.truthy() && object_like(d) && object::get(d, "isBroadcaster").truthy())
+                && let Some(p) = broadcaster_of(r)
             {
                 target = s(p);
             }
@@ -710,6 +725,8 @@ pub(super) struct Send {
     dialling: Option<(Client, f64)>,
     /// The presence interval's timer.
     presence: Option<u64>,
+    /// Where its presence was announced, taken back when it stops.
+    presence_address: Option<Value>,
     last_key: f64,
     last_encode: f64,
     /// When the encoder failed, until it makes something again.
@@ -820,12 +837,19 @@ impl Pool {
             c.close(net);
         }
         let client = st.client.take();
+        let presence = st.presence_address.take();
         st.seq = None;
         let canvas = st.canvas.take();
         if let Some(t) = timer {
             self.clear_timer(t);
         }
         if let Some(mut c) = client {
+            // Its presence taken back first: the relay keeps it, and a receiver would go on trying a
+            // sender that's gone.
+            if let Some(address) = presence.filter(|_| c.connected) {
+                let mut no_clock = |_: &mut dyn Net, _: Reading| 0.0;
+                let _ = c.set(&mut Io { net, now: &mut no_clock }, address, Value::Null);
+            }
             c.close(net);
             self.callbacks.retain(|((id, _), _)| *id != c.id);
         }
@@ -943,6 +967,7 @@ impl Pool {
                     update: None,
                     dialling: None,
                     presence: None,
+                    presence_address: None,
                     last_key: 0.0,
                     last_encode: 0.0,
                     failed_at: None,
@@ -1063,6 +1088,7 @@ impl Pool {
             let session = if session.is_nullish() { s(node) } else { session };
             let presence = s(&format!("/video/relay/{}/presence/{}", to_js_string(&room), to_js_string(&session)));
             let value = Value::Object(Arc::new(value));
+            st.presence_address = Some(presence.clone());
             self.presence_due(node, &presence, &value, io);
             let timer =
                 self.timer(now + PRESENCE_EVERY, Timer::Presence { node: node.to_owned(), address: presence, value });
