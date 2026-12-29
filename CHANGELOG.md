@@ -139,6 +139,7 @@
   controller or press a key, and go on to the next.
 - **A tile says what plays it.** A mapped tile shows its MIDI control or key beside its name; press that
   to change it.
+- **The Connection Manager's CLASP Bridge download works.** It led to a page that had moved.
 - **Tiles can be renamed with the mouse in Edit Layout.** The name's field was under the tile's cover, so
   only the Tab key reached it.
 - **A Knob with its own Min and Max works on the Control Panel.** Turning it there set a value far

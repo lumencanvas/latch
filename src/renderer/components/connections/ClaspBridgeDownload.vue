@@ -8,7 +8,7 @@
 
 import { Cable, Download, Monitor, Apple, Terminal } from '@lucide/vue'
 
-const BRIDGE_DOWNLOAD_URL = 'https://github.com/lumencanvas/clasp-bridge/releases'
+const BRIDGE_DOWNLOAD_URL = 'https://github.com/lumencanvas/clasp/releases/latest'
 
 function openDownloadPage() {
   window.open(BRIDGE_DOWNLOAD_URL, '_blank')
