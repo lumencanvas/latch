@@ -1,6 +1,7 @@
 import { defaultClientConditions, defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { resolve } from 'path'
+import { noUsageReports, REPORTING } from './scripts/noUsageReports'
 import { thirdPartyLicenses } from './scripts/thirdPartyLicenses'
 
 const licenses = thirdPartyLicenses(import.meta.dirname)
@@ -9,7 +10,7 @@ const licenses = thirdPartyLicenses(import.meta.dirname)
 export default defineConfig({
   // Writes dist/web/THIRD_PARTY_LICENSES.txt (shown under Settings → About); workers are
   // separate Rollup builds, so they get the collector too.
-  plugins: [vue(), ...licenses.plugins],
+  plugins: [vue(), noUsageReports(), ...licenses.plugins],
   worker: { plugins: licenses.workerPlugins },
   resolve: {
     // ONNX Runtime's default build names its binaries in a way the bundler copies out (55 MB). LATCH
@@ -45,7 +46,7 @@ export default defineConfig({
   // bellowsjs into it, and that copy can't see the kernel/plugin LATCH booted.
   optimizeDeps: {
     // @ffmpeg/ffmpeg builds its worker with new URL('./worker.js', import.meta.url): it must not be pre-bundled.
-    exclude: ['bellows-voice', '@ffmpeg/ffmpeg', '@ffmpeg/util'],
+    exclude: ['bellows-voice', '@ffmpeg/ffmpeg', '@ffmpeg/util', ...REPORTING],
   },
   build: {
     outDir: 'dist/web',
