@@ -5,6 +5,12 @@
 
 @import './tokens.css';
 
+/* The app's own copy: it works offline, and nobody's visit is told to Google. */
+@import '@fontsource/jetbrains-mono/400.css';
+@import '@fontsource/jetbrains-mono/500.css';
+@import '@fontsource/jetbrains-mono/600.css';
+@import '@fontsource/jetbrains-mono/700.css';
+
 /* ═══════════════════════════════════════════════════════════════════════
    RESET
    ═══════════════════════════════════════════════════════════════════════ */

@@ -15,6 +15,11 @@
 - **Text Overlay, Tracking Overlay and Blob Tracker cost next to nothing over a shader or an effect.**
   Each used to read the whole picture back from the graphics card, 6 ms or more a frame. So did
   sending such a picture with CLASP Video Send.
+- **Big flows run faster zoomed out.** The dashes that move along the wires took up to half the frame rate though each was
+  too small to see. They hold still there now, and for anyone whose system asks for less motion.
+- **MediaPipe's usage reports to Google are off.** It finds hands, faces and poses, and reported how it was used once
+  a minute (never what it saw). LATCH's copy no longer does. The app's font comes with LATCH too, instead of from
+  Google each visit, so it looks right offline.
 - **The desktop app is about 70 MB smaller.** It carried a copy of ONNX Runtime that nothing used.
 - **Tiles can be renamed with the mouse in Edit Layout.** The name's field was under the tile's cover, so
   only the Tab key reached it.
