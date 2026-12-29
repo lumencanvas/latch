@@ -31,11 +31,14 @@ pub fn may_play(uses: &str) -> bool {
 /// app running: winit has to be the first to start one.
 #[cfg(target_os = "macos")]
 fn ask(title: &str, text: &str, yes: &str, no: &str) -> bool {
-    use objc2_core_foundation::{CFString, CFURL, CFUserNotification, kCFUserNotificationDefaultResponse};
+    use objc2_core_foundation::{
+        CFString, CFURL, CFUserNotification, kCFUserNotificationCancelResponse, kCFUserNotificationDefaultResponse,
+    };
     let icon = std::env::current_exe().ok().and_then(|exe| Some(exe.parent()?.parent()?.join("Resources/icon.icns")));
     let icon = icon.and_then(CFURL::from_file_path);
     let [title, text, yes, no] = [title, text, yes, no].map(CFString::from_str);
-    let mut pressed = 0;
+    // Anything but a press of `yes` is a no.
+    let mut pressed = kCFUserNotificationCancelResponse;
     // SAFETY: everything given outlives the call, which returns when a button is pressed.
     let shown = unsafe {
         CFUserNotification::display_alert(

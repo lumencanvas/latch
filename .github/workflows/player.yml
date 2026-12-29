@@ -4,15 +4,14 @@ name: player
 # `latch` with its run-time libraries, as one artifact a system (a tarball, which keeps the
 # binaries executable).
 #
-# The release workflow calls it. By itself it runs when it or what it stages changes, not on every
-# push: a build takes ten minutes or more on each system.
+# The release workflow calls it. By itself it runs for a pull request that changes it, what it stages or
+# what it tries, not for every one: a build takes ten minutes or more on each system.
 
 on:
   workflow_call:
   workflow_dispatch:
-  push:
-    branches: [rust-rework]
-    paths: [.github/workflows/player.yml, native/stage-player.sh, native/fetch-runtime.sh, 'native/crates/latch-host-share/**']
+  pull_request:
+    paths: [.github/workflows/player.yml, native/stage-player.sh, native/fetch-runtime.sh, 'native/crates/latch-host-share/**', 'native/crates/latch-cli/**']
 
 permissions:
   contents: read
@@ -175,6 +174,21 @@ jobs:
           size, at = struct.unpack("<II", ico[6 + 16 * 2 + 8:][:8])
           assert os.name != "nt" or ico[at:at + size] in program, "no icon"
           EOF
+
+      # On a Mac it's a copy of the player's app with the show in it: still signed, and it asks whether to
+      # play a show that's new there. Nobody answers here, so nothing plays until a terminal says to.
+      - name: Try an export
+        if: runner.os == 'macOS'
+        run: |
+          made="$("$LATCH" export native/flows/dice.latch --to exported --name 'A show')"
+          codesign --verify --deep --strict "$made"
+          export LATCH_DATA="$RUNNER_TEMP/nobody"
+          "$made/Contents/MacOS/latch" > said.txt 2>&1 & asking=$!
+          sleep 15
+          kill "$asking"
+          cat said.txt
+          test ! -s said.txt
+          "$made/Contents/MacOS/latch" play --frames 30 | grep -q '"event":"playing"'
 
       - name: Pack
         run: tar -czf player.tar.gz -C native player

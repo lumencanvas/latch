@@ -113,6 +113,9 @@ describe.skipIf(!at)('an app made of the real player', () => {
         if (here[`${process.platform} ${process.arch}`] === system) {
           const said = execFileSync(program, ['check', 'native/flows/loops-and-oddities.latch'], { encoding: 'utf8' })
           expect(said).toContain('every node type runs natively')
+          // The show it was made with, as the page packed it.
+          const env = { ...process.env, LATCH_DATA: join(folder, 'kept'), LATCH_CACHE: join(folder, 'cache') }
+          expect(execFileSync(program, ['play', '--frames', '3'], { encoding: 'utf8', env })).toContain('"event":"playing"')
         }
       } finally {
         rmSync(folder, { recursive: true, force: true })
