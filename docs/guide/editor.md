@@ -83,6 +83,8 @@ On Windows and Linux, ⌘ is Ctrl. The **?** button in the header has this list 
 | ⌘Z, ⌘⇧Z | Undo, redo |
 | ⌘C, ⌘X, ⌘V, ⌘D | Copy, cut, paste, duplicate |
 | ⌘A | Select all |
+| Shift and drag | Select the nodes in a box |
+| ⌘ and click | Add a node to the selection |
 | Del | Delete what's selected |
 | ⇧⌥L | Tidy the graph (what's selected, or all of it) |
 | ⌘G, ⌘⇧G | Make a subflow, unpack it |

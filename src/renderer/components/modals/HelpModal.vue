@@ -29,7 +29,7 @@ const quickstart = [
   { icon: Play, title: 'Press Play', text: 'Hit the ▶ button in the header to run your graph. Stop resets it.' },
 ]
 
-// Mirrors the real handlers: EditorView.handleKeyDown + useCanvasKeyboard.
+// Mirrors the real handlers: EditorView.handleKeyDown + useCanvasKeyboard, and Vue Flow's own selection keys.
 const groups = computed(() => [
   {
     title: 'Editing',
@@ -38,6 +38,8 @@ const groups = computed(() => [
       { keys: [mod, 'Z'], label: 'Undo' },
       { keys: [mod, 'Shift', 'Z'], label: 'Redo' },
       { keys: [mod, 'A'], label: 'Select all' },
+      { keys: ['Shift', 'drag'], label: 'Select the nodes in a box' },
+      { keys: [mod, 'click'], label: 'Add a node to the selection' },
       { keys: [mod, 'C'], label: 'Copy' },
       { keys: [mod, 'X'], label: 'Cut' },
       { keys: [mod, 'V'], label: 'Paste' },

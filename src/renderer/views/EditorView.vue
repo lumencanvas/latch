@@ -183,7 +183,6 @@ onUnmounted(() => {
       :snap-to-grid="uiStore.snapToGrid"
       :snap-grid="[uiStore.gridSize, uiStore.gridSize]"
       :connection-line-style="{ stroke: 'var(--color-primary-400)', strokeWidth: 2 }"
-      :selection-key-code="'Shift'"
       :multi-selection-key-code="['Meta', 'Control']"
       :delete-key-code="'Delete'"
       :edges-updatable="true"
