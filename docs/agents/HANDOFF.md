@@ -15,14 +15,17 @@ shipping app, and its fixes go there as small PRs of their own.
 as a package that drops in (`packages/engine-ts`). The native player (`latch play`, Play natively, kiosk mode, Export App)
 builds for macOS (both chips), Windows and Linux. All 111 examples play in the packaged Mac app.
 
-**Waiting for him.** None of these stops other work:
-1. A second public runtimes release, for FFmpeg on Intel Macs, for Export App to make apps for other systems, and for
-   ZONOS3 Mini's server (`zonos.yml` builds it). Until then a desktop app someone downloads speaks with Zonos3 mini in
-   the editor, but Play natively says its engine isn't installed.
-2. Merging PRs #67 (MediaPipe's reports to Google), #68 (a big flow zoomed out: 17 fps to 46), #69 (overlays over a
-   rendered picture: 6.4 ms a frame less) and #70 (a canvas's preview beside an output: 12 ms a frame less) into `main`:
-   each puts it on the live site.
-3. Any review of https://github.com/monteslu/three.c/pull/4. LATCH already runs that code, from his fork.
+**He said yes** (2026-12-28), under way:
+1. Merging #67 to #70 into `main`. #67 is in. The others conflicted with it in the changelog (and #69 with #70 in
+   `ThreeShaderRenderer.ts`), so each branch now has the one before it merged in; the last was tested with all three.
+2. The second public runtimes release, `runtimes-2`: everything in `runtimes-1`, ZONOS3 Mini's server and FFmpeg for
+   Intel Macs. It doesn't let Export App make apps for other systems, as this file said before: a player is built
+   *from* the runtimes release, so other systems' players come with a release of LATCH itself.
+3. Small PRs to `main` for the edits people lose there: Save's false "saved", and the Shader and Function editors
+   closing over changes.
+
+**Waiting for others:** any review of https://github.com/monteslu/three.c/pull/4. LATCH already runs that code, from his
+fork.
 
 **He asked for** (2026-12-28), and it's done: the three.c fork's commits as a PR to `monteslu/three.c`, with no AI
 credit; Kokoro natively; a voice cloning node and ZONOS3 Mini (`Zyphra/ZONOS3-Mini`: MIT, weights Apache-2.0).
@@ -42,10 +45,10 @@ rarer materials and lights in the native 3D, and the checks below.
   camera is on. Device pickers without names until a reload.
 - Render 3D: Include Depth blanks both outputs; Depth of Field through an orthographic camera; instanced glTFs with
   morph targets.
-- Editors: the shader and code editors lose edits; the template editor's Cancel and Test change what's saved; template
+- Editors: the template editor's Cancel and Test change what's saved; template
   defaults and "required" do nothing; a connection's Test loses edits; a shader's vec2, vec3 and vec4 color controls.
-- Flows: renaming a tab that isn't the open one is lost on reload; Save says saved when it failed; shortcuts act behind
-  dialogs; nodes of a missing type have no ports.
+- Flows: shortcuts act behind dialogs; nodes of a missing type have no ports. (Renaming a tab that isn't the open one
+  was listed here, wrongly: `main` saves every changed flow.)
 - MediaPipe: a look stops the page for 10 to 20 ms; two tasks loading at once can fail with "ModuleFactory not set".
 - One frame that throws ends the engine's loop, an output window's or a preview's (`452c19a7`).
 - Smaller: a GLB or FBX avatar's empty `expressions`; Graph plots only its first point; Remember's two notes; Function's
