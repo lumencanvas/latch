@@ -348,12 +348,13 @@ export function usePersistence() {
    * Save, from the header and after an import: write every flow with unsaved changes. Flows this
    * tab hasn't changed are never written, because a second LATCH tab on the same origin holds its
    * own copy of every flow: writing them all brought back flows deleted in the other tab and could
-   * overwrite its newer edits. Imports mark their flows dirty, so they are written here.
+   * overwrite its newer edits. Imports mark their flows dirty, so they are written here. False when
+   * one couldn't be written.
    */
-  async function saveChangedFlows(): Promise<void> {
+  async function saveChangedFlows(): Promise<boolean> {
     isSaving.value = true
     try {
-      await saveDirtyFlows()
+      return await saveDirtyFlows()
     } finally {
       isSaving.value = false
     }

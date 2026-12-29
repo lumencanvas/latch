@@ -34,7 +34,7 @@ import AgentAccessMenu from '@/components/agent/AgentAccessMenu.vue'
 import { aiInference } from '@/services/ai/AIInference'
 import { useConnectionsStore } from '@/stores/connections'
 import { useFlowHistory } from '@/composables/useFlowHistory'
-import { usePersistence } from '@/composables/usePersistence'
+import { useSaveAll } from '@/composables/useSaveAll'
 
 const route = useRoute()
 const router = useRouter()
@@ -42,7 +42,7 @@ const flowsStore = useFlowsStore()
 const runtimeStore = useRuntimeStore()
 const uiStore = useUIStore()
 const connectionsStore = useConnectionsStore()
-const { saveChangedFlows } = usePersistence()
+const { saveAll } = useSaveAll()
 
 // History for undo/redo
 const { canUndo, canRedo, undo, redo, undoDescription, redoDescription } = useFlowHistory()
@@ -126,11 +126,6 @@ function openConnectionManager() {
 
 // Import / export / share live in the Flows library (the Flows button); Save keeps everything in
 // this browser.
-
-async function saveProject() {
-  await saveChangedFlows()
-  uiStore.notify('All flows saved in this browser. Use Export to make a file you can share.', 'success')
-}
 
 function openFlowLibrary() {
   uiStore.openSidebarTab('flows')
@@ -368,7 +363,7 @@ const isMacElectron = computed(() => {
           class="btn btn-icon btn-ghost"
           title="Save all flows (in this browser)"
           aria-label="Save all flows"
-          @click="saveProject"
+          @click="saveAll"
         >
           <Save />
         </button>
@@ -445,7 +440,7 @@ const isMacElectron = computed(() => {
           <button
             role="menuitem"
             class="more-item"
-            @click="runMore(saveProject)"
+            @click="runMore(saveAll)"
           >
             <Save /> Save All Flows
           </button>
