@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
   push:
     branches: [rust-rework]
-    paths: [.github/workflows/player.yml, native/stage-player.sh, native/fetch-runtime.sh]
+    paths: [.github/workflows/player.yml, native/stage-player.sh, native/fetch-runtime.sh, 'native/crates/latch-host-share/**']
 
 permissions:
   contents: read
@@ -89,6 +89,11 @@ jobs:
           native/player/latch run camera.latch --realtime --frames 300 > camera.jsonl
           tail -1 camera.jsonl
           tail -1 camera.jsonl | grep -q '"width":640' && tail -1 camera.jsonl | grep -q '"height":480'
+
+      # A picture from one program to another and back, by Syphon and by Spout.
+      - name: Try sharing pictures
+        if: runner.os != 'Linux'
+        run: cd native && cargo test --locked -p latch-host-share
 
       # A Location node, with GeoClue's stand-in on a bus of its own (a runner has no GeoClue, and no
       # one to allow it): told where it is, then refused.

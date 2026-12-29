@@ -65,6 +65,10 @@ opt-level = 3
 [profile.dev.package.hrtf]
 opt-level = 3
 
+# Swaps every byte of a picture, every frame.
+[profile.dev.package.latch-host-share]
+opt-level = 3
+
 [profile.dev.package.realfft]
 opt-level = 3
 
