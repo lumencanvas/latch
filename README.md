@@ -220,18 +220,22 @@ Download CLASP Bridge at [clasp.to](https://clasp.to/#downloads) or from the Con
 ## Getting Started
 
 ### Prerequisites
-- Node.js 20+
+- Node.js 22+ (CI and Netlify use 24)
+- For the Rust core: [Rust](https://rustup.rs) and [wasm-pack](https://github.com/wasm-bindgen/wasm-pack). Without it, LATCH runs on its TypeScript nodes.
 - npm or yarn
 
 ### Installation
 
 ```bash
 # Clone the repository
-git clone https://github.com/lumencanvas/latch.git
+git clone --recurse-submodules https://github.com/lumencanvas/latch.git
 cd latch
 
 # Install dependencies
 npm install
+
+# Build the Rust core (once, and after pulling changes to native/)
+npm run build:core
 
 # Start development server (web)
 npm run dev

@@ -15,7 +15,7 @@ Click the robot button in the header and pick a mode:
 |---|---|
 | Off | Nothing. No tools are registered. |
 | Read only | Read flows, nodes, node types, output values and errors. Only read tools are listed. |
-| Ask before changes | Everything below, but LATCH asks once (per session) before the first edit. |
+| Ask first | Everything below, but LATCH asks once (per session) before the first edit. |
 | Allow edits | Edit freely. LATCH still asks before playing the flow or reading the output image, and every time before importing JSON. |
 
 The same menu pauses agents, shows what they did, and **Revert agent changes** puts the open
@@ -29,7 +29,7 @@ Desktop agents reach the tab through the WebMCP local relay
 ([`@mcp-b/webmcp-local-relay`](https://www.npmjs.com/package/@mcp-b/webmcp-local-relay)), a small
 MCP server that runs on your computer and talks to the tab over a loopback WebSocket.
 
-1. In the agent menu, turn on **Let desktop agents connect**.
+1. In the agent menu, turn on **Let Claude Code, Claude Desktop and Cursor connect**.
 2. Copy the command shown and run it once. For latch.design it is:
    ```sh
    claude mcp add latch -- npx -y @mcp-b/webmcp-local-relay@6.2.0 --widget-origin https://latch.design
@@ -50,7 +50,7 @@ loopback (the default).
 - Nodes an agent adds or changes glow green for a few seconds on the canvas.
 - In the robot menu's Activity list, **Show** on a change pans to the nodes it touched (in the open
   flow) and makes them glow again.
-- While agents may change things (Ask or Allow changes), undo keeps 100 steps instead of 20, so an
+- While agents may change things (**Ask first** or **Allow edits**), undo keeps 100 steps instead of 20, so an
   agent's burst of edits doesn't push yours out. **Revert agent changes** puts a flow back the way it
   was before an agent first changed it.
 

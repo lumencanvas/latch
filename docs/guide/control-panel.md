@@ -7,8 +7,8 @@ the wiring. Switch to it with the **Control Panel** tab in the header.
 
 ## What's on it
 
-Nodes you'd use or watch while playing are there by themselves: Slider, Knob, Trigger, XY Pad, LFO,
-Keyboard, Synth, Wavetable, Envelope, Monitor, Oscilloscope and Main Output.
+Nodes you'd use or watch while playing are there by themselves: Slider, Knob, Trigger, XY Pad, Constant,
+LFO, Keyboard, Gamepad, Synth, Wavetable, Envelope, Parametric EQ, Monitor, Oscilloscope and Main Output.
 
 Anything else can join them. Click a node in the editor and press the crosshair button beside a
 control, or use **Add** on the panel.

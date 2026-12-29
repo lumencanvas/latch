@@ -1,6 +1,6 @@
 # LATCH — Architecture Deep Dive
 
-**Last updated**: 2026-12-27. The list of nodes is [Nodes](../nodes/README.md). The Rust core is described
+**Last updated**: 2026-12-28. The list of nodes is [Nodes](../nodes/README.md). The Rust core is described
 in `native/README.md`.
 
 > Naming note: the product is **LATCH** (Live Art Tool for Creative Humans). "CLASP" is only the
@@ -12,7 +12,7 @@ in `native/README.md`.
 
 LATCH is a node-based creative-coding environment — Vue 3 + TypeScript + Vite, packaged for web and
 desktop (Electron Forge). This document describes the *current* module structure, the execution
-model, and the extensibility architecture. The 409 built-in nodes, in 22 categories, are each declared in
+model, and the extensibility architecture. The 411 built-in nodes, in 22 categories, are each declared in
 one folder: `registry/<cat>/<id>/`.
 
 Key libraries: Vue Flow (node editor), Pinia (state), Three.js (3D/shaders), Tone.js + Meyda
@@ -138,7 +138,7 @@ Wiring happens once, by injection:
 
 ```ts
 // composables/useExecutionEngine.ts
-for (const [type, executor] of Object.entries(builtinExecutors)) engine.registerExecutor(type, executor)
+provideBuiltins(engine)   // engine/tsNodes.ts: the executors here, and where to fetch the rest
 engine.registerLifecycles(collectedLifecycles())   // the generic cleanup loop
 ```
 
@@ -255,7 +255,8 @@ per-node code. `webFallback` names an alternate id when a node can't run on web.
 - **Register-once subsystems:** capability-scoped + user-approved + trust-tiered — never a blanket
   credential handoff (the web sandbox stops `fs`/`exec` but not `fetch`-to-attacker). See
   SECURITY_MODEL.
-- **Code/function nodes:** run sandboxed with timeout/limits.
+- **Code/function nodes:** in the page they're restricted (the host's globals are shadowed), not sandboxed, so code in
+  an imported flow stays off until the person trusts it. The native player runs them in QuickJS, with memory and time limits.
 
 ---
 
@@ -266,4 +267,4 @@ per-node code. `webFallback` names an alternate id when a node can't run on web.
 - [Roadmap](../agents/plans/ROADMAP_2026-06-28.md) · [Policies](../agents/plans/POLICIES_2026-06-28.md)
 - [File Format Spec](../agents/plans/FILE_FORMAT_SPEC_2026-06-28.md) · [Security Model](../agents/plans/SECURITY_MODEL_2026-06-28.md)
 - [Declarative UI / NodeView design](../agents/plans/DECLARATIVE_UI_NODEVIEW_DESIGN_2026-07-01.md)
-- `../HANDOFF.md` — running session log (Phase 6 co-location: later-71 → later-85)
+- [HANDOFF](../agents/HANDOFF.md) — running session log

@@ -166,7 +166,7 @@ Runs custom JavaScript with up to four generic inputs. The host globals (window,
 
 <!-- notes: function -->
 ### Implementation
-Executes JavaScript in a sandboxed environment. Provides access to inputs, timing variables, and persistent state APIs. Returns value becomes the `result` output.
+Executes JavaScript with the browser's own objects (`window`, `document`, `fetch`…) out of reach. That's a restriction, not a sandbox: only run code from people you trust. Provides access to inputs, timing variables, and persistent state APIs. Returns value becomes the `result` output.
 <!-- /notes -->
 
 ---

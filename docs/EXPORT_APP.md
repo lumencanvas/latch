@@ -4,7 +4,7 @@
 browser and nothing else to install. It's for handing a piece to a gallery, leaving it on a
 computer at a venue, or giving it to a friend.
 
-It's in the LATCH desktop app. On the web, use **Export player file** or **Copy player link**,
+It's in the LATCH desktop app, from the first version after 1.20.1. On the web, use **Export player file** or **Copy player link**,
 which open the flow at latch.design.
 
 ## Making one

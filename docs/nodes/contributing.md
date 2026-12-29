@@ -79,7 +79,7 @@ const executor = (ctx: ExecutionContext) => {
   return new Map<string, unknown>([['result', a + (b - a) * t]])
 }
 
-export default defineNode({ definition, executor, pure: true })
+export default defineNode({ definition, executor })
 ```
 
 ```bash
@@ -116,13 +116,13 @@ interface NodeSpec {
   readonly executor: NodeExecutorFn            // runtime behavior
   readonly version?: number                     // node-data schema version (default 1); drives migrate()
   readonly migrate?: (data, from: number) => data
-  readonly pure?: boolean                       // no side-effects/state → skippable in dirty mode
+  readonly initialData?: () => Record<string, unknown>  // data a new node starts with
   readonly deferred?: boolean                   // fire-and-latch async (don't block the frame)
   readonly component?: Component                // bespoke-SFC UI escape hatch (else BaseNode / `ui`)
   readonly requires?: NodeRequirement[]         // hardware/runtime capabilities (serial/webgpu/mic…)
   readonly connections?: NodeConnectionRequirement[]  // connection protocols the node needs
   readonly models?: ModelRequirement[]          // AI model/task needs → derives a model select + std outputs
-  readonly actions?: Record<string, (nodeId: string) => Promise<void> | void>  // what `button` widgets run
+  readonly actions?: Record<string, NodeAction>  // what `button` widgets run
 }
 ```
 
@@ -143,7 +143,7 @@ src/renderer/registry/<category>/<id>/
 
 ## The definition
 
-The `NodeDefinition` (declared in `src/renderer/stores/nodes.ts`) describes the
+The `NodeDefinition` (declared in `src/renderer/engine/nodeDefinition.ts`) describes the
 node's identity, ports, and controls. The most-used fields:
 
 ```ts
@@ -251,8 +251,7 @@ const executor = (ctx: ExecutionContext) => {
 ```
 
 For heavy resources (Tone nodes, sockets, workers) pass a `dispose(state, nodeId)`
-callback to `defineNodeState` — the engine calls it on stop and on GC. A stateful
-node is **not pure**, so omit `pure: true`.
+callback to `defineNodeState` — the engine calls it on stop and on GC.
 
 ---
 
@@ -419,13 +418,13 @@ N near-identical folders:
 
 ```ts
 // src/renderer/registry/logic/checks/nodes.ts
-import { defineNodes } from '@/engine/defineNode'
+import { defineNodes, type NodeSpec } from '@/engine/defineNode'
 import type { ExecutionContext } from '@/engine/ExecutionEngine'
 
-const makeCheck = (id: string, label: string, test: (v: unknown) => boolean) => ({
+const makeCheck = (id: string, label: string, test: (v: unknown) => boolean): NodeSpec => ({
   definition: {
     id, name: label, version: '1.0.0', category: 'logic',
-    description: `${label} check`, icon: 'check', platforms: ['web', 'electron'] as const,
+    description: `${label} check`, icon: 'check', platforms: ['web', 'electron'],
     inputs: [{ id: 'value', type: 'any', label: 'Value' }],
     outputs: [{ id: 'result', type: 'boolean', label: 'Result' }],
     controls: [],
@@ -441,7 +440,7 @@ export default defineNodes([
 ```
 
 The glob discovers `node.ts` **and** `nodes.ts`; the collector flattens the array
-and applies the dup-id / count / pure-set guards **per spec**. Scaffold it with
+and applies the dup-id / count guards **per spec**. Scaffold it with
 `npm run new-node -- logic checks --set is-null is-empty`.
 
 ---

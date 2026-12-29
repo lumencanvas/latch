@@ -16,9 +16,10 @@ discussions.
 **Prerequisites:** Node.js 22 or later (`@clasp-to/core` 4.4 needs it; CI and Netlify use Node 24) and npm.
 
 ```bash
-git clone https://github.com/lumencanvas/latch.git
+git clone --recurse-submodules https://github.com/lumencanvas/latch.git
 cd latch
 npm install
+npm run build:core   # the Rust core: needs Rust and wasm-pack. Without it, LATCH runs on its TypeScript nodes
 
 npm run dev          # web dev server (Vite)
 npm run dev:electron # desktop dev (electron-vite)
