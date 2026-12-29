@@ -68,15 +68,10 @@ Download the latest desktop app for your platform:
 
 Or [browse all releases](https://github.com/lumencanvas/latch/releases).
 
-### macOS Note
+### Opening it the first time
 
-If you see **"LATCH is damaged and can't be opened"**, run this in Terminal:
-
-```bash
-xattr -cr /Applications/LATCH.app
-```
-
-This removes the quarantine flag from unsigned apps. We're working on proper code signing.
+- **macOS**: the app is signed and notarized by Apple. Unzip it and move it to Applications.
+- **Windows**: the app isn't signed yet, so SmartScreen may ask: **More info → Run anyway**.
 
 ---
 
