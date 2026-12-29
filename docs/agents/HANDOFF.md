@@ -19,9 +19,13 @@ done with.
 **Next, in order:**
 1. **His tests on the live site**: the thermal printer on the core, the phone remote on a real phone, Map mode with a
    MIDI controller. Fix what they show first.
-2. **The desktop release, 1.21.0**: he said to on 2026-12-28. A `v*` tag builds it as a draft (`release.yml`): try its files,
-   then `gh release edit v1.21.0 --draft=false --latest`. Macs with LATCH then update themselves. A desktop app rolled back to 1.20.1 can't read the connection
-   passwords the new one sealed: they'd be typed again.
+2. **The desktop app is out too: 1.21.0**, published 2026-12-28 (#73, tag `v1.21.0`). Tried on the published Apple silicon file:
+   signed and notarized; a flow and a sealed MQTT password saved by 1.20.1 open and log in; all 111 examples play; Play
+   natively and Export App work. Twelve examples both versions have run as fast or faster (Frutiger Aero 55 to 60 fps). The
+   heaviest, Merry Main Street, runs at 48 to 57. The Intel Mac's app was only checked for its signature, and nobody
+   has opened the full Windows or Linux app. A desktop app rolled back to 1.20.1 can't read the connection passwords the new
+   one sealed: they'd be typed again. *The next release:* a `v*` tag builds a draft; try its files, then
+   `gh release edit <tag> --draft=false --latest`. Macs then update themselves.
 3. The rarer materials and lights in the native 3D (`plans/RUST_CORE_EVERYWHERE_2026-12-25.md`, "Remaining native work").
 
 **What works.** All 411 nodes run on the Rust core, in the browser and on the desktop, with the TypeScript executors kept
