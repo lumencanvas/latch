@@ -84,7 +84,13 @@ macOS arm64 job cancelled with 0 steps had no machine: run it again.
   to keep its downloads as it starts: the text generation one never was, so it kept them with the cache turned off.
 - **An agent can look at an output on the Rust core.** `latch_capture_output` said "no image yet" of every Main Output there:
   `getNodeTexture` read the TypeScript engine's own map. Every agent tool was then run in Chrome on a playing flow (edits,
-  undo, subflows, files, import), and works. Nothing had tried them on the core before.
+  undo, subflows, files, import), and works. Nothing had tried them on the core before. VR's button asks the browser inside
+  the click, too.
+- **All 111 examples ran again in the page** on the smaller core: no node in error, no fall back to TypeScript, nothing in
+  the console. A speed measured on a build with Vue's development half in it reads half as fast: build with
+  `NODE_ENV=production` when a script calls Vite itself.
+- **CI on the smaller core:** Browser Core and both Native Replays pass. The Windows player's exported app has the icon in it.
+- **Selecting with the mouse** (Shift and drag, Command or Control and click) is in Help and the guide now.
 - **The packaged Mac app, checked again** with the network blocked: Cookie Clash, Merry Main Street and Inventory of a Room
   at 60 fps, MediaPipe's worker finding the pretend person in every look.
 - **An exported app has LATCH's icon on Windows, and its window has one there and on Linux.** `latch-cli/build.rs` writes the
