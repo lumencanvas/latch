@@ -12,6 +12,9 @@
 - **Big flows run faster in the editor.** Picture previews are shrunk on the GPU instead of being
   read back at full size, and a node's display wakes for that node only. Merry Main Street, 85
   nodes, went from 8 to 17 frames a second while following two people.
+- **Text Overlay, Tracking Overlay and Blob Tracker cost next to nothing over a shader or an effect.**
+  Each used to read the whole picture back from the graphics card, 6 ms or more a frame. So did
+  sending such a picture with CLASP Video Send.
 - **Big flows run faster zoomed out.** The dashes that move along the wires took up to half the frame rate though each was
   too small to see. They hold still there now, and for anyone whose system asks for less motion.
 - **MediaPipe's usage reports to Google are off.** It finds hands, faces and poses, and reported how it was used once
