@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.22.2: Exported apps draw while they look
+
+- **Exported apps and native play don't slow down to look at the camera.** Pose, Face Mesh, Hand Tracking, Gestures and
+  Object Detection look on a thread of their own, as they do in the browser, and their models load there too. Merry Main
+  Street, following up to four people on a busy Mac, went from about 18 frames a second to 47. Export the flow again to
+  have it.
+
 ## 1.22.1: Pose follows several people in exported apps
 
 - **Pose follows several people in exported apps and native play.** With Max People above 1, the Pose node looked at a
