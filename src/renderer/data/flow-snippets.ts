@@ -1,5 +1,6 @@
 import { gallerySnippets } from './flow-snippets-gallery'
 import { holidaySnippets } from './flow-snippets-holiday'
+import { tutorialSnippets } from './flow-snippets-tutorials'
 import type { SnippetStep } from '@/utils/snippetSteps'
 
 /**
@@ -16,6 +17,7 @@ export type SnippetRequirement = 'camera' | 'microphone' | 'hardware' | 'network
 /** Who a starter is for — drives grouping in the snippet gallery. Order here is display order. */
 export const SNIPPET_PERSONAS = [
   'Start here',
+  'Tutorials',
   'Showcase',
   'Shaders & visuals',
   'Camera & tracking',
@@ -80,6 +82,7 @@ export const flowSnippets: FlowSnippet[] = [
   // of its groups; the gallery keeps array order within a group.
   ...gallerySnippets,
   ...holidaySnippets,
+  ...tutorialSnippets,
   // ── Start here ───────────────────────────────────────────────────────────────
   {
     id: 'lfo-kaleidoscope',

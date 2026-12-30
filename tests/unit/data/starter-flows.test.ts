@@ -256,15 +256,15 @@ describe('the guard itself', () => {
 })
 
 describe('examples that read Audio Analyzer’s bands', () => {
-  it('keep the split they were tuned with (Wide), where Bass reached 2.4 kHz', () => {
+  it('keep the split they were tuned with: Wide, where Bass reached 2.4 kHz, before Musical came in', () => {
     const readers = flowSnippets.flatMap((s) =>
       s.nodes
         .filter((n) => n.type === 'audio-analyzer')
         .filter((n) => s.edges.some((e) => e.source === n.id && ['bass', 'mid', 'high'].includes(String(e.sourceHandle))))
         .map((n) => [s.name, n.data?.bands])
     )
-    expect(readers.length).toBe(5)
-    // Depth Show was made after Musical bands came in, and tuned with them (Bass is the kick).
-    expect(readers.filter(([, bands]) => bands !== 'wide')).toEqual([['Depth Show', 'music']])
+    expect(readers.length).toBe(6)
+    // These were made after Musical bands came in, and tuned with them (Bass is the kick).
+    expect(readers.filter(([, bands]) => bands !== 'wide')).toEqual([['Depth Show', 'music'], ['Tutorial: Visuals that move to music', 'music']])
   })
 })

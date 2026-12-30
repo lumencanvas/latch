@@ -18,26 +18,13 @@ as the flow plays.
 
 Your flows are saved where you make them, in that browser or that app. Nothing is uploaded.
 
-## Your first flow
+## Make something
 
-A slider that changes the pitch of a tone.
+[Your first picture](../tutorials/first-picture.md) takes you from an empty canvas to a kaleidoscope that turns by
+itself. It's the best way in, and you don't need to know anything first.
 
-1. Drag these from the sidebar onto the canvas, left to right: a [Slider](../nodes/inputs.md#slider), a
-   [Map Range](../nodes/math.md#map-range), an [Oscillator](../nodes/audio.md#oscillator) and an
-   [Audio Output](../nodes/audio.md#audio-output). The search at the top of the sidebar finds them by
-   name.
-2. Wire them in that order: drag from the Slider's output to Map Range's **Value**, from its result to
-   the Oscillator's **Freq**, and from the Oscillator's **Audio** to the Audio Output.
-3. A Slider goes from 0 to 1, far too low to hear as a pitch. Click Map Range, and in the Properties
-   panel on the right set **Out Min** to 100 and **Out Max** to 800.
-4. Press **Play** (▶) in the header and move the slider.
-
-![Slider, Map Range, Oscillator and Audio Output wired in a row, with Map Range's properties open](../images/first-flow.webp)
-
-Press **Stop** to end it. Pause keeps everything as it is, to carry on from.
-
-> No sound? If **Enable Audio** is showing in the bar at the bottom, press it: browsers hold sound
-> back until you click something.
+After it, there are [tutorials](../tutorials/README.md) for a glitch mirror, visuals that move to music, painting in
+the air, a synth, a beat, 3D, and sending any of it to another screen.
 
 ## Start from an example
 
@@ -51,6 +38,6 @@ tips, and what it works well with. The same text is in the [node reference](../n
 
 ## Next
 
-- [The editor](editor.md): wiring, undo, shortcuts, and what the badges mean.
-- [The Control Panel](control-panel.md): play your flow like an instrument.
-- [Sharing and showing](sharing.md): links, files, apps and installations.
+- [Your first picture](../tutorials/first-picture.md): start here.
+- [How a flow works](how-a-flow-works.md): what the dots, wires and colours mean.
+- [When something doesn't work](troubleshooting.md): the usual reasons.

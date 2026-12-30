@@ -6,9 +6,13 @@
   Settings. It's one file, from the desktop app or the browser.
 - **An exported Mac app asks once before it plays** on a computer that hasn't seen the show, and names the devices
   it uses. The Mac that made it isn't asked.
-- **The docs are at the top of Help.**
-- **Hand Tracking, Gestures and Face Mesh draw what they find again.** Their skeletons and points had gone missing
-  from the nodes' own previews, though the values they send were right.
+- **Twelve tutorials for beginners**, step by step with pictures, at
+  [latch.design/docs/tutorials](https://latch.design/docs/tutorials/): a glitch mirror, visuals that move to music,
+  painting in the air, a synth, a beat, 3D in four parts, and CLASP between two screens, video included. Each one's
+  finished flow is in the examples, under **Tutorials**.
+- **The docs are at the top of Help**, and start with learning, then guides, explanations and reference. They're
+  light unless you choose dark, and a picture opens large when you click it.
+- **A link can open an example**: `latch.design/?example=` and its id.
 - **CLASP Video Send works again at Medium and High quality.** Chrome had begun to refuse the way it asked for
   those sizes, and the node kept starting over without saying so. When a browser can't encode the video, the node
   now says that, and waits before it tries again.
@@ -16,6 +20,8 @@
   from the second Play on, or in another Room, nobody in the room could find its video. It makes a new one each time
   now, and one you type names it in the room. The old address of a stopped sender is taken off the relay, and a
   receiver with no picture moves to a sender that announces itself.
+- **Hand Tracking, Gestures and Face Mesh draw what they find again.** Their skeletons and points had gone missing
+  from the nodes' own previews, though the values they send were right.
 
 ## 1.21.1: Export App in the browser
 

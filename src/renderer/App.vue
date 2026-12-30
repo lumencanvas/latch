@@ -34,6 +34,7 @@ import ControlBindMenu from './components/controls/ControlBindMenu.vue'
 import PhoneAsks from './components/controlPanel/PhoneAsks.vue'
 import { provideExecutionControls } from './composables/useExecutionControls'
 import { usePersistence } from './composables/usePersistence'
+import { openLinkedExample } from '@/composables/exampleLink'
 import { useSaveAll } from './composables/useSaveAll'
 import { onAppChunkFailure } from './services/appUpdate'
 import { watchDesktopUpdates, type UpdateWatch } from './services/desktopUpdates'
@@ -188,6 +189,7 @@ onMounted(async () => {
   } finally {
     isInitialized.value = true
   }
+  await openLinkedExample(router)
 
   // Desktop kiosk mode: play the kiosk flow with its output alone (main runs the window and the
   // watchdog). After the library has loaded, so the flow can be found by id or name.
