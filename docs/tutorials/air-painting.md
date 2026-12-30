@@ -5,7 +5,7 @@ in the picture, and we put paint where your finger is.
 
 You need a webcam, and to have done [Your first picture](first-picture.md) and [Make it move](make-it-move.md).
 
-![Someone pointing, with a rainbow figure of eight trailing from their fingertip](../images/tutorials/air-painting.webp)
+![A pointing hand with a rainbow trail curling from its fingertip](../images/tutorials/air-painting.webp)
 
 [Open the finished flow](https://latch.design/?example=tutorial-air-painting).
 

@@ -25,7 +25,7 @@ fun. Met a word you don't know? They're all in [Words you'll meet](../guide/word
   [A glitch mirror](glitch-mirror.md): your webcam, with boxes that snap onto whatever moves.
 - [![A green and blue kaleidoscope](../images/tutorials/music-visuals.webp)](music-visuals.md)
   [Visuals that move to music](music-visuals.md): a song, and a pattern that jumps with its bass.
-- [![Someone pointing, with a rainbow trail behind their fingertip](../images/tutorials/air-painting.webp)](air-painting.md)
+- [![A pointing hand with a rainbow trail from its fingertip](../images/tutorials/air-painting.webp)](air-painting.md)
   [Paint in the air](air-painting.md): your fingertip leaves a glowing trail.
 
 </div>
