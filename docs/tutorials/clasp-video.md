@@ -1,12 +1,12 @@
 # Your camera on another screen
 
-In this tutorial we'll send live video from one computer to another, and put it on an old television. It's how you
+We'll send live video from one computer to another, and put it on an old television. It's how you
 get a dancer in one room onto the wall of another.
 
 You need a webcam, two computers (or two browser windows side by side), and to have done [A remote for another
 screen](clasp-two-screens.md).
 
-![A blocky figure on a curved, lined television screen](../images/tutorials/clasp-video.webp)
+![Someone waving, on a curved, lined television screen](../images/tutorials/clasp-video.webp)
 
 The finished flows: [the camera](https://latch.design/?example=tutorial-clasp-camera-send) and [the
 screen](https://latch.design/?example=tutorial-clasp-camera-receive).
@@ -49,6 +49,8 @@ On the other computer:
 5. Set **Room** to the same name.
 6. Press **Play**.
 
+![CLASP Connection, CLASP Video Receive and Main Output, showing someone waving](../images/tutorials/clasp-video-2.webp)
+
 Give it a few seconds. You should see the other camera.
 
 Wave at it, and count how long it takes to arrive. The video goes to the relay and back, so there's always a small
@@ -61,7 +63,7 @@ What arrives is a picture like any other, so any effect works on it.
 1. Click the wire into Main Output and press Delete.
 2. Drop a **CRT FX** there, and wire it in between.
 
-![CLASP Connection, CLASP Video Receive, CRT FX and Main Output](../images/tutorials/clasp-video-2.webp)
+![CLASP Connection, CLASP Video Receive, CRT FX and Main Output](../images/tutorials/clasp-video-3.webp)
 
 Now it's coming from 1985. Press full screen.
 

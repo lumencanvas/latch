@@ -1,6 +1,6 @@
 # 3D, part 2: metal and light
 
-In this tutorial we'll turn the pink plastic ring into polished chrome. Along the way you'll see that most of how
+We'll turn the pink plastic ring into polished chrome. Along the way you'll see that most of how
 a thing looks is really what's around it.
 
 Carry on from [part 1](3d-1-shape.md), or [open where it ended](https://latch.design/?example=tutorial-3d-1).
@@ -17,7 +17,11 @@ A *material* is what a surface is made of.
 2. Wire its **Material** to the ring's **Material**.
 3. Set its **Color** to white, **Metalness** to 1 and **Roughness** to 0.2.
 
-You should see the ring go almost black, with one hard glint on it.
+*Metalness* is metal or not. *Roughness* is how blurry its reflections are.
+
+![The ring, almost black, with two hard glints](../images/tutorials/3d-2-1.webp)
+
+You should see the ring go almost black, with a hard glint or two on it.
 
 It isn't broken. Metal has hardly any colour of its own: what you see in it is the room. This ring is alone in
 the dark, so there's nothing to see.
@@ -30,7 +34,7 @@ the dark, so there's nothing to see.
 
 Now it's chrome:
 
-![The flow with a Material 3D and an Environment, and a silver ring in the output](../images/tutorials/3d-2-1.webp)
+![The flow with a Material 3D and an Environment, and a silver ring in the output](../images/tutorials/3d-2-2.webp)
 
 The Environment is a photo studio wrapped round the scene. You can't see it, because we turned its picture off. You
 can only see it *in the ring*.
@@ -43,18 +47,22 @@ can only see it *in the ring*.
 4. Set **Position X** to -1.5, **Position Y** to 1.5 and **Position Z** to 1.5. That's to the left, above, and in
    front.
 
+![A Point Light wired into the Scene, and a pink tint on the chrome](../images/tutorials/3d-2-3.webp)
+
 Watch the ring turn. A pink glint slides over it.
 
 Drag **Position X** from side to side and follow the glint.
 
 ## 4. Change what it's made of
 
-Try each of these on the Material, and watch the reflections:
+Make its **Color** pink, then try each of these on the Material:
+
+![Four pink rings: a mirror, brushed metal, wet plastic and chalk](../images/tutorials/3d-2-4.webp)
 
 | Metalness | Roughness | Looks like |
 |---|---|---|
 | 1 | 0 | a mirror |
-| 1 | 0.5 | brushed steel |
+| 1 | 0.5 | brushed metal |
 | 0 | 0.1 | wet plastic |
 | 0 | 1 | chalk |
 

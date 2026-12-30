@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { globSync, readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { basename, resolve } from 'node:path'
 import { flowSnippets } from '@/data/flow-snippets'
 import { allNodes } from '@/registry'
 
@@ -10,6 +10,8 @@ const pages = globSync('docs/tutorials/*.md', { cwd: ROOT }).filter((f) => !f.en
 const read = (file: string) => readFileSync(resolve(ROOT, file), 'utf8')
 const linked = (text: string) => [...text.matchAll(/latch\.design\/\?example=([\w-]+)/g)].map(([, id]) => id)
 const flow = new Map(flowSnippets.map((s) => [s.id, s]))
+/** A lesson that carries on from another, whose nodes are down already. */
+const CARRIES_ON: Record<string, string> = { 'make-it-move': 'first-picture', synth: 'first-sound', '3d-2-light': '3d-1-shape' }
 const nameOf = new Map(allNodes.map((d) => [d.id, d.name]))
 
 describe('tutorials', () => {
@@ -19,8 +21,8 @@ describe('tutorials', () => {
     expect(ids.length).toBeGreaterThan(0)
     expect(ids.filter((id) => !flow.has(id))).toEqual([])
     const nodes = new Set(ids.flatMap((id) => flow.get(id)!.nodes.map((n) => nameOf.get(n.type) ?? n.type)))
-    // Part 2 of the 3D ones carries on from part 1, whose nodes are down already.
-    const said = page.includes('3d-2') ? text + read('docs/tutorials/3d-1-shape.md') : text
+    const before = CARRIES_ON[basename(page, '.md')]
+    const said = before ? text + read(`docs/tutorials/${before}.md`) : text
     expect([...nodes].filter((name) => !said.replaceAll('\n   ', ' ').includes(`**${name}**`))).toEqual([])
   })
 

@@ -1,12 +1,12 @@
 # A remote for another screen
 
-In this tutorial we'll move a slider on one screen and turn a picture on another. The two can be on opposite
+We'll move a slider on one screen and turn a picture on another. The two can be on opposite
 sides of a room, or of the world.
 
-You need to have done [Your first picture](first-picture.md), and two screens: two computers, or two browser
+You need to have done [Your first picture](first-picture.md) and [Make it move](make-it-move.md), and two screens: two computers, or two browser
 windows side by side on one.
 
-![The screen's flow: a value arrives from CLASP and turns a yellow and green star](../images/tutorials/clasp-2.webp)
+![The screen's flow: a value arrives from CLASP and turns a snowflake](../images/tutorials/clasp-3.webp)
 
 The finished flows: [the remote](https://latch.design/?example=tutorial-clasp-send) and [the
 screen](https://latch.design/?example=tutorial-clasp-receive).
@@ -61,6 +61,8 @@ On the second screen, open [latch.design](https://latch.design) too:
 
 Now go back to the first screen and move the slider.
 
+![CLASP Connection, CLASP Subscribe and a Monitor showing 0.7](../images/tutorials/clasp-2.webp)
+
 You should see the number change on the second. That's it: they're talking.
 
 > Nothing arriving? The two addresses must match exactly. And a flow pauses when its window is hidden, so keep both
@@ -70,11 +72,13 @@ You should see the number change on the second. That's it: they're talking.
 
 Still on the second screen:
 
-1. Put down a **Shader** with the Preset **plasma**, a **Kaleidoscope FX** and a **Main Output**, and wire them in a
+1. Put down a **Shader** with the Preset **waves**, a **Kaleidoscope FX** and a **Main Output**, and wire them in a
    row.
 2. Drop a **Map Range** before the Kaleidoscope. Wire CLASP Subscribe's **Value** to its **Value**, and its
    **Result** to **Rotation**.
 3. Set **In Min** to 0, **In Max** to 1, **Out Min** to 0 and **Out Max** to 6.28.
+
+![The finished screen: the number goes through a Map Range and turns the Kaleidoscope FX](../images/tutorials/clasp-3.webp)
 
 Press full screen on Main Output, take the first computer to the other side of the room, and move the slider.
 
