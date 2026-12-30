@@ -55,49 +55,105 @@ export default defineConfig({
   cacheDir: resolve(DOCS, '../node_modules/.cache/vitepress'),
   srcExclude: NOT_PAGES,
   // GitHub shows a folder's README; the site, its index.
-  rewrites: { 'README.md': 'index.md', 'nodes/README.md': 'nodes/index.md' },
+  rewrites: { 'README.md': 'index.md', 'nodes/README.md': 'nodes/index.md', 'tutorials/README.md': 'tutorials/index.md' },
   cleanUrls: true,
   // A category's outline is its nodes, not every node's Inputs and Outputs.
   transformPageData: (page) => {
     if (categories.some((c) => `${c.link}.md` === `/${page.relativePath}`)) page.frontmatter.outline = 2
   },
   buildEnd: ({ outDir }) => copyFileSync(resolve(DOCS, 'design-system.html'), resolve(outDir, 'design-system.html')),
-  head: [['link', { rel: 'icon', href: '/icon.svg', type: 'image/svg+xml' }]],
+  // Light until a reader picks dark. VitePress' types only know 'dark' here; its code takes either.
+  appearance: { initialValue: 'light' as 'dark' },
+  head: [
+    ['link', { rel: 'icon', href: '/icon.svg', type: 'image/svg+xml' }],
+    // Before 1.22 the site followed the system, and wrote that down as if the reader had chosen it.
+    ['script', {}, `if (localStorage['vitepress-theme-appearance'] === 'auto' && !localStorage['latch-docs-light']) delete localStorage['vitepress-theme-appearance']
+localStorage['latch-docs-light'] = '1'`],
+  ],
   // GitHub's anchors, which the links between these files use.
   markdown: { config: markdown, anchor: { slugify: slugOf } },
   themeConfig: {
     logo: { dark: logo(), light: logo('#1f1f1f'), alt: '' },
     nav: [
-      { text: 'Guide', link: '/guide/getting-started' },
-      { text: 'Nodes', link: '/nodes/' },
-      { text: 'Build on it', link: '/nodes/contributing' },
+      { text: 'Learn', link: '/tutorials/', activeMatch: '^/tutorials/|getting-started' },
+      { text: 'Guides', link: '/guide/control-panel' },
+      { text: 'Nodes', link: '/nodes/', activeMatch: '^/nodes/(?!contributing)' },
       { text: 'Open LATCH', link: 'https://latch.design', target: '_self' },
     ],
+    // By what a reader came for (diataxis.fr): lessons, how to do one thing, why it's so, and what exactly.
     sidebar: [
       {
-        text: 'Using LATCH',
+        text: 'Learn',
         items: [
           { text: 'Getting started', link: '/guide/getting-started' },
-          { text: 'The editor', link: '/guide/editor' },
-          { text: 'The Control Panel', link: '/guide/control-panel' },
-          { text: 'Sharing and showing', link: '/guide/sharing' },
-          { text: 'Kiosk mode', link: '/KIOSK' },
-          { text: 'Export App', link: '/EXPORT_APP' },
-          { text: 'AI agents (WebMCP)', link: '/AGENT_ACCESS' },
+          { text: 'All tutorials', link: '/tutorials/' },
+          { text: 'Your first picture', link: '/tutorials/first-picture' },
+          {
+            text: 'Pictures',
+            collapsed: false,
+            items: [
+              { text: 'A glitch mirror', link: '/tutorials/glitch-mirror' },
+              { text: 'Visuals that move to music', link: '/tutorials/music-visuals' },
+              { text: 'Paint in the air', link: '/tutorials/air-painting' },
+            ],
+          },
+          {
+            text: 'Sound',
+            collapsed: false,
+            items: [
+              { text: 'A synth with a wobble', link: '/tutorials/synth' },
+              { text: 'A beat that plays itself', link: '/tutorials/beat' },
+            ],
+          },
+          {
+            text: '3D',
+            collapsed: false,
+            items: [
+              { text: '1. A ring in space', link: '/tutorials/3d-1-shape' },
+              { text: '2. Metal and light', link: '/tutorials/3d-2-light' },
+              { text: '3. Three hundred at once', link: '/tutorials/3d-3-crowd' },
+              { text: '4. A city that dances', link: '/tutorials/3d-4-music' },
+            ],
+          },
+          {
+            text: 'Between screens',
+            collapsed: false,
+            items: [
+              { text: 'A remote for another screen', link: '/tutorials/clasp-two-screens' },
+              { text: 'Your camera on another screen', link: '/tutorials/clasp-video' },
+            ],
+          },
         ],
       },
       {
-        text: 'Node reference',
-        collapsed: true,
-        items: [{ text: 'All nodes', link: '/nodes/' }, ...categories, { text: 'Port types', link: '/nodes/node-types' }],
+        text: 'How-to guides',
+        items: [
+          { text: 'When something doesn\u2019t work', link: '/guide/troubleshooting' },
+          { text: 'Play with the Control Panel', link: '/guide/control-panel' },
+          { text: 'Share and show a flow', link: '/guide/sharing' },
+          { text: 'Make a flow an app', link: '/EXPORT_APP' },
+          { text: 'Run an installation', link: '/KIOSK' },
+          { text: 'Let an AI agent help', link: '/AGENT_ACCESS' },
+          { text: 'Make your own nodes', link: '/guide/custom-nodes' },
+          { text: 'Add a node to LATCH', link: '/nodes/contributing' },
+        ],
       },
       {
-        text: 'Building on LATCH',
+        text: 'Understand',
         items: [
-          { text: 'Your own nodes', link: '/guide/custom-nodes' },
+          { text: 'How a flow works', link: '/guide/how-a-flow-works' },
+          { text: 'How 3D works', link: '/guide/how-3d-works' },
+          { text: 'About CLASP', link: '/guide/about-clasp' },
           { text: 'How it runs', link: '/guide/how-it-runs' },
-          { text: 'Write a node', link: '/nodes/contributing' },
           { text: 'Architecture', link: '/architecture/ARCHITECTURE' },
+        ],
+      },
+      {
+        text: 'Reference',
+        items: [
+          { text: 'The editor', link: '/guide/editor' },
+          { text: 'Nodes', collapsed: true, items: [{ text: 'All nodes', link: '/nodes/' }, ...categories] },
+          { text: 'Port types', link: '/nodes/node-types' },
           { text: 'Node specification', link: '/architecture/NODE_SPEC' },
           { text: 'For language models', link: 'https://latch.design/llms.txt' },
         ],

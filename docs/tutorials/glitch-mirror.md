@@ -1,0 +1,87 @@
+# A glitch mirror
+
+In this tutorial we'll turn your webcam into one of those glitch edits: boxes that snap onto whatever moves,
+with colours that tear apart when you do.
+
+You need a webcam, and to have done [Your first picture](first-picture.md).
+
+![A blocky figure waving, in dithered colour, with small labelled boxes and lines around it](../images/tutorials/glitch-mirror.webp)
+
+[Open the finished flow](https://latch.design/?example=tutorial-glitch-mirror).
+
+## 1. See yourself
+
+1. Press **+** for an empty flow.
+2. Put down a **Webcam**, a **Blob Tracker** and a **Main Output**, left to right.
+3. Wire the Webcam's **Texture** to the Blob Tracker's **Source**. It's the pink dot, at the top.
+4. Wire the Blob Tracker's **Texture** to Main Output.
+5. Press **Play**. Your browser asks for the camera: allow it.
+
+Wave. You should see small white boxes land on your hand, each with a number, and thin lines between them:
+
+![Webcam, Blob Tracker and Main Output, with boxes over a moving figure](../images/tutorials/glitch-mirror-1.webp)
+
+Now sit still. The boxes go. The Blob Tracker looks for what changed since the last picture, so it only sees
+you when you move.
+
+The picture stays on your computer. Nothing in this flow sends it anywhere.
+
+> No picture? If you said no to the camera, click the icon at the left of the address bar, allow it there,
+> and press Stop and Play.
+
+## 2. Split the colours
+
+1. Click the wire into Main Output and press Delete.
+2. Drop an **RGB Shift FX** there. Wire the Blob Tracker's **Texture** to its **Source**, and its **Texture** to
+   Main Output.
+3. Drag its **Amount** up.
+
+The red and the blue slide apart, like a broken screen. Put Amount back near 0.
+
+## 3. Let your movement do it
+
+The Blob Tracker also gives a number, **Activity**: how much of the picture is moving. We'll use it to pull the
+colours apart.
+
+1. Drop a **Remap** below, between the Blob Tracker and the RGB Shift.
+2. Wire the Blob Tracker's **Activity (0–1)** to the Remap's **Value**. Click the Blob Tracker if you can't tell
+   which dot it is.
+3. Wire the Remap's **Result** to the RGB Shift's **Amount**.
+4. Click the Remap, and set **In Min** to 0, **In Max** to 0.05, **Out Min** to 0 and **Out Max** to 0.05.
+
+Sit still, then move. The colours snap together, then tear.
+
+Activity goes up to 1, but only if the whole picture changes at once. Waving an arm is a few hundredths. So we
+told the Remap that 0.05 is already a lot. (A Remap is a Map Range that also stops at its ends.)
+
+## 4. Make it look old
+
+1. Click the wire into Main Output and press Delete.
+2. Drop a **Dither FX** there, and wire it in between.
+3. Set **Levels** to 4 and **Pixel Scale** to 2.
+
+You should see the picture in a handful of colours made of dots, like an old game:
+
+![The finished flow: Webcam, Blob Tracker, RGB Shift FX, Dither FX and Main Output, with a Remap below](../images/tutorials/glitch-mirror-2.webp)
+
+## 5. Keep it
+
+Press the **○** at the bottom of Main Output. It's recording. Do your thing, then press it again, and the video
+is saved to your computer.
+
+## What you've made
+
+A flow that reacts to you. The new idea is that a picture can be *measured*: something looks at it and gives a
+number, and that number can drive anything.
+
+Try these:
+
+- **Box Style** on the Blob Tracker: *Invert inside* is the harshest.
+- **Lines**: *Everything to everything* makes a web.
+- Turn off **Show Video** on the Blob Tracker, for boxes on black.
+- Swap the Dither for a **CRT FX** (an old television) or a **Pixel Sort FX**.
+
+## Next
+
+- [Paint in the air](air-painting.md) finds your hand instead of any movement.
+- [Visuals that move to music](music-visuals.md) measures a song.

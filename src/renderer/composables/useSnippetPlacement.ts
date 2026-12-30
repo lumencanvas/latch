@@ -169,7 +169,10 @@ export function useSnippetPlacement(
       if (!id) return
       uiStore.openingSnippetId = null
       const snippet = flowSnippets.find((s) => s.id === id)
-      if (!snippet) return
+      if (!snippet) {
+        uiStore.notify("That example isn't in this version of LATCH.", 'warning')
+        return
+      }
       flowsStore.createFlow(snippet.name)
       const nodes = snippetToInsertableNodes(snippet, (type) => nodesStore.getDefinition(type))
       const inserted = flowsStore.insertSubgraph(nodes, snippet.edges, { x: 0, y: 0 })

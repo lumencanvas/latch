@@ -87,7 +87,7 @@ const groups = computed(() => [
       <BookOpen :size="28" />
       <span class="docs-text">
         <span class="docs-title">Read the docs</span>
-        <span>Guides, and what every node does, at latch.design/docs</span>
+        <span>Tutorials for beginners, guides, and what every node does</span>
       </span>
       <ExternalLink :size="18" />
     </a>

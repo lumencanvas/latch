@@ -41,3 +41,46 @@
 .vp-doc table {
   font-size: 0.9em;
 }
+
+.vp-doc :not(a) > img {
+  cursor: zoom-in;
+}
+
+.enlarged {
+  max-width: 96vw;
+  max-height: 96vh;
+  margin: auto;
+  padding: 0;
+  border: 2px solid var(--vp-c-text-1);
+  background: none;
+  cursor: zoom-out;
+}
+
+.enlarged img {
+  display: block;
+  max-width: 100%;
+  max-height: calc(96vh - 4px);
+}
+
+.enlarged::backdrop {
+  background: rgba(0, 0, 0, 0.75);
+}
+
+/* The tutorials, each with the picture it ends on. */
+.vp-doc .cards ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+  gap: 28px;
+  padding: 0;
+  list-style: none;
+}
+
+.vp-doc .cards li {
+  margin: 0;
+}
+
+.vp-doc .cards img {
+  display: block;
+  width: 100%;
+  margin-bottom: 14px;
+}

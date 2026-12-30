@@ -269,6 +269,7 @@ npx vue-tsc --noEmit
 ## Documentation
 
 - [latch.design/docs](https://latch.design/docs/): all of this as a site, with search
+- **New to this?** [The tutorials](docs/tutorials/README.md) start from an empty canvas, with pictures
 - [Getting started](docs/guide/getting-started.md), [the editor](docs/guide/editor.md), [the Control Panel](docs/guide/control-panel.md), [sharing and showing](docs/guide/sharing.md), [your own nodes](docs/guide/custom-nodes.md) and [how it runs](docs/guide/how-it-runs.md)
 - [Node reference](docs/nodes/README.md): every built-in node, its ports, controls and tips (generated from the code)
 - [Author a node](docs/nodes/contributing.md): the practical guide to writing your own

@@ -1,27 +1,12 @@
 import type { FlowSnippet } from './flow-snippets'
+import { node, wires } from './snippetParts'
 
 /**
  * The second shelf of example flows: computer vision (YOLO, OpenCV, captioning), shader chains,
  * a Frutiger Aero piece and "Inventory of a Room", the flow that uses most of what LATCH has.
  * Same contract as flow-snippets.ts: every port, type and control value is pinned by
- * tests/unit/data/starter-flows.test.ts. Built with two tiny helpers so long flows stay readable.
+ * tests/unit/data/starter-flows.test.ts.
  */
-
-type SnippetNode = FlowSnippet['nodes'][number]
-type SnippetEdge = FlowSnippet['edges'][number]
-
-const node = (id: string, type: string, x: number, y: number, data: Record<string, unknown> = {}): SnippetNode =>
-  ({ id, type, position: { x, y }, data })
-
-/** Wires as `'from.port > to.port'` strings, numbered in order. */
-function wires(...specs: string[]): SnippetEdge[] {
-  return specs.map((spec, i) => {
-    const [from, to] = spec.split('>').map((s) => s.trim())
-    const [source, sourceHandle] = from.split('.')
-    const [target, targetHandle] = to.split('.')
-    return { id: `se-${i + 1}`, source, sourceHandle, target, targetHandle }
-  })
-}
 
 /** Ports a custom-GLSL Shader node exposes for its `uniform float u_*` declarations. */
 const floatPorts = (...names: Array<[string, string]>) => names.map(([id, label]) => ({ id, type: 'number', label }))
