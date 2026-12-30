@@ -1679,7 +1679,18 @@ impl Net for LiveNet {
 
     fn video_time(&mut self, video: &latch_value::Value) -> Option<f64> {
         let n = latch_core::net::video_number(video)?;
-        self.videos.as_mut().map(|v| v.state(n)).filter(|s| s.ready >= 1).map(|s| s.time)
+        if let Some(s) = self.videos.as_mut().map(|v| v.state(n)).filter(|s| s.ready >= 1) {
+            return Some(s.time);
+        }
+        #[cfg(feature = "camera")]
+        if let Some(t) = self.cameras.time(n) {
+            return Some(t);
+        }
+        #[cfg(feature = "screen")]
+        if let Some(t) = self.screens.time(n) {
+            return Some(t);
+        }
+        None
     }
 
     fn video_open(&mut self, url: &str, props: &latch_core::net::VideoProps) -> Option<u32> {

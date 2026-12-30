@@ -123,11 +123,13 @@ jobs:
 
       # The audio graph's host (latch-net's `audio`: web-audio-api through cpal, on ALSA here),
       # off in the workspace's build. Its tests need no sound card.
-      - name: Audio host
+      # The cameras' too (`camera`), whose tests bring cameras of their own.
+      - name: Audio and camera hosts
         working-directory: native
         run: |
-          cargo clippy --locked -p latch-net -p latch-cli --features latch-net/audio,latch-cli/audio --all-targets -- -D warnings
-          cargo test --locked -p latch-net --features audio --lib live_audio
+          cargo clippy --locked -p latch-net -p latch-cli --features latch-net/audio,latch-net/camera,latch-cli/audio,latch-cli/camera --all-targets -- -D warnings
+          cargo test --locked -p latch-net --features audio,camera --lib live_audio
+          cargo test --locked -p latch-net --features audio,camera --lib live_camera
 
       # three.c, QuickJS and the webgpu.h they draw on (latch-three's gpu feature), built and
       # linked on Linux (libthree.a calls back into Rust, which GNU ld resolves in order). The

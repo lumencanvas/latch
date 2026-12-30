@@ -75,6 +75,10 @@ impl Screens {
         self.streams.size(n)
     }
 
+    pub fn time(&self, n: u32) -> Option<f64> {
+        self.streams.time(n)
+    }
+
     pub fn frame(&self, n: u32) -> Option<latch_core::host::Frame> {
         self.streams.frame(n)
     }
