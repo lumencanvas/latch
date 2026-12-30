@@ -6,7 +6,7 @@ and what's open. The dated audits are beside this file; the ones from before Dec
 
 ---
 
-## Where it stands (keep this current; last written 2026-12-29)
+## Where it stands (keep this current; last written 2026-12-30)
 
 **It's live.** PR #33 merged `rust-rework` into `main` on 2026-12-28 (`7fbf9157`, a merge commit, so the hashes in this log
 still lead somewhere), at his word: "get this live if its ready, ill test thermal printer and phone control via live".
@@ -19,11 +19,16 @@ done with.
 **Next, in order:**
 1. **His tests on the live site**: the thermal printer on the core, the phone remote on a real phone, Map mode with a
    MIDI controller. Fix what they show first.
-2. **The desktop app is at 1.22.0**, published 2026-12-29 (tag `v1.22.0` on `7852a167`). Tried on its Apple silicon file:
+2. **1.22.1 is 1.22.0 with cameras' clocks** (#85) and the three newest tutorial flows (#83). He exported Merry Main Street
+   and it didn't react to him: the native host's `video_time` answered only for video files, so Pose with Max People above
+   1 looked at a camera once. Tests with `--camera <file>` can't show this kind of fault, as a file has a clock. A game's or
+   another program's picture (Emulator, Syphon, Spout) still gives a native host's services no frame to look at.
+
+   **1.22.0** was published 2026-12-29 (tag `v1.22.0` on `7852a167`). Tried on its Apple silicon file:
    signed and notarized; its 124 examples play (offline, with a pretend camera; the errors are the missing models, devices
    and network); an app its player exported is notarized and plays at 60 fps. From latch.design in Chrome, a Mac export is
    one signed app too, and plays. Macs on 1.21.1 are offered it. On a busy Mac it ran the heaviest examples as fast as
-   1.21.1 did, side by side. The three newest tutorial flows (#83) are on the web only until the next release.
+   1.21.1 did, side by side.
    - *Mac exports are one signed file* (#79). The flow goes in the notarized player's `Contents/PkgInfo`, and Apple's seal
      holds. The trial (`v1.22.0-rc.1`, since deleted) passed `codesign --verify --deep --strict` and `spctl`, played at 51
      fps, and 38 sample flows ran in it. Apple doesn't document this, so the old way stays as the fallback. All Mac shows
