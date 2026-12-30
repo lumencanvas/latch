@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Pose follows several people in exported apps and native play.** With Max People above 1, the Pose node looked at a
+  camera or a shared screen once and never again, so a flow like Merry Main Street didn't react to anyone. The
+  browser was never affected.
 - **The tutorials go in smaller steps**, with a picture at nearly every one. Two are new: *Make it move*, which says what
   an LFO is and puts one to work, and *Your first sound*. Their finished flows are in the examples.
 - **[Words you'll meet](https://latch.design/docs/guide/words)** explains LATCH's words in plain English.

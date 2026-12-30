@@ -136,6 +136,11 @@ impl Cameras {
         self.streams.size(n)
     }
 
+    /// When camera `n`'s newest picture came (`currentTime`), while it's open.
+    pub fn time(&self, n: u32) -> Option<f64> {
+        self.streams.time(n)
+    }
+
     /// Camera `n`'s newest picture, for a service to look at.
     pub fn frame(&self, n: u32) -> Option<latch_core::host::Frame> {
         self.streams.frame(n)
@@ -310,5 +315,40 @@ mod tests {
         assert_eq!((cameras.size(1), cameras.size(2)), (None, Some((8, 4))));
         cameras.close(2);
         assert_eq!(open(&mut cameras, 3, "Desk"), Ok((3, 8)), "off once nothing showed it");
+    }
+
+    /// A camera that films when it's told to, by the `Filmed` it was given.
+    #[derive(Default)]
+    struct Told(Arc<Mutex<Option<Filmed>>>);
+
+    impl CameraHost for Told {
+        fn cameras(&self) -> Vec<CameraDevice> {
+            vec![CameraDevice { id: "0".into(), name: "Desk".into() }]
+        }
+        fn open(&self, _: &CameraDevice, _: (u32, u32), mut filmed: Filmed) -> Result<Box<dyn Send>, Refusal> {
+            filmed(2, 2, vec![0; 16]);
+            *self.0.lock().unwrap() = Some(filmed);
+            Ok(Box::new(()))
+        }
+    }
+
+    /// Pose, looking for several people, waits for the video's clock to move before it looks again.
+    #[test]
+    fn a_cameras_clock_moves_with_each_picture_and_only_then() {
+        use latch_core::net::Net;
+        let camera = Arc::new(Told::default());
+        let mut net = crate::live::LiveNet::new(Vec::new()).with_cameras(camera.clone());
+        let ticket = net.camera_open(&ask("", false));
+        let video = loop {
+            match net.camera_opened(ticket) {
+                Some(opened) => break opened.expect("a camera").video(),
+                None => std::thread::sleep(Duration::from_millis(1)),
+            }
+        };
+        let first = net.video_time(&video).expect("a camera has a clock");
+        std::thread::sleep(Duration::from_millis(5));
+        assert_eq!(net.video_time(&video), Some(first), "no new picture");
+        (camera.0.lock().unwrap().as_mut().unwrap())(2, 2, vec![9; 16]);
+        assert!(net.video_time(&video).expect("a clock") > first, "a new picture");
     }
 }

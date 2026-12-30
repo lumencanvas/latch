@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// The newest frame a capture gave: its number (counting from 1), size and pixels (RGBA rows,
 /// top first).
@@ -15,6 +15,9 @@ pub(crate) struct Latest {
     pub width: u32,
     pub height: u32,
     pub rgba: Vec<u8>,
+    /// When the first frame came, and how long after it this one did.
+    began: Option<Instant>,
+    at: Duration,
 }
 
 pub(crate) type Shared = Arc<(Mutex<Latest>, Condvar)>;
@@ -24,6 +27,7 @@ pub(crate) fn put(latest: &Shared, width: u32, height: u32, rgba: Vec<u8>) {
     let (lock, ready) = &**latest;
     let mut l = lock.lock().unwrap_or_else(|e| e.into_inner());
     l.seq += 1;
+    l.at = l.began.get_or_insert_with(Instant::now).elapsed();
     l.width = width;
     l.height = height;
     l.rgba = rgba;
@@ -65,6 +69,13 @@ impl Streams {
     pub fn size(&self, n: u32) -> Option<(u32, u32)> {
         let l = self.open.get(&n)?.latest.0.lock().unwrap_or_else(|e| e.into_inner());
         Some((l.width, l.height))
+    }
+
+    /// When stream `n`'s newest frame came, in seconds from its first (`currentTime`): the same until
+    /// the next one, which is how a node tells a new frame from one it has looked at.
+    pub fn time(&self, n: u32) -> Option<f64> {
+        let l = self.open.get(&n)?.latest.0.lock().unwrap_or_else(|e| e.into_inner());
+        Some(l.at.as_secs_f64())
     }
 
     /// Stream `n`'s newest frame, for a service to look at.
