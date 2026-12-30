@@ -220,6 +220,33 @@ pub trait MemoryHost: Send {
 /// What a host without MediaPipe answers.
 pub const NO_MEDIAPIPE: &str = "MediaPipe isn't in this build";
 
+/// What a vision task is asked to look at.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Sight {
+    /// The `<video>`'s number, and its clock: a new picture has a new time.
+    pub video: u32,
+    pub time: Option<f64>,
+    /// The frame's time.
+    pub at_ms: f64,
+    /// How many people a pose landmarker looks for.
+    pub people: u32,
+}
+
+/// What a vision task saw.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Saw {
+    /// Up to [`Sight::people`] bodies.
+    Pose(PoseResult),
+    /// One face, its blendshapes and its matrix.
+    Face(FaceResult),
+    /// Two hands.
+    Hands(HandResult),
+    /// Two hands and their canned gestures.
+    Gestures(GestureResult),
+    /// At most 10 things, each at least 0.5 sure.
+    Objects(Vec<MpDetection>),
+}
+
 /// The MediaPipe service (services/ai/MediaPipeService.ts) on a picture rather than a `<video>`:
 /// each task loads on first use, once a session; times are the video's, in milliseconds, and the
 /// service keeps them rising (`checkTimestampReset`). The defaults are a host without MediaPipe.
@@ -238,33 +265,22 @@ pub trait MediaPipeHost: Send {
     }
     /// A frame starts: loads and answers that finished since land now.
     fn frame_start(&mut self) {}
-    /// `detectPose`: up to `max_people` bodies.
-    fn detect_pose(
-        &mut self,
-        _frame: &Frame,
-        _timestamp_ms: f64,
-        _max_people: u32,
-    ) -> Result<Option<PoseResult>, String> {
-        Err(NO_MEDIAPIPE.into())
+    /// Vision task `kind`'s load, begun if it isn't loaded: as `Net::mp_ready`.
+    fn ready(&mut self, _kind: &str, _max_people: u32) -> Result<bool, String> {
+        Ok(true)
     }
-    /// `detectFace`: one face, its blendshapes and its matrix.
-    fn detect_face(&mut self, _frame: &Frame, _timestamp_ms: f64) -> Result<Option<FaceResult>, String> {
-        Err(NO_MEDIAPIPE.into())
+    /// Whether vision task `kind` looks beside the frame, at a pace of its own (as `Net::mp_paces_itself`).
+    fn paces_itself(&mut self, _kind: &str) -> bool {
+        false
     }
-    /// `detectHands`: two hands.
-    fn detect_hands(&mut self, _frame: &Frame, _timestamp_ms: f64) -> Result<Option<HandResult>, String> {
-        Err(NO_MEDIAPIPE.into())
+    /// Whether [`MediaPipeHost::look`] would have `kind` look at `sight`'s picture now: it's copied
+    /// only then.
+    fn wants(&mut self, _kind: &str, _sight: &Sight) -> bool {
+        true
     }
-    /// `recognizeGestures`: two hands and their canned gestures.
-    fn recognize_gestures(&mut self, _frame: &Frame, _timestamp_ms: f64) -> Result<Option<GestureResult>, String> {
-        Err(NO_MEDIAPIPE.into())
-    }
-    /// `detectObjects`: at most 10, each at least 0.5 sure.
-    fn detect_objects(&mut self, _frame: &Frame, _timestamp_ms: f64) -> Result<Option<Vec<MpDetection>>, String> {
-        Err(NO_MEDIAPIPE.into())
-    }
-    /// `segmentImage`: the selfie segmenter's category mask, white where a person is.
-    fn segment(&mut self, _frame: &Frame, _timestamp_ms: f64) -> Result<Option<Frame>, String> {
+    /// `detect…`: what `kind` sees in the picture, or what it saw last in that video where it looks beside
+    /// the frame. `None`: nothing yet.
+    fn look(&mut self, _kind: &str, _sight: &Sight, _picture: Option<&Frame>) -> Result<Option<Saw>, String> {
         Err(NO_MEDIAPIPE.into())
     }
 }

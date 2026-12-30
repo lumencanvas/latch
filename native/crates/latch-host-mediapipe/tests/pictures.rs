@@ -3,8 +3,8 @@
 //! browser's answers for the same pictures (docs/agents/plans/HOSTS_2026-12-23.md §4). Needs the
 //! runtime (native/fetch-runtime.sh) and the network for the models, so it's ignored by default.
 
-use latch_core::host::{Frame, MediaPipeHost};
-use latch_host_mediapipe::MediaPipe;
+use latch_core::host::{Frame, Saw};
+use latch_host_mediapipe::Tasks;
 use serde_json::json;
 use std::sync::Arc;
 
@@ -18,7 +18,7 @@ fn every_task_on_every_picture() {
     let dir = std::env::var("LATCH_MP_PICTURES").expect("LATCH_MP_PICTURES: a folder of pictures");
     let mut pictures: Vec<_> = std::fs::read_dir(&dir).unwrap().filter_map(Result::ok).map(|e| e.path()).collect();
     pictures.sort();
-    let mut mp = MediaPipe::new();
+    let mut mp = Tasks::default();
     let mut ts = 0.0;
     for path in pictures {
         let Ok(img) = image::open(&path) else { continue };
@@ -29,11 +29,16 @@ fn every_task_on_every_picture() {
         let mut found = json!({});
         for _ in 0..2 {
             ts += 1000.0;
-            let pose = mp.detect_pose(&frame, ts, 2).unwrap();
-            let face = mp.detect_face(&frame, ts).unwrap();
-            let hands = mp.detect_hands(&frame, ts).unwrap();
-            let gestures = mp.recognize_gestures(&frame, ts).unwrap();
-            let objects = mp.detect_objects(&frame, ts).unwrap();
+            let Saw::Pose(pose) = mp.look("pose", &frame, ts, 2).unwrap() else { panic!("pose") };
+            let pose = Some(pose);
+            let Saw::Face(face) = mp.look("face", &frame, ts, 1).unwrap() else { panic!("face") };
+            let face = Some(face);
+            let Saw::Hands(hands) = mp.look("hand", &frame, ts, 1).unwrap() else { panic!("hand") };
+            let hands = Some(hands);
+            let Saw::Gestures(gestures) = mp.look("gesture", &frame, ts, 1).unwrap() else { panic!("gesture") };
+            let gestures = Some(gestures);
+            let Saw::Objects(objects) = mp.look("object", &frame, ts, 1).unwrap() else { panic!("object") };
+            let objects = Some(objects);
             found = json!({
                 "picture": path.file_name().unwrap().to_string_lossy(),
                 "size": [w, h],

@@ -18,6 +18,7 @@ use std::sync::Arc;
 use latch_value::{Map, Value};
 
 use crate::canvas::CanvasId;
+use crate::host::{Saw, Sight};
 use crate::model_file::{ModelFile, ModelFormat};
 use crate::shared::Shared;
 
@@ -1674,14 +1675,14 @@ pub trait Net: Send {
     /// Whether vision task `kind` can look at a frame of `timestamp_ms` now, its load begun if it
     /// isn't loaded (a pose landmarker's, to look for `max_people`): `false` while it loads, an
     /// error if the load failed (told once; asked again, it loads again). A host that loads within
-    /// the look, as the native one does, is always ready.
-    fn mp_ready(&mut self, _kind: &str, _timestamp_ms: f64, _max_people: u32) -> Result<bool, String> {
-        Ok(true)
+    /// the look is always ready.
+    fn mp_ready(&mut self, kind: &str, _timestamp_ms: f64, max_people: u32) -> Result<bool, String> {
+        self.mediapipe_host().map_or(Ok(true), |h| h.ready(kind, max_people))
     }
     /// Whether vision task `kind` keeps its own pace: it looks beside the frame, so it can be asked
     /// every frame and answers with what it saw last.
-    fn mp_paces_itself(&mut self, _kind: &str) -> bool {
-        false
+    fn mp_paces_itself(&mut self, kind: &str) -> bool {
+        self.mediapipe_host().is_some_and(|h| h.paces_itself(kind))
     }
     /// `classifyAudio(samples, rate)`: the audio classifier asked (and loaded first, if it isn't).
     fn mp_classify_audio(&mut self, samples: &[f32], rate: f64) -> Ticket {
@@ -1712,27 +1713,42 @@ pub trait Net: Send {
         timestamp_ms: f64,
         max_people: u32,
     ) -> Result<Option<PoseResult>, String> {
-        mp_look(self, video, |h, f| h.detect_pose(f, timestamp_ms, max_people))
+        mp_look(self, video, "pose", timestamp_ms, max_people, |saw| match saw {
+            Saw::Pose(r) => Some(r),
+            _ => None,
+        })
     }
     /// `mediaPipeService.detectFace(video, timestampMs)`: the face landmarker's look (one face,
     /// with blendshapes and the head's matrix), as [`Net::mp_detect_pose`]'s.
     fn mp_detect_face(&mut self, video: &Value, timestamp_ms: f64) -> Result<Option<FaceResult>, String> {
-        mp_look(self, video, |h, f| h.detect_face(f, timestamp_ms))
+        mp_look(self, video, "face", timestamp_ms, 1, |saw| match saw {
+            Saw::Face(r) => Some(r),
+            _ => None,
+        })
     }
     /// `mediaPipeService.detectHands(video, timestampMs)`: the hand landmarker's look (two hands),
     /// as [`Net::mp_detect_pose`]'s.
     fn mp_detect_hands(&mut self, video: &Value, timestamp_ms: f64) -> Result<Option<HandResult>, String> {
-        mp_look(self, video, |h, f| h.detect_hands(f, timestamp_ms))
+        mp_look(self, video, "hand", timestamp_ms, 1, |saw| match saw {
+            Saw::Hands(r) => Some(r),
+            _ => None,
+        })
     }
     /// `mediaPipeService.recognizeGestures(video, timestampMs)`: the gesture recognizer's look (two
     /// hands, each with its canned gestures), as [`Net::mp_detect_pose`]'s.
     fn mp_recognize_gestures(&mut self, video: &Value, timestamp_ms: f64) -> Result<Option<GestureResult>, String> {
-        mp_look(self, video, |h, f| h.recognize_gestures(f, timestamp_ms))
+        mp_look(self, video, "gesture", timestamp_ms, 1, |saw| match saw {
+            Saw::Gestures(r) => Some(r),
+            _ => None,
+        })
     }
     /// `mediaPipeService.detectObjects(video, timestampMs)`: the object detector's look (at most
     /// 10, each at least 0.5 sure), as [`Net::mp_detect_pose`]'s.
     fn mp_detect_objects(&mut self, video: &Value, timestamp_ms: f64) -> Result<Option<Vec<MpDetection>>, String> {
-        mp_look(self, video, |h, f| h.detect_objects(f, timestamp_ms))
+        mp_look(self, video, "object", timestamp_ms, 1, |saw| match saw {
+            Saw::Objects(r) => Some(r),
+            _ => None,
+        })
     }
     /// `mediaPipeService.segmentImage(video, timestampMs)`: the selfie segmenter's category mask
     /// (an `ImageData` the video's size, white where a person is), as the host holds a picture
@@ -1792,19 +1808,29 @@ pub trait Net: Send {
     }
 }
 
-/// A MediaPipe look at a `<video>`'s newest frame: the host's service on its pixels; nothing to
-/// look at without a frame; the service's absence as its error.
+/// A MediaPipe look at a `<video>`'s newest picture, copied if the host's service will look at it now;
+/// nothing to look at without one; the service's absence as its error.
 fn mp_look<N: Net + ?Sized, T>(
     net: &mut N,
     video: &Value,
-    look: impl FnOnce(&mut dyn crate::host::MediaPipeHost, &crate::host::Frame) -> Result<Option<T>, String>,
+    kind: &str,
+    at_ms: f64,
+    people: u32,
+    read: impl FnOnce(Saw) -> Option<T>,
 ) -> Result<Option<T>, String> {
-    let frame = net.video_frame(video);
-    let Some(host) = net.mediapipe_host() else { return Err(crate::host::NO_MEDIAPIPE.into()) };
-    match frame {
-        Some(f) => look(host, &f),
-        None => Ok(None),
+    let absent = || crate::host::NO_MEDIAPIPE.to_owned();
+    let sight = video_number(video).map(|n| Sight { video: n, time: net.video_time(video), at_ms, people });
+    let wants = {
+        let host = net.mediapipe_host().ok_or_else(absent)?;
+        sight.as_ref().is_some_and(|s| host.wants(kind, s))
+    };
+    let Some(sight) = sight else { return Ok(None) };
+    let picture = if wants { net.video_frame(video) } else { None };
+    if wants && picture.is_none() {
+        return Ok(None);
     }
+    let host = net.mediapipe_host().ok_or_else(absent)?;
+    Ok(host.look(kind, &sight, picture.as_ref())?.and_then(read))
 }
 
 /// Where a model of the AI service stands.
