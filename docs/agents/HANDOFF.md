@@ -19,7 +19,11 @@ done with.
 **Next, in order:**
 1. **His tests on the live site**: the thermal printer on the core, the phone remote on a real phone, Map mode with a
    MIDI controller. Fix what they show first.
-2. **1.22.1 is 1.22.0 with cameras' clocks** (#85) and the three newest tutorial flows (#83). He exported Merry Main Street
+2. **1.22.2 has the native vision tasks beside the frame** (`latch-host-mediapipe`'s `beside.rs`, the page's pacing): they ran on
+   the frame's thread, so 1.22.1, which really looks, played Merry Main Street slowly. The same show on his Mac, busy, three
+   alternating rounds with a drawn person as a live camera, median fps: four people 18 to 47, one person 21 to 46.
+
+   **1.22.1 is 1.22.0 with cameras' clocks** (#85) and the three newest tutorial flows (#83). He exported Merry Main Street
    and it didn't react to him: the native host's `video_time` answered only for video files, so Pose with Max People above
    1 looked at a camera once. Tests with `--camera <file>` can't show this kind of fault, as a file has a clock. A game's or
    another program's picture (Emulator, Syphon, Spout) still gives a native host's services no frame to look at.
