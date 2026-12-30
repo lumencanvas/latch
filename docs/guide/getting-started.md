@@ -20,10 +20,11 @@ Your flows are saved where you make them, in that browser or that app. Nothing i
 
 ## Make something
 
-[Your first picture](../tutorials/first-picture.md) takes you from an empty canvas to a kaleidoscope that turns by
-itself. It's the best way in, and you don't need to know anything first.
+[Your first picture](../tutorials/first-picture.md) takes you from an empty canvas to a glowing snowflake, and
+[Make it move](../tutorials/make-it-move.md) sets it turning. They're the best way in, and you don't need to know
+anything first.
 
-After it, there are [tutorials](../tutorials/README.md) for a glitch mirror, visuals that move to music, painting in
+After them, there are [tutorials](../tutorials/README.md) for a glitch mirror, visuals that move to music, painting in
 the air, a synth, a beat, 3D, and sending any of it to another screen.
 
 ## Start from an example
@@ -39,5 +40,6 @@ tips, and what it works well with. The same text is in the [node reference](../n
 ## Next
 
 - [Your first picture](../tutorials/first-picture.md): start here.
+- [Words you'll meet](words.md): LFO, texture, gate and the rest, in plain English.
 - [How a flow works](how-a-flow-works.md): what the dots, wires and colours mean.
 - [When something doesn't work](troubleshooting.md): the usual reasons.

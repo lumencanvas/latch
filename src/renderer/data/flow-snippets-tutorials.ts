@@ -4,7 +4,6 @@ import { node, wires } from './snippetParts'
 /**
  * Where each tutorial in docs/tutorials/ ends, to open and compare with (`/?example=<id>`, which the
  * pages link to). A tutorial's page and its flow say the same thing: change one and the other changes.
- * The first tutorial ends at `lfo-kaleidoscope`, in flow-snippets.ts.
  */
 
 /** How every 3D flow ends: a scene, which a camera films, for the output to show. `x` is where the scene goes. */
@@ -21,6 +20,43 @@ const RELAY = 'wss://relay.clasp.to'
 const MY_NAME = 'my-secret-name'
 
 export const tutorialSnippets: FlowSnippet[] = [
+  {
+    id: 'tutorial-first-picture',
+    name: 'Tutorial: Your first picture',
+    description: 'A few glowing lines, folded into a snowflake: three nodes and two wires',
+    category: 'visual',
+    persona: 'Tutorials',
+    relatedNodes: ['shader', 'image-fx-kaleidoscope', 'main-output'],
+    nodes: [
+      node('lines', 'shader', 0, 0, { preset: 'waves' }),
+      node('fold', 'image-fx-kaleidoscope', 300, 0, { u_segments: 8 }),
+      node('out', 'main-output', 600, 0),
+    ],
+    edges: wires('lines.texture > fold.source', 'fold.texture > out.texture'),
+  },
+  {
+    id: 'tutorial-make-it-move',
+    name: 'Tutorial: Make it move',
+    description: 'An LFO turns the snowflake for you, with a Map Range to make its small swing a whole turn',
+    category: 'visual',
+    persona: 'Tutorials',
+    relatedNodes: ['lfo', 'oscilloscope', 'map-range', 'shader', 'image-fx-kaleidoscope', 'main-output'],
+    nodes: [
+      node('lines', 'shader', 0, 0, { preset: 'waves' }),
+      node('fold', 'image-fx-kaleidoscope', 600, 0, { u_segments: 8 }),
+      node('out', 'main-output', 900, 0),
+      node('turn', 'lfo', 0, 280, { frequency: 0.1, waveform: 'sawtooth' }),
+      node('fit', 'map-range', 300, 280, { inMin: -1, inMax: 1, outMin: 0, outMax: 6.28 }),
+      node('see', 'oscilloscope', 300, 440),
+    ],
+    edges: wires(
+      'lines.texture > fold.source',
+      'fold.texture > out.texture',
+      'turn.value > see.signal',
+      'turn.value > fit.value',
+      'fit.result > fold.u_rotation',
+    ),
+  },
   {
     id: 'tutorial-glitch-mirror',
     name: 'Tutorial: Glitch mirror',
@@ -109,6 +145,21 @@ export const tutorialSnippets: FlowSnippet[] = [
       'trail.texture > both.b',
       'both.texture > out.texture',
     ),
+  },
+  {
+    id: 'tutorial-first-sound',
+    name: 'Tutorial: Your first sound',
+    description: "Play a synth from your computer's keys, and see the sound it makes",
+    category: 'audio',
+    persona: 'Tutorials',
+    relatedNodes: ['keyboard', 'synth', 'oscilloscope', 'audio-output'],
+    nodes: [
+      node('keys', 'keyboard', 0, 0),
+      node('synth', 'synth', 600, 0, { instrument: 'moog' }),
+      node('speakers', 'audio-output', 900, 0),
+      node('scope', 'oscilloscope', 900, 200),
+    ],
+    edges: wires('keys.note > synth.note', 'keys.gate > synth.gate', 'synth.audio > speakers.audio', 'synth.audio > scope.audio'),
   },
   {
     id: 'tutorial-synth',
@@ -304,7 +355,7 @@ export const tutorialSnippets: FlowSnippet[] = [
       node('relay', 'clasp-connection', 0, 0, { url: RELAY, name: 'screen' }),
       node('hear', 'clasp-subscribe', 300, 0, { pattern: `/${MY_NAME}/spin` }),
       node('angle', 'map-range', 600, 0, { inMin: 0, inMax: 1, outMin: 0, outMax: 6.28 }),
-      node('picture', 'shader', 600, 260, { preset: 'plasma' }),
+      node('picture', 'shader', 600, 260, { preset: 'waves' }),
       node('mirror', 'image-fx-kaleidoscope', 900, 0),
       node('out', 'main-output', 1200, 0),
     ],

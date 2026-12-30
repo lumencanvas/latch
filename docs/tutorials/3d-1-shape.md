@@ -1,11 +1,11 @@
 # 3D, part 1: a ring in space
 
-In this tutorial we'll put a ring in empty space and set it turning. It's the first of four parts, and by the end
-of the last one you'll have a glowing city that dances to a song.
+We'll put a ring in empty space and set it turning. It's the first of four parts, and by the end of the last one you'll
+have a glowing city that dances to a song.
 
-You need to have done [Your first picture](first-picture.md).
+You need to have done [Your first picture](first-picture.md) and [Make it move](make-it-move.md).
 
-![The finished flow: a pink ring, tilted, turning in the dark](../images/tutorials/3d-1-2.webp)
+![A pink ring, tilted, in the dark](../images/tutorials/3d-1.webp)
 
 [Open the finished flow](https://latch.design/?example=tutorial-3d-1).
 
@@ -23,6 +23,8 @@ film, too.
 6. Wire the Render's **Texture** to Main Output.
 7. Press **Play**.
 
+![Torus, Scene, Camera, Render and Main Output, showing a small grey ring](../images/tutorials/3d-1-1.webp)
+
 You should see a small grey ring.
 
 Notice where the wires turn from blue to pink. Everything before the Render is 3D. What comes out of it is an
@@ -37,7 +39,7 @@ Click each node, and set these in the panel on the right:
 3. Camera 3D: **Mode** *Orbit*, and **Distance** 4.
 4. Render 3D: **Width** 1280 and **Height** 720.
 
-![Torus, Scene, Camera, Render and Main Output, showing a pink ring face on](../images/tutorials/3d-1-1.webp)
+![Torus, Scene, Camera, Render and Main Output, showing a big pink ring](../images/tutorials/3d-1-2.webp)
 
 *Orbit* keeps the camera pointed at the middle, like a dog on a lead. Drag **Yaw (°)** to walk round, **Pitch (°)**
 to go up and look down, and **Distance** to step back. Put Yaw back to 0 and Pitch to 20 when you've had a look.
@@ -52,6 +54,8 @@ A shape doesn't move by itself. A **Transform 3D** puts it somewhere, turns it, 
 3. Set **Rotation X** to 30. The ring tips towards you.
 4. Drag **Rotation Y**. It spins.
 
+![A Transform 3D between the ring and the Scene, and the ring tilted](../images/tutorials/3d-1-3.webp)
+
 A 3D thing can turn three ways. X tips it, like a nod. Y spins it, like shaking your head. Z rolls it, like a
 steering wheel. They're in degrees, so 360 is all the way round.
 
@@ -62,7 +66,7 @@ steering wheel. They're in degrees, so 360 is all the way round.
 3. Set **In Min** to -1, **In Max** to 1, **Out Min** to 0 and **Out Max** to 360.
 4. Wire its **Result** to the Transform's **Rot Y**.
 
-![The finished flow, with an LFO and a Map Range turning the ring](../images/tutorials/3d-1-2.webp)
+![The finished flow, with an LFO and a Map Range turning the ring](../images/tutorials/3d-1-4.webp)
 
 The ring turns for ever, once every ten seconds. A sine would have swung back and forth. A sawtooth climbs, then
 jumps back to the start, and since 360 degrees looks the same as 0, you never see the jump.

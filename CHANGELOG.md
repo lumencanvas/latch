@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **The tutorials go in smaller steps**, with a picture at nearly every one. Two are new: *Make it move*, which says what
+  an LFO is and puts one to work, and *Your first sound*. Their finished flows are in the examples.
+- **[Words you'll meet](https://latch.design/docs/guide/words)** explains LATCH's words in plain English.
+
 ## 1.22.0: Exported Mac apps open on any Mac
 
 - **Mac apps you export are signed and notarized.** They open like any app from the web, with no trip to System

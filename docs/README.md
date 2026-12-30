@@ -3,9 +3,12 @@
 LATCH is an open-source, node-based environment for live visuals, sound, interaction and devices. You join
 boxes with wires, press Play, and something happens.
 
-**New here?** Make [your first picture](tutorials/first-picture.md). You need a browser and nothing else.
+[![A flow: drawn waves go through a watercolour shader and a kaleidoscope, and come out as a glowing flower](images/mandala.webp)](https://latch.design/?example=ink-mandala)
 
-[![A ring of glowing towers that rise and fall with a song](images/tutorials/3d-4.webp)](tutorials/3d-4-music.md)
+This one draws a few wavy lines and folds them into a flower that never stops changing. [Open
+it](https://latch.design/?example=ink-mandala), press Play, and move something.
+
+**New here?** Make [your first picture](tutorials/first-picture.md). You need a browser and nothing else.
 
 These docs are a site too, with search: [latch.design/docs](https://latch.design/docs/).
 
@@ -14,10 +17,12 @@ These docs are a site too, with search: [latch.design/docs](https://latch.design
 Lessons, from an empty canvas to something worth showing.
 
 - [Getting started](guide/getting-started.md): where to open LATCH, and where things are.
-- [All the tutorials](tutorials/README.md): start with [your first picture](tutorials/first-picture.md), then
+- [All the tutorials](tutorials/README.md): start with [your first picture](tutorials/first-picture.md) and [make it move](tutorials/make-it-move.md),
+  then
   - pictures: [a glitch mirror](tutorials/glitch-mirror.md), [visuals that move to
     music](tutorials/music-visuals.md), [paint in the air](tutorials/air-painting.md)
-  - sound: [a synth with a wobble](tutorials/synth.md), [a beat that plays itself](tutorials/beat.md)
+  - sound: [your first sound](tutorials/first-sound.md), [a synth with a wobble](tutorials/synth.md), [a beat that plays
+    itself](tutorials/beat.md)
   - 3D, in four parts: [a shape](tutorials/3d-1-shape.md), [light](tutorials/3d-2-light.md), [a
     crowd](tutorials/3d-3-crowd.md), [music](tutorials/3d-4-music.md)
   - between screens: [a remote](tutorials/clasp-two-screens.md), [live video](tutorials/clasp-video.md)
@@ -49,6 +54,7 @@ What's going on, and why.
 
 What there is, exactly.
 
+- [Words you'll meet](guide/words.md): LFO, texture, gate, shader and the rest, in plain English.
 - [The editor](guide/editor.md): wiring, playing, subflows, shortcuts.
 - [Every node](nodes/README.md), by category, with its ports, controls and tips. Generated from the code, so it
   matches the app. Also [subflows](nodes/subflows.md) and [port types](nodes/node-types.md).

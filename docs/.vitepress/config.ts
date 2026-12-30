@@ -88,6 +88,7 @@ localStorage['latch-docs-light'] = '1'`],
           { text: 'Getting started', link: '/guide/getting-started' },
           { text: 'All tutorials', link: '/tutorials/' },
           { text: 'Your first picture', link: '/tutorials/first-picture' },
+          { text: 'Make it move', link: '/tutorials/make-it-move' },
           {
             text: 'Pictures',
             collapsed: false,
@@ -101,6 +102,7 @@ localStorage['latch-docs-light'] = '1'`],
             text: 'Sound',
             collapsed: false,
             items: [
+              { text: 'Your first sound', link: '/tutorials/first-sound' },
               { text: 'A synth with a wobble', link: '/tutorials/synth' },
               { text: 'A beat that plays itself', link: '/tutorials/beat' },
             ],
@@ -151,6 +153,7 @@ localStorage['latch-docs-light'] = '1'`],
       {
         text: 'Reference',
         items: [
+          { text: 'Words you\u2019ll meet', link: '/guide/words' },
           { text: 'The editor', link: '/guide/editor' },
           { text: 'Nodes', collapsed: true, items: [{ text: 'All nodes', link: '/nodes/' }, ...categories] },
           { text: 'Port types', link: '/nodes/node-types' },

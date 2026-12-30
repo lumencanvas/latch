@@ -1,11 +1,11 @@
 # Paint in the air
 
-In this tutorial we'll paint with a fingertip, in the air, over your own webcam. The computer finds your hand
+We'll paint with a fingertip, in the air, over your own webcam. The computer finds your hand
 in the picture, and we put paint where your finger is.
 
-You need a webcam, and to have done [Your first picture](first-picture.md).
+You need a webcam, and to have done [Your first picture](first-picture.md) and [Make it move](make-it-move.md).
 
-![A cartoon hand pointing, with a rainbow figure of eight trailing from its fingertip](../images/tutorials/air-painting.webp)
+![A pointing hand with a rainbow trail curling from its fingertip](../images/tutorials/air-painting.webp)
 
 [Open the finished flow](https://latch.design/?example=tutorial-air-painting).
 
@@ -35,7 +35,12 @@ want two numbers out of that parcel.
 2. Wire Hand Tracking's **Finger Tips** to the **Object** dot of both.
 3. In the first one's **Path**, type `index.x`. In the second, type `index.y`.
 
-*Index* is your pointing finger.
+4. To see them, wire each **Value** to a **Monitor**.
+
+![Finger Tips wired to two Object Gets, each showing a number on a Monitor](../images/tutorials/air-painting-2.webp)
+
+*Index* is your pointing finger. Move it, and watch: both numbers go from 0 at one edge of the picture to 1 at the other.
+You can delete the Monitors when you've seen enough.
 
 ## 3. Put a dot on it
 
@@ -52,6 +57,8 @@ we'll turn the number over.
 5. Set **In Min** to 0, **In Max** to 1, **Out Min** to 1 and **Out Max** to 0.
 6. Wire its **Result** to **Position Y**.
 
+![A pink dot in Main Output, in the same place as the fingertip in the camera's picture](../images/tutorials/air-painting-3.webp)
+
 Now the dot goes where you point.
 
 Notice that when you move right, it goes left. The camera looks at you from the front, as a friend would. It isn't
@@ -63,6 +70,8 @@ a mirror.
 2. Drop a **Feedback FX** there, and wire it in between.
 3. Set **Amount** to 0.98, **Zoom** to 1 and **Hue Shift** to 3.
 
+![Feedback FX after the Shape Texture, with the dot now a rainbow line](../images/tutorials/air-painting-4.webp)
+
 You should see the dot smear into a line that fades and changes colour.
 
 Feedback draws the last picture again underneath the new one, a little weaker. At 0.98 it takes a while to go. At
@@ -70,7 +79,9 @@ Feedback draws the last picture again underneath the new one, a little weaker. A
 
 ## 5. Put yourself behind it
 
-1. Drop a **Blend** before Main Output, and a **Color Correction** before that.
+A **Blend** lays one picture over another.
+
+1. Drop one before Main Output, and a **Color Correction** before that.
 2. Wire the Webcam's **Texture** (the pink dot) to the Color Correction, and its **Texture** to the Blend's
    **A**.
 3. Wire the Feedback's **Texture** to the Blend's **B**, and the Blend's **Texture** to Main Output. Delete the
@@ -81,7 +92,7 @@ Feedback draws the last picture again underneath the new one, a little weaker. A
 *Screen* adds light to light, so the black around the paint disappears. Making the room darker is what lets the
 paint glow.
 
-![The finished flow, with the painted trail over a darkened webcam picture](../images/tutorials/air-painting-2.webp)
+![The finished flow, with the painted trail over a darkened webcam picture](../images/tutorials/air-painting-5.webp)
 
 Write your name. Press **○** on Main Output to record it.
 
