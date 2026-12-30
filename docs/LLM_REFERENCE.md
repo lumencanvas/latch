@@ -9514,7 +9514,7 @@ Broadcasts a video or texture source to a CLASP relay room so other clients can 
   - Choose a lower quality preset on constrained networks to maintain a stable frame rate.
   - Enable Auto Start to begin broadcasting as soon as the connection is established.
   - Use the FPS and Bitrate outputs to monitor stream health in real time.
-  - The Stream Address field auto-fills when broadcasting starts. You can customize it to use a specific address.
+  - Leave Stream Address empty for a new one each time it starts, given at Address. Type one for a receiver in Direct Address mode to keep, such as /video/relay/my-room/stream/stage.
 
 ## Subflows nodes (`subflows`)
 

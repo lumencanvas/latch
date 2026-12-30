@@ -35,6 +35,8 @@ interface VideoReceiveNodeState {
   presenceUnsub: (() => void) | null
   streamUnsub: (() => void) | null
   peers: Map<string, unknown>
+  /** The broadcaster last heard from while no picture was coming: that one is there, others may only be listed. */
+  announced: string
   currentRoom: string
   currentPeerId: string
   currentConnectionId: string
@@ -48,6 +50,17 @@ interface VideoReceiveNodeState {
 }
 
 export const videoReceiveState = new Map<string, VideoReceiveNodeState>()
+
+function isBroadcaster(presence: unknown): boolean {
+  return !!presence && typeof presence === 'object' && !!(presence as Record<string, unknown>).isBroadcaster
+}
+
+/** Who to watch when no peer is chosen: the broadcaster last heard from, else the first listed, else ''. */
+function broadcasterOf(state: VideoReceiveNodeState): string {
+  if (isBroadcaster(state.peers.get(state.announced))) return state.announced
+  for (const [peerId, presence] of state.peers) if (isBroadcaster(presence)) return peerId
+  return ''
+}
 
 function createReceiveCanvas(): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {
   const canvas = document.createElement('canvas')
@@ -158,6 +171,7 @@ export const claspVideoReceiveExecutor: NodeExecutorFn = async (ctx: ExecutionCo
       presenceUnsub: null,
       streamUnsub: null,
       peers: new Map(),
+      announced: '',
       currentRoom: '',
       currentPeerId: '',
       currentConnectionId: '',
@@ -191,6 +205,7 @@ export const claspVideoReceiveExecutor: NodeExecutorFn = async (ctx: ExecutionCo
     state.codecDescription = null
     state.assembler.clear()
     state.peers.clear()
+    state.announced = ''
     state.receiving = false
     state.currentRoom = room
     state.currentConnectionId = connectionId
@@ -226,6 +241,9 @@ export const claspVideoReceiveExecutor: NodeExecutorFn = async (ctx: ExecutionCo
           }
         } else {
           s.peers.set(peerId, value)
+          // A sender announces itself every few seconds. One that was closed can't take its name
+          // off the relay, so a name that gives no picture is left for one that speaks up.
+          if (!s.receiving && isBroadcaster(value)) s.announced = peerId
         }
       })
     }
@@ -357,16 +375,7 @@ export const claspVideoReceiveExecutor: NodeExecutorFn = async (ctx: ExecutionCo
     }
   } else {
     // Room mode: discover peer then subscribe to their stream address
-    let targetPeerId = peerIdInput
-    if (!targetPeerId) {
-      // Auto-select first broadcaster
-      for (const [peerId, data] of state.peers) {
-        if (data && typeof data === 'object' && (data as Record<string, unknown>).isBroadcaster) {
-          targetPeerId = peerId
-          break
-        }
-      }
-    }
+    const targetPeerId = peerIdInput || broadcasterOf(state)
 
     if (targetPeerId && targetPeerId !== state.currentPeerId) {
       state.currentPeerId = targetPeerId
@@ -425,10 +434,32 @@ export const claspVideoReceiveExecutor: NodeExecutorFn = async (ctx: ExecutionCo
 // CLASP Video Send Node Executor
 // ============================================================================
 
-const QUALITY_PRESETS: Record<string, { width: number; height: number; bitrate: number; framerate: number }> = {
-  low: { width: 640, height: 480, bitrate: 400_000, framerate: 24 },
-  medium: { width: 1280, height: 720, bitrate: 1_200_000, framerate: 30 },
-  high: { width: 1920, height: 1080, bitrate: 3_000_000, framerate: 30 },
+/** Each with the H.264 level its size needs (3.0, 3.1, 4.0): Chrome refuses a picture larger than the level allows. */
+const QUALITY_PRESETS: Record<string, { width: number; height: number; bitrate: number; framerate: number; codec: string }> = {
+  low: { width: 640, height: 480, bitrate: 400_000, framerate: 24, codec: 'avc1.42001e' },
+  medium: { width: 1280, height: 720, bitrate: 1_200_000, framerate: 30, codec: 'avc1.42001f' },
+  high: { width: 1920, height: 1080, bitrate: 3_000_000, framerate: 30, codec: 'avc1.420028' },
+}
+/** After the encoder fails, Auto Start waits this long (milliseconds): each start is a new client on the relay. */
+const RETRY_AFTER = 5000
+const ENCODER_FAILED = "This browser couldn't encode the video. Try a lower Quality."
+
+/** A stream in a room: whose room, and who sends it. */
+const ROOM_STREAM = /^\/video\/relay\/([^/]+)\/stream\/([^/]+)$/
+/** A session's id. An address with one was made by this node, which used to keep it as if it were typed. */
+const SESSION_ID = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i
+
+/**
+ * Where a sender streams, and the name it goes by in which room. Receivers go by the name, to its
+ * stream and to ask it for a key frame, so a room's address that was typed names the sender too. One
+ * this node made for another room is made again.
+ */
+function sendingTo(room: string, session: string, typed: string): { address: string; room: string; peer: string } {
+  const [, typedRoom, peer] = ROOM_STREAM.exec(typed) ?? []
+  if (!typed || (SESSION_ID.test(peer) && typedRoom !== String(room))) {
+    return { address: `/video/relay/${room}/stream/${session}`, room, peer: session }
+  }
+  return peer ? { address: typed, room: typedRoom, peer } : { address: typed, room, peer: session }
 }
 
 interface VideoSendNodeState {
@@ -447,8 +478,12 @@ interface VideoSendNodeState {
   /** Dedicated CLASP client for sending — separate session so relay echoes to receivers on the shared connection */
   sendClient: Clasp | null
   presenceInterval: ReturnType<typeof setInterval> | null
+  /** Where its presence was announced, taken back when it stops. */
+  presenceAddress: string
   lastKeyFrameTime: number
   lastEncodeTime: number
+  /** When the encoder failed, until it makes something again. */
+  failedAt: number | null
   codecDescription: Uint8Array | null
   stats: { framesSent: number; bytesSent: number; lastStatReset: number; fps: number; bitrate: number }
 }
@@ -512,8 +547,10 @@ export const claspVideoSendExecutor: NodeExecutorFn = async (ctx: ExecutionConte
       streamAddress: '',
       sendClient: null,
       presenceInterval: null,
+      presenceAddress: '',
       lastKeyFrameTime: 0,
       lastEncodeTime: 0,
+      failedAt: null,
       codecDescription: null,
       stats: { framesSent: 0, bytesSent: 0, lastStatReset: Date.now(), fps: 0, bitrate: 0 },
     }
@@ -533,13 +570,11 @@ export const claspVideoSendExecutor: NodeExecutorFn = async (ctx: ExecutionConte
   if (state.broadcasting && state.sendClient && !state.sendClient.connected) {
     stopVideoSend(nodeId, connection)
     state.streamAddress = ''
-    if (!streamAddressControl) {
-      outputs.set('_controlUpdates', { streamAddress: '' })
-    }
   }
 
   // Handle start trigger or autoStart
-  const shouldStart = (startTrigger || (autoStart && !state.broadcasting)) && (textureInput || videoInput)
+  const waiting = state.failedAt !== null && Date.now() - state.failedAt < RETRY_AFTER
+  const shouldStart = (startTrigger || (autoStart && !state.broadcasting && !waiting)) && (textureInput || videoInput)
 
   if (shouldStart && !state.broadcasting && !state.encoder) {
     // Create a dedicated CLASP client for sending — the relay won't echo stream()
@@ -566,22 +601,15 @@ export const claspVideoSendExecutor: NodeExecutorFn = async (ctx: ExecutionConte
       }
     }
 
-    // Compute stream address using the SEND client's session
-    const sendSession = state.sendClient.session ?? ctx.nodeId
-    const computedAddress = `/video/relay/${roomInput}/stream/${sendSession}`
-    const streamAddress = streamAddressControl || computedAddress
+    // By the SEND client's session, unless an address was typed
+    const { address, room, peer } = sendingTo(roomInput, state.sendClient.session ?? ctx.nodeId, streamAddressControl)
 
     state.seqGenerator = createSequenceGenerator()
     state.connectionId = connectionId
     state.room = roomInput
     state.quality = qualityPreset
-    state.streamAddress = streamAddress
+    state.streamAddress = address
     state.codecDescription = null
-
-    // Auto-populate the streamAddress control if it was empty
-    if (!streamAddressControl) {
-      outputs.set('_controlUpdates', { streamAddress })
-    }
 
     // Create encoder
     state.encoder = new VideoEncoder({
@@ -601,6 +629,7 @@ export const claspVideoSendExecutor: NodeExecutorFn = async (ctx: ExecutionConte
           const data = new Uint8Array(chunk.byteLength)
           chunk.copyTo(data)
 
+          s.failedAt = null
           s.stats.bytesSent += data.byteLength
           s.stats.framesSent++
 
@@ -621,12 +650,14 @@ export const claspVideoSendExecutor: NodeExecutorFn = async (ctx: ExecutionConte
       error: (e: DOMException) => {
         console.error('[CLASP Video Send] Encoder error:', e)
         stopVideoSend(nodeId)
+        const s = videoSendState.get(nodeId)
+        if (s) s.failedAt = Date.now()
       },
     })
 
     // Configure encoder
     const encoderConfig: VideoEncoderConfig = {
-      codec: 'avc1.42001e',
+      codec: preset.codec,
       width: preset.width,
       height: preset.height,
       bitrate: preset.bitrate,
@@ -660,11 +691,12 @@ export const claspVideoSendExecutor: NodeExecutorFn = async (ctx: ExecutionConte
     state.broadcasting = true
     state.lastKeyFrameTime = 0
 
-    // Presence announcements — use the send client so presence session matches stream address
+    // Presence announcements, on the send client, under the name its stream goes by
+    state.presenceAddress = `/video/relay/${room}/presence/${peer}`
     const announcePresence = () => {
       const s = videoSendState.get(nodeId)
       if (s?.sendClient?.connected) {
-        s.sendClient.set(`/video/relay/${roomInput}/presence/${sendSession}`, {
+        s.sendClient.set(s.presenceAddress, {
           isBroadcaster: true,
           quality: qualityPreset,
         } as unknown as Value)
@@ -674,7 +706,7 @@ export const claspVideoSendExecutor: NodeExecutorFn = async (ctx: ExecutionConte
     state.presenceInterval = setInterval(announcePresence, 5000)
 
     // Listen for keyframe requests on the send client
-    const keyframePattern = `/video/relay/${roomInput}/request-keyframe/${sendSession}`
+    const keyframePattern = `/video/relay/${room}/request-keyframe/${peer}`
     state.sendClient.on(keyframePattern, () => {
       const s = videoSendState.get(nodeId)
       if (s) s.lastKeyFrameTime = 0
@@ -745,7 +777,7 @@ export const claspVideoSendExecutor: NodeExecutorFn = async (ctx: ExecutionConte
   outputs.set('fps', state.stats.fps)
   outputs.set('bitrate', state.stats.bitrate)
   outputs.set('address', state.streamAddress || '')
-  outputs.set('error', null)
+  outputs.set('error', state.failedAt === null ? null : ENCODER_FAILED)
 
   return outputs
 }
@@ -767,11 +799,16 @@ function stopVideoSend(nodeId: string, _connection?: ClaspConnection): void {
     state.presenceInterval = null
   }
 
-  // Close dedicated send client (also cleans up keyframe listener)
+  // Close dedicated send client (also cleans up keyframe listener), its presence taken back first:
+  // the relay keeps it, and a receiver would go on trying a sender that's gone.
   if (state.sendClient) {
+    try {
+      if (state.presenceAddress && state.sendClient.connected) state.sendClient.set(state.presenceAddress, null)
+    } catch { /* ignore */ }
     try { state.sendClient.close() } catch { /* ignore */ }
     state.sendClient = null
   }
+  state.presenceAddress = ''
 
   state.seqGenerator = null
   state.codecDescription = null

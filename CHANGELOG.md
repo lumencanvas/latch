@@ -9,6 +9,13 @@
 - **The docs are at the top of Help.**
 - **Hand Tracking, Gestures and Face Mesh draw what they find again.** Their skeletons and points had gone missing
   from the nodes' own previews, though the values they send were right.
+- **CLASP Video Send works again at Medium and High quality.** Chrome had begun to refuse the way it asked for
+  those sizes, and the node kept starting over without saying so. When a browser can't encode the video, the node
+  now says that, and waits before it tries again.
+- **CLASP Video plays again after Stop.** Video Send saved the address it had made up in its own Stream Address, so
+  from the second Play on, or in another Room, nobody in the room could find its video. It makes a new one each time
+  now, and one you type names it in the room. The old address of a stopped sender is taken off the relay, and a
+  receiver with no picture moves to a sender that announces itself.
 
 ## 1.21.1: Export App in the browser
 

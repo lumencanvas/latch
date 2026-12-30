@@ -1089,7 +1089,7 @@ impl Net for LiveNet {
     /// Its thread sees the flag within a read slice, closes and ends.
     fn socket_close(&mut self, socket: Ticket) {
         if let Some(s) = self.own_sockets.remove(socket) {
-            s.closed.store(true, Ordering::Relaxed);
+            s.closed.store(true, Ordering::Release);
         }
     }
 
@@ -2642,13 +2642,15 @@ fn run_own_socket(
     file(SocketEvent::Open);
     let mut told_text = false;
     loop {
-        if closed.load(Ordering::Relaxed) {
+        // Read before what's outgoing: what was sent before the close still goes, as in a browser.
+        let closing = closed.load(Ordering::Acquire);
+        while let Ok(bytes) = outgoing.try_recv() {
+            let _ = ws.send(tungstenite::Message::binary(bytes));
+        }
+        if closing {
             let _ = ws.close(None);
             let _ = ws.flush();
             return;
-        }
-        while let Ok(bytes) = outgoing.try_recv() {
-            let _ = ws.send(tungstenite::Message::binary(bytes));
         }
         match ws.read() {
             Ok(tungstenite::Message::Binary(b)) => file(SocketEvent::Message(b.to_vec())),
@@ -2786,6 +2788,22 @@ impl Mqtt for LiveNet {
 mod tests {
     use super::*;
     use std::time::Instant;
+
+    /// `ws.send(...); ws.close()`: what was sent goes before the close (a CLASP sender's goodbye).
+    #[test]
+    fn a_closed_socket_sends_what_it_was_given_first() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("ws://{}", listener.local_addr().unwrap());
+        let server = std::thread::spawn(move || {
+            let mut ws = tungstenite::accept(listener.accept().unwrap().0).unwrap();
+            std::iter::from_fn(|| ws.read().ok()).filter(|m| m.is_binary()).map(|m| m.into_data().to_vec()).collect()
+        });
+        let (tx, rx) = mpsc::channel();
+        tx.send(b"goodbye".to_vec()).unwrap();
+        run_own_socket(&url, &[], &Mutex::default(), &AtomicBool::new(true), &rx);
+        let heard: Vec<Vec<u8>> = server.join().unwrap();
+        assert_eq!(heard, [b"goodbye".to_vec()]);
+    }
 
     /// AI Endpoints are kept from a connections file; one dialled is connecting until the next
     /// frame starts, then connected with a URL and a model or an error without (`doConnect`).

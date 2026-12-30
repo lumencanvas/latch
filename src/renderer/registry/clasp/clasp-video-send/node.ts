@@ -28,7 +28,7 @@ const definition: NodeDefinition = {
   controls: [
     { id: 'connectionId', type: 'connection', label: 'Connection', default: '', props: { protocol: 'clasp', placeholder: 'Select CLASP connection...' } },
     { id: 'room', type: 'text', label: 'Room', default: 'default', props: { placeholder: 'default' } },
-    { id: 'streamAddress', type: 'text', label: 'Stream Address', default: '', props: { placeholder: 'Auto-generated from room + session', monospace: true } },
+    { id: 'streamAddress', type: 'text', label: 'Stream Address', default: '', props: { placeholder: 'Made from the room on each start', monospace: true } },
     { id: 'quality', type: 'select', label: 'Quality', default: 'medium', props: { options: [{ label: 'Low (480p)', value: 'low' }, { label: 'Medium (720p)', value: 'medium' }, { label: 'High (1080p)', value: 'high' }] } },
     { id: 'enabled', type: 'toggle', label: 'Enabled', default: true },
     { id: 'autoStart', type: 'toggle', label: 'Auto Start', default: false },
@@ -40,7 +40,7 @@ const definition: NodeDefinition = {
       'Choose a lower quality preset on constrained networks to maintain a stable frame rate.',
       'Enable Auto Start to begin broadcasting as soon as the connection is established.',
       'Use the FPS and Bitrate outputs to monitor stream health in real time.',
-      'The Stream Address field auto-fills when broadcasting starts. You can customize it to use a specific address.',
+      'Leave Stream Address empty for a new one each time it starts, given at Address. Type one for a receiver in Direct Address mode to keep, such as /video/relay/my-room/stream/stage.',
     ],
     pairsWith: ['clasp-connection', 'clasp-video-receive', 'monitor', 'console'],
   },
