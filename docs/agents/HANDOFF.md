@@ -19,17 +19,17 @@ done with.
 **Next, in order:**
 1. **His tests on the live site**: the thermal printer on the core, the phone remote on a real phone, Map mode with a
    MIDI controller. Fix what they show first.
-2. **Desktop 1.22.0 is building** (tag `v1.22.0` on `7852a167`, run 52647636042), waiting for GitHub's Macs. It ends as a
-   *draft*. He said yes to it if it tests clean. Try the Apple silicon app (signature, `spctl`, version, export an app and
-   play it, with scratch `LATCH_DATA` and `LATCH_CACHE`), then `gh release edit v1.22.0 --draft=false --latest`. Give
-   `/player/latest` two minutes, then export for a Mac from latch.design and check that one is signed too. Until 1.22.0 is
-   the latest release, the browser still makes the old unsigned Mac app.
+2. **The desktop app is at 1.22.0**, published 2026-12-29 (tag `v1.22.0` on `7852a167`). Tried on its Apple silicon file:
+   signed and notarized; its 124 examples play (offline, with a pretend camera; the errors are the missing models, devices
+   and network); an app its player exported is notarized and plays at 60 fps. From latch.design in Chrome, a Mac export is
+   one signed app too, and plays. Macs on 1.21.1 are offered it. On a busy Mac it ran the heaviest examples as fast as
+   1.21.1 did, side by side. The three newest tutorial flows (#83) are on the web only until the next release.
    - *Mac exports are one signed file* (#79). The flow goes in the notarized player's `Contents/PkgInfo`, and Apple's seal
      holds. The trial (`v1.22.0-rc.1`, since deleted) passed `codesign --verify --deep --strict` and `spctl`, played at 51
      fps, and 38 sample flows ran in it. Apple doesn't document this, so the old way stays as the fallback. All Mac shows
      share one identity, icon and set of permissions; one asks once before it plays on a Mac that hasn't seen it.
    - *CLASP video* (#80) had never worked past the first Play. *Hand and face skeletons* (#81) are drawn again.
-   - **The docs** (#82, live) follow Diátaxis and are light by default. #83 has them in smaller steps: 14 lessons, a picture
+   - **The docs** (#82, live) follow Diátaxis and are light by default. #83 (live) has them in smaller steps: 14 lessons, a picture
      at nearly every one, `docs/guide/words.md` for the words, and the Ink Mandala on the front page. Air painting shows a
      hand alone, at his word. Each lesson's flow is in `flow-snippets-tutorials.ts`, and a test keeps the two in step.
      Nobody has followed them with a real camera or two computers.
@@ -38,7 +38,7 @@ done with.
    - *Rust leftovers are cleared* (`native/target`, `player`, `vectors`, `pixels`). Before `cargo test`, record the vectors
      again: `LATCH_VECTORS=$PWD/native/vectors npm run test:unit`.
 
-   **What's out now is 1.21.1**, published 2026-12-29 (#77, tag `v1.21.1`). Tried on its Apple silicon file: signed and
+   *1.21.1* was published 2026-12-29 (#77, tag `v1.21.1`). Tried on its Apple silicon file: signed and
    notarized; a flow saved by 1.21.0 opens and plays; all 111 examples play; the Share menu, and an app the bundled player
    exported, work. Macs on 1.21.0 are offered `LATCH-mac-<chip>.zip`, not a player part. *1.21.0* (2026-12-28, #73) had more tries:
    signed and notarized; a flow and a sealed MQTT password saved by 1.20.1 open and log in; all 111 examples play; Play
