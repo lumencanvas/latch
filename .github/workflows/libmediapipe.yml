@@ -60,7 +60,7 @@ jobs:
 
       # TensorFlow's rules pick the hermetic Python from the one on the PATH and have lock files
       # only up to 3.14; setup.py builds with whatever the maintainers use, 3.12 here.
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
 
